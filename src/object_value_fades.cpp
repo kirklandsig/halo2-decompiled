@@ -1,13 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* OBJECT_VALUE_FADES.CPP: object values the script functions change
-   (object_script_values.h): an object's interpolated values (g_object_interpolated_values, set in
-   object_interpolated_values.cpp) cleared by name or all at once, and an object's fade
-   toward a value over a time.
-
-   Named object_scripting.cpp, this source links before session_states.cpp
-   together with unit_animation_access.cpp, and the full build then allocates
-   0x73360's registers differently; it keeps its address name until that
-   function is made robust to link order. */
+/* Object values that scripts change: clears the named values that a script blends on an object, one or all
+   of them, and starts the fade of an object's recent shield damage toward a value. The named values are set
+   in object_interpolated_values.cpp. */
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -20,7 +14,7 @@ inline s_scripted_object *scripted_object_get(long object_index)
 	return SCRIPTED_OBJECT_GET(object_index);
 }
 
-/* forgets the object's interpolated value of a name */
+/* Stops blending the object's value with this name; its entry becomes free. */
 // @retail 0x10aca0
 void object_interpolated_value_clear(long object_index, long name)
 {
@@ -35,7 +29,7 @@ void object_interpolated_value_clear(long object_index, long name)
 	}
 }
 
-/* forgets all the object's interpolated values */
+/* Stops blending all the object's named values. Also called when the object is deleted. */
 // @retail 0x10ace0
 void object_interpolated_values_clear_all(long object_index)
 {
@@ -55,8 +49,8 @@ void object_interpolated_values_clear_all(long object_index)
 	}
 }
 
-/* fades the object's value to a target over a time in seconds (both zero
-   stops and clears the fade) */
+/* Fades the object's recent shield damage to the target over a time in seconds, at most 127 ticks. A time
+   that rounds to no tick sets it at once. Target and time both zero stop the fade and clear the value. */
 // @retail 0x10ad90
 void object_fade_start(long object_index, real target, real seconds)
 {
@@ -81,7 +75,7 @@ void object_fade_start(long object_index, real target, real seconds)
 				real *value = &object->fade_value;
 				*value = target;
 				real *rate = &object->fade_rate;
-				*(volatile real *)rate = 0.0f; /* keeps retail's store order; the plain form moves it */
+				*(volatile real *)rate = 0.0f; /* Written this way to match the original's code. */
 			}
 			else
 			{

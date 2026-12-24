@@ -1,14 +1,14 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* GAME_EVENT_SOUNDS.CPP: the sounds of game events: an event's sound plays
-   once while the same event repeats (remembered by the event's hash), and
-   the sounds queued with a delay (moved out of camera_director_and_spectator.cpp: retail
-   calls its helpers out of line) */
+/* The sounds of multiplayer events. A sound plays only once while the same event repeats within 0.9 seconds.
+   Sounds that ask for it wait in a queue of five and play one after the other. */
 
 #include "base_definitions.h"
 #include <string.h>
 #include "globals.h"
 #include "slot_handler.h"
 
+/* A sound in the queue: id is the sound's tag index, playback_index the sound while it plays and value the
+   delay in ticks that is left. */
 struct s_recent_entry
 {
 	long id;
@@ -18,6 +18,7 @@ struct s_recent_entry
 	short value;
 };
 
+/* An event seen lately and up to four sounds that it has played. */
 struct s_hash_entry
 {
 	dword hash;
@@ -25,6 +26,7 @@ struct s_hash_entry
 	long time;
 };
 
+/* The queue, with count sounds in it, and the four latest events. */
 struct s_recent_globals
 {
 	s_recent_entry recent[5];
@@ -32,6 +34,8 @@ struct s_recent_globals
 	long count;
 };
 
+/* The start of an event (s_event in game_engine_events.h): v0 is its type, v1 its subtype and v3 the player
+   who causes it. */
 struct s_hash_key
 {
 	dword v0;
@@ -47,16 +51,14 @@ void __stdcall game_event_sound_on_stop(long a, long b, long c);
 
 s_recent_globals g_game_event_sounds;
 
-/* 23f120 is slot 4 of the sound source table g_sound_source_event_callback_table (sound_source_callbacks.cpp) */
-
 struct s_event;
 long sound_play_nonspatial(real scale, long tag_index);
 void game_event_sound_enqueue(long id, short value);
 s_hash_entry *game_event_sound_get_history(s_hash_key *key);
 
-/* plays the event's sound unless the same event played it lately: a sound
-   is remembered under the event's hash (four per hash); a new one, or an
-   event of kind 0x14 or 0x15, plays (queued with its delay when asked) */
+/* Plays a sound for an event unless the same event has played it lately. An event remembers four sounds; a
+   fifth does not play. Events of type 0 with the subtypes 0x14 and 0x15 always play theirs. With flag the
+   sound goes to the queue with its delay in ticks, else it plays at once and the delay is ignored. */
 // @retail 0x23ef80
 void game_event_sound_request(long sound_index, long delay, s_event *event, bool flag)
 {
@@ -90,7 +92,7 @@ void game_event_sound_request(long sound_index, long delay, s_event *event, bool
 	}
 }
 
-// Clears recent sound history and starts the queue with a two-second pause.
+// Forgets the latest events and starts the queue with an entry that has no sound but a delay of two seconds.
 // @retail 0x23f0a0
 void game_event_sounds_initialize(void)
 {
@@ -105,7 +107,8 @@ void game_event_sounds_initialize(void)
 		g_game_event_sounds.hashes[i].time = -1000;
 }
 
-// Clears the playing flag if the sound that stopped is the first one in the queue.
+// Called when a queued sound stops (g_sound_source_event_callback_table); b is its playback index. If it is
+// the first in the queue, the next one may move up.
 // @retail 0x23f120
 void __stdcall game_event_sound_on_stop(long a, long b, long c)
 {
@@ -125,7 +128,8 @@ void game_event_sound_enqueue(long id, short recent_entry_value)
 	}
 }
 
-// Refreshes the event hash entry if seen within 0.9 seconds or reuses the oldest entry and clears its sounds.
+// Finds the entry of an event that was last seen less than 0.9 seconds ago, or takes over the oldest entry
+// and clears its sounds. Either way the event counts as seen now. Events are told apart by a hash only.
 // @retail 0x23f180
 s_hash_entry *game_event_sound_get_history(s_hash_key *key)
 {
@@ -166,8 +170,8 @@ s_hash_entry *game_event_sound_get_history(s_hash_key *key)
 
 long sound_play_queued_event(real scale, long tag_index);
 
-/* counts down the first queued sound's delay and plays it; once it has
-   played (and finished), the next one moves up */
+/* Runs the queue for one tick: counts down the delay of the first sound and starts it. Once it has stopped,
+   or if it could not start, the next one moves up. */
 // @retail 0x23f000
 void game_event_sound_queue_update(void)
 {

@@ -1,6 +1,6 @@
-/* PLAYER_QUERIES.CPP: steps through the players (g_player_records), finds the item
-   of a type a player's unit carries, and announces how far a player is
-   from the score to win. */
+// @flags /O2 /Gr
+/* Steps through the players, finds an item that a player's unit carries, and announces that a player is close
+   to the score to win. */
 
 #include "base_definitions.h"
 #include "camera_storage.h"
@@ -9,10 +9,8 @@
 #include "game_engine_events.h"
 #include "player_queries.h"
 
-// @flags /O2 /Gr
-
-/* record_pool_iterator_step, as these iterators inline it: once with its call to
-   record_pool_get_next_used_index, then with that inlined too */
+/* Does the same as record_pool_iterator_step. The first step uses this function and the next ones
+   data_iterator_next_inlined, to match the original's code. */
 static inline byte *player_iterator_first(s_record_pool_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
@@ -34,8 +32,7 @@ static inline byte *player_iterator_first(s_record_pool_iterator *iterator)
 	return result;
 }
 
-/* steps the iterator to the next player whose flag 2 (at +2) is clear;
-   false when there are no more */
+/* Steps to the next player who has not left the game. Returns false when there are no more. */
 // @retail 0x19f240
 bool player_iterator_next(long *iterator_)
 {
@@ -49,8 +46,7 @@ bool player_iterator_next(long *iterator_)
 	return iterator->player != 0;
 }
 
-/* steps the iterator to the next player that has a unit; false when there
-   are no more */
+/* Steps to the next player who has a unit. Returns false when there are no more. */
 // @retail 0x19f300
 bool player_iterator_next_with_unit(long *iterator_)
 {
@@ -64,8 +60,7 @@ bool player_iterator_next_with_unit(long *iterator_)
 	return iterator->player != 0;
 }
 
-/* the first of the four items the player's unit carries whose item tag
-   has the given type, or NONE */
+/* Returns the first of the four items of the player's unit whose tag has the given type, or NONE. */
 // @retail 0x19f3c0
 long player_find_unit_item_of_type(long player_index, long type)
 {
@@ -101,8 +96,7 @@ long player_find_unit_item_of_type(long player_index, long type)
 
 bool game_engine_is_team_game();
 
-/* the event initialize and set cause player functions of game_engine_event_responses.cpp,
-   which retail inlines here */
+/* Clears a game engine event to no players and teams, with its type and subtype. */
 static inline void score_event_initialize(s_event *event, long type, long subtype)
 {
 	event->type = type;
@@ -116,14 +110,15 @@ static inline void score_event_initialize(s_event *event, long type, long subtyp
 	event->g = NONE;
 }
 
+/* Names the player, and with it the team, that caused an event. */
 static inline void score_event_set_cause_player(s_event *event, long player_index)
 {
 	event->cause_player_index = player_index;
 	event->cause_team = ((s_player_datum *)g_player_records->data)[player_index & 0xffff].team;
 }
 
-/* announces that the player is 10, 30 or 60 points from the score to win
-   (game_engine_is_team_game picks between two events for each) */
+/* Announces that a player is exactly 10, 30 or 60 points away from the score to win. Team games have events
+   of their own. A network client (mode 4) leaves the announcement to the host. */
 // @retail 0x19f470
 void player_announce_points_to_win(long player_index, long score)
 {

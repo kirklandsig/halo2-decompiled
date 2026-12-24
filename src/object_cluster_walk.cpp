@@ -1,10 +1,14 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
+/* The start of a walk over the clusters of the map that an object is in. object_cluster_walk_advance
+   (object_transforms.cpp) goes on with it. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "partition_colliding_storage.h"
 #include "partition_noncolliding_storage.h"
 #include <xmmintrin.h>
 
+/* The part of a cluster partition that the walk reads. */
 struct s_object_link_owner
 {
     long *cluster_first_data_references;
@@ -12,12 +16,14 @@ struct s_object_link_owner
     s_record_pool *cluster_references;
 };
 
+/* The state of a walk; index is the next link, NONE at the end. */
 struct s_object_link_iterator
 {
     s_object_link_owner const *owner;
     long index;
 };
 
+/* One cluster that an object is in, linked to the object's next one. */
 struct s_object_cluster_link
 {
     short salt;
@@ -51,8 +57,9 @@ struct s_object_cluster_header
 
 #define OBJECT_GET(index) (((s_object_cluster_header *)g_object_headers->data)[(index) & 0xffff].object)
 
-// Starts an iteration over the clusters of an object's root parent and
-// returns the first cluster, or NONE.
+// Starts a walk over the clusters of an object's topmost parent and returns the first cluster, or NONE. Only
+// the topmost parent is entered in the clusters, in one of two partitions: objects that collide and the
+// others.
 // @retail 0xb8a80
 short object_cluster_walk_begin(long object_index, s_object_link_iterator *iterator)
 {

@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
-/* REPLICATION_ENTITY_TABLE.CPP: the table of replicated handles (1024 entries
-   of 8 bytes, a 4-bit sequence in the handle's top bits) and the up to 15
-   handle tables that send them */
+/* Up to 15 channels share 1024 eight-byte entity slots. A handle combines the slot index
+   in its low ten bits with a four-bit sequence at the top to distinguish successive occupants. */
 
 #include "base_definitions.h"
 #include "replication_entity_channel.h"
@@ -43,6 +42,7 @@ long replication_table_find_in_chains(s_handle_peers *peers, long *handles, long
 	return 0;
 }
 
+// Searches from the next free slot and wraps once. Returns NONE when the table is full.
 // @retail 0x89c40
 long replication_table_allocate(s_handle_peers *peers)
 {
@@ -92,8 +92,8 @@ long replication_table_create(s_handle_peers *peers, long index)
 	return handle;
 }
 
-/* makes a chain of count handles (at most four): the first is the chain's
-   head, each links the next */
+/* Builds a chain of up to four handles from the tail back to the head.
+   If allocation fails, the slots already reserved remain in use. */
 // @retail 0x89470
 bool replication_table_create_chain(s_handle_peers *peers, long count, long *handles)
 {
@@ -107,7 +107,7 @@ bool replication_table_create_chain(s_handle_peers *peers, long count, long *han
 		if (indices[i] == NONE)
 		{
 			result = false;
-			goto local_0;
+			goto finish_chain;
 		}
 	}
 	for (i = count - 1; i >= 0; i--)
@@ -120,7 +120,7 @@ bool replication_table_create_chain(s_handle_peers *peers, long count, long *han
 			peer->flags |= 0x10;
 		peer->next_entity_index = i + 1 < count ? handles[i + 1] : NONE;
 	}
-local_0:
+finish_chain:
 	return result;
 }
 
@@ -178,11 +178,10 @@ void replication_table_initialize(s_handle_peers *peers)
 	peers->next_free = 0;
 }
 
-/* src/replication_entity_channel.cpp */
 void replication_entity_queue_deletion(c_replication_entity_channel *self, long handle);
 
-/* a handle changed: the owner and every table that sends it hear of it, and
-   the owner releases it when no machine holds it */
+/* Queues deletion on every attached channel. The owner can release the slot immediately
+   if no channel needs to send the deletion. */
 // @retail 0x89500
 void replication_table_update(s_handle_peers *peers, long handle)
 {
@@ -204,7 +203,7 @@ void replication_table_update(s_handle_peers *peers, long handle)
 	}
 }
 
-/* the same for a whole chain of handles */
+/* Queues deletions from tail to head. The head mask determines when the chain can be released. */
 // @retail 0x89570
 void replication_table_update_chain(s_handle_peers *peers, long handle)
 {
@@ -239,8 +238,7 @@ void replication_table_update_chain(s_handle_peers *peers, long handle)
 	}
 }
 
-/* marks a handle in every table that sends it (as the tables' own
-   mark_entity_changed, inlined) */
+/* Marks the changed fields on every channel, counting only the first pending update per entity. */
 // @retail 0x89710
 void replication_table_mark(s_handle_peers *peers, long handle, dword mask)
 {
@@ -266,7 +264,8 @@ public:
 	virtual dword get_pending_mask(long handle) = 0;
 };
 
-// Makes the handles that another machine created its own when this one takes over, and renews all sequences.
+// Takes ownership of remote entities and queues rejected entities or chains for deletion.
+// Advances the sequences of all occupied slots and their links together.
 // @retail 0x89a20
 void replication_table_take_ownership(s_handle_peers *peers)
 {
@@ -319,6 +318,7 @@ void replication_table_take_ownership(s_handle_peers *peers)
 	((c_handle_owner_with_mask *)peers->owner)->slot14();
 }
 
+// Queues existing local entities and their pending fields for a newly attached sender.
 // @retail 0x898c0
 void replication_table_attach_sender(s_handle_peers *peers, long index, c_replication_entity_channel *sender)
 {
@@ -338,14 +338,13 @@ void replication_table_attach_sender(s_handle_peers *peers, long index, c_replic
 	}
 }
 
-/* what the owner is given with each handle it is told of */
+/* Each chain member carries two payload items for creation data and state. */
 struct s_handle_creation
 {
 	dword data[4];
 };
 
-/* takes a chain of handles another machine created: the peers record them
-   and the owner is told of each */
+/* Installs all links in the received chain before notifying the owner about individual members. */
 // @retail 0x89950
 void replication_table_add_chain(s_handle_peers *peers, long count, const long *handles, const long *values, const long *others, s_handle_creation *blocks)
 {

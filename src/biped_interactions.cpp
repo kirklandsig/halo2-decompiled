@@ -1,8 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* BIPED_INTERACTIONS.CPP: the push a biped gives the vehicle it enters, leaves
-   or boards (the unit actions call it), and whether a player's unit and a
-   friendly AI unit can swap weapons (an outside function, player_interaction_consider_biped, calls
-   it) */
+/* Two effects of a biped on what is near it: the push that it gives a vehicle when it gets in, gets out or
+   boards, and the test whether a player can trade weapons with an allied AI unit. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -46,12 +44,10 @@ real havok_component_rigid_body_mass_get(long rigid_body_index, s_havok_componen
 void havok_component_rigid_body_point_impulse_apply(long rigid_body_index, s_havok_component *component,
 	point3f const *point, vector3f const *velocity);
 
-/* pushes the vehicle a biped is in downwards, at the biped's position: by the
-   biped definition's +0x274 over the mass of the vehicle body at the biped's
-   parent node, times the tick length, gravity and the vehicle definition's
-   factor for entering (+0x274, entering 1: entering or boarding) or for
-   leaving (+0x278, entering 0). Only a vehicle that is itself attached to
-   another object is pushed */
+/* Pushes the vehicle that a biped is in downwards at the biped's position, with the weight of the biped (its
+   definition's mass, +0x274) for one tick. The weight is multiplied by a factor of the vehicle's definition:
+   +0x274 when entering is 1 (the biped gets in or boards), +0x278 when it is 0 (the biped gets out).
+   Only a vehicle that is itself attached to another object is pushed. */
 // @retail 0xe5300
 void biped_apply_vehicle_seat_impulse(long arg_159e6d_4, long entering)
 {
@@ -108,7 +104,7 @@ void biped_apply_vehicle_seat_impulse(long arg_159e6d_4, long entering)
 	}
 }
 
-/* a player (0x21c bytes; the fields read here) */
+/* the player fields read here */
 struct s_weapon_trade_player
 {
 	byte unknown000[0x2c];
@@ -122,9 +118,7 @@ void object_get_facing_vector(long object_index, vector3f *forward);
 real vector3f_normalize_get_length(vector3f *vector);
 bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index, bool *modes);
 
-/* an object, with its header's address formed as well although nothing
-   reads it: that keeps a later lookup of the same object from reusing this
-   one, as in retail (see player_can_trade_weapons) */
+/* Finds an object. local_header is not used; it is there to match the original's code. */
 PRIVATE inline s_biped_interaction_object *e5470_object_get(long object_index)
 {
 	s_biped_interaction_object *object = E5300_OBJECT_GET(object_index);
@@ -133,10 +127,8 @@ PRIVATE inline s_biped_interaction_object *e5470_object_get(long object_index)
 	return object;
 }
 
-/* the weapon a unit holds (unit_get_current_weapon), with the same object
-   and header lookup as e5470_object_get; the unit index expression is
-   evaluated in each lookup (a byte match; the header local is unused, as in
-   e5470_object_get, and without it the function scores 99) */
+/* Finds the weapon that a unit holds, as unit_get_current_weapon does. The unit index is evaluated twice, and
+   local_header is not used; both are there to match the original's code. */
 #define E5470_UNIT_CURRENT_WEAPON(unit_index_expr, out_weapon) \
 	do \
 	{ \
@@ -145,10 +137,9 @@ PRIVATE inline s_biped_interaction_object *e5470_object_get(long object_index)
 		(out_weapon) = unit_weapon_in_slot(local_unit, local_unit->current_weapon_index); \
 	} while (0)
 
-/* whether a player's unit and an AI unit next to it could swap the weapons
-   they hold: both hold one, they stand less than 1.0 apart, the player's
-   unit aims at the other and the other faces it, and each accepts the
-   other's weapon (inferred). */
+/* Whether a player can trade weapons with an AI unit. Both must hold a weapon, their heads must be less than
+   1 unit apart, the player must aim within about 37 degrees of the other's head, and the unit must face the
+   player. Each must also be able to replace the weapon in its first hand by the other's (modes[2]). */
 // @retail 0xe5470
 bool __stdcall player_can_trade_weapons(long player_index, long unit_index)
 {

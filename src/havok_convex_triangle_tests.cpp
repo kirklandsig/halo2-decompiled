@@ -1,12 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): which sides of a triangle's three
-// edges a point lies inside, as three sign bits; and, when asked, the
-// triangle's normal kept and the triangle turned round when the point lies
-// over all three edges but the normal faces away from the search direction.
-// Also a segment against a triangle (havok_convex_reduce_segment_triangle), which is here rather than in
-// a file of its own because retail calls havok_convex_test_triangle_edges from it without saving
-// `this`: the compiler knew havok_convex_test_triangle_edges leaves ecx alone, as it does only for a
-// function earlier in the same file.
+// The convex search tests a point against triangle edges to locate a crossing or narrow
+// the search to a shorter list of vertices.
+
 #include <math.h>
 #include <xmmintrin.h>
 #include "havok_plane_priority.h"
@@ -14,8 +9,7 @@
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 static __declspec(align(16)) const float g_havok_vector_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
-// the closest point on the first segment, the offset from the closest point
-// on the second, and the square of that offset's length (havok_segments_find_closest_points)
+// The offset runs from the closest point on the second segment to the closest point on the first.
 struct s_havok_segment_closest_points
 {
 	__m128 first_point;
@@ -25,8 +19,6 @@ struct s_havok_segment_closest_points
 
 int __cdecl havok_segments_find_closest_points(__m128 const *first_start, __m128 const *first_direction, __m128 const *second_start, __m128 const *second_direction, s_havok_segment_closest_points *result);
 
-
-// the cross product of two vectors' first three terms
 inline __m128 havok_convex_triangle_cross3(__m128 const &a, __m128 const &b)
 {
 	__m128 b_yzx = _mm_shuffle_ps(b, b, 0xc9);
@@ -59,7 +51,7 @@ struct s_havok_oriented_triangle
 	__m128 second_source;
 };
 
-// a segment's two ends, and where each came from
+// Each endpoint keeps its source so the search can swap or discard them together.
 struct s_havok_search_segment
 {
 	__m128 ends[2];
@@ -67,7 +59,7 @@ struct s_havok_search_segment
 	__m128 sources[2];
 };
 
-// a triangle's corners, and where each came from
+// The source points follow their corners when the triangle changes orientation.
 struct s_havok_triangle_with_sources
 {
 	__m128 corners[3];
@@ -75,13 +67,11 @@ struct s_havok_triangle_with_sources
 	__m128 sources[3];
 };
 
-// the sum of a vector's first three terms
 inline __m128 havok_segment_triangle_sum_xyz(__m128 const &v)
 {
 	return _mm_add_ss(_mm_shuffle_ps(v, v, 0xaa), _mm_add_ss(_mm_shuffle_ps(v, v, 0x55), v));
 }
 
-// the point a fraction of the way between two points
 inline __m128 havok_convex_segment_lerp(__m128 const &from, __m128 const &to, __m128 const &fraction)
 {
 	return _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_vector_ones, fraction), from), _mm_mul_ps(fraction, to));
@@ -109,7 +99,9 @@ public:
 	int havok_convex_reduce_segment_triangle(s_havok_search_segment *segment, s_havok_triangle_with_sources *triangle, int *segment_count, int *facet_total, s_havok_triangle_plane_priority own_plane, long value);
 };
 
-// Tests which side of each triangle edge the point lies on and can orient the face along the search direction.
+// Bits 0, 1 and 2 test the edges opposite corners 0, 1 and 2. A mask of 7 means the point projects
+// inside the triangle. If requested, save the normal and reverse an enclosing triangle whose normal
+// opposes the search direction.
 // @retail 0x303360
 int c_havok_convex_feature_reducer::havok_convex_test_triangle_edges(__m128 const *point, s_havok_oriented_triangle *triangle, int orient)
 {
@@ -125,7 +117,7 @@ int c_havok_convex_feature_reducer::havok_convex_test_triangle_edges(__m128 cons
 	__m128 across_ac = havok_convex_triangle_cross3(_mm_sub_ps(p, triangle->vertices[2]), ac);
 	__m128 across_ba = havok_convex_triangle_cross3(_mm_sub_ps(p, triangle->vertices[0]), ba);
 
-	// the three cross products' dot products with the normal
+	// Each lane pairs an edge cross product with the triangle normal for a sign test.
 	__m128 low = _mm_shuffle_ps(across_cb, across_ac, 0x44);
 	__m128 last_low = _mm_shuffle_ps(across_ba, across_ba, 0x44);
 	__m128 zs = _mm_shuffle_ps(_mm_shuffle_ps(across_cb, across_ac, 0xee), _mm_shuffle_ps(across_ba, across_ba, 0xee), 0x88);
@@ -157,9 +149,9 @@ int c_havok_convex_feature_reducer::havok_convex_test_triangle_edges(__m128 cons
 	return outside;
 }
 
-// 1 when the segment crosses the triangle inside it (the crossing is the
-// search's point), 0 when one end of the segment is dropped, 2 when one
-// corner of the triangle is
+// The two tests stay together in this order to match the original code.
+// Return 1 if the segment crosses the triangle interior. Otherwise drop a segment endpoint
+// and return 0, or drop a triangle corner and return 2.
 // @retail 0x3037a0
 int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok_search_segment *segment, s_havok_triangle_with_sources *triangle, int *segment_count, int *facet_total, s_havok_triangle_plane_priority own_plane, long value)
 {
@@ -240,7 +232,8 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 	}
 	float const *old_dot = old_dots.m128_f32;
 #ifdef GAME_BUILD
-	// The console compares the products on its float unit, without rounding.
+	// The PC build uses double precision to avoid rounding the products to floats before comparison
+	// and match the console's floating-point comparison.
 	typedef double kept;
 #else
 	typedef float kept;

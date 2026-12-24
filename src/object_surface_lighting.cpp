@@ -1,8 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
+/* Lights objects from the level's baked lighting: finds the surface under or around an object, samples its
+   colors and normal at that point (or the sky's lights), and builds the lights the object is drawn with. Also
+   holds the walk over the units attached to a unit, and a few small helpers for units. */
 #include "view_context_storage.h"
-/* OBJECT_SURFACE_LIGHTING.CPP: object child iteration, object state helpers and the
-   render model triangle interpolation (positions, texture coordinates,
-   normals and colors at barycentric coordinates) */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -29,7 +29,6 @@ struct s_sky_surface_record
 
 real vector3f_normalize_get_length(vector3f *vector);
 
-/* the value limited to [minimum, maximum] */
 PRIVATE __forceinline real pinned_real(real const &value, real minimum, real maximum)
 {
 	if (value < minimum) return minimum;
@@ -37,7 +36,10 @@ PRIVATE __forceinline real pinned_real(real const &value, real minimum, real max
 	return value;
 }
 
-// Combines sky light directions and colors and uses the ambient sky color when the light is blocked.
+// Samples the sky of the current view for a point: adds up the directions of the sky's lights and mixes their
+// colors by power. The light counts only when a line of 100 units along that direction hits a surface whose
+// word at 0x5a is NONE; otherwise, also when it hits nothing, the sky's ambient color is used. The base color
+// is a fixed gray. Returns 0, or 2 when the view has no sky.
 // @retail 0xd1a30
 long __stdcall object_lighting_sample_sky(long ignore_object_index, point3f const *point, s_sky_surface_record *record)
 {
@@ -204,8 +206,8 @@ struct s_object_header
 #define OBJECT_FROM_INDEX(index) (((s_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 #define TAG_FROM_OBJECT(object) ((s_object_tag *)g_tag_instances[(object)->tag_index & 0xffff].bytes)
 
-
-/* advances the child iterator to the next child object of type 0 or 1 */
+/* Moves to the next biped or vehicle (type 0 or 1) attached to the root unit, and after those to the ones
+   attached to each unit that the root's model variant created. Returns false at the end. */
 // @retail 0xd0690
 bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 {
@@ -286,7 +288,6 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 	return result;
 }
 
-// Sets both the desired aim and the desired look direction to the supplied vector.
 // @retail 0xd0930
 void unit_set_aim_and_look(long object_index, vector3f *vector)
 {
@@ -308,7 +309,8 @@ void __stdcall unit_clear_replicated_assignments(long object_index)
 	object->replicated_actor_slot = NONE;
 }
 
-// Sets heat and clamps the first magazine counts for loaded and reserve rounds on the selected weapon.
+// Sets the heat of the weapon in a unit's slot, and the loaded (a) and reserve (b) rounds of its first
+// magazine, each limited to what the weapon's definition allows.
 // @retail 0xd0b70
 void unit_update_weapon_ammunition(long object_index, long a, long b, real value, long slot)
 {
@@ -331,7 +333,7 @@ void unit_update_weapon_ammunition(long object_index, long a, long b, real value
 	}
 }
 
-// Clears the animation trigger if it belongs to the sound source being released.
+// Clears the sound of the unit's animation state if it is the one given. Called when that sound stops.
 // @retail 0xd0dc0
 void unit_animation_clear_sound_trigger(long object_index, long value)
 {
@@ -342,7 +344,8 @@ void unit_animation_clear_sound_trigger(long object_index, long value)
 		entry->value = NONE;
 }
 
-// Calculates the current boost fraction from the unit timers and the boost ramp times in its definition.
+// Returns how strong a unit's boost is, 0 to 1: it rises over the definition's rise time and, once the
+// cooldown timer runs, falls over its fall time.
 // @retail 0xd1210
 real unit_get_boost_fraction(long object_index)
 {
@@ -364,7 +367,9 @@ real unit_get_boost_fraction(long object_index)
 	return 0.0f;
 }
 
-// Returns the barrel blend weight from recent firing by the opposite hand, defaulting to one.
+// Returns how lately the unit's other hand fired: 1 right after a shot, falling to 0 in 0.3 seconds. The
+// weapon in the current slot looks at the second hand's timer, any other weapon at the first hand's. Returns
+// 1 without a unit or weapon.
 // @retail 0xd1490
 real unit_weapon_get_barrel_blend(long object_index, long child_index)
 {
@@ -423,7 +428,7 @@ void __stdcall unit_on_player_removed(long unit_index, long object_index);
 void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_mask, long node_count, struct real_quaternion_transform *transforms);
 void __stdcall unit_adjust_root_matrix(long unit_index, transform4x3f *matrix);
 void __stdcall unit_adjust_node_matrices(long unit_index, long node_count, transform4x3f *nodes);
-void __stdcall unit_dialogue_adopt_sound(long arg_0, long arg_1, long arg_2);
+void __stdcall unit_dialogue_adopt_sound(long unit_index, long definition_index, long playing_sound_index);
 void __stdcall callback_ignore_argument(dword value);
 
 struct s_vertex_block
@@ -492,7 +497,9 @@ struct s_surface_colour_group
 	s_surface_colour_bucket *other_buckets;
 };
 
-// Finds the resident vertex color block for a lightmap bucket and sets its starting byte offset.
+// Finds the baked vertex colors of an instance, or of another bucket starting at vertex_index, and sets where
+// they start in the block. Returns null when they are not loaded. A color takes 4 bytes in a block of type
+// 0x2e and 3 in the others.
 // @retail 0xd35a0
 s_vertex_block *lightmap_get_vertex_color_block(long index, s_surface_colour_group *group, bool instance, long vertex_index)
 {
@@ -524,6 +531,10 @@ s_vertex_block *lightmap_get_vertex_color_block(long index, s_surface_colour_gro
 	return result;
 }
 
+/* The triangle a lighting sample falls on, with the barycentric coordinates u and v of the point: of a
+   cluster or an instance of the structure or, when the first long of object_index is not NONE, of an object's
+   model. Then the longs at 0xc and 0x14 are the render model and its section. lightmap_part_index is the
+   triangle's number. */
 struct s_structure_lightmap_triangle
 {
 	long cluster_index;
@@ -550,7 +561,8 @@ struct s_surface_geometry_resource
 struct s_structure_geometry_resource;
 long structure_geometry_get_sections(s_structure_geometry_resource *resource);
 
-// Looks up the resident geometry section for a triangle in a structure cluster or instance.
+// Finds the geometry of the structure cluster or instance a triangle is in. Returns false when it is not
+// loaded or when the triangle belongs to an object.
 // @retail 0xd1d70
 bool lightmap_get_triangle_mesh(s_structure_lightmap_triangle const *triangle, s_mesh **out)
 {
@@ -581,6 +593,8 @@ bool lightmap_get_triangle_mesh(s_structure_lightmap_triangle const *triangle, s
 	return result;
 }
 
+/* The types of a mesh's vertex blocks: texture coordinates as floats (0x18, 0x1e) or as 16-bit values (0x1f),
+   colors of 4 bytes (0x2e) or 3 bytes (0x2f), and normals packed in 32 bits (0x30). */
 #define MESH_BLOCK_UV_FLOAT 0x18
 #define MESH_BLOCK_UV_A 0x1e
 #define MESH_BLOCK_UV_B 0x1f
@@ -588,6 +602,7 @@ bool lightmap_get_triangle_mesh(s_structure_lightmap_triangle const *triangle, s
 #define MESH_BLOCK_COLOR_B 0x2f
 #define MESH_BLOCK_NORMAL 0x30
 
+/* Unpacks a signed 16-bit value to the range -1 to 1. */
 static inline real dequantize16(short value)
 {
 	return ((real)value * 2.0f + 1.0f) * (1.0f / 65535.0f);
@@ -607,7 +622,8 @@ static inline void unpack_point(byte *data, long index, point2f *point)
 	point->y = dequantize16(p[1]);
 }
 
-// Interpolates the lightmap coordinates of a triangle from floating point or compressed vertex values.
+// Interpolates the lightmap coordinates of a triangle, from the first vertex block after the third that holds
+// such coordinates. If there is none, the last block is read as if it did.
 // @retail 0xd2bf0
 void lightmap_interpolate_uv(s_mesh *mesh, long triangle_index, real u, real v, real *out_a, real *out_b)
 {
@@ -716,6 +732,7 @@ void surface_interpolate_base_uv(s_mesh *mesh, long triangle_index, real u, real
 	*out_b = pinned_real(*out_b, -1000.0f, 1000.0f);
 }
 
+/* Unpacks a normal whose x, y and z take 11, 11 and 10 bits. */
 static inline void unpack_normal(dword value, vector3f *vector)
 {
 	vector->i = ((real)(long)(value << 21) * (1.0f / 1048576.0f) + 1.0f) * (1.0f / 2047.0f);
@@ -725,7 +742,8 @@ static inline void unpack_normal(dword value, vector3f *vector)
 	vector->k = ((real)(long)(value << 22) * (1.0f / 2097152.0f) + 1.0f) * (1.0f / 1023.0f);
 }
 
-// Unpacks and interpolates the three vertex normals at a point on a triangle.
+// Interpolates the vertex normals at a point on a triangle. The result does not have unit length. Returns
+// false for a mesh without a fourth vertex block.
 // @retail 0xd31c0
 bool surface_interpolate_normal(s_mesh *mesh, real u, real v, long triangle_index, vector3f *out)
 {
@@ -763,7 +781,8 @@ bool surface_interpolate_normal(s_mesh *mesh, real u, real v, long triangle_inde
 	return result;
 }
 
-// Interpolates the vertex colors stored in the mesh at a point on a triangle.
+// Interpolates the vertex colors stored in the mesh at a point on a triangle. Returns false for a mesh
+// without a fourth vertex block.
 // @retail 0xd33a0
 bool surface_interpolate_mesh_color(s_mesh *mesh, long triangle_index, real u, real v, color3f *out)
 {
@@ -828,7 +847,7 @@ bool surface_interpolate_mesh_color(s_mesh *mesh, long triangle_index, real u, r
 	return result;
 }
 
-// Interpolates the triangle colors from a separate lightmap vertex block at its current offset.
+// Interpolates the baked vertex colors that lightmap_get_vertex_color_block found, at a point on a triangle.
 // @retail 0xd3630
 bool lightmap_interpolate_vertex_color(s_vertex_block *block, long triangle_index, s_mesh *mesh, real u, real v, color3f *out)
 {
@@ -872,7 +891,8 @@ bool lightmap_interpolate_vertex_color(s_vertex_block *block, long triangle_inde
 	return result;
 }
 
-// Follows attached units to their root and starts a rider search at its first child.
+// Starts the walk over the units attached to a unit. A unit that its parent's model variant created stands
+// for that parent, so the walk begins at the topmost one.
 // @retail 0xd0620
 void unit_rider_iterator_begin(s_object_child_iterator *iterator, long object_index)
 {
@@ -895,6 +915,8 @@ void unit_rider_iterator_begin(s_object_child_iterator *iterator, long object_in
 	iterator->next = object->first_child;
 }
 
+/* A lighting sample of a surface: its normal, its own color (color_a) and the color of the light on it
+   (color_b). */
 struct s_effect_color_query
 {
 	real normal_x;
@@ -914,6 +936,7 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_effect_co
 struct s_structure_collision_result;
 bool lightmap_triangle_from_collision(s_structure_collision_result const *collision, void *surface);
 
+/* The rays of a sample with several directions, and the one ray, straight down, of a plain sample. */
 extern vector3f const g_surface_lighting_ray_table[5] =
 {
     { -10.0f, 0.0f, 0.0f }, { 10.0f, 0.0f, 0.0f },
@@ -921,7 +944,10 @@ extern vector3f const g_surface_lighting_ray_table[5] =
 };
 extern vector3f const g_surface_lighting_default_ray = { 0.0f, 0.0f, -10.0f };
 
-// Traces up to five rays from a point to sample lighting on nearby surfaces.
+// Traces rays from a point and samples the lighting where the first one hits: one ray 10 units down, or five
+// rays with flag 1, or supplied_direction with flag 4. value lets the rays hit objects, other than the one
+// given. Returns the status of the sample: 0 good, 1 the data is not loaded yet, 2 nothing was hit, 3 only a
+// texture of lower resolution was sampled. The locals share one struct to match the original's code.
 // @retail 0xd2a50
 long __stdcall surface_lighting_trace_rays(long flags, long object_index, bool value, s_effect_color_query *query,
     long supplied_direction, point3f const *point)
@@ -962,7 +988,8 @@ long __stdcall surface_lighting_trace_rays(long flags, long object_index, bool v
     return result;
 }
 
-// Converts a collision result to a triangle and samples its colors and lighting direction.
+// Samples the lighting at the point of a collision. Returns a status as surface_lighting_trace_rays does. The
+// extra pointer to query matches the original's code.
 // @retail 0xd2bb0
 long surface_lighting_sample_collision(void *source, s_effect_color_query *query)
 {
@@ -974,7 +1001,7 @@ long surface_lighting_sample_collision(void *source, s_effect_color_query *query
     return result;
 }
 
-/* a query's flags without the option that samples several directions */
+/* The flags of a query without the one that asks for several rays. */
 #define SURFACE_QUERY_FLAGS_ONE_DIRECTION(flags) ((flags) & 1 ? (flags) & ~1 : (flags))
 
 PRIVATE __forceinline bool surface_status_failed(long status)
@@ -982,7 +1009,11 @@ PRIVATE __forceinline bool surface_status_failed(long status)
     return status == 1 || status == 2 || status == 3;
 }
 
-// Samples surfaces from the object center and tries sky lighting for eligible objects when the rays fail.
+// Samples the lighting around an object's center. Returns 1 if that worked, and also, with the query
+// untouched, when the level has no baked lighting for the current structure; 0 if it failed. After a failed
+// trace with several rays a single ray is tried, but the first failure still counts. Unless only a texture of
+// lower resolution was found, the sky is then tried for vehicles of types 3 and 5, for bipeds in physics mode
+// 2 and for creatures with bit 4 set in the flags at 0xd4 of their definition, and its result decides.
 // @retail 0xd1850
 long object_lighting_sample_environment(long object_index, bool value, s_effect_color_query *query)
 {
@@ -1079,12 +1110,13 @@ struct s_lighting_parameter_block
 void vector3f_limit_steepness(vector3f const *input, vector3f *output, real angle);
 real magnitude3d(vector3f const *vector);
 real tag_function_evaluate_fraction(void const *function, real input, real range);
-real tag_function_scale_to_bounds(s_tag_data const *function, real value); /* the value mapped to the function's bounds */
-extern real const g_math_degrees_to_radians; /* radians in a degree (src/globals.cpp) */
+/* Gives the value mapped to the function's bounds. */
+real tag_function_scale_to_bounds(s_tag_data const *function, real value);
+extern real const g_math_degrees_to_radians;
 
 #define lighting_pin(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
 
-/* lighting_pin with the value and its bounds read through references */
+/* Does the same as lighting_pin, but reads the value and its bounds again at each use. */
 PRIVATE __forceinline real lighting_pinned(real const &value, real const &minimum, real const &maximum)
 {
 	if (value < minimum) return minimum;
@@ -1111,6 +1143,7 @@ PRIVATE __forceinline void lighting_negate(vector3f *vector)
 	vector->k = 0.0f - vector->k;
 }
 
+/* Normalizes a vector whose squared length is given. Returns its length, or 0 if it is too short. */
 PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 {
     real magnitude = (real)sqrt(square);
@@ -1125,10 +1158,13 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
     return 0.0f;
 }
 
-void vector3d_apply_axis_rotation(vector3f *v, vector3f const *axis, real sine, real cosine); /* inline in src/game_time_and_random.cpp */
+void vector3d_apply_axis_rotation(vector3f *v, vector3f const *axis, real sine, real cosine);
 
-// Every pin of a colour reads its value and its bounds again at each use, as lighting_pinned does. Match-only: the locals
-// angle1, fade and luminance2 (used once), `adjusted` filled by copy_vector, the parentheses in the green and blue blend.
+// Builds an object's lights from a surface sample and the lighting parameters for the object's type. An entry
+// with flag 1 is for every type, one with flag 1 << (type + 1) for that type, and the last that fits is used.
+// Returns false when none does. The colors are limited to the entry's bounds, and direction2 is direction1
+// reversed and turned by the entry's angle. The locals used once, the copy into adjusted and the parentheses
+// in the blend match the original's code.
 // @retail 0xd37f0
 bool object_lighting_apply_parameters(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -1203,8 +1239,11 @@ real g_object_lighting_steepness_limit = 15.0f;
 real g_object_lighting_fill_turn_degrees = 5.0f;
 real vector3f_normalize_get_length(vector3f *vector);
 
-
-// The one-use locals, the two copies of the turn angle and the order of the early square are match-only.
+// Builds the lights an object is drawn with from a surface sample: a primary and a secondary light, an
+// ambient color, and the direction (direction0) and strength of its shadow. The parameters come from the
+// scenario's own tag or else from the globals; without an entry for the object's type, fixed values are used,
+// with a brighter ambient color for bipeds, vehicles and weapons (types 0 to 2). flag has no effect. The
+// reads of flag, the locals used once and the order of the terms match the original's code.
 // @retail 0xd4080
 void object_lighting_build_record(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
@@ -1343,7 +1382,9 @@ bool __stdcall bitmap_from_surface(D3DSurface *surface, byte *bitmap);
 dword bitmap_sample_color(s_bitmap_element const *bitmap, point2f const *uv, real detail);
 dword lightmap_palette_get_color(long index, dword entry);
 
-// Samples a lightmap bitmap at the given coordinates and resolves the palette for indexed pixels.
+// Samples a lightmap bitmap at the given coordinates. Bitmaps of format 0x12 hold indices into the palette.
+// Flag 2 waits for the full-size texture. Returns 0 for a good sample, 1 when the bitmap cannot be sampled
+// yet, which gives black, and 3 for a sample from a smaller texture, while the full size is requested.
 // @retail 0xd2f90
 long lightmap_sample_bitmap(long flags, short bitmap_index, long palette_index, real u, real v, color3f *out)
 {
@@ -1402,7 +1443,8 @@ long lightmap_sample_bitmap(long flags, short bitmap_index, long palette_index, 
     return result;
 }
 
-// Samples the first bitmap of a material texture and returns black on failure.
+// Samples the first bitmap of a bitmap tag. When it is not loaded this gives black, returns false and
+// requests it. Flag 2 waits for the full-size texture.
 // @retail 0xd30d0
 bool surface_sample_base_texture(long tag, long flags, real u, real v, color3f *out)
 {
@@ -1453,7 +1495,7 @@ struct s_default_color_view
 extern s_default_color_view *g_color_argb_black;
 extern color3f *g_color_rgb_gray;
 
-/* an instance's or cluster's lightmap bitmap (4 bytes) */
+/* Which lightmap bitmap and palette an instance or a cluster uses. */
 struct s_lightmap_bitmap_entry
 {
     short bitmap_index;
@@ -1461,13 +1503,13 @@ struct s_lightmap_bitmap_entry
     byte unknown3;
 };
 
-// Samples and clamps the lightmap bitmap color at a point on a structure triangle.
+// Samples the lightmap color at a point on a structure triangle, limited to 0 to 1. Returns false for an
+// object's triangle or without a full-size bitmap.
 // @retail 0xd16d0
 bool lightmap_sample_triangle(s_structure_lightmap_triangle const *triangle, color3f *out, real *weight)
 {
     bool result = false;
-    /* never assigned: retail hands back whatever this slot holds (the one
-       caller ignores it) */
+    /* Never assigned: the original returns whatever is in this place, and its one caller ignores it. */
     real sample_weight;
     if (*(long const *)triangle->object_index == NONE)
     {
@@ -1521,7 +1563,8 @@ struct s_cluster_query;
 struct s_structure_collision_result;
 bool structure_get_lightmap_triangle(s_structure_collision_result const *query, s_structure_lightmap_triangle *triangle);
 
-// Writes the lightmap color at a collision or a default color and always returns false.
+// Gives the lightmap color at a collision, or black. It always returns false, so its caller, the creation of
+// decals, never uses the color.
 // @retail 0xd47d0
 bool __stdcall lightmap_get_collision_color(s_cluster_query const *query, color3f *out)
 {
@@ -1559,6 +1602,7 @@ PRIVATE __forceinline void surface_pin_color(color3f *color)
     pin_real(&color->blue, 0.0f, 1.0f);
 }
 
+/* Unpacks the five 16-bit values of a light transfer sample. */
 PRIVATE __forceinline void surface_sample_unpack(short const *source, s_sample_point *point)
 {
     point->index = (real)source[0];
@@ -1568,16 +1612,12 @@ PRIVATE __forceinline void surface_sample_unpack(short const *source, s_sample_p
     point->weight[3] = dequantize16(source[4]);
 }
 
-/* the colour query for a surface: a structure triangle samples its lightmap (per vertex or from the bitmap) and
-   base colour, a model section blends its dynamic and base lighting by luminance */
-// Matches retail byte for byte. What its bytes need: every vector scaling goes through vector3f_scale (a
-// `for (component < 3)` loop in front of a call raises that block's estimated frequency, and the link-time inliner
-// then expands the magnitude and material lookups that retail calls); each format arm forms its three sample
-// pointers up front (retail scales vertices[0] once ahead of the format test and builds a, b, c in order); the
-// block lookup's definition is named as at the other light_transfer_get_vertex_stream callers (retail loads it and copies it to EDI); the
-// result block stores the flag again in both arms (retail's zero in EBX, 1 / EBX after the result); the blend is
-// two scalings and an add; the weights are written red first; and the instance test reads the triangle's
-// instance index itself (the local copy flips the address's base and index registers).
+// Samples the lighting at a point on a triangle: the surface's normal, its own color and the color of the
+// light on it. A structure triangle takes the light from its baked vertex colors or its lightmap bitmap;
+// parts that skip the lightmap give a fixed gray if value is set. A triangle of an object's model adds the
+// light transferred to its vertices to the mesh's own vertex colors, and mixes the two normals by brightness.
+// Returns a status as surface_lighting_trace_rays does. The scalings through vector3f_scale, the sample
+// pointers formed first and the result stored in both arms match the original's code.
 // @retail 0xd1e10
 long __stdcall surface_lighting_sample_triangle(void const *surface, s_effect_color_query *query, long flags, bool value)
 {
@@ -1669,7 +1709,7 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_effect_co
                 if (block)
                 {
                     byte *data = *(byte **)(block + 0xc) + *(long *)(block + 4);
-                    // Each format stores five values per sample.
+                    // A sample has five values: 16-bit ones in a block of type 0x39, floats in any other.
                     if (block[0] != 0x39)
                     {
                         s_sample_point *sample_a = (s_sample_point *)data + vertices[0];

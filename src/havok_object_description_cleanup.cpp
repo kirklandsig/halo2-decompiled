@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
+// Physics descriptions and transform query volumes release their storage here.
 #include "havok_transform_query_volume.h"
-// Havok (third-party physics library): calls a game object's method as a
-// free function.
 
 struct s_havok_body_property_storage
 {
@@ -13,12 +12,12 @@ struct s_havok_body_property_storage
 	void havok_body_properties_release();
 };
 
-// Releases the property array of a physics object description if the description owns it.
+// The description frees the property array only if it owns the storage.
 // @retail 0x30b6f0
 void __cdecl havok_description_release_properties(s_havok_body_property_storage *object)
 {
 	object->havok_body_properties_release();
 }
 
-// its destructor, which is the listened object's
+// The observed volume base notifies listeners and releases both arrays.
 // @retail 0x30b700 destructor c_havok_transform_volume_base

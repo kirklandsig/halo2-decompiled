@@ -1,4 +1,7 @@
 // @flags /O2 /Ob1 /Gr
+/* While a match fills up, the host checks the roster against the selected hopper and publishes
+   the time left to join or start. The other members of the party follow their leader. */
+
 #include "base_definitions.h"
 #include "session_states.h"
 #include "network_configuration_records.h"
@@ -10,7 +13,8 @@
 struct s_surface_description;
 struct s_match_player_list;
 
-/* a value of the session's properties (src/party_and_match_sessions.cpp) */
+/* The host reports up to 1023 seconds left to gather players (kind 2) or start (kind 3).
+   Kind 4 means the host is waiting for all members to have the map ready. */
 struct s_session_property_value
 {
 	long kind;
@@ -22,7 +26,8 @@ struct s_session_property_value
 	long remaining_start_time;
 };
 
-/* the ratings of a session's players (matchmaking_session_rate_players, src/network_session_codecs.cpp) */
+/* matchmaking_session_rate_players groups the players by party. Each bit in group_mask
+   represents a party size that could fill a missing team, starting with bit zero for one player. */
 struct s_matchmaking_ratings
 {
 	long average;
@@ -45,7 +50,7 @@ struct s_matchmaking_ratings
 	dword group_mask;
 };
 
-/* the players of the session's published summary (src/session_client_requests.cpp) */
+/* The published roster can include players who have yet to join the match session. */
 struct s_session_player_summary
 {
 	byte unknown000[0x184];
@@ -53,66 +58,66 @@ struct s_session_player_summary
 	dword players[16][3];
 };
 
-/* the longest wait for more players, in milliseconds (matchmaking_hopper_build_common stores it) */
+/* matchmaking_hopper_build_common stores the limit for gathering players in milliseconds. */
 struct s_session_variant
 {
 	byte unknown000[0x59c];
 	long maximum_wait;
 };
 
-void matchmaking_follow_leader(c_session_state *arg_0);
-s_surface_description *matchmaking_hopper_get(long arg_0);
-long matchmaking_hopper_get_maximum_imbalance(s_surface_description *arg_0);
-long matchmaking_hopper_get_start_delay(s_surface_description *arg_0, long arg_1);
-bool matchmaking_hopper_has_teams(s_surface_description *arg_0);
-long matchmaking_hopper_maximum_party_team(s_surface_description *arg_0);
-long matchmaking_hopper_minimum_party_team(s_surface_description *arg_0);
-bool matchmaking_hopper_has_party_teams(s_surface_description *arg_0);
-long matchmaking_hopper_maximum_team_size(s_surface_description *arg_0);
-long matchmaking_hopper_get_team_count(s_surface_description *arg_0);
-bool matchmaking_hopper_is_party_limited(s_surface_description *arg_0);
-bool matchmaking_session_rate_players(c_network_game_session *arg_0, s_matchmaking_ratings *arg_1);
-bool network_session_players_match(c_network_game_session *arg_0, c_network_game_session *arg_1);
-long network_session_get_maximum_players(c_network_game_session *arg_0);
-long network_session_find_player(c_network_game_session *arg_0, const dword *arg_1);
-bool network_session_members_ready(c_network_game_session *arg_0, dword *arg_1);
-bool online_round_create_id(unsigned __int64 *arg_0);
-bool network_session_host_set_id49f0(c_network_game_session *arg_0, const s_session_id *arg_1);
-bool network_session_host_set_data49cc(c_network_game_session *arg_0, const dword *arg_1);
-void session_property_value_set_kind2(s_session_property_value *arg_0, long arg_1);
-void session_property_value_set_kind3(s_session_property_value *arg_0, long arg_1);
-bool matchmaking_is_round_registered(c_session_state_matchmaking *arg_0);
-bool balance_teams_by_count(long arg_0, long arg_1, bool arg_2, long arg_3, long arg_4,
-	bool arg_5, long arg_6, long const *arg_7, long *arg_8);
-bool balance_teams(long arg_0, long arg_1, bool arg_2, long arg_3, long arg_4,
-	bool arg_5, long arg_6, long const *arg_7, long const *arg_8, bool arg_9, long *arg_10);
-void matchmaking_assign_teams(c_session_state_matchmaking *arg_0, long arg_1,
-	const s_match_player_list *arg_2, const long *arg_3);
+void matchmaking_follow_leader(c_session_state *state);
+s_surface_description *matchmaking_hopper_get(long index);
+long matchmaking_hopper_get_maximum_imbalance(s_surface_description *hopper);
+long matchmaking_hopper_get_start_delay(s_surface_description *hopper, long player_count);
+bool matchmaking_hopper_has_teams(s_surface_description *hopper);
+long matchmaking_hopper_maximum_party_team(s_surface_description *hopper);
+long matchmaking_hopper_minimum_party_team(s_surface_description *hopper);
+bool matchmaking_hopper_has_party_teams(s_surface_description *hopper);
+long matchmaking_hopper_maximum_team_size(s_surface_description *hopper);
+long matchmaking_hopper_get_team_count(s_surface_description *hopper);
+bool matchmaking_hopper_is_party_limited(s_surface_description *hopper);
+bool matchmaking_session_rate_players(c_network_game_session *session, s_matchmaking_ratings *ratings);
+bool network_session_players_match(c_network_game_session *party, c_network_game_session *match);
+long network_session_get_maximum_players(c_network_game_session *session);
+long network_session_find_player(c_network_game_session *session, const dword *identity);
+bool network_session_members_ready(c_network_game_session *session, dword *unready_mask);
+bool online_round_create_id(unsigned __int64 *round_id);
+bool network_session_host_set_id49f0(c_network_game_session *session, const s_session_id *round_id);
+bool network_session_host_set_data49cc(c_network_game_session *session, const dword *progress);
+void session_property_value_set_kind2(s_session_property_value *property, long seconds_left);
+void session_property_value_set_kind3(s_session_property_value *property, long seconds_left);
+bool matchmaking_is_round_registered(c_session_state_matchmaking *state);
+bool balance_teams_by_count(long team_count, long team_limit, bool flag_parties, long flag_min, long flag_max,
+	bool by_party, long player_count, long const *groups, long *imbalance);
+bool balance_teams(long team_count, long team_limit, bool flag_parties, long flag_min, long flag_max,
+	bool by_party, long player_count, long const *groups, long const *levels, bool optimize, long *teams);
+void matchmaking_assign_teams(c_session_state_matchmaking *state, long hopper_index,
+	const s_match_player_list *players, const long *team_indices);
 
-/* the milliseconds since a machine time, as in network_session_host_and_peers.cpp and
-   session_client_requests.cpp; retail expands network_clock_elapsed */
+/* The network clock measures both waits in milliseconds. */
 static inline long network_session_time_since(long time)
 {
 	return time_now() - time;
 }
 
-/* a matchmaking session's host update while it waits for players: rates the players it has, waits for more until
-   the variant's limit, forms the teams and starts the match, or gives up when the time is over */
+/* In party mode 11 the host waits for players and round registration before assigning teams.
+   A ready match advances to mode 12. A timeout or failed team assignment sends the party back
+   to mode 6 to choose between hosting and searching again. */
 // @retail 0x71730
-bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *arg_0)
+bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 {
 	bool result = false;
-	s_session_owner *owner = arg_0->owner;
+	s_session_owner *owner = state->owner;
 	c_network_game_session *session = owner->session_a;
 	c_network_game_session *other = owner->session_b;
 
 	if (session->type == 11)
 	{
 		if (!session->is_session_host())
-			matchmaking_follow_leader(arg_0);
+			matchmaking_follow_leader(state);
 		else if (!other->is_session_host())
 		{
-			arg_0->mode = 14;
+			state->mode = 14;
 			result = true;
 		}
 		else
@@ -120,7 +125,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *arg_0)
 			long variant_index = other->get_value_49c8();
 			s_surface_description *variant = matchmaking_hopper_get(variant_index);
 			s_session_player_summary const *summary = (s_session_player_summary const *)other->get_data_4a00();
-			long elapsed = network_session_time_since(arg_0->hosting_start_time);
+			long elapsed = network_session_time_since(state->hosting_start_time);
 			c_session_client *client = owner->client;
 			bool leave = false;
 			bool ready = false;
@@ -135,21 +140,22 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *arg_0)
 			property.public_player_count = 0;
 			property.remaining_gather_time = 0;
 			property.remaining_start_time = 0;
-			if (other->player_count > arg_0->last_player_count)
+			/* Only a new high in player count restarts the gather and start timers. */
+			if (other->player_count > state->last_player_count)
 			{
-				arg_0->last_player_count = other->player_count;
-				arg_0->last_player_time = time_now();
+				state->last_player_count = other->player_count;
+				state->last_player_time = time_now();
 			}
-			long waited = network_session_time_since(arg_0->last_player_time);
+			long waited = network_session_time_since(state->last_player_time);
 
 			if (!variant)
 			{
-				arg_0->mode = 7;
+				state->mode = 7;
 				result = true;
 			}
 			else if (!summary)
 			{
-				arg_0->mode = 7;
+				state->mode = 7;
 				result = true;
 			}
 			else if (matchmaking_session_rate_players(other, &ratings) &&
@@ -161,15 +167,17 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *arg_0)
 
 			if (!valid)
 			{
-				if (arg_0->mode == 3)
+				if (state->mode == 3)
 					leave = true;
 			}
 			else
 			{
+				/* Client mode 2 admits queued players. Mode 1 rejects pending requests. */
 				if (!client->mode && (elapsed > g_network_configuration.admission_wait_time * 1000 ||
 					client->request_count > g_network_configuration.pending_request_count))
 					client->mode = 2;
 
+				/* The match must include the whole party and every listed player. */
 				ready = true;
 				if (!network_session_players_match(session, other))
 					ready = false;
@@ -192,6 +200,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *arg_0)
 					{
 						long wait = matchmaking_hopper_get_start_delay(variant, other->player_count);
 
+						/* A delay of 0x7fffffff rules out this player count. */
 						if (wait == 0x7fffffff || wait > waited)
 						{
 							ready = false;
@@ -234,7 +243,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *arg_0)
 					}
 					if (client->mode != 1)
 						client->mode = 1;
-					ready = matchmaking_is_round_registered(arg_0);
+					ready = matchmaking_is_round_registered(state);
 					if (ready)
 					{
 						long team_indices[16];
@@ -244,6 +253,9 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *arg_0)
 						{
 							long imbalance;
 
+							/* The first attempt keeps parties together.
+							   Only unrestricted hoppers allow a second
+							   attempt with individual players. */
 							if (balance_teams_by_count(matchmaking_hopper_get_team_count(variant),
 									matchmaking_hopper_maximum_team_size(variant), matchmaking_hopper_has_party_teams(variant), matchmaking_hopper_minimum_party_team(variant),
 									matchmaking_hopper_maximum_party_team(variant), true, ratings.player_count, ratings.groups, &imbalance) &&
@@ -269,7 +281,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *arg_0)
 							balanced = true;
 						}
 						if (balanced)
-							matchmaking_assign_teams(arg_0, variant_index, (s_match_player_list const *)&ratings, team_indices);
+							matchmaking_assign_teams(state, variant_index, (s_match_player_list const *)&ratings, team_indices);
 						else
 						{
 							ready = false;
@@ -281,13 +293,14 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *arg_0)
 
 			if (!ready)
 			{
-				if (((s_session_variant const *)variant)->maximum_wait + arg_0->extra_wait <= waited)
+				/* The timeout still reads the hopper if the lookup returned NULL. */
+				if (((s_session_variant const *)variant)->maximum_wait + state->extra_wait <= waited)
 					leave = true;
 				else
 				{
 					if (!property.kind)
 						session_property_value_set_kind2(&property,
-							(((s_session_variant const *)variant)->maximum_wait + arg_0->extra_wait - waited) / 1000);
+							(((s_session_variant const *)variant)->maximum_wait + state->extra_wait - waited) / 1000);
 					network_session_host_set_data49cc(other, (dword const *)&property);
 				}
 			}

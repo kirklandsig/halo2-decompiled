@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* ONLINE_PRESENCE.CPP: the Live presence task (online task type 33): the
-   users it watches and the state they publish */
+/* Watches what other users are doing through an online task (type 33), and keeps a cache of the clan names of
+   users that the menus show. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -12,6 +12,7 @@
 #include <wchar.h>
 #include "online_presence_cache.h"
 
+/* the time in milliseconds by which cache entries grow old */
 static inline dword presence_cache_time(void)
 {
 	return g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
@@ -22,7 +23,8 @@ void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *de
 long online_teams_enumerate(long controller_index, XUID const *xuid);
 long player_slot_find_signed_in(long mode);
 
-// Stores the team name that the running task found, then starts a task for the next user that waits for one.
+// Stores the clan that the running task found for a user, then starts a task for the next user that waits for
+// one. A user without a clan, and a failed task, leave an empty name and an id of 0 in the entry.
 // @retail 0x8bf70
 void presence_name_cache_update(s_presence_name_cache *cache)
 {
@@ -95,7 +97,9 @@ void presence_name_cache_update(s_presence_name_cache *cache)
 	}
 }
 
-// Finds the team name and id of a user in the cache, or asks for them if they are missing or too old.
+// Finds the clan name and id of a user in the cache. If they are missing or too old, it returns false and
+// marks an entry (for a new user the oldest one) for presence_name_cache_update to look up. With allow_stale
+// an answer of any age is good, and nothing is looked up.
 // @retail 0x8c150
 bool __stdcall presence_name_cache_find_team(void *cache, long allow_stale, unsigned __int64 *user_id,
 	void *name, unsigned __int64 *team_id)
@@ -143,7 +147,10 @@ bool __stdcall presence_name_cache_find_team(void *cache, long allow_stale, unsi
 	return result;
 }
 
-/* a user's presence state as the game's friend flags */
+/* Turns a user's presence state into the game's friend flags: 1 online, 2 has voice, 4 playing, 8 can be
+   joined, 0x10 sent a friend request, 0x80 sent a game invitation (0x40 as well if it is for this title),
+   0x200 sent a custom message, 0x400 sent a clan invitation, 0x1000 sent a competition reminder, 0x2000 a
+   competition request. */
 // @retail 0x8c280
 dword online_presence_get_flags(DWORD state, DWORD title_id)
 {
@@ -185,6 +192,7 @@ dword online_presence_get_flags(DWORD state, DWORD title_id)
 	return flags;
 }
 
+// Starts the task (type 33) that watches the presence of other users for a controller, or returns NONE.
 // @retail 0x8c320
 long online_presence_task_new(DWORD controller_index)
 {
@@ -211,18 +219,21 @@ long online_presence_task_new(DWORD controller_index)
 	return task_index;
 }
 
-PRIVATE __forceinline s_online_operation_record *online_task_get_from_pool(long arg_0, s_record_pool *arg_1)
+/* The lookup of online_task_try_get without its test for NONE. Written so to match the original's code. */
+PRIVATE __forceinline s_online_operation_record *online_task_get_from_pool(long task_index, s_record_pool *pool)
 {
- s_online_operation_record *local_0 = 0;
- long local_1 = arg_0 & 0xffff;
- if (local_1 < arg_1->high_water_index)
+ s_online_operation_record *task = 0;
+ long slot_index = task_index & 0xffff;
+ if (slot_index < pool->high_water_index)
  {
-  byte *local_2 = arg_1->data + arg_1->size * local_1;
-  short local_3 = *(short *)local_2;
-  if (local_3 != 0 && local_3 == (arg_0 >> 16)) local_0 = (s_online_operation_record *)local_2;
+  byte *record = pool->data + pool->size * slot_index;
+  short record_salt = *(short *)record;
+  if (record_salt != 0 && record_salt == (task_index >> 16)) task = (s_online_operation_record *)record;
  }
- return local_0;
+ return task;
 }
+
+// Adds users to the ones the task watches, under a group id with which online_presence_get_latest reads them.
 // @retail 0x8c3a0
 void online_presence_add(long task_index, DWORD group_id, DWORD user_count, XUID *users)
 {
@@ -233,6 +244,7 @@ void online_presence_add(long task_index, DWORD group_id, DWORD user_count, XUID
 		XOnlinePresenceAdd((XONLINETASK_HANDLE)task->handle, group_id, user_count, users);
 }
 
+// Sends the request for the added users to the online service.
 // @retail 0x8c410
 void online_presence_submit(long task_index)
 {
@@ -242,6 +254,8 @@ void online_presence_submit(long task_index)
 		XOnlinePresenceSubmit((XONLINETASK_HANDLE)task->handle);
 }
 
+// Reads the presence of a group of watched users. Their state is turned into the game's friend flags; without
+// a result all entries are zero.
 // @retail 0x8c470
 void online_presence_get_latest(long task_index, DWORD group_id, DWORD count, XONLINE_PRESENCE *presences)
 {
@@ -259,12 +273,14 @@ void online_presence_get_latest(long task_index, DWORD group_id, DWORD count, XO
 	}
 }
 
+// Tells whether a title id stands for this game.
 // @retail 0x8c540
 bool online_title_is_this_title(DWORD title_id)
 {
 	return (bool)XOnlineTitleIdIsSameTitle(title_id);
 }
 
+// Stops watching all users of the task.
 // @retail 0x8c550
 void online_presence_task_clear(long task_index)
 {

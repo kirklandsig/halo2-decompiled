@@ -1,7 +1,8 @@
-#include "transport_and_player_cache.h"
 // @flags /O2 /arch:SSE /Gr
-/* ONLINE_LOGON.CPP: Xbox Live logon users, services and passcodes
-   */
+/* Signs players in to Xbox Live and out again: the logon with up to four users at once, the services it asks
+   for, and what depends on the users, such as mute lists, passcodes and the presence that friends see. */
+
+#include "transport_and_player_cache.h"
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -14,7 +15,8 @@
 #include "network_configuration_records.h"
 #include "pending_messages.h"
 
-/* the services the logon asks for; the last one is not a Live service */
+/* A service that the logon asks for. unknown04 says whether the logon fails without it; connect is set when
+   the service was found. */
 struct s_online_service
 {
 	DWORD service_id;
@@ -24,6 +26,8 @@ struct s_online_service
 
 #define k_online_service_count 13
 
+/* the services of the logon; only the last, to which the upload servers for game results belong, is not
+   required */
 s_online_service g_online_logon_service_table[k_online_service_count] =
 {
 	{ 0x2, 1, false },
@@ -41,6 +45,7 @@ s_online_service g_online_logon_service_table[k_online_service_count] =
 	{ 0x4d530064, 0, false },
 };
 
+// Gets the name of a game in the console's language, or "?" if it is not known.
 // @retail 0x6b590
 void online_get_title_name(DWORD title_id, WCHAR *name, long name_length)
 {
@@ -52,6 +57,7 @@ void online_get_title_name(DWORD title_id, WCHAR *name, long name_length)
 	}
 }
 
+// Copies the users of the current logon; all four are empty if there is none.
 // @retail 0x6ced0
 void online_get_logon_users(XONLINE_USER *users)
 {
@@ -63,12 +69,12 @@ void online_get_logon_users(XONLINE_USER *users)
 
 #include "online_presence_clear.h"
 
-/* the mute lists (online_mutelist.cpp) */
+/* the mute lists */
 void online_mutelist_startup(long controller_index);
 void online_mutelist_dispose(long controller_index);
 void online_mutelist_get(long controller_index);
 
-/* restarts the mute list of every signed-in, non-guest user */
+/* Starts the mute list of each signed in user anew. Guests have none. */
 // @retail 0x6c170
 void online_mutelists_refresh(XONLINE_USER *users)
 {
@@ -90,6 +96,7 @@ void online_mutelists_refresh(XONLINE_USER *users)
 
 void online_presence_clear(XONLINE_USER *users);
 
+// Tells how the logon went for its users: 2 if an account needs management, 1 if one has a message, else 0.
 // @retail 0x6c6c0
 long online_get_logon_users_status(void)
 {
@@ -112,6 +119,7 @@ long online_get_logon_users_status(void)
 	return status;
 }
 
+// The same as online_get_logon_users_status, for a task that changed the users of the logon.
 // @retail 0x6c750
 long online_task_get_change_logon_status(s_online_operation_record *task)
 {
@@ -140,6 +148,7 @@ void online_get_service_ids(DWORD *service_ids)
 		service_ids[i] = g_online_logon_service_table[i].service_id;
 }
 
+// Gets the accounts stored on the console and its memory units, and returns how many. users has room for 16.
 // @retail 0x6c800
 DWORD online_get_users(XONLINE_USER *users)
 {
@@ -153,6 +162,7 @@ DWORD online_get_users(XONLINE_USER *users)
 	return user_count;
 }
 
+// Tells whether an account asks for its passcode at sign-in. A guest never does.
 // @retail 0x6c830
 bool online_user_requires_passcode(const XONLINE_USER *user)
 {
@@ -162,7 +172,7 @@ bool online_user_requires_passcode(const XONLINE_USER *user)
 	return result;
 }
 
-// Gets the Xbox Live passcode key of a controller button, or 0 if it has none.
+// Gets the passcode key of a controller button, or 0 for a button that no passcode can use.
 // @retail 0x6c850
 byte online_passcode_from_button(byte button)
 {
@@ -189,7 +199,8 @@ byte online_passcode_from_button(byte button)
 	}
 }
 
-/* minutes in a byte: exact below an hour, then 5- and 10-minute steps */
+/* packs minutes into 0 to 126: exact below an hour, then in steps of 5 minutes up to 3 hours and of 10
+   minutes up to 10 hours */
 #define ENCODE_MINUTES(result, minutes) \
 	if ((minutes) < 60) \
 		(result) = (byte)(minutes); \
@@ -200,6 +211,9 @@ byte online_passcode_from_button(byte button)
 	else \
 		(result) = 126
 
+// Packs what friends are told about a player into 32 bits; online_friend_get_presence_status unpacks it. The
+// time byte holds minutes_a, or minutes_b plus 127 when minutes_a is not positive. The multiplayer mode and
+// the lobby privacy take the top four bits of the state byte, so they are set after it.
 // @retail 0x6cf00
 void online_presence_build(s_online_presence *presence, const s_online_presence_source *source)
 {
@@ -245,12 +259,14 @@ void online_presence_build(s_online_presence *presence, const s_online_presence_
 	presence->lobby_privacy = source->lobby_privacy;
 }
 
+// Gets the last accepted game invite, which the start screen offers to join; false if there is none.
 // @retail 0x6d210
 bool online_get_accepted_game_invite(XONLINE_ACCEPTED_GAMEINVITE *invite)
 {
 	return SUCCEEDED(XOnlineFriendsGetAcceptedGameInvite(invite));
 }
 
+// Connects to service 20 (0x14) if the logon found it.
 // @retail 0x6d220
 void online_connect_to_service_20(void)
 {
@@ -271,7 +287,8 @@ void online_connect_to_service_20(void)
 
 extern bool g_online_logon_message_waiting;
 
-// Signs a user in: starts the logon, or changes the logon users if there is one; the task or -1.
+// Signs a user in on a controller: starts a logon (task type 0), or adds the user to the users of the current
+// one (type 1). Returns the task or NONE. Bit 5 of a player slot says that its user, at 0x470, is signed in.
 // @retail 0x6c8b0
 long online_logon_add_user(long controller, XONLINE_USER *user)
 {
@@ -338,14 +355,13 @@ long online_logon_add_user(long controller, XONLINE_USER *user)
 
 
 
+/* the request that downloads the matchmaking playlists; laid out like s_pending_message_header */
 struct s_game_variant_globals
 {
  dword unknown0;
  union { dword flags; word request_flags; };
  word count;
  word state;
- /* the rest of the pending message request (include/pending_messages.h,
-    0x2c-byte prefix) that the online file calls read and write */
  long unknown0c;
  long unknown10;
  long values[3];
@@ -361,7 +377,9 @@ void online_tasks_dispose_all(void);
 void player_slot_clear_online_user(long index);
 void bandwidth_estimate_recalculate(void);
 
-// Ends the logon: drops file requests and tasks, clears all users and resets the online files.
+// Ends the logon: cancels the downloads and the online tasks, clears the users of all player slots, stops the
+// bandwidth control and calls the reset functions of the transport. The three online files (message of the
+// day, playlists, network configuration) are marked as not there, so that the next logon requests them.
 // @retail 0x6cb60
 void online_logon_end(void)
 {
@@ -387,7 +405,8 @@ void online_logon_end(void)
 
 void pending_message_transfer_finished(long status, long task_index);
 
-// Turns the result of an online file task into a status and reports it to the request it was for.
+// Turns the result code of an online file task into a status from 0 (success) to 5 and reports it to the
+// request that the task was for.
 // @retail 0x6c4a0
 void online_file_task_finished(long result, long task_index)
 {
@@ -420,6 +439,7 @@ void online_file_task_finished(long result, long task_index)
 
 void player_slot_dispose_online_tasks(long index);
 
+/* Written this way to match the original's code. */
 #pragma inline_depth(0)
 static __forceinline void online_controller_dispose_tasks(long controller)
 {
@@ -432,7 +452,8 @@ static __forceinline s_online_operation_record *online_task_lookup(long index)
  return online_task_try_get(index);
 }
 
-// Signs a user out: changes the logon users, or ends the logon if nobody else is left; the task or -1.
+// Signs a user out: closes the tasks of the controller and takes the user out of the logon (task type 1), or
+// ends the logon if nobody else is left. Returns the task or NONE.
 // @retail 0x6cc10
 long __stdcall online_logon_remove_user(long controller)
 {

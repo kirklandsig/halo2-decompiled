@@ -1,6 +1,5 @@
-/* ONLINE_Y_MENU_LISTS.H: the data the online Y menu's friends and recent
-   players lists read (src/online_y_menu_lists.cpp and
-   src/online_y_menu_recent_players_item.cpp) */
+/* The data behind the online Y menu's friends and recent players lists, and the request that selects the
+   player the online screens act on. */
 
 #ifndef ONLINE_Y_MENU_LISTS_H
 #define ONLINE_Y_MENU_LISTS_H
@@ -10,9 +9,8 @@
 #include <xonline.h>
 #include "online_y_menu.h"
 
-/* the start of a friend of the friends list (s_friend in
-   friends_and_clan_lists.cpp): its datum salt, then its id; the empty item has no
-   id */
+/* The start of a friend of the friends list (s_friend in friends_and_clan_lists.cpp). The list's empty
+   item, which asks for a gamertag to send a friend request to, has the id 0. */
 #pragma pack(push, 4)
 struct s_friend_list_entry
 {
@@ -23,7 +21,7 @@ struct s_friend_list_entry
 #pragma pack(pop)
 typedef char assert_friend_list_entry_xuid[(offsetof(s_friend_list_entry, xuid) == 4) ? 1 : -1];
 
-/* a datum of the recent players list's data */
+/* One entry of the recent players list's data. */
 struct s_recent_player_datum
 {
 	word salt;
@@ -32,7 +30,7 @@ struct s_recent_player_datum
 };
 typedef char assert_recent_player_datum_size[(sizeof(s_recent_player_datum) == 0x5c) ? 1 : -1];
 
-/* a player's id and gamertag (in ASCII), as a name request holds them */
+/* A player's id (the XUID and its flags) and gamertag in ASCII, as a name request holds them. */
 struct s_player_name_request
 {
 	dword id[3];
@@ -41,8 +39,8 @@ struct s_player_name_request
 };
 typedef char assert_player_name_request_size[(sizeof(s_player_name_request) == 0x70) ? 1 : -1];
 
-/* what window_manager_set_target_player takes to select the player the online screens act
-   on: a player (type 1) or a friend (type 2) */
+/* What window_manager_set_target_player takes to select the player the online screens act on: a player
+   (type 1) or a friend (type 2). friend_xuid is the start of friend_. */
 #pragma pack(push, 4)
 struct s_name_request
 {
@@ -59,9 +57,12 @@ struct s_name_request
 typedef char assert_name_request_size[(sizeof(s_name_request) == 0x78) ? 1 : -1];
 typedef char assert_name_request_friend[(offsetof(s_name_request, friend_) == 4) ? 1 : -1];
 
+/* flag 2 keeps the clan details that were looked up for the player, 1 drops them, and 0 drops them and
+   looks them up again. */
 void __stdcall window_manager_set_target_player(s_name_request *request, long flag);
 
-/* the online flags of the friend with this id (0 when not a friend) */
+/* Gets the game's flags of the friend with this id (see online_friend_state_get_flags), or 0 for anyone
+   else. */
 dword friend_get_flags(XUID const *xuid);
 
 #endif

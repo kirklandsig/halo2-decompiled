@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* FRUSTUM_SPHERE_TEST.CPP: whether a sphere lies outside, across or inside a
-   frustum given by its bounds and six planes */
+/* The test whether a sphere lies outside, across or inside a view frustum, by the bounds and the six planes
+   of the frustum. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -15,6 +15,8 @@ struct s_frustum_bounds
 	real z1;
 };
 
+/* The s_view_frustum of frustum_projection.cpp. The planes are left, right, bottom, top, near and far, and
+   their normals point outward. */
 struct s_sphere_frustum
 {
 	byte unknown00[0x60];
@@ -22,7 +24,8 @@ struct s_sphere_frustum
 	plane3f planes[6];
 };
 
-// Returns 0 outside the frustum, 2 fully inside the five containment planes and 1 otherwise.
+// Returns 0 for a sphere outside the frustum, 2 for one that is fully inside and 1 otherwise. A sphere that
+// crosses the near plane may still count as fully inside.
 // @retail 0x181800
 long frustum_classify_sphere(s_sphere_frustum const *frustum, point3f const *center, real radius)
 {

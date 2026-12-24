@@ -1,11 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* LOOPING_SOUND_PRELOAD.CPP: requests the first chunks of every sound a looping
-   sound's tracks play (an outside function script functions need) */
+/* Scripts can preload a looping sound before it plays. Each track requests the first
+   chunk of the first permutation of its normal loop sound. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
-/* a track of a looping sound tag (0x58 bytes) */
+/* The index of the normal loop sound sits at offset 0x20 in each 0x58-byte track. */
 struct s_looping_sound_track_view
 {
 	byte unknown00[0x20];
@@ -20,7 +20,7 @@ struct s_looping_sound_definition_view
 	s_looping_sound_track_view *tracks;
 };
 
-void sound_definition_request_first_chunk(long definition_index); /* sound_playback.cpp */
+void sound_definition_request_first_chunk(long definition_index);
 
 // @retail 0x18a3e0
 void looping_sound_definition_request_first_chunks(long definition_index)

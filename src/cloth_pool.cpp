@@ -1,11 +1,11 @@
 // @flags /O2 /Gr
+/* The pool of the cloths that hang from objects (g_cloths). g_object_widget_type_table calls these
+   functions. */
+
 #include <string.h>
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
-
-/* The callbacks of the table at 0x4674d8: a data array of 0x1258-byte
-   elements (g_cloths) and its accessors. */
 
 struct s_cloth_tag_data
 {
@@ -13,6 +13,7 @@ struct s_cloth_tag_data
 	long value;
 };
 
+/* the start of a cloth (0x1258 bytes) */
 struct s_cloth_element
 {
 	byte unknown00[4];
@@ -34,14 +35,12 @@ void __stdcall cloths_activate()
 	record_pool_release_all(g_cloths);
 }
 
-// Marks the cloth pool as not valid.
 // @retail 0x116a70
 void __stdcall cloths_deactivate()
 {
 	g_cloths->valid = 0;
 }
 
-// Disposes of the cloth pool.
 // @retail 0x116a80
 void __stdcall cloths_dispose()
 {
@@ -73,5 +72,5 @@ long __stdcall cloth_new(long tag_index, long object_index);
 void __stdcall cloth_draw_pass(long, long, long, long, long, long, void *);
 void __stdcall cloth_draw_transparent_layers(void *submission);
 
-/* empty ret-8 handler folded with retail 0x24dc50 (marked on c_game_engine::v2 in src/game_engine_defaults.cpp) */
+/* an empty callback that nothing uses */
 PRIVATE void __stdcall surface_callback_empty(long, long) {}

@@ -1,9 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* the texture cache's per-frame update (texture_cache_bitmaps.cpp's state).
-   Retail calls both functions out of line, so they live in a file of their own
-   built /Ob1, where LTCG doesn't inline them: texture_cache_update_frame from its callers (bink
-   playback, havok memory, the simulation world's buffers), and texture_cache_advance_frame from
-   the update's text, also where that stands in havok_physical_pool_get's loop. */
+/* The texture cache's update for each frame. Code that waits for memory from the cache also calls it between
+   two attempts. The two functions have a file of their own to match the original's code. */
 
 #include "base_definitions.h"
 #include "physical_memory.h"
@@ -14,7 +11,8 @@ extern long g_texture_cache_frame_index;
 
 void texture_cache_forget_recent_textures(void);
 
-// Counts a frame of the texture cache and moves the clock of its memory on.
+// Counts a frame of the texture cache and moves the clock of its memory on. When the count wraps around to 0,
+// the cache forgets which textures were used recently.
 // @retail 0x12c5b0
 void texture_cache_advance_frame(void)
 {
@@ -25,7 +23,8 @@ void texture_cache_advance_frame(void)
 	physical_memory_new_frame(g_texture_cache_physical_memory);
 }
 
-/* updates the locks and the loads, and every 200 milliseconds the scale */
+/* Updates the locks, loads the predicted bitmaps and counts the frame. Every 200 milliseconds it also updates
+   the scale. */
 // @retail 0x12c600
 void texture_cache_update_frame(void)
 {

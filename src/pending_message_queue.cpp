@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* PENDING_MESSAGE_QUEUE.CPP: a table of 32 pending messages with two queues of 16
-   indices into it */
+/* The transfers of files to and from online storage: a table of 32 pending messages and two queues of 16
+   indices into it, one for sending and one for receiving. Each message belongs to a request
+   (pending_message_requests.cpp), which is told the result. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -8,17 +9,17 @@
 #include "pending_messages.h"
 #include "online_tasks.h"
 
-
-/* crc32_begin, which retail inlines here (this file is /Ob1 so that 0x8e1e0 stays
-   a call) */
+/* the same as crc32_begin, which the original has inline here */
 static inline void crc_new_inlined(dword *crc_reference)
 {
 	*crc_reference = 0xffffffff;
 }
 
+/* the indices of the queued messages, NONE where empty: queue 0 is for sending, queue 1 for receiving */
 long g_pending_message_queues[2][16] = {};
 s_pending_message g_pending_messages[32] = {};
 
+// Finds a free message in the table, or NONE.
 // @retail 0x8e1e0
 long pending_message_find_free(void)
 {
@@ -35,15 +36,16 @@ long pending_message_find_free(void)
 	return index;
 }
 
-static __forceinline void pending_message_clear(long arg_0)
+static __forceinline void pending_message_clear(long message_index)
 {
- s_pending_message *local_0 = g_pending_messages + arg_0;
- local_0->header = 0;
- local_0->task_index = NONE;
- local_0->size = 0;
- local_0->data = 0;
+ s_pending_message *message = g_pending_messages + message_index;
+ message->header = 0;
+ message->task_index = NONE;
+ message->size = 0;
+ message->data = 0;
 }
 
+// Empties the table and both queues without telling the requests.
 // @retail 0x8e210
 void pending_messages_reset(void)
 {
@@ -56,6 +58,8 @@ void pending_messages_reset(void)
 	} while (i < 32);
 }
 
+// Queues a message to be sent and returns its index. For requests of kinds 1 and 2 the first four bytes of
+// the data become a checksum of the whole data, these bytes included. There is no check for a full queue.
 // @retail 0x8e500
 long pending_message_add(long size, s_pending_message_header *header, void *data)
 {
@@ -83,6 +87,8 @@ long pending_message_add(long size, s_pending_message_header *header, void *data
 	return index;
 }
 
+// Queues a message to be received and returns its index. There is no check for a full queue. The size is read
+// through a volatile pointer to match the original's code.
 // @retail 0x8e580
 long pending_message_add_received(s_pending_message_header *header, void *data, long size)
 {
@@ -98,9 +104,9 @@ long pending_message_add_received(s_pending_message_header *header, void *data, 
 		i++;
 	} while (slot == NONE);
 	g_pending_messages[index].task_index = NONE;
-	long local_0 = *(long volatile *)&size;
+	long message_size = *(long volatile *)&size;
 	g_pending_messages[index].header = header;
-	g_pending_messages[index].size = local_0;
+	g_pending_messages[index].size = message_size;
 	g_pending_messages[index].data = data;
 	g_pending_message_queues[1][slot] = index;
 	return index;
@@ -112,6 +118,10 @@ void texture_cache_take_back_block(long memory);
 void __stdcall pending_message_request_release_memory(void *allocation, s_pending_message_header *header);
 
 void __stdcall pending_message_finish(long index, long result);
+
+/* cancels a message that is still queued for the request, and gives back the memory that the request
+   borrowed. offset counts longs from the start of the table (5 for each message). The pragma matches the
+   original's code. */
 #pragma optimize("g", off)
 PRIVATE __forceinline void pending_message_free_payload(long offset)
 {
@@ -128,7 +138,11 @@ PRIVATE __forceinline void pending_message_free_payload(long offset)
  }
 }
 #pragma optimize("", on)
-// Ends a pending message with a result: frees its task, tells its request and takes it off the queues.
+
+// Ends a pending message with a result (the numbers stand at s_pending_message_header): closes its task,
+// tells its request and takes it off the queues, where the messages behind it move up. A request of kind 4
+// also gives back its memory, unless it was queued again. The table is read as an array of longs to match the
+// original's code.
 // @retail 0x8e0f0
 void __stdcall pending_message_finish(long index, long result)
 {
@@ -141,8 +155,8 @@ void __stdcall pending_message_finish(long index, long result)
   s_pending_message_header *header = ((s_pending_message_header **)g_pending_messages)[offset];
   if (header->kind == 4)
   {
-   long local_0 = header->pending_index;
-   if (local_0 == NONE)
+   long requeued_index = header->pending_index;
+   if (requeued_index == NONE)
     pending_message_free_payload(offset);
   }
   ((s_pending_message_header **)g_pending_messages)[offset] = 0;
@@ -172,7 +186,8 @@ struct s_pending_payload_header;
 long pending_message_request_validate(s_pending_message_header *request, const s_pending_payload_header *payload, dword size);
 long online_storage_get_download_sizes(long task_index, dword *size, dword *transferred);
 
-// Finds the message of a finished online task, checks what was downloaded and ends it with the result.
+// Ends the message of a finished online task. status is 0 for success or an error from 1 to 6. A download to
+// memory (task type 0x2a) must also fit the buffer, be complete and pass pending_message_request_validate.
 // @retail 0x8e5e0
 void pending_message_transfer_finished(long status, long task_index)
 {
@@ -226,6 +241,8 @@ long online_storage_download_to_memory(long kind, long controller, XUID owner, c
 long online_storage_upload_from_file(long controller, long kind, XUID owner, const wchar_t *filename, const char *directory, long *task_out);
 long online_storage_upload_from_memory(long kind, long controller, XUID owner, const wchar_t *filename, byte *buffer, dword size, long *task_out);
 
+/* the file of a request: kind says whose file it is (online_storage_build_server_path), and directory is
+   where a request of kind 3 keeps it */
 struct s_pending_transfer_definition
 {
  long kind;
@@ -233,9 +250,13 @@ struct s_pending_transfer_definition
  dword version;
  const char *directory;
 };
+
+/* how many transfers of each queue may run at once */
 const long g_pending_messages_transfer_limit_table[2] = { 1, 1 };
 
-// Starts the upload and the download of the next queued messages, one of each at a time.
+// Starts the next queued upload and the next queued download, one of each at a time. A message whose transfer
+// does not start ends with an error. After that, or when there is no memory for a request of kind 4, the
+// queue waits for the next call.
 // @retail 0x8e240
 void pending_messages_start_transfers(void)
 {

@@ -1,5 +1,8 @@
-#include <string.h>
 // @flags /O2 /arch:SSE /Gr
+/* How an actor aims at its targets: the direction of a weapon's barrel, the choice of a marker on the
+   target, and the trajectory, the safety and the release of a grenade throw. */
+
+#include <string.h>
 #include "base_definitions.h"
 #include "squads.h"
 #include "player_queries.h"
@@ -9,8 +12,6 @@
 #include "ai_object_iterators.h"
 #include "object_markers.h"
 #include "effects.h"
-
-/* the actor's props as targets */
 
 void *actor_get_current_grenade_settings(long actor_index);
 void *actor_get_character_weapon_settings(long actor_index, long key);
@@ -47,9 +48,11 @@ struct s_projectile_aim_view
 	real gravity_scale;
 };
 
-/* aims the weapon's barrel at the target for the actor: for a projectile barrel at a fraction
-   of the actor's ranges by distance, otherwise (with no actor field 0x26c) from the actor's
-   position at the origin's height */
+/* Aims a barrel of a weapon at the target for the actor, and fails if its character has no settings for the
+   weapon. For a projectile that falls, the trajectory gets a fraction that the character's two limits give
+   by distance. In all other cases an actor on foot aims from its own position at the height of the origin.
+   flag asks for the high arc; unknown0 to unknown3 receive the time, the distance, the speed and whether
+   the path is straight. */
 // @retail 0x1ffbd0
 bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_index,
 	point3f const *origin, point3f const *target, bool flag, vector3f *direction,
@@ -102,6 +105,7 @@ bool projectile_solve_launch_trajectory(long definition_index, real const *speed
 	real *unknown2, real const *unknown3, real const *unknown4, bool unknown5, vector3f *direction, real *speed_out,
 	real *time, real *distance, bool *linear);
 
+/* the grenade types in the globals, each with its projectile */
 struct s_projectile_choice
 {
 	byte unknown00[0x28];
@@ -134,8 +138,9 @@ PRIVATE inline long projectile_choice_definition(s_projectile_choice const *choi
 	return definition_index;
 }
 
-/* aims a projectile of the choice at the target, again just above its adjusted speed
-   when the first try fails; the velocity and gravity are optional outputs */
+/* Finds the direction and speed with which a grenade of the type reaches the target. If the given speed
+   does not work but the solver names a lower one, a second try uses a speed just above that. velocity and
+   gravity are optional outputs; the gravity is zero for a projectile that flies straight. */
 // @retail 0x1ff200
 bool actor_solve_grenade_trajectory(short type, point3f const *origin, real speed, point3f const *target,
 	real const *limit, bool alternate, vector3f *direction, real *speed_out, real *time,
@@ -169,7 +174,7 @@ bool actor_solve_grenade_trajectory(short type, point3f const *origin, real spee
 	return result;
 }
 
-/* the block actor_get_current_grenade_settings returns */
+/* the throwing distances in the character's grenade settings */
 struct s_character_variant_ranges
 {
 	byte unknown00[0x18];
@@ -177,7 +182,7 @@ struct s_character_variant_ranges
 	real maximum_distance;
 };
 
-/* the prop's state as these functions read it */
+/* the part of a prop's state that the test of a grenade target reads */
 struct s_grenade_target_state
 {
 	byte unknown00[0x3c];
@@ -194,12 +199,13 @@ struct s_grenade_target_prop
 	byte unknown24[0xc4 - 0x24];
 };
 
-/* whether the point is in the range the actor's variant fights at, and the
-   prop's target there */
+/* Checks whether the point lies within the character's throwing distances. If a prop is given, it also has
+   to be a living enemy that the actor perceives or whose last known position it has not checked; target
+   then receives the vehicle the enemy is in. */
 // @retail 0x1ff6c0
 bool actor_is_grenade_target_valid(long actor_index, long prop_index, point3f const *point, long *target)
 {
-	/* retail squares i, then k, then j here */
+	/* The order of the sum matches the original's code. */
 	struct c_grenade_target_distance
 	{
 		static inline vector3f *sub(point3f const *a, point3f const *b, vector3f *result)
@@ -252,8 +258,7 @@ bool actor_is_grenade_target_valid(long actor_index, long prop_index, point3f co
 	return result;
 }
 
-
-/* Shared request layout used by the point/radius actor iterator. */
+/* the state of the iterator over the actors near a point */
 struct s_actor_point_request
 {
 	byte field_0[0x14];
@@ -273,11 +278,12 @@ struct s_actor_point_request
 	real squared_distance;
 };
 
-
 void actor_radius_iterator_initialize(s_actor_point_request *request, short mode, point3f const *point, short type, real radius);
 s_actor_moving *actor_find_next_nearby(s_actor_point_request *request);
 
-// Checks that allies are outside the safety radius and counts enemies within a separate radius.
+// Checks that no ally and no friendly player is within friendly_radius of the point. count_out, if given,
+// receives the enemies within enemy_radius, each creature of a swarm counted; the count is incomplete if
+// the result is false.
 // @retail 0x1ff7d0
 bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy_radius, real friendly_radius, short *count_out)
 {
@@ -356,8 +362,8 @@ void actor_get_aim_origin(long actor_index, point3f *position);
 real vector3f_normalize_get_length(vector3f *v);
 real vector3f_angle_between(vector3f const *a, vector3f const *b);
 
-/* an object's per-region state: 8 bytes each, +0x120 bytes of them at the
-   object's +0x122 offset; the byte at +2 is 0xff for a region that is gone */
+/* The state of one region of an object. The object holds the size of the list at +0x120 and its offset at
+   +0x122. A region with damage level 0xff is gone. */
 struct s_target_marker_region
 {
     byte unknown00[2];
@@ -365,7 +371,10 @@ struct s_target_marker_region
     byte unknown03[5];
 };
 
-// Selects an intact marker facing the shooter within range, giving the previous choice a bonus.
+// Chooses the marker of a target that the actor aims at, from the list in the target's model. The target
+// must be within the range of the weapon settings and must not be a player on foot. A marker counts if its
+// region is intact and it faces the actor within its own angle, at most 90 degrees; the most direct one
+// wins, and the previous choice gets a bonus of 0.3. Saves the marker's name, or 0, in the actor.
 // @retail 0x1ffe00
 bool __stdcall actor_select_target_marker(long actor_index, long object_index)
 {
@@ -452,60 +461,62 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
     return result;
 }
 
-bool ai_projectile_path_is_clear(long arg_0, point3f const *arg_1, vector3f const *arg_2,
-    real arg_3, real arg_4, long arg_5, bool arg_6);
-real normalize2d(point2f *arg_0);
+bool ai_projectile_path_is_clear(long actor_index, point3f const *origin, vector3f const *velocity,
+    real flight_time, real gravity, long ignored_object_index, bool is_in_vehicle);
+real normalize2d(point2f *v);
 
-// Updates throw direction and speed from the release point if the actor faces a clear trajectory.
+// Aims a prepared grenade throw again from the point where the grenade leaves the hand. The new direction
+// and speed replace the prepared ones only if the actor faces within 30 degrees of the direction and the
+// path is clear.
 // @retail 0x1ff010
-bool __stdcall actor_adjust_throw_at_release(long arg_0, point3f const *arg_1)
+bool __stdcall actor_adjust_throw_at_release(long actor_index, point3f const *origin)
 {
-    bool local_0 = false;
-    s_actor_view *local_3 = actor_get(arg_0);
-    byte *local_4 = (byte *)actor_get_current_grenade_settings(arg_0);
-    /* without a weapon the shared exit returns the false result */
-    if (!local_4)
+    bool result = false;
+    s_actor_view *actor = actor_get(actor_index);
+    byte *settings = (byte *)actor_get_current_grenade_settings(actor_index);
+    /* An actor without grenade settings keeps the prepared throw. */
+    if (!settings)
         goto done;
     {
-        point3f local_5;
-        path_point_get_world_position((s_path_node_position const *)((byte *)local_3 + 0x7d0), &local_5);
-        s_projectile_choice *local_6 = projectile_choice_get(*(short *)(local_4 + 4));
-        long local_7 = projectile_choice_definition(local_6);
-        vector3f local_8;
-        real local_9;
-        real local_10;
-        bool local_11;
-        if (projectile_solve_launch_trajectory(local_7, NULL, arg_1, &local_5, NULL, NULL,
-            (real const *)((byte *)local_3 + 0x7f4), *(bool *)((byte *)local_3 + 0x7c6),
-            &local_8, &local_9, &local_10, NULL, &local_11))
+        point3f target_point;
+        path_point_get_world_position((s_path_node_position const *)((byte *)actor + 0x7d0), &target_point);
+        s_projectile_choice *choice = projectile_choice_get(*(short *)(settings + 4));
+        long definition_index = projectile_choice_definition(choice);
+        vector3f direction;
+        real speed;
+        real flight_time;
+        bool is_linear;
+        if (projectile_solve_launch_trajectory(definition_index, NULL, origin, &target_point, NULL, NULL,
+            (real const *)((byte *)actor + 0x7f4), *(bool *)((byte *)actor + 0x7c6),
+            &direction, &speed, &flight_time, NULL, &is_linear))
         {
-            point2f local_13 = *(point2f *)&local_8;
-            point2f *local_13_ptr = &local_13;
-            vector3f *unknown290_ptr = &local_3->forward;
-            if (normalize2d(&local_13) > 0.0f &&
+            point2f planar_direction = *(point2f *)&direction;
+            point2f *local_13_ptr = &planar_direction;
+            vector3f *unknown290_ptr = &actor->forward;
+            if (normalize2d(&planar_direction) > 0.0f &&
                 local_13_ptr->x * unknown290_ptr->i + unknown290_ptr->j * local_13_ptr->y > 0.8660253882408142f)
             {
-                vector3f local_14;
-                local_14.i = local_8.i * local_9;
-                local_14.j = local_8.j * local_9;
-                local_14.k = local_8.k * local_9;
-                real local_12;
-                if (local_11)
-                    local_12 = 0.0f;
+                vector3f velocity;
+                velocity.i = direction.i * speed;
+                velocity.j = direction.j * speed;
+                velocity.k = direction.k * speed;
+                real gravity;
+                if (is_linear)
+                    gravity = 0.0f;
                 else
-                    local_12 = projectile_get_gravity(local_7);
-                if (ai_projectile_path_is_clear(arg_0, arg_1, &local_14, local_10, local_12,
-                    *(long *)((byte *)local_3 + 0x7e4), local_3->vehicle_index != NONE))
+                    gravity = projectile_get_gravity(definition_index);
+                if (ai_projectile_path_is_clear(actor_index, origin, &velocity, flight_time, gravity,
+                    *(long *)((byte *)actor + 0x7e4), actor->vehicle_index != NONE))
                 {
-                    *(vector3f *)((byte *)local_3 + 0x7e8) = local_8;
-                    *(real *)((byte *)local_3 + 0x7f4) = local_9;
-                    local_0 = true;
+                    *(vector3f *)((byte *)actor + 0x7e8) = direction;
+                    *(real *)((byte *)actor + 0x7f4) = speed;
+                    result = true;
                 }
             }
         }
     }
 done:
-    return local_0;
+    return result;
 }
 
 #include "props.h"
@@ -517,17 +528,15 @@ done:
 void __stdcall prop_update_path_location(long prop_index);
 bool actor_try_set_grenade_target(s_path_node_position const *target, long actor_index);
 extern vector3f *g_real_math_up3d;
-/* the cosine of the quarter turn the facing is turned by */
+/* The cosine of a quarter turn. It is a named constant to match the original's code. */
 static real const k_quarter_turn_cosine = 0.0f;
 
-/* the actor's desired velocity toward the target: its aim direction at its speed; an actor with no field 0x26c
-   whose facing points away from that direction turns the facing a quarter turn toward it instead and moves along
-   the result at the same planar length. Returns the prop's object when the prop node counts one or more.
-   Retail evidence for the forms: the turn's first cosine product reads the pooled zero from memory while the three
-   tests before it share a zero of their own, as a named constant cosine compiles (a literal shares one register);
-   the planar scale multiplies `scale * x` but `y * scale` with y loaded ahead of the divide, the in/out scale
-   helper's code; and the node's count is loaded once for its two tests. The turn is the axis rotation the matched
-   actor_behavior_flee_projectile_start inlines (include/axis_rotation.h). */
+/* Gives the velocity with which the actor's prepared grenade leaves the hand, and returns the object it is
+   thrown at if the actor has noticed it, else NONE. target is the point of release, despite its name. A
+   throw that tracks its prop first moves its goal to 0.2 above the prop's path position. An actor on foot
+   that faces more than 90 degrees away from the throw cannot throw behind itself: the grenade leaves a
+   quarter turn to the side of its facing, at the same horizontal speed. The sine of that turn is 0.5, but
+   the result is normalized. */
 // @retail 0x1ff360
 long actor_get_grenade_launch_velocity(long actor_index, point3f const *target, vector3f *velocity)
 {

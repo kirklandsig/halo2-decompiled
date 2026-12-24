@@ -1,8 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* VOICE_MESSAGE_RECORD_SCREEN.CPP: the screen that records a voice message
-   for an xbox live message (vtable 0x45d560). Its five buttons record, stop the recording, play, stop the
-   playback and leave; the message send list gives it the buffer to record
-   into (unknown_2b7b48.cpp). */
+/* The screen that records a voice message of up to 15 seconds to send to another player. Its five buttons
+   record, stop the recording, play it, stop the playback and leave. xbox_live_message_send_record_voice opens
+   the screen and gives it the buffer to record into. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -10,14 +9,13 @@
 #include "timing_counters_and_fixups.h"
 #include "window_channels.h"
 
-/* the user interface's time (the window manager's, g_window_manager_time_ms) */
+/* the time of the user interface in milliseconds */
 #define user_interface_time() ((dword)g_window_manager.m20)
 
 long ui_definition_get_screen_tag(long screen_id);
 
-/* network_voice.cpp. Its voice_record_voice_mail takes what XHV's
-   VoiceMailRecord takes: the port, the longest time, the buffer's size and
-   the buffer, then where it reports the size and the time recorded */
+/* The voice mail of a controller port. voice_record_voice_mail takes the longest time in milliseconds, the
+   size of the buffer, the buffer, and where to report the size and the time that were recorded. */
 void voice_set_port_mode(long port, long mode);
 long voice_get_port_mode(long port);
 bool __stdcall voice_mail_is_active(long port);
@@ -27,7 +25,6 @@ void voice_mail_stop_if_present(long port);
 void voice_play_voice_mail(long port, const long *data, long size);
 void voice_mail_stop(long port);
 
-/* timing_counters_and_fixups.cpp */
 timing_counter *timing_counter_start(timing_counter *c);
 __int64 timing_counter_resume(timing_counter *c);
 __int64 timing_counter_stop(timing_counter *c);
@@ -42,7 +39,7 @@ enum
 	_voice_record_state_playing
 };
 
-/* the controllers after this one (NONE after the last) */
+/* the controller after this one, or NONE after the last */
 static __forceinline long controller_next(long controller)
 {
 	long next = NONE;
@@ -56,8 +53,7 @@ static __forceinline long controller_next(long controller)
 
 class __single_inheritance c_voice_message_record_screen;
 
-/* a button's handler (vtable 0x45bdb0, folded with the list item
-   handlers') */
+/* calls a method of the screen when its button is pressed */
 class c_voice_message_record_handler : public c_list_item_delegate
 {
 public:
@@ -77,7 +73,7 @@ public:
 	method_t method;
 };
 
-/* the buttons of the screen (vtable 0x45d5d0) */
+/* a button of the screen; the focus moves over the hidden ones */
 class c_voice_message_record_button : public c_menu_push_button
 {
 public:
@@ -88,18 +84,17 @@ public:
 	virtual void v9();
 };
 
-/* the voice message record screen (vtable 0x45d560) */
 class c_voice_message_record_screen : public c_ui_screen
 {
 public:
 	c_voice_message_record_screen(long a, long b, word user_flags);
 	~c_voice_message_record_screen();
 
-	/* gives the controller its voice port mode back */
+	/* closes the screen and gives the controller port its voice mode back */
 	virtual void v2();
 	/* notices a recording or a playback that has ended */
 	virtual void v3();
-	/* a press of B or back stops and leaves */
+	/* leaves when the player goes back, which stops what is under way */
 	virtual bool v10(s_widget_event *event);
 	/* builds the screen around its buttons */
 	virtual void v18(void *parameters);
@@ -116,21 +111,22 @@ public:
 	bool leave(s_controller_reference *controller);
 	void update_buttons();
 
-	/* the buttons' handlers */
 	void handle_record(s_controller_reference **controller, long *item);
 	void handle_stop(s_controller_reference **controller, long *item);
 	void handle_play(s_controller_reference **controller, long *item);
-	/* folded with handle_stop */
 	void handle_stop_playing(s_controller_reference **controller, long *item);
 	void handle_done(s_controller_reference **controller, long *item);
 
+	/* a _voice_record_state; the two times are when the recording or playback started and ended */
 	long state;
 	dword start_time;
 	dword stop_time;
+	/* where the message goes: the buffer, its size, and the size and time that were recorded */
 	byte *buffer;
 	dword buffer_size;
 	dword *size;
 	dword *duration;
+	/* the voice mode of the port before the screen opened */
 	long port_mode;
 	c_voice_message_record_button record_button;
 	c_voice_message_record_button stop_button;
@@ -142,18 +138,19 @@ public:
 	c_voice_message_record_handler play_handler;
 	c_voice_message_record_handler stop_playing_handler;
 	c_voice_message_record_handler done_handler;
+	/* for each controller, whether it is recording */
 	bool recording[4];
 };
 
 c_ui_screen *__stdcall voice_message_record_screen_load(s_screen_parameters *parameters);
 
-// Moves focus forward or backward through the visible recorder buttons, wrapping around at either end.
 // @retail 0x2c8f36
 c_voice_message_record_button::c_voice_message_record_button(short valuef8, word user_flags) :
 	c_menu_push_button(valuef8, user_flags)
 {
 }
 
+// Moves the focus to the next button that is shown, wrapping round.
 // @retail 0x2c8f56
 void c_voice_message_record_button::v8()
 {
@@ -170,6 +167,7 @@ void c_voice_message_record_button::v8()
 	}
 }
 
+// Moves the focus to the previous button that is shown, wrapping round.
 // @retail 0x2c8fb4
 void c_voice_message_record_button::v9()
 {
@@ -192,7 +190,7 @@ screen_load_proc c_voice_message_record_screen::get_load_proc()
 	return voice_message_record_screen_load;
 }
 
-// Creates the voice recording screen for an outgoing message and applies the supplied screen parameters.
+// Creates the screen and puts it into its window.
 // @retail 0x2c9012
 c_ui_screen *__stdcall voice_message_record_screen_load(s_screen_parameters *parameters)
 {
@@ -230,7 +228,7 @@ c_voice_message_record_screen::c_voice_message_record_screen(long a, long b, wor
 
 // @retail 0x2c918f deleting
 
-/* stops the recordings still under way */
+/* stops the recordings that are still under way */
 // @retail 0x2c91ad
 c_voice_message_record_screen::~c_voice_message_record_screen()
 {
@@ -243,6 +241,8 @@ c_voice_message_record_screen::~c_voice_message_record_screen()
 	}
 }
 
+// Builds the screen around its five buttons, focuses the first one and puts the controller port into voice
+// mail mode (3). If the screen could not be built it closes again.
 // @retail 0x2c9285
 void c_voice_message_record_screen::v18(void *parameters)
 {
@@ -284,6 +284,8 @@ void c_voice_message_record_screen::v2()
 	c_ui_widget::v2();
 }
 
+// Notices that a recording or a playback has ended by itself, and updates the text and the bar. The jump into
+// the second block is written this way to match the original's code.
 // @retail 0x2c93ca
 void c_voice_message_record_screen::v3()
 {
@@ -307,7 +309,7 @@ void c_voice_message_record_screen::v3()
 	c_ui_widget::v3();
 }
 
-/* the text says what the screen is doing */
+/* sets the text that says what the screen is doing */
 // @retail 0x2c9438
 void c_voice_message_record_screen::update_title()
 {
@@ -338,7 +340,7 @@ void c_voice_message_record_screen::update_title()
 	}
 }
 
-/* the bar shows how much of the fifteen seconds the message takes */
+/* sets the bar that shows how much of the 15 seconds the message takes */
 // @retail 0x2c9482
 void c_voice_message_record_screen::update_progress()
 {
@@ -372,6 +374,7 @@ void c_voice_message_record_screen::update_progress()
 	}
 }
 
+// An event of type 5 is a button press; button 1 is B and 13 is Back.
 // @retail 0x2c9501
 bool c_voice_message_record_screen::v10(s_widget_event *event)
 {
@@ -394,7 +397,7 @@ bool c_voice_message_record_screen::v10(s_widget_event *event)
 	return result;
 }
 
-/* records into the message's buffer */
+/* starts a recording into the message's buffer, unless there is one already */
 // @retail 0x2c9532
 bool c_voice_message_record_screen::record(s_controller_reference *controller)
 {
@@ -418,7 +421,7 @@ bool c_voice_message_record_screen::record(s_controller_reference *controller)
 	return true;
 }
 
-/* stops a controller's recording and waits for the voice code to finish */
+/* stops a controller's recording and waits until the voice engine has finished it */
 // @retail 0x2c95ac
 void c_voice_message_record_screen::stop_recording(long controller_index)
 {
@@ -448,6 +451,7 @@ bool c_voice_message_record_screen::finish_recording(s_controller_reference *con
 	return true;
 }
 
+// Plays the recording. The controller is read through a reference to match the original's code.
 // @retail 0x2c961d
 bool c_voice_message_record_screen::play(s_controller_reference *controller)
 {
@@ -477,7 +481,7 @@ bool c_voice_message_record_screen::stop_playing(s_controller_reference *control
 	return true;
 }
 
-/* stops whatever is under way and forgets the recording */
+/* stops what is under way and clears the recording */
 // @retail 0x2c96ab
 bool c_voice_message_record_screen::reset(s_controller_reference *controller)
 {
@@ -516,7 +520,8 @@ bool c_voice_message_record_screen::leave(s_controller_reference *controller)
 	return true;
 }
 
-/* shows the buttons the state allows, moving the focus off the hidden ones */
+/* Shows the buttons that the state allows and moves the focus off those that it hides. During a playback the
+   focus is not moved off the hidden stop button; the original shows the record button a second time there. */
 // @retail 0x2c974c
 void c_voice_message_record_screen::update_buttons()
 {
@@ -568,7 +573,7 @@ void c_voice_message_record_screen::update_buttons()
 	}
 }
 
-/* the record button: records, stops, or records again */
+/* the record button: starts, stops, or replaces the recording */
 // @retail 0x2c983f
 void c_voice_message_record_screen::handle_record(s_controller_reference **controller, long *item)
 {
@@ -587,7 +592,6 @@ void c_voice_message_record_screen::handle_record(s_controller_reference **contr
 	}
 }
 
-/* the stop button */
 // @retail 0x2c988f
 void c_voice_message_record_screen::handle_stop(s_controller_reference **controller, long *item)
 {
@@ -602,7 +606,7 @@ void c_voice_message_record_screen::handle_stop(s_controller_reference **control
 	}
 }
 
-/* the stop playing button (retail folded it with handle_stop) */
+/* does the same as handle_stop, with which it shares its code in the original */
 void c_voice_message_record_screen::handle_stop_playing(s_controller_reference **controller, long *item)
 {
 	switch (state)
@@ -630,8 +634,7 @@ void c_voice_message_record_screen::handle_play(s_controller_reference **control
 	}
 }
 
-/* the last button: leaves (forgetting the recording when nothing was
-   recorded) */
+/* the last button: leaves and keeps a finished recording, or stops what is under way and stays */
 // @retail 0x2c98e1
 void c_voice_message_record_screen::handle_done(s_controller_reference **controller, long *item)
 {

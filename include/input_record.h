@@ -1,5 +1,5 @@
-/* INPUT_RECORD.H: the record of the input state of one tick and its packed
-   update (game_results_record_and_updates.cpp), and the input globals that share its views */
+/* These records hold snapshots of multiplayer results. The host compares two snapshots
+   and sends the changes so that the other machines can update their copies. */
 
 #ifndef INPUT_RECORD_H
 #define INPUT_RECORD_H
@@ -7,10 +7,9 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-/* the input counters' definitions (g_game_results_statistic_table, game_results_record_and_updates.cpp): a
-   name, the range of the counter's value and the bits the codecs send it in. The
-   groups' first counters and the counters use entries 0..44, the groups'
-   entries 45..51, the pairs 52..53 and the groups' second counters 54..85 */
+/* Each statistic has a range and a bit count for sending its value above the minimum.
+   Table entries 0 through 44 cover player and team statistics, 45 through 51 cover damage
+   categories, 52 and 53 count kills and deaths between players, and 54 through 85 count medals. */
 struct s_counter_bits
 {
 	char const *name;
@@ -22,6 +21,7 @@ struct s_counter_bits
 
 extern s_counter_bits g_game_results_statistic_table[86];
 
+/* Each entry records a team's standing and score. */
 struct s_input_entry
 {
 	byte active;
@@ -33,13 +33,15 @@ struct s_input_entry
 	byte identity[12];
 };
 
-/* eleven bytes: a six byte address, a used flag and four more */
+/* A machine has a six-byte address and five flags. Bytes 6 through 9 mark a used slot,
+   a connected machine, the current host and the host at the start of the game. */
 struct s_input_address
 {
 	byte data[11];
 };
 
-/* the record of the input state of one tick (0x4cc0 bytes) */
+/* Each snapshot occupies 0x4cc0 bytes. The game treats each 4 by 4 array as 16 consecutive slots.
+   The devices and groups belong to players. The entries and counters belong to teams. */
 struct s_input_record
 {
 	byte is_final;
@@ -57,7 +59,8 @@ struct s_input_record
 	s_input_address addresses[4][4];
 };
 
-/* the packed form the record is merged from */
+/* A partial player update carries only the active flag and the standing stored in view.button.
+   A partial team update also carries the score. Other changes require the full record. */
 struct s_device_update
 {
 	byte changed;
@@ -81,6 +84,8 @@ struct s_counters_update
 	s_input_counter counters[45];
 };
 
+/* Each player has 45 statistics and 32 medal counts. Damage categories start eight counters
+   apart in the snapshot, but the update carries only seven counters per category. */
 struct s_counter_group_update
 {
 	byte has_statistic_changes;
@@ -110,6 +115,7 @@ struct s_address_update
 	s_input_address address;
 };
 
+/* Only final results carry an end time. Applying an update leaves the snapshot's has_end_time intact. */
 struct s_input_update
 {
 	byte has_start_time;
@@ -126,7 +132,7 @@ struct s_input_update
 	s_address_update addresses[4][4];
 };
 
-/* The start and end times each have a flag and a value. */
+/* Each flag marks a recorded start or end time in seconds. */
 struct s_flagged_value
 {
 	byte flag;
@@ -134,8 +140,7 @@ struct s_flagged_value
 	dword value;
 };
 
-/* g_game_results_began_at and g_game_results_ended_at lie inside g_game_results_player_records, before its
-   entries */
+/* Both times share the header just before the player records. */
 #define g_game_results_began_at (*(s_flagged_value *)(g_game_results_player_records.match_header + 0x20))
 
 #include "game_results_object.h"

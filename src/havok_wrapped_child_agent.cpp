@@ -1,14 +1,11 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the agent for a shape that wraps a
-// child shape. Each query is passed on to the agent made for the wrapped
-// child, with the wrapping side replaced by its child at the same key and
-// placement; the kind used with the two bodies the other way round turns what
-// it finds back.
-// Construction resolves the child pair once; later queries reuse that agent.
+// Havok tests a wrapper for collisions by substituting its child at the same placement and shape key.
+// A pair agent reuses the child's agent across queries. A single query goes straight to the dispatcher.
+// If the wrapper comes second, the query swaps the bodies and reports hits in the caller's order.
+
 #include "havok_wrapper_agents.h"
 
-// Construction establishes the parent before copying its placement. Query
-// forwarding below retains the shared body's placement-first construction.
+// Agent creation sets the parent before the placement to match the original's code.
 struct s_havok_wrapped_child_side : s_havok_child_query_body
 {
 	s_havok_wrapped_child_side(s_havok_child_query_body const *p, void const *where, s_havok_child_shape_wrapper const *wrapper)
@@ -31,6 +28,7 @@ static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {
 
 // @retail 0x2e7a80 deleting c_havok_flip_point_collector
 
+// The child's shape type and the other body's shape type select the agent for this pair.
 // @retail 0x2e63a0
 c_havok_wrapper_agent::c_havok_wrapper_agent(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager) : c_havok_agent_base(manager)
 {
@@ -49,7 +47,6 @@ void c_havok_wrapper_agent::get_penetrations(s_havok_child_query_body const *a, 
 	agent->slot_1(&child, b, input, collector);
 }
 
-// Tests a shape that wraps one child for overlap with another shape without a kept agent.
 // @retail 0x2e64a0
 void __cdecl havok_wrapped_child_query_penetrations(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *collector)
 {
@@ -71,7 +68,6 @@ void c_havok_wrapper_agent::get_closest_points(s_havok_child_query_body const *a
 	agent->slot_2(&child, b, input, collector);
 }
 
-// Finds closest points between a shape that wraps one child and another shape without a kept agent.
 // @retail 0x2e6560
 void __cdecl havok_wrapped_child_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *collector)
 {
@@ -93,7 +89,6 @@ void c_havok_wrapper_agent::linear_cast(s_havok_child_query_body const *a, void 
 	agent->slot_3(&child, b, input, collector, start_collector);
 }
 
-// Casts along a path between a shape that wraps one child and another shape without a kept agent.
 // @retail 0x2e6620
 void __cdecl havok_wrapped_child_query_linear_cast(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *collector, void *start_collector)
 {
@@ -126,7 +121,6 @@ void c_havok_wrapper_agent::is_symmetric(bool *result)
 	*result = false;
 }
 
-// Creates the agent for a shape that wraps one child against another shape.
 // @retail 0x2e66e0
 c_havok_wrapper_agent *__cdecl havok_wrapped_child_agent_create(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager)
 {
@@ -140,7 +134,7 @@ void c_havok_wrapper_agent::update_filter(s_havok_child_query_body const *a, voi
 	agent->slot_7(&child, b, input);
 }
 
-// Tests for overlap with a shape that wraps one child as the second shape and restores the pair order.
+// The collector swaps each overlapping pair back before passing it to the caller.
 // @retail 0x2e6780
 void __cdecl havok_wrapped_child_query_penetrations_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, c_havok_collision_body_pair_collector *collector)
 {
@@ -148,7 +142,7 @@ void __cdecl havok_wrapped_child_query_penetrations_swapped(s_havok_child_query_
 	havok_wrapped_child_query_penetrations(b, a, input, &flipped);
 }
 
-// Finds closest points with a shape that wraps one child as the second shape and turns the results back.
+// The collector moves each point to the opposite surface and reverses its normal.
 // @retail 0x2e67e0
 void __cdecl havok_wrapped_child_query_closest_points_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, c_havok_collision_point_collector *collector)
 {
@@ -174,6 +168,7 @@ void c_havok_symmetric_wrapper_agent::get_closest_points(s_havok_child_query_bod
 	agent->slot_2(&child, a, input, &flipped);
 }
 
+// The output may already contain contacts. Only the points added by this child need reversed normals.
 // @retail 0x2e6950
 void c_havok_symmetric_wrapper_agent::process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
 {
@@ -201,7 +196,8 @@ void c_havok_symmetric_wrapper_agent::is_symmetric(bool *result)
 	*result = true;
 }
 
-// Casts with a shape that wraps one child as the second shape, reversing the path and turning hits back.
+// Swapping the bodies reverses the cast path. Both the hit collector and the optional collector
+// for contacts at the start use the original path to convert hit positions back.
 // @retail 0x2e6a20
 void __cdecl havok_wrapped_child_query_linear_cast_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_linear_cast_query const *input, c_havok_collision_point_collector *collector, c_havok_collision_point_collector *start_collector)
 {
@@ -246,14 +242,13 @@ void c_havok_symmetric_wrapper_agent::linear_cast(s_havok_child_query_body const
 	}
 }
 
-// Creates the agent for a shape pair with a shape that wraps one child as the second shape.
 // @retail 0x2e6c60
 c_havok_wrapper_agent *__cdecl havok_wrapped_child_agent_create_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager)
 {
 	return new c_havok_symmetric_wrapper_agent(a, b, input, manager);
 }
 
-// Registers the collision routines for a shape that wraps one child against any shape, both ways round.
+// The dispatcher accepts the wrapper (type 0x14) on either side. A type of -1 matches any shape.
 // @retail 0x2e6cd0
 void __cdecl havok_wrapped_child_agent_register(s_havok_collision_dispatcher *table)
 {

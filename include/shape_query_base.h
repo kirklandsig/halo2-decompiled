@@ -1,3 +1,6 @@
+// Each collision shape stores a user value after its reference count and supplies its own kind,
+// bounds and two ray queries. The default reach calculation uses the shape's local bounding box.
+
 #ifndef SHAPE_QUERY_BASE_H
 #define SHAPE_QUERY_BASE_H
 
@@ -16,8 +19,6 @@ struct s_shape_query_body
 	s_shape_query_range range;
 };
 
-// The shared shape prefix holds its user value after the reference header.
-// During allocated construction its four shape-specific queries are pure.
 class c_shape_query_base : public c_a
 {
 public:
@@ -27,6 +28,8 @@ public:
 	explicit c_shape_query_base(tag_storage) : user_value(0) {}
 	explicit c_shape_query_base(word references) : c_a(references) {}
 	c_shape_query_base(word references, long value) : c_a(references), user_value(value) {}
+
+	// A shape allocated from a description starts with one reference and the supplied user value.
 	explicit c_shape_query_base(s_havok_shape_description_header const &info);
 
 	virtual void *v3();

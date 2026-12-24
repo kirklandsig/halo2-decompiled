@@ -1,4 +1,7 @@
-// network_tuning_defaults.cpp: the defaults of the network configuration
+// The built-in values of the network configuration (g_network_configuration): how the session, the
+// matchmaking, the simulation, the bandwidth control and the voice chat behave. They hold until the online
+// file network_configuration.dat replaces them. Most times are in milliseconds and most bandwidths in bits
+// per second.
 #include "base_definitions.h"
 #include "network_configuration_records.h"
 #include <string.h>
@@ -13,7 +16,8 @@ void network_configuration_set_entity_update_defaults();
 void network_configuration_set_observer_defaults();
 void network_configuration_set_simulation_defaults();
 
-// Sets the default priorities and timeouts of the 26 kinds of simulation events.
+// Sets the default priorities and timeouts of the 26 kinds of simulation events. Kinds 16 to 25 have a fixed
+// priority; the others are ranked by distance, up to a maximum priority.
 // @retail 0x66db0
 void network_configuration_set_event_defaults()
 {
@@ -103,7 +107,8 @@ void network_configuration_set_event_defaults()
 	g_network_configuration.simulation_event_settings[_simulation_event_projectile_object_impact].send_timeout = 5000;
 }
 
-// Sets the default weights and distances that rank the creation of each kind of entity.
+// Sets the default weights and distances that rank the creation of each of the 17 kinds of entity. Kinds 0
+// to 5 and 7 have a fixed priority.
 // @retail 0x67090
 void network_configuration_set_entity_creation_defaults()
 {
@@ -342,6 +347,8 @@ void network_configuration_set_entity_update_defaults()
 	g_network_configuration.simulation_entity_settings[8].update_maximum_distance = 100.0f;
 }
 
+// Sets the defaults of the simulation: how much an update matters to a player by distance and aim, the
+// limits of the connection quality levels, and the times and counts for players who join.
 // @retail 0x678d0
 void network_configuration_set_simulation_defaults()
 {
@@ -486,6 +493,7 @@ void network_configuration_set_observer_defaults()
 	g_network_configuration.probe_reset_wait_time = 8000;
 }
 
+// Rounds to the nearest whole number with the rounding mode of the processor.
 __forceinline long real_round_to_long(real value)
 {
 	long result;
@@ -497,6 +505,9 @@ __forceinline long real_round_to_long(real value)
 	}
 	return result;
 }
+
+// Fills in the bandwidth needed to send voice to each number of members: a base and 12288 more for each
+// member after the first. No bandwidth is asked for 0 and 1.
 __forceinline void network_configuration_levels_initialize(s_network_configuration_levels *levels, long base)
 {
 	levels->base = base;
@@ -513,6 +524,7 @@ __forceinline void network_configuration_levels_initialize(s_network_configurati
 	}
 }
 
+// Clears the network configuration and sets every value to its default.
 // @retail 0x66330
 void network_configuration_set_defaults()
 {
@@ -535,6 +547,7 @@ void network_configuration_set_defaults()
 	configuration->host_latency_scale = 0.0125f;
 	configuration->host_latency_exponent = 2.0f;
 
+	/* the bandwidth for each number of players: from the fourth player on, each one adds more */
 	for (i = 0; i <= 16; i++)
 	{
 		long value40;
@@ -616,6 +629,8 @@ void network_configuration_set_defaults()
 	configuration->latency_scores[8] = -200;
 	configuration->latency_scores[9] = -200;
 
+	/* The score for the languages of a searching player and a session. Languages 1, 6 and 7 are flagged:
+	   they strongly prefer their own language and avoid all others. */
 	bool flags[9];
 	memset(flags, 0, sizeof(flags));
 	flags[1] = true;
@@ -655,6 +670,8 @@ void network_configuration_set_defaults()
 	configuration->rating_gap_penalty = 50;
 	configuration->round_registration_time = 300;
 
+	/* Rating points for a win and a loss against one opponent. The index is the player's level minus the
+	   opponent's, plus 127. */
 	memset(configuration->win_points, 0, sizeof(configuration->win_points));
 	for (i = 0; i < 120; i++)
 	{
@@ -703,6 +720,7 @@ void network_configuration_set_defaults()
 		configuration->loss_points[i] = -180;
 	}
 
+	/* the rating each level starts at; the levels from 50 on cannot be reached */
 	configuration->level_thresholds[0] = 0;
 	configuration->level_thresholds[1] = 100;
 	configuration->level_thresholds[2] = 200;
@@ -747,6 +765,8 @@ void network_configuration_set_defaults()
 		configuration->level_thresholds[i] = 0x3fffffff;
 	}
 
+	/* the part of the win and loss points that counts, by the player's level: low levels lose little and
+	   high levels win little */
 	configuration->loss_percentages[0] = 0;
 	configuration->loss_percentages[1] = 5;
 	configuration->loss_percentages[2] = 10;
@@ -866,6 +886,7 @@ void network_configuration_set_defaults()
 	configuration->clan_member_refresh_time = 600;
 }
 
+// Fills the online file with the built-in values.
 // @retail 0x662e0
 PRIVATE bool __stdcall network_configuration_initialize_defaults(s_online_file *file)
 {
@@ -873,6 +894,7 @@ PRIVATE bool __stdcall network_configuration_initialize_defaults(s_online_file *
 	return true;
 }
 
+/* the online file that can replace the configuration */
 extern wchar_t const g_network_configuration_filename[];
 s_online_file_definition g_network_configuration_file_definition =
 {

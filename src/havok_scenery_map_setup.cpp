@@ -1,8 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* HAVOK_SCENERY_MAP_SETUP.CPP: a caller optimized for speed, which has
-game_state_reserve_block inlined. /Ob1 keeps this function out of line in its
-caller havok_allocate_simulation_resources, as retail does. */
-
+/* Havok reserves a scenery lookup table in game state and rebuilds it for the active BSP. */
 #include "base_definitions.h"
 #include "game_state_memory.h"
 #include "globals.h"
@@ -10,7 +7,8 @@ caller havok_allocate_simulation_resources, as retail does. */
 
 extern long *g_havok_scenery_map;
 
-// Allocates space in the game state for 2000 scenery object indices if the table is absent.
+// havok_allocate_simulation_resources reserves the table once for up to 2000 scenery objects.
+// The inlining settings match the original's code.
 // @retail 0x1edbc0
 void havok_scenery_map_allocate(void)
 {
@@ -52,7 +50,8 @@ struct s_mapping_scenario
 struct s_scenario_object_placement;
 bool object_placement_can_spawn_here(const s_scenario_object_placement *datum, bool force);
 
-// Clears the table and maps eligible scenery placements in the active BSP to their object indices.
+// Only live scenery with an eligible scenario placement contributes an object index.
+// Scenario mapping indices start at one. Zero leaves the object out of the table.
 // @retail 0x1edc10
 void havok_scenery_map_rebuild()
 {

@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* LOCATION_QUERIES.CPP: queries on the cluster of a location (s_location). */
+/* The game uses structure clusters to check visibility, hearing conditions and submersion.
+   These queries also help place points inside the structure and find named scenario objects. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,7 +12,8 @@ struct s_bsp3d;
 extern s_bsp3d *g_structure_bsp3d;
 long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
-// Raises a point in small steps until it is inside the structure; true if it already was.
+// Raise the point in place by up to 150 steps of 0.05 world units to find a leaf.
+// The result is true only if the original point was already inside the structure.
 // @retail 0x11bf90
 long point_raise_into_structure(long object_index, point3f *point)
 {
@@ -28,7 +30,8 @@ struct s_cluster_environment_entry
 	byte unknown28[0x64 - 0x28];
 };
 
-// Tells whether the environment of a location's cluster is flagged as one that shortens AI sight.
+// Bit 0 of the cluster's environment tag marks poor visibility. If either end of a sound path
+// has this flag, actor_rate_audibility cuts the actor's hearing range to a quarter.
 // @retail 0x11bf30
 bool location_is_hard_to_see_in(s_location const *location)
 {
@@ -57,7 +60,7 @@ struct s_scenario_name_table
 	s_scenario_name_entry *entries;
 };
 
-// Returns the index of the scenario object name that equals the string, or -1.
+// Return the first case-sensitive match in the scenario's object names, or NONE.
 // @retail 0x11c0b0
 short scenario_find_object_name(char const *name, s_scenario_name_table *table)
 {
@@ -73,8 +76,8 @@ short scenario_find_object_name(char const *name, s_scenario_name_table *table)
 
 #define CLUSTER_BITS(offset) ((dword *)((byte *)g_current_game_options + (offset)))
 
+// The local players' cluster mask controls visibility for nondeterministic effects.
 __declspec(noinline)
-// Tells whether the cluster of a location is one the local players see.
 // @retail 0x11c050
 bool location_is_locally_visible(s_location const *location)
 {
@@ -83,8 +86,8 @@ bool location_is_locally_visible(s_location const *location)
 	return (CLUSTER_BITS(0x1178)[cluster_index >> 5] & (1 << (cluster_index & 31))) != 0;
 }
 
+// Deterministic effects use the combined mask of clusters visible to any player in the game.
 __declspec(noinline)
-// Tells whether the cluster of a location is one that any player sees.
 // @retail 0x11c080
 bool location_is_visible_to_players(s_location const *location)
 {
@@ -93,11 +96,10 @@ bool location_is_visible_to_players(s_location const *location)
 	return (CLUSTER_BITS(0x1138)[cluster_index >> 5] & (1 << (cluster_index & 31))) != 0;
 }
 
-/* retail calls this out of line, except where it inlines the body
-   (location_point_in_zone_inline in location_zones.h) */
+/* Some callers use location_point_in_zone_inline directly to match the original's code. */
 __declspec(noinline) bool location_point_is_submerged(s_location const *location, point3f const *point, short *zone_index);
 
-// Tells whether a point lies in the zone of its cluster, below its plane, and gives the zone's material.
+// A submerged point can supply the surface material for footsteps and impacts through zone_index.
 // @retail 0x11c120
 bool location_point_is_submerged(s_location const *location, point3f const *point, short *zone_index)
 {

@@ -1,7 +1,6 @@
-/* SOUND_STREAM_CODECS.H: streamed sounds (src/sound_stream_codecs.cpp): a DirectSound
-   stream fed with cached sound chunks through a codec, either the WMA decoder
-   (vtable 0x45711c, instance g_sound_stream_wma_codec) or plain PCM (vtable 0x45715c,
-   instance g_sound_stream_pcm_codec) */
+/* Streamed sounds: a stream of the sound device that is fed with cached chunks of sound data through a codec.
+   The codec either decodes WMA data (g_sound_stream_wma_codec) or passes the chunks on as they are
+   (g_sound_stream_pcm_codec). */
 
 #ifndef SOUND_STREAM_CODECS_H
 #define SOUND_STREAM_CODECS_H
@@ -17,13 +16,15 @@ enum
 	k_maximum_stream_chunks = 2
 };
 
-/* which cache entries the streams use (see c_sound_stream_codec::mark_cache_usage) */
+/* the cache entries that the streams use: a bit and a count for each (mark_cache_usage fills it in) */
 struct s_sound_cache_usage
 {
 	dword flags[0x90];
 	byte counts[1];
 };
 
+/* A streamed sound. state is 0 when it is stopped, 1 when it has no chunks, 2 when it has one and 3 when it
+   has two. The codec has taken the first started_count of its chunks. */
 struct s_sound_stream
 {
 	byte voice_index;
@@ -48,6 +49,8 @@ struct s_sound_stream
 	c_sound_stream_codec *codec;
 };
 
+/* The steps of feeding a stream, which each codec fills in as it needs. While can_submit is true, get_packet
+   gives the next packet of data, and one of the two methods after it takes the result. */
 class c_sound_stream_codec
 {
 public:

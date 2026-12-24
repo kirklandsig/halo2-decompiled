@@ -1,5 +1,5 @@
-/* MODEL_NAME_LOOKUP.H: the lookups of a model's variants, regions and
-   permutations by name (src/model_name_lookup.cpp) */
+/* Objects use string handles to select a model variant or a permutation of a single region.
+   Each lookup returns an index in the corresponding list, or NONE if the lookup fails. */
 
 #ifndef MODEL_NAME_LOOKUP_H
 #define MODEL_NAME_LOOKUP_H

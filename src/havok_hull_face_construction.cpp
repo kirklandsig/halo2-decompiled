@@ -1,14 +1,14 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): building triangle faces on a hull, a
-// fan of new faces from an apex over a loop of horizon edges, and the four
-// faces of the starting tetrahedron.
+// The penetration hull starts as a tetrahedron. Each expansion joins a new apex to the
+// horizon, the loop of edges around the faces being replaced.
+
 #include <xmmintrin.h>
 #include "havok_referenced_objects.h"
 
 struct s_havok_hull_half_edge;
 struct s_havok_penetration_hull_face;
 
-// a hull vertex: its position, and a horizon edge leaving it
+// Each horizon vertex points to the outgoing edge that leads to the next vertex in the loop.
 struct s_havok_hull_fan_vertex
 {
 	__m128 position;
@@ -40,8 +40,8 @@ struct s_havok_hull_fan_faces
 	int count;
 };
 
-// one edge of the starting tetrahedron, as byte offsets: of its vertex in
-// the vertex array, and of its twin's face and of the twin within that face
+// Each entry gives byte offsets to the starting vertex, the face across the edge and the
+// twin edge within that face.
 struct s_havok_tetrahedron_edge_layout
 {
 	long vertex_offset;
@@ -49,7 +49,7 @@ struct s_havok_tetrahedron_edge_layout
 	long twin_edge_offset;
 };
 
-// vertex, face and edge sizes are 0x20, 0x50 and 0x10 bytes
+// Vertices occupy 0x20 bytes, faces 0x50 bytes and edges 0x10 bytes.
 static s_havok_tetrahedron_edge_layout const g_havok_tetrahedron_edges[12] =
 {
 	{0 * 0x20, 2 * 0x50, 2 * 0x10},
@@ -87,9 +87,8 @@ public:
 	int havok_hull_expand_with_vertex(long count, s_havok_hull_half_edge *horizon, __m128 const *position);
 };
 
-// each new face gets one horizon edge, the next horizon edge's start and the
-// apex; its sides are joined to the neighbouring new faces. Returns 2 when
-// the horizon runs out or doesn't close back on its first edge.
+// Each triangle shares its base with a horizon edge and its sides with the adjacent triangles.
+// The function returns 2 if an edge is missing or the walk fails to close at the starting edge.
 // @retail 0x30ac50
 int c_havok_penetration_hull::havok_hull_link_horizon_fan(s_havok_hull_fan_faces const *new_faces, void const *unused, s_havok_hull_half_edge *horizon, s_havok_hull_fan_vertex const *const *apex)
 {
@@ -126,14 +125,13 @@ int c_havok_penetration_hull::havok_hull_link_horizon_fan(s_havok_hull_fan_faces
 	return horizon != edge ? 2 : result;
 }
 
-// the four faces over the first four vertices, wound outwards: when the
-// first vertex lies in front of the last face, three corners swap vertices
-// the faces and the face count are read through references, so that the end
-// of the loop is built from the members again on every pass
+// If the first vertex lies in front of the opposite face, swap the first two vertices
+// throughout the tetrahedron so that all four faces point outward.
 // @retail 0x30ad20
 void c_havok_penetration_hull::havok_hull_build_initial_tetrahedron()
 {
 	s_havok_penetration_hull_face *const first_face = faces;
+	// The loop recomputes its end through these references to match the original's code.
 	s_havok_penetration_hull_face *const &base = faces;
 	int &count = face_count;
 	face_count = 4;

@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): composes two 3x4 transforms of SSE
-// columns.
+// Havok composes two 3x4 transforms. Each element of rows holds one column.
 #include "havok_shape_extents.h"
 
 static inline void havok_rotate_by_transform_columns(__m128 &out, const __m128 *m, const __m128 &p)
@@ -11,6 +10,7 @@ static inline void havok_rotate_by_transform_columns(__m128 &out, const __m128 *
 		_mm_mul_ps(m[2], _mm_shuffle_ps(p, p, 0xaa)));
 }
 
+// The result applies b first, then a. Only the last column receives the translation from a.
 // @retail 0x2da450
 void s_extent_transform::compose(s_extent_transform const *a, s_extent_transform const *b)
 {

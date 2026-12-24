@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): makes a new list of child objects for
-// a pair of shapes given the other way round.
+// The collision dispatcher handles a shape list on either side of a pair.
+// The order of the shapes determines which agent and query callbacks it uses.
 #include "havok_shape_list_agent.h"
 #include "havok_agent_table.h"
 #include "pair_symmetry.h"
@@ -18,16 +18,16 @@ public:
 	void havok_shape_list_agent_cleanup();
 };
 
-// the list with the two shapes the other way round
+// The swapped agent accepts the list second and passes it first to the base constructor.
 class c_havok_shape_list_agent_swapped : public c_havok_shape_list_agent
 {
 public:
-	c_havok_shape_list_agent_swapped(c_havok_child_dispatch_shape **other, s_havok_list_parent_body const *description, s_havok_list_agent_context const *context, long arg_3) :
-		c_havok_shape_list_agent(description, other, context, arg_3)
+	c_havok_shape_list_agent_swapped(c_havok_child_dispatch_shape **other, s_havok_list_parent_body const *description, s_havok_list_agent_context const *context, long pair_contact_manager) :
+		c_havok_shape_list_agent(description, other, context, pair_contact_manager)
 	{
 	}
 
-	// Retail 0x412c28. Each query receives the collection in its second argument.
+	// Each query receives the list as the second body.
 	virtual void get_penetrations(void const *other, s_havok_shape_list_side const *description, void const *input, void *collector)
 	{
 		havok_shape_list_agent_penetrations_swapped((long)other, description, (long)input, (long)collector);
@@ -63,15 +63,14 @@ typedef char assert_child_list_data_offset[(offsetof(c_havok_shape_list_agent_sw
 typedef char assert_child_list_count_offset[(offsetof(c_havok_shape_list_agent_swapped, children) +
 	offsetof(s_havok_list_child_agents, size) == offsetof(c_havok_shape_list_cleanup_view, count)) ? 1 : -1];
 
-// its destructor and deleting destructor: the list's, as it adds nothing
+// The swapped agent adds no data, so both destructors do the same work as those of the base agent.
 // @retail 0x2ee1c0 destructor c_havok_shape_list_agent_swapped
 // @retail 0x2ee190 deleting c_havok_shape_list_agent_swapped
 
-// Creates the agent for a shape pair with a shape list as the second shape.
 // @retail 0x2ee1d0
-c_havok_collection_agent_base *__cdecl havok_shape_list_agent_create_swapped(c_havok_child_dispatch_shape **other, s_havok_list_parent_body const *description, s_havok_list_agent_context const *context, long arg_3)
+c_havok_collection_agent_base *__cdecl havok_shape_list_agent_create_swapped(c_havok_child_dispatch_shape **other, s_havok_list_parent_body const *description, s_havok_list_agent_context const *context, long pair_contact_manager)
 {
-	return new c_havok_shape_list_agent_swapped(other, description, context, arg_3);
+	return new c_havok_shape_list_agent_swapped(other, description, context, pair_contact_manager);
 }
 
 struct s_havok_collection_query_side;
@@ -82,17 +81,16 @@ struct s_havok_collection_query_input;
 struct s_havok_cast_query;
 class c_havok_collection_agent_base;
 struct c_havok_child_dispatch_shape;
-c_havok_collection_agent_base *__cdecl havok_shape_list_agent_create(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context, long arg_3);
+c_havok_collection_agent_base *__cdecl havok_shape_list_agent_create(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context, long pair_contact_manager);
 void __cdecl havok_collection_query_penetrations(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, s_havok_early_out_collector *collector);
 void __cdecl havok_collection_query_closest_points(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *collector);
-void __cdecl havok_collection_query_linear_cast(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *arg_3, void *arg_4);
-c_havok_collection_agent_base *__cdecl havok_shape_list_agent_create_swapped(c_havok_child_dispatch_shape **other, s_havok_list_parent_body const *description, s_havok_list_agent_context const *context, long arg_3);
+void __cdecl havok_collection_query_linear_cast(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *collector, void *start_collector);
+c_havok_collection_agent_base *__cdecl havok_shape_list_agent_create_swapped(c_havok_child_dispatch_shape **other, s_havok_list_parent_body const *description, s_havok_list_agent_context const *context, long pair_contact_manager);
 void __cdecl havok_collection_query_penetrations_swapped(s_havok_collection_query_side const *b, s_havok_collection_query_side const *a, s_havok_collection_query_input const *input, s_havok_early_out_collector *collector);
 void __cdecl havok_collection_query_closest_points_swapped(s_havok_collection_query_side const *b, s_havok_collection_query_side const *a, s_havok_collection_query_input const *input, void *collector);
 void __cdecl havok_collection_query_linear_cast_swapped(s_havok_collection_query_side const *b, s_havok_collection_query_side const *a, s_havok_cast_query const *query, void *collector, void *second_collector);
 
-// registers handlers for pairs of shape types, each pair both ways round
-// where the pair differs
+// Type 10 identifies a shape list. The dispatcher expands -1 to shape types 1 through 31.
 // @retail 0x2ee240
 void __cdecl havok_shape_list_agent_register(s_havok_collision_dispatcher *table)
 {

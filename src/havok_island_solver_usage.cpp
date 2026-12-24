@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): adding and taking away usage
-// figures.
+// Each island tracks solver storage for constraints and body motion. Removing a constraint
+// reduces the running totals but leaves the peak term size unchanged.
 
 #include "havok_simulation_island.h"
 

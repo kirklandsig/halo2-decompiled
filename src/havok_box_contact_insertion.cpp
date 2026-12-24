@@ -1,9 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): adding a contact for a feature of a
-// pair of objects to the pair's table of at most eight: skipped when a kept
-// contact already lies within the pair's radius of the feature's point; the
-// contact made by the kind of feature; dropped again when it faces against the
-// one before it, or when no id is handed out for it.
+// Havok (third-party physics library): adds contacts to the manifold of a pair of boxes, which holds at most
+// eight. A contact is a corner of one box on a face of the other, or two crossing edges. The corners around
+// one that touches are tried here too.
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 
@@ -13,7 +11,7 @@ struct s_havok_box_contact_transform
 	__m128 translation;
 };
 
-// a point placed by a transform
+// Places a point by a transform.
 inline __m128 transform_305f60_apply(s_havok_box_contact_transform const *transform, __m128 const &p)
 {
 	__m128 z = _mm_add_ps(_mm_mul_ps(transform->rotation[2], _mm_shuffle_ps(p, p, 0xaa)), transform->translation);
@@ -22,7 +20,9 @@ inline __m128 transform_305f60_apply(s_havok_box_contact_transform const *transf
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-// a feature's points on the two objects, and its kind
+// A contact that is being tried. For a corner on a face, the points are the corner seen from the first and
+// the second box, scale is the face's side (1 or -1), and kind is the face's axis: 0 to 2 on the first box, 3
+// to 5 on the second.
 struct s_havok_box_contact_candidate
 {
 	__m128 first_point;
@@ -33,6 +33,9 @@ struct s_havok_box_contact_candidate
 	unsigned short kind;
 };
 
+// Names the pair of features of a contact, with the id the contact manager gave it. index is the face's axis
+// as in kind above, and above 5 for two edges. corner_or_edge has the corner in bits 4 to 6 (a bit is set for
+// each axis on which the corner is at the negative end) and the sign of the face's side in bit 11.
 struct s_havok_box_feature_key
 {
 	unsigned short index;
@@ -40,6 +43,7 @@ struct s_havok_box_feature_key
 	unsigned short id;
 };
 
+// A contact in the world; the fourth component of point is the distance.
 struct s_havok_box_contact_record
 {
 	__m128 point;
@@ -56,6 +60,7 @@ struct s_havok_box_contact_entry
 	unsigned short id;
 };
 
+// The manifold of the pair: its contacts, how many of them are corners on faces, and how many there are.
 class c_havok_box_feature_table
 {
 public:
@@ -63,7 +68,6 @@ public:
 	s_havok_box_contact_entry entries[8];
 	long face_contact_count;
 	int count;
-
 };
 
 struct s_havok_box_feature_entry;
@@ -71,7 +75,7 @@ struct s_havok_box_feature_entry;
 class c_havok_box_feature_set
 {
 public:
-	int havok_box_insert_feature_pair(long arg_0, long arg_1, const s_havok_box_feature_entry *entry);
+	int havok_box_insert_feature_pair(long first_body, long second_body, const s_havok_box_feature_entry *entry);
 };
 
 class c_havok_box_contact_manifold
@@ -80,11 +84,12 @@ public:
 	void remove(int index, long a, long b);
 };
 
+// The contact manager. add_contact returns the id of the new contact, or 0xffff when it refuses it.
 class c_havok_box_contact_allocator
 {
 public:
 	virtual void slot_0() {}
-	virtual unsigned short add_contact(long first, long second, long arg_2, s_havok_box_contact_record *contact) { return 0; }
+	virtual unsigned short add_contact(long first, long second, long collision_input, s_havok_box_contact_record *contact) { return 0; }
 };
 
 struct s_havok_first_face_contact;
@@ -115,6 +120,7 @@ public:
 	void havok_box_transform_edge_contact(s_havok_world_edge_contact *out, s_havok_edge_contact_key const *key, s_havok_local_edge_contact const *feature) const;
 };
 
+// The query of a pair of boxes. The bounds are the half extents with the contact distance (radius) added.
 class c_havok_box_contact_generator
 {
 public:
@@ -137,10 +143,12 @@ public:
 	void havok_box_test_first_corners(c_havok_box_feature_table *table, s_havok_box_feature_key key, unsigned short mask, float limit);
 };
 
-// the corner flips tried in turn (each a bit pattern of the corner nibble)
+// The flips of a corner that are tried in turn, each a mask of the corner bits 4 to 6. The last one is 0, the
+// corner itself.
+
 extern const unsigned short g_havok_box_corner_flip_table[7];
 
-/* the absolute-value mask (verified at g_havok_vector_absolute_value_mask) */
+// Clears the sign bits of a vector's components.
 extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4];
 #define havok_vector_absolute_mask g_havok_vector_absolute_value_mask
 
@@ -161,9 +169,11 @@ public:
 	void havok_box_decode_first_corner(s_havok_first_box_corner *out, s_havok_first_corner_key const *key) const;
 };
 
-// the feature's point is transformed into the box's frame and compared with
-// every contact of the table: when one of them lies within the pair's radius
-// the pair is already touching and no new contact is made
+// Adds one contact to the manifold and to the output list, and writes its id into the key. A corner that is
+// within the contact distance of a corner contact already held is skipped. The new contact is taken out again
+// when its normal is at 90 degrees or more to that of the contact before it, or when it gets no id.
+// The positions are read from the start of the output list, whereas havok_box_expand_contact_manifold counts
+// back from its end.
 // @retail 0x305f60
 void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_feature_table *table, s_havok_box_contact_candidate const *feature, s_havok_box_feature_key *key)
 {
@@ -245,10 +255,10 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 	}
 }
 
-// for each corner flip the mask allows: the key's corner flipped, and unless
-// the table already holds it, the first box's corner it names added as a
-// contact when it lies inside the second box's bounds and no nearer than the
-// limit along the key's axis
+// Tries the corners of the second box around the one in the key against the same face of the first box.
+// Flips along the axes in mask (a bit of 0x10, 0x20 or 0x40 for each axis) are left out, so a mask of one
+// axis gives the four corners of a face. A corner is added when the manifold does not hold it yet, it is
+// inside the first box's bounds, and it is not deeper than limit.
 // @retail 0x3061c0
 void c_havok_box_contact_generator::havok_box_test_second_corners(c_havok_box_feature_table *table, s_havok_box_feature_key key, unsigned short mask, float limit)
 {
@@ -284,7 +294,7 @@ next:;
 	}
 }
 
-// the same for the second box's corners, taken into the first box's frame
+// The same for the corners of the first box against a face of the second.
 // @retail 0x3062e0
 void c_havok_box_contact_generator::havok_box_test_first_corners(c_havok_box_feature_table *table, s_havok_box_feature_key key, unsigned short mask, float limit)
 {

@@ -1,15 +1,15 @@
 // @flags /O2 /Gr
-/* FIXED_HASH_TABLE.CPP: a fixed-size hash table: a named header, its buckets, then
-   maximum_count nodes of data_size bytes each, all in one allocation. The
-   unused nodes form a free list. */
+/* A hash table of fixed size, used for the font characters, the owners of firing positions and the
+   transparent planes: a header with a name, the buckets, then maximum_count nodes with data_size bytes of
+   data each, all in one allocation. The unused nodes form a free list. */
 
 #include "base_definitions.h"
 #include "data_array.h"
 #include <stddef.h>
 #include <string.h>
 
-/* a node: its key, the key's hash, the next node of its bucket (or of the
-   free list), then the caller's data */
+/* A node. next is the next node of its bucket or of the free list, and data holds data_size bytes. The key is
+   only a pointer or a value: the table does not copy what it points to. */
 struct hash_node
 {
 	void *key;
@@ -37,8 +37,7 @@ struct hash_table
 typedef char assert_hash_table_buckets[(offsetof(hash_table, buckets) == 0x3c) ? 1 : -1];
 typedef char assert_hash_table_size[(sizeof(hash_table) == 0x40) ? 1 : -1];
 
-/* empties the table: clears the buckets and nodes and chains every node
-   into the free list */
+/* Empties the table and puts every node on the free list. A node has 12 bytes before its data. */
 // @retail 0x13e210
 void hash_table_initialize(hash_table *table)
 {
@@ -59,7 +58,7 @@ __declspec(noinline) hash_table *fixed_hash_table_allocate(const char *name, lon
 	hash_table_hash_proc hash_proc, hash_table_compare_proc compare_proc,
 	long maximum_count, c_data_allocator *allocator);
 
-/* allocates and initializes a table of maximum_count nodes */
+/* Makes an empty table that can hold maximum_count nodes. Returns null if the allocator has no memory. */
 // @retail 0x13e1a0
 hash_table *fixed_hash_table_allocate(const char *name, long data_size, long bucket_count,
 	hash_table_hash_proc hash_proc, hash_table_compare_proc compare_proc,
@@ -82,8 +81,8 @@ hash_table *fixed_hash_table_allocate(const char *name, long data_size, long buc
 	return table;
 }
 
-/* adds a copy of data under key, in front of its bucket; false when the
-   table is full */
+/* Adds a copy of data under a key; false when the table is full. It does not look for the key first: a second
+   entry with the same key hides the first one until it is removed. */
 // @retail 0x13e270
 bool hash_table_insert_copy(hash_table *table, void *key, const void *data)
 {
@@ -104,7 +103,7 @@ bool hash_table_insert_copy(hash_table *table, void *key, const void *data)
 	return result;
 }
 
-/* the node holding key, or NULL */
+/* Returns the node that holds the key, or null. */
 // @retail 0x13e2d0
 hash_node *hash_table_lookup_node(hash_table *table, void *key)
 {
@@ -117,7 +116,8 @@ hash_node *hash_table_lookup_node(hash_table *table, void *key)
 	return NULL;
 }
 
-/* removes the node holding key, returning it to the free list */
+/* Removes the node that holds the key and returns it to the free list; false when there is none. The key is
+   read through a volatile pointer to match the original's code. */
 // @retail 0x13e320
 bool hash_table_remove(hash_table *table, void *key)
 {

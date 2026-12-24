@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a body's velocities set to reach a
-// position and a rotation within a step. (Its own file: retail calls the
-// rotation helpers of src/havok_quaternion_rotation.cpp without knowing their bodies.)
+// Moving a rigid body to a pose by setting the velocities that bring it there in one step. The rotation
+// helpers stay in havok_quaternion_rotation.cpp to match the original's code. Havok is a third-party physics
+// library.
 #include <xmmintrin.h>
 #include <math.h>
 #include "havok_components.h"
@@ -28,7 +28,7 @@ struct s_havok_quaternion_rotated_vector
 	void havok_quaternion_rotate_vector(s_havok_quaternion const &rotation, s_havok_quaternion_rotated_vector const &vector);
 };
 
-// a rotation held by the game's component (0x2da2d0 sets it)
+// a rotation as a quaternion with the scalar part last; set makes it from a rotation matrix
 class c_component_rotation
 {
 public:
@@ -36,7 +36,7 @@ public:
 	void set(hkRotation const &rotation);
 };
 
-// a rotation normalized in place (havok_quaternion_normalize, game code)
+// a quaternion as havok_quaternion_normalize sees it, which normalizes it in place
 struct s_havok_rotation_quaternion
 {
 	__m128 field_0;
@@ -71,7 +71,7 @@ public:
 	virtual void slot_20(__m128 const *velocity) {}
 	virtual void slot_21(__m128 const *velocity) {}
 
-	// (the table takes 16 bytes in a class holding vectors)
+	// The virtual table pointer takes 16 bytes, because the class holds vectors.
 	char unknown10[0x20 - 0x10];
 	// the centre of mass, in the body's own space
 	s_havok_quaternion_rotated_vector local_center_of_mass;
@@ -95,9 +95,9 @@ static inline float havok_angle_from_cosine(float cosine)
 	return (float)acos(cosine);
 }
 
-// the body's velocities set to bring it to the position and the rotation
-// within a step of 1 / frequency: the centre of mass's offset, and the
-// rotation still to make (none below a thousandth of a radian)
+// Sets the velocities that bring the body to the position and the rotation in one step of 1 / frequency
+// seconds. A turn of less than 0.001 radians is left out: the angular velocity is then zero. A body asleep
+// in an island is woken before each velocity is set.
 // @retail 0x2db880
 void __cdecl havok_body_set_velocities_to_reach(hkVector4 const *position, c_component_rotation const *rotation, real frequency, hkRigidBody *body)
 {
@@ -106,8 +106,7 @@ void __cdecl havok_body_set_velocities_to_reach(hkVector4 const *position, c_com
 	{
 		s_havok_quaternion_rotated_vector center;
 		center.havok_quaternion_rotate_vector(*(s_havok_quaternion const *)rotation, motion->local_center_of_mass);
-		// the centre of mass in the world, then the offset from where the
-		// body was, scaled by the frequency
+		// the target centre of mass in the world, then its offset from the present one times the frequency
 		center.v = _mm_add_ps(center.v, position->m_quad);
 		linear = _mm_sub_ps(center.v, motion->world_center_of_mass);
 		linear = _mm_mul_ps(havok_vector_from_one_number(frequency), linear);
@@ -122,6 +121,7 @@ void __cdecl havok_body_set_velocities_to_reach(hkVector4 const *position, c_com
 		s_havok_quaternion change;
 		change.havok_quaternion_get_difference(*(s_havok_quaternion const *)rotation, ((c_havok_motion_velocity_control *)body->m_motion)->rotation);
 		((s_havok_rotation_quaternion *)&change)->havok_quaternion_normalize();
+		// The scalar part is the cosine of half the angle. Its magnitude gives the shorter way round.
 		float const angle = havok_angle_from_cosine((float)fabs(change.v.m128_f32[3])) * 2.0f;
 		if (angle < 0.001f)
 		{

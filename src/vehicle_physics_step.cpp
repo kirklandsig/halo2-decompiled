@@ -1,7 +1,6 @@
 // @flags /O2 /Oi /arch:SSE /Gr
-/* VEHICLE_PHYSICS_STEP.CPP: applying a vehicle's physics step: the forces of its
-   contacts and the caller's force and torque, a braking that pulls its
-   velocities back (capped), and the flags of which contacts touch */
+/* The last part of a vehicle's physics step: turns the forces of the ground, of the drive and of the parking
+   brake into new velocities, and notes which contacts do not grip. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -12,13 +11,14 @@
 
 struct s_vehicle_physics_state;
 
-/* the physics state as this step reads it (vehicles.cpp) */
 struct s_vehicle_step_definition
 {
 	byte unknown00[0x44];
 	long contact_count;
 };
 
+/* A contact of the physics state. vehicle_compute_ground_forces sets both fields; lifted is the one that it
+   sets for a contact that touches the ground but slides. */
 struct s_vehicle_step_contact
 {
 	byte unknown00[0x80];
@@ -27,6 +27,7 @@ struct s_vehicle_step_contact
 	byte unknown82[0xd8 - 0x82];
 };
 
+/* The physics state as this step reads it. scale and rotation are the start of the vehicle's matrix. */
 struct s_vehicle_step_state
 {
 	byte unknown000[4];
@@ -39,7 +40,7 @@ struct s_vehicle_step_state
 	s_vehicle_step_contact contacts[16];
 };
 
-/* the vehicle object as this step reads it */
+/* the vehicle object as this step reads it; contact_flags has a bit for each contact that does not grip */
 struct s_vehicle_step_object
 {
 	byte unknown000[0xb4];
@@ -54,7 +55,8 @@ struct s_vehicle_step_header
 	s_vehicle_step_object *object;
 };
 
-/* the motion's virtual slot that gives its local inverse inertia */
+/* The motion of a rigid body, reduced to the virtual function this file calls. The empty ones keep its place
+   in the table. */
 class c_vehicle_step_motion
 {
 public:
@@ -79,9 +81,8 @@ void object_root_read_velocities(long object_index, vector3f *linear_velocity, v
 void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
 matrix3x3 *matrix3x3_concatenate(matrix3x3 const *right, matrix3x3 const *left, matrix3x3 *out);
 
-/* scales a vector down to the given length when it is longer; the double
-   scale goes straight to the helper (a named double local here would make
-   LTCG keep every caller's stack 8-byte aligned, padding their frames) */
+/* Shortens a vector to the given length when it is longer. The double scale is not kept in a local, which
+   matches the original's code. */
 PRIVATE __forceinline void vector_limit_length(vector3f *v, real maximum)
 {
 	real length_squared = v->k * v->k + v->j * v->j + v->i * v->i;
@@ -91,7 +92,7 @@ PRIVATE __forceinline void vector_limit_length(vector3f *v, real maximum)
 	}
 }
 
-/* the same cap with the scale kept in a real, as the linear brake's cap is */
+/* the same limit with the scale rounded to a real first, as the original does for the linear brake */
 PRIVATE __forceinline void vector_limit_length_real_scale(vector3f *v, real maximum)
 {
 	real length_squared = v->k * v->k + v->j * v->j + v->i * v->i;
@@ -104,10 +105,8 @@ PRIVATE __forceinline void vector_limit_length_real_scale(vector3f *v, real maxi
 	}
 }
 
-/* the motion's local inverse inertia as a matrix3x3; the 16-byte aligned
-   Havok rotation it reads lives in this inlined helper, not in the caller's
-   own locals (written in the caller, it changes the conventions LTCG gives
-   the caller's callees) */
+/* The inverse inertia of a motion in the axes of its body, as a matrix3x3. This is a function of its own to
+   match the original's code. */
 PRIVATE __forceinline void motion_inverse_inertia_local(c_vehicle_step_motion *motion, matrix3x3 *out)
 {
 	hkRotation inertia;
@@ -123,7 +122,10 @@ PRIVATE __forceinline void motion_inverse_inertia_local(c_vehicle_step_motion *m
 	out->up.k = inertia.m_col2(2);
 }
 
-// Applies force, torque and braking to the vehicle velocities and marks sliding or airborne contacts.
+// Changes the vehicle's velocities by one tick of the ground forces, the caller's force and torque (either
+// may be NULL) and the parking brake, whose strength braking is 0 to 1. At 1 the brake would stop the
+// vehicle in one tick, but it is limited to 270 units and 18 radians per second squared, never slows the
+// vertical speed, and works only when vehicle_compute_ground_forces allows it.
 // @retail 0x2056e0
 void __stdcall vehicle_apply_physics_step(long vehicle_index, s_vehicle_physics_state *state, real braking,
 	vector3f const *force, vector3f const *torque)
@@ -150,10 +152,13 @@ void __stdcall vehicle_apply_physics_step(long vehicle_index, s_vehicle_physics_
 	linear_change.k *= inverse_mass;
 	matrix3x3 inverse_inertia;
 	motion_inverse_inertia_local(motion, &inverse_inertia);
+
+	/* the inverse inertia turned from the axes of the vehicle into those of the world */
 	matrix3x3 rotation = step->rotation;
 	matrix3x3_concatenate(&rotation, &inverse_inertia, &inverse_inertia);
 	matrix3x3_concatenate(&inverse_inertia, matrix3x3_swap_rows_and_columns(&rotation, &rotation), &inverse_inertia);
-	vector3f local_461a4b_2;
+
+	vector3f local_461a4b_2; /* the angular acceleration */
 	long axis = 0;
 	while (axis < 3)
 	{
@@ -180,9 +185,11 @@ void __stdcall vehicle_apply_physics_step(long vehicle_index, s_vehicle_physics_
 		vector3f_add_scaled(&angular_velocity, &angular_brake, dt, &angular_velocity);
 	}
 	object_change_velocities_and_wake(vehicle_index, &linear_velocity, &angular_velocity);
+
 	vehicle->contact_flags = 0;
 	for (long i = 0; i < step->definition->contact_count; i++)
 	{
+		/* never true with at most 16 contacts; it matches the original's code */
 		if (i >= 0x10000)
 			break;
 		if (!step->contacts[i].lifted && step->contacts[i].touching)

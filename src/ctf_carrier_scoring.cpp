@@ -1,3 +1,7 @@
+// @flags /O2 /arch:SSE /Gr
+/* What happens in each tick to a player who has a flag or bomb in hand: arming the bomb in the arming zone,
+   and scoring with the flag or planting the bomb at a goal. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "engine_peer.h"
@@ -5,8 +9,6 @@
 #include "game_engine_markers.h"
 #include "bit_vector.h"
 #include "game_engine_events.h"
-
-// @flags /O2 /arch:SSE /Gr
 
 bool game_engine_is_round_active();
 long unit_inventory_weapon_index(long unit_index, short weapon_index);
@@ -34,10 +36,13 @@ static inline bool ctf_flag_is_home(s_slot_table *table, long team)
 	return !(table->flags[team] & 1);
 }
 
-/* The weapon is looked up through a copy of the object pool pointer taken at entry, so its lookup
-   reads the pool again after the two calls, as retail does; the permission is one value (the team's
-   entry exists ? its slot is clear : false), which retail materializes (`not al; and al, 1`) before
-   the branch. */
+/* Updates a player each tick, except on a client. It does nothing unless the unit has the item in its hand.
+   The player loses active camouflage if the rules do not give it to the carrier. In Assault (engine 9) a bomb
+   has to be armed first: it charges while the carrier is in the arming zone and loses three ticks of charge
+   for each tick outside. A flag scores only while the team's own flag is at home, if bit 3 of the engine
+   flags asks for that and the game is not played with a single or a neutral flag; otherwise the player gets a
+   warning. The copy of the object pool pointer and the one value for the permission match the original's
+   code. */
 // @retail 0x2403b0
 void c_game_engine_markers::v37(long player_index)
 {

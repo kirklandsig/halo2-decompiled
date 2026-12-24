@@ -1,11 +1,11 @@
 // @flags /O2 /Ob1 /Gr
-/* NETWORK_SESSION_SUMMARY_GET.CPP: a session getter that matchmaking_update_gathering calls. It is in a file of
-   its own for /Ob1: at that call the compiler's inlining cost is 64, retail's limit, and tools/build.py's limit
-   of 71 would expand it. */
+/* Matchmaking uses the host's roster summary to check that every expected player has joined.
+   The lookup returns null if the summary is missing or the session is outside live states 3 through 8. */
 
 #include "base_definitions.h"
 #include "network_session_records.h"
 
+// The separate call from matchmaking_update_gathering matches the original's code.
 // @retail 0x5b080
 byte *c_network_game_session::get_data_4a00()
 {

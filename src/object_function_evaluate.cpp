@@ -1,4 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
+// The evaluation of one function of an object definition, which turns a value of the object into another
+// value that drives effects, colors, sounds and the like.
+
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
@@ -9,9 +12,14 @@ bool object_interpolated_value_get(long object_index, long name, real *value, lo
 real tag_function_evaluate(s_tag_data const *function, real input, real range);
 bool __stdcall object_find_named_value(long object_index, long name, real *value);
 
-
+// Written this way to match the original's code.
 #pragma inline_depth(0)
-// Computes a function of an object definition from its input, curve and scale; returns if it is on.
+
+// Computes a function of an object definition and returns whether it is on; the value is 0 when it is off,
+// and limited to 0 to 1. The input value goes through the curve. A periodic curve (type 3) runs with the game
+// time instead, and the input scales it. Function flags: 1 inverts the input; 2 takes on and off from the
+// input, not from a result above 0; 4 is always on; 8 shifts a periodic curve by up to a second, fixed for
+// each object. A value that a script blends for the input's name is returned as it is.
 // @retail 0xba8c0
 bool object_function_evaluate(s_object_function_ab const *function, long object_index, real *out)
 {

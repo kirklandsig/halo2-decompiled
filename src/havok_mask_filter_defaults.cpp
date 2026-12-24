@@ -1,11 +1,10 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): building an object in place: its base
-// (havok_noop_constructor), a cleared word, and 128 bytes copied from a default table whose
-// first word is -1.
+// A new settings block enables every bit in the first group mask and clears the other 31 masks.
+// The default constructor of the live filter enables all 32 masks.
 #include <new>
 #include "havok_growable_array.h"
 
-void *__fastcall havok_noop_constructor(void *arg_0);
+void *__fastcall havok_noop_constructor(void *object);
 
 static const unsigned long g_havok_default_collision_mask_table[0x80 / 4] = {0xffffffff};
 
@@ -23,7 +22,6 @@ public:
 	}
 };
 
-// Initializes collision filter settings with the first mask set to all ones and the remaining masks clear.
 // @retail 0x2fbad0
 void __cdecl havok_mask_filter_init_settings(void *memory)
 {

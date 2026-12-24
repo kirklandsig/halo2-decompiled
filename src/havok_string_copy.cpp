@@ -1,10 +1,9 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): copies at most a given number of
-// characters, when there is room for any.
+// Havok copies text into a fixed number of bytes and pads short strings with zeros.
 #include <string.h>
 #include "havok_string_operations.h"
 
-// Copies at most the given number of characters; does nothing when that is 0.
+// A zero count leaves the destination untouched. A source of count bytes or more leaves no terminator.
 // @retail 0x2d8d60
 void __cdecl havok_string_copy_bounded(char *destination, char const *source, unsigned int count)
 {

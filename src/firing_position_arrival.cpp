@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* FIRING_POSITION_ARRIVAL.CPP: where a reference (firing_position_resolve_reference) stands, and the
-   way it faces */
+/* Where a flying actor has to arrive at a firing position, and which way it should face there: for a perch
+   and for a landing. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,10 +11,11 @@
 real vector3f_normalize_get_length(vector3f *v);
 bool firing_position_get_world_facing(vector3f *vector, s_reference reference);
 
-/* called, not inlined, by both retail callers */
+/* Written this way to match the original's code, which never inlines it. */
 __declspec(noinline) bool firing_position_get_perch_target(s_reference reference, point3f *point, vector3f *vector);
 
-// Gets the world point and normalized horizontal facing for a perch, failing if the facing is vertical.
+// Gives the world point of a perch and the direction it faces, level and of length 1. False when there is no
+// such position or it faces straight up or down.
 // @retail 0x262a90
 bool firing_position_get_perch_target(s_reference reference, point3f *point, vector3f *vector)
 {
@@ -35,7 +36,7 @@ bool firing_position_get_perch_target(s_reference reference, point3f *point, vec
 	return result;
 }
 
-// Gets the world point for landing and supplies the world up vector when a direction is requested.
+// Gives the world point of a landing. facing is optional and gets the world's up vector.
 // @retail 0x262af0
 bool firing_position_get_landing_target(s_reference reference, point3f *point, vector3f *facing)
 {

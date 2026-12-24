@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* OBJECT_LIGHTING_CACHE.CPP: the first-person view's object, and the lighting cache
-   of an object (built with SSE, apart from its neighbours in
-   object_render_cache.cpp) */
+/* The lighting an object is drawn with, kept from frame to frame in a cache of 256 records, and the choice of
+   the unit through whose eyes the view is drawn. */
 
 #include "target_cache_storage.h"
 #include "view_context_storage.h"
@@ -76,7 +75,8 @@ long __stdcall object_cached_state_acquire(long object_index);
 bool local_player_is_active(long local_player_index);
 long camera_scripting_get_first_person_unit(void);
 
-// Finds the unit through whose eyes the view is drawn and collects its first-person models.
+// Finds the unit through whose eyes the view is drawn and collects its first-person models, four at most. A
+// unit named by the camera script or by g_first_person_fallback_unit_index goes first, without models.
 // @retail 0x3d2c0
 void first_person_render_models_update()
 {
@@ -94,7 +94,9 @@ void first_person_render_models_update()
         }
     }
 }
-// Returns the lighting to draw the object with, from its cluster, its root's cached state or worked out anew.
+
+// Returns the lighting to draw the object with: the scripted lighting, a record stored in the level, or that
+// of its topmost parent, which attached objects share. Without a cache record it is worked out on the spot.
 // @retail 0x3db00
 s_lighting_record *object_lighting_for_drawing(long object_index, real priority)
 {
@@ -132,7 +134,9 @@ s_lighting_record *object_lighting_for_drawing(long object_index, real priority)
     object_lighting_build_record(*(short *)definition, &query, special, &g_object_lighting_uncached_record);
     return &g_object_lighting_uncached_record;
 }
-// Returns the object's cached render state, making one from the longest unused state if none is free.
+
+// Returns the index of the object's cached render state, taking over the longest unused one if none is free.
+// A new state starts with no lighting and with the object's present region states for each of the four views.
 // @retail 0x3ddd0
 long __stdcall object_cached_state_acquire(long object_index)
 {

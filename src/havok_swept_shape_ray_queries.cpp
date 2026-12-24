@@ -1,13 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): two queries passed on to the object
-// held at +0x30.
+// Ray casts test the child shape directly, without applying the sweep offset.
 
 #include "havok_swept_shape.h"
 
 class c_havok_ray_target_shape;
 
-// the body a query is built on: the shape it hit, its key, where it sits and
-// the body it was made from
 class c_havok_child_shape_query
 {
 public:
@@ -50,6 +47,7 @@ s_havok_swept_ray_result c_havok_swept_shape::cast_ray(long a, long b)
 	return ((c_havok_ray_target_shape *)child)->slot8(a, b);
 }
 
+// The child query inherits the parent key and placement and links back to the parent body.
 // @retail 0x2dbeb0
 void c_havok_swept_shape::slot_16(long a, const s_havok_swept_ray_body *input, long c)
 {

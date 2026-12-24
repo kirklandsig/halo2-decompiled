@@ -1,4 +1,6 @@
-/* AI_SCRIPT_COMMANDS.H: the ai references of the script functions (src/ai_script_commands.cpp) */
+/* The ai references that scripts pass to the game, and the script functions that act on them. An ai index
+   names a squad, a squad group, an actor or a starting location. The iterators here walk the actors or the
+   squads that it names. */
 
 #ifndef AI_SCRIPT_COMMANDS_H
 #define AI_SCRIPT_COMMANDS_H
@@ -17,7 +19,8 @@ struct s_ai_actor_iterator
 	s_squad_group_iterator group_iterator;
 };
 
-/* the type of an ai index, in its top two bits */
+/* The type of an ai index, in its top two bits. The low 16 bits hold the index of the squad, group, actor or
+   starting location; for a location, bits 16 to 29 hold its squad. */
 enum
 {
 	_ai_index_type_squad = 0,
@@ -42,8 +45,7 @@ struct s_ai_squad_iterator
 
 void ai_squad_iterator_new(long ai_index, s_ai_squad_iterator *iterator);
 
-/* the inline copy of ai_squad_iterator_new (0x272d50) that retail places in
-   some callers */
+/* The inline form of ai_squad_iterator_new, which the original has in some callers. */
 inline void ai_squad_iterator_new_inline(s_ai_squad_iterator *iterator, long ai_index)
 {
 	if (ai_index_get_type(ai_index) == _ai_index_type_squad_group)
@@ -64,9 +66,8 @@ inline void ai_squad_iterator_new_inline(s_ai_squad_iterator *iterator, long ai_
 	}
 }
 
-/* the iterator is read through a reference to its pointer: retail's callers
-   treat the iterator as reachable from memory (they reload its fields after
-   every store and call) */
+/* The next squad, or NULL at the end; squad_index of the iterator holds its index. The iterator is read
+   through a reference to its pointer to match the original's code. */
 inline s_squad_datum *ai_squad_iterator_next(s_ai_squad_iterator *squad_cursor)
 {
 	s_ai_squad_iterator *const *iterator_reference = &squad_cursor;

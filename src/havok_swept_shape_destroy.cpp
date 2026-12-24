@@ -1,6 +1,5 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): an object that holds a reference to
-// another lets go of it when it is destroyed.
+// Destroying a swept shape releases its reference to the child shape.
 #include "havok_swept_shape.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
@@ -11,7 +10,7 @@ public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
-// Wraps a child shape and extends its bounds along the motion of the owning body.
+// A cached child keeps one reference even when the wrapper releases the last one.
 // @retail 0x2dbc40
 c_havok_swept_shape::~c_havok_swept_shape()
 {
@@ -25,8 +24,7 @@ c_havok_swept_shape::~c_havok_swept_shape()
 		}
 		else
 		{
-			// the deleting destructor, first in the vtable, without the null
-			// test `delete` adds
+			// Calling the first virtual method directly skips the null check that delete adds.
 			((c_havok_shape_deletion_view *)object)->destroy(1);
 		}
 	}

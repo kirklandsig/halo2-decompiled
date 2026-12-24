@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* PLAYER_CONFIGURATION_CHECKS.CPP: the player appearance checks, the address printer and
-   the profile record reset */
+/* Range checks for the appearance and the model of a player, the text form of a player's identity and the
+   reset of a player's profile record. */
 
 #include "base_definitions.h"
 #include <stdio.h>
@@ -16,11 +16,11 @@ struct s_player_appearance
 	byte emblem_flags;
 };
 
-/* 12 bytes written as "xx:" groups by player_identity_to_string, 37 bytes with the terminator. Retail's next
-   object starts at 0x55ebb0. */
+/* the text of player_identity_to_string: 12 bytes as hex pairs with colons, 37 bytes with the terminator */
 char g_player_identity_text[0x28];
 
-// Tells whether the colors, the model and the emblem of an appearance are all in range.
+// Tells whether the colors, the model and the emblem of an appearance are all in range. A color or a model
+// of -1 passes.
 // @retail 0x153750
 bool player_appearance_is_valid(s_player_appearance *appearance)
 {
@@ -48,7 +48,7 @@ bool player_appearance_is_valid(s_player_appearance *appearance)
 	return false;
 }
 
-// Writes the 12 bytes of an identity as hex pairs with colons, in a buffer shared by all calls.
+// Writes the 12 bytes of an identity as hex pairs with colons between them. All calls share one buffer.
 // @retail 0x1537a0
 char *__stdcall player_identity_to_string(byte const *address)
 {
@@ -81,7 +81,7 @@ struct s_profile_record
 	long matchmaking_rating;
 };
 
-// Clears the settings of a player and marks the choices not made yet with -1.
+// Clears a profile record. The levels, the rating and the rated playlist become -1, for none.
 // @retail 0x1537f0
 void player_configuration_reset(s_profile_record *record)
 {

@@ -1,11 +1,8 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): listing the pairs of ids of bodies
-// that are joined: the bodies each joining object lists, paired with the
-// first movable one; each constraint's two bodies; and each linked pair's two
-// bodies; in every case only when both bodies are movable.
+// Actions, constraints and overlapping pairs link movable bodies in a simulation island. Fixed
+// bodies never contribute links.
 #include "havok_growable_array.h"
 
-// a body: whether it is fixed, and its id
 struct s_havok_island_connectivity_body
 {
 	char unknown0[0x40];
@@ -22,7 +19,6 @@ struct s_havok_linked_body_indices
 
 ELEMENTS_2D91D0(s_havok_body_connection_list, s_havok_linked_body_indices);
 
-// room for one more pair at the end
 inline s_havok_linked_body_indices *havok_island_append_body_link(s_havok_body_connection_list *pairs)
 {
 	long const size = pairs->size;
@@ -30,7 +26,7 @@ inline s_havok_linked_body_indices *havok_island_append_body_link(s_havok_body_c
 	return &pairs->data[pairs->size - 1];
 }
 
-// a list of bodies that starts out in the room for ten held inside it
+// The buffer holds ten body pointers inline. The high bit keeps the destructor from freeing them.
 struct s_havok_action_body_buffer
 {
 	s_havok_island_connectivity_body **data;
@@ -54,7 +50,7 @@ struct s_havok_action_body_buffer
 	}
 };
 
-// an object joining bodies, which lists them through its seventh slot
+// An action supplies its bodies through the seventh virtual slot.
 class c_havok_action_body_source
 {
 public:
@@ -104,7 +100,8 @@ public:
 	void havok_island_list_connected_bodies(s_havok_body_connection_list *pairs) const;
 };
 
-// Lists index pairs of movable bodies joined by an action, a constraint or a collision pair.
+// Each action links its first movable body to every other movable body it lists. This connects the
+// entire set without listing every possible pair of body IDs.
 // @retail 0x317d90
 void c_havok_island_connectivity::havok_island_list_connected_bodies(s_havok_body_connection_list *pairs) const
 {

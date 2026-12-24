@@ -1,8 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* BINK_FRAME_DISPLAY.CPP: the Bink playback functions with float arithmetic
-(movie_player.cpp holds the rest). Retail builds them with SSE: the
-remaining ticks convert and scale through cvtsi2ss/mulss, and the sound
-callback selects its volume through a movss stack slot. */
+/* Movie playback: the time left in the movie and the drawing of its current frame (movie_player.cpp holds the
+   rest). Also the shader input that gives the progress of an effect beam. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,7 +9,8 @@ callback selects its volume through a movss stack slot. */
 
 static __forceinline long real_to_long(real value);
 
-/* per-track sound settings for the Bink sound callback */
+/* The end of one entry of g_effect_beam_queue and the start of the next, seen from the entry's offset
+   0x18: volume is the progress value of the beam. */
 struct s_bink_sound_track
 {
 	dword unknown00;
@@ -19,12 +18,11 @@ struct s_bink_sound_track
 	byte unknown08[0x18];
 };
 
-/* retail keeps no array of its own here: the callback reads track * 0x20 + 0x4e9304 (verified at 0x156b4a), inside
-   the 64 render entries of 0x20 bytes at g_effect_beam_queue (g_effect_beam_queue, src/effect_beam_render.cpp,
-   whose count effect_beam_queue_draw bounds at 64), so the tracks are those entries seen from their +0x18 */
+/* the beams queued for drawing (effect_beam_render.cpp) */
 struct s_effect_beam_render_entry;
 extern s_effect_beam_render_entry g_effect_beam_queue[64];
 
+// Returns how much of the open movie is left, in ticks of 1/30 second, or 0 without a movie.
 // @retail 0x1564e0
 long bink_playback_ticks_remaining(void)
 {
@@ -47,7 +45,9 @@ long bink_playback_ticks_remaining(void)
 	return result;
 }
 
-/* the Bink sound callback: a track's volume */
+/* The callback that gives shaders their inputs from a queued effect beam; render_world_view installs it.
+   track is the beam's index in the queue. For the input name 0x3000577 it returns the beam's progress, for
+   others 0. */
 // @retail 0x156b30
 real __stdcall effect_beam_on_shader_input(long track, long type)
 {
@@ -58,7 +58,7 @@ real __stdcall effect_beam_on_shader_input(long track, long type)
 	return result;
 }
 
-/* the screen rectangles (shader_pass_parameters.cpp) */
+/* a screen rectangle: top, left, bottom and right */
 struct short_rect
 {
 	short v0, v1, v2, v3;
@@ -69,6 +69,7 @@ struct short_rect_pair
 	short_rect a, b;
 };
 
+/* the display setup (shader_pass_parameters.cpp): whether it is done, and the two screen rectangles */
 struct s_display_setup
 {
     byte flag;
@@ -86,13 +87,12 @@ struct s_bink_vertex
 	dword color;
 };
 
-
 void __stdcall interface_quad_set_material(void *material);
 void __stdcall interface_quad_draw_corners(void *vertices);
 void __stdcall immediate_draw_begin_world(long a);
 
-/* draws the movie frame: centered in the screen rectangle at the movie's
-   size, or over the whole of it */
+/* Draws the current frame of the movie, centered on the screen at the movie's own size, or stretched over
+   the whole screen if bit 4 of the player's flags is set. */
 // @retail 0x156960
 void bink_render_movie_quad(void)
 {

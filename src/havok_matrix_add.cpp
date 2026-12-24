@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): adding one 3x4 matrix to another.
+// Havok adds all four values in each matrix row when summing inertia tensors.
 #include <xmmintrin.h>
 
 class c_havok_matrix_sum

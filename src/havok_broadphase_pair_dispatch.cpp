@@ -1,19 +1,27 @@
 // @flags /O2 /GL-
+// Havok (third-party physics library): tells the listeners of the broad phase which pairs of objects have
+// begun or stopped overlapping, and puts the lists of such pairs in the order that this needs.
 #include "havok_broadphase_pairs.h"
 
+// Asks the filter whether the pair may be added. An endpoint lies 0x10 into its collidable, which the filter
+// takes.
 inline bool havok_broadphase_can_add_pair(c_havok_broadphase_pair_filter *filter, s_havok_stack_pair_entry const *pair)
 {
 	void const *first = pair->first ? (char const *)pair->first - 0x10 : 0;
 	void const *second = pair->second ? (char const *)pair->second - 0x10 : 0;
 	return filter->accept(first, second).value;
 }
+
+// Gives the listener that the dispatcher has for the kinds of the pair's two endpoints.
 inline c_havok_broadphase_pair_listener *havok_broadphase_get_pair_listener(c_havok_overlap_dispatcher *dispatcher, s_havok_stack_pair_entry const *pair)
 {
 	return (c_havok_broadphase_pair_listener *)((c_havok_pair_dispatch_table *)dispatcher)->slots[
 		((s_havok_broadphase_endpoint *)pair->first)->kind][((s_havok_broadphase_endpoint *)pair->second)->kind];
 }
 
-// Equal keys cancel before either callback. Removal needs no admission test.
+// Tells the listener of each pair that the pair has begun (slot_1) or ended (slot_2). Both lists must be in
+// the order that havok_broadphase_prepare_pair_list gives them. A pair that is in both lists is passed over.
+// The parameter listener is the filter that a new pair must pass; a pair that ends is not tested.
 // @retail 0x3728c0
 void c_havok_overlap_dispatcher::havok_broadphase_dispatch_pair_changes(s_havok_stack_pair_entry const *added, long added_count,
 	s_havok_stack_pair_entry const *removed, long removed_count, c_havok_pair_filter_interface *listener)
@@ -53,13 +61,13 @@ void c_havok_overlap_dispatcher::havok_broadphase_dispatch_pair_changes(s_havok_
 		havok_broadphase_get_pair_listener(this, removed_pair)->slot_2(removed_pair);
 }
 
-// Sorts an inclusive range of overlap pairs by the first key and then the second.
+// Sorts the pairs from first to last, both included, by the key of the first endpoint and then of the second.
 // @retail 0x372a80
 void __cdecl havok_broadphase_sort_pair_range(s_havok_stack_pair_entry *pairs, long first, long last, s_havok_pair_key_order less)
 {
 	long right = last;
 	long left = first;
-	// The retail pivot slot is 16-byte aligned although a pair occupies eight bytes.
+	// The pivot is aligned to 16 bytes, more than a pair needs, to match the original's code.
 	__declspec(align(16)) s_havok_stack_pair_entry pivot = pairs[(first + last) >> 1];
 	do
 	{
@@ -87,7 +95,8 @@ inline void havok_broadphase_sort_pairs(s_havok_stack_pair_entry *pairs, long co
 		havok_broadphase_sort_pair_range(pairs, 0, count - 1, less);
 }
 
-// Puts the smaller key first in each pair and sorts the pairs by both keys for dispatch.
+// Puts the endpoint with the smaller key first in each pair, then sorts the pairs by both keys.
+// havok_broadphase_dispatch_pair_changes needs this order.
 // @retail 0x372b50
 void __cdecl havok_broadphase_prepare_pair_list(s_havok_stack_pair_entry *pairs, long count)
 {

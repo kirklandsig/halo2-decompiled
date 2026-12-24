@@ -1,12 +1,13 @@
 // @flags /O2 /Gr
-/* ACTOR_BEHAVIOR_GROUP_ASSAULT.CPP: slot handler 0x78 (handler at g_actor_behavior_group_assault, children at
-   g_actor_behavior_group_assault_children_table) */
+/* The group assault (behavior 0x78), which actors with a target run while the assault that all actors share
+   is on. They attack in melee, evade or take cover, and otherwise hold their position. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "props.h"
 
-/* the ai's 0x24 bytes at g_ai_assault_state (ai.cpp allocates them) */
+/* The part used here of the state of the shared assault. Phase 1 means that the assault is on;
+   ai_assault_update switches the phases after casualties and timeouts. */
 struct s_ai_assault_state_view
 {
 	short phase;
@@ -41,7 +42,7 @@ s_slot_handler_1 g_actor_behavior_group_assault =
 	actor_behavior_group_assault_choose, 4, g_actor_behavior_group_assault_children_table
 };
 
-// Rates the behavior: 3 when the shared assault is on and the actor has a target.
+// Returns priority three while the shared assault is on and the actor has a target.
 // @retail 0x257070
 short __stdcall actor_behavior_group_assault_priority(long actor_index)
 {

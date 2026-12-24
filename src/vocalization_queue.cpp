@@ -1,11 +1,14 @@
+// @flags /O2 /Ob1 /Gr
+/* The queues in which the lines that units are about to say wait for their time. There are two, one for the
+   side of the player and one for all other teams (ai_team_get_side), and they share one pool of records. */
 #include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
 #include "crc.h"
 #include "game_state_memory.h"
 
-// @flags /O2 /Ob1 /Gr
-
+/* The record of a line. object_index is the speaker, parent the record of the line that it replies to, and
+   release marks the record for vocalization_queue_release_marked. */
 struct s_audio_queue_node
 {
 	byte unknown00[4];
@@ -17,6 +20,8 @@ struct s_audio_queue_node
 	long next;
 };
 
+/* A queue, in the order of the start times. It begins with the end times of the cooldowns, one for each line
+   type. If filter_object_index is not NONE, only lines by this object or meant for it are let in. */
 struct s_audio_queue
 {
 	byte unknown000[0x7d0];
@@ -26,6 +31,7 @@ struct s_audio_queue
 	long filter_object_index;
 };
 
+/* a unit, with the offset of its dialogue state */
 struct s_audio_linked_object
 {
 	byte unknown000[0x138];
@@ -40,6 +46,7 @@ struct s_audio_linked_header
 	s_audio_linked_object *object;
 };
 
+/* the dialogue state of a unit, which names the record of the line that the unit is saying */
 struct s_audio_object_link
 {
 	byte unknown00[0x1c];
@@ -52,7 +59,7 @@ long __declspec(noinline) ai_team_get_side(short team);
 extern s_record_pool *g_vocalization_records;
 s_audio_queue *g_vocalization_queues;
 
-// Allocates two queues and a shared pool of 15 vocalization records in the game state.
+// Allocates the two queues and the pool of 15 records in the game state, which is saved with the game.
 // @retail 0x20b930
 void vocalization_queues_initialize(void)
 {
@@ -69,7 +76,7 @@ PRIVATE __forceinline s_audio_queue_node *audio_queue_node(long index)
 	return (s_audio_queue_node *)(g_vocalization_records->data + (index & 0xffff) * sizeof(s_audio_queue_node));
 }
 
-// Empties both queues and makes all vocalization records available for the new map.
+// Empties both queues and frees all records for a new map.
 // @retail 0x20b9b0
 void vocalization_queues_initialize_for_map(void)
 {
@@ -87,7 +94,7 @@ void vocalization_queues_initialize_for_map(void)
 	while (i < 2);
 }
 
-// Unlinks a vocalization from the queue if present and decreases the queue count.
+// Takes a record out of a queue without freeing it. Returns whether it was there.
 // @retail 0x20f8b0
 bool vocalization_queue_unlink(s_audio_queue *queue, long node_index)
 {
@@ -109,12 +116,13 @@ bool vocalization_queue_unlink(s_audio_queue *queue, long node_index)
 	return result;
 }
 
-// Clears the object link if it still points to this vocalization and frees the record.
+// Frees a record. A speaker whose dialogue state still names it forgets it.
 // @retail 0x20f910
 void vocalization_record_release(long node_index)
 {
 	s_record_pool *pool = g_vocalization_records;
 	s_audio_queue_node *node = audio_queue_node(node_index);
+	// Read as volatile to match the original's code.
 	long object_index = ((s_audio_queue_node volatile *)node)->object_index;
 	if (object_index != NONE)
 	{
@@ -126,7 +134,6 @@ void vocalization_record_release(long node_index)
 	record_pool_release(pool, node_index);
 }
 
-// Marks every vocalization in one queue for release and removes the marked records.
 // @retail 0x210130
 void vocalization_queue_clear(short queue_index)
 {
@@ -140,7 +147,7 @@ void vocalization_queue_clear(short queue_index)
 	vocalization_queue_release_marked((s_node_owner *)queue);
 }
 
-// Unlinks and frees a specific vocalization from the queue for the speaking unit.
+// Removes the record of a line from the queue of its speaker's side and frees it.
 // @retail 0x20fd50
 void vocalization_queue_remove_record(long object_index, long node_index)
 {
@@ -154,7 +161,8 @@ void vocalization_queue_remove_record(long object_index, long node_index)
 	}
 }
 
-// Clears both queues on player death and optionally records the dead unit in each queue.
+// Clears both queues when a player's unit (value) dies. If the game is going back to its last checkpoint,
+// only lines by this unit or meant for it are let in from then on.
 // @retail 0x210180
 void __stdcall vocalization_on_player_death(long value)
 {
@@ -167,7 +175,8 @@ void __stdcall vocalization_on_player_death(long value)
 	}
 }
 
-// Marks a vocalization for release and extends the mark to later records whose parent is marked.
+// Marks a record for release together with the replies to it, and the replies to those, further on in the
+// queue.
 // @retail 0x20fda0
 void vocalization_mark_chain_for_release(long node_index)
 {
@@ -184,6 +193,7 @@ void vocalization_mark_chain_for_release(long node_index)
 	}
 }
 
+/* the same as vocalization_record_release, which the original has in line in the two functions below */
 PRIVATE __forceinline void release_audio_queue_node(long node_index)
 {
 	s_record_pool *pool = g_vocalization_records;
@@ -199,10 +209,11 @@ PRIVATE __forceinline void release_audio_queue_node(long node_index)
 	record_pool_release(pool, node_index);
 }
 
-// Removes all vocalizations by a unit from its team queue.
+// Removes all lines of a unit from the queue of its side.
 // @retail 0x20ff50
 void vocalization_queue_remove_speaker(long object_index)
 {
+	// The index is read through a pointer to match the original's code, here and in the next function.
 	long const *object_reference = &object_index;
 	s_audio_linked_object *object = ((s_audio_linked_header *)g_object_headers->data)[*object_reference & 0xffff].object;
 	long team = object->team;
@@ -218,7 +229,8 @@ void vocalization_queue_remove_speaker(long object_index)
 	}
 }
 
-// Removes lines from both queues if they refer to the deleted object as speaker or secondary object.
+// Removes the lines from both queues that a deleted object was to say or that were meant for it. Only bipeds,
+// vehicles, projectiles and creatures are looked up (types 0, 1, 5 and 12).
 // @retail 0x210020
 void vocalization_on_object_deleted(long object_index)
 {

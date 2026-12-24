@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* SIMULATION_OBJECT_ENTITIES.CPP: the turret simulation entity definition (vtable at
-   0x452788) */
+/* How objects are created, updated and removed over the network: the methods of the common base of the
+   entity types and those of turrets, generic objects, items, projectiles, weapons and devices. Most of the
+   events of projectile impacts are here too. What the numbered methods do is explained in
+   object_types_21_1.h. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -86,6 +88,8 @@ void c_turret_entity_definition::v9(long a, long b, long *size)
 	*size = 0x74;
 }
 
+// Writes the relevance of the creation as text. It is -1 for a type whose weight is fixed in
+// g_network_configuration.creation_weights. The other types do the same.
 // @retail 0xa3b20
 void c_turret_entity_definition::v10(s_creation_request *request, long parameter, long size, char *buffer)
 {
@@ -104,6 +108,7 @@ void c_object_type_definition::v11(long a, long b, long c)
 	((s_object_update_flags const *)b)->object_minimum_update_bits((long *)c, this);
 }
 
+// After the common part comes a bit that tells whether the turret is mounted on an entity, then that entity.
 // @retail 0xa3b90
 void c_turret_entity_definition::v12(long a, s_entity_info *info, long c, s_bitstream *stream)
 {
@@ -139,11 +144,12 @@ bool c_turret_entity_definition::v13(long a, s_entity_info *info, s_bitstream *s
     return false;
 }
 
+// Returns false when there was no room for the common parts of the object.
 // @retail 0xa3cd0
-bool c_object_type_definition::v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8)
+bool c_object_type_definition::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
 	bool result = false;
-	if (simulation_object_write_update(a1, a2 & 0x3ff, a3, a5, a7, v33(), a8))
+	if (simulation_object_write_update(is_creation, requested_flags & 0x3ff, written_flags, state, output_stream, v33(), reserved_bits))
 	{
 		result = true;
 	}
@@ -190,6 +196,7 @@ bool c_object_type_definition::v19(long a, long b, long c, s_entity_data *data)
 	return result;
 }
 
+// A vehicle has only the ten flags of the common parts.
 // @retail 0xa5a00
 bool c_object_type_definition::v20(s_entity *entity, long *index, long c, long d)
 {
@@ -207,6 +214,8 @@ bool c_object_type_definition::v20(s_entity *entity, long *index, long c, long d
 	return result;
 }
 
+// Gives the object the entity's new identifier. All identifiers get their next salt at the same time (see
+// c_entry_table::advance_identifiers), so that of the entity it is mounted on is moved to its next salt too.
 // @retail 0xa3c70
 void c_turret_entity_definition::v21(s_entity *entity)
 {
@@ -222,6 +231,9 @@ void c_turret_entity_definition::v21(s_entity *entity)
 		info->identifier = (salt << 28) | (identifier & 0x3ff);
 	}
 }
+
+// Creates or finds the object of an entity and links the two. v29 clears the flags of the parts of the state
+// that it has used, and the rest is applied as an update.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
@@ -230,8 +242,7 @@ bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info
     entity->object_index = v29(b, info, &value, e, f);
     if (entity->object_index != NONE)
     {
-        // Retail reloads the pool's data pointer after the header flag check.
-        // This volatile read prevents the compiler from reusing the first load.
+        // Flag 0x10 marks an object that is being deleted. The volatile read matches the original's code.
         if (!(((s_object_header *)((s_record_pool volatile *)g_object_headers)->data)[entity->object_index & 0xFFFF].flags & 0x10))
         {
             extern void object_attach_simulation_entity(long object_index, long value);
@@ -262,6 +273,7 @@ bool c_object_type_definition::v23(s_entity *entity, long b, long c, long d)
 	return result;
 }
 
+// Deletes the object of an entity, unless v30 keeps it.
 // @retail 0xa5b40
 bool c_object_type_definition::v24(s_entity *entity)
 {
@@ -286,12 +298,13 @@ bool c_object_type_definition::v25(s_entity *entity)
 	bool result = false;
 	if (index != NONE)
 	{
-		// Retail reloads the object index for the virtual call.
+		// The volatile read matches the original's code.
 		result = v32(*(long volatile *)&entity->object_index);
 	}
 	return result;
 }
 
+// The turret is described by the entity of the object it is mounted on, if this machine made that entity.
 // @retail 0xa3990
 void c_turret_entity_definition::v26(long index, long b, s_entity_state *state)
 {
@@ -311,6 +324,7 @@ long c_object_type_definition::v27(long a, long b, long c, long d)
 	return simulation_object_collect_changes(a, b & 0x3ff, d, this);
 }
 
+// Every object is needed, except a dead one that was made during the game.
 // @retail 0xa09b0
 bool c_object_type_definition::v28(long index)
 {
@@ -323,6 +337,8 @@ bool c_object_type_definition::v28(long index)
 	return result;
 }
 
+// Finds the turret among the children of the object it is mounted on: the first one with the right
+// definition and without an entity.
 // @retail 0xa3a20
 long c_turret_entity_definition::v29(long a, s_entity_info *info, long *c, long d, long e)
 {
@@ -349,6 +365,7 @@ long c_turret_entity_definition::v29(long a, s_entity_info *info, long *c, long 
 	return result;
 }
 
+// A turret that is mounted on something only loses its entity. Its object is kept.
 // @retail 0xa3a90
 bool c_turret_entity_definition::v30(long index)
 {
@@ -365,6 +382,7 @@ bool c_turret_entity_definition::v30(long index)
 	return result;
 }
 
+// Applies the common parts of an update.
 // @retail 0xa3ae0
 void c_object_type_definition::v31(long a, long b, long c, long d)
 {
@@ -396,6 +414,8 @@ void c_object_type_definition::v35(long a, s_entity_data *data, long *block)
 
 #include "object_types_21_2.h"
 
+/* Objects without a type of their own: crates, and scenery whose model has damage regions or joints. The
+   creation data and the state are those of the base. */
 class c_generic_type : public c_object_type_definition
 {
 public:
@@ -413,6 +433,7 @@ const char *c_generic_type::v1()
 	return "generic";
 }
 
+// An object that was made during the game is needed only if it is a vehicle that is not dead.
 // @retail 0xa06b0
 bool c_generic_type::v28(long index)
 {
@@ -473,6 +494,13 @@ void c_device_type::v10(s_creation_request *request, long parameter, long size, 
 	string_format_bounded(buffer, size, "device creation: relevance=%5.3f", relevance);
 }
 
+/* What the types add to the common state of an object, from +0x90 on, with the update flags of each part:
+   items, projectiles, weapons   +0x90 whether it is at rest (0x400)
+   devices                       +0x90 the position (0x400), +0x94 the value of the position group (0x800)
+   weapons                       +0x94 four flags (0x800), +0x96 the team or place of an objective, or NONE
+                                 (0x1000), +0x98 the loaded rounds, +0x9a the rounds in reserve and +0x9c the
+                                 heat (0x2000)
+   The flags below 0x400 are those of s_object_state in simulation_object_changes.cpp. */
 
 // @retail 0xa02e0
 long c_item_type::v27(long a, long b, long c, long d)
@@ -491,6 +519,7 @@ long c_item_type::v27(long a, long b, long c, long d)
  return result;
 }
 
+// The same as for an item.
 // @retail 0xa0be0
 long c_projectile_type::v27(long a, long b, long c, long d)
 {
@@ -511,6 +540,7 @@ long c_projectile_type::v27(long a, long b, long c, long d)
 class c_replication_entity_channel;
 __declspec(noinline) bool replication_entity_is_known_to_peer(c_replication_entity_channel *self, long handle);
 
+// A projectile with a target waits until the other machine knows the entity of the target.
 // @retail 0xa0e50
 bool c_projectile_type::v8(long a, long b)
 {
@@ -524,9 +554,7 @@ bool c_projectile_type::v8(long a, long b)
  return result;
 }
 
-/* the device type's part of an object update: the base update, then the power value (bit 10) and the
-   value of the power group (bit 11). The base update takes the definition last and never reads it:
-   retail stores `this` to a stack slot of its own ahead of each of its five calls */
+// Adds the device's position (+0x140) and the value of its position group (index at +0x13c), if it has one.
 // @retail 0xa3df0
 long c_device_type::v27(long a, long b, long c, long d)
 {
@@ -560,6 +588,9 @@ void simulation_write_position(s_bitstream *stream, real const *position, long b
 void simulation_read_position(s_bitstream *stream, real *position, long bits);
 void scenario_object_name_encode(long object_name, s_bitstream *stream);
 
+/* A projectile that hits something. object_name is the projectile's definition, and the scales of its
+   effects are 0 to 1. has_stopped and node_index, the node that was hit, are only used when it hits an
+   object. */
 struct s_z_impact_payload
 {
  long object_name;
@@ -574,11 +605,13 @@ struct s_z_impact_payload
  dword node_index;
 };
 
+// Writes a scale of 0 to 1 in 7 bits.
 PRIVATE inline void z_write_impact_scale(s_bitstream *stream, real value)
 {
  bitstream_write_number(stream, real_to_long(value * 126.0f), 7);
 }
 
+// Reads a scale back; 0 and 1 come out exact.
 PRIVATE inline real z_read_impact_scale(s_bitstream *stream)
 {
  long value = bitstream_read_number(stream, 7);
@@ -589,6 +622,7 @@ PRIVATE inline real z_read_impact_scale(s_bitstream *stream)
  return result;
 }
 
+/* the sorted list of the definitions that the scenario uses */
 struct s_z_impact_scenario
 {
  byte unknown000[0x3d8];
@@ -596,6 +630,8 @@ struct s_z_impact_scenario
  long *names;
 };
 
+// Reads a definition that scenario_object_name_encode wrote: its place in the scenario's list plus one, in 9
+// bits. The result is NONE for 0 and for a place that the list does not have.
 PRIVATE __forceinline long z_impact_read_name(s_bitstream *stream)
 {
  long result = NONE;
@@ -655,6 +691,7 @@ bool c_projectile_impact_effect_event::v10(long a, void *data, s_bitstream *stre
  return true;
 }
 
+// Reads the common fields of an impact, then the node and whether the projectile has stopped.
 // @retail 0xa1cc0
 bool c_projectile_object_impact_effect_event::v10(long a, void *data, s_bitstream *stream)
 {
@@ -677,7 +714,9 @@ void __stdcall device_mark_moved(long object_index);
 void device_snap_position(long device_index, real value);
 bool __stdcall device_group_request_value(long group_index, real value);
 
-// Sets the value of a device and of its group, each if asked and within 0 to 1, at once or gradually.
+// Sets the position of a device and the value of its position group, each if asked and within 0 to 1. The
+// position changes at once. The value of the group, called power here, is where the device moves to; with
+// immediate the device is put there at once.
 // @retail 0xa3fd0
 void device_apply_network_values(long index, bool immediate, bool set_position, real position, bool set_power, real power)
 {
@@ -709,6 +748,8 @@ void projectile_play_impact_effects(long definition_index, real scale_a, real sc
  point3f const *point, vector3f const *normal, word index, bool attached, long object_index,
  long node_index, bool alternate);
 
+// Plays the effects of a projectile that hits the world. An event with a definition that is not a projectile
+// (group tag 0x70726f6a) or a scale outside 0 to 1 is ignored. Always returns true.
 // @retail 0xa1a80
 bool c_projectile_impact_effect_event::v11(long a, long const *entities, long c, void const *data)
 {
@@ -722,11 +763,11 @@ bool c_projectile_impact_effect_event::v11(long a, long const *entities, long c,
  return true;
 }
 
-
 bool weapon_has_ammunition(long weapon_index);
 
-/* Copies the weapon's flag bits, counters and timer into the update record
-   for each requested field that changed, after the item fields. */
+// Adds the four flags (bits 8 to 11 of the weapon's flags at +0x16c), the team, the rounds and the heat. The
+// flags and the team are only sent for a weapon with a special use, such as a flag (+0x290 of its
+// definition). The rounds and the heat of a weapon that has nothing left to fire are always sent.
 // @retail 0xa1f70
 long c_weapon_type::v27(long a, long b, long c, long d)
 {
@@ -781,11 +822,10 @@ long c_weapon_type::v27(long a, long b, long c, long d)
  return result;
 }
 
-
-// Retail calls this decoder out of line and still passes its two unused inputs.
+// Declared this way to match the original's code.
 __declspec(noinline) bool item_type_read_update(c_object_type_definition *definition, long a, long *flags, long state, s_bitstream *stream);
 
-// Reads the update of an item: the common object fields, then whether it is at rest.
+// Reads the update of an item: the common parts of an object, then whether it is at rest. a is not used.
 // @retail 0xa0640
 bool item_type_read_update(c_object_type_definition *definition, long a, long *flags, long state, s_bitstream *stream)
 {
@@ -820,6 +860,7 @@ bool c_projectile_type::v15(long a, long b, long c, long d, s_bitstream *stream)
  return false;
 }
 
+// Reads a fraction of 0 to 1, for which maximum stands for 1. The ends come out exact.
 PRIVATE inline real z_read_object_fraction(s_bitstream *stream, long bits, long maximum)
 {
  long value = bitstream_read_number(stream, bits);
@@ -848,6 +889,7 @@ bool c_device_type::v15(long a, long b, long c, long d, s_bitstream *stream)
  return false;
 }
 
+// The team must be NONE or 0 to 8.
 // @retail 0xa26d0
 bool c_weapon_type::v15(long a, long b, long c, long d, s_bitstream *stream)
 {
@@ -875,11 +917,11 @@ bool c_weapon_type::v15(long a, long b, long c, long d, s_bitstream *stream)
  return false;
 }
 
-
 #include "flags_writer.h"
 void bitstream_write_flag(s_bitstream *stream, bool value);
 
-// Writes the update of an item: the common object fields, then whether it is at rest.
+// Writes the update of an item: the common parts of an object, then whether it is at rest. The common parts
+// leave one bit more than reserve free, for the bit that tells whether the last part follows.
 // @retail 0xa0540
 bool item_type_write_update(c_object_type_definition *definition, long a, long requested, long *written, long state, s_bitstream *stream, long reserve)
 {
@@ -903,61 +945,60 @@ bool item_type_write_update(c_object_type_definition *definition, long a, long r
 }
 
 // @retail 0xa1250
-bool c_projectile_type::v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8)
+bool c_projectile_type::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
  bool result = false;
- long const *reserve_reference = &a8;
- long reserve = a8 + 1;
- if (simulation_object_write_update(a1, a2 & 0x3ff, a3, a5, a7, v33(), reserve))
+ long const *reserve_reference = &reserved_bits;
+ long reserve = reserved_bits + 1;
+ if (simulation_object_write_update(is_creation, requested_flags & 0x3ff, written_flags, state, output_stream, v33(), reserve))
  {
   s_flags_writer writer;
-  s_bitstream *stream = (s_bitstream *)a7;
-  flags_writer_initialize(&writer, stream, 10, 1, a2 & 0x400, *reserve_reference);
+  s_bitstream *stream = (s_bitstream *)output_stream;
+  flags_writer_initialize(&writer, stream, 10, 1, requested_flags & 0x400, *reserve_reference);
   if (writer.space)
   {
    if (flags_writer_begin(&writer, 10, "at-rest-exists"))
-    bitstream_write_flag(stream, *(bool const *)(a5 + 0x90));
+    bitstream_write_flag(stream, *(bool const *)(state + 0x90));
    flags_writer_end(&writer);
-   *(long *)a3 |= writer.written;
+   *(long *)written_flags |= writer.written;
    result = true;
   }
  }
  return result;
 }
 
+// Writes a fraction of 0 to 1 in 14 bits.
 PRIVATE inline void z_write_device_fraction(s_bitstream *stream, real value)
 {
  bitstream_write_number(stream, real_to_long(value * 16383.0f), 14);
 }
 
 // @retail 0xa41b0
-bool c_device_type::v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8)
+bool c_device_type::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
  bool result = false;
- long const *reserve_reference = &a8;
- long reserve = a8 + 2;
- if (simulation_object_write_update(a1, a2 & 0x3ff, a3, a5, a7, v33(), reserve))
+ long const *reserve_reference = &reserved_bits;
+ long reserve = reserved_bits + 2;
+ if (simulation_object_write_update(is_creation, requested_flags & 0x3ff, written_flags, state, output_stream, v33(), reserve))
  {
   s_flags_writer writer;
-  s_bitstream *stream = (s_bitstream *)a7;
-  flags_writer_initialize(&writer, stream, 10, 2, a2 & 0xc00, *reserve_reference);
+  s_bitstream *stream = (s_bitstream *)output_stream;
+  flags_writer_initialize(&writer, stream, 10, 2, requested_flags & 0xc00, *reserve_reference);
   if (writer.space)
   {
    if (flags_writer_begin(&writer, 10, "position-exists"))
-    z_write_device_fraction(stream, *(real const *)(a5 + 0x90));
+    z_write_device_fraction(stream, *(real const *)(state + 0x90));
    flags_writer_end(&writer);
    if (flags_writer_begin(&writer, 11, "position-group-position-exists"))
-    z_write_device_fraction(stream, *(real const *)(a5 + 0x94));
+    z_write_device_fraction(stream, *(real const *)(state + 0x94));
    flags_writer_end(&writer);
-   *(long *)a3 |= writer.written;
+   *(long *)written_flags |= writer.written;
    result = true;
   }
  }
  return result;
 }
 
-/* by address this sits among the device type's functions (0xa40a0-0xa4410); retail's item, weapon,
-   projectile and device tables all hold it, so it is the item type's and the other three inherit it */
 // @retail 0xa4170
 bool c_item_type::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
@@ -967,6 +1008,7 @@ bool c_item_type::v13(long a, s_entity_info *info, s_bitstream *stream)
  return false;
 }
 
+// The stream is tested twice to match the original's code.
 // @retail 0xa23a0
 bool c_weapon_type::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
@@ -978,49 +1020,49 @@ bool c_weapon_type::v13(long a, s_entity_info *info, s_bitstream *stream)
 }
 
 // @retail 0xa04f0
-bool c_item_type::v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8)
+bool c_item_type::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
- return item_type_write_update(this, a1, a2, (long *)a3, a5, (s_bitstream *)a7, a8);
+ return item_type_write_update(this, is_creation, requested_flags, (long *)written_flags, state, (s_bitstream *)output_stream, reserved_bits);
 }
 
+// Writes a fraction of 0 to 1 in 7 bits.
 PRIVATE inline void z_write_weapon_fraction(s_bitstream *stream, real value)
 {
  bitstream_write_number(stream, real_to_long(value * 126.0f), 7);
 }
 
 // @retail 0xa2470
-bool c_weapon_type::v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8)
+bool c_weapon_type::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
  bool result = false;
- long const *reserve_reference = &a8;
- long reserve = a8 + 3;
- s_bitstream *stream = (s_bitstream *)a7;
- if (item_type_write_update(this, a1, a2 & 0x7ff, (long *)a3, a5, stream, reserve))
+ long const *reserve_reference = &reserved_bits;
+ long reserve = reserved_bits + 3;
+ s_bitstream *stream = (s_bitstream *)output_stream;
+ if (item_type_write_update(this, is_creation, requested_flags & 0x7ff, (long *)written_flags, state, stream, reserve))
  {
   s_flags_writer writer;
-  flags_writer_initialize(&writer, stream, 11, 3, a2 & 0x3800, *reserve_reference);
+  flags_writer_initialize(&writer, stream, 11, 3, requested_flags & 0x3800, *reserve_reference);
   if (writer.space)
   {
    if (flags_writer_begin(&writer, 11, "multiplayer-state-exists"))
-    stream_write_checked(stream, *(byte const *)(a5 + 0x94), 4);
+    stream_write_checked(stream, *(byte const *)(state + 0x94), 4);
    flags_writer_end(&writer);
    if (flags_writer_begin(&writer, 12, "multiplayer-team-exists"))
-    stream_write_checked(stream, *(short const *)(a5 + 0x96) + 1, 5);
+    stream_write_checked(stream, *(short const *)(state + 0x96) + 1, 5);
    flags_writer_end(&writer);
    if (flags_writer_begin(&writer, 13, "weapon-ammo-exists"))
    {
-    stream_write_checked(stream, *(short const *)(a5 + 0x98), 8);
-    stream_write_checked(stream, *(short const *)(a5 + 0x9a), 11);
-    z_write_weapon_fraction(stream, *(real const *)(a5 + 0x9c));
+    stream_write_checked(stream, *(short const *)(state + 0x98), 8);
+    stream_write_checked(stream, *(short const *)(state + 0x9a), 11);
+    z_write_weapon_fraction(stream, *(real const *)(state + 0x9c));
    }
    flags_writer_end(&writer);
-   *(long *)a3 |= writer.written;
+   *(long *)written_flags |= writer.written;
    result = true;
   }
  }
  return result;
 }
-
 
 // @retail 0xa03d0
 void c_item_type::v31(long a, long b, long c, long d)
@@ -1042,7 +1084,7 @@ void c_projectile_type::v31(long a, long b, long c, long d)
   object_set_physics_at_rest(a, *(bool const *)(d + 0x90));
 }
 
-
+// Compares the heat as well, which must differ by less than one step of 1/126, and clears it.
 // @retail 0xa27f0
 bool c_weapon_type::v16(long a, long b, long c)
 {
@@ -1064,6 +1106,8 @@ void c_device_type::v31(long a, long b, long c, long d)
    (bool)(((dword)b >> 11) & 1), *(real const *)(d + 0x94));
 }
 
+// Compares the position and the group's value as well, which must differ by less than one step of 1/16383,
+// and clears them.
 // @retail 0xa4410
 bool c_device_type::v16(long a, long b, long c)
 {
@@ -1078,10 +1122,10 @@ bool c_device_type::v16(long a, long b, long c)
  return result;
 }
 
-
 void game_engine_unregister_objective(long object_index);
 void game_engine_register_objective(long object_index, short value);
 
+/* the weapon fields that an update changes; the two counts are those of the first magazine */
 struct s_z_weapon_update_object
 {
  long definition_index;
@@ -1111,6 +1155,8 @@ struct s_z_weapon_update_object
  short loaded_round_count;
 };
 
+// Applies an update to a weapon. A change of its team or place makes it an objective again under the new
+// one. The rounds are only taken when they fit the first magazine of the definition, and the heat always.
 // @retail 0xa2140
 void c_weapon_type::v31(long a, long b, long c, long d)
 {
@@ -1169,6 +1215,8 @@ void c_weapon_type::v31(long a, long b, long c, long d)
  }
 }
 
+// Reads what a projectile has beside the common creation data: the player who fired it (0 to 15), the entity
+// of its target with a node of it, whether it is a tracer, and whether its speed is overridden.
 // @retail 0xa1120
 bool c_projectile_type::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
@@ -1203,7 +1251,6 @@ bool c_projectile_type::v13(long a, s_entity_info *info, s_bitstream *stream)
     return false;
 }
 
-
 struct s_z_initial_state;
 // @retail 0xa3db0
 bool c_device_type::v19(long a, long info, long c, s_entity_data *data)
@@ -1227,6 +1274,7 @@ bool c_item_type::v19(long a, long info, long c, s_entity_data *data)
     return result;
 }
 
+// The second clear matches the original's code.
 // @retail 0xa1f10
 bool c_weapon_type::v19(long a, long info, long c, s_entity_data *data)
 {
@@ -1249,8 +1297,6 @@ void c_item_type::v12(long a, s_entity_info *info, long c, s_bitstream *stream)
     simulation_object_write_creation(info, stream, this);
 }
 
-
-
 // @retail 0xa0f50
 void c_projectile_type::v12(long a, s_entity_info *info, long c, s_bitstream *stream)
 {
@@ -1271,8 +1317,8 @@ void c_projectile_type::v12(long a, s_entity_info *info, long c, s_bitstream *st
     stream_write_bit(stream, data[0x1d] != 0);
 }
 
-
-
+// Creates an item from its placement in the scenario, or without one from the creation data and the state.
+// flags loses the parts of the state that were used.
 // @retail 0xa0350
 long c_item_type::v29(long a, s_entity_info *info, long *flags, long size, long state)
 {
@@ -1285,6 +1331,7 @@ long c_item_type::v29(long a, s_entity_info *info, long *flags, long size, long 
     return index;
 }
 
+// Creates a device in the same way and puts it at its position at once.
 // @retail 0xa3eb0
 long c_device_type::v29(long a, s_entity_info *info, long *flags, long size, long state)
 {
@@ -1316,6 +1363,8 @@ void projectile_set_target(long index, s_projectile_target const *target);
 
 void dword_flag_set(dword *flags, long bit, bool value);
 
+// Creates a projectile in the same way. Its owner is the player who fired it, with that player's unit and
+// team. The target is given to it only if the target's entity has an object here.
 // @retail 0xa0c50
 long c_projectile_type::v29(long a, s_entity_info *info, long *flags, long size, long state)
 {
@@ -1371,6 +1420,7 @@ long c_projectile_type::v29(long a, s_entity_info *info, long *flags, long size,
     return index;
 }
 
+// The sizes passed on are those of an item's creation data and state.
 // @retail 0xa2120
 long c_weapon_type::v29(long a, s_entity_info *info, long *flags, long size, long state)
 {

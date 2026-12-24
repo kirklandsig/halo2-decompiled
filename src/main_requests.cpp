@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* MAIN_REQUESTS.CPP: the main loop's checks of whether something is busy
-   (loading, saving, a menu or a movie up) and its reset of the game time
-   when the game loses focus */
+/* Requests made during play can stop the current frame's game ticks.
+   The main loop handles them before the next update and tells campaign
+   players when a save or a change of structure BSP starts and finishes. */
 
 #include "base_definitions.h"
 #include "main_globals.h"
@@ -13,7 +13,6 @@
 #include "cache_copy_globals.h"
 #include "saved_game_storage.h"
 
-/* geometry_cache_blocks.cpp: the geometry cache's pending loads */
 extern long g_geometry_cache_wait_frame_count;
 
 s_main_globals main_globals;
@@ -25,7 +24,8 @@ long g_texture_cache_wait_frame_count;
 
 void network_session_manager_reset(void);
 
-// Tells whether the main loop has a request to carry out or a cache is being refilled, so that ticks must wait.
+// The tick loop checks this before each tick. Pending game requests and frames reserved
+// for loading textures or geometry stop the remaining ticks for this frame.
 // @retail 0x12be90
 bool main_has_pending_request(void)
 {
@@ -42,10 +42,11 @@ bool main_has_pending_request(void)
 	return result;
 }
 
-/* the game's state flags (cutscene_state.cpp), as these functions read them */
 struct s_cutscene_globals;
 extern s_cutscene_globals *g_cutscene_globals;
 
+/* The cutscene script sets revert_requested to allow a player revert.
+   Setting revert_checked also requires the loop to check the next map. */
 struct s_hs_cutscene_state
 {
 	byte unknown00[6];
@@ -59,7 +60,7 @@ void main_restart_current_map(void);
 
 __declspec(noinline) void main_perform_level_restart(void);
 
-// Restarts the level as asked, once a game is in progress and its time is not paused.
+// A restart stays pending while the game is paused or no game is running.
 // @retail 0x12ba90
 void main_perform_level_restart(void)
 {
@@ -70,14 +71,9 @@ void main_perform_level_restart(void)
 	}
 }
 
-/* retail's only caller (main_loop_run_frame) ignores the result; main_start_player_revert is near: the
-   register pattern matches (bl enregistered for the comparisons and the false
-   stores, mov al,1 doubling as result=true), but our build materializes
-   result for the return on the false paths (mov al, bl) where retail's
-   shared epilogue returns the loaded revert value already in al. Returning
-   revert instead kills the bl register entirely (test al, al and immediate
-   stores), so the two constraints can't both be met from this source shape;
-   the permuter's floor is this one instruction. */
+/* A required map check rejects the revert if the next map is missing, queued or still copying.
+   An accepted request preserves revert sounds and clears the request to keep cinematic music.
+   main_loop_run_frame ignores the return value and acts on revert_pending instead. */
 // @retail 0x12bad0
 bool main_start_player_revert(void)
 {
@@ -107,7 +103,8 @@ bool main_start_player_revert(void)
 	return revert;
 }
 
-// Asks the main loop to unload the map without loading another, after a failure, and leaves the session.
+// A load error requests an unload with no replacement map. The session manager resets
+// if a game (state 3) or a match (state 8) is in progress.
 // @retail 0x12bf00
 void main_request_map_unload(void)
 {
@@ -121,7 +118,8 @@ void main_request_map_unload(void)
 	}
 }
 
-// Cancels the copy of a map to the cache and waits for the saved game work, before another image starts.
+// Before another program starts, the game cancels any active map copy and waits for storage to go idle.
+// Result 2 marks cancellation and state 0x11 starts cleanup.
 // @retail 0x12bf40
 void main_finish_background_work(void)
 {
@@ -132,29 +130,26 @@ void main_finish_background_work(void)
 	}
 	async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
 }
-/* ---- the main loop's messages to the local players (loading, saving,
-   switching structure bsps) ---- */
 
 bool local_player_is_active(long local_player_index);
 void game_state_write_next_copy(void);
 long sound_play_nonspatial(real scale, long tag_index);
 void player_slots_save_changed_profiles(void);
 
-/* the hud globals' sound played when the game is saved */
 struct s_hud_globals_save_view
 {
 	byte unknown00[0x394];
 	long save_sound;
 };
 
-/* the scenario's structure bsps */
 struct s_scenario_structure_bsps_view
 {
 	byte unknown00[0x210];
 	long structure_bsp_count;
 };
 
-// Asks the main loop to save a checkpoint and tells the players of a campaign.
+// In a campaign, the save sound and the message for every local player precede the
+// checkpoint write. The main loop writes the checkpoint on its next pass.
 // @retail 0x12b790
 void main_request_checkpoint_save(void)
 {
@@ -172,7 +167,8 @@ void main_request_checkpoint_save(void)
 	}
 }
 
-// Asks the main loop to change to a structure bsp, or drops the request if that one is loaded.
+// A valid BSP index replaces the pending destination. Requesting the current BSP cancels
+// a pending switch and gives the first local campaign player the usual completion message.
 // @retail 0x12b850
 void main_ask_to_change_bsp(short field_0_3)
 {
@@ -204,7 +200,7 @@ void main_ask_to_change_bsp(short field_0_3)
 	}
 }
 
-// Asks the main loop to store the player profiles and tells the player of a campaign.
+// Repeated requests share one profile save and one notice for the first local campaign player.
 // @retail 0x12b980
 void main_request_profile_save(void)
 {
@@ -219,7 +215,8 @@ void main_request_profile_save(void)
 	}
 }
 
-// Saves the state of the game as a checkpoint and tells the players of a campaign.
+// The game alternates between two checkpoint slots. In a campaign the completion message
+// replaces the save notice for every active local player.
 // @retail 0x12bb20
 void main_perform_checkpoint_save(void)
 {
@@ -237,7 +234,7 @@ void main_perform_checkpoint_save(void)
 	main_globals.save_map = false;
 }
 
-// Stores the profiles of the signed in players and tells the player of a campaign.
+// Only changed profiles are written. The first local campaign player gets the completion message.
 // @retail 0x12bdf0
 void main_perform_profile_save(void)
 {
@@ -253,11 +250,11 @@ void main_perform_profile_save(void)
 int string_compare_ignore_case(char const *s1, char const *s2);
 bool attract_mode_movie_path(char *path, char const *name);
 void bink_playback_open_movie(char const *name, dword flags);
-#if !GAME_BUILD // a field of the input record in the whole game (globals.h)
+#if !GAME_BUILD // The PC version keeps the grace period start time with the gamepad state.
 extern dword g_input_gamepad_change_grace_start_time;
 #endif
 
-/* the name of the map being loaded (g_launch_argument_string) */
+/* A launch from the demo disc adds xdemo to the launch string. */
 char g_launch_argument_string[8];
 
 static inline bool main_bink_playback_active(void)
@@ -265,8 +262,9 @@ static inline bool main_bink_playback_active(void)
 	return g_movie_player_state.movie && g_movie_player_state.initialized;
 }
 
-/* plays the intro movie when the main loop asked for it (except in the demo
-   map); true while it plays */
+/* The menu tries the intro only if the loading screen has left the request pending.
+   A launch string equal to xdemo skips it. A true result tells the menu to wait
+   because a movie is playing. */
 // @retail 0x12bf90
 bool main_play_intro_movie(void)
 {
@@ -286,6 +284,7 @@ bool main_play_intro_movie(void)
 			}
 			result = main_bink_playback_active();
 		}
+		// Even a skipped intro resets the two-second grace period for gamepad changes.
 		g_input_gamepad_change_grace_start_time = GetTickCount();
 		main_globals.intro_movie_pending = 0;
 	}

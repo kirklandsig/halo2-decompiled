@@ -1,3 +1,6 @@
+/* The renderer applies a unit's animation overlays to this copy of its node transforms.
+   The overlays leave the unit's stored pose unchanged. */
+
 #ifndef MATRICES_STORAGE_H
 #define MATRICES_STORAGE_H
 

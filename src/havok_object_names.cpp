@@ -1,5 +1,5 @@
 // @flags /O2 /GL- /GX
-// Reference-object names are owned by the registry, keyed by object address.
+// The registry owns a copy of each physics object name and looks it up by object address.
 #include "reference_name_registry.h"
 #include "havok_string_operations.h"
 #include "havok_memory_pools.h"
@@ -13,14 +13,13 @@ c_reference_name_registry::c_reference_name_registry()
 {
 }
 
-// Creates the registry that keeps the names of objects.
 // @retail 0x2d73a0
 c_reference_name_registry *__cdecl havok_object_name_registry_create()
 {
 	return new c_reference_name_registry;
 }
 
-// Gives the block of a shared service back to the allocator, with the size the object keeps.
+// Shared services store the block size that the allocator needs when they are freed.
 // @retail 0x2d7100
 void __cdecl havok_service_free(void *object)
 {
@@ -49,6 +48,7 @@ c_reference_name_registry::~c_reference_name_registry()
 	}
 }
 
+// The result is the full name length even if the copy is truncated. A missing name leaves the buffer alone.
 // @retail 0x2d7120
 unsigned int c_reference_name_registry::copy_name(c_a const *object, char *buffer, unsigned int size)
 {
@@ -63,6 +63,7 @@ unsigned int c_reference_name_registry::copy_name(c_a const *object, char *buffe
 	return 0;
 }
 
+// A null name removes the entry and frees the old string.
 // @retail 0x2d7180
 void c_reference_name_registry::set_name(c_a const *object, char const *name)
 {
@@ -87,6 +88,7 @@ void c_reference_name_registry::set_name(c_a const *object, char const *name)
 	}
 }
 
+// Bit 15 lets unnamed objects skip the registry lookup.
 // @retail 0x2d7210
 unsigned int c_a::v1(char *buffer, unsigned int size)
 {

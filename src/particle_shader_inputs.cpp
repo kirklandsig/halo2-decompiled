@@ -1,10 +1,13 @@
+// Answers what a shader asks about the particle system that is being drawn.
+
 #include "base_definitions.h"
 #include "effects.h"
 
 // @flags /O2 /arch:SSE /Gr /GL-
 
-/* Retail stores this callback in the records at g_particle_sprite_shader_context and
-   g_particle_model_shader_context. Its arguments and floating result use the standard callback convention. */
+/* Returns the input a shader asks for by its string id: the system's age (0 to 1) or one of its two random
+   numbers, and 0 for any other. g_particle_sprite_shader_context and g_particle_model_shader_context hold it
+   as a callback. */
 // @retail 0x173c30
 real __stdcall particle_system_get_shader_input(s_particle_system_datum const *particle_system, long key)
 {

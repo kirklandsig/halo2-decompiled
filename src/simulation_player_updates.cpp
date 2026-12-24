@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
-/* SIMULATION_PLAYER_UPDATES.CPP: the player collections the simulation watcher keeps
-   */
+/* The players as the simulation watcher knows them: building its collection of 16 players from the game, and
+   carrying out player updates (a player joins, leaves, is removed, changes slots or settings) on the
+   collection and on the players of the game. An update names its player by slot and key; the players of the
+   game change only when the key matches. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -8,7 +10,7 @@
 #include "globals.h"
 #include "simulation_view_records.h"
 
-/* a game player (g_player_records, 0x21c bytes), as the collection reads it */
+/* a player of the game (g_player_records, 0x21c bytes), as the collection reads it */
 struct s_simulation_player_datum
 {
 	short salt;
@@ -29,12 +31,14 @@ struct s_simulation_player_datum
 	byte unknown164[0x21c - 0x164];
 };
 
+/* the start of a player update: the slot of the player and its key */
 struct s_simulation_player_identity
 {
 	long index;
 	dword key[3];
 };
 
+/* The player in a slot, or null when the slot is empty or does not exist. */
 static inline s_simulation_player_datum *simulation_player_at_index(s_record_pool *data, long index)
 {
 	s_simulation_player_datum *result = 0;
@@ -49,6 +53,7 @@ static inline s_simulation_player_datum *simulation_player_at_index(s_record_poo
 
 void player_release_slot(long player_index);
 
+// Frees the slot of the player of an update, if the key matches and the player has left the game.
 // @retail 0x850c0
 bool simulation_player_remove_if_left(const s_simulation_player_identity *identity)
 {
@@ -67,6 +72,7 @@ bool simulation_player_remove_if_left(const s_simulation_player_identity *identi
 	return result;
 }
 
+// Empties a player collection.
 // @retail 0x84a90
 void simulation_player_collection_clear(s_simulation_player_collection *collection)
 {
@@ -81,7 +87,7 @@ void simulation_player_collection_clear(s_simulation_player_collection *collecti
 	}
 }
 
-/* data_datum_iterator_next (data_iterator.cpp), which retail inlines here */
+/* The same as data_datum_iterator_next, written out here to match the original's code. */
 static inline bool player_iterator_next(s_data_datum_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
@@ -104,6 +110,7 @@ static inline bool player_iterator_next(s_data_datum_iterator *iterator)
 	return datum != 0;
 }
 
+// Adds every player of the game to an empty collection. One who has left keeps only the key and the time.
 // @retail 0x84ad0
 void simulation_player_collection_build(s_simulation_player_collection *collection)
 {
@@ -139,6 +146,10 @@ void simulation_player_collection_build(s_simulation_player_collection *collecti
 	}
 }
 
+// Carries out an update on a collection: a player left (type 0), two slots were swapped (1), a player was
+// removed (2), was added or came back (3), or has a new configuration (4). Type 3 goes on into type 4,
+// because an added player brings a configuration too. A swap leaves machine, controller and configuration
+// where they are.
 // @retail 0x84c90
 void simulation_player_collection_apply_update(s_simulation_player_collection *collection, const s_simulation_player_update *update)
 {
@@ -213,7 +224,7 @@ void simulation_player_collection_apply_update(s_simulation_player_collection *c
 	}
 }
 
-/* swaps two players' slots */
+/* Makes the update that swaps two slots, which may be empty, and carries it out on the collection. */
 // @retail 0x84e90
 void simulation_player_collection_swap(s_simulation_player_collection *collection, long player_index, s_simulation_player_update *update, long other_index)
 {
@@ -270,10 +281,10 @@ bool simulation_player_leave_if_present(const s_simulation_player_identity *iden
 	return result;
 }
 
-
 void players_swap_slots(long first, long second);
 
-// Swaps two player slots whose players have left or that are empty, if both keys match the update.
+// Swaps two player slots whose players have left or that are empty, if both keys match the update. The key
+// of an empty slot is all zeros. False if both are empty.
 // @retail 0x84fb0
 bool simulation_player_swap_slots(const s_simulation_player_update *update)
 {
@@ -307,7 +318,8 @@ bool simulation_player_swap_slots(const s_simulation_player_update *update)
 
 void __stdcall player_set_configuration(long player_index, const dword *configuration);
 
-// Gives the player of an update its new configuration, if the key matches.
+// Gives the player of an update its new configuration, if the key matches. The update is read through a
+// pointer to the parameter to match the original's code.
 // @retail 0x854c0
 bool __stdcall simulation_player_set_configuration(const s_simulation_player_update *update)
 {
@@ -326,6 +338,7 @@ bool __stdcall simulation_player_set_configuration(const s_simulation_player_upd
 }
 
 #pragma pack(push, 1)
+/* what a new player starts with */
 struct s_player_creation_record
 {
  bool active;
@@ -340,6 +353,7 @@ struct s_player_creation_record
 };
 #pragma pack(pop)
 
+/* the machines of the game (g_local_player_assignments): a mask of those present and their addresses */
 struct s_player_machine_table
 {
  byte unknown00[0x2c];
@@ -350,8 +364,8 @@ struct s_player_machine_table
 long player_create(long player_index, const s_player_creation_record *record);
 void __stdcall player_rejoin(long player_index, const s_player_creation_record *record);
 
-/* the team a new player's record keeps: pinned to the eight teams in a team
-   game, the player's own index otherwise */
+/* Settles the team of a new player's record: limited to the eight teams in a team game, the index of the
+   player otherwise. A record without a team (-1) keeps none. */
 static inline void creation_record_set_team(char *team, const s_simulation_player_update *update)
 {
  char value = *team;
@@ -375,7 +389,11 @@ static inline void creation_record_set_team(char *team, const s_simulation_playe
  *team = value;
 }
 
-// Adds the player of an update to the game, or brings back one who left, once machine and key are checked.
+// Adds the player of an update to the game, or brings back the player of its slot who left. False if the
+// controller is out of range, the machine is not in the game, another slot has a player with the same key,
+// another player of the machine uses the controller, or the slot is taken. A player who has left already is
+// added without a machine and controller. The update is read through a pointer to the parameter to match the
+// original's code.
 // @retail 0x85140
 bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update *update)
 {

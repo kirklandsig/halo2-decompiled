@@ -1,10 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the last place a character appears in
-// a string, through the C library.
+// Havok searches for the last occurrence of a character in a string. The search includes
+// the terminating null character and returns a null pointer if the character is absent.
+
 #include <string.h>
 #include "havok_string_operations.h"
 
-// Returns the last place a character appears in a string, or null.
 // @retail 0x2d8da0
 char *__cdecl havok_string_find_last_character(char const *string, int character)
 {

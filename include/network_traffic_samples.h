@@ -1,5 +1,5 @@
-/* NETWORK_TRAFFIC_SAMPLES.H: the traffic statistics of a link direction, a
-   connection and an observer channel (link_endpoints_and_routes.cpp, session_channel_observer.cpp) */
+/* The packet link counts payload and wire traffic separately in each direction.
+   The observer uses the same counters to measure traffic on its connections. */
 
 #ifndef NETWORK_TRAFFIC_SAMPLES_H
 #define NETWORK_TRAFFIC_SAMPLES_H
@@ -20,8 +20,9 @@ static inline void network_traffic_clear(s_network_traffic *traffic)
 	traffic->bytes = 0;
 }
 
-/* the traffic of one direction of a link, in total and over the last
-   NUMBER_OF_STATISTICS_SAMPLES periods */
+/* The first two counters cover all traffic since the last reset. The total covers the last
+   20 completed periods. The interval is in milliseconds. The rate_scale factor converts
+   the total to a rate per second. */
 struct s_network_statistics
 {
 	s_network_statistics()
@@ -47,7 +48,7 @@ struct s_network_statistics
 void network_statistics_initialize(s_network_statistics *statistics, long interval);
 void network_statistics_update(s_network_statistics *statistics);
 
-/* the traffic one packet adds to a direction's statistics */
+/* A packet that arrives on a period boundary counts toward the new period. */
 static inline void network_statistics_add(s_network_statistics *statistics, long size)
 {
 	network_statistics_update(statistics);

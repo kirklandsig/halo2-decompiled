@@ -1,14 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
-/* ONLINE_DAILY_MESSAGE.CPP: the message of the day, kept in
-   n:\message_of_the_day.dat */
+/* The message of the day: it is downloaded at logon, unpacked, and kept in n:\message_of_the_day.dat, from
+   where the menus read it. The file holds the message (0x200 bytes) and then a list of up to 32 lines, both
+   only in the language of the console. */
 
 #include "base_definitions.h"
 #include "files.h"
 #include <string.h>
 #include "pending_messages.h"
 
-/* the request that receives the message of the day: its flags (bit 1: there
-   is a message) and its kind */
+/* the request that downloads the message of the day; bit 1 of its flags says that there is a message */
 struct s_message_of_the_day_definition;
 extern s_message_of_the_day_definition g_message_of_the_day_definition;
 s_pending_message_header g_online_daily_message_request =
@@ -33,6 +33,7 @@ static inline void file_ref_set_name(s_file_path_record *reference, char const *
 	reference->flags |= 1;
 }
 
+// Gives the file that the message is kept in.
 // @retail 0x8ca00
 void message_of_the_day_get_file(s_file_path_record *file)
 {
@@ -41,6 +42,8 @@ void message_of_the_day_get_file(s_file_path_record *file)
 	file_ref_set_name(file, g_message_of_the_day_filename);
 }
 
+// Tells whether the request for the message has ended since the logon. This is true after a failed download
+// too: then the file from an earlier download is used.
 // @retail 0x8ca50
 bool message_of_the_day_available(void)
 {
@@ -51,7 +54,9 @@ bool message_of_the_day_available(void)
 
 #include "language.h"
 
-// Writes the message of the day and the list of lines in the language of the console to the file.
+// Writes the message and the list of lines in the language of the console to the file. messages has places
+// for the message in nine languages (0x200 bytes each) and then for the list in nine languages (0x4004 bytes
+// each). A file that could not be written in full is deleted.
 // @retail 0x8c900
 bool __stdcall message_of_the_day_save(const byte *messages)
 {
@@ -67,9 +72,9 @@ bool __stdcall message_of_the_day_save(const byte *messages)
 			{
 				g_game_language = language_from_console_setting(XGetLanguage());
 			}
-			const byte *local_0 = messages + g_game_language * 0x200;
+			const byte *localized_message = messages + g_game_language * 0x200;
 			long language = g_game_language;
-			if (file_ref_write(&file, 0x200, local_0) &&
+			if (file_ref_write(&file, 0x200, localized_message) &&
 				file_ref_write(&file, 0x4004, messages + 0x1200 + language * 0x4004))
 				result = true;
 			if (CloseHandle(file.handle))
@@ -91,11 +96,13 @@ bool __stdcall message_of_the_day_save(const byte *messages)
 
 #include "globals.h"
 
+/* one text of up to 255 characters */
 struct s_name_buffer
 {
 	wchar_t name[256];
 };
 
+/* the list of lines behind the message */
 struct s_name_list
 {
 	long count;
@@ -106,13 +113,14 @@ s_name_list *name_list_clear(s_name_list *list);
 void name_buffer_set(s_name_buffer *buffer, const wchar_t *name);
 bool file_ref_exists(s_file_path_record *file);
 
+/* Written this way to match the original's code. */
 #pragma inline_depth(0)
-static __forceinline bool message_of_the_day_seek(s_file_path_record *arg_0, dword arg_1, bool arg_2)
+static __forceinline bool message_of_the_day_seek(s_file_path_record *file, dword position, bool silent)
 {
- return file_ref_seek(arg_0, arg_1, arg_2);
+ return file_ref_seek(file, position, silent);
 }
 #pragma inline_depth(8)
-// Reads the message of the day from its file, or one line picked at random from the list behind it.
+// Reads the message from its file (any mode but 1), or a line picked at random from the list (mode 1).
 // @retail 0x8ca70
 bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 {
@@ -187,7 +195,8 @@ struct s_message_of_the_day_definition
  } handlers[2];
 };
 
-/* folded with message_of_the_day_skip_retry in retail */
+/* Called when the download failed. The answer yes means that it is not tried again and that the message
+   counts as there, so that the file from an earlier download is used. */
 static bool __stdcall message_of_the_day_skip_retry(const byte *request)
 {
  return true;
@@ -195,14 +204,17 @@ static bool __stdcall message_of_the_day_skip_retry(const byte *request)
 
 bool __stdcall message_of_the_day_received(const byte *request);
 
-/* the message of the day's handlers, laid out like g_bungienet_user_settings_definition (src/bungienet_user_settings.cpp) */
+/* the name of the download, its version, and what is called when it fails and when it has arrived; laid out
+   like g_bungienet_user_settings_definition */
 s_message_of_the_day_definition g_message_of_the_day_definition =
 {
  0, L"message_of_the_day.dat", 1,
  { {0, message_of_the_day_skip_retry}, {0, message_of_the_day_received} }
 };
 
-// Unpacks the downloaded message of the day, if its size is right, and saves it to the file.
+// Unpacks the downloaded message and saves it to the file. The packed data follows a header of 16 bytes and
+// must unpack to 0x25224 bytes: the message and the list in nine languages. The local kind is the result of
+// the request, 1 for success.
 // @retail 0x8c790
 bool __stdcall message_of_the_day_received(const byte *request)
 {

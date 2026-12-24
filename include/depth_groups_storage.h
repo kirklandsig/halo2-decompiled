@@ -1,3 +1,6 @@
+/* The depth groups: transparent geometry that is drawn together, placed among the other transparent items by
+   the depth and position of its group. The renderer fills them while it collects the visible geometry. */
+
 #ifndef DEPTH_GROUPS_STORAGE_H
 #define DEPTH_GROUPS_STORAGE_H
 
@@ -6,8 +9,8 @@
 #include "real_math_types.h"
 #include "material_records_storage.h"
 
-/* One depth group: its nearest depth, a position, its screen bounds and its
-   type. */
+/* One depth group. projected_rectangle is a box2f, its bounds on the screen. Groups of type 1 that do not
+   overlap there are queued as one item, and groups of type 3 one by one. */
 struct s_transparent_depth_group
 {
     real depth;
@@ -23,7 +26,8 @@ struct s_depth_groups_storage
     long count;
 };
 
-/* in retail the entries at the end of the material records' positions, 0x4c152c */
+/* They are the last part of the material records, which s_visible_geometry_globals calls entries. */
+
 typedef char assert_depth_group_size[(sizeof(s_transparent_depth_group) == 0x24) ? 1 : -1];
 typedef char assert_depth_groups_count[(offsetof(s_depth_groups_storage, count) == 0x480) ? 1 : -1];
 typedef char assert_depth_groups_place[(offsetof(s_visible_geometry_globals, entries) == 0x4c152c - 0x4c0b78 &&

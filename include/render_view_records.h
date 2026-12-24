@@ -1,11 +1,13 @@
-/* RENDER_VIEW_RECORDS.H: view, camera and flag structures used by 0x30290..0x30e30 */
+/* The parts of a view and of an object that the functions of render_light_setup.cpp read to place points
+   and bounding spheres on the screen, together with the camera, the projection and the marked objects they
+   use. */
 
 #ifndef RENDER_VIEW_RECORDS_H
 #define RENDER_VIEW_RECORDS_H
 
 #include "camera_storage.h"
 
-/* a view: position first, screen bounds at 0x30 */
+/* The camera of a view, as s_camera_storage has it: where it is and which part of the screen it fills. */
 struct s_view
 {
 	point3f position;
@@ -13,9 +15,10 @@ struct s_view
 	short_rectangle2d bounds;
 };
 
-/* matrix4x3 (scale, rotation, position) followed by projection values */
 #include "projection_storage.h"
 
+/* An object, with the center and the radius of its bounding sphere. The radius is a real, though declared
+   long. */
 struct s_obj
 {
 	byte unknown00[0x30];
@@ -23,6 +26,7 @@ struct s_obj
 	long bounds_radius;
 };
 
+/* The object headers, 12 bytes each, seen from the object's address, which is the last thing in a header. */
 struct s_obj_element
 {
 	s_obj *obj;

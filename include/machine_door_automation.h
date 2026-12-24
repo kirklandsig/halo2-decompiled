@@ -1,4 +1,5 @@
-/* MACHINE_DOOR_AUTOMATION.H */
+/* Scripts can enable automatic door opening and closing independently.
+   They can also make a unit's eyes follow the local player's view. */
 
 #ifndef MACHINE_DOOR_AUTOMATION_H
 #define MACHINE_DOOR_AUTOMATION_H

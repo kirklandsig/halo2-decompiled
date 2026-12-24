@@ -1,9 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* OBJECT_LOOPING_SOUND_LIFECYCLE.CPP: the object looping sounds: the data array g_object_looping_sounds
-   ("object looping sounds", 0x400 elements of 0x18 bytes) and the state
-   g_object_looping_sound_globals (0x244 bytes); the lifecycle callbacks of entry 46, the sound
-   class gains they reset, and the looping sound callbacks of the sound
-   source tables */
+/* Setting up and resetting the looping sounds that objects, effects, impacts and scripts play, up to 1024 of
+   them, when a game or a map starts or ends, with the fades of the sound classes that go with it. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -60,6 +57,7 @@ void object_looping_sounds_initialize(void)
 	g_object_looping_sound_globals = (s_looping_sound_globals *)game_state_reserve_block("object looping sounds", NULL, sizeof(s_looping_sound_globals));
 }
 
+// Empties the looping sounds for a new map and resets the portal scales, impulse slots, gains and filter.
 // @retail 0x188870
 void object_looping_sounds_initialize_for_new_map(void)
 {
@@ -124,47 +122,49 @@ void object_looping_sounds_initialize_for_new_structure_bsp(void)
 PRIVATE real const volatile g_45dc5c = 0.2f;
 extern real const g_math_real_one;
 
-// Fades sound classes over one second at game end, keeping three ambient classes at 20 percent gain.
+// At the end of a multiplayer game, fades all sounds out over one second, but three ambient classes to 0.2
+// gain.
 // @retail 0x188cd0
 void sound_classes_fade_on_finish(void)
 {
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
-		long local_0 = sound_gain_to_decibels(0.0f);
-		long const &value = local_0;
+		long decibels = sound_gain_to_decibels(0.0f);
+		long const &value = decibels;
 		sound_classes_fade_by_name("", value, 1.0f);
-		local_0 = sound_gain_to_decibels(g_45dc5c);
-		sound_classes_fade_by_name("ambient_nature", local_0, 1.0f);
-		local_0 = sound_gain_to_decibels(g_45dc5c);
-		sound_classes_fade_by_name("ambient_machinery", local_0, 1.0f);
-		local_0 = sound_gain_to_decibels(g_45dc5c);
-		sound_classes_fade_by_name("ambient_computers", local_0, 1.0f);
+		decibels = sound_gain_to_decibels(g_45dc5c);
+		sound_classes_fade_by_name("ambient_nature", decibels, 1.0f);
+		decibels = sound_gain_to_decibels(g_45dc5c);
+		sound_classes_fade_by_name("ambient_machinery", decibels, 1.0f);
+		decibels = sound_gain_to_decibels(g_45dc5c);
+		sound_classes_fade_by_name("ambient_computers", decibels, 1.0f);
 	}
 }
 
+// The barrier in sound_classes_fade_in_map is there to match the original's code.
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
-// Fades sound classes up over two seconds on a new map and restores scripted player dialogue immediately.
+// In a multiplayer game, silences all sounds on a new map and fades them in over two seconds; scripted player
+// dialogue is back at once.
 // @retail 0x188d60
 void sound_classes_fade_in_map(void)
 {
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
-		long local_0 = sound_gain_to_decibels(0.0f);
-		long const &value = local_0;
+		long decibels = sound_gain_to_decibels(0.0f);
+		long const &value = decibels;
 		sound_classes_fade_by_name("", value, 0.0f);
-		local_0 = sound_gain_to_decibels(g_math_real_one);
+		decibels = sound_gain_to_decibels(g_math_real_one);
 		_ReadWriteBarrier();
-		sound_classes_fade_by_name("", local_0, 2.0f);
-		local_0 = sound_gain_to_decibels(g_math_real_one);
-		sound_classes_fade_by_name("scripted_dialog_player", local_0, 0.0f);
+		sound_classes_fade_by_name("", decibels, 2.0f);
+		decibels = sound_gain_to_decibels(g_math_real_one);
+		sound_classes_fade_by_name("scripted_dialog_player", decibels, 0.0f);
 	}
 }
 #pragma function(_ReadWriteBarrier)
 
-/* inline: retail's one caller (object_looping_sound_get_location, two sites) treats this call as clobbering ECX
-   and xmm0 (it keeps its object in EBX and re-zeroes xmm0 after each call), which this build reproduces only
-   with the definition marked inline; the function itself stays out of line and byte-identical either way */
+/* Packs an angle from 0 to pi, in radians, into a short from 0 to 65535 (read as unsigned).
+   Marked inline to match the original's code in object_looping_sound_get_location. */
 // @retail 0x188790
 inline short sound_pack_source_angle(real angle)
 {
@@ -173,7 +173,7 @@ inline short sound_pack_source_angle(real angle)
 	return real_to_short(clamped * 20860.438f);
 }
 
-// Returns the stored door portal scale as a fraction between zero and one for cluster audibility.
+// Returns the scale stored for a door portal, from 0 to 1, by which sound reaches the clusters behind it.
 // @retail 0x18cac0
 real sound_portal_get_obstruction(long index)
 {

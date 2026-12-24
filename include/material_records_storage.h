@@ -1,12 +1,12 @@
+/* The renderer groups visible geometry by pass and keeps the material and weight of each entry
+   alongside the depth groups for transparent surfaces. */
+
 #ifndef MATERIAL_RECORDS_STORAGE_H
 #define MATERIAL_RECORDS_STORAGE_H
 
 #include <stddef.h>
 #include "base_definitions.h"
 #include "index_cache_storage.h"
-
-
-
 
 struct s_visible_geometry_pass
 {
@@ -19,8 +19,7 @@ struct s_visible_geometry_depth_group
 	dword values[9];
 };
 
-/* the record positions follow the 850 records in one object: a copy into
-   the records may write them, so they are stored before and reloaded after */
+/* The first pass ends at previous. Later passes append entries from there up to current. */
 struct s_visible_geometry_globals
 {
 	long current;
@@ -31,7 +30,10 @@ struct s_visible_geometry_globals
 		byte weights_and_materials[0x9b0 - 0xc];
 		struct
 		{
+			/* A weight is one quarter of the intensity, rounded down.
+			   The renderer limits it to the range 0 through 255. */
 			byte weights[850];
+			/* An index of 0xff means the entry has no slot in the materials table. */
 			byte material_indices[850];
 			long materials[192];
 		};
@@ -41,6 +43,8 @@ struct s_visible_geometry_globals
 	long entry_count;
 };
 
+/* The positions follow all 850 entries in the same block. A copy into the entries can overwrite
+   the positions, so the renderer stores them before the copy and reads them back afterward. */
 struct s_material_records_storage
 {
     s_visible_geometry_entry visible_geometry_entries[850];

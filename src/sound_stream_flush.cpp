@@ -1,12 +1,13 @@
 // @flags /O2 /arch:SSE /Gr /Ob1
-/* SOUND_STREAM_FLUSH.CPP: flushing a streamed sound (moved out of
-   src/sound_stream_codecs.cpp: retail calls it out of line from 0x12a5d0 and
-   0x2ae750, and /Ob1 keeps LTCG from inlining it) */
+/* Ending a streamed sound with a fade. The function has its own file so that it is not inlined, to match the
+   original's code. */
 
 #include "base_definitions.h"
 #include <xtl.h>
 #include "sound_stream_codecs.h"
 
+// Lets a stream end through the release of its envelope, without waiting for it. A paused stream is resumed
+// first.
 // @retail 0x2ae4b0
 void sound_stream_flush(s_sound_stream *stream)
 {

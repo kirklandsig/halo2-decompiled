@@ -1,3 +1,7 @@
+// @flags /O2 /arch:SSE /Gr
+/* What is seen and heard when a breakable surface shatters: particles over the whole surface that fly
+   away from the damage, and a sound. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "floor_to_long.h"
@@ -12,9 +16,7 @@
 #include "box_points.h"
 #include <float.h>
 #include <math.h>
-// @flags /O2 /arch:SSE /Gr
 
-/* Bungie's macros, as in Halo CE's cseries.h */
 #define CEILING(n,ceiling) ((n)>(ceiling)?(ceiling):(n))
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : CEILING((n),(ceiling)))
 
@@ -24,7 +26,8 @@ bool g_breakable_surface_effects_enabled = true;
 
 struct s_bsp3d;
 
-/* a collision bsp: planes, surfaces, edges and vertices */
+/* The parts of a collision bsp: surfaces, edges and vertices. The edges around a surface form a ring: each
+   edge lies between two surfaces and has a next edge for each of them. */
 struct s_collision_surface
 {
 	short plane_index;
@@ -95,7 +98,7 @@ struct s_global_material_view
 	byte unknown38[0xb4 - 0x38];
 };
 
-/* the breakable surface tag */
+/* the breakable surface tag; particle_density is the distance between two particles, 0.25 if it is zero */
 struct s_breakable_tag_view
 {
 	real maximum_vitality;
@@ -106,7 +109,8 @@ struct s_breakable_tag_view
 	real particle_density;
 };
 
-/* the breaking effect of a damage effect tag (at +0xb0) */
+/* The breaking effect of a damage effect tag (at +0xb0): the speed given to the particles along the direction
+   of the damage and away from its position. Each speed falls to zero at its radius. */
 struct s_damage_breaking_effect
 {
 	real forward_velocity;
@@ -143,10 +147,9 @@ inline void decal_flatten_point(real const *point, short axis, bool side, point2
 
 extern real const g_math_real_one;
 
-/* Breaks a breakable surface: `index` is the instanced geometry (or NONE for the structure itself), `breakable_index`
-   the surface's number in its bsp. Starting at the surface that was hit, every connected surface of the same breakable
-   and material is taken; each one is covered with a grid of particles that fly away from the damage, and the tag's
-   sound is played in the middle of all of them. */
+// Plays the effects of a breakable surface that shatters. index is the instanced geometry, or NONE for the
+// structure itself. From the collision surface that was hit, every connected one of the same breakable
+// surface and material gets a grid of particles, and the sound plays in the middle of all of them.
 // @retail 0x184440
 void __stdcall breakable_surface_play_effects(long index, long breakable_index, s_surface_shatter_event const *input, long surface_index)
 {
@@ -282,7 +285,7 @@ void __stdcall breakable_surface_play_effects(long index, long breakable_index, 
 			{
 				real scale = 1.0f / spacing;
 
-				/* the parentheses round the scaled bounds have no meaning of their own, but the match needs them */
+				/* The parentheses around the scaled bounds are there to match the original's code. */
 				cells.left = (short)real_ceiled_to_long(PIN((scale * extents.x0), -1000.0f, 1000.0f));
 				cells.top = (short)real_ceiled_to_long(PIN((scale * extents.y0), -1000.0f, 1000.0f));
 				cells.right = (short)floor_to_long_inline(PIN((scale * extents.x1), -1000.0f, 1000.0f));

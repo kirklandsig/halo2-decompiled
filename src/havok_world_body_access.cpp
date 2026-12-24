@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): returns a block to the game's
-// allocator (g_havok_memory_allocator, slot 5) with its 16-bit size and the pool tag 0x28.
+// Havok uses these accessors to anchor constraints, restore body motion and check collision pairs.
+// If entity construction fails, the release routine returns the memory to the game's allocator.
 #include "globals.h"
 
 struct s_havok_entity_allocation_header
@@ -9,15 +9,13 @@ struct s_havok_entity_allocation_header
     unsigned short size;
 };
 
-// Returns an entity block to the allocator using the allocation size stored in its header.
+// Allocator slot 5, named allocate here, releases the block using its 16-bit size and entity tag 0x28.
 // @retail 0x30c150
 void __cdecl havok_entity_free_block(s_havok_entity_allocation_header *block)
 {
     g_havok_memory_allocator->allocate((long)block, block->size, 0x28);
 }
 
-// Three field accessors. The game code calls the first as a fastcall free
-// function on the world object (hkWorld is the name it already uses).
 class hkWorld;
 
 struct s_havok_fixed_body_world
@@ -26,7 +24,7 @@ struct s_havok_fixed_body_world
     unsigned char *fixed_body;
 };
 
-// Returns the fixed rigid body used when a constraint connects a body to the world.
+// A constraint that connects a body to the world uses this fixed body as its other endpoint.
 // @retail 0x30c170
 unsigned char *__fastcall havok_world_get_fixed_body(hkWorld *world)
 {
@@ -41,15 +39,14 @@ struct s_havok_saved_motion_slot
     long havok_get_saved_dynamic_motion() const;
 };
 
-// Returns the saved dynamic motion on a motion object or the last post-simulation listener on a world.
+// The world stores its final post-simulation listener at the same offset as a motion object's
+// saved dynamic motion. Both use this accessor.
 // @retail 0x30c180
 long s_havok_saved_motion_slot::havok_get_saved_dynamic_motion() const
 {
     return saved_dynamic_motion;
 }
 
-// The game code that calls this (src/havok_collision_listeners.cpp) reads the two
-// fields at 0xcc and 0xd0 of the same object.
 class c_havok_body_pair_filter;
 struct s_havok_agent_dispatcher;
 struct s_havok_pair_filter_view;
@@ -65,6 +62,8 @@ public:
     c_havok_body_pair_filter *body_pair_filter;
 };
 
+// When an island wakes, its listener uses dispatch and filter_object to build collision pairs.
+// This separate filter decides which pairs need a search for the time of first contact.
 // @retail 0x30c190
 c_havok_body_pair_filter *c_havok_collision_world_view::filter()
 {

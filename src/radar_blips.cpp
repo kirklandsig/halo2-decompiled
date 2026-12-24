@@ -1,7 +1,6 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* RADAR_BLIPS.CPP: the motion sensor. Each local player keeps a list of up
-   to 16 objects (the nearby units first, then the other objects), and ten
-   samples of up to 16 blips that fade out in turn. */
+/* The motion sensor. For each local player it keeps a list of up to 16 objects, the units of players first
+   and then the other units and creatures, and the last ten samples of up to 16 blips, which fade with age. */
 
 #include "base_definitions.h"
 #include "camera_storage.h"
@@ -10,8 +9,10 @@
 #include "object_iterator.h"
 #include <math.h>
 
-/* ---- types ---- */
-
+/* A blip at a point of the sensor's image, which is 64 by 64 with the player in the middle. The types are: 0
+   none, 1 the player, 2 an ally, 3 an enemy, 4 an allied or empty vehicle, 5 an enemy vehicle, 6 no object
+   (it pulses), 7 an ally who speaks, 8 an enemy who speaks. height is a class of size, not a height: 0
+   normal, 1 small, 2 large. */
 struct s_motion_sensor_blip
 {
 	char x;
@@ -26,6 +27,8 @@ struct s_motion_sensor_sample
 	long count;
 };
 
+/* The sensor of a local player. objects holds nearby_count units of players and then other_count other
+   objects. */
 struct s_motion_sensor_player
 {
 	__declspec(noinline) void motion_sensor_add_other_object(long object_index);
@@ -35,6 +38,8 @@ struct s_motion_sensor_player
 	long other_count;
 };
 
+/* sample_index is the newest sample; the older ones follow it. update_ticks counts down to the next search
+   for other objects. */
 struct s_motion_sensor_globals
 {
 	s_motion_sensor_player players[4];
@@ -42,6 +47,8 @@ struct s_motion_sensor_globals
 	long update_ticks;
 };
 
+/* An object with the fields used here. A creature has its team in the upper half of the place where a unit
+   has its actor. */
 struct s_sensor_object
 {
 	long definition_index;
@@ -91,6 +98,7 @@ struct s_sensor_object_header
 	s_sensor_object *object;
 };
 
+/* A seat of a unit. type is the label of the seat. */
 struct s_sensor_block_element
 {
 	dword : 11;
@@ -100,6 +108,7 @@ struct s_sensor_block_element
 	byte unknown08[0xb0 - 0x8];
 };
 
+/* The tag of a unit or creature with the fields used here. block holds the seats of a unit. */
 struct s_sensor_definition
 {
 	byte unknown00[0xbc];
@@ -134,17 +143,15 @@ struct s_sensor_tag_globals
 	} *vehicle;
 };
 
-/* ---- globals ---- */
-
 s_motion_sensor_globals *g_motion_sensor_globals;
 real g_motion_sensor_pulse_scale;
+/* A script variable: the sensor also shows objects that do not move. */
 bool g_motion_sensor_shows_all_objects;
 real g_motion_sensor_pulse_decay_scale = 1.1f;
+/* What the size class of a blip adds to its size. */
 real g_motion_sensor_blip_height_offset_table[3] = { 0.0f, -0.75f, 1.0f };
 
 extern color3f const g_motion_sensor_blip_color_table[9];
-
-/* ---- callees ---- */
 
 void *game_state_reserve_block(char const *name, char const *type_name, long size);
 void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
@@ -171,8 +178,8 @@ void __stdcall motion_sensor_finish_and_composite(point2f const *center, real sc
 #define local_player_get_unit_index(local_player_index) \
 	(local_player_is_active(local_player_index) ? SENSOR_PLAYER(player_get_index(local_player_index))->unit_index : NONE)
 
-/* ---- the object lists ---- */
-
+// Adds the unit of a player to a sensor's list. The other object in its place moves to the end of the list,
+// or drops out when the list is full.
 // @retail 0x1a1c3e
 inline void motion_sensor_add_nearby_object(s_motion_sensor_player *sensor, long object_index)
 {
@@ -190,6 +197,7 @@ inline void motion_sensor_add_nearby_object(s_motion_sensor_player *sensor, long
 	}
 }
 
+// Adds an object at the end of the list if there is room.
 // @retail 0x1a1c8e
 inline void s_motion_sensor_player::motion_sensor_add_other_object(long object_index)
 {
@@ -200,6 +208,8 @@ inline void s_motion_sensor_player::motion_sensor_add_other_object(long object_i
 	}
 }
 
+// Removes an entry of a sensor's list. The last entry of the same group takes its place, so the order
+// changes.
 // @retail 0x1a1cb5
 inline void motion_sensor_remove_object(s_motion_sensor_player *sensor, long index)
 {
@@ -225,6 +235,7 @@ inline void motion_sensor_remove_object(s_motion_sensor_player *sensor, long ind
 	}
 }
 
+// Removes the units of players from a sensor's list and keeps the other objects.
 // @retail 0x1a1d2a
 void motion_sensor_clear_nearby_objects(s_motion_sensor_player *sensor)
 {
@@ -238,6 +249,8 @@ void motion_sensor_initialize(void)
 	g_motion_sensor_globals = (s_motion_sensor_globals *)game_state_reserve_block("motion sensor", NULL, sizeof(s_motion_sensor_globals));
 }
 
+// Tells whether an object moves fast enough for the sensor. Vertical speed counts only a third. The unit of a
+// player must reach 1.05 times a speed from the globals, any other object the minimum speed of the HUD's tag.
 // @retail 0x1a1d55
 bool motion_sensor_object_moving(long object_index)
 {
@@ -265,6 +278,7 @@ bool motion_sensor_object_moving(long object_index)
 	return result;
 }
 
+// Stores a point in a blip, with both coordinates limited to 0 to 64.
 // @retail 0x1a1dfe
 void motion_sensor_blip_set_position(point2f const *point, s_motion_sensor_blip *blip)
 {
@@ -274,6 +288,10 @@ void motion_sensor_blip_set_position(point2f const *point, s_motion_sensor_blip 
 	blip->y = (char)y;
 }
 
+// Gets the type of an object's blip as a local player sees it (see s_motion_sensor_blip). A vehicle without a
+// hostile actor takes the side of its gunner, else of its driver. An empty vehicle counts as allied, unless
+// it has several seats and the first has the label 0xa000082. Players who speak have their own types in
+// multiplayer.
 // @retail 0x1a1e49
 char motion_sensor_object_type(long local_player_index, long object_index)
 {
@@ -360,6 +378,7 @@ char motion_sensor_object_type(long local_player_index, long object_index)
 	return result;
 }
 
+/* Limits a size class to 0 to 3, although g_motion_sensor_blip_height_offset_table has only three entries. */
 static inline short motion_sensor_clamp_height(short height)
 {
 	if (height < 0)
@@ -369,8 +388,9 @@ static inline short motion_sensor_clamp_height(short height)
 	return height;
 }
 
-/* sets a blip's type and its height from the object it shows; the volatile view keeps
-   the blip on the stack (retail's ret 4) and reads it once after the type call */
+/* Sets the type and the size class of a blip from the object it shows. The class comes from the object's tag,
+   and players who speak get the large one in multiplayer. The volatile pointer to the parameter is there to
+   match the original's code. */
 // @retail 0x1a1faf
 void motion_sensor_blip_set_type(long local_player_index, long object_index, s_motion_sensor_blip *blip)
 {
@@ -403,6 +423,8 @@ void motion_sensor_blip_set_type(long local_player_index, long object_index, s_m
 	}
 }
 
+// Tells whether an object may be one of the other objects of a sensor: a unit without a player or a creature
+// that its tag does not hide, and in both cases alive.
 // @retail 0x1a2084
 bool motion_sensor_object_valid(long object_index)
 {
@@ -410,54 +432,60 @@ bool motion_sensor_object_valid(long object_index)
 	bool result = false;
 	long mask;
 	if (!object)
-		goto local_0;
+		goto done;
 	mask = 1 << object->type;
 	if (mask & 3)
 	{
 		if (object->player_index != NONE)
-			goto local_0;
+			goto done;
 	}
 	else
 	{
 		if (!(mask & 0x1000))
-			goto local_0;
+			goto done;
 		if (TEST_FIELD_BIT(SENSOR_DEFINITION(object->definition_index)->is_hidden_from_sensor))
-			goto local_0;
+			goto done;
 	}
 	if (!TEST_FIELD_BIT(object->is_body_depleted))
 		result = true;
-local_0:
+done:
 	return result;
 }
 
+// Tells whether an object shows on the sensor. A unit that fires (bits 0x21 of weapon_control_flags) or that
+// prepares or holds a grenade always shows. Other objects show while they move or have reported motion, but
+// not under active camouflage, which hides them only outside multiplayer.
+// The pointer to the parameter is there to match the original's code.
 // @retail 0x1a20e6
 long __stdcall motion_sensor_object_visible(long object_index)
 {
-	long const *local_0 = &object_index;
-	s_sensor_object *object = SENSOR_OBJECT(*local_0);
+	long const *shown_object = &object_index;
+	s_sensor_object *object = SENSOR_OBJECT(*shown_object);
 	bool always = false;
 	bool unhidden = true;
 	bool flag30 = false;
 
 	if ((1 << object->type) & 3)
 	{
-		long zoom = unit_action_get_grenade_state(*local_0);
+		long zoom = unit_action_get_grenade_state(*shown_object);
 		if ((object->weapon_control_flags & 0x21) || (zoom != 0 && zoom != 3))
 			always = true;
 		flag30 = TEST_FIELD_BIT(object->has_reported_motion);
 		unhidden = g_current_game_options->state == 2 || !TEST_FIELD_BIT(object->has_active_camouflage);
 		if (always)
-			goto local_0;
+			goto shown_object;
 	}
-	bool moving = motion_sensor_object_moving(*(volatile long *)local_0);
+	bool moving = motion_sensor_object_moving(*(volatile long *)shown_object);
 	if (unhidden && (moving || flag30))
-		goto local_0;
+		goto shown_object;
 	if (!g_motion_sensor_shows_all_objects)
 		return false;
-local_0:
+shown_object:
 	return true;
 }
 
+// Draws one blip. scale is its brightness and intensity its size, which height changes by a fixed amount. A
+// blip of type 6 grows by up to a fifteenth and shrinks again every two seconds.
 // @retail 0x1a2197
 void motion_sensor_draw_blip(char type, point2f const *point, real scale, real intensity, char height)
 {
@@ -470,6 +498,7 @@ void motion_sensor_draw_blip(char type, point2f const *point, real scale, real i
 	motion_sensor_draw_blip_quad(point, scale, alpha * intensity + offset, color, type == 6);
 }
 
+// Clears the list and the samples of a local player and lets the next tick look up all objects again.
 // @retail 0x1a221d
 void motion_sensor_reset(long local_player_index)
 {
@@ -483,6 +512,8 @@ void motion_sensor_reset(long local_player_index)
 		sensor->samples[i].count = 0;
 }
 
+// Sets the scale of the pulse for the current time. The pulse repeats every 2.1 seconds, and its scale falls
+// from about 14.5 to 0.4 in that time.
 // @retail 0x1a224e
 void motion_sensor_update_pulse(void)
 {
@@ -494,14 +525,16 @@ void motion_sensor_update_pulse(void)
 		g_motion_sensor_pulse_scale = 0.4f;
 }
 
-PRIVATE inline real point3f_planar_distance_squared(point3f const *arg_0, point3f const *arg_1)
+PRIVATE inline real point3f_planar_distance_squared(point3f const *from, point3f const *to)
 {
-	point2f local_0;
-	local_0.x = arg_1->x - arg_0->x;
-	local_0.y = arg_1->y - arg_0->y;
-	return local_0.x * local_0.x + local_0.y * local_0.y;
+	point2f offset;
+	offset.x = to->x - from->x;
+	offset.y = to->y - from->y;
+	return offset.x * offset.x + offset.y * offset.y;
 }
 
+// Fills the lists again with the units of players within 1.5 times the sensor's range, measured without
+// height.
 // @retail 0x1a2336
 void motion_sensor_update_nearby_objects(void)
 {
@@ -555,6 +588,7 @@ void motion_sensor_update_nearby_objects(void)
 	}
 }
 
+// Empties the lists of the local players who have a unit.
 // @retail 0x1a24a5
 void motion_sensor_clear_objects(void)
 {
@@ -570,6 +604,8 @@ void motion_sensor_clear_objects(void)
 	}
 }
 
+// Adds the units without a player and the creatures within 1.5 times the sensor's range, measured without
+// height, until the lists are full.
 // @retail 0x1a2505
 void motion_sensor_update_other_objects(void)
 {
@@ -620,6 +656,8 @@ void motion_sensor_update_other_objects(void)
 	}
 }
 
+// Fills the current sample of a local player with the listed objects that show and are within the sensor's
+// range. The direction in which the player looks points up in the image.
 // @retail 0x1a264e
 void motion_sensor_build_sample(long local_player_index)
 {
@@ -663,6 +701,9 @@ void motion_sensor_build_sample(long local_player_index)
 	}
 }
 
+// Draws the sensor of a local player around a point, given in pixels from the corner of the view. The older a
+// sample is, the darker and larger are its blips. A scripted view and a view of no known kind have no sensor
+// (types 2 and 3 of camera_get_view_type).
 // @retail 0x1a2823
 void motion_sensor_render(long local_player_index, short const *origin)
 {
@@ -697,6 +738,9 @@ void motion_sensor_render(long local_player_index, short const *origin)
 	}
 }
 
+// Tells whether an enemy vehicle with a boarding seat stands or moves slowly within 4 units of the player's
+// unit. In spite of the name, the vehicle must be more than 30 degrees away from the unit's forward
+// direction.
 // @retail 0x1a2965
 bool motion_sensor_enemy_vehicle_ahead(long local_player_index)
 {
@@ -760,6 +804,8 @@ bool motion_sensor_enemy_vehicle_ahead(long local_player_index)
 	return result;
 }
 
+// Tells whether an enemy or an enemy vehicle among the other objects is within the sensor's range. The units
+// of players are not tested. The volatile read is there to match the original's code.
 // @retail 0x1a2b6b
 bool motion_sensor_enemy_nearby(long local_player_index)
 {
@@ -802,7 +848,8 @@ bool motion_sensor_enemy_nearby(long local_player_index)
 	return result;
 }
 
-// Advances the pulse, refreshes the lists of near objects and takes a new sample for each local player.
+// Advances the pulse, refreshes the lists and takes a new sample for each active local player. The units of
+// players are looked up on every tick, the other objects only about every half second.
 // @retail 0x1a22b4
 void motion_sensor_sample_players(void)
 {

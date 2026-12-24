@@ -1,11 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an object placing a child object by
-// a transform, constructed from the child alone with the identity transform.
+// A transform shape answers reach and ray queries in the child's coordinate frame.
+
 #include "child_transform.h"
 #include <stddef.h>
 
-// a point taken into the transform's frame: the position subtracted, then the
-// transposed axes applied
+// Subtract the child's position and apply the inverse rotation to get a point in child coordinates.
 static __forceinline __m128 havok_child_inverse_transform_point(s_havok_child_transform const &transform, __m128 const &point)
 {
 	__m128 offset = _mm_sub_ps(point, transform.columns[3]);
@@ -27,14 +26,13 @@ static __forceinline __m128 havok_child_inverse_transform_point(s_havok_child_tr
 
 struct c_query_transform;
 
-// a direction rotated by a transform's axes (0x2da6e0)
 struct s_havok_turned_direction
 {
 	__m128 value;
 	void rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 
-// a segment cast against a shape: its two ends and two values passed along
+// The ray carries both filter values unchanged into the child query.
 struct s_havok_child_ray
 {
 	__m128 from;
@@ -43,12 +41,11 @@ struct s_havok_child_ray
 	long filter;
 };
 
-// what a cast fills in, starting with the normal at the hit
+// The hit record starts with the surface normal.
 struct s_havok_child_ray_hit : public s_havok_turned_direction
 {
 };
 
-// a placement of a shape: two vectors, then its transform (0x2da450)
 struct s_extent_transform
 {
 	__m128 rows[4];
@@ -62,8 +59,6 @@ struct s_havok_shape_placement
 	s_extent_transform transform;
 };
 
-// a shape (carried as its address) with its placement, its parent's value
-// and its parent
 struct s_havok_child_collidable
 {
 	unsigned long shape;
@@ -72,8 +67,7 @@ struct s_havok_child_collidable
 	s_havok_child_collidable const *parent;
 };
 
-// the child seen through its vtable: slot 7 takes a direction in the child's
-// own frame and gives back a distance along it
+// Slot 7 returns the distance the child reaches along a direction in its own frame.
 class c_havok_child_shape_queries
 {
 public:
@@ -85,12 +79,13 @@ public:
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual float slot_7(__m128 const *direction) { return 0.0f; }
-	// casts a segment in the child's own frame
+	// Slot 8 writes a single hit.
 	virtual void slot_8(c_havok_child_ray_result *result, s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) {}
-	// casts a segment in the child's own frame, results going to a collector
+	// Slot 9 sends hits to a collector.
 	virtual void slot_9(s_havok_child_ray const *ray, s_havok_child_collidable const *description, void *collector) {}
 };
 
+// With no placement supplied, the child starts with the identity transform.
 // @retail 0x2de890
 c_child_transform::c_child_transform(c_havok_reference_counted *child_)
 	: child(child_)
@@ -99,9 +94,8 @@ c_child_transform::c_child_transform(c_havok_reference_counted *child_)
 	child->reference_count++;
 }
 
-// the direction taken into the child's frame (the transposed axes), the
-// child's distance along it, and that point placed back by the transform and
-// measured along the direction
+// Query the child along the inverse-rotated direction. Transform the resulting point back
+// and project it onto the original direction so the reach includes the child's offset.
 // @retail 0x2de8e0
 float c_child_transform::havok_transform_shape_get_reach(__m128 const &direction) const
 {
@@ -127,8 +121,7 @@ float c_child_transform::havok_transform_shape_get_reach(__m128 const &direction
 	return result;
 }
 
-// a segment cast against the child: its ends taken into the child's frame,
-// and the normal of a hit turned back by the transform
+// Cast in child coordinates. On a hit, rotate the normal back to the caller's frame.
 // @retail 0x2de9e0
 c_havok_child_ray_result c_child_transform::havok_transform_shape_cast_ray(s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const
 {
@@ -147,10 +140,8 @@ c_havok_child_ray_result c_child_transform::havok_transform_shape_cast_ray(s_hav
 	return result;
 }
 
-// the same cast with results going to a collector: the child is described
-// with its placement composed with the transform; the placement's transform is
-// addressed from the placement's address, and the child's description takes
-// its parent's value through the parent it was given
+// The collector sees the child with its combined placement and its parent's shape key.
+// The ray endpoints are in child coordinates.
 // @retail 0x2deb20
 void c_child_transform::havok_transform_shape_collect_hits(s_havok_child_ray const *ray, s_havok_child_collidable const *description, void *collector) const
 {
@@ -162,6 +153,7 @@ void c_child_transform::havok_transform_shape_collect_hits(s_havok_child_ray con
 	s_havok_shape_placement placement;
 	placement.previous_center = description->placement->previous_center;
 	placement.current_center = description->placement->current_center;
+	// The explicit offset is written this way to match the original's code.
 	placement.transform.compose((s_extent_transform const *)((unsigned long)description->placement + offsetof(s_havok_shape_placement, transform)), (s_extent_transform const *)&transform);
 	s_havok_child_collidable child_description;
 	child_description.parent = description;

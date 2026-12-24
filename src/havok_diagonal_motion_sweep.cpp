@@ -1,4 +1,6 @@
 // @flags /O2 /GL-
+// A force applied away from the centre of mass also produces torque. During a sweep, the body uses
+// its saved velocities to reconstruct the pose at a requested fraction of the step.
 #include "havok_diagonal_motion.h"
 #include "havok_motion_force_view.h"
 #include <stddef.h>
@@ -7,6 +9,7 @@ typedef char force_motion_size[sizeof(c_havok_motion_force_view) == 0x110 ? 1 : 
 typedef char force_motion_force[offsetof(c_havok_motion_force_view, force) == 0xf0 ? 1 : -1];
 typedef char force_motion_torque[offsetof(c_havok_motion_force_view, torque) == 0x100 ? 1 : -1];
 
+// The fourth component tells the next velocity update to apply the accumulated torque.
 // @retail 0x31acd0
 void c_havok_motion_force_view::add_force_at(__m128 const &value, __m128 const &point)
 {
@@ -20,10 +23,9 @@ void c_havok_motion_force_view::add_force_at(__m128 const &value, __m128 const &
 	havok_motion_as_vector(torque)(3) = 1.0f;
 }
 
-// Rewind the stored sweep fraction, then advance to the requested fraction.
-// The double step keeps the scalar product in x87 while the vector updates
-// use its float broadcast. The angle multiplies length by field_c first.
-// Separate quaternion and centre scopes let both phases reuse vector slots.
+// The body first rewinds the stored fraction, then advances from the start of the sweep.
+// The two passes use double precision for the time step and single precision for vector updates
+// to match the original's code.
 // @retail 0x31b700
 void c_havok_motion_force_view::interpolate_sweep(float fraction, float delta_time)
 {

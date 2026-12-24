@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): adding an entry to a table of at most
-// eight unless it is there already, giving its index or -1.
+// Havok (third-party physics library): adds the key of a contact to the manifold of a pair of boxes, which
+// holds at most eight.
 
 struct s_havok_box_feature_result
 {
@@ -18,6 +18,7 @@ struct s_havok_box_feature_pair
 	unsigned short second;
 };
 
+// The key of a contact: the pair of box features that touch, and the contact's id (field_4).
 struct s_havok_box_feature_entry
 {
 	unsigned short first;
@@ -34,12 +35,13 @@ public:
 	int count;
 
 	s_havok_box_feature_result contains(const s_havok_box_feature_pair *pair) const;
-	int havok_box_insert_feature_pair(long arg_0, long arg_1, const s_havok_box_feature_entry *entry);
+	int havok_box_insert_feature_pair(long first_body, long second_body, const s_havok_box_feature_entry *entry);
 };
 
-// Appends a feature pair and returns its index, or -1 for a duplicate or a full manifold.
+// Appends a feature pair and returns its index, or -1 for a duplicate or a full manifold. The two bodies are
+// not used.
 // @retail 0x308200
-int c_havok_box_feature_set::havok_box_insert_feature_pair(long arg_0, long arg_1, const s_havok_box_feature_entry *entry)
+int c_havok_box_feature_set::havok_box_insert_feature_pair(long first_body, long second_body, const s_havok_box_feature_entry *entry)
 {
 	int index = count;
 	if (index > 8)

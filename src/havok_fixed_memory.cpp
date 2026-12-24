@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* HAVOK_FIXED_MEMORY.CPP: the fixed buffer allocator Havok's memory uses
-   (vtable 0x4576a4; havok_memory_pools.h): allocations grow up from the buffer's
-   start and their table (an offset and a size each) down from its end */
+/* The fixed allocator packs blocks from the start of a buffer and their offset and size
+   entries from the end. Its virtual table is at 0x4576a4. The runtime page pool groups
+   blocks by size so it can track free space in each class. */
 
 #include <string.h>
 #include "base_definitions.h"
@@ -13,8 +13,8 @@ struct s_fixed_memory_entry
 	long size;
 };
 
-/* places an allocation at the offset (rounded up to 16 bytes for an
-   alignment above 1) when it ends within the limit, and fills its entry */
+/* An alignment of 2, 4, 8 or 16 rounds the offset up to a 16-byte boundary.
+   The entry changes only if the entire block fits before the limit. */
 // @retail 0x22c330
 inline void *c_havok_fixed_memory::havok_fixed_memory_place_block(long alignment, long limit,
 	long size, s_fixed_memory_entry *entry, long offset)
@@ -65,7 +65,7 @@ void c_havok_fixed_memory::deallocate(void *address)
 	deallocate_aligned(address);
 }
 
-/* drops the allocation's entry from the table */
+/* Removing an entry leaves a reusable gap. The other blocks keep their addresses. */
 // @retail 0x22c280
 void c_havok_fixed_memory::deallocate_aligned(void *address)
 {
@@ -95,8 +95,7 @@ void c_havok_fixed_memory::deallocate16(void *address, long size, long memory_cl
 	deallocate_aligned(address);
 }
 
-/* what the fixed buffers report: the header's size, the bytes allocated and
-   the allocations */
+/* Both reports count live blocks and their bytes, excluding gaps and the entry table. */
 struct s_fixed_memory_statistics
 {
 	long header_size;
@@ -150,6 +149,7 @@ void fixed_memory_get_statistics_16(c_havok_fixed_memory *memory, s_fixed_memory
 
 			statistics->allocated_size += entries[-1 - i].size;
 		}
+		/* The repeated assignment matches the original code. */
 		statistics->allocation_count = memory->m_count;
 		statistics->debug_size = 0;
 	}
@@ -159,7 +159,8 @@ void fixed_memory_get_statistics_16(c_havok_fixed_memory *memory, s_fixed_memory
 	}
 }
 
-
+/* Reserve space for another entry before trying the first suitable gap, then the unused tail.
+   Entries stay in block order when read backwards from the end of the buffer. */
 // @retail 0x22c0d0
 void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long memory_class)
 {
@@ -219,7 +220,7 @@ void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long mem
 }
 
 
-// Reports the startup pool size, the number of live allocations and their total size in bytes.
+// The startup report includes the full pool size and counts only live blocks toward allocated bytes.
 // @retail 0x22c390
 void havok_startup_pool_get_statistics(c_havok_abstract_allocator *memory, s_fixed_memory_statistics_16 *statistics)
 {
@@ -235,7 +236,7 @@ void havok_startup_pool_get_statistics(c_havok_abstract_allocator *memory, s_fix
     statistics->debug_size = 0;
 }
 
-/* the size class of an allocation: 1 to 16, or NONE past 0x2000 */
+/* Requests up to 8192 bytes use classes 1 through 16. Larger requests return NONE. */
 static __forceinline long pool_size_class(long size)
 {
     if (size <= 8)
@@ -273,6 +274,8 @@ static __forceinline long pool_size_class(long size)
     return NONE;
 }
 
+/* Build a lookup for each byte size through 512 and each kilobyte through 8 KB.
+   The last size recorded for each class is its block size. */
 // @retail 0x22c3e0
 c_havok_page_pool_allocator::c_havok_page_pool_allocator()
 {
@@ -330,7 +333,7 @@ struct s_havok_page_pool_view
     long class_free_counts[16];
 };
 
-// Reports the runtime pool capacity, used pages, remaining space in the current page and fraction in use.
+// Free space covers only the current page, while the fraction in use covers the whole runtime pool.
 // @retail 0x22cb00
 void havok_runtime_pool_get_statistics(c_havok_abstract_allocator *memory, s_physics_pool_statistics *statistics)
 {
@@ -351,7 +354,7 @@ void havok_runtime_pool_get_statistics(c_havok_abstract_allocator *memory, s_phy
     memset(statistics->entries, 0, sizeof(statistics->entries));
 }
 
-/* the fraction of the pool's blocks in use */
+/* The fraction counts bytes in live blocks across all 118 pages of 8192 bytes each. */
 // @retail 0x22cb90
 real c_havok_page_pool_allocator::get_used_fraction(void)
 {

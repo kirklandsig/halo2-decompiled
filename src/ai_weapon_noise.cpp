@@ -1,11 +1,15 @@
+// @flags /O2 /arch:SSE /Gr
+/* Lets the actors around a unit hear its shots. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
 #include "ai_dialogue_requests.h"
 #include <string.h>
-// @flags /O2 /arch:SSE /Gr
 
 void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, bool filter, s_ai_unit_event *event);
+
+/* a unit that makes a noise, with the time and priority of its last one */
 struct s_ai_noise_source
 {
  byte field_0[0xc];
@@ -21,47 +25,49 @@ struct s_ai_noise_source
  long last_noise_time;
 };
 
-PRIVATE __forceinline s_ai_noise_source *ai_noise_source_get(long arg_0)
+PRIVATE __forceinline s_ai_noise_source *ai_noise_source_get(long object_index)
 {
- return (s_ai_noise_source *)havok_object_get(arg_0);
+ return (s_ai_noise_source *)havok_object_get(object_index);
 }
 
-// The event block is filled in source order, with one memset of its data; this matches with ai_event_dispatch's real body live.
+// Sends out the noise of a shot by a unit, with the priority as the kind of stimulus and the loudness as the
+// type of sound. For a second after a noise only one of higher priority counts. The noise of a vehicle comes
+// from each biped attached to it.
 // @retail 0x1ca130
-void ai_report_weapon_noise(long arg_0, long arg_1, long arg_2)
+void ai_report_weapon_noise(long unit_index, long priority, long loudness)
 {
- if (g_ai_shared_state->active && arg_0 != NONE && arg_2 > 0)
+ if (g_ai_shared_state->active && unit_index != NONE && loudness > 0)
  {
-  s_ai_noise_source *local_0 = ai_noise_source_get(arg_0);
-  long local_1 = local_0->last_noise_priority;
-  long local_2 = g_game_time_globals->game_time;
-  if (arg_1 <= local_1)
+  s_ai_noise_source *source = ai_noise_source_get(unit_index);
+  long last_priority = source->last_noise_priority;
+  long current_time = g_game_time_globals->game_time;
+  if (priority <= last_priority)
   {
-   real local_3 = (real)g_game_time_globals->ticks_per_second;
-   long local_4;
-   __asm { fld local_3 }
-   __asm { fistp local_4 }
-   if (local_2 <= local_0->last_noise_time + local_4)
+   real repeat_delay = (real)g_game_time_globals->ticks_per_second;
+   long repeat_delay_ticks;
+   __asm { fld repeat_delay }
+   __asm { fistp repeat_delay_ticks }
+   if (current_time <= source->last_noise_time + repeat_delay_ticks)
     return;
   }
-  s_ai_unit_event local_5;
-  local_5.stimulus_kind = (short)arg_1;
-  local_5.sound_type = (short)arg_2;
-  memset(&local_5.data, 0, sizeof(local_5.data));
-  local_0->last_noise_time = local_2;
-  local_0->last_noise_priority = (short)arg_1;
-  if (local_0->object_type == 1)
+  s_ai_unit_event event;
+  event.stimulus_kind = (short)priority;
+  event.sound_type = (short)loudness;
+  memset(&event.data, 0, sizeof(event.data));
+  source->last_noise_time = current_time;
+  source->last_noise_priority = (short)priority;
+  if (source->object_type == 1)
   {
-   long local_6 = local_0->first_child_index;
-   while (local_6 != NONE)
+   long rider_index = source->first_child_index;
+   while (rider_index != NONE)
    {
-    s_ai_noise_source *local_7 = ai_noise_source_get(local_6);
-    if (local_7->object_type == 0)
-     ai_event_dispatch(local_7->actor_index, local_6, 3, 1, &local_5);
-    local_6 = local_7->next_sibling_index;
+    s_ai_noise_source *rider = ai_noise_source_get(rider_index);
+    if (rider->object_type == 0)
+     ai_event_dispatch(rider->actor_index, rider_index, 3, 1, &event);
+    rider_index = rider->next_sibling_index;
    }
   }
-  else if (local_0->object_type == 0)
-   ai_event_dispatch(local_0->actor_index, arg_0, 3, 1, &local_5);
+  else if (source->object_type == 0)
+   ai_event_dispatch(source->actor_index, unit_index, 3, 1, &event);
  }
 }

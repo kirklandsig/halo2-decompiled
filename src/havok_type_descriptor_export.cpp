@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): copying six fields out.
+// Havok writes a type descriptor into the eight-field record that its creation callback accepts.
 
 struct s_havok_type_description
 {
@@ -30,6 +30,8 @@ public:
 	void get(s_havok_type_description *out) const;
 };
 
+// Only six fields are written. The declared item list and count keep their previous values,
+// which are zero if the caller first clears the record with havok_type_description_construct.
 // @retail 0x2d9570
 void c_havok_type_descriptor_values::get(s_havok_type_description *out) const
 {

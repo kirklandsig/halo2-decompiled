@@ -1,8 +1,9 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): copying an object's description out:
-// the base's values, then its vector.
+// Havok (third-party physics library): copies the settings of a box shape out into a description like the one
+// it was built from.
 #include <xmmintrin.h>
 
+// The settings all rounded shapes have: the user value (field_0) and the radius (field_4).
 struct s_havok_rounded_shape_values
 {
 	long field_0;
@@ -32,7 +33,8 @@ public:
 	void havok_box_export_description(s_havok_box_description *out) const;
 };
 
-// Copies the user value, radius and half extents of a box into its description.
+// Copies the user value, radius and half extents of a box into a description. The fourth component of the
+// half extents is copied too; in a box it holds the smallest of the three.
 // @retail 0x2fe3f0
 void c_havok_box_description_source::havok_box_export_description(s_havok_box_description *out) const
 {

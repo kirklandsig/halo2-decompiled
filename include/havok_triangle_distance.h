@@ -1,11 +1,10 @@
+// Sphere collision tests use the distance from the sphere's centre to a triangle.
+// The caller accounts for both shapes' radii after the query.
 #ifndef HAVOK_TRIANGLE_DISTANCE_H
 #define HAVOK_TRIANGLE_DISTANCE_H
-// Havok (third-party physics library): the closest point of a triangle to a
-// point, from the triangle's corners and the terms that solve for a point's
-// weights in its plane (havok_triangle_prepare_barycentric_terms).
 #include <xmmintrin.h>
 
-// the direction from the triangle to the point, and the distance between them
+// The normal points from the triangle towards the query point.
 struct s_havok_point_triangle_distance
 {
 	__m128 normal;
@@ -13,9 +12,12 @@ struct s_havok_point_triangle_distance
 	char unknown14[0x20 - 0x14];
 };
 
-// a status for which part of the triangle is closest
+// The four terms from havok_triangle_prepare_barycentric_terms must use the same corner order.
+// The query returns 0 for a projection within the face tolerance and 1 for an edge or corner.
 int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const *corners, float const *terms, s_havok_point_triangle_distance *out);
 
+// Each barycentric weight that passes the tolerance test sets one bit in the index into choices.
+// For corner i, indices[i] gives the previous corner and indices[i + 2] gives the next.
 struct s_triangle_corner_tables
 {
 	signed char choices[8];

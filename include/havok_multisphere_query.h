@@ -1,3 +1,6 @@
+// Multisphere queries treat each sphere as a child body with its own placement.
+// The collision agent keeps the sphere index alongside each child agent for later queries.
+
 #ifndef HAVOK_MULTISPHERE_QUERY_H
 #define HAVOK_MULTISPHERE_QUERY_H
 #include "havok_bsp_surface_keys.h"
@@ -6,7 +9,6 @@
 #include "havok_sized_reference.h"
 #include "physics_allocator.h"
 
-// Same external constructor and prefix used by havok_component_closest_point.cpp.
 class c_havok_sphere_shape : public c_a
 {
 public:
@@ -16,8 +18,7 @@ public:
 	real radius;
 };
 
-// The six-vector motion state already modelled in c_havok_transform_agent.h.
-// A multisphere shape has its count at +0xc and sphere vectors at +0x10.
+// The count sits at offset 0x0c. Each vector from offset 0x10 holds a centre and radius.
 struct s_havok_multisphere : c_a
 {
 	long user_value;
@@ -25,8 +26,7 @@ struct s_havok_multisphere : c_a
 	__m128 spheres[8];
 };
 
-// The same child-agent interface used by havok_tree_agent_contacts_and_cast.cpp. These view
-// methods are only used through an existing object's virtual dispatch.
+// Queries call these slots through the virtual table of the agent returned by the dispatcher.
 class c_havok_child_agent
 {
 public:
@@ -47,6 +47,7 @@ struct s_havok_sphere_entry
 };
 
 struct s_havok_dispatch;
+// The high bit of the capacity protects the four embedded entries from being freed.
 struct s_havok_entry_storage
 {
 	s_havok_sphere_entry *entries;
@@ -61,8 +62,8 @@ struct s_havok_entry_storage
 			havok_allocator()->release(entries, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_sphere_entry), 0x12);
 	}
 };
-// Agent construction preserves the allocation header; unlike the normal
-// reference constructor it does not initialize the count (retail 2e8a40).
+
+// Agent construction preserves the allocation header and leaves the reference count untouched.
 class c_havok_agent_base : public c_sized_reference_base
 {
 public:
@@ -79,6 +80,7 @@ public:
 	void *contact_manager;
 	c_havok_agent_base(void *manager) : c_sized_reference_base(c_havok_referenced_object::preserve_reference()), contact_manager(manager) {}
 };
+
 class c_havok_multisphere_agent : public c_havok_agent_base
 {
 public:
@@ -94,7 +96,6 @@ public:
 	s_havok_entry_storage agents;
 };
 
-// A query side for a sphere belonging to its parent shape.
 struct s_havok_sphere_body : s_havok_child_query_body
 {
 	s_havok_sphere_body(s_havok_child_query_body const *parent_, void const *placement_)
@@ -104,7 +105,7 @@ struct s_havok_sphere_body : s_havok_child_query_body
 	}
 };
 
-// Two vector operations: rotate a direction, then out = a + b.
+// Only the centre contributes to the rotation. The fourth component holds the radius.
 inline void havok_rotate(__m128 &out, s_extent_transform const &rotation, __m128 const &point)
 {
 	__m128 x = _mm_mul_ps(rotation.rows[0], _mm_shuffle_ps(point, point, 0));

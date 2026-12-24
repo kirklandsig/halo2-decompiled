@@ -1,8 +1,8 @@
-#include "transport_and_player_cache.h"
 // @flags /O2 /Gr
-/* NETWORK_SHUTDOWN.CPP: the network dispose: releases the pending messages,
-   the online tasks, the sessions, the observer, the message handler, the
-   gateway and the link, then clears the network globals. */
+/* Network shutdown cancels online work and closes sessions before releasing their channels.
+   The message handlers and the packet link stay in place until the sessions are closed. */
+
+#include "transport_and_player_cache.h"
 #include "base_definitions.h"
 #include "session_channel_observer.h"
 #include <string.h>
@@ -37,7 +37,7 @@ extern s_network_message_gateway *g_network_out_of_band_sender;
 extern s_network_observer *g_network_channel_monitor;
 extern c_network_game_session *g_network_game_sessions;
 
-/* the message handlers' block (0x5a0 bytes) and the message handler */
+/* The dispatcher and the gateway share the same message registry. */
 c_network_message_type_table *g_network_message_registry;
 c_session_message_dispatcher *g_session_message_dispatcher;
 
@@ -55,7 +55,7 @@ void network_memory_dispose(void);
 void network_link_close_connections(c_packet_link *link);
 void network_link_close(c_packet_link *link);
 
-/* the fields of a session that the dispose resets */
+/* Shutdown uses each session's owner index to clear its entry in the shared session list. */
 struct s_session_slot
 {
 	byte unknown00[4];
@@ -98,12 +98,13 @@ struct s_handler_slot
 	void *sessions;
 };
 
-// Ends all messages, tasks, sessions and connections of the network and clears its globals.
+// The running flag guards the whole shutdown, including calls from an incomplete startup.
 // @retail 0x8dd70
 void network_shut_down_subsystems(void)
 {
 	if (g_network_subsystems_running)
 	{
+		// Result 13 tells each pending request that its transfer was cancelled.
 		for (long index = 0; index < 32; index++)
 			pending_message_finish(index, 13);
 		pending_messages_reset();
@@ -139,7 +140,7 @@ void network_shut_down_subsystems(void)
 		}
 		network_observer_dispose_channels(g_network_channel_monitor);
 		network_memory_dispose();
-		/* read through their addresses: retail treats these pointers as ones a store may alias */
+		/* The reads through the addresses of the global pointers match the original's code. */
 		s_handler_slot *handler = (s_handler_slot *)*(c_session_message_dispatcher *const *)&g_session_message_dispatcher;
 		if (((s_handler_slot *)g_session_message_dispatcher)->initialized)
 		{

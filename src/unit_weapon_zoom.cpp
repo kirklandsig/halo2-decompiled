@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNIT_WEAPON_ZOOM.CPP: a unit leaving its weapon's zoom, for
-   the weapon code. */
+/* Takes a unit out of the zoom of its weapon. The code of the units and of the weapons calls this when
+   something ends the zoom. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -12,7 +12,7 @@ bool weapon_can_zoom(long weapon_index);
 long sound_play_nonspatial(real scale, long tag_index);
 long unit_get_player_index(long unit_index);
 
-/* the unit (a view of the object data) */
+/* the parts of a unit that its zoom uses; a zoom level of NONE is no zoom */
 struct s_zoom_unit
 {
 	byte unknown000[0x13c];
@@ -34,21 +34,21 @@ struct s_zoom_object_header
 	s_zoom_unit *unit;
 };
 
-/* the weapon's definition: its zoom-out sound */
+/* the part of a weapon's definition with the sound of leaving its zoom */
 struct s_zoom_weapon_definition
 {
 	byte unknown000[0x278];
 	long zoom_out_sound_index;
 };
 
-/* the player (0x21c bytes): its local user */
+/* a player (0x21c bytes); user_index is NONE for a player without a local user */
 struct s_zoom_player
 {
 	byte unknown00[0x28];
 	short user_index;
 };
 
-/* the globals' sound tags */
+/* the sounds of the globals tag */
 struct s_zoom_sounds
 {
 	byte unknown00[0xd0];
@@ -72,12 +72,11 @@ static __forceinline long weapon_get_zoom_out_sound(long weapon_index)
 
 	return ((s_zoom_weapon_definition *)g_tag_instances[*(long *)weapon & 0xffff].bytes)->zoom_out_sound_index;
 }
-// Matched source: the unit is fetched at the entry through the file's macro; the weapon lookup fetches it again after
-// the two player-index lookups through a copy of the object pool bound to a reference (the idiom src/unit_actions.cpp's
-// 0xe8c10 uses), so the pool, its data and the unit are read again as retail does, with the data pointer as the address
-// base; the current weapon comes from the shared unit_weapon_in_slot (unit_weapon_views.h), given that second fetch
-// and its current slot as a short. was_zoomed is declared after the weapon query, the weapon flag is
-// `weapon_index == NONE ? false : weapon_can_zoom(weapon_index)`, and the zoom-out sound helper returns early.
+
+// Ends the zoom of a unit and, for a local player, the zoom of the player's controls. With keep_weapon_zoom
+// set, a unit whose weapon can zoom keeps it. A local player who was zoomed hears the sound of the weapon or,
+// if the weapon has no zoom, the one of the globals tag. weapon_zoomed only tells that the weapon can zoom.
+// The unit is looked up twice to match the original's code.
 // @retail 0xc86e0
 void unit_zoom_cancel(long unit_index, bool keep_weapon_zoom)
 {

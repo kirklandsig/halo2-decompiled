@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr /GL-
-/* NETWORK_VOICE_MAIL.CPP: whether a port's voice mail is playing or recording.
-   Retail built it without LTCG: it keeps the standard convention, and its
-   callers (0x2c93ca) treat edx as clobbered across the call. */
+/* Tells whether a controller port is playing or recording voice mail. It is a file of its own, with its own
+   build flags and the standard calling convention, to match the original's code. */
 
 #include "base_definitions.h"
 #include <xtl.h>

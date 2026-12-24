@@ -1,13 +1,17 @@
 // @flags /O2 /arch:SSE /Gr
-/* PHYSICS_MEDIUM_MASSES.CPP: a lifecycle callback (entry 42, field_c_5) */
+/* The masses of air and water that physics_move_point (physics_point_motion.cpp) adds to the mass of a moving
+   point. */
 
 #include "base_definitions.h"
 #include "physics_globals.h"
 
+/* the mass of air and of water for a radius of 1; physics_move_point multiplies it by the cube of the
+   radius */
 real g_physics_air_unit_mass;
 real g_physics_water_unit_mass;
 
-// Scales both medium densities at map start and stores the results for point physics.
+// Computes both masses from the densities when a map starts. The factor is the volume in litres of a sphere
+// with a radius of 3.048 m (10 feet).
 // @retail 0x211030
 void physics_initialize_medium_masses(void)
 {

@@ -1,5 +1,5 @@
-/* COLLISION_TEST_POINTS.H: the collision query between two points, as damage_path_is_blocked and
-   item_update_motion expand it (collision_trace_between_points is the same function out of line) */
+/* The test for something in the way between two points, for the files that expand it in place.
+   collision_trace_between_points is the same test as an ordinary function. */
 #ifndef COLLISION_TEST_POINTS_H
 #define COLLISION_TEST_POINTS_H
 
@@ -10,6 +10,8 @@ struct s_collision_test_result;
 bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
 	long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
 
+/* Tests the line from start to end, with the query flags of collision_trace_line, and leaves out the two
+   objects to ignore (NONE for none). */
 static inline bool collision_test_points(long flags, point3f const *start, point3f const *end,
 	long ignore_object_index, long ignore_unit_index, s_collision_test_result *result)
 {

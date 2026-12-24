@@ -1,4 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
+/* Tells whether a player is walking, for the code that turns the facing of the player to the movement. */
+
 #include "base_definitions.h"
 #include "globals.h"
 
@@ -27,7 +29,8 @@ struct s_unit_motion_header
 
 bool biped_is_airborne(long object_index);
 
-// Tells whether the unit of the player is a biped that walks: not riding, flying, dead or in the air.
+// Tells whether the player has a biped that stands or walks on its own: it has no parent object, is in state
+// 1 and is not in the air.
 // @retail 0x150380
 byte player_is_walking(long player_index)
 {

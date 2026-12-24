@@ -1,11 +1,12 @@
-/* MATRIX_TRANSFORM.H: vectors, points and planes carried by a matrix, shared by several files */
+/* These transforms carry directions, points and planes from local to world coordinates.
+   Each result can replace its input. */
 
 #ifndef MATRIX_TRANSFORM_H
 #define MATRIX_TRANSFORM_H
 
 #include "real_math_types.h"
 
-/* the vector rotated by the matrix's forward, left and up axes (no translation) */
+/* Directions take only the rotation, so a unit direction keeps its length. */
 inline void matrix_transform_vector(transform4x3f const *matrix, vector3f const *vector, vector3f *result)
 {
 	real i = vector->i;
@@ -17,8 +18,7 @@ inline void matrix_transform_vector(transform4x3f const *matrix, vector3f const 
 	result->k = matrix->forward.k * i + matrix->left.k * j + matrix->up.k * k;
 }
 
-/* the point scaled, rotated and moved by the matrix into out (which may be the point itself): the text of 0x142570,
-   which retail calls in some functions and expands in others */
+/* This is the inline form of transform4x3f_apply_point. Scale and rotation precede translation. */
 static inline point3f *matrix_transform_point(transform4x3f const *matrix, point3f const *point, point3f *out)
 {
 	real x = point->x;
@@ -37,7 +37,8 @@ static inline point3f *matrix_transform_point(transform4x3f const *matrix, point
 	return out;
 }
 
-/* the plane carried by the matrix into result (which may be the plane itself) */
+/* The normal rotates with the frame. The plane distance changes with scale and with the component
+   of the translation along the rotated normal. */
 static inline void matrix_transform_plane(transform4x3f const *matrix, plane3f const *source, plane3f *result)
 {
 	real distance = source->d;
@@ -47,7 +48,6 @@ static inline void matrix_transform_plane(transform4x3f const *matrix, plane3f c
 	result->d = distance * matrix->scale + dot3f(normal, (vector3f const *)&matrix->position);
 }
 
-/* the vector rotated by the matrix's axes into out (which may be the vector itself) */
 __forceinline vector3f *matrix3x3_rotate_vector(matrix3x3 const *matrix, vector3f const *vector, vector3f *out)
 {
 	vector3f copy;

@@ -1,13 +1,16 @@
+/* The game state reserves one bit for each of 256 kill volumes. Each map starts with all bits clear.
+   The script handler hs_evaluate_kill_volume_disable sets a bit to disable the corresponding volume.
+   The script that enables it again calls kill_volume_clear_disable_flag. */
+
 #ifndef KILL_VOLUMES_H
 #define KILL_VOLUMES_H
 
 #include "base_definitions.h"
 
-/* the enabled kill volumes: a bit vector of 256 bits, allocated from the game
-   state (src/biped_lunge_and_ragdoll.cpp); the scripts set bits (2a0d70) */
 struct s_kill_volume_globals
 {
 	dword bits[8];
+	/* This flag stays set from kill_volumes_begin_map to kill_volumes_end_map. */
 	bool enabled;
 };
 

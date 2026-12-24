@@ -1,6 +1,6 @@
 // @flags /O1 /Gr
-/* MISSION_OBJECTIVES.CPP: the campaign objectives' states, kept in the game state,
-   and the strings the pause screen shows for them */
+/* The game state holds each campaign objective's progress. The pause screen uses
+   the same index to look up the objective's text in the scenario's string list. */
 
 #include "base_definitions.h"
 #include "mission_objectives.h"
@@ -9,18 +9,18 @@
 
 void *game_state_reserve_block(char const *name, char const *type, long size);
 
-/* each objective's e_mission_objective_state (hs_game_evaluators.cpp) */
+/* The script handlers in hs_game_evaluators.cpp reset and complete objectives in this array. */
 extern long *g_mission_objective_states;
 
-/* allocates the objectives' states in the game state */
+/* The interface reserves these slots once and clears them for each new map. */
 // @retail 0x22c033
 void mission_objectives_init()
 {
 	g_mission_objective_states = (long *)game_state_reserve_block("unknown 22c033", NULL, k_mission_objective_count * sizeof(long));
 }
 
-/* shows every hidden objective up to and including this one (script
-   function 751) */
+/* Script function 751 reveals hidden objectives through last_index without undoing completion.
+   An index below 0 or above 4 leaves all objectives unchanged. */
 // @retail 0x22c041
 void mission_objectives_reveal_through(long last_index)
 {
@@ -36,7 +36,7 @@ void mission_objectives_reveal_through(long last_index)
 	}
 }
 
-/* an objective's e_mission_objective_state; hidden for an index out of range */
+/* An index outside the list counts as a hidden objective. */
 // @retail 0x22c075
 long mission_objectives_state(long index)
 {
@@ -49,7 +49,7 @@ long mission_objectives_state(long index)
 	return state;
 }
 
-/* the string id of an objective's text */
+/* The caller must supply an index from 0 through 4. */
 // @retail 0x232371
 long mission_objectives_text_id(long index)
 {

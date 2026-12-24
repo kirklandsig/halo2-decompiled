@@ -3,11 +3,12 @@
 
 #include "base_definitions.h"
 
-/* The render state cache holds 0xa6 four-byte entries at g_render_state_cache.
-   device_state_write_cached stores each state here before it sets it. */
+/* The value last set for each render state of the graphics device, by the number of the state.
+   device_state_write_cached stores a value here before it sets it. The original has the 20 states below as
+   entries of this table, and so has the PC version. The build that is compared with the original keeps
+   them as variables of their own, because other data would move otherwise. */
 extern dword g_render_state_cache[0xa6];
 
-/* the entries that the game compares or sets itself */
 enum e_render_state
 {
 	_render_state_alpha_blend_enabled = 59,
@@ -30,11 +31,10 @@ enum e_render_state
 	_render_state_dxt1_noise_enabled = 159,
 };
 
-#if GAME_BUILD // as separate globals these would never see what device_state_write_cached stores
-// Using entry 57 in the check build changes the comparison register at screen_quad_draw_textures and screen_grid_draw_radial.
-#define g_render_state_depth_function (g_render_state_cache[57]) /* D3DRS_ZFUNC */
-// Using entry 64 in the check build changes the depth write register at screen_quad_draw_textures and screen_grid_draw_radial.
-#define g_render_state_depth_write_enabled (g_render_state_cache[64]) /* D3DRS_ZWRITEENABLE */
+#if GAME_BUILD // as variables of their own they would miss what device_state_write_cached stores
+#define g_render_state_depth_function (g_render_state_cache[57])
+#define  g_render_state_depth_write_enabled (g_render_state_cache[64])
+
 #endif
 
 #endif

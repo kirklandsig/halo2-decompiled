@@ -1,4 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
+/* The behavior that keeps the actors of a squad near the object that leads it (6). The actor takes firing
+   positions near the leader whenever it has fallen too far behind. */
+
 #include "base_definitions.h"
 #include "game_loop.h"
 #include "firing_position_scoring.h"
@@ -7,10 +10,8 @@
 #include "actor_firing_position_request.h"
 #include "actor_shared_records.h"
 
-/* slot type 6 */
-
-/* g_squads: 0x98 byte elements, each naming an entry (0x7c bytes) of the
-   table at +0x244 of g_scenario */
+/* The parts used here of a squad (0x98 bytes, in g_squads) and of the scenario's entry that it names (0x7c
+   bytes). A squad follows its leader if the entry's flags have 0x10, or 0x20 together with a linked squad. */
 struct s_squad_follow_view
 {
 	byte unknown00[0x2a];
@@ -38,14 +39,14 @@ struct s_hs_scenario_strings_view
 short __stdcall actor_behavior_follow_priority(long actor_index);
 bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot);
 
-
 point3f *object_get_world_position(long object_index, point3f *result);
 
 void actor_update_path_location(long actor_index);
 void path_find_root_ground_point(long object_index, long *location_index, s_location_view *location);
 real vector3f_normalize_get_length(vector3f *v);
 
-// Chooses a firing position using the location and direction of travel of the squad leader.
+// Chooses a firing position near the squad's leader, preferring those in its direction of travel, and sends
+// the actor there. The volatile accesses are written this way to match the original's code.
 // @retail 0x1b0ab0
 bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot)
 {
@@ -93,7 +94,8 @@ bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot)
 	return true;
 }
 
-/* the squared distances within which the actor follows the object */
+// Gives two squared distances to the leader: the one to keep, 10 units or 4 when neither is in a vehicle, and
+// the one beyond which the actor has fallen behind, half as far again.
 // @retail 0x1b0710
 void actor_follow_squared_distances(long actor_index, long object_index, real *distance_squared, real *maximum_distance_squared)
 {
@@ -107,7 +109,8 @@ void actor_follow_squared_distances(long actor_index, long object_index, real *d
 		*maximum_distance_squared = result * 2.25f;
 }
 
-// Gives priority three when a distant friendly leader has a nearby firing position the actor can use.
+// Returns priority three when the actor has fallen behind a friendly leader, is not on its way to a position
+// near it, and there is a firing position near the leader that the actor can use.
 // @retail 0x1b0780
 short __stdcall actor_behavior_follow_priority(long actor_index)
 {
@@ -162,7 +165,7 @@ bool __stdcall actor_behavior_start_reset_movement(long actor_index, s_slot *slo
 	return true;
 }
 
-// Continues until the actor arrives or its squad no longer has a leader to follow.
+// Continues until the actor arrives or its squad has no leader to follow.
 // @retail 0x1b0a10
 short __stdcall actor_behavior_follow_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -186,7 +189,8 @@ short __stdcall actor_behavior_follow_evaluate(long actor_index, s_slot *slot, b
 	return result;
 }
 
-// Makes the actor look along its path and allows fire at high alert.
+// Aims the actor at its target, and from alert state 7 on allows it to fire. An actor with steering mode 4 is
+// left alone.
 // @retail 0x1b0c70
 void __stdcall actor_behavior_escort_face_path(long actor_index, s_slot *slot)
 {
@@ -208,9 +212,10 @@ void __stdcall actor_behavior_escort_face_path(long actor_index, s_slot *slot)
 	}
 }
 
+// Any alert state (bits 0 to 9), on foot (bit 10) or driving (bit 11). The handler gets this mask at startup,
+// as in the original.
 long g_actor_behavior_follow_mask = 0xfff;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_follow_mask
 s_slot_handler_2 g_actor_behavior_follow_leader =
 {
 	{

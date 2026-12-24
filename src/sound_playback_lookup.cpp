@@ -1,11 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* SOUND_PLAYBACK_LOOKUP.CPP: sound tag lookups: the sound class of a sound tag,
-   the platform playbacks found by label in the scenario's and the globals'
-   tags, and a sound definition from a handle */
+/* Finds the playback settings of a sound: those of its own tag, of its class, or a set that a label names
+   in the scenario's or the globals' playback tag. A label is looked up once and becomes a handle. The top
+   two bits of a handle say where the set is: 0 the sound's own tag, 1 the globals, 2 the scenario, 3 none.
+   The other bits are the index of the set. A handle of NONE stands for the sound's class. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
+/* the group tag 'snd!' */
 #define SOUND_TAG 0x736e6421
 
 struct s_tag_instance_view
@@ -21,6 +23,7 @@ struct s_sound_class_definition
 	byte unknown00[0x34];
 };
 
+/* The settings follow the label (0x38 bytes). */
 struct s_platform_playback
 {
 	long label;
@@ -39,12 +42,14 @@ struct s_sound_definition
 	char class_index;
 };
 
+/* The track's sound tag; its type is the index of its sound class. */
 struct s_sound_effect_definition
 {
 	byte unknown00[2];
 	char type;
 };
 
+/* A track of a looping sound and the sound tag it plays. */
 struct s_sound_permutation_entry
 {
 	byte unknown00[0x20];
@@ -52,6 +57,7 @@ struct s_sound_permutation_entry
 	byte unknown24[0x58 - 0x24];
 };
 
+/* The tracks of a looping sound tag. */
 struct s_sound_effects
 {
 	byte unknown00[0x1c];
@@ -71,6 +77,7 @@ struct s_tag_header_view
 	long playback_tag_index;
 };
 
+/* The globals tag. The settings are used only where both pointers are set. */
 struct s_tag_header_globals_view
 {
 	byte unknown00[0xc0];
@@ -91,8 +98,8 @@ static inline byte *tag_get_data(long tag_index)
 	return tag_instances()[tag_index & 0xffff].data;
 }
 
-/* the sound class of a sound tag: retail inlines this copy here and calls
-   sound_get_class (0x18d170, src/sound_get_class.cpp) everywhere else */
+/* The settings of a sound tag's class, or NULL. The same as sound_get_class, inline here to match the
+   original's code. */
 static __forceinline s_sound_class_definition *sound_class_lookup(long tag_index)
 {
 	s_sound_class_definition *result = NULL;
@@ -113,7 +120,8 @@ static __forceinline s_sound_class_definition *sound_class_lookup(long tag_index
 	return result;
 }
 
-// Checks whether any track uses a sound class that calls for detached playback.
+// Checks whether any track of a looping sound uses sound class 0x20 or 0x26. Such a sound is played
+// detached from its object, and sounds_after_load can let sounds of these classes go on.
 // @retail 0x18d360
 bool looping_sound_has_detached_track(long tag_index)
 {
@@ -122,9 +130,9 @@ bool looping_sound_has_detached_track(long tag_index)
 
 	for (short i = 0; i < effects->count; i++)
 	{
-		s_sound_permutation_entry const *local_0 = &effects->entries[i];
-		__assume(local_0 != NULL);
-		long effect_tag_index = local_0->effect_tag_index;
+		s_sound_permutation_entry const *track = &effects->entries[i];
+		__assume(track != NULL);
+		long effect_tag_index = track->effect_tag_index;
 		if (effect_tag_index != NONE)
 		{
 			short type = ((s_sound_effect_definition *)tag_get_data(effect_tag_index))->type;
@@ -138,6 +146,7 @@ bool looping_sound_has_detached_track(long tag_index)
 	return result;
 }
 
+// Returns the index of the settings with a label in a playback tag, or NONE.
 // @retail 0x18d630
 long sound_find_platform_playback(long tag_index, long label)
 {
@@ -158,7 +167,8 @@ long sound_find_platform_playback(long tag_index, long label)
 	return result;
 }
 
-// Resolves a playback label, searching the scenario before the global definitions.
+// Turns a label into a playback handle, searching the scenario before the globals. A label that is empty or
+// not found gives NONE; the label 0x300012a gives the handle for no settings at all.
 // @retail 0x18d5b0
 long sound_platform_playback_from_label(long label)
 {
@@ -192,7 +202,8 @@ long sound_platform_playback_from_label(long label)
 	return result;
 }
 
-// Retrieves the selected playback settings from a sound, its class, the globals or the scenario.
+// Returns the settings a handle stands for, or NULL. The tag index is needed only for the settings of the
+// sound itself or of its class.
 // @retail 0x18d090
 void *sound_get_platform_playback(long tag_index, long handle)
 {

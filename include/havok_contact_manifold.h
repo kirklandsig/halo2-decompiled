@@ -1,11 +1,12 @@
+// A manifold keeps up to four contacts for a pair of bodies.
+// The owner assigns each contact an ID and takes it back when the contact ends.
+
 #ifndef HAVOK_CONTACT_MANIFOLD_H
 #define HAVOK_CONTACT_MANIFOLD_H
-// Havok (third-party physics library): a pair's kept contact points, at most
-// four, each a point in the first body's frame, a point in the second's with
-// the contact's id in its fourth term, and the normal; and the owner that
-// hands the ids out and takes them back.
 #include <xmmintrin.h>
 
+// The first local point carries the interpolation weight. The field named normal holds
+// the second local point and the ID. The last vector holds the normal and separation.
 struct s_havok_contact_manifold_point
 {
 	__m128 position;
@@ -26,8 +27,7 @@ struct s_havok_contact_manifold_point
 	__m128 normal_and_distance;
 };
 
-// a contact handed to the owner: its point, with the separation in the
-// fourth term, and its normal
+// The owner receives a world point with the separation in its fourth component.
 struct s_havok_manifold_contact_request
 {
 	__m128 position;
@@ -43,12 +43,12 @@ public:
 	virtual void release_id(unsigned short id) {}
 };
 
-// Returns every saved contact ID to its owner, emptying the array.
 class c_havok_single_contact_owner;
+
+// Returns all IDs to the owner and empties the manifold.
 void __cdecl havok_contact_manifold_clear(s_havok_contact_manifold_point *entries, int *count, c_havok_single_contact_owner *owner);
 
-// cuts five points down to four, handing the dropped one's id back; returns
-// the count left
-int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **points, void *arg_1, void *arg_2, c_havok_manifold_contact_owner *owner);
+// Returns the number of contacts left after reducing five points to at most four.
+int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **points, void *body_a, void *body_b, c_havok_manifold_contact_owner *owner);
 
 #endif

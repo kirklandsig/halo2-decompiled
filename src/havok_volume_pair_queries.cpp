@@ -1,8 +1,7 @@
 // @flags /O2 /GL-
+// A query volume tests its shape against the bodies overlapping its bounds, starting with
+// the last body in the list. The two shape kinds select the handler for each pair.
 #include "havok_transform_query_volume.h"
-// Havok (third-party physics library): passing an object paired with each
-// entry of its list, from the last, to the dispatcher's second or first
-// handler for the two kinds.
 
 class c_havok_volume_query_shape
 {
@@ -23,7 +22,7 @@ struct s_havok_volume_query_body
 struct s_havok_volume_query_input;
 
 typedef void (__cdecl *s_havok_volume_query_callback)(s_havok_volume_query_body const *first, s_havok_volume_query_body const *second,
-	s_havok_volume_query_input const *input, long arg_3);
+	s_havok_volume_query_input const *input, long collector);
 
 struct s_havok_volume_query_dispatcher
 {
@@ -55,13 +54,13 @@ public:
 	s_havok_volume_query_body **items;
 	int item_count;
 
-	void havok_volume_query_closest_points(long arg_3);
-	void havok_volume_query_penetrations(long arg_3);
+	void havok_volume_query_closest_points(long collector);
+	void havok_volume_query_penetrations(long collector);
 };
 
-// Queries the closest points between the volume shape and each body overlapping its bounds.
+// Handlers in the second table send the closest points for each pair to the same collector.
 // @retail 0x30b940
-void c_havok_volume_pair_query::havok_volume_query_closest_points(long arg_3)
+void c_havok_volume_pair_query::havok_volume_query_closest_points(long collector)
 {
 	s_havok_volume_query_input *input = world->input;
 	s_havok_volume_query_dispatcher *dispatcher = input->dispatcher;
@@ -69,13 +68,13 @@ void c_havok_volume_pair_query::havok_volume_query_closest_points(long arg_3)
 	{
 		s_havok_volume_query_body *const &entry = items[i];
 		long other = entry->object->kind();
-		dispatcher->second[kind][other](&item, entry, input, arg_3);
+		dispatcher->second[kind][other](&item, entry, input, collector);
 	}
 }
 
-// Tests the volume shape for penetration against each body overlapping its bounds.
+// Handlers in the first table report penetrating body pairs to the collector.
 // @retail 0x30b9b0
-void c_havok_volume_pair_query::havok_volume_query_penetrations(long arg_3)
+void c_havok_volume_pair_query::havok_volume_query_penetrations(long collector)
 {
 	s_havok_volume_query_input *input = world->input;
 	s_havok_volume_query_dispatcher *dispatcher = input->dispatcher;
@@ -83,7 +82,7 @@ void c_havok_volume_pair_query::havok_volume_query_penetrations(long arg_3)
 	{
 		s_havok_volume_query_body *const &entry = items[i];
 		long other = entry->object->kind();
-		dispatcher->first[kind][other](&item, entry, input, arg_3);
+		dispatcher->first[kind][other](&item, entry, input, collector);
 	}
 }
 

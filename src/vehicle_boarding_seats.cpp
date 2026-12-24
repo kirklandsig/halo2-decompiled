@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
+/* The seats from which an actor can board a vehicle that someone else sits in: whether there is one for a
+   given seat, and which is the best. The boarding behavior of the actors asks both. */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
-
-/* the vehicle helpers of the slot types from 0x1bf990 */
 
 struct s_seat_flags
 {
@@ -11,7 +12,8 @@ struct s_seat_flags
 	dword unknown12 : 20;
 };
 
-/* a seat of a vehicle's tag (0xb0 bytes) */
+/* A seat in a vehicle's tag (0xb0 bytes). boarding_target_seat_index is the seat that a boarding seat belongs
+   to, or NONE if it belongs to no seat in particular. */
 struct s_vehicle_seat
 {
 	s_seat_flags flags;
@@ -29,6 +31,7 @@ struct s_vehicle_tag
 
 bool actor_can_take_seat(long actor_index, long object_index, short seat_index, bool ignore_reserved);
 
+/* how an actor stands to a seat; actor_score_seat_approach fills it in */
 struct s_seat_approach_result
 {
 	point3f point;
@@ -42,7 +45,9 @@ struct s_seat_approach_result
 bool actor_score_seat_approach(long actor_index, long object_index, short seat_index, bool ignore_bonus,
 	bool ignore_reserved, bool vertical, s_seat_approach_result *out);
 
-// Returns the best boarding seat for the given seat, or -1; those tied to no seat count half.
+// Returns the boarding seat for seat_index with the best score among those the actor can take, or -1. The
+// score of a seat that belongs to no seat in particular counts half. With vertical the distance in the
+// score is the full one, not the one over the ground.
 // @retail 0x1bf890
 short vehicle_choose_boarding_seat(long actor_index, long object_index, short seat_index, bool vertical)
 {
@@ -73,8 +78,7 @@ short vehicle_choose_boarding_seat(long actor_index, long object_index, short se
 	return result;
 }
 
-/* whether the actor can take a seat of the vehicle other than seat_index
-   (one tied to it, or to no seat) */
+// Tells whether the actor can take any boarding seat that belongs to seat_index or to no seat in particular.
 // @retail 0x1bf7f0
 bool vehicle_has_boarding_seat(long actor_index, short seat_index, long object_index)
 {

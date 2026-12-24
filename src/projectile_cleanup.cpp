@@ -1,4 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
+/* The removal of all projectiles, which the start of a cutscene uses to clear the scene. */
+
 #include "object_iterator.h"
 #include "globals.h"
 
@@ -10,7 +12,8 @@ struct s_projectile_cleanup_iterator
     s_object_table_cursor iterator;
 };
 
-// Runs object_request_deletion on every projectile unless the game is in mode 4.
+// Asks for the deletion of every projectile (object type 5, mask 0x20). A network client (mode 4) leaves them
+// to the host.
 // @retail 0xf8190
 void projectile_delete_all(void)
 {

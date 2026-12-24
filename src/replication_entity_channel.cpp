@@ -1,3 +1,6 @@
+// Ranks entity changes for each packet and tracks them until delivery or loss.
+// The packet client shares the available bits among all three channels.
+
 #include "base_definitions.h"
 #include <xtl.h>
 #include "globals.h"
@@ -13,8 +16,10 @@ long replication_table_find_in_chains(s_handle_peers *peers, long *handles, long
 void replication_table_release(s_handle_peers *peers, long handle);
 void replication_table_release_chain(s_handle_peers *peers, long count, long const *handles);
 
+// Offers creations, deletions and updates that have positive priority.
+// A chain takes its highest member priority, but any nonpositive member blocks the whole chain.
 // @retail 0x98150
-long c_replication_entity_channel::v1(long a1, long max_count, void *output)
+long c_replication_entity_channel::v1(long observers, long max_count, void *output)
 {
 	long count = 0;
 	if (can_send)
@@ -50,7 +55,7 @@ long c_replication_entity_channel::v1(long a1, long max_count, void *output)
 								long item_size;
 								s_handle_peers *chain_peers = table;
 
-								chain_peers->owner->v3(handles[i], entries[handles[i] & 0x3ff].dirty_fields, a1, &item_priority, &item_size);
+								chain_peers->owner->v3(handles[i], entries[handles[i] & 0x3ff].dirty_fields, observers, &item_priority, &item_size);
 								if (item_priority > 0.0f)
 									priority = priority > item_priority ? priority : item_priority;
 								else
@@ -66,7 +71,7 @@ long c_replication_entity_channel::v1(long a1, long max_count, void *output)
 								continue;
 							type = 1;
 							handles_count = 1;
-							peers->owner->v3(handle, entries[index].dirty_fields, a1, &priority, &size);
+							peers->owner->v3(handle, entries[index].dirty_fields, observers, &priority, &size);
 						}
 					}
 					else if (entries[index].state == 3)
@@ -86,7 +91,7 @@ long c_replication_entity_channel::v1(long a1, long max_count, void *output)
 									real item_priority;
 									s_handle_peers *chain_peers = table;
 
-									chain_peers->owner->v9(handles[i], a1, &item_priority);
+									chain_peers->owner->v9(handles[i], observers, &item_priority);
 									if (item_priority > 0.0f)
 										priority = priority > item_priority ? priority : item_priority;
 									else
@@ -101,7 +106,7 @@ long c_replication_entity_channel::v1(long a1, long max_count, void *output)
 									continue;
 								type = 2;
 								handles_count = 1;
-								peers->owner->v9(handle, a1, &priority);
+								peers->owner->v9(handle, observers, &priority);
 								size = 0;
 							}
 						}
@@ -111,7 +116,7 @@ long c_replication_entity_channel::v1(long a1, long max_count, void *output)
 								continue;
 							type = 5;
 							handles_count = 1;
-							peers->owner->v8(handle, entries[index].dirty_fields, entries[index].last_send_time, a1, &priority,
+							peers->owner->v8(handle, entries[index].dirty_fields, entries[index].last_send_time, observers, &priority,
 								&size);
 						}
 					}
@@ -135,7 +140,8 @@ long c_replication_entity_channel::v1(long a1, long max_count, void *output)
 	return count;
 }
 
-// Clears the slot a new entity needs if an older one is in it; returns false if that one is not older.
+// Compares the four-bit sequences before reusing an occupied slot. An equal sequence also passes.
+// Replacing any member of a chain removes the entire old chain.
 // @retail 0x991d0
 bool replication_entity_replace_older(c_replication_entity_channel *self, long handle, long size, void const *data)
 {
@@ -177,7 +183,6 @@ bool replication_entity_replace_older(c_replication_entity_channel *self, long h
 	return result;
 }
 
-/* the release routine retail inlines here (allocation is handle_allocate in the header) */
 static inline void free_block(void *block)
 {
 	long info;
@@ -188,8 +193,8 @@ static inline void free_block(void *block)
 
 __declspec(noinline) long replication_entity_next_uncreated(long handle, c_replication_entity_channel *self);
 
-/* the next live handle after `handle` (NONE starts at the first), or NONE;
-   retail keeps it out of line in has_pending_entity, which otherwise inlines it */
+/* Finds the next creation that is pending or awaiting acknowledgement. NONE starts the scan
+   and also signals that no such handle remains. */
 // @retail 0x98480
 long replication_entity_next_uncreated(long handle, c_replication_entity_channel *self)
 {
@@ -249,7 +254,8 @@ void replication_entity_queue_deletion(c_replication_entity_channel *self, long 
 		self->pending_deletion_count++;
 	}
 }
-// Records in the packet being written that it creates an entity, which now waits to be confirmed.
+
+// Keeps the creation in flight until the packet is acknowledged or lost.
 // @retail 0x98ac0
 void replication_entity_record_creation_sent(c_replication_entity_channel *self, long handle)
 {
@@ -268,7 +274,7 @@ void replication_entity_record_creation_sent(c_replication_entity_channel *self,
 	replication_entity_set_state(self, handle, 2);
 }
 
-// Records in the packet being written that it deletes an entity, which now waits to be confirmed.
+// Keeps the deletion in flight so the slot stays occupied until delivery.
 // @retail 0x98b60
 void replication_entity_record_deletion_sent(c_replication_entity_channel *self, long handle)
 {
@@ -285,7 +291,7 @@ void replication_entity_record_deletion_sent(c_replication_entity_channel *self,
 	replication_entity_set_state(self, handle, 4);
 }
 
-// Records which parts of an entity the packet being written carries, and takes them off those still to send.
+// Moves the sent fields out of the pending mask and records them for recovery if the packet is lost.
 // @retail 0x98bf0
 void replication_entity_record_update_sent(long handle, c_replication_entity_channel *self, dword mask)
 {
@@ -320,7 +326,8 @@ void replication_entity_record_update_sent(long handle, c_replication_entity_cha
 	if (self->entries[index].state == 3 && self->entries[index].dirty_fields == 0)
 		self->pending_update_count--;
 }
-/* ---- the sender state of 0x450d1c (see c_replication_event_channel in simulation_event_dispatch_and_controls.h) ---- */
+
+/* The event queue shares each event among the machines that still need it. */
 struct s_sender_node;
 
 class c_sender_manager
@@ -376,16 +383,16 @@ struct s_sender
 	long in_flight_event_count;
 };
 
-static __forceinline void replication_node_data_free(void *arg_0)
+static __forceinline void replication_node_data_free(void *data)
 {
-	long local_0;
-	if (!g_network_heap.allocator->allocator->get_info(arg_0, &local_0))
-		local_0 = NONE;
-	c_allocator *local_1 = g_network_heap.allocator->allocator;
-	s_allocator_globals *local_2 = g_network_heap.allocator;
-	local_1->release(arg_0, NONE);
-	if (arg_0 != 0)
-		local_2->count--;
+	long info;
+	if (!g_network_heap.allocator->allocator->get_info(data, &info))
+		info = NONE;
+	c_allocator *heap = g_network_heap.allocator->allocator;
+	s_allocator_globals *globals = g_network_heap.allocator;
+	heap->release(data, NONE);
+	if (data != 0)
+		globals->count--;
 }
 
 // Forgets the packets sent to a machine and takes it off every event, freeing events nobody else waits for.
@@ -433,7 +440,6 @@ void replication_event_channel_clear(s_sender *self)
 				{
 					owner->manager->v3(node);
 
-					/* replication_node_remove and replication_node_free, which retail inlines here */
 					s_sender_node **link = &owner->head;
 					if (*link != 0)
 					{
@@ -463,7 +469,6 @@ void replication_event_channel_clear(s_sender *self)
 	self->delivered_event_count = 0;
 	self->in_flight_event_count = 0;
 }
-/* ---- the sorting of 0x97ab0 ---- */
 struct s_priority_entry_raw { long v[5]; };
 
 struct s_priority_entry
@@ -475,7 +480,7 @@ struct s_priority_entry
 	long index;
 };
 
-// Compares two items to send, for sorting them from the highest priority to the lowest.
+// Sorts candidates in descending priority across all channels.
 // @retail 0x97a80
 int __cdecl replication_item_compare_priority(const void *a, const void *b)
 {
@@ -486,7 +491,7 @@ int __cdecl replication_item_compare_priority(const void *a, const void *b)
 		return -1;
 	return 0;
 }
-/* retail inlines the stream initialization here */
+
 static inline void stream_initialize(s_bitstream *stream, void *buffer, long size, long mode)
 {
 	stream->mode = mode;
@@ -514,26 +519,27 @@ static inline void stream_initialize(s_bitstream *stream, void *buffer, long siz
 	}
 }
 
-/* retail inlines the end of a stream here: its size is rounded up to the
-   alignment, and its bits are appended to the output */
-static __forceinline void bitstream_finish_and_append(s_bitstream *arg_0, s_bitstream *arg_1)
+/* Rounds the channel buffer size up to its byte alignment. Only the written bits go into the packet. */
+static __forceinline void bitstream_finish_and_append(s_bitstream *channel_stream, s_bitstream *output)
 {
-	long *local_0 = &arg_0->size_in_bytes;
-	long local_1 = local_0[3];
-	long local_2 = local_0[1];
-	long local_3 = (local_1 + 7) / 8;
-	local_0[0] = local_3;
-	long local_4 = local_3 % local_2;
-	if (local_4)
-		local_0[0] = local_3 - local_4 + local_2;
-	local_0[2] = 2;
-	bitstream_write_buffer(arg_1, (void *)local_0[-1], local_1);
-	arg_1->discarded_bit_count += local_0[10];
-	arg_1->rollback_count += local_0[11];
+	long *size_field = &channel_stream->size_in_bytes;
+	long bit_count = size_field[3];
+	long alignment = size_field[1];
+	long byte_count = (bit_count + 7) / 8;
+	size_field[0] = byte_count;
+	long remainder = byte_count % alignment;
+	if (remainder)
+		size_field[0] = byte_count - remainder + alignment;
+	size_field[2] = 2;
+	bitstream_write_buffer(output, (void *)size_field[-1], bit_count);
+	output->discarded_bit_count += size_field[10];
+	output->rollback_count += size_field[11];
 }
 
+// Considers the top 256 of up to 2000 candidates. A candidate that exceeds the remaining bit
+// budget sets the return flag but leaves room for smaller candidates. NONE writes only terminators.
 // @retail 0x97ab0
-bool c_replication_packet_client::v4(long a1, s_bitstream *out, long a3, long reserved_bits)
+bool c_replication_packet_client::v4(long sequence, s_bitstream *out, long client_bits, long reserved_bits)
 {
 	s_priority_entry_raw list_raw[2000];
 	s_priority_entry *list = (s_priority_entry *)list_raw;
@@ -567,20 +573,20 @@ bool c_replication_packet_client::v4(long a1, s_bitstream *out, long a3, long re
 	for (long i = 0; i < 3; i++)
 		stream_initialize(&streams[i], buffers[i], 0x600, 1);
 
-	if (a1 != NONE)
+	if (sequence != NONE)
 	{
 		for (long i = 0; i < total; i++)
 		{
-			long *local_0 = &list_raw[i].v[1];
-			long which = local_0[-1];
-			if (local_0[1] <= budget)
+			long *priority_field = &list_raw[i].v[1];
+			long which = priority_field[-1];
+			if (priority_field[1] <= budget)
 			{
 				c_replication_entity_channel *child = (c_replication_entity_channel *)children[which];
 				s_bitstream *stream = &streams[which];
 				if (child != 0)
 				{
 					long before = stream->bit_position;
-					child->v3(local_0[3], local_0[2], source_value, a1, (long)stream, (stream->size_in_bytes << 3) - before - budget);
+					child->v3(priority_field[3], priority_field[2], source_value, sequence, (long)stream, (stream->size_in_bytes << 3) - before - budget);
 					budget += before - stream->bit_position;
 					if (budget <= 0)
 						break;
@@ -593,9 +599,9 @@ bool c_replication_packet_client::v4(long a1, s_bitstream *out, long a3, long re
 
 	for (long i = 0; i < 3; i++)
 	{
-		c_replication_entity_channel *local_1 = (c_replication_entity_channel *)children[i];
-		if (local_1)
-			local_1->v4(a1, &streams[i]);
+		c_replication_entity_channel *channel = (c_replication_entity_channel *)children[i];
+		if (channel)
+			channel->v4(sequence, &streams[i]);
 	}
 
 	for (long i = 0; i < 3; i++)
@@ -604,8 +610,8 @@ bool c_replication_packet_client::v4(long a1, s_bitstream *out, long a3, long re
 			bitstream_finish_and_append(&streams[i], out);
 	}	return overflowed;
 }
-/* the part of 0x992d0 that points the records of earlier nodes, which referred
-   to a record about to be freed, at what that record referred to */
+
+/* Redirects an earlier update past the record that is about to be freed. */
 static inline void records_relink(s_handle_node *head, s_handle_node *stop, long handle, s_handle_record *record)
 {
 	s_handle_node *other = head;
@@ -624,6 +630,8 @@ static inline void records_relink(s_handle_node *head, s_handle_node *stop, long
 	}
 }
 
+// Settles the packet identified by handle. On loss, restores only the fields that no later packet
+// carries. On delivery, the last channel to confirm a deletion releases the entity.
 // @retail 0x992d0
 void c_replication_entity_channel::v8(long handle, bool flag)
 {
@@ -723,8 +731,11 @@ void c_replication_entity_channel::v8(long handle, bool flag)
 		node = *link;
 	}
 }
+
+// Reads entity messages until the zero terminator. Each handle uses ten slot bits and four sequence
+// bits. An update must match a handle already known to this channel.
 // @retail 0x98cf0
-long c_replication_entity_channel::v5(dword a1, s_bitstream *stream, long max_blocks, s_handle_block *blocks, long *count_out)
+long c_replication_entity_channel::v5(dword key, s_bitstream *stream, long max_blocks, s_handle_block *blocks, long *count_out)
 {
 	long error = 0;
 	long count = 0;

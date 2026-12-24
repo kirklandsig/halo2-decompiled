@@ -1,4 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
+/* Decides how an object is drawn in the current view: its detail level, and the overlay effects for shields,
+   camouflage and object functions. */
 #include "base_definitions.h"
 #include "globals.h"
 #include "render_view_storage.h"
@@ -37,6 +39,12 @@ void object_get_variant_region_values(long object_index, byte *output, long mode
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 
 // Chooses an object's detail level and overlay effects, and returns how many models to draw, 0 when hidden.
+// The dword at 0x16c of the output holds the batch flags: 1 the shield was hit lately, 2 a camouflage pass, 4
+// with it when the model always has that pass, 8 and 0x10 give the pass endless or empty screen bounds, 0x20
+// the shield is above full, 0x40 the model's vertex lighting data is loaded, 0x80 an overlay driven by an
+// object function. The overlays' materials follow at 0x170 and their strengths at 0x180. With override, only
+// the camouflage pass is set. Level 4 is used in first person and level 5 for objects with a fixed level.
+// Views with a detail override count distances as shorter, and dead objects count as farther away.
 // @retail 0x4bcc0
 short object_render_batch_setup(byte *output, long object_index, real distance, long override,
     bool *cached, bool force, signed char *level)

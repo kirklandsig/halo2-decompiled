@@ -1,3 +1,8 @@
+// @flags /O2 /arch:SSE /Gr
+/* The multiplayer teleporters. Each of the 16 keys that has both an entrance marker (type 7) and an exit
+   marker (type 8) makes a teleporter. In every tick it moves the nearest player at the entrance to the exit,
+   and then rests for its recharge time. If something stands in the exit, the player gets a message. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
@@ -10,21 +15,10 @@
 #include <math.h>
 #include <string.h>
 
-// @flags /O2 /arch:SSE /Gr
-
-/* TELEPORTERS.CPP: the multiplayer teleporters. Each of the 16 keys that has
-   both an entrance marker (type 7) and an exit marker (type 8) makes a
-   teleporter. Every tick the nearest player whose unit stands within half a
-   unit of an entrance (and rides nothing) is moved to the exit, turned by the
-   angle between the two markers, and the teleporter rests for its recharge
-   time. When a shape already fills the exit, a player's unit there is flagged
-   as blocking and the waiting player sees the blocked constants every 4
-   seconds. Moved here from unknown_19ca10.cpp. */
-
 void localized_text_copy(long tag_index, long string_handle, word *buffer);
 void hud_message_queue_text(long player_index, word const *text);
 
-/* shows a player the multiplayer globals' "teleporter blocked" message */
+/* Shows a local player the message that the exit of the teleporter is blocked. */
 // @retail 0x19ca10
 void teleporter_display_blocked_message(long player_index)
 {
@@ -48,8 +42,8 @@ void teleporter_display_blocked_message(long player_index)
 	hud_message_queue_text(player->local_index, text);
 }
 
-/* finds the first entrance and exit markers that carry a key; true when
-   both exist */
+/* Sets up a teleporter with the first entrance and the first exit marker of a key. Returns false if one of
+   them is missing. */
 // @retail 0x19cb20
 bool teleporter_find_markers(s_teleporter *teleporter, long key)
 {
@@ -67,7 +61,7 @@ bool teleporter_find_markers(s_teleporter *teleporter, long key)
 	return teleporter->entrance_marker_index != NONE && teleporter->exit_marker_index != NONE;
 }
 
-/* builds the teleporters from the scenario's markers, one per key */
+/* Builds the teleporters of the map from the markers of the scenario. */
 // @retail 0x19cad0
 void teleporters_initialize()
 {
@@ -85,10 +79,11 @@ void teleporters_initialize()
 bool player_iterator_next_with_unit(long *iterator);
 real distance_sq3f(point3f const *a, point3f const *b);
 
-/* the square of how near an entrance a unit must stand (half a unit) */
+/* the square of the distance from an entrance at which it works, half a world unit */
 real const g_teleporter_entrance_radius_squared = 0.25f;
 
-/* flags the players whose unit stands near the teleporter's entrance */
+/* Flags the players who stand near the entrance and do not ride in or on another object. A teleporter that
+   rests flags nobody. */
 // @retail 0x19ce10
 void teleporter_mark_players_near_entrance(s_teleporter *teleporter)
 {
@@ -127,8 +122,8 @@ bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *pos
 bool collision_find_deepest_penetration(s_shapes const *shapes, point3f const *point, s_shape_result *result);
 void __stdcall game_engine_player_mark_changed(short player_index, dword mask);
 
-/* whether a shape fills the exit where the player's unit would stand; a
-   player's unit there is flagged as blocking the teleporter */
+/* Tells whether something stands in the exit where the player's unit would appear. If it is the unit of a
+   player, that player is flagged as blocking the teleporter, and the flag is sent to the clients. */
 // @retail 0x19cb90
 bool teleporter_exit_blocked(s_teleporter *teleporter, long player_index)
 {
@@ -177,8 +172,9 @@ real vector3f_normalize_get_length(vector3f *vector);
 void player_control_point_view(long player_index, vector3f const *forward);
 void simulation_event_send_teleporter_blocked(long unit_index);
 
-/* sends the nearest player at the entrance to the exit, or, when the exit is
-   blocked, shows them the blocked message */
+/* Moves the nearest player at the entrance to the exit and turns the player by the angle between the two
+   markers. A player who went through before must first have been away from all entrances. While the exit is
+   blocked, the player gets a message at once and then every 4 seconds. A resting teleporter counts down. */
 // @retail 0x19cf20
 void __stdcall teleporter_update(s_teleporter *teleporter)
 {
@@ -260,7 +256,8 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 		teleporter->recharge_ticks--;
 }
 
-/* runs the teleporters for a tick */
+/* Runs the teleporters for a tick. Before that it finds out which players stand near an entrance, so that
+   those who do not may use a teleporter again. */
 // @retail 0x19cd10
 void teleporters_update(void)
 {

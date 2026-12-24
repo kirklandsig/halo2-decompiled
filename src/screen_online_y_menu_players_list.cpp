@@ -1,6 +1,6 @@
 // @flags /O1 /Oi /Gr
-/* SCREEN_ONLINE_Y_MENU_PLAYERS_LIST.CPP: the online Y menu's list of the
-   players met, and the menu's tab bar */
+/* The online Y menu displays clan members and provides a row for entering a gamertag. Its tab bar moves
+   focus among visible tabs. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -31,7 +31,7 @@ struct s_player_identity
 
 bool player_slot_get_identity(long index, s_player_identity *identity);
 
-/* what the name lookups take (unknown_2b2d7d.cpp) */
+/* The window manager uses this request to select the target player. */
 struct s_name_request
 {
 	long type;
@@ -41,7 +41,6 @@ struct s_name_request
 
 void __stdcall window_manager_set_target_player(s_name_request *request, long flag);
 
-/* a player met (friends_and_clan_lists.cpp) */
 #pragma pack(push, 4)
 struct s_friend_view
 {
@@ -50,14 +49,13 @@ struct s_friend_view
 };
 #pragma pack(pop)
 
-/* the players list's items: references to the players (friends_and_clan_lists.cpp) */
+/* Each row refers to a player by index in a separate pool. */
 struct s_player_reference_view
 {
 	byte unknown00[4];
 	long player_index;
 };
 
-/* the players' online status block */
 struct s_player_status_view
 {
 	byte unknown00[0x1c];
@@ -73,6 +71,7 @@ c_y_menu_players_list::c_y_menu_players_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
+/* The list borrows the online record pool and leaves its lifetime to the owner. */
 // @retail 0x2b3f78
 void c_y_menu_players_list::v1()
 {
@@ -82,6 +81,7 @@ void c_y_menu_players_list::v1()
 	((c_widget *)this)->c_widget::v9();
 }
 
+/* Reassign rows when the number of clan members changes. */
 // @retail 0x2b3f90
 void c_y_menu_players_list::v3()
 {
@@ -101,8 +101,8 @@ void c_y_menu_players_list::v3()
 	((c_widget *)this)->c_widget::v11();
 }
 
-/* a player met opens the player's screen; the empty item asks for a gamertag
-   (or explains why the user cannot send a friend request) */
+/* Selecting a member opens that player's screen. A zero player ID marks the empty row, where the user's
+   identity and clan rank determine whether to prompt for a gamertag. */
 // @retail 0x2b4059
 void c_y_menu_players_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -175,7 +175,7 @@ c_y_menu_tab_bar::c_y_menu_tab_bar(word user_flags) :
 {
 }
 
-/* slot 1 of the widget: remembers its first child, then runs the base slot */
+/* Focus the first child before assigning widget IDs. */
 // @retail 0x2b41db
 void c_y_menu_tab_bar::v1()
 {
@@ -184,7 +184,7 @@ void c_y_menu_tab_bar::v1()
 	((c_widget *)this)->widget_assign_tree_ids();
 }
 
-/* left and right move between the tabs that show, wrapping around */
+/* Left and right skip hidden tabs and wrap at the ends. */
 // @retail 0x2b41ea
 bool c_y_menu_tab_bar::v10(s_widget_event *event)
 {
@@ -254,8 +254,7 @@ bool c_y_menu_tab_bar::v10(s_widget_event *event)
 	return result;
 }
 
-/* the user's pending online messages, held by the menu three levels up (the
-   same body as c_y_menu_friends_list's, which it folds onto) */
+/* The menu three levels above the list holds the user's pending online messages. */
 void *c_y_menu_players_list::get_items(long *count)
 {
 	c_online_y_menu_screen *screen = (c_online_y_menu_screen *)parent->parent->parent;
@@ -271,6 +270,7 @@ void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long
 void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool empty,
     c_ui_widget *item, s_friend *datum);
 
+/* Only the current tab fills its rows. Clear the row if its player reference no longer resolves. */
 // @retail 0x2b3fca
 void c_y_menu_players_list::v20(c_ui_widget *item, long unused)
 {

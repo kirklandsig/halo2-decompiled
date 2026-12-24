@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a query for a pair of shapes passed on
-// to the collector's own handler for the pair the other way round.
+// When the transform shape comes second, Havok reverses the cast direction to query the child first.
+// Both collectors return hits in the caller's frame of reference.
 #include "havok_reversed_cast.h"
 
 struct s_havok_transform_query_side;
@@ -9,7 +9,7 @@ class c_havok_typed_shape_view;
 class c_havok_transform_agent_view
 {
 public:
-	void havok_transform_agent_linear_cast(s_havok_transform_query_side const *description, long arg_1, long arg_2, long arg_3, long arg_4);
+	void havok_transform_agent_linear_cast(s_havok_transform_query_side const *description, long b, long input, long cast_collector, long start);
 };
 
 class c_havok_transform_agent_swapped_view : public c_havok_transform_agent_view
@@ -18,7 +18,6 @@ public:
 	void havok_transform_agent_linear_cast_swapped(c_havok_typed_shape_view **other, s_havok_transform_query_side const *description, s_havok_swapped_cast_query const *query, void *collector, void *second_collector);
 };
 
-// Casts through the agent of a transform shape given second, reversing the path and turning hits back.
 // @retail 0x2ed4e0
 void c_havok_transform_agent_swapped_view::havok_transform_agent_linear_cast_swapped(c_havok_typed_shape_view **other, s_havok_transform_query_side const *description, s_havok_swapped_cast_query const *query, void *collector, void *second_collector)
 {

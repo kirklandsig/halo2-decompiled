@@ -1,21 +1,19 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): registering the handlers for pairs of
-// shape types in the handler table.
+// The collision dispatcher handles spheres (4) and capsules (7) in either order.
+// The sphere-first entry uses the shared linear cast.
 #include "havok_agent_table.h"
 #include "havok_pair_collector.h"
 
 class c_havok_sphere_capsule_agent;
 class c_havok_capsule_sphere_agent;
-c_havok_capsule_sphere_agent *__cdecl havok_capsule_sphere_agent_create(long arg_0, long arg_1, long arg_2, long value);
+c_havok_capsule_sphere_agent *__cdecl havok_capsule_sphere_agent_create(long body_a, long body_b, long input, long value);
 void __cdecl havok_capsule_sphere_penetrations(s_havok_sphere_capsule_body const *capsule_body, s_havok_sphere_capsule_body const *sphere_body, void const *input, c_havok_capsule_overlap_collector *collector);
 void __cdecl havok_capsule_sphere_closest_points(void const *a, void const *b, void const *input, void *collector);
 void __cdecl havok_capsule_sphere_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-c_havok_sphere_capsule_agent *__cdecl havok_sphere_capsule_agent_create(long arg_0, long arg_1, long arg_2, long value);
+c_havok_sphere_capsule_agent *__cdecl havok_sphere_capsule_agent_create(long body_a, long body_b, long input, long value);
 void __cdecl havok_sphere_capsule_closest_points(void const *a, void const *b, void const *input, void *collector);
 void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
-// registers handlers for pairs of shape types, each pair both ways round
-// where the pair differs
 // @retail 0x2f0e00
 void __cdecl havok_sphere_capsule_agent_register(s_havok_collision_dispatcher *table)
 {

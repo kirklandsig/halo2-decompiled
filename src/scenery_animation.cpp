@@ -1,6 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* SCENERY_ANIMATION.CPP: starts an animation on a scenery object's own
-   animation state, optionally relative to another object */
+/* Scenery can play a named clip from an animation graph, either in place or relative to another object. */
 
 #include "object_dispatch.h"
 #include "data_array.h"
@@ -11,8 +10,8 @@
 
 void animation_channel_set_time(c_animation_channel *channel, real seconds);
 
-/* plays the named animation of a graph on a scenery object from a frame;
-   with an object to follow it is placed relative to that object */
+/* The starting frame uses 30 frames per second. When following another object, detach the scenery and
+   reset its transform before refreshing the model nodes. */
 // @retail 0x10a660
 bool scenery_animation_begin(long scenery_index, long animation_name, short frame, long attached_object_index, bool interpolate, bool loop, long animation_graph_index)
 {
@@ -70,9 +69,8 @@ bool scenery_animation_begin(long scenery_index, long animation_name, short fram
 	return result;
 }
 
-/* whether an animation graph has as many nodes as the model it animates; it
-   lives in this file (not inline) so that only link-time code generation
-   inlines it into s_animation_state::initialize (0x1cb0d0), as in retail */
+/* The graph and model must have the same node count. This check stays separate from
+   s_animation_state::initialize to match the original's code. */
 bool animation_graph_fits_model(long graph_tag_index, long model_tag_index)
 {
 	bool result = false;

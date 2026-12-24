@@ -1,4 +1,4 @@
-/* BOX_POINTS.H: boxes grown to hold points */
+/* Small inline operations on boxes along the axes: growing one to hold a point, and finding its center. */
 
 #ifndef BOX_POINTS_H
 #define BOX_POINTS_H
@@ -6,7 +6,7 @@
 #include "real_math_types.h"
 #include "quaternion_and_segment_math.h"
 
-/* grows the box to hold the point (the loop body of box2f_include_points) */
+/* Grows the box to hold the point. box2f_include_points does this for a list of points. */
 static inline void box2f_include_point(box2f *box, point2f const *point)
 {
 	if (box->x0 > point->x)
@@ -19,7 +19,7 @@ static inline void box2f_include_point(box2f *box, point2f const *point)
 		box->y1 = point->y;
 }
 
-/* grows the box to hold the point (the loop body of box3f_include_points) */
+/* Grows the box to hold the point. box3f_include_points does this for a list of points. */
 static inline void box3f_include_point(box3f *box, point3f const *point)
 {
 	if (box->x0 > point->x)
@@ -36,7 +36,6 @@ static inline void box3f_include_point(box3f *box, point3f const *point)
 		box->z1 = point->z;
 }
 
-/* the middle of the box */
 static inline void box3f_center(box3f const *box, point3f *center)
 {
 	center->x = (box->x1 + box->x0) * 0.5f;

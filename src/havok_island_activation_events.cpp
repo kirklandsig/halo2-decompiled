@@ -1,9 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): telling a world's listeners, then the
-// listeners of every entity in a group, about the group (two events, through
-// different slots), dropping the listener entries that were cleared.
+// When an island wakes or sleeps, world listeners receive the island first. Each entity's listeners
+// then receive that entity. Each list runs in reverse order before cleared slots are removed in order.
 
-// a listener of world or entity events, told through slots 1 and 2
 class c_havok_island_activation_listener
 {
 public:
@@ -12,8 +10,6 @@ public:
 	virtual void slot_2(void *subject) = 0;
 };
 
-// an array of listener pointers; removing an entry moves the later ones
-// down, keeping their order
 struct s_havok_activation_listener_array
 {
 	c_havok_island_activation_listener **data;
@@ -49,7 +45,7 @@ struct s_havok_activation_event_world
 	s_havok_activation_listener_array listeners;
 };
 
-// Notifies world listeners that an island woke, then notifies each entity and removes cleared entries.
+// Activation uses slot 1 for the world and slot 2 for entities.
 // @retail 0x318540
 void __cdecl havok_island_notify_activation(s_havok_activation_event_world *world, s_havok_activation_event_island *group)
 {
@@ -89,7 +85,7 @@ void __cdecl havok_island_notify_activation(s_havok_activation_event_world *worl
 	}
 }
 
-// as havok_island_notify_activation, through the other slots
+// Deactivation uses slot 2 for the world and slot 1 for entities.
 // @retail 0x318620
 void __cdecl havok_island_notify_deactivation(s_havok_activation_event_world *world, s_havok_activation_event_island *group)
 {

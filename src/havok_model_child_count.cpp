@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a field accessor.
+// Physics queries use the shape count to enumerate the children of a model shape list.
 
 #include "shape_child_list.h"
 

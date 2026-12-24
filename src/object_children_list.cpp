@@ -1,12 +1,11 @@
 // @flags /O2 /Gr
-/* OBJECT_CHILDREN_LIST.CPP: the objects below an object in the attachment tree,
-   collected into a new object list (objects.cpp), for
-   the script functions */
+/* Collects the objects that are attached below an object into a new object list (object_list_creation.cpp),
+   for the script functions. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
-/* an object's place in the attachment tree */
+/* An object's place in the attachment tree: its next sibling and its first child. */
 struct s_object_tree_view
 {
 	long definition_index;
@@ -29,8 +28,8 @@ static inline s_object_tree_view *object_tree_get(long object_index)
 	return ((s_object_tree_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-/* adds an object, its next objects and everything below them (of a definition,
-   or of any for NONE) to an object list */
+/* Adds an object, the siblings after it and everything attached below them to an object list. Only objects of
+   the given definition are added, or all of them for NONE. */
 // @retail 0xbf8f0
 void __stdcall object_list_append_tree(long object_index, long definition_index, long list_index)
 {
@@ -45,7 +44,8 @@ void __stdcall object_list_append_tree(long object_index, long definition_index,
 	} while (object_index != NONE);
 }
 
-/* a new object list of the objects (of a definition) below an object */
+/* Returns a new list of the objects of a definition (NONE for any) below an object. The object itself is not
+   in it. The result is NONE without an object or when no list is free. */
 // @retail 0xbf950
 long object_list_from_children(long object_index, long definition_index)
 {

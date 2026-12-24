@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): passing a query on with the two sides
-// swapped, then turning round the normals of the results it added.
+// When the transform shape comes second, Havok collects contacts with the child first.
+// Only contacts added by this call need their normals reversed.
 #include <xmmintrin.h>
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
@@ -23,16 +23,15 @@ struct s_havok_transform_contact_array
 class c_havok_transform_agent_view
 {
 public:
-	void havok_transform_agent_collect_contacts(s_havok_transform_query_side const *description, long arg_1, long arg_2, long arg_3);
-	void havok_transform_agent_collect_contacts_swapped(long arg_1, s_havok_transform_query_side const *description, long arg_3, s_havok_transform_contact_array **hits);
+	void havok_transform_agent_collect_contacts(s_havok_transform_query_side const *description, long b, long input, long hits);
+	void havok_transform_agent_collect_contacts_swapped(long other, s_havok_transform_query_side const *description, long input, s_havok_transform_contact_array **hits);
 };
 
-// Collects contacts through the agent of a transform shape given second and flips their normals.
 // @retail 0x2ed460
-void c_havok_transform_agent_view::havok_transform_agent_collect_contacts_swapped(long arg_1, s_havok_transform_query_side const *description, long arg_3, s_havok_transform_contact_array **hits)
+void c_havok_transform_agent_view::havok_transform_agent_collect_contacts_swapped(long other, s_havok_transform_query_side const *description, long input, s_havok_transform_contact_array **hits)
 {
 	long i = (*hits)->size;
-	havok_transform_agent_collect_contacts(description, arg_1, arg_3, (long)hits);
+	havok_transform_agent_collect_contacts(description, other, input, (long)hits);
 	for (; i < (*hits)->size; i++)
 	{
 		(*hits)->data[i].normal = _mm_xor_ps((*hits)->data[i].normal, *(const __m128 *)g_havok_vector_sign_mask);

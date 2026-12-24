@@ -1,9 +1,9 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an accessor that returns a small
-// descriptor by value (hidden return pointer).
+// Havok (third-party physics library): how the points of a capsule lie in memory.
 
 #include "physics_part_tables.h"
 
+// For a capsule kind holds the number of points, and stride is the number of bytes from one to the next.
 struct s_havok_capsule_vertex_layout
 {
 	long kind;
@@ -18,6 +18,7 @@ struct s_havok_capsule_vertex_layout
 	}
 };
 
+// The points are the two ends of the segment.
 // @retail 0x2ddca0
 s_havok_capsule_vertex_layout c_part_c::get_descriptor() const
 {

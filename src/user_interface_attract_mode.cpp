@@ -1,7 +1,6 @@
 // @flags /O1 /Ob1 /arch:SSE /Gr
-/* USER_INTERFACE_ATTRACT_MODE.CPP: the attract, intro and credits movies,
-   and the main menu's countdown to the attract movie (named to link after
-   unknown_*.cpp, which keeps 0x73360 matching) */
+/* The attract movie, which plays when nobody has touched the main menu for a while, and the paths of the
+   attract, intro and credits movies. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -16,7 +15,7 @@ void bink_playback_open_movie(char const *name, dword flags);
 bool bink_playback_has_open_movie(void);
 
 extern dword g_attract_mode_idle_start_time;
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
+#if !GAME_BUILD // The PC version keeps this in the window manager (globals.h).
 extern dword g_window_manager_time_ms;
 #endif
 
@@ -26,13 +25,14 @@ bool network_session_manager_session_unready(void);
 long window_manager_focused_screen_id();
 dword main_menu_music_silence_time(void);
 
-/* whether the main menu may count down to the attract movie (main menu
-   music reads it), and how long it waits (in milliseconds) */
+/* Whether the main menu's music may play. It stops a while before the attract movie starts, so that the movie
+   follows a silence. The delay is how long the menu waits for the movie, in milliseconds. */
 bool g_attract_mode_music_allowed = true;
 dword g_attract_mode_delay = 75000;
 
-/* whether the attract movie should start: the main menu has been idle for
-   long enough */
+/* Tells whether to start the attract movie: the main menu (screen 6) or the Press Start screen (9) has the
+   focus, and the delay has passed since the last input or the last start of the idle time. Nothing starts
+   while a map is copied, a party session exists or another movie is open. State 3 is the main menu. */
 // @retail 0x223976
 bool attract_movie_due(void)
 {
@@ -54,7 +54,8 @@ bool attract_movie_due(void)
 	return result;
 }
 
-/* the path of a movie, which is looked up on the disc */
+/* Writes the path of a movie on the disc into path, which has room for 256 characters. The file is looked
+   for, but the answer is ignored: the result is always true. */
 // @retail 0x223aa8
 bool attract_mode_movie_path(char *path, char const *name)
 {
@@ -65,7 +66,7 @@ bool attract_mode_movie_path(char *path, char const *name)
 	return true;
 }
 
-/* the path of the attract (0), intro (1) or credits movie */
+/* Writes the path of the attract (0) or intro movie (1), or for any other type of the credits movie. */
 // @retail 0x223a7d
 bool attract_mode_movie_path_by_type(long type, char *path)
 {
@@ -80,7 +81,8 @@ bool attract_mode_movie_path_by_type(long type, char *path)
 	}
 }
 
-/* plays the attract movie */
+/* Plays the attract movie. The random type has a range of only one value, so it is always 0. If the movie
+   does not open, the idle time starts again. */
 // @retail 0x223a21
 void attract_mode_play_movie(void)
 {

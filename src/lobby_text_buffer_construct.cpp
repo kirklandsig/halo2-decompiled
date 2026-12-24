@@ -1,7 +1,8 @@
 // @flags /O2 /Gr /GL-
+// Each 256-character buffer for a game variant setting in the session lobby starts empty.
+
 #include "lobby_text_buffer.h"
 
-// Holds one text of the session lobby screen, up to 256 characters, empty at first.
 // @retail 0x7f8a0
 s_lobby_text_buffer::s_lobby_text_buffer()
 {

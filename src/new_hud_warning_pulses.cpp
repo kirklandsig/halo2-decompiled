@@ -1,10 +1,13 @@
 // @flags /O1 /Oi /arch:SSE /Gr
+/* Starts the flashing of the HUD's warning icons, with the sound that belongs to each. */
+
 #include "base_definitions.h"
 #include "globals.h"
 
 struct s_new_hud_visibility_view;
 extern s_new_hud_visibility_view *g_new_hud_state;
 
+/* a warning icon: ticks left of the current flash, whether it fades out, and flashes left */
 struct s_hud_warning_pulse
 {
     char delay_ticks;
@@ -19,59 +22,62 @@ struct s_hud_warning_icon_definition
     long sound_index;
 };
 
-PRIVATE __forceinline s_hud_warning_icon_definition *new_hud_get_warning_definition(byte *arg_0, long arg_1)
+PRIVATE __forceinline s_hud_warning_icon_definition *new_hud_get_warning_definition(byte *hud_settings, long icon_index)
 {
-    s_hud_warning_icon_definition *local_0 = *(s_hud_warning_icon_definition **)(arg_0 + 0x404);
-    return &local_0[arg_1];
+    s_hud_warning_icon_definition *definitions = *(s_hud_warning_icon_definition **)(hud_settings + 0x404);
+    return &definitions[icon_index];
 }
 
-long game_time_seconds_to_ticks(real arg_0);
-long sound_play_nonspatial(real arg_0, long arg_1);
+long game_time_seconds_to_ticks(real seconds);
+long sound_play_nonspatial(real scale, long tag_index);
 
-// Starts or extends an icon flash, plays its sound when needed and optionally cancels another warning.
+// Makes a warning icon flash a number of times for half a second each, in step with another icon that already
+// flashes, and can cancel one other icon (-1 for none). An icon that already flashes only has its count
+// raised to the new one if that is larger. The sound plays unless the icon still flashes or fades.
 // @retail 0x2007b3
-void new_hud_flash_warning_icon(long arg_0, long arg_1, long arg_2, long arg_3)
+void new_hud_flash_warning_icon(long user_index, long icon_index, long flash_count, long cancelled_icon)
 {
-    long const *local_0 = &arg_2;
-    long const *local_1 = &arg_3;
-    long local_2 = game_time_seconds_to_ticks(0.5f);
-    byte *local_3 = (byte *)g_new_hud_state + arg_0 * 0x6c;
-    s_hud_warning_pulse *local_4 = (s_hud_warning_pulse *)(local_3 + 0x2c) + arg_1;
-    for (long local_5 = 0; local_5 < 9; local_5++)
+    /* Written this way to match the original's code. */
+    long const *flash_count_reference = &flash_count;
+    long const *cancelled_icon_reference = &cancelled_icon;
+    long flash_ticks = game_time_seconds_to_ticks(0.5f);
+    byte *user_state = (byte *)g_new_hud_state + user_index * 0x6c;
+    s_hud_warning_pulse *pulse = (s_hud_warning_pulse *)(user_state + 0x2c) + icon_index;
+    for (long other_index = 0; other_index < 9; other_index++)
     {
-        s_hud_warning_pulse *local_6 = (s_hud_warning_pulse *)(local_3 + 0x2c) + local_5;
-        if (local_5 != arg_1 && local_6->delay_ticks)
+        s_hud_warning_pulse *other_pulse = (s_hud_warning_pulse *)(user_state + 0x2c) + other_index;
+        if (other_index != icon_index && other_pulse->delay_ticks)
         {
-            long local_7 = local_6->delay_ticks;
-            if ((real)local_7 * g_game_time_globals->rate < 0.25f)
-                local_2 += local_7;
+            long other_ticks = other_pulse->delay_ticks;
+            if ((real)other_ticks * g_game_time_globals->rate < 0.25f)
+                flash_ticks += other_ticks;
             else
-                local_2 = local_7;
+                flash_ticks = other_ticks;
             break;
         }
     }
-    if (local_4->delay_ticks)
+    if (pulse->delay_ticks)
     {
-        long local_8 = local_4->repeat_count;
-        local_4->repeat_count = (char)(*local_0 > local_8 ? *local_0 : local_8);
+        long flashes_left = pulse->repeat_count;
+        pulse->repeat_count = (char)(*flash_count_reference > flashes_left ? *flash_count_reference : flashes_left);
     }
     else
     {
-        if (arg_1 >= 0 && arg_1 < *(long *)((byte *)g_hud_tag_settings + 0x400))
+        if (icon_index >= 0 && icon_index < *(long *)((byte *)g_hud_tag_settings + 0x400))
         {
-            s_hud_warning_icon_definition *local_9 = new_hud_get_warning_definition((byte *)g_hud_tag_settings, arg_1);
-            long local_10 = *(volatile long *)&local_9->sound_index;
-            if (local_10 != NONE && !local_4->is_fading)
-                sound_play_nonspatial(1.0f, local_10);
+            s_hud_warning_icon_definition *icon = new_hud_get_warning_definition((byte *)g_hud_tag_settings, icon_index);
+            long warning_sound = *(volatile long *)&icon->sound_index;
+            if (warning_sound != NONE && !pulse->is_fading)
+                sound_play_nonspatial(1.0f, warning_sound);
         }
-        local_4->repeat_count = (char)*local_0;
-        local_4->delay_ticks = (char)local_2;
+        pulse->repeat_count = (char)*flash_count_reference;
+        pulse->delay_ticks = (char)flash_ticks;
     }
-    if (*local_1 != NONE)
+    if (*cancelled_icon_reference != NONE)
     {
-        s_hud_warning_pulse *local_11 = (s_hud_warning_pulse *)(local_3 + 0x2c) + *local_1;
-        local_11->is_fading = false;
-        local_11->repeat_count = 0;
-        local_11->delay_ticks = 0;
+        s_hud_warning_pulse *cancelled_pulse = (s_hud_warning_pulse *)(user_state + 0x2c) + *cancelled_icon_reference;
+        cancelled_pulse->is_fading = false;
+        cancelled_pulse->repeat_count = 0;
+        cancelled_pulse->delay_ticks = 0;
     }
 }

@@ -1,4 +1,7 @@
 // @flags /O2 /Gr
+/* Builds the collision shape of a vehicle's friction points in the memory of its definition: sets of up to
+   eight spheres, joined in one list. */
+
 #include "base_definitions.h"
 #include <new>
 #include "shape_child_list.h"
@@ -13,12 +16,14 @@ struct s_vehicle_sphere_set_child
     long collision_filter;
 };
 
-inline c_havok_shape_list::c_havok_shape_list(s_vehicle_sphere_set_child *arg_0, long arg_1)
+// Uses an array of children that the list does not own, which the top bit of capacity_and_flags says. The
+// volatile stores match the order of the original's code.
+inline c_havok_shape_list::c_havok_shape_list(s_vehicle_sphere_set_child *list, long count)
 {
     *(long volatile *)&user_value = 0;
-    *(long volatile *)&shape_count = arg_1;
-    *(s_vehicle_sphere_set_child *volatile *)&sphere_set_children = arg_0;
-    *(dword volatile *)&capacity_and_flags = arg_1 | 0x80000000;
+    *(long volatile *)&shape_count = count;
+    *(s_vehicle_sphere_set_child *volatile *)&sphere_set_children = list;
+    *(dword volatile *)&capacity_and_flags = count | 0x80000000;
 }
 
 inline c_physics_model_shape_list::c_physics_model_shape_list(s_vehicle_sphere_set_child *list, long count) : c_havok_shape_list(list, count)
@@ -28,27 +33,29 @@ inline c_physics_model_shape_list::c_physics_model_shape_list(s_vehicle_sphere_s
 
 typedef c_physics_model_shape_list c_havok_vehicle_sphere_list;
 
-// Constructs each sphere set in place, numbers it from one and links it into the vehicle shape list.
+// Constructs the sphere sets and their list in place when a map is loaded. The parameter is the physics part
+// of the vehicle's definition. The sets are numbered from 1, and c_query_batch_collector::collect finds the
+// friction point of a hit sphere from the number of its set.
 // @retail 0x205550
-void vehicle_construct_sphere_shapes(void *arg_0)
+void vehicle_construct_sphere_shapes(void *vehicle_physics)
 {
-    byte *local_0 = (byte *)arg_0;
-    if (*(long *)(local_0 + 0x4c))
+    byte *definition = (byte *)vehicle_physics;
+    if (*(long *)(definition + 0x4c))
     {
-        byte *local_1 = *(byte **)(local_0 + 0x50);
-        for (long local_2 = 0; local_2 < *(long *)(local_1 + 0x38); local_2++)
-            new (local_1 + 0x60 + local_2 * 0x90) c_havok_vehicle_sphere_set;
-        if (*(long *)(local_1 + 0x38) > 0)
+        byte *shape_block = *(byte **)(definition + 0x50);
+        for (long i = 0; i < *(long *)(shape_block + 0x38); i++)
+            new (shape_block + 0x60 + i * 0x90) c_havok_vehicle_sphere_set;
+        if (*(long *)(shape_block + 0x38) > 0)
         {
-            s_vehicle_sphere_set_child *local_3 = (s_vehicle_sphere_set_child *)(local_1 + 0x18);
-            for (long local_4 = 0; local_4 < *(long *)(local_1 + 0x38); local_4++)
+            s_vehicle_sphere_set_child *child_list = (s_vehicle_sphere_set_child *)(shape_block + 0x18);
+            for (long child_index = 0; child_index < *(long *)(shape_block + 0x38); child_index++)
             {
-                c_havok_vehicle_sphere_set *local_5 = (c_havok_vehicle_sphere_set *)(local_1 + 0x60 + local_4 * 0x90);
-                local_3[local_4].sphere_set = local_5;
-                local_3[local_4].collision_filter = 0;
-                local_5->user_value = local_4 + 1;
+                c_havok_vehicle_sphere_set *current_set = (c_havok_vehicle_sphere_set *)(shape_block + 0x60 + child_index * 0x90);
+                child_list[child_index].sphere_set = current_set;
+                child_list[child_index].collision_filter = 0;
+                current_set->user_value = child_index + 1;
             }
-            new (local_1) c_havok_vehicle_sphere_list(local_3, *(long *)(local_1 + 0x38));
+            new (shape_block) c_havok_vehicle_sphere_list(child_list, *(long *)(shape_block + 0x38));
         }
     }
 }

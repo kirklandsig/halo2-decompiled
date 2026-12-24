@@ -1,14 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr /GL-
-/* SIMULATION_MAP_DISPOSE.CPP: the simulation watcher's teardown: it detaches the
-   watcher from its network observer, clears its session and world, and
-   disposes of the simulation world.
-   Retail built it without LTCG: the watcher copy (`mov edx, eax`) is taken
-   from the global's second load before the observer slot's address is
-   formed (`add eax, 8`), and the clears store immediate zeros. That is what
-   VC gives when the two loads of g_simulation_session_tracker are merged only after code
-   generation, as for a global outside the LTCG image; with /GL the loads merge
-   first, the slot's address folds into the stores and a zero register takes
-   their place (55 bytes against 73, in src/simulation_world_and_updates.cpp). */
+/* What the simulation of a network game does when the game leaves a map. It is in a file of its own to match
+   the original's code. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -18,7 +10,10 @@ extern bool g_main_map_restart_in_progress;
 void game_results_finish_incomplete(void);
 void __stdcall simulation_world_dispose(c_simulation_world_state *world);
 
-// Detaches the watcher from its observer, session and world, and disposes of the world.
+// Detaches the watcher, which follows the machines and players of the session, from its network observer,
+// the session and the world, disposes of the world and closes the game results. A restart of the same map
+// (g_main_map_restart_in_progress) leaves all of it alone. The watcher is read from its global twice to
+// match the original's code.
 // @retail 0x67f60
 void simulation_leave_map(void)
 {
@@ -28,6 +23,7 @@ void simulation_leave_map(void)
 		byte **link = (byte **)((s_simulation_world_owner *)g_simulation_session_tracker)->observer;
 		if (*link)
 		{
+			// the observer's pointer back to the watcher
 			*(long *)(*link + 0x80) = 0;
 			*link = 0;
 		}

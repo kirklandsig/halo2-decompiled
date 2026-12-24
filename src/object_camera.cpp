@@ -1,14 +1,15 @@
 // @flags /O2 /arch:SSE /Gr
-/* OBJECT_CAMERA.CPP: showing an object's name with a caption (an outside
-   function script evaluator hs_evaluate_object_camera needs) */
+/* The object camera: a camera that scripts place at a marker of a named scenario object. The view from it is
+   drawn by render_object_camera_view. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
 #include "object_markers.h"
 
-/* the object name caption (g_object_camera, defined in hs_game_evaluators.cpp):
-   the object, its name, a string id and how long to show it */
+/* The state of the object camera, as it lies in g_object_camera: the object, the object's name in the
+   scenario, the string id of the marker, and in `seconds` the field of view in degrees, 0 to leave it as it
+   is. The two flags note that the object has no such marker or more than one. */
 struct s_object_name_caption
 {
 	long object_index;
@@ -27,7 +28,7 @@ struct s_object;
 s_object *object_try_get(long object_index, dword type_mask);
 transform4x3f *object_nodes_get(long object_index, long *node_count);
 
-/* the scenario's object names (g_scenario +0x4c), 0x24 bytes each */
+/* an object name of the scenario */
 struct s_scenario_object_name
 {
 	char name[0x20];
@@ -66,7 +67,8 @@ void object_camera_clear(void)
 	g_object_camera_replaces_view = false;
 }
 
-// Attaches the object camera to a marker of an object, with a field of view of 10 to 160 degrees.
+// Attaches the object camera to a marker of an object. `seconds` is the field of view in degrees, limited to
+// 10 to 160; 0 leaves the field of view as it is. NONE as the object turns the camera off.
 // @retail 0x25600
 void object_camera_set(long object_index, long string_handle, real seconds)
 {
@@ -114,7 +116,8 @@ void object_camera_set(long object_index, long string_handle, real seconds)
 	}
 }
 
-// Gives the transform of the camera marker, or of the first node of the object; false when there is none.
+// Gives the transform of the camera marker, or of the object's first node when the marker is missing. Without
+// either it returns false and the identity matrix, and turns off the camera of an object that has no nodes.
 // @retail 0x256f0
 bool object_camera_get_transform(transform4x3f *out)
 {

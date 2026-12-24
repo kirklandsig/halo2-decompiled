@@ -1,6 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
-/* the render state constants of a projected source: built without /Op, which
-   keeps sqrt and tan inline (src/render_pass_states.cpp is /Op) */
+/* A projected light needs a shadow map sized to its beam. The renderer uses nine rows of
+   vertex constants to project geometry into the map and measure depth along the beam. */
 
 #include "base_definitions.h"
 #include "reset_storage.h"
@@ -18,12 +18,8 @@ void render_target_set_size(long index, dword width, dword height);
 long real_ceiled_to_long(real value);
 extern real g_shadow_map_vertex_constants[36];
 
-/* sets the vertex constants of a projected source: the depth row scaled by the
-   inverse distance, the target's width and height (a size from the source's
-   extent, kept within the size limit, split by the aspect and rounded up to a
-   multiple of 64), the border terms, and the near and far planes along the
-   source's direction. The source's kind is 1 or 2 here; only kind 1 has an
-   offset. */
+/* The matrix supplies the light frame, state holds the beam shape and tag holds the light definition.
+   Depth scales by the inverse of the far distance. Only projection mode 1 includes the origin offset. */
 // @retail 0x48ee0
 void light_shadow_set_constants(byte const *matrix, byte const *state, byte const *tag)
 {
@@ -32,9 +28,8 @@ void light_shadow_set_constants(byte const *matrix, byte const *state, byte cons
     real distance;
     real offset;
 #if GAME_BUILD
-    /* the console tests for kind 1 alone, so any other runs case 2. Every light of the game's maps is of kind 1 or 2,
-       but the kind is 0 as a level gives way to the next (src/contrail_rendering.cpp has the same), and another compiler
-       goes on with no distance then */
+    /* Map lights use mode 1 or 2, but mode 0 occurs between levels. The PC version follows the console
+       and treats every mode except 1 as mode 2 so the distance is always set. */
     switch (*(short const *)(tag + 0x8e) == 1 ? 1 : 2)
 #else
     switch (*(short const *)(tag + 0x8e))
@@ -67,6 +62,8 @@ void light_shadow_set_constants(byte const *matrix, byte const *state, byte cons
         mode = 1;
     else
         mode = 0;
+    /* The beam width at the far plane determines the map size. Object shadows use a fixed
+       128 by 128 map. Other shadows have a budget of 512 by 512 pixels. */
     real extent = *(real const *)(state + 4);
     if (*(real const *)(state + 0xc) > 0.0f)
         extent += (real)tan(*(real const *)(state + 0xc) * 0.5f) * distance * 2.0f;
@@ -76,6 +73,8 @@ void light_shadow_set_constants(byte const *matrix, byte const *state, byte cons
     real size = ((real)sqrt(extent * extent * *(real const *)(state + 8)) * 0.33333334f + *(real const *)(tag + 0x10) * 0.125f) *
         (maximum - 128.0f) * g_reset_storage.shadow_resolution_scale + 128.0f;
     real clamped = size < 128.0f ? 128.0f : size > maximum ? maximum : size;
+    /* Each side rounds up to a multiple of 64 pixels after the aspect ratio is applied.
+       If the area is too large, the longer side shrinks in the same increments. */
     long width = (real_ceiled_to_long(clamped / aspect) + 63) & ~63;
     long height = (real_ceiled_to_long(clamped * aspect) + 63) & ~63;
     if (width * height > max_width * max_height)
@@ -89,6 +88,7 @@ void light_shadow_set_constants(byte const *matrix, byte const *state, byte cons
     g_texture_stage_storage.textures[1][2] = 0;
     g_texture_stage_storage.textures[1][3] = 0;
     texture_stages_apply();
+    /* Both paths use the full 24-bit depth range. Object shadows leave the size of target 9 unchanged. */
     if ((bool)((g_render_view_storage.flags >> 4) & 1) && !(bool)((g_render_view_storage.flags >> 5) & 1))
     {
         g_shadow_map_vertex_constants[8] = maximum;
@@ -104,15 +104,19 @@ void light_shadow_set_constants(byte const *matrix, byte const *state, byte cons
         g_shadow_map_vertex_constants[10] = 16777215.0f;
         g_shadow_map_vertex_constants[11] = 1.0f;
     }
+    /* The window starts at full size. shadow_map_fit_window can later change this scale and offset. */
     g_shadow_map_vertex_constants[32] = 1.0f;
     g_shadow_map_vertex_constants[33] = 1.0f;
     g_shadow_map_vertex_constants[34] = 0.0f;
     g_shadow_map_vertex_constants[35] = 0.0f;
+    /* Modes 1 and 2 scale the border by the fraction of the maximum width in use. */
     if (mode > 0)
         border = (0.75f * (real)width) / maximum;
     g_shadow_map_vertex_constants[12] = border + 0.5f;
     g_shadow_map_vertex_constants[13] = 0.5f - border;
     g_shadow_map_vertex_constants[15] = 0.0f;
+    /* The first plane faces back toward the light from 0.01 units in front of it.
+       The second maps the interval between the near and far distances to the range 0 to 1. */
     vector3f const &direction = *(vector3f const *)(matrix + 0x28);
     point3f const &origin = *(point3f const *)matrix;
     plane3f *plane = (plane3f *)&g_shadow_map_vertex_constants[16];

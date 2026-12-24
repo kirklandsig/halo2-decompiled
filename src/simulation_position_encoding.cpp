@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* SIMULATION_POSITION_ENCODING.CPP: positions in the simulation's messages, quantized to
-   a number of bits per axis over the world's bounds (or over -10..10) and
-   written to or read from a bitstream */
+/* Positions in the messages of the simulation, each axis as a number of the given bits that is spread over
+   the bounds of the world, or over -10 to 10 for a relative position. The list of the machines in a game is
+   written and read here too. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -29,17 +29,16 @@ struct s_world_bounds_view
 	real_bounds bounds[3];
 };
 
-/* the leaf of the world's bsp a point is in */
+/* the leaf of the world that a point is in, or NONE when it is outside the world */
 static inline long world_leaf(real const *point)
 {
 	return bsp3d_find_leaf(g_structure_bsp3d, 0, (point3f *)point);
 }
 
-/* the small range of the relative positions */
+/* the range of a relative position on each axis */
 const real_bounds g_simulation_relative_position_bounds_table[3] = { { -10.0f, 10.0f }, { -10.0f, 10.0f }, { -10.0f, 10.0f } };
 
-/* the steps tried, one quantum each way, when a quantized position falls
-   outside the world */
+/* the steps tried, at most one unit on each axis, when a quantized position is outside the world */
 long g_simulation_position_nudge_table[14][3] =
 {
 	{ 0, 0, 1 },
@@ -58,7 +57,7 @@ long g_simulation_position_nudge_table[14][3] =
 	{ 0, 0, -1 },
 };
 
-/* a quantized position moved by one step, if it stays in range */
+/* Moves a quantized position by one step; false if it does not stay in the range of its bits. */
 static __forceinline bool quantized_step(long *candidate, long const *quantized, long const *step, long bits)
 {
 	for (long axis = 0; axis < 3; axis++)
@@ -70,8 +69,8 @@ static __forceinline bool quantized_step(long *candidate, long const *quantized,
 	return true;
 }
 
-/* writes a world position; when asked, a quantized position outside the
-   world is moved by one quantum to a neighbour inside it */
+/* Writes a position in the world. The loss of precision can put a point near a wall outside the world. With
+   keep_inside, the first neighbour in g_simulation_position_nudge_table that is inside is written instead. */
 // @retail 0x86d20
 void simulation_write_position(s_bitstream *stream, real const *position, long bits, bool keep_inside)
 {
@@ -105,7 +104,7 @@ void simulation_write_position(s_bitstream *stream, real const *position, long b
 		bitstream_write_number(stream, quantized[i], bits);
 }
 
-/* reads a world position */
+/* Reads a position in the world. */
 // @retail 0x86e40
 void simulation_read_position(s_bitstream *stream, real *position, long bits)
 {
@@ -116,21 +115,21 @@ void simulation_read_position(s_bitstream *stream, real *position, long bits)
 	real3_dequantize_in_bounds((real const *)world->bounds, bits, position, quantized);
 }
 
-/* whether two world positions quantize to within one quantum of each other */
+/* Tells whether two positions in the world differ by at most one unit on each axis when quantized. */
 // @retail 0x86e90
 byte simulation_positions_close(long bits, real const *a, real const *b)
 {
-	s_world_bounds_view *local_0 = (s_world_bounds_view *)g_loaded_level_section;
+	s_world_bounds_view *world = (s_world_bounds_view *)g_loaded_level_section;
 	long quantized_a[3];
 	long quantized_b[3];
-	real3_quantize_in_bounds(a, local_0->bounds, bits, quantized_a);
-	real3_quantize_in_bounds(b, local_0->bounds, bits, quantized_b);
+	real3_quantize_in_bounds(a, world->bounds, bits, quantized_a);
+	real3_quantize_in_bounds(b, world->bounds, bits, quantized_b);
 	if (abs(quantized_a[0] - quantized_b[0]) > 1 || abs(quantized_a[1] - quantized_b[1]) > 1 || abs(quantized_a[2] - quantized_b[2]) > 1)
 		return false;
 	return true;
 }
 
-/* writes a position relative to something, over -10..10 */
+/* Writes a position relative to a point that the reader knows; each axis is limited to -10 to 10. */
 // @retail 0x86f10
 void simulation_write_relative_position(s_bitstream *stream, long bits, real const *position)
 {
@@ -140,7 +139,7 @@ void simulation_write_relative_position(s_bitstream *stream, long bits, real con
 		bitstream_write_number(stream, quantized[i], bits);
 }
 
-/* reads a position relative to something */
+/* Reads a position that simulation_write_relative_position wrote. */
 // @retail 0x86f50
 void simulation_read_relative_position(s_bitstream *stream, long bits, real *position)
 {
@@ -150,15 +149,14 @@ void simulation_read_relative_position(s_bitstream *stream, long bits, real *pos
 	real3_dequantize_in_bounds((real const *)g_simulation_relative_position_bounds_table, bits, position, quantized);
 }
 
-
-/* the machines of a game: a mask and their addresses */
+/* the machines of a game: a mask of those present and their addresses */
 struct s_simulation_machine_list
 {
 	dword mask;
 	byte addresses[16][6];
 };
 
-/* writes the machines of a game */
+/* Writes the machines of a game: the mask, then the addresses of those present. */
 // @retail 0x87c00
 void simulation_write_machines(s_bitstream *stream, s_simulation_machine_list const *machines)
 {
@@ -170,7 +168,7 @@ void simulation_write_machines(s_bitstream *stream, s_simulation_machine_list co
 	}
 }
 
-/* reads the machines of a game; false when the stream ran out */
+/* Reads the machines of a game; false when the stream ran out. */
 // @retail 0x87c80
 bool simulation_read_machines(s_bitstream *stream, s_simulation_machine_list *machines)
 {

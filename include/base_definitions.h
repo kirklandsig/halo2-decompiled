@@ -1,4 +1,4 @@
-/* BASE_DEFINITIONS.H: basic types and conventions shared by every source file */
+/* The basic types and macros that every source file uses. */
 
 #ifndef BASE_DEFINITIONS_H
 #define BASE_DEFINITIONS_H
@@ -8,20 +8,18 @@ typedef unsigned short word;
 typedef unsigned long dword;
 typedef float real;
 
+/* no index, no tag, no name */
 #define NONE -1
 
 #ifndef NULL
 #define NULL 0
 #endif
 
-/* Bungie's static functions. Empty here, so the build's stand-in callers in
-   other files can reach them; LTCG sees the whole program either way. */
+/* Marks a function meant for its own file only. It is empty, so such a function is not static. */
 #define PRIVATE
 
-/* Bit tests. Halo 2 reads a flag as a 1-bit bitfield of a 16-bit flags word
-   converted to bool; this is the only form VC7.1 LTCG compiles to
-   "mov al,[mem]; shr al,N; test al,1" (plain masks, (x >> n) & 1, inline
-   functions and c_flags-style templates all fold to "test byte ptr [mem], mask"). */
+/* Reads a flag that is a bitfield of one bit. Written this way to match the original's code, where a plain
+   mask test would come out different. */
 #define TEST_FIELD_BIT(field) ((bool)(field))
 
 #endif

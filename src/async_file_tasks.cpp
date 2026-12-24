@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* ASYNC_FILE_TASKS.CPP: file operations queued on the asynchronous task queue
-   (async.cpp): create, read, write, copy, size, flush and close, each a task
-   callback and the function that queues it. */
+/* The file operations of the asynchronous task queue (async.cpp): open, read, write, copy, resize, size,
+   flush and close. Each one is a task callback and the function that queues it. A callback returns 1 when
+   it has finished and 0 to be called again, so that long transfers go in steps and leave room for more
+   urgent tasks. */
 
 #include "base_definitions.h"
 #include "async.h"
@@ -10,7 +11,7 @@
 
 char *string_append_suffix(char *string, const char *suffix);
 
-/* the largest read and write one step of a task makes */
+/* the most bytes that one step of a task reads or writes */
 dword g_async_file_max_read_bytes = 0x40000;
 dword g_async_file_max_write_bytes = 0x40000;
 
@@ -25,6 +26,8 @@ static inline bool file_set_position_inline(HANDLE file, long offset, LONG high)
 	return SetFilePointer(file, offset, &high, FILE_BEGIN) != INVALID_SET_FILE_POINTER;
 }
 
+/* Cuts the next part of a string off at a delimiter and returns it, or null at the end. next gets the rest
+   of the string. */
 static inline char *string_next_token(char *string, char const *delimiters, char **next)
 {
 	char *end = string;
@@ -89,7 +92,11 @@ long __stdcall async_open_task_run(s_async_task *task)
 
 long async_open_queue_task(char const *path, dword access_flags, long disposition, dword file_flags, long category, long priority, s_file_handle *file, bool volatile *done);
 
-// Queues a task that opens or creates a file with the given access, disposition and caching flags.
+/* Queues a task that opens or creates a file. The task keeps the path's address, so the string must last
+   until it is done. access_flags: bit 0 read, bit 1 write; a file not opened for writing can be read by
+   others too. disposition: 0 open an existing file, 1 create it or replace the old one, 2 create it only
+   if it does not exist, 3 open or create it, 4 the same and make the missing directories of its path, 5
+   open and empty it. file_flags: bit 0 no buffering, bit 1 random access, bit 2 reading from start to end. */
 // @retail 0x1a0b40
 long async_open_queue_task(
 	char const *path,
@@ -159,6 +166,8 @@ long async_open_queue_task(
 	return async_task_submit(priority, &task, category, async_open_task_run, done);
 }
 
+/* One step of a file copy: first the size and position of the source, then the position of the
+   destination, then reads and writes of 64 KB in turn until a read comes back short. */
 // @retail 0x1a0c90
 long __stdcall async_copy_file_callback(s_async_task *task)
 {
@@ -221,6 +230,8 @@ long __stdcall async_copy_file_callback(s_async_task *task)
 	return finished != false;
 }
 
+/* Copies a whole file into another at priority 6 and waits until it is done. False if it fails. The
+   pragmas are there to match the original's code. */
 #pragma inline_depth(0)
 // @retail 0x1a0da0
 bool async_copy_file(s_file_handle source, s_file_handle destination, long category)
@@ -260,16 +271,16 @@ long __stdcall async_read_task_step(s_async_task *task)
 
 	if (read->size - read->bytes_read <= size)
 		size = read->size - read->bytes_read;
-	DWORD local_0 = 0;
+	DWORD bytes_this_step = 0;
 	if (file_seek_from_start(read->file.handle, read->offset) != INVALID_SET_FILE_POINTER)
 	{
-		ReadFile(read->file.handle, (byte *)read->buffer + read->bytes_read, size, &local_0, NULL);
-		read->bytes_read += local_0;
-		read->offset += local_0;
+		ReadFile(read->file.handle, (byte *)read->buffer + read->bytes_read, size, &bytes_this_step, NULL);
+		read->bytes_read += bytes_this_step;
+		read->offset += bytes_this_step;
 		if (read->bytes_read_out)
 			*read->bytes_read_out = read->bytes_read;
 	}
-	if (read->size == read->bytes_read || local_0 < size)
+	if (read->size == read->bytes_read || bytes_this_step < size)
 		return 1;
 	return 0;
 }
@@ -298,11 +309,12 @@ long async_read_queue_task(
 	return async_task_submit(priority, &task, category, async_read_task_step, done);
 }
 
-// Writes the next part of a write task's buffer to its file, and flushes the file at the end if asked.
+/* Writes the next part of a write task's buffer to its file and flushes the file at the end if asked. A write
+   that comes back short also ends the task. */
 // @retail 0x1a0fb0
 long __stdcall async_write_task_step(s_async_task *task)
 {
-	long local_0 = 0;
+	long finished = 0;
 	s_write_position_task *write = &task->write_position;
 	DWORD bytes_written = NONE;
 
@@ -316,18 +328,18 @@ long __stdcall async_write_task_step(s_async_task *task)
 		write->bytes_written += bytes_written;
 		write->offset += bytes_written;
 		if (write->size != write->bytes_written && bytes_written >= size)
-			goto local_1;
+			goto step_done;
 		if (write->bytes_written_out)
 			*write->bytes_written_out = write->bytes_written;
 	}
-	local_0 = 1;
+	finished = 1;
 	if (write->flags & 1)
 		FlushFileBuffers(write->file.handle);
-local_1:
-	return local_0;
+step_done:
+	return finished;
 }
 
-// Queues a task that writes a buffer to a position in a file, with a flush at the end if asked.
+// Queues a task that writes a buffer to a position in a file. The buffer must last until it is done.
 // @retail 0x1a1050
 long async_write_queue_task(
 	s_file_handle file,
@@ -355,6 +367,8 @@ long async_write_queue_task(
 	return async_task_submit(priority, &task, category, async_write_task_step, done);
 }
 
+/* One step of a copy between two files: a read into the buffer, or the write of what was read. Ends when
+   all is copied or when a read or write comes back short. */
 // @retail 0x1a1100
 long __stdcall async_copy_position_callback(s_async_task *task)
 {
@@ -399,6 +413,8 @@ long __stdcall async_copy_position_callback(s_async_task *task)
 	return finished;
 }
 
+/* Queues a task that copies a number of bytes from a position in one file to a position in another through
+   a buffer that holds all of them. */
 // @retail 0x1a1210
 long async_copy_position(
 	s_file_handle source,
@@ -428,6 +444,7 @@ long async_copy_position(
 	return async_task_submit(priority, &task, category, async_copy_position_callback, done);
 }
 
+// Sets the size of the task's file by moving to that position and ending the file there.
 // @retail 0x1a12c0
 long __stdcall async_set_file_size_callback(s_async_task *task)
 {
@@ -457,6 +474,8 @@ long async_resize_queue_task(s_file_handle file, dword size, long category, long
 	return async_task_submit(priority, &task, category, async_set_file_size_callback, done);
 }
 
+/* One step of loading a whole file: open it, find its size, then read it and close it. A file larger than the
+   buffer is read as far as the buffer goes. */
 // @retail 0x1a13a0
 long __stdcall async_read_entire_file_callback(s_async_task *task)
 {
@@ -573,6 +592,7 @@ long __stdcall async_flush_file_callback(s_async_task *task)
 	return 1;
 }
 
+// Queues a task that writes what is still buffered for a file to the disc.
 // @retail 0x1a16a0
 long async_flush_file(s_file_handle file, long category, long priority, bool volatile *done)
 {
@@ -584,6 +604,7 @@ long async_flush_file(s_file_handle file, long category, long priority, bool vol
 	return async_task_submit(priority, &task, category, async_flush_file_callback, done);
 }
 
+// Flushes a file at priority 6 and waits until it is done.
 // @retail 0x1a0af0
 void async_flush_file_blocking(s_file_handle file, long category)
 {
@@ -593,7 +614,9 @@ void async_flush_file_blocking(s_file_handle file, long category)
 	async_wait_until_done(&done, false);
 }
 
-/* file reads of equal priority run in order of their position */
+/* Tells whether a task goes before another one in the work list. The higher priority goes first, then
+   reads go before other tasks. Two reads are ordered by file and offset, counted from the last read passed
+   in the list and wrapping around, so that the reads go on in one direction. state remembers that read. */
 // @retail 0x1a1720
 bool async_task_should_run_before(
 	s_async_insert_state *state,
@@ -651,11 +674,10 @@ bool async_task_should_run_before(
 	return result;
 }
 
-/* unknown_1a1870.cpp */
 struct file_reference_data;
 char *file_reference_get_path(file_reference_data const *file, char *path);
 
-/* opens or creates a file reference's file and waits for it */
+// Opens or creates the file of a file reference at priority 6 and waits until it is done.
 // @retail 0x1a0a70
 void async_create_file_blocking(file_reference_data const *s_file_path_record, dword access_flags, long disposition, dword file_flags, long category, s_file_handle *file)
 {

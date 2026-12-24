@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): queries between the two sides of a
-// pair passed on to the function that runs them, with the sides changed.
+// Havok (third-party physics library): closest points, casts and contacts of a box and a sphere, in that
+// order. Each runs the query for a sphere and a box with the two sides swapped and turns the results back.
 #include "sphere_box_pair.h"
 #include "havok_reversed_collectors.h"
 #include "havok_reversed_cast.h"
@@ -9,7 +9,7 @@ void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *in
 
 void __cdecl havok_sphere_box_closest_points(void const *a, void const *b, void const *input, void *collector);
 
-// the query with the two sides the other way round, its hits passed on as seen from the other side
+// Passes the contact of a box and a sphere to the collector, for a pair that has no agent.
 // @retail 0x2f2640
 void __cdecl havok_box_sphere_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
@@ -17,8 +17,8 @@ void __cdecl havok_box_sphere_closest_points(void const *a, void const *b, void 
 	havok_sphere_box_closest_points(b, a, input, &flipped);
 }
 
-// the query with the two sides the other way round: its direction turned
-// around, and each collector wrapped in one that turns its results back
+// Casts a box along the direction of the input against a sphere. The sides are swapped, so the direction is
+// reversed too. The second collector may be null.
 // @retail 0x2f26a0
 void __cdecl havok_box_sphere_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {
@@ -37,8 +37,8 @@ void __cdecl havok_box_sphere_linear_cast(void const *a, void const *b, void con
 	}
 }
 
-// with the two sides the other way round, the normals of the hits it adds
-// flipped back
+// Brings the contact of the pair up to date and adds it to the collector. Only the normals of the hits added
+// here are reversed; those that were in the list before are left alone.
 // @retail 0x2f27a0
 void c_havok_box_sphere_agent::process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
 {

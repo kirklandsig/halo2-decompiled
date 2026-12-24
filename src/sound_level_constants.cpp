@@ -1,11 +1,11 @@
 // @flags /O2 /Gr /GL-
-/* SOUND_LEVEL_CONSTANTS.CPP: the shared -64 dB floor, in read-only data.
-   Kept out of whole-program optimization, so the gain reader at sound_gain_from_silence
-   loads this word, as retail does, instead of an immediate. */
+/* Constants that code in other files loads from memory: the level of silence, -64 decibels, and the numbers
+   1 and 2. They are compiled apart from their readers. Written this way to match the original's code. */
 
 #include "sound_mixbins.h"
 
 s_decibel_constant const g_sound_silence_db = { -64.0f };
 extern real const g_math_real_one = 1.0f;
-/* 0x200747 multiplies the pulse interval by this read-only word. */
+
+/* new_hud_warning_icons_draw multiplies the delay of a pulse by it. */
 extern real const g_45dc0c = 2.0f;

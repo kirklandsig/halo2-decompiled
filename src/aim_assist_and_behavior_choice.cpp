@@ -1,4 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
+/* Aim assistance for players, and the choice of an ai actor's next behavior. The first part collects the
+   targets in a cone around the view and rates them by angle and distance; the best one gives turn rates that
+   follow it, and shots are bent toward it. The second part picks the running child of each behavior group
+   from tables, timers and requests (actor_behavior.cpp keeps the stack of running behaviors). */
 #include "object_masks_storage.h"
 #include <math.h>
 #include <stdlib.h>
@@ -11,7 +15,7 @@
 #include "vector_products.h"
 #include "squads.h"
 
-/* ---- views of the data used below ---- */
+/* Records of the game, with only the fields that this file uses. */
 
 struct s_object_view
 {
@@ -59,14 +63,15 @@ struct s_definition_view
 	byte unknown8c[0xd4 - 0x8c];
 };
 
-/* the tag that holds a set of 0x83 slot types (the definition's tag_index88,
-   a tag element's tag_index, a character's +0x20) */
+/* A style: the set of behavior types it allows. A command script (style_tag_index), a character's entry for a
+   vehicle (tag_index) and the character itself (at offset 0x20) can each name one. */
 struct s_type_mask_definition
 {
 	byte unknown00[0x38];
 	dword enabled_types[5];
 };
 
+/* an aiming candidate (s_sort_candidate_view) as the sorting reads it */
 struct s_sort_element
 {
 	long identifier;
@@ -83,36 +88,30 @@ struct s_sort_element
 
 #define OBJECT_HEADER(index) (&((s_object_header *)g_object_headers->data)[(index) & 0xffff])
 
-
-/* ---- callees ---- */
-
 void bit_vector_intersect(dword *result, dword *a, dword *b, long bit_count);
 
-/* ---- globals ---- */
-
+/* The behaviors requested for each group in this decision step: up to three rows with one entry for each
+   group, how many of them a group has, and one bit for each group that has any. */
 s_candidate_table g_actor_behavior_requests[3];
 byte g_actor_behavior_request_counts[0x84];
 dword g_actor_behavior_requested_groups[5];
 s_sort_globals *g_aim_assist_sort_settings;
 s_flag_bits g_actor_behavior_default_types;
 
-/* ---- helpers ---- */
-
 #define ACTION_ID_VALID(id) ((id) >= 0 && (id) < 0x83)
 
-/* whether the type's bit is set in the enabled set g_actor_behavior_allowed_types */
+/* whether the deciding actor may use the behavior type */
 PRIVATE __forceinline bool action_type_bit_set(short id)
 {
 	return (g_actor_behavior_allowed_types[id >> 5] & (1 << (id & 0x1f))) != 0;
 }
 
-/* whether the handler is enabled in this build */
+/* Whether a behavior may run now: it has not been refused in this decision step, its handler allows the
+   actor's state, and the actor may use its type. */
 #define ACTION_HANDLER_ENABLED(id) \
 	(g_actor_behavior_handler_table[id]->disabled_decision_stamp != g_actor_behavior_decision_stamp && (g_actor_behavior_handler_table[id]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask && action_type_bit_set(id))
 
-/* ---- functions ---- */
-
-// Tells whether an object of the right kind is shown and, if a unit, not fully camouflaged.
+// Tells whether a biped, vehicle or machine is shown and, if it is a unit, not fully camouflaged.
 // @retail 0x1a58b0
 bool aim_assist_object_can_be_target(long object_index)
 {
@@ -126,11 +125,12 @@ bool aim_assist_object_can_be_target(long object_index)
 	}
 	return false;
 }
+
 void __stdcall biped_get_autoaim_capsule(point3f *bottom, vector3f *axis, long object_index, real *radius);
 void capsule_find_point_nearest_line(vector3f const *b, vector3f const *a, point3f *out, point3f const *c, point3f const *p, real radius);
 
-/* the point of the object's capsule axis nearest the line from origin along
-   direction, into out; false when the capsule has no radius */
+/* Gets the point of the biped's aim capsule nearest to the line from origin along direction; false when the
+   capsule has no radius. */
 // @retail 0x1a62e0
 bool aim_assist_get_biped_point(long object_index, point3f const *origin, vector3f const *direction, point3f *out)
 {
@@ -147,7 +147,8 @@ bool aim_assist_get_biped_point(long object_index, point3f const *origin, vector
 	return result;
 }
 
-// Finds the point of a capsule nearest to a line, moved toward the line by at most the radius.
+// Finds the point of a capsule nearest to a line: the nearest point of its axis, moved toward the line by at
+// most the radius. The capsule's axis is b from the point p; the line runs from c along the unit vector a.
 // @retail 0x1a6340
 void capsule_find_point_nearest_line(vector3f const *b, vector3f const *a, point3f *out, point3f const *c, point3f const *p, real radius)
 {
@@ -199,7 +200,8 @@ void capsule_find_point_nearest_line(vector3f const *b, vector3f const *a, point
 	out->z = out->z - w.k;
 }
 
-// Finds the point of a sphere nearest to a line, moved toward the line by at most the radius.
+// Finds the point of a sphere nearest to a line: the centre p, moved toward the line by at most the radius.
+// The line runs from c along the unit vector a.
 // @retail 0x1a65b0
 void sphere_find_point_nearest_line(vector3f const *a, point3f *out, point3f const *p, point3f const *c, real radius)
 {
@@ -226,7 +228,10 @@ void sphere_find_point_nearest_line(vector3f const *a, point3f *out, point3f con
 	out->y = out->y - w.j;
 	out->z = out->z - w.k;
 }
-// Orders two aiming candidates by strength, then by distance and angle, for sorting the best first.
+
+// Orders two aiming candidates for sorting the best first: by the three strengths, then the smaller distance
+// and angle, then an enemy before others, then the object index. For a weapon that is ready to track in mode
+// 1, or that tracks in mode 2, a candidate that it cannot track loses 0.5 of its first strength.
 // @retail 0x1a66f0
 int __cdecl aim_assist_candidate_compare(s_sort_element const *a, s_sort_element const *b)
 {
@@ -296,7 +301,10 @@ bool __fastcall player_is_seated(long player_index)
 	}
 	return result;
 }
-// Merges the extra behaviors of an actor type into a group's children, each in its place.
+
+// Merges the extra children of an actor type into a group's own children, each in its place (kind in
+// s_candidate_entry), up to 50 in all. The list is used in its order: an entry waits for its place, and one
+// of kind 1, which is not handled here, holds back all that follow it.
 // @retail 0x1a6ea0
 short actor_behavior_merge_children(s_action_node **out, s_candidate_list *list, s_action_node *nodes, short node_count)
 {
@@ -384,7 +392,8 @@ void actor_behavior_stamp_running(long owner_index)
 	}
 }
 
-// Asks whether the running child of a group goes on, ends or hands over to another behavior.
+// Asks whether the running child of a group goes on, ends or hands over to another behavior. out gets the
+// type that runs on or takes over, or NONE. A child that does not go on gets the state 1 (stopped).
 // @retail 0x1a7030
 short actor_behavior_evaluate_child(long owner_index, short slot_index, long argument, short *out)
 {
@@ -444,40 +453,42 @@ short actor_behavior_evaluate_child(long owner_index, short slot_index, long arg
 	return result;
 }
 
-/* link a node in after an element */
-PRIVATE __forceinline void behavior_node_insert_after(s_action_node *arg_0, s_action_node *arg_1)
+/* links a node in right behind an element, with the order 0 */
+PRIVATE __forceinline void behavior_node_insert_after(s_action_node *element, s_action_node *node)
 {
-	arg_1->next = arg_0->next;
-	arg_0->next = arg_1;
-	arg_1->order = 0;
+	node->next = element->next;
+	element->next = node;
+	node->order = 0;
 }
 
-/* link a node into the list of an element, after the nodes of a lower order */
-PRIVATE __forceinline void behavior_node_insert_by_order(s_action_node *arg_0, s_action_node *arg_1, short arg_2)
+/* links a node into the list of an element, behind the nodes of a lower order */
+PRIVATE __forceinline void behavior_node_insert_by_order(s_action_node *element, s_action_node *node, short node_order)
 {
-	if (arg_0->next)
+	if (element->next)
 	{
 		do
 		{
-			if (!arg_0->next || arg_0->next->order >= arg_2)
+			if (!element->next || element->next->order >= node_order)
 			{
-				arg_1->next = arg_0->next;
-				arg_0->next = arg_1;
+				node->next = element->next;
+				element->next = node;
 				break;
 			}
-			arg_0 = arg_0->next;
+			element = element->next;
 		}
-		while (arg_0);
+		while (element);
 	}
 	else
 	{
-		arg_1->next = 0;
-		arg_0->next = arg_1;
+		node->next = 0;
+		element->next = node;
 	}
-	arg_1->order = arg_2;
+	node->order = node_order;
 }
 
-// Links the behaviors requested for a group into its children: before, after or instead of the ones named.
+// Links the behaviors requested for a group to its children and tells whether there are any. kind in
+// s_candidate_entry says where each one goes. The order of a linked behavior says when
+// actor_behavior_choose_best_child looks at it: 0 before the child, 1 in place of it, 2 after it.
 // @retail 0x1a71f0
 bool actor_behavior_link_requests(short count, short id, s_action_node **list)
 {
@@ -531,8 +542,8 @@ bool actor_behavior_link_requests(short count, short id, s_action_node **list)
 	return result;
 }
 
-/* where each handler's nodes start in g_actor_behavior_child_nodes and how many there are, by
-   handler and actor type (filled by actor_behavior_tables_initialize) */
+/* where the children of a group start in g_actor_behavior_child_nodes and how many there are, by the group's
+   behavior type and the actor type (filled by actor_behavior_tables_initialize) */
 struct s_action_table_entry
 {
 	short index;
@@ -543,8 +554,9 @@ struct s_action_table_entry
 s_action_table_entry g_actor_behavior_children_table[k_slot_type_count][0x14];
 s_action_node *g_actor_behavior_child_nodes[0x898];
 
-/* the candidate lists of each actor type (0x14 types): the lists by slot
-   type, each with its candidate entries (retail's data at 0x470c60..0x470f10) */
+/* The extra children that each of the 20 actor types gives to the behavior groups, by the group's type. In an
+   entry, unknown4 is the timer and unknown8 the delay in seconds (s_action_node). An entry that puts the type
+   NONE in place of a child takes that child out. */
 #define CANDIDATE(kind, key, node_key, unknown4, unknown8) { kind, key, { node_key, 1, unknown4, { 0 }, unknown8, 0, 0 } }
 
 s_candidate_entry g_actor_behavior_elite_root_overrides_table[1] = { CANDIDATE(3, 0x2a, 0x78, NONE, 0.0f) };
@@ -603,8 +615,8 @@ s_candidate_group g_actor_behavior_overrides_table[0x14] =
 	{ g_actor_behavior_juggernaut_override_lists_table, 1 },
 };
 
-/* builds g_actor_behavior_children_table and g_actor_behavior_child_nodes: the actions of each kind 1 handler for each
-   actor type */
+/* Builds the children of every behavior group (a handler of kind 1) for each actor type: the group's own
+   children with the extra ones of the actor type merged in. */
 // @retail 0x1a6d80
 void actor_behavior_tables_initialize(void)
 {
@@ -646,7 +658,8 @@ void actor_behavior_tables_initialize(void)
 	}
 }
 
-// the nodes of a handler's actions for the owner's actor type: whether the handler took them, and how many
+// Gets the children of a group for the owner's actor type, with the behaviors requested for it linked in.
+// valid tells whether there are any of those.
 // @retail 0x1a73c0
 s_action_node **actor_behavior_get_children(long owner_index, short id, bool *valid, short *count)
 {
@@ -659,6 +672,8 @@ s_action_node **actor_behavior_get_children(long owner_index, short id, bool *va
 	*count = node_count;
 	return nodes;
 }
+
+/* the start of an s_action_node, as the priority check reads it */
 struct s_action_request
 {
 	short id;
@@ -668,13 +683,17 @@ struct s_action_request
 	real seconds;
 };
 
+/* the slot of the group; time is the tick at which the group started */
 struct s_action_context
 {
 	byte unknown00[8];
 	long time;
 };
 
-// Finds the priority of a child behavior now, or 0 when it is disabled or its delay has not passed.
+// Gets the type and priority of a child behavior now; NONE and 0 when it may not run or its delay has not
+// passed. A trigger (a handler of kind 0) names the behavior to run, always with priority 3. The timer -2
+// allows a child only in the tick in which its group starts. The timers 0 to 13 belong to the actor and are
+// set again each time the child is looked at, whether it is chosen or not.
 // @retail 0x1a7430
 void actor_behavior_get_child_priority(long owner_index, s_action_request *request, short *out_id, short *out_state, s_action_context *context, long argument)
 {
@@ -736,7 +755,8 @@ void actor_behavior_get_child_priority(long owner_index, s_action_request *reque
 		owner->times[timer] = g_game_time_globals->game_time;
 }
 
-// Returns the bits for the actor's combat status and for being on foot, driving or riding along.
+// Returns the bits of the actor's state: one for its alert state, and bit 12 for a passenger, bit 11 for a
+// driver or bit 10 for any other.
 // @retail 0x1a7ad0
 dword actor_behavior_get_state_mask(long owner_index)
 {
@@ -750,7 +770,9 @@ dword actor_behavior_get_state_mask(long owner_index)
 	return (1 << owner->unknown086_byte) | ((1 << (byte)shift) << 10);
 }
 
-// Gets the set of behaviors that the actor's script or squad, its vehicle and its character allow.
+// Gets the set of behaviors that the actor may use. It comes from its command script, if that has a style of
+// its own, else from its squad, else it is every behavior. The style of the character's entry for the vehicle
+// it is in, or without one the character's own style, takes some away.
 // @retail 0x1a7b30
 void actor_behavior_get_allowed_types(long owner_index, s_flag_bits *result)
 {
@@ -798,9 +820,10 @@ short actor_behavior_get_insert_level(short type, s_slot_owner_entry *entry, sho
 bool actor_behavior_start_at_level(long index, short type, s_slot *data, short slot);
 void actor_behavior_tick_requests(long actor_index);
 
-
-
-// Works through the actor's behavior levels until one that may run has started or goes on.
+// Works through the actor's behavior levels until a behavior that acts has started or goes on. A group
+// chooses a child for the level below it. A behavior that finds none or refuses is out for this step, and the
+// level above chooses again. The type 0x38 is the retreat group; 1 is the root of an actor and 0x72 that of a
+// swarm.
 // @retail 0x1a7cc0
 void __stdcall actor_behavior_run_decision_step(long actor_index)
 {
@@ -919,15 +942,16 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 				continue;
 			}
 
-			short local_0 = actor_behavior_get_insert_level(choice, (s_slot_owner_entry *)owner, level);
+			short start_level = actor_behavior_get_insert_level(choice, (s_slot_owner_entry *)owner, level);
 
-			if (local_0 != NONE && actor_behavior_start_at_level(actor_index, choice, &data, local_0))
+			if (start_level != NONE && actor_behavior_start_at_level(actor_index, choice, &data, start_level))
 			{
-				level = local_0;
+				level = start_level;
 				continue;
 			}
 			next_handler->disabled_decision_stamp = g_actor_behavior_decision_stamp;
-			(local_0 < 4 ? &owner->slots[local_0] : NULL)->state = 2;
+			/* With no level left, start_level is NONE and this writes in front of the first slot. */
+			(start_level < 4 ? &owner->slots[start_level] : NULL)->state = 2;
 		}
 	}
 	if (started)
@@ -937,15 +961,16 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 	}
 }
 
-/* the slot of an actor at a level */
 static inline s_slot *actor_slot_get(long actor_index, short level)
 {
 	return &((s_slot_owner_entry *)actor_get(actor_index))->slots[level];
 }
 
-/* the best action of the nodes from first to last (and of their children):
-   the one the request evaluates highest, stopping at the first that is
-   urgent (more than 1) or at the current one */
+/* Chooses the child with the highest priority from the nodes first to last - 1 and the behaviors linked to
+   them. The search ends at the first priority above 1, or at the child that runs now (current): only children
+   in front of it that can interrupt, and linked ones, are tried against it. When a linked behavior stands in
+   place of a child, those linked after that child are not tried. skip_first leaves out the first node and
+   those linked in front of it. */
 // @retail 0x1a75f0
 short actor_behavior_choose_best_child(long actor_index, s_action_node **nodes, short first, short last, s_slot *slot, long argument,
 	short current, bool children, bool skip_first, short *out_score, short *out_index)
@@ -1032,7 +1057,8 @@ done:
 	return best_result;
 }
 
-/* the choice of a kind 1 handler: the next action after the current one */
+/* The choice of a group that runs its children in their order: when one ends, the best of those behind it is
+   next, and after the last one the group ends. */
 // @retail 0x1a77a0
 short actor_behavior_choose_sequential(long actor_index, long argument, short level)
 {
@@ -1040,37 +1066,37 @@ short actor_behavior_choose_sequential(long actor_index, long argument, short le
 	short score;
 	short count = 0;
 	short index = NONE;
-	long local_0 = actor_index;
-	s_slot *slot = actor_slot_get(local_0, level);
+	long saved_actor_index = actor_index;
+	s_slot *slot = actor_slot_get(saved_actor_index, level);
 	short state = slot->child_index;
-	short result = actor_behavior_evaluate_child(local_0, level, argument, &probe);
+	short result = actor_behavior_evaluate_child(saved_actor_index, level, argument, &probe);
 
 	if (result == g_actor_behavior_result_abort)
 		result = g_actor_behavior_result_none;
 	else if (result == g_actor_behavior_result_none)
 	{
 		bool valid;
-		s_action_node **nodes = actor_behavior_get_children(local_0, slot->type, &valid, &count);
+		s_action_node **nodes = actor_behavior_get_children(saved_actor_index, slot->type, &valid, &count);
 
 		if (state < count - 1)
-			result = actor_behavior_choose_best_child(local_0, nodes, state == NONE ? 0 : state, count, slot, argument, NONE, valid, state != NONE, &score, &index);
+			result = actor_behavior_choose_best_child(saved_actor_index, nodes, state == NONE ? 0 : state, count, slot, argument, NONE, valid, state != NONE, &score, &index);
 		if (result != g_actor_behavior_result_none)
 			slot->child_index = index;
 	}
 	return result;
 }
 
-/* the choice of a kind 1 handler: the next action after the current one, or
-   else one before it */
+/* The choice of a group that runs its children in turn: when one ends, the best of those behind it is next,
+   or else the best of those in front of it. */
 // @retail 0x1a78a0
 short actor_behavior_choose_looping(long actor_index, long argument, short level)
 {
-    long local_0 = actor_index;
-	s_slot *slot = actor_slot_get(local_0, level);
+    long saved_actor_index = actor_index;
+	s_slot *slot = actor_slot_get(saved_actor_index, level);
 	short state = slot->child_index;
 	short count = 0;
 	short index = NONE;
-	short result = actor_behavior_evaluate_child(local_0, level, argument, (short *)&actor_index);
+	short result = actor_behavior_evaluate_child(saved_actor_index, level, argument, (short *)&actor_index);
 
 	if (result == g_actor_behavior_result_abort)
 		result = g_actor_behavior_result_none;
@@ -1078,26 +1104,28 @@ short actor_behavior_choose_looping(long actor_index, long argument, short level
 	{
 		bool valid;
 		short score;
-		s_action_node **nodes = actor_behavior_get_children(local_0, slot->type, &valid, &count);
+		s_action_node **nodes = actor_behavior_get_children(saved_actor_index, slot->type, &valid, &count);
 
 		if (state < count - 1)
-			result = actor_behavior_choose_best_child(local_0, nodes, state == NONE ? 0 : state, count, slot, argument, NONE, valid, state != NONE, &score, &index);
+			result = actor_behavior_choose_best_child(saved_actor_index, nodes, state == NONE ? 0 : state, count, slot, argument, NONE, valid, state != NONE, &score, &index);
 		if (result == g_actor_behavior_result_none && state > 0)
-			result = actor_behavior_choose_best_child(local_0, nodes, 0, state, slot, argument, NONE, valid, false, &score, &index);
+			result = actor_behavior_choose_best_child(saved_actor_index, nodes, 0, state, slot, argument, NONE, valid, false, &score, &index);
 		if (result != g_actor_behavior_result_none)
 			slot->child_index = index;
 	}
 	return result;
 }
 
-/* the choice of a kind 1 handler: the best action of all */
+/* The choice of a group that runs the best of its children: a running child gives way only to one in front of
+   it with a priority above 1. active is read as a full long, since the caller passes the address of the new
+   slot's data in it. */
 // @retail 0x1a79e0
 short __stdcall actor_behavior_choose_prioritized(long actor_index, short level, t_slot_choice_argument active)
 {
 	short count = 0;
 	s_slot *slot = actor_slot_get(actor_index, level);
-	short local_0;
-	short result = actor_behavior_evaluate_child(actor_index, level, *(long *)&active, &local_0);
+	short selected_type;
+	short result = actor_behavior_evaluate_child(actor_index, level, *(long *)&active, &selected_type);
 
 	if (result == g_actor_behavior_result_abort)
 		return g_actor_behavior_result_none;
@@ -1106,7 +1134,7 @@ short __stdcall actor_behavior_choose_prioritized(long actor_index, short level,
 	short score;
 	short index;
 	s_action_node **nodes = actor_behavior_get_children(actor_index, slot->type, &valid, &count);
-	short choice = actor_behavior_choose_best_child(actor_index, nodes, 0, local_0 == NONE ? count : slot->child_index, slot, *(long *)&active, local_0, valid, false, &score, &index);
+	short choice = actor_behavior_choose_best_child(actor_index, nodes, 0, selected_type == NONE ? count : slot->child_index, slot, *(long *)&active, selected_type, valid, false, &score, &index);
 
 	if ((result == g_actor_behavior_result_none && score > 0) || score > 1)
 	{
@@ -1146,14 +1174,16 @@ bool biped_is_airborne(long object_index);
 bool object_get_platform_velocity(long object_index, vector3f *velocity, bool definition_flag_required);
 void havok_component_rigid_body_point_velocity_get(vector3f *velocity, long rigid_body_index, s_havok_component *component, point3f const *point);
 
-PRIVATE __forceinline void vector3f_multiply_scalar(vector3f const *arg_0, real arg_1, vector3f *arg_2)
+PRIVATE __forceinline void vector3f_multiply_scalar(vector3f const *vector, real scalar, vector3f *result)
 {
-    arg_2->i = arg_0->i * arg_1;
-    arg_2->j = arg_0->j * arg_1;
-    arg_2->k = arg_0->k * arg_1;
+    result->i = vector->i * scalar;
+    result->j = vector->j * scalar;
+    result->k = vector->k * scalar;
 }
 
-// Gets an object's velocity; for a biped on the ground without the part along the ground's normal.
+// Gets an object's velocity; for a biped on the ground without the part along the ground's normal. The
+// original looks up the velocity of what the biped stands on but then does not use it: reference_velocity
+// stays zero.
 // @retail 0x1a68a0
 void aim_assist_get_object_velocity(long object_index, vector3f *velocity)
 {
@@ -1163,11 +1193,10 @@ void aim_assist_get_object_velocity(long object_index, vector3f *velocity)
 		s_surface_unit_view *unit = (s_surface_unit_view *)header->object;
 		if (unit->parent_index == NONE && !(unit->motion_state & 1) && unit->movement_type == 1 && !biped_is_airborne(object_index))
 		{
-			/* The queried support velocity uses a separate scratch vector in retail. */
 			struct s_support_velocity_scratch { vector3f reference_velocity; point3f sample_point; vector3f platform_velocity; };
-			s_support_velocity_scratch local_3;
-			local_3.reference_velocity = *g_real_math_zero_vector3d;
-			if (!object_get_platform_velocity(object_index, &local_3.platform_velocity, false) && unit->support_index != NONE)
+			s_support_velocity_scratch scratch;
+			scratch.reference_velocity = *g_real_math_zero_vector3d;
+			if (!object_get_platform_velocity(object_index, &scratch.platform_velocity, false) && unit->support_index != NONE)
 			{
 				s_surface_support_view *support = (s_surface_support_view *)object_try_get(unit->support_index, NONE);
 				if (support && support->component_index != NONE)
@@ -1177,14 +1206,14 @@ void aim_assist_get_object_velocity(long object_index, vector3f *velocity)
 					long clamped = body_index < 0 ? 0 : body_index > component->rigid_bodies.size - 1 ? component->rigid_bodies.size - 1 : body_index;
 					if (clamped == body_index)
 					{
-						object_get_world_position(object_index, &local_3.sample_point);
-						havok_component_rigid_body_point_velocity_get(&local_3.platform_velocity, body_index, component, &local_3.sample_point);
+						object_get_world_position(object_index, &scratch.sample_point);
+						havok_component_rigid_body_point_velocity_get(&scratch.platform_velocity, body_index, component, &scratch.sample_point);
 					}
 				}
 			}
 			object_root_read_velocities(object_index, velocity, NULL);
 			vector3f relative;
-			vector3d_from_points3d((point3f const *)&local_3.reference_velocity, (point3f const *)velocity, &relative);
+			vector3d_from_points3d((point3f const *)&scratch.reference_velocity, (point3f const *)velocity, &relative);
 			vector3f const *normal = &unit->normal;
 			real projection = dot3f(normal, &relative);
 			vector3f projected;
@@ -1231,7 +1260,8 @@ struct s_target_marker_table
 struct s_object;
 s_object *object_try_get_bounded(long object_index, dword type_mask);
 
-/* Resolves an object's target marker and its one or two transforms. */
+/* Finds the object and marker of a stored aim target, and the marker's one or two transforms. A target
+   without a marker (NONE) is the object itself, and the definition and transforms stay unset. */
 // @retail 0x1a6bf0
 bool aim_target_get_marker(s_object_marker_target const *target, long *object_index,
 	long *marker_index, s_target_marker **definition, transform4x3f *first,
@@ -1279,6 +1309,9 @@ bool aim_target_get_marker(s_object_marker_target const *target, long *object_in
 	return result;
 }
 
+/* An aiming candidate. alternate is set for one that is not hostile. The scores are its strengths: for the
+   first weapon, for the second, and for turning the view. Bits 0 and 1 of flags say that a weapon can track
+   it in tracking mode 1 and in mode 2. */
 struct s_sort_candidate_view
 {
 	long object_index;
@@ -1300,6 +1333,9 @@ struct s_sort_candidate_view
 	real maximum_distance;
 };
 
+/* The aim limits of a unit's weapons. The fields named angle hold ranges, and so does maximum_distance; the
+   other fields named distance hold angles. flags: 8 and 0x10 for a weapon that tracks in mode 1 and in mode
+   2, 0x20 for one of mode 1 that is ready to track. */
 struct s_sort_weight_view
 {
 	real distance;
@@ -1346,10 +1382,12 @@ bool weapon_is_ready_to_track(long weapon_index);
 
 #define WEIGHT_MAX(a, b) ((a) > (b) ? (a) : (b))
 
-/* The pool data pointer is re-read for each object lookup. */
+/* Reads the pool's data pointer again at each lookup. Written this way to match the original's code. */
 #define WEIGHT_OBJECT_HEADER(index) (&((s_object_header *)((s_record_pool volatile *)g_object_headers)->data)[(index) & 0xffff])
 
-// Gets the aim assist angles and ranges of the unit's weapons at a zoom level; false without a weapon.
+// Gets the aim limits of the unit's weapons; zooming in narrows the angles and lengthens the ranges. The
+// secondary fields hold the unzoomed limits of a second weapon. false without a weapon, or for one that helps
+// only zoomed in.
 // @retail 0x1a50a0
 bool aim_assist_get_weapon_limits(long unit_index, short zoom, s_sort_weight_view *weights)
 {
@@ -1487,7 +1525,9 @@ struct s_target_link_definition
 bool aim_assist_vehicle_is_valid(long object_index, long excluded_index, short team, bool *has_hostile);
 bool vehicle_check_riders_allegiance(long object_index, short team, bool *has_hostile);
 
-// Tells whether an object may be aimed at, and whether it is an ally; an unmanned vehicle does not count.
+// Tells whether an object may be aimed at. A unit whose body vitality is used up does not count, and a
+// vehicle without a team only if aim_assist_vehicle_is_valid accepts it. Despite its name, has_hostile is set
+// when the object is not hostile to the team.
 // @retail 0x1a5910
 bool __stdcall aim_assist_target_is_valid(long object_index, long excluded_index, short team, bool *has_hostile)
 {
@@ -1504,8 +1544,9 @@ bool __stdcall aim_assist_target_is_valid(long object_index, long excluded_index
 		{
 			s_target_link_view *object = (s_target_link_view *)header->object;
 			s_target_link_definition *definition;
-			s_target_link_definition **local_2 = &definition;
-			*local_2 = (s_target_link_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+			s_target_link_definition **definition_reference = &definition;
+			/* Written this way to match the original's code. */
+			*definition_reference = (s_target_link_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 			short object_team = object->team;
 			result = !(bool)object->vitality_bits.body_depleted && !(bool)((definition->unit_flags >> 21) & 1);
 			if (result)
@@ -1520,7 +1561,8 @@ bool __stdcall aim_assist_target_is_valid(long object_index, long excluded_index
 	return result;
 }
 
-// Tells whether a vehicle is a target by itself, by its parent, or by the riders on it and its parts.
+// Tells whether a vehicle without a team is a target: by its definition, by the parent it is a part of, or by
+// the riders on it and on its parts. Bit 26 of object_flags marks an object that is a part of its parent.
 // @retail 0x1a59f0
 bool aim_assist_vehicle_is_valid(long object_index, long excluded_index, short team, bool *has_hostile)
 {
@@ -1551,17 +1593,18 @@ bool aim_assist_vehicle_is_valid(long object_index, long excluded_index, short t
 	return false;
 }
 
-
+/* The optimization is off here to match the original's code. */
 #pragma optimize("g", off)
-PRIVATE __forceinline s_object_header *object_table_get_entry(long arg_0)
+PRIVATE __forceinline s_object_header *object_table_get_entry(long object_index)
 {
-    long local_0 = arg_0 & 0xffff;
-    byte *local_1 = (byte *)g_object_headers->data;
-    return (s_object_header *)(local_1 + local_0 * sizeof(s_object_header));
+    long table_index = object_index & 0xffff;
+    byte *headers = (byte *)g_object_headers->data;
+    return (s_object_header *)(headers + table_index * sizeof(s_object_header));
 }
 #pragma optimize("", on)
 
-// Tells whether anyone rides the object, and whether one of the riders is an ally.
+// Tells whether anyone rides the object; has_hostile is set when one of the riders is not hostile to the
+// team. Such a rider in a seat with flag bit 11 is passed over.
 // @retail 0x1a5b00
 bool vehicle_check_riders_allegiance(long object_index, short team, bool *has_hostile)
 {
@@ -1585,14 +1628,14 @@ bool vehicle_check_riders_allegiance(long object_index, short team, bool *has_ho
 				{
 					result = true;
 					*has_hostile = result;
-					goto local_0;
+					goto done;
 				}
 			}
 			else
 				result = true;
 		}
 	}
-local_0:
+done:
 	return result;
 }
 
@@ -1612,7 +1655,9 @@ struct s_candidate_unit_definition
 	real maximum_distance;
 };
 
-// Fills an aiming candidate from an object or its marker: nearest point, direction, distance and angle.
+// Fills an aiming candidate with the point nearest to the line of aim and its direction, distance and angle.
+// The point lies on a biped's aim capsule or, with a marker, on a sphere at first or a capsule from first to
+// second. Without a marker any object but a biped fails.
 // @retail 0x1a5e40
 bool aim_assist_candidate_build(long object_index, bool alternate, long marker_index, s_target_marker const *marker,
 	transform4x3f const *first, transform4x3f const *second,
@@ -1681,7 +1726,9 @@ done:
 	return result;
 }
 
-// Computes the strengths of an aiming candidate from its angle and distance; false when it is out of reach.
+// Computes the strengths of an aiming candidate from its angle and distance (aim_assist_get_falloff); false
+// when it is out of reach or its marker faces too far away. One that is not hostile keeps strengths of 0 and
+// counts only where the first strength would be full.
 // @retail 0x1a60f0
 bool aim_assist_candidate_score(s_sort_candidate_view *candidate, s_sort_weight_view const *weights, real scale)
 {
@@ -1806,6 +1853,7 @@ struct s_object_center_and_radius
 	real bounds_radius;
 };
 
+/* The cone test compares squared distances from the aim origin. */
 PRIVATE inline real local_0(vector3f const *delta)
 {
 	real result = delta->i * delta->i;
@@ -1814,7 +1862,9 @@ PRIVATE inline real local_0(vector3f const *delta)
 	return result;
 }
 
-// Adds the objects of a chain and their children that lie in the aiming cone to the candidates.
+// Adds the objects of a chain of siblings that touch the aiming cone to the candidates. The cone reaches as
+// far as distance; spread and cosine are the sine and cosine of its angle. An object's children are looked at
+// only when it counts as a target itself.
 // @retail 0x1a56c0
 long __stdcall aim_assist_add_object_tree(s_sort_weight_view const *weights, long object_index,
 	point3f const *origin, vector3f const *direction, real distance, real spread,
@@ -1856,75 +1906,76 @@ long __stdcall aim_assist_add_object_tree(s_sort_weight_view const *weights, lon
 	return count;
 }
 
+short structure_flood_from_cone(short cluster_index, real cosine, point3f const *point, vector3f const *direction,
+	real maximum_distance, real scale, short maximum_count, short *clusters, short *count);
+short objects_find_in_clusters(long mask, short cluster_count, short const *clusters, short maximum, long *objects);
 
-short structure_flood_from_cone(short arg_0, real arg_1, point3f const *arg_2, vector3f const *arg_3,
-	real arg_4, real arg_5, short arg_6, short *arg_7, short *arg_8);
-short objects_find_in_clusters(long arg_0, short arg_1, short const *arg_2, short arg_3, long *arg_4);
-
-// Collects the aiming candidates among the objects in the clusters within the cone and all player units.
+// Collects the aiming candidates among the objects in the clusters that the cone reaches, and among all
+// player units and what they ride. The marks keep an object from being looked at twice. cluster_index is the
+// origin's.
 // @retail 0x1a54a0
-long __stdcall aim_assist_collect_candidates(s_sort_weight_view const *arg_0, short arg_1,
-	point3f const *arg_2, vector3f const *arg_3, long arg_4, short arg_5, s_sort_candidate_view *arg_6)
+long __stdcall aim_assist_collect_candidates(s_sort_weight_view const *weights, short cluster_index,
+	point3f const *origin, vector3f const *direction, long excluded_index, short team, s_sort_candidate_view *candidates)
 {
-	long local_0 = 0;
-	short local_1[0x200];
-	long local_2[0x800];
-	real local_3 = arg_0->angle > (arg_0->secondary_angle > arg_0->scaled_angle ? arg_0->secondary_angle : arg_0->scaled_angle) ? arg_0->angle : (arg_0->secondary_angle > arg_0->scaled_angle ? arg_0->secondary_angle : arg_0->scaled_angle);
-	real local_4 = arg_0->distance > (arg_0->secondary_distance > arg_0->scaled_distance ? arg_0->secondary_distance : arg_0->scaled_distance) ? arg_0->distance : (arg_0->secondary_distance > arg_0->scaled_distance ? arg_0->secondary_distance : arg_0->scaled_distance);
-	if (!(local_3 > 0.0f && local_4 > 0.0f))
+	long candidate_count = 0;
+	short clusters[0x200];
+	long object_indices[0x800];
+	real maximum_range = weights->angle > (weights->secondary_angle > weights->scaled_angle ? weights->secondary_angle : weights->scaled_angle) ? weights->angle : (weights->secondary_angle > weights->scaled_angle ? weights->secondary_angle : weights->scaled_angle);
+	real cone_angle = weights->distance > (weights->secondary_distance > weights->scaled_distance ? weights->secondary_distance : weights->scaled_distance) ? weights->distance : (weights->secondary_distance > weights->scaled_distance ? weights->secondary_distance : weights->scaled_distance);
+	if (!(maximum_range > 0.0f && cone_angle > 0.0f))
 		goto done;
 	{
-		real local_5 = sin(local_4);
-		real local_6 = cos(local_4);
-		long local_7 = structure_flood_from_cone(arg_1, local_6, arg_2, arg_3, local_3, local_5, 0x200, local_1, NULL);
-		long local_8 = objects_find_in_clusters(1, local_7, local_1, 0x800, local_2);
-		s_record_pool_iterator local_9;
+		real cone_sine = sin(cone_angle);
+		real cone_cosine = cos(cone_angle);
+		long cluster_count = structure_flood_from_cone(cluster_index, cone_cosine, origin, direction, maximum_range, cone_sine, 0x200, clusters, NULL);
+		long object_count = objects_find_in_clusters(1, cluster_count, clusters, 0x800, object_indices);
+		s_record_pool_iterator player_iterator;
 		g_object_masks_storage.active = true;
-		local_9.data = g_player_records;
-		local_9.datum_index = NONE;
-		local_9.index = NONE;
-		s_player_view *local_11;
-		while ((local_11 = (s_player_view *)data_iterator_next_calling(&local_9)) != 0)
+		player_iterator.data = g_player_records;
+		player_iterator.datum_index = NONE;
+		player_iterator.index = NONE;
+		s_player_view *player;
+		while ((player = (s_player_view *)data_iterator_next_calling(&player_iterator)) != 0)
 		{
-			long local_12 = local_11->unit_index;
-			if (local_12 != NONE)
+			long ancestor_index = player->unit_index;
+			if (ancestor_index != NONE)
 			{
-				long local_13;
+				long root_index;
 				do
 				{
-					local_13 = local_12;
-					local_12 = ((s_target_link_view *)OBJECT_HEADER(local_12)->object)->parent_index;
+					root_index = ancestor_index;
+					ancestor_index = ((s_target_link_view *)OBJECT_HEADER(ancestor_index)->object)->parent_index;
 				}
-				while (local_12 != NONE);
-				long local_16 = local_13 & 0xffff;
-				if (g_object_masks_storage.marks[local_16] != g_object_masks_storage.stamp)
+				while (ancestor_index != NONE);
+				long mark_index = root_index & 0xffff;
+				if (g_object_masks_storage.marks[mark_index] != g_object_masks_storage.stamp)
 				{
-					g_object_masks_storage.marks[local_16] = g_object_masks_storage.stamp;
-					local_2[local_8++] = local_13;
+					g_object_masks_storage.marks[mark_index] = g_object_masks_storage.stamp;
+					object_indices[object_count++] = root_index;
 				}
 			}
 		}
 		g_object_masks_storage.active = false;
-		long local_14 = 0;
-		if (local_8 > 0)
+		long i = 0;
+		if (object_count > 0)
 		{
 			do
 			{
-				local_0 = aim_assist_add_object_tree(arg_0, local_2[local_14], arg_2, arg_3,
-					local_3, local_5, local_6, arg_4, arg_5, local_0, arg_6);
-				if (local_0 >= 0x40)
+				candidate_count = aim_assist_add_object_tree(weights, object_indices[i], origin, direction,
+					maximum_range, cone_sine, cone_cosine, excluded_index, team, candidate_count, candidates);
+				if (candidate_count >= 0x40)
 					break;
 			}
-			while (++local_14 < local_8);
+			while (++i < object_count);
 		}
 	}
 	done:
-	return local_0;
+	return candidate_count;
 }
 
 struct s_collision_test_result;
-bool __stdcall collision_trace_line(long arg_0, point3f const *arg_1, vector3f const *arg_2,
-	long arg_3, long arg_4, s_collision_test_result *arg_5);
+bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
+	long ignore_object_index, long ignore_unit_index, s_collision_test_result *collision);
 
 struct s_sight_line_collision
 {
@@ -1933,33 +1984,34 @@ struct s_sight_line_collision
 	byte field_26[0x5c - 0x26];
 };
 
-PRIVATE inline long object_find_topmost_parent(long arg_0)
+PRIVATE inline long object_find_topmost_parent(long object_index)
 {
-	long local_0 = NONE;
-	while (arg_0 != NONE)
+	long topmost_index = NONE;
+	while (object_index != NONE)
 	{
-		local_0 = arg_0;
-		arg_0 = ((s_target_link_view *)OBJECT_HEADER(arg_0)->object)->parent_index;
+		topmost_index = object_index;
+		object_index = ((s_target_link_view *)OBJECT_HEADER(object_index)->object)->parent_index;
 	}
-	return local_0;
+	return topmost_index;
 }
 
-/* the target's radius is passed but not used */
+/* Tells whether nothing blocks the line from origin to the target's point. The two objects, each with all
+   that it is attached to, do not block it. The target's radius is passed but not used. */
 // @retail 0x1a67f0
-byte aim_assist_line_is_clear(real radius, point3f const *arg_0, point3f const *arg_1, long arg_2, long arg_3)
+byte aim_assist_line_is_clear(real radius, point3f const *origin, point3f const *target_point, long excluded_index, long target_index)
 {
-	s_sight_line_collision local_0;
-	local_0.material_type = NONE;
-	long local_1 = object_find_topmost_parent(arg_3);
-	long local_2 = object_find_topmost_parent(arg_2);
-	vector3f local_3;
-	vector3d_from_points3d(arg_0, arg_1, &local_3);
-	return !collision_trace_line(0x16808c2d, arg_0, &local_3, local_2, local_1, (s_collision_test_result *)&local_0);
+	s_sight_line_collision collision;
+	collision.material_type = NONE;
+	long target_root_index = object_find_topmost_parent(target_index);
+	long excluded_root_index = object_find_topmost_parent(excluded_index);
+	vector3f sight_line;
+	vector3d_from_points3d(origin, target_point, &sight_line);
+	return !collision_trace_line(0x16808c2d, origin, &sight_line, excluded_root_index, target_root_index, (s_collision_test_result *)&collision);
 }
 
 struct s_bsp3d;
 extern s_bsp3d *g_structure_bsp3d;
-long bsp3d_find_leaf(s_bsp3d *arg_0, long arg_2, point3f *arg_1);
+long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
 struct s_leaf_cluster_view
 {
@@ -1973,38 +2025,38 @@ struct s_structure_leaf_table
 	s_leaf_cluster_view *bsp_leaf_entries;
 };
 
-// Finds the best aiming candidate in view that nothing hides; false when there is none.
+// Finds the best aiming candidate that nothing hides from the origin; false when there is none.
 // @retail 0x1a5370
-bool __stdcall aim_assist_find_best_target(s_sort_weight_view const *arg_0, point3f const *arg_1,
-	vector3f const *arg_2, long arg_3, short arg_4, s_sort_candidate_view *arg_5)
+bool __stdcall aim_assist_find_best_target(s_sort_weight_view const *weights, point3f const *origin,
+	vector3f const *direction, long excluded_index, short team, s_sort_candidate_view *best_candidate)
 {
-	bool local_0 = false;
-	s_sort_candidate_view local_1[0x40];
-	long local_2 = bsp3d_find_leaf(g_structure_bsp3d, 0, (point3f *)arg_1);
-	if (local_2 != NONE)
+	bool found = false;
+	s_sort_candidate_view candidates[0x40];
+	long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, (point3f *)origin);
+	if (leaf_index != NONE)
 	{
-		short local_3 = ((s_structure_leaf_table *)g_loaded_level_section)->bsp_leaf_entries[local_2].cluster_index;
-		if (local_3 != NONE)
+		short origin_cluster = ((s_structure_leaf_table *)g_loaded_level_section)->bsp_leaf_entries[leaf_index].cluster_index;
+		if (origin_cluster != NONE)
 		{
-			long local_4 = aim_assist_collect_candidates(arg_0, local_3, arg_1, arg_2, arg_3, arg_4, local_1);
-			if (local_4 > 0)
+			long candidate_count = aim_assist_collect_candidates(weights, origin_cluster, origin, direction, excluded_index, team, candidates);
+			if (candidate_count > 0)
 			{
-				g_aim_assist_sort_settings = (s_sort_globals *)arg_0;
-				qsort(local_1, local_4, sizeof(s_sort_candidate_view), (int (__cdecl *)(void const *, void const *))aim_assist_candidate_compare);
-				for (long local_5 = 0; local_5 < local_4; local_5++)
+				g_aim_assist_sort_settings = (s_sort_globals *)weights;
+				qsort(candidates, candidate_count, sizeof(s_sort_candidate_view), (int (__cdecl *)(void const *, void const *))aim_assist_candidate_compare);
+				for (long i = 0; i < candidate_count; i++)
 				{
-					s_sort_candidate_view *local_8 = &local_1[local_5];
-					if (aim_assist_line_is_clear(local_8->radius, arg_1, &local_8->point, arg_3, local_8->object_index))
+					s_sort_candidate_view *candidate = &candidates[i];
+					if (aim_assist_line_is_clear(candidate->radius, origin, &candidate->point, excluded_index, candidate->object_index))
 					{
-						*arg_5 = local_1[local_5];
-						local_0 = true;
+						*best_candidate = candidates[i];
+						found = true;
 						break;
 					}
 				}
 			}
 		}
 	}
-	return local_0;
+	return found;
 }
 
 // Builds a candidate anew from a stored aim target with its strengths; false when it is no longer valid.
@@ -2078,106 +2130,108 @@ long unit_get_aiming_object(long unit_index);
 bool unit_seat_transform_look_vector(long unit_index, vector3f *vector);
 long object_get_controlling_parent(long object_index);
 
-/* the yaw and pitch rates toward the target chosen for a player's unit */
+/* Chooses the aim target of a local player in a first person or following view. turn_rates gets the yaw and
+   pitch rates, in radians per second, that keep the view on the moving target, and in k how strongly to apply
+   them. */
 // @retail 0x1a4900
-void __stdcall player_find_aim_target(long arg_0, s_aim_target *arg_1, vector3f *arg_2)
+void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target, vector3f *turn_rates)
 {
-	short local_0 = (short)camera_get_view_type(arg_0);
+	short view_type = (short)camera_get_view_type(user_index);
 
-	memset(arg_2, 0, sizeof(*arg_2));
-	arg_1->primary_score = 0.0f;
-	arg_1->secondary_score = 0.0f;
-	arg_1->object_index = NONE;
-	arg_1->marker_index = NONE;
-	arg_1->player_index = NONE;
-	arg_1->flags = 0;
-	if (local_0 == 0 || local_0 == 1)
+	memset(turn_rates, 0, sizeof(*turn_rates));
+	aim_target->primary_score = 0.0f;
+	aim_target->secondary_score = 0.0f;
+	aim_target->object_index = NONE;
+	aim_target->marker_index = NONE;
+	aim_target->player_index = NONE;
+	aim_target->flags = 0;
+	if (view_type == 0 || view_type == 1)
 	{
-		long local_19 = NONE;
+		long player_handle = NONE;
 
-		if (arg_0 != NONE)
-			local_19 = g_local_player_assignments->entries[arg_0];
+		if (user_index != NONE)
+			player_handle = g_local_player_assignments->entries[user_index];
 
-		s_player_view *local_1 = &((s_player_view *)g_player_records->data)[local_19 & 0xffff];
-		long local_2 = unit_get_aiming_object(local_1->unit_index);
-		short local_20 = NONE;
+		s_player_view *player = &((s_player_view *)g_player_records->data)[player_handle & 0xffff];
+		long aiming_object_index = unit_get_aiming_object(player->unit_index);
+		short zoom_level = NONE;
 
-		if (arg_0 != NONE)
-			local_20 = g_player_control_globals->entries[arg_0].index;
+		if (user_index != NONE)
+			zoom_level = g_player_control_globals->entries[user_index].index;
 
-		s_sort_weight_view local_3;
+		s_sort_weight_view weights;
 
-		if (aim_assist_get_weapon_limits(local_2, local_20, &local_3))
+		if (aim_assist_get_weapon_limits(aiming_object_index, zoom_level, &weights))
 		{
-			point3f const *local_4 = NULL;
+			point3f const *camera_position = NULL;
 
-			if (arg_0 != NONE && g_scenario_loaded_structure != NONE)
-				local_4 = &g_camera_observer_cameras[arg_0].state.position;
+			if (user_index != NONE && g_scenario_loaded_structure != NONE)
+				camera_position = &g_camera_observer_cameras[user_index].state.position;
 
-			long local_5 = object_get_controlling_parent(local_2);
-			long local_21 = NONE;
+			long excluded_index = object_get_controlling_parent(aiming_object_index);
+			long view_player_handle = NONE;
 
-			if (arg_0 != NONE)
-				local_21 = g_local_player_assignments->entries[arg_0];
+			if (user_index != NONE)
+				view_player_handle = g_local_player_assignments->entries[user_index];
 
-			s_view_angles const *local_7 = &g_player_control_globals->entries[arg_0].angles;
-			real local_8 = (real)cos(local_7->pitch);
-			s_player_view *local_6 = &((s_player_view *)g_player_records->data)[local_21 & 0xffff];
-			vector3f local_9;
+			s_view_angles const *view_angles = &g_player_control_globals->entries[user_index].angles;
+			real pitch_cosine = (real)cos(view_angles->pitch);
+			s_player_view *view_player = &((s_player_view *)g_player_records->data)[view_player_handle & 0xffff];
+			vector3f aim_direction;
 
-			local_9.i = (real)cos(local_7->yaw) * local_8;
-			local_9.j = (real)sin(local_7->yaw) * local_8;
-			local_9.k = (real)sin(local_7->pitch);
-			if (local_6->unit_index != NONE)
-				unit_seat_transform_look_vector(local_6->unit_index, &local_9);
+			aim_direction.i = (real)cos(view_angles->yaw) * pitch_cosine;
+			aim_direction.j = (real)sin(view_angles->yaw) * pitch_cosine;
+			aim_direction.k = (real)sin(view_angles->pitch);
+			if (view_player->unit_index != NONE)
+				unit_seat_transform_look_vector(view_player->unit_index, &aim_direction);
 
-			s_sort_candidate_view local_10;
+			s_sort_candidate_view candidate;
 
-			if (aim_assist_find_best_target(&local_3, local_4, &local_9, local_5, local_1->team, &local_10))
+			if (aim_assist_find_best_target(&weights, camera_position, &aim_direction, excluded_index, player->team, &candidate))
 			{
-				arg_1->primary_score = local_10.score;
-				arg_1->secondary_score = local_10.secondary_score;
-				arg_2->k = (local_3.flags & 2) ? 1.0f : local_10.scaled_score;
+				aim_target->primary_score = candidate.score;
+				aim_target->secondary_score = candidate.secondary_score;
+				turn_rates->k = (weights.flags & 2) ? 1.0f : candidate.scaled_score;
 
-				vector3f local_11;
-				vector3f local_12;
+				vector3f own_velocity;
+				vector3f target_velocity;
 
-				aim_assist_get_object_velocity(local_1->unit_index, &local_11);
-				aim_assist_get_object_velocity(local_10.object_index, &local_12);
+				aim_assist_get_object_velocity(player->unit_index, &own_velocity);
+				aim_assist_get_object_velocity(candidate.object_index, &target_velocity);
 
-				vector3f const *offset = &local_10.offset;
+				vector3f const *offset = &candidate.offset;
 				vector3f relative;
 
-				vector3d_from_points3d((point3f const *)&local_11, (point3f const *)&local_12, &relative);
+				vector3d_from_points3d((point3f const *)&own_velocity, (point3f const *)&target_velocity, &relative);
 
-				real local_16 = offset->i * offset->i + offset->j * offset->j;
+				real planar_distance_squared = offset->i * offset->i + offset->j * offset->j;
 
-				if (local_16 > 0.0001f)
+				if (planar_distance_squared > 0.0001f)
 				{
-					real local_17 = (real)sqrt(local_16);
+					real planar_distance = (real)sqrt(planar_distance_squared);
 
 					real planar_dot = offset->i * relative.i + offset->j * relative.j;
 
-					arg_2->i = (offset->i * relative.j - offset->j * relative.i) / local_16;
-					arg_2->j = (relative.k * local_17 - planar_dot / local_17 * offset->k) /
-						(offset->k * offset->k + local_16);
+					turn_rates->i = (offset->i * relative.j - offset->j * relative.i) / planar_distance_squared;
+					turn_rates->j = (relative.k * planar_distance - planar_dot / planar_distance * offset->k) /
+						(offset->k * offset->k + planar_distance_squared);
 				}
 				else
 				{
-					arg_2->i = 0.0f;
-					arg_2->j = 0.0f;
+					turn_rates->i = 0.0f;
+					turn_rates->j = 0.0f;
 				}
-				if (arg_1->primary_score > 0.0f || arg_1->secondary_score > 0.0f || local_10.alternate)
+				if (aim_target->primary_score > 0.0f || aim_target->secondary_score > 0.0f || candidate.alternate)
 				{
-					arg_1->object_index = local_10.object_index;
-					arg_1->marker_index = local_10.marker_index;
+					aim_target->object_index = candidate.object_index;
+					aim_target->marker_index = candidate.marker_index;
 				}
-				if (arg_1->object_index != NONE)
+				if (aim_target->object_index != NONE)
 				{
-					s_object_header *local_18 = OBJECT_HEADER(arg_1->object_index);
+					s_object_header *target_header = OBJECT_HEADER(aim_target->object_index);
 
-					if ((1 << local_18->type) & 3)
-						arg_1->player_index = ((s_target_player_view *)local_18->object)->player_index;
+					if ((1 << target_header->type) & 3)
+						aim_target->player_index = ((s_target_player_view *)target_header->object)->player_index;
 				}
 			}
 		}
@@ -2190,7 +2244,6 @@ bool vector3f_limit_to_cone(vector3f const *a, vector3f *out, vector3f const *b,
 short camera_compute_pose(long unit_index, point3f *position, vector3f *forward);
 long object_get_root(long object_index);
 
-/* the vector a fraction t of the way from a to b */
 static inline void vector3f_interpolate(vector3f const *a, vector3f const *b, real t, vector3f *result)
 {
 	real s = 1.0f - t;
@@ -2215,7 +2268,10 @@ struct s_view_ray_collision
 	byte field_26[0x5c - 0x26];
 };
 
-// Turns a player's shot to what the view points at, bent toward the aim target by its strength.
+// Turns a player's shot from point to what the view points at, up to 128 world units away, bent toward the
+// aim target by its strength; primary picks the strength of the first or the second weapon. The shot of a
+// seated player stays within the weapon's outer angle. In the game modes 4 and 5 a target with flag bit 1
+// gives the point itself. true when the shot goes fully to the target.
 // @retail 0x1a4c00
 bool player_adjust_shot_direction(long player_index, s_entry_pair *pair, bool primary, point3f *point, vector3f *direction)
 {
@@ -2244,6 +2300,7 @@ bool player_adjust_shot_direction(long player_index, s_entry_pair *pair, bool pr
 		point3f position;
 		vector3f forward;
 
+/* The call is kept out of line to match the original's code. */
 #pragma inline_depth(0)
 		camera_compute_pose(player->unit_index, &position, &forward);
 #pragma inline_depth()

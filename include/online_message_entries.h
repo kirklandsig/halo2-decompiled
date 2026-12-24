@@ -1,24 +1,25 @@
-/* ONLINE_MESSAGE_ENTRIES.H: the views of a message summary, of the game's
-   copy of it and of a message being read, shared by src/online_message_entry.cpp
-   (online_message_entry_from_summary, online_message_get_details_tag) and src/online_messages.cpp */
+/* The records of online messages: the summary the online service gives of a received message, the game's own
+   copy of that summary, and a message the user is writing. */
 
 #ifndef ONLINE_MESSAGE_ENTRIES_H
 #define ONLINE_MESSAGE_ENTRIES_H
 
 #include "base_definitions.h"
 
+/* the service's summary of a received message; it starts with the sender's user id */
 struct s_entry_source
 {
 	long unknown0;
 	long unknown4;
 	long unknown8;
-	byte type;
+	byte type;  /* 1 plain message, 2 friend request, 3 game invitation, 4 clan invitation */
 	byte unknownd[3];
 	long context_low;
 	long context_high;
 	long sent_time_low;
 	long sent_time_high;
 	long message_id;
+	/* the service's flags */
 	union
 	{
 		byte low;
@@ -30,12 +31,14 @@ struct s_entry_source
 	char name[0x10];
 };
 
+/* the game's copy of a summary; the sender's 64-bit user id fills the first two fields */
 struct s_entry
 {
 	long sender_xuid_low;
 	long unknown4;
 	long unknown8;
 	char name[0x10];
+	/* bits 0 to 8 are the service's, bit 9 is set for any of its top eight, bits 10 to 16 give the type */
 	union
 	{
 		dword flags;
@@ -58,19 +61,20 @@ struct s_entry
 	byte unknown3c[4];
 };
 
+/* a message being written and sent */
 struct s_state_block
 {
 	byte active;
 	byte unknown1[3];
-	long message_kind;
-	long send_state;
-	short message_text;
+	long message_kind;  /* 1 friend request, 2 clan invitation, 3 game invitation, 4 plain message */
+	long send_state;  /* 0 not created, 1 created, 2 contents set, 3 being sent, 4 failed */
+	short message_text;  /* the first of 256 characters, which run on through the next field */
 	byte unknownE[0x1fe];
-	long voice_recording;
-	long voice_size;
+	long voice_recording;  /* the address of the recording, which the message does not own */
+	long voice_size;  /* in bytes */
 	byte voice_duration[4];
 	long send_task_index;
-	long outgoing_message;
+	long outgoing_message;  /* the service's handle of the message, 0 when there is none */
 };
 
 #endif

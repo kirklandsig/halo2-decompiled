@@ -1,14 +1,16 @@
 // @flags /O2 /arch:SSE /Gr
-/* TRIGGER_VOLUMES.CPP: the scenario's trigger volumes, as boxes placed in the
-   world or on an object's node (outside functions script functions
-   need) */
+/* The scenario's trigger volumes: boxes placed in the world or on a node of an object. Scripts, kill
+   volumes and flocks ask whether something is inside one. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "object_queries.h"
 
-/* a trigger volume of the scenario (0x44 bytes) */
+/* A trigger volume of the scenario. position is a corner of the box, and extents its size along the
+   forward, left and up axes from there. object_name_index is NONE for a volume placed in the world;
+   otherwise the box is placed on the node node_name of that object. radius is how far
+   trigger_volume_list_objects searches around the center. */
 struct s_trigger_volume
 {
 	byte unknown00[4];
@@ -58,8 +60,8 @@ long render_model_find_named_entry(long render_model_index, long name);
 void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
 int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 
-/* the matrix of a trigger volume: placed in the world, or on a node of the
-   object it names */
+/* Gets the matrix from the volume's space to the world. Returns false when the object it is placed on does
+   not exist or has no such node. The object is looked up twice to match the original's code. */
 // @retail 0x11c380
 bool trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix)
 {
@@ -92,16 +94,16 @@ bool trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix)
 	return result;
 }
 
-PRIVATE __forceinline vector3f *trigger_volume_scale_extents(real arg_0, vector3f const *arg_1, vector3f *arg_2)
+PRIVATE __forceinline vector3f *trigger_volume_scale_extents(real factor, vector3f const *extents, vector3f *result)
 {
-	arg_2->i = arg_0 * arg_1->i;
-	arg_2->j = arg_0 * arg_1->j;
-	arg_2->k = arg_0 * arg_1->k;
-	return arg_2;
+	result->i = factor * extents->i;
+	result->j = factor * extents->j;
+	result->k = factor * extents->k;
+	return result;
 }
 
-/* whether a point is inside a trigger volume: the point is brought into the
-   volume's space as matrix4x3_unapply_point does, inline */
+/* Tells whether a point is inside a trigger volume; a point on a face is outside. The point is brought into
+   the volume's space as matrix4x3_unapply_point does. */
 // @retail 0x11c470
 bool trigger_volume_contains_point(long trigger_volume_index, point3f const *point)
 {
@@ -136,6 +138,7 @@ bool trigger_volume_contains_point(long trigger_volume_index, point3f const *poi
 }
 
 long object_list_create(void);
+
 // Tells whether the center of an object is inside a trigger volume.
 // @retail 0x11c5b0
 bool trigger_volume_contains_object(long object_index, long trigger_volume_index)
@@ -150,7 +153,7 @@ void object_list_prepend(long list_index, long object_index);
 void location_find_for_position(s_location *location, point3f const *point);
 short __stdcall objects_search_by_radius(long a, unsigned long type_mask, void const *location, point3f const *position, float radius, long *objects, short maximum_count);
 
-/* random_real_between's inline point transform */
+/* transform4x3f_apply_point of matrix4x3.cpp, written out here to match the original's code */
 static inline point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *out)
 {
 	real x = point->x;
@@ -172,8 +175,9 @@ static inline point3f *transform4x3f_apply_point(transform4x3f const *matrix, po
 	return out;
 }
 
-/* a new object list of the objects (of the types of a mask) inside a trigger
-   volume */
+/* Makes a new object list of the objects whose center is inside a trigger volume. type_mask chooses the
+   object types, NONE all of them. The search takes in at most 128 objects, and the list stays
+   empty when the center of the volume is outside the level. */
 // @retail 0x11c5f0
 long trigger_volume_list_objects(long trigger_volume_index, long type_mask)
 {

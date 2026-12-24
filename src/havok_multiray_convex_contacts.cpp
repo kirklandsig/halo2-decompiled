@@ -1,9 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a shape of several rays against a
-// convex shape that keeps its contacts: as havok_multiray_convex_agent_closest, each ray is carried
-// into the convex shape's frame and cast against it, and each hit becomes a
-// contact point; a ray that hits keeps the point the contact manager gave it
-// the first time, and a ray that misses gives its point back.
+// Each ray keeps its contact ID across successive hits on the convex shape.
+// A miss releases the ID so the next hit must request a new one.
 #include "havok_timer_marks.h"
 #include "havok_agent_queries.h"
 #include <xmmintrin.h>
@@ -30,7 +27,7 @@ struct s_havok_turned_direction
 	void rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 
-// a ray: its start, with its length in the fourth lane, and its end
+// The fourth component of the start point holds the ray length.
 struct s_havok_multiray_update_ray
 {
 	__m128 start;
@@ -93,8 +90,8 @@ struct s_havok_multiray_update_body
 	s_havok_multiray_update_motion const *motion;
 };
 
-// a contact point: its position, with its distance in the fourth lane, its
-// normal, and the id the contact manager gave it
+// The position and normal use world coordinates. The fourth position component holds the signed
+// distance from the ray end, which is negative for a hit before the end.
 struct s_havok_multiray_kept_contact
 {
 	union
@@ -121,8 +118,7 @@ struct s_havok_multiray_kept_contacts
 
 void __cdecl havok_array_double_capacity(void *array, long element_size);
 
-// the contact manager: it gives a new contact point an id (0xffff when it
-// takes no more), and takes an id back
+// The manager returns 0xffff when it cannot accept another contact.
 class c_havok_multiray_contact_owner
 {
 public:
@@ -131,7 +127,6 @@ public:
 	virtual void release_id(unsigned short id) {}
 };
 
-// a point placed by a transform
 inline __m128 havok_multiray_update_place_point(c_query_transform const *transform, __m128 const &p)
 {
 	__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(p, p, 0xaa)), transform->position);
@@ -140,7 +135,8 @@ inline __m128 havok_multiray_update_place_point(c_query_transform const *transfo
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-// a contact point of the pair for one ray
+// As in havok_multiray_convex_agent_closest, each ray is cast in the convex shape's local frame.
+// The collector drops a new point if the manager refuses it.
 // @retail 0x2f90a0
 void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const *a_, void const *b_, void const *input, void *collector)
 {
@@ -196,6 +192,7 @@ void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const
 					(*(s_havok_multiray_kept_contacts **)collector)->pop_back();
 				}
 			}
+			// Even a rejected point receives the ID after it leaves the active array.
 			point->id = entries[i].id;
 		}
 		each++;

@@ -1,12 +1,12 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the object kept for a pair of small
-// shapes, holding a manifold of up to eight contacts, and its query that
-// grows both shapes by their radii.
+// Havok (third-party physics library): collision between two boxes. An agent keeps a manifold of up to eight
+// contacts for the pair; the queries can also run without one. Each query first grows the half extents of
+// both boxes by the boxes' radii.
 #include "havok_transform_agent.h"
 #include "havok_timer_marks.h"
 #include "havok_box_manifold.h"
 
-// a contact found between two sides, and the sides
+// a contact found between two bodies, and the bodies; the fourth component of point is the distance
 struct s_havok_box_box_contact
 {
 	__m128 point;
@@ -25,7 +25,7 @@ public:
 	char value;
 };
 
-// told of each contact found
+// told of the contact found (slot_1)
 class c_havok_box_contact_collector
 {
 public:
@@ -33,7 +33,9 @@ public:
 	virtual void slot_1(s_havok_box_box_contact const *contact) {}
 };
 
-// a query's input (constructor 0x2ef260)
+// The query of a box pair (src/havok_box_box_query_setup.cpp). The first seven fields are the two bodies, the
+// collision input, the contact manager, the contact output and the transforms of the two boxes. from and to
+// are the boxes' half extents, and radius is the distance within which they count as touching.
 class c_havok_box_box_query
 {
 public:
@@ -57,7 +59,7 @@ public:
 	c_havok_box_contact_found *havok_box_find_deepest_contact(c_havok_box_contact_found *found, s_havok_box_box_contact *contact);
 };
 
-// a box: a radius it is grown by, and its half extents
+// a box: a radius it is grown by, and its half extents with the smallest of them in the fourth component
 struct s_havok_box_box_shape
 {
 	char unknown0[0xc];
@@ -65,16 +67,16 @@ struct s_havok_box_box_shape
 	__m128 half_extents;
 };
 
-void *__cdecl havok_convex_agent_create(long arg_0, long arg_1, long arg_2, long value);
+void *__cdecl havok_convex_agent_create(long first_side, long second_side, long collision_input, long value);
 
-// the manifold object when both boxes are large against the tolerance, the
-// general object otherwise
+// Creates the box agent when both boxes are thicker than the tolerance, and the general agent for convex
+// shapes when one of them is thinner. value is the contact manager.
 // @retail 0x2ef2f0
-void *__cdecl havok_box_box_agent_create(long arg_0, long arg_1, long arg_2, long value)
+void *__cdecl havok_box_box_agent_create(long first_side, long second_side, long collision_input, long value)
 {
-	s_havok_transform_agent_side const *a = (s_havok_transform_agent_side const *)arg_0;
-	s_havok_transform_agent_side const *b = (s_havok_transform_agent_side const *)arg_1;
-	s_havok_box_pair_input const *input = (s_havok_box_pair_input const *)arg_2;
+	s_havok_transform_agent_side const *a = (s_havok_transform_agent_side const *)first_side;
+	s_havok_transform_agent_side const *b = (s_havok_transform_agent_side const *)second_side;
+	s_havok_box_pair_input const *input = (s_havok_box_pair_input const *)collision_input;
 	s_havok_box_box_shape const *first_box = (s_havok_box_box_shape const *)a->shape;
 	s_havok_box_box_shape const *second_box = (s_havok_box_box_shape const *)b->shape;
 	if (!(first_box->half_extents.m128_f32[3] * 1.999f <= input->tolerance) &&
@@ -82,12 +84,14 @@ void *__cdecl havok_box_box_agent_create(long arg_0, long arg_1, long arg_2, lon
 	{
 		return new c_havok_box_pair_agent(value);
 	}
-	return havok_convex_agent_create(arg_0, arg_1, arg_2, value);
+	return havok_convex_agent_create(first_side, second_side, collision_input, value);
 }
 
-// the grown boxes and the query live in a block of their own, as in havok_box_box_agent_closest
+// Brings the manifold up to date and adds its contacts to the output. In this function and the queries below,
+// 0x20 is the offset of the transform in a body's placement, and the inner block is there to match the
+// original's code.
 // @retail 0x2ef3b0
-void c_havok_box_pair_agent::havok_box_box_agent_update(s_havok_transform_agent_side const *a, s_havok_transform_agent_side const *b, s_havok_box_pair_input const *input, long arg_3)
+void c_havok_box_pair_agent::havok_box_box_agent_update(s_havok_transform_agent_side const *a, s_havok_transform_agent_side const *b, s_havok_box_pair_input const *input, long contact_output)
 {
 	havok_timer_try_append("TtBoxBox");
 	s_havok_box_box_shape const *first_box = (s_havok_box_box_shape const *)a->shape;
@@ -95,15 +99,14 @@ void c_havok_box_pair_agent::havok_box_box_agent_update(s_havok_transform_agent_
 	{
 		__m128 grown_first = _mm_add_ps(first_box->half_extents, _mm_set_ps1(first_box->radius));
 		__m128 grown_second = _mm_add_ps(second_box->half_extents, _mm_set_ps1(second_box->radius));
-		c_havok_box_box_query query((long)a, (long)b, (long)input, contact_manager, arg_3, (long)a->placement + 0x20, grown_first,
+		c_havok_box_box_query query((long)a, (long)b, (long)input, contact_manager, contact_output, (long)a->placement + 0x20, grown_first,
 			(long)b->placement + 0x20, grown_second, input->tolerance);
 		query.havok_box_update_contact_manifold(&manifold);
 	}
 	havok_timer_try_append("Et");
 }
 
-// the two boxes grown by their radii, and the contact found between them
-// passed on
+// Passes the deepest contact of the two boxes on, if they are within the tolerance.
 // @retail 0x2ef4b0
 void c_havok_box_pair_agent::havok_box_box_agent_closest(s_havok_transform_agent_side const *a, s_havok_transform_agent_side const *b, s_havok_box_pair_input const *input, c_havok_box_contact_collector *collector)
 {
@@ -128,7 +131,7 @@ void c_havok_box_pair_agent::havok_box_box_agent_closest(s_havok_transform_agent
 	havok_timer_try_append("Et");
 }
 
-// the same as a function
+// The same query for a pair that has no agent.
 // @retail 0x2ef5d0
 void __cdecl havok_box_box_closest_points(void const *a_, void const *b_, void const *input_, void *collector_)
 {
@@ -155,7 +158,8 @@ void __cdecl havok_box_box_closest_points(void const *a_, void const *b_, void c
 	}
 	havok_timer_try_append("Et");
 }
-// whether two boxes overlap, returned through a hidden pointer
+
+// whether two boxes overlap
 class c_havok_box_overlap_result
 {
 public:
@@ -164,19 +168,21 @@ public:
 	char value;
 };
 
+// the part of the query that finds how the boxes lie to each other, which the overlap test needs first
 class c_havok_box_pair_transform
 {
 public:
 	void havok_box_compute_relative_transform();
 };
 
+// the part of the query that tests for overlap
 class c_havok_box_box_overlap_view
 {
 public:
 	c_havok_box_overlap_result havok_box_pair_is_overlapping();
 };
 
-// told of each pair found overlapping
+// told of a pair found overlapping (slot_1)
 class c_havok_box_overlap_collector
 {
 public:
@@ -184,11 +190,7 @@ public:
 	virtual void slot_1(s_havok_transform_agent_side const *a, s_havok_transform_agent_side const *b) {}
 };
 
-
-// the two boxes grown by their radii, and the pair passed on when they
-// overlap
-// the grown boxes and the query live in a block of their own, as in havok_box_box_agent_closest
-// (without it the second radius is loaded after the first vector store)
+// Passes the pair on when the two boxes overlap or are within the tolerance.
 // @retail 0x2ef6e0
 void c_havok_box_pair_agent::havok_box_box_agent_penetrations(s_havok_transform_agent_side const *a, s_havok_transform_agent_side const *b, s_havok_box_pair_input const *input, c_havok_box_overlap_collector *collector)
 {
@@ -210,9 +212,7 @@ void c_havok_box_pair_agent::havok_box_box_agent_penetrations(s_havok_transform_
 	havok_timer_try_append("Et");
 }
 
-// the same as a function
-// the grown boxes and the query live in a block of their own, as in havok_box_box_agent_closest
-// (without it the second radius is loaded after the first vector store)
+// The same test for a pair that has no agent.
 // @retail 0x2ef7f0
 void __cdecl havok_box_box_penetrations(void const *a_, void const *b_, void const *input_, void *collector_)
 {

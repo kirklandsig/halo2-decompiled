@@ -1,16 +1,15 @@
+/* Marks that keep a walk over the level's clusters or geometry instances from visiting one of them twice. */
+
 #ifndef CLUSTER_MARKS_STORAGE_H
 #define CLUSTER_MARKS_STORAGE_H
 
 #include <stddef.h>
 #include "base_definitions.h"
 
-/* the marks of the cluster flood (structure_flood_from_sphere): a flag set while a flood runs,
-   the current stamp, and each cluster's last stamp. Retail keeps them in one
-   block, so LTCG sees the flag's stores as reaching the flood's reads.
-   The instance marks of the visibility pass (instance_marks_storage.h) follow
-   them in the same block (0x4e7410 to 0x4e8c20): a store to a cluster's mark
-   may then reach the instance stamp above it, which is why collision_gather_shapes_in_sphere loads that
-   stamp afresh ahead of each cluster's instance walk */
+/* For each kind of walk: a flag that is set while one runs, the stamp of the current walk, which goes up by
+   one for each, and the stamp of the last walk that visited each cluster or instance. A cluster or instance
+   whose stamp is the current one has been visited. Both kinds are in one struct to match the original's
+   code. */
 struct s_cluster_marks_storage
 {
 	byte unknown_0;
@@ -19,7 +18,7 @@ struct s_cluster_marks_storage
 	long current_cluster_stamp;
 	long cluster_visit_stamps[0x200];
 
-	/* the instance marks */
+	/* the same for geometry instances */
 	bool is_instance_walk_active;
 	byte unknown_809[0x3];
 	long current_instance_stamp;

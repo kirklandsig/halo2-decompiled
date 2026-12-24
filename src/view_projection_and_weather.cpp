@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
+/* The camera of a view: its field of view, its clip rectangle and its projection, and the place of each view
+   on a split screen. The file also moves the sheets of the layered fog, moves and draws the particles of the
+   weather, and holds small math helpers that many other files use. */
 #include "shader_storage.h"
 #include "timed_effect.h"
 #include "visibility_storage.h"
-/* VIEW_PROJECTION_AND_WEATHER.CPP: vector math and rectangular grid placement */
 
 #include "base_definitions.h"
 #include "frame_storage.h"
@@ -31,6 +33,7 @@ void lens_flares_submit_for_view(bool enabled)
 	}
 }
 
+/* A camera as the game hands it over. angle is its horizontal field of view in radians. */
 struct s_camera_placement
 {
 	point3f position;
@@ -42,6 +45,8 @@ struct s_camera_placement
 	real scale;
 };
 
+/* The camera of a view. angle is the vertical field of view in radians. A near_distance of 0 means that
+   near_clip_plane, a plane in the world, cuts the view off in front. */
 struct s_view_camera_fields
 {
 	point3f position;
@@ -58,6 +63,7 @@ struct s_view_camera_fields
 	bool is_cropped;
 };
 
+/* a number of columns and rows of the split screen grid */
 struct s_view_grid_size
 {
 	short width, height;
@@ -65,9 +71,13 @@ struct s_view_grid_size
 
 extern real const g_45e628;
 real g_view_default_horizontal_fov;
-// Retail startup at 0x3763b0 copies the default view angle.
+// Copied when the program starts. Written this way to match the original's code.
 static bool const initialize_default_view_angle = (g_view_default_horizontal_fov = g_45e628, true);
 
+/* The same camera with its two rectangles in pixels: top to right is drawn into, and the field of view spans
+   the one from outer_top to outer_right. crop zooms in on a part of the view: crop_scale is the size of the
+   part and center_x and center_y its middle, from -1 to 1. offset shifts the view by pixels of a 640 by 480
+   screen. */
 struct s_render_camera_viewport
 {
 	byte unknown00[0x30];
@@ -87,7 +97,10 @@ struct s_viewport_bounds
 	short top, left, bottom, right;
 };
 
-// Computes the clip rectangle of a view from its viewport, with its zoom crop or its pixel offset.
+// Computes the clip rectangle of a view, with its zoom crop or its pixel offset: left, right, bottom and top,
+// which are -1 and 1 at the edges of the rectangle that the field of view spans. A cropped or shifted view,
+// and any view in the scenario of the main menu (type 2), gets the detail override. The result is always
+// true.
 // @retail 0x2f970
 bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *out)
 {
@@ -127,7 +140,10 @@ bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *o
     return true;
 }
 
-// Fills a render camera from a camera placement, scaling the field of view to its split-screen shape.
+// Fills a render camera from a camera placement, or with a default one at the origin when there is none.
+// first is the number of grid cells the view covers and second the size of the grid. The factor turns the
+// horizontal field of view roughly into the vertical one: 0.5 for a view that is twice as wide for its height
+// as the screen, 0.8 for one half as wide and 0.785 for all others.
 // @retail 0x2f800
 void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement const *source, s_view_grid_size const *first, s_view_grid_size const *second)
 {
@@ -169,6 +185,8 @@ extern byte g_video_widescreen_enabled;
 struct s_cutscene_globals;
 extern s_cutscene_globals *g_cutscene_globals;
 
+/* The terms of a projection. scale and offset map a direction to the clip rectangle, and left, right, bottom
+   and top are the edges of the frustum at a depth of 1. */
 struct s_projection_scalars
 {
 	box2f clip;
@@ -181,7 +199,8 @@ struct s_projection_scalars
 
 byte render_is_widescreen();
 
-// Computes the scales, offsets and frustum edges of a camera from its angle, aspect and clip rectangle.
+// Computes the scales, offsets and frustum edges of a camera from its angle, aspect and clip rectangle. While
+// a cutscene plays (byte 5 of the cutscene state) a widescreen view shows less at the top and bottom.
 // @retail 0x2fb70
 void render_camera_get_projection_terms(s_view_camera_fields const *view, box2f const *clip, s_projection_scalars *out)
 {
@@ -223,12 +242,8 @@ void render_camera_get_projection_terms(s_view_camera_fields const *view, box2f 
 
 #define k_real_epsilon 0.0001f
 
-/* rounds a real up to a long, from its bits. `inline`: retail's callers get no register summary for this
-   function. light_shadow_set_constants reads the clamped size back from its stack home after the first call
-   (`movss xmm0, [esp + 0xc]` at 0x490f5) and takes the aspect from memory at both, and
-   breakable_surface_play_effects reloads its inverse spacing and both clamp constants after each call
-   (0x184f0d, 0x184f68); without the keyword both keep those values in XMM registers across the calls. With it
-   light_shadow_set_constants matches byte for byte. */
+/* Rounds a real up to a whole number, from its bits. It works for sizes below 2^24. It is inline to match the
+   original's code in light_shadow_set_constants and breakable_surface_play_effects, which call it. */
 // @retail 0x48e70
 inline long real_ceiled_to_long(real value)
 {
@@ -246,6 +261,7 @@ inline long real_ceiled_to_long(real value)
 	return result + increment;
 }
 
+/* A closed volume: the part of a sphere that lies behind all of its planes. */
 struct s_sphere_plane_volume
 {
 	point3f center;
@@ -254,7 +270,7 @@ struct s_sphere_plane_volume
 	plane3f *planes;
 };
 
-// Tells whether a point lies in the sphere of a volume and behind all of its planes.
+// Tells whether a point lies in the volume. Up to 0.0001 in front of a plane still counts as behind it.
 // @retail 0x38390
 bool sphere_plane_volume_contains_point(point3f const *point, s_sphere_plane_volume const *volume)
 {
@@ -284,7 +300,6 @@ bool sphere_plane_volume_contains_point(point3f const *point, s_sphere_plane_vol
 	return result;
 }
 
-// Returns the absolute value of a real.
 // @retail 0x1c1a0
 double __cdecl real_absolute_value(real value)
 {
@@ -307,16 +322,18 @@ double __cdecl real_floor(real value)
 
 __declspec(noinline) double __stdcall real_whole_part_below(real value);
 
-// Returns the largest whole number that is not above a value; a second copy of the same routine.
+// Does the same as real_floor, with another calling convention.
 // @retail 0x2b480
 double __stdcall real_whole_part_below(real value)
 {
 	return floor(value);
 }
 
-/* Preserve the retail call boundary used by path_is_left_corner_preferred. */
+/* It stays a call to match the original's code in path_is_left_corner_preferred. */
 __declspec(noinline) inline real normalize2d(point2f *v);
 
+// Scales a 2D vector to length one and returns its old length. A vector shorter than 0.0001 stays as it is
+// and gives 0.
 // @retail 0x2b400
 inline real normalize2d(point2f *v)
 {
@@ -350,7 +367,7 @@ inline vector3f *vector3f_normalize_in_place(vector3f *v)
 // @retail 0x461c0
 long points_are_within_distance(point3f const *a, point3f const *b, real radius)
 {
-	/* Retail receives the radius on the stack. */
+	/* The radius is read through a pointer to match the original's code. */
 	real const *radius_reference = &radius;
 	vector3f delta;
 	vector3d_from_points3d(a, b, &delta);
@@ -368,7 +385,8 @@ struct s_grid_pair
 	short y;
 };
 
-// Finds the smallest grid of columns and rows that holds a number of views, for the chosen layout.
+// Finds the smallest grid of columns (x) and rows (y) that holds a number of views. Layout 1 puts two views
+// one above the other, and the other layouts put them side by side.
 // @retail 0x2f600
 void split_screen_choose_grid(long count, long mode, s_grid_pair *out)
 {
@@ -394,7 +412,8 @@ void split_screen_choose_grid(long count, long mode, s_grid_pair *out)
 	out->y = (short)y;
 }
 
-// Finds the grid cell of a view and its extent; the first view takes two cells if one is left over.
+// Finds the grid cell of a view and the number of cells it covers. If a cell is left over, the first view
+// covers two: next to each other in layout 1, one above the other in the other layouts.
 // @retail 0x2f640
 void split_screen_place_view(long index, s_grid_pair const *dimensions, s_grid_pair *extent,
 	long count, long mode, s_grid_pair *out)
@@ -438,6 +457,10 @@ PRIVATE __forceinline void normalize_projection_axis(vector3f *axis)
     }
 }
 
+/* The projection of a view, laid out like s_projection_storage: inverse goes from the world to the camera,
+   camera from the camera to the world, bounds are the left, right, bottom and top edges at a depth of 1.
+   half_width and half_height are half the size of the viewport in pixels times the scale of the
+   projection. */
 struct s_view_projection_matrices
 {
     transform4x3f inverse;
@@ -447,7 +470,9 @@ struct s_view_projection_matrices
     real half_width, half_height;
 };
 
-// Builds the view transform, its inverse, the frustum edges and the projection matrix of a camera.
+// Builds the view transform, its inverse, the frustum edges and the projection matrix of a camera. The camera
+// looks down its negative z axis. The near plane need not face the camera: a near distance of 0 puts the clip
+// plane of the camera in its place, and the depths in the matrix are then measured from that plane.
 // @retail 0x2fd90
 void view_compute_projection_matrices(s_view_camera_fields const *view, box2f const *clip, byte *out)
 {
@@ -540,7 +565,9 @@ void havok_scratch_pool_initialize(void);
 extern byte *g_visibility_query_buffer;
 extern bool g_visibility_query_buffer_borrowed;
 
-// Requests the resources of every cluster that would be visible from a camera at the given matrix.
+// Requests the resources of every cluster that a full screen camera at the given matrix would see, less a
+// margin of 48 pixels. The search works in the shared visibility buffer, where the scratch pool of the
+// physics may lie; that pool is closed for the time and opened again afterward.
 // @retail 0x3f660
 void camera_request_visible_resources(transform4x3f const *matrix)
 {
@@ -587,6 +614,11 @@ void camera_request_visible_resources(transform4x3f const *matrix)
         havok_scratch_pool_initialize();
 }
 
+/* The layered fog as one view sees it. The fog has four sheets at even distances from the camera, which are
+   used in turn: ring is the nearest sheet, and phase tells how far all have moved by the distance between
+   two, 0 to 1. points are the offsets of the sheets' textures, angle the turn of the camera, and the
+   directions and speeds belong to the wind, which gets new targets once duration seconds have passed since
+   changed_time. */
 struct s_layered_fog_state
 {
     bool initialized;
@@ -605,6 +637,8 @@ struct s_layered_fog_state
     real duration;
 };
 
+/* The wind in the definition of a layered fog. blend is the part of the way to their targets by which
+   direction and speed move in one update, and a higher turn, up to 1, makes sharp turns more likely. */
 struct s_layered_fog_wind
 {
     byte field_00[0x2c];
@@ -625,11 +659,9 @@ static __forceinline real weather_random_unit_real(void)
     return (real)weather_random_next_word(&g_random_seeds->seed) * (1.0f / 65535.0f);
 }
 
-
-/* a point at random. Retail steps the seed twice before it reads either
-   result, so both coordinates are the second draw; a compiler that reads
-   each result as it is drawn gives each coordinate its own. */
-#if GAME_BUILD // the console's one number for both, in every compiler
+/* Moves a point to a random place. The original draws two random numbers and gives the second one to both
+   coordinates, so the point always lies on the diagonal. */
+#if GAME_BUILD // The same, written out: another compiler would give each coordinate its own number.
 static __forceinline void layered_fog_randomize_point(point2f *point)
 {
     weather_random_next_word(&g_random_seeds->seed);
@@ -647,10 +679,12 @@ static __forceinline real weather_sample_between_bounds(real lower, real upper)
     return lower + (upper - lower) * random;
 }
 
+/* The four players' views have a state each, and the last one is for a scaled view. */
 long g_layered_fog_view_index;
 s_layered_fog_state g_layered_fog_view_states[5];
 
-// Turns and speeds the wind of the layered fog at random and returns its movement since the last call.
+// Changes the direction and speed of the layered fog's wind at random and gives the way it moved the fog
+// since the last call.
 // @retail 0x28580
 void layered_fog_update_wind(long tag, real time, vector3f *out)
 {
@@ -726,6 +760,9 @@ extern transform4x3f *g_real_math_identity_matrix4x3;
 void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
 int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 
+/* A sheet of the layered fog, as a row of g_filter_kernel_storage. bitmap is the picture of the fog's
+   animation and fraction the way to the next one. The first three weights blend three pictures, and the last
+   is the sheet's place between the near and far bounds, 0 to 1. */
 struct s_layered_fog_sheet
 {
     long bitmap;
@@ -747,15 +784,8 @@ inline void point2f_set(point2f *point, real x, real y);
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-/* standard (frame alignment): retail's prologue realigns this frame itself
-   (and esp, -8), which our build does for such a function only when its
-   address escapes. It takes no arguments, so the marker changes no call. */
-/* The weights and the two coordinate rows of each record are filled through
-   a four-real setter: retail evaluates each row's values right to left, keeps
-   the weight clamps inside each arm, and loads the point's coordinates as reals
-   ahead of the stores. The floor results are converted through parenthesized
-   casts; with `(real)floor(...)` the fraction clamp's second test pops the
-   floor call's argument ahead of the 1.0f load, which retail does after it. */
+/* Sets four values in a row. The function and the extra parentheses in layered_fog_update are there to match
+   the original's code. */
 PRIVATE __forceinline void vector4f_set(real *vector, real i, real j, real k, real l)
 {
     vector[0] = i;
@@ -764,7 +794,10 @@ PRIVATE __forceinline void vector4f_set(real *vector, real i, real j, real k, re
     vector[3] = l;
 }
 
-// Moves the four texture layers of the fog with camera and wind and sets their weights and coordinates.
+// Moves the four sheets of the layered fog with the camera and the wind and sets their pictures, weights and
+// texture coordinates for the full screen passes. A sheet that passes the camera starts again as the farthest
+// one, or the other way round, at a random offset. The state is chosen before g_layered_fog_view_index is set
+// for this view, so on a split screen it is the state of the view drawn before; the original does so.
 // @retail 0x27aa0 standard
 void layered_fog_update(void)
 {
@@ -776,7 +809,7 @@ void layered_fog_update(void)
     byte *bitmap = g_tag_instances[*(long *)(definition + 0x18) & 0xffff].bytes;
     g_layered_fog_view_index = g_frame_storage.index;
     if (g_frame_storage.scaled) g_layered_fog_view_index = 4;
-    /* retail takes the cosine of the unrounded product */
+    /* cosf takes the product before it is rounded, as in the original. */
     real blend = (cosf(g_frame_storage.camera.forward.k * 3.1415927f) + 1.0f) * 0.5f;
     g_filter_kernel_storage.render_target_index = 19;
     g_filter_kernel_storage.scale = 0.5f;
@@ -818,7 +851,7 @@ void layered_fog_update(void)
     vector3f heading;
     matrix_transform_vector(&relative, &forward_axis, &heading);
     real *angle = &state->angle;
-    /* retail keeps the turned angle unrounded for the cosine and sine */
+    /* The cosine and sine take the angle before it is rounded, as in the original. */
     double turned = *angle - -(atan2(heading.j, heading.i) * *(real *)(definition + 4));
     *angle = (real)turned;
     real cosine = (real)cos(turned);
@@ -907,6 +940,9 @@ void layered_fog_update(void)
 #include "geometry_cache.h"
 extern real g_weather_elapsed_seconds, g_weather_fade_current;
 
+/* A weather particle has a vertex, which is drawn, and a motion. lifetime is not a time: the force on a
+   particle is divided by it, as by a mass. age is in seconds, or -1 for a particle that is not in use. The
+   jitters run from -1 to 1 and vary the wind. */
 struct s_weather_particle_vertex
 {
     point3f position;
@@ -927,6 +963,7 @@ struct s_weather_particle_block
     s_weather_particle_motion *particles;
 };
 
+/* Returns 1 over the square root, by the processor's fast estimate. */
 PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 {
     real result;
@@ -938,12 +975,13 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
     return result;
 }
 
-/* the structure's volumes that no particle may enter, at +0x8c */
+/* the volumes of the level that no weather particle may enter */
 struct s_volume_list { long count; s_sphere_plane_volume *volumes; };
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-/* a point through a matrix's scale, axes and position (the body of 0x142570, in place in retail) */
+/* Moves a point by a transform; the same as transform4x3f_apply_point, which the original has in line
+   here. */
 static inline void transform_point(transform4x3f const *matrix, point3f const *point, point3f *out)
 {
     real x = point->x;
@@ -960,7 +998,11 @@ static inline void transform_point(transform4x3f const *matrix, point3f const *p
     out->z = matrix->forward.k * x + matrix->left.k * y + matrix->up.k * z + matrix->position.z;
 }
 
-// Moves the weather particles, wraps them round the camera, and drops those near it or in closed volumes.
+// Moves the weather particles of the current view and starts new ones. The particles stay in a box ahead of
+// the camera: one that leaves it on one side comes back on the other. Those too near to the camera or in a
+// closed volume go out of use. The 1 to 4 players share the particles evenly, and g_weather_fade_current
+// limits how many of a player's share are used. Particles within 0.2 units of the camera grow transparent.
+// remaining is the distance to the weather, -1 inside of it; the farther it is, the fainter these are.
 // @retail 0x38450
 bool __stdcall weather_particles_update(byte *state, byte const *definition, real remaining)
 {
@@ -1170,15 +1212,14 @@ bool texture_stage_bind_tag_bitmap(long, short, short, real);
 
 dword vertex_shader_select_global_variant(long mode, dword index, long slot_index);
 
-/* a real's bits passed by value: the point-scale zeroes go to the device
-   straight from the SSE register, as retail stores them */
+/* Returns the bits of a real, in which form the graphics device takes it. */
 static __forceinline dword weather_render_float_bits(real value)
 {
     return *(dword *)&value;
 }
 
-/* draws the weather particles of one state as points or as lines
-   (lines from each particle's previous position, faded by two alphas) */
+/* Draws the weather particles of the current view as points with a bitmap or, for type 2, as lines. A line
+   runs from a place back along the particle's path to the particle, with an opacity for each end. */
 // @retail 0x391f0
 bool __stdcall weather_particles_render(void *state_address)
 {

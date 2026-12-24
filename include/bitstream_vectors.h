@@ -1,7 +1,6 @@
-/* BITSTREAM_VECTORS.H: the bit stream module's vector and real codecs, and the
-   quantized-direction helpers (direction_pack_unit_vector, direction_unpack_unit_vector, 0x24f7b0) they call.
-   src/bitstream_reading_and_writing.cpp holds the stream primitives and src/bitstream_vectors.cpp
-   the codecs that inline the small helpers */
+/* The part of the bit stream that packs reals, unit vectors and orientations, and the functions that turn a
+   direction into a 17 bit index and back. The functions are in src/bitstream_reading_and_writing.cpp,
+   src/bitstream_vectors.cpp, src/direction_quantization.cpp and src/direction_dequantization.cpp. */
 
 #ifndef BITSTREAM_VECTORS_H
 #define BITSTREAM_VECTORS_H
@@ -14,11 +13,12 @@
 #define k_real_epsilon 0.0001f
 #define k_pi 3.14159265358979323846f
 #define k_two_pi 6.28318530717958647692f
-#define k_debug_marker 0x64656267
+#define k_debug_marker 0x64656267 /* 'debg': a stream that starts with it is refused */
 #define k_direction_bits 17
 #define k_direction_limit 0x20000
 
-/* one face of the cube a quantized direction lives on (the table at g_icosahedron_face_frames_table) */
+/* One face of the icosahedron that directions are projected onto. axes[0] and axes[1] lie in the face,
+   axes[2] is its normal, and origin is one of its corners. */
 struct s_direction_face
 {
 	real scale;
@@ -28,15 +28,16 @@ struct s_direction_face
 
 extern s_direction_face g_icosahedron_face_frames_table[20];
 
-/* direction_pack_unit_vector: the quantized index of a direction */
+/* Returns the index of a direction: the face in the highest 5 of the 17 bits, then 6 bits for each of the two
+   coordinates on it. */
 long __fastcall direction_pack_unit_vector(vector3f const *direction);
 
-/* direction_unpack_unit_vector: the direction a quantized index stands for */
+/* Gets the unit vector that an index stands for. */
 real __fastcall direction_unpack_unit_vector(dword index, vector3f *direction);
 
 real vector3f_normalize_get_length(vector3f *v);
 
-/* the stream primitives, src/bitstream_reading_and_writing.cpp */
+/* in src/bitstream_reading_and_writing.cpp */
 bool bitstream_has_failed(s_bitstream *stream);
 void bitstream_begin_reading(s_bitstream *stream);
 void bitstream_write_number_checked(s_bitstream *stream, dword value, long bits);
@@ -48,7 +49,7 @@ void bitstream_write_direction(s_bitstream *stream, vector3f const *direction);
 void bitstream_read_wide_string(s_bitstream *stream, word *buffer, long count);
 real bitstream_read_logarithmic_real(s_bitstream *stream, real lo, real hi, long bits);
 void bitstream_read_forward_and_up(s_bitstream *stream, vector3f *up, vector3f *forward);
-bool logarithmic_reals_match(real a1, real a2, real a3, real a4, long bits);
+bool logarithmic_reals_match(real value_a, real value_b, real lo, real hi, long bits);
 bool forward_and_up_match(vector3f const *up_a, vector3f const *a, vector3f const *up_b, vector3f const *b);
 
 #endif

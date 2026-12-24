@@ -1,4 +1,4 @@
-// Create the registered workspace and its inline storage for the solver.
+// The registered solver workspace owns a 16 KiB buffer aligned to a 16-byte boundary.
 #include "havok_solver_workspace.h"
 
 struct s_havok_fixed_solver_workspace : s_havok_solver_workspace
@@ -12,7 +12,6 @@ struct s_havok_fixed_solver_workspace : s_havok_solver_workspace
 
 typedef char fixed_workspace_size[sizeof(s_havok_fixed_solver_workspace) == 0x4020 ? 1 : -1];
 
-// Allocates the registered solver workspace and points it at its own 16 KiB buffer.
 // @retail 0x3724b0
 c_sized_reference_base *__cdecl havok_solver_workspace_create()
 {

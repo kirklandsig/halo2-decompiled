@@ -1,14 +1,17 @@
+// @flags /O2 /arch:SSE /Gr
+/* The base object type, which every other object type builds on: the function values that all objects have
+   (vitality, heading, clock, holiday, emblem), the tint colors, the link to a network entity, the notices
+   that an object or a player goes away, and the garbage list. */
+
 #include "object_tag_definitions.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_iterator.h"
 #include "object_tag_definitions.h"
 
-// @flags /O2 /arch:SSE /Gr
-
-/* local views of the object, its header and the object list (the shared
-   header data is s_object_header_data in globals.h; 0bad50 and 108a90 keep
-   their own views of the same objects) */
+/* The parts of an object that this file uses. next_index links the garbage list; next_time is the game time
+   in ticks from which the object may be deleted. In export_flags, bits 0 to 2 each switch one emblem value,
+   and bit 3 gives the emblem values in campaign maps too. */
 struct s_object
 {
 	byte unknown00[4];
@@ -34,6 +37,7 @@ struct s_object
 	byte smoothing_flags;
 };
 
+/* An element of the object header data. is_in_use is the flag that object_make_active sets. */
 struct s_object_header
 {
 	short identifier;
@@ -44,6 +48,8 @@ struct s_object_header
 	s_object *object;
 };
 
+/* The object globals. count is the number of active objects on the garbage list, first_index the head of that
+   list, and last_loud_shot_time the game time of the last loud shot, 0 before the first one. */
 struct s_object_list
 {
 	byte unknown00[4];
@@ -58,13 +64,16 @@ struct s_object_list
 long *g_object_indices_by_name;
 s_object_list *g_object_globals;
 
+/* The scenario; type 0 is a campaign map. */
 struct s_scenario_kind_ab
 {
 	byte unknown00[0x10];
 	short type;
 };
 
-// Gives the function values that select an emblem's images and layers on an object.
+// Gives the function values that select an emblem's images and layers on an object: the foreground as a
+// fraction of 64, the background as a fraction of 32, and the emblem's flags. Returns false in campaign maps,
+// unless the object's export flags allow the values there.
 // @retail 0xbc970
 bool object_value_from(long object_index, long id, real *value_out)
 {
@@ -105,7 +114,9 @@ struct s_local_time
 void local_time_get(s_local_time *time);
 long holiday_get_today();
 
-// Gives a function value from the time since a weapon last fired loudly.
+// Gives 1 while no weapon has fired loudly and in the tick of a loud shot, and 0 or less after that. The
+// first test already takes every time above one second, so the steps at 15 and 20 seconds are never reached.
+// The caller limits the negative values of the first second to 0.
 // @retail 0xbca70
 real loud_shot_get_function_value()
 {
@@ -124,7 +135,7 @@ real loud_shot_get_function_value()
 	return result;
 }
 
-// Gives the hour of the local time as a fraction of twelve hours.
+// Gives the hour of the local time as a fraction of twelve hours; 12 and 24 give 0.
 // @retail 0xbcad0
 real clock_hour_get_function_value()
 {
@@ -166,11 +177,12 @@ real clock_second_get_function_value()
 	return second / 60.0f;
 }
 
-// Gives a function value that tells which holiday today is, or 0.
+// Gives a value for today's holiday: 0.25 on Christmas, 0.5 on New Year's Day, 0.75 on Halloween and 1 on
+// 7 July. All other days give 0, even 4 July and 12 December, which holiday_get_today also tells apart.
 // @retail 0xbcbb0
 real holiday_get_function_value()
 {
-	/* Retail retains the scratch value's stores, including the initial zero. */
+	/* Written this way to match the original's code, which stores the value even where nothing reads it. */
 	volatile real result = 0.0f;
 	switch (holiday_get_today())
 	{
@@ -187,7 +199,7 @@ void object_dispatch_detach_simulation_entity(long object_index);
 void object_dispatch_object_removed(long object_index, long a);
 void object_dispatch_player_removed(long object_index, long a);
 
-// Returns the object that at present bears a scenario object name, or -1.
+// Returns the object that has a scenario object name at present, or NONE. There are at most 640 names.
 // @retail 0xbb760
 long object_from_scenario_name(short index)
 {
@@ -206,7 +218,7 @@ void object_attach_simulation_entity(long object_index, long value)
 
 __declspec(noinline) void object_detach_simulation_entity(long object_index);
 
-// Tells an object's type that its network entity goes away, and clears it.
+// Tells an object's type that its network entity goes away, then clears the link and the smoothing.
 // @retail 0xbb7b0
 void object_detach_simulation_entity(long object_index)
 {
@@ -216,6 +228,7 @@ void object_detach_simulation_entity(long object_index)
 	object->smoothing_flags = 0;
 }
 
+// The same as object_detach_simulation_entity, repeated to match the original's code.
 PRIVATE __forceinline void object_clear_notification_inline(long object_index)
 {
 	s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
@@ -274,7 +287,9 @@ void objects_notify_player_removed(long a)
 	}
 }
 
-// Puts an object on the garbage list with the time it may be deleted from, or takes it off.
+// Puts an object on the garbage list or takes it off. An added object may be deleted `delta` ticks from now;
+// if it has a later time already, it keeps that. Objects that are exempt from cleanup get the time but not
+// the place on the list.
 // @retail 0xbb950
 void object_list_update(long object_index, bool add, long delta)
 {
@@ -317,7 +332,9 @@ real angle_subtract_wrapped(real a, real b);
 real light_switch_get_fraction();
 real game_engine_get_maximum_shield(long player_index, long type);
 
-// Gives the values every object has: vitality, heading, variant, clock, emblem and script values.
+// Gives the function values every object has: vitality, heading, variant, clock, emblem and script values.
+// `id` is the string id of the value's name; the result is false for a name that is not known here. The value
+// is limited to 0 to 1. It is active when it is above 0; emblem values are active whenever they are given.
 // @retail 0xbcc20
 bool __stdcall object_query_function_value(long object_index, long id, real *out, bool *active)
 {
@@ -329,7 +346,9 @@ bool __stdcall object_query_function_value(long object_index, long id, real *out
     {
     case 0x030005a6: value = 1.0f; break;
     case 0x040005a7: value = 0.0f; break;
+    /* 1 until the object dies */
     case 0x0500055b: value = TEST_FIELD_BIT(((s_object_flags_10a *)object)->has_died) ? 0.0f : 1.0f; break;
+    /* the heading as a fraction of a turn, 0.5 along the scenario's own angle; 1 when it points up or down */
     case 0x0700055c:
         {
             transform4x3f *matrix = object_node_transform(object_index, 0);
@@ -342,6 +361,7 @@ bool __stdcall object_query_function_value(long object_index, long id, real *out
                 value = 1.0f;
         }
         break;
+    /* the number of the model variant, as a fraction of all variants of the model */
     case 0x0700055d:
         {
             byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
@@ -360,9 +380,11 @@ bool __stdcall object_query_function_value(long object_index, long id, real *out
     case 0x0a0006b9: value = 1.0f; break;
     case 0x0c0006b7: value = clock_minute_get_function_value(); break;
     case 0x0c0006b8: value = clock_second_get_function_value(); break;
-    case 0x0d000558: value = *(real *)(object + 0xec); break;
-    case 0x0f000559: value = *(real *)(object + 0xf0); break;
+    case 0x0d000558: value = *(real *)(object + 0xec); break; /* body vitality */
+    case 0x0f000559: value = *(real *)(object + 0xf0); break; /* shield vitality */
+    /* a random fraction that stays the same for the object */
     case 0x0f0005aa: value = (((dword)object_index * 0x19660d + 0x3c6ef35f) >> 16) * 0.000015259021893143654f; break;
+    /* 1 while the shield is empty, except for a multiplayer unit whose player may have no shield at all */
     case 0x0f0005ac:
         if ((g_current_game_options->state != 2 || !((1 << object[0xaa]) & 3) || *(long *)(object + 0x13c) == NONE ||
             game_engine_get_maximum_shield(*(long *)(object + 0x13c), 2) > 0.0f) && *(real *)(object + 0xf0) == 0.0f)
@@ -371,10 +393,11 @@ bool __stdcall object_query_function_value(long object_index, long id, real *out
             value = 0.0f;
         break;
     case 0x100006b4: value = 1.0f; break;
-    case 0x13000556: value = *(real *)(object + 0xf8); break;
+    case 0x13000556: value = *(real *)(object + 0xf8); break; /* recent body damage */
     case 0x130006bb: value = light_switch_get_fraction(); break;
-    case 0x15000557: value = *(real *)(object + 0xf4); break;
-    case 0x1800055a: value = *(real *)(object + 0xf0) - 1.0f; break;
+    case 0x15000557: value = *(real *)(object + 0xf4); break; /* recent shield damage */
+    case 0x1800055a: value = *(real *)(object + 0xf0) - 1.0f; break; /* shield above its normal full value */
+    /* the four values that scripts set for all objects */
     case 0x1a00071a: value = *(real *)((byte *)g_object_globals + 0x70); break;
     case 0x1a00071b: value = *(real *)((byte *)g_object_globals + 0x74); break;
     case 0x1a00071c: value = *(real *)((byte *)g_object_globals + 0x78); break;
@@ -396,8 +419,9 @@ bool __stdcall object_query_function_value(long object_index, long id, real *out
     return result;
 }
 
-/* the base object type (g_object_type_base): its name, group tag, datum size, its
-   callbacks and its type list, which holds only itself */
+/* The definition of the base object type, laid out as s_object_type_definition (object_dispatch.h). Of the
+   event functions only finish_creation and query_function_value do something; its type list holds only
+   itself. */
 struct s_object_base_type_definition
 {
     char const *name;
@@ -435,6 +459,7 @@ s_object_base_type_definition g_object_type_base =
     { &g_object_type_base, NULL }
 };
 
+/* One color range that a tint color may be picked from. required_model_variant 0 allows every variant. */
 struct s_colour_choice_ab
 {
     real weight;
@@ -454,11 +479,12 @@ color3f *color_interpolate(color3f *result, color3f const *a, color3f const *b, 
 color3f *hue_to_red_green_blue(hsv3f const *hsv, color3f *rgb);
 void object_render_state_update_colors(long object_index, bool force);
 
-// Sets an object's tint colors from those given, or picks them by weight from its definition.
+// Sets an object's tint colors: those whose bit is set in color_mask are taken from `colors`, the others are
+// picked by weight from the ranges in the definition. The pick depends on the object's position, so an object
+// at the same place always gets the same colors. The base colors are followed by a copy, the current colors.
 // @retail 0xbe240
 void __stdcall object_choose_tint_colors(long object_index, dword color_mask, color3f const *colors)
 {
-
     byte *object = (byte *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
     s_object_definition const *definition = (s_object_definition const *)g_tag_instances[*(long *)object & 0xffff].bytes;
     color3f *output = (color3f *)(object + *(short *)(object + 0x126));
@@ -520,9 +546,7 @@ void __stdcall object_choose_tint_colors(long object_index, dword color_mask, co
                         }
                         ++j;
                     } while (j < choice_count);
-                    /* a statement the release build compiles out: retail keeps the
-                       selection loop's exit join as its own block (the 1.0 load on the
-                       not-found path sits ahead of the count reload there) */
+                    /* Written this way to match the original's code. */
                     do {} while (false);
                 }
             }
@@ -548,7 +572,8 @@ real __stdcall object_get_function_value_or_zero(long object_index, long name)
     return value;
 }
 
-// Returns the scale of an object's attachment from its function value, and the object's scale if asked.
+// Returns the scale of an object's attachment: the value of the attachment's function, 1 when it names none.
+// Bit 9 of the definition's flags multiplies it by the scale of the object.
 // @retail 0xbe6d0
 real object_attachment_get_scale(long object_index, long attachment_index)
 {
@@ -564,6 +589,8 @@ real object_attachment_get_scale(long object_index, long attachment_index)
     return value;
 }
 
+/* A change of a tint color: blend_name is the function that blends between the two colors, scale_name the
+   function that scales the result. Either may be 0. */
 struct s_colour_function_ab
 {
     long unused;
@@ -575,7 +602,8 @@ struct s_colour_function_ab
 };
 color3f *color_interpolate(color3f *result, color3f const *a, color3f const *b, dword flags, real t);
 
-// Computes an object's current tint colors from the base colors and the functions that change them.
+// Computes an object's current tint colors from the base colors: first every function that blends, then every
+// function that scales. Returns true when the object has colors that change.
 // @retail 0xbe8e0
 bool __stdcall object_update_tint_colors(long object_index)
 {

@@ -1,12 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* ACTOR_BEHAVIOR_PROVOKE_ALLY.CPP: joint slot handler 0x7f (handler at g_actor_behavior_provoke_ally) */
+/* The provoke ally behavior (type 0x7f), which two actors of a clump perform together. The first, of behavior
+   class 2, walks up to one of class 0; that one turns to it and gestures, and the first then retreats. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_joint_behaviors.h"
 #include "ai_object_iterators.h"
 
-/* the slot state of handler 0x7f */
+/* The behavior's state with its slot header. following is set for the first actor. */
 struct s_slot_7f_state
 {
 	s_slot_header header;
@@ -16,28 +17,29 @@ struct s_slot_7f_state
 	byte unknown14[0x40 - 0x14];
 };
 
-/* the actor's point at +0x22c */
+/* The part of an actor that holds the position of its head. */
 struct s_actor_7f_view
 {
 	byte unknown000[0x22c];
 	point3f head_position;
 };
 
-/* the clumps of g_clumps (0x50 bytes), with the time at +0x4c */
+/* The part of a clump that holds the time at which this behavior last started or ended there. */
 struct s_clump_7f_view
 {
 	byte unknown00[0x4c];
 	long time;
 };
 
-/* the joint's flag at +0x88 (s_actor_joint_state keeps a long there) */
+/* The joint's flag that the second actor has gestured; s_actor_joint_state has a long in its place. */
 struct s_joint_7f_view
 {
 	byte unknown00[0x88];
 	bool started;
 };
 
-/* the slot the evaluation hands over to (type 0x3a) */
+/* The state of the retreat behavior (type 0x3a) as the evaluation fills it in: the least time to retreat, in
+   ticks, and the actor to retreat from. */
 struct s_slot_3a_request
 {
 	s_slot_header header;
@@ -66,7 +68,7 @@ short __stdcall actor_behavior_provoke_ally_invite_partner(long actor_index, lon
 
 long g_actor_behavior_provoke_ally_mask = 0x402;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_provoke_ally_mask
+// The mask stays zero until g_actor_behavior_provoke_ally_mask is copied in at start-up.
 s_slot_handler_2x g_actor_behavior_provoke_ally =
 {
 	{
@@ -82,17 +84,17 @@ s_slot_handler_2x g_actor_behavior_provoke_ally =
 };
 static c_slot_mask_initializer actor_provoke_ally_initialize_mask(g_actor_behavior_provoke_ally.base.head.mask, g_actor_behavior_provoke_ally_mask);
 
-PRIVATE __forceinline s_actor_view *actor_record_get_inlined(long arg_0)
+PRIVATE __forceinline s_actor_view *actor_record_get_inlined(long actor_index)
 {
-	return (s_actor_view *)(g_actors->data + (arg_0 & 0xffff) * sizeof(s_actor_view));
+	return (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 }
 
-PRIVATE __forceinline s_clump_7f_view *clump_get_joint_view(long arg_0)
+PRIVATE __forceinline s_clump_7f_view *clump_get_joint_view(long clump_index)
 {
-	return (s_clump_7f_view *)(g_clumps->data + (arg_0 & 0xffff) * sizeof(s_actor_clump));
+	return (s_clump_7f_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_actor_clump));
 }
 
-// Rates the behavior: 3 for the first actor once in 30 seconds per group, for the second when invited.
+// Rates the behavior: 3 for the first actor once in 30 seconds per clump, and for the second when invited.
 // @retail 0x257630
 short __stdcall actor_behavior_provoke_ally_priority(long actor_index)
 {
@@ -120,7 +122,7 @@ short __stdcall actor_behavior_provoke_ally_priority(long actor_index)
 
 bool actor_request_animation(long actor_index, long animation, long const *target);
 
-// Has the second actor gesture once it faces the first, which then goes into another behavior for 3 seconds.
+// Has the second actor gesture once it faces the first, which then retreats from it for at least 3 seconds.
 // @retail 0x2576c0
 short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *slot, s_slot *next)
 {
@@ -133,13 +135,13 @@ short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *s
 	if (leader_index == NONE)
 	{
 		result = g_actor_behavior_provoke_ally_done;
-		goto local_9;
+		goto done;
 	}
 	long target_index = joint->target.partner_or_object_index;
 	if (target_index == NONE)
 	{
 		result = g_actor_behavior_provoke_ally_done;
-		goto local_9;
+		goto done;
 	}
 
 	if (state->following)
@@ -153,7 +155,7 @@ short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *s
 			request->target_index = target_index;
 			request->timer = (short)timer;
 			result = 0x3a;
-			goto local_9;
+			goto done;
 		}
 	}
 	else
@@ -169,10 +171,10 @@ short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *s
 		{
 			((s_joint_7f_view *)joint)->started = true;
 			result = g_actor_behavior_provoke_ally_done;
-			goto local_9;
+			goto done;
 		}
 	}
-local_9:
+done:
 	return result;
 }
 
@@ -196,7 +198,7 @@ static __forceinline s_actor_view *actor_provoke_next_member(s_joint_partner_ite
 	return result;
 }
 
-// Starts a joint with the nearest actor of the other kind within one unit, or accepts an invitation.
+// Starts a joint with the nearest actor of the other class within one unit, or accepts an invitation.
 // @retail 0x257870
 long __stdcall actor_behavior_provoke_ally_create_joint(long actor_index, s_slot *slot)
 {
@@ -270,7 +272,7 @@ long __stdcall actor_behavior_provoke_ally_create_joint(long actor_index, s_slot
 	return result;
 }
 
-// Notes in the group when the joint ended.
+// Notes in the clump when the joint ended.
 // @retail 0x257a40
 void __stdcall actor_behavior_provoke_ally_leave_joint(long actor_index, s_slot *slot, long index)
 {
@@ -282,7 +284,7 @@ void __stdcall actor_behavior_provoke_ally_leave_joint(long actor_index, s_slot 
 	}
 }
 
-// Moves the first actor to its partner while the partner stands still; false when either is gone.
+// Moves the first actor to its partner while the partner holds its position; false when either is gone.
 // @retail 0x257a90
 bool __stdcall actor_behavior_provoke_ally_update_joint(long actor_index, s_slot *slot, s_actor_joint_state *joint)
 {

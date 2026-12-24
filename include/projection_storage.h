@@ -1,3 +1,7 @@
+/* The projection of the view that is being rendered: the transforms between the world and the camera and the
+   projection matrix, as view_compute_projection_matrices fills them in. It is a part of
+   g_render_view_storage. */
+
 #ifndef PROJECTION_STORAGE_H
 #define PROJECTION_STORAGE_H
 
@@ -5,6 +9,9 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
+/* scale, right, up, forward and position make the transform from the world to the camera. The world_ vectors
+   are the camera's right, up and backward axes in the world, and the projection_ fields are entries of the
+   projection matrix. */
 struct s_camera
 {
 	real scale;

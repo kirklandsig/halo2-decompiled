@@ -1,10 +1,8 @@
-#include "transport_and_player_cache.h"
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* XNET_KEY_REGISTRY.CPP: the registered XNet keys and the secure addresses
-   they give (the network session and observer
-   register and resolve their keys through them). The key registry g_transport_and_bandwidth_globals.key_registry
-   is in network_session_codecs.cpp. */
+/* The registry of the session keys, eight at most. A session registers its key here, and with a registered
+   key a console's network address turns into a secure address that the game can send to. */
 
+#include "transport_and_player_cache.h"
 #include "base_definitions.h"
 #include "network_address_checks.h"
 #include <xtl.h>
@@ -19,36 +17,39 @@ struct s_xnet_registry_entry
 	XNKEY key;
 };
 
-
-
 #define BYTE_SWAP_LONG(v) ((((v) & 0xff0000) | ((v) >> 16)) >> 8 | ((((v) << 16) | ((v) & 0xff00)) << 8))
 
+// Puts a session's key into an entry of the registry, in place of the key it held. A session with local
+// addresses needs no key, so its entry is only filled in. The repeated tests and the references match the
+// original's code.
 // @retail 0x7a920
 bool transport_security_register_key(long index, long local, bool host, const XNKID *kid, const XNKEY *key)
 {
-	bool local_2 = false;
-	const volatile long *local_3 = &local;
-	const XNKID *const *local_0 = &kid;
-	const XNKID *local_1 = *local_0;
+	bool is_registered = false;
+	const volatile long *local_reference = &local;
+	const XNKID *const *kid_reference = &kid;
+	const XNKID *key_id = *kid_reference;
 	s_xnet_registry_entry *entry = &(*(s_xnet_registry_entry (*)[8])g_transport_and_bandwidth_globals.key_registry)[index];
 
 	if (entry->valid && (*(s_xnet_registry_entry (*)[8])g_transport_and_bandwidth_globals.key_registry)[index].valid)
 	{
 		XNetUnregisterKey(&entry->kid);
-		entry->valid = local_2;
+		entry->valid = is_registered;
 	}
-	if (*local_3 || XNetRegisterKey(local_1, key) == 0)
+	if (*local_reference || XNetRegisterKey(key_id, key) == 0)
 	{
-		local_2 = true;
-		entry->kid = *local_1;
+		is_registered = true;
+		entry->kid = *key_id;
 		entry->key = *key;
 		entry->host = host;
-		entry->local = *local_3;
-		entry->valid = local_2;
+		entry->local = *local_reference;
+		entry->valid = is_registered;
 	}
-	return local_2;
+	return is_registered;
 }
 
+// Creates the key of a session that this console hosts and registers it. online picks a key for the online
+// service, otherwise it is one for system link. A local session gets a key of zeros.
 // @retail 0x7a8a0
 bool transport_security_create_key(long local, long index, bool online)
 {
@@ -69,6 +70,8 @@ bool transport_security_create_key(long local, long index, bool online)
 	return false;
 }
 
+// Turns a console's network address into a secure address with the key of one entry. Fails for local sessions
+// and for an entry without a key.
 // @retail 0x7adf0
 bool transport_security_get_address(long key_index, long local, const XNADDR *xnaddr, word port, s_network_address_and_port *address)
 {
@@ -90,7 +93,8 @@ bool transport_security_get_address(long key_index, long local, const XNADDR *xn
 	return result;
 }
 
-// Turns a console's network address into a secure address with the given key, or with the first key that fits.
+// Turns a console's network address into a secure address with the given key, or with the first key that
+// fits.
 // @retail 0x7ab10
 bool transport_security_find_address(long key_index, long local, word port, const XNADDR *xnaddr, s_network_address_and_port *address)
 {

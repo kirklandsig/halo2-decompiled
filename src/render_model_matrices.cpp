@@ -1,13 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* RENDER_MODEL_MATRICES.CPP: render model node matrices */
+/* The node matrices a render model is drawn with: how many it needs, and how they are made from the places of
+   its nodes. render_model_build_matrix_set (render_model_matrix_set.cpp) puts the whole set together. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include <xmmintrin.h>
 
-/* a render model's node (0x60 bytes): the inverse of its default matrix at
-   +0x28 */
+/* a node of a render model (0x60 bytes); inverse is the inverse of its matrix in the default pose */
 struct s_render_model_node
 {
 	byte unknown00[0x28];
@@ -15,7 +15,8 @@ struct s_render_model_node
 	byte unknown5c[4];
 };
 
-/* a region permutation (0x5c bytes) */
+/* a section, the geometry that one permutation of a region shows (0x5c bytes); node_count is how many
+   matrices of its own it needs */
 struct s_render_model_permutation
 {
 	byte unknown00[0x25];
@@ -23,7 +24,7 @@ struct s_render_model_permutation
 	byte unknown26[0x36];
 };
 
-/* a level of detail (12 bytes) */
+/* what a detail level uses (12 bytes); node_count is its number of blended matrices */
 struct s_render_model_lod
 {
 	byte unknown00[4];
@@ -46,7 +47,7 @@ struct s_render_model_view
 	s_render_model_node *nodes;
 };
 
-/* a node's matrix as the vertex shaders take it: three rows of four */
+/* a node's matrix as the vertex shaders read it: three rows of four, with the position in the last column */
 struct s_node_matrix
 {
 	real rows[3][4];
@@ -54,7 +55,9 @@ struct s_node_matrix
 
 int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 
-// Counts the node matrices needed to draw a render model at a detail level with the chosen sections.
+// Counts the matrices needed to draw a render model at a detail level: one for a model with flag 4, otherwise
+// one for each node and blended node, and those of the sections. permutations holds the section drawn for
+// each region, 0xff for none.
 // @retail 0x137650
 long render_model_count_matrices(long model_index, long lod, byte const *permutations)
 {
@@ -82,7 +85,8 @@ long render_model_count_matrices(long model_index, long lod, byte const *permuta
 	return count;
 }
 
-// Builds the matrix of each node, relative to its default pose, in the row form that vertex programs read.
+// Builds the matrix of each node, relative to its default pose and with its scale multiplied in, in the form
+// that vertex shaders read. Returns the number of nodes.
 // @retail 0x1376c0
 long render_model_build_vertex_matrices(long model_index, s_node_matrix *matrices, transform4x3f const *nodes)
 {

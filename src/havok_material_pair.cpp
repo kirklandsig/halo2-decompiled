@@ -1,13 +1,14 @@
+// @flags /O2 /arch:SSE /Gr
+// Havok uses the materials on both sides of a contact to set friction and restitution.
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
 #include "object_queries.h"
 #include <math.h>
-// @flags /O2 /arch:SSE /Gr
 
 class c_material_shape;
-void havok_get_contact_material(c_material_shape *arg_0, hkEntity const *arg_1,
-	real *arg_2, real *arg_4, short *arg_3);
+void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
+	real *friction, real *restitution, short *material);
 
 struct s_havok_material_body
 {
@@ -20,61 +21,62 @@ struct s_havok_material_body
 	hkEntity *entity;
 };
 
-__forceinline hkEntity *havok_material_get_root_entity(s_havok_material_body *arg_0)
+__forceinline hkEntity *havok_material_get_root_entity(s_havok_material_body *body)
 {
-	while (arg_0->parent)
-		arg_0 = arg_0->parent;
-	return arg_0->collidable_kind == 1 ? arg_0->entity : NULL;
+	while (body->parent)
+		body = body->parent;
+	return body->collidable_kind == 1 ? body->entity : NULL;
 }
 
-__forceinline real real_geometric_mean(real arg_0, real arg_1)
+__forceinline real real_geometric_mean(real first, real second)
 {
-	return (real)sqrt(arg_0 * arg_1);
+	return (real)sqrt(first * second);
 }
 
-// Gets both materials and combines friction and restitution with a special rule for vehicle hits on bipeds.
+// Each coefficient is the geometric mean of the two material values. When a vehicle (type 1)
+// hits a biped (type 0) at a vehicle speed above 1, friction drops to 0 and restitution becomes 1.
 // @retail 0x277ec0
-void havok_combine_contact_materials(real *arg_0, real *arg_1, short *arg_4, short *arg_5,
-	s_havok_material_body *arg_2, s_havok_material_body *arg_3, long arg_6, long arg_7)
+void havok_combine_contact_materials(real *friction, real *restitution, short *own_id, short *other_id,
+	s_havok_material_body *own_body, s_havok_material_body *other_body, long component_index, long other_index)
 {
-	s_havok_material_body *local_0[2];
-	short *local_1[2];
-	local_1[0] = arg_4;
-	local_1[1] = arg_5;
-	local_0[0] = arg_2;
-	local_0[1] = arg_3;
-	real local_2[2];
-	real local_3[2];
-	long local_4 = 0;
+	s_havok_material_body *bodies[2];
+	short *materials[2];
+	materials[0] = own_id;
+	materials[1] = other_id;
+	bodies[0] = own_body;
+	bodies[1] = other_body;
+	real frictions[2];
+	real restitutions[2];
+	long side = 0;
 	do
 	{
-		s_havok_material_body *local_5 = local_0[local_4];
-		c_material_shape *local_13 = local_5->collision_shape;
-		hkEntity *local_6 = havok_material_get_root_entity(local_5);
-		havok_get_contact_material(local_13, local_6, &local_2[local_4], &local_3[local_4], local_1[local_4]);
-		local_4++;
-	} while (local_4 < 2);
-	if (arg_6 != NONE && arg_7 != NONE)
+		s_havok_material_body *body = bodies[side];
+		c_material_shape *shape = body->collision_shape;
+		hkEntity *root = havok_material_get_root_entity(body);
+		havok_get_contact_material(shape, root, &frictions[side], &restitutions[side], materials[side]);
+		side++;
+	} while (side < 2);
+	if (component_index != NONE && other_index != NONE)
 	{
-		s_havok_component *local_7 = havok_component_get(arg_6);
-		s_havok_component *local_8 = havok_component_get(arg_7);
-		long local_9 = *((byte *)g_object_headers->data + (local_7->object_index & 0xffff) * 12 + 3);
-		long local_10 = *((byte *)g_object_headers->data + (local_8->object_index & 0xffff) * 12 + 3);
-		if (local_9 == 0 && local_10 == 1 || local_10 == 0 && local_9 == 1)
+		s_havok_component *own = havok_component_get(component_index);
+		s_havok_component *other = havok_component_get(other_index);
+		long own_type = *((byte *)g_object_headers->data + (own->object_index & 0xffff) * 12 + 3);
+		long other_type = *((byte *)g_object_headers->data + (other->object_index & 0xffff) * 12 + 3);
+		if (own_type == 0 && other_type == 1 || other_type == 0 && own_type == 1)
 		{
-			vector3f local_11;
-			object_root_read_velocities((local_9 == 0 ? local_8 : local_7)->object_index, &local_11, NULL);
-			real local_12 = local_11.k * local_11.k;
-			local_12 += local_11.j * local_11.j;
-			local_12 += local_11.i * local_11.i;
-			if (local_12 > 1.0f)
+			vector3f velocity;
+			object_root_read_velocities((own_type == 0 ? other : own)->object_index, &velocity, NULL);
+			real speed_squared = velocity.k * velocity.k;
+			speed_squared += velocity.j * velocity.j;
+			speed_squared += velocity.i * velocity.i;
+			if (speed_squared > 1.0f)
 			{
-				*arg_0 = 0.0f;
-				*arg_1 = 1.0f;
+				*friction = 0.0f;
+				*restitution = 1.0f;
 				return;
 			}
 		}
 	}
-	*arg_0 = real_geometric_mean(local_2[0], local_2[1]);
-	*arg_1 = real_geometric_mean(local_3[0], local_3[1]);
+	*friction = real_geometric_mean(frictions[0], frictions[1]);
+	*restitution = real_geometric_mean(restitutions[0], restitutions[1]);
 }

@@ -1,8 +1,9 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): copying an object's description out:
-// the base's values, then its two vectors.
+// Havok (third-party physics library): copying a capsule out into the description that a capsule can be set
+// from.
 #include <xmmintrin.h>
 
+// the user value and the radius of a shape
 struct s_havok_rounded_shape_values
 {
 	long field_0;
@@ -34,7 +35,7 @@ public:
 	void havok_capsule_get_description(s_havok_capsule_values *out) const;
 };
 
-// Copies the user value, radius and both end points of a capsule into a description.
+// Copies the user value, the radius and both end points. The fourth term of each end point goes along.
 // @retail 0x2ddcd0
 void c_havok_capsule_source_view::havok_capsule_get_description(s_havok_capsule_values *out) const
 {

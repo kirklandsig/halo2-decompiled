@@ -1,15 +1,15 @@
 // @flags /O2 /Gr
-/* HAVOK_OVERFLOW_USAGE.CPP */
+/* The scratch and physical memory pools track how many bytes physics uses for overflow allocations. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_memory_pools.h"
 
-/* Havok's fixed buffer in physical memory (havok_memory_pools.cpp makes it) */
+/* havok_memory_pools.cpp creates this fixed buffer in physical memory. */
 c_havok_fixed_memory *g_havok_physical_pool;
 
-/* the bytes in use: the allocation table (8 bytes an entry) grows down from
-   the end of the buffer, and each entry's second word is its size */
+/* The allocation table grows backward from the end of the buffer. The second word of each
+   8-byte entry gives the allocation size in bytes. */
 static long list_total(c_havok_fixed_memory *list)
 {
 	long total = 0;
@@ -29,7 +29,7 @@ static long list_total(c_havok_fixed_memory *list)
 	return total;
 }
 
-// Returns the combined size of live allocations in the scratch and physical memory pools.
+// The total counts live allocations and excludes the tables themselves.
 // @retail 0x147090
 long havok_overflow_bytes_used(void)
 {

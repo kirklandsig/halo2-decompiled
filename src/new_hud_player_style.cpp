@@ -1,13 +1,13 @@
 // @flags /O1 /Gr
-/* NEW_HUD_PLAYER_STYLE.CPP: whether a local player's player is of the kind that
-   shows the second marker color */
+/* Tells which of the two hud styles a local player sees. The player's model selects it, and it selects the
+   colors, images and sounds of the hud. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
 long player_get_index(long local_player_index);
 
-/* a player, as the test reads it */
+/* the parts of a player record read here */
 struct s_new_hud_player_type
 {
 	byte unknown00[0x88];
@@ -15,7 +15,7 @@ struct s_new_hud_player_type
 	byte unknown89[0x21c - 0x89];
 };
 
-// Checks whether the local player uses the alternate HUD colors and widget set.
+// Tells if a local player sees the second hud style, which belongs to the player models 1 and 3.
 // @retail 0x22acb4
 bool new_hud_is_alternate_style(long local_player_index)
 {

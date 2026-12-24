@@ -1,14 +1,11 @@
 // @flags /O2 /Gr
-#include "pool_storage.h"
-/* STATIC_MEMORY_POOL.CPP: a lifecycle callback (entry 2, field_c_5) */
+/* The static memory pool: one block of memory from which mainly the sound code cuts its record pools. */
 
+#include "pool_storage.h"
 #include "base_definitions.h"
 #include "crc.h"
 #include "data_array.h"
 #include "globals.h"
-
-
-/* the static memory pool (defined with the sound code, sound_driver_voices_and_fades.cpp) */
 
 // Sets the flag that says the static memory pool is initialized, when a new map begins.
 // @retail 0x11cc10
@@ -17,7 +14,8 @@ void static_memory_pool_mark_initialized(void)
 	g_game_state_block.flags.legacy.initialized_byte = true;
 }
 
-// Cuts a named pool of records from the static memory and adds its size to the checksum.
+// Cuts a named pool of records from the static memory, on a 4-byte boundary, and adds its size to the
+// checksum. It does not check that the block has room.
 // @retail 0x11cc20
 s_record_pool *record_pool_new_in_static_memory(long maximum_count, const char *name, long size)
 {

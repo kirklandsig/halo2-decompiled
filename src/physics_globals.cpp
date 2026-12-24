@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* PHYSICS_GLOBALS.CPP: the lifecycle callbacks of entry 25 */
+/* The physics settings of the world: gravity, the densities of water and air, the velocity of the medium and
+   the time of the ground adhesion. They are kept in the game state and get their default values for each
+   map. */
 
 #include "base_definitions.h"
 #include "game_state_memory.h"
@@ -8,7 +10,7 @@
 
 s_physics_globals *g_physics_globals;
 
-// Allocates the world physics settings in the game state and sets their defaults.
+// Allocates the settings in the game state and sets the default values.
 // @retail 0x1eb550
 void physics_globals_initialize(void)
 {
@@ -22,14 +24,14 @@ void physics_globals_initialize(void)
 	data->vector = *g_real_math_zero_vector3d;
 }
 
-// Clears the pointer to the world physics settings during shutdown.
+// Forgets the settings at shutdown; their memory belongs to the game state.
 // @retail 0x1eb5e0
 void physics_globals_dispose(void)
 {
 	g_physics_globals = 0;
 }
 
-// Restores default gravity, densities, velocity and timer values for a new map.
+// Sets the default values again for a new map.
 // @retail 0x1eb5f0
 void physics_globals_reset_for_map(void)
 {

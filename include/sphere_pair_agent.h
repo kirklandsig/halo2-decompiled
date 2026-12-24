@@ -1,3 +1,6 @@
+// Havok (third-party physics library): the agent that is kept for two spheres that may touch. It finds their
+// overlap, their closest points and their contact.
+
 #ifndef SPHERE_PAIR_AGENT_H
 #define SPHERE_PAIR_AGENT_H
 #include "pair_agent_base.h"
@@ -12,6 +15,7 @@ struct s_havok_sphere_update_input;
 struct s_havok_sphere_kept_contact;
 struct s_havok_sphere_update_results;
 
+// Hands out the id of a contact and takes it back. The id 0xffff stands for none.
 class c_havok_sphere_contact_owner
 {
 public:
@@ -20,6 +24,7 @@ public:
 	virtual void release_id(unsigned short id) {}
 };
 
+// Holds the owner of the agent's contact. The constructor takes its address as a number.
 class __declspec(novtable) c_havok_sphere_agent_base : public c_havok_pair_cast_agent
 {
 public:
@@ -27,6 +32,8 @@ public:
 	union { long value; c_havok_sphere_contact_owner *owner; };
 };
 
+// Two spheres have one contact at most, so the agent keeps a single id, or 0xffff (index -1) while they do
+// not touch.
 class c_havok_sphere_pair_agent : public c_havok_sphere_agent_base
 {
 public:
@@ -46,6 +53,7 @@ public:
 	virtual void is_symmetric(bool *result) { *result = false; }
 	virtual void update_filter(void const *a, void const *b, void const *input) { function_2dae30(a, b, input); }
 
+	// Destroys the agent, and also frees its memory when bit 0 of flags is set.
 	void slot0(int flags)
 	{
 		if (flags & 1)

@@ -1,15 +1,13 @@
-/* DATA_SLOT_WALK.H: the walk over a data array's used slots as retail inlines
-   it where the scan reads the array's high water index again at every step
-   (0x6b890, 0x123680, texture_cache_forget_recent_textures, texture_cache_empty_everything,
-   geometry_cache_block_unload, level_build_multiplayer_list, 0x1fb6f0, 0x1fb760); data_iterator_next_inlined
-   (data_array.h) is the walk that keeps the bound in a register */
+/* The step of a walk over the records in use of a record pool, written so that the search reads the pool's
+   high water index again for every record. It does the same as data_iterator_next_inlined of data_array.h;
+   there are two to match the original's code. */
 
 #ifndef DATA_SLOT_WALK_H
 #define DATA_SLOT_WALK_H
 
 #include "data_array.h"
 
-/* puts an iterator at a slot; false when the slot is outside the array */
+/* puts an iterator at an index; false when the index is outside the used part of the pool */
 static inline bool data_iterator_start_at(s_record_pool_iterator *iterator, s_record_pool *data, long index)
 {
 	iterator->data = data;
@@ -17,7 +15,7 @@ static inline bool data_iterator_start_at(s_record_pool_iterator *iterator, s_re
 	return iterator->index >= 0 && iterator->index < iterator->data->high_water_index;
 }
 
-/* the first used slot at or after the index, or NONE */
+/* the first index in use at or after the given one, or NONE */
 static inline long slot_walk_find_used(s_record_pool *data, long index)
 {
 	s_record_pool_iterator slot;
@@ -35,7 +33,7 @@ static inline long slot_walk_find_used(s_record_pool *data, long index)
 	return NONE;
 }
 
-/* steps an iterator to the next used datum, or NULL past the last one */
+/* moves an iterator to the next record in use and returns it, or null after the last one */
 static inline byte *slot_walk_advance(s_record_pool_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;

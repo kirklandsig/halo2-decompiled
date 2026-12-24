@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): setting an object from a description,
-// as a free function.
+// The swept shape type descriptor uses this callback to apply settings to an existing shape.
 
 struct s_havok_sweep_settings
 {
@@ -20,10 +19,9 @@ public:
 	float field_28;
 	float field_2c;
 
-	void havok_swept_shape_set_settings(s_havok_sweep_settings const *arg_0);
+	void havok_swept_shape_set_settings(s_havok_sweep_settings const *settings);
 };
 
-// Sets a swept shape from a settings record, as a callback of its type descriptor.
 // @retail 0x2dc0d0
 void __cdecl havok_swept_shape_apply_settings(c_havok_swept_shape *object, s_havok_sweep_settings const *description)
 {

@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
-/* LOCALIZED_STRING_TABLES.CPP: the strings of unicode string list tags. A string list
-   gives, per language, a range of the strings in that language's string
-   table; the tables (UTF-8, one per language) live in the globals tag. */
+/* The globals tag holds a UTF-8 string table for each language. Each Unicode string list
+   selects a range in each table so the same handle can retrieve text in any language. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -16,14 +15,14 @@ long language_from_console_setting(long value);
 void utf8_string_to_utf16_string(const char *source, word *destination, long destination_count);
 bool cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer);
 
-/* a string of a table: its id and the offset of its text */
+/* The offset counts bytes from the start of the table's UTF-8 data. */
 struct s_string_reference
 {
 	long string_handle;
 	long offset;
 };
 
-/* one language's strings (0x1c bytes) */
+/* Each language has a 0x1c-byte header with separate cache offsets for references and text. */
 struct s_string_table
 {
 	s_string_reference *references;
@@ -36,14 +35,12 @@ struct s_string_table
 	byte unknown19[3];
 };
 
-/* the globals tag's string tables, one per language */
 struct s_string_table_globals
 {
 	byte unknown000[0x188];
 	s_string_table tables[1];
 };
 
-/* a unicode string list tag: the range of its strings in each language */
 struct s_unicode_string_list
 {
 	byte unknown00[0x10];
@@ -54,8 +51,7 @@ struct s_unicode_string_list
 	} languages[1];
 };
 
-/* the current language: g_game_language (globals.cpp), NONE until it is first
-   asked for */
+/* The first lookup replaces NONE in g_game_language with the language from the console settings. */
 static inline long current_language()
 {
 	if (g_game_language == NONE)
@@ -65,9 +61,9 @@ static inline long current_language()
 	return g_game_language;
 }
 
-/* the text of a string in a table, or an empty string */
 __declspec(noinline) const char *string_table_find(s_string_table *table, long first, long count, long string_handle);
 
+/* Search only the list's range in a loaded table. A missing handle yields an empty string. */
 // @retail 0x1a02d0
 const char *string_table_find(s_string_table *table, long first, long count, long string_handle)
 {
@@ -81,7 +77,7 @@ const char *string_table_find(s_string_table *table, long first, long count, lon
 	return "";
 }
 
-/* whether a table has a string */
+/* An empty translation still counts as present if its handle is in the loaded table. */
 // @retail 0x1a0310
 bool string_table_has_string(s_string_table *table, long first, long count, long string_handle)
 {
@@ -101,7 +97,7 @@ bool string_table_has_string(s_string_table *table, long first, long count, long
 	return result;
 }
 
-/* copies a string of a table into a buffer of 0x100 characters */
+/* Convert to UTF-16 and reserve the last of the buffer's 256 code units for the terminator. */
 // @retail 0x1a0350
 void string_table_get_string(s_string_table *table, long first, long count, long string_handle, word *buffer)
 {
@@ -115,7 +111,7 @@ void string_table_get_string(s_string_table *table, long first, long count, long
 	}
 }
 
-/* whether a string list has a string in the current language */
+/* Check the list in the current language only. */
 // @retail 0x1a0120
 bool unicode_string_list_has_string(long tag_index, long string_handle)
 {
@@ -133,8 +129,8 @@ bool unicode_string_list_has_string(long tag_index, long string_handle)
 	return result;
 }
 
-/* copies a string of a string list, in the current language, into a buffer
-   of 0x100 characters */
+/* Copy the current translation into a 256-unit UTF-16 buffer. A missing handle gives an empty
+   string, but a tag index of NONE or an unloaded table leaves the buffer untouched. */
 // @retail 0x1a0180
 void localized_text_copy(long tag_index, long string_handle, word *buffer)
 {
@@ -149,7 +145,8 @@ void localized_text_copy(long tag_index, long string_handle, word *buffer)
 	}
 }
 
-/* loads a table's strings from the cache file into physical memory */
+/* Read the references and text into fixed physical memory in whole 512-byte sectors.
+   The game marks the table as loaded without checking either read result. */
 // @retail 0x1a01e0
 bool string_table_load(s_string_table *table)
 {

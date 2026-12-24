@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* SIMULATION_PLAYER_CONTROL_ENCODING.CPP: the writing of a scenario object name into a simulation
-   event as its index in the scenario's sorted block (outside region;
-   the event encodings of src/simulation_unit_events.cpp call it, and inline the
-   reading back) */
+/* The compact form of player input and motion in network messages: facing, movement, buttons, aim target,
+   position and velocities, each in as few bits as it needs. Also here are the writing of an object
+   definition as its number in the scenario's list, and the pull that steers an object towards the place the
+   host reports. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -10,9 +10,10 @@
 
 typedef long (__stdcall *t_bsearch_compare_function)(const void *, const void *, const void *);
 long binary_search_elements(const void *key, const void *base, long count, long element_size, t_bsearch_compare_function compare, const void *context);
-/* 0x122cf0, the comparison of two longs (map_tags_and_load_progress.cpp) */
+/* the comparison of two longs (map_tags_and_load_progress.cpp) */
 long __stdcall cache_tag_group_compare(void const *a, void const *b, void const *context);
 
+/* The scenario's sorted list of the definitions that messages can name. */
 struct s_object_name_scenario_view
 {
 	byte unknown000[0x3d8];
@@ -20,6 +21,8 @@ struct s_object_name_scenario_view
 	long *object_names;
 };
 
+// Writes a definition as its place in the scenario's list, in 9 bits; 0 stands for none or one not in the
+// list.
 // @retail 0xaa8e0
 void scenario_object_name_encode(long object_name, s_bitstream *stream)
 {
@@ -36,6 +39,8 @@ void scenario_object_name_encode(long object_name, s_bitstream *stream)
 }
 
 #include "bitstream_vectors.h"
+/* The motion of a player's object. The names of the axes are swapped: up holds the forward axis and forward
+   the up axis. */
 struct s_z_transform_state
 {
  long identifier;
@@ -50,7 +55,8 @@ __declspec(noinline) bool motion_state_is_valid(s_z_transform_state const *state
 void simulation_read_position(s_bitstream *stream, real *position, long bits);
 void bitstream_read_direction_and_length(s_bitstream *stream, vector3f *out, real lo, real hi, long bits);
 
-// Reads the position, axes and velocities of a player's object from a bit stream; false if they are not valid.
+// Reads the position, axes and velocities of a player's object from a bit stream; false if they are not
+// valid. The identifier is that of its simulation entity, 10 bits of index and 4 bits of salt.
 // @retail 0xab960
 bool simulation_read_player_motion(s_bitstream *stream, s_z_transform_state *state)
 {
@@ -68,6 +74,8 @@ bool simulation_read_player_motion(s_bitstream *stream, s_z_transform_state *sta
 }
 
 #include <string.h>
+/* What a player aims at: the aim strengths of the first and second weapon, the simulation entity of the
+   target and the target's marker, NONE for none. */
 struct s_z_blend_state
 {
  real first;
@@ -76,6 +84,7 @@ struct s_z_blend_state
  long slot;
 };
 
+/* Reads a fraction from 0 to 1 in 4 bits. */
 PRIVATE inline real z_read_blend_fraction(s_bitstream *stream)
 {
  long value = bitstream_read_number(stream, 4);
@@ -86,7 +95,7 @@ PRIVATE inline real z_read_blend_fraction(s_bitstream *stream)
  return result;
 }
 
-// Reads the object a player aims at, its part and two aiming strengths from a bit stream.
+// Reads what a player aims at from a bit stream; false if a target was sent without a valid entity.
 // @retail 0xab700
 bool simulation_read_aim_target(s_bitstream *stream, s_z_blend_state *state)
 {
@@ -123,7 +132,7 @@ PRIVATE inline void z_write_blend_fraction(s_bitstream *stream, real value)
 void simulation_write_entity_identifier(long identifier, s_bitstream *stream);
 void bitstream_write_flag(s_bitstream *stream, bool value);
 
-// Writes the object a player aims at, its part and two aiming strengths to a bit stream.
+// Writes what a player aims at to a bit stream. Without a target or any aim strength it is a single bit, 0.
 // @retail 0xab5e0
 void simulation_write_aim_target(s_z_blend_state const *state, s_bitstream *stream)
 {
@@ -148,6 +157,7 @@ void bitstream_write_forward_and_up(s_bitstream *stream, vector3f const *up, vec
 void bitstream_write_direction_and_length(s_bitstream *stream, vector3f const *vector, real lo, real hi, long bits);
 bool __stdcall vector3f_limit_length(vector3f *vector, real maximum);
 
+/* Shortens a vector that is longer than maximum. */
 PRIVATE __forceinline void transform_angular_cap(vector3f *vector, real maximum)
 {
  real squared = length_sq3f(vector);
@@ -160,7 +170,8 @@ PRIVATE __forceinline void transform_angular_cap(vector3f *vector, real maximum)
  }
 }
 
-// Writes the position, axes and capped velocities of a player's object to a bit stream.
+// Writes the position, axes and velocities of a player's object to a bit stream. The velocities are
+// shortened to the longest that the encoding holds, 350 for the linear and 30 for the angular one.
 // @retail 0xab7f0
 void simulation_write_player_motion(s_bitstream *stream, s_z_transform_state const *state)
 {
@@ -186,7 +197,10 @@ void simulation_write_player_motion(s_bitstream *stream, s_z_transform_state con
  bitstream_write_direction_and_length(stream, &velocity, 0.03f, 30.0f, 8);
 }
 
-
+/* The input of a player. angles are the facing, 0 to 2 pi around and -pi to pi up and down; movement is the
+   throttle, -1 to 1 on two axes; flags uses its low four bits. weapon_set_identifier is read and written as
+   one short. first and second are the weapon slots chosen for the two hands and third is the grenade, -1 for
+   none. */
 struct s_z_input_state
 {
  real angles[2];
@@ -197,6 +211,9 @@ struct s_z_input_state
  char second;
  short third;
 };
+
+/* The input of a player with the triggers and the aim target. The last of the trigger_and_aim_flags tells
+   whether an aim target follows. */
 struct s_z_input_packet
 {
  s_z_input_state input;
@@ -206,6 +223,8 @@ struct s_z_input_packet
 };
 bool player_input_state_is_valid(s_z_input_state const *state);
 
+/* Reads a number of the given bits and spreads it over lo to hi. maximum is the number that stands for hi.
+   The movement uses only 0 to 30 of its 5 bits, so that 15 is exactly 0. */
 PRIVATE inline real z_read_input_real(s_bitstream *stream, long bits, long maximum, real lo, real hi)
 {
  long value = bitstream_read_number(stream, bits);
@@ -248,7 +267,7 @@ bool simulation_read_player_control(s_bitstream *stream, s_z_input_packet *state
  return false;
 }
 
-
+/* Writes a value as the number of steps above lo; multiplier is the number of steps for 1. */
 PRIVATE inline void z_write_input_real(s_bitstream *stream, real value, real lo, real multiplier, long bits)
 {
  real scaled = (value - lo) * multiplier;
@@ -261,7 +280,8 @@ PRIVATE inline void z_write_input_real(s_bitstream *stream, real value, real lo,
  bitstream_write_number(stream, quantized, bits);
 }
 
-// Writes a player's facing, movement, buttons, weapon choices and aim target to a bit stream.
+// Writes a player's facing, movement, buttons, weapon choices and aim target to a bit stream, in the order in
+// which simulation_read_player_control reads them.
 // @retail 0xaaef0
 void simulation_write_player_control(s_bitstream *stream, s_z_input_packet const *state)
 {
@@ -286,7 +306,6 @@ void simulation_write_player_control(s_bitstream *stream, s_z_input_packet const
  stream_write_bit(stream, state->dry_fire_and_motion[2]);
 }
 
-
 #include <math.h>
 #include "vector_products.h"
 transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
@@ -296,6 +315,7 @@ int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const
 quaternionf *quaternion_from_matrix3x3(matrix3x3 const *matrix, quaternionf *out);
 void quaternion_get_angle_and_axis(quaternionf const *q, real *angle, vector3f *axis);
 
+/* Shortens a vector that is longer than maximum. */
 PRIVATE inline void z_limit_correction(vector3f *value, real maximum)
 {
  real squared = value->k * value->k + value->j * value->j + value->i * value->i;
@@ -305,7 +325,8 @@ PRIVATE inline void z_limit_correction(vector3f *value, real maximum)
  }
 }
 
-// Adds a limited pull towards the wanted position and axes to an object's linear and angular velocity.
+// Adds a pull towards the wanted position and axes to the given linear and angular velocity. The pull is 0.9
+// of the distance, at most 0.05, and 5 times the angle, at most 1.
 // @retail 0xaaca0
 void object_steer_towards_placement(long index, point3f const *position, vector3f const *forward, vector3f const *up,
  vector3f const *linear_velocity, vector3f const *angular_velocity,

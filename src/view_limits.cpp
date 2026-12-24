@@ -1,7 +1,10 @@
+/* The limits of the cameras, which are set when the program starts. The PC version also sets some values of
+   other files here. */
+
 #include "base_definitions.h"
 
-/* Values assigned by retail startup initializers 377670, 377690, 3776b0, 3776d0: the default
-   field of view (70 degrees), its range (1 to 110 degrees) and the largest scale. */
+/* the default field of view (70 degrees) and its range (1 to 110 degrees), all in radians, and the largest
+   distance of a camera from what it follows */
 real g_camera_default_fov;
 real g_camera_minimum_fov;
 real g_camera_maximum_fov;
@@ -21,33 +24,35 @@ struct c_view_limits_initializer
 static c_view_limits_initializer initialize_view_limits;
 
 #if GAME_BUILD
-/* Values that are zero in retail's image and that only its start-up code stores: without this part the game would run
-   with zeros. They stand here because the globals' own files leave them out for the checker's sake. */
+/* Values that the original's start-up code stores. The files that define these variables leave them out, so
+   without this part the PC version would run with zeros. */
 #include "slot_handler.h"
 #include "pending_messages.h"
 
-/* the behaviors' masks, each copied from its own constant (as actor_behavior_vehicle_board.cpp has it) */
+/* The masks of six behaviors. Each is copied from a variable of its own into the handler of the behavior, as
+   c_slot_mask_initializer does for the others in their own files. */
 extern s_slot_handler_1 g_actor_behavior_default;
 extern s_slot_handler_2x g_actor_behavior_formation;
 extern s_slot_handler_2x g_actor_behavior_share_sightings;
 extern s_slot_handler_1 g_actor_behavior_wait;
 extern s_slot_handler_2 g_actor_behavior_keep_distance;
 extern s_slot_handler_0 g_actor_behavior_smash_obstacle;
-long g_actor_behavior_default_mask = 0x1ffc; // verified at g_actor_behavior_default_mask
-long g_actor_behavior_formation_mask = 0x7ff;  // verified at g_actor_behavior_formation_mask
-long g_actor_behavior_share_sightings_mask = 0x7fc;  // verified at g_actor_behavior_share_sightings_mask
-long g_actor_behavior_wait_mask = 0x17fc; // verified at g_actor_behavior_wait_mask
-long g_actor_behavior_prop_spacing_mask = 0x780;  // verified at g_actor_behavior_prop_spacing_mask
-long g_actor_behavior_smash_obstacle_mask = 0x7f8;  // verified at g_actor_behavior_smash_obstacle_mask
-static c_slot_mask_initializer actor_default_initialize_mask(g_actor_behavior_default.head.mask, g_actor_behavior_default_mask);      // retail 0x377990
-static c_slot_mask_initializer actor_formation_initialize_mask(g_actor_behavior_formation.base.head.mask, g_actor_behavior_formation_mask); // retail 0x377b10
-static c_slot_mask_initializer actor_share_sightings_initialize_mask(g_actor_behavior_share_sightings.base.head.mask, g_actor_behavior_share_sightings_mask); // retail 0x377c40
-static c_slot_mask_initializer actor_wait_initialize_mask(g_actor_behavior_wait.head.mask, g_actor_behavior_wait_mask);      // retail 0x377d70
-static c_slot_mask_initializer actor_keep_distance_initialize_mask(g_actor_behavior_keep_distance.head.mask, g_actor_behavior_prop_spacing_mask);      // retail 0x377df0
-static c_slot_mask_initializer actor_smash_obstacle_initialize_mask(g_actor_behavior_smash_obstacle.mask, g_actor_behavior_smash_obstacle_mask);           // retail 0x378560
+long g_actor_behavior_default_mask = 0x1ffc;
+long g_actor_behavior_formation_mask = 0x7ff;
+long g_actor_behavior_share_sightings_mask = 0x7fc;
+long g_actor_behavior_wait_mask = 0x17fc;
+long g_actor_behavior_prop_spacing_mask = 0x780;
+long g_actor_behavior_smash_obstacle_mask = 0x7f8;
+static c_slot_mask_initializer actor_default_initialize_mask(g_actor_behavior_default.head.mask, g_actor_behavior_default_mask);
+static c_slot_mask_initializer actor_formation_initialize_mask(g_actor_behavior_formation.base.head.mask, g_actor_behavior_formation_mask);
+static c_slot_mask_initializer actor_share_sightings_initialize_mask(g_actor_behavior_share_sightings.base.head.mask, g_actor_behavior_share_sightings_mask);
+static c_slot_mask_initializer actor_wait_initialize_mask(g_actor_behavior_wait.head.mask, g_actor_behavior_wait_mask);
+static c_slot_mask_initializer actor_keep_distance_initialize_mask(g_actor_behavior_keep_distance.head.mask, g_actor_behavior_prop_spacing_mask);
+static c_slot_mask_initializer actor_smash_obstacle_initialize_mask(g_actor_behavior_smash_obstacle.mask, g_actor_behavior_smash_obstacle_mask);
 
-/* The detail objects are drawn up to 8, 16 and 24 units by class (0x376810) and fade from 5 1/3, 10 2/3 and 16 units
-   on: 1 / (far - near) (0x376850) and far / (far - near) (0x3768c0), as retail's code rounds them. */
+/* The small models placed over the ground are drawn up to 8, 16 or 24 units away by their class and fade out
+   from 5 1/3, 10 2/3 and 16 units on. The scale is 1 / (far - near) and the bias far / (far - near), rounded
+   as in the original. */
 extern real g_placement_draw_distance_table[3], g_placement_fade_scale_table[3], g_placement_fade_bias_table[3];
 struct c_detail_distance_initializer
 {
@@ -66,8 +71,8 @@ struct c_detail_distance_initializer
 };
 static c_detail_distance_initializer initialize_detail_distances;
 
-/* The response of a projectile to a material its definition doesn't list (0x376dd0): its three effect references are
-   empty, a group and no index each. Everything else in it is zero. */
+/* The response of a projectile to a material that its definition does not list. Its three effect references
+   are empty: a group and no index each. Everything else in it is zero. */
 struct s_projectile_material_response;
 extern s_projectile_material_response g_projectile_impact_fallback;
 struct c_default_response_initializer
@@ -85,8 +90,7 @@ struct c_default_response_initializer
 };
 static c_default_response_initializer initialize_default_response;
 
-/* the first flag of the four files kept online, set when each object is built (0x376a30, 0x376a70, 0x376a90,
-   0x3778b0) */
+/* bit 0 of the flags of the four files in online storage, which is set from the start */
 struct s_online_file;
 struct s_game_variant_globals;
 extern s_online_file g_network_configuration_online_file;
@@ -104,6 +108,7 @@ struct c_online_files_initializer
 };
 static c_online_files_initializer initialize_online_files;
 
-/* Retail's start-up also points the voice modes' table (g_voice_processing_mode_table, by 0x3769f0) at four objects of the voice library.
-   The library is not in this source, and the port's own takes any mode, so the table stays empty. */
+/* The original's start-up code also points g_voice_processing_mode_table at four objects of the voice
+   library. The library is not in this source, and its replacement on the PC takes any mode, so the table
+   stays empty. */
 #endif

@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): copies an object's word and vectors
-// out through its own method.
+// The export callback copies the shape's user value and appends the sphere centres and radii
+// to the description without clearing existing entries.
 
 struct s_havok_multisphere_description;
 
@@ -10,7 +10,6 @@ public:
 	void havok_multisphere_export_description(s_havok_multisphere_description *out) const;
 };
 
-// Copies the user value and appends the sphere vectors to the description of a sphere set.
 // @retail 0x2fc530
 void __cdecl havok_multisphere_type_get_description(c_havok_multisphere_source const *object, s_havok_multisphere_description *out)
 {

@@ -1,21 +1,16 @@
+// @flags /O2 /Gr /arch:SSE
+/* The decoders of the animation codecs that keep a value for each frame, and the blending decoders of the
+   byte keyframe codecs (animation_keyframe_decoders.cpp has the rest). Each reads the rotation, translation
+   or scale of one channel (g_animation_rotation_channel_index and its like) from
+   g_sampling_settings.codec_data and writes it to *g_animation_decode_output. A codec samples either one
+   frame (frame_index) or blends toward next_frame_index by frame_fraction. */
 #include "base_definitions.h"
 #include <xmmintrin.h>
 #include "globals.h"
 #include "animation_node_decoders.h"
 #include "animation_channel_decoders.h"
 
-// @flags /O2 /Gr /arch:SSE
-
-/* ANIMATION_CHANNEL_DECODERS.CPP: the channel decoders of the per-frame animation
-   codecs (g_animation_codec_table): each one reads the rotation, translation or scale of
-   the current node (node indices g_animation_rotation_channel_index, g_animation_translation_channel_index and g_animation_scale_channel_index) out of
-   g_sampling_settings.field_30 and writes it to *g_animation_decode_output. The first decoder
-   set of a codec samples g_sampling_settings.frame_index; the second blends
-   toward next_frame_index by frame_fraction. The interpolating decoders of
-   the byte keyframe codecs live here too; their other decoders are in
-   src/animation_keyframe_decoders.cpp. */
-
-/* _uncompressed_static_data_codec: one quantized rotation per node */
+/* _uncompressed_static_data_codec: one quantized rotation for each node, whatever the frame */
 // @retail 0x28c470
 void animation_codec_static_rotation_sample()
 {
@@ -33,7 +28,7 @@ PRIVATE __forceinline void animation_static_translation_copy(long node_index, s_
 	output->vector = *(vector3f *)((byte *)data + offset);
 }
 
-/* _uncompressed_static_data_codec: one translation per node */
+/* _uncompressed_static_data_codec: one translation for each node */
 // @retail 0x28c4e0
 void animation_codec_static_translation_sample()
 {
@@ -41,7 +36,7 @@ void animation_codec_static_translation_sample()
 	animation_static_translation_copy(g_animation_translation_channel_index, (s_animation_frame_table *)g_sampling_settings.codec_data, destination);
 }
 
-/* _uncompressed_static_data_codec: one scale per node */
+/* _uncompressed_static_data_codec: one scale for each node */
 // @retail 0x28c510
 void animation_codec_static_scale_sample()
 {
@@ -50,8 +45,8 @@ void animation_codec_static_scale_sample()
 	g_animation_decode_output->scale = *(real *)((byte *)data + data->scale_offset + g_animation_scale_channel_index * 4);
 }
 
-/* _blend_screen_codec: blends the frame and next-frame rotations (full
-   quaternions) of the node and normalizes the result */
+/* _blend_screen_codec: blends the node's rotations of the two frames, which are full quaternions, and
+   normalizes the result */
 // @retail 0x28c530
 void animation_codec_blend_screen_rotation_interpolate()
 {
@@ -81,7 +76,7 @@ void animation_codec_blend_screen_rotation_interpolate()
 		movaps xmm6, xmm0
 		shufps xmm6, xmm6, 0x11
 		addps xmm0, xmm6
-#if GAME_BUILD && defined(PORT_RSQRTPS_XMM0) /* the port's own routine: port/README.md, "Host differences" */
+#if GAME_BUILD && defined(PORT_RSQRTPS_XMM0) /* the PC version's own routine for this instruction */
 		PORT_RSQRTPS_XMM0
 #else
 		rsqrtps xmm0, xmm0
@@ -92,7 +87,6 @@ void animation_codec_blend_screen_rotation_interpolate()
 	}
 }
 
-/* *result = a + (b - a) * t */
 PRIVATE __forceinline void animation_vector_interpolate(vector3f const *a, vector3f const *b, real t, vector3f *result)
 {
 	result->i = (b->i - a->i) * t + a->i;
@@ -100,7 +94,7 @@ PRIVATE __forceinline void animation_vector_interpolate(vector3f const *a, vecto
 	result->k = (b->k - a->k) * t + a->k;
 }
 
-/* the per-frame translations of a node */
+/* the translations of a node, one for each frame */
 PRIVATE __forceinline vector3f *animation_frame_table_translations(long node_index, s_animation_frame_table *data)
 {
 	long stride = data->translation_stride;
@@ -108,8 +102,8 @@ PRIVATE __forceinline vector3f *animation_frame_table_translations(long node_ind
 	return (vector3f *)(((byte *)data + stride * node_index) + offset);
 }
 
-/* _blend_screen_codec: blends the frame and next-frame translations of the
-   node */
+/* _blend_screen_codec: blends the node's translations of the two frames. The two vectors are static to match
+   the original's code. */
 // @retail 0x28c5d0
 void animation_codec_blend_screen_translation_interpolate()
 {
@@ -124,8 +118,7 @@ void animation_codec_blend_screen_translation_interpolate()
 	animation_vector_interpolate(&vector_a, &vector_b, t, &g_animation_decode_output->vector);
 }
 
-/* _8byte_quantized_rotation_only_codec and _blend_screen_codec: blends the
-   frame and next-frame scales of the node */
+/* _8byte_quantized_rotation_only_codec and _blend_screen_codec: blends the node's scales of the two frames */
 // @retail 0x28c6b0
 void animation_codec_scale_interpolate()
 {
@@ -139,7 +132,7 @@ void animation_codec_scale_interpolate()
 	g_animation_decode_output->scale = (b - a) * g_sampling_settings.frame_fraction + a;
 }
 
-/* _blend_screen_codec: copies the rotation of the node at the frame */
+/* _blend_screen_codec: copies the node's rotation of the frame */
 // @retail 0x28c710
 void animation_codec_blend_screen_rotation_sample()
 {
@@ -151,8 +144,7 @@ void animation_codec_blend_screen_rotation_sample()
 	*destination = *source;
 }
 
-/* _8byte_quantized_rotation_only_codec and _blend_screen_codec: copies the
-   translation of the node at the frame */
+/* _8byte_quantized_rotation_only_codec and _blend_screen_codec: copies the node's translation of the frame */
 // @retail 0x28c750
 void animation_codec_translation_sample()
 {
@@ -163,8 +155,8 @@ void animation_codec_translation_sample()
 	*destination = *source;
 }
 
-/* _8byte_quantized_rotation_only_codec: blends the frame and next-frame
-   quantized rotations of the node and normalizes the result */
+/* _8byte_quantized_rotation_only_codec: blends the node's quantized rotations of the two frames and
+   normalizes the result */
 // @retail 0x28c790
 void animation_codec_quantized_rotation_interpolate()
 {
@@ -179,8 +171,7 @@ void animation_codec_quantized_rotation_interpolate()
 	QUANTIZED_ROTATION_BLEND(a, b, inverse_t, t, result);
 }
 
-/* _8byte_quantized_rotation_only_codec: blends the frame and next-frame
-   translations of the node */
+/* _8byte_quantized_rotation_only_codec: the same as animation_codec_blend_screen_translation_interpolate */
 // @retail 0x28c880
 void animation_codec_quantized_translation_interpolate()
 {
@@ -195,8 +186,7 @@ void animation_codec_quantized_translation_interpolate()
 	animation_vector_interpolate(&vector_a, &vector_b, t, &g_animation_decode_output->vector);
 }
 
-/* _8byte_quantized_rotation_only_codec: the quantized rotation of the node
-   at the frame, normalized */
+/* _8byte_quantized_rotation_only_codec: the node's quantized rotation of the frame, normalized */
 // @retail 0x28c960
 void animation_codec_quantized_rotation_sample()
 {
@@ -208,9 +198,9 @@ void animation_codec_quantized_rotation_sample()
 	QUANTIZED_ROTATION_LOAD(source, result);
 }
 
-/* byte keyframe codecs: finds the last rotation key of the node at or
-   before the frame and blends it toward the next key by the exact
-   (fractional) frame */
+/* Byte keyframe codecs: finds the last rotation key of the node at or before the frame and blends it toward
+   the next key by the exact frame, fraction included. The two weights need not add up to 1, since the result
+   is normalized. After the last key the rotation stays. */
 // @retail 0x28c9e0
 void animation_codec_byte_keyframe_rotation_interpolate()
 {
@@ -260,7 +250,6 @@ void animation_codec_byte_keyframe_rotation_interpolate()
 	}
 }
 
-/* *result += (*next - *result) * t */
 PRIVATE __forceinline void animation_vector_interpolate_toward(vector3f const *next, real t, vector3f *result)
 {
 	vector3f target = *next;
@@ -269,8 +258,7 @@ PRIVATE __forceinline void animation_vector_interpolate_toward(vector3f const *n
 	result->k = (target.k - result->k) * t + result->k;
 }
 
-/* byte keyframe codecs: the last translation key of the node at or before
-   the frame, blended toward the next key by the exact (fractional) frame */
+/* Byte keyframe codecs: the same for the node's translation. */
 // @retail 0x28cb70
 void animation_codec_byte_keyframe_translation_interpolate()
 {
@@ -322,8 +310,8 @@ void animation_codec_byte_keyframe_translation_interpolate()
 	}
 }
 
-/* byte keyframe codecs: the last scale key of the node at or before the
-   frame, blended toward the next key by the exact (fractional) frame */
+/* Byte keyframe codecs: the same for the node's scale. weight is not used: animation_scale_interpolate
+   computes it again. */
 // @retail 0x28ccc0
 void animation_codec_byte_keyframe_scale_interpolate()
 {

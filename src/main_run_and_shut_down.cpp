@@ -1,5 +1,8 @@
-#include "game_subsystem_callbacks.h"
 // @flags /O2 /arch:SSE /Gr
+// The main loop starts the game subsystems once and runs frames until exit.
+// Shutdown unloads the last map before releasing the subsystems in reverse startup order.
+
+#include "game_subsystem_callbacks.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "main_globals.h"
@@ -42,15 +45,17 @@ PRIVATE void function_12b691(void)
 {
 }
 
+// The second callback in each subsystem's table entry handles shutdown.
 struct s_subsystem_dispose_view
 {
     void (*dispose)(void);
     dword field_4[8];
 };
 
-
+// The limit on inlining matches the original's code.
 #pragma inline_depth(0)
-// Runs the main loop until it is asked to end, then unloads the map and disposes the subsystems in reverse.
+// The first loading screen can play the intro before the main menu gets the request.
+// The loop checks exit request 1 between frames.
 // @retail 0x12b690
 void main_loop_run_until_exit(void)
 {
@@ -61,12 +66,12 @@ void main_loop_run_until_exit(void)
         main_loop_run_frame();
     main_unload_current_map();
     g_current_game_options = NULL;
-    s_subsystem_dispose_view const *local_0 = &(*( s_subsystem_dispose_view const (*)[68])((byte const *)g_game_subsystem_callback_table + 4))[67];
+    s_subsystem_dispose_view const *subsystem = &(*( s_subsystem_dispose_view const (*)[68])((byte const *)g_game_subsystem_callback_table + 4))[67];
     do
     {
-        local_0->dispose();
-        local_0--;
+        subsystem->dispose();
+        subsystem--;
     }
-    while ((long)local_0 >= (long)(*( s_subsystem_dispose_view const (*)[68])((byte const *)g_game_subsystem_callback_table + 4)));
+    while ((long)subsystem >= (long)(*( s_subsystem_dispose_view const (*)[68])((byte const *)g_game_subsystem_callback_table + 4)));
 }
 #pragma inline_depth(255)

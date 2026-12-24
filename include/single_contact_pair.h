@@ -1,8 +1,13 @@
+// Havok (third-party physics library): the base of the agents that keep a single contact between two shapes,
+// such as a sphere and a capsule. The agent's owner hands out an id for the contact and takes it back when
+// the agent is cleaned up.
 #ifndef SINGLE_CONTACT_PAIR_H
 #define SINGLE_CONTACT_PAIR_H
 #include "shape_pair_queries.h"
 
 struct s_havok_sphere_capsule_kept_contact;
+
+// what an agent calls to get an id for a new contact and to give it back
 class c_havok_single_contact_owner
 {
 public:
@@ -11,7 +16,7 @@ public:
 	virtual void release_id(unsigned short id) {}
 };
 
-// Both single-contact agents have their manager at +8 and the contact ID at +0xc.
+// The start that all these agents share: the owner at +8 and the id of the contact at +0xc, 0xffff for none.
 class c_havok_single_contact_view
 {
 public:

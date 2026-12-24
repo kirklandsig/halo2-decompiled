@@ -1,4 +1,7 @@
 // @flags /O2 /Gr
+// Builds geometry lists for the current view, lights and shadows. Cluster visibility guides
+// resource requests, and the frame and view identify which model matrices can be reused.
+
 #include "cluster_mask_storage.h"
 #include "placement_table.h"
 #include "render_state_cache.h"
@@ -7,7 +10,6 @@
 #include "shader_storage.h"
 #include "projection_storage.h"
 #include "view_context_storage.h"
-/* RENDER_VISIBILITY_LISTS.CPP: visibility lists, resource prediction and index caches */
 
 #include "base_definitions.h"
 #include "visible_geometry_frustums.h"
@@ -52,7 +54,7 @@ void *decal_vertex_cache_get_vertices(long index)
 void vertex_compression_set_constants(real const *bounds, long flags);
 bool geometry_part_skips_lightmap(long type);
 
-// Gives the vertex shader the bounds that unpack the compressed vertices of the entry's model, if it has one.
+// Supplies the bounds the vertex shader uses to unpack compressed model vertices.
 // @retail 0x4d7c0
 void visible_geometry_set_vertex_bounds(dword const *source, word const *type)
 {
@@ -79,7 +81,7 @@ extern s_cutscene_globals *g_cutscene_globals;
 extern byte g_cutscene_object_shadows_enabled;
 
 __declspec(noinline)
-// Tells whether object shadows are drawn: always, but by a script setting while a scripted scene runs.
+// Object shadows stay enabled outside cutscenes. During a cutscene the script setting decides.
 // @retail 0x335c0
 byte object_shadows_are_enabled(void)
 {
@@ -95,8 +97,7 @@ c_allocator *havok_get_memory_allocator(void)
 	return g_havok_memory_allocator;
 }
 
-
-// Returns how many models draw the object: its first-person models, or one if its model tag has geometry.
+// Counts first-person models separately. Other objects draw once if their model has geometry.
 // @retail 0x3d3e0
 short object_get_render_model_count(long object_index, bool cached)
 {
@@ -147,7 +148,7 @@ bool word_bit_iterator_next(s_word_bit_iterator *iterator, long *out)
 	return false;
 }
 
-// Empties the list of visible tree nodes of placed objects when a new level part becomes active.
+// Clears the visible nodes of placed objects when a new level section becomes active.
 // @retail 0x3f2b0
 void placement_visible_nodes_clear(void)
 {
@@ -184,9 +185,6 @@ private:
 	short *shorts_d;
 };
 
-
-
-
 struct s_parent_render_object
 {
 	byte unknown00[0x14];
@@ -195,7 +193,7 @@ struct s_parent_render_object
 	byte attached;
 };
 
-// Adds the object that carries the light to the light's object list, as lit and maybe as shadow casting.
+// Adds the object carrying the light as a lit object and, when allowed, as a shadow caster.
 // @retail 0x31c20
 void visibility_object_lists_add_light_carrier(s_bit_vector_pool *data, bool alternate, long object_index)
 {
@@ -230,7 +228,6 @@ void visible_clusters_mark_seen(void)
 	}
 }
 
-
 long g_first_person_geometry_count;
 long g_first_person_light_count;
 
@@ -250,11 +247,11 @@ void first_person_geometry_reset(void)
 	g_first_person_light_count = 0;
 }
 
-// Returns the render queue to use: 0 for the view, 1 for lit and 2 for shadow-casting geometry, or -1.
+// Selects queue 0 for the view, 1 for lit geometry or 2 for shadow casters. NONE skips the entry.
 // @retail 0x40de0
 long render_queue_choose(long index, bool first, bool second)
 {
-	/* Retail receives both boolean arguments on the stack. */
+	/* Both flags use stack addresses to match the original's code. */
 	bool const *first_reference = &first;
 	bool const *second_reference = &second;
 	long result = NONE;
@@ -320,7 +317,7 @@ void cluster_predict_visible_resources(long cluster_index)
 	}
 }
 
-// Asks for the geometry of a cluster and of the unseen clusters that adjoin the ones seen this frame.
+// Requests the cluster and potentially visible neighbors of clusters seen this frame.
 // @retail 0x3f500
 void cluster_predict_adjacent_resources(long cluster_index)
 {
@@ -355,7 +352,7 @@ void cluster_predict_adjacent_resources(long cluster_index)
 struct s_object;
 s_object *object_try_get(long object_index, dword type_mask);
 
-// Tells how the geometry gets its baked light: as a cluster, per vertex, as a moving object, or not at all.
+// Selects baked lighting for a cluster, individual vertices or a moving object, or disables it.
 // @retail 0x2d000
 long visible_geometry_get_lightmap_kind(long object_index, long tag, long instance)
 {
@@ -497,8 +494,7 @@ void __stdcall decals_draw_cluster(long cell, short mask)
     }
 }
 
-
-// Returns a whole-number shader input by its number: the light's kind, its settings, or a yes or no.
+// Selects an integer shader input. Modes 0 and 1 both return the number of light color halvings.
 // @retail 0x34060
 long shader_external_index_get(long mode, dword flags)
 {
@@ -539,7 +535,7 @@ struct s_leaf_cluster_map
     long cluster_count;
 };
 
-// Finds the leaf and cluster that hold a point; outside the level the last valid ones are kept.
+// Finds the leaf and cluster containing the point. A miss preserves the previous pair if both are valid.
 // @retail 0x2b720
 bool camera_find_cluster(point3f *point, long *cluster, long *leaf)
 {
@@ -608,7 +604,7 @@ struct s_render_entry_110
     byte unknown56[0x110 - 0x56];
 };
 
-// Tells whether the light may show, by its settings to hide in first person or outside of it.
+// Flag 0x20 requires the attached object to be in first-person view. Flag 0x40 excludes that view.
 // @retail 0x31520
 bool light_allowed_in_view_mode(long index)
 {
@@ -662,7 +658,7 @@ extern s_fade_record *g_weather_fade_record;
 void render_queues_initialize(void);
 void shader_inputs_build_change_masks(void);
 
-// Sets up the renderer: frame counters, last known view positions, draw lists and object render states.
+// Initializes frame counters, view positions, draw lists and object render states.
 // @retail 0x2b4a0
 void render_globals_setup(void)
 {
@@ -697,11 +693,7 @@ point3f *placement_unpack_position(dword a, dword b, dword c, point3f *out)
     return out;
 }
 
-
-
-
-
-// Empties the visible geometry list, or for a light or shadow goes back to the end of the view's own part.
+// Starts a new geometry list for the view. Light and shadow passes preserve the view entries.
 // @retail 0x2cb30
 void visible_geometry_reset(void)
 {
@@ -712,7 +704,7 @@ void visible_geometry_reset(void)
 		g_material_records_storage.positions.current = 0;
 		g_material_records_storage.positions.count = 0;
 		g_material_records_storage.positions.entries[0] = empty;
-		// Retail's forward copy propagates the cleared first entry through the array.
+		// The forward copy propagates the cleared first entry through the array.
 		memcpy(g_material_records_storage.positions.entries + 1, g_material_records_storage.positions.entries, sizeof(g_material_records_storage.positions.entries) - sizeof(g_material_records_storage.positions.entries[0]));
 		g_material_records_storage.positions.entry_count = 0;
 	}
@@ -720,9 +712,7 @@ void visible_geometry_reset(void)
 		g_material_records_storage.positions.current = g_material_records_storage.positions.previous;
 }
 
-
-
-// Returns the section record of an entry: of its model, of a cluster or of an instanced piece.
+// Locates the section for a model, a cluster or an instance of level geometry.
 // @retail 0x44940
 void *visible_geometry_get_section_info(short index, bool instance)
 {
@@ -743,7 +733,7 @@ void *visible_geometry_get_section_info(short index, bool instance)
 
 __declspec(noinline) void *visible_geometry_get_section_data(short index, bool instance, bool load);
 
-// Returns the mesh of an entry; when asked, only if it is loaded, and requests it otherwise.
+// Returns the mesh. When residency is required, requests a missing mesh and returns no mesh.
 // @retail 0x449e0
 void *visible_geometry_get_section_data(short index, bool instance, bool load)
 {
@@ -777,7 +767,6 @@ void *visible_geometry_get_section_data(short index, bool instance, bool load)
 	}
 	return result;
 }
-
 
 struct s_render_part_context;
 bool visible_part_get_sort_info(short index, byte *out, short part, short transform_index);
@@ -855,9 +844,6 @@ void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility
 	for (long i = 0; i < second->count; ++i)
 		mark_visible_part(geometry, second->indices[i], mask);
 }
-
-
-
 
 void first_person_models_request_resources(void);
 
@@ -954,11 +940,11 @@ void object_get_render_model(bool cached, short cache_index, long *flags,
 	}
 }
 
-// Tells whether any subpart of the part is marked visible; true for entries without a mask.
+// A part is visible if any subpart is marked or the entry has no visibility mask.
 // @retail 0x460d0
 bool visible_geometry_part_is_visible(dword const *mask, short index, long part_index)
 {
-	// The render-entry index is passed on the stack in retail.
+	// The entry index uses a stack address to match the original's code.
 	short const *index_reference = &index;
 	dword flags = g_material_records_storage.visible_geometry_entries[*index_reference].render_flags;
 	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[*index_reference];
@@ -997,7 +983,6 @@ bool visible_geometry_part_is_visible(dword const *mask, short index, long part_
 	return result;
 }
 
-/* the render model sections, groups and variants, as read here */
 struct s_render_model_section_geometry_view
 {
     byte unknown00[0x38];
@@ -1026,7 +1011,7 @@ struct s_render_model_regions_view
     s_render_model_section_geometry_view *sections;
 };
 
-// Picks a section for each region at a detail level: the wanted one if loaded, else the one shown last.
+// Chooses a section per region, falling back to the last detail level shown while sections load.
 // @retail 0x4c2b0
 bool render_model_choose_loaded_sections(long tag, byte const *wanted, signed char *current, long level,
     bool request, signed char *sections, bool *fallback)
@@ -1129,8 +1114,7 @@ bool render_project_displacement(vector3f const *d, point3f const *a, s_camera c
 
 void beam_get_facing_stretch(byte const *definition, byte const *state, bool facing, real time, real cosine, real *strength, real *horizontal, real *vertical, real *out);
 
-
-/* the permutation of each of a model's regions, as render_model_get_shown_sections chooses them */
+/* Each index selects a permutation for one model region. */
 struct s_model_permutations
 {
     signed char indices[16];
@@ -1146,16 +1130,8 @@ void render_model_build_matrix_set(long object_index, long model_index, transfor
 #include "render_memory.h"
 #include "object_render_cache.h"
 
-/* "standard": retail's build_node_matrices is a plain thiscall: this in ecx, five stack arguments, `ret 0x14`.
-   1. The body matches byte for byte only with this convention; without the marker LTCG moves this to
-      eax (`mov ebx, eax`, one difference).
-   2. Retail holds no reference to its address (the address appears as a dword in no section). Its only
-      caller, render_model_draw_with_nodes, is LTCG code that pushes the five arguments and loads this into ecx.
-   3. Tried without the marker, all still eax: the pointer as a parameter in each of the six positions,
-      with the default convention, __stdcall and __cdecl; parameters read through their addresses; a
-      result, count, bytes or output local declared first; the callee's parameters reordered; other
-      parameter types; other flag sets (/Ob1, /Oy-, without /Gr). The pointer leaves eax only when
-      another parameter takes eax, which changes `ret 0x14`. */
+/* Allocates space for the selected node matrices and any extra bytes requested by the caller.
+   Returns the render memory handle or NONE. The calling convention matches the original's code. */
 // @retail 0x3e380 standard
 long s_model_permutations::build_node_matrices(long model_index, byte lod, transform4x3f const *nodes, long *node_count, long extra_bytes)
 {
@@ -1183,9 +1159,7 @@ long real_floored_to_long(real value);
 void render_sphere_get_screen_bounds(point3f const *point, s_view const *view, s_camera const *camera, real radius, box2f *bounds);
 byte g_visible_geometry_force_unbounded, g_visible_geometry_force_empty_bounds;
 
-
 void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short section_index);
-
 
 transform4x3f *object_nodes_get(long object_index, long *node_count);
 point3f *matrix4x3_unapply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
@@ -1262,7 +1236,7 @@ bool sky_object_transform_nodes(long object_index, long count, transform4x3f con
 void object_render_state_update_colors(long object_index, bool force);
 s_lighting_record *object_lighting_for_drawing(long object_index, real priority);
 
-/* the frame and view a cache record was last built for */
+/* A cache entry is valid for one frame and one of four views. */
 union u_view_stamp
 {
     struct
@@ -1313,7 +1287,7 @@ typedef char batch_layout_check[
     offsetof(s_object_render_batch, cached) == 0x168 &&
     offsetof(s_object_render_batch, flags) == 0x16c ? 1 : -1];
 
-/* an object's cached batch, NULL without a cache record */
+/* Returns NULL if the object has no cache record. */
 PRIVATE inline s_object_batch_cache *batch_cache_get(long object_index)
 {
     s_object_batch_cache *cache = NULL;
@@ -1323,7 +1297,6 @@ PRIVATE inline s_object_batch_cache *batch_cache_get(long object_index)
     return cache;
 }
 
-/* the stamp of the current frame and view */
 PRIVATE inline u_view_stamp view_stamp_get()
 {
     u_view_stamp stamp;
@@ -1332,7 +1305,7 @@ PRIVATE inline u_view_stamp view_stamp_get()
     return stamp;
 }
 
-/* the active view's control entry when it has an index, else NULL */
+/* Only a local user with a valid control index supplies a control entry. */
 PRIVATE inline s_player_control_view *active_view_entry_get()
 {
     if (g_render_view_storage.view_context.local_user != NONE)
@@ -1344,8 +1317,8 @@ PRIVATE inline s_player_control_view *active_view_entry_get()
 }
 
 struct s_object_render_request;
-/* prepares an object's render batch: a column per drawn part, each part's vertices built again or
-   reused from its cache record while the record's frame and view stamp still hold */
+/* Builds one batch slot per model. Cached matrices can be reused only for the same frame,
+   view and detail level, with no fallback to other sections. */
 // @retail 0x4b5d0
 void object_render_batch_prepare(bool force, long override, long object_index, real distance, real priority,
     s_object_render_request *record, point3f const *center, bool project_nodes)
@@ -1470,6 +1443,7 @@ void __stdcall decal_layer_set_render_state(long mode);
 
 struct s_masked_list;
 typedef void (__stdcall *masked_list_proc)(long value, short mask);
+
 void masked_list_iterate(s_masked_list const *list, long mask, masked_list_proc proc);
 
 // Draws the decals of one layer in all visible clusters.

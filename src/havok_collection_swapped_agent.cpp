@@ -1,29 +1,27 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): destroys an object holding a value and
-// an array of 8-byte elements, releasing the storage unless the array does
-// not own it.
+// Havok (third-party physics library): the collision agent of a pair whose second shape is a shape
+// collection. It runs the queries of c_havok_collection_agent with the two sides exchanged and turns the
+// results back. The functions that create the agents for both orders and register them with the dispatcher
+// are here as well.
 #include "havok_referenced_objects.h"
 #include <xmmintrin.h>
 #include "havok_collection_agent.h"
 #include "havok_agent_table.h"
-#if GAME_BUILD // for the three slots below
+#if GAME_BUILD // the PC version passes pairs and hits on through these collectors
 #include "havok_flip_collectors.h"
 #endif
 
-// the keyed list's destructor and deleting destructor (slot 0 of retail's
-// table 0x412b60)
+// The destructor and the deleting destructor of c_havok_collection_agent. They free the memory of the array
+// of children if it has outgrown the room inside the agent.
 // @retail 0x2ec820 destructor c_havok_collection_agent
 // @retail 0x2eca20 deleting c_havok_collection_agent
-
-// the queries of a shape collection (havok_collection_agent_cleanup) run with the two sides given
-// the other way round, each through a collector that turns results back
 
 struct s_havok_collection_query_side;
 struct s_havok_early_out_collector;
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
-// the hits a collector gathers: a point, a normal and two more vectors' worth
+// a contact that a query collects
 struct s_havok_collection_contact
 {
 	__m128 point;
@@ -42,6 +40,7 @@ struct s_havok_collection_contact_output
 	s_havok_collection_contact_array *hits;
 };
 
+// the start of the input of a cast: the dispatcher, the filter, the tolerance and the settings of casts
 struct s_havok_collection_cast_header
 {
 	long field_0;
@@ -50,6 +49,8 @@ struct s_havok_collection_cast_header
 	long field_c;
 };
 
+// A cast along direction, whose length is the length of the path. The last two members are real numbers that
+// this file only copies.
 struct s_havok_collection_cast_query
 {
 	s_havok_collection_cast_header head;
@@ -58,16 +59,13 @@ struct s_havok_collection_cast_query
 	long extra_tolerance;
 };
 
-// the keyed list of child objects with the two sides the other way round.
-// Retail's table 0x412b80 (verified at 0x412b80): the deleting destructor
-// (0x2ecb40), the base's four queries with the two sides swapped back
-// (0x2ec880, 0x2ec8e0, 0x2eca50, 0x2ec940), the shared release (havok_collection_agent_cleanup),
-// the shared "symmetric" answer (havok_pair_agent_is_symmetric) and the refresh (0x2ec9a0).
+// The agent for another shape as the first side and a shape collection as the second. In its functions body
+// and description are the collection, and other is the other shape.
 class c_havok_collection_agent_swapped : public c_havok_collection_agent
 {
 public:
-	__forceinline c_havok_collection_agent_swapped(c_havok_child_dispatch_shape **other, s_havok_list_parent_body const *description, s_havok_list_agent_context const *context, long arg_3) :
-		c_havok_collection_agent(description, other, context, arg_3)
+	__forceinline c_havok_collection_agent_swapped(c_havok_child_dispatch_shape **other, s_havok_list_parent_body const *description, s_havok_list_agent_context const *context, long manager) :
+		c_havok_collection_agent(description, other, context, manager)
 	{
 	}
 
@@ -79,12 +77,11 @@ public:
 	virtual void havok_collection_agent_update_filter(s_havok_list_parent_body const *other, c_havok_child_dispatch_shape **description, s_havok_list_agent_context const *context);
 };
 
-// its destructor (the keyed list's, as it adds nothing) and deleting
-// destructor
+// Its deleting destructor and its destructor. The class adds no data, so they do what those of the base do.
 // @retail 0x2ecb40 deleting c_havok_collection_agent_swapped
 // @retail 0x2ecb70 destructor c_havok_collection_agent_swapped
 
-// a collector that stops a query early once its flag is set
+// a collector of penetrations, whose flag stops the query
 class c_havok_collection_stop_collector
 {
 public:
@@ -94,15 +91,16 @@ public:
 	bool early_out;
 };
 
-// passes each pair on to another collector with the two sides swapped back
+// Passes each pair on to another collector with the two sides swapped back. Nothing copies the other
+// collector's early_out, so a query with this collector does not stop early.
 class c_havok_collection_pair_swapper : public c_havok_collection_stop_collector
 {
 public:
 	c_havok_collection_pair_swapper(s_havok_early_out_collector *target) : target(target) {}
 	virtual ~c_havok_collection_pair_swapper() {}
 #if GAME_BUILD
-	/* the slot's real function, 0x3018d0: with the checker's empty one the pairs found would be lost.
-	   verified at 0x412984 */
+	/* In the original's table this slot is c_havok_flip_body_pair_collector::add. With the empty function
+	   below, the PC version would lose the pairs found. */
 	virtual void add_pair(long first, long second)
 	{
 		((c_havok_flip_body_pair_collector *)(void *)this)->c_havok_flip_body_pair_collector::add(
@@ -115,7 +113,7 @@ public:
 	s_havok_early_out_collector *target;
 };
 
-// a collector that keeps the nearest result, starting from the largest float
+// a collector of hits; distance is how near a hit must be to be of use, at the start any distance
 class c_havok_collection_nearest_base
 {
 public:
@@ -132,8 +130,8 @@ public:
 	c_havok_collection_hit_flipper(void *target) : target(target) {}
 	virtual ~c_havok_collection_hit_flipper() {}
 #if GAME_BUILD
-	/* the slot's real function, 0x3018f0: with the checker's empty one the hits found would be lost.
-	   verified at 0x412974 */
+	/* In the original's table this slot is c_havok_flip_point_collector::add. With the empty function below,
+	   the PC version would lose the hits found. */
 	virtual void add_hit(void const *hit)
 	{
 		((c_havok_flip_point_collector *)(void *)this)->c_havok_flip_point_collector::add((s_havok_collision_point const *)hit);
@@ -145,15 +143,15 @@ public:
 	void *target;
 };
 
-// passes each result on to another collector with the query's original
-// direction
+// passes each hit on to another collector as seen from the other side, along the query's original direction
 class c_havok_collection_cast_flipper : public c_havok_collection_nearest_base
 {
 public:
 	c_havok_collection_cast_flipper(__m128 const &direction, void *target) : direction(direction), target(target) {}
 	virtual ~c_havok_collection_cast_flipper() {}
 #if GAME_BUILD
-	/* the whole game calls this slot, whose function is 0x301970, for every hit. verified at 0x41297c */
+	/* The queries call this slot for every hit, so the PC version needs it. In the original's table it is
+	   c_havok_flip_cast_collector::add. */
 	virtual void add_hit(void const *hit)
 	{
 		((c_havok_flip_cast_collector *)(void *)this)->c_havok_flip_cast_collector::add((s_havok_collision_point const *)hit);
@@ -164,7 +162,7 @@ public:
 	void *target;
 };
 
-// Tests a shape collection for overlap through its child agents until the collector has enough.
+// Looks for penetrations between the other shape and the collection.
 // @retail 0x2ec880
 void c_havok_collection_agent_swapped::havok_collection_agent_penetrations(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, void const *input, s_havok_early_out_collector *collector)
 {
@@ -172,7 +170,7 @@ void c_havok_collection_agent_swapped::havok_collection_agent_penetrations(s_hav
 	c_havok_collection_agent::havok_collection_agent_penetrations(body, other, input, (s_havok_early_out_collector *)&swapped);
 }
 
-// Finds closest points to a shape collection through its child agents.
+// Finds the closest points of the other shape and the collection.
 // @retail 0x2ec8e0
 void c_havok_collection_agent_swapped::havok_collection_agent_closest_points(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, void const *input, void *collector)
 {
@@ -180,7 +178,8 @@ void c_havok_collection_agent_swapped::havok_collection_agent_closest_points(s_h
 	c_havok_collection_agent::havok_collection_agent_closest_points(body, other, input, &flipped);
 }
 
-// the hits the query adds get their normals flipped
+// Collects contacts. Only the contacts that this query adds behind those already collected get their
+// normals reversed.
 // @retail 0x2ec940
 void c_havok_collection_agent_swapped::havok_collection_agent_collect_contacts(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, void const *input, s_havok_collection_contact_output *collector)
 {
@@ -193,20 +192,24 @@ void c_havok_collection_agent_swapped::havok_collection_agent_collect_contacts(s
 	}
 }
 
-// brings the list up to date with the two sides swapped back
+// Brings the child agents into line with the filter. The types of the parameters come from the base class,
+// so the collection and the other shape are cast to each other's type.
 // @retail 0x2ec9a0
 void c_havok_collection_agent_swapped::havok_collection_agent_update_filter(s_havok_list_parent_body const *other, c_havok_child_dispatch_shape **description, s_havok_list_agent_context const *context)
 {
 	c_havok_collection_agent::havok_collection_agent_update_filter((s_havok_list_parent_body const *)description, (c_havok_child_dispatch_shape **)other, context);
 }
 
-// creates the keyed list of child objects for a pair
+// Creates the agent for a shape collection and another shape.
 // @retail 0x2ec9c0
-c_havok_collection_agent *__cdecl havok_collection_agent_create(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context, long arg_3)
+c_havok_collection_agent *__cdecl havok_collection_agent_create(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context, long manager)
 {
-	return new c_havok_collection_agent(description, other, context, arg_3);
+	return new c_havok_collection_agent(description, other, context, manager);
 }
-// Casts through the agent of the first child once per child, since the entry never advances.
+
+// Casts the other shape along the path against the collection, by casting the collection along the reversed
+// path. As in the base class, only the agent of the first child is used. second_collector may be 0; it takes
+// the closest points at the start of the path.
 // @retail 0x2eca50
 void c_havok_collection_agent_swapped::havok_collection_agent_linear_cast(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, s_havok_collection_cast_query const *query, void *collector, void *second_collector)
 {
@@ -227,11 +230,11 @@ void c_havok_collection_agent_swapped::havok_collection_agent_linear_cast(s_havo
 	}
 }
 
-// creates the keyed list for a pair with the two sides the other way round
+// Creates the agent for another shape and a shape collection.
 // @retail 0x2ecb80
-c_havok_collection_agent_swapped *__cdecl havok_collection_agent_create_swapped(c_havok_child_dispatch_shape **other, s_havok_list_parent_body const *description, s_havok_list_agent_context const *context, long arg_3)
+c_havok_collection_agent_swapped *__cdecl havok_collection_agent_create_swapped(c_havok_child_dispatch_shape **other, s_havok_list_parent_body const *description, s_havok_list_agent_context const *context, long manager)
 {
-	return new c_havok_collection_agent_swapped(other, description, context, arg_3);
+	return new c_havok_collection_agent_swapped(other, description, context, manager);
 }
 
 struct s_havok_collection_query_input;
@@ -241,9 +244,10 @@ void __cdecl havok_collection_query_closest_points_swapped(s_havok_collection_qu
 void __cdecl havok_collection_query_linear_cast_swapped(s_havok_collection_query_side const *b, s_havok_collection_query_side const *a, s_havok_cast_query const *query, void *collector, void *second_collector);
 void __cdecl havok_collection_query_penetrations(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, s_havok_early_out_collector *collector);
 void __cdecl havok_collection_query_closest_points(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *collector);
-void __cdecl havok_collection_query_linear_cast(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *arg_3, void *arg_4);
+void __cdecl havok_collection_query_linear_cast(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *collector, void *start_collector);
 
-// registers the keyed-list handlers for shape type 2 against any type, both ways round
+// Registers the handlers for shape type 2, which all shape collections are handled as, with any type (-1) in
+// both orders. The four handlers create the agent, look for penetrations, find closest points and cast.
 // @retail 0x2ecbf0
 void __cdecl havok_collection_agent_register(s_havok_collision_dispatcher *table)
 {

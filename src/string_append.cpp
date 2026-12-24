@@ -1,11 +1,11 @@
 // @flags /O2 /Gr
-/* STRING_APPEND.CPP: appending to a 256-character string */
+/* Appending to a string in a buffer of 0x100 characters. */
 
 #include "base_definitions.h"
 #include <string.h>
 
-/* appends suffix to a string of at most 0x100 characters, keeping it
-   terminated */
+/* Appends suffix to a string in a buffer of 0x100 characters and returns the string. What does not fit is cut
+   off, and the string always stays terminated. */
 // @retail 0x122810
 char *string_append_suffix(char *string, const char *suffix)
 {

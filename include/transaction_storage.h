@@ -1,3 +1,4 @@
+/* An upload over HTTP: the data to send, the text that goes around it and how far it has been sent. */
 #ifndef TRANSACTION_STORAGE_H
 #define TRANSACTION_STORAGE_H
 
@@ -5,6 +6,10 @@
 #include "base_definitions.h"
 
 struct s_upload_file_ab;
+
+/* kind is 1 for data in memory and 2 for data from a file; an upload of any other kind has nothing to send.
+   The request goes out as header, part, data and ending, which http_upload_build_headers writes. position
+   counts the bytes sent. path is the path on the server, extra_headers more lines for the header. */
 struct s_upload_ab
 {
     long kind;
@@ -29,9 +34,8 @@ struct s_transaction_storage
     s_upload_ab state;
 };
 
-/* the state of the upload in progress. Retail keeps it inside the upload connection, from 0x30
-   on (0x546abc): online_result_upload_start fills it in by its own address, and the connection sends it from
-   there */
+/* The upload of game results in progress. It lies inside the upload connection, from offset 0x30 on:
+   online_result_upload_start fills it in there and the connection sends it from there. */
 struct s_http_connection_ab;
 extern s_http_connection_ab g_online_result_upload_connection;
 typedef char assert_transaction_offset_0[(offsetof(s_transaction_storage, state.kind) == 0x0) ? 1 : -1];

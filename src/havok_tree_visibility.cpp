@@ -1,18 +1,19 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): collecting what a set of planes and
-// what a sphere touch by walking a tree in fixed-point coordinates.
+// Visibility queries search a geometry tree for parts that intersect a sphere or a volume bounded by planes.
+// The list named second receives individual leaf indices. For each fully enclosed subtree, the walk
+// appends the first and last leaf indices to the list named first so the renderer can mark the whole range.
 #include <xmmintrin.h>
 
 struct s_visibility_query_list;
 
-// a sphere: its centre, and its radius as the fourth term
+// The fourth component of the centre vector holds the radius.
 struct s_visibility_sphere_query
 {
 	__m128 centre;
 };
 
-// the tree's origin, with the size of one unit as the fourth term, and the
-// tree itself at 0x30
+// The fourth component of the origin gives the number of fixed-point units per world unit.
+// The tree's commands start at offset 0x30.
 struct s_havok_tree_header
 {
 	__m128 origin;
@@ -20,7 +21,8 @@ struct s_havok_tree_header
 	char root[1];
 };
 
-// the nodes still to visit
+// Each branch has a base leaf index and a grid corner. At the root, the walk shifts each
+// coordinate byte left by 16 bits to place it on the fixed-point grid.
 struct s_havok_tree_walk_state
 {
 	long node_offset;
@@ -65,7 +67,8 @@ public:
 	void havok_tree_collect_touching_sphere(s_havok_tree_walk_state *pending, void const *root, __m128 const *offset);
 };
 
-// a plane: its normal and its distance
+// The normal points out of the volume. For an interior point, its dot product with the normal
+// plus the plane constant d is negative.
 struct s_havok_visibility_plane
 {
 	float x;
@@ -74,14 +77,12 @@ struct s_havok_visibility_plane
 	float d;
 };
 
-// the planes to test against
 struct s_visibility_plane_query
 {
 	long count;
 	s_havok_visibility_plane const *planes;
 };
 
-// a vector's four lanes
 static inline void havok_tree_pack_plane_terms(__m128 &vector, float a, float b, float c, float e)
 {
 	vector.m128_f32[0] = a;
@@ -90,7 +91,7 @@ static inline void havok_tree_pack_plane_terms(__m128 &vector, float a, float b,
 	vector.m128_f32[3] = e;
 }
 
-// four planes, one term to a vector
+// Each vector holds one coefficient from four planes. Each lane represents the same plane throughout.
 struct s_havok_plane_quad
 {
 	__m128 x;
@@ -98,7 +99,6 @@ struct s_havok_plane_quad
 	__m128 z;
 	__m128 d;
 
-	// the four planes' terms, one plane to a lane
 	void set(s_havok_visibility_plane const *a, s_havok_visibility_plane const *b, s_havok_visibility_plane const *c, s_havok_visibility_plane const *e)
 	{
 		havok_tree_pack_plane_terms(x, a->x, b->x, c->x, e->x);
@@ -110,15 +110,13 @@ struct s_havok_plane_quad
 
 static __declspec(align(16)) const unsigned long normal_magnitude_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
-// the tree's fixed-point coordinates: an offset, then a scale
+// The walk narrows the node box in place. The offset and scale fields hold its lower and upper corners.
 struct s_havok_tree_node_box
 {
 	__m128 offset;
 	__m128 scale;
 };
 
-// the walk that tests the tree's nodes against up to 32 planes, four at a
-// time (havok_tree_collect_within_planes)
 class c_havok_tree_plane_query
 {
 public:
@@ -131,11 +129,11 @@ public:
 	long group_count;
 	char unknown34[0xc];
 	s_havok_plane_quad groups[8];
-	// the normals' terms' magnitudes
 	s_havok_plane_quad magnitudes[8];
 
-	// the groups before the first free one moved to the tree's origin with their
-	// distances doubled, and their normals' magnitudes kept alongside
+	// The group pointer starts just past the last filled group. The box test uses twice the box centre,
+	// so it needs twice each plane's signed distance at the tree origin. It uses the absolute normal
+	// components to project the box extents onto each normal.
 	__forceinline void finish_groups(s_havok_plane_quad *&group, s_havok_tree_header const *tree)
 	{
 		s_havok_plane_quad *last_magnitude = &magnitudes[group_count - 1];
@@ -159,9 +157,7 @@ public:
 	void havok_tree_collect_within_planes(s_havok_tree_walk_state *pending, void const *root, s_havok_tree_node_box const *fixed_point);
 };
 
-// collects what the planes touch: the planes moved into the tree's
-// coordinates four at a time (the last group padded with the first of its
-// planes), with their normals' magnitudes alongside
+// The walk tests node boxes against up to 32 planes, four at a time. A view frustum supplies six.
 // @retail 0x2dd930
 void __cdecl havok_tree_collect_in_planes(void *data, s_visibility_plane_query const *query,
 	s_visibility_query_list *second, s_visibility_query_list *first)
@@ -177,6 +173,7 @@ void __cdecl havok_tree_collect_in_planes(void *data, s_visibility_plane_query c
 	long const count = query->count;
 	s_havok_plane_quad *group = walk.groups;
 	walk.group_count = 0;
+	// The root box spans 2^24 fixed-point units along each axis.
 	fixed_point.scale = _mm_set_ps1(walk.scale * 16777216.0f);
 	long quads_done = 0;
 	s_havok_visibility_plane const *plane = query->planes;
@@ -189,6 +186,7 @@ void __cdecl havok_tree_collect_in_planes(void *data, s_visibility_plane_query c
 	}
 	s_havok_visibility_plane const *second_plane = plane + 1;
 	s_havok_visibility_plane const *third_plane = plane + 2;
+	// The cases fall through to fill unused lanes with the first plane of the last group.
 	switch (count - quads_done)
 	{
 	case 1:
@@ -205,7 +203,8 @@ void __cdecl havok_tree_collect_in_planes(void *data, s_visibility_plane_query c
 	walk.havok_tree_collect_within_planes(&pending, root, &fixed_point);
 }
 
-// Collects the nodes of a collision tree that a sphere touches or holds.
+// The box test adds opposite corners to get twice the box centre. To use the same scale, the walk
+// takes the sphere's doubled centre relative to the tree origin and its diameter.
 // @retail 0x2ddbd0
 void __cdecl havok_tree_collect_in_sphere(void *data, s_visibility_sphere_query const *query,
 	s_visibility_query_list *second, s_visibility_query_list *first)

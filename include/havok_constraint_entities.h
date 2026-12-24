@@ -1,8 +1,9 @@
 #ifndef HAVOK_CONSTRAINT_ENTITIES_H
 #define HAVOK_CONSTRAINT_ENTITIES_H
+// Havok (third-party physics library): two views of a body that show its list of the constraints that listen
+// to it, one for taking a constraint off the list and one for adding it.
 #include "havok_growable_array.h"
-// Existing canonical entity prefixes retained verbatim; they are different
-// pre-existing views of the same retail entity, not new complete entity types.
+
 class hkWorld;
 class c_havok_constraint_entity_view
 {
@@ -12,6 +13,7 @@ public:
 	char unknown0c[0x88 - 0xc];
 	void **listeners;
 	long listener_count;
+	// -1 for a listener that is not in the list
 	long index_of(void *listener) const
 	{
 		for (long i = 0; i < listener_count; i++)

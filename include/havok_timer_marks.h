@@ -1,12 +1,12 @@
+// Havok records timing marks in the shared timing buffer. Each mark pairs a label
+// with the low 32 bits of the processor's time stamp counter.
+
 #ifndef HAVOK_TIMER_MARKS_H
 #define HAVOK_TIMER_MARKS_H
-// Havok (third-party physics library): marks added to a timing stream that
-// shares the scratch buffer's cursor and limit (include/havok_timing_buffer.h).
 
-extern char *g_havok_timing_buffer_cursor; // cursor
-extern char *g_havok_timing_buffer_limit; // limit
+extern char *g_havok_timing_buffer_cursor;
+extern char *g_havok_timing_buffer_limit;
 
-// one mark: a label and the low half of the time stamp counter
 struct s_havok_timer_mark
 {
 	char const *label;
@@ -27,6 +27,8 @@ __forceinline void havok_timer_append_unchecked(char const *label)
  mark->time = time;
  g_havok_timing_buffer_cursor = (char *)(mark + 1);
 }
+
+// The limit leaves 16 bytes at the end, so a cursor below it has room for a whole mark.
 __forceinline void havok_timer_try_append(char const *label)
 {
  if (g_havok_timing_buffer_cursor < g_havok_timing_buffer_limit)

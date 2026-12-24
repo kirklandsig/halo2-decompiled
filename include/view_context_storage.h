@@ -1,3 +1,6 @@
+/* What the renderer knows about the view it draws besides its camera: whose view it is, where in the level
+   the camera is, which sky it sees and the fog. It is a part of g_render_view_storage. */
+
 #ifndef VIEW_CONTEXT_STORAGE_H
 #define VIEW_CONTEXT_STORAGE_H
 
@@ -5,6 +8,10 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
+/* player_index is the number of the view, 0 to 3, and NONE while the interface over all views is drawn.
+   local_user is the local player whose view it is, or NONE.
+   invalid tells that the camera is outside the level; cluster and leaf are then the last ones it was in.
+   kind tells whether a sky can be seen from the cluster, and sky_index which one. */
 struct s_view_context_storage
 {
     long player_index;
@@ -18,7 +25,12 @@ struct s_view_context_storage
     byte unknown16[2];
     long sky_index;
 
-    /* A saved frame carries these 0x120 bytes together. */
+    /* The fog of the view, as fog_state_compute_for_view fills it in (s_view_fog_state in
+       fog_view_state.cpp). Saved frames keep these 0x120 bytes too. Intensities and opacities go from 0 to 1.
+       The sheets are the drifting fog that fog_sheets.cpp draws. The planar fog lies behind a plane, and
+       planar_fog_blend is how deep the viewer is in it. sky_fog_opacity is how much of the sky the fog hides.
+       blend is how far distortion (the brightness above which things glow) and strength replace the usual
+       settings of the glow. */
     union
     {
         byte frame_records[0x120];

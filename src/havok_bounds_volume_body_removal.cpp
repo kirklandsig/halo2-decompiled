@@ -1,12 +1,12 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): removing a value from a list by
-// moving the last one into its place, after telling the listeners whether
-// it was there.
+// Havok (third-party physics library): takes a body out of the list of bodies found in a box volume of the
+// physics world.
 
 #include "havok_bounds_volume.h"
 
 class c_havok_overlap_removal_listener;
 
+// whether the leaving body was in the list, passed by value
 struct s_havok_overlap_membership_flag
 {
 	bool value;
@@ -21,7 +21,7 @@ struct s_havok_overlap_membership_flag
 	}
 };
 
-
+// the box volume seen as its listeners and its list of bodies, here called values
 class c_havok_volume_overlap_list
 {
 public:
@@ -49,7 +49,8 @@ public:
 	}
 };
 
-// Notifies listeners of the departure and replaces the departing body with the last entry if present.
+// Tells the listeners, even when the body is not in the list, and then fills the body's place with the last
+// entry.
 // @retail 0x30b0a0
 void c_havok_volume_overlap_list::havok_bounds_volume_remove_body(long value)
 {

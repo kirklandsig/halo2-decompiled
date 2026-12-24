@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): telling an object's listeners, from
-// the last, about an event, squeezing out the cleared entries, and then
-// telling the listener kept at +0xc0.
+// Once integration and cleanup finish, the world sends the step timing to its simulation
+// listeners in reverse order. A separate listener gets the last call.
 
 struct s_havok_post_simulation_event;
 
@@ -35,7 +34,8 @@ struct s_havok_saved_motion_slot
 	long havok_get_saved_dynamic_motion() const;
 };
 
-// Notifies world listeners after simulation, removes cleared entries and calls the final listener.
+// Listeners can clear their slots during a callback. The world closes the gaps before
+// looking up the final listener, preserving the order of the remaining entries.
 // @retail 0x318700
 void __cdecl havok_world_notify_post_simulation(s_havok_saved_motion_slot *source, s_havok_post_simulation_event *event)
 {
@@ -55,6 +55,7 @@ void __cdecl havok_world_notify_post_simulation(s_havok_saved_motion_slot *sourc
 			source->listeners.remove_at_ordered(i);
 		}
 	}
+	// The final listener shares offset 0xc0 with the saved dynamic motion in a motion object.
 	c_havok_post_simulation_listener *last = (c_havok_post_simulation_listener *)source->havok_get_saved_dynamic_motion();
 	if (last)
 	{

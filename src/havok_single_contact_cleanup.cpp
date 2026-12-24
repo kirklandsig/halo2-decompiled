@@ -1,10 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): handing back an id when one is held,
-// then destroying itself through the first virtual slot.
+// A single-contact agent returns its contact ID to the owner before deleting itself
+// through the first virtual slot.
 
 #include "single_contact_pair.h"
 
-// Hands back the contact id if the agent holds one and deletes the agent.
+// An ID of 0xffff means the agent holds no contact.
 // @retail 0x2f0070
 void c_havok_single_contact_view::havok_single_contact_agent_cleanup()
 {

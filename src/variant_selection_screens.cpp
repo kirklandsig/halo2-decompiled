@@ -1,8 +1,6 @@
 // @flags /O1 /Oi /Gr
-/* VARIANT_SELECTION_SCREENS.CPP: the custom game profile screen (vtable 0x45d6f8),
-   which lists the saved variants of one game type, and its list (vtable
-   0x45d768). The 21 create functions are the screen for each game type, in
-   three modes. */
+/* The screen that lists the variants of one game type, saved and built in, and its list. The screen has three
+   modes: to edit variants, to choose one for the lobby, and to choose one and go on to the maps. */
 
 #include "base_definitions.h"
 #include "screen_widgets.h"
@@ -13,7 +11,7 @@
 
 void game_variant_commit_changes();
 
-/* settings_and_options_screens.cpp */
+/* walks over the items of a list (settings_and_options_screens.cpp) */
 struct s_list_item_iterator
 {
 	byte *item;
@@ -22,17 +20,16 @@ struct s_list_item_iterator
 
 bool list_item_iterator_next(s_list_item_iterator *iterator);
 
-/* the last variant saved */
+/* reads the variant chosen last, or a default one, and returns its file index or NONE */
 long __stdcall global_preferences_get_game_variant(byte *buffer);
-/* a variant's name */
+/* copies the variant's display name */
 word *saved_game_copy_file_title(long variant, word *buffer);
 
-/* the variant being edited and the one chosen last */
+/* the variant that is deleted once the user confirms, or NONE */
 long g_saved_variant_delete_index;
 
-
-
-/* an item of the list's data */
+/* An item of the list's data. variant is a file index, or NONE for the item that makes a new variant.
+   string_handle is the text that describes the variant. */
 struct s_variant_item
 {
 	short salt;
@@ -56,7 +53,11 @@ bool __stdcall variant_list_on_delete_confirmed(long controller_index);
 c_ui_screen *__stdcall actions_screen_load_game_variant(s_screen_parameters *parameters);
 c_ui_screen *__stdcall custom_game_maps_screen_load_coop(s_screen_parameters *parameters);
 
-/* opens, deletes, selects or creates a saved game variant from the list */
+/* Acts on the chosen item. A variant that can be read goes to the screen that offers to edit, copy or
+   delete it (edit mode), on to the choice of a map, or into the lobby. For one that cannot be read the user
+   is asked whether to delete it. In edit mode the item without a variant makes a new file with the defaults
+   of the game type, and a built-in variant (bit 21 of its file index) a new file with a copy of it; the
+   keyboard then asks for the name. */
 // @retail 0x2ca284
 void c_saved_variant_menu::handle_item(s_controller_reference **controller, long *item)
 {
@@ -139,8 +140,9 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 	dialog_show_variant_storage_error(g_saved_game_storage_globals.last_error, user_flags);
 }
 
-
-/* the custom game profile screen (vtable 0x45d6f8) */
+/* The screen with the list and the name and description of the focused variant. game_type is a type of
+   e_saved_game_type: 1 slayer, 2 king of the hill, 4 oddball, 5 juggernaut, 7 capture the flag, 8 assault,
+   9 territories. With both flags off the choice goes to the lobby. */
 class c_custom_game_profile_screen : public c_screen_with_menu
 {
 public:
@@ -189,6 +191,7 @@ c_custom_game_profile_screen::c_custom_game_profile_screen(long screen_id, long 
 {
 }
 
+// Hands the game type and the mode on to the list.
 // @retail 0x2c9e26
 void c_custom_game_profile_screen::v17()
 {
@@ -197,13 +200,13 @@ void c_custom_game_profile_screen::v17()
 	list.opens_map_selection = opens_map_selection;
 }
 
-// Lists the variants of one game type and opens the action for the selected entry.
+// The destructors of the two classes are not written out: they only destroy the members and the base class.
 // @retail 0x2c9e4b deleting c_custom_game_profile_screen
 // @retail 0x2c9e9f destructor c_custom_game_profile_screen
 // @retail 0x2c9f55 deleting c_saved_variant_menu
 // @retail 0x2c9e69 destructor c_saved_variant_menu
 
-// Lists the variants of one game type and opens the action for the selected entry.
+// The list's data has room for 0x1065 variants and the item that makes a new one.
 // @retail 0x2c9eb4
 c_saved_variant_menu::c_saved_variant_menu(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -220,6 +223,8 @@ c_saved_variant_menu::c_saved_variant_menu(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
+// Fills the list and saves the variant that was being edited, if there is one. When the choice is for the
+// lobby, the variant chosen last gets the focus.
 // @retail 0x2c9f73
 void c_saved_variant_menu::v1()
 {
@@ -232,6 +237,7 @@ void c_saved_variant_menu::v1()
 	}
 }
 
+// Gives the focus to the variant that was chosen last, if it is in the list.
 // @retail 0x2c9fa2
 void c_saved_variant_menu::select_last_variant()
 {
@@ -256,7 +262,8 @@ void c_saved_variant_menu::select_last_variant()
 	}
 }
 
-/* shows the item's variant name */
+/* Shows the variant's name in the list item, or a fixed text for the item that makes a new variant. The
+   icon is hidden for both. */
 // @retail 0x2c9ff4
 void c_saved_variant_menu::v20(c_ui_widget *item, long unused)
 {
@@ -296,6 +303,7 @@ void c_saved_variant_menu::v20(c_ui_widget *item, long unused)
 	}
 }
 
+// Fills the list again when the editing of a variant has ended, or when an unreadable one has been deleted.
 // @retail 0x2ca091
 void c_saved_variant_menu::v3()
 {
@@ -315,6 +323,7 @@ void c_saved_variant_menu::fill_and_select_first()
 	select_datum(record_pool_next_used(data, NONE));
 }
 
+// Fills the list and puts the focus back at the same place, or on the last item if the list became shorter.
 // @retail 0x2ca244
 void c_saved_variant_menu::fill_and_keep_focus()
 {
@@ -332,6 +341,8 @@ void c_saved_variant_menu::fill_and_keep_focus()
 	select_datum(index_to_datum_index(data, index));
 }
 
+// Returns the function that creates this screen for its game type and mode. Race (3) and headhunter (6)
+// have no screens of their own and get those of oddball and capture the flag.
 // @retail 0x2cac1a
 screen_load_proc c_custom_game_profile_screen::get_load_proc()
 {
@@ -376,7 +387,9 @@ screen_load_proc c_custom_game_profile_screen::get_load_proc()
     }
 }
 
-/* the create functions: the screen for one game type */
+/* The functions that create the screen, three for each game type: to edit variants, to choose one for the
+   lobby, and to choose one and go on to the maps. The one for the lobby uses another screen definition
+   (0xd0). */
 
 // Creates the screen for editing or creating Slayer variants.
 // @retail 0x2ca4cd
@@ -672,7 +685,6 @@ c_ui_screen *__stdcall variant_territories_screen_load_maps(s_screen_parameters 
 	return screen;
 }
 
-
 #include <string.h>
 #include "game_variant_validation.h"
 void __stdcall saved_game_list_by_type(long controller, long type, word *capacity, long *indices, bool include_cached);
@@ -680,6 +692,9 @@ bool game_variant_load(long file_index, s_game_variant *variant);
 long string_get_text_handle(long index);
 void list_assign_initial_records(c_widget *widget);
 
+// Builds the items from the variants of the game type, saved and built in. In edit mode the item that makes a
+// new variant comes first. A built-in variant that has a preset_text_index from 0 to 100 gets the description
+// with that number; the other variants share one text.
 // @retail 0x2ca0d9
 void c_saved_variant_menu::fill()
 {
@@ -721,11 +736,11 @@ void c_saved_variant_menu::fill()
 
 void __stdcall saved_game_delete_and_reindex(long index);
 
-// Deletes the saved variant after confirmation and clears the pending file index.
+// Deletes the variant that waits for it, after the user has confirmed.
 // @retail 0x2cb001
 bool __stdcall variant_list_on_delete_confirmed(long unused)
 {
-    /* retail keeps the unused argument, so it returns with ret 4 */
+    /* Written this way to match the original's code. */
     long const *unused_reference = &unused;
     (void)unused_reference;
     saved_game_delete_and_reindex(g_saved_variant_delete_index);
@@ -738,6 +753,7 @@ void __stdcall widget_text_set_if_ready(c_ui_widget *widget, long string_handle)
 struct s_picture_widget_view;
 void bitmap_widget_set_frame(s_picture_widget_view *widget, short frame);
 
+// Shows the name and the description of the focused variant, and the widget that marks a built-in one.
 // @retail 0x2caf0f
 void c_custom_game_profile_screen::update_variant_info()
 {
@@ -773,6 +789,8 @@ void c_custom_game_profile_screen::update_variant_info()
     }
 }
 
+// Updates the screen: the title, the help text and the picture of the game type, and the focused variant.
+// Race (3) and headhunter (6) show those of juggernaut.
 // @retail 0x2cad45
 void c_custom_game_profile_screen::v3()
 {

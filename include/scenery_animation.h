@@ -1,18 +1,16 @@
-/* SCENERY_ANIMATION.H: the scenery datum as scenery_animation_begin
-   (scenery_animation.cpp) reads it */
+/* Scenery animation uses the object's animation state and can follow another object's transform. */
 
 #ifndef SCENERY_ANIMATION_H
 #define SCENERY_ANIMATION_H
 
 #include "object_dispatch.h"
 
-/* a scenery object ("scenery" datum_size 0x13c): the object datum, then the
-   scenery's own fields */
+/* The scenery fields follow the common object data in the 0x13c-byte record. */
 struct s_scenery_object_datum : s_object_common_datum
 {
-	dword flags;                          /* bit 0 is cleared when an animation starts */
+	dword flags; /* Starting a clip clears bit 0. */
 	byte unknown130[0x138 - 0x130];
-	long attached_object_index;           /* the object the animation is relative to, or NONE */
+	long attached_object_index; /* NONE means no reference object. */
 };
 typedef char assert_scenery_object_datum_flags[(offsetof(s_scenery_object_datum, flags) == 0x12c) ? 1 : -1];
 typedef char assert_scenery_object_datum_size[(sizeof(s_scenery_object_datum) == 0x13c) ? 1 : -1];

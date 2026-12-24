@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): whether a pair of ids is listed.
+// Havok (third-party physics library): looks up a contact in the manifold of a pair of boxes by the pair of
+// box features that touch.
 
 struct s_havok_box_feature_result
 {
@@ -17,6 +18,7 @@ struct s_havok_box_feature_pair
 	unsigned short second;
 };
 
+// The key of a contact: the pair of box features that touch, and the contact's id (field_4).
 struct s_havok_box_feature_entry
 {
 	unsigned short first;
@@ -35,6 +37,7 @@ public:
 	s_havok_box_feature_result contains(const s_havok_box_feature_pair *pair) const;
 };
 
+// Tells whether the manifold already holds a contact of this pair of features.
 // @retail 0x3058b0
 s_havok_box_feature_result c_havok_box_feature_set::contains(const s_havok_box_feature_pair *pair) const
 {

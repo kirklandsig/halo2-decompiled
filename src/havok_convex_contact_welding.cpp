@@ -1,8 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a query against a container's parts
-// that welds their contacts: each part's convex contact is gathered, the
-// contacts are taken closest first, and a contact's surface hides the
-// contacts behind it; each part's kept points are then brought up to date.
+// Contact welding combines the contacts from a container's convex parts. A closer surface can hide
+// a contact on another part, and points already in the manifolds can hide new contacts too.
 #include "stack_array_storage.h"
 #include "welded_contact_entries.h"
 #include "havok_agent_queries.h"
@@ -11,7 +9,6 @@
 #include "havok_timer_marks.h"
 #include <xmmintrin.h>
 
-// a mark in the timing stream, when there is room for it
 __forceinline void havok_welder_mark_time(char const *label)
 {
 	s_havok_timer_mark *mark = (s_havok_timer_mark *)g_havok_timing_buffer_cursor;
@@ -30,14 +27,12 @@ __forceinline void havok_welder_mark_time(char const *label)
 	}
 }
 
-// three axes and a position
 struct c_query_transform
 {
 	__m128 axes[3];
 	__m128 position;
 };
 
-// where a body sits: two vectors, then its transform
 struct s_havok_weld_placement
 {
 	__m128 field_0;
@@ -45,9 +40,7 @@ struct s_havok_weld_placement
 	c_query_transform transform;
 };
 
-// a vector, copied a lane group at a time (its assignment returns nothing),
-// with its lanes as floats; it can be a direction turned back by a
-// transform's axes (src/havok_transform_points.cpp)
+// Inverse rotation expresses the world normal in the container's frame.
 struct s_havok_turned_direction
 {
 	__m128 value;
@@ -65,8 +58,7 @@ struct s_havok_turned_direction
 	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 
-// a shape: its kind, and for a container, its parts; a shape that wraps
-// another holds it in its fourth word
+// A wrapper stores its child in the fourth word.
 class c_havok_weld_shape
 {
 public:
@@ -83,14 +75,13 @@ public:
 	virtual void slot_10() {}
 	virtual void slot_11() {}
 	virtual void slot_12() {}
-	// a container's part, built in the buffer given when it must be
+	// The container can build a temporary part in the supplied buffer.
 	virtual c_havok_weld_shape const *part(long key, char *buffer) const { return 0; }
 
 	char unknown4[8];
 	c_havok_weld_shape const *child;
 };
 
-// one side of a query: a shape, a key, where it sits, and its parent side
 struct s_havok_weld_body
 {
 	c_havok_weld_shape const *shape;
@@ -106,8 +97,7 @@ struct s_havok_weld_body
 	}
 };
 
-// whether a dispatcher's table has a convex handler for a pair of kinds
-// (src/havok_swept_pair_queries.cpp)
+// The dispatcher reports whether the two shape kinds have a convex pair handler.
 struct s_havok_pair_test_result
 {
 	char value;
@@ -129,7 +119,6 @@ struct s_havok_weld_input
 	s_havok_weld_limits const *limits;
 };
 
-// a part's contact as its agent finds it
 struct s_havok_convex_part_contact
 {
 	s_havok_turned_direction field_0;
@@ -140,7 +129,6 @@ struct s_havok_convex_part_contact
 	s_havok_turned_direction world_normal;
 };
 
-// a ray: a point and a direction (src/havok_weld_contact_culling.cpp)
 struct s_havok_welding_surface_ray
 {
 	__m128 start;
@@ -155,9 +143,8 @@ struct s_havok_weld_surface
 
 class c_havok_weld_part_agent;
 
-// a part's contact as the welding keeps it: the contact, its surface in the
-// container's frame, the part's agent, shape and key, whether it is a
-// surface that hides others, and whether it was found
+// The surface uses the container's frame. Only contacts from agents of kind 1 or 2 have state 1
+// and can be removed by the visibility test.
 struct s_havok_weld_candidate
 {
 	s_havok_convex_part_contact contact;
@@ -182,9 +169,7 @@ public:
 
 typedef char assert_welded_contact_entry[sizeof(s_havok_weld_candidate) == 0x80 ? 1 : -1];
 
-
-// a kept point of a pair: its points in the two bodies' frames and the normal
-// (src/havok_contact_manifold_refresh.cpp)
+// Each manifold point stores a position in each body's frame and a world normal with the distance.
 struct s_havok_retained_contact
 {
 	__m128 first;
@@ -192,8 +177,7 @@ struct s_havok_retained_contact
 	__m128 normal;
 };
 
-// whether a part's agent found a contact: the flag in the first of the
-// answer's four bytes (the caller keeps a four-byte cell for it)
+// The caller reads the first byte of the four-byte result to tell whether the agent found a contact.
 struct s_havok_contact_found_flag
 {
 	char value;
@@ -202,7 +186,6 @@ struct s_havok_contact_found_flag
 	s_havok_contact_found_flag(bool value_) : value((char)value_) {}
 };
 
-// the agent kept for a part: its kind, and the points it keeps
 class c_havok_weld_part_agent
 {
 public:
@@ -221,7 +204,7 @@ public:
 	char unknown16[2];
 	int count;
 	char unknown1c[0x14];
-	// up to four kept points, the first at 0x30
+	// The manifold holds up to four points starting at byte offset 0x30.
 	char points[4 * sizeof(s_havok_retained_contact)];
 };
 
@@ -234,7 +217,6 @@ struct s_havok_weld_agent_entry
 
 class c_havok_manifold_contact_owner;
 
-// the agents of the parts: an array, and its size
 struct s_havok_weld_agent_array
 {
 	s_havok_weld_agent_entry *data;
@@ -252,7 +234,7 @@ public:
 	s_havok_weld_agent_array entries;
 };
 
-// the agent that stands for none (src/havok_empty_agent_singleton.cpp)
+// The shared empty agent marks parts to skip.
 struct s_havok_empty_agent_storage;
 s_havok_empty_agent_storage *__cdecl havok_get_empty_pair_agent();
 
@@ -275,7 +257,7 @@ inline void havok_weld_swap_candidates(s_havok_weld_candidate &first, s_havok_we
 	second = held;
 }
 
-// Collects contacts from convex parts, removes hidden contacts and updates each part manifold.
+// Keep an entry even if the convex query misses, since the part may still have old contacts to refresh.
 // @retail 0x2fa2f0
 void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void const *a_, void const *b_, void const *input_, void *collector)
 {
@@ -290,7 +272,7 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 	s_havok_part_buffer_stack buffers(agents->entries.count());
 	buffers.size = agents->entries.count();
 
-	// each part's contact through its agent, or the part passed on
+	// Pairs without a convex handler send contacts directly to the collector.
 	{
 	s_havok_weld_body part;
 	part.parent = b;
@@ -337,8 +319,7 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 	}
 	}
 
-	// closest first; the contacts behind a closer one's surface are dropped
-	// to the end
+	// Process the closest remaining contact first. Culling swaps hidden entries to the end of the array.
 	long count = welded.size;
 	for (long i = 0; i < count; i++)
 	{
@@ -362,7 +343,7 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 		}
 	}
 
-	// and those behind each part's kept points
+	// Test the remaining candidates against the retained points of every part, including culled entries.
 	long const total = welded.size;
 	for (long k = 0; k < total; k++)
 	{
@@ -382,8 +363,7 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 		}
 	}
 
-	// the contacts kept added to each part's points, and its points brought
-	// up to date
+	// Only visible contacts enter the manifolds, but every manifold gets refreshed.
 	for (long k = 0; k < total; k++)
 	{
 		s_havok_weld_body part;

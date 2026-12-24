@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* SOUND_PERMUTATION_SELECTION.CPP: sound permutation selection and animation state accessors */
+/* Chooses among the permutations (variations) of a sound's pitch range, and keeps which ones were played. A
+   sound whose class has uses_separate_history set keeps that in g_sound_permutation_history
+   (sound_permutations.cpp); all others keep it in the pitch range and in the bits of the sound globals. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -7,19 +9,25 @@
 #include <math.h>
 #include <string.h>
 
+/* A permutation; count is the number of its chunks. */
 struct s_permutation_group
 {
 	byte unknown00[0xe];
 	short count;
 };
 
+/* A sound's definition; base is its first pitch range in the sound globals. */
 struct s_set_ref
 {
 	byte unknown00[8];
 	short base;
 };
 
-// Picks among unused permutations, applies skip probabilities and resets the mask when all have been tried.
+// Chooses at random among the permutations whose bit in used_mask is clear, and sets the bit. Once all are
+// used it starts over, without the previous one. chance is the probability that a pick is passed over,
+// though it counts as used; after two picks for each permutation the last pick stands. mirror turns a
+// chance of a half or more around, so that rare permutations become common. all_used, if given, tells
+// whether all are used now.
 // @retail 0x219110
 short sound_choose_unused_permutation(
 	s_set_ref *ref,
@@ -87,7 +95,7 @@ short sound_choose_unused_permutation(
 	return index;
 }
 
-// Returns the next chunk index or -1 if the permutation is missing or has no more chunks.
+// The index of the chunk after the given one, or NONE if there is none or no permutation is given.
 // @retail 0x219290
 long sound_permutation_next_chunk(s_permutation_group *group, short index)
 {
@@ -98,11 +106,10 @@ long sound_permutation_next_chunk(s_permutation_group *group, short index)
 	return NONE;
 }
 
+/* A sound class (sound_class_by_index), of which only a flag is read here. */
 struct s_animation_entry
 {
 	byte unknown00[0xa];
-	/* flags word: Bungie tested these as (bool)bitfield, which compiles to
-	   mov al,[..]; shr al,N; test al,1 (see TEST_FLAG_BIT in base_definitions.h) */
 	word flag0 : 1;
 	word flag1 : 1;
 	word flag2 : 1;
@@ -122,6 +129,7 @@ struct s_animation_entry
 	byte unknown0c[0x5c - 0xc];
 };
 
+/* The tag with the sound classes. */
 struct s_animation_tag_data
 {
 	byte unknown00[4];
@@ -130,6 +138,8 @@ struct s_animation_tag_data
 
 struct s_animation_ref;
 
+/* A pitch range of a sound. a is the permutation played last and b the pending one, both NONE if there is
+   none. c is the first bit of the range in g_sound_permutation_history, or 0xffff. */
 struct s_animation_state
 {
 	byte unknown00[4];
@@ -141,12 +151,14 @@ struct s_animation_state
 	void sound_set_pending_permutation(s_animation_ref *ref, short value);
 };
 
+/* A sound's definition; index is its sound class. */
 struct s_animation_ref
 {
 	byte unknown00[2];
 	char index;
 };
 
+// The class of a sound.
 PRIVATE s_animation_entry *get_animation_entry(s_animation_ref *ref)
 {
 	s_tag_header_globals *globals = g_globals_tag;
@@ -154,7 +166,7 @@ PRIVATE s_animation_entry *get_animation_entry(s_animation_ref *ref)
 	return &g_tag_instances[header->datum_index & 0xffff].data->entries[ref->index];
 }
 
-// Records the last selected permutation unless the sound class keeps separate history.
+// Records the permutation played last, unless the sound class keeps a separate history.
 // @retail 0x2192b0
 void s_animation_state::sound_set_previous_permutation(s_animation_ref *ref, byte value)
 {
@@ -164,7 +176,7 @@ void s_animation_state::sound_set_previous_permutation(s_animation_ref *ref, byt
 	}
 }
 
-/* stores the state's b unless the set's entry has flag 5 */
+// Sets the permutation to play next, or NONE, unless the sound class keeps a separate history.
 // @retail 0x219310
 void s_animation_state::sound_set_pending_permutation(s_animation_ref *ref, short value)
 {
@@ -174,8 +186,7 @@ void s_animation_state::sound_set_pending_permutation(s_animation_ref *ref, shor
 	}
 }
 
-/* the state's a (the last permutation), or NONE when the set's entry has flag 5;
-   callers take it as a short */
+// The permutation played last, or NONE when the sound class keeps a separate history.
 // @retail 0x219370
 short sound_get_previous_permutation(s_animation_state *state, s_animation_ref *ref)
 {
@@ -191,7 +202,7 @@ short sound_get_previous_permutation(s_animation_state *state, s_animation_ref *
 	return (short)result;
 }
 
-// Returns the permutation reserved for the next playback or -1 if none is available.
+// The permutation to play next, or NONE if none is set or the sound class keeps a separate history.
 // @retail 0x2193d0
 long sound_get_pending_permutation(s_animation_state *state, s_animation_ref *ref)
 {
@@ -202,7 +213,7 @@ long sound_get_pending_permutation(s_animation_state *state, s_animation_ref *re
 	return NONE;
 }
 
-// Returns the starting bit of the separate permutation history or -1 if the range has none.
+// The first bit of the pitch range in g_sound_permutation_history, or NONE if it has no history there.
 // @retail 0x219430
 long sound_permutation_history_bit_offset(s_animation_state *state, s_animation_ref *ref)
 {
@@ -218,13 +229,14 @@ long sound_permutation_history_bit_offset(s_animation_state *state, s_animation_
 	return NONE;
 }
 
+/* A sound's definition; index is its platform playback settings, or NONE. */
 struct s_object_ref
 {
 	byte unknown00[0xd];
 	char index;
 };
 
-// Returns the platform playback settings indexed by the sound tag or null if none are specified.
+// The platform playback settings of a sound, 0x34 bytes in the sound globals, or NULL if it has none.
 // @retail 0x2194a0
 byte *sound_definition_get_platform_playback(s_object_ref *ref)
 {
@@ -235,6 +247,8 @@ byte *sound_definition_get_platform_playback(s_object_ref *ref)
 	return g_sound_globals_definition->class_definitions + ref->index * 0x34;
 }
 
+/* A pitch range of a sound. bit_offset is where its used permutations start in the bits of the sound globals,
+   always at a whole byte, and bit_count is the number of its permutations. */
 struct s_packed_value
 {
 	byte unknown00[6];
@@ -243,7 +257,8 @@ struct s_packed_value
 	short bit_count;
 };
 
-// Reads the used permutation mask for a pitch range or returns zero if no mask is stored here.
+// The mask of used permutations of a pitch range. It is 0 if the sound class keeps a separate history or
+// there is only one permutation.
 // @retail 0x2194c0
 dword sound_permutation_get_used_mask(s_animation_ref *ref, s_packed_value *value)
 {
@@ -258,7 +273,7 @@ dword sound_permutation_get_used_mask(s_animation_ref *ref, s_packed_value *valu
 	return result;
 }
 
-// Stores the used permutation mask for a pitch range that keeps local history and has multiple choices.
+// Stores the mask that sound_permutation_get_used_mask reads, in the same cases.
 // @retail 0x219560
 void sound_permutation_set_used_mask(s_packed_value *value, s_animation_ref *ref, dword data)
 {
@@ -270,5 +285,3 @@ void sound_permutation_set_used_mask(s_packed_value *value, s_animation_ref *ref
 		}
 	}
 }
-
-/* sound_decibels_to_gain (sound_gain_curves.cpp): decibels to a linear gain */

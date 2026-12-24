@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a query of a sphere against a
-// triangle: the sphere's centre taken into the triangle's frame, and the pair
-// passed on when the closest point of the triangle lies within their radii.
+// Sphere and triangle overlap tests work in the triangle's local frame.
+// They report a pair only when the distance to the sphere's centre is less than the sum
+// of the radii. Exact tangency and the contact tolerance do not count.
 #include "havok_agent_queries.h"
 #include "havok_triangle_distance.h"
 #include "havok_timer_marks.h"
@@ -9,7 +9,7 @@
 
 void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, float *out);
 
-// a shape with a radius: a sphere, or a triangle whose corners follow
+// Both shapes supply a radius. Only the triangle supplies corners.
 struct s_havok_sphere_triangle_overlap_shape
 {
 	char unknown0[0xc];
@@ -23,7 +23,6 @@ struct s_havok_sphere_triangle_overlap_transform
 	__m128 position;
 };
 
-// where a body sits: two vectors, then its transform
 struct s_havok_sphere_triangle_overlap_placement
 {
 	__m128 field_0;
@@ -31,7 +30,6 @@ struct s_havok_sphere_triangle_overlap_placement
 	s_havok_sphere_triangle_overlap_transform transform;
 };
 
-// one side of a query: a shape, a key, where it sits, and its parent side
 struct s_havok_sphere_triangle_overlap_body
 {
 	s_havok_sphere_triangle_overlap_shape const *shape;
@@ -40,7 +38,6 @@ struct s_havok_sphere_triangle_overlap_body
 	s_havok_sphere_triangle_overlap_body const *parent;
 };
 
-// told of each pair found touching
 class c_havok_sphere_triangle_overlap_collector
 {
 public:
@@ -48,6 +45,7 @@ public:
 	virtual void slot_1(s_havok_sphere_triangle_overlap_body const *a, s_havok_sphere_triangle_overlap_body const *b) {}
 };
 
+// The agent reuses the projection terms it computed when the pair formed.
 // @retail 0x2f1560
 void c_havok_sphere_triangle_agent::get_penetrations(void const *a_, void const *b_, void const *input, void *collector)
 {
@@ -76,7 +74,7 @@ void c_havok_sphere_triangle_agent::get_penetrations(void const *a_, void const 
 	havok_timer_try_append("Et");
 }
 
-// the same query with the terms for the triangle's plane worked out first
+// Without an agent, each query computes the projection terms from the triangle corners.
 // @retail 0x2f1690
 void __cdecl havok_sphere_triangle_penetrations(void const *a_, void const *b_, void const *input, void *collector)
 {

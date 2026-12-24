@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* OBJECT_LOOPING_SOUND_DISPOSAL.CPP: an object looping sounds lifecycle callback (entry 46, dispose) */
+/* The shut down step of the looping sounds that objects, effects, impacts and scripts play. */
 
 #include "base_definitions.h"
 #include "globals.h"

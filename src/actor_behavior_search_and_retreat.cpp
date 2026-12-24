@@ -1,11 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
+/* The joint search group (type 0x1b), in which actors that lost the same target search for it together, and
+   the triggers that make an actor retreat (types 0x3c to 0x41, 0x43 and 0x44). Two more triggers act during a
+   retreat: one throws a grenade (0x39), the other rallies when the actor cannot get away (0x4a). */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_joint_behaviors.h"
 
-/* slot group 0x1b and the slot tests 0x44, 0x43, 0x3d, 0x40, 0x3c, 0x41,
-   0x3e, 0x3f, 0x4a and 0x39 */
-
+/* what the joint search keeps in its slot; element_index is the index of the joint */
 struct s_slot_1b
 {
 	s_slot_header header;
@@ -22,7 +24,7 @@ struct s_slot_1b
 	byte unknown2c[0x40 - 0x2c];
 };
 
-/* the block of the actor's character tag actor_get_character_search_settings returns */
+/* the start of a character's search settings, with times in seconds */
 struct s_character_search_settings
 {
 	byte unknown00[4];
@@ -33,7 +35,8 @@ struct s_character_search_settings
 	real maximum_target_displacement;
 };
 
-/* a joint (an element of g_joint_states) as slot group 0x1b reads it */
+/* A joint (an element of g_joint_states) as the search uses it. A participant with status 3 has accepted.
+   prop_index belongs to the actor with the newest sighting of the target. */
 struct s_joint_participant_1b
 {
 	long actor_index;
@@ -60,7 +63,7 @@ typedef char assert_s_joint_1b_size[(sizeof(s_joint_1b) == 0xbc) ? 1 : -1];
 
 point3f *object_get_world_position(long object_index, point3f *result);
 
-/* the state the slot tests fill in for slot type 0x38 */
+/* the slot of the retreat group (type 0x38), which the triggers fill in for it */
 struct s_slot_38
 {
 	s_slot_header header;
@@ -74,7 +77,8 @@ struct s_slot_38
 short __stdcall actor_behavior_joint_search_priority(long actor_index);
 short __stdcall actor_behavior_joint_search_evaluate(long actor_index, s_slot *slot, bool active);
 long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot);
-/* what slot group 0x1b's release callback gets */
+
+/* the joint (s_joint_1b) as actor_behavior_joint_search_leave reads it */
 struct s_joint_search_exit_view
 {
 	byte unknown00[0x88];
@@ -96,7 +100,7 @@ short __stdcall actor_behavior_retreat_rally_trigger(long actor_index, s_slot *s
 short __stdcall actor_behavior_retreat_priority(long actor_index);
 short __stdcall actor_behavior_retreat_grenade_trigger(long actor_index, s_slot *slot);
 
-/* the block of the actor's character tag actor_get_character_retreat_settings returns */
+/* the start of a character's retreat settings; the chances go from 0 to 1 */
 struct s_character_retreat_settings
 {
 	byte unknown00[4];
@@ -114,9 +118,11 @@ void *actor_get_character_retreat_settings(long actor_index);
 void *actor_get_character_search_settings(long actor_index);
 short actor_behavior_choose_sequential(long actor_index, long a, short level);
 
+/* Inlining is off here to match the original's code. */
 #pragma inline_depth(0)
-/* 3 when the actor's prop view is of type 5 or a slot group 0x1b joint of
-   the actor targets the prop's object, else 0 */
+// Gives priority 3 when the actor has only just lost sight of its target (threat level 5) or is invited to a
+// joint search for it. An actor that pursues aggressively or closes in on its target does not search, nor
+// does one whose search for this target is finished.
 // @retail 0x1b4680
 short __stdcall actor_behavior_joint_search_priority(long actor_index)
 {
@@ -166,9 +172,10 @@ long actor_resolve_object_prop(long object_index, long actor_index, bool create)
 bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long type, long prop_ref_argument,
 	long reference_actor_index, long reference_index);
 
-/* joins the slot group 0x1b joint the actor was invited to about its prop,
-   or starts one, then sets the slot's timers; retail calls the random range
-   (random_real_between) and the prop view (prop_view_get_from_node) here instead of inlining them */
+// Joins the search for the same target that the actor was invited to, or starts one, and returns the index of
+// the joint. The first actor draws the times of the search and the others take them over. When an actor
+// joins, the older sighting of the target is brought up to date from the newer one, on either side. Some
+// calls are kept out of line to match the original's code.
 // @retail 0x1b47b0
 long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 {
@@ -293,7 +300,9 @@ done:
 	return element_index;
 }
 
-// Ends the search at its time limit or sooner if the target has strayed too far from its recorded position.
+// Ends the search at its time limit, or once the grace time is over and the target has moved too far from
+// where the actor believes it to be. Two to four seconds after the start the actor may say that it searches
+// (0x2a).
 // @retail 0x1b4bd0
 short __stdcall actor_behavior_joint_search_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -335,8 +344,10 @@ short __stdcall actor_behavior_joint_search_evaluate(long actor_index, s_slot *s
 	return result;
 }
 
+/* Inlining is off here to match the original's code. */
 #pragma inline_depth(0)
-// Picks the next search action and restarts the sequence when the target view requests it.
+// Picks the next search action in order and starts again from the first when the view of the target asks for
+// it.
 // @retail 0x1b4d10
 short __stdcall actor_behavior_joint_search_choose(long actor_index, short level, long a, long b)
 {
@@ -411,7 +422,7 @@ void __stdcall actor_behavior_joint_search_release(long actor_index, s_slot *slo
 	}
 }
 
-// Requests retreat when the combat update reports an overheated weapon.
+// Requests a retreat while the actor's weapon is overheated.
 // @retail 0x1b4f60
 short __stdcall actor_behavior_retreat_overheat_trigger(long actor_index, s_slot *slot)
 {
@@ -422,7 +433,7 @@ short __stdcall actor_behavior_retreat_overheat_trigger(long actor_index, s_slot
 	return result;
 }
 
-// Requests retreat from the recorded source of a sudden threat while the reaction is active.
+// Requests a retreat from whatever surprised the actor.
 // @retail 0x1b4f90
 short __stdcall actor_behavior_retreat_surprise_trigger(long actor_index, s_slot *slot)
 {
@@ -441,11 +452,13 @@ short __stdcall actor_behavior_retreat_surprise_trigger(long actor_index, s_slot
 	return result;
 }
 
-PRIVATE __forceinline word actor_retreat_check_pressure(s_slot *arg_0, long arg_1)
+// Requests a retreat from the target when the smoothed threat reaches the character's limit, unless the
+// retreat group may not run now.
+PRIVATE __forceinline word actor_retreat_check_pressure(s_slot *slot, long actor_index)
 {
 	short result = g_actor_behavior_result_none;
-	s_actor_view *actor = actor_get(arg_1);
-	s_character_retreat_settings *character = (s_character_retreat_settings *)actor_get_character_retreat_settings(arg_1);
+	s_actor_view *actor = actor_get(actor_index);
+	s_character_retreat_settings *character = (s_character_retreat_settings *)actor_get_character_retreat_settings(actor_index);
 
 	if (actor->prop_index != NONE && character && actor->smoothed_threat >= character->threat_threshold)
 	{
@@ -457,7 +470,7 @@ PRIVATE __forceinline word actor_retreat_check_pressure(s_slot *arg_0, long arg_
 			return result;
 		}
 
-		s_slot_38 *state = (s_slot_38 *)arg_0;
+		s_slot_38 *state = (s_slot_38 *)slot;
 
 		state->threat_prop_index = actor->prop_index;
 		state->callout_type = 0x3d;
@@ -467,14 +480,14 @@ PRIVATE __forceinline word actor_retreat_check_pressure(s_slot *arg_0, long arg_
 	return result;
 }
 
-// Tests whether the current threat level warrants retreating from the target.
+// Requests a retreat when the threat to the actor is too high.
 // @retail 0x1b50e0
 short __stdcall actor_behavior_retreat_pressure_trigger(long actor_index, s_slot *slot)
 {
 	return (short)actor_retreat_check_pressure(slot, actor_index);
 }
 
-// Requests retreat when shield vitality falls to the character threshold or below.
+// Requests a retreat when the shield is at the character's threshold or below.
 // @retail 0x1b5180
 short __stdcall actor_behavior_retreat_shield_trigger(long actor_index, s_slot *slot)
 {
@@ -494,7 +507,8 @@ short __stdcall actor_behavior_retreat_shield_trigger(long actor_index, s_slot *
 	return result;
 }
 
-// Requests retreat from a visible target inside the distance set by the character.
+// Requests a retreat from a target in sight that is nearer than the character allows, unless the actor is to
+// close in on it.
 // @retail 0x1b51f0
 short __stdcall actor_behavior_retreat_proximity_trigger(long actor_index, s_slot *slot)
 {
@@ -524,8 +538,7 @@ short __stdcall actor_behavior_retreat_proximity_trigger(long actor_index, s_slo
 	return result;
 }
 
-/* the actor types (actor_props.cpp): a name, then the type that leads
-   this one */
+/* an actor type (g_actor_types_table in actor_props.cpp) and the type that leads it */
 struct s_actor_type_definition
 {
 	char const *name;
@@ -535,16 +548,17 @@ struct s_actor_type_definition
 
 extern s_actor_type_definition *g_actor_types_table[];
 
-/* unless a clump member is of the type that leads the actor's type */
+// Draws the next deterministic random number, from 0 to 1.
 PRIVATE __forceinline real actor_retreat_random_fraction(void)
 {
-    s_random_globals *local_0 = g_random_seeds;
-    dword *local_1 = &local_0->deterministic_seed;
-    *local_1 = 1664525 * *local_1 + 1013904223;
-    return (real)(*local_1 >> 16) * (1.f / 65535.f);
+    s_random_globals *random_globals = g_random_seeds;
+    dword *seed = &random_globals->deterministic_seed;
+    *seed = 1664525 * *seed + 1013904223;
+    return (real)(*seed >> 16) * (1.f / 65535.f);
 }
 
-// Rolls for retreat after a leader dies if no member of the leader type remains in the clump.
+// Rolls for a retreat after a leader died nearby (actor_on_ally_death queues this trigger), if no other
+// member of the leader's type is left in the clump. A character without retreat settings always retreats.
 // @retail 0x1b52a0
 short __stdcall actor_behavior_retreat_leader_trigger(long actor_index, s_slot *slot)
 {
@@ -586,7 +600,9 @@ done:
 	return result;
 }
 
-// Rolls for retreat when a nearby peer dies and uses a separate chance for losses within two seconds.
+// Rolls for a retreat after an ally of the actor's own type died nearby (actor_on_ally_death queues this
+// trigger). Within two seconds of the last such loss another chance applies. A character without retreat
+// settings always retreats.
 // @retail 0x1b53a0
 short __stdcall actor_behavior_retreat_casualty_trigger(long actor_index, s_slot *slot)
 {
@@ -612,7 +628,8 @@ short __stdcall actor_behavior_retreat_casualty_trigger(long actor_index, s_slot
 	return result;
 }
 
-// Blocks further retreat and requests a rally when the actor needs to flee but cannot start the escape.
+// Requests a rally (type 0x46) when the actor needs to get away but its retreat has just failed. The retreat
+// group is then blocked until the actor starts to search for its target (actor_behavior_search_start).
 // @retail 0x1b5470
 short __stdcall actor_behavior_retreat_rally_trigger(long actor_index, s_slot *slot)
 {
@@ -626,7 +643,7 @@ short __stdcall actor_behavior_retreat_rally_trigger(long actor_index, s_slot *s
 	return result;
 }
 
-/* the children of slot group 0x1b */
+/* the children of the joint search, in the order in which they are tried */
 s_slot_child g_actor_behavior_joint_search_child_table[6] =
 {
 	{0x20, 0, -2, {0}, -1.0f, 0, 0},
@@ -637,9 +654,11 @@ s_slot_child g_actor_behavior_joint_search_child_table[6] =
 	{5, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
+/* The actor states in which a behavior may run: bits 0 to 9 stand for the alert states, bits 10 to 12 for an
+   actor on foot, driving or riding along. Each of these masks is copied into its handler at start-up. */
 long g_actor_behavior_joint_search_mask = 0x7fc;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_joint_search_mask
+/* a joint of one to ten actors, whose invitations expire after 50 seconds */
 s_slot_handler_1x g_actor_behavior_joint_search =
 {
 	{
@@ -657,7 +676,6 @@ static c_slot_mask_initializer actor_joint_search_initialize_mask(g_actor_behavi
 
 long g_actor_behavior_retreat_overheat_trigger_mask = 0x780;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_retreat_overheat_trigger_mask
 s_slot_handler_0 g_actor_behavior_retreat_overheat =
 {
 	0x44, 0, 0, -2, 0, actor_behavior_retreat_overheat_trigger
@@ -671,7 +689,6 @@ s_slot_handler_0 g_actor_behavior_retreat_surprise =
 
 long g_actor_behavior_retreat_outmatched_trigger_mask = 0xff0;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_retreat_outmatched_trigger_mask
 s_slot_handler_0 g_actor_behavior_retreat_outmatched =
 {
 	0x3d, 0, 0, -2, 0, actor_behavior_retreat_outmatched_trigger
@@ -680,7 +697,6 @@ static c_slot_mask_initializer actor_retreat_outmatched_initialize_mask(g_actor_
 
 long g_actor_behavior_retreat_pressure_trigger_mask = 0xff0;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_retreat_pressure_trigger_mask
 s_slot_handler_0 g_actor_behavior_retreat_pressure =
 {
 	0x40, 0, 0, -2, 0, actor_behavior_retreat_pressure_trigger
@@ -689,7 +705,6 @@ static c_slot_mask_initializer actor_retreat_pressure_initialize_mask(g_actor_be
 
 long g_actor_behavior_retreat_shield_trigger_mask = 0xff0;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_retreat_shield_trigger_mask
 s_slot_handler_0 g_actor_behavior_retreat_shield =
 {
 	0x3c, 0, 0, -2, 0, actor_behavior_retreat_shield_trigger
@@ -698,7 +713,6 @@ static c_slot_mask_initializer actor_retreat_shield_initialize_mask(g_actor_beha
 
 long g_actor_behavior_retreat_proximity_trigger_mask = 0xff0;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_retreat_proximity_trigger_mask
 s_slot_handler_0 g_actor_behavior_retreat_proximity =
 {
 	0x41, 0, 0, -2, 0, actor_behavior_retreat_proximity_trigger
@@ -717,7 +731,6 @@ s_slot_handler_0 g_actor_behavior_retreat_casualty =
 
 long g_actor_behavior_retreat_rally_trigger_mask = 0xff0;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_retreat_rally_trigger_mask
 s_slot_handler_0 g_actor_behavior_retreat_rally =
 {
 	0x4a, 0, 0, -2, 0, actor_behavior_retreat_rally_trigger
@@ -729,7 +742,8 @@ s_slot_handler_0 g_actor_behavior_retreat_grenade =
 	0x39, 0, NONE, -2, 0, actor_behavior_retreat_grenade_trigger
 };
 
-// Marks the search complete, allows one closing callout and clears the shared target if this actor owns it.
+// Marks the search for the target as finished when the actor leaves the joint. One participant may say
+// so (0x34), unless the target is in plain sight. The joint forgets its target if this actor supplied it.
 // @retail 0x1b4d90
 void __stdcall actor_behavior_joint_search_leave(long actor_index, s_slot *slot, s_joint_search_exit_view *group)
 {
@@ -756,7 +770,8 @@ void __stdcall actor_behavior_joint_search_leave(long actor_index, s_slot *slot,
 		group->prop_index = NONE;
 }
 
-// Requests retreat when a stronger target appears to be looking at the actor.
+// Requests a retreat when the target is stronger than the actor by the character's threshold and pays
+// attention to it (0.8 or more), unless the retreat group may not run now.
 // @retail 0x1b4fe0
 short __stdcall actor_behavior_retreat_outmatched_trigger(long actor_index, s_slot *slot)
 {
@@ -792,13 +807,14 @@ short __stdcall actor_behavior_retreat_outmatched_trigger(long actor_index, s_sl
 	return result;
 }
 
-
 real vector3f_normalize_get_length(vector3f *vector);
 real random_draw_fraction(dword *seed);
 void *actor_get_current_grenade_settings(long actor_index);
 bool actor_plan_grenade_throw(long actor_index, s_path_node_position const *point, long target_index, bool unknown);
 
-// Tries to throw a grenade between the actor and its threat after checking range, cooldown and chance.
+// May throw a grenade between the actor and its threat, by the character's chance and once the last throw is
+// long enough ago. The threat must be beyond the grenade's minimum distance. The grenade goes halfway to it,
+// but never nearer than that distance. The trigger itself never starts a behavior.
 // @retail 0x1b54d0
 short __stdcall actor_behavior_retreat_grenade_trigger(long actor_index, s_slot *slot)
 {

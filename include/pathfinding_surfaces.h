@@ -1,5 +1,6 @@
-/* PATHFINDING_SURFACES.H: the pathfinding data of the structure bsp (g_loaded_level_section
-   +0xc4) and the lookups of src/pathfinding_surfaces.cpp on it */
+/* The pathfinding data of the structure bsp (g_loaded_level_section): the sectors that can be walked on, the
+   edges between them and the surface records with the other ways across. src/pathfinding_surfaces.cpp has the
+   lookups. */
 
 #ifndef PATHFINDING_SURFACES_H
 #define PATHFINDING_SURFACES_H
@@ -7,7 +8,9 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-/* a node: flags in the first word, then the first of its surfaces (8 bytes) */
+/* A node, that is a sector (8 bytes). Bits of flags: 0 it can be walked on; 1 it rests on a breakable
+   surface; 4 to 9 the direction that is up on it (+z, -z, +y, -y, +x, -x); 12 a path does not go straight
+   from one sector with this bit to another. first_surface is NONE when it has no surface record. */
 struct s_pathfinding_node
 {
 	word flags;
@@ -19,7 +22,9 @@ struct s_pathfinding_node
 	};
 };
 
-/* a surface of a node, chained by next (0x14 bytes) */
+/* A surface record of a node, chained by next (0x14 bytes). Its type says what the rest means: 0 an edge to
+   another sector, 1 a jump, 2 a vertical movement, 5 a climb, 6 a jump onto a perch, 7 the breakable surface
+   under the sector. */
 struct s_pathfinding_surface
 {
 	short type;
@@ -29,8 +34,9 @@ struct s_pathfinding_surface
 	byte portal_edge_indices[0x14 - 0xc];
 };
 
-/* an edge of the pathfinding data (16 bytes, from +0xc): nodes are the
-   nodes on its two sides */
+/* An edge between sectors (16 bytes). nodes are the sectors on its two sides, and surface is the second of
+   them. The flags take the first two bytes of flags_and_surface_index, the index of a surface record or NONE
+   the last two. */
 struct s_pathfinding_edge
 {
 	word vertices[2];
@@ -60,6 +66,7 @@ struct s_pathfinding_data
 	s_pathfinding_surface *surfaces;
 };
 
+/* the same data with only what the edge iterator needs */
 struct s_pathfinding_edges_view
 {
 	byte unknown00[0xc];
@@ -68,8 +75,9 @@ struct s_pathfinding_edges_view
 	s_pathfinding_surface *surfaces;
 };
 
-/* walks the edges around a vertex: first those of the surfaces chained from
-   surface_index, then around the ring of next_edges */
+/* Walks the edges of a sector: first those of the type 0 records in the chain from surface_index, then the
+   ring of next_edges. surface is the sector, forward tells whether it is the edge's second side, and vertex
+   is the end of the edge the walk comes to. */
 struct s_edge_iterator
 {
 	word edge_index;

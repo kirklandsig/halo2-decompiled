@@ -1,20 +1,19 @@
-/* MAIN_GLOBALS.H: the main loop's requests (main.cpp: src/main_requests.cpp
-   defines them): loading a core save, restarting or reverting the level,
-   saving, quitting and switching structure bsps. They are one structure in
-   retail (0x547f28..0x547f7a): the core name's address goes to strncpy, so
-   the compiler keeps stores to the flags ahead of loads through pointers. */
+/* The main loop collects requests to change the running game here and handles them
+   before the next frame's game ticks. A core load also carries a file name, and a
+   structure change carries the index of the requested BSP. */
 #ifndef MAIN_GLOBALS_H
 #define MAIN_GLOBALS_H
 
 #include "base_definitions.h"
 
+/* Grouping the flags with the file name keeps flag writes ahead of pointer reads as in the original. */
 struct s_main_globals
 {
 	byte intro_movie_pending;
 	bool has_load_error;
-	byte exit_requests[3];
+	byte exit_requests[3];	/* Entry 0 opens the disc demo menu. Entry 1 ends the main loop. */
 	byte core_load_pending;
-	char core_file_name[0x40];	/* the last byte stays the terminator */
+	char core_file_name[0x40];	/* The last byte always holds the terminator. */
 	byte reset_map;
 	byte revert_pending;
 	byte save_map;

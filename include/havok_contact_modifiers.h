@@ -1,3 +1,6 @@
+// Contact modifiers share storage for two inverse mass scales or a velocity and its sign.
+// The solver callbacks use these records to apply the change to one contact.
+
 #ifndef HAVOK_CONTACT_MODIFIERS_H
 #define HAVOK_CONTACT_MODIFIERS_H
 #include "havok_constraint_builders.h"
@@ -6,8 +9,8 @@ extern void *g_havok_unmodified_contact_table;
 extern void *g_havok_mass_scaled_contact_table;
 extern void *g_havok_velocity_bias_contact_table;
 
-// These modifiers replace the embedded contact object's table after charging
-// its owner for the extra solver operations. The object starts at owner +0x10.
+// The contact starts at offset 0x10 in the manager. Its owner accounts for the extra
+// solver operations before the modifier replaces the contact's virtual table.
 struct s_havok_contact_modifier_view
 {
 	void *table;

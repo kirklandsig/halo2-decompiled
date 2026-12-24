@@ -1,5 +1,6 @@
-/* Records and functions that several files of the actors' behaviour share. A function that retail calls with all its
-   arguments on the stack is declared __stdcall; for the others the linker chooses the registers. */
+/* Records and functions that several files of the actors' behavior share: melee settings, collision
+   results, the scenario's firing positions, and path and position searches. A function declared __stdcall
+   takes all its arguments on the stack, as in the original. */
 
 #ifndef ACTOR_SHARED_RECORDS_H
 #define ACTOR_SHARED_RECORDS_H
@@ -15,7 +16,7 @@
 #include "path.h"
 #include "actor_path_settings.h"
 
-/* the actor's tag entry actor_get_character_melee_settings returns (0x40 bytes) */
+/* the character's melee settings (0x40 bytes), which actor_get_character_melee_settings returns */
 struct s_character_melee_settings
 {
 	long unknown00;
@@ -81,7 +82,8 @@ inline s_firing_position *firing_position_get(long reference)
 	return &scenario->zone_sets->zones[(reference >> 16) & 0xffff].positions[reference & 0xffff];
 }
 
-/* the prop search (0x758 bytes) of firing_position_search_with_fallback and actor_find_firing_position */
+/* A search for a firing position (0x758 bytes), as firing_position_search_with_fallback and
+   actor_find_firing_position take it. The points are places that influence the search by their weight. */
 struct s_prop_search_point
 {
 	real weight;

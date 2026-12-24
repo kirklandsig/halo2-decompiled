@@ -1,10 +1,9 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the support vertex of a convex vertex
-// set stored four vertices to a block, one term at a time.
+// Convex hull queries find the farthest vertex along a direction or gather vertices by index.
+// Each block stores four x coordinates, then four y coordinates, then four z coordinates.
 #include <float.h>
 #include <xmmintrin.h>
 
-// four vertices: their x terms, then their y terms, then their z terms
 struct s_havok_support_vertex_block
 {
 	__m128 coordinates[3];
@@ -20,8 +19,7 @@ public:
 	void havok_hull_get_support_vertex(__m128 const *direction, __m128 *support) const;
 	void havok_hull_gather_indexed_vertices(unsigned short const *indices, int count, __m128 *vertices) const;
 
-	// a vertex by index, with its index in the fourth term tagged with the
-	// bits of 0.5
+	// The fourth component combines the vertex index with the bit pattern of 0.5.
 	void fetch_vertex(int index, __m128 *const &vertex) const
 	{
 		s_havok_support_vertex_block const *block = &blocks[index >> 2];
@@ -33,11 +31,8 @@ public:
 	}
 };
 
-// the vertex furthest along a direction, with its index in the fourth term
-// tagged with the bits of 0.5
-// The remaining four differences are the x/z scalar transfers for direction.
-// the vertex furthest along a direction, with its index in the fourth term
-// tagged with the bits of 0.5
+// Each mask bit marks a vertex whose projection beats the best from earlier blocks.
+// Ties favor the last matching lane within a block and the first matching block.
 // @retail 0x2fd260
 void c_havok_hull_vertex_queries::havok_hull_get_support_vertex(__m128 const *direction, __m128 *support) const
 {
@@ -149,10 +144,7 @@ void c_havok_hull_vertex_queries::havok_hull_get_support_vertex(__m128 const *di
 	((int *)support)[3] = best_index | 0x3f000000;
 }
 
-// the vertices for a list of indices
-// Keep the destination pointer bound through the inline helper; this preserves
-// the coordinate-store and receiver-reload order in the unrolled loop.
-// the vertices for a list of indices
+// The helper takes the destination pointer by reference to match the original's code.
 // @retail 0x2fd430
 void c_havok_hull_vertex_queries::havok_hull_gather_indexed_vertices(unsigned short const *indices, int count, __m128 *vertices) const
 {

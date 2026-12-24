@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* VEHICLE_OVERTURN_TEST.CPP: an object angle test for the
-   script evaluator hs_vehicle_is_overturned */
+/* The test for a vehicle that has turned over. Such a vehicle can be flipped upright but not entered, and
+   scripts can ask for the state too. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -18,21 +18,22 @@ struct s_vehicle_tilt_header
 	s_vehicle_tilt_view *object;
 };
 
+/* angle is in radians */
 struct s_vehicle_flip_settings
 {
 	byte unknown00[0x70];
 	real angle;
 };
 
-/* g_globals_tag (globals.h) holds these settings at +0xf4 */
+/* the part of g_globals_tag that leads to these settings */
 struct s_vehicle_flip_globals
 {
 	byte unknown00[0xf4];
 	s_vehicle_flip_settings *settings;
 };
 
+// True when the vehicle's up axis rises less than the angle of the settings above the horizontal.
 __declspec(noinline)
-// Tests whether the vehicle up vector has tilted past the configured threshold for flipping it upright.
 // @retail 0xf5dc0
 bool vehicle_is_overturned(long object_index)
 {

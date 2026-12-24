@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* LOOPING_SOUND_TAG_CONTROL.CPP: marking the object looping sounds (g_object_looping_sounds) that play
-   a sound tag */
+/* Scripts control one active instance of a looping sound by tag. Object sounds also use
+   the local players' cameras to decide whether to play and where the sound comes from. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,7 +9,7 @@
 
 bool looping_sound_has_detached_track(long tag_index);
 
-/* an object looping sound (g_object_looping_sounds, 0x18 bytes) */
+/* In each 0x18-byte entry of g_object_looping_sounds, state identifies the kind of source. */
 struct s_looping_sound_datum
 {
 	short salt;
@@ -36,8 +36,8 @@ static inline s_looping_sound_datum *looping_sound_get(long index)
 	return (s_looping_sound_datum *)g_object_looping_sounds->data + (index & 0xffff);
 }
 
-/* moves the tag's bit-5 mark from the looping sound found for it to the given one, when
-   that one plays the tag (retail's callers load the index register before the tag's) */
+/* Clear bit 5 on the previous instance. Set it on the replacement only if the tag matches.
+   Passing NONE for looping_sound_index leaves the previous instance unmarked. */
 // @retail 0x18d290
 void looping_sound_set_active_instance(long tag_index, long looping_sound_index)
 {
@@ -61,7 +61,8 @@ void looping_sound_set_active_instance(long tag_index, long looping_sound_index)
 	}
 }
 
-// Unmarks the active loop for a tag and requests a normal, timed or rapid stop.
+// Mode 0 uses the track's normal ending, 1 requests the configured fade and 2 requests a
+// 0.01-second fade. The second lookup clears any second active mark without stopping that loop.
 // @retail 0x18d2e0
 void looping_sound_stop_with_mode(long tag_index, long mode)
 {
@@ -97,7 +98,8 @@ void looping_sound_stop_with_mode(long tag_index, long mode)
 	}
 }
 
-// Requests a timed fade for active loops whose tracks call for detached playback.
+// Ambient sources (0) and detached sources (4) trigger a timed fade of the tag's active
+// instance if any track calls for detached playback.
 // @retail 0x18d3d0
 void looping_sound_fade_detached_sources(void)
 {
@@ -121,7 +123,7 @@ void looping_sound_fade_detached_sources(void)
 	}
 }
 
-/* the players (g_player_records, 0x21c bytes) */
+/* Each 0x21c-byte player record identifies the unit to check for attached sounds. */
 struct s_player_view
 {
 	byte unknown00[0x2c];
@@ -134,7 +136,8 @@ bool object_is_descendant_of(long ancestor_index, long object_index);
 
 bool local_player_is_active(long local_player_index);
 
-// Disables spatial playback for a local unit and its parents or children in first-person or following views.
+// In first-person and follow views, sounds from the local unit or any object attached
+// above or below it lose spatial positioning. The optional output identifies the first matching player.
 // @retail 0x18d4f0
 void sound_adjust_local_player_spatialization(long object_index, char *audible, long *local_player_index)
 {
@@ -171,7 +174,7 @@ struct s_sound_definition_flags
 	byte flags;
 };
 
-// Applies the local player adjustment unless the sound tag requires the requested spatial mode.
+// Bit 2 on the sound tag preserves the requested spatial mode and leaves local_player_index untouched.
 // @retail 0x18d4b0
 char sound_get_object_spatialization_mode(long tag_index, char audible, long object_index, long *local_player_index)
 {
@@ -185,7 +188,6 @@ char sound_get_object_spatialization_mode(long tag_index, char audible, long obj
 	return result;
 }
 
-/* the local player cameras (g_sound_system_globals) */
 struct s_sound_system_clock_view;
 extern s_sound_system_clock_view *g_sound_system_globals;
 
@@ -212,7 +214,7 @@ static inline real distance_sq3f(point3f const *a, point3f const *b)
 	return length_sq3f(&vector);
 }
 
-// Checks whether any active local camera is within the specified radius of a point.
+// An active local camera exactly on the radius is close enough to hear the sound.
 // @retail 0x18d670
 bool sound_has_listener_in_range(point3f const *point, real radius)
 {
@@ -253,7 +255,7 @@ struct s_tag_header_globals_alt_view
 	s_tag_header_alt_view *header_alt;
 };
 
-// Returns the configured fade duration for stopping loops, or four seconds if no sound globals are set.
+// A timed stop uses the sound globals tag's fade duration in seconds, or four seconds for NONE.
 // @retail 0x18d6e0
 real looping_sound_get_fade_duration(void)
 {

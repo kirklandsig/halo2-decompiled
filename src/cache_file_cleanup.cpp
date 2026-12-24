@@ -1,6 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* CACHE_FILE_CLEANUP.CPP: waits for the cache file reads queued on the
-   asynchronous task queue to finish. */
+/* Waits for reads from the cache files, the copies of maps on the hard disk, and deletes such files. */
 
 #include "base_definitions.h"
 #include "async.h"
@@ -8,7 +7,8 @@
 
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
-// Waits for all map read queues to finish before the current cache file is released.
+// Waits until no read from a map is left on the asynchronous task queue. Reads from maps have the categories
+// 2 to 6 there.
 // @retail 0x213890
 void cache_files_wait_for_reads(void)
 {
@@ -24,7 +24,8 @@ void cache_files_wait_for_reads(void)
 extern char const *g_map_slot_suffix;
 char *string_format_bounded(char *buffer, long maximum_count, const char *format, ...);
 
-// Deletes cache files on both drives from the first slot up to but excluding the last.
+// Deletes the cache files of the slots from first up to but not including last. Each slot is tried on both
+// drives that hold cache files, and the error of a missing file is cleared at the end.
 // @retail 0x2138f0
 void __stdcall cache_files_delete_range(long first, long last)
 {

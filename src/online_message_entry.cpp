@@ -1,14 +1,18 @@
 // @flags /O2 /Gr
+/* Small helpers for online messages: copying the service's summary of a received message into the game's own
+   record, translating message properties to the service's tags, and starting an empty message to write. */
 #include "base_definitions.h"
 #include <string.h>
 #include "online_message_entries.h"
 
+/* the part of a message record up to the sender's name */
 struct s_named_entry
 {
 	byte unknown0[0xc];
 	char name[0x10];
 };
 
+/* the sender's user id and what follows it, copied as one block */
 struct s_entry_header
 {
 	long unknown0;
@@ -28,7 +32,8 @@ const char *online_message_get_sender(s_named_entry *entry)
 	return name;
 }
 
-// Fills a message entry from the summary the online service gives: ids, sender, flags and kind.
+// Fills the game's record of a message from the service's summary. The nine low flags are copied as they are,
+// any of the top eight sets bit 9, and the type of the message becomes one of the bits 10 to 16.
 // @retail 0x8ebd0
 void online_message_entry_from_summary(s_entry_source *source, s_entry *entry)
 {
@@ -153,7 +158,8 @@ void online_message_entry_from_summary(s_entry_source *source, s_entry *entry)
 	entry->unknown3a = source->unknown2e;
 }
 
-// Gets the service tag of a property that can be read from the details of a message, or -1.
+// Gets the service's tag of a property that can be read from the details of a message, or NONE. The argument
+// is the number of the property; 0 to 6 are the ones online_message_property_get_tag knows for writing.
 // @retail 0x8eda0
 long online_message_get_details_tag(long state)
 {
@@ -212,12 +218,12 @@ long online_message_get_details_tag(long state)
 	}
 }
 
-// Sets up an empty message to be written: no text, no attachment, no task.
+// Sets up an empty message to be written: no text, no voice recording, no task.
 // @retail 0x8eeb0
 void online_message_block_initialize(s_state_block *block)
 {
 	block->message_text = 0;
-	memset(&block->message_text, 0, sizeof(block->message_text));  /* retail stores this twice */
+	memset(&block->message_text, 0, sizeof(block->message_text));  /* the original clears this twice */
 	block->voice_size = 0;
 	block->voice_recording = 0;
 	block->message_kind = 0;

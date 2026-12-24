@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): telling every listener, from the
-// last, about an event.
+// Query volumes notify listeners when bodies leave. A box volume also saves its two
+// corners along with the world object's collision settings and properties.
 #include "havok_world_object_descriptions.h"
 #include <xmmintrin.h>
 
@@ -19,7 +19,6 @@ struct s_havok_overlap_membership_flag
 		value = other.value;
 	}
 };
-
 
 struct s_havok_volume_removal_event
 {
@@ -45,7 +44,8 @@ public:
 	void havok_volume_notify_body_removal(long value, s_havok_overlap_membership_flag flag);
 };
 
-// Tells each listener which body is leaving the volume and whether it was in the overlap list.
+// Listeners run in reverse registration order before removal. The value holds the body pointer.
+// The flag tells listeners whether the body is in the overlap list.
 // @retail 0x30af80
 void c_havok_volume_overlap_list::havok_volume_notify_body_removal(long value, s_havok_overlap_membership_flag flag)
 {
@@ -63,7 +63,6 @@ void c_havok_volume_overlap_list::havok_volume_notify_body_removal(long value, s
 	}
 }
 
-// an object that adds two vectors to the description
 struct s_havok_bounds_volume_description : s_havok_world_object_description
 {
 	char unknown18[0x20 - 0x18];
@@ -81,7 +80,8 @@ public:
 	void havok_bounds_volume_get_description(s_havok_bounds_volume_description *description) const;
 };
 
-// fills the description from the object, with the two vectors it adds
+// The description needs an empty property list because havok_world_object_get_description
+// appends the volume's properties to it.
 // @retail 0x30afc0
 void c_havok_bounds_volume_snapshot::havok_bounds_volume_get_description(s_havok_bounds_volume_description *description) const
 {

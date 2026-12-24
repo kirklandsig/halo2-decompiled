@@ -1,4 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
+/* Four small functions that share no subject: whether a biped is in the air, the clamped fraction of a
+   value in an interval, the interface of a particle tag, and whether two teams are enemies. */
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
@@ -7,6 +9,7 @@
 #include "slot_handler.h"
 #include <math.h>
 
+/* the fields of a biped that biped_is_airborne reads */
 struct s_biped_airborne_view
 {
 	byte unknown00[0x14];
@@ -31,7 +34,8 @@ struct s_biped_airborne_header
 
 static __forceinline long real_to_long(real value);
 
-// Tests for an unparented walker or ragdoll marked airborne for at least 0.18 seconds with physics awake.
+/* Tells whether a biped has been in the air for at least 0.18 seconds. Only one that walks or is a ragdoll
+   (physics modes 1 and 3), has its physics on and is not attached to another object counts. */
 // @retail 0xe4050
 bool biped_is_airborne(long object_index)
 {
@@ -43,12 +47,11 @@ bool biped_is_airborne(long object_index)
 		object->parent_index == NONE;
 }
 
-/* inline keeps it out of the callers' register tracking: retail's callers
-   treat every scratch register (edx, the xmm registers) as clobbered by it
-   (0x21e230 keeps `this` in esi across the call); noinline keeps the call */
+// Declared this way to match the original's code.
 inline __declspec(noinline) real real_inverse_lerp_clamped(real a, real b, real c, bool flag);
 
-// Returns a value as a fraction of an interval, clamped to zero or one beyond the endpoints.
+/* Returns where c lies between a (0) and b (1), clamped to that range. When a and b are equal the result
+   is a step at that point: with flag set it is 1 from there up, otherwise 1 below it. */
 // @retail 0x12aff0
 real real_inverse_lerp_clamped(real a, real b, real c, bool flag)
 {
@@ -64,17 +67,15 @@ real real_inverse_lerp_clamped(real a, real b, real c, bool flag)
 	return t;
 }
 
-/* the particle system objects at g_particle_tag_interface and g_particle_model_tag_interface are defined in
-   visual_effects_particle_interfaces.cpp */
-
-// Selects and initializes the particle or particle model interface for a tag, or returns null.
+/* Returns the interface for a particle or particle model tag, set to that tag, or null for a tag of
+   another group. There is one interface object of each kind, so the next call for that kind changes it. */
 // @retail 0x137bd0
 c_particle_tag_interface *particle_get_tag_interface(long tag_index)
 {
 	return particle_object_for_tag(tag_index);
 }
 
-// Asks the active game engine whether two teams are enemies and returns false if no engine is active.
+// Asks the active game engine whether two teams are enemies. False if no engine is active.
 // @retail 0x15e020
 bool game_engine_is_opposing_team(short a, short b)
 {

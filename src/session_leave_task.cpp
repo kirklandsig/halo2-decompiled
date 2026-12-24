@@ -1,12 +1,9 @@
 // @flags /O1 /arch:SSE /Gr
-/* SESSION_LEAVE_TASK.CPP: the online task screen's procedure for leaving the
-   network sessions (opened by session_lobby_begin_leave on the way back to the main
-   menu) */
+/* The player sees this task screen while leaving the squad to return to the main menu.
+   session_lobby_begin_leave asks to leave the party and match before opening the screen. */
 
 #include "base_definitions.h"
 
-/* the online task screen (declared in full by friends_and_clan_lists.cpp; only the
-   method called here) */
 class c_online_task_screen
 {
 public:
@@ -16,8 +13,7 @@ public:
 void online_task_screen_finish(c_online_task_screen *screen);
 long session_lobby_get_menu_state(void);
 
-/* starts the task screen of leaving the squad: shows its description, and
-   finishes at once when there was nothing to leave */
+/* A menu state of zero means there is no session left to wait for. */
 // @retail 0x2523bc
 void __stdcall session_leave_task_screen_begin(c_online_task_screen *screen)
 {

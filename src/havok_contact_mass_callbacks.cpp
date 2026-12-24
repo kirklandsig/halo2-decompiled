@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// Havok solver callbacks. Accumulator prefix through the four inverse-mass
-// terms at +0x30; no claim about the complete accumulator extent.
+// Solver callbacks scale the four inverse mass terms of each body for one contact
+// and restore the saved values afterward. The terms start at offset 0x30 in each accumulator.
+
 #include <xmmintrin.h>
 struct s_havok_accumulator_prefix
 {
@@ -16,7 +17,7 @@ struct s_havok_mass_restore
 	s_havok_accumulator_prefix *b;
 };
 
-// Preserve the scalar factor loads before the selected x87 products.
+// The volatile references preserve the order of the factor loads to match the original's code.
 // @retail 0x315280
 void __cdecl havok_scale_masses(void *, s_havok_mass_restore *record)
 {
@@ -54,4 +55,3 @@ void __cdecl havok_restore_masses(void *, s_havok_mass_restore *record)
 	record->b->inverse_mass[2] = record->saved[6];
 	record->b->inverse_mass[3] = record->saved[7];
 }
-

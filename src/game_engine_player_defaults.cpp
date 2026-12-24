@@ -1,21 +1,26 @@
+// @flags /O2 /Gr
+/* Two of the rules that hold in every multiplayer game type that does not replace them: the speed of a player
+   and the label of the score column on the scoreboard. */
+
 #include "base_definitions.h"
 #include "multiplayer_mode_classes.h"
 #include "globals.h"
 
-// @flags /O2 /Gr
-
+// The speed factor of a player: 1 is the normal speed.
 // @retail 0x24dd50
 real c_game_engine::v41(long)
 {
 	return 1.0f;
 }
 
+/* the part of the multiplayer globals that has their string list */
 struct s_game_engine_string_block
 {
 	byte field_00[0x1c];
 	long string_list_index;
 };
 
+/* the multiplayer globals tag */
 struct s_game_engine_strings_view
 {
 	long field_00;
@@ -24,6 +29,7 @@ struct s_game_engine_strings_view
 
 void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
+// Copies the label of the score column into buffer, an address of text; it stays as it is without the tag.
 // @retail 0x24ddf0
 void c_game_engine::v50(long buffer)
 {

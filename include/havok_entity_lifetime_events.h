@@ -1,9 +1,7 @@
+// Entities notify their listeners when they leave the world or are destroyed.
+// Constraints and actions receive the same events through their second base class.
 #ifndef HAVOK_ENTITY_LIFETIME_EVENTS_H
 #define HAVOK_ENTITY_LIFETIME_EVENTS_H
-// Havok (third-party physics library): telling everything that listens to an
-// entity that it is being destroyed (havok_entity_notify_destroyed) or removed (havok_entity_notify_removed): the
-// entity's own listeners, last first, then the objects of two of its arrays,
-// which listen through their second base.
 #include "havok_referenced_objects.h"
 
 class c_havok_entity_listener_view;
@@ -12,12 +10,11 @@ class c_havok_entity_lifetime_listener
 {
 public:
 	virtual void slot_0(c_havok_entity_listener_view *entity) = 0;
-	// told that the entity is being destroyed (slot 1) or removed (slot 2)
+	// Slot 1 handles destruction. Slot 2 handles removal from the world.
 	virtual void slot_1(c_havok_entity_listener_view *entity) = 0;
 	virtual void slot_2(c_havok_entity_listener_view *entity) = 0;
 };
 
-// a reference-counted object that listens to the entities it is attached to
 class c_havok_entity_attachment : public c_havok_referenced_object, public c_havok_entity_lifetime_listener
 {
 };

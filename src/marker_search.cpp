@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* MARKER_SEARCH.CPP: finds entries of the 4e0350 globals' second table by
-   position and by three optional 16-bit keys */
+/* The search scans the marker table in g_scenario in order. Each marker has three 16-bit keys
+   that identify it to the game rules. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,9 +11,9 @@
 real distance_sq3f(point3f const *a, point3f const *b);
 void marker_get_position_and_angle(long index, point3f *position, real *angle);
 
-/* collects the indices of the marker entries whose three keys match (a key of -1
-   matches any entry), up to the maximum count; with a point, only entries within
-   the radius and the vertical distance count */
+/* Each key of -1 acts as a wildcard. With a point, a nonnegative radius limits the 3D distance
+   and a positive height limits the vertical distance. The search returns the number of indices
+   stored, up to maximum_count. */
 // @retail 0x19ec40
 long marker_find_matching(
 	point3f const *point,
@@ -27,6 +27,7 @@ long marker_find_matching(
 {
 	s_palette_source_globals *globals = g_scenario;
 	real radius_squared = radius * radius;
+	/* With one result slot, the first match stays because no squared distance can beat zero. */
 	real best = 0.0f;
 	long count = 0;
 

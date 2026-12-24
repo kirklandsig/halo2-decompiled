@@ -1,4 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
+/* Two behaviors of an actor with a target: withdrawing to a perch from a target that is too close, and
+   waiting there (0xa), and supporting an ally who works against the same target (0xb). */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "real_math_types.h"
@@ -8,8 +11,7 @@
 #include "path_point_positions.h"
 #include "unit_weapon_views.h"
 
-/* slot types 0xa and 0xb */
-
+/* The state of the wait on a perch (0xa). */
 struct s_slot_0a
 {
 	s_slot_header header;
@@ -19,6 +21,7 @@ struct s_slot_0a
 	byte unknown14[0x40 - 0x14];
 };
 
+/* The same state without the header, as actor_behavior_cover_wait_evaluate reads it. */
 struct s_slot_0a_data
 {
 	s_reference reference;
@@ -27,6 +30,7 @@ struct s_slot_0a_data
 	byte unknown08[0x34 - 0x08];
 };
 
+/* The state of the support of an ally (0xb). */
 struct s_slot_0b
 {
 	s_slot_header header;
@@ -46,7 +50,7 @@ bool __stdcall actor_behavior_support_ally_start(long actor_index, s_slot *slot)
 void __stdcall actor_behavior_release_object(long actor_index, s_slot *slot, long index);
 void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slot);
 
-/* the block of the actor's character tag actor_get_character_cover_settings returns */
+/* The cover settings of the actor's character, as actor_get_character_cover_settings returns them. */
 struct s_character_cover_thresholds
 {
 	byte unknown00[0x2c];
@@ -58,7 +62,8 @@ void actor_reset_movement_goal(long index);
 bool actor_has_arrived(long index);
 
 short actor_get_target_threat_level(s_actor_view *actor);
-/* a unit action state, returned by value through the caller's temporary */
+
+/* A unit's pose mode, returned by value as a struct to match the original's code. */
 struct s_unit_action_state
 {
 	short value;
@@ -67,7 +72,9 @@ struct s_unit_action_state
 s_unit_action_state unit_action_get_pose_mode(long unit_index);
 long game_time_seconds_to_ticks(real seconds);
 
-// Waits at the position, picks another when the target spots the actor, and ends after 3 to 5 seconds.
+// Waits at the position and ends after 3 to 5 seconds, with cover (0x2b) and this behavior barred for the
+// rest of the decision. If the target's threat level reaches 10 after the first delay, the position is given
+// up and the times are drawn anew. It also ends if the unit is not in pose mode 5 on arrival.
 // @retail 0x1bf0f0
 short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -109,7 +116,7 @@ short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slo
 	return result;
 }
 
-// Returns the priority for withdrawing when a visible target is too close to the actor.
+// Returns priority three when a visible target is closer than twice the character's proximity distance.
 // @retail 0x1bef40
 short __stdcall actor_behavior_cover_wait_priority(long actor_index)
 {
@@ -133,7 +140,8 @@ short __stdcall actor_behavior_cover_wait_priority(long actor_index)
 
 static __forceinline long real_to_long(real value);
 
-/* resets the actor, then waits a random 3 to 5 seconds and up to half a second */
+// Resets the actor's movement and draws the times of the wait: 3 to 5 seconds, after a first delay of up to
+// half a second.
 // @retail 0x1befd0
 bool __stdcall actor_behavior_cover_wait_start(long actor_index, s_slot *slot)
 {
@@ -151,7 +159,8 @@ bool __stdcall actor_behavior_cover_wait_start(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Chooses a position to wait at, when there is none yet, and moves the actor there.
+// Chooses a perch to wait at, when there is none yet, and moves the actor there. The perch must be at least 5
+// units from the actor and from the target, and 10 units from the target is preferred.
 // @retail 0x1bf230
 bool __stdcall actor_behavior_cover_wait_move(long actor_index, s_slot *slot)
 {
@@ -211,7 +220,8 @@ void __stdcall actor_behavior_cover_wait_control(long actor_index, s_slot *slot)
 	}
 }
 
-// Forgets the chosen position when positions are cleared: always, or only when it is a temporary one.
+// Forgets the chosen position when position claims are released: always, or with active set only when it is a
+// temporary one (bit 0x8000).
 // @retail 0x1bf3d0
 void __stdcall actor_behavior_cover_wait_forget(long actor_index, s_slot *slot, bool active)
 {
@@ -242,7 +252,8 @@ bool actor_ally_shares_target_behavior(long actor_index, long other_index, short
 	return result;
 }
 
-// Returns the priority for supporting an ally that asked for it while the target hides nearby.
+// Returns priority three when an ally asked for support against the actor's target and the lost target is
+// still near where it was last seen (actor_behavior_suppress_priority).
 // @retail 0x1bf480
 short __stdcall actor_behavior_support_ally_priority(long actor_index)
 {
@@ -290,7 +301,8 @@ short __stdcall actor_behavior_support_ally_evaluate(long actor_index, s_slot *s
 	return result;
 }
 
-/* how the actor's character uses its weapon, by difficulty */
+/* How the actor's character uses its weapon: the first entry is for difficulty 0 and 1, the others for 2 and
+   3. */
 struct s_weapon_difficulty_entry_0b
 {
 	long unknown0;
@@ -304,7 +316,8 @@ struct s_character_weapon_0b
 	s_weapon_difficulty_entry_0b difficulty[3];
 };
 
-/* aims the actor at its prop: held props are only approached */
+// Aims and fires at the target while it is seen. Otherwise the actor fires at the place where the target was
+// last seen, at the height of its sight point, with a firing pattern set by the difficulty.
 // @retail 0x1bf5c0
 void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slot)
 {
@@ -345,9 +358,9 @@ void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slo
 			if (weapon)
 			{
 				s_weapon_difficulty_entry_0b *entry;
-				short local_0 = g_current_game_options->state == 1 ? g_current_game_options->difficulty : 1;
+				short difficulty_level = g_current_game_options->state == 1 ? g_current_game_options->difficulty : 1;
 
-				switch (local_0)
+				switch (difficulty_level)
 				{
 				case 2:
 					entry = &weapon->difficulty[1];
@@ -375,9 +388,10 @@ s_slot_handler_2 g_actor_behavior_cover_wait =
 	(t_slot_proc)actor_behavior_cover_wait_move, 0, actor_behavior_cover_wait_control
 };
 
+// Alert states 1 to 9 (bits 1 to 9), on foot (bit 10) or driving (bit 11). The handler gets this mask at
+// startup, as in the original.
 long g_actor_behavior_support_ally_mask = 0xffe;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_support_ally_mask
 s_slot_handler_2 g_actor_behavior_support_ally =
 {
 	{

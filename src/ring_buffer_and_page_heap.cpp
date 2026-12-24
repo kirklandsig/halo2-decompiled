@@ -1,3 +1,5 @@
+// The ring buffer wraps reads and writes at its end. The network heap finds aligned runs of pages.
+
 #include "base_definitions.h"
 #include "ring_buffer_and_page_heap.h"
 #include <string.h>
@@ -20,24 +22,25 @@ struct s_ring_buffer
 void s_ring_buffer::write_wrapped(long count, long offset, const void *src)
 {
 	long first = size - offset > count ? count : size - offset;
-	long local_0 = count - first;
+	long wrapped_count = count - first;
 	if (first > 0)
 		memcpy(data + offset, src, first);
-	if (local_0 > 0)
-		memcpy(data, (const byte *)src + first, local_0);
+	if (wrapped_count > 0)
+		memcpy(data, (const byte *)src + first, wrapped_count);
 }
 
 // @retail 0x1a19a0
 void s_ring_buffer::read_wrapped(long offset, long count, void *dst)
 {
 	long first = size - offset > count ? count : size - offset;
-	long local_0 = count - first;
+	long wrapped_count = count - first;
 	if (first > 0)
 		memcpy(dst, data + offset, first);
-	if (local_0 > 0)
-		memcpy((byte *)dst + first, data, local_0);
+	if (wrapped_count > 0)
+		memcpy((byte *)dst + first, data, wrapped_count);
 }
 
+// Returns the starting offset of the appended block, or NONE if it does not fit.
 // @retail 0x1a1900
 long s_ring_buffer::write(long count, const void *src)
 {
@@ -70,6 +73,7 @@ long c_page_heap::get_page_size()
 	return 0x1000;
 }
 
+// The mask is one less than the alignment in bytes. Only powers of two from 4 KiB to 64 KiB work.
 // @retail 0x1a1a90
 void *c_page_heap::allocate_pages(long alignment_mask, long size, long unused)
 {
@@ -83,7 +87,7 @@ void *c_page_heap::allocate_pages(long alignment_mask, long size, long unused)
 	case 0x3fff: shift = 2; break;
 	case 0x7fff: shift = 3; break;
 	case 0xffff: shift = 4; break;
-	default: goto local_0;
+	default: goto return_result;
 	}
 	long pages = (size + 0xfff) / 0x1000;
 	long step_mask = (1 << (shift + 12)) - 1;
@@ -118,7 +122,7 @@ void *c_page_heap::allocate_pages(long alignment_mask, long size, long unused)
 		result = base + (index << 12);
 		*used_pages += pages;
 	}
-local_0:
+return_result:
 	return result;
 }
 

@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* MESSAGE_TYPE_AND_SIZE.CPP: the message gateway: the header in front of
-   every message in a packet (its type in 8 bits, its size in 16) */
+/* Each network message in a packet starts with an 8-bit type and a 16-bit size.
+   The gateway checks how many bytes the decoded message needs before it reads the body. */
 
 #include "base_definitions.h"
 #include "bitstream.h"
@@ -15,6 +15,7 @@ void network_message_write_header(s_bitstream *stream, long type, long size)
 	stream_write_checked(stream, size, 16);
 }
 
+// Both outputs are filled before validation. Callers can use them only if the header passes all checks.
 // @retail 0x93860
 bool network_message_read_header(s_bitstream *stream, long *type, c_network_message_type_table const *collection, long *size)
 {

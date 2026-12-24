@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* LOCAL_USER_IDENTITY.CPP: a 64-bit identifier made of this machine's six byte
-   address (g_transport_hardware_address) and an index */
+/* Player slots and session users can use a local identifier when no online ID is available.
+   Its 64-bit value combines the machine's six-byte Ethernet address with the slot index. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -14,6 +14,7 @@ struct s_local_user_identifier
 };
 #pragma pack(pop)
 
+// The low 16 bits hold the index. The session checks the signature to recognize a local ID.
 // @retail 0x14b410
 inline void machine_identifier_build(s_local_user_identifier *identifier, long index)
 {

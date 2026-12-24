@@ -1,7 +1,9 @@
+// @flags /O2 /arch:SSE /Gr
+// Tells the ai whether a grenade it wants to throw would fly freely to its target.
 #include "base_definitions.h"
 #include "real_math_types.h"
-// @flags /O2 /arch:SSE /Gr
 
+// the space a biped takes up, as a line from center along the axis with a radius around it
 struct s_ai_capsule_view
 {
  byte active;
@@ -14,6 +16,7 @@ struct s_ai_capsule_view
  long object_index;
  real radius;
 };
+
 struct s_collision_test_result
 {
  long field_0;
@@ -25,66 +28,70 @@ struct s_collision_test_result
  long field_40;
  byte field_44[0x5c - 0x44];
 };
+
 short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximum_count, s_ai_capsule_view *capsules);
 bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
  long ignore_object_index, long ignore_unit_index, s_collision_test_result *collision);
 long segments_are_within_radius(point3f const *a, vector3f const *u, point3f const *b, vector3f const *v, real radius);
 
-PRIVATE __forceinline void ai_projectile_predict_position(point3f const *arg_0, vector3f const *arg_1,
- real arg_2, real arg_3, point3f *arg_4)
+// Where a projectile is after the given time. gravity is added to the height, so it is negative for a fall.
+PRIVATE __forceinline void ai_projectile_predict_position(point3f const *origin, vector3f const *velocity,
+ real elapsed_time, real gravity, point3f *predicted_position)
 {
  real arc = 0.0f;
  for (long component = 0; component < 3; ++component)
  {
   if (component == 2)
   {
-   // both factors of the square are the same step
-   arc = ((arg_2 - 0.0f) * (arg_2 - 0.0f)) * arg_3 * 0.5f;
+   // Written this way to match the original's code.
+   arc = ((elapsed_time - 0.0f) * (elapsed_time - 0.0f)) * gravity * 0.5f;
   }
-  arg_4->n[component] = arg_1->n[component] * arg_2 + arg_0->n[component];
+  predicted_position->n[component] = velocity->n[component] * elapsed_time + origin->n[component];
  }
- arg_4->z = arc + arg_4->z;
+ predicted_position->z = arc + predicted_position->z;
 }
 
-// Checks the first 90 percent of flight for collisions with the world or nearby unit capsules.
+// Follows the flight in steps of 0.2 seconds and tells whether nothing is in the way: neither the level and
+// its objects nor a friend of the actor. The last tenth of the flight is not tested. ignored_object_index
+// may be hit, and with ignore_vehicles set so may any vehicle.
 // @retail 0x1c9290
-bool ai_projectile_path_is_clear(long arg_0, point3f const *arg_1, vector3f const *arg_2,
- real arg_3, real arg_4, long arg_5, bool arg_6)
+bool ai_projectile_path_is_clear(long actor_index, point3f const *origin, vector3f const *velocity,
+ real flight_time, real gravity, long ignored_object_index, bool ignore_vehicles)
 {
- s_ai_capsule_view local_0[32];
- short local_1 = ai_collect_friendly_fire_capsules(arg_0, 32, local_0);
- long local_2 = 0x15808c2f;
- if (arg_6)
-  local_2 = 0x15808c0f;
- arg_3 *= 0.9f;
- point3f local_3 = *arg_1;
- vector3f local_4 = *arg_2;
- real local_6 = 0.0f;
- real local_5 = arg_3 < 0.2f ? arg_3 : 0.2f;
- bool local_7;
+ s_ai_capsule_view capsules[32];
+ short capsule_count = ai_collect_friendly_fire_capsules(actor_index, 32, capsules);
+ long trace_flags = 0x15808c2f;
+ if (ignore_vehicles)
+  trace_flags = 0x15808c0f;
+ flight_time *= 0.9f;
+ point3f position = *origin;
+ vector3f current_velocity = *velocity;
+ real step_start_time = 0.0f;
+ real step_end_time = flight_time < 0.2f ? flight_time : 0.2f;
+ bool is_clear;
  do
  {
-  s_collision_test_result local_11;
-  local_11.hit_material_index = NONE;
-  point3f local_9;
-  ai_projectile_predict_position(&local_3, &local_4, local_5 - local_6, arg_4, &local_9);
-  vector3f local_10;
-  vector3d_from_points3d(&local_3, &local_9, &local_10);
-  local_7 = !collision_trace_line(local_2, &local_3, &local_10, arg_5, NONE, &local_11);
-  if (!local_7)
+  s_collision_test_result collision;
+  collision.hit_material_index = NONE;
+  point3f next_position;
+  ai_projectile_predict_position(&position, &current_velocity, step_end_time - step_start_time, gravity, &next_position);
+  vector3f trace_vector;
+  vector3d_from_points3d(&position, &next_position, &trace_vector);
+  is_clear = !collision_trace_line(trace_flags, &position, &trace_vector, ignored_object_index, NONE, &collision);
+  if (!is_clear)
    break;
-  vector3f local_13;
-  vector3d_from_points3d(&local_3, &local_9, &local_13);
-  for (short local_12 = 0; local_12 < local_1; ++local_12)
-   if ((char)segments_are_within_radius(&local_3, &local_13, &local_0[local_12].center,
-       (vector3f *)&local_0[local_12].axis_x, local_0[local_12].radius))
+  vector3f step_vector;
+  vector3d_from_points3d(&position, &next_position, &step_vector);
+  for (short capsule_index = 0; capsule_index < capsule_count; ++capsule_index)
+   if ((char)segments_are_within_radius(&position, &step_vector, &capsules[capsule_index].center,
+       (vector3f *)&capsules[capsule_index].axis_x, capsules[capsule_index].radius))
     return false;
-  local_4.k += (local_5 - local_6) * arg_4;
-  local_3 = local_9;
-  local_6 = local_5;
-  local_5 += 0.2f;
-  if (local_5 > arg_3)
-   local_5 = arg_3;
- } while (arg_3 > local_6);
- return local_7;
+  current_velocity.k += (step_end_time - step_start_time) * gravity;
+  position = next_position;
+  step_start_time = step_end_time;
+  step_end_time += 0.2f;
+  if (step_end_time > flight_time)
+   step_end_time = flight_time;
+ } while (flight_time > step_start_time);
+ return is_clear;
 }

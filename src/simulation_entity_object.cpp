@@ -1,13 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* SIMULATION_ENTITY_OBJECT.CPP: the object a simulation entity stands for */
+/* Finds the object that a simulation entity stands for. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "simulation_objects.h"
 #include "simulation_world_entities.h"
 
-/* the entity an index stands for, or none when its salt is stale (the
-   same as simulation_entity_try_get, which retail inlines here) */
+/* Gets the entity with an identifier, or null if the salt is old because another entity has the slot now.
+   This is simulation_entity_try_get, repeated here to match the original's code. */
 static __forceinline s_simulation_entity *entity_try_get(s_simulation_entity_table *table, long entity_index)
 {
 	s_simulation_entity *result = 0;
@@ -16,9 +16,8 @@ static __forceinline s_simulation_entity *entity_try_get(s_simulation_entity_tab
 	return result;
 }
 
-/* the object of an entity, or none when the index is none or stale, or
-   the entity's definition rejects it; retail keeps the plain __fastcall
-   (the index in ecx) that its many callers use */
+/* Gets the object of an entity. The result is NONE if the identifier is NONE or old, if the entity has no
+   object, or if its definition says that it has no live object (v7). */
 // @retail 0xa58d0 standard
 long simulation_entity_get_object(long entity_index)
 {

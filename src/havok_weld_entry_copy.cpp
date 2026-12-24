@@ -1,9 +1,8 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): copying a block of vectors, words and
-// two flags, member by member.
+// The weld array copies the contact geometry and flags by value. The new entry
+// refers to the same child shape and collision agent as the source.
 #include "havok_weld_entry.h"
 
-// Stores one contact and its surface, part references and flags for copying into the welding array.
 // @retail 0x2f9b40
 s_havok_weld_entry_block::s_havok_weld_entry_block(s_havok_weld_entry_block const &other)
 	: local_normal(other.local_normal), point_a(other.point_a), separation(other.separation), fraction(other.fraction),

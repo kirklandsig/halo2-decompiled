@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* NETWORK_SESSION_MAP_STATUS.CPP: publishing the current session's map status (built with
-   SSE, apart from its neighbours in session_local_users.cpp) */
+/* The session interface reports how far this machine has loaded the selected map.
+   It also uses the active matchmaking list to refresh local player ratings. */
 
 #include "transport_and_player_cache.h"
 #include "base_definitions.h"
@@ -11,7 +11,7 @@
 #include "network_session_records.h"
 #include "party_and_match_sessions.h"
 
-/* one local user's state (0xd0 bytes) */
+/* Each local user occupies 0xd0 bytes in the session interface. */
 #pragma pack(push, 1)
 struct s_session_interface_user
 {
@@ -70,6 +70,8 @@ long map_location_progress_get(char const *map_name);
 real __stdcall map_load_get_progress(byte *map_name, long mode, long type);
 bool __stdcall map_request_and_wait(char const *map_name, long mode);
 
+// The party supplies the map for a regular game. Matchmaking and matches use the match session.
+// Neither session supplies a map while the manager is joining.
 static __forceinline bool network_session_interface_get_active_session(c_network_game_session **out)
 {
  long state = 0;
@@ -101,8 +103,9 @@ static __forceinline bool network_session_interface_get_active_session(c_network
  return false;
 }
 
-/* publishes the current session's map status, load progress and variant to the
-   session interface globals, then refreshes each valid local user */
+/* Status 4 means the game is already running on this map. Otherwise the status is 1 for a
+   copied map, 2 for a queued or ongoing copy and 3 for an open map. A missing map stays
+   at 0 on the tick that requests it. */
 // @retail 0x65340
 void network_session_interface_update_map_status(void)
 {

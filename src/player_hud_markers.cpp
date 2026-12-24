@@ -1,3 +1,7 @@
+// @flags /O2 /arch:SSE /Gr
+/* Builds the marker that multiplayer games show over a player: at the head of the player's unit, colored by
+   voice chat and activity, or for a while at the place where the player died. */
+
 #include "base_definitions.h"
 #include "font_loading.h"
 #include "globals.h"
@@ -5,14 +9,7 @@
 #include "map_marker_lists.h"
 #include "network_voice_state.h"
 
-// @flags /O2 /arch:SSE /Gr
 #include "view_context_storage.h"
-
-/* PLAYER_HUD_MARKERS.CPP: the marker list the multiplayer engines show over a
-   player: placed at the head marker of the player's unit and colored by team,
-   or, with no unit, at the player's last position in the multiplayer globals
-   with a fill of w12 / w10. Fills a marker list for 24e59f and says whether
-   there is one. */
 
 /* the players (0x21c bytes each), as this file sees them */
 struct s_marker_player
@@ -32,14 +29,14 @@ color3f *g_color_rgb_red = (color3f *)&g_color_opaque_red.red;
 color3f *g_color_rgb_blue = (color3f *)&g_color_opaque_blue.red;
 color3f *g_color_rgb_yellow = (color3f *)&g_color_opaque_yellow.red;
 
-/* the voice object's initialized flag at 0x476fcc (g_voice_xhv + 4, after its interface's table pointer;
-   include/network_voice.h) */
+/* the voice object; its initialized flag is at +4 (network_voice.h) */
 class c_voice_xhv;
 extern c_voice_xhv g_voice_xhv;
 extern long g_render_player_view_count;
 
 bool voice_player_is_speaking(long player_index);
 
+/* whether voice chat runs in its mode for a running game */
 static inline bool engine_mode_one_active()
 {
 	bool result = false;
@@ -54,7 +51,7 @@ static inline s_marker_player *marker_player_get(long player_index)
 	return (s_marker_player *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_marker_player));
 }
 
-/* the same body as font_table_entry_line_spacing (font_loading.cpp), with the table entry read into a local */
+/* the line height of a font of the font table, or 10 if it is not loaded */
 static inline long player_marker_get_font_height(long font)
 {
 	long index = g_font_index_table[font];
@@ -66,7 +63,10 @@ static inline long player_marker_get_font_height(long font)
 	return result;
 }
 
-// Builds a head marker colored by speech or activity, or a timed marker where the player died.
+// Fills a marker list for hud_marker_draw_list with the marker of a player; false if there is none to show.
+// A living player gets it at the head, white while speaking, else in the color of its marker state. After a
+// death it stays where the player died and fills up as its time runs out. The main color depends on the type
+// of the player who looks at it.
 // @retail 0x162550
 bool player_marker_build(long player_index, s_marker_list *list)
 {

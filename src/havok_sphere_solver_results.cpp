@@ -1,11 +1,9 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): rigid motions' methods built on the
-// motion step (include/havok_motion_integration.h): a step from velocities the
-// solver hands back, scaled, and a step back to a moment within the last
-// step from the velocities kept.
+// Sphere motion uses the solver's velocities to advance the body and saves them
+// so it can return to an intermediate point in the step.
 #include "sphere_motion.h"
 
-// one body's velocities as the solver hands them back, 0x80 bytes each
+// Each body has a 0x80-byte result with velocities for this step and the next.
 struct s_havok_sphere_solver_result
 {
 	char unknown0[0x10];
@@ -17,8 +15,8 @@ struct s_havok_sphere_solver_result
 	char unknown60[0x20];
 };
 
-// a move by a length of time from the velocities kept, with the
-// transform's position from the quaternion
+// A negative duration runs the saved motion backwards. The quaternion rotates the local
+// centre of mass to recover the body's origin from its world centre.
 __forceinline void c_havok_sphere_motion::havok_sphere_motion_replay_velocities(float duration, float fraction)
 {
 	float length = duration * fraction;
@@ -43,9 +41,8 @@ __forceinline void c_havok_sphere_motion::havok_sphere_motion_replay_velocities(
 	havok_motion_as_vector(world_centre_and_fraction)(3) = 1.0f;
 }
 
-// the velocities taken from the solver's result, scaled, then a step, and
-// the velocities set to the result's next two vectors, their last lanes
-// cleared; the next result is returned
+// The scaled velocities move the body for this step. The next pair then replaces them
+// with the fourth components cleared. The return value points to the next body's result.
 // @retail 0x31a0d0
 void const *c_havok_sphere_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
 {
@@ -59,9 +56,8 @@ void const *c_havok_sphere_motion::read_state(s_havok_motion_step const *step, f
 	return result + 1;
 }
 
-// the motion moved to a moment within the last step: back by the part of the
-// step its position's last lane records, then on by the part given, which
-// is recorded in its place
+// The fourth component of the world centre records the fraction of the step already taken.
+// Undo that fraction, then replay the step up to the fraction given by time.
 // @retail 0x31a2b0
 void c_havok_sphere_motion::interpolate(float time, float step_length)
 {
@@ -70,9 +66,8 @@ void c_havok_sphere_motion::interpolate(float time, float step_length)
 	havok_motion_as_vector(world_centre_and_fraction)(3) = time;
 }
 
-// the velocities taken from the solver's result, scaled, their last lanes
-// cleared, then a step with the transform's position from the quaternion;
-// the next result is returned
+// This motion keeps the scaled velocities and clears their fourth components before moving.
+// It uses the quaternion to place the body and returns the next body's result.
 // @retail 0x31a500
 void const *c_havok_scaled_sphere_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
 {

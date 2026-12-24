@@ -1,103 +1,112 @@
+// @flags /O2 /arch:SSE /Gr
+/* Draws what a cutscene lays over the picture: the letterbox bars, the titles and the subtitle. The state
+   comes from g_cutscene_globals (cutscene_state.cpp), the titles and the texts from the scenario. */
+
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "render_view_records.h"
 #include "globals.h"
 #include "font_loading.h"
-// @flags /O2 /arch:SSE /Gr
+
 struct short_rectangle2d;
 void text_draw_string(short_rectangle2d const *bounds, word const *text, void const *clip, void const *position, long line_gap, real scale, long color, void const *shadow);
 
 struct s_cutscene_globals;
 extern s_cutscene_globals *g_cutscene_globals;
 struct s_display_text;
-real display_text_get_alpha(s_display_text const *arg_1);
+real display_text_get_alpha(s_display_text const *text);
 bool cutscene_subtitles_are_wanted(void);
-void cutscene_letterbox_get_rectangles(short_rectangle2d *arg_2, short_rectangle2d *arg_3, short_rectangle2d *arg_1);
+void cutscene_letterbox_get_rectangles(short_rectangle2d *screen, short_rectangle2d *top_bar, short_rectangle2d *bottom_bar);
 void text_style_reset(void);
-void localized_text_copy(long arg_1, long arg_2, word *arg_3);
-bool text_string_is_ready(word const *arg_1, long arg_2);
-void text_measure_string(word const *arg_1, short_rectangle2d const *arg_2, short_rectangle2d *arg_3, short_rectangle2d *arg_4, real arg_5);
-void text_set_color(color4f const *arg_1);
+void localized_text_copy(long tag_index, long string_handle, word *buffer);
+bool text_string_is_ready(word const *string, long font);
+void text_measure_string(word const *text, short_rectangle2d const *bounds, short_rectangle2d *ink_bounds, short_rectangle2d *end_bounds, real scale);
+void text_set_color(color4f const *color);
 
 long font_table_entry_line_spacing(long font);
 
-// Draws the subtitle at the bottom of the screen with a dark copy behind it, if a player wants it.
+// Draws the subtitle, if a player wants it, at the bottom of the area between the letterbox bars, with a
+// black copy of the text behind it as a shadow. The area is kept inside x 48 to 592 and y 36 to 444.
 // @retail 0x13cf00
 void cutscene_draw_subtitle(void)
 {
 	if (cutscene_subtitles_are_wanted())
 	{
-		byte *local_1 = (byte *)g_scenario;
-		long local_2 = 0;
-		long local_4 = font_table_entry_line_spacing(9);
+		byte *scenario = (byte *)g_scenario;
+		long line_count = 0;
+		long line_spacing = font_table_entry_line_spacing(9);
 		text_style_reset();
 		font_get(g_font_index_table[9]);
 		g_text_draw_state.font = 9;
 		g_text_draw_state.style = NONE;
 		g_text_draw_state.justification = 2;
 		g_text_draw_state.flags = 1;
-		if (local_1 && *(long *)(local_1 + 0x35c) != NONE)
+		if (scenario && *(long *)(scenario + 0x35c) != NONE)
 		{
-			byte *local_5 = (byte *)g_cutscene_globals + 0x18;
-			short_rectangle2d local_6, local_7, local_8;
-			cutscene_letterbox_get_rectangles(&local_6, &local_7, &local_8);
-			if (local_6.left <= 48)
-				local_6.left = 48;
-			if (local_6.right > 592)
-				local_6.right = 592;
-			if (local_6.top <= 36)
-				local_6.top = 36;
-			if (local_6.bottom > 444)
-				local_6.bottom = 444;
-			long local_9 = *(long *)local_5;
-			bool local_10 = false;
-			word local_11[256];
-			if (local_9)
+			/* the string handle of the subtitle, then the seconds it has left (s_display_text) */
+			byte *subtitle = (byte *)g_cutscene_globals + 0x18;
+			short_rectangle2d bounds, top_bar, bottom_bar;
+			cutscene_letterbox_get_rectangles(&bounds, &top_bar, &bottom_bar);
+			if (bounds.left <= 48)
+				bounds.left = 48;
+			if (bounds.right > 592)
+				bounds.right = 592;
+			if (bounds.top <= 36)
+				bounds.top = 36;
+			if (bounds.bottom > 444)
+				bounds.bottom = 444;
+			long string_handle = *(long *)subtitle;
+			bool is_ready = false;
+			word text[256];
+			if (string_handle)
 			{
-				local_11[0] = 0;
-				localized_text_copy(*(long *)(local_1 + 0x35c), local_9, local_11);
-				local_10 = text_string_is_ready(local_11, g_text_draw_state.font);
-				if (local_10)
+				text[0] = 0;
+				localized_text_copy(*(long *)(scenario + 0x35c), string_handle, text);
+				is_ready = text_string_is_ready(text, g_text_draw_state.font);
+				if (is_ready)
 				{
-					short_rectangle2d local_14, local_15;
-					text_measure_string(local_11, &local_6, &local_14, &local_15, 1.0f);
-					local_2 = (local_15.bottom - local_6.top) / local_4;
+					short_rectangle2d ink_bounds, end_bounds;
+					text_measure_string(text, &bounds, &ink_bounds, &end_bounds, 1.0f);
+					line_count = (end_bounds.bottom - bounds.top) / line_spacing;
 				}
 			}
-			short local_12 = local_6.bottom;
-			local_6.top = (short)(local_12 - local_4 * local_2);
-			local_9 = *(long *)local_5;
-			if (local_9 && local_10)
+			/* the top moves so that the last line of the text ends at the bottom of the area */
+			short text_bottom = bounds.bottom;
+			bounds.top = (short)(text_bottom - line_spacing * line_count);
+			string_handle = *(long *)subtitle;
+			if (string_handle && is_ready)
 			{
-				local_11[0] = 0;
-				color4f local_13;
-				local_13.alpha = display_text_get_alpha((s_display_text *)local_5);
-				localized_text_copy(*(long *)(local_1 + 0x35c), local_9, local_11);
-				short_rectangle2d local_16;
-				local_16.left = local_6.left + 1;
-				local_16.right = local_6.right + 1;
-				local_16.top = local_6.top + 2;
-				local_16.bottom = (short)(local_12 + 2);
-				local_13.red = 0.0f;
-				local_13.green = 0.0f;
-				local_13.blue = 0.0f;
-				text_set_color(&local_13);
-				text_draw_string(&local_16, (word const *)local_11, NULL, NULL, 0, 1.0f, 0, NULL);
-				local_13.red = 0.76078433f;
-				local_13.green = 0.92941177f;
-				local_13.blue = 1.0f;
-				text_set_color(&local_13);
-				text_draw_string(&local_6, (word const *)local_11, NULL, NULL, 0, 1.0f, 0, NULL);
+				text[0] = 0;
+				color4f color;
+				color.alpha = display_text_get_alpha((s_display_text *)subtitle);
+				localized_text_copy(*(long *)(scenario + 0x35c), string_handle, text);
+				short_rectangle2d shadow_bounds;
+				shadow_bounds.left = bounds.left + 1;
+				shadow_bounds.right = bounds.right + 1;
+				shadow_bounds.top = bounds.top + 2;
+				shadow_bounds.bottom = (short)(text_bottom + 2);
+				color.red = 0.0f;
+				color.green = 0.0f;
+				color.blue = 0.0f;
+				text_set_color(&color);
+				text_draw_string(&shadow_bounds, (word const *)text, NULL, NULL, 0, 1.0f, 0, NULL);
+				color.red = 0.76078433f;
+				color.green = 0.92941177f;
+				color.blue = 1.0f;
+				text_set_color(&color);
+				text_draw_string(&bounds, (word const *)text, NULL, NULL, 0, 1.0f, 0, NULL);
 			}
 		}
 	}
 }
 
-void interface_rectangle_fill(short_rectangle2d const *arg_1, dword arg_2);
+void interface_rectangle_fill(short_rectangle2d const *bounds, dword color);
 bool window_manager_has_any_screen(void);
-color3f *unpack_color3f(dword arg_1, color3f *arg_2);
-void text_set_shadow_color(color4f const *arg_1);
+color3f *unpack_color3f(dword pixel, color3f *color);
+void text_set_shadow_color(color4f const *color);
 
+/* A title of the scenario. fade_out_start_time counts in seconds from the moment the title appears; the other
+   two times are the lengths of its fades, in seconds. */
 struct s_cutscene_title_definition
 {
 	long text_id;
@@ -114,71 +123,75 @@ struct s_cutscene_title_definition
 #include "slot_handler.h"
 static __forceinline long real_to_long(real value);
 
-// Draws the letterbox bars, the titles that are showing, with their fade, and the subtitle.
+// Draws the letterbox bars, the titles that are showing, with their fade, and the subtitle. The bars are left
+// out while a window has a menu screen. A title that waits to appear has negative ticks and is transparent.
 // @retail 0x13c780
 void cutscene_draw_overlay(void)
 {
-	byte *local_1 = (byte *)g_cutscene_globals;
-	if (local_1)
+	byte *cutscene = (byte *)g_cutscene_globals;
+	if (cutscene)
 	{
-		if (*(real *)local_1 > 0.0f && !window_manager_has_any_screen())
+		if (*(real *)cutscene > 0.0f && !window_manager_has_any_screen())
 		{
-			dword local_2 = (dword)(real_to_long(*(real *)local_1 * 255.0f) < 0 ? 0 :
-				real_to_long(*(real *)local_1 * 255.0f) > 255 ? 255 : real_to_long(*(real *)local_1 * 255.0f)) << 24;
-			short_rectangle2d local_3, local_4, local_5;
-			cutscene_letterbox_get_rectangles(&local_3, &local_4, &local_5);
-			interface_rectangle_fill(&local_4, local_2);
-			interface_rectangle_fill(&local_5, local_2);
+			dword bar_color = (dword)(real_to_long(*(real *)cutscene * 255.0f) < 0 ? 0 :
+				real_to_long(*(real *)cutscene * 255.0f) > 255 ? 255 : real_to_long(*(real *)cutscene * 255.0f)) << 24;
+			short_rectangle2d screen, top_bar, bottom_bar;
+			cutscene_letterbox_get_rectangles(&screen, &top_bar, &bottom_bar);
+			interface_rectangle_fill(&top_bar, bar_color);
+			interface_rectangle_fill(&bottom_bar, bar_color);
 		}
-		for (long local_6 = 0; local_6 < 4; local_6++)
+		for (long slot_index = 0; slot_index < 4; slot_index++)
 		{
-			local_1 = (byte *)g_cutscene_globals;
-			short *local_7 = (short *)(local_1 + 8 + local_6 * 4);
-			if (local_7[0] != NONE)
+			cutscene = (byte *)g_cutscene_globals;
+			/* the index of the title in the scenario, then the ticks it has been shown */
+			short *title_state = (short *)(cutscene + 8 + slot_index * 4);
+			if (title_state[0] != NONE)
 			{
-				byte *local_8 = (byte *)g_scenario;
-				s_cutscene_title_definition *local_9 = &(*(s_cutscene_title_definition **)(local_8 + 0x1f4))[local_7[0]];
-				long local_10 = *(long *)(local_8 + 0x204);
-				if (local_10 != NONE)
+				byte *scenario = (byte *)g_scenario;
+				s_cutscene_title_definition *title = &(*(s_cutscene_title_definition **)(scenario + 0x1f4))[title_state[0]];
+				long string_list_index = *(long *)(scenario + 0x204);
+				if (string_list_index != NONE)
 				{
-					word local_11[256];
-					local_11[0] = 0;
-					localized_text_copy(local_10, local_9->text_id, local_11);
-					if (text_string_is_ready(local_11, g_text_draw_state.font))
+					word text[256];
+					text[0] = 0;
+					localized_text_copy(string_list_index, title->text_id, text);
+					if (text_string_is_ready(text, g_text_draw_state.font))
 					{
-						real local_13 = 1.0f;
-						short_rectangle2d const *local_12 = &local_9->text_bounds;
-						if (local_12->right == local_12->left || local_12->bottom == local_12->top)
-							local_12 = (short_rectangle2d *)((byte *)g_hud_tag_settings + 0x29c);
-						real local_14 = local_7[1] * g_game_time_globals->rate;
-						if (local_9->fade_in_time > local_14)
-							local_13 = local_14 / local_9->fade_in_time;
-						else if (local_14 > local_9->fade_out_start_time)
-							local_13 = 1.0f - (local_14 - local_9->fade_out_start_time) / local_9->fade_out_time;
-						if (0.0f > local_13) local_13 = 0.0f;
-						else if (local_13 > 1.0f) local_13 = 1.0f;
-						color4f local_15, local_16;
-						unpack_color3f(local_9->foreground_tint, (color3f *)&local_15.red);
-						if (fabs(local_15.red - 1.0f) < 0.0001f && fabs(local_15.green - 1.0f) < 0.0001f && fabs(local_15.blue - 1.0f) < 0.0001f)
+						real opacity = 1.0f;
+						short_rectangle2d const *bounds = &title->text_bounds;
+						/* a title with an empty rectangle gets the default one of the HUD settings */
+						if (bounds->right == bounds->left || bounds->bottom == bounds->top)
+							bounds = (short_rectangle2d *)((byte *)g_hud_tag_settings + 0x29c);
+						real seconds_shown = title_state[1] * g_game_time_globals->rate;
+						if (title->fade_in_time > seconds_shown)
+							opacity = seconds_shown / title->fade_in_time;
+						else if (seconds_shown > title->fade_out_start_time)
+							opacity = 1.0f - (seconds_shown - title->fade_out_start_time) / title->fade_out_time;
+						if (0.0f > opacity) opacity = 0.0f;
+						else if (opacity > 1.0f) opacity = 1.0f;
+						color4f text_color, shadow_color;
+						unpack_color3f(title->foreground_tint, (color3f *)&text_color.red);
+						/* pure white is dimmed to 0.8 */
+						if (fabs(text_color.red - 1.0f) < 0.0001f && fabs(text_color.green - 1.0f) < 0.0001f && fabs(text_color.blue - 1.0f) < 0.0001f)
 						{
-							if (local_15.red > 0.8f) local_15.red = 0.8f;
-							if (local_15.green > 0.8f) local_15.green = 0.8f;
-							if (local_15.blue > 0.8f) local_15.blue = 0.8f;
+							if (text_color.red > 0.8f) text_color.red = 0.8f;
+							if (text_color.green > 0.8f) text_color.green = 0.8f;
+							if (text_color.blue > 0.8f) text_color.blue = 0.8f;
 						}
-						unpack_color3f(local_9->backdrop_tint, (color3f *)&local_16.red);
-						local_15.alpha = local_13;
-						local_16.alpha = local_13;
+						unpack_color3f(title->backdrop_tint, (color3f *)&shadow_color.red);
+						text_color.alpha = opacity;
+						shadow_color.alpha = opacity;
 						text_style_reset();
-						long local_17 = local_9->font_index;
-						font_get(g_font_index_table[local_17]);
-						g_text_draw_state.font = local_17;
-						long local_18 = local_9->justification;
+						long title_font = title->font_index;
+						font_get(g_font_index_table[title_font]);
+						g_text_draw_state.font = title_font;
+						long title_justification = title->justification;
 						g_text_draw_state.style = NONE;
-						g_text_draw_state.justification = local_18;
+						g_text_draw_state.justification = title_justification;
 						g_text_draw_state.flags = 1;
-						text_set_color(&local_15);
-						text_set_shadow_color(&local_16);
-						text_draw_string(local_12, (word const *)local_11, NULL, NULL, 0, 1.0f, 0, NULL);
+						text_set_color(&text_color);
+						text_set_shadow_color(&shadow_color);
+						text_draw_string(bounds, (word const *)text, NULL, NULL, 0, 1.0f, 0, NULL);
 					}
 				}
 			}

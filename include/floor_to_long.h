@@ -1,5 +1,4 @@
-/* the floor of a real as a long: retail has this body out of line at real_floored_to_long and inlined in
-   shader_load_textures and visible_geometry_add */
+/* Rounds a real down to a long, for the files that expand real_floored_to_long in place. */
 
 #ifndef FLOOR_TO_LONG_H
 #define FLOOR_TO_LONG_H
@@ -7,6 +6,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 
+// Cuts off the fraction and takes 1 away if the value is negative and not whole.
 __forceinline long floor_to_long_inline(real value)
 {
 	__asm {

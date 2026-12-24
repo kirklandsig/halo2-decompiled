@@ -1,18 +1,14 @@
+// The default physics error handler suppresses reports by ID or by source file and line number.
 #ifndef HAVOK_DEFAULT_ERROR_HANDLER_H
 #define HAVOK_DEFAULT_ERROR_HANDLER_H
-// Havok (third-party physics library): the bookkeeping of its default error
-// handler (vtable 0x411da4): counts of reports per source location, and the
-// report ids switched off.
 #include "havok_growable_array.h"
 #include "havok_sized_reference.h"
 #include "havok_text_stream.h"
 
-// compares two strings ignoring the case of ASCII letters: <0, 0 or >0
+// The sign gives the string order after folding ASCII case. Equal strings return zero.
 int __cdecl havok_string_compare_ignore_case(char const *left, char const *right);
-// formats into `buffer`
 int __cdecl havok_string_format(char *buffer, char const *format, ...);
 
-// a source location: a file name and a line in it
 struct s_havok_source_location
 {
 	char const *file;
@@ -26,7 +22,7 @@ struct s_havok_location_silence_count
 	long count;
 };
 
-// the count kept for each location
+// Locations match when their line numbers agree and their file names match regardless of ASCII case.
 struct s_havok_silenced_locations
 {
 	ELEMENTS_2D91D0_MEMBERS(s_havok_location_silence_count)
@@ -39,11 +35,13 @@ struct s_havok_silenced_locations
 		}
 	}
 
-	// the count of `location`, or none
+	// The lookup returns a null pointer if the location is absent.
 	long *find(s_havok_source_location const &location);
-	// the count of `location`, added (uncounted) when missing
+
+	// The caller supplies the initial count for a new location.
 	long *get(s_havok_source_location const &location);
-	// removes `location`: 0 when it was there, 1 when it was not
+
+	// Removal returns zero on success and one if the entry is absent.
 	int remove(s_havok_source_location const &location);
 };
 
@@ -53,7 +51,6 @@ struct s_havok_silenced_report_id
 	long value;
 };
 
-// a value kept for each report id
 struct s_havok_silenced_report_ids
 {
 	ELEMENTS_2D91D0_MEMBERS(s_havok_silenced_report_id)
@@ -78,49 +75,50 @@ struct s_havok_silenced_report_ids
 		}
 		return 0;
 	}
-	// removes `id`: 0 when it was there, 1 when it was not
+
+	// Removal returns zero on success and one if the entry is absent.
 	int remove(long const &id);
-	// the value of `id`, added (unset) when missing
+
+	// The caller supplies the initial value for a new ID.
 	long *get(long const &id);
 };
 
-// the default error handler (vtable 0x411da4), the class havok_library_start_up constructs.
-// Retail's table repeats 0x2d8640 in slots 6-8 and 0x2d86a0 in slots 9-11:
-// three members with one body each, which the linker folded.
+// havok_library_start_up constructs the handler with both lists empty and no storage allocated.
 class c_havok_default_error_handler : public c_sized_reference_base
 {
 public:
 	REFERENCED_NEW_2D88A0(0x13)
 
-	// both lists start empty, with no storage of their own (defined where the
-	// handler is constructed)
 	c_havok_default_error_handler();
 
 	s_havok_silenced_locations counts;
 	s_havok_silenced_report_ids silenced;
 
-	// reports at three levels, unless silenced
+	// All three report levels check the disabled IDs and silenced locations.
 	virtual void havok_error_handler_report_level2(char const *title, long id, char const *message, char const *file, long line);
 	virtual void havok_error_handler_report_error(char const *title, long id, char const *message, char const *file, long line);
 	virtual void havok_error_handler_report_level3(char const *title, long id, char const *message, char const *file, long line);
-	// switches report `id` on or off
 	virtual void set_enabled(long id, bool enabled);
 	virtual s_havok_boolean_flag havok_error_handler_is_report_enabled(long id);
-	// counts a silenced location up, or down (forgotten at zero)
+
+	// Slots 6 through 8 share one counting function and slots 9 through 11 share one decrement function.
+	// A location stays silenced at zero until another decrement removes it.
 	virtual void count_location(char const *file, long line);
 	virtual void count_location_7(char const *file, long line);
 	virtual void count_location_8(char const *file, long line);
 	virtual void uncount_location(char const *file, long line);
 	virtual void uncount_location_10(char const *file, long line);
 	virtual void uncount_location_11(char const *file, long line);
-	// writes `text` to the reporter's stream
+
+	// The handler flushes the error stream after each write.
 	virtual void havok_error_handler_write_text(char const *text) const;
-	// the name kept for a source file
+
+	// Both slash styles separate the file name from its directories.
 	virtual char const *file_name(char const *path) const;
 
-	// whether a report from `file` at `line` with `id` is silenced
 	s_havok_boolean_flag is_silenced(char const *file, long line, long id);
-	// writes and shows one report
+
+	// The handler formats the report and passes it to the function for its level.
 	void show(long level, char const *title, long id, char const *message, char const *file, long line, s_havok_boolean_flag flag);
 };
 

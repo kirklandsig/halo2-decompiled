@@ -1,12 +1,10 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* SOUND_GET_CLASS.CPP: the sound class of a sound tag (part of retail's
-   sound tag lookups, src/sound_playback_lookup.cpp, which inlines its own copy).
-   Retail calls it out of line everywhere else, which this file's /Ob1
-   reproduces. */
+/* Finds the sound class of a sound tag, the settings that all sounds of a kind share. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
+/* the tag group 'snd!' */
 #define SOUND_TAG 0x736e6421
 
 struct s_tag_instance_view
@@ -38,6 +36,7 @@ static inline byte *tag_get_data(long tag_index)
 	return tag_instances()[tag_index & 0xffff].data;
 }
 
+// Gives the sound class of a tag, or NULL if the tag is not a sound or has no class.
 // @retail 0x18d170
 s_sound_class_definition *sound_get_class(long tag_index)
 {

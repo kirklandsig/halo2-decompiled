@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* RENDER_MODEL_ATTACHMENT_TRANSFORMS.CPP: a render model's named marker groups, the markers
-   of a group placed on an object's node matrices, and pulling a node chain
-   toward a marker */
+/* The markers of a render model: finds a marker group by its name, places the markers of a group on the
+   matrices of a model's nodes, and bends a chain of three nodes so that a marker on the last one reaches a
+   target, as for a hand on a weapon. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,7 +11,7 @@
 
 #define k_real_epsilon 0.0001f
 
-/* one marker of a group (0x24 bytes) */
+/* one marker of a group (0x24 bytes), placed relative to its node; a region_index of NONE is no region */
 struct s_render_model_marker
 {
 	char region_index;
@@ -31,7 +31,7 @@ struct s_render_model_marker_group
 	s_render_model_marker *markers;
 };
 
-/* a node (0x60 bytes) */
+/* a node of the model (0x60 bytes) */
 struct s_render_model_node_view
 {
 	long name;
@@ -65,7 +65,7 @@ PRIVATE inline s_render_model_view *render_model_view_get(long render_model_inde
 	return (s_render_model_view *)g_tag_instances[render_model_index & 0xffff].bytes;
 }
 
-/* the index of the render model's marker group with the name, or NONE */
+/* Gets the index of the render model's marker group with the name, or NONE. */
 // @retail 0x1d8f00
 long render_model_marker_group_index(long render_model_index, long marker_name)
 {
@@ -88,8 +88,8 @@ long render_model_marker_group_index(long render_model_index, long marker_name)
 	return result;
 }
 
-/* whether the marker's region shows the marker's permutation (always without
-   a region permutation table, or for markers in no region) */
+/* Tells whether the marker's region shows the marker's permutation. A marker in no region always counts as
+   shown, and so does every marker when there is no table of region permutations. */
 PRIVATE __forceinline bool marker_permutation_visible(byte const *region_permutations, s_render_model_marker const *marker)
 {
 	bool result = true;
@@ -101,18 +101,18 @@ PRIVATE __forceinline bool marker_permutation_visible(byte const *region_permuta
 	return result;
 }
 
-/* fills up to count markers of the group, each placed on its node's matrix;
-   returns how many it filled */
-PRIVATE __forceinline void render_model_build_marker_transform(transform4x3f *arg_0, point3f const *arg_1, quaternionf const *arg_2)
+/* Makes a marker's matrix relative to its node, with a scale of 1. */
+PRIVATE __forceinline void render_model_build_marker_transform(transform4x3f *marker_matrix, point3f const *translation, quaternionf const *rotation)
 {
-    matrix3x3_from_quaternion((matrix3x3 *)&arg_0->forward, arg_2);
-    arg_0->position.x = 0.0f;
-    arg_0->position.y = 0.0f;
-    arg_0->position.z = 0.0f;
-    arg_0->scale = 1.0f;
-    arg_0->position = *arg_1;
+    matrix3x3_from_quaternion((matrix3x3 *)&marker_matrix->forward, rotation);
+    marker_matrix->position.x = 0.0f;
+    marker_matrix->position.y = 0.0f;
+    marker_matrix->position.z = 0.0f;
+    marker_matrix->scale = 1.0f;
+    marker_matrix->position = *translation;
 }
 
+/* the place in a marker group while it is walked through; marker_offset is in bytes */
 struct s_render_model_marker_cursor
 {
 	long marker_offset;
@@ -120,33 +120,37 @@ struct s_render_model_marker_cursor
 	long marker_index;
 };
 
+/* Kept as a function with this optimization off to match the original's code. */
 #pragma optimize("g", off)
-PRIVATE __forceinline void real_negate_in_place(real *arg_0)
+PRIVATE __forceinline void real_negate_in_place(real *value)
 {
-	*arg_0 = 0.0f - *arg_0;
+	*value = 0.0f - *value;
 }
 #pragma optimize("g", on)
 
+/* Fills up to count markers with the shown markers of the group, each placed on its node's matrix, and
+   returns how many it filled. node_remapping, when given, turns a node of the model into an index of the
+   matrices; mirrored turns the left axis of each marker around. */
 PRIVATE __forceinline long render_model_place_visible_markers(long marker_group_index, long render_model_index, byte const *region_permutations,
 	long const *node_remapping, transform4x3f const *field_50, bool mirrored, s_object_marker *markers, long count)
 {
-	s_object_marker **local_1 = &markers;
-	s_object_marker *local_2;
+	s_object_marker **markers_reference = &markers;
+	s_object_marker *next_marker;
 	long result = 0;
-	s_render_model_marker_cursor local_3;
+	s_render_model_marker_cursor cursor;
 
 	if (marker_group_index != NONE)
 	{
-		local_3.marker_group = &render_model_view_get(render_model_index)->marker_groups[marker_group_index];
+		cursor.marker_group = &render_model_view_get(render_model_index)->marker_groups[marker_group_index];
 
-		local_3.marker_index = 0;
-		if (local_3.marker_group->marker_count > 0)
+		cursor.marker_index = 0;
+		if (cursor.marker_group->marker_count > 0)
 		{
-			local_2 = *local_1;
-			local_3.marker_offset = 0;
+			next_marker = *markers_reference;
+			cursor.marker_offset = 0;
 			while (true)
 			{
-				s_render_model_marker *marker = (s_render_model_marker *)((byte *)local_3.marker_group->markers + local_3.marker_offset);
+				s_render_model_marker *marker = (s_render_model_marker *)((byte *)cursor.marker_group->markers + cursor.marker_offset);
 
 				if (marker_permutation_visible(region_permutations, marker))
 				{
@@ -158,9 +162,9 @@ PRIVATE __forceinline long render_model_place_visible_markers(long marker_group_
 						break;
 					}
 					node_index = marker->node_index;
-					out = local_2;
+					out = next_marker;
 					result++;
-					local_2++;
+					next_marker++;
 					if (node_remapping)
 					{
 						node_index = node_remapping[node_index];
@@ -176,9 +180,9 @@ PRIVATE __forceinline long render_model_place_visible_markers(long marker_group_
 						real_negate_in_place(&out->matrix.left.k);
 					}
 				}
-				local_3.marker_index++;
-				local_3.marker_offset += sizeof(s_render_model_marker);
-				if (local_3.marker_index >= local_3.marker_group->marker_count)
+				cursor.marker_index++;
+				cursor.marker_offset += sizeof(s_render_model_marker);
+				if (cursor.marker_index >= cursor.marker_group->marker_count)
 					break;
 			}
 		}
@@ -186,7 +190,8 @@ PRIVATE __forceinline long render_model_place_visible_markers(long marker_group_
 	return result;
 }
 
-// Fills the output array with visible markers from the indexed group and returns the number written.
+// Fills up to count markers with the shown markers of the group, placed on the node matrices in field_50, and
+// returns how many it filled.
 // @retail 0x1d8f50
 long render_model_get_group_markers(long marker_group_index, long render_model_index, byte const *region_permutations,
 	long const *node_remapping, transform4x3f const *field_50, bool mirrored, s_object_marker *markers, long count)
@@ -195,28 +200,30 @@ long render_model_get_group_markers(long marker_group_index, long render_model_i
 		node_remapping, field_50, mirrored, markers, count);
 }
 
-/* render_model_get_group_markers for the group with the name */
+/* Does the same as render_model_get_group_markers for the group with the name. model_index and node_count are
+   not used. The parameters are read through pointers to match the original's code. */
 // @retail 0x1d90b0
 short render_model_get_named_markers(long render_model_index, long marker_name, byte const *region_permutations, long model_index,
 	long const *node_remapping, long node_count, transform4x3f const *field_50, bool mirrored, s_first_person_marker *markers,
 	long count)
 {
-	byte const *const *local_0 = &region_permutations;
-	long const *const *local_1 = &node_remapping;
-	transform4x3f const *const *local_2 = &field_50;
-	bool const *local_3 = &mirrored;
-	s_first_person_marker *const *local_4 = &markers;
-	long const *local_5 = &count;
-	long const *local_6 = &model_index;
-	long const *local_7 = &node_count;
-	long local_8 = render_model_marker_group_index(render_model_index, marker_name);
-	return render_model_get_group_markers(local_8, render_model_index, *local_0,
-		*local_1, *local_2, *local_3, (s_object_marker *)*local_4, *local_5);
+	byte const *const *region_permutations_reference = &region_permutations;
+	long const *const *node_remapping_reference = &node_remapping;
+	transform4x3f const *const *node_matrices_reference = &field_50;
+	bool const *mirrored_reference = &mirrored;
+	s_first_person_marker *const *markers_reference = &markers;
+	long const *count_reference = &count;
+	long const *model_index_reference = &model_index;
+	long const *node_count_reference = &node_count;
+	long marker_group_index = render_model_marker_group_index(render_model_index, marker_name);
+	return render_model_get_group_markers(marker_group_index, render_model_index, *region_permutations_reference,
+		*node_remapping_reference, *node_matrices_reference, *mirrored_reference, (s_object_marker *)*markers_reference, *count_reference);
 }
 
-/* moves the node and its parent and grandparent so the marker on the node
-   reaches the target (weighted toward the node's own position), then carries
-   the node's children along */
+/* Bends the chain of the node, its parent and its grandparent so that the marker on the node reaches the
+   target, then moves the nodes below it along. marker_matrix is relative to the node. A weight below 1 leaves
+   the node nearer to its own position, but it still takes the whole turn. Does nothing for a node without a
+   parent and a grandparent. */
 // @retail 0x1d90e0
 void render_model_reach_marker_target(long render_model_index, long node_index, transform4x3f *nodes, transform4x3f const *marker_matrix,
 	transform4x3f const *target_matrix, real weight, long node_count)

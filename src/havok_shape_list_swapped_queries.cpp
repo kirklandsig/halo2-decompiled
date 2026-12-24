@@ -1,9 +1,9 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a list of child objects' queries with
-// a collector of their own: one that stops at the first hit, one that keeps
-// the nearest distance, and one that flips the vectors the children added.
+// Shape list queries expect the list first. When it comes second, these wrappers
+// reverse the inputs and report the results in the caller's body order.
+
 #include <xmmintrin.h>
-#if GAME_BUILD // for the two slots below
+#if GAME_BUILD
 #include "havok_flip_collectors.h"
 #endif
 
@@ -25,7 +25,7 @@ class c_havok_shape_list_pair_swapper : public c_havok_shape_list_stop_collector
 public:
 	virtual ~c_havok_shape_list_pair_swapper() {}
 #if GAME_BUILD
-	/* the whole game calls this slot, whose function is 0x3018d0, for every pair. verified at 0x412984 */
+	// The PC build needs this virtual slot so child queries can report each pair in reverse order.
 	virtual void add_pair(void const *first, void const *second)
 	{
 		((c_havok_flip_body_pair_collector *)(void *)this)->c_havok_flip_body_pair_collector::add(
@@ -53,7 +53,7 @@ class c_havok_shape_list_hit_flipper : public c_havok_shape_list_nearest_base
 public:
 	virtual ~c_havok_shape_list_hit_flipper() {}
 #if GAME_BUILD
-	/* the whole game calls this slot, whose function is 0x3018f0, for every hit. verified at 0x412974 */
+	// The PC build needs this virtual slot so child queries can report hits from the other body.
 	virtual void add_hit(void const *hit)
 	{
 		((c_havok_flip_point_collector *)(void *)this)->c_havok_flip_point_collector::add((s_havok_collision_point const *)hit);
@@ -85,36 +85,36 @@ public:
 	void *children;
 	long count;
 
-	void havok_shape_list_agent_collect_contacts(s_havok_shape_list_side const *description, long arg_1, long arg_2, long arg_3);
-	void havok_shape_list_agent_closest_points(s_havok_shape_list_side const *description, long arg_1, long arg_2, long arg_3);
-	void havok_shape_list_agent_penetrations(s_havok_shape_list_side const *description, long arg_1, long arg_2, c_havok_shape_list_stop_collector *collector);
-	void havok_shape_list_agent_penetrations_swapped(long arg_1, s_havok_shape_list_side const *description, long arg_2, long arg_3);
-	void havok_shape_list_agent_closest_points_swapped(long arg_1, s_havok_shape_list_side const *description, long arg_2, long arg_3);
-	void havok_shape_list_agent_collect_contacts_swapped(long arg_1, s_havok_shape_list_side const *description, long arg_2, s_havok_shape_list_contact_array **hits);
+	void havok_shape_list_agent_collect_contacts(s_havok_shape_list_side const *description, long other_body, long input, long hits);
+	void havok_shape_list_agent_closest_points(s_havok_shape_list_side const *description, long other_body, long input, long output_collector);
+	void havok_shape_list_agent_penetrations(s_havok_shape_list_side const *description, long other_body, long input, c_havok_shape_list_stop_collector *collector);
+	void havok_shape_list_agent_penetrations_swapped(long other_body, s_havok_shape_list_side const *description, long input, long output_collector);
+	void havok_shape_list_agent_closest_points_swapped(long other_body, s_havok_shape_list_side const *description, long input, long output_collector);
+	void havok_shape_list_agent_collect_contacts_swapped(long other_body, s_havok_shape_list_side const *description, long input, s_havok_shape_list_contact_array **hits);
 };
 
-// Tests for overlap through the agent of a shape list given second and restores the pair order.
+// The collector swaps each overlapping pair back before forwarding it.
 // @retail 0x2eded0
-void c_havok_shape_list_agent::havok_shape_list_agent_penetrations_swapped(long arg_1, s_havok_shape_list_side const *description, long arg_2, long arg_3)
+void c_havok_shape_list_agent::havok_shape_list_agent_penetrations_swapped(long other_body, s_havok_shape_list_side const *description, long input, long output_collector)
 {
-	c_havok_shape_list_pair_swapper collector(arg_3);
-	havok_shape_list_agent_penetrations(description, arg_1, arg_2, &collector);
+	c_havok_shape_list_pair_swapper collector(output_collector);
+	havok_shape_list_agent_penetrations(description, other_body, input, &collector);
 }
 
-// Finds closest points through the agent of a shape list given second and turns the results back.
+// The collector moves each point to the other body, reverses the normal and keeps the distance.
 // @retail 0x2edf30
-void c_havok_shape_list_agent::havok_shape_list_agent_closest_points_swapped(long arg_1, s_havok_shape_list_side const *description, long arg_2, long arg_3)
+void c_havok_shape_list_agent::havok_shape_list_agent_closest_points_swapped(long other_body, s_havok_shape_list_side const *description, long input, long output_collector)
 {
-	c_havok_shape_list_hit_flipper nearest(arg_3);
-	havok_shape_list_agent_closest_points(description, arg_1, arg_2, (long)&nearest);
+	c_havok_shape_list_hit_flipper nearest(output_collector);
+	havok_shape_list_agent_closest_points(description, other_body, input, (long)&nearest);
 }
 
-// Collects contacts through the agent of a shape list given second and flips their normals.
+// Only contacts appended by this query need their normals reversed.
 // @retail 0x2edf90
-void c_havok_shape_list_agent::havok_shape_list_agent_collect_contacts_swapped(long arg_1, s_havok_shape_list_side const *description, long arg_2, s_havok_shape_list_contact_array **hits)
+void c_havok_shape_list_agent::havok_shape_list_agent_collect_contacts_swapped(long other_body, s_havok_shape_list_side const *description, long input, s_havok_shape_list_contact_array **hits)
 {
 	long first = (*hits)->count;
-	havok_shape_list_agent_collect_contacts(description, arg_1, arg_2, (long)hits);
+	havok_shape_list_agent_collect_contacts(description, other_body, input, (long)hits);
 	for (; first < (*hits)->count; first++)
 	{
 		__m128 &normal = (*hits)->data[first].normal;

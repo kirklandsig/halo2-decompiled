@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): copying an object's description out,
-// which is only the base's.
+// A sphere description needs only the user value and radius shared by rounded shapes.
 struct s_havok_rounded_shape_values
 {
 	long field_0;
@@ -22,7 +21,6 @@ public:
 	void havok_sphere_get_description(s_havok_rounded_shape_values *out) const;
 };
 
-// Copies the user value and radius of a sphere into a description.
 // @retail 0x2decc0
 void c_havok_sphere_source_view::havok_sphere_get_description(s_havok_rounded_shape_values *out) const
 {

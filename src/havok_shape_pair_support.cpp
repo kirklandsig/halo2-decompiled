@@ -1,8 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the supporting point of a pair of
-// shapes (the second placed by a transform) along a direction: the first
-// shape's point along it, the second's against it in its own frame, and that
-// point placed in the first shape's frame.
+// A collision query needs the extreme points of two shapes in opposite
+// directions. The search direction is given in the first shape's frame.
+
 #include <xmmintrin.h>
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
@@ -23,12 +22,12 @@ public:
 	virtual void slot_9() {}
 	virtual void slot_10() {}
 	virtual void slot_11() {}
-	// the shape's point furthest along a direction
+
+	// The support point lies furthest along the given direction.
 	virtual void support(__m128 const *direction, __m128 *out) const {}
 };
 
-// the first shape's point, the second's in its own frame, and that point in
-// the first shape's frame
+// Each point is in its own local frame. The second point is also stored in the first frame.
 struct s_havok_shape_pair_support
 {
 	__m128 first;
@@ -47,7 +46,8 @@ public:
 	void havok_pair_get_support_points(__m128 const *direction, s_havok_shape_pair_support *out) const;
 };
 
-// Finds opposing support points on the two shapes and transforms the second point into the first frame.
+// The inverse rotation takes the opposite direction into the second frame.
+// Only the point returned by the second shape needs translation.
 // @retail 0x309300
 void c_havok_pair_support_query::havok_pair_get_support_points(__m128 const *direction, s_havok_shape_pair_support *out) const
 {

@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): queries between the two sides of a
-// pair passed on to the function that runs them, with the sides changed.
+// When the tree is the first body, the overlap and distance tests run with the tree second.
+// The collectors put the tree's child first again in each result.
 #include "bounded_pair_queries.h"
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
@@ -8,7 +8,7 @@
 
 void __cdecl havok_tree_query_penetrations(void const *a, void const *b, void const *input, void *collector);
 
-// the query with the two sides the other way round, its pairs passed on swapped back
+// The agent reuses the collision agents it keeps for nearby children.
 // @retail 0x2eb170
 void c_havok_reversed_bounded_agent::get_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
@@ -16,7 +16,7 @@ void c_havok_reversed_bounded_agent::get_penetrations(void const *a, void const 
 	havok_tree_agent_penetrations(b, a, input, &swapped);
 }
 
-// the query with the two sides the other way round, its pairs passed on swapped back
+// A direct query tests each child whose key passes the filter without creating a child agent.
 // @retail 0x2eb1d0
 void __cdecl havok_tree_query_penetrations_swapped(void const *a, void const *b, void const *input, void *collector)
 {
@@ -24,7 +24,7 @@ void __cdecl havok_tree_query_penetrations_swapped(void const *a, void const *b,
 	havok_tree_query_penetrations(b, a, input, &swapped);
 }
 
-// the query with the two sides the other way round, its hits passed on as seen from the other side
+// The collector moves the point to the opposite surface and turns the normal towards the tree.
 // @retail 0x2eb230
 void c_havok_reversed_bounded_agent::get_closest_points(void const *a, void const *b, void const *input, void *collector)
 {

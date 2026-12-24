@@ -1,3 +1,6 @@
+// @flags /O2 /arch:SSE /Gr
+/* Builds a constraint of the physics library for every joint of an object's physics model whose two ends
+   belong to two different rigid bodies of the component. */
 #include "base_definitions.h"
 #include "havok_components.h"
 #include "globals.h"
@@ -5,15 +8,12 @@
 #include "havok_joint_types.h"
 #include "havok_joint_descriptions.h"
 #include <math.h>
-// @flags /O2 /arch:SSE /Gr
 
-/* builds a Havok constraint for every joint of an object's physics model
-   whose two ends land on two different rigid bodies of the component */
-
-/* the joints of a physics model: six kinds, each a tag block */
 #include "physics_constraint_iterator.h"
 bool damage_constraint_is_broken(long object_index, long key_a, long key_b);
 
+/* the rigid body of the component that each node of the model belongs to, NONE for none; unlisted stands for
+   the bodies without a node */
 struct s_list_rigid_bodies
 {
 	long count;
@@ -23,7 +23,8 @@ struct s_list_rigid_bodies
 
 s_list_rigid_bodies *havok_component_map_node_bodies(long object_index, s_list_rigid_bodies *rigid_bodies);
 
-/* the joint frames (havok_constraint_resolve_body_frames) */
+/* the place and axes of a joint in the frame of each of its two nodes; node_b is NONE for a joint that holds
+   the body to the world */
 struct s_component_frame_pair
 {
 	long unknown00;
@@ -52,7 +53,9 @@ void havok_constraint_resolve_body_frames(hkTransform *frame_a, s_havok_componen
 	s_component_frame_owner *owner, s_component_frame_map const *mapping, hkTransform *frame_b,
 	hkRigidBody **body_a, hkRigidBody **body_b, s_component_frame_pair const *pair);
 
-/* a joint as the physics model holds it: its frames, then its override group */
+/* A joint as the physics model holds it: its frames, then the link between nodes that it belongs to. The link
+   (s_component_joint_override_group) lists its joints by kind and index, each with a friction that replaces
+   the joint's own unless it is 0. */
 struct s_component_joint
 {
 	s_component_frame_pair frames;
@@ -75,6 +78,7 @@ struct s_component_joint_override_group
 	byte unknown10[8];
 };
 
+/* Angles are in degrees, and strength is the friction of the joint. */
 struct s_component_joint_hinge
 {
 	byte unknown00[0x78];
@@ -91,12 +95,14 @@ struct s_component_joint_angles
 	real strength;
 };
 
+/* a spring */
 struct s_component_joint_kind3
 {
 	byte unknown00[0x78];
 	real rest_length;
 };
 
+/* a slider */
 struct s_component_joint_kind5
 {
 	byte unknown00[0x78];
@@ -136,41 +142,40 @@ struct s_physics_model_owner
 	s_component_joint_physics *physics;
 };
 
-/* what the joints' constructors read */
-/* the setters that fill a snapshot from the two bodies and their frames */
+/* These functions fill the description of a constraint from the two bodies and the joint's frames in them. */
 struct s_havok_hinge_frames
 {
-	void havok_hinge_frames_initialize(hkRigidBody *arg_1, hkRigidBody *arg_2,
-		__m128 const *arg_3, __m128 const *arg_4, __m128 const *arg_5, __m128 const *arg_6);
+	void havok_hinge_frames_initialize(hkRigidBody *first_body, hkRigidBody *second_body,
+		__m128 const *pivot_a, __m128 const *pivot_b, __m128 const *axle_a, __m128 const *axle_b);
 };
 
 struct s_havok_limited_hinge_frames
 {
-	void havok_limited_hinge_frames_initialize(hkRigidBody *arg_1, hkRigidBody *arg_2,
-		__m128 const *arg_3, __m128 const *arg_4, __m128 const *arg_5,
-		__m128 const *arg_6, __m128 const *arg_7, __m128 const *arg_8);
+	void havok_limited_hinge_frames_initialize(hkRigidBody *first_body, hkRigidBody *second_body,
+		__m128 const *pivot_a, __m128 const *pivot_b, __m128 const *axle_a,
+		__m128 const *axle_b, __m128 const *reference_a, __m128 const *reference_b);
 };
 
 struct s_havok_ragdoll_frames
 {
-	void havok_ragdoll_frames_initialize(hkRigidBody *arg_1, hkRigidBody *arg_2,
-		__m128 const *arg_3, __m128 const *arg_4, __m128 const *arg_5,
-		__m128 const *arg_6, __m128 const *arg_7, __m128 const *arg_8);
+	void havok_ragdoll_frames_initialize(hkRigidBody *first_body, hkRigidBody *second_body,
+		__m128 const *pivot_a, __m128 const *pivot_b, __m128 const *plane_axis_a,
+		__m128 const *plane_axis_b, __m128 const *twist_axis_a, __m128 const *twist_axis_b);
 };
 
 struct s_havok_spring_anchors
 {
-	void havok_spring_anchors_initialize(hkRigidBody *arg_1, hkRigidBody *arg_2, const __m128 *arg_3, const __m128 *arg_4);
+	void havok_spring_anchors_initialize(hkRigidBody *first_body, hkRigidBody *second_body, const __m128 *anchor_a, const __m128 *anchor_b);
 };
 
 struct s_havok_prismatic_frames
 {
-	void havok_prismatic_frames_initialize(hkRigidBody *arg_1, hkRigidBody *arg_2,
-		__m128 const *arg_3, __m128 const *arg_4, __m128 const *arg_5,
-		__m128 const *arg_6, __m128 const *arg_7, __m128 const *arg_8);
+	void havok_prismatic_frames_initialize(hkRigidBody *first_body, hkRigidBody *second_body,
+		__m128 const *pivot_a, __m128 const *pivot_b, __m128 const *axis_a,
+		__m128 const *axis_b, __m128 const *perpendicular_a, __m128 const *perpendicular_b);
 };
 
-// Use the shared constraint layouts and their matched constructors.
+/* the constraints of the joint kinds 3, 4 and 5 */
 typedef c_havok_spring c_component_joint_3;
 typedef c_havok_ball_socket c_component_joint_4;
 typedef c_havok_prismatic c_component_joint_5;
@@ -185,7 +190,9 @@ static __forceinline char rigid_body_list_get(s_list_rigid_bodies const *bodies,
 	return node == NONE ? bodies->unlisted : bodies->lists[node];
 }
 
-/* builds the constraint of one joint between its two rigid bodies */
+/* Builds the constraint of one joint between its two rigid bodies. The kinds are 0 hinge, 1 hinge with
+   limits, 2 ragdoll joint, 3 spring, 4 ball and socket, 5 slider. Angles change from degrees to radians, and
+   a pair of limits may stand in either order. The limits of a hinge also change their sign. */
 static __forceinline s_havok_contact_entities *joint_constraint_create(s_havok_component *component, s_physics_model_owner *owner,
 	s_list_rigid_bodies *bodies, s_component_joint *joint, s_physics_constraint_iterator *iterator, long type, long index)
 {
@@ -291,7 +298,10 @@ static __forceinline s_havok_contact_entities *joint_constraint_create(s_havok_c
 	return constraint;
 }
 
-// Adds unbroken model joints between distinct bodies and marks components constrained to the world.
+// Adds a constraint for each joint of the model that damage has not broken, if its ends belong to two
+// different bodies and the first one is not fixed. A joint whose second node has no body is left out. The
+// component gets the flag 0x400 (is_constrained_to_world) when a joint holds one of its bodies to the world,
+// and it has no main body any more when that is the main body.
 // @retail 0x1d77d0
 void __stdcall havok_component_build_constraints(s_havok_component *component, s_physics_model_owner *owner)
 {

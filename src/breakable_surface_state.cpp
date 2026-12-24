@@ -1,4 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
+/* The memory that says which breakable surfaces are whole, reserved in the game state and reset for each map.
+   Before it stand a few small functions of the physics code: list nodes, masses, flags, and the search for
+   the rigid body that carries a node of an object's model. */
+
 #include "base_definitions.h"
 #include "crc.h"
 #include "query_node.h"
@@ -31,6 +35,7 @@ struct s_model_data
 	long graph_index;
 };
 
+/* a rigid body of the physics model; value is the node it carries, or NONE */
 struct s_graph_record
 {
 	short value;
@@ -51,7 +56,8 @@ struct s_manager_node
 	byte unknown50[0x10];
 };
 
-/* an element (0xa0 bytes) of the havok components, g_havok_components */
+/* An element (0xa0 bytes) of g_havok_components, the physics of an object. nodes are its rigid bodies, and
+   record_indices the bodies of the physics model that each of them stands for. */
 struct s_manager_entry
 {
 	byte unknown00[0x70];
@@ -89,27 +95,14 @@ struct s_flag_byte
 	s_flag_byte *set(byte new_value);
 };
 
-// Returns what became of the next message, delivered or lost, or 0 when there is no news.
 // @retail 0x183d90
 s_node *s_node::get_next_event() const
 {
 	return next;
 }
 
-/* the inverse of the owner's scale, or zero for a zero scale.
-   Standard convention (see docs/DECOMPILING.md):
-   1. Retail keeps it thiscall with the result on the x87 stack (0x183de6). With
-      the marker this body matches byte for byte; without it LTCG takes this in
-      eax and returns the result in xmm0 (20 differences, and 0x277a00 is lost).
-   2. No data or code in retail holds its address. Its callers (havok_component_update_contact and
-      0x277a00) are LTCG code; both pass this in ecx and take st(0).
-   3. Tried: an if with a result local, or two returns, instead of the ternary,
-      without the marker 20 each; /GL- on the file (src/havok_query_node_chain.cpp,
-      where it was before) gives these bytes too, but then havok_component_update_contact has to take
-      the call as writing the impulse it corrects, and never folds its reload
-      (0x1cf890) as retail does. inline keeps it out of line and leaves havok_component_update_contact
-      without its register use: retail stores the impulse before the call
-      (0x1cf86a) where a plain definition keeps it in xmm2 (30). */
+/* Returns one divided by the scale, or zero for a zero scale. The scale is the inverse mass of a body, so
+   this is its mass. It is inline and has the standard calling convention to match the original's code. */
 // @retail 0x183dc0 standard
 inline real s_scale_owner::get_inverse_scale() const
 {
@@ -118,6 +111,7 @@ inline real s_scale_owner::get_inverse_scale() const
 	return (scale != 0.0f) ? 1.0f / scale : 0.0f;
 }
 
+// The same for an object that holds the scale itself.
 // @retail 0x183df0
 real s_scale_holder::get_inverse_scale() const
 {
@@ -146,7 +140,7 @@ s_flag_byte *s_flag_byte::set(byte new_value)
 
 byte *g_breakable_surface_state;
 
-// Reserves game state for breakable surfaces and clears the simulation group identifiers.
+// Reserves the memory for the breakable surfaces in the game state and forgets the simulation groups.
 // @retail 0x183e40
 void breakable_surface_initialize()
 {
@@ -163,14 +157,16 @@ void breakable_surface_initialize()
 	}
 }
 
-// Enables surface breaking and marks every breakable surface intact for a new map.
+// Lets surfaces break and marks every breakable surface as whole, for a new map.
 // @retail 0x183ec0
 void breakable_surface_initialize_for_map()
 {
 	memset(g_breakable_surface_state, 0xff, 0x4201);
 }
 
-// Starts with the first mapped body and favors higher node indices up to the requested node.
+// Finds the rigid body that carries a node of an object's model. If none does, it is the body of the highest
+// node below it. maximum_value is the node. If the first node found lies above it, that body is returned, as
+// in the original. Returns NONE for no node or no body.
 // @retail 0x183c60
 long havok_component_find_node_body(
 	long object_index,

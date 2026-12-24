@@ -1,7 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* SCENARIO_FLOCKS.CPP: the flocks of the scenario: creating one, activating one and
-   finding one by its scenario name (outside functions script
-   functions need) */
+/* Scenario flocks manage groups of creatures in the current BSP. Members steer away from volume
+   boundaries and disturbances, and scripts can find a flock by name. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -12,7 +11,7 @@
 #include "data_iterator.h"
 static __forceinline long real_to_long(real value);
 
-/* a flock (g_ai_flock_pool, ai.cpp): the index of its scenario definition at +2 */
+/* Each flock in g_ai_flock_pool stores its scenario definition index at offset 2. */
 struct s_flock
 {
 	short salt;
@@ -31,7 +30,7 @@ struct s_flock
 	byte unknown26[0x28 - 0x26];
 };
 
-/* the scenario's flocks (0x84 bytes each), named at +0x80 */
+/* Each 0x84-byte scenario definition stores its name at offset 0x80. */
 struct s_scenario_flock
 {
 	short bsp_index;
@@ -57,9 +56,9 @@ struct s_scenario_flocks_view
 
 extern s_record_pool *g_ai_flock_pool;
 
-short __stdcall structure_find_cluster_above_point(s_match_globals *arg_0, point3f const *arg_1);
+short __stdcall structure_find_cluster_above_point(s_match_globals *structure, point3f const *point);
 
-/* a new flock of a scenario flock definition */
+/* A new flock starts empty with spawning enabled. */
 // @retail 0x293070
 long flock_new(short definition_index)
 {
@@ -78,7 +77,7 @@ long flock_new(short definition_index)
 	return flock_index;
 }
 
-/* adds an object at the head of a flock's member list */
+/* New members go at the head of the list. */
 // @retail 0x2936b0
 bool flock_add_member(long flock_index, long object_index)
 {
@@ -97,7 +96,6 @@ bool flock_add_member(long flock_index, long object_index)
 	return result;
 }
 
-/* removes one object from a flock's member list */
 // @retail 0x293710
 bool flock_remove_member(long flock_index, long object_index)
 {
@@ -158,7 +156,7 @@ void flock_on_object_deleted(long object_index)
 		flock_remove_member(member->flock_index, object_index);
 }
 
-/* advances an iterator while retaining the current object's index */
+/* The iterator saves the next index before the caller can remove the current member. */
 // @retail 0x2955b0
 s_flock_object *flock_member_iterator_next(s_flock_member_iterator *iterator)
 {
@@ -179,25 +177,25 @@ s_flock_object *flock_member_iterator_next(s_flock_member_iterator *iterator)
 
 void __stdcall object_request_deletion(long object_index);
 
-/* deletes a flock and every object of it */
+/* Clear each member's link to the flock before requesting deletion of its object. */
 // @retail 0x2937a0
 void flock_destroy_with_members(long flock_index)
 {
-	s_flock_member_iterator local_0;
-	local_0.next_object_index = ((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff].first_member_index;
-	local_0.object_index = NONE;
-	s_flock_object *local_1;
-	while ((local_1 = flock_member_iterator_next_inlined(&local_0)) != NULL)
+	s_flock_member_iterator iterator;
+	iterator.next_object_index = ((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff].first_member_index;
+	iterator.object_index = NONE;
+	s_flock_object *object;
+	while ((object = flock_member_iterator_next_inlined(&iterator)) != NULL)
 	{
-		s_flock_member *local_2 = flock_object_get_member(local_1);
-		if (local_2)
-			local_2->flock_index = NONE;
-		object_request_deletion(local_0.object_index);
+		s_flock_member *member = flock_object_get_member(object);
+		if (member)
+			member->flock_index = NONE;
+		object_request_deletion(iterator.object_index);
 	}
 	record_pool_release(g_ai_flock_pool, flock_index);
 }
 
-/* creates the flock of a scenario flock definition */
+/* The definition must specify a creature tag. Bit 1 starts the flock with spawning disabled. */
 // @retail 0x2930c0
 bool flock_create_from_definition(long definition_index)
 {
@@ -221,7 +219,6 @@ bool flock_create_from_definition(long definition_index)
 	return result;
 }
 
-/* creates the scenario flocks belonging to the current section */
 // @retail 0x292f10
 void flock_create_for_current_bsp(void)
 {
@@ -233,7 +230,7 @@ void flock_create_for_current_bsp(void)
 	}
 }
 
-/* the scenario's trigger volumes (0x44 bytes each), their extents at +0x30 */
+/* Each 0x44-byte trigger volume stores its extents at offset 0x30. */
 struct s_flock_trigger_volume
 {
 	byte unknown00[0x30];
@@ -251,10 +248,9 @@ struct s_scenario_flock_volumes_view
 	s_scenario_flock *flocks;
 };
 
-bool trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix); /* trigger_volumes.cpp */
+bool trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix);
 
-/* whether a point (within a radius) is inside the trigger volume of a flock's
-   scenario definition */
+/* Test the point in volume coordinates, allowing a margin of radius beyond each face. */
 // @retail 0x295490
 bool flock_point_is_in_volume(long flock_index, point3f const *point, real radius)
 {
@@ -308,12 +304,11 @@ inline void flock_move_point(point3f *point, vector3f const *axis, real distance
 
 real vector3f_normalize_get_length(vector3f *vector);
 
-/* steers a flock member away from its volume's faces, optionally moving
-   an outside point back into the volume */
+/* Steer away from nearby faces. Bit 0 also clamps the point to the volume along the tested axes. */
 // @retail 0x293d30
 void flock_compute_boundary_steering(s_scenario_flock const *definition, point3f *point, real *strength, vector3f *direction, bool horizontal_only, bool *moved)
 {
-	/* Taking the address preserves retail's stack-passed horizontal flag. */
+	/* Written this way to match the original's code. */
 	bool const *horizontal_reference = &horizontal_only;
 	real boundary_range = 1.0f;
 	s_scenario_flock_volumes_view *scenario = (s_scenario_flock_volumes_view *)g_scenario;
@@ -370,7 +365,7 @@ void flock_compute_boundary_steering(s_scenario_flock const *definition, point3f
 	}
 }
 
-/* the scenario flock definition with the name, or NONE */
+/* Return the scenario definition index or NONE if the name is absent. */
 // @retail 0x295860
 short flock_definition_find(long name)
 {
@@ -472,7 +467,7 @@ static inline void flock_datum_walk_new(s_flock_datum_walk *walk)
 	}
 }
 
-/* the next flock while the ai is active, or NULL */
+/* The walk ends immediately when the AI is inactive. */
 PRIVATE __forceinline s_flock *flock_datum_walk_next(s_flock_datum_walk *walk, bool active)
 {
 	s_flock *flock = NULL;
@@ -515,11 +510,8 @@ void flock_on_nearby_event(point3f const *point)
 	}
 }
 
-/* the flock whose scenario definition has the name, or NONE */
-// matches: the walk over the flocks is the one flock_on_nearby_event uses; the step
-// reaches the iterator through a pointer, so LTCG does not follow the walk's
-// writes into the call, and the three callers (hs_flock_activate, hs_flock_deactivate,
-// hs_flock_delete) keep retail's code around it.
+/* Scripts get NONE if the AI is inactive or no live flock has this name. The iterator is passed by
+   pointer to match the original's code. */
 // @retail 0x2958a0
 long flock_find_by_name(long name)
 {
@@ -591,44 +583,45 @@ void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real magn
 		result->k = state->previous.k + fraction * (state->current.k - state->previous.k);
 }
 
-// Marks active members and spawn points and returns whether any of them make the flock active.
+/* A flock is active if any member is active or an enabled spawn point lies in an active cluster. Each
+   bit in the spawn mask corresponds to one point. */
 // @retail 0x2938c0
-bool flock_update_activity(long arg_0)
+bool flock_update_activity(long flock_index)
 {
-	s_flock *local_1 = &((s_flock *)g_ai_flock_pool->data)[arg_0 & 0xffff];
-	bool local_0 = false;
-	s_flock_member_iterator local_2;
-	local_2.next_object_index = local_1->first_member_index;
-	local_2.object_index = NONE;
-	s_flock_object *local_5;
-	while ((local_5 = flock_member_iterator_next_inlined(&local_2)) != NULL)
+	s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff];
+	bool active = false;
+	s_flock_member_iterator iterator;
+	iterator.next_object_index = flock->first_member_index;
+	iterator.object_index = NONE;
+	s_flock_object *object;
+	while ((object = flock_member_iterator_next_inlined(&iterator)) != NULL)
 	{
-		s_flock_object_header *local_4 = &((s_flock_object_header *)g_object_headers->data)[local_2.object_index & 0xffff];
-		s_flock_member *local_6 = flock_object_get_member(local_5);
-		bool local_7 = (*((byte *)local_4 + 2) & 1) != 0;
-		local_0 |= local_7;
-		if (local_6)
-			*((bool *)local_6 + 0xe) = local_7;
+		s_flock_object_header *header = &((s_flock_object_header *)g_object_headers->data)[iterator.object_index & 0xffff];
+		s_flock_member *member = flock_object_get_member(object);
+		bool member_active = (*((byte *)header + 2) & 1) != 0;
+		active |= member_active;
+		if (member)
+			*((bool *)member + 0xe) = member_active;
 	}
-	if (local_1->can_spawn)
+	if (flock->can_spawn)
 	{
-		*(word *)((byte *)local_1 + 0x10) = 0;
-		if (local_1->definition_index >= 0 && local_1->definition_index < ((s_scenario_flocks_view *)g_scenario)->flock_count)
+		*(word *)((byte *)flock + 0x10) = 0;
+		if (flock->definition_index >= 0 && flock->definition_index < ((s_scenario_flocks_view *)g_scenario)->flock_count)
 		{
-			s_scenario_flock *local_9 = &((s_scenario_flocks_view *)g_scenario)->flocks[local_1->definition_index];
+			s_scenario_flock *definition = &((s_scenario_flocks_view *)g_scenario)->flocks[flock->definition_index];
 			byte *mask_base = (byte *)g_current_game_options;
-			for (short local_10 = 0; local_10 < *(long *)((byte *)local_9 + 0xc); local_10++)
+			for (short spawn_index = 0; spawn_index < *(long *)((byte *)definition + 0xc); spawn_index++)
 			{
-				point3f const *local_11 = (point3f const *)(*(byte **)((byte *)local_9 + 0x10) + local_10 * 0x1c);
-				short local_12 = structure_find_cluster_above_point(g_loaded_level_section, local_11);
-				if (((dword *)(mask_base + 0x11b8))[local_12 >> 5] & (1 << (local_12 & 0x1f)))
+				point3f const *spawn_point = (point3f const *)(*(byte **)((byte *)definition + 0x10) + spawn_index * 0x1c);
+				short cluster_index = structure_find_cluster_above_point(g_loaded_level_section, spawn_point);
+				if (((dword *)(mask_base + 0x11b8))[cluster_index >> 5] & (1 << (cluster_index & 0x1f)))
 				{
-					local_0 = true;
-					*(word *)((byte *)local_1 + 0x10) |= 1 << local_10;
+					active = true;
+					*(word *)((byte *)flock + 0x10) |= 1 << spawn_index;
 				}
 			}
 		}
 	}
-	local_1->has_activity = local_0;
-	return local_0;
+	flock->has_activity = active;
+	return active;
 }

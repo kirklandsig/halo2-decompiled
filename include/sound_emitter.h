@@ -1,5 +1,5 @@
-/* SOUND_EMITTER.H: the sound scenery object type ("sound_scenery", 'ssce'):
-   its object datum and its scenario placement */
+/* Sound scenery, tag group 'ssce': objects that the scenario places as sources of looping sounds. The file
+   describes the object and its placement. */
 
 #ifndef SOUND_EMITTER_H
 #define SOUND_EMITTER_H
@@ -8,8 +8,9 @@
 #include "globals.h"
 #include "data_array.h"
 
-/* a sound scenery object (the type's 0x148 byte datum); placement copies
-   the last seven words from the scenario */
+/* A sound scenery object. The last seven words come from its placement and change the looping sounds attached
+   to it: the distance mode, a height, the minimum and maximum distance, the inner and outer cone angle and
+   the gain outside the cone. object_looping_sound_get_location reads them. */
 struct s_sound_emitter_datum
 {
 	long definition_index;
@@ -19,7 +20,7 @@ struct s_sound_emitter_datum
 };
 typedef char assert_sound_emitter_datum_size[(sizeof(s_sound_emitter_datum) == 0x148) ? 1 : -1];
 
-/* an entry of the object header data (g_object_headers, 12 bytes) */
+/* an entry of g_object_headers */
 struct s_sound_emitter_object_header
 {
 	byte unknown00[8];
@@ -27,8 +28,7 @@ struct s_sound_emitter_object_header
 };
 typedef char assert_sound_emitter_object_header_size[(sizeof(s_sound_emitter_object_header) == 12) ? 1 : -1];
 
-/* a sound scenery placement of the scenario: the words from +0x34 go to
-   the object */
+/* a sound scenery placement of the scenario, with the seven words for the object at its end */
 struct s_sound_emitter_placement
 {
 	byte unknown00[0x34];

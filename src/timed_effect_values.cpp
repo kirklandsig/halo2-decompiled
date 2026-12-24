@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* TIMED_EFFECT_VALUES.CPP: starts a timed effect value moving toward a new value
-   (an outside function script functions need) */
+/* Starts the movement of one of the 32 timed effect values that scripts animate. The present value is read
+   with timed_effect_get_value. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -8,8 +8,9 @@
 
 real timed_effect_get_value(long index);
 
-/* moves timed value index from its current value to value over duration
-   seconds */
+/* Moves a timed value from where it is now to a new value over duration seconds. With a duration of 0 the
+   start value is set as well, because timed_effect_get_value returns it when the start and end times are
+   equal. */
 // @retail 0x204f0
 void timed_effect_value_start(long index, real value, real duration)
 {

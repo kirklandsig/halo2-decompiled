@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNIT_ANIMATION_LAYERS.CPP: the vibration and trigger state of an object (decay,
-   blending of the per-channel values, reset) and a few layout helpers */
+/* The two layers of a unit's animation control from tick to tick: the one that a playing sound drives with
+   its curves, and the blend of 13 named channels. Also the reset of the control's overlay channels and a few
+   questions about the unit's current animations. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,11 +12,13 @@
 
 extern real const g_45df64;
 
-// retail sets this at start-up from the constant at 0x45df64
+// The weights of both layers are stored as bytes in which 128 stands for 1. These scales, 1/128, are set when
+// the game starts.
 real g_unit_animation_periodic_weight_scale = g_45df64;
-// retail sets this at start-up from the constant at 0x45df64
 real g_unit_animation_channel_weight_scale = g_45df64;
 
+/* the unit definition: the part of its weights that the sound layer keeps each tick, 0 for the default of
+   0.9 */
 struct s_unit_sound_layer_decay
 {
 	byte unknown00[0x1e8];
@@ -43,8 +46,7 @@ static inline byte real_to_byte(real x)
 	return (byte)v;
 }
 
-/* the magnitude of a real by clearing its sign bit (retail compares with
-   `and [esp+N], 0x7fffffff` here, not with fabs) */
+/* The magnitude of a real, by clearing its sign bit. Written this way to match the original's code. */
 static inline real real_sign_cleared(real x)
 {
 	*(dword *)&x &= 0x7fffffff;
@@ -65,6 +67,9 @@ static inline signed char real_to_signed_byte(real x)
 	return (signed char)v;
 }
 
+/* The animation control with the fields of its two layers (unit_animation_access.h describes them). The
+   sound layer reaches from periodic_animation_index to blend_weights, the channel blend from animation to
+   weights. */
 struct s_vibration_state
 {
 	byte flags;
@@ -86,6 +91,7 @@ struct s_vibration_state
 	byte weights[13];
 };
 
+/* an object, with the offsets of its animation state and its animation control */
 struct s_object
 {
 	dword tag_index;
@@ -109,7 +115,10 @@ static inline s_vibration_state *vibration_state(long object_index)
 	return VIBRATION_STATE(OBJECT_FROM_INDEX(object_index));
 }
 
-// Fades the layer in while a sound drives it, else out, and counts down to its next periodic play.
+// Moves the layer that sounds drive on by a tick. With a sound it stays close to 0 for four ticks and then
+// fades in by 0.15 a tick; without one it fades out by 0.075 and its weights die down. Then a countdown runs
+// to the next time that the periodic animation shows, each time a random 30 to 254 ticks. Returns true while
+// a sound drives the layer or its weights are not yet 0.
 // @retail 0x10dc70
 bool unit_animation_periodic_layer_update(long object_index)
 {
@@ -182,18 +191,22 @@ bool unit_animation_periodic_layer_update(long object_index)
 	return result;
 }
 
+/* a curve: the number of its keys and the place of the first one */
 struct s_vibration_channel
 {
 	short key_count;
 	short key_offset;
 };
 
+/* a key: the time in units of the time_scale, the value in units of 0.0001 */
 struct s_vibration_key
 {
 	short time;
 	short value;
 };
 
+/* The curves of a sound, one for each frame of the periodic animation. The keys of all curves follow the last
+   channel. */
 struct s_vibration_curves
 {
 	short channel_count;
@@ -203,12 +216,15 @@ struct s_vibration_curves
 	s_vibration_channel channels[1];
 };
 
+/* the curves of a sound and their size in bytes */
 struct s_vibration_curve_set
 {
 	dword size;
 	s_vibration_curves *curves;
 };
 
+/* The sound layer as the curves write it: the time in the sound, and the twelve curves with the largest
+   values and those values, 128 for 1. */
 struct s_vibration_output
 {
 	byte unknown00[0xc];
@@ -220,9 +236,10 @@ struct s_vibration_output
 
 inline real smoothstep(real t);
 
+/* the only version of the curve data that is read */
 #define VIBRATION_VERSION 0x96c
 
-/* a key's time and value, converted only for the current curve version */
+/* Reads the time in seconds and the value of a key. Data of another version leaves both as they are. */
 static inline void vibration_key_read(s_vibration_curves const *curves, s_vibration_key const *key, real *time, real *value)
 {
 	if (curves->version == VIBRATION_VERSION)
@@ -232,7 +249,9 @@ static inline void vibration_key_read(s_vibration_curves const *curves, s_vibrat
 	}
 }
 
-/* blends each channel's curve value at the time into the previous output and keeps the twelve largest */
+/* Moves the output toward the values of the curves at a time in seconds, by the part that blend gives, and
+   keeps the twelve largest. skip_special leaves out the curves 18 to 20. The last values are kept for 24
+   curves; the original does not check that a sound has no more. */
 // @retail 0x10de40
 void unit_animation_sound_curves_blend(s_vibration_curve_set *set, s_vibration_output *output, real time, real blend, bool skip_special)
 {
@@ -382,7 +401,10 @@ inline real smoothstep(real t)
 	return result < 0.0f ? 0.0f : result > 1.0f ? 1.0f : result;
 }
 
-// Blends toward one of the 13 channels, or none, at a weight over a time in seconds.
+// Starts a blend toward one of the 13 channels, or to none with NONE, over a time in seconds. Without a time
+// the channel gets its weight at once. If there is no channel either, the write lands in front of the
+// weights, in the channel field, which nothing reads until the next blend sets it. This odd behaviour is the
+// original's.
 // @retail 0x10e9f0
 void unit_animation_channel_blend_set(long object_index, short channel, real value, real time)
 {
@@ -420,7 +442,7 @@ void unit_animation_channel_blend_set(long object_index, short channel, real val
 	}
 }
 
-// Moves the 13 channel weights a tick closer to the wanted channel; false when no blend is running.
+// Moves the 13 channel weights a tick closer to the wanted channel. Returns false when no blend is running.
 // @retail 0x10eaf0
 bool unit_animation_channel_blend_update(long object_index)
 {
@@ -491,8 +513,8 @@ bool unit_animation_channel_blend_active(long object_index)
 	return result;
 }
 
-/* members of the animation data record: their one caller, unit_animation_advance_channels, forms the
-   record's address afresh for each of the two calls */
+/* Returns the bits of the nodes whose position the animation changes. They follow the bits for the rotations,
+   which take a whole number of 32 bit words. */
 // @retail 0x10ee70
 byte *s_animation_data::get_animated_position_flags()
 {
@@ -509,6 +531,7 @@ bool s_animation_data::has_animated_position(short bit)
 	return (*(dword *)(data + offset) & (1 << (bit & 0x1F))) != 0;
 }
 
+/* an animation channel; c_animation_channel in animation_playback_sampling.h describes the fields */
 struct s_trigger_state
 {
 	long graph_tag_index;
@@ -530,12 +553,17 @@ struct s_trigger_state
 	real frame_position;
 };
 
+/* a c_animation_in_graph: the graph and the animation in it */
 struct s_short_pair
 {
 	short a;
 	short b;
 };
 
+/* The animation control with its overlay channels: triggers 0 plays the unit's actions, 1 those of the
+   weapon in its other hand, 2 flinches. weapon_class and weapon_type are kept while the unit has two
+   weapons: the class that the first one had before and the type of the second one. cached_animations and
+   overlays are the animations that unit_animation_find_overlays has looked up. */
 struct s_weapon_state
 {
 	struct
@@ -577,7 +605,7 @@ static inline void trigger_body_initialize(s_trigger_state *trigger)
 	trigger->remaining_events = 0;
 }
 
-// Clears the unit's three overlay channels, the stored weapon names and the stored animations.
+// Clears the unit's three overlay channels, the stored weapon names and the animations that were looked up.
 // @retail 0x10f040
 void unit_animation_overlay_channels_reset(long object_index)
 {
@@ -611,6 +639,9 @@ void unit_animation_overlay_channels_reset(long object_index)
 	while (count);
 	state->flags.has_overlays = 0;
 }
+
+/* The animation state (animation_state.h): the base animation, the graph, and the mode and the set that the
+   base animation was looked up by. */
 struct s_weapon_handles
 {
 	long channel_graph_tag_index;
@@ -626,7 +657,7 @@ struct s_weapon_handles
 
 #define WEAPON_HANDLES(object) ((s_weapon_handles *)((byte *)(object) + (object)->animation_state_offset))
 
-// Gets the mode and the action of the unit's base animation, or NONE for both when none plays.
+// Gets the mode and the set of the unit's base animation. Returns false, with NONE for both, when none plays.
 // @retail 0x10f630
 bool unit_animation_get_current_names(long object_index, long *first, long *second)
 {
@@ -647,7 +678,7 @@ bool unit_animation_get_current_names(long object_index, long *first, long *seco
 	return result;
 }
 
-// Tells whether the overlay of the main weapon or of the second weapon is still playing.
+// Tells whether an action overlay of the unit, or one of the weapon in its other hand, is still playing.
 // @retail 0x10f820
 bool unit_animation_overlay_is_playing(long object_index)
 {

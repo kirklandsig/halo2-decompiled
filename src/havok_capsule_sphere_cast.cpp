@@ -1,16 +1,15 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): queries between the two sides of a
-// pair passed on to the function that runs them, with the sides changed.
+// Havok (third-party physics library): queries for a capsule and a sphere, in that order. Each runs the
+// query for a sphere and a capsule and turns the results back to the order of the caller.
 #include "sphere_capsule_pair.h"
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
 #include "havok_reversed_cast.h"
 
 void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-
 void __cdecl havok_sphere_capsule_closest_points(void const *a, void const *b, void const *input, void *collector);
 
-// the query with the two sides the other way round, its hits passed on as seen from the other side
+// Passes the closest points of the pair to the collector, as seen from the capsule's side, without an agent.
 // @retail 0x2f0c40
 void __cdecl havok_capsule_sphere_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
@@ -18,8 +17,9 @@ void __cdecl havok_capsule_sphere_closest_points(void const *a, void const *b, v
 	havok_sphere_capsule_closest_points(b, a, input, &flipped);
 }
 
-// the query with the two sides the other way round: its direction turned
-// around, and each collector wrapped in one that turns its results back
+// Moves the sphere against the capsule instead of the capsule against the sphere: the direction of the path
+// is turned around, and each collector is wrapped in one that turns its results back. The second collector
+// may be missing.
 // @retail 0x2f0ca0
 void __cdecl havok_capsule_sphere_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {
@@ -38,8 +38,7 @@ void __cdecl havok_capsule_sphere_linear_cast(void const *a, void const *b, void
 	}
 }
 
-// with the two sides the other way round, the normals of the hits it adds
-// flipped back
+// Updates the contact of the pair and turns around the normals of the contacts that this call adds.
 // @retail 0x2f0da0
 void c_havok_capsule_sphere_agent::process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
 {

@@ -1,4 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
+/* Prepares the objects that a visibility query found for drawing: their size on the screen, their fade and
+   their overlays for shields and camouflage. The models of an object and of what is attached to it then go to
+   the list of visible geometry. */
 #include "projection_storage.h"
 #include "base_definitions.h"
 #include "visibility_storage.h"
@@ -10,9 +13,10 @@
 
 class c_entry_list;
 
-
-
-
+/* What object_render_request_submit needs to add the models of an object. The part from field_4 to field_174
+   is the batch that object_render_batch_prepare fills in; batch_flags are explained at
+   object_render_batch_setup. From byte 0x174 it holds the materials of the four overlays, for a shield hit,
+   camouflage, a shield above full and an object function, and from byte 0x184 the strength of each. */
 struct s_object_render_request
 {
 	long object_index;
@@ -64,7 +68,7 @@ struct s_object_render_request
 
 typedef char t_object_render_request_size_check[sizeof(s_object_render_request) == 0x1e4 ? 1 : -1];
 
-
+/* a list of a query (c_entry_list); flags are those of visibility_pack_entry_flags */
 struct s_visible_item_list_view
 {
     long field_0;
@@ -96,229 +100,238 @@ struct s_visible_object_header_view
 };
 
 extern real g_render_object_screen_size_scale;
-void visibility_move_lit_models_first(s_bit_vector_pool *arg_1);
-dword visibility_get_geometry_flags(s_bit_vector_pool const *arg_1, word arg_2);
-void object_render_request_submit(s_object_render_request const *arg_1, bool arg_2);
-void object_get_distance_fades(long arg_1, real arg_2, byte *arg_3, byte *arg_4);
+void visibility_move_lit_models_first(s_bit_vector_pool *data);
+dword visibility_get_geometry_flags(s_bit_vector_pool const *data, word flags);
+void object_render_request_submit(s_object_render_request const *record, bool first_object_only);
+void object_get_distance_fades(long object_index, real distance, byte *first, byte *second);
 void object_render_batch_prepare(bool, long, long, real, real, s_object_render_request *, point3f const *, bool);
-bool visibility_submit_object(s_bit_vector_pool *arg_1, short arg_2, bool arg_3, long *arg_4, long arg_5, bool arg_6);
+bool visibility_submit_object(s_bit_vector_pool *query, short list_index, bool only_casts_shadow, long *group_counter, long group_index, bool includes_children);
 
-PRIVATE __forceinline real visible_object_get_distance(point3f const *arg_1, point3f const *arg_2)
+PRIVATE __forceinline real visible_object_get_distance(point3f const *first_point, point3f const *second_point)
 {
-    double local_1 = (double)arg_1->x - arg_2->x;
-    double local_2 = (double)arg_1->y - arg_2->y;
-    double local_3 = (double)arg_1->z - arg_2->z;
-    return (real)sqrt(local_3 * local_3 + local_2 * local_2 + local_1 * local_1);
+    double delta_x = (double)first_point->x - second_point->x;
+    double delta_y = (double)first_point->y - second_point->y;
+    double delta_z = (double)first_point->z - second_point->z;
+    return (real)sqrt(delta_z * delta_z + delta_y * delta_y + delta_x * delta_x);
 }
 
+// The two pragmas around the function match the original's code.
 #pragma inline_depth(0)
-// Adds every found object to the visible geometry list, some in two passes for a light or shadow query.
+// Adds every found object to the visible geometry list. For a light, an object that is drawn with first
+// person models is added twice: those models are lit but cast no shadow, and its ordinary model only casts
+// one.
 // @retail 0x133720
-void visibility_submit_objects(s_bit_vector_pool *arg_1, bool arg_2)
+void visibility_submit_objects(s_bit_vector_pool *query, bool includes_children)
 {
-    visibility_move_lit_models_first(arg_1);
-    long local_1 = 0;
-    bool local_2 = false;
-    long local_3 = 0;
-    while (local_3 < ((s_visible_item_list_view *)arg_1->lists[2])->object_count)
+    visibility_move_lit_models_first(query);
+    long group_counter = 0;
+    bool only_casts_shadow = false;
+    long list_index = 0;
+    while (list_index < ((s_visible_item_list_view *)query->lists[2])->object_count)
     {
-        bool local_4 = visibility_submit_object(arg_1, (short)local_3, local_2, &local_1, NONE, arg_2);
-        local_2 = false;
-        if (local_4 && arg_1->mode == 1)
+        bool used_first_person = visibility_submit_object(query, (short)list_index, only_casts_shadow, &group_counter, NONE, includes_children);
+        only_casts_shadow = false;
+        if (used_first_person && query->mode == 1)
         {
-            local_2 = true;
-            local_3--;
+            only_casts_shadow = true;
+            list_index--;
         }
-        local_3++;
+        list_index++;
     }
 }
 #pragma inline_depth(255)
 
-// Prepares one found object with its size, distance, fade and flags, and adds its models for drawing.
+// Prepares one found object with its size, distance, fade and flags, and adds its models for drawing. Returns
+// whether it was drawn with first person models. An object that has faded out gets the flag 1 in the list,
+// and one with camouflage is left out for a light or shadow. group_counter counts the depth groups in use.
 // @retail 0x133790
-bool visibility_submit_object(s_bit_vector_pool *arg_1, short arg_2, bool arg_3, long *arg_4, long arg_5, bool arg_6)
+bool visibility_submit_object(s_bit_vector_pool *query, short list_index, bool only_casts_shadow, long *group_counter, long group_index, bool includes_children)
 {
-    bool local_1 = arg_1->mode == 2 || arg_3;
-    s_visible_item_list_view *local_2 = (s_visible_item_list_view *)arg_1->lists[2];
-    long local_11 = arg_2;
-    long local_3 = local_2->object_indices[local_11];
-    s_visible_object_view const *local_4 = ((s_visible_object_header_view *)g_object_headers->data)[local_3 & 0xffff].instance;
-    s_object_render_request local_5;
-    local_5.object_index = local_3;
-    local_5.bounds_center = local_4->center;
-    local_5.bounds_radius = local_4->radius;
-    // retail does these in SSE single precision: every product and sum is rounded to float
-    point3f const *local_16 = &local_5.bounds_center;
-    real local_13 = local_16->y * g_render_view_storage.projection.camera.up.k;
-    real local_6 = local_16->z * g_render_view_storage.projection.camera.forward.k;
-    local_6 += local_13;
-    real local_14 = local_16->x * g_render_view_storage.projection.camera.right.k;
-    local_6 += local_14;
-    local_6 += g_render_view_storage.projection.camera.position.z;
-    if (!(local_6 >= 0.0f)) local_6 = 0.0f - local_6;
-    if (!(local_6 > 0.1f)) local_6 = 0.1f;
-    real local_7 = g_render_view_storage.projection.scale.y / local_6;
-    real local_8 = local_7 * local_5.bounds_radius;
-    local_5.projected_diameter = g_render_object_screen_size_scale * (local_8 * 2.0f);
-    *(real *)local_5.camera_distance = visible_object_get_distance(&local_5.bounds_center, &g_render_view_storage.camera.position) * g_render_view_storage.camera.scale;
-    byte local_15;
-    object_get_distance_fades(local_3, *(real *)local_5.camera_distance, &local_5.distance_opacity, &local_15);
-    local_2 = (s_visible_item_list_view *)arg_1->lists[2];
-    long local_12 = local_2->flags[local_11];
-    local_5.geometry_flags = visibility_get_geometry_flags(arg_1, local_12);
-    *(bool *)(local_5.sky_projection_options + 4) = (local_12 & 0x200) != 0;
-    local_5.group_depth = 0.0f;
-    local_5.has_depth_group = false;
-    *(long **)local_5.depth_group_counter = arg_4;
-    local_5.depth_group_index = arg_5;
-    local_5.override_material_index = NONE;
+    bool ignores_first_person = query->mode == 2 || only_casts_shadow;
+    s_visible_item_list_view *object_list = (s_visible_item_list_view *)query->lists[2];
+    long list_offset = list_index;
+    long source_object_index = object_list->object_indices[list_offset];
+    s_visible_object_view const *object = ((s_visible_object_header_view *)g_object_headers->data)[source_object_index & 0xffff].instance;
+    s_object_render_request request;
+    request.object_index = source_object_index;
+    request.bounds_center = object->center;
+    request.bounds_radius = object->radius;
+    // One operation in each statement, so that every product and sum is rounded as in the original.
+    point3f const *sphere_center = &request.bounds_center;
+    real depth_from_y = sphere_center->y * g_render_view_storage.projection.camera.up.k;
+    real view_depth = sphere_center->z * g_render_view_storage.projection.camera.forward.k;
+    view_depth += depth_from_y;
+    real depth_from_x = sphere_center->x * g_render_view_storage.projection.camera.right.k;
+    view_depth += depth_from_x;
+    view_depth += g_render_view_storage.projection.camera.position.z;
+    if (!(view_depth >= 0.0f)) view_depth = 0.0f - view_depth;
+    if (!(view_depth > 0.1f)) view_depth = 0.1f;
+    real pixels_per_unit = g_render_view_storage.projection.scale.y / view_depth;
+    real projected_radius = pixels_per_unit * request.bounds_radius;
+    request.projected_diameter = g_render_object_screen_size_scale * (projected_radius * 2.0f);
+    *(real *)request.camera_distance = visible_object_get_distance(&request.bounds_center, &g_render_view_storage.camera.position) * g_render_view_storage.camera.scale;
+    byte shadow_opacity;
+    object_get_distance_fades(source_object_index, *(real *)request.camera_distance, &request.distance_opacity, &shadow_opacity);
+    object_list = (s_visible_item_list_view *)query->lists[2];
+    long item_flags = object_list->flags[list_offset];
+    request.geometry_flags = visibility_get_geometry_flags(query, item_flags);
+    *(bool *)(request.sky_projection_options + 4) = (item_flags & 0x200) != 0;
+    request.group_depth = 0.0f;
+    request.has_depth_group = false;
+    *(long **)request.depth_group_counter = group_counter;
+    request.depth_group_index = group_index;
+    request.override_material_index = NONE;
 #if GAME_BUILD
-    /* retail sets the kind only for an object that fades or is hidden, but tests it for every object, so the others
-       read what the stack held: this is what object_render_request_submit gives an object without one */
-    local_5.depth_group_type = NONE;
+    /* The original sets the type only for an object with a depth group but tests it for every object, so for
+       the others it reads what the stack held. NONE is the value object_render_request_submit uses for no
+       group. */
+    request.depth_group_type = NONE;
 #endif
-    local_5.is_camouflage_pass = false;
-    local_5.camouflage_strength = 0.0f;
-    local_5.overlay_opacity = 0.0f;
-    *(long *)local_5.sky_projection_options = 0;
-    local_5.cluster_mask_index = NONE;
-    short marker = local_12 & 0x800 ? NONE : local_2->cluster_mask_indices[local_11];
+    request.is_camouflage_pass = false;
+    request.camouflage_strength = 0.0f;
+    request.overlay_opacity = 0.0f;
+    *(long *)request.sky_projection_options = 0;
+    request.cluster_mask_index = NONE;
+    short marker = item_flags & 0x800 ? NONE : object_list->cluster_mask_indices[list_offset];
     if (marker != NONE)
     {
-        local_5.part_visibility_flags = 0x40;
-        local_5.cluster_mask_index = marker;
+        request.part_visibility_flags = 0x40;
+        request.cluster_mask_index = marker;
     }
     else
-        local_5.part_visibility_flags = 1;
-    object_render_batch_prepare(local_1, arg_1->mode, local_5.object_index, *(real *)local_5.camera_distance,
-        local_5.projected_diameter, (s_object_render_request *)((byte *)&local_5 + 4), &local_5.bounds_center, *(bool *)(local_5.sky_projection_options + 4));
-    local_5.part_visibility_flags |= 0x208;
-    if (arg_3)
+        request.part_visibility_flags = 1;
+    object_render_batch_prepare(ignores_first_person, query->mode, request.object_index, *(real *)request.camera_distance,
+        request.projected_diameter, (s_object_render_request *)((byte *)&request + 4), &request.bounds_center, *(bool *)(request.sky_projection_options + 4));
+    request.part_visibility_flags |= 0x208;
+    if (only_casts_shadow)
     {
-        local_5.uses_first_person_models = false;
-        local_5.geometry_flags = (local_5.geometry_flags & ~2) | 4;
+        request.uses_first_person_models = false;
+        request.geometry_flags = (request.geometry_flags & ~2) | 4;
     }
-    else if (local_5.uses_first_person_models && arg_1->mode == 1)
-        local_5.geometry_flags &= ~4;
-    bool local_18 = local_5.uses_first_person_models;
-    if (local_5.distance_opacity > 0)
+    else if (request.uses_first_person_models && query->mode == 1)
+        request.geometry_flags &= ~4;
+    bool used_first_person = request.uses_first_person_models;
+    if (request.distance_opacity > 0)
     {
-        if (!(local_5.batch_flags & 2) || arg_1->mode == 0)
+        if (!(request.batch_flags & 2) || query->mode == 0)
         {
-            arg_1->submit_object_with_children(&local_5, arg_6, false, local_1);
-            local_18 = local_5.uses_first_person_models;
+            query->submit_object_with_children(&request, includes_children, false, ignores_first_person);
+            used_first_person = request.uses_first_person_models;
         }
     }
-    else ((s_visible_item_list_view *)arg_1->lists[2])->flags[local_11] |= 1;
-    return local_18;
+    else ((s_visible_item_list_view *)query->lists[2])->flags[list_offset] |= 1;
+    return used_first_person;
 }
 
-// Adds the models of an object, extra copies for its overlay effects, and then its attached objects.
+// Adds the models of an object, a further copy for each of its overlays, and then the objects attached to it.
+// Camouflage and the overlay of an object function put the object in a depth group. The camouflage copy takes
+// the place of the ordinary models. The copies for the shields leave the attached objects out.
 // @retail 0x133ab0
-void s_bit_vector_pool::submit_object_with_children(s_object_render_request *arg_2, bool arg_3, bool arg_4, bool arg_5)
+void s_bit_vector_pool::submit_object_with_children(s_object_render_request *entry, bool includes_children, bool is_overlay, bool ignores_first_person)
 {
-    long local_7;
-    if (arg_2->model_count > 0)
+    long child_index;
+    if (entry->model_count > 0)
     {
-        bool local_1 = false;
-        if (!arg_4)
+        bool is_camouflaged = false;
+        if (!is_overlay)
         {
-            if (arg_2->batch_flags & 0x80)
+            if (entry->batch_flags & 0x80)
             {
                 vector3f delta;
-                vector3d_from_points3d(&this->center, &arg_2->bounds_center, &delta);
-                arg_2->group_depth = dot3f(&delta, &g_render_view_storage.camera.forward);
-                local_1 = false;
-                if (!arg_2->has_depth_group)
+                vector3d_from_points3d(&this->center, &entry->bounds_center, &delta);
+                entry->group_depth = dot3f(&delta, &g_render_view_storage.camera.forward);
+                is_camouflaged = false;
+                if (!entry->has_depth_group)
                 {
-                    long *counter = *(long **)arg_2->depth_group_counter;
-                    arg_2->has_depth_group = true;
-                    arg_2->depth_group_index = (*counter)++;
-                    arg_2->depth_group_type = 3;
+                    long *counter = *(long **)entry->depth_group_counter;
+                    entry->has_depth_group = true;
+                    entry->depth_group_index = (*counter)++;
+                    entry->depth_group_type = 3;
                 }
-                s_object_render_request local_2 = *arg_2;
-                local_2.geometry_flags = local_2.part_visibility_flags;
-                local_2.part_visibility_flags = 0;
-                local_2.override_material_index = *(long *)((byte *)&local_2 + 0x180);
-                local_2.overlay_opacity = *(real *)((byte *)&local_2 + 0x190);
-                submit_object_with_children(&local_2, true, true, arg_5);
+                s_object_render_request function_overlay = *entry;
+                function_overlay.geometry_flags = function_overlay.part_visibility_flags;
+                function_overlay.part_visibility_flags = 0;
+                function_overlay.override_material_index = *(long *)((byte *)&function_overlay + 0x180);
+                function_overlay.overlay_opacity = *(real *)((byte *)&function_overlay + 0x190);
+                submit_object_with_children(&function_overlay, true, true, ignores_first_person);
             }
-            if (arg_2->batch_flags & 2)
+            if (entry->batch_flags & 2)
             {
                 vector3f delta;
-                vector3d_from_points3d(&this->center, &arg_2->bounds_center, &delta);
-                real local_3 = dot3f(&delta, &g_render_view_storage.camera.forward);
-                local_1 = true;
-                if (!arg_2->has_depth_group)
+                vector3d_from_points3d(&this->center, &entry->bounds_center, &delta);
+                real forward_distance = dot3f(&delta, &g_render_view_storage.camera.forward);
+                is_camouflaged = true;
+                if (!entry->has_depth_group)
                 {
-                    long *counter = *(long **)arg_2->depth_group_counter;
-                    arg_2->has_depth_group = true;
-                    arg_2->depth_group_index = (*counter)++;
-                    arg_2->depth_group_type = 1;
+                    long *counter = *(long **)entry->depth_group_counter;
+                    entry->has_depth_group = true;
+                    entry->depth_group_index = (*counter)++;
+                    entry->depth_group_type = 1;
                 }
-                s_object_render_request local_4 = *arg_2;
-                local_4.geometry_flags = arg_2->part_visibility_flags;
-                local_4.part_visibility_flags = 0;
-                local_4.override_material_index = *(long *)((byte *)&local_4 + 0x178);
-                local_4.is_camouflage_pass = true;
-                local_4.camouflage_strength = *(real *)((byte *)&local_4 + 0x188);
-                local_4.group_depth = local_3;
-                submit_object_with_children(&local_4, true, true, arg_5);
+                s_object_render_request camouflage_overlay = *entry;
+                camouflage_overlay.geometry_flags = entry->part_visibility_flags;
+                camouflage_overlay.part_visibility_flags = 0;
+                camouflage_overlay.override_material_index = *(long *)((byte *)&camouflage_overlay + 0x178);
+                camouflage_overlay.is_camouflage_pass = true;
+                camouflage_overlay.camouflage_strength = *(real *)((byte *)&camouflage_overlay + 0x188);
+                camouflage_overlay.group_depth = forward_distance;
+                submit_object_with_children(&camouflage_overlay, true, true, ignores_first_person);
             }
-            dword entry_flags = arg_2->batch_flags;
+            dword entry_flags = entry->batch_flags;
             if (entry_flags & 1)
             {
                 entry_flags &= ~1;
-                s_object_render_request local_5 = *arg_2;
-                local_5.geometry_flags |= 0x8000;
-                local_5.override_material_index = *(long *)((byte *)&local_5 + 0x174);
-                local_5.overlay_opacity = *(real *)((byte *)&local_5 + 0x184);
-                arg_2->batch_flags = entry_flags;
-                local_1 = (bool)((entry_flags >> 1) & 1);
-                submit_object_with_children(&local_5, false, true, arg_5);
+                s_object_render_request shield_hit_overlay = *entry;
+                shield_hit_overlay.geometry_flags |= 0x8000;
+                shield_hit_overlay.override_material_index = *(long *)((byte *)&shield_hit_overlay + 0x174);
+                shield_hit_overlay.overlay_opacity = *(real *)((byte *)&shield_hit_overlay + 0x184);
+                entry->batch_flags = entry_flags;
+                is_camouflaged = (bool)((entry_flags >> 1) & 1);
+                submit_object_with_children(&shield_hit_overlay, false, true, ignores_first_person);
             }
-            dword entry_flags_2 = arg_2->batch_flags;
+            dword entry_flags_2 = entry->batch_flags;
             if (entry_flags_2 & 0x20)
             {
                 entry_flags_2 &= ~0x20;
-                s_object_render_request local_6 = *arg_2;
-                local_6.geometry_flags |= 0x8000;
-                local_6.override_material_index = *(long *)((byte *)&local_6 + 0x17c);
-                local_6.overlay_opacity = *(real *)((byte *)&local_6 + 0x18c);
-                arg_2->batch_flags = entry_flags_2;
-                local_1 = (bool)((entry_flags_2 >> 1) & 1);
-                submit_object_with_children(&local_6, false, true, arg_5);
+                s_object_render_request extra_shield_overlay = *entry;
+                extra_shield_overlay.geometry_flags |= 0x8000;
+                extra_shield_overlay.override_material_index = *(long *)((byte *)&extra_shield_overlay + 0x17c);
+                extra_shield_overlay.overlay_opacity = *(real *)((byte *)&extra_shield_overlay + 0x18c);
+                entry->batch_flags = entry_flags_2;
+                is_camouflaged = (bool)((entry_flags_2 >> 1) & 1);
+                submit_object_with_children(&extra_shield_overlay, false, true, ignores_first_person);
             }
         }
-        if (arg_4 || !local_1)
-            object_render_request_submit(arg_2, !arg_3);
+        if (is_overlay || !is_camouflaged)
+            object_render_request_submit(entry, !includes_children);
     }
-    if (arg_3 && !arg_2->uses_first_person_models)
+    if (includes_children && !entry->uses_first_person_models)
     {
-        local_7 = ((s_visible_object_header_view *)g_object_headers->data)[arg_2->object_index & 0xffff].instance->first_child_index;
-        while (local_7 != NONE)
+        child_index = ((s_visible_object_header_view *)g_object_headers->data)[entry->object_index & 0xffff].instance->first_child_index;
+        while (child_index != NONE)
         {
-            s_object_render_request local_8 = *arg_2;
-            local_8.object_index = local_7;
-            if (local_8.depth_group_type == 1)
+            s_object_render_request child_request = *entry;
+            child_request.object_index = child_index;
+            // An attached weapon whose definition has a nonzero short at 0x290 is not drawn with camouflage.
+            if (child_request.depth_group_type == 1)
             {
-                s_visible_object_view const *local_9 = ((s_visible_object_header_view *)g_object_headers->data)[local_7 & 0xffff].instance;
-                if (local_9->object_kind == 2 ? (bool)*(short *)(g_tag_instances[local_9->definition_index & 0xffff].bytes + 0x290) : false)
+                s_visible_object_view const *child = ((s_visible_object_header_view *)g_object_headers->data)[child_index & 0xffff].instance;
+                if (child->object_kind == 2 ? (bool)*(short *)(g_tag_instances[child->definition_index & 0xffff].bytes + 0x290) : false)
                 {
-                    local_8.has_depth_group = false;
-                    local_8.depth_group_index = 0x1f;
-                    local_8.depth_group_type = NONE;
-                    local_8.override_material_index = NONE;
-                    local_8.is_camouflage_pass = false;
-                    local_8.camouflage_strength = 0.0f;
+                    child_request.has_depth_group = false;
+                    child_request.depth_group_index = 0x1f;
+                    child_request.depth_group_type = NONE;
+                    child_request.override_material_index = NONE;
+                    child_request.is_camouflage_pass = false;
+                    child_request.camouflage_strength = 0.0f;
                 }
             }
-            local_8.part_visibility_flags = (local_8.part_visibility_flags & ~0x40) | 1;
-            local_8.cluster_mask_index = NONE;
-            object_render_batch_prepare(arg_5, this->mode, local_7, *(real *)local_8.camera_distance,
-                local_8.projected_diameter, (s_object_render_request *)((byte *)&local_8 + 4), &local_8.bounds_center, *(bool *)(local_8.sky_projection_options + 4));
-            submit_object_with_children(&local_8, true, arg_4, arg_5);
-            local_7 = ((s_visible_object_header_view *)g_object_headers->data)[local_7 & 0xffff].instance->next_sibling_index;
+            child_request.part_visibility_flags = (child_request.part_visibility_flags & ~0x40) | 1;
+            child_request.cluster_mask_index = NONE;
+            object_render_batch_prepare(ignores_first_person, this->mode, child_index, *(real *)child_request.camera_distance,
+                child_request.projected_diameter, (s_object_render_request *)((byte *)&child_request + 4), &child_request.bounds_center, *(bool *)(child_request.sky_projection_options + 4));
+            submit_object_with_children(&child_request, true, is_overlay, ignores_first_person);
+            child_index = ((s_visible_object_header_view *)g_object_headers->data)[child_index & 0xffff].instance->next_sibling_index;
         }
     }
 }

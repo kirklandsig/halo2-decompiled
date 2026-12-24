@@ -1,12 +1,15 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
-/* Legacy recorded animation streams. The readers of the single fields are in
-   recorded_animation_legacy_fields.cpp. */
+/* The decoder of recorded animations in the older format, versions 1 to 3. A recording starts with the
+   control state of the unit and goes on with events that change single fields of it.
+   recorded_animation_legacy_fields.cpp has the readers of the single fields. */
+
 #include "base_definitions.h"
 #include "unit_recording_playback.h"
 
 struct s_recorded_animation_directions;
 struct playback_unit_control_view;
 
+/* The start of an event: its type and its delay in ticks after the event before it. */
 struct s_recorded_animation_legacy_header
 {
     short type;
@@ -31,6 +34,7 @@ void recorded_animation_read_unit_control(playback_unit_control_view *control,
 typedef void (__stdcall *legacy_event_handler)(playback_unit_control_view *,
     s_recorded_animation_legacy_header const *, byte const **);
 
+// The handlers by event type. Type 1 marks the end of the recording.
 legacy_event_handler const g_recorded_animation_legacy_handlers_table[24] =
 {
     NULL,
@@ -59,7 +63,8 @@ legacy_event_handler const g_recorded_animation_legacy_handlers_table[24] =
     (legacy_event_handler)recorded_animation_on_shared_angles
 };
 
-// Reads the initial unit controls for a legacy recording and leaves the direction controllers untouched.
+// Reads the control state with which a recording starts. The older format keeps no angles from event to
+// event, so controller is not used.
 // @retail 0x29f3e0
 void __stdcall recorded_animation_read_legacy_state(s_recorded_animation_directions *controller,
     playback_unit_control_view *control, byte const **cursor, byte version)
@@ -67,7 +72,9 @@ void __stdcall recorded_animation_read_legacy_state(s_recorded_animation_directi
     recorded_animation_read_unit_control(control, cursor, version);
 }
 
-// Applies due legacy events, skips unused headers and returns false at the exact tick of the end marker.
+// Applies the events that are due and takes their delays off the remaining ticks. An event without a handler
+// is skipped. Returns false when the end of the recording is reached, which is on the exact tick of the end
+// marker.
 // @retail 0x29f400
 bool __stdcall recorded_animation_apply_legacy_events(s_recorded_animation_directions *controller,
     playback_unit_control_view *control, long *remaining_ticks, byte const **cursor)
@@ -89,7 +96,7 @@ bool __stdcall recorded_animation_apply_legacy_events(s_recorded_animation_direc
     return result;
 }
 
-// Retail's legacy codec pair; the newer format's pair is at g_recorded_animation_current_version.
+// The two functions for the older format. g_recorded_animation_current_version has those for the current one.
 extern s_recorded_animation_version const g_recorded_animation_legacy_version =
 {
     recorded_animation_read_legacy_state,

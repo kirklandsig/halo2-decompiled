@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): copies an object's word and its
-// vectors out, appending the vectors to an array.
+// A multisphere exports its user value and sphere geometry into a shape description.
+
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 #include "shape_user_value.h"
@@ -22,7 +22,7 @@ public:
 	void havok_multisphere_export_description(s_havok_multisphere_description *out) const;
 };
 
-// Copies the user value and appends the sphere centers and radii to the description.
+// The user value replaces the old one, but the sphere vectors follow any already in the array.
 // @retail 0x2fc820
 void c_havok_multisphere_source::havok_multisphere_export_description(s_havok_multisphere_description *out) const
 {

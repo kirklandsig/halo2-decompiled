@@ -1,7 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* HS_GLOBAL_VALUES.CPP: the script globals' runtime values: refreshing an
-   external global's value and reading a global (the
-   thread code calls them) */
+/* Script globals share a pool of eight-byte slots. The first 1,053 mirror engine values.
+   The scenario's globals occupy the slots that follow. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,14 +8,13 @@
 #include "hs.h"
 #include "script_object_list.h"
 
-/* a global's runtime value (g_hs_global_values, 8 bytes) */
 struct s_hs_global_value
 {
 	byte unknown0[4];
 	script_value value;
 };
 
-/* an external global's definition (g_hs_builtin_global_lookup_table points at one per global) */
+/* An external global can have a type but no address in the engine. */
 struct s_hs_external_global
 {
 	short type;
@@ -30,7 +28,7 @@ extern char const *g_hs_empty_string_default;
 
 void hs_global_refresh_external(short global_index);
 
-// Returns a script global value after refreshing it from engine storage if it is external.
+// Bit 15 of the global index selects an external global. Each read refreshes its slot from the engine.
 // @retail 0x209bc0
 long hs_global_get_value(short global_index)
 {
@@ -41,7 +39,7 @@ long hs_global_get_value(short global_index)
 	return ((s_hs_global_value *)g_hs_global_values->data)[(index & 0x8000) ? (index & 0x7fff) : (index & 0x7fff) + 0x41d].value.d;
 }
 
-// Loads an external global into its runtime slot, using a default for its type if no storage is bound.
+// An unbound global reads as zero, an empty string or NONE, depending on its type.
 // @retail 0x20a2e0
 void hs_global_refresh_external(short global_index)
 {
@@ -50,6 +48,7 @@ void hs_global_refresh_external(short global_index)
 		long index = global_index;
 		long slot = index & 0x7fff;
 
+		// The repeated test matches the original's code.
 		if (!(index & 0x8000))
 		{
 			slot += 0x41d;
@@ -222,8 +221,9 @@ done:
 	}
 }
 
-/* writes a global's runtime value back to its external storage, then marks
-   the objects an object-valued global names */
+/* A write updates the engine if the global has external storage. For object types 50 through 55
+   and object lists, the runtime sets bit 28 on each referenced object. This tells hs_on_object_deleted
+   to check the globals for references to the object. */
 // @retail 0x20a490
 void hs_global_commit_value(short global_index)
 {

@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* ACTOR_BEHAVIOR_COMBAT.CPP: the slot handlers of types 0xe and 0xf
-   (0x47de20..0x47dec0) */
+/* The combat behavior group (type 0xe), which picks among the ways to fight, and the ranged attack behavior
+   (type 0xf), which takes up firing positions and shoots at a visible target. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -10,7 +10,7 @@
 #include "structure_cluster_visibility.h"
 #include "props.h"
 
-/* the state of a slot of type 0xe */
+/* what the combat group keeps in its slot */
 struct s_slot_0e
 {
 	s_slot_header header;
@@ -18,7 +18,9 @@ struct s_slot_0e
 	byte unknown0d[0x40 - 0xd];
 };
 
-/* the state of a slot of type 0xf */
+/* What the ranged attack keeps in its slot: ticks runs to the next spoken line, timer to the end of the
+   movement delay. The files that choose firing positions read the same bytes as
+   s_actor_firing_position_state. */
 struct s_slot_0f
 {
 	s_slot_header header;
@@ -38,6 +40,7 @@ struct s_slot_0f
 	byte unknown35[0x40 - 0x35];
 };
 
+/* the part of a prop reference (s_prop_datum, props.h) that the ranged attack reads */
 struct s_prop_datum_0f
 {
 	byte unknown00[0x24];
@@ -55,9 +58,9 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 void __stdcall actor_behavior_ranged_attack_tick(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_ranged_attack_control(long actor_index, s_slot *slot);
 
-/* ---- slot type 0xe ---- */
+/* ---- the combat group, type 0xe ---- */
 
-// Gives combat priority three when the current target is an enemy prop.
+// Gives combat priority three when the current target is an enemy (a prop of type 1).
 // @retail 0x1aeb60
 short __stdcall actor_behavior_combat_priority(long actor_index)
 {
@@ -76,7 +79,7 @@ short __stdcall actor_behavior_combat_evaluate(long actor_index, s_slot *slot, b
 	return actor_behavior_combat_priority(actor_index) > 0 ? g_actor_behavior_result_continue : g_actor_behavior_result_none;
 }
 
-// Sets the combat stance and clears the four remembered positions and the group crouch flag.
+// Puts the actor in activity mode 4 and clears its four remembered firing positions and the crouch flag.
 // @retail 0x1aebd0
 bool __stdcall actor_behavior_combat_start(long actor_index, s_slot *slot)
 {
@@ -102,7 +105,9 @@ real vector3f_normalize_get_length(vector3f *vector);
 struct s_clump_object_view;
 s_clump_object_view *clump_advance_member_walk(s_iterator *iterator);
 
-// Picks a combat action by priority and decides when to crouch based on the weapon and nearby allies.
+// Picks a combat action by priority and decides whether a resting actor crouches. Some weapons always ask for
+// it. Otherwise it crouches when all fighting allies within 3 are at least 0.25 farther back from the target
+// than it is, and stands up when the target comes within 2, or when it moves or has no target.
 // @retail 0x1aec30
 short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_slot_choice_argument active)
 {
@@ -158,6 +163,8 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 				}
 				if (found)
 				{
+					/* a crouching actor stays down; the test only sets a flag that is set, as in the
+					   original */
 					if (*state)
 					{
 						if (furthest >= 2.0f)
@@ -177,7 +184,7 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 	return result;
 }
 
-/* ---- slot type 0xf ---- */
+/* ---- the ranged attack, type 0xf ---- */
 
 // Gives ranged attack priority three when the actor has a usable weapon and can see its target.
 // @retail 0x1aef40
@@ -195,18 +202,20 @@ short __stdcall actor_behavior_ranged_attack_priority(long actor_index)
 	return result;
 }
 
-PRIVATE __forceinline void actor_round_timer_ticks(real arg_0, short *arg_1)
+// Rounds to a whole number of ticks in the current floating point rounding mode.
+PRIVATE __forceinline void actor_round_timer_ticks(real tick_count, short *timer)
 {
-    long local_0;
+    long rounded_ticks;
     __asm
     {
-        fld arg_0
-        fistp local_0
+        fld tick_count
+        fistp rounded_ticks
     }
-    *arg_1 = (short)local_0;
+    *timer = (short)rounded_ticks;
 }
 
-// Sets a short movement delay, schedules a call in three to ten seconds and resets the firing pose.
+// Sets a movement delay of 0.2 seconds and three to ten seconds to the next spoken line. An actor that stands
+// at the start does not crouch until it has moved.
 // @retail 0x1aefc0
 bool __stdcall actor_behavior_ranged_attack_start(long actor_index, s_slot *slot)
 {
@@ -215,8 +224,8 @@ bool __stdcall actor_behavior_ranged_attack_start(long actor_index, s_slot *slot
 	dword *seed = &g_random_seeds->deterministic_seed;
 
 	*seed = 1664525 * *seed + 1013904223;
-	real local_0 = (real)(*seed >> 16) * (1.f / 65535.f);
-	real seconds = 3.0f + 7.0f * local_0;
+	real random_fraction = (real)(*seed >> 16) * (1.f / 65535.f);
+	real seconds = 3.0f + 7.0f * random_fraction;
 	real timer = (real)g_game_time_globals->ticks_per_second * 0.2f;
 	actor_round_timer_ticks(timer, &state->timer);
 	real ticks = g_game_time_globals->ticks_per_second * seconds;
@@ -231,13 +240,15 @@ bool __stdcall actor_behavior_ranged_attack_start(long actor_index, s_slot *slot
 	return true;
 }
 
-// Switches to holding position if the search fails and checks whether to continue when visibility drops.
+// Goes over to holding position (type 5) when the search for a firing position has failed. It ends when the
+// target is no longer in clear sight, unless the actor is on its way to a firing position and
+// is_shot_obstructed is not set.
 // @retail 0x1af0a0
-short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *slot, s_slot *arg_2)
+short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *slot, s_slot *next_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_0f *state = (s_slot_0f *)slot;
-	s_slot_0f *local_0 = (s_slot_0f *)arg_2;
+	s_slot_0f *next_state = (s_slot_0f *)next_slot;
 	short finished = g_actor_behavior_result_none;
 	short result;
 
@@ -247,11 +258,13 @@ short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *
 		result = g_actor_behavior_result_continue;
 		if (state->position_search_failed)
 		{
-			local_0->timer = 3;
-			local_0->ticks = 2;
-			local_0->has_position_filter = true;
-			local_0->position_search_failed = true;
-			local_0->needs_position_search = true;
+			/* the next behavior reads these as its own: position mode 3, and it ends when the actor
+			   arrives */
+			next_state->timer = 3;
+			next_state->ticks = 2;
+			next_state->has_position_filter = true;
+			next_state->position_search_failed = true;
+			next_state->needs_position_search = true;
 			result = 5;
 		}
 		else if (prop->visibility_level < 2 &&
@@ -265,7 +278,8 @@ short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-/* the actor's weapon entry (actor_get_current_weapon_settings) as actor_lookup_engagement_limits reads it */
+/* the character's settings for the weapon it holds (actor_get_current_weapon_settings); the ranges are
+   reals */
 struct s_weapon_entry_0f
 {
 	byte unknown00[0x14];
@@ -278,7 +292,7 @@ struct s_weapon_entry_0f
 	long second_variant_maximum_range;
 };
 
-/* the squad's variant (actor_get_character_variant) */
+/* the actor's character variant (actor_get_character_variant) */
 struct s_squad_variant_0f
 {
 	byte unknown00[0x24];
@@ -290,7 +304,9 @@ struct s_squad_variant_0f
 real actor_get_remaining_path_length(long actor_index);
 void *actor_get_character_variant(long actor_index);
 
-// Returns the near and far ranges for the current weapon using the squad variant if present.
+// Gives the near range (b) and the far range (a) for the current weapon, reals passed as longs. A character
+// variant may pick another pair: its weapon_range_override counts the three pairs from 1, and 0 leaves the
+// choice to its default_index. Returns false when the character has no settings for the weapon.
 // @retail 0x1af530
 bool actor_lookup_engagement_limits(long actor_index, long *b, long *a)
 {
@@ -325,7 +341,8 @@ bool actor_lookup_engagement_limits(long actor_index, long *b, long *a)
 }
 
 static __forceinline long real_to_long(real value);
-/* a unit action state, returned by value through the caller's temporary */
+/* the pose mode of a unit's actions, 7 while it peeks from cover; it is a struct to match the original's
+   code */
 struct s_unit_action_state
 {
 	short value;
@@ -333,7 +350,8 @@ struct s_unit_action_state
 };
 s_unit_action_state unit_action_get_pose_mode(long unit_index);
 
-// Updates movement and call timers and requests the chosen firing pose when the actor arrives.
+// Runs the movement delay and the time to the next spoken line (0x96), which is asked for at most once in ten
+// seconds for the same target. Requests the chosen cover pose once the actor has arrived.
 // @retail 0x1afb30
 void __stdcall actor_behavior_ranged_attack_tick(long actor_index, s_slot *slot)
 {
@@ -372,7 +390,8 @@ void __stdcall actor_behavior_ranged_attack_tick(long actor_index, s_slot *slot)
 	}
 }
 
-// Aims at the target and sets firing and crouch controls according to visibility and movement.
+// Aims at the target and fires while it is in sight. Out of sight, the actor aims firmly (mode 4) only when
+// it stands or has less than 2 of its path left. Once it has moved it may crouch at rest.
 // @retail 0x1afcf0
 void __stdcall actor_behavior_ranged_attack_control(long actor_index, s_slot *slot)
 {
@@ -411,6 +430,8 @@ void __stdcall actor_behavior_ranged_attack_control(long actor_index, s_slot *sl
 
 /* ---- the handlers ---- */
 
+/* The children of the combat group, in the order they are tried: the type, whether it may interrupt a running
+   child, and a timer. Only vehicle boarding (0x50) has a timer; it is tried at most once a second. */
 s_slot_child g_actor_behavior_combat_child_table[27] =
 {
 	{0x2e, 1, NONE, {0}, 0.0f, 0, 0},
@@ -442,9 +463,10 @@ s_slot_child g_actor_behavior_combat_child_table[27] =
 	{0x5, 1, NONE, {0}, 0.0f, 0, 0},
 };
 
+/* The actor states in which the group may run: bits 0 to 9 stand for the alert states, bits 10 to 12 for an
+   actor on foot, driving or riding along. It is copied into the handler at start-up. */
 long g_actor_behavior_combat_mask = 0x1ffc;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_combat_mask
 s_slot_handler_1 g_actor_behavior_combat =
 {
 	{
@@ -456,9 +478,9 @@ s_slot_handler_1 g_actor_behavior_combat =
 };
 static c_slot_mask_initializer actor_combat_initialize_mask(g_actor_behavior_combat.head.mask, g_actor_behavior_combat_mask);
 
+/* the same for the ranged attack, which a driver cannot use */
 long g_actor_behavior_ranged_attack_mask = 0x17f8;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_ranged_attack_mask
 s_slot_handler_2 g_actor_behavior_ranged_attack =
 {
 	{
@@ -472,13 +494,13 @@ static c_slot_mask_initializer actor_ranged_attack_initialize_mask(g_actor_behav
 
 struct s_bsp3d;
 extern s_bsp3d *g_structure_bsp3d;
-long bsp3d_find_leaf(s_bsp3d *arg_0, long arg_2, point3f *arg_1);
-long object_get_controlling_parent(long arg_0);
+long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
+long object_get_controlling_parent(long object_index);
 struct s_object_motion_view;
-void prop_sample_object_motion(long arg_0, s_object_motion_view *arg_1);
-void actor_predict_aim_origin(long arg_0, long arg_1, point3f const *arg_2, void const *arg_3, void const *arg_4, point3f *arg_5);
+void prop_sample_object_motion(long object_index, s_object_motion_view *result);
+void actor_predict_aim_origin(long object_index, long mode, point3f const *reference, void const *facing, void const *offsets, point3f *position);
 struct s_collision_test_result;
-bool __stdcall collision_trace_line(long arg_0, point3f const *arg_1, vector3f const *arg_2, long arg_3, long arg_4, s_collision_test_result *arg_5);
+bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector, long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
 
 struct s_firing_target_motion
 {
@@ -489,6 +511,7 @@ struct s_firing_target_motion
 	byte field_26[0x5c - 0x26];
 };
 
+/* the part of a target's observed state that the line of fire needs */
 struct s_firing_target_location
 {
 	byte field_0[0x2c];
@@ -517,45 +540,46 @@ struct s_firing_structure_leaves
 	byte *bsp_leaf_table;
 };
 
-short __stdcall ai_rate_line_of_sight(short arg_2, point3f const *arg_1, point3f const *arg_4, short arg_3,
- long arg_0, long arg_5, bool arg_6, bool arg_7, bool arg_8, long *arg_9);
+short __stdcall ai_rate_line_of_sight(short origin_cluster_index, point3f const *origin, point3f const *target, short target_cluster_index,
+ long ignore_object_index, long extra_trace_mode, bool ignores_breakable_surfaces, bool is_in_vehicle, bool accepts_any_hit, long *blocking_object_index);
 
-
-// Rates how much the line from a proposed firing point to the target is obstructed.
+// Rates the line of fire from a firing position to a target: 0 clear, 2 blocked within 1 of its start, 4
+// otherwise blocked. It starts 0.05 above the position in aim mode 0, else where the unit would aim from
+// there. The target's motion is sampled but not used, as in the original.
 // @retail 0x1af5c0
-short actor_rate_line_of_fire(long arg_0, long arg_1, point3f const *arg_2, long arg_3)
+short actor_rate_line_of_fire(long actor_index, long prop_index, point3f const *firing_position, long aim_mode)
 {
-	s_actor_view *local_0 = actor_get(arg_0);
-	s_prop_node_view *local_1 = prop_node_get(arg_1);
-	s_firing_target_location *local_2 = (s_firing_target_location *)prop_state_get_from_ref((s_prop_datum *)local_1);
-	long local_19 = local_1->object_index;
-	s_firing_target_header *local_3 = &((s_firing_target_header *)g_object_headers->data)[local_19 & 0xffff];
-	s_ai_object *local_4 = local_3->target_datum;
-	s_firing_target_motion local_7;
-	long local_8;
+	s_actor_view *actor = actor_get(actor_index);
+	s_prop_node_view *prop = prop_node_get(prop_index);
+	s_firing_target_location *target_location = (s_firing_target_location *)prop_state_get_from_ref((s_prop_datum *)prop);
+	long target_object_index = prop->object_index;
+	s_firing_target_header *target_header = &((s_firing_target_header *)g_object_headers->data)[target_object_index & 0xffff];
+	s_ai_object *target_object = target_header->target_datum;
+	s_firing_target_motion target_motion;
+	long ignored_object_index;
 	point3f position;
 	long cluster_index = NONE;
 	{
-	point3f local_5 = *arg_2;
+	point3f base_position = *firing_position;
 
-	prop_sample_object_motion(local_19, (s_object_motion_view *)&local_7);
-	local_19 = local_1->object_index;
-	local_3 = &((s_firing_target_header *)g_object_headers->data)[local_19 & 0xffff];
-	if (local_3->object_kind == 0 && ((s_firing_target_parent *)local_4)->parent_index != NONE)
-		local_8 = object_get_controlling_parent(((s_firing_target_parent *)local_4)->parent_index);
+	prop_sample_object_motion(target_object_index, (s_object_motion_view *)&target_motion);
+	target_object_index = prop->object_index;
+	target_header = &((s_firing_target_header *)g_object_headers->data)[target_object_index & 0xffff];
+	if (target_header->object_kind == 0 && ((s_firing_target_parent *)target_object)->parent_index != NONE)
+		ignored_object_index = object_get_controlling_parent(((s_firing_target_parent *)target_object)->parent_index);
 	else
-		local_8 = object_get_controlling_parent(local_19);
-	if ((short)arg_3 == 0)
+		ignored_object_index = object_get_controlling_parent(target_object_index);
+	if ((short)aim_mode == 0)
 	{
-		position = local_5;
+		position = base_position;
 		position.z += 0.05f;
 	}
 	else
-		actor_predict_aim_origin(local_0->unit_index, arg_3, &local_5, NULL, NULL, &position);
+		actor_predict_aim_origin(actor->unit_index, aim_mode, &base_position, NULL, NULL, &position);
 	}
 	long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, &position);
 	if (leaf_index != NONE)
 		cluster_index = *(short *)(((s_firing_structure_leaves *)g_loaded_level_section)->bsp_leaf_table + leaf_index * 8);
-	return ai_rate_line_of_sight((short)cluster_index, &position, &local_2->sight_point, local_2->cluster_index, local_8, 0, false,
-		local_0->vehicle_index != NONE, true, NULL);
+	return ai_rate_line_of_sight((short)cluster_index, &position, &target_location->sight_point, target_location->cluster_index, ignored_object_index, 0, false,
+		actor->vehicle_index != NONE, true, NULL);
 }

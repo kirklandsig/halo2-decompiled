@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* SOUND_TRANSMISSION_AND_EFFECTS.CPP: sound transmission helpers: whether a listener hears
-   a sound through the structure's clusters, the effect parameters of a
-   sound's environment, and the conversions of its DSP parameters */
+/* How the level and effects change a sound: whether it reaches a listener at all, how much walls, portals and
+   doors between them hold it back, and the parameter blocks that its sound effects send to the sound
+   processor. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -17,7 +17,7 @@
 real tag_function_evaluate_fraction(void const *function, real input, real range);
 real tag_function_evaluate(s_tag_data const *function, real input, real range);
 
-/* rounds as the x87 does (random_real_between's fld/fistp idiom) */
+/* Rounds to the nearest whole number, as the floating-point unit does. */
 static __forceinline long real_to_long(real value)
 {
 	long result;
@@ -33,7 +33,8 @@ static __forceinline long real_to_long(real value)
 struct s_structure_bsp_view;
 real sound_cluster_pair_distance(s_structure_bsp_view *bsp, long cluster_a, long cluster_b);
 
-/* a sound as the transmission test reads it */
+/* the location of a sound (s_sound_source_location); type is its spatialization mode, and bsp_index holds its
+   leaf */
 struct s_sound_transmission_view
 {
 	byte flags;
@@ -45,8 +46,10 @@ struct s_sound_transmission_view
 	short cluster_index;
 };
 
-/* whether a listener may hear a sound: always without a listener, never
-   when the sound is in another structure or cluster too far away */
+/* Tells whether a sound cannot reach a listener, which is also so without a listener. A sound with a place in
+   the world reaches one in the same leaf or cluster, or one whose cluster is less than 256 away. scale
+   multiplies that distance; sound_source_find_listener passes the sound's distance as a fraction of its
+   maximum distance. */
 // @retail 0x221da0
 bool sound_listener_is_unreachable(long listener_index, s_sound_transmission_view const *sound, real scale)
 {
@@ -77,7 +80,7 @@ long sound_dsp_encode_fixed24(real value);
 real vector3f_normalize_get_length(vector3f *v);
 real sound_speaker_get_gain(point3f const *direction, long speaker, bool linear);
 
-/* the gain of a speaker for a direction */
+/* Returns the gain of one of the five speakers for a direction, from 0 to 1, or 1 for any other number. */
 // @retail 0x222250
 real sound_effect_speaker_gain(vector3f const *direction, long speaker)
 {
@@ -96,7 +99,10 @@ real sound_effect_speaker_gain(vector3f const *direction, long speaker)
 
 /* ---- the effect data blocks of a sound effect ---- */
 
-/* a DSP effect data block (src/sound_driver_channels.cpp reads them) */
+/* The start of a block of effect parameters, which sound_driver_apply_effect_blocks reads. effect_mask has a
+   bit for each effect of the sound processor that the block goes to, offset is the place in the effect's
+   memory, and size is the number of bytes that follow. Flag 1 marks a block for an effect as a whole, not for
+   its memory, and flag 2 a block that is not sent. */
 struct s_effect_data_header
 {
 	dword effect_mask;
@@ -112,7 +118,7 @@ struct s_effect_data_block
 	long data[1];
 };
 
-/* a parameter of an effect component (16 bytes) */
+/* a parameter of an effect component: type 0 is a whole number, 1 a real */
 struct s_effect_parameter
 {
 	long type;
@@ -121,8 +127,7 @@ struct s_effect_parameter
 	real maximum;
 };
 
-/* an effect component (0x18 bytes): the effect it drives and the data
-   written to it, then its parameters */
+/* a component of a sound effect: the name of its effect, the start of its block, and its parameters */
 struct s_effect_component
 {
 	long name;
@@ -138,7 +143,7 @@ struct s_effect_components
 	s_effect_component *components;
 };
 
-/* a function driving a parameter from the effect's inputs (16 bytes) */
+/* a function that sets a parameter from the inputs of the effect; period is that of the time, in seconds */
 struct s_effect_function
 {
 	short input;
@@ -147,7 +152,9 @@ struct s_effect_function
 	real period;
 };
 
-/* how a template sets the parameters of one component (0x1c bytes) */
+/* How a template sets the parameters of one component. parameter_mask has a bit for each parameter that it
+   sets, and sources an entry for each of those: twice an index, plus 1 if it is into functions and not
+   constants. */
 struct s_effect_component_overrides
 {
 	long function_count;
@@ -159,7 +166,7 @@ struct s_effect_component_overrides
 	dword parameter_mask;
 };
 
-/* a sound effect template's settings of the components */
+/* a template's settings for the components that component_mask has a bit for */
 struct s_effect_overrides
 {
 	long count;
@@ -168,8 +175,8 @@ struct s_effect_overrides
 	dword component_mask;
 };
 
-/* the inputs of the effect functions: four values, then the direction of
-   the sound */
+/* The inputs of the functions of an effect: 0, the time that the sound has played in seconds, its scale, and
+   its gain by position; then its direction. */
 struct s_effect_inputs
 {
 	real values[4];
@@ -178,7 +185,10 @@ struct s_effect_inputs
 
 dword sound_effect_get_dsp_mask(long string_handle, long index);
 
-/* fills the data block of one component of a sound effect */
+/* Fills the block of one component, for one speaker or, with NONE, for all. The time is taken within the
+   period of the function, and the gain by position is multiplied by that of the speaker. A parameter in an
+   effect's memory is stored as a whole number or a 24-bit fraction. A block for an effect as a whole begins
+   with the number of the effect and keeps reals as they are. */
 // @retail 0x2222c0
 void sound_effect_build_component_block(s_effect_component const *component, s_effect_component_overrides const *overrides,
 	s_effect_inputs const *inputs, long speaker, s_effect_data_block *block)
@@ -279,8 +289,8 @@ void sound_effect_build_component_block(s_effect_component const *component, s_e
 	}
 }
 
-/* writes the data blocks of a sound effect's components to a buffer: their
-   count, then each block; the size in bytes goes to buffer_size */
+/* Writes the number of components of a sound effect to a buffer, and then their blocks. One kind of component
+   gets a block for each of the four speakers. buffer_size becomes the size in bytes. */
 // @retail 0x2225a0
 void sound_effect_build_dsp_buffer(s_effect_overrides const *overrides, s_effect_components const *components, s_effect_inputs const *inputs,
 	long *buffer, long *buffer_size)
@@ -318,7 +328,7 @@ void sound_effect_build_dsp_buffer(s_effect_overrides const *overrides, s_effect
 	}
 }
 
-/* the environment effects of a sound */
+/* a component of a sound effect, viewed for its name */
 struct s_sound_effect_entry
 {
 	byte unknown00[8];
@@ -355,7 +365,7 @@ struct s_sound_effect_request
 	long handle;
 };
 
-/* the voice effect settings (include/network_voice.h) */
+/* the voice effect settings, declared in network_voice.h */
 struct s_voice_effects;
 extern s_voice_effects *g_sound_effects_image;
 
@@ -369,7 +379,8 @@ static inline s_sound_effect_template_view *sound_effect_source_get_template(s_s
 	return source->template_count > 0 ? source->templates : NULL;
 }
 
-// Sets the voice effect and mix bin on a play request when its effect template supplies them.
+// Sets the voice effect and the mix bin of a sound that is about to start, from the first component of its
+// effect. The effect of its own playback settings goes before that of its class.
 // @retail 0x2226b0
 void sound_effect_set_request_routing(long tag_index, s_sound_effect_request *request)
 {
@@ -423,8 +434,7 @@ void sound_effect_set_request_routing(long tag_index, s_sound_effect_request *re
 
 /* ---- the effects of a sound's playback ---- */
 
-/* a sound effect of a playback (its template): the effect definition's tag
-   and the template's settings */
+/* a sound effect of a playback: the tag of the effect and the template's settings for it */
 struct s_playback_sound_effect
 {
 	byte unknown00[4];
@@ -434,7 +444,7 @@ struct s_playback_sound_effect
 	s_effect_overrides *overrides;
 };
 
-/* a platform playback, or a sound class's (0x34 bytes) */
+/* the playback settings of a sound, or those of its class */
 struct s_platform_playback_view
 {
 	byte unknown00[0x14];
@@ -456,7 +466,7 @@ struct s_sound_effect_tag_view
 	s_effect_components *components;
 };
 
-/* the effect data of a sound: data blocks and their size in bytes */
+/* the effect data of a sound: the number of components, their blocks, and the size of it all in bytes */
 struct s_sound_effect_buffer
 {
 	long data[0x100];
@@ -500,7 +510,8 @@ static inline s_effect_components *sound_effect_tag_get_components(long tag_inde
 	return ((s_sound_effect_tag_view *)g_tag_instances[tag_index & 0xffff].bytes)->components;
 }
 
-/* the effects of a sound played through its class and its playback */
+/* Collects the effects of a sound: a filter, a pitch and a filter oscillator, and the blocks of its sound
+   effect. Each one in its own playback settings goes before that of its class. */
 // @retail 0x222770
 void sound_playback_build_effects(long tag_index, long handle, s_effect_inputs const *inputs, s_sound_playback_effects *effects)
 {
@@ -553,7 +564,7 @@ void sound_playback_build_effects(long tag_index, long handle, s_effect_inputs c
 
 	if (source)
 	{
-		/* retail reads the playback's effect here, whichever was chosen */
+		/* The original reads the effect of the sound's own playback here, even if the class's was chosen. */
 		s_playback_sound_effect *effect = playback->effect_count > 0 ? playback->effects : NULL;
 
 		sound_effect_build_dsp_buffer(effect->overrides, sound_effect_tag_get_components(effect->definition_tag_index), inputs,
@@ -565,7 +576,8 @@ void sound_playback_build_effects(long tag_index, long handle, s_effect_inputs c
 	}
 }
 
-/* the effect data of a platform playback */
+/* Writes the effect data of playback settings that belong to no sound. Without an effect the buffer is left
+   as it is. */
 // @retail 0x2228d0
 void sound_platform_build_effect_buffer(long handle, s_sound_effect_buffer *buffer, s_effect_inputs const *inputs)
 {
@@ -583,28 +595,30 @@ void sound_platform_build_effect_buffer(long handle, s_sound_effect_buffer *buff
 	}
 }
 
-/* ---- the sound environment a point hears ---- */
+/* ---- sound through walls, portals and doors ---- */
 
 struct s_structure_bsp_planes_view;
 struct s_bsp3d_disk;
 long sound_cluster_find_nearest_portal(long cluster_index, point3f const *point, real *distance);
 real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner, s_bsp3d_disk const *disk, point3f const *point);
 
-/* the structure's sound environments, as their disks (0x24 bytes) */
+/* a cluster portal, which structure_portal_distance_to_point reads as a disk */
 struct s_sound_environment_disk_view
 {
 	byte unknown00[0x24];
 };
 
+/* the level, viewed for its cluster portals */
 struct s_sound_environment_bsp_view
 {
 	byte unknown00[0x60];
 	s_sound_environment_disk_view *environments;
 };
 
-/* how much a point is inside the sound environment nearest to a source in
-   a cluster: 0 at its disk, approaching 1 far away; and a value of the
-   source */
+/* Finds the portal of a cluster that is nearest to point. The first result grows with the distance d from
+   listener to that portal, as 1 - 1 / (d + 1), and the second is the entry of values at index. For a cluster
+   without portals they are 1 and 0. The only caller passes the camera as point and the sound's position as
+   listener. */
 // @retail 0x222150
 void sound_portal_get_attenuation(long cluster_index, real const *values, point3f const *point, point3f const *listener, long index, real *result)
 {
@@ -616,9 +630,9 @@ void sound_portal_get_attenuation(long cluster_index, real const *values, point3
 	{
 		s_sound_environment_disk_view *disk = &bsp->environments[environment_index];
 		real value = values[index];
-		real local_1 = structure_portal_distance_to_point((s_structure_bsp_planes_view const *)bsp, (s_bsp3d_disk const *)disk, listener);
+		real portal_distance = structure_portal_distance_to_point((s_structure_bsp_planes_view const *)bsp, (s_bsp3d_disk const *)disk, listener);
 		result[1] = value;
-		result[0] = (real)(1.0 - 1.0f / (local_1 + 1.0f));
+		result[0] = (real)(1.0 - 1.0f / (portal_distance + 1.0f));
 	}
 	else
 	{
@@ -627,6 +641,9 @@ void sound_portal_get_attenuation(long cluster_index, real const *values, point3
 	}
 }
 
+/* A sound to be tested for one listener (s_voice_position_entry). obstruction, portal_attenuation and
+   occlusion are the results, from 0 to 1. The hits are where the path meets the level from the listener's and
+   the sound's end. */
 struct s_sound_voice_obstruction_test
 {
 	long field_0;
@@ -644,6 +661,7 @@ struct s_sound_obstruction_trace_result
 	byte field_4[0x418];
 };
 
+/* a cluster of the level, viewed for its environment path */
 struct s_sound_cluster_environment_path
 {
 	byte field_0[0x7a];
@@ -655,13 +673,14 @@ struct s_collision_bsp_test_vector_result;
 struct s_slot_entry_list;
 extern s_slot_entry_list *g_structure_collision_bsp;
 extern byte *g_breakable_surface_state;
-bool collision_bsp_trace_segment(dword arg_0, s_slot_entry_list *arg_1, s_collision_bsp_test_vector_result *arg_2,
-	real arg_3, long arg_4, byte const *arg_5, point3f const *arg_6, vector3f const *arg_7);
-void sound_portal_get_attenuation(long arg_0, real const *arg_2, point3f const *arg_1,
-	point3f const *arg_3, long arg_4, real *arg_5);
+bool collision_bsp_trace_segment(dword test_flags, s_slot_entry_list *bsp, s_collision_bsp_test_vector_result *result,
+	real maximum_fraction, long breakable_count, byte const *intact_surface_mask, point3f const *segment_start, vector3f const *segment_offset);
+void sound_portal_get_attenuation(long cluster_index, real const *values, point3f const *point,
+	point3f const *listener, long index, real *result);
 
-void vector3f_negate(vector3f const *vector, vector3f *result); /* forced inline in src/object_transforms.cpp */
+void vector3f_negate(vector3f const *vector, vector3f *result);
 
+/* the point at a fraction t of a vector from a point */
 PRIVATE inline void sound_obstruction_hit_point(point3f const *point, vector3f const *vector, real t, point3f *result)
 {
 	result->x = vector->i * t + point->x;
@@ -669,74 +688,79 @@ PRIVATE inline void sound_obstruction_hit_point(point3f const *point, vector3f c
 	result->z = vector->k * t + point->z;
 }
 
-// Computes voice attenuation using collision traces or cluster distance, portal distance and door gain.
+// Works out how much the level holds back a sound on its way to a listener's camera; nothing is changed if
+// both are in the same leaf. obstruction grows by the part of the straight path between the first hits from
+// each end or, without traces, by the share of the distance between their clusters in the sum of that and the
+// straight distance. For a sound in another cluster, occlusion becomes the door gain of its cluster, and
+// portal_attenuation tells how far the sound is from the nearest portal of the camera's cluster.
 // @retail 0x221e30
-void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *arg_0, real const *arg_1, s_local_camera const *arg_2)
+void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, real const *cluster_gains, s_local_camera const *camera)
 {
-	if (*(long const *)arg_2->leaf_index != arg_0->leaf_index)
+	if (*(long const *)camera->leaf_index != test->leaf_index)
 	{
-		real local_0 = 0.0f;
-		s_structure_bsp_view *local_13 = (s_structure_bsp_view *)g_loaded_level_section;
-		if (!arg_0->skip_raycast)
+		real blocked_fraction = 0.0f;
+		s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
+		if (!test->skip_raycast)
 		{
-			s_sound_obstruction_trace_result local_1, local_2;
+			s_sound_obstruction_trace_result forward_result, reverse_result;
 			vector3f ray, reverse_ray;
-			byte const *local_5 = g_breakable_surface_state + g_scenario_loaded_structure * 0x20 + 1;
-			vector3d_from_points3d(&arg_2->position, &arg_0->position, &ray);
-			if (collision_bsp_trace_segment(1, g_structure_collision_bsp, (s_collision_bsp_test_vector_result *)&local_1,
-				1.0f, 0x100, local_5, &arg_2->position, &ray))
+			byte const *intact_surface_mask = g_breakable_surface_state + g_scenario_loaded_structure * 0x20 + 1;
+			vector3d_from_points3d(&camera->position, &test->position, &ray);
+			if (collision_bsp_trace_segment(1, g_structure_collision_bsp, (s_collision_bsp_test_vector_result *)&forward_result,
+				1.0f, 0x100, intact_surface_mask, &camera->position, &ray))
 			{
 				vector3f_negate(&ray, &reverse_ray);
-				if (collision_bsp_trace_segment(1, g_structure_collision_bsp, (s_collision_bsp_test_vector_result *)&local_2,
-					1.0f, 0x100, local_5, &arg_0->position, &reverse_ray))
+				if (collision_bsp_trace_segment(1, g_structure_collision_bsp, (s_collision_bsp_test_vector_result *)&reverse_result,
+					1.0f, 0x100, intact_surface_mask, &test->position, &reverse_ray))
 				{
-					local_0 = 1.0f - local_2.hit_fraction - local_1.hit_fraction;
-					local_0 = PIN(local_0, 0.0f, 1.0f);
-					if (local_0 > 0.0f)
+					blocked_fraction = 1.0f - reverse_result.hit_fraction - forward_result.hit_fraction;
+					blocked_fraction = PIN(blocked_fraction, 0.0f, 1.0f);
+					if (blocked_fraction > 0.0f)
 					{
-						arg_0->has_hit = true;
-						sound_obstruction_hit_point(&arg_2->position, &ray, local_1.hit_fraction, &arg_0->forward_hit_point);
-						arg_0->forward_hit_fraction = local_1.hit_fraction;
-						sound_obstruction_hit_point(&arg_0->position, &reverse_ray, local_2.hit_fraction, &arg_0->reverse_hit_point);
-						arg_0->reverse_hit_fraction = local_2.hit_fraction;
+						test->has_hit = true;
+						sound_obstruction_hit_point(&camera->position, &ray, forward_result.hit_fraction, &test->forward_hit_point);
+						test->forward_hit_fraction = forward_result.hit_fraction;
+						sound_obstruction_hit_point(&test->position, &reverse_ray, reverse_result.hit_fraction, &test->reverse_hit_point);
+						test->reverse_hit_fraction = reverse_result.hit_fraction;
 					}
 				}
 				else
-					local_0 = 1.0f - local_1.hit_fraction;
+					blocked_fraction = 1.0f - forward_result.hit_fraction;
 			}
 		}
-		else if (!arg_0->is_non_spatial && arg_2->index != arg_0->cluster_index)
+		else if (!test->is_non_spatial && camera->index != test->cluster_index)
 		{
-			real local_6 = sound_cluster_pair_distance(local_13, arg_2->index, arg_0->cluster_index);
-			real local_7 = distance3d(&arg_2->position, &arg_0->position);
-			local_0 = 1.0f - local_7 / ((local_7 + local_6) > 0.001f ? (local_7 + local_6) : 0.001f);
+			real cluster_distance = sound_cluster_pair_distance(bsp, camera->index, test->cluster_index);
+			real direct_distance = distance3d(&camera->position, &test->position);
+			blocked_fraction = 1.0f - direct_distance / ((direct_distance + cluster_distance) > 0.001f ? (direct_distance + cluster_distance) : 0.001f);
 		}
-		if (arg_2->index != NONE && arg_0->cluster_index != NONE && arg_2->index != arg_0->cluster_index)
+		if (camera->index != NONE && test->cluster_index != NONE && camera->index != test->cluster_index)
 		{
-			if (arg_0->is_non_spatial)
+			if (test->is_non_spatial)
 			{
-				arg_0->portal_attenuation = 0.0f;
-				arg_0->occlusion = arg_1[arg_0->cluster_index];
+				test->portal_attenuation = 0.0f;
+				test->occlusion = cluster_gains[test->cluster_index];
 			}
 			else
 			{
 				real values[2];
-				sound_portal_get_attenuation(arg_2->index, arg_1, &arg_2->position,
-					&arg_0->position, arg_0->cluster_index, values);
-				s_sound_cluster_environment_path const *local_9 = *(s_sound_cluster_environment_path const **)((byte *)local_13 + 0xa0);
-				if (local_9[arg_2->index].environment_path_index != local_9[arg_0->cluster_index].environment_path_index)
-					arg_0->portal_attenuation = values[0];
+				sound_portal_get_attenuation(camera->index, cluster_gains, &camera->position,
+					&test->position, test->cluster_index, values);
+				s_sound_cluster_environment_path const *clusters = *(s_sound_cluster_environment_path const **)((byte *)bsp + 0xa0);
+				if (clusters[camera->index].environment_path_index != clusters[test->cluster_index].environment_path_index)
+					test->portal_attenuation = values[0];
 				else
-					arg_0->portal_attenuation = 0.0f;
-				arg_0->occlusion = values[1];
+					test->portal_attenuation = 0.0f;
+				test->occlusion = values[1];
 			}
 		}
-		arg_0->obstruction += local_0;
+		test->obstruction += blocked_fraction;
 	}
 }
 
 #include "sound_cluster_audibility.h"
 
+/* the same record as s_sound_voice_obstruction_test, as the list of sounds to be tested holds it */
 struct s_voice_position_entry
 {
 	long listener;
@@ -754,13 +778,12 @@ struct s_voice_position_batch
 };
 
 typedef void *(__fastcall *constructor_proc)(void *);
-void __stdcall vector_constructor_iterator(void *arg_0, unsigned arg_1, int arg_2, constructor_proc arg_3);
-void *__fastcall havok_noop_constructor(void *arg_0);
-real sound_portal_get_obstruction(long arg_0);
+void __stdcall vector_constructor_iterator(void *array, unsigned size, int count, constructor_proc constructor);
+void *__fastcall havok_noop_constructor(void *object);
+real sound_portal_get_obstruction(long index);
 
-/* the per-cluster gains of one listener, cleared before use (a plain memset of a local this large makes
-   VC realign the frame with `and esp, -8`; retail's clear doesn't, as with sound_system_update's value tables)
-   */
+/* The door gain of each cluster for one listener. It is cleared by a member function to match the original's
+   code. */
 struct s_cluster_gain_table
 {
 	real gains[0x200];
@@ -772,58 +795,58 @@ struct s_cluster_gain_table
 	}
 };
 
-/* raises each cluster's gain to the door gain of every door audible from the listener's cluster,
-   then runs the voices of that listener against the gains */
+/* Tests the sounds of one listener. First each cluster on the far side of a door that matters to the camera's
+   cluster gets the highest gain of all such doors, from sound_portal_get_obstruction. */
 // @retail 0x221a70
-void __stdcall sound_listener_test_voice_obstruction(long arg_0, s_voice_position_batch *arg_1)
+void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voice_position_batch *batch)
 {
-	s_local_camera *local_0 = local_camera_get(arg_0);
-	if (local_0 && local_0->index != NONE)
+	s_local_camera *camera = local_camera_get(listener_index);
+	if (camera && camera->index != NONE)
 	{
-		s_structure_bsp_view *local_1 = (s_structure_bsp_view *)g_loaded_level_section;
-		s_cluster_gain_table local_13;
-		real *local_2 = local_13.clear();
-		if (local_1->audibility_count > 0)
+		s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
+		s_cluster_gain_table gain_table;
+		real *cluster_gains = gain_table.clear();
+		if (bsp->audibility_count > 0)
 		{
-			s_structure_audibility *audibility = local_1->audibility;
-			dword local_4[4];
-			memset(local_4, 0, sizeof(local_4));
-			sound_cluster_get_door_mask(local_1, local_4, local_0->index);
-			for (long local_5 = 0; local_5 < audibility->door_count; local_5++)
+			s_structure_audibility *audibility = bsp->audibility;
+			dword door_mask[4];
+			memset(door_mask, 0, sizeof(door_mask));
+			sound_cluster_get_door_mask(bsp, door_mask, camera->index);
+			for (long door_index = 0; door_index < audibility->door_count; door_index++)
 			{
-				if (bit_vector_test(local_4, local_5))
+				if (bit_vector_test(door_mask, door_index))
 				{
-					long local_6 = local_1->audibility->clusters[local_5];
-					if (local_6 != NONE)
+					long machine_index = bsp->audibility->clusters[door_index];
+					if (machine_index != NONE)
 					{
-						real local_7 = sound_portal_get_obstruction(local_6);
-						dword local_8[2][16];
-						vector_constructor_iterator(local_8, 0x40, 2, havok_noop_constructor);
-						sound_door_get_cluster_masks(local_1, local_8[0], local_5, local_8[1]);
-						long local_9;
-						if (bit_vector_test(local_8[0], local_0->index))
-							local_9 = 1;
-						else if (bit_vector_test(local_8[1], local_0->index))
-							local_9 = 0;
+						real door_gain = sound_portal_get_obstruction(machine_index);
+						dword side_masks[2][16];
+						vector_constructor_iterator(side_masks, 0x40, 2, havok_noop_constructor);
+						sound_door_get_cluster_masks(bsp, side_masks[0], door_index, side_masks[1]);
+						long far_side;
+						if (bit_vector_test(side_masks[0], camera->index))
+							far_side = 1;
+						else if (bit_vector_test(side_masks[1], camera->index))
+							far_side = 0;
 						else
 							continue;
-						for (long local_11 = 0; local_11 < local_1->cluster_count; local_11++)
+						for (long cluster_index = 0; cluster_index < bsp->cluster_count; cluster_index++)
 						{
-							if (local_11 != local_0->index && (bit_vector_test(local_8[local_9], local_11)))
+							if (cluster_index != camera->index && (bit_vector_test(side_masks[far_side], cluster_index)))
 							{
-								real gain = local_2[local_11];
-								local_2[local_11] = gain > local_7 ? gain : local_7;
+								real gain = cluster_gains[cluster_index];
+								cluster_gains[cluster_index] = gain > door_gain ? gain : door_gain;
 							}
 						}
 					}
 				}
 			}
 		}
-		long count = arg_1->count;
-		for (long local_12 = 0; local_12 < count; local_12++)
+		long count = batch->count;
+		for (long entry_index = 0; entry_index < count; entry_index++)
 		{
-			if (arg_1->entries[local_12].listener == arg_0)
-				sound_voice_test_source_transmission((s_sound_voice_obstruction_test *)&arg_1->entries[local_12], local_2, local_0);
+			if (batch->entries[entry_index].listener == listener_index)
+				sound_voice_test_source_transmission((s_sound_voice_obstruction_test *)&batch->entries[entry_index], cluster_gains, camera);
 		}
 	}
 }

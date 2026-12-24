@@ -1,9 +1,10 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): constructing a description with a
-// vector of (1, 1, 1, 0) in place.
+// Havok (third-party physics library): the default settings of a box shape. It is one of the callbacks in
+// g_havok_box_shape_callback_table.
 #include <new>
 #include <xmmintrin.h>
 
+// The settings a box is built with: a user value (field_0), a radius (field_4) and the half extents.
 struct s_havok_shape_description
 {
 	long field_0;
@@ -36,7 +37,8 @@ struct s_havok_default_box_description : s_havok_radius_description
 	}
 };
 
-// Constructs a box description in place with the default radius and all three half extents set to one.
+// Constructs a box description in the memory given, with the default radius (g_havok_default_convex_radius)
+// and all three half extents set to one.
 // @retail 0x2fe2d0
 void __cdecl havok_box_type_init_description(void *memory)
 {

@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-#include "view_context_storage.h"
-/* SHADER_EXTERNAL_VECTOR.CPP: vector getters */
+/* A shader pass can take colors and directions from the camera, fog, lights, the current object
+   or a HUD widget. Each vector input selects three components from one of these sources. */
 
+#include "view_context_storage.h"
 #include "base_definitions.h"
 #include "camera_storage.h"
 #include "frame_storage.h"
@@ -17,9 +18,6 @@ struct s_default_color_view
 	vector3f vector;
 };
 
-/* two vectors of the view result block g_light_projection_constants (include/reset_storage.h), which
-   light_begin_rendering passes to 0x497a0 to fill: its reals 24 to 26 and 28 to 30 (0x4859dc and 0x4859ec,
-   verified at 0x33a0d and 0x33a27, inside g_light_projection_constants's 36) */
 s_shader_external_vectors *g_shader_input_context;
 s_default_color_view *g_color_argb_black = (s_default_color_view *)&g_color_opaque_black;
 
@@ -46,7 +44,8 @@ struct s_shader_player_values
 };
 extern s_shader_player_values g_interface_draw_inputs;
 
-// Gives a color or vector shader input by its number: light, fog, object lighting, object or player colors.
+// The selector is the vector's key in the shader input table. Missing object tints default to white.
+// Without a context, the object's lighting vectors default to zero. Biped transparency needs a context.
 // @retail 0x33980
 void shader_external_vector_get(long selector, vector3f *out)
 {
@@ -77,6 +76,8 @@ void shader_external_vector_get(long selector, vector3f *out)
 		else *out = (*(vector3f *)g_color_rgb_white);
 		break;
 	}
+	/* In light_begin_rendering, light_build_projection_constants writes the primary and secondary
+	   colors at indices 24 to 26 and 28 to 30 of the 36 values in g_light_projection_constants. */
 	case 5:
 		copy_vector(out, &(*(vector3f *)&g_reset_storage.projection_constants[24]));
 		break;
@@ -113,11 +114,12 @@ void shader_external_vector_get(long selector, vector3f *out)
 	case 19:
 		copy_vector(out, &g_frame_storage.plane_color);
 		break;
+	/* Each channel reads its scale from g_reset_storage again after the previous store.
+	   Selector 35 halves the primary light before clamping. Selector 24 boosts the ambient light. */
 	case 23:
 	{
 		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->primary_color;
 		*out = *vector;
-		/* the scale is a member of the reset storage aggregate: it is read again after every store through out */
 		out->i = pin_unit(out->i * g_reset_storage.primary_light_scale);
 		out->j = pin_unit(out->j * g_reset_storage.primary_light_scale);
 		out->k = pin_unit(out->k * g_reset_storage.primary_light_scale);
@@ -127,7 +129,6 @@ void shader_external_vector_get(long selector, vector3f *out)
 	{
 		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->primary_color;
 		*out = *vector;
-		/* the scale is a member of the reset storage aggregate: it is read again after every store through out */
 		out->i = pin_unit(out->i * g_reset_storage.primary_light_scale * 0.5f);
 		out->j = pin_unit(out->j * g_reset_storage.primary_light_scale * 0.5f);
 		out->k = pin_unit(out->k * g_reset_storage.primary_light_scale * 0.5f);
@@ -137,12 +138,12 @@ void shader_external_vector_get(long selector, vector3f *out)
 	{
 		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->ambient_color;
 		*out = *vector;
-		/* the scale is a member of the reset storage aggregate: it is read again after every store through out */
 		out->i = pin_unit((g_reset_storage.ambient_light_boost + 1.0f) * out->i);
 		out->j = pin_unit((g_reset_storage.ambient_light_boost + 1.0f) * out->j);
 		out->k = pin_unit((g_reset_storage.ambient_light_boost + 1.0f) * out->k);
 		break;
 	}
+	/* Selectors 25 through 32 pair each fog color with that color multiplied by its fog amount. */
 	case 25:
 		copy_vector(out, &g_frame_storage.first_layer_color);
 		break;
@@ -189,6 +190,8 @@ void shader_external_vector_get(long selector, vector3f *out)
 		out->k = value;
 		break;
 	}
+	/* The fog sheet uses this direction and the offset from scalar input 39.
+	   Both are zero unless the sheet has a positive distance range. */
 	case 41:
 		if (g_render_view_storage.view_context.fog_sheet_index != NONE && g_render_view_storage.view_context.sheet_end_distance > g_render_view_storage.view_context.sheet_start_distance)
 		{

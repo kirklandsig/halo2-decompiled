@@ -1,5 +1,5 @@
-/* EFFECTS.H: the effects, their locations and the particle systems they
-   start (src/effect_instances.cpp, src/particle_simulation_and_rendering.cpp) */
+/* The effects, their tag, their locations and the particle systems they start (src/effect_instances.cpp and
+   src/particle_simulation_and_rendering.cpp). */
 
 #ifndef EFFECTS_H
 #define EFFECTS_H
@@ -27,7 +27,7 @@ struct s_effect_owner
 	short team;
 };
 
-/* what an effect is started near (s_effect_parameters::source) */
+/* the collision that an effect is started at (s_effect_parameters::source); index is its cluster */
 struct s_effect_source
 {
 	byte unknown00[8];
@@ -36,7 +36,10 @@ struct s_effect_source
 	short index;
 };
 
-/* what a new effect is made from (0x60 bytes) */
+/* What a new effect is made from (0x60 bytes). attached lets it follow the object, uses_object_functions
+   takes its scales and color from the object's functions, forces_creation starts it at any distance and also
+   when its tag is marked deterministic, and colors_set says that color_a and color_b hold its colors. origin
+   is the tint color. */
 struct s_effect_parameters
 {
 	union
@@ -72,7 +75,10 @@ struct s_effect_parameters
 	s_effect_source *source;
 };
 
-/* a particle system of an effect event (0x38 bytes) */
+/* A particle system of an effect event (0x38 bytes). With coordinate_system 0 its particles stay in the
+   world, otherwise they move with the effect. placement: 0 anywhere, 1 only above water, 2 only under water,
+   3 nowhere. create_in_mode: 1 not on bipeds that are long dead, 2 only on them. location_mode: 1 only on a
+   first person weapon, 2 not while the weapon is seen in first person. */
 struct s_effect_particle_system_definition
 {
 	byte unknown00[4];
@@ -99,7 +105,10 @@ struct s_effect_particle_system_definition
 	byte emitters[4];
 };
 
-/* the effect tag ('effe') */
+/* A part of an effect event: most kinds are created once, when the event becomes active. create_in and
+   create_in_mode have the values of placement and create_in_mode above. a_scales and b_scales tell what the
+   effect's scale_a and scale_b multiply: bits 0 and 1 the start and the width of the velocity range, 2 the
+   cone angle, 3 and 4 the start and the width of the angular velocity range, 5 the scale of the part. */
 struct s_effect_part
 {
 	short create_in;
@@ -145,6 +154,7 @@ struct s_effect_acceleration
 	real outer_cone_angle;
 };
 
+/* an event of an effect; it waits for the delay and then runs for the duration, both random and in seconds */
 struct s_effect_event
 {
 	byte unknown00[4];
@@ -163,6 +173,9 @@ struct s_effect_event
 	s_effect_particle_system_definition *particle_systems;
 };
 
+/* The effect tag ('effe'). locations are marker names. The two halves of the location flags have a bit for
+   each location that stays where it is in the world when the effect loses its object. A player within
+   danger_radius holds back a checkpoint. Beyond distance_upper the effect is not started. */
 struct s_effect_definition
 {
 	dword ends_when_inactive : 1;
@@ -187,13 +200,16 @@ struct s_effect_definition
 	real distance_upper;
 };
 
+/* a particle system of an effect and the address of the definition it was made from */
 struct s_effect_event_slot
 {
 	long source_block;
 	long particle_system_index;
 };
 
-/* the effects (g_effects, 0x190 bytes each) */
+/* The effects (g_effects, 0x190 bytes each). origin is the tint color. event_delay is the length of the
+   current event's delay and, once is_event_active is set, that of its duration. location_indices holds the
+   first location for each marker name of the tag. */
 struct s_effect_datum
 {
 	short salt;
@@ -257,8 +273,9 @@ struct s_effect_datum
 	s_effect_event_slot event_slots[16];
 };
 
-/* the effect locations (g_effect_locations, 0x3c bytes each): chained per marker of
-   an effect */
+/* The effect locations (g_effect_locations, 0x3c bytes each), in a list for each marker name of an effect.
+   The top bit of node_index marks a node of a first person weapon. The matrix is relative to the node, if
+   there is one. */
 struct s_effect_location_datum
 {
 	short salt;
@@ -267,7 +284,7 @@ struct s_effect_location_datum
 	transform4x3f matrix;
 };
 
-/* the particle systems (g_particle_system_pool, 0x54 bytes each) */
+/* the particle systems (g_particle_system_pool, 0x54 bytes each); normalized_age runs from 0 to 1 */
 struct s_particle_system_datum
 {
 	short salt;
@@ -329,12 +346,12 @@ extern s_record_pool *g_particle_location_pool;
 // The low 16 bits select a record of the given type in the pool.
 #define DATUM(array, type, index) ((type *)((array)->data) + ((index) & 0xffff))
 
-/* the definition (and the group) of a tag */
+/* the definition of a tag */
 #define TAG_GET(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
 // Read the group word at the start of the tag entry.
 #define TAG_GROUP(index) (*(dword *)&g_tag_instances[(short)(index)])
 
-/* the datum of an index that may be stale (the salt is checked) */
+/* the datum of an index, or null if it is gone; the high 16 bits of the index must equal its salt */
 static inline byte *record_pool_lookup_checked(s_record_pool *data, long datum_index)
 {
 	byte *result = 0;
@@ -354,16 +371,14 @@ static inline byte *record_pool_lookup_checked(s_record_pool *data, long datum_i
 	return result;
 }
 
-/* record_pool_activate, which retail inlines into the lifecycle
-   callbacks */
+/* record_pool_activate, inline to match the original's code */
 static inline void data_make_valid_inlined(s_record_pool *data)
 {
 	data->valid = true;
 	record_pool_release_all(data);
 }
 
-/* the particle systems' lifecycle steps, which retail inlines into the
-   effects' */
+/* the first of these empties and opens the pools of the particle systems, the second closes them */
 static inline void particle_pools_reset(void)
 {
 	data_make_valid_inlined(g_particle_system_pool);
@@ -380,8 +395,9 @@ static inline void particle_pools_invalidate(void)
 	g_particle_system_pool->valid = false;
 }
 
-/* the particle system tags: the objects at g_particle_tag_interface and g_particle_model_tag_interface that
-   particle_get_tag_interface (biped_airborne.cpp) picks by the group of a tag */
+/* What a particle tag answers about itself. There is one object for the particles ('prt3') and one for the
+   particle models ('PRTM'); particle_get_tag_interface picks one by the group of a tag and points it at that
+   tag. */
 class c_particle_tag_interface
 {
 public:
@@ -416,8 +432,8 @@ class c_particle_model_interface;
 extern c_particle_interface g_particle_tag_interface;
 extern c_particle_model_interface g_particle_model_tag_interface;
 
-/* the particle system object for a tag's group, pointed at the tag (null for
-   other groups); particle_get_tag_interface is its out-of-line copy */
+/* the interface object for a tag's group, pointed at the tag, or null for other groups;
+   particle_get_tag_interface (biped_airborne.cpp) is the same out of line */
 inline c_particle_tag_interface *particle_object_for_tag(long tag_index)
 {
 	c_particle_tag_interface *result = 0;
@@ -436,7 +452,8 @@ inline c_particle_tag_interface *particle_object_for_tag(long tag_index)
 	return result;
 }
 
-/* what a particle system spawns from (effect_emit_particle_system) */
+/* A step of a particle system (effect_emit_particle_system): scale is the time in the event before it and
+   unknown its length, both in seconds; location_index is the next particle location to use. */
 struct s_particle_system_spawn
 {
 	real scale;
@@ -456,11 +473,10 @@ void particle_system_emit_at_transform(s_particle_system_datum *particle_system,
 /* effects (src/effect_instances.cpp) */
 void effect_release(long effect_index);
 void effect_remove_event_slot(long effect_index, long value);
-/* retail's callers set up the owner after the scale_b push and ahead of the tag_index push
-   (damage_apply_to_body, damage_apply_to_shield, object_mark_shield_depleted), and the object ahead of a
-   constant owner (weapon_play_effect, unit_grenade_begin_throw), so the tag comes first and the owner second */
+/* starts an effect on an object; origin is the tint color; the order of the arguments matches the original's
+   code */
 long effect_start_at_object_position(long tag_index, s_effect_owner const *owner, long object_index, real scale_a, real scale_b, point3f const *origin, vector3f const *direction);
-/* the object-first argument order */
+/* the same with the object first */
 inline long effect_start_at_object_position(long object_index, s_effect_owner const *owner, real scale_a, long tag_index, real scale_b, point3f const *origin, vector3f const *direction)
 {
 	return effect_start_at_object_position(tag_index, owner, object_index, scale_a, scale_b, origin, direction);

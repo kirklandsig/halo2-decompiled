@@ -1,12 +1,8 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* WINDOW_MANAGER.CPP: the screen windows (0x54d598..), where a newly loaded
-   screen is placed.
-
-   The window manager object at g_window_manager (constructed by 0x147645) holds the
-   windows of each channel: three per-controller arrays of five (the fifth,
-   index 4, is shared by all controllers) and three single windows that only
-   take index 4. window_manager_get_channel_window maps a channel and an index to one of them. The
-   windows are the screen channels of window_channels.h. */
+/* The window manager places newly loaded screens in windows, draws the windows, sends them input and keeps
+   what the menus work on, such as the selected player and the edited profile. The windows are grouped in
+   channels: 1, 3 and 5 have a window for each controller and a shared one (index 4), and 0, 2 and 4 have only
+   the shared one. Channel 0 is drawn last and gets the input first. */
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -33,13 +29,16 @@ struct s_user_interface_shared_globals *ui_mode_definition_get(void);
 
 void ui_play_sound(long sound);
 
+
+
 struct s_player_profile; /* player_slots.cpp */
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
 void __stdcall player_slot_store_profile(long player, s_player_profile_settings *settings, long profile_index);
 void __stdcall saved_game_store_variant(long player, long profile_index, void *data, long flags);
 void __stdcall player_game_store_profile(long player, long profile_index, s_player_profile_settings *settings, long flags);
 
-// Sets the loaded screen as the next one in its window or frees it if no window fits the request.
+// Sets the loaded screen as the next one in its window or frees it if no window fits the request. The opening
+// sound is left out for the press start screen (9) and for a return to an earlier screen (bit 0 of the type).
 // @retail 0x147f6d
 void c_ui_screen::screen_queue_in_window(s_screen_parameters *parameters)
 {
@@ -86,8 +85,8 @@ void c_ui_screen::screen_queue_in_window(s_screen_parameters *parameters)
 	}
 }
 
-/* the screen definitions of the user interface globals tag: a block of tag
-   references whose tags start with their screen id at +4 */
+/* the screen definitions of the interface's shared globals tag: a block of tag references, each to an
+   s_screen_definition */
 struct s_screen_reference
 {
 	dword group_tag;
@@ -158,7 +157,7 @@ long game_time_is_paused(void);
 bool window_manager_any_window_in_use(void);
 void sound_system_pause_or_resume(long value);
 
-/* resumes the game time once no window is in use */
+/* Resumes the game time and the sound once no window is in use. */
 // @retail 0x1482c4
 void window_manager_resume_game(void)
 {
@@ -169,7 +168,8 @@ void window_manager_resume_game(void)
 	}
 }
 
-// Returns the window for a channel and index, or null for a controller index on a shared-only channel.
+// Returns the window for a channel and index, or null for a controller's index on a channel that has only the
+// shared window. Any other channel gives the default window, which shows the main menu's background.
 // @retail 0x148262
 c_window_channel *window_manager_get_channel_window(long channel, long index)
 {
@@ -191,14 +191,14 @@ c_window_channel *window_manager_get_channel_window(long channel, long index)
 	return &g_window_manager.default_window;
 }
 
-/* whether a window has a screen or one coming */
+/* Tells whether a window has a screen or one coming. */
 // @retail 0x1473b6
 inline bool window_channel_has_screen(c_window_channel *window)
 {
 	return window->current != 0 || window->next != 0;
 }
 
-/* whether any window has a screen or one coming */
+/* Tells whether any window has a screen or one coming. */
 // @retail 0x147d13
 bool window_manager_has_any_screen()
 {
@@ -224,8 +224,8 @@ void window_channel_close_current_screen(c_window_channel *channel);
 void window_manager_window_2_start_animation(void);
 void ui_play_sound(long sound);
 
-/* closes the dialog window, the windows of channel 3 and the channel 1
-   windows that show one of the screens a dialog replaces */
+/* Closes the online menu in channel 4 with what was opened from it: the screens of channel 3 and the dialogs
+   of channel 1 that are in the list. The screen of channel 2 closes even when channel 4 is empty. */
 // @retail 0x148523
 void window_manager_online_menu_close()
 {
@@ -271,8 +271,9 @@ bool __stdcall dialog_callback_dashboard_online_menu(long controller);
 bool __stdcall dialog_callback_sign_out_to_main_menu(long controller);
 bool __stdcall pause_game_quit_confirmed(long controller_index);
 
-/* shows the dialog of a lost connection or failed sign in (by the error),
-   unless one shows already, and leaves the game for most of them */
+/* Shows the dialog for a logon status (online_task_get_logon_status), unless it shows already, and leaves the
+   sessions. With keep set, an account that needs attention (2) or an invalid user (6) does not end them. In a
+   campaign with one player, the general failure dialog 0x38 becomes 0xb8, whose answer quits the game. */
 // @retail 0x1486b8
 void dialog_show_online_logon_error(long error, bool keep)
 {
@@ -375,7 +376,7 @@ void dialog_show_online_logon_error(long error, bool keep)
 	}
 }
 
-/* takes a screen out of its window */
+/* Takes a screen out of its window and out of the list of screens that wait to be removed. */
 // @retail 0x148148
 void window_manager_remove_screen(c_ui_screen *screen)
 {
@@ -413,7 +414,7 @@ void window_manager_get_target_player(s_window_manager_target_player *settings)
 	}
 }
 
-/* the screen a window shows */
+/* Returns the focused widget of a window, or null. */
 // @retail 0x148d91
 c_ui_screen *window_manager_get_focused_widget(long channel, long index)
 {
@@ -446,7 +447,8 @@ c_ui_screen *window_manager_get_focused_widget(long channel, long index)
 	return window->focus;
 }
 
-/* leaves the window's current screen */
+/* Goes back in a window of channel 2, 3 or 5: channel 5 returns to the previous screen of its history, the
+   others close their screen. */
 // @retail 0x14800c
 void window_manager_go_back(long channel, long index)
 {
@@ -467,7 +469,8 @@ void window_manager_go_back(long channel, long index)
 	ui_play_sound(4);
 }
 
-// Backs out of an overlay or searches menu history, returning true only if it restores the requested screen.
+// Goes back in channel 5 to the screen whose ID is value, if the window's history holds it; only then the
+// result is true. In channels 2 and 3 it closes the current screen.
 // @retail 0x148044
 bool window_manager_return_to_screen(long channel, long index, long value)
 {
@@ -493,7 +496,7 @@ bool window_manager_return_to_screen(long channel, long index, long value)
 	return result;
 }
 
-/* whether a screen of this id has a definition */
+/* Tells whether the current interface has a definition for a screen ID. */
 // @retail 0x1480ed
 bool ui_definition_has_screen(long screen_id)
 {
@@ -502,7 +505,7 @@ bool ui_definition_has_screen(long screen_id)
 	return result;
 }
 
-/* remembers a screen (once) */
+/* Lists a screen for window_manager_update to remove. A screen that finds no free entry is not listed. */
 // @retail 0x148119
 void window_manager_queue_screen_removal(c_ui_screen *screen)
 {
@@ -525,7 +528,7 @@ void window_manager_queue_screen_removal(c_ui_screen *screen)
 	}
 }
 
-/* whether a window's current screen has this id */
+/* Tells whether a window's current screen has this ID. */
 // @retail 0x148222
 long window_manager_is_current_screen(long channel, long index, long screen_id)
 {
@@ -552,6 +555,7 @@ void window_manager_close_screen(long channel, long index, long screen_id)
 	}
 }
 
+/* the selected player as the gamertag is read from it: type 1 is a user, 2 a friend, 3 a typed name */
 struct s_window_manager_text
 {
 	long type;
@@ -602,7 +606,8 @@ void window_manager_set_menu_user(s_window_manager_e94 *value)
 	}
 }
 
-// Saves the edited variant if it is writable, then clears its index and working copy.
+// Saves the edited variant, then clears its index and working copy. Bit 21 of a file index marks a built-in
+// file, which is never written.
 // @retail 0x148a58
 void game_variant_commit_changes()
 {
@@ -629,7 +634,8 @@ bool __stdcall dialog_callback_dashboard_memory(long controller);
 bool __stdcall dialog_callback_dashboard_memory_for_game_variant(long controller);
 bool __stdcall dialog_callback_accept(long controller);
 
-/* tells the controllers why a game variant could not be saved */
+/* Shows the controllers in the mask why a game variant could not be saved. Error 2 is too few free blocks.
+   The first choice opens the dashboard's memory page. */
 // @retail 0x148aa3
 void dialog_show_variant_storage_error(long error, word controller_flags)
 {
@@ -647,7 +653,7 @@ void dialog_show_variant_storage_error(long error, word controller_flags)
 	}
 }
 
-/* starts editing a player's profile settings */
+/* Starts editing a copy of a player's profile settings. */
 // @retail 0x148ada
 void profile_edit_begin(long player, s_player_profile_settings *settings, long profile_index)
 {
@@ -656,7 +662,8 @@ void profile_edit_begin(long player, s_player_profile_settings *settings, long p
 	memcpy(&g_window_manager.profile_edit.settings, settings, sizeof(g_window_manager.profile_edit.settings));
 }
 
-/* writes the edited settings back to the profile */
+/* Saves the edited settings: through the player's slot if the slot uses the edited profile, otherwise
+   straight to the file, unless that is a built-in one (bit 21 of the index). */
 // @retail 0x148b8c
 void profile_edit_save()
 {
@@ -686,7 +693,7 @@ void profile_edit_save()
 	}
 }
 
-/* saves the edited settings and stops editing */
+/* Stops editing the profile without saving it. */
 // @retail 0x148c21
 void profile_edit_cancel()
 {
@@ -695,19 +702,17 @@ void profile_edit_cancel()
 	g_window_manager.profile_edit.profile_index = NONE;
 }
 
-/* unknown_216c40.cpp */
 long saved_game_file_size_in_blocks(long size);
 long saved_game_file_type_size_in_blocks(long type);
 
-/* the blocks a saved film takes */
+/* Returns the storage blocks a saved film takes. Its size is 0x40c400 bytes. */
 // @retail 0x148c9d
 long saved_film_size_in_blocks()
 {
 	return saved_game_file_size_in_blocks(0x40c400);
 }
 
-/* the blocks a player profile, a game variant and a saved film take
-   together, and one more */
+/* Returns the blocks that a player profile, a game variant and a saved film take together, and one more. */
 // @retail 0x148d0d
 long minimal_storage_size_in_blocks()
 {
@@ -718,7 +723,7 @@ long minimal_storage_size_in_blocks()
 void ui_play_sound(long sound);
 void __stdcall saved_game_delete_and_reindex(long index);
 
-/* stops editing the game variant: a built-in one only plays a sound */
+/* Deletes the edited game variant's file, or only plays a sound for a built-in one, and stops editing it. */
 // @retail 0x148a2c
 void game_variant_remove_custom()
 {
@@ -736,7 +741,7 @@ void game_variant_remove_custom()
 	g_window_manager.edited_variant_file_index = NONE;
 }
 
-/* the same for the player profile */
+/* Does the same for the edited player profile. */
 // @retail 0x148afb
 void profile_edit_delete()
 {
@@ -756,7 +761,7 @@ void profile_edit_delete()
 
 void global_preferences_set_playlist(long value);
 
-// Stores the selected game variant index and updates the playlist preference unless the index is -1.
+// Stores the index of the chosen matchmaking hopper and updates the playlist preference unless it is -1.
 // @retail 0x148cfc
 void window_manager_set_variant_index(long value)
 {
@@ -804,6 +809,7 @@ char *window_manager_campaign_map_name()
 	return result;
 }
 
+/* Saves the edited profile and stops editing it. */
 // @retail 0x148bff
 void profile_edit_end()
 {
@@ -813,7 +819,7 @@ void profile_edit_end()
 	g_window_manager.profile_edit.profile_index = NONE;
 }
 
-/* the screen that waits for an online task (friends_and_clan_lists.cpp) */
+/* the fields set here of the screen that waits for an online task (friends_and_clan_lists.cpp) */
 struct s_online_task_screen_view
 {
 	byte unknown000[0x610];
@@ -829,8 +835,8 @@ void network_session_manager_leave_session_a(bool close);
 void network_session_manager_leave_session_b(bool close);
 void online_logon_end(void);
 
-/* leaves both sessions and lets go of the tasks the online task screens of
-   channel 1 wait for */
+/* Leaves both sessions and ends the online logon. The online task screens of channel 1 (0xb6) forget the
+   tasks they wait for. */
 // @retail 0x148823
 void window_manager_sign_out()
 {
@@ -858,9 +864,7 @@ void window_manager_sign_out()
 	online_logon_end();
 }
 
-
-/* loads the screen that waits for an online task, for one controller (all
-   of them when it is 4 or more) */
+/* Opens the screen that waits for an online task, for one controller, or for all if the index is above 3. */
 // @retail 0x1487c3
 void online_task_screen_open(long controller_index, long task_index, long callback, long value, long context)
 {
@@ -876,9 +880,8 @@ void online_task_screen_open(long controller_index, long task_index, long callba
 	screen->context = context;
 }
 
-/* the selected player as the online screens pass it (the window manager's
-   settings): a user (type 1) or a friend (type 2), each starting with the
-   player's id */
+/* The selected player as the online screens pass it, kept in the window manager's settings: a user (type 1)
+   or a friend (type 2), each starting with the player's ID. */
 #pragma pack(push, 4)
 struct s_selection_xuid
 {
@@ -898,7 +901,7 @@ struct s_name_request
 };
 #pragma pack(pop)
 
-/* the selected player's id */
+/* Returns the selected player's ID, or null for any other type. */
 static inline s_selection_xuid *selection_get_xuid(s_name_request *selection)
 {
 	s_selection_xuid *result = NULL;
@@ -919,8 +922,8 @@ struct _XUID;
 long player_slot_find_signed_in(long mode);
 long online_teams_enumerate(long controller_index, _XUID const *xuid);
 
-/* selects the player the online screens act on (mode 2 keeps the clan
-   lookups); a signed-in player's clans are looked up when mode is 0 */
+/* Selects the player the online screens act on, or nobody without a request. The clan lookups and their
+   results are dropped, unless mode is 2. Mode 0 starts a lookup of the new player's clans. */
 // @retail 0x148893
 void __stdcall window_manager_set_target_player(s_name_request *request, long mode)
 {
@@ -969,7 +972,7 @@ void session_lobby_reset_tracking(void);
 void window_manager_reset_all_windows(void);
 void user_interface_memory_pool_release(void);
 
-/* the user interface's dispose (the subsystem table at 0x4414e0) */
+/* Shuts the user interface down with the game's other systems (game_engine_shared_rules.cpp). */
 // @retail 0x14783f
 void window_manager_dispose(void)
 {
@@ -978,7 +981,7 @@ void window_manager_dispose(void)
 	user_interface_memory_pool_release();
 }
 
-/* and its dispose from the old map: every window lets go of its screens */
+/* Clears the windows and stops all editing when a map ends. */
 // @retail 0x147920
 void window_manager_dispose_old_map(void)
 {
@@ -1010,7 +1013,8 @@ void window_manager_dispose_old_map(void)
 
 bool __stdcall dialog_callback_dashboard_memory_for_profile(long controller);
 
-/* tells the controllers why a game variant could not be loaded */
+/* Shows the controllers in the mask why a player profile could not be saved. Error 2 is too few free blocks.
+   The first choice opens the dashboard's memory page. Other errors than these three show nothing. */
 // @retail 0x148ca8
 void dialog_show_profile_storage_error(long error, short controller_flags)
 {
@@ -1032,8 +1036,8 @@ bool __stdcall saved_game_find_free_name(long game_type, byte *buffer);
 void unicode_string_copy(word *destination, const word *source, long maximum_count);
 void virtual_keyboard_open(long controller, long type, word *name, long maximum_count);
 
-/* reads the name saved for the profile into the edited profile and opens the
-   keyboard on it; tells the controller when it cannot be read */
+/* Gives the edited profile the first free save name and opens the keyboard on it. Without a free name it
+   shows the storage error, for which the original passes the controller's index as the controller mask. */
 // @retail 0x148c3e
 bool profile_edit_prompt_new_name(long controller, long type)
 {
@@ -1059,7 +1063,7 @@ bool profile_edit_prompt_new_name(long controller, long type)
 word player_slots_signed_in_mask(void);
 c_ui_screen *__stdcall postgame_create_match_report(s_screen_parameters *parameters);
 
-/* opens the postgame statistics */
+/* Opens the postgame statistics for the signed in controllers. */
 // @retail 0x1484f4
 void window_manager_open_postgame_statistics(void)
 {
@@ -1072,7 +1076,7 @@ void window_manager_open_postgame_statistics(void)
 
 void window_channel_release_previous_screen(c_window_channel *channel);
 
-/* every window does window_channel_release_previous_screen */
+/* Removes the previous screen, the one that is on its way out, from every window. */
 // @retail 0x147ebe
 void window_manager_release_previous_screens(void)
 {
@@ -1088,7 +1092,8 @@ void window_manager_release_previous_screens(void)
 	window_channel_release_previous_screen(&g_window_manager.window_2);
 }
 
-/* takes the user interface globals' color */
+/* Copies the near, reference and far depths of the screens, which are stored as a color, from the globals
+   tag. */
 // @retail 0x147f1e
 void window_manager_update_depth_range(void)
 {
@@ -1106,7 +1111,7 @@ void window_channel_set_focus(c_window_channel *channel, c_ui_screen *screen);
 bool window_channel_can_accept_input(c_window_channel *channel);
 long controller_get_window_index(long user_index);
 
-/* window_manager_get_channel_window, which retail inlines here */
+/* The same as window_manager_get_channel_window. Written this way to match the original's code. */
 static __forceinline c_window_channel *window_manager_get_window(long channel, long index)
 {
 	switch (channel)
@@ -1127,15 +1132,15 @@ static __forceinline c_window_channel *window_manager_get_window(long channel, l
 	return &g_window_manager.default_window;
 }
 
-/* focuses the widget in a window */
+/* Gives a widget the focus of a window. */
 // @retail 0x148dfc
 void window_manager_set_focused_widget(long channel, long index, c_ui_screen *screen)
 {
 	window_channel_set_focus(window_manager_get_window(channel, index), screen);
 }
 
-/* whether the user's focused screen takes the user's input: the user's own
-   windows first, then the shared ones */
+/* Tells whether the focused widget of the first window that is ready for input takes this user's input. The
+   user's own windows are asked first, then the shared ones, each in the order of the channels. */
 // @retail 0x148e6d
 bool __stdcall window_manager_can_accept_input(long user_index)
 {
@@ -1175,7 +1180,7 @@ bool __stdcall window_manager_can_accept_input(long user_index)
 	return result;
 }
 
-/* the same search with window_channel_is_controller_required */
+/* Makes the same search for a focused widget that names this controller, and not simply all of them. */
 // @retail 0x148f36
 bool __stdcall window_manager_is_controller_required(long controller)
 {
@@ -1215,7 +1220,8 @@ bool __stdcall window_manager_is_controller_required(long controller)
 	return result;
 }
 
-/* whether the user's frontmost screen takes the user's input */
+/* Like window_manager_can_accept_input, but the first window that has a screen or one coming counts, even
+   while the screen opens or closes. */
 // @retail 0x148fff standard
 bool __stdcall window_manager_is_input_captured(long user_index)
 {
@@ -1271,7 +1277,7 @@ bool __stdcall window_manager_is_input_captured(long user_index)
 
 long player_slot_find_session_user(long controller_id);
 
-/* whether the controller's player slot is signed in to its user */
+/* Tells whether the menus take the input of a session user. controller_id is the session user's index. */
 // @retail 0x147da5
 bool session_user_has_ui_focus(long controller_id)
 {
@@ -1296,7 +1302,7 @@ c_ui_screen *__stdcall press_start_screen_open(s_screen_parameters *parameters);
 c_ui_screen *__stdcall legalese_open(s_screen_parameters *parameters);
 c_ui_screen *__stdcall main_menu_open(s_screen_parameters *parameters);
 c_ui_screen *__stdcall xbox_live_menu_screen_load(s_screen_parameters *parameters);
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
+#if !GAME_BUILD // The PC version keeps this in the window manager (globals.h).
 extern dword g_window_manager_time_ms;
 #endif
 
@@ -1305,7 +1311,8 @@ bool bink_playback_has_open_movie(void);
 void window_manager_handle_event(s_event const *event);
 bool window_channel_dispatch_event(c_window_channel *channel, s_event *event);
 
-/* sends input to the shared windows, then the controller's windows */
+/* Sends input to the first shared window with a screen, then to the controller's own one, until a screen
+   handles it. What is left, or all input while a movie plays, goes to the handler of the game mode. */
 // @retail 0x147dbe
 void window_manager_dispatch_controller_event(s_controller_event *event)
 {
@@ -1349,21 +1356,14 @@ void window_manager_dispatch_controller_event(s_controller_event *event)
 	g_window_manager.last_input_time = g_window_manager_time_ms;
 }
 
-/* main_menu.cpp */
-/* the legal screen shows once */
+
+/* set once the legal notice has been shown, which happens only once */
 bool g_window_manager_legal_screen_shown;
 
-/* opens the main screen for the reason the game went back to the menus.
-   Standard convention (see docs/DECOMPILING.md):
-   1. Retail keeps it __stdcall (the reason on the stack, ret 4; case 3 even
-      keeps its bool in the reason's stack slot). With the marker this body
-      matches byte for byte; without it LTCG passes the reason in ebx or edi.
-   2. No data or code in retail holds its address. Its callers (window_manager_update,
-      main_change_map, main_menu_request, session_lobby_on_state_change, 0x230c7d, 0x2305e9, 0x236877, 0x2368c1,
-      signin_screen_continue_pressed) are all LTCG game code and push the reason.
-   3. Tried: taking the reason's address (still a register, and a different
-      body), writing three more callers (0x230c7d, 0x236877, 0x2368c1; no
-      change), several switch and if shapes. */
+/* Opens the first screen for the reason the game went back to the menus. Reasons 2, 4, 5 and 6 open the
+   postgame statistics, 3 opens a new lobby, and 7 or more signs all players out. Without a lobby or
+   statistics it is the press start screen, the main menu for one signed in player, or, when logged on, the
+   Xbox Live menu, which reason 1 skips. */
 // @retail 0x1483c3 standard
 void __stdcall window_manager_open_initial_screen(long reason)
 {
@@ -1398,7 +1398,7 @@ void __stdcall window_manager_open_initial_screen(long reason)
 		s_screen_parameters parameters;
 
 		parameters.field_c = 0;
-		/* stored as a short (retail's or takes a sign-extended byte) */
+		/* Written this way to match the original's code. */
 		*(short *)&parameters.user_flags = NONE;
 		parameters.a = 5;
 		parameters.type = 4;
@@ -1436,13 +1436,14 @@ done:
 	g_window_manager.was_campaign_chosen = false;
 }
 
-#if !GAME_BUILD // fields of the window manager in the whole game (globals.h)
+#if !GAME_BUILD // The PC version keeps these in the window manager (globals.h).
 extern char g_window_manager_shell_mode;
 extern real g_window_manager_near_depth, g_window_manager_reference_depth, g_window_manager_far_depth;
 #endif
 void player_slots_initialize();
 
-// Clears the windows, assigns their controller indices and initializes player slots and menu selections.
+// Clears the windows, assigns their controller indices and initializes the player slots and menu selections
+// when the game starts.
 // @retail 0x1476c7
 void window_manager_initialize()
 {
@@ -1498,7 +1499,6 @@ void window_manager_initialize()
     memset(g_window_manager.message_local_time, 0, sizeof(g_window_manager.message_local_time));
 }
 
-
 struct s_short_rectangle_edges
 {
     short top;
@@ -1514,7 +1514,7 @@ void interface_rectangle_fill(short_rectangle2d const *bounds, dword color);
 void window_fill_rectangle(s_short_rectangle_edges const *window, dword color)
 {
     s_short_rectangle_edges bounds = *window;
-    /* The color argument stays in its stack slot. */
+    /* Written this way to match the original's code. */
     dword const *color_reference = &color;
     interface_rectangle_fill((short_rectangle2d const *)&bounds, *color_reference);
 }
@@ -1545,7 +1545,8 @@ PRIVATE inline long saved_game_next_controller(long index)
     return result;
 }
 
-// Deletes a saved file and adjusts any player slot profile indices shifted by its removal.
+// Deletes a saved file and adjusts the profile indices of the player slots that its removal shifts. The
+// volatile read matches the original's code.
 // @retail 0x148b27
 void __stdcall saved_game_delete_and_reindex(long index)
 {
@@ -1569,7 +1570,6 @@ void __stdcall saved_game_delete_and_reindex(long index)
     } while (controller != NONE);
 }
 
-
 void disc_error_update();
 void session_lobby_update_presence();
 void window_manager_update_online();
@@ -1581,7 +1581,9 @@ bool window_manager_main_menu_focused();
 struct s_main_menu_music;
 void main_menu_music_update(s_main_menu_music *music);
 
-// Advances UI time, updates online state and windows, and checks menu, pause and attract mode conditions.
+// Updates the user interface each frame. It moves its clock on by elapsed seconds, removes the listed
+// screens, updates the windows, opens the first screen when the main menu has none, resumes a paused game
+// without windows, and starts the attract movie.
 // @retail 0x1479c3
 void __stdcall window_manager_update(real elapsed)
 {
@@ -1629,12 +1631,13 @@ void __stdcall window_manager_update(real elapsed)
     }
 }
 
-
 void disc_error_set_overlay();
 void ui_draw_rectangle_outline(short_rectangle2d const *rectangle, real depth,
     short_rectangle2d const *screen, color4f const *color);
 
-// Draws the window layers for a controller or shared view, including pause shading and the opening fade.
+// Draws the windows of a controller, or the shared ones for index 4, from channel 5 up to channel 0. An index
+// of NONE takes the fallback. A paused game is darkened first. The shared view outside a game stays black for
+// the first three seconds after a map load and then fades in within one second.
 // @retail 0x147af1
 void window_manager_render(long index, long fallback_index, c_render_window *window)
 {
@@ -1726,7 +1729,8 @@ void saved_game_initialize_for_menu(long selection);
 void __stdcall game_variant_settings_add_presets(void *screen);
 void window_manager_send_pending_join();
 
-// Sets the shell mode, initializes windows, loads menu presets when applicable and sends any pending join.
+// Sets the game mode from the scenario's type and prepares the windows for a new map. In the main menu it
+// also resets the built-in saved files and adds the game variant presets. A pending join starts at the end.
 // @retail 0x14784e
 void window_manager_initialize_for_map()
 {

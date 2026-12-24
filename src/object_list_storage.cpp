@@ -1,12 +1,12 @@
+// @flags /O2 /Ob1 /arch:SSE /Gr
+/* Storage of the object lists that scripts work with: their pools, walking, counting and removing entries and
+   freeing unused lists; also the sphere around a set of points. */
 #include "base_definitions.h"
 #include <xmmintrin.h>
 #include <math.h>
 #include "globals.h"
 
-// @flags /O2 /Ob1 /arch:SSE /Gr
-
-/* a datum of the linked list array g_object_list_references: the next link at +8 and the
-   value returned at +4 */
+/* a reference of g_object_list_references; value is the object index */
 struct s_linked_datum
 {
 	byte unknown00[4];
@@ -37,7 +37,7 @@ PRIVATE __forceinline long object_list_next_inlined(long *index)
 	return result;
 }
 
-// Returns the object at the current link and advances to the next link, or returns -1 at the end.
+// Returns the object at the current link and moves on to the next link, or returns -1 at the end.
 // @retail 0x1dee80
 long object_list_advance_reference(long *index)
 {
@@ -77,7 +77,7 @@ struct s_counted_object_header
 
 extern s_record_pool *g_object_list_headers;
 
-// Counts objects in the list whose body vitality has not been depleted.
+// Counts the objects in the list that are still alive, that is, whose body vitality is not used up.
 // @retail 0x1defb0
 short object_list_get_survivor_count(long list_index)
 {
@@ -98,7 +98,7 @@ short object_list_get_survivor_count(long list_index)
 	return (short)count;
 }
 
-
+/* users is the number of script variables that hold the list */
 struct s_mutable_object_list
 {
  word salt;
@@ -113,7 +113,7 @@ void reference_list_unlink_first_match(s_record_pool *pool, long *head, long key
 bool reference_list_has_key(long *head, s_record_pool *pool, long key);
 void reference_list_free(s_record_pool *pool, long index);
 
-// Allocates the pools for script object list headers and their links.
+// Allocates the pools for 48 script object lists and the 128 references they share.
 // @retail 0x1ded00
 void object_list_allocate_pools(void)
 {
@@ -136,6 +136,7 @@ bool object_list_erase_reference(long list_index, long object_index)
  return result;
 }
 
+// Frees every list that no script variable holds, with its references.
 // @retail 0x1deed0
 void object_lists_garbage_collect(void)
 {
@@ -146,6 +147,7 @@ void object_lists_garbage_collect(void)
   s_mutable_object_list *list = &((s_mutable_object_list *)lists->data)[index & 0xffff];
   if (list->users == 0 && index != NONE)
   {
+   // The call stays a call, to match the original's code.
    #pragma inline_depth(0)
    reference_list_free(g_object_list_references, list->first);
    #pragma inline_depth()
@@ -155,8 +157,9 @@ void object_lists_garbage_collect(void)
  }
 }
 
-
-// Centers a sphere between the two farthest points and expands its radius to enclose all the points.
+// Centers a sphere between the two points farthest apart and makes its radius reach all the points. The
+// result holds them all but is not always the smallest such sphere. With no points it is an empty sphere at
+// the origin.
 // @retail 0x1df080
 void bounding_sphere_from_points(point3f const *points, long count, point3f *center, real *radius)
 {

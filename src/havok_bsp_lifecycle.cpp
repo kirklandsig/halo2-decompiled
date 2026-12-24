@@ -1,10 +1,12 @@
+// @flags /O2 /Gr
+// Starts and stops the physics simulation of a structure BSP: the world, its listeners, the pools of impacts
+// and components, and the bodies of the level and of the objects.
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
 #include "game_state_module_callbacks.h"
 #include <new>
 #include <string.h>
-// @flags /O2 /Gr
 
 class c_havok_component_listener
 {
@@ -14,13 +16,15 @@ public:
  byte field_4[0x28 - 4];
 };
 struct s_havok_bsp_contact_event;
+
+// The listener of the level's body. It acts only when a contact is added.
 class c_havok_bsp_contact_listener
 {
 public:
- virtual void havok_bsp_on_contact(s_havok_bsp_contact_event *arg_0);
- virtual void havok_bsp_on_contact_removed(void *arg_0) {}
- virtual void havok_bsp_on_contacts_updated(void *arg_0) {}
- virtual void function_a9ef0(void *arg_0) {}
+ virtual void havok_bsp_on_contact(s_havok_bsp_contact_event *event);
+ virtual void havok_bsp_on_contact_removed(void *event) {}
+ virtual void havok_bsp_on_contacts_updated(void *event) {}
+ virtual void function_a9ef0(void *event) {}
 };
 int __cdecl havok_library_start_up();
 int __cdecl havok_library_shut_down();
@@ -54,7 +58,9 @@ void havok_world_dispose();
 void havok_recover_pending_islands();
 void havok_components_dispose();
 
-// Creates the world and listeners, resets the impact pools and adds the BSP and object bodies.
+// Creates the listeners and the world, empties the pools of impacts and components, and adds the body of the
+// level and those of the objects. Until the world exists, Havok's memory comes from the start-up buffer
+// (g_havok_memory_phase 1), after that from the main pools (2).
 // @retail 0x1c2690
 void havok_start_structure_simulation()
 {
@@ -85,12 +91,14 @@ void havok_start_structure_simulation()
  g_impact_component_iterator.iterator.datum_index = NONE;
 }
 
-// Removes object and BSP bodies, releases the physics world and listeners and shuts down Havok.
+// Removes the bodies of the objects and of the level, destroys the world and the listeners and shuts Havok
+// down. g_havok_cleanup_in_progress is set meanwhile, so that nothing else starts to free physics memory. For
+// the same reason havok_recover_pending_islands does nothing when it is called here.
 // @retail 0x1c27a0
 void havok_stop_structure_simulation()
 {
- bool local_0 = g_havok_cleanup_in_progress;
- if (!local_0)
+ bool cleanup_was_in_progress = g_havok_cleanup_in_progress;
+ if (!cleanup_was_in_progress)
   g_havok_cleanup_in_progress = true;
  havok_objects_detach_all();
  if (!g_havok_memory_mode_locked)
@@ -105,6 +113,7 @@ void havok_stop_structure_simulation()
  havok_components_dispose();
  g_impacts->valid = false;
  g_impact_arrays->valid = false;
+ // This sets the depth to NONE. It is written this way to match the original's code.
  memset(&g_havok_save_load_depth, 0xff, sizeof(g_havok_save_load_depth));
  delete (c_havok_bsp_contact_listener *)g_havok_bsp_contact_listener;
  g_havok_bsp_contact_listener = NULL;
@@ -114,6 +123,6 @@ void havok_stop_structure_simulation()
  g_havok_library_shutdown_callback();
  havok_memory_pools_dispose();
  g_havok_island_recovery_pending = false;
- if (!local_0)
+ if (!cleanup_was_in_progress)
   g_havok_cleanup_in_progress = false;
 }

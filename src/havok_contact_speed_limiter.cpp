@@ -1,8 +1,7 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): an object that listens to a world
-// through two interfaces, and detaches both from the world when the world
-// lets it go or when it is destroyed; through one of them it slows bodies
-// down on contacts the game asks it to.
+// The speed limiter listens for contacts involving swept shapes. It also listens for
+// world destruction so it can remove both subscriptions before the world disappears.
+
 #include "havok_referenced_objects.h"
 #include "boundary_overlap_listener.h"
 #include "havok_components.h"
@@ -23,7 +22,7 @@ public:
 class c_havok_boundary_world_view
 {
 public:
-	void havok_world_add_destruction_listener(void *arg_0);
+	void havok_world_add_destruction_listener(void *listener);
 };
 
 class c_havok_world_listener_list
@@ -47,12 +46,10 @@ public:
 class c_havok_contact_event_listener
 {
 public:
-	// a contact between two bodies
 	virtual void havok_contact_slow_swept_bodies(void *contact) {}
-	// retail's slot (0x412278) is callback_ignore_argument, `ret 4`: the world's contact-removed
-	// event (havok_world_notify_contact_removed) passes one argument
+	// havok_world_notify_contact_removed passes one event argument to this empty callback.
 	virtual void slot_1(void *) {}
-	// Trivial folded default; canonical callback_ignore_argument is marked in src/game_engine_defaults.cpp.
+	// Both empty slots share the implementation of callback_ignore_argument.
 	virtual void slot_2(void *) {}
 };
 
@@ -74,6 +71,7 @@ public:
 	void havok_contact_slow_swept_bodies(void *contact);
 };
 
+// The world releases its reference after both listeners detach. A cached object keeps one reference.
 // @retail 0x2da9f0
 void c_havok_contact_speed_limiter::slot4(void *world_)
 {
@@ -95,7 +93,6 @@ void c_havok_contact_speed_limiter::slot4(void *world_)
 	}
 }
 
-// attaches itself to the world through both interfaces
 // @retail 0x2dacf0
 c_havok_contact_speed_limiter::c_havok_contact_speed_limiter(void *world_)
 {
@@ -104,20 +101,17 @@ c_havok_contact_speed_limiter::c_havok_contact_speed_limiter(void *world_)
 	((c_havok_world_contact_subscription *)world_)->havok_world_add_contact_listener(static_cast<c_havok_contact_event_listener *>(this));
 }
 
-// Creates the listener that slows swept bodies down on contacts and attaches it to the world.
 // @retail 0x2dad80 deleting c_havok_contact_speed_limiter
 
-// makes a new listener on the world
 // @retail 0x2dadb0
-void __cdecl havok_contact_speed_limiter_create(hkWorld *arg_0)
+void __cdecl havok_contact_speed_limiter_create(hkWorld *world)
 {
-	new c_havok_contact_speed_limiter(arg_0);
+	new c_havok_contact_speed_limiter(world);
 }
 
-// Slows bodies with a swept shape down on the contacts that the game picks.
 // @retail 0x2dace0 adjustor c_havok_contact_speed_limiter 0xc
 
-// Slows bodies with a swept shape down on the contacts that the game picks.
+// Destruction also removes both subscriptions if the world still holds them.
 // @retail 0x2daa60
 c_havok_contact_speed_limiter::~c_havok_contact_speed_limiter()
 {
@@ -128,8 +122,7 @@ c_havok_contact_speed_limiter::~c_havok_contact_speed_limiter()
 	}
 }
 
-// the world's collision filter (game code): slot 1 says whether two
-// collidables may collide
+// Slot 1 tests whether the world's collision filter allows the pair.
 class c_havok_collision_pair_filter
 {
 public:
@@ -137,7 +130,6 @@ public:
 	virtual hkBool slot_1(void const *first, void const *second) { return hkBool(); }
 };
 
-// the world as 0x30c190 sees it
 class c_havok_body_pair_filter;
 class c_havok_collision_world_view
 {
@@ -145,7 +137,7 @@ public:
 	c_havok_body_pair_filter *filter();
 };
 
-// a collidable's shape: slot 5 says its kind
+// Slot 5 identifies the shape kind.
 class c_havok_sweep_distance_shape
 {
 public:
@@ -161,7 +153,7 @@ public:
 	float speed_margin;
 };
 
-// a collidable, held by its parent when it is part of another
+// The root of a nested shape's parent chain supplies the entity.
 struct s_havok_contact_collidable
 {
 	c_havok_sweep_distance_shape *shape;
@@ -177,7 +169,6 @@ struct s_havok_new_contact_state
 	long restitution;
 };
 
-// a contact the world reports: its two collidables
 struct s_havok_contact_event
 {
 	char unknown0[8];
@@ -189,17 +180,14 @@ struct s_havok_contact_event
 };
 
 struct s_component_contact_pair;
-// whether the game slows the moving entity on this contact (game code)
 bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pair, hkEntity *moving,
 	hkEntity *opposing, real limit, real reduction, real approach);
 
-// sets a rigid body's linear velocity (game code)
 struct s_havok_body_motion_control : hkRigidBody
 {
-	void havok_body_set_linear_velocity(hkVector4 const &arg_0);
+	void havok_body_set_linear_velocity(hkVector4 const &velocity);
 };
 
-// the squared length of a vector's first three components
 static __forceinline float havok_velocity_length_squared(hkVector4 const &vector)
 {
 	__m128 const squares = _mm_mul_ps(vector.m_quad, vector.m_quad);
@@ -208,9 +196,9 @@ static __forceinline float havok_velocity_length_squared(hkVector4 const &vector
 	return result;
 }
 
-// on a contact the filter lets through, a body whose shape is of kind 0x17
-// gets its speed set to its shape's two values' difference, when the game
-// asks for it
+// For each swept shape (type 0x17) in an allowed pair, havok_contact_try_record_impact
+// decides whether to set the speed to the shape's limit minus its margin.
+// Changing either body's speed also removes restitution from the contact.
 // @retail 0x2daae0
 void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contact_)
 {

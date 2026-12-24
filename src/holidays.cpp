@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* HOLIDAYS.CPP: the holiday of the local date */
+/* The game checks the local calendar for six holidays. Object functions use the holiday number
+   to select a seasonal value in holiday_get_function_value. */
 
 #include "base_definitions.h"
 
@@ -26,7 +27,7 @@ enum
 	_holiday_december_12
 };
 
-// Gets the holiday that falls on the local date, or 0 if there is none.
+// The result is zero on ordinary days. Only the first four holidays change the object function value.
 // @retail 0x139090
 long holiday_get_today()
 {

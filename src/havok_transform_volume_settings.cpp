@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a description with a transform, and
-// one built in place in the memory it is given.
+// The default settings for a transform query volume inherit the identity transform
+// from the placed shape description.
 #include <new>
 #include "placed_query_shape.h"
 
@@ -9,7 +9,7 @@ c_contact_query_transform_info::c_contact_query_transform_info()
 {
 }
 
-// Constructs the default description of a transform query volume in the supplied memory.
+// The type descriptor calls this to initialize settings in storage supplied by the caller.
 // @retail 0x30b6b0
 void __cdecl havok_transform_volume_info_construct(void *memory)
 {

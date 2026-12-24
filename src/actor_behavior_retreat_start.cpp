@@ -1,13 +1,12 @@
 // @flags /O2 /Gr
-/* ACTOR_BEHAVIOR_RETREAT_START.CPP: the first callbacks of slot type 0x3a (its handler,
-   g_actor_behavior_retreat, is in actor_behavior_retreat.cpp) */
+/* The priority and the start of the retreat behavior (type 0x3a), in which an actor runs from its threat. Its
+   handler, g_actor_behavior_retreat, is in actor_behavior_retreat.cpp. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_dialogue_requests.h"
 
-/* the state of a slot of type 0x3a as these callbacks see it: the block after
-   the slot's header (s_slot's unknownc) */
+/* what the behavior keeps in its slot, after the slot's header; actor_index is the threatening actor */
 struct s_slot_3a_data
 {
 	short minimum_retreat_ticks;
@@ -22,7 +21,7 @@ struct s_slot_3a_data
 	byte unknown18[0x34 - 0x18];
 };
 
-/* an element of g_props (0xc4 bytes) */
+/* the part of a prop (an element of g_props) that the start reads: the actor that the prop stands for */
 struct s_retreat_threat_prop
 {
 	byte unknown00[0x1c];
@@ -32,7 +31,7 @@ struct s_retreat_threat_prop
 
 bool prop_ref_can_be_remembered(s_prop_datum *datum);
 
-// Gives retreat priority three if the actor can still see and track the designated threat.
+// Gives priority 3 while the actor sees its threat and the threat is one that it can keep track of.
 // @retail 0x1afde0
 short __stdcall actor_behavior_retreat_priority(long actor_index)
 {
@@ -48,7 +47,8 @@ short __stdcall actor_behavior_retreat_priority(long actor_index)
 	return result;
 }
 
-// Remembers the threatening actor, clears the destination and timers and requests a call from the unit.
+// Remembers the threatening actor, clears the destination and the timers and has the unit call out (0x42).
+// Fails when there is neither a threat nor a remembered actor.
 // @retail 0x1afe50
 bool __stdcall actor_behavior_retreat_start(long actor_index, s_slot *slot)
 {

@@ -1,11 +1,10 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): an array of four-byte values whose
-// storage comes from the allocator's stack area: its constructor and
-// destructor (the same shape as the arrays in havok_axis_sweep.cpp).
+// Havok (third-party physics library): an array of constraints that starts in the allocator's stack area. A
+// change of a body's motion keeps the constraints of the body in it (src/havok_body_motion_selection.cpp).
 #include "havok_referenced_objects.h"
 
-// a block from the top of the allocator's stack area, or from its slot 9 when
-// the area is too small
+// a block from the top of the allocator's stack area, or from allocate_stack_overflow when too little is free
+// there
 inline void *havok_constraint_stack_allocate(long size)
 {
 	c_havok_memory_allocator *memory = g_havok_block_allocator;
@@ -20,6 +19,7 @@ inline void *havok_constraint_stack_allocate(long size)
 	return block;
 }
 
+// an array of constraints; the high bit of the capacity marks storage that it does not own
 struct s_havok_detached_constraint_array
 {
 	long *data;
@@ -45,7 +45,7 @@ struct s_havok_constraint_stack_array : s_havok_detached_constraint_array
 	~s_havok_constraint_stack_array();
 };
 
-// Borrows stack space for constraints that will be reattached after a motion change.
+// Borrows stack space for the given number of constraints. The size is rounded up to 16 bytes.
 // @retail 0x311d10
 s_havok_constraint_stack_array::s_havok_constraint_stack_array(long capacity)
 {
@@ -56,7 +56,7 @@ s_havok_constraint_stack_array::s_havok_constraint_stack_array(long capacity)
 	stack_capacity = capacity;
 }
 
-// Borrows stack space for constraints that will be reattached after a motion change.
+// Gives the stack space back. If the array has outgrown it, the base frees the larger storage.
 // @retail 0x311da0
 s_havok_constraint_stack_array::~s_havok_constraint_stack_array()
 {

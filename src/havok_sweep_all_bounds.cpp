@@ -1,10 +1,8 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a three-axis sweep of boxes
-// (havok_axis_sweep.h): the boxes of all of them into an array and the box
-// of one picked by an index the caller points to.
+// The sweep can supply world bounds for every box in element order or for one box by owner.
+
 #include "havok_sweep_search.h"
 
-// the boxes of all the elements, in order
 // @retail 0x2e1020
 void c_havok_axis_sweep::havok_sweep_get_all_bounds(s_havok_aabbs *out)
 {
@@ -19,7 +17,7 @@ void c_havok_axis_sweep::havok_sweep_get_all_bounds(s_havok_aabbs *out)
 	}
 }
 
-// Gives the world bounds of the box whose index the owner holds.
+// The owner stores the current index, which can change when a batch of boxes is removed.
 // @retail 0x2e1090
 void c_havok_axis_sweep::havok_sweep_get_owner_bounds(long const *index, s_havok_sweep_bounds *bounds)
 {

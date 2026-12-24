@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* NEW_HUD_UNIT_AND_SEAT.CPP: the first or second entry of two definition blocks
-   (new_hud_get_unit_layout, new_hud_get_seat_layout; the file continues past 0x22c000) */
+/* Picks the HUD layout that the definition of a unit gives the unit itself or one of its seats. Each has a
+   list of layouts. hud_player_status_build asks for the second entry in multiplayer, else for the first. */
 
 #include "base_definitions.h"
 
@@ -49,8 +49,7 @@ PRIVATE inline long block_entry_value_get(s_new_hud_layout_block const *block, c
 	return block->entries[index].value;
 }
 
-// Both take the definition first: their one caller (hud_player_status_build) sets the
-// definition up before the flag, as retail does.
+// Returns the HUD layout of a unit, preferring the second entry if asked, or -1 if the list is empty.
 // @retail 0x22bfc0
 long new_hud_get_unit_layout(
 	s_new_hud_unit_definition const *definition,
@@ -59,7 +58,7 @@ long new_hud_get_unit_layout(
 	return block_entry_value_get(&definition->block, second);
 }
 
-// Returns the seat HUD tag, preferring the second entry in multiplayer, or -1 if the list is empty.
+// Returns the HUD layout of a seat, preferring the second entry if asked, or -1 if the list is empty.
 // @retail 0x22bff0
 long new_hud_get_seat_layout(
 	s_new_hud_seat_table const *definition,

@@ -1,14 +1,12 @@
 #ifndef HAVOK_BOX_MANIFOLD_H
 #define HAVOK_BOX_MANIFOLD_H
-// Havok (third-party physics library): the object kept for a pair of small
-// boxes, holding a manifold of up to eight contacts. Retail's table is
-// 0x412c90; slots 1, 2, 4 and 5 are the class's own (havok_box_box_agent_penetrations, havok_box_box_agent_closest,
-// havok_box_box_agent_update and havok_box_box_agent_cleanup), and slots 3, 6 and 7 are the shared ones the pair
-// agents' base gives (c_shape_pair_queries). The factory is in
-// havok_box_box_queries.cpp.
+// Havok (third-party physics library): the agent, an object kept for a pair of boxes that may touch, and the
+// manifold of up to eight contacts it holds. havok_box_box_agent_create in src/havok_box_box_queries.cpp
+// makes the agent.
 #include "havok_transform_agent.h"
 #include <stddef.h>
 
+// The key of a contact: the two box features that touch, and the id the contact manager gave it.
 struct s_havok_box_manifold_entry
 {
 	unsigned short first;
@@ -16,7 +14,8 @@ struct s_havok_box_manifold_entry
 	unsigned short contact_id;
 };
 
-// a manifold of up to eight contacts
+// The contacts of a pair of boxes. field_50 is the number of them that are a corner on a face. changed is set
+// when the manifold needs no more contacts and cleared when one is removed.
 class c_havok_box_contact_manifold
 {
 public:
@@ -29,6 +28,7 @@ public:
 	c_havok_box_contact_manifold();
 };
 
+// The collision input of a query; tolerance is the distance within which the boxes count as touching.
 struct s_havok_box_pair_input
 {
 	long field_0;
@@ -39,6 +39,8 @@ struct s_havok_box_pair_input
 class c_havok_box_contact_collector;
 class c_havok_box_overlap_collector;
 
+// The agent of a pair of boxes. The original's function table is at 0x412c90. Its entries for the linear
+// cast, the symmetry question and the filter update are the same functions as in c_shape_pair_queries.
 class c_havok_box_pair_agent : public c_havok_transform_agent_base
 {
 public:
@@ -54,7 +56,7 @@ public:
 	{
 		havok_pair_agent_linear_cast(a, b, input, collector, start);
 	}
-	virtual void havok_box_box_agent_update(s_havok_transform_agent_side const *a, s_havok_transform_agent_side const *b, s_havok_box_pair_input const *input, long arg_3);
+	virtual void havok_box_box_agent_update(s_havok_transform_agent_side const *a, s_havok_transform_agent_side const *b, s_havok_box_pair_input const *input, long contact_output);
 	virtual void havok_box_box_agent_cleanup();
 	virtual void is_symmetric(bool *result) { *result = false; }
 	virtual void update_filter(void const *a, void const *b, void const *input) { function_2dae30(a, b, input); }

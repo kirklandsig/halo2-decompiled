@@ -1,9 +1,12 @@
+// Havok (third-party physics library): a reader that takes its bytes from another reader in large pieces, and
+// that can go back to a marked position.
 #ifndef HAVOK_BUFFERED_READER_H
 #define HAVOK_BUFFERED_READER_H
 #include "havok_stream_reader.h"
 
-// Shared declaration of the existing 36-byte buffered reader. Its method
-// bodies remain in havok_buffered_reader_lifetime.cpp; no second constructor implementation.
+// The bytes from position to end of the buffer are still to be read. mark is the marked position in the
+// buffer, or -1. If more than mark_limit bytes were read since the mark when the buffer is filled again, the
+// mark is lost. The reader holds a reference to its source.
 class c_havok_buffered_reader : public c_havok_stream_reader
 {
 public:

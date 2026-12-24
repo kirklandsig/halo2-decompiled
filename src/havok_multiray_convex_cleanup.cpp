@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): handing back the id of every active
-// entry, then destroying itself through the first virtual slot.
+// The multiray agent returns all active contact IDs to the contact manager before deleting itself.
 
 class c_havok_multiray_cleanup_owner
 {
@@ -19,8 +18,6 @@ struct s_havok_multiray_cleanup_entry
 
 #include "ray_part_queries.h"
 
-
-// Hands back the contact id of every ray that holds one and deletes the agent.
 // @retail 0x2f8970
 void c_havok_multiray_cleanup_view::havok_multiray_convex_agent_cleanup()
 {

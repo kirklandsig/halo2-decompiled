@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
+// A body's diagonal stores the three inverse principal moments of inertia and the inverse mass.
+// Rotating a diagonal tensor D into world space gives R * D * R^T, where R is the body's rotation.
 #include "havok_diagonal_motion.h"
-// Havok (third-party physics library): an object's rotated diagonal matrix,
-// R * D * R^T, and the same with the diagonal's reciprocals.
 #include <xmmintrin.h>
 
 static inline __m128 havok_inertia_broadcast_diagonal(float value)
@@ -10,7 +10,6 @@ static inline __m128 havok_inertia_broadcast_diagonal(float value)
 	return _mm_shuffle_ps(v, v, 0);
 }
 
-// the declarations the called rotation functions use (src/havok_rotation_product_transposed.cpp)
 struct hkVector4
 {
 	__m128 value;
@@ -27,8 +26,8 @@ struct s_havok_rotation_matrix
 {
 	hkRotation columns;
 
-	void havok_rotation_multiply_by_transpose(hkRotation const *arg_0, hkRotation const *arg_1);
-	void havok_tensor_turn_by_rotation(hkRotation const *arg_0);
+	void havok_rotation_multiply_by_transpose(hkRotation const *left, hkRotation const *right);
+	void havok_tensor_turn_by_rotation(hkRotation const *rotation);
 };
 
 struct s_havok_principal_inverse_inertia
@@ -37,6 +36,7 @@ struct s_havok_principal_inverse_inertia
 	float &operator[](int i) { return value.m128_f32[i]; }
 	float const &operator[](int i) const { return value.m128_f32[i]; }
 };
+
 class c_havok_world_inertia_view
 {
 public:
@@ -54,7 +54,7 @@ public:
 	void havok_motion_get_world_inertia(s_havok_rotation_matrix *out) const;
 };
 
-// Turns the inverse inertia of a body from its own axes to world axes.
+// Scaling the rotation columns by the inverse moments forms R * D without building a diagonal matrix.
 // @retail 0x31ab80
 void c_havok_world_inertia_view::havok_motion_get_world_inverse_inertia(s_havok_rotation_matrix *out) const
 {
@@ -65,11 +65,8 @@ void c_havok_world_inertia_view::havok_motion_get_world_inverse_inertia(s_havok_
 	out->havok_rotation_multiply_by_transpose(&scaled, &rotation);
 }
 
-// Rebuilds the inertia of a body from its inverse and turns it from its own axes to world axes.
+// The reciprocals recover the principal moments before the tensor rotates into world space.
 // @retail 0x31ac20
-// the diagonal's reciprocals, written into the three rows of the matrix: the
-// elements are written through float pointers, so the compiler keeps retail's
-// order of the two stores at the end
 void c_havok_world_inertia_view::havok_motion_get_world_inertia(s_havok_rotation_matrix *out) const
 {
 	hkRotation *rows = &out->columns;
@@ -79,6 +76,7 @@ void c_havok_world_inertia_view::havok_motion_get_world_inertia(s_havok_rotation
 	rows->m_col0.value = _mm_setzero_ps();
 	rows->m_col1.value = _mm_setzero_ps();
 	rows->m_col2.value = _mm_setzero_ps();
+	// The float pointers keep the last two stores in the same order as the original's code.
 	float *first_row = (float *)&rows->m_col0.value;
 	float *second_row = (float *)&rows->m_col1.value;
 	float *r2 = (float *)&rows->m_col2.value;
@@ -88,24 +86,30 @@ void c_havok_world_inertia_view::havok_motion_get_world_inertia(s_havok_rotation
 	out->havok_tensor_turn_by_rotation(&rotation);
 }
 
-// Store inverse mass both in the motion prefix and the diagonal vector.
+// The integrator reads inverse mass from the motion. The solver gets it in the fourth component
+// of the inverse inertia vector.
 // @retail 0x31ac80
 void c_havok_diagonal_inertia_motion::havok_motion_set_inverse_mass(float value)
 {
 	inverse_mass = value;
 	diagonal[3] = value;
 }
+
 // @retail 0x31aca0
 void c_havok_diagonal_inertia_motion::add_force(__m128 const &value)
 {
 	force = _mm_add_ps(force, value);
 }
+
+// The integrator tests the fourth component to see whether the body has any torque to apply.
 // @retail 0x31ad50
 void c_havok_diagonal_inertia_motion::add_torque(__m128 const &value)
 {
 	torque = _mm_add_ps(torque,value);
 	torque.m128_f32[3] = 1.0f;
 }
+
+// Both diagonal setters ignore off-diagonal terms and preserve the inverse mass.
 // @retail 0x31adf0
 void c_havok_diagonal_inertia_motion::set_inertia_diagonal(hkRotation const &value)
 {
@@ -118,6 +122,7 @@ void c_havok_diagonal_inertia_motion::set_inertia_diagonal(hkRotation const &val
 	diagonal[2]=z;
 	diagonal[3]=mass;
 }
+
 // @retail 0x31ae40
 void c_havok_diagonal_inertia_motion::set_inverse_diagonal(hkRotation const &value)
 {
@@ -131,11 +136,11 @@ void c_havok_diagonal_inertia_motion::set_inverse_diagonal(hkRotation const &val
 	diagonal[3]=mass;
 }
 
+// This entry point returns the world inertia tensor. Callers use inverse_inertia_world for its inverse.
 void c_havok_diagonal_inertia_motion::get_inverse_inertia(__m128 *out) const
 {
 	((c_havok_world_inertia_view const *)this)->havok_motion_get_world_inertia((s_havok_rotation_matrix *)out);
 }
-
 
 void c_havok_diagonal_inertia_motion::inverse_inertia_world(__m128 *out) const
 {

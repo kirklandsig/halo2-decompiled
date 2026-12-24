@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): telling the object at +0xc, then
-// destroying itself through the first virtual slot.
+// Havok releases the child agent at offset 0xc before destroying the transform agent that owns it.
 
 class c_havok_releasable_child
 {
@@ -25,7 +24,6 @@ public:
 	void havok_transform_agent_cleanup();
 };
 
-// Releases the agent of the transformed child and then destroys the agent itself.
 // @retail 0x2ecc60
 void c_havok_single_child_owner::havok_transform_agent_cleanup()
 {

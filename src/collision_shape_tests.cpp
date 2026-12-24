@@ -1,6 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
-/* COLLISION_SHAPE_TESTS.CPP: collision tests of points and rays against capsules, spheres
-   and flat prisms, plus a few small object accessors */
+/* Tests points and lines against a collection of collision shapes: spheres, cylinders and prisms. The file
+   also places particle emitters and reads a few of their settings. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -19,7 +19,8 @@ matrix3x3 *matrix3x3_from_euler_angles(real yaw, real pitch, real roll, matrix3x
 matrix3x3 *matrix3x3_concatenate(matrix3x3 const *right, matrix3x3 const *left, matrix3x3 *out);
 vector3f *matrix3x3_apply_to_vector(matrix3x3 const *m, vector3f const *v, vector3f *out);
 
-/* what a shape belongs to (copied into a test's result) */
+/* What a shape comes from, copied into the result of a test: the object, the packed key of the BSP in its
+   collision model, the surface, the surface's flags, its breakable surface number and its material. */
 struct s_shape_header
 {
 	long object_index;
@@ -30,7 +31,8 @@ struct s_shape_header
 	short unknown0e;
 };
 
-/* a segment (origin and vector) with a radius */
+/* A segment (origin and vector) with a radius. The tests treat it as a cylinder with flat ends; where round
+   ends are needed, the collection holds spheres for them. */
 struct s_capsule
 {
 	s_shape_header header;
@@ -46,8 +48,9 @@ struct s_sphere
 	real radius;
 };
 
-/* a slab: a plane, a thickness, and a convex polygon on the plane projected
-   onto two axes */
+/* A slab that rises by thickness from a plane, with a convex polygon on that plane as its outline. The
+   polygon is flattened onto two axes: axis is the one left out, and side is 1 if the plane's normal points
+   along it. */
 struct s_prism
 {
 	s_shape_header header;
@@ -67,7 +70,8 @@ PRIVATE void prism_project(real const *q, short axis, byte side, point2f *out)
 	out->y = q[g_projection_axis_order_table[side + axis * 2][1]];
 }
 
-// Checks for a point inside the cylindrical part of a capsule and returns its depth and tangent plane.
+// Tells whether a point is inside the cylinder. distance is the depth under the curved side, and plane
+// touches the side at the nearest place. For a point on the axis that is taken to be straight up.
 // @retail 0x245bd0
 bool collision_point_is_in_cylinder(
 	point3f const *point,
@@ -128,7 +132,8 @@ PRIVATE inline real shape_cross2d(point2f const *a, point2f const *b)
 	return a->x * b->y - a->y * b->x;
 }
 
-// Checks whether a point lies within the prism and returns its depth and the plane of the outer face.
+// Tells whether a point is inside the prism. distance is the depth under the outer face, out the plane of
+// that face.
 // @retail 0x245d80
 bool collision_point_is_in_prism(
 	s_prism const *prism,
@@ -174,17 +179,17 @@ bool collision_point_is_in_prism(
 	return false;
 }
 
-/* the shapes tested together: spheres, capsules and prisms */
+/* a shape collection; counts are those of the spheres, the capsules and the prisms */
 struct s_shapes
 {
 	short counts[3];
 	byte unknown06[2];
 	s_sphere spheres[256];
 	s_capsule capsules[256];
-	s_prism prisms[256]; // as many as collision_fit_sphere_in_free_space's frame has room for; verified at collision_fit_sphere_in_free_space
+	s_prism prisms[256];
 };
 
-/* the deepest shape a point is in */
+/* the shape in which a point lies deepest, the depth, and the plane of its outer face there */
 struct s_shape_result
 {
 	s_shape_header header;
@@ -200,7 +205,6 @@ PRIVATE inline void shape_scale3d(vector3f const *v, real scale, vector3f *out)
 	out->k = v->k * scale;
 }
 
-/* the sum of two squares */
 PRIVATE inline real shape_square_sum(real const &a, real const &b)
 {
 	real square = a * a;
@@ -208,7 +212,8 @@ PRIVATE inline real shape_square_sum(real const &a, real const &b)
 	return square;
 }
 
-/* The point test inlined into the shape collection query. */
+/* Tells whether a point is inside a sphere, and gives its depth and the plane that touches the sphere at the
+   nearest place. For the center that is taken to be straight up. */
 PRIVATE inline bool shape_sphere_point(s_sphere const *sphere, point3f const *point, plane3f *plane, real *depth)
 {
 	vector3f d;
@@ -246,7 +251,8 @@ PRIVATE inline void shape_copy_header(s_shape_header const *source, s_shape_head
 	out->unknown0e = source->unknown0e;
 }
 
-// Finds the deepest penetration of a point into any shape and records its depth, plane and surface details.
+// Finds the shape in which a point lies deepest. Returns false and leaves the result alone if the point is
+// outside all of them. In the types, 0 is a sphere, 1 a cylinder and 2 a prism.
 // @retail 0x245ef0
 bool collision_find_deepest_penetration(s_shapes const *shapes, point3f const *point, s_shape_result *result)
 {
@@ -294,8 +300,8 @@ PRIVATE inline real shape_dot_reverse(vector3f const *a, vector3f const *b)
 	return a->k * b->k + a->j * b->j + a->i * b->i;
 }
 
-/* the fraction of direction at which point, moving along it, first touches the sphere (0 when it
-   starts inside), with the sphere's tangent plane there */
+/* Finds where a line first meets a sphere. t is the fraction of direction, 0 if the line starts inside, and
+   plane touches the sphere at that place. */
 // @retail 0x2461a0
 bool collision_trace_sphere(
 	s_sphere const *sphere,
@@ -318,7 +324,7 @@ bool collision_trace_sphere(
 	}
 	else
 	{
-		/* retail sums these in this order */
+		/* The order of the sums matches the original's code. */
 		real b = direction->i * d.i + d.k * direction->k + d.j * direction->j;
 		if (b > 0.f)
 		{
@@ -326,7 +332,7 @@ bool collision_trace_sphere(
 			real discriminant = b * b - a * c;
 			if (discriminant >= 0.f)
 			{
-				/* retail compares the unrounded root and divides the rounded one */
+				/* As in the original, the root is compared before it is rounded and divided after. */
 				real root = b - sqrt(discriminant);
 				if (a >= root)
 				{
@@ -354,7 +360,9 @@ bool collision_trace_sphere(
 	return result;
 }
 
-// Finds where a segment first enters the cylindrical part of a capsule and computes the tangent plane.
+// Finds where a line first enters the cylinder. t is the fraction of direction, 0 if the line starts inside,
+// and plane touches the curved side there, even if the line enters through an end. A line parallel to the
+// axis never hits.
 // @retail 0x246360
 bool collision_trace_cylinder(
 	vector3f const *direction,
@@ -457,8 +465,8 @@ bool collision_trace_cylinder(
 	return true;
 }
 
-/* where along start + t * direction (t in [0, 1]) the segment first enters a prism, and the
-   prism's top plane */
+/* Finds where a line first enters a prism. t is the fraction of direction, 0 if the line starts inside. out
+   is always the plane of the prism's outer face, even if the line enters through a side. */
 // @retail 0x2466b0
 bool collision_trace_prism(
 	point3f const *start,
@@ -568,6 +576,7 @@ bool collision_trace_prism(
 	return true;
 }
 
+/* the nearest shape on a line, with the fraction of the line, the point and the plane of the hit */
 struct s_ray_shape_result
 {
 	s_shape_header header;
@@ -576,7 +585,8 @@ struct s_ray_shape_result
 	plane3f plane;
 };
 
-// Finds the first hit opposing the segment direction or sets the result position to the end on a miss.
+// Finds the nearest shape on a line. Only a hit whose plane faces against the line counts, so a line that
+// leaves a shape does not hit it. Without a hit, the result holds the end of the line and the time 1.
 // @retail 0x2469b0
 bool collision_trace_shapes(s_shapes const *shapes, point3f const *start,
 	vector3f const *direction, s_ray_shape_result *result)
@@ -626,7 +636,7 @@ bool collision_trace_shapes(s_shapes const *shapes, point3f const *start,
 	return false;
 }
 
-/* the object at particle_get_effect_scale: clamp(|vector| - 0.5, 0, 1) of the vector at +0x28 */
+/* the place and the turn (yaw, then pitch at unknownac) that an emitter's definition adds to its source */
 struct s_particle_emitter_offsets
 {
 	byte unknown00[0x9c];
@@ -635,20 +645,22 @@ struct s_particle_emitter_offsets
 	real unknownac;
 };
 
-// Returns the position offset of the emitter in the source frame.
+// Returns the emitter's offset, in the space of its source.
 // @retail 0x2470e0
 inline vector3f *particle_emitter_local_translation(s_particle_emitter_offsets *object)
 {
 	return &object->position_offset;
 }
 
-// Returns the yaw and pitch offsets used to rotate the emitter.
+// Returns the two angles that turn the emitter from its source: yaw, then pitch.
 // @retail 0x2470f0
 real *particle_emitter_get_angles(s_particle_emitter_offsets *object)
 {
 	return &object->yaw_offset;
 }
 
+/* The flags of a particle system (was_emitting) and those of its definition (can_interpolate), in one view
+   for both. */
 struct s_particle_emission_flags
 {
 	byte unknown00[0xc];
@@ -687,20 +699,21 @@ struct s_particle_emission_flags
 	word bit15 : 1;
 };
 
-// Checks whether the definition allows new particles to be spaced along the path of the emitter.
+// Tells whether the definition allows new particles to be spread along the way that the emitter moved.
 // @retail 0x247120
 long particle_definition_can_interpolate(s_particle_emission_flags const *object)
 {
 	return object->can_interpolate;
 }
 
-// Checks whether the system was emitting on the preceding update so its last position can be used.
+// Tells whether the system was emitting at the last update, so that its last position can be used.
 // @retail 0x247130
 long particle_system_has_previous_emission(s_particle_emission_flags const *object)
 {
 	return TEST_FIELD_BIT(object->was_emitting);
 }
 
+/* the part of an emitter that holds its place in the world */
 struct s_particle_emitter_frame
 {
 	byte unknown00[0x10];
@@ -708,7 +721,8 @@ struct s_particle_emitter_frame
 	point3f position;
 };
 
-// Sets the emitter position and rotation from the source transform and the local translation, yaw and pitch.
+// Places the emitter by the transform of its source and the offset and angles of its definition. The scale of
+// the transform is not used. Without a source the emitter stays where it is.
 // @retail 0x2477b0
 void particle_emitter_set_transform(
 	s_particle_emitter_offsets *object,

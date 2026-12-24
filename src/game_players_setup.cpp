@@ -1,7 +1,5 @@
 // @flags /O2 /Gr
-/* GAME_PLAYERS_SETUP.CPP: setting up the players from the game options: the
-   machines, the local machine, each active player's creation record, then
-   the simulation watcher */
+/* Setting up the machines and players of a game from its options when a map starts. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,14 +7,15 @@
 
 struct s_player_creation_record;
 
-/* a player's creation record as this file sees it (0xe4 bytes) */
+/* the creation record of a player (0xe4 bytes) */
 struct s_game_options_player_view
 {
 	bool active;
 	byte unknown01[0xe4 - 1];
 };
 
-/* the game options (at +8 of the game globals) as this file sees them */
+/* The game options, with a bit in machine_valid_mask for each machine that is in use. They start 8 bytes into
+   the game globals (g_current_game_options). */
 struct s_game_options_players_view
 {
 	byte unknown000[0x268];
@@ -40,14 +39,13 @@ long player_create(long player_index, s_player_creation_record const *record);
 void simulation_watcher_rebuild_players(s_simulation_world_owner *watcher);
 void player_request_state_load_profiles();
 
-/* player_lifecycle.cpp */
 extern bool g_main_map_restart_in_progress;
-/* game_state_module_callbacks.cpp */
 extern byte g_simulation_loading_game_state;
 
 #define GAME_GLOBALS ((s_game_globals_players_view *)g_current_game_options)
 
-// Sets the machines of the game, adds each player of the game options and tells the simulation.
+// Sets the machines of the game, creates the players, hands them to the simulation's watcher and loads their
+// progress with the hints from their profiles. Does nothing while the map restarts, as the players are kept.
 // @retail 0x137e40
 void game_add_from_options(void)
 {

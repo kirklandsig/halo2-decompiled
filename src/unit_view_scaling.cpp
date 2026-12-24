@@ -1,12 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNIT_VIEW_SCALING.CPP: a unit's zoom magnification (units.cpp; an outside
-   function the player control code in player_control_zoomed_view_angle and player_control_read_gamepad needs)
-   */
+/* How much a zoom level magnifies the view of a unit. The player control code narrows the field of view
+   and slows down the turning with it. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
-/* a unit, as this file reads it */
+/* the unit fields that this file reads; for a weapon only the definition is used */
 struct s_zoom_unit
 {
 	long definition_index;
@@ -22,14 +21,14 @@ struct s_zoom_object_header
 	s_zoom_unit *object;
 };
 
-/* a weapon's tag */
+/* the zoom flags of a weapon's tag; bit 0 forbids zooming with the levels of the globals */
 struct s_zoom_weapon_definition
 {
 	byte unknown00[0x12e];
 	byte zoom_flags;
 };
 
-/* the zoom levels of the globals tag (0xb8 of the block at +0x134) */
+/* the zoom levels for units whose weapon has none, in the block that the globals tag holds at +0x134 */
 struct s_zoom_globals
 {
 	byte unknown00[0xb8];
@@ -43,7 +42,9 @@ struct s_zoom_globals
 bool weapon_can_zoom(long weapon_index);
 real weapon_zoom_level_to_scale(long weapon_index, short field_240);
 
-// Returns the view magnification for a zoom level, using the current weapon or global settings.
+// Returns the magnification of a zoom level (field_240, NONE for no zoom). It comes from the current weapon
+// if that can zoom now; else from the globals, whose levels are spaced evenly from the least to the greatest
+// magnification; a single level has the greatest. It is 1 without zoom or when the weapon forbids it.
 // @retail 0xc8880
 real unit_zoom_level_scale(long unit_index, short field_240)
 {
@@ -65,8 +66,7 @@ real unit_zoom_level_scale(long unit_index, short field_240)
 			}
 
 			bool unzoomed = (((s_zoom_weapon_definition *)g_tag_instances[ZOOM_UNIT(weapon_index)->definition_index & 0xffff].data)->zoom_flags & 1) != 0;
-			/* retail stores the flag in its stack slot (and never reads it
-			   back there): its address is taken */
+			/* Written this way to match the original's code. */
 			bool const *unzoomed_reference = &unzoomed;
 
 			if (unzoomed)

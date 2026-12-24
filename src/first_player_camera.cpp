@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* FIRST_PLAYER_CAMERA.CPP: the camera of the first local player. */
+/* The camera of the first local player, for code that needs a single viewer. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -20,7 +20,7 @@ static inline long local_player_first_index(void)
 	return result;
 }
 
-// Gets the camera of the first local player, or null without a player or an active camera.
+// Returns the camera of the first local user who has a player, or null if there is none or it is not active.
 // @retail 0x125360
 s_local_camera *local_camera_get_first_player(void)
 {

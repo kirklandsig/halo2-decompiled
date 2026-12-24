@@ -1,15 +1,14 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the reference-counted object base's
-// destructor.
+// Contact managers share a base that stores their allocation size and reference count.
+// The null contact factory destroys its embedded manager before its own base.
+
 #include "havok_null_contacts.h"
 
-// Provides the allocation size and reference count shared by contact managers and other physics objects.
 // @retail 0x318970
 c_havok_reference_base::~c_havok_reference_base()
 {
 }
 
-// The holder destroys its embedded reference before its outer reference.
 c_havok_null_contact_factory::~c_havok_null_contact_factory()
 {
 }

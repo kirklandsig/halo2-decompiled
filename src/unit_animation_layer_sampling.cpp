@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNIT_ANIMATION_LAYER_SAMPLING.CPP: start an object's vibration from a set of curves. */
+/* Adds the two layers of a unit's animation control to its pose: the layer that a playing sound drives and
+   the blend of 13 channels (unit_animation_access.h). The layers go into the pose that is drawn, not into
+   the one that the game keeps. Also hands the curves of a playing sound to the first of them. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -12,6 +14,7 @@ struct s_vibration_curve_set;
 struct s_vibration_output;
 void unit_animation_sound_curves_blend(s_vibration_curve_set *set, s_vibration_output *output, real volatile time, real blend, bool skip_special);
 
+/* a unit, with the offset of its animation control */
 struct s_vibration_object_view
 {
 	long definition_index;
@@ -25,6 +28,8 @@ struct s_vibration_object_header
 	s_vibration_object_view *object;
 };
 
+/* The part of the animation control that belongs to the layer that sounds drive. output is the start of the
+   s_vibration_output that the curves are blended into, index that of the layer's periodic animation. */
 struct s_vibration_view
 {
 	byte unknown00[0x30];
@@ -33,6 +38,7 @@ struct s_vibration_view
 	long tag_index;
 };
 
+/* the unit definition: how far each new curve value replaces the last one, 0 for the default of 0.95 */
 struct s_vibration_definition_view
 {
 	byte unknown00[0x1e4];
@@ -45,7 +51,8 @@ struct s_vibration_globals_view
 	bool enabled;
 };
 
-// Drives the unit's animation layer with the curves of a sound it plays, at a time in that sound.
+// Drives the unit's sound layer with the curves of a sound it plays, at a time in seconds in that sound.
+// During a scripted animation the curves 18 to 20 are left out if the object globals ask for it.
 // @retail 0x10e480
 void unit_animation_apply_sound_curves(long object_index, long tag_index, s_vibration_curve_set *curves, real time)
 {
@@ -73,13 +80,15 @@ void unit_animation_apply_sound_curves(long object_index, long tag_index, s_vibr
 
 #include "animation_state.h"
 
-/* per sample: the animation frame and its signed weight */
+/* the frames of the periodic animation that the curves drive, and the signed weight of each, 128 for 1 */
 struct s_vibration_sample_tables
 {
 	char frames[12];
 	char signed_weights[12];
 };
 
+/* The animation control as the sampling reads it: the sound layer from base_animation to tables, then the
+   channel blend. frame is the weight of the sound layer, from 0 to 1. */
 struct s_vibration_sample_view
 {
 	byte unknown00[2];
@@ -107,7 +116,9 @@ struct s_animation_node_mark_view : s_animation_data
 	}
 };
 
-// Adds the frames of the weighted channels to the node orientations and marks the nodes they move.
+// Adds the channels that have a weight to the node orientations and marks the nodes they move in dest. Each
+// channel has two frames in the animation. The weight of the sound layer picks the place between them, so
+// the channels move with the sounds of the unit. unused is only passed on.
 // @retail 0x10ec00
 void unit_animation_channel_blend_sample(long object_index, s_animation_state *state, long unused, dword const *node_mask,
 	long node_count, real_quaternion_transform *transforms, byte *dest)
@@ -149,7 +160,10 @@ void unit_animation_channel_blend_sample(long object_index, s_animation_state *s
 extern real g_unit_animation_periodic_weight_scale;
 void c_animation_channel_data_get(c_animation_channel const *channel, s_animation_data *data);
 
-// Adds the sound driven or periodic animation to the node orientations and marks the nodes it moves.
+// Adds the layer that sounds drive to the node orientations and marks the nodes it moves in dest. A weight
+// too small to show only requests the animations, so that they are loaded when the layer fades in. Without a
+// sound, frame 17 of the periodic animation shows over the last six ticks of the countdown: it rises for
+// four ticks and falls for two.
 // @retail 0x10e530
 void unit_animation_periodic_layer_sample(long object_index, s_animation_state *state, long unused, dword const *node_mask,
 	long node_count, real_quaternion_transform *transforms, byte *dest)

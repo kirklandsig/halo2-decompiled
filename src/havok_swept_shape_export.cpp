@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): copying an object's description out:
-// the base's values, then three of its own fields.
+// The swept shape description includes the user value and radius from the base shape,
+// the child shape, the speed threshold and the speed reduction.
 struct s_havok_rounded_shape_values
 {
 	long field_0;
@@ -35,7 +35,6 @@ public:
 	void havok_swept_shape_get_settings(s_havok_swept_shape_values *out) const;
 };
 
-// Copies the user value, radius, child and two distances of a swept shape out.
 // @retail 0x2dbcc0
 void c_havok_swept_shape_values_view::havok_swept_shape_get_settings(s_havok_swept_shape_values *out) const
 {

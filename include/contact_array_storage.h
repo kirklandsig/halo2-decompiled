@@ -1,10 +1,13 @@
+// Two arrays of the physics library that free their storage when they are destroyed: one of bytes, for the
+// ids of contacts, and one of contact points of 32 bytes.
+
 #ifndef CONTACT_ARRAY_STORAGE_H
 #define CONTACT_ARRAY_STORAGE_H
 #include "physics_allocator.h"
 
 struct s_havok_solver_contact_point;
 
-// The sign bit of an array's capacity marks storage it does not own.
+// The sign bit of the capacity marks storage that the array does not own and so does not free.
 template<class T>
 struct c_contact_array_storage
 {
@@ -23,7 +26,6 @@ struct c_contact_point_storage : c_contact_array_storage<s_havok_solver_contact_
 	~c_contact_point_storage();
 };
 
-// Verified at 0x2e1800.
 __forceinline c_contact_id_storage::~c_contact_id_storage()
 {
 	if ((capacity & 0x80000000) == 0)
@@ -32,7 +34,6 @@ __forceinline c_contact_id_storage::~c_contact_id_storage()
 	}
 }
 
-// Verified at 0x309930.
 __forceinline c_contact_point_storage::~c_contact_point_storage()
 {
 	if ((capacity & 0x80000000) == 0)

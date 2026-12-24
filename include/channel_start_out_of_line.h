@@ -1,6 +1,5 @@
-/* CHANNEL_START_OUT_OF_LINE.H: starting an animation channel through
-   s_animation_state::channel_start (0x1cb410) as an out-of-line call, for the
-   callers where retail calls it instead of expanding it */
+/* Starts an animation channel through s_animation_state::channel_start as a call, for the places where the
+   original calls that function instead of expanding it. animation_state.cpp explains its parameters. */
 
 #ifndef CHANNEL_START_OUT_OF_LINE_H
 #define CHANNEL_START_OUT_OF_LINE_H

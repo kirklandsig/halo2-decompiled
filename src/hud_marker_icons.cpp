@@ -1,11 +1,14 @@
 // @flags /O1 /Oi /Gr /arch:SSE
+// The HUD draws player and objective icons next to a marker's pointer. Two icons sit
+// side by side over a target and share a center at the edge of the view.
+
 #include "base_definitions.h"
 #include "hud_marker_icons.h"
 #include "globals.h"
 #include "view_context_storage.h"
 
-// Draws the icons of a marker list's usable kinds beside a placement (only when one or two qualify);
-// returns how many qualify.
+// The returned count sizes the border. It includes every eligible icon even if its bitmap
+// cannot be found later. Drawing requires one or two eligible icons.
 // @retail 0x24ecae
 long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_icon_placement const *placement, real offset)
 {
@@ -32,6 +35,7 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 	{
 		point2f center = placement->position;
 		long drawn = 0;
+		// At the edge, half the diagonal of a 32-pixel square clears the pointer at any angle.
 		if (placement->hidden)
 			offset = (real)(sqrt(512.0) * placement->scale + offset);
 		else
@@ -75,6 +79,7 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 				}
 				else if (sequence_index == 0 && group->sequence_count == 0 && group->bitmap_count > 0)
 				{
+					// With no sequences, index zero selects the first whole bitmap.
 					bitmap_index = 0;
 					s_hud_marker_bitmap const *bitmap = group->bitmaps;
 					bounds.x0 = 0.0f;

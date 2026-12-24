@@ -1,11 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the constructor of the simulated
-// world. It warns when the code using the library was built against another
-// version, takes its settings from a description, and makes the objects it
-// keeps: the table of empty slots, the object that dispatches pair queries
-// (with the empty object it starts from), the settings the solver steps
-// with, the fixed body every other body can be joined to, and the stepping
-// values.
+// A Havok world builds its collision system and solver from the supplied settings.
+// It starts with a fixed body that other bodies can use to anchor constraints to the world.
 #include "havok_default_filter_construction.cpp"
 #include "havok_world.h"
 #include "havok_simulation_island.h"
@@ -21,11 +16,11 @@
 #include <xmmintrin.h>
 #include <new>
 
-c_havok_world_broadphase *__cdecl havok_axis_sweep_create(long arg_0, long arg_1, int count);
+c_havok_world_broadphase *__cdecl havok_axis_sweep_create(long lower_corner, long upper_corner, int count);
 struct s_havok_empty_agent_storage;
 s_havok_empty_agent_storage *__cdecl havok_get_empty_pair_agent();
 
-// the game's error handler; its third slot reports a message
+// The third slot sends a message to the game's error handler.
 class c_havok_error_handler_interface
 {
 public:
@@ -36,27 +31,25 @@ public:
 
 extern c_havok_error_handler_interface *g_havok_error_handler;
 
-// the dispatcher of pair queries (0x2e5fd0)
 #include "havok_agent_table.h"
 
 struct s_havok_entity_allocation_header;
 void __cdecl havok_entity_free_block(s_havok_entity_allocation_header *block);
 typedef s_havok_collision_dispatcher s_havok_world_collision_dispatcher;
 
-// the world's settings for the bodies it steps (havok_world_register_contact_factories)
+// Each pair of collision response types selects a factory for its contact manager.
 class c_havok_pair_factory_setup
 {
 public:
 	void havok_world_register_contact_factories();
 };
 
-// a body's description as it is built (0x311340)
 struct s_havok_body_description : s_havok_body_motion_description
 {
 	s_havok_body_description();
 };
 
-// the description of the fixed body, which gives its pairs back when it goes
+// The temporary description releases its own property storage once the body has copied it.
 struct s_havok_fixed_body_description : s_havok_body_description
 {
 	~s_havok_fixed_body_description()
@@ -68,7 +61,6 @@ struct s_havok_fixed_body_description : s_havok_body_description
 	}
 };
 
-// a body built from a description (0x311ba0)
 class c_havok_rigid_body : public hkEntity
 {
 public:
@@ -79,7 +71,7 @@ public:
 	c_havok_rigid_body(s_havok_body_description const *description);
 };
 
-// blocks from the allocator with a tag, not recording their size
+// These blocks use a pool tag and take their size from the delete call.
 #define BLOCK_NEW_3101C0(tag) \
 	static void *operator new(unsigned int size) \
 	{ \
@@ -90,11 +82,9 @@ public:
 		g_havok_block_allocator->release_block(block, size, tag); \
 	}
 
-// The world's pair notification handler for its special matrix entries.
 typedef c_havok_volume_pair_notifier c_havok_world_volume_listener;
 
-// the parts of the solver settings that answer queries
-// the values the solver steps with
+// Collision queries and simulation steps use the same tolerances for contacts and casts.
 struct s_havok_collision_step_settings
 {
 	BLOCK_NEW_3101C0(0x1a)
@@ -125,7 +115,6 @@ struct s_havok_world_option
 	unsigned char field_0;
 };
 
-// the world's description
 struct s_havok_world_settings
 {
 	__m128 gravity_vector;
@@ -162,7 +151,8 @@ struct s_havok_world_settings
 	long relaxed_sleep_test_time;
 };
 
-// Owns the simulation islands, fixed body, collision dispatcher, broad phase, filters and listeners.
+// The version identifies the Havok build used by the caller. A mismatch triggers a report
+// before the world sets up collision detection and creates its fixed island.
 // @retail 0x3101c0
 c_havok_world::c_havok_world(s_havok_world_settings const &description, long version) : c_a(1)
 {
@@ -177,6 +167,7 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 			->havok_text_stream_write_string("]. **");
 		g_havok_error_handler->report("Error", 0x53c94b42, buffer, ".\\world\\hkWorld.cpp", 0xa74);
 	}
+	// Fixed body IDs count down. Other bodies and query volumes share the counter that counts up.
 	next_id = 1;
 	next_fixed_id = 0xfffffff;
 	gravity = description.gravity_vector;
@@ -192,10 +183,13 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	update_pair_capacity = pair_capacity / 2;
 	slots = new c_havok_pair_dispatch_table();
 	empty_entry = new c_havok_world_volume_listener();
+	// The 8 by 8 table starts with empty listeners. A body has type 1 and a volume has type 2.
+	// Slots 10, 17 and 18 cover both orders of a body and a volume, and pairs of volumes.
 	slots->havok_broadphase_set_pair_listener(10, empty_entry);
 	slots->havok_broadphase_set_pair_listener(17, empty_entry);
 	slots->havok_broadphase_set_pair_listener(18, empty_entry);
 	c_havok_contact_constraint_factory *empty = new c_havok_contact_constraint_factory(this);
+	// Each of the dispatcher's 64 response pairs takes a reference to the default contact factory.
 	dispatcher = new s_havok_world_collision_dispatcher(havok_get_empty_pair_agent, (c_havok_referenced_object *)empty);
 	havok_reference_remove((c_havok_reference_counted *)empty);
 	settings_owner = new c_havok_world_default_filter();
@@ -213,6 +207,7 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	settings->values->cast_iteration_count = description.cast_iteration_count;
 	settings->owner = settings_owner;
 	((c_havok_pair_factory_setup *)this)->havok_world_register_contact_factories();
+	// The fixed island belongs to neither list. Motion kind 7 fixes the body in place.
 	fixed_island = new c_havok_simulation_island((long)this);
 	fixed_island->list_index = -1;
 	fixed_island->is_awake.s_havok_island_state_flag::s_havok_island_state_flag(false);

@@ -1,9 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a buffered stream's state, from the
-// stream beneath it when there is one.
+// Havok (third-party physics library): whether a buffered writer can take more bytes.
 
 #include "havok_buffered_writer.h"
 
+// Gives the status of the stream beneath the writer. A writer into memory has no stream and answers true
+// until its buffer is full.
 // @retail 0x2d9e00
 s_havok_stream_status c_havok_buffered_writer::status()
 {

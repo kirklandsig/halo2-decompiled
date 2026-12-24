@@ -1,7 +1,10 @@
-// Buffered output to another stream or to caller-owned memory.
+// Havok (third-party physics library): the interface of the streams that are written to, and a writer that
+// collects its bytes in a buffer for another stream or puts them into memory of the caller.
 #ifndef HAVOK_BUFFERED_WRITER_H
 #define HAVOK_BUFFERED_WRITER_H
 #include "havok_sized_reference.h"
+
+// A yes-or-no answer of a stream; a record and not a plain bool to match the original's code.
 struct s_havok_stream_status
 {
 	bool value;
@@ -23,9 +26,13 @@ public:
 	virtual int write(const void *data, int size) = 0;
 	virtual void flush_stream() = 0;
 	virtual void query(bool *result);
-	virtual long seek(long arg_0, long arg_1);
+	virtual long seek(long offset, long origin);
 	virtual long tell() { return -1; }
 };
+
+// size is the number of bytes in the buffer. A writer made from storage has no stream and writes into that
+// memory, which it does not free; writing ends when it is full. flush returns the number of bytes that the
+// stream took.
 class c_havok_buffered_writer : public c_havok_stream_writer
 {
 public:

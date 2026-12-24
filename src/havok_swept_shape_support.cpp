@@ -1,8 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the support vertices of an object
-// that offsets a child: the child's vertex, moved by the offset when the
-// offset points along the direction (one direction), or always (a batch);
-// the vertex's fourth lane (its id) is kept.
+// Convex collision queries use the child's support vertices and the local sweep offset
+// to find the extent of a swept shape.
 #include <xmmintrin.h>
 #include "havok_swept_shape.h"
 
@@ -25,6 +23,7 @@ public:
 	virtual void support_batch(__m128 const *directions, int count, __m128 *out) const {}
 };
 
+// The fourth component identifies the vertex and must survive translation.
 static inline void havok_vertex_move_keep_id(__m128 *vertex, __m128 const &offset)
 {
 	float w = vertex->m128_f32[3];
@@ -32,6 +31,7 @@ static inline void havok_vertex_move_keep_id(__m128 *vertex, __m128 const &offse
 	vertex->m128_f32[3] = w;
 }
 
+// Use the end of the sweep only if it extends farther along the query direction.
 // @retail 0x2dbd40
 void c_havok_swept_shape::get_support(__m128 const *direction, __m128 *out) const
 {
@@ -45,6 +45,7 @@ void c_havok_swept_shape::get_support(__m128 const *direction, __m128 *out) cons
 	}
 }
 
+// The batch query always adds the offset, even for directions that oppose the sweep.
 // @retail 0x2dbdb0
 void c_havok_swept_shape::support_batch(__m128 const *directions, int count, __m128 *out) const
 {

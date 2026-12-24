@@ -1,9 +1,9 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a description that sets nothing of its
-// own when built.
+// Box and placed shape queries inherit the world object defaults unchanged. A new description
+// has no shape, a zero filter, broad phase type 1 and an empty property list.
+
 #include "havok_world_object_descriptions.h"
 
-// Provides the common object settings inherited by box and transformed query volume descriptions.
 // @retail 0x315b80
 s_havok_query_volume_description::s_havok_query_volume_description()
 {

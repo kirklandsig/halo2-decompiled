@@ -1,15 +1,13 @@
 // @flags /O2 /Gr
-/* GAME_ENGINE_POINTS.CPP: a player's score in the multiplayer globals' score
-   table: the team's score when the game is played by team. Moved here from
-   unknown_19fc70.cpp. */
+/* Looks up the score that counts for a player in a multiplayer match. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "engine_peer.h"
 #include "game_engine_points.h"
 
-/* a player's score, or the player's team's in a team game; 0 without a game
-   engine */
+/* Returns the score of a player, or of the player's team in a team game. It is 0 outside a multiplayer match
+   and for a player without a team in a team game. */
 // @retail 0x19fc70
 long game_engine_get_player_score(dword player_index)
 {

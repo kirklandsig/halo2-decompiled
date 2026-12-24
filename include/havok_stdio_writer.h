@@ -1,8 +1,10 @@
+// The Havok file stream factory wraps this binary file writer in a 4 KB buffer.
 #ifndef HAVOK_STDIO_WRITER_H
 #define HAVOK_STDIO_WRITER_H
 #include <stdio.h>
 #include "havok_buffered_writer.h"
-// Seven slots in retail table 0x411d88, in order.
+
+// The virtual table at 0x411d88 has seven entries.
 class c_havok_stdio_writer : public c_havok_stream_writer
 {
 public:

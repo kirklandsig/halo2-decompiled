@@ -1,4 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
+/* Dynamic firing points: sets of up to 32 places around an object where actors can fight from, made while the
+   game runs and shared by the actors that use them. A set holds either rings of points around the object
+   (type 0) or the points at its cover markers (type 1). */
 #include "base_definitions.h"
 #include "path_sector_traces.h"
 #include "slot_handler.h"
@@ -10,7 +13,10 @@
 #include "object_markers.h"
 #include "axis_rotation.h"
 
-/* Location records share one owner and type, with a bitmap of active entries. */
+/* A set of firing points. owner is the object they are around, count the number of slots and users the
+   number of actors. point, up and forward tell where the owner was when the set was made, and location_index
+   is the pathfinding sector there. valid is the result of the last test of that place, and time the tick of
+   the test. active has a bit for each slot in use, and marker_types a short for each slot. */
 struct s_location_record_view
 {
 	short salt;
@@ -30,6 +36,7 @@ struct s_location_record_view
 	byte marker_types[0x40];
 };
 
+/* The fields of an actor for its set. update_count is the number of ticks without a usable set. */
 struct s_location_record_actor_view
 {
 	byte unknown000[0x3f4];
@@ -43,7 +50,8 @@ void path_find_root_ground_point(long object_index, long *location_index, s_loca
 void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
 void actor_release_position_claims(long actor_index, bool conditional);
 
-// Clears firing positions for one actor and frees the shared set when its last user leaves.
+// Takes an actor off its set, with its claims on dynamic firing points, and frees the set after its last
+// user.
 // @retail 0x26dc20
 void dynamic_firing_points_detach_actor(long actor_index)
 {
@@ -56,7 +64,7 @@ void dynamic_firing_points_detach_actor(long actor_index)
 		record_pool_release(g_ai_dynamic_firing_points, record_index);
 }
 
-// Releases old firing points and resets the retry count when the actor changes source objects.
+// Sets the object whose firing points the actor uses, or NONE. A change takes the actor off its old set.
 // @retail 0x26def0
 void dynamic_firing_points_set_owner(long actor_index, long owner_index)
 {
@@ -70,7 +78,8 @@ void dynamic_firing_points_set_owner(long actor_index, long owner_index)
 	}
 }
 
-// Allocates a firing point set at the object path location and records its orientation and the tick.
+// Makes an empty set for an object and notes the object's place and axes. Returns NONE if there is no
+// pathfinding sector under the object or the pool is full.
 // @retail 0x26d3f0
 long dynamic_firing_points_allocate(long object_index, short type)
 {
@@ -102,7 +111,8 @@ long dynamic_firing_points_allocate(long object_index, short type)
 	return result;
 }
 
-// Reserves a set of 32 firing point slots for an object whose definition allows cover.
+// Makes a set of 32 unused slots for the cover markers of an object, if its definition allows cover (bit 2 in
+// the flags of its first AI property). Returns NONE if not.
 // @retail 0x26d500
 long dynamic_firing_points_create_cover(long object_index)
 {
@@ -125,7 +135,9 @@ PRIVATE inline real record_dot3f(vector3f const *a, vector3f const *b)
 	return a->i * b->i + a->j * b->j + a->k * b->k;
 }
 
-// Checks once per tick whether the owner has moved or turned too far to reuse its firing points.
+// Tells whether the owner is still where it was when the set was made. The test runs at most once a tick.
+// The owner may have moved by 0.05 units for a cover set and by 0.2 for the rings. For a cover set it may
+// also have tilted by no more than about 26 degrees and turned by no more than about 8.
 // @retail 0x26dc90
 bool dynamic_firing_set_is_valid(long record_index)
 {
@@ -161,6 +173,7 @@ update_time:
 	return record->valid;
 }
 
+/* An s_object_marker: direction is the left axis of its world matrix and side the up axis. */
 struct s_record_motion_view
 {
 	byte unknown00[0x48];
@@ -172,7 +185,9 @@ struct s_record_motion_view
 real vector3f_normalize_get_length(vector3f *vector);
 bool path_find_reachable_sector(point3f const *origin, point3f const *target, long sector_index, long *output_sector);
 
-// Offsets a cover marker by type and returns its path point and sector if reachable from the owner.
+// Gets the point where an actor stands at a cover marker, if it can be reached from the owner. The point is
+// 0.15 units from the marker along its up axis, and 0.25 to one side for type 1 or to the other for type 2.
+// reported_point may be null; it gets the point in the world.
 // @retail 0x26e180
 bool dynamic_firing_points_project_marker(long record_index, s_record_motion_view const *motion, short mode, point3f *reported_point,
 	s_path_node_position *output, long *output_sector)
@@ -237,7 +252,7 @@ failed:
 	return result;
 }
 
-// Finds the shared firing point set for an object and type, or returns -1.
+// Returns the set of a type for an object, or NONE.
 // @retail 0x26db50
 long dynamic_firing_points_find(long owner, short type)
 {
@@ -258,7 +273,7 @@ long dynamic_firing_points_find(long owner, short type)
 	return result;
 }
 
-// Assigns the set to the actor and increments its user count only for a new assignment.
+// Makes the actor a user of a set, unless it is one already.
 // @retail 0x26dbd0
 void dynamic_firing_points_attach_actor(long record_index, long actor_index)
 {
@@ -271,7 +286,8 @@ void dynamic_firing_points_attach_actor(long record_index, long actor_index)
 	}
 }
 
-// Returns the active firing point named by a dynamic reference, or null for an unused or invalid slot.
+// Returns the firing point that a dynamic reference names, or null if its slot is not in use. The set is in
+// the low 15 bits of block_or_type.
 // @retail 0x26e030
 s_firing_position_definition_view *__stdcall dynamic_firing_points_get_entry(s_reference reference)
 {
@@ -293,7 +309,8 @@ struct s_record_object_motion_view
 
 long object_get_root(long object_index);
 
-// Checks that the root object is within 15 units of the actor and, when required, nearly stationary.
+// Tells whether an actor may use the firing points of an object: the object's root must be within 15 units of
+// the actor and, unless ignore_speed is set, slower than 0.1.
 // @retail 0x26df40
 bool dynamic_firing_points_can_attach(long actor_index, long object_index, bool ignore_speed)
 {
@@ -315,7 +332,8 @@ bool dynamic_firing_points_can_attach(long actor_index, long object_index, bool 
 	return result;
 }
 
-
+/* A firing point. sector is the cluster it is in, owner its pathfinding sector, and direction a yaw and a
+   pitch. Bit 0x80 of flags makes firing_position_get_world_facing return straight up instead of them. */
 struct s_location_entry_view
 {
 	union
@@ -333,6 +351,7 @@ struct s_location_entry_view
 	vector2f direction;
 };
 
+/* The leaves of the level's BSP. sector is the cluster of a leaf. */
 struct s_record_sector_map
 {
 	byte unknown00[0x30];
@@ -359,7 +378,9 @@ PRIVATE __forceinline void location_entry_activate(dword *bits, long index)
 	bits[index >> 5] |= 1UL << (index & 31);
 }
 
-// Fills an unused cover slot with a path point, cluster, sector, facing and marker type.
+// Puts a firing point into a slot. False if the index is not valid or no cluster is found 0.05 units above
+// the point. A slot in use is left as it is, which counts as success. owner is the pathfinding sector of the
+// point.
 // @retail 0x26d9c0
 bool dynamic_firing_points_add_marker(long record_index, s_path_node_position const *point, short entry_index, short type, long owner, vector3f const *direction)
 {
@@ -406,7 +427,8 @@ done:
 	return result;
 }
 
-// Collects three kinds of object cover markers up to capacity and optionally labels each by type.
+// Finds up to capacity cover markers of an object and returns their number. They have three names, which give
+// the types 2, 1 and 3 in this order. types may be null.
 // @retail 0x26e090
 short __stdcall dynamic_firing_points_collect_markers(long object_index, s_object_marker *markers, short *types, short capacity)
 {
@@ -464,10 +486,10 @@ struct s_record_collision_view
 	byte field_26[0x5c - 0x26];
 };
 
-
-// The 0.1 offset reads the contact point through a const reference and the axis through a named pointer, and the
-// collision record (with its marker) and the entry pointer are set up right after the trace endpoint: with these the
-// rotation's dot sums (j + i) + k and the marker store comes ahead of the point stores, as in retail.
+// Makes a set of up to 16 points in two rings of eight around an object, at 1.2 and 2.2 times its radius. The
+// second ring is turned by 22.5 degrees. Points with something in the way or without a cluster are left out;
+// when no BSP leaf is found, the cluster that the slot already holds decides. The order of the locals and the
+// unused saved_pathfinding are there to match the original's code.
 // @retail 0x26d570
 long dynamic_firing_points_generate_rings(long object_index)
 {
@@ -543,8 +565,10 @@ long dynamic_firing_points_generate_rings(long object_index)
 	return result;
 }
 
-
-// Reuses or creates nearby firing points and drops the owner after five seconds of failed updates.
+// Keeps an actor on a set for the object it was given, each tick. If the actor has none, it gets the rings
+// of that object, and its wait for another squad (+0x2c, actor_update_squad_reassignment) grows by 8
+// seconds. The actor gives the object up when it is in a vehicle (+0x26c), or after five seconds without a
+// usable set, which also ends the wait.
 // @retail 0x26dde0
 void __stdcall dynamic_firing_points_update_actor(long actor_index)
 {

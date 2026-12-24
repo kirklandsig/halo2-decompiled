@@ -1,9 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
+/* Multiplayer scoring uses the victim's damage history to credit kills, assists and betrayals.
+   Player and team scores carry across rounds, and other machines receive changes by row.
+   This file also handles difficulty modifiers, loading progress and on-screen hints. */
+
 #include "view_context_storage.h"
 struct short_rectangle2d;
 void text_draw_string(short_rectangle2d const *bounds, word const *text, void const *clip, void const *position, long line_gap, real scale, long color, void const *shadow);
-/* MULTIPLAYER_SCORE_TRACKING.CPP: a value of the difficulty table for the current
-   campaign difficulty (called by the behaviors of 0x1a8000..0x1affff) */
 
 #include "base_definitions.h"
 #include "camera_storage.h"
@@ -21,7 +23,7 @@ void text_draw_string(short_rectangle2d const *bounds, word const *text, void co
 
 real game_lookup_difficulty_modifier(short column, short row);
 
-// Reads a row at the current campaign difficulty or uses the default difficulty outside the campaign.
+// AI and damage calculations use the selected difficulty during a campaign and Normal elsewhere.
 // @retail 0x1e9700
 real game_get_campaign_modifier(short row)
 {
@@ -32,6 +34,9 @@ real game_get_campaign_modifier(short row)
 	return game_lookup_difficulty_modifier(difficulty, row);
 }
 
+/* The first nine player fields hold the round score, total score, kills, deaths, suicides,
+   betrayals, assists, rounds won and betrayal assists. The rest include both streaks and
+   the time of the last kill. */
 struct s_object_values
 {
 	long field_0;
@@ -49,7 +54,8 @@ void player_betrayal_record_kill(long player_index);
 void game_engine_record_betrayer(long player_index, long arg_1f407d_2);
 void game_engine_add_player_statistic(long player_index, long counter, s_statborg *statistics, long field, long delta, bool by_team);
 
-// Counts a death by damage category, records any suicide or betrayal and resets both kill streaks.
+// The game records the cause of death and ends both of the victim's streaks.
+// A suicide takes precedence over a betrayal when both flags are set.
 // @retail 0x1ea770
 void game_engine_record_death(byte code, long player_index, s_statborg *statistics, long other_player_index, bool self, bool friendly)
 {
@@ -76,14 +82,12 @@ void game_engine_record_death(byte code, long player_index, s_statborg *statisti
 	*(short *)((byte *)statistics + index * 0x1c + 0x16) = 0;
 	*(short *)((byte *)statistics + index * 0x1c + 0x18) = 0;
 	*(long *)((byte *)statistics + index * 0x1c + 0x1c) = NONE;
+	// Bit 5 tells game_engine_refresh_round_leaders to rebuild the standings.
 	game_engine_multiplayer_state()->flags |= 0x20;
 }
 
-// Retail re-reads the enable byte after the statistics write, which MSVC does only when the enable byte and the
-// counters are one object: the game results object starts at the enable byte (include/game_results_object.h). Both
-// maxima are read in game_results_peek_statistic's preset-then-assign shape, the consecutive count is incremented through the
-// statistics address before the row is formed, and the player block has game_results_set_statistic's shape (enable and lock test, long
-// limits, the index test, a counter pointer and the clamp on a value copy).
+// A streak can set both player and team records. For multiple kills, threshold is the
+// earliest qualifying tick for the previous kill, exactly four seconds before this one.
 // @retail 0x1ea5b0
 void game_engine_record_kill(long player_index, s_statborg *statistics, long threshold, byte code)
 {
@@ -92,6 +96,7 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long thr
 	s_player_datum *player = ((s_player_datum *)g_player_records->data) + index;
 	game_engine_add_player_statistic(player_index, 7, statistics, 2, 1, true);
 	game_results_add_category_statistic(index, 0, kind, 1);
+	// The low six bits select the damage type. A value of 1 in the high two bits marks a headshot.
 	if ((code & 0xc0) == 0x40) game_results_add_category_statistic(index, 6, kind, 1);
 	long old_maximum = NONE;
 	if (g_game_results.enabled)
@@ -106,6 +111,7 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long thr
 	if ((short)old_maximum < consecutive)
 	{
 		long value = consecutive;
+		// Checking the first byte of the results object again matches the original code.
 		if (g_game_results.enabled && !g_game_results.locked)
 		{
 			long minimum = g_game_results_statistic_table[12].minimum;
@@ -148,8 +154,8 @@ long unit_get_player_index(long unit_index);
 long game_time_clock_tick_count(void);
 bool game_engine_is_team_game(void);
 
-/* one of the four most recent damage sources an object keeps (the layout of unit_object_type.cpp's
-   s_unit_damage_source; the time is compared unsigned here) */
+/* unit_remember_attacker adds damage to an existing source and replaces its time with
+   the latest hit. This view of s_unit_damage_source compares the time as an unsigned tick count. */
 struct s_damage_record
 {
 	dword time;
@@ -158,7 +164,7 @@ struct s_damage_record
 	long player_index;
 };
 
-/* the damage history of an object (at +0x2f0) and the damage codes of its records */
+/* The unit keeps four sources at offset 0x2f0 and a parallel array of their last damage codes. */
 struct s_object_damage_view
 {
 	byte unknown000[0x2f0];
@@ -166,7 +172,6 @@ struct s_object_damage_view
 	byte damage_codes[4];
 };
 
-/* whether a player index already appears among the first `count` entries of a list */
 static inline bool player_list_contains(long const *players, long count, long player_index)
 {
 	for (long i = 0; i < count; ++i)
@@ -174,10 +179,9 @@ static inline bool player_list_contains(long const *players, long count, long pl
 	return false;
 }
 
-/* a unit died: picks the player to credit (the heaviest recent damage record on the victim's object, else the
-   reported player), awards the kill or the betrayal, then the assists: every other recent damager above 40% of the
-   credited record's amount, and the driver of the vehicle the killer rides. The record pointer walks the history in
-   both loops (retail keeps the history's address in one home for both); the driver field is read at each use. */
+/* If the reported attacker is an enemy, only that player can get credit. Otherwise the game
+   considers the reported player and enemies active in the last six seconds. The largest damage
+   total wins, with the reported player as the fallback. */
 // @retail 0x1e9fa0
 void __stdcall game_engine_score_unit_death(void *engine_globals, long object_index, long reported_player, word reported_team, byte code)
 {
@@ -201,6 +205,7 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 	real best = -FLT_MAX;
 	s_damage_record *record;
 	short i;
+	// Both passes walk the history with the same pointer to match the original code.
 	for (i = 0, record = object->history; i < 4; ++i, ++record)
 	{
 		long player_index = record->player_index;
@@ -212,6 +217,7 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 			byte *player = record_pool_lookup(g_player_records, player_index);
 			if (!player || !game_is_team_hostile((short)victim_team, (char)player[0xc0])) continue;
 		}
+		// The unsigned cutoff excludes all normal hit times during the first six seconds.
 		if (record->time > (dword)recent && record->amount > best)
 		{
 			selected = i;
@@ -232,6 +238,7 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 			assist_threshold = selected_record->amount * 0.4f;
 		}
 	}
+	// When the report and the history agree on the killer, the reported damage code takes priority.
 	if (killer != NONE && killer == reported_player) damage_code = code;
 	if (killer == NONE && datum_get_inlined(g_player_records, reported_player))
 	{
@@ -250,6 +257,8 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 		else { ++*(short *)(player + 0x1c4); hostile = true; }
 	}
 	long assists[5], other_assists[5];
+	// Assists use all four records without another time check. A player other than the killer
+	// must exceed 40% of the credited damage unless the report names that player.
 	if (assist_threshold > 0.0f && victim != NONE)
 	{
 		record = object->history;
@@ -265,6 +274,7 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 			++record;
 		}
 	}
+	// A passenger's kill can also earn the driver an assist even if the driver dealt no damage.
 	if (killer != NONE && victim != NONE)
 	{
 		byte *player = g_player_records->data + (killer & 0xffff) * 0x21c;
@@ -293,6 +303,7 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 	}
 	if (victim != NONE)
 	{
+		// Here hostile is the betrayal flag. Medal awards need the victim's streak before it resets.
 		game_engine_player_death(killer, victim, hostile, damage_code);
 		if (killer != NONE)
 		{
@@ -317,6 +328,7 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 	}
 	if (victim != NONE)
 	{
+		// A suicide follows the report even when the damage history gives another player the kill.
 		bool self = reported_player == victim;
 		bool friendly = false;
 		if (game_engine_is_team_game() && victim_team != NONE && killer_team != NONE && victim_team == killer_team)
@@ -325,7 +337,8 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 	}
 }
 
-// Adds to a player statistic within limits, marks it for replication and optionally updates the team.
+// The statistic stays between -30000 and 30000. A counter of NONE skips the game results.
+// Team variants can apply the same change to the player's team.
 // @retail 0x1e9ce0
 void game_engine_add_player_statistic(long player_index, long counter, s_statborg *statistics,
 	long field, long delta, bool by_team)
@@ -343,7 +356,7 @@ void game_engine_add_player_statistic(long player_index, long counter, s_statbor
 	}
 }
 
-// Clears one statistic for a player and marks the player row for replication.
+// Here object_index identifies a player. Clearing one field marks the entire row for replication.
 // @retail 0x1e9c90
 void game_engine_clear_player_statistic(long object_index, long column, s_object_values *table)
 {
@@ -354,7 +367,7 @@ void game_engine_clear_player_statistic(long object_index, long column, s_object
 		simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << index);
 }
 
-// Clears every statistic for one player and marks the row for replication.
+// A full reset also clears the streaks and last kill time outside the replicated part of the row.
 // @retail 0x1e9f40
 void game_engine_reset_player_statistics(long object_index, s_object_values *table)
 {
@@ -365,7 +378,8 @@ void game_engine_reset_player_statistics(long object_index, s_object_values *tab
 		simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << index);
 }
 
-// Adds round scores to player and team totals, resets streaks and clears round scores when required.
+// Round scores carry into the totals and player streaks start over. During the finish
+// countdown the last round's scores stay in the table.
 // @retail 0x1e97b0
 void game_engine_accumulate_round_scores(s_object_values *table)
 {
@@ -401,6 +415,7 @@ void game_engine_accumulate_round_scores(s_object_values *table)
 	} while (team < 8);
 }
 
+// Only the first nine fields of each player row travel with the team scores.
 struct s_object_values_packet
 {
 	short values[16][9];
@@ -444,7 +459,8 @@ PRIVATE __forceinline bool update_value_row(short *destination, const short *sou
 	return same;
 }
 
-// Copies selected player and team statistics to the packet and keeps only changed rows in the update mask.
+// Bits 0 through 15 select players and bits 16 through 23 select teams. On return the mask
+// identifies only the rows that changed in the packet.
 // @retail 0x1e98e0
 void __stdcall game_engine_build_statistics_update(void *state, long mask_address, void *data)
 {
@@ -492,7 +508,8 @@ void __stdcall game_engine_build_statistics_update(void *state, long mask_addres
 void player_betrayal_record_kill(long player_index);
 void player_betrayal_record_assist(long player_index);
 
-// Applies selected rows from a packet and reports increases in local betrayals and betrayal assists.
+// When a local player's betrayal or betrayal assist count rises, the game reports each
+// incident separately, even if several arrive in one update.
 // @retail 0x1e9ad0
 bool __stdcall game_engine_apply_statistics_update(void *state, long mask, void *data)
 {
@@ -573,7 +590,7 @@ struct s_text_callback_state
 
 s_text_callback_state g_loading_progress_state;
 
-// Calls the end callback for a pending loading message if enabled and clears the pending state.
+// The override callback takes precedence. Disabling callbacks still ends the pending stage.
 // @retail 0x1e9650
 void loading_progress_end()
 {
@@ -590,7 +607,8 @@ void loading_progress_end()
 	}
 }
 
-// Ends the previous stage, saves the new status text and invokes the selected start callback if enabled.
+// The previous stage ends before its text changes. The new stage starts with up to 255
+// characters of status text and uses the override callback when one is set.
 // @retail 0x1e95d0
 void __stdcall loading_progress_begin(const char *text)
 {
@@ -610,7 +628,8 @@ void __stdcall loading_progress_begin(const char *text)
 	}
 }
 
-// Exchanges the statistics of two player slots and marks both rows for replication.
+// Swapping two players marks both rows for replication. A distributed client in mode 4
+// leaves the swap to the host.
 // @retail 0x1e9e80
 void game_engine_swap_player_statistics(long first, s_object_values *table, long second)
 {
@@ -628,7 +647,7 @@ void game_engine_swap_player_statistics(long first, s_object_values *table, long
 	}
 }
 
-/* The 35 short entries beginning at retail g_game_friendly_modifier_table. */
+/* Each entry gives the alternate row for a friendly team. A value of -1 means there is none. */
 const unsigned short g_game_friendly_modifier_table[35] =
 {
 	4, 5, 6, 7, -1, -1, -1, -1, -1, -1,
@@ -637,8 +656,8 @@ const unsigned short g_game_friendly_modifier_table[35] =
 	-1, -1, -1, -1, -1
 };
 
-// Both the incoming row and the alternate table row are 16-bit values;
-// keeping them narrow reproduces retail's partial-register table load.
+// Friendly teams in the campaign use their alternate row at the selected difficulty.
+// Without an alternate they use the original row at Normal difficulty.
 // @retail 0x1e9720
 real game_get_allegiance_modifier(short kind, short team)
 {
@@ -653,6 +672,7 @@ real game_get_allegiance_modifier(short kind, short team)
 	}
 	else if (g_current_game_options->state == 1 && !team_is_enemy(1, team))
 	{
+		// Both row indices stay 16 bits wide to match the original code.
 		short alternate = g_game_friendly_modifier_table[(short)kind];
 		if ((short)alternate == NONE)
 			difficulty = 1;
@@ -672,7 +692,8 @@ struct s_counted_player
 	byte field_2a[0x21c - 0x2a];
 };
 
-// Counts a betrayal assist and identifies the teammate for the prompt shown to the victim.
+// The victim's prompt names the first teammate recorded. An assist can fill that slot
+// because the game processes assists before it records the death.
 // @retail 0x1ea880
 void game_engine_record_betrayal_assist(long victim_index, long player_index, s_object_values *table)
 {
@@ -713,7 +734,8 @@ D3DTexture *bitmap_predict_texture(s_bitmap_data *bitmap);
 void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect const *coordinates,
 	long bitmap_index, long sequence, long color);
 
-// Draws the center, edges and corners of the hint panel using the current player style.
+// The local player's HUD style selects the panel textures. An unset color or bitmap allows
+// text alone. If a configured texture is unavailable, the caller skips the text too.
 // @retail 0x1e9140
 bool __stdcall player_hint_draw_background(s_request_screen_bounds const *bounds)
 {
@@ -836,9 +858,8 @@ bool __stdcall player_hint_draw_background(s_request_screen_bounds const *bounds
 	return result;
 }
 
-// The new statistic callers allow this body without the earlier LTCG regressions.
-// Parameter order from retail's calls: game_engine_add_team_score sets ECX, EAX and then EDX (a register copy) last,
-// game_engine_win_round computes EDX between the delta and team pushes.
+// Team statistics use the same limits as player statistics. The optional results counter
+// receives the team's new total after the limit is applied.
 // @retail 0x1e9df0
 void game_engine_add_team_statistic(long team, s_statborg *statistics, long field, long counter, short volatile delta)
 {
@@ -854,8 +875,6 @@ void game_engine_add_team_statistic(long team, s_statborg *statistics, long fiel
  if (counter != NONE)
   game_results_set_statistic(NONE, team, counter, *entry);
 }
-
-
 
 #include "real_math_types.h"
 #include "render_view_records.h"
@@ -886,7 +905,7 @@ public:
  void text_draw_string_keep_states(short_rectangle2d const *bounds, real scale) const;
 };
 
-/* the fade of the given view, opaque outside the four views */
+/* Text outside the four local player views stays fully opaque. */
 PRIVATE inline real player_hint_get_view_alpha(long index)
 {
  real result;
@@ -903,7 +922,8 @@ struct s_player_hint_transition
  short ticks;
 };
 
-/* a local player's block (0x1b0 bytes) of g_player_request_globals as player_hint_draw reads it */
+/* Each local player has a 0x1b0-byte block in g_player_request_globals. The current hint's
+   elapsed time counts game ticks. */
 struct s_player_hint_display_state
 {
  s_player_hint_transition transitions[32];
@@ -913,7 +933,8 @@ struct s_player_hint_display_state
 };
 typedef char assert_local_player_state_1e6fe0_size[(sizeof(s_player_hint_display_state) == 0x1b0) ? 1 : -1];
 
-// Draws a centered betrayal prompt, scripted message or active hint with a background and text.
+// The center of the player's view holds one message. A betrayal prompt takes priority over
+// a scripted message, which in turn takes priority over the active hint.
 // @retail 0x1e6fe0
 void player_hint_draw(long local_player_index)
 {
@@ -956,11 +977,13 @@ void player_hint_draw(long local_player_index)
    if (index == NONE)
     return;
    s_player_hint_transition *transition = &players[local_player_index].transitions[index];
+   // A hint stays visible while active (2) and during its grace period (3).
    if (transition->state != 2 && transition->state != 3)
     return;
    byte *entry = (byte *)player_hint_get_definition(index);
    if (!entry)
     return;
+   // The display limit is in seconds. Zero leaves the hint visible for its entire active period.
    word delay = *(word *)(entry + 4);
    if (delay && g_game_time_globals->ticks_per_second * delay <= state->time)
     return;
@@ -1011,9 +1034,8 @@ void player_hint_draw(long local_player_index)
   text_draw_string(&limits, (word const *)text, NULL, NULL, 0, 1.0f, 0, NULL);
 }
 
-/* Each corner is written through a point pointer. player_hint_draw_background depends on this: with the
-   corners written as indexed stores, link-time code generation reorders its first loads
-   (the window offset is read after the bottom edge, against retail). */
+/* The starting corner rotates the same texture to fit different sides of the hint panel.
+   The point pointers preserve the original order of reads in player_hint_draw_background. */
 // @retail 0x1e90b0
 void player_hint_build_quad(const s_request_screen_bounds *bounds, point2f *points, long first)
 {

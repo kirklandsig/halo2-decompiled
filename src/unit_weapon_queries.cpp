@@ -1,11 +1,11 @@
 // @flags /O2 /Gr
-/* UNIT_WEAPON_QUERIES.CPP: unit weapon queries (first_person_users.cpp
-   calls them) */
+/* Two questions about a unit's weapons: which weapon is in a slot, and whether the one in a hand has
+   overheated and still has to recover. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
-/* the unit fields read here */
+/* the unit fields read here; weapon_slots has the slot in use for each hand, or NONE */
 struct s_unit_weapons_view
 {
 	byte unknown000[0x212];
@@ -25,7 +25,8 @@ static inline s_unit_weapons_view *unit_weapons_get(long unit_index)
 	return ((s_unit_weapons_header *)g_object_headers->data)[unit_index & 0xffff].unit;
 }
 
-// Returns the weapon object index in a unit inventory slot or -1 if no slot is selected.
+// Returns the weapon in one of the unit's four slots, or NONE. The slot may be NONE, as it is for an empty
+// hand.
 // @retail 0xcbd50
 long unit_inventory_weapon_index(long unit_index, short weapon_index)
 {
@@ -38,10 +39,8 @@ long unit_inventory_weapon_index(long unit_index, short weapon_index)
 	return result;
 }
 
-/* unit_is_dual_wielding is in unit_dual_wielding.cpp: retail calls it out of line from
-   weapon_is_dual_wielded, which needs an /Ob1 file */
-
-/* the weapon fields read here */
+/* the weapon fields read here: bit 1 is set while the weapon is overheated, bit 2 when the end of the
+   overheating already shows */
 struct s_weapon_flags_view
 {
 	byte unknown000[0x16c];
@@ -71,7 +70,7 @@ bool unit_weapon_is_awaiting_recovery(long unit_index, long equipped_slot_index)
 
 		if (weapon_object_index != NONE)
 		{
-			/* retail rereads the pool's data field for the weapon lookup */
+			/* The data field of the pool is read again to match the original's code. */
 			s_weapon_flags_view *weapon = ((s_weapon_flags_header *)((s_record_pool volatile *)g_object_headers)->data)[weapon_object_index & 0xffff].weapon;
 
 			result = TEST_FIELD_BIT(weapon->unknown_bit1) && !TEST_FIELD_BIT(weapon->unknown_bit2);

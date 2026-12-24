@@ -1,4 +1,5 @@
-/* HAVOK_BSP_SURFACE_KEYS.H: reference objects with registry-backed name virtuals. */
+/* The base classes that the game gives to its physics shapes and to other counted objects of the physics
+   library, and s_lookup, which finds the collision model of an object. */
 
 #ifndef HAVOK_BSP_SURFACE_KEYS_H
 #define HAVOK_BSP_SURFACE_KEYS_H
@@ -9,6 +10,8 @@
 class c_havok_type_descriptor;
 extern c_havok_type_descriptor g_havok_base_type_descriptor;
 
+/* An object with a reference count. The low 15 bits of flags are the size of its memory; the top bit is set
+   while the object has a name in the registry of names. */
 struct c_b
 {
 	virtual ~c_b() {}
@@ -17,11 +20,13 @@ struct c_b
 
 	static __forceinline void __cdecl operator delete(void *block)
 	{
-		/* The first word records the allocation size; allocator slot 5 frees it. */
+		/* This gives the memory back, although the allocator's function is named allocate. */
 		g_havok_memory_allocator->allocate((long)block, ((c_b *)block)->flags, 0x10);
 	}
 };
 
+/* A counted object that can have a name: v1 copies it into the buffer and returns its length, v2 sets it or,
+   with 0, takes it away. v3 returns the descriptor of the object's type. */
 struct c_a : c_b
 {
 	c_a() {}
@@ -42,8 +47,10 @@ struct c_a : c_b
 	virtual void v4(dword unused) {}
 };
 
-/* the object's tag chain (0x1efb40) */
 struct s_tag_ref_data;
+
+/* The collision model of an object: tag_a is its model, tag_b the collision model, pointer_a the permutation
+   of each region and pointer_b the transforms of the nodes. */
 struct s_lookup
 {
 	long handle;

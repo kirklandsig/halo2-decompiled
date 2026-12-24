@@ -1,8 +1,6 @@
-/* SWARM.H: the ai's swarms. A swarm (the "swarm" data array at g_swarms, 32
-   entries of 0x34 bytes) is a chain of creature objects (object type 12)
-   that one actor drives; each creature keeps its swarm data in the block at
-   its object's ai_offset. g_swarm_spawn_slots holds the five slots that spawn swarms at
-   an object's marker. */
+/* The swarms of the ai. A swarm (g_swarms, up to 32) is a chain of small creature objects that one actor
+   drives. Each creature keeps its swarm data in its object, at ai_offset. g_swarm_spawn_slots holds the five
+   slots for swarms that an effect spawns at a node of an object. */
 
 #ifndef SWARM_H
 #define SWARM_H
@@ -10,13 +8,13 @@
 #include "ai_object_iterators.h"
 #include <stddef.h>
 
-/* the object type of a swarm's creatures (the iterator's mask 0x1000) */
+/* the object type of a swarm's creatures */
 enum
 {
 	k_object_type_creature = 12
 };
 
-/* what a swarm creature is steering for (swarm_target_get_location) */
+/* what kind of thing a swarm's target is (swarm_target_get_location) */
 enum e_swarm_target_type
 {
 	_swarm_target_type_object = 1,
@@ -24,7 +22,8 @@ enum e_swarm_target_type
 	_swarm_target_type_actor
 };
 
-/* a "swarm" datum (0x34 bytes) */
+/* A swarm. position is the average of the creatures' positions. gather_position is where that was when the
+   swarm was last left without an order; creatures that stray more than 3 units from it come back. */
 struct s_swarm
 {
 	byte unknown00[4];
@@ -33,9 +32,9 @@ struct s_swarm
 	short creature_count;
 	short initial_creature_count;
 	long first_creature_index;        /* the chain runs through s_object_ai_data::next_creature_index */
-	short event_count;                /* counted by swarm_on_creature_death, cleared 2 seconds after the last */
+	short event_count;                /* recent deaths of creatures, cleared 2 seconds after the last one */
 	byte unknown1e[2];
-	long last_event_time;             /* game time of the last event */
+	long last_event_time;             /* game time of the last death, in ticks */
 	point3f gather_position;
 	bool gather_position_valid;
 	bool spawn_slot_reference;        /* a spawn slot may still name this swarm */
@@ -50,8 +49,8 @@ inline s_swarm *swarm_get(long swarm_handle)
 	return (s_swarm *)(g_swarms->data + (swarm_handle & 0xffff) * sizeof(s_swarm));
 }
 
-/* a slot of the table at g_swarm_spawn_slots (0x50 bytes): a swarm spawned at a marker
-   of an object (swarm_initialize_spawn_slot fills the rest) */
+/* A swarm that was spawned at a node of an object. The slot is free while count is 0.
+   swarm_initialize_spawn_slot fills it in, through a type of its own that shows the other fields. */
 struct s_swarm_spawn_slot
 {
 	long object_index;
@@ -67,12 +66,10 @@ enum
 	k_maximum_swarm_spawn_slots = 5
 };
 
-/* g_swarm_spawn_slots: the swarm spawn slots (k_maximum_swarm_spawn_slots, in the game
-   state); swarm_request_effect_spawn, swarm_initialize_spawn_slot and swarm_launch_spawned_creature read it as
-   well */
+/* the k_maximum_swarm_spawn_slots spawn slots, which are part of the game state */
 extern s_swarm_spawn_slot *g_swarm_spawn_slots;
 
-/* the swarm data of a creature, at its object's ai_offset */
+/* The swarm data of a creature. The files that steer the creatures read it through types of their own. */
 struct s_object_ai_data
 {
 	union
@@ -84,17 +81,17 @@ struct s_object_ai_data
 	long actor_index;
 	long swarm_handle;
 	long next_creature_index;
-	long prop_index;                  /* forgotten with swarm_forget_prop */
+	long prop_index;
 	point3f position;
-	long index20;                     /* cleared by swarm_creatures_clear_index20 */
+	long index20;                     /* set to NONE when the actor drops what belongs to a structure bsp */
 	byte unknown24[0x4c - 0x24];
-	short countdown;
+	short countdown;                  /* ticks until the creature may leap again */
 	byte unknown4e[2];
-	long goal_prop_ref;           /* the prop_ref the creature heads for */
-	short target_state;
-	bool is_gathering;
+	long goal_prop_ref;               /* the dead body that the creature goes to take over, or NONE */
+	short target_state;               /* the marker of that body it heads for, 0 or 1 */
+	bool is_gathering;                /* on its way back to the swarm's gather_position */
 	bool velocity_pending;
-	point3f pending_velocity;         /* swarm_creature_solve_launch_velocity's launch velocity, taken by swarm_creature_get_pending_velocity */
+	point3f pending_velocity;         /* of a leap that is about to start */
 	short wander_duration;
 	short wander_elapsed;
 	byte unknown68[0x74 - 0x68];
@@ -104,16 +101,16 @@ struct s_object_ai_data
 	vector3f throttle;
 	bool animation_pending;
 	byte unknowna5[3];
-	long animation_name4;
-	long animation_name0;
+	long animation_name4;             /* the name of the pending animation */
+	long animation_name0;             /* its mode */
 };
 typedef char assert_object_ai_data_target_prop[(offsetof(s_object_ai_data, goal_prop_ref) == 0x50) ? 1 : -1];
 typedef char assert_object_ai_data_pending_velocity[(offsetof(s_object_ai_data, pending_velocity) == 0x58) ? 1 : -1];
 typedef char assert_object_ai_data_forward[(offsetof(s_object_ai_data, forward) == 0x80) ? 1 : -1];
 typedef char assert_object_ai_data_size[(sizeof(s_object_ai_data) == 0xb0) ? 1 : -1];
 
-/* an object's orientation request (0x30 bytes, at object +0x13c; creature_control_set_defaults
-   builds the default one) */
+/* What a creature is asked to do: the animation, the direction to face and the movement.
+   creature_control_set_defaults makes the default one. */
 struct s_object_orientation_request
 {
 	long animation_mode;
@@ -130,7 +127,7 @@ struct s_object_orientation_request
 };
 typedef char assert_object_orientation_request_size[(sizeof(s_object_orientation_request) == 0x30) ? 1 : -1];
 
-/* the object fields the swarm code reads (an object of g_object_headers) */
+/* the fields of an object that the swarm code reads */
 struct s_swarm_object
 {
 	byte unknown000[0x14];
@@ -139,15 +136,15 @@ struct s_swarm_object
 	vector3f velocity;
 	byte unknown03c[0x10a - 0x3c];
 	word : 2;
-	word convertible : 1;             /* on a parent unit: swarm_creature_convert_parent_unit may act */
+	word convertible : 1;             /* a unit's body is depleted, so a creature on it can take it over */
 	word : 2;
 	word is_kill_pending : 1;
 	word is_silent_kill_pending : 1;
 	word : 9;
 	byte unknown10c[0x12c - 0x10c];
-	word orientation_pending : 1;
+	word orientation_pending : 1;     /* the creature follows its orientation request */
 	word : 4;
-	word paused : 1;
+	word paused : 1;                  /* in the air */
 	word : 10;
 	short team;
 	byte unknown130[0x13c - 0x130];
@@ -156,7 +153,7 @@ struct s_swarm_object
 typedef char assert_swarm_object_team[(offsetof(s_swarm_object, team) == 0x12e) ? 1 : -1];
 typedef char assert_swarm_object_orientation[(offsetof(s_swarm_object, orientation) == 0x13c) ? 1 : -1];
 
-/* the state of a prop (prop_node_state) */
+/* what is known of a prop's object (prop_node_state) */
 struct s_swarm_prop_state
 {
 	byte unknown00[4];
@@ -165,7 +162,7 @@ struct s_swarm_prop_state
 	vector3f velocity;
 };
 
-/* an object header of g_object_headers */
+/* an element of g_object_headers */
 struct s_swarm_object_header
 {
 	byte unknown0[3];
@@ -180,7 +177,7 @@ inline s_swarm_object_header *swarm_object_header_get(long object_index)
 	return &((s_swarm_object_header *)g_object_headers->data)[object_index & 0xffff];
 }
 
-/* the actor fields the swarm code reads (an actor of g_actors, 0x888 bytes) */
+/* the fields of an actor that the swarm code reads */
 struct s_swarm_leader
 {
 	byte unknown000[0xc];
@@ -209,7 +206,8 @@ inline s_swarm_leader *swarm_leader_get(long actor_index)
 	return &((s_swarm_leader *)g_actors->data)[actor_index & 0xffff];
 }
 
-/* the swarm's iterator (swarm_iterator_new; actor_behavior_release_creature_evaluate steps it) */
+/* A walk over all swarms, which actor_behavior_release_creature_evaluate takes. object_index is the index of
+   the current swarm, not of an object. */
 struct s_swarm_iterator
 {
 	long unknown00;

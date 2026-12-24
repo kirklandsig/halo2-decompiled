@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): clearing an entry of a list of
-// pointers (the entry before the list when the pointer is not in it).
+// The physics world keeps a list of callbacks for islands that wake up or go to sleep.
+// Clearing a slot lets a callback leave the list while the world is notifying listeners.
 
 class c_world_callback_registration
 {
@@ -24,6 +24,7 @@ public:
 	void remove(void *callback);
 };
 
+// The callback must be registered. A failed search returns -1 and clears the slot before the array.
 // @retail 0x30c3e0
 void c_world_callback_registration::remove(void *callback)
 {

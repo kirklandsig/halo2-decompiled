@@ -1,8 +1,7 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): adding an object to the world (the
-// broad phase gives the pairs it begins, which are put in order and passed
-// on; the world takes a reference to it and tells its listeners) and
-// removing one (the same for the pairs it ends; the world lets go of it).
+// When a query volume enters or leaves the world, the broad phase finds the overlaps
+// that begin or end. The world sorts and dispatches those pairs before it tells its
+// listeners about the volume.
 #include "placed_query_shape.h"
 #include "havok_event_listeners.h"
 
@@ -16,18 +15,18 @@ public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
-// the object as the world sees it: its slot 6 gives its bounds
 class c_havok_world_query_volume : public c_havok_overlap_volume
 {
 public:
-#if !GAME_BUILD // the whole game has these slots from the base class (c_havok_placed_query_shape.h)
-	// Slots 0 through 4 come from the reference holder.
+#if !GAME_BUILD
+	// In the PC game, c_havok_overlap_volume supplies these slots so the world can ask any
+	// volume for its bounds through slot 6. Slots 0 through 4 belong to the reference object.
 	virtual void slot_5() {}
 	virtual void get_bounds(s_havok_query_volume_bounds *bounds) {}
 #endif
 };
 
-// where an object is in the world's list, or -1
+// A missing volume gives an index of -1. Removal assumes the volume belongs to this world.
 inline int havok_world_find_volume(s_havok_volumes const &objects, c_havok_overlap_volume const *object)
 {
 	for (int i = 0; i < objects.size; i++)
@@ -47,6 +46,8 @@ public:
 	void remove(void *volume);
 };
 
+// A placed shape needs the world's collision tolerance to compute its bounds. The world assigns
+// the volume an ID before dispatching overlaps and takes a reference before notifying listeners.
 // @retail 0x30e4b0
 void *c_contact_query_world::add(void *volume)
 {
@@ -71,6 +72,8 @@ void *c_contact_query_world::add(void *volume)
 	return object;
 }
 
+// Removal listeners still see the owning world. The world then releases its reference and
+// fills the vacant slot with the last volume, so indices can change.
 // @retail 0x30e5e0
 void c_contact_query_world::remove(void *volume)
 {
@@ -95,8 +98,7 @@ void c_contact_query_world::remove(void *volume)
 		}
 		else
 		{
-			// the deleting destructor, first in the vtable, without the null
-			// test `delete` adds
+			// Slot 0 runs the deleting destructor without a null check to match the original's code.
 			((c_havok_volume_disposer *)object)->destroy(1);
 		}
 	}

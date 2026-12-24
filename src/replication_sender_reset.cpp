@@ -1,4 +1,6 @@
 // @flags /O2 /Ob1 /Gr
+// Clears outstanding packets and queued events for every attached event sender.
+
 #include "base_definitions.h"
 
 struct s_sender;

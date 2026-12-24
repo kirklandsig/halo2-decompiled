@@ -1,13 +1,9 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): two islands of a world merged into
-// one: the second island's bodies, lists and counts moved into the first,
-// the two islands' lists of pairs (sorted by the ids of their two bodies)
-// merged with the pairs both held kept once, and the second island taken out
-// of the world's active list and deleted.
+// Merging two simulation islands transfers bodies, actions, constraints and pending pairs to
+// the first island. It combines solver storage totals and preserves pending split and recovery requests.
 #include "havok_growable_array.h"
 #include "havok_stack_arrays.h"
 
-// a body of a pair, as the pair lists sort it
 struct s_havok_pair_body_id
 {
 	long unknown0;
@@ -16,8 +12,6 @@ struct s_havok_pair_body_id
 	unsigned long read_id() const { return id; }
 };
 
-// an agent of a pair; a pair both islands held calls slot 5 of its agent
-// and slot 4 of the agent at +8
 class c_havok_island_pair_agent
 {
 public:
@@ -32,7 +26,7 @@ public:
 	c_havok_island_pair_agent *second;
 };
 
-// a pair of an island: its two bodies, sorted by id, and its agent
+// Each pair stores its bodies in ID order.
 struct s_havok_island_collision_pair
 {
 	s_havok_pair_body_id const *first;
@@ -41,8 +35,7 @@ struct s_havok_island_collision_pair
 	long field_c;
 };
 
-// whether a pair sorts before another: by its first body's id, then by its
-// second's
+// Pairs sort by the first body's ID, with the second body's ID breaking ties.
 inline bool havok_pair_is_earlier(s_havok_island_collision_pair const *a, s_havok_island_collision_pair const *b)
 {
 	s_havok_pair_body_id const *const mine = a->first;
@@ -61,7 +54,6 @@ inline bool havok_pair_is_earlier(s_havok_island_collision_pair const *a, s_havo
 	return false;
 }
 
-// whether two pairs hold the same bodies
 inline bool havok_pair_has_same_bodies(s_havok_island_collision_pair const &a, s_havok_island_collision_pair const &b)
 {
 	return a.first->read_id() == b.first->read_id() && a.second->read_id() == b.second->read_id();
@@ -69,15 +61,13 @@ inline bool havok_pair_has_same_bodies(s_havok_island_collision_pair const &a, s
 
 ELEMENTS_2D91D0(s_havok_sorted_collision_pairs, s_havok_island_collision_pair);
 
-// the number of pairs of an array
 inline long havok_collision_pair_count(s_havok_sorted_collision_pairs const &pairs)
 {
 	return pairs.size;
 }
 
-// the pairs of `destination` and `source` merged in order into
-// `destination`; a pair both hold is kept once, and its agent in `source`
-// told through its slots
+// Both lists must be sorted. For a duplicate, the merge keeps the destination pair and calls
+// slot_5 on the source agent followed by slot_4 on its second agent.
 // @retail 0x30ed40
 static void __cdecl havok_island_merge_pairs(s_havok_sorted_collision_pairs *destination, s_havok_sorted_collision_pairs const *source)
 {
@@ -138,7 +128,6 @@ static void __cdecl havok_island_merge_pairs(s_havok_sorted_collision_pairs *des
 
 class c_havok_body_group;
 
-// a body of an island: its island and its index in the island's list
 struct s_havok_merged_body
 {
 	char unknown0[0x44];
@@ -173,8 +162,7 @@ ELEMENTS_2D91D0(s_havok_deferred_pairs, s_havok_deferred_pair);
 class c_havok_body_group
 {
 public:
-	// the deleting destructor, first in the vtable, called without the null
-	// test `delete` adds
+	// The first virtual slot calls the deleting destructor without a null check.
 	virtual void destroy(unsigned int flags) {}
 
 	long unknown4;
@@ -201,14 +189,12 @@ public:
 
 ELEMENTS_2D91D0(s_havok_active_island_list, c_havok_body_group *);
 
-// the world, as havok_world_activate_island sees it
 class hkWorld
 {
 public:
 	void havok_world_activate_island(c_havok_body_group *island);
 };
 
-// the world
 class c_havok_island_merger
 {
 public:
@@ -218,7 +204,8 @@ public:
 	void *havok_world_merge_islands(void *island, void *other);
 };
 
-// `other` merged into `island`, both made active first; `other` is deleted
+// For distinct islands, the world activates both before the transfer and deletes the second
+// after removing it from the active list. The first island always survives.
 // @retail 0x30f030
 void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *other_)
 {

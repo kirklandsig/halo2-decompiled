@@ -1,9 +1,9 @@
-#include "transport_and_player_cache.h"
 // @flags /O2 /Gr
-/* TRANSPORT.CPP: the transport layer's startup and shutdown: XNet, Winsock and
-   Xbox Live start when the Ethernet link comes up, and the network modules'
-   registered transition functions follow them */
+/* Startup and shutdown of the transport layer. The network libraries and the online service run while the
+   Ethernet link is up, and the network modules register functions that are called when they start, shut down
+   or are reset. */
 
+#include "transport_and_player_cache.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -16,7 +16,7 @@ s_transport_globals g_transport_globals;
 /* the last Ethernet link status seen */
 DWORD g_transport_ethernet_link_status;
 
-/* the XNet key registry (network_session_codecs.cpp) */
+/* One session key registered with the network library. */
 struct s_xnet_registry_entry
 {
 	bool valid;
@@ -25,13 +25,6 @@ struct s_xnet_registry_entry
 	XNKEY key;
 };
 
-
-
-/* the QoS pool (globals.cpp) */
-
-
-
-/* the transport address cache and the security keys (network_session_codecs.cpp) */
 void transport_address_cache_initialize(void);
 void qos_attempts_initialize(void);
 void qos_attempts_release_all(void);
@@ -41,13 +34,14 @@ void transport_store_hardware_address(void);
 void transport_start_network_libraries(void);
 void transport_shutdown(void);
 
-/* record_pool_activate, which retail inlines here (record_pool.cpp is /Ob1) */
+/* The same as record_pool_activate, written out here to match the original's code. */
 static inline void transport_data_make_valid(s_record_pool *data)
 {
 	data->valid = true;
 	record_pool_release_all(data);
 }
 
+// Reads the state of the Ethernet link, keeps it and tells whether the link is active.
 static inline bool transport_link_up(void)
 {
 	DWORD status = XNetGetEthernetLinkStatus();
@@ -68,6 +62,8 @@ void transport_layer_create(void)
 		transport_start_network_libraries();
 }
 
+// Shuts the transport layer down, frees the pool of quality of service probes and forgets all registered
+// functions.
 // @retail 0x8d6d0
 void transport_dispose(void)
 {
@@ -85,6 +81,8 @@ void transport_dispose(void)
 	}
 }
 
+// Calls the reset functions of the network modules. The online logon task does this before it calls
+// online_logon_finish.
 // @retail 0x8d730
 void transport_reset(void)
 {
@@ -95,6 +93,8 @@ void transport_reset(void)
 	}
 }
 
+// Registers the functions of a network module, each of which may be null; all get context as their argument.
+// There is room for eight modules, and nothing checks that limit.
 // @retail 0x8d770
 void transport_register_transition_functions(transport_transition_function startup, transport_transition_function shutdown, transport_transition_function reset, void *context)
 {
@@ -105,6 +105,8 @@ void transport_register_transition_functions(transport_transition_function start
 	g_transport_globals.transition_function_count++;
 }
 
+// Starts the network libraries when the Ethernet link comes up and shuts them down when it goes down. While
+// the link is up, it also asks for the console's own address until there is one.
 // @retail 0x8d7e0
 void transport_update(void)
 {
@@ -126,7 +128,9 @@ void transport_update(void)
 	}
 }
 
-// Starts the network libraries and the online service, then calls the startup functions of the network modules.
+// Starts the network libraries and the online service, then calls the startup functions of the network
+// modules. If a library or the service fails to start, those before it are shut down again. The settings
+// allow 24 sockets with buffers of 8 KB each way and 8 registered session keys.
 // @retail 0x8d840
 void transport_start_network_libraries(void)
 {
@@ -151,7 +155,7 @@ void transport_start_network_libraries(void)
 		{
 			if (WSAStartup(MAKEWORD(2, 0), &wsa_data) == 0)
 			{
-				/* XONLINE_STARTUP_PARAMS is empty; retail passes a zeroed dword */
+				/* The parameter structure has no fields; the original passes a zeroed dword. */
 				DWORD online_parameters = 0;
 				if (XOnlineStartup((XONLINE_STARTUP_PARAMS *)&online_parameters) == 0)
 				{
@@ -183,6 +187,8 @@ void transport_start_network_libraries(void)
 	}
 }
 
+// Calls the shutdown functions of the network modules, releases the probes and the registered session keys,
+// then shuts down the online service and the network libraries.
 // @retail 0x8d970
 void transport_shutdown(void)
 {
@@ -212,7 +218,8 @@ void transport_shutdown(void)
 
 void __stdcall transport_title_address_forget(long unused);
 
-// Clears the title address and the key registry, and has the address forgotten on shutdown and reset.
+// Clears the console's own address and the key registry (0x144 bytes, up to the end of the registry), and
+// has the address forgotten on shutdown and reset.
 // @retail 0x7a840
 void transport_address_cache_initialize(void)
 {

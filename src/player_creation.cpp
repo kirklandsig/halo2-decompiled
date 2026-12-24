@@ -1,3 +1,7 @@
+// @flags /O2 /arch:SSE /Gr
+/* Adds players to a running game, brings players back who left or whose map is reset, and moves the players
+   when the game switches to another part of the level (a structure BSP). */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
@@ -6,7 +10,6 @@
 #include "vehicle_ray.h"
 #include <string.h>
 
-// @flags /O2 /arch:SSE /Gr
 #include "object_masks_storage.h"
 
 struct s_player_creation_record;
@@ -14,11 +17,12 @@ class c_simulation_world_state;
 extern byte g_simulation_loading_game_state;
 extern byte g_simulation_restarting;
 
+/* what a player is made from: its controller, machine, identity (key) and configuration */
 #pragma pack(push, 2)
 struct s_player_creation_record
 {
 	bool active;
-	bool field_2_2;
+	bool field_2_2; /* set for a player who has left: it gets a slot but does not take part */
 	short controller_index;
 	long gamepad_index;
 	s_machine_address machine;
@@ -46,7 +50,7 @@ void __stdcall player_relocate_on_bsp_switch(long player_index, long target_inde
 	point3f const *alternate);
 void players_update_dead_flags();
 
-// Restores a returning player in the existing slot, increments the player count and announces the rejoin.
+// Brings a returning player back in its old slot and tells the simulation and the game engine.
 // @retail 0x14bf80
 void __stdcall player_rejoin(long player_index, s_player_creation_record const *record)
 {
@@ -57,7 +61,8 @@ void __stdcall player_rejoin(long player_index, s_player_creation_record const *
 	game_engine_on_player_rejoined(player_index);
 }
 
-// Allocates the requested slot and adds an active player to the simulation, AI and game engine.
+// Makes a player in the requested slot and, unless it has left already, tells the simulation, the AI and the
+// game engine. Returns the player's index, or -1 if the slot is taken.
 // @retail 0x14bc00
 long player_create(long player_index, s_player_creation_record const *record)
 {
@@ -80,6 +85,8 @@ long player_create(long player_index, s_player_creation_record const *record)
 
 void players_prepare_for_map_reset();
 
+/* Takes each player who has not left out of the game and lets it join again with the same data. Unless the
+   simulation restarts, all players get flag 8, which marks one that has not spawned yet. */
 static __forceinline void players_pending_creation_process(s_record_pool_iterator * iterator_reference)
 {
 	long absolute_index;
@@ -110,7 +117,7 @@ static __forceinline void players_pending_creation_process(s_record_pool_iterato
 	}
 }
 
-// Recreates active players in place from their machine, identity and configuration before a map reset.
+// Makes the players anew in their slots before the map is reset, keeping identity, machine and configuration.
 // @retail 0x14bac0
 void players_prepare_for_map_reset()
 {
@@ -121,9 +128,12 @@ void players_prepare_for_map_reset()
 	s_record_pool_iterator *iterator_reference = &iterator;
 	players_pending_creation_process(iterator_reference);
 }
-/* a pending request: moves every player's root object by the offset between two
-   markers, then points the other players at a destination marker (or the requester
-   unit's centre) and an optional alternate; then clears +0x2a of every player */
+
+// Moves the players after a structure BSP switch that a player set off by entering a trigger volume. The
+// scenario's record of the switch may shift all players, with what they ride, by the offset from one cutscene
+// flag (or the volume) to another. It may also name a flag to which the other players are brought, and one
+// for those in vehicles; without the first flag they go to the player who set off the switch. Last, the
+// cluster of every player is unset, to be found again.
 // @retail 0x14b6a0
 void players_relocate_after_bsp_load()
 {
@@ -148,6 +158,7 @@ void players_relocate_after_bsp_load()
 			offset.i = destination->x - origin->x;
 			offset.j = destination->y - origin->y;
 			offset.k = destination->z - origin->z;
+			/* each root object moves once, also if it carries several players */
 			++g_object_masks_storage.stamp;
 			g_object_masks_storage.active = true;
 			s_data_datum_iterator player_walk;

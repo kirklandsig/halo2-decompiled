@@ -1,12 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an object that hands back its
-// entries' ids to their owner and then destroys itself.
+// A convex pair agent returns its contact IDs to their owner before it destroys itself.
 
 #include "havok_convex_pair.h"
 #include <stddef.h>
 
-// The pair stores four 0x30-byte entries. Its cleanup and its contact
-// processor return the ID in the same lane of each entry.
+// Cleanup and contact processing share the ID offset in each of the four manifold entries.
 typedef char assert_release_point_size[(sizeof(s_havok_contact_manifold_point) == 0x30) ? 1 : -1];
 typedef char assert_release_point_id[(offsetof(s_havok_contact_manifold_point, id) == 0x1c) ? 1 : -1];
 typedef char assert_release_points_offset[(offsetof(c_havok_convex_pair_agent, entries) == 0x30) ? 1 : -1];

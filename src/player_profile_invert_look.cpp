@@ -1,4 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
+/* Changes the inverted look setting in the profile of the first local player, for the scripts. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
@@ -27,49 +29,50 @@ struct s_player_slot_profile_view
 	byte field_1fc[0xc70 - 0x1fc];
 };
 
-void __stdcall player_slot_change_profile(long arg_0, s_player_profile *arg_1, long arg_2);
+void __stdcall player_slot_change_profile(long index, s_player_profile *profile, long profile_index);
 void main_request_profile_save(void);
 
 #pragma inline_depth(0)
-// Retail takes its argument on the stack and returns with ret 4, though
-// nothing takes this function's address.
+// Turns inverted look on or off in the profile of the first local player and asks for the profile to be
+// saved. The slot's profile is used only if the slot is signed in; otherwise the settings start out as zeros.
+// Reading the argument's address is there to match the original's code.
 // @retail 0x187df0 standard
-void __stdcall player_profile_set_invert_look(bool arg_0)
+void __stdcall player_profile_set_invert_look(bool is_inverted)
 {
-	(void)&arg_0;
-	__declspec(align(8)) s_player_profile_look_settings local_0;
-	long local_1 = NONE;
-	for (long local_2 = 0; local_2 < 4; local_2++)
+	(void)&is_inverted;
+	__declspec(align(8)) s_player_profile_look_settings settings;
+	long user_index = NONE;
+	for (long i = 0; i < 4; i++)
 	{
-		if (g_local_player_assignments->entries[local_2] != NONE)
+		if (g_local_player_assignments->entries[i] != NONE)
 		{
-			local_1 = local_2;
+			user_index = i;
 			break;
 		}
 	}
-	if (local_1 != NONE)
+	if (user_index != NONE)
 	{
-		long local_3 = g_local_player_assignments->entries[local_1];
-		long local_4 = ((s_player_profile_controller_view *)g_player_records->data)[local_3 & 0xffff].controller_index;
-		if (local_4 != NONE)
+		long player_index = g_local_player_assignments->entries[user_index];
+		long slot_index = ((s_player_profile_controller_view *)g_player_records->data)[player_index & 0xffff].controller_index;
+		if (slot_index != NONE)
 		{
-			s_player_slot_profile_view *local_5 = (s_player_slot_profile_view *)g_player_slots + local_4;
-			long local_6;
-			if (local_5 && (local_5->flags & 0x10))
+			s_player_slot_profile_view *slot = (s_player_slot_profile_view *)g_player_slots + slot_index;
+			long saved_profile_index;
+			if (slot && (slot->flags & 0x10))
 			{
-				memcpy(&local_0, local_5->profile, 0x1e0);
-				local_6 = local_5->profile_index;
+				memcpy(&settings, slot->profile, 0x1e0);
+				saved_profile_index = slot->profile_index;
 			}
 			else
 			{
-				memset(&local_0, 0, 0x1e0);
-				local_6 = NONE;
+				memset(&settings, 0, 0x1e0);
+				saved_profile_index = NONE;
 			}
-			if (arg_0)
-				local_0.controller_flags |= 1;
+			if (is_inverted)
+				settings.controller_flags |= 1;
 			else
-				local_0.controller_flags &= ~1;
-			player_slot_change_profile(local_4, (s_player_profile *)&local_0, local_6);
+				settings.controller_flags &= ~1;
+			player_slot_change_profile(slot_index, (s_player_profile *)&settings, saved_profile_index);
 			main_request_profile_save();
 		}
 	}

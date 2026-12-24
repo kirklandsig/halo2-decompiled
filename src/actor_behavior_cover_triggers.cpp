@@ -1,4 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
+/* The search of the area where a target was lost (behavior 0x26), the cover group (0x2a) with its children,
+   and the triggers that send an actor into cover or into a melee attack. A trigger returns the number of the
+   behavior to start, 0x2a for the cover group. In a handler's mask, bits 0 to 9 stand for the alert states
+   and bits 10 to 12 for an actor on foot, driving or riding along. */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_dialogue_requests.h"
@@ -8,9 +13,7 @@
 #include "firing_position_scoring.h"
 #include "firing_position_ownership.h"
 
-/* slot type 0x26, the slot tests 0x35, 0x34, 0x32, 0x33, 0x55, 0x30, 0x57
-   and 0x56, and slot group 0x2a */
-
+/* The state of the cover group (0x2a). */
 struct s_slot_2a
 {
 	s_slot_header header;
@@ -32,7 +35,7 @@ short __stdcall actor_behavior_cover_passenger_trigger(long actor_index, s_slot 
 short __stdcall actor_behavior_cover_rear_trigger(long actor_index, s_slot *slot);
 short actor_behavior_find_level(long owner_index, short type);
 
-/* the block of the actor's character tag actor_get_character_cover_settings returns */
+/* The cover settings of the actor's character, as actor_get_character_cover_settings returns them. */
 struct s_character_cover_thresholds
 {
 	byte unknown00[0xc];
@@ -57,16 +60,17 @@ real game_lookup_difficulty_modifier(short column, short row);
 real ai_probability_per_tick(real fraction);
 real random_draw_fraction(dword *seed);
 
-/* the block of the actor's character tag actor_get_character_melee_settings returns */
+/* The melee settings of the actor's character, as actor_get_character_melee_settings returns them. */
 struct s_character_melee_timing
 {
 	byte unknown00[0x18];
 	real cooldown_time;
 };
+
 bool prop_is_marked_unreachable(long prop_index);
 bool prop_search_record_area(long index);
 
-/* the state of slot types 0x2b and 0x2c */
+/* The state of the cover (0x2b) and peek (0x2c) behaviors. */
 struct s_slot_2b
 {
 	s_slot_header header;
@@ -76,8 +80,8 @@ struct s_slot_2b
 	byte unknown10[0x40 - 0x10];
 };
 
-/* the ticks left on the actor's slot of type 0x2b or 0x2c, unless a slot of
-   type 0x2a is flagged */
+// Closes the area that was searched last and starts a new search of the target. If the actor may announce the
+// search for its group, it says so. Without a target the behavior does not start.
 // @retail 0x1b6930
 bool __stdcall actor_behavior_search_area_start(long actor_index, s_slot *slot)
 {
@@ -102,7 +106,8 @@ bool prop_search_set_new_area(long index, short type, short level);
 void prop_search_finish(long prop_index, short type, long actor_index);
 short __stdcall structure_find_cluster_above_point(s_match_globals *structure, point3f const *point);
 
-// Uses the last sighting and direction to select another search point or ends the search if none is found.
+// Uses the last sighting and direction to select another search point, at most 20 units away, or ends the
+// search if none is found. A temporary position (bit 0x8000 of its reference) does not count as found.
 // @retail 0x1b69e0
 bool __stdcall actor_search_choose_next_point(long actor_index, long prop_index)
 {
@@ -142,8 +147,8 @@ bool __stdcall actor_search_choose_next_point(long actor_index, long prop_index)
         *(real *)((byte *)&request + 0x1c) = 20.0f;
         bool unknown;
         byte *scratch = ai_scratch_buffer_get();
-        /* the other index the callee writes lands in the reference's own slot,
-           which its result then overwrites, as in retail */
+        /* The owner index that the call reports is written into reference itself, and the result then
+           overwrites it. The original does the same. */
         s_reference reference = actor_find_firing_position(actor_index, &request, (s_firing_position_candidate_view *)&entry, (long *)&reference, scratch, &unknown);
         if (!REFERENCE_EQUAL(reference, g_firing_position_none) && !(reference.block_or_type & 0x8000))
         {
@@ -171,7 +176,8 @@ bool __stdcall actor_search_choose_next_point(long actor_index, long prop_index)
     return result;
 }
 
-// Waits for the next movement update to pick a new search point and finishes after one attempt.
+// Waits for the next movement update to pick a new search point and finishes after one attempt. It also
+// finishes when the target is gone or seen again.
 // @retail 0x1b6c90
 short __stdcall actor_behavior_search_area_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -198,11 +204,12 @@ short __stdcall actor_behavior_search_area_evaluate(long actor_index, s_slot *sl
 
 PRIVATE __forceinline long actor_cover_finished_ticks(void)
 {
-	long local_0 = 0;
-	return local_0;
+	long remaining_ticks = 0;
+	return remaining_ticks;
 }
 
-// Returns ticks left in cover or a peek, zero when ready to regroup or 32767 without an active timer.
+// Returns the ticks left in cover or in a peek, zero when the cover group is ready to regroup, or 32767 when
+// no timer runs.
 // @retail 0x1b6e50
 short actor_cover_get_remaining_ticks(long actor_index)
 {
@@ -216,7 +223,7 @@ short actor_cover_get_remaining_ticks(long actor_index)
 		if (((s_slot_2a *)&actor->slots[level])->is_ready_to_regroup)
 		{
 			result = (short)actor_cover_finished_ticks();
-			goto local_1;
+			goto done;
 		}
 		level = actor_behavior_find_level(actor_index, 0x2b);
 		if (level == NONE)
@@ -224,13 +231,13 @@ short actor_cover_get_remaining_ticks(long actor_index)
 		if (level != NONE)
 		{
 			struct s_actor_cover_timer { bool is_initialized; byte field_1; short remaining_ticks; };
-			s_actor_cover_timer const *local_0 = (s_actor_cover_timer const *)((byte *)&actor->slots[level] + 0xc);
+			s_actor_cover_timer const *timer = (s_actor_cover_timer const *)((byte *)&actor->slots[level] + 0xc);
 
-			if (local_0->is_initialized)
-				result = local_0->remaining_ticks;
+			if (timer->is_initialized)
+				result = timer->remaining_ticks;
 		}
 	}
-local_1:
+done:
 	return result;
 }
 
@@ -309,12 +316,13 @@ short __stdcall actor_behavior_cover_vehicle_trigger(long actor_index, s_slot *s
 	return result;
 }
 
-PRIVATE __forceinline byte actor_cover_is_enabled(long arg_0)
+PRIVATE __forceinline byte actor_cover_is_enabled(long behavior_type)
 {
-	return (g_actor_behavior_allowed_types[arg_0 >> 5] >> (arg_0 & 31)) & 1;
+	return (g_actor_behavior_allowed_types[behavior_type >> 5] >> (behavior_type & 31)) & 1;
 }
 
-// Rolls for cover based on threat level after checking health, shields, target range and cooldown.
+// Rolls for cover when the actor is under enough pressure, its health and shield are at or below their
+// limits, no visible target is too near and the cooldown has passed. The chance grows with the pressure.
 // @retail 0x1b7210
 short __stdcall actor_behavior_cover_pressure_trigger(long actor_index, s_slot *slot)
 {
@@ -324,9 +332,9 @@ short __stdcall actor_behavior_cover_pressure_trigger(long actor_index, s_slot *
 	if (actor->prop_index != NONE && !actor->is_pursuing_aggressively)
 	{
 		s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
-		s_game_time_globals *local_1 = g_game_time_globals;
+		s_game_time_globals *time_globals = g_game_time_globals;
 
-		if ((actor->times[9] == NONE || (real)(local_1->game_time - actor->times[9]) * local_1->rate > character->cooldown_time) &&
+		if ((actor->times[9] == NONE || (real)(time_globals->game_time - actor->times[9]) * time_globals->rate > character->cooldown_time) &&
 			actor->smoothed_threat >= character->minimum_pressure &&
 			character->health_limit >= actor->body_vitality &&
 			character->shield_limit >= actor->shield_vitality)
@@ -335,8 +343,8 @@ short __stdcall actor_behavior_cover_pressure_trigger(long actor_index, s_slot *
 
 			if (!(character->minimum_visible_distance > node->distance) || node->visibility < 1)
 			{
-				s_slot_handler *local_0 = g_actor_behavior_handler_table[0x2a];
-				if (local_0->disabled_decision_stamp != g_actor_behavior_decision_stamp && (local_0->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask && actor_cover_is_enabled(0x2a) != 0)
+				s_slot_handler *cover_handler = g_actor_behavior_handler_table[0x2a];
+				if (cover_handler->disabled_decision_stamp != g_actor_behavior_decision_stamp && (cover_handler->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask && actor_cover_is_enabled(0x2a) != 0)
 				{
 					real t;
 
@@ -354,7 +362,7 @@ short __stdcall actor_behavior_cover_pressure_trigger(long actor_index, s_slot *
 					}
 					if (ai_probability_per_tick(character->low_pressure_chance + (character->high_pressure_chance - character->low_pressure_chance) * t) > random_draw_fraction(&g_random_seeds->deterministic_seed))
 					{
-						actor->times[9] = local_1->game_time;
+						actor->times[9] = time_globals->game_time;
 						result = 0x2a;
 					}
 				}
@@ -364,16 +372,16 @@ short __stdcall actor_behavior_cover_pressure_trigger(long actor_index, s_slot *
 	return result;
 }
 
-PRIVATE __forceinline real actor_cover_direction_dot_product(vector3f const *arg_0, vector3f const *arg_1)
+PRIVATE __forceinline real actor_cover_direction_dot_product(vector3f const *first_direction, vector3f const *second_direction)
 {
-	return *(real const volatile *)&arg_0->i * arg_1->i + arg_0->j * arg_1->j + arg_0->k * arg_1->k;
+	return *(real const volatile *)&first_direction->i * second_direction->i + first_direction->j * second_direction->j + first_direction->k * second_direction->k;
 }
 
-PRIVATE __forceinline bool actor_cover_unit_is_busy(long arg_0)
+PRIVATE __forceinline bool actor_cover_unit_is_busy(long unit_index)
 {
-	bool local_0 = false;
-	local_0 = unit_animation_blocks_new_action(arg_0);
-	return local_0;
+	bool is_busy = false;
+	is_busy = unit_animation_blocks_new_action(unit_index);
+	return is_busy;
 }
 
 // Selects cover when a serious threat is behind the actor within twenty units and the unit is free to act.
@@ -404,12 +412,13 @@ short __stdcall actor_behavior_priority_zero(long actor_index)
 	return 0;
 }
 
-PRIVATE __forceinline byte actor_cover_regroup_is_enabled(long arg_0)
+PRIVATE __forceinline byte actor_cover_regroup_is_enabled(long behavior_type)
 {
-	return (g_actor_behavior_allowed_types[arg_0 >> 5] >> (arg_0 & 31)) & 1;
+	return (g_actor_behavior_allowed_types[behavior_type >> 5] >> (behavior_type & 31)) & 1;
 }
 
-// Continues while the target is an enemy and switches to regrouping when finished if enabled.
+// Continues while the target's prop is of type 1. Once the group is ready to regroup, it switches to the
+// regroup behavior (0x36) if that is enabled, else it ends.
 // @retail 0x1b75b0
 short __stdcall actor_behavior_cover_group_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -464,7 +473,7 @@ bool __stdcall actor_behavior_cover_group_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Chooses a child action and marks the group ready to regroup when no child can run.
+// Chooses a child behavior. When none can run, marks the group ready to regroup and idles (behavior 2).
 // @retail 0x1b76d0
 short __stdcall actor_behavior_cover_group_choose(long actor_index, short level, t_slot_choice_argument active)
 {
@@ -483,9 +492,9 @@ short __stdcall actor_behavior_cover_group_choose(long actor_index, short level,
 	return result;
 }
 
+// Alert states 2 to 9, on foot or driving. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_search_area_mask = 0xffc;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_search_area_mask
 s_slot_handler_2 g_actor_behavior_search_area =
 {
 	{
@@ -507,9 +516,9 @@ s_slot_handler_0 g_actor_behavior_cover_unreachable =
 	0x34, 0, NONE, -2, 0, actor_behavior_cover_unreachable_trigger
 };
 
+// Alert states 7 to 9, on foot. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_cover_melee_trigger_mask = 0x780;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_cover_melee_trigger_mask
 s_slot_handler_0 g_actor_behavior_cover_melee =
 {
 	0x32, 0, 0, -2, 0, actor_behavior_cover_melee_trigger
@@ -521,18 +530,18 @@ s_slot_handler_0 g_actor_behavior_cover_proximity =
 	0x33, 0, 0x7ff, -2, 0, actor_behavior_cover_proximity_trigger
 };
 
+// Alert states 5 to 9, driving. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_cover_vehicle_trigger_mask = 0xbe0;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_cover_vehicle_trigger_mask
 s_slot_handler_0 g_actor_behavior_cover_vehicle =
 {
 	0x55, 0, 0, -2, 0, actor_behavior_cover_vehicle_trigger
 };
 static c_slot_mask_initializer actor_cover_vehicle_initialize_mask(g_actor_behavior_cover_vehicle.mask, g_actor_behavior_cover_vehicle_trigger_mask);
 
+// Alert states 5 to 9, on foot. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_cover_pressure_trigger_mask = 0x7e0;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_cover_pressure_trigger_mask
 s_slot_handler_0 g_actor_behavior_cover_pressure =
 {
 	0x30, 0, 0, -2, 0, actor_behavior_cover_pressure_trigger
@@ -544,16 +553,17 @@ s_slot_handler_0 g_actor_behavior_cover_passenger =
 	0x57, 0, 0xbff, -2, 0, actor_behavior_cover_passenger_trigger
 };
 
+// Alert states 5 to 9, driving. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_cover_rear_trigger_mask = 0xbe0;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_cover_rear_trigger_mask
 s_slot_handler_0 g_actor_behavior_cover_rear =
 {
 	0x56, 0, 0, -2, 0, actor_behavior_cover_rear_trigger
 };
 static c_slot_mask_initializer actor_cover_rear_initialize_mask(g_actor_behavior_cover_rear.mask, g_actor_behavior_cover_rear_trigger_mask);
 
-/* the children of slot group 0x2a */
+/* The children of the cover group: board a vehicle, attack in melee, throw a grenade from a vehicle, crouch,
+   evade as a driver, evade sideways, move the vehicle, take cover. */
 s_slot_child g_actor_behavior_cover_group_child_table[8] =
 {
 	{0x50, 1, 13, {0}, 1.0f, 0, 0},
@@ -566,9 +576,9 @@ s_slot_child g_actor_behavior_cover_group_child_table[8] =
 	{0x2b, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
+// Alert states 2 to 9, on foot or in any seat. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_cover_group_mask = 0x1ffc;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_cover_group_mask
 s_slot_handler_1 g_actor_behavior_cover_group =
 {
 	{
@@ -580,7 +590,8 @@ s_slot_handler_1 g_actor_behavior_cover_group =
 };
 static c_slot_mask_initializer actor_cover_group_initialize_mask(g_actor_behavior_cover_group.head.mask, g_actor_behavior_cover_group_mask);
 
-// Selects melee against a close target on foot after a delay scaled by difficulty.
+// Selects melee (behavior 0x10) against a close target that is not in a vehicle, once the time since the last
+// melee attack is longer than a delay scaled by difficulty.
 // @retail 0x1b7000
 short __stdcall actor_behavior_cover_melee_trigger(long actor_index, s_slot *slot)
 {
@@ -644,7 +655,8 @@ short __stdcall actor_behavior_cover_passenger_trigger(long actor_index, s_slot 
 	return result;
 }
 
-// Faces the search point or the path and keeps the current heading if the target is gone.
+// Aims at the search point, or at the target's last known place while no point is chosen. Without a target
+// the actor keeps its heading.
 // @retail 0x1b6d40
 void __stdcall actor_behavior_search_area_control(long actor_index, s_slot *slot)
 {

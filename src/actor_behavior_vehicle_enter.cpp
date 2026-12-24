@@ -1,4 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
+/* How actors get into vehicles. The behavior 0x4c takes one actor or several of a clump to the seats of a
+   vehicle. The triggers here start it for a player's vehicle (0x4d), for the vehicle the actor left (0x4e)
+   and for the best one in a fight (0x4f). Others send drivers to the squad's areas (0x5f, 0x60) or make them
+   crouch (0x5e). Also here: the choice of a seat, and what happens to the squads when an actor has got in. */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_joint_behaviors.h"
@@ -13,8 +18,11 @@
 
 static __forceinline long real_to_long(real value);
 
-/* the slot tests 0x5f, 0x60, 0x5e, 0x4d, 0x4e and 0x4f, and slot type 0x4c */
-
+/* The state of the behavior. element_index is the joint state that the members share; object_index and
+   seat_index are the seat, which may be on a unit attached to the vehicle. far_radius limits the distance to
+   the vehicle at the start, near_radius the distance on the way. point holds a direction, the one in which
+   the actor gets in. The flags: 1 the vehicle must be in reach, 2 the actor does not move, 4 it is near the
+   seat, 8 it may choose another seat, 0x20 a vehicle is given, 0x40 a script forces the entry. */
 struct s_slot_4c
 {
 	s_slot_header header;
@@ -33,6 +41,7 @@ struct s_slot_4c
 	point3f point;
 };
 
+/* The part of the state that starts at object_index. */
 struct s_seat_selection
 {
 	long object_index;
@@ -45,7 +54,7 @@ struct s_seat_selection
 	real far_radius;
 };
 
-/* takes a vehicle as the slot's selected object, no seat yet, between the two radii */
+/* Gives the behavior a vehicle, with no seat chosen yet. */
 static inline void slot_vehicle_select(s_slot *slot, long vehicle_index, real near_radius, real far_radius)
 {
 	s_seat_selection *selection = (s_seat_selection *)&((s_slot_4c *)slot)->object_index;
@@ -73,7 +82,7 @@ short __stdcall actor_behavior_patrol_priority(long actor_index);
 void *actor_get_current_weapon_settings(long actor_index);
 short __stdcall unit_get_seat_list(long object_index, s_object_seat *seats, short maximum_count);
 
-/* how the actor's character uses its weapon (unit_weapon_views.h) */
+/* The part of the character's settings for its weapon used here. */
 struct s_character_weapon_1b9
 {
 	byte unknown00[0x10];
@@ -81,7 +90,7 @@ struct s_character_weapon_1b9
 };
 short __stdcall actor_behavior_squad_area_priority(long actor_index);
 
-/* a seat of a vehicle's tag (0xb0 bytes) */
+/* A seat in a vehicle's tag (0xb0 bytes). The yaw limits are those of the gun that the seat controls. */
 struct s_vehicle_seat_definition
 {
 	s_seat_definition_flags flags;
@@ -91,7 +100,7 @@ struct s_vehicle_seat_definition
 	byte unknown90[0xb0 - 0x90];
 };
 
-/* the vehicle tag's flags at +0x1ec */
+/* The flags of a vehicle's tag. */
 struct s_vehicle_tag_flags
 {
 	dword unknown0 : 11;
@@ -99,6 +108,7 @@ struct s_vehicle_tag_flags
 	dword unknown12 : 20;
 };
 
+/* The part of a vehicle's tag used here. The movement class 6 is a fixed gun. */
 struct s_vehicle_tag_view
 {
 	byte unknown000[0xbc];
@@ -111,7 +121,7 @@ struct s_vehicle_tag_view
 	short movement_class;
 };
 
-
+/* The team of a player. */
 struct s_player_view
 {
 	byte unknown000[0xc0];
@@ -123,7 +133,8 @@ point3f *object_get_world_position(long object_index, point3f *result);
 real vector3f_normalize_get_length(vector3f *v);
 real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
 
-/* an element of g_joint_states as slot type 0x4c sees it */
+/* The joint state as this behavior uses it. object_index is the vehicle. With reserves_last_seat, the last
+   free seat is left to a member with a powerful weapon. */
 struct s_4c_element
 {
 	byte unknown00[0x7c];
@@ -135,13 +146,15 @@ struct s_4c_element
 	bool is_scripted;
 };
 
+/* Gives back a seat that an actor reserved. */
 inline void object_seat_unreserve(s_slot_object_view *object, long seat_index)
 {
 	if (seat_index >= 0 && seat_index < 32)
 		object->reserved_seats &= ~(1 << seat_index);
 }
 
-/* the outermost vehicle carrying the object */
+/* The outermost vehicle that carries the vehicle, or the vehicle itself. NONE if the object is not a
+   vehicle. */
 // @retail 0x1b8c80
 long vehicle_get_outermost(long object_index)
 {
@@ -159,7 +172,8 @@ long vehicle_get_outermost(long object_index)
 	return result;
 }
 
-// Finds the driver seat among the vehicle's seats and the object it belongs to, or -1.
+// Finds the first seat that can steer, among the seats of the outermost vehicle and of the units attached to
+// it. Returns its index and gives the object it belongs to; both are NONE if there is no such seat.
 // @retail 0x1b8cc0
 short vehicle_find_driver_seat(long object_index, long *seat_object_index)
 {
@@ -183,7 +197,7 @@ short vehicle_find_driver_seat(long object_index, long *seat_object_index)
 	return result;
 }
 
-// Returns the unit in the vehicle's driver seat, or -1.
+// Returns the unit in the vehicle's driver seat, or NONE.
 // @retail 0x1b8d40
 long vehicle_get_steering_unit(long object_index)
 {
@@ -197,7 +211,8 @@ long vehicle_get_steering_unit(long object_index)
 	return result;
 }
 
-// Tells whether the seat is reserved, kept for a player who got out, or the one the actor just left.
+// Tells whether the seat is blocked for the actor: kept free by a script, reserved by an actor, kept for a
+// player who got out (unless the actor is an enemy of team 1), or the seat the actor itself has just left.
 // @retail 0x1b8d80
 bool actor_vehicle_seat_is_reserved(long actor_index, long object_index, short seat_index, bool ignore_reserved)
 {
@@ -253,8 +268,8 @@ bool actor_can_take_seat(long actor_index, long object_index, short seat_index, 
 	return result;
 }
 
-/* whether one of the object's seats is free for the actor: false as soon as a listed vehicle is flagged
-   at +0x3b4 or a hostile occupant is found */
+/* Tells whether one of the vehicle's seats is free for the actor. Boarding seats do not count. False if an
+   actor has reserved any seat, or if an enemy sits in one. */
 // @retail 0x1b8f30
 bool actor_vehicle_has_free_seat(long actor_index, long object_index)
 {
@@ -303,7 +318,7 @@ bool actor_vehicle_has_free_seat(long actor_index, long object_index)
 	return result;
 }
 
-/* false when an enemy of the actor rides the object */
+/* False when an enemy of the actor sits in the vehicle. */
 // @retail 0x1b90b0
 bool vehicle_is_free_of_enemies(long actor_index, long object_index)
 {
@@ -331,7 +346,7 @@ bool vehicle_is_free_of_enemies(long actor_index, long object_index)
 	return result;
 }
 
-/* the player riding the object */
+/* The player who rides in the vehicle, or NONE. rider_index receives that player's unit. */
 // @retail 0x1b9190
 long vehicle_find_player_rider(long object_index, long *rider_index)
 {
@@ -356,17 +371,19 @@ long vehicle_find_player_rider(long object_index, long *rider_index)
 	return result;
 }
 
-PRIVATE __forceinline void object_get_world_forward(long arg_0, vector3f *arg_1)
+/* The object's forward vector in world space. */
+PRIVATE __forceinline void object_get_world_forward(long object_index, vector3f *world_forward)
 {
-	s_slot_object_view *local_0 = object_get(arg_0);
+	s_slot_object_view *object = object_get(object_index);
 
-	if (local_0->parent_index == NONE)
-		*arg_1 = local_0->forward;
+	if (object->parent_index == NONE)
+		*world_forward = object->forward;
 	else
-		matrix_transform_vector(object_node_matrix(object_get(local_0->parent_index), local_0->parent_node), &local_0->forward, arg_1);
+		matrix_transform_vector(object_node_matrix(object_get(object->parent_index), object->parent_node), &object->forward, world_forward);
 }
 
-// Tells whether the prop lies within the turning limits of the fixed gun's gunner seat.
+// Tells whether the prop lies within the yaw limits of the fixed gun's gunner seat. A gun with flag 1 in
+// unit_flags has no limits. False for any other vehicle and for a gun mounted on something.
 // @retail 0x1b9200
 bool vehicle_gun_can_face_prop(long object_index, long prop_index)
 {
@@ -376,8 +393,7 @@ bool vehicle_gun_can_face_prop(long object_index, long prop_index)
 
 	if (prop_index != NONE && tag->movement_class == 6 && object->parent_index == NONE)
 	{
-		/* Each arm sets the result: with one store ahead of the test the scan's
-		   count and index trade registers and the cleared seat takes its own zero. */
+		/* Both branches set the result to match the original's code. */
 		if (tag->unit_flags & 1)
 		{
 			result = true;
@@ -422,7 +438,8 @@ bool vehicle_gun_can_face_prop(long object_index, long prop_index)
 	return result;
 }
 
-// Tells whether the actor is alert or a player rides in its vehicle.
+// Tells whether an actor has a reason to drive: alert state 3 or more, or a player in its vehicle. The result
+// is volatile to match the original's code.
 // @retail 0x1b9420
 bool actor_vehicle_should_drive(long actor_index)
 {
@@ -447,7 +464,7 @@ bool actor_vehicle_should_drive(long actor_index)
 	return result;
 }
 
-// Starts roaming the squad's areas by vehicle when there are two or more and a reason to drive.
+// Starts to roam the squad's areas by vehicle (0x6d) if it has two or more and there is a reason to drive.
 // @retail 0x1b94c0
 short __stdcall actor_behavior_vehicle_patrol_trigger(long actor_index, s_slot *slot)
 {
@@ -458,7 +475,7 @@ short __stdcall actor_behavior_vehicle_patrol_trigger(long actor_index, s_slot *
 	return result;
 }
 
-// Starts driving to the squad's area when there is one and a reason to drive.
+// Starts to drive to the squad's area (0x6b) if it has one and there is a reason to drive.
 // @retail 0x1b9500
 short __stdcall actor_behavior_vehicle_area_trigger(long actor_index, s_slot *slot)
 {
@@ -469,8 +486,10 @@ short __stdcall actor_behavior_vehicle_area_trigger(long actor_index, s_slot *sl
 	return result;
 }
 
-/* the vehicle's entry in the actor's character tag says when the actor
-   wants to be in it */
+/* Makes a driver with a target crouch once its vehicle takes more damage than the character's entry for this
+   vehicle allows. The driver crouches for at least the entry's minimum time and at most its maximum time, in
+   seconds; in between it stops when the target is farther than the minimum range of its weapon. The trigger
+   never starts a behavior. */
 // @retail 0x1b9540
 short __stdcall actor_behavior_vehicle_crouch_trigger(long actor_index, s_slot *slot)
 {
@@ -516,7 +535,8 @@ short __stdcall actor_behavior_vehicle_crouch_trigger(long actor_index, s_slot *
 	return g_actor_behavior_result_none;
 }
 
-// Returns the priority for accepting an invitation to get into a vehicle.
+// Returns priority three when the actor is invited into a vehicle and either has none, at a threat level
+// below 10, or drives that very vehicle. An invitation from a script does not count.
 // @retail 0x1b9fc0
 short __stdcall actor_behavior_vehicle_enter_priority(long actor_index)
 {
@@ -551,7 +571,8 @@ short __stdcall actor_behavior_vehicle_enter_priority(long actor_index)
 	return result;
 }
 
-// Gives back the reserved seat, and all the vehicle's seats when the last member leaves the joint.
+// Gives back the seat the actor reserved. The last member to leave gives back every seat of the vehicle. list
+// is the joint state.
 // @retail 0x1ba3f0
 void __stdcall actor_behavior_vehicle_enter_leave(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -571,7 +592,7 @@ void __stdcall actor_behavior_vehicle_enter_leave(long actor_index, s_slot *slot
 		if (count > 0)
 		{
 			s_object_seat *seat = seats;
-			long local_0 = (word)count;
+			long remaining_seats = (word)count;
 			do
 			{
 				s_object_header_view *header = object_header_get(seat->object_index);
@@ -580,13 +601,14 @@ void __stdcall actor_behavior_vehicle_enter_leave(long actor_index, s_slot *slot
 					object_seat_unreserve((s_slot_object_view *)header->object, seat->seat_index);
 				seat++;
 			}
-			while (--local_0);
+			while (--remaining_seats);
 		}
 	}
 }
 
-// Matches retail. The slot is read ahead of the test on the actor (0x1ba8cd), as in actor_behavior_body_visit_move, actor_behavior_blocker_leap_evaluate and actor_behavior_vehicle_board_start;
-// slot_state_get's test for a missing slot leaves no code. The order of the four locals is needed for the match.
+// Sets the aim of an actor on its way. Near the seat it faces the way it gets in; else it fires at its target
+// from alert state 7 on; else it aims along its path. The call of slot_state_get and the order of the locals
+// are written this way to match the original's code.
 // @retail 0x1ba8c0
 void __stdcall actor_behavior_vehicle_enter_control(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -619,7 +641,7 @@ void __stdcall actor_behavior_vehicle_enter_control(long actor_index, s_slot *sl
 	actor->requested_animation_mode = 0x6000086;
 }
 
-/* the unit fields actor_vehicle_is_in_reach reads */
+/* The part of a vehicle that actor_vehicle_is_in_reach reads. */
 struct s_vehicle_reach_view
 {
 	byte unknown000[0x84];
@@ -633,7 +655,7 @@ struct s_vehicle_reach_view
 	word unknown10a_3 : 13;
 };
 
-/* random_real_between's distance_sq3f (0x24550), inlined */
+/* The squared distance between two points, summed in the order of the original's code. */
 static inline real actor_vehicle_reach_distance_squared(point3f const *a, point3f const *b)
 {
 	vector3f v;
@@ -646,7 +668,9 @@ static inline real actor_vehicle_reach_distance_squared(point3f const *a, point3
 	return sum;
 }
 
-/* whether the unit is close enough to the actor (and slow enough) for it */
+/* Tells whether the vehicle is fit to be entered and near enough. It must not be destroyed or tipped over
+   (up_z below 0.5). Unless force is set, it must also have a vitality of 0.1 or more and be within the near
+   or the far radius; with the far radius, its speed may be 0.5 at most. */
 // @retail 0x1ba990
 bool actor_vehicle_is_in_reach(long actor_index, long unit_index, bool force, real near_radius, real far_radius, bool use_near_radius)
 {
@@ -688,7 +712,7 @@ __declspec(noinline) bool vehicle_is_overturned(long object_index);
 long actor_resolve_object_prop(long object_index, long actor_index, bool create);
 bool __stdcall actor_notice_prop(long actor_index, long prop_ref_index, short unknown);
 
-/* a player as slot test 0x4d sees it */
+/* The unit of a player. */
 struct s_player_unit_view
 {
 	byte unknown00[0x2c];
@@ -699,8 +723,7 @@ short actor_behavior_find_level(long owner_index, short type);
 struct s_object;
 s_object *object_try_get(long object_index, dword type_mask);
 
-/* slot test 0x4d: the actor boards the vehicle of a friendly player near
-   enough to it */
+/* The flags of a vehicle (+0x10a) and of its tag (+0x1ec) that the search for a vehicle tests. */
 struct s_vehicle_object_flags
 {
 	word bit0 : 1;
@@ -724,7 +747,11 @@ long character_movement_settings_get(long character_index);
 void __stdcall prop_update_path_location(long prop_index);
 void path_source_assign_origin(s_path_source *source, s_path_node_position const *point, long node_index);
 
-// Picks the best empty vehicle near the actor in a fight, to enter it or first to turn it upright.
+// Sends an actor that has a target to the best vehicle it perceives. The vehicle must belong to a squad, have
+// a free seat and be reached by a path under 15 units that stays farther from the target than half the
+// target's distance. The score, which must be below 10, is the distance times weights that favor the vehicles
+// of the actor's own squad and count against fixed guns. A vehicle that lies on its side is turned upright
+// first (0x5d).
 // @retail 0x1b99d0
 short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *slot)
 {
@@ -837,8 +864,8 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 	return result;
 }
 
-
-// Sends the actor to a friendly player's vehicle when it is near and has a free seat.
+// Sends the actor to a friendly player's vehicle that is near and has a free seat, unless it is on its way
+// there already. Near means within 12 units, or 24 for a vehicle of the actor's own squad.
 // @retail 0x1b9640
 short __stdcall actor_behavior_player_vehicle_trigger(long actor_index, s_slot *slot)
 {
@@ -904,7 +931,8 @@ short __stdcall actor_behavior_player_vehicle_trigger(long actor_index, s_slot *
 	return result;
 }
 
-/* slot test 0x4e: the actor goes for the vehicle it was told to use */
+/* Sends the actor back to the vehicle it left when that was overturned, once the vehicle stands upright on
+   the ground again and is within 24 units. */
 // @retail 0x1b9890
 short __stdcall actor_behavior_vehicle_reentry_trigger(long actor_index, s_slot *slot)
 {
@@ -930,8 +958,9 @@ short __stdcall actor_behavior_vehicle_reentry_trigger(long actor_index, s_slot 
 	return result;
 }
 
-/* invites the clump members to the joint, the nearest first, when the
-   object has more than one seat to take */
+/* Invites the other actors of the clump if the vehicle has more than one seat: those on foot and the one who
+   drives that vehicle. The nearer an actor, the higher its score. Returns how many were added; a and b are
+   not used. */
 // @retail 0x1bb3a0
 short __stdcall actor_behavior_vehicle_enter_invite(long actor_index, long joint_index, long a, long b)
 {
@@ -978,7 +1007,7 @@ short __stdcall actor_behavior_vehicle_enter_invite(long actor_index, long joint
 	return (short)count;
 }
 
-// Clears the chosen vehicle when that object goes away.
+// Clears the vehicle from the state and the joint when the object in either of them is deleted.
 // @retail 0x1bb530
 void __stdcall actor_behavior_vehicle_enter_release(long actor_index, s_slot *slot, long index)
 {
@@ -992,53 +1021,55 @@ void __stdcall actor_behavior_vehicle_enter_release(long actor_index, s_slot *sl
 	}
 }
 
+// Any alert state, driving.
 s_slot_handler_0 g_actor_behavior_vehicle_patrol =
 {
 	0x5f, 0, 0xbff, -2, 0, actor_behavior_vehicle_patrol_trigger
 };
 
+// Any alert state, driving.
 s_slot_handler_0 g_actor_behavior_vehicle_area =
 {
 	0x60, 0, 0xbff, -2, 0, actor_behavior_vehicle_area_trigger
 };
 
+// Alert states 1 to 9, driving. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_vehicle_crouch_trigger_mask = 0xbfe;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_crouch_trigger_mask
 s_slot_handler_0 g_actor_behavior_vehicle_crouch =
 {
 	0x5e, 0, 0, -2, 0, actor_behavior_vehicle_crouch_trigger
 };
 static c_slot_mask_initializer actor_vehicle_crouch_initialize_mask(g_actor_behavior_vehicle_crouch.mask, g_actor_behavior_vehicle_crouch_trigger_mask);
 
+// Alert states 1 to 9, on foot. The next two handlers get this mask at startup, as in the original.
 long g_actor_behavior_vehicle_entry_trigger_mask = 0x7fe;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_entry_trigger_mask
 s_slot_handler_0 g_actor_behavior_player_vehicle =
 {
 	0x4d, 0, 0, -2, 0, actor_behavior_player_vehicle_trigger
 };
 static c_slot_mask_initializer actor_player_vehicle_initialize_mask(g_actor_behavior_player_vehicle.mask, g_actor_behavior_vehicle_entry_trigger_mask);
 
-// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_entry_trigger_mask
 s_slot_handler_0 g_actor_behavior_vehicle_reentry =
 {
 	0x4e, 0, 0, -2, 0, actor_behavior_vehicle_reentry_trigger
 };
 static c_slot_mask_initializer actor_vehicle_reentry_initialize_mask(g_actor_behavior_vehicle_reentry.mask, g_actor_behavior_vehicle_entry_trigger_mask);
 
+// Alert states 1 to 9, on foot. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_vehicle_seek_trigger_mask = 0x7fe;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_seek_trigger_mask
 s_slot_handler_0 g_actor_behavior_vehicle_seek =
 {
 	0x4f, 0, 0, -2, 0, actor_behavior_vehicle_seek_trigger
 };
 static c_slot_mask_initializer actor_vehicle_seek_initialize_mask(g_actor_behavior_vehicle_seek.mask, g_actor_behavior_vehicle_seek_trigger_mask);
 
+// Alert states 1 to 9, on foot or in any seat. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_vehicle_enter_mask = 0x1ffe;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_enter_mask
+// One to ten actors take part. An invitation stays open for 1.5 seconds.
 s_slot_handler_2x_6c g_actor_behavior_vehicle_enter =
 {
 	{
@@ -1054,9 +1085,9 @@ s_slot_handler_2x_6c g_actor_behavior_vehicle_enter =
 };
 static c_slot_mask_initializer actor_vehicle_enter_initialize_mask(g_actor_behavior_vehicle_enter.base.head.mask, g_actor_behavior_vehicle_enter_mask);
 
-/* slot type 0x4c's evaluate: fails when the element or its target is gone or ten seconds
-   have passed; an actor in a vehicle finishes, unless the element has more than one member
-   and the actor's +0x266 flag is set */
+/* Ends the behavior when the vehicle is gone, after ten seconds, or once the actor sits in a vehicle. A
+   driver whose joint has other members goes on, so that they can get in. An actor in such a joint also asks
+   to speak (line 0x39), unless the joint suppresses that. */
 // @retail 0x1ba4e0
 short __stdcall actor_behavior_vehicle_enter_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -1090,7 +1121,7 @@ bool unit_seat_steers(long unit_index, short seat_index);
 bool unit_seat_controls_weapon(long unit_index, short seat_index);
 real normalize2d(point2f *vector);
 
-/* the distance between two points on the ground plane */
+/* The distance between two points on the ground plane. */
 static inline real distance2d(point2f const *a, point2f const *b)
 {
 	point2f offset;
@@ -1099,6 +1130,9 @@ static inline real distance2d(point2f const *a, point2f const *b)
 	return magnitude2d((vector2f const *)&offset);
 }
 
+/* How an actor stands to a seat: the point where it gets in, the direction in which it does, the score of the
+   seat, and three tests. close means within 0.4 units, facing that the actor faces that direction with a
+   cosine above 0.6, and approaching within 1.1 units with a cosine above 0. */
 struct s_seat_approach_result
 {
 	point3f point;
@@ -1109,8 +1143,10 @@ struct s_seat_approach_result
 	bool approaching;
 };
 
-/* whether the actor can take the seat, with the seat's entry point, the
-   approach direction and a score for choosing between seats */
+/* Rates a seat; false if the actor cannot take it. The distance runs over the ground to the point of entry or
+   to the seat, whichever is nearer; with vertical it is the full distance to the point of entry. The score is
+   10 / (distance + 1), plus 200 for a seat that controls a weapon, plus 50 for the driver's seat of a vehicle
+   that the ai can drive. ignore_bonus leaves out the 50. */
 // @retail 0x1baae0
 bool actor_score_seat_approach(long actor_index, long object_index, short seat_index, bool ignore_bonus,
 	bool ignore_reserved, bool vertical, s_seat_approach_result *out)
@@ -1171,6 +1207,7 @@ bool actor_score_seat_approach(long actor_index, long object_index, short seat_i
 }
 
 // Returns the seat with the best score among those the actor can take, or the one it already sits in.
+// Boarding seats do not count. With reject_single the result is NONE if only one seat is left.
 // @retail 0x1bb1d0
 short actor_choose_vehicle_seat(long actor_index, long object_index, s_object_seat const *seats,
     short count, bool reject_single, long *chosen_object, s_seat_approach_result *out)
@@ -1235,12 +1272,12 @@ short actor_choose_vehicle_seat(long actor_index, long object_index, s_object_se
     return result;
 }
 
-
 bool actor_has_powerful_weapon(long actor_index);
 bool actor_can_fire(long actor_index);
 short __stdcall unit_get_seat_list(long object_index, s_object_seat *seats, short maximum_count);
 
-// Checks that the chosen seat can still be taken, or releases it and chooses another.
+// Checks that the chosen seat can still be taken. If not, gives it back and chooses another, provided flag 8
+// allows that. Without reserved, a reserved seat counts as free, since the actor reserved it itself.
 // @retail 0x1b9e70
 bool actor_update_seat_selection(long actor_index, s_seat_selection *selection, bool reserved,
     s_4c_element const *element, s_seat_approach_result *out)
@@ -1279,13 +1316,15 @@ bool actor_update_seat_selection(long actor_index, s_seat_selection *selection, 
     return result;
 }
 
-
 long object_get_controlling_parent(long object_index);
 bool __stdcall vehicle_set_seat_reservation(long vehicle_index, long bit, bool set);
 void joint_remove_participant(s_joint_behavior_state *behavior);
 void actor_reset_movement_goal(long actor_index);
 
-// Accepts an invitation into a vehicle or starts a joint about one, then chooses and reserves a seat.
+// Accepts an invitation into the given vehicle, or any if none is given, or else starts a joint. Then
+// reserves a seat and calls it out (0x65 for the driver's, 0x67 for a gun, 0x68 for another). An invitation
+// from a script is only for an actor whose entry is forced. An actor with a powerful weapon chooses its seat
+// later and keeps the others from taking the last one. Returns the index of the joint state, or NONE.
 // @retail 0x1ba090
 long __stdcall actor_behavior_vehicle_enter_join(long actor_index, s_slot *slot)
 {
@@ -1388,8 +1427,8 @@ done:
     return result;
 }
 
-
 #include "unit_requests.h"
+/* Walks the units attached to an object. */
 struct s_unit_child_iterator
 {
     long object_index;
@@ -1402,7 +1441,11 @@ s_damage_object *attached_unit_iterator_next(s_unit_child_iterator *iterator);
 void actor_reassign_squad_membership(long actor_index, short squad_index);
 void squad_assign_vehicle(long squad_index, long object_index);
 
-// Updates squads when an actor gets into a vehicle: joins its crew, claims it or turns out enemies.
+// Sorts out the squads when an actor has got into a vehicle. The actor joins the vehicle's squad if that is
+// friendly. If not, a driver claims the vehicle for its own squad. A passenger gets out again (request 0x1d)
+// if the vehicle has a hostile squad and leaves its own squad if the vehicle has none, but neither when
+// nobody drives or a friendly player does. A driver also sends hostile riders out and takes the others into
+// its squad. The actor's record keeps the squad it came from at +0x28.
 // @retail 0x1bb570
 void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
 {
@@ -1490,6 +1533,7 @@ event:
             s_slot_object_view *unit = object_get(actor->unit_index);
             if (unit->seat_index != NONE)
             {
+                /* This is the tag of the whole vehicle, even if the seat is on an attached unit. */
                 s_vehicle_tag_view *definition = (s_vehicle_tag_view *)g_tag_instances[*(long *)vehicle & 0xffff].bytes;
                 if (!TEST_FIELD_BIT(definition->seats[unit->seat_index].flags.is_boarding_seat))
                     ai_dialogue_request_actor_line(0x66, actor_index, 0, root_vehicle, NONE);
@@ -1508,118 +1552,121 @@ done:
 }
 
 struct joint_state;
-long joint_count_invited_participants(joint_state const *arg_0);
-bool __stdcall vehicle_find_approach_point(long arg_0, long arg_1, point3f const *arg_2,
-    s_path_node_position *arg_3, long *arg_4, bool arg_5, bool *arg_6);
-real actor_get_remaining_path_length(long arg_0);
-bool actor_is_following_path(long arg_0);
+long joint_count_invited_participants(joint_state const *joint);
+bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, point3f const *point,
+    s_path_node_position *out_point, long *out_sector_index, bool uses_point_directly, bool *is_detour);
+real actor_get_remaining_path_length(long actor_index);
+bool actor_is_following_path(long actor_index);
 
-// Walks the actor to its seat's entry point and asks its unit to get in once it is close and faces it.
+// Walks the actor to its seat and asks its unit to get in (request 0x1c) once it is close and faces the way
+// in, or has been approaching for a second. The actor waits while invitations are open. The result is false
+// when it is stuck, the vehicle is out of reach or holds an enemy, no seat is left, or it has failed to find
+// a path more than 5 times (50 for a forced entry). index is the address of the joint state.
 // @retail 0x1ba5c0
-bool __stdcall actor_behavior_vehicle_enter_move(long arg_0, s_slot *arg_1, long arg_2)
+bool __stdcall actor_behavior_vehicle_enter_move(long actor_index, s_slot *slot, long index)
 {
-    s_actor_view *local_0 = actor_get(arg_0);
-    s_seat_selection *local_2 = (s_seat_selection *)((byte *)arg_1 + 0x1c);
-    s_4c_element *local_3 = (s_4c_element *)arg_2;
-    volatile bool local_4 = true;
-    if (local_2->object_index == NONE || local_3->object_index == NONE)
+    s_actor_view *actor = actor_get(actor_index);
+    s_seat_selection *selection = (s_seat_selection *)((byte *)slot + 0x1c);
+    s_4c_element *element = (s_4c_element *)index;
+    volatile bool result = true;
+    if (selection->object_index == NONE || element->object_index == NONE)
     {
-        local_4 = false;
-        return local_4;
+        result = false;
+        return result;
     }
-    if (local_0->vehicle_index != NONE || (local_2->flags & 2))
-        return local_4;
-    if (*(short *)((byte *)local_3 + 2) <= 0 &&
-        (short)joint_count_invited_participants((joint_state *)local_3) != 0)
-        return local_4;
-    if (*((byte *)local_0 + 0x5d8) || !vehicle_is_free_of_enemies(arg_0, local_3->object_index) ||
-        !actor_vehicle_is_in_reach(arg_0, local_3->object_index, !(local_2->flags & 1),
-            ((s_slot_4c *)((byte *)local_2 - 0x1c))->near_radius, ((s_slot_4c *)((byte *)local_2 - 0x1c))->far_radius, true))
+    if (actor->vehicle_index != NONE || (selection->flags & 2))
+        return result;
+    if (*(short *)((byte *)element + 2) <= 0 &&
+        (short)joint_count_invited_participants((joint_state *)element) != 0)
+        return result;
+    if (*((byte *)actor + 0x5d8) || !vehicle_is_free_of_enemies(actor_index, element->object_index) ||
+        !actor_vehicle_is_in_reach(actor_index, element->object_index, !(selection->flags & 1),
+            ((s_slot_4c *)((byte *)selection - 0x1c))->near_radius, ((s_slot_4c *)((byte *)selection - 0x1c))->far_radius, true))
     {
-        local_4 = false;
-        return local_4;
+        result = false;
+        return result;
     }
-    s_seat_approach_result local_5;
-    if (!actor_update_seat_selection(arg_0, local_2, false, local_3, &local_5))
+    s_seat_approach_result approach;
+    if (!actor_update_seat_selection(actor_index, selection, false, element, &approach))
     {
-        local_4 = false;
-        return local_4;
+        result = false;
+        return result;
     }
-    vehicle_set_seat_reservation(local_2->object_index, local_2->seat_index, true);
-    ((s_slot_4c *)((byte *)local_2 - 0x1c))->point = *(point3f *)&local_5.direction;
-    if (local_5.approaching)
+    vehicle_set_seat_reservation(selection->object_index, selection->seat_index, true);
+    ((s_slot_4c *)((byte *)selection - 0x1c))->point = *(point3f *)&approach.direction;
+    if (approach.approaching)
     {
-        ++*(short *)((byte *)((s_slot_4c *)((byte *)local_2 - 0x1c)) + 0x30);
-        if ((real)*(short *)((byte *)((s_slot_4c *)((byte *)local_2 - 0x1c)) + 0x30) * g_game_time_globals->rate >= 1.0f)
+        ++*(short *)((byte *)((s_slot_4c *)((byte *)selection - 0x1c)) + 0x30);
+        if ((real)*(short *)((byte *)((s_slot_4c *)((byte *)selection - 0x1c)) + 0x30) * g_game_time_globals->rate >= 1.0f)
             goto submit_request;
     }
     else
-        *(short *)((byte *)((s_slot_4c *)((byte *)local_2 - 0x1c)) + 0x30) = 0;
-    if (local_5.close && local_5.facing)
+        *(short *)((byte *)((s_slot_4c *)((byte *)selection - 0x1c)) + 0x30) = 0;
+    if (approach.close && approach.facing)
     {
 submit_request:
-        s_unit_request local_7;
-        local_7.type = 0x1c;
-        local_7.vehicle_entry.object_index = local_2->object_index;
-        local_7.vehicle_entry.seat_index = local_2->seat_index;
-        local_7.vehicle_entry.skips_entry_animation = false;
-        local_7.vehicle_entry.forces_seat_entry = false;
-        local_4 = unit_request_dispatch(local_0->unit_index, &local_7);
+        s_unit_request request;
+        request.type = 0x1c;
+        request.vehicle_entry.object_index = selection->object_index;
+        request.vehicle_entry.seat_index = selection->seat_index;
+        request.vehicle_entry.skips_entry_animation = false;
+        request.vehicle_entry.forces_seat_entry = false;
+        result = unit_request_dispatch(actor->unit_index, &request);
     }
-    else if (local_5.close)
-        actor_reset_movement_goal(arg_0);
-    else if (local_0->can_update_path)
+    else if (approach.close)
+        actor_reset_movement_goal(actor_index);
+    else if (actor->can_update_path)
     {
-        s_path_node_position local_8;
-        long local_9;
-        bool local_10;
-        bool local_14;
-        if (!vehicle_find_approach_point(arg_0, local_2->object_index, &local_5.point,
-            &local_8, &local_9, false, &local_10))
+        s_path_node_position approach_point;
+        long approach_sector_index;
+        bool is_detour;
+        bool has_goal;
+        if (!vehicle_find_approach_point(actor_index, selection->object_index, &approach.point,
+            &approach_point, &approach_sector_index, false, &is_detour))
             goto reset_attempts;
-        local_14 = actor_set_point_goal(arg_0, &local_8, local_9,
-            local_10 ? NONE : local_2->object_index, false);
-        local_4 = local_14;
-        if (local_14)
+        has_goal = actor_set_point_goal(actor_index, &approach_point, approach_sector_index,
+            is_detour ? NONE : selection->object_index, false);
+        result = has_goal;
+        if (has_goal)
         {
 reset_attempts:
-            local_2->path_failure_count = 0;
+            selection->path_failure_count = 0;
         }
         else
         {
-            ++local_2->path_failure_count;
-            short local_11 = (local_2->flags & 1) ? 5 : 50;
-            if ((short)local_2->path_failure_count > local_11)
+            ++selection->path_failure_count;
+            short maximum_failures = (selection->flags & 1) ? 5 : 50;
+            if ((short)selection->path_failure_count > maximum_failures)
             {
-                local_4 = false;
-                actor_get(arg_0)->can_update_path = false;
+                result = false;
+                actor_get(actor_index)->can_update_path = false;
             }
             else
-                local_4 = true;
+                result = true;
         }
     }
-    bool local_12;
-    if (actor_is_following_path(arg_0))
+    bool is_near_seat;
+    if (actor_is_following_path(actor_index))
     {
-        local_12 = 1.0f > actor_get_remaining_path_length(arg_0);
-        if (local_12)
-            local_2->flags |= 4;
+        is_near_seat = 1.0f > actor_get_remaining_path_length(actor_index);
+        if (is_near_seat)
+            selection->flags |= 4;
         else
-            local_2->flags &= ~4;
-        return local_4;
+            selection->flags &= ~4;
+        return result;
     }
     else
     {
-        vector3f local_13;
-        vector3d_from_points3d(&local_0->position, &local_5.point, &local_13);
-        real square = local_13.k * local_13.k;
-        square += local_13.i * local_13.i;
-        square += local_13.j * local_13.j;
-        local_12 = 1.0f > square;
+        vector3f offset;
+        vector3d_from_points3d(&actor->position, &approach.point, &offset);
+        real square = offset.k * offset.k;
+        square += offset.i * offset.i;
+        square += offset.j * offset.j;
+        is_near_seat = 1.0f > square;
     }
-    if (local_12)
-        local_2->flags |= 4;
+    if (is_near_seat)
+        selection->flags |= 4;
     else
-        local_2->flags &= ~4;
-    return local_4;
+        selection->flags &= ~4;
+    return result;
 }

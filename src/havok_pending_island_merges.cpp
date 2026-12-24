@@ -1,7 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the pairs of entities waiting to have
-// their islands joined: each pair in different islands has them joined, with
-// the first island guarded meanwhile; then the list is emptied.
+// The world queues pairs of entities whose simulation islands need to merge.
 
 struct s_havok_island_overflow_state;
 void __cdecl havok_island_merge_begin_tracking(void *context);
@@ -30,7 +28,7 @@ public:
 	void havok_world_flush_island_merges();
 };
 
-// Merges distinct islands for queued body pairs, tracks memory use during each merge and clears the queue.
+// An earlier merge may already have joined the pair. The first island tracks memory use during a merge.
 // @retail 0x30f6b0
 void c_havok_island_merger::havok_world_flush_island_merges()
 {

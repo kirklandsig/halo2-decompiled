@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an array of 16-byte entries giving
-// its storage back unless the top bit of its capacity is set.
+// A sphere set description owns its array of 16-byte sphere records unless the high bit of
+// the capacity is set. Only owned storage goes back to the physics allocator.
+
 #include "physics_allocator.h"
 
 class c_havok_multisphere_array_owner

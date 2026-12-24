@@ -1,8 +1,7 @@
 // @flags /O1 /Oi /Gr
-/* ONLINE_Y_MENU_LISTS.CPP: the online Y menu's friends list, the base it
-   shares with the players list, and the list of the players of the recent
-   games, copied from the player configuration cache when the list is built
-   (its item filler is SSE code: online_y_menu_recent_players_item.cpp) */
+/* The online Y menu's friends list, the base it shares with the clan members list, and the list of the
+   players of the recent games, which is copied from the player configuration cache when the list is built.
+   The recent players' items are filled in by online_y_menu_recent_players_item.cpp. */
 
 #include "transport_and_player_cache.h"
 #include "base_definitions.h"
@@ -35,7 +34,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 struct s_y_menu_friends_screen_view;
 long y_menu_friends_list_is_current(s_y_menu_friends_screen_view *screen);
 
-/* the next player of the player configuration cache after the iterator's */
+/* Copies the recent player the iterator stands at or the next one after it, and moves the iterator on. */
 bool player_configuration_cache_next_recent_player(s_recent_player *player, long *iterator);
 
 /* the scenario's type at +0x10 (2 is the main menu) */
@@ -45,7 +44,6 @@ struct s_scenario_type_view
 	short type;
 };
 
-/* the friends list: registers its item handler */
 // @retail 0x2b2d9a
 c_y_menu_friends_list::c_y_menu_friends_list(word user_flags) :
 	c_y_menu_list(user_flags),
@@ -55,7 +53,7 @@ c_y_menu_friends_list::c_y_menu_friends_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-/* marks a friends or players list existing outside the main menu */
+/* Outside the main menu, tells the texture cache that a friends or clan members list exists. */
 // @retail 0x2b2e6b abstract
 c_y_menu_list::c_y_menu_list(word user_flags) :
 	c_list_widget_with_items(user_flags),
@@ -67,7 +65,7 @@ c_y_menu_list::c_y_menu_list(word user_flags) :
 	}
 }
 
-/* clears that mark */
+/* Tells the texture cache that the list is gone. */
 // @retail 0x2b2ebd
 c_y_menu_list::~c_y_menu_list()
 {
@@ -76,10 +74,11 @@ c_y_menu_list::~c_y_menu_list()
 
 // @retail 0x2b2e9f deleting c_y_menu_list
 
-/* the players list's deleting destructor is this one */
+/* The original has one deleting destructor for the friends list and the clan members list, this one. */
 // @retail 0x2b2dfd deleting c_y_menu_friends_list
 
-/* slot 1 of the list (c_widget::v9 in ui_widget_base.h's view) */
+/* Takes the user's friends as the list's data, which the list does not own, and gives the items their first
+   data. */
 // @retail 0x2b2e19
 void c_y_menu_friends_list::v1()
 {
@@ -89,7 +88,7 @@ void c_y_menu_friends_list::v1()
 	((c_widget *)this)->c_widget::v9();
 }
 
-/* gives the items new data when the friends list's count changed */
+/* Gives the items new data when the number of friends has changed. */
 // @retail 0x2b2e31
 void c_y_menu_friends_list::v3()
 {
@@ -109,21 +108,21 @@ void c_y_menu_friends_list::v3()
 	((c_widget *)this)->c_widget::v11();
 }
 
-/* the items' widgets */
+/* The widgets of the items. */
 // @retail 0x2b3ef5
 void *c_y_menu_friends_list::get_item_data()
 {
 	return items;
 }
 
-/* the friends list shows eight items at a time */
+/* The friends list shows eight items at a time. */
 // @retail 0x2b2d7d
 long c_y_menu_friends_list::get_item_count()
 {
 	return 8;
 }
 
-/* the user's pending online messages, held by the menu three levels up */
+/* Gets the user's pending online messages, which the menu three levels up holds. */
 // @retail 0x2b419f
 void *c_y_menu_friends_list::get_items(long *count)
 {
@@ -133,8 +132,8 @@ void *c_y_menu_friends_list::get_items(long *count)
 	return screen->messages;
 }
 
-/* a friend opens the friend's screen; the empty item asks for a gamertag to
-   send a friend request to */
+/* A friend opens the screen of what can be done to the friend; the empty item asks for a gamertag to send a
+   friend request to. */
 // @retail 0x2b386f
 void c_y_menu_friends_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -163,7 +162,7 @@ void c_y_menu_friends_list::handle_item(s_controller_reference **controller, lon
 	}
 }
 
-/* fills in a friend's item while the friends tab is shown */
+/* Fills in a friend's item, only while the friends tab shows. */
 // @retail 0x2b37fd
 void c_y_menu_friends_list::v20(c_ui_widget *item, long unused)
 {
@@ -183,7 +182,7 @@ void c_y_menu_friends_list::v20(c_ui_widget *item, long unused)
     }
 }
 
-/* the request's player or friend, when it is one */
+/* Gets the id of the request's player or friend, or 0 when it holds neither. */
 static __forceinline unsigned __int64 *name_request_xuid(s_name_request *request)
 {
 	unsigned __int64 *xuid = 0;
@@ -200,8 +199,7 @@ static __forceinline unsigned __int64 *name_request_xuid(s_name_request *request
 	return xuid;
 }
 
-/* builds the list's data from the player configuration cache (100 players
-   at most) */
+/* Fills the list's data with up to 100 players of the player configuration cache, the one met last first. */
 // @retail 0x2b393c
 c_y_menu_recent_players_list::c_y_menu_recent_players_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -224,7 +222,7 @@ c_y_menu_recent_players_list::c_y_menu_recent_players_list(word user_flags) :
 
 // @retail 0x2b3a0a deleting c_y_menu_recent_players_list
 
-/* a recent player's id and gamertag as a name request takes them */
+/* Gets a recent player's id and gamertag as a name request holds them. */
 // @retail 0x2b3e26
 void recent_player_get_name_request(s_recent_player const *player, s_player_name_request *request)
 {
@@ -234,7 +232,9 @@ void recent_player_get_name_request(s_recent_player const *player, s_player_name
 	request->name[15] = 0;
 }
 
-/* a recent player opens the player's screen */
+/* A recent player opens the screen of what can be done to the player. The first test starts at the entry's
+   salt and not at the player's id, as in the original; a player without an id is caught by the test of the
+   xuid below. */
 // @retail 0x2b3e4d
 void c_y_menu_recent_players_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -263,7 +263,8 @@ void c_y_menu_recent_players_list::handle_item(s_controller_reference **controll
 	}
 }
 
-/* the online flags of the friend with this xuid (0 when not a friend) */
+/* Gets the game's flags of the friend with this id (see online_friend_state_get_flags), or 0 for anyone
+   else. */
 // @retail 0x2b3a28
 dword friend_get_flags(XUID const *xuid)
 {

@@ -1,7 +1,6 @@
-/* RENDER_MEMORY.H: the frame's render memory (g_render_memory_arena.workspace), 0x27000 bytes handed
-   out in dword-rounded pieces, each known by a handle. It is not a global of
-   its own: it sits at +8 in the render arena g_render_memory_arena, so a reset of the
-   arena's memory is a reset of this one (src/fullscreen_passes.cpp). */
+/* The render memory of a frame (g_render_memory_arena.workspace): 0x27000 bytes that are handed out in
+   pieces, each known by a handle. No piece is ever given back alone: draw_all_views empties the whole memory
+   at the start of each frame. */
 
 #ifndef RENDER_MEMORY_H
 #define RENDER_MEMORY_H
@@ -32,9 +31,8 @@ struct s_render_memory_arena
 
 extern s_render_memory_arena g_render_memory_arena;
 
-
-/* the handle of `bytes` (rounded up to dwords) of the frame's render memory, or
-   NONE when it is full */
+/* Takes bytes, rounded up to a multiple of 4, from the frame's render memory. The handle is the offset of the
+   piece in workspace.data, or NONE when there is not enough room. */
 static inline long render_memory_allocate(long bytes)
 {
     long result = NONE;
@@ -51,7 +49,7 @@ static inline long render_memory_allocate(long bytes)
     return result;
 }
 
-/* whether `handle` names a piece of the frame's render memory */
+/* Tells whether a handle names a piece of the render memory: it is not NONE and its highest bit is clear. */
 static inline bool render_memory_handle_valid(long handle)
 {
     return handle != NONE && (handle & 0x80000000) == 0;

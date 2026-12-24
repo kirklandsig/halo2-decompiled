@@ -1,19 +1,17 @@
+// @flags /O2 /arch:SSE /Gr
+/* The decoders of the keyframe animation codecs (byte_keyframe_lightly_quantized,
+   word_keyframe_lightly_quantized and their reverse forms). Each channel of a node keeps a sorted run of
+   frame numbers, bytes or words, with a key for each; a decoder finds the last key at or before the frame by
+   binary search and blends it toward the next key. The byte decoders for a position between two frames are in
+   src/animation_channel_decoders.cpp. */
+
 #include "base_definitions.h"
 #include <xmmintrin.h>
 #include "globals.h"
 #include "animation_node_decoders.h"
 #include "animation_channel_decoders.h"
-// @flags /O2 /arch:SSE /Gr
 
-/* ANIMATION_KEYFRAME_DECODERS.CPP: the channel decoders of the keyframe
-   animation codecs (byte_keyframe_lightly_quantized, word_keyframe_lightly_
-   quantized and their reverse forms). Each channel of a node keeps a sorted
-   run of frame numbers (bytes or words) with its keys beside them; the
-   decoder finds the last key at or before the frame by binary search and
-   blends it toward the next key. The byte codecs decode the interpolated
-   form in src/animation_channel_decoders.cpp. */
-
-// Returns zero for every input in the callback slot shared by all animation codecs.
+// Does nothing and returns 0. All codecs of g_animation_codec_table have it in their last slot.
 // @retail 0x28d170
 char __stdcall function_28d170(
 	long a,
@@ -27,8 +25,8 @@ char __stdcall function_28d170(
 typedef char (__stdcall *t_animation_codec_callback)(long, long, long, long);
 t_animation_codec_callback g_codec_noop = function_28d170;
 
-/* byte keyframe codecs: the rotation of the node at the whole frame,
-   blended between the keys around it */
+/* Byte keyframe codecs: the rotation of the node at a whole frame, blended between the keys around it. Past
+   the last key it would read on without a check, so the run must have a key at or after the frame. */
 // @retail 0x28cdb0
 void animation_codec_byte_keyframe_rotation_sample()
 {
@@ -72,8 +70,8 @@ void animation_codec_byte_keyframe_rotation_sample()
 	}
 }
 
-/* byte keyframe codecs: the translation of the node at the whole frame,
-   blended between the keys around it */
+/* Byte keyframe codecs: the translation of the node at a whole frame, blended between the keys around it. The
+   last key holds for all frames after it. */
 // @retail 0x28cf40
 void animation_codec_byte_keyframe_translation_sample()
 {
@@ -121,9 +119,9 @@ void animation_codec_byte_keyframe_translation_sample()
 	}
 }
 
+/* Byte keyframe codecs: the scale of the node at a whole frame, blended between the keys around it. The
+   pragma and the keys copied as whole dwords are there to match the original's code. */
 #pragma optimize("p", on)
-/* byte keyframe codecs: the scale of the node at the whole frame, blended
-   between the keys around it */
 // @retail 0x28d090
 void animation_codec_byte_keyframe_scale_sample()
 {
@@ -169,8 +167,8 @@ void animation_codec_byte_keyframe_scale_sample()
 }
 #pragma optimize("", on)
 
-/* word keyframe codecs: the last rotation key of the node at or before the
-   frame, blended toward the next key by the exact (fractional) frame */
+/* Word keyframe codecs: the rotation of the node at a position between two frames, blended between the keys
+   around it. The last key holds for all frames after it. */
 // @retail 0x28d180
 void animation_codec_word_keyframe_rotation_interpolate()
 {
@@ -212,8 +210,8 @@ void animation_codec_word_keyframe_rotation_interpolate()
 	}
 }
 
-/* word keyframe codecs: the last translation key of the node at or before
-   the frame, blended toward the next key by the exact (fractional) frame */
+/* Word keyframe codecs: the translation of the node at a position between two frames, blended between the
+   keys around it. */
 // @retail 0x28d320
 void animation_codec_word_keyframe_translation_interpolate()
 {
@@ -258,8 +256,8 @@ void animation_codec_word_keyframe_translation_interpolate()
 	}
 }
 
-/* word keyframe codecs: the last scale key of the node at or before the
-   frame, blended toward the next key by the exact (fractional) frame */
+/* Word keyframe codecs: the scale of the node at a position between two frames, blended between the keys
+   around it. */
 // @retail 0x28d470
 void animation_codec_word_keyframe_scale_interpolate()
 {
@@ -301,8 +299,8 @@ void animation_codec_word_keyframe_scale_interpolate()
 	}
 }
 
-/* word keyframe codecs: the rotation of the node at the whole frame,
-   blended between the keys around it */
+/* Word keyframe codecs: the rotation of the node at a whole frame. Like the byte form it needs a key at or
+   after the frame. */
 // @retail 0x28d560
 void animation_codec_word_keyframe_rotation_sample()
 {
@@ -345,8 +343,7 @@ void animation_codec_word_keyframe_rotation_sample()
 	}
 }
 
-/* word keyframe codecs: the translation of the node at the whole frame,
-   blended between the keys around it */
+/* Word keyframe codecs: the translation of the node at a whole frame, blended between the keys around it. */
 // @retail 0x28d6f0
 void animation_codec_word_keyframe_translation_sample()
 {
@@ -392,9 +389,9 @@ void animation_codec_word_keyframe_translation_sample()
 	}
 }
 
+/* Word keyframe codecs: the scale of the node at a whole frame, blended between the keys around it. The
+   pragma and the keys copied as whole dwords are there to match the original's code. */
 #pragma optimize("p", on)
-/* word keyframe codecs: the scale of the node at the whole frame, blended
-   between the keys around it */
 // @retail 0x28d840
 void animation_codec_word_keyframe_scale_sample()
 {

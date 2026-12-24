@@ -1,12 +1,11 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): casting a segment against a set of
-// spheres, keeping the nearest entry point.
+// Ray casts against a multisphere keep the nearest point where the segment enters a sphere.
+
 #include <math.h>
 #include "sphere_set_shape.h"
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
-// three-term dot product of two vectors
 inline float havok_multisphere_ray_dot3(__m128 const &a, __m128 const &b)
 {
 	__m128 const product = _mm_mul_ps(a, b);
@@ -15,15 +14,13 @@ inline float havok_multisphere_ray_dot3(__m128 const &a, __m128 const &b)
 	return result;
 }
 
-// the one-byte answer of a cast, returned through a hidden pointer
 struct s_havok_multisphere_segment
 {
 	__m128 start;
 	__m128 end;
 };
 
-// where a cast hit: the surface normal, the sphere hit and the fraction of
-// the segment travelled
+// The part is the sphere index. The fraction measures progress from the start of the segment.
 struct s_havok_multisphere_ray_hit
 {
 	__m128 normal;
@@ -31,7 +28,6 @@ struct s_havok_multisphere_ray_hit
 	float fraction;
 };
 
-// a sphere: its centre, with the radius as the fourth term
 struct s_havok_multisphere_element
 {
 	float centre[3];
@@ -48,7 +44,8 @@ public:
 	s_havok_sphere_set_hit havok_multisphere_cast_ray(s_havok_multisphere_segment const *segment, s_havok_multisphere_ray_hit *hit) const;
 };
 
-// only a hit nearer than the one already in the hit record is kept
+// Only an entry before the current hit and before the segment end counts. Tangencies and exits
+// from inside a sphere are ignored. A hidden pointer carries the one-byte result back to the caller.
 // @retail 0x2fc670
 s_havok_sphere_set_hit c_havok_multisphere_ray_query::havok_multisphere_cast_ray(s_havok_multisphere_segment const *segment, s_havok_multisphere_ray_hit *hit) const
 {

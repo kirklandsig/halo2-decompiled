@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a description with bounds, zero when
-// built, and one built in place in the memory it is given.
+// Havok (third-party physics library): sets up the description that a box query volume is built from, with
+// both of its corners zero.
 #include <new>
 #include "placed_query_shape.h"
 
@@ -11,7 +11,8 @@ c_contact_query_bounds_info::c_contact_query_bounds_info()
 	bounds.maximum = _mm_setzero_ps();
 }
 
-// Constructs a query volume description with zero corners in the supplied memory.
+// The operation of the type descriptor g_havok_box_volume_type that builds a description in the memory it is
+// given.
 // @retail 0x312330
 void __cdecl havok_box_description_initialize(void *memory)
 {

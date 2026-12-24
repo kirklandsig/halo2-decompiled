@@ -1,3 +1,4 @@
+/* Takes a deleted machine out of the table that binds pathfinding data to the nodes of objects. */
 #include "base_definitions.h"
 #include "globals.h"
 
@@ -24,7 +25,7 @@ struct s_output_clear_view
 	byte unknown04[0xc];
 };
 
-// Clears every path node binding that refers to the deleted machine.
+// Clears every path node binding of the object if it is a machine (object type 7).
 // @retail 0x2103d0
 void path_on_machine_deleted(long object_index)
 {

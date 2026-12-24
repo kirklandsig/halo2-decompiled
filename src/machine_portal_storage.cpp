@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* MACHINE_PORTAL_STORAGE.CPP: a lifecycle callback (entry 63, initialize) */
+/* The game state keeps one bit for each of up to 512 portals controlled by machines.
+   The camera and the resource loader use these bits to tell which portals are open. */
 
 #include "base_definitions.h"
 #include "game_state_memory.h"
@@ -7,7 +8,8 @@
 
 s_machine_portal_mask *g_machine_portal_open_bits;
 
-// Allocates game state space for the open flags of up to 512 portals.
+// Subsystem 63 reserves the mask at startup. On each BSP load,
+// machine_portals_initialize_for_bsp opens all portals before applying the initial closed flags.
 // @retail 0x210db0
 void machine_portals_initialize(void)
 {

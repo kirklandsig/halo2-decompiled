@@ -1,10 +1,11 @@
-#include "base_definitions.h"
-
 // @flags /O2 /Gr
+/* When a structure BSP unloads, each machine drops its range of references to that
+   structure's portals. The next structure supplies its own ranges. */
+
+#include "base_definitions.h"
 
 void machine_portals_clear_references(void);
 
-// Clears portal ranges on all machines as the current structure BSP unloads.
 // @retail 0x210e10
 void machine_portals_dispose_from_bsp(void)
 {

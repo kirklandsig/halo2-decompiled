@@ -1,5 +1,4 @@
-/* AXIS_ROTATION_MATRIX.H: the rotation matrix about a unit axis, as particle_on_model_draw and
-   light_samples_update expand it */
+/* The matrix that rotates about a unit axis, for the drawing of particle models and of light samples. */
 
 #ifndef AXIS_ROTATION_MATRIX_H
 #define AXIS_ROTATION_MATRIX_H
@@ -7,10 +6,9 @@
 #include "real_math_types.h"
 #include "normalize3d.h"
 
-/* the rotation by an angle (given as its sine and cosine) about a unit axis, with the sine products
-   taken through vector3f_scale and the i-j term as (j * t) * i (shared by particle_on_model_draw and
-   light_samples_update; camera_view_update_projection expands rotation_from_axis_sine_cosine of
-   vector_products.h instead) */
+/* Builds the rotation by an angle, given as its sine and cosine, about a unit axis. The same matrix as
+   rotation_from_axis_sine_cosine (vector_products.h) with the products in another order, to match the
+   original's code. */
 static inline void axis_rotation_from_sine_cosine(vector3f const *axis, real sine, real cosine, matrix3x3 *out)
 {
 	vector3f axis_squared, axis_sine;

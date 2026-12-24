@@ -1,5 +1,5 @@
-/* TEXT_DRAWING_BUFFER.H: the text widgets of the game engine's score rows
-   (src/frustum_projection.cpp) and the formatted text buffer */
+/* The cells of the scoreboard (src/game_engine_scoreboard.cpp), each a rectangle with a background and a
+   text, and the buffer for formatting the texts. The functions are in src/frustum_projection.cpp. */
 
 #ifndef TEXT_DRAWING_BUFFER_H
 #define TEXT_DRAWING_BUFFER_H
@@ -15,7 +15,8 @@ struct s_short_rectangle
 	short right;
 };
 
-// Define a widget with room for the given number of text characters.
+// Defines a cell with room for the given number of characters. color_a is the color of the background and
+// color_b that of the text. flag chooses the justification of the text.
 #define TEXT_WIDGET(name, count) \
 struct name \
 { \

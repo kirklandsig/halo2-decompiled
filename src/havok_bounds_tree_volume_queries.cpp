@@ -1,14 +1,12 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): walking a tree stored as a command
-// stream in fixed-point coordinates, keeping the box of the node reached, and
-// collecting the nodes a set of planes holds (havok_tree_collect_within_planes) or a sphere touches
-// (havok_tree_collect_touching_sphere).
+// Havok (third-party physics library): finds the leaves of a collision tree that a set of planes or a sphere
+// touches or encloses. The tree is a stream of byte commands with fixed-point coordinates. The walk keeps the
+// box of the node it has reached and narrows it on the way down.
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 #include "havok_text_stream.h"
 
-// what reports a stream's errors: its second slot gives the stream to write
-// the message to, which also ends the report (src/havok_convex_search_initialization.cpp)
+// gives the text stream that error messages are written to (slot_1)
 class c_havok_output_stream_source
 {
 public:
@@ -23,7 +21,7 @@ struct c_havok_text_stream_flush_view
 	long havok_text_stream_flush_target();
 };
 
-// where a command stream stands, as the offset lists see it
+// the part of the walk's state that adding a leaf needs
 struct s_havok_tree_position
 {
 	long offset;
@@ -32,7 +30,7 @@ struct s_havok_tree_position
 
 ELEMENTS_2D91D0(s_havok_tree_leaf_offsets, long);
 
-// a list the commands below a node add their offsets to (src/havok_convex_search_initialization.cpp)
+// adds the first and the last leaf below a node to a list (src/havok_convex_search_initialization.cpp)
 class c_havok_tree_node_collector
 {
 public:
@@ -42,8 +40,8 @@ public:
 	void havok_tree_append_first_leaf(s_havok_tree_position const *position, unsigned char const *commands);
 };
 
-// where the walk stands: an offset, a value the commands set, the node's
-// corner in fixed point, and the shift of its units
+// Where the walk stands: the offset added to that of each leaf, a value the commands set, the corner that
+// byte coordinates count from, and the shift that brings them to the tree's units (16 at the root).
 struct s_havok_tree_walk_state
 {
 	long offset;
@@ -52,7 +50,7 @@ struct s_havok_tree_walk_state
 	long shift;
 };
 
-// the position as a copy that may be changed: the caller's at first
+// Gives a position that may be changed. The caller's own is left alone: the first change copies it.
 __forceinline s_havok_tree_walk_state *havok_tree_walk_state_make_copy(s_havok_tree_walk_state *&position, s_havok_tree_walk_state &copy)
 {
 	if (position != &copy)
@@ -68,7 +66,7 @@ __forceinline s_havok_tree_walk_state *havok_tree_walk_state_make_copy(s_havok_t
 #define READ_3_2DCE60(p) (((((p)[0] << 8) + (p)[1]) << 8) + (p)[2])
 #define READ_4_2DCE60(p) (((((((p)[0] << 8) + (p)[1]) << 8) + (p)[2]) << 8) + (p)[3])
 
-// a big-endian number of three bytes, each byte named
+// The same as READ_3_2DCE60. Written this way to match the original's code.
 __forceinline long havok_tree_read_three_bytes(unsigned char const *p)
 {
 	long const high = p[0];
@@ -79,21 +77,28 @@ __forceinline long havok_tree_read_three_bytes(unsigned char const *p)
 
 static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
+// The commands, where three or more in a row stand for the axes x, y and z in turn:
+//   0x00 ends a branch; 0x01 to 0x04 move the corner and lower the shift by the command's number
+//   0x05 to 0x07 skip bytes; 0x09 to 0x0b add to the offset or replace it
+//   0x10 to 0x12 and 0x20 to 0x25 split a node along an axis and give each side its bound
+//   0x13 to 0x1c split a node and leave both sides its whole box
+//   0x26 to 0x28 bound a node along an axis; 0x29 to 0x2b do the same with three-byte coordinates
+//   0x30 to 0x4f and 0x50 to 0x53 are leaves; 0x60 to 0x6b set a value
+
 // the sum of a vector's first three terms, in the first
 inline __m128 havok_vector_add_components(__m128 const &v)
 {
 	return _mm_add_ss(_mm_shuffle_ps(v, v, 0xaa), _mm_add_ss(_mm_shuffle_ps(v, v, 0x55), v));
 }
 
-// the tree's fixed-point coordinates: an offset, then a scale (the box of the
-// node reached, as the walk below passes it on)
+// a node's box: offset is its lower corner and scale its upper one
 struct s_havok_tree_node_box
 {
 	__m128 offset;
 	__m128 scale;
 };
 
-// four planes, one term to a vector
+// four planes, each vector holding one term of all four
 struct s_havok_four_planes
 {
 	__m128 x;
@@ -102,9 +107,9 @@ struct s_havok_four_planes
 	__m128 d;
 };
 
-// the planes' side of the walk: the list the nodes they hold whole go to, the
-// number of groups of four planes, the groups, and their normals' terms'
-// magnitudes
+// The planes a walk tests against, in groups of four and relative to the tree's origin, with their distances
+// doubled, and the magnitudes of their normals. held takes the first and the last leaf of each node that lies
+// wholly inside.
 struct s_havok_plane_set_test
 {
 	c_havok_tree_node_collector held;
@@ -114,8 +119,9 @@ struct s_havok_plane_set_test
 	s_havok_four_planes groups[8];
 	s_havok_four_planes magnitudes[8];
 
-	// 0 when a node's box lies outside one of the planes, 1 when it lies
-	// inside all of them (its nodes then collected), 2 otherwise
+	// Returns 0 when the box lies outside one of the planes, 1 when it lies inside all of them, and 2 when it
+	// lies partly inside. The inner side of a plane is the negative one. The box's centre and extent are
+	// doubled.
 	__forceinline int test_box(__m128 const *box, s_havok_tree_walk_state const *position, unsigned char const *commands)
 	{
 		int inside = 0xf;
@@ -155,8 +161,8 @@ struct s_havok_plane_set_test
 	}
 };
 
-// the walk that collects what a set of planes holds: the offsets of the nodes
-// it reaches, the size of one unit, and the planes' side
+// The walk that collects what a set of planes encloses or cuts. reached takes the leaves the walk arrives at,
+// which may lie only partly inside. scale is the size of one tree unit.
 class c_havok_tree_plane_query
 {
 public:
@@ -169,7 +175,8 @@ public:
 	void havok_tree_collect_within_planes(s_havok_tree_walk_state *pending, void const *root, s_havok_tree_node_box const *fixed_point);
 };
 
-// Walks the tree and collects the nodes whose boxes are not outside any of the planes.
+// Walks the tree from the command at root and collects the leaves that are not outside any of the planes.
+// fixed_point is the box of the first node; the walk narrows it in place.
 // @retail 0x2dc220
 void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_walk_state *position, void const *root, s_havok_tree_node_box const *fixed_point)
 {
@@ -242,7 +249,7 @@ void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_wal
 			commands += 7;
 		}
 		split:
-		// the bounds that follow each side narrow its box
+		// Bounds that follow a split narrow the box of a side: first box, then other.
 		for (long bound = commands[first_offset]; bound >= 0x26 && bound <= 0x2b; bound = commands[first_offset])
 		{
 			unsigned char const *q = commands + first_offset;
@@ -269,7 +276,7 @@ void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_wal
 			if (bound >= 0x29)
 			{
 				other[0].m128_f32[bound - 0x29] = (float)READ_3_2DCE60(q + 1) * scale;
-				// the upper corner is assembled in place: high bytes first, the low byte added last
+				// Written this way to match the original's code.
 				long low_byte;
 				long &low = low_byte;
 				long high_bytes = q[4];
@@ -383,8 +390,8 @@ void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_wal
 			commands += 5;
 			continue;
 		}
-		// the value in the first of four slots (retail writes the slot the
-		// command names, past the end for the other three)
+		// These commands name one of four slots, but the state has only the first. As in the original, the
+		// others are written past it, into the corner of the copy.
 		case 0x60:
 		case 0x61:
 		case 0x62:
@@ -412,6 +419,7 @@ void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_wal
 			value = copy.values[0];
 			havok_tree_walk_state_make_copy(position, copy)->values[0] = value;
 			continue;
+		// an unknown command is reported, and a write to address 0 then stops the game
 		default:
 			g_havok_output_streams->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
 			((c_havok_text_stream_flush_view *)g_havok_output_streams->slot_1())->havok_text_stream_flush_target();
@@ -445,17 +453,16 @@ reached:
 	reached->append(position->offset + reached_offset);
 }
 
-// the sphere's side of the walk: the list the nodes it holds whole go to, and
-// the sphere's centre (doubled, from the tree's origin) with its diameter as
-// the fourth term
+// The sphere a walk tests against: its doubled centre, relative to the tree's origin, with its diameter as
+// the fourth term. held takes the first and the last leaf of each node that lies wholly inside.
 struct s_havok_sphere_box_test
 {
 	c_havok_tree_node_collector held;
 	char unknown4[0xc];
 	__m128 sphere;
 
-	// 0 when a node's box misses the sphere, 1 when the sphere holds it whole
-	// (its nodes then collected), 2 when it holds part of it
+	// Returns 0 when the box misses the sphere, 1 when it lies wholly inside, and 2 when it lies partly
+	// inside.
 	__forceinline int test_box(__m128 const *box, s_havok_tree_walk_state const *position, unsigned char const *commands)
 	{
 		__m128 const extent = _mm_sub_ps(box[1], box[0]);
@@ -482,8 +489,8 @@ struct s_havok_sphere_box_test
 	}
 };
 
-// the walk that collects what a sphere touches: the offsets of the nodes it
-// reaches, the size of one unit, and the sphere's side
+// The walk that collects what a sphere touches. reached takes the leaves the walk arrives at, and scale is
+// the size of one tree unit.
 class c_havok_tree_sphere_collector
 {
 public:
@@ -496,7 +503,8 @@ public:
 	void havok_tree_collect_touching_sphere(s_havok_tree_walk_state *pending, void const *root, __m128 const *offset);
 };
 
-// Walks the tree and collects the nodes whose boxes the sphere touches.
+// Walks the tree from the command at root and collects the leaves whose boxes the sphere touches. offset is
+// the box of the first node, its lower and then its upper corner; the walk narrows it in place.
 // @retail 0x2dce60
 void c_havok_tree_sphere_collector::havok_tree_collect_touching_sphere(s_havok_tree_walk_state *position, void const *root, __m128 const *offset)
 {
@@ -571,7 +579,7 @@ void c_havok_tree_sphere_collector::havok_tree_collect_touching_sphere(s_havok_t
 			commands += 7;
 		}
 		split:
-		// the bounds that follow each side narrow its box
+		// Bounds that follow a split narrow the box of a side: first box, then other.
 		for (long bound = commands[first_offset]; bound >= 0x26 && bound <= 0x2b; bound = commands[first_offset])
 		{
 			unsigned char const *q = commands + first_offset;
@@ -708,8 +716,8 @@ void c_havok_tree_sphere_collector::havok_tree_collect_touching_sphere(s_havok_t
 			commands += 5;
 			continue;
 		}
-		// the value in the first of four slots (retail writes the slot the
-		// command names, past the end for the other three)
+		// These commands name one of four slots, but the state has only the first. As in the original, the
+		// others are written past it, into the corner of the copy.
 		case 0x60:
 		case 0x61:
 		case 0x62:
@@ -737,6 +745,7 @@ void c_havok_tree_sphere_collector::havok_tree_collect_touching_sphere(s_havok_t
 			value = copy.values[0];
 			havok_tree_walk_state_make_copy(position, copy)->values[0] = value;
 			continue;
+		// an unknown command is reported, and a write to address 0 then stops the game
 		default:
 			g_havok_output_streams->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
 			((c_havok_text_stream_flush_view *)g_havok_output_streams->slot_1())->havok_text_stream_flush_target();

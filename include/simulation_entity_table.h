@@ -1,14 +1,17 @@
 #ifndef SIMULATION_ENTITY_TABLE_H
 #define SIMULATION_ENTITY_TABLE_H
 
+/* The table of simulation entities: for each entity of a distributed network game its type, its creation
+   data and its state, and how the replication code reads, writes and rates them. */
+
 #include "base_definitions.h"
 
 struct s_bitstream;
 struct s_entry;
 struct s_relevance_observers;
 
-/* what an entity's update was last sent with (as src/simulation_relevance.cpp
-   defines it) */
+/* What the size and the priority of an entity's update depend on: the parts of the state that wait to be
+   sent, the time of the last update and the observers on the other machine. */
 struct s_update_state
 {
 	dword flags;
@@ -16,15 +19,16 @@ struct s_update_state
 	s_relevance_observers const *observers;
 };
 
-/* the observers an update is weighed for, as this code sees them */
+/* The observers on the other machine, as far as this code reads them. none is true while the view of that
+   machine is not synchronized. Then only creations are sent, and only of types whose definition agrees
+   (v6). */
 struct s_update_observers
 {
 	byte unknown00[4];
 	bool none;
 };
 
-/* a block an update carries: the creation data (type 0xc) or the state
-   (type 0xd) of an entity */
+/* A block that was read from a packet: the creation data (type 0xc) or the state (type 0xd) of an entity. */
 struct s_update_block
 {
 	short size;
@@ -32,7 +36,9 @@ struct s_update_block
 	void *block;
 };
 
-/* the entity definitions, as this code calls them */
+/* The definition of an entity type, as this code calls it. object_types_21_1.h explains the functions by
+   their number: get_state_size is v2, get_data_size (the creation data) v3, get_bit_count v4 (the number of
+   update flags), get_update_mask v5, save v19, load v20, advance v21 and is_valid v25. */
 class c_entry_handler
 {
 public:
@@ -64,6 +70,10 @@ public:
 	virtual bool is_valid(void *entry) { return false; }
 };
 
+/* An entry of the table (0x20 bytes). The identifier is NONE in a free one. has_game_entity tells whether
+   the entity stands for something in the game now. pending_event_count counts the events still to be sent
+   that need the entity. dirty_fields has a bit for each part of the state that changed. data is the
+   creation data. */
 struct s_entry
 {
 	dword identifier;
@@ -78,19 +88,17 @@ struct s_entry
 	void *state;
 };
 
-/* an update's state, as v12 of the replication interface reads it */
+/* The block with the state of a received update, as apply_update reads it. */
 struct s_update_source
 {
 	long unknown00;
 	void *state;
 };
 
-/* the simulation entity table (vtable g_simulation_entity_stub_table, 16 slots, stored by
-   network_memory_initialize and network_memory_dispose). The five entries ahead of it (0x450d4c..0x450d5c) are
-   slots 3 to 7 of the link connection's own client (c_link_connection_own_client,
-   include/simulation_event_dispatch_and_controls.h), and the three after it (0x450da0..0x450da8)
-   are slots 0 to 2 of the world's watcher (c_lifecycle_watcher,
-   include/network_lifecycle.h, vtable 0x450da0) */
+/* The table of 1024 entities. The replication code calls the virtual functions through c_handle_owner
+   (replication_entity_channel.h). v9 writes a text about a creation, v15 takes the entity out of the game,
+   slot16 hears of a newer entity that replaces an old one, and v17 frees the entry. initialized is set when
+   the table is set up, and busy while all entries are emptied. */
 struct c_entry_table
 {
 	virtual bool write_creation(dword identifier, dword flags, long a, s_bitstream *stream, long b, dword *written_mask);

@@ -1,16 +1,16 @@
+// Havok collision agents for shape type 0x14 test the wrapper's single child against the other body.
+// The child keeps the wrapper's placement and key. If the wrapper comes second, the symmetric
+// agent reverses the pair for the test and restores the original order for the caller.
+
 #ifndef HAVOK_WRAPPER_AGENTS_H
 #define HAVOK_WRAPPER_AGENTS_H
-// Havok (third-party physics library): the agent for a shape that wraps a
-// child shape (shape type 0x14). It keeps one agent, made for the wrapped
-// child against the other side, and passes every query on to it with the
-// wrapped side replaced by its child at the same key and placement.
+
 #include "havok_multisphere_agents.h"
 #include "havok_agent_table.h"
 #include "pair_agent_base.h"
 
-// The wrapper pairs share 0x2f4380. It tears down the reference before
-// releasing the sized block with tag 0x1a. Their constructors name this
-// base c_havok_agent_base.
+// Wrapper agents share the deleting destructor of c_havok_empty_pair_agent.
+// It destroys the reference before releasing the block using its stored size and tag 0x1a.
 class c_wrapper_pair_base : public c_havok_pair_agent_base
 {
 public:
@@ -18,7 +18,7 @@ public:
 	void *contact_manager;
 };
 
-// retail table 0x412988
+// The original table at 0x412988 handles pairs with the wrapper first.
 class c_havok_wrapper_agent : public c_wrapper_pair_base
 {
 	typedef c_wrapper_pair_base c_havok_agent_base;
@@ -28,17 +28,16 @@ public:
 	virtual void get_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
 	virtual void linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector);
 	virtual void process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
-	// tells the child agent, then destroys itself (retail slot havok_transform_agent_cleanup)
+	// The original table uses havok_transform_agent_cleanup to release the child agent first.
 	virtual void cleanup();
-	// whether this is the kind used with the two bodies the other way round
-	// (retail slot 0x2fe820)
+	// This slot shares the code that returns false in c_havok_stream_writer::query.
 	virtual void is_symmetric(bool *result);
 	virtual void update_filter(s_havok_child_query_body const *a, void const *b, void const *input);
 
 	c_havok_child_agent *agent;
 };
 
-// the same with the wrapping shape as the second body (retail table 0x4129a8)
+// The original table at 0x4129a8 handles pairs with the wrapper second.
 class c_havok_symmetric_wrapper_agent : public c_havok_wrapper_agent
 {
 public:
@@ -50,7 +49,7 @@ public:
 	virtual void get_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
 	virtual void linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector);
 	virtual void process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
-	// retail slot havok_pair_agent_is_symmetric
+	// This slot uses havok_pair_agent_is_symmetric to report the reversed order.
 	virtual void is_symmetric(bool *result);
 	virtual void update_filter(s_havok_child_query_body const *a, void const *b, void const *input);
 };

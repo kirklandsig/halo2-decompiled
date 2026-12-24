@@ -1,7 +1,11 @@
 // @flags /O2 /Ob1 /Gr
+/* The comparison of two tick updates by the actions of the players in them, which the synchronous update
+   message uses. */
+
 #include "base_definitions.h"
 #include "network_message_types.h"
 
+/* the start of a tick update; the mask has a bit for each player whose action is set */
 struct s_player_action_update
 {
 	long unknown00;
@@ -10,7 +14,8 @@ struct s_player_action_update
 	s_player_action actions[16];
 };
 
-// Tells whether two updates act for the same players, with actions within one encoding step of each other.
+// Tells whether two updates have actions for the same players that differ by less than one encoding step.
+// An action of b that is close enough takes over the angles, movement and other compared values of a.
 // @retail 0x88060
 bool simulation_update_actions_are_close(void *a, void *b)
 {

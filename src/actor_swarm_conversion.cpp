@@ -1,7 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* ACTOR_SWARM_CONVERSION.CPP: creating an actor and sending its unit a request
-   (built with SSE, apart from its neighbours in
-   actor_unit_management.cpp) */
+/* Turns a unit that a swarm creature has taken over into a new actor on the creature's side. */
 
 #include "base_definitions.h"
 #include "ai_actor.h"
@@ -33,7 +31,10 @@ PRIVATE inline bool unit_send_request_31(long unit_index, short duration, short 
 	return unit_request_dispatch(unit_index, &request);
 }
 
-// Selects a character by team, creates an actor for the converted unit and requests a timed action.
+// Revives the unit and makes an actor for it. The unit keeps its own character if it has one and its team
+// is the given one or an ally of it; otherwise its definition names the character. The new actor starts
+// with request 0x31 for three seconds and with line 0x15. Without a squad it is activated at once. Returns
+// the actor, or NONE.
 // @retail 0x1e0dc0
 long actor_initialize_parent(short team, long unit_index, short request_value, short squad_index)
 {

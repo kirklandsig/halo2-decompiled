@@ -1,10 +1,7 @@
 // @flags /O2 /Gr
-/* RANDOM_FRACTION.CPP: the out of line copy of random_next_real (random_number_math)
-   that some callers keep: a real in [0, 1] drawn from the seed. Built with LTCG
-   and marked inline so callers assume scratch-register clobbers while still
-   tracking globals (retail actor_remove_and_adjust_drops keeps g_object_headers in edi at 0x1e2abf and
-   g_random_seeds in ebx at 0x1e2bfa across call random_draw_fraction at 0x1e2c02 into 0x1e2c71,
-   0x1e2cc3 and 0x1e2d7b without reloading either global). */
+/* A random fraction drawn from a seed. random_next_real in real_math_types.h does the same and is expanded in
+   place; some callers call this function instead. It is marked inline to match the original's code in its
+   callers. */
 
 #include "base_definitions.h"
 

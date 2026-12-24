@@ -1,12 +1,12 @@
 // @flags /O2 /Gr
-/* OBJECT_DISPATCH.CPP: the per-object-type event dispatch, second part (the
-   first is in object_dispatch_sse.cpp) */
+/* More of the calls that object_dispatch_sse.cpp makes: each function here tells all types in an object's
+   type hierarchy about one event, such as a move, a sound, a destroyed parent or a finished animation pose.
+   The loops are written this way to match the original's code. */
 
 #include "object_dispatch.h"
 
-/* tells each of the object's types that its parent was destroyed; true when
-   one of them handled it (damage.cpp then skips the object's children). The
-   name stays: damage.cpp (a contributor's) calls it */
+/* Tells each of the object's types that its parent was destroyed. Returns true when one of them handled it;
+   object_notify_children_of_destruction then leaves out the object's own children. */
 // @retail 0x108fd0
 bool object_dispatch_parent_destroyed(long object_index)
 {
@@ -30,7 +30,7 @@ bool object_dispatch_parent_destroyed(long object_index)
 	return handled;
 }
 
-/* lets each of the object's types adjust its sampled node orientations */
+/* Lets each of the object's types adjust the node orientations sampled from its animation. */
 // @retail 0x109050
 void object_dispatch_adjust_node_orientations(long object_index, long node_mask, long node_count, long orientations)
 {
@@ -49,7 +49,7 @@ void object_dispatch_adjust_node_orientations(long object_index, long node_mask,
 	}
 }
 
-/* lets each of the object's types adjust its root node matrix */
+/* Lets each of the object's types adjust its root node matrix. */
 // @retail 0x1090d0
 void object_dispatch_adjust_root_matrix(long object_index, long matrices)
 {
@@ -68,7 +68,7 @@ void object_dispatch_adjust_root_matrix(long object_index, long matrices)
 	}
 }
 
-/* lets each of the object's types adjust its node matrices */
+/* Lets each of the object's types adjust its finished node matrices. */
 // @retail 0x109140
 void object_dispatch_adjust_node_matrices(long object_index, long node_count, long nodes)
 {
@@ -87,7 +87,7 @@ void object_dispatch_adjust_node_matrices(long object_index, long node_count, lo
 	}
 }
 
-/* tells each of the object's types that its physics was detached */
+/* Tells each of the object's types that its physics was detached. */
 // @retail 0x1091b0
 void object_dispatch_physics_detached(long object_index)
 {
@@ -106,7 +106,7 @@ void object_dispatch_physics_detached(long object_index)
 	}
 }
 
-/* tells each of the object's types that a sound started playing on it */
+/* Tells each of the object's types that a sound started playing on it. */
 // @retail 0x109220
 void object_dispatch_sound_started(long object_index, long sound_tag_index, long sound_index)
 {
@@ -125,8 +125,7 @@ void object_dispatch_sound_started(long object_index, long sound_tag_index, long
 	}
 }
 
-
-/* tells each of the object's types that it was moved */
+/* Tells each of the object's types that it was moved to a position and orientation. */
 // @retail 0x109290
 void object_dispatch_moved(long object_index, long position, long forward, long up)
 {

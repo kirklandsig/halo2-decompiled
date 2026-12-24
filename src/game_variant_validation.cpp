@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* GAME_VARIANT_VALIDATION.CPP: game variant defaults and checks */
+/* The defaults of a game variant, and the check that keeps every setting of a variant from a file or from
+   the network within its range. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -18,7 +19,7 @@ s_game_variant *__stdcall game_variant_initialize_defaults(s_game_variant *varia
 	return variant_defaults_initialize(variant, type);
 }
 
-/* clamps a setting into its range in place */
+/* These clamp a setting into its range in place. */
 static inline void pin_value(long *value, long lower, long upper)
 {
 	*value = PIN(*value, lower, upper);
@@ -34,7 +35,7 @@ static inline void pin_value(char *value, long lower, long upper)
 	*value = PIN(*value, lower, upper);
 }
 
-/* the settings of capture the flag and assault */
+/* Clamps the settings that capture the flag and assault share; the bomb times are left to the caller. */
 static __forceinline void flag_settings_verify(s_game_variant_flag_settings *settings)
 {
 	settings->flags &= 0xff;
@@ -45,15 +46,16 @@ static __forceinline void flag_settings_verify(s_game_variant_flag_settings *set
 	pin_value(&settings->objective_mode, 0, 2);
 }
 
-/* the settings of king of the hill and juggernaut */
+/* Clamps the settings of king of the hill or juggernaut, which differ in their flags and their maximum. */
 static __forceinline void king_settings_verify(s_game_variant_king_settings *settings, dword flags_mask, long maximum)
 {
 	settings->flags &= flags_mask;
 	pin_value(&settings->mode_parameter, 0, maximum);
 }
 
-/* clamps every setting of a variant into its range; a variant that needed
-   any change is replaced by the slayer defaults */
+/* Clamps every setting of a variant into its range. Capture the flag and assault must have teams and
+   juggernaut must not. A variant that needed any change is replaced whole by the slayer defaults, and the
+   result is false. */
 // @retail 0x19d650
 bool game_variant_validate_or_reset(s_game_variant *variant)
 {
@@ -125,6 +127,7 @@ bool game_variant_validate_or_reset(s_game_variant *variant)
 			pin_value(&variant->territories.capture_time, 1, 0x7fff);
 			break;
 		default:
+			/* Types 5 and 6 are not valid; the change makes the comparison below fail. */
 			variant->engine_type = 10;
 			break;
 		}
@@ -137,7 +140,7 @@ bool game_variant_validate_or_reset(s_game_variant *variant)
 	return valid;
 }
 
-/* whether the variant is valid as it is: checks a copy */
+/* Tells whether every setting of a variant is in range, without changing the variant. */
 // @retail 0x19d620
 bool game_variant_is_valid(s_game_variant *variant)
 {

@@ -1,5 +1,6 @@
 // @flags /O1 /Oi /Gr
-/* HUD.CPP: the hud's game state and its per-map setup */
+/* The HUD keeps messages, waypoints and motion sensor readings in the game state.
+   Each map starts with empty displays and its own HUD settings. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,14 +12,14 @@ void hud_nav_points_initialize();
 void motion_sensor_initialize(void);
 void new_hud_allocate_state(void);
 
-/* the hud's three flags in the game state (hud_message_display.cpp) */
 struct s_view_globals;
 extern s_view_globals *g_hud_visibility_flags;
 
 bool g_hud_tutorial_messages_disabled;
 bool g_4ee4c1;
 
-/* the three flags as bytes */
+/* All local players share these three visibility flags. Scripts can change the tutorial
+   and message flags independently. */
 struct s_hud_flags
 {
 	bool draw_items;
@@ -26,8 +27,6 @@ struct s_hud_flags
 	bool draw_messages;
 };
 
-/* the hud's state (hud_message_display.cpp), nav points (hud_scripted_waypoints.cpp) and
-   motion sensor (radar_blips.cpp) */
 struct s_hud_state;
 struct s_nav_points;
 struct s_motion_sensor_globals;
@@ -38,7 +37,6 @@ extern s_motion_sensor_globals *g_motion_sensor_globals;
 long interface_globals_tag_at(short index);
 void new_hud_initialize_for_new_map(void);
 
-// Allocates the HUD's state, with its messages, nav points and motion sensor, in the game state.
 // @retail 0x19170f
 void hud_allocate_all_state(void)
 {
@@ -51,7 +49,8 @@ void hud_allocate_all_state(void)
 	new_hud_allocate_state();
 }
 
-/* resets the hud's state for a new map and finds the hud globals tag */
+/* Interface slot 6 supplies the map's HUD settings. The reset marks all four waypoint
+   slots per player as free and clears the previous map's messages and sensor readings. */
 // @retail 0x19173e
 void hud_reset_for_map(void)
 {
@@ -73,14 +72,15 @@ void new_hud_update(void);
 void __stdcall hud_nav_refresh_waypoint_visibility(long player_index);
 void hud_messages_update(long player_index);
 
-/* the hud state's byte at +0x1385 */
+/* Messages and timed events share a sequence counter to order entries within a tick. */
 struct s_hud_state_view
 {
 	byte unknown0000[0x1385];
 	bool next_sequence;
 };
 
-/* resets the hud for each local player */
+/* The sequence starts over once per tick for all four local players. Waypoint visibility
+   still updates when the message display is off. */
 // @retail 0x1917b2
 void hud_tick_all_players(void)
 {

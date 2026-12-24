@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): copying a table of 32 masks and a
-// word out and back in.
+// Havok saves and restores the 32 collision group masks and the word that precedes them.
 
 struct s_havok_mask_filter_settings
 {

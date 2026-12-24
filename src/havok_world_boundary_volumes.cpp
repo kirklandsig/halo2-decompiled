@@ -1,8 +1,11 @@
+// @flags /O2 /arch:SSE /Gr
+// Six volumes outside the physics world detect bodies that cross its bounds.
+// Their common listener marks the component and requests deletion of locally controlled objects.
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
 #include "boundary_overlap_listener.h"
-// @flags /O2 /arch:SSE /Gr
 
 class c_contact_query_allocator
 {
@@ -39,11 +42,11 @@ public:
     s_contact_body_view **bodies;
     long count;
     byte unknown88[8];
-    static void *operator new(size_t arg_0)
+    static void *operator new(size_t size)
     {
-        void *local_0 = ((c_contact_query_allocator *)g_havok_memory_allocator)->allocate(arg_0, 0x2c);
-        ((c_havok_reference_counted *)local_0)->allocation_size = (word)arg_0;
-        return local_0;
+        void *block = ((c_contact_query_allocator *)g_havok_memory_allocator)->allocate(size, 0x2c);
+        ((c_havok_reference_counted *)block)->allocation_size = (word)size;
+        return block;
     }
 };
 
@@ -57,43 +60,48 @@ public:
 class c_havok_boundary_world_view
 {
 public:
-    void havok_world_add_destruction_listener(void *arg_0);
+    void havok_world_add_destruction_listener(void *listener);
 };
 #include "havok_volume_overlap_listeners.h"
-PRIVATE __forceinline void havok_add_boundary_volume(c_havok_boundary_world_view *arg_0,
-    c_havok_overlap_callbacks *arg_1, c_contact_query_bounds_info *arg_2)
+
+// Adding a volume can report overlaps immediately, so the listener must be in place first.
+// The world keeps its own reference to the volume.
+PRIVATE __forceinline void havok_add_boundary_volume(c_havok_boundary_world_view *world,
+    c_havok_overlap_callbacks *listener, c_contact_query_bounds_info *bounds)
 {
-    c_contact_query_bounds_volume *local_0 = new c_contact_query_bounds_volume(arg_2);
-    ((c_havok_overlap_volume_view *)local_0)->havok_volume_add_overlap_listener(arg_1);
-    local_0 = (c_contact_query_bounds_volume *)((c_contact_query_world *)arg_0)->add(local_0);
-    havok_reference_remove((c_havok_reference_counted *)local_0);
+    c_contact_query_bounds_volume *volume = new c_contact_query_bounds_volume(bounds);
+    ((c_havok_overlap_volume_view *)volume)->havok_volume_add_overlap_listener(listener);
+    volume = (c_contact_query_bounds_volume *)((c_contact_query_world *)world)->add(volume);
+    havok_reference_remove((c_havok_reference_counted *)volume);
 }
 
-// Monitors overlaps outside the world bounds and detaches itself when the world is removed.
+// Each box starts at one face of the broad phase bounds and extends outward.
+// The listener detaches and drops its extra reference when the world is destroyed.
 // @retail 0x2784c0
-c_havok_overlap_listener::c_havok_overlap_listener(c_havok_boundary_world_view *arg_0)
+c_havok_overlap_listener::c_havok_overlap_listener(c_havok_boundary_world_view *owner_world)
 {
     reference_count++;
-    world = arg_0;
-    arg_0->havok_world_add_destruction_listener((c_havok_world_destruction_listener *)this);
-    c_contact_query_bounds_info local_0;
-    real *local_1 = (real *)world;
-    local_0.lower.set(local_1[0x220 / 4], -100000000.0f, -100000000.0f);
-    local_0.upper.set(100000000.0f, 100000000.0f, 100000000.0f);
-    havok_add_boundary_volume(arg_0, this, &local_0);
-    local_0.lower.set(-100000000.0f, -100000000.0f, -100000000.0f);
-    local_0.upper.set(local_1[0x210 / 4], 100000000.0f, 100000000.0f);
-    havok_add_boundary_volume(arg_0, this, &local_0);
-    local_0.lower.set(-100000000.0f, -100000000.0f, -100000000.0f);
-    local_0.upper.set(100000000.0f, local_1[0x214 / 4], 100000000.0f);
-    havok_add_boundary_volume(arg_0, this, &local_0);
-    local_0.lower.set(-100000000.0f, local_1[0x224 / 4], -100000000.0f);
-    local_0.upper.set(100000000.0f, 100000000.0f, 100000000.0f);
-    havok_add_boundary_volume(arg_0, this, &local_0);
-    local_0.lower.set(-100000000.0f, -100000000.0f, -100000000.0f);
-    local_0.upper.set(100000000.0f, 100000000.0f, local_1[0x218 / 4]);
-    havok_add_boundary_volume(arg_0, this, &local_0);
-    local_0.lower.set(-100000000.0f, -100000000.0f, local_1[0x228 / 4]);
-    local_0.upper.set(100000000.0f, 100000000.0f, 100000000.0f);
-    havok_add_boundary_volume(arg_0, this, &local_0);
+    world = owner_world;
+    owner_world->havok_world_add_destruction_listener((c_havok_world_destruction_listener *)this);
+    c_contact_query_bounds_info bounds;
+    // The world's minimum and maximum corners start at byte offsets 0x210 and 0x220.
+    real *world_fields = (real *)world;
+    bounds.lower.set(world_fields[0x220 / 4], -100000000.0f, -100000000.0f);
+    bounds.upper.set(100000000.0f, 100000000.0f, 100000000.0f);
+    havok_add_boundary_volume(owner_world, this, &bounds);
+    bounds.lower.set(-100000000.0f, -100000000.0f, -100000000.0f);
+    bounds.upper.set(world_fields[0x210 / 4], 100000000.0f, 100000000.0f);
+    havok_add_boundary_volume(owner_world, this, &bounds);
+    bounds.lower.set(-100000000.0f, -100000000.0f, -100000000.0f);
+    bounds.upper.set(100000000.0f, world_fields[0x214 / 4], 100000000.0f);
+    havok_add_boundary_volume(owner_world, this, &bounds);
+    bounds.lower.set(-100000000.0f, world_fields[0x224 / 4], -100000000.0f);
+    bounds.upper.set(100000000.0f, 100000000.0f, 100000000.0f);
+    havok_add_boundary_volume(owner_world, this, &bounds);
+    bounds.lower.set(-100000000.0f, -100000000.0f, -100000000.0f);
+    bounds.upper.set(100000000.0f, 100000000.0f, world_fields[0x218 / 4]);
+    havok_add_boundary_volume(owner_world, this, &bounds);
+    bounds.lower.set(-100000000.0f, -100000000.0f, world_fields[0x228 / 4]);
+    bounds.upper.set(100000000.0f, 100000000.0f, 100000000.0f);
+    havok_add_boundary_volume(owner_world, this, &bounds);
 }

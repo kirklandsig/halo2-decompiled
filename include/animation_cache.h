@@ -1,10 +1,7 @@
-/* ANIMATION_CACHE.H: the xbox animation cache (src/animation_cache.cpp,
-   0x123180..0x123b00). Retail names its parts "xbox animation cache" (the
-   physical memory g_animation_cache_physical_memory the resources are loaded into), "xbox animation"
-   (a data array of loads, one per block of that memory, g_animation_cache_loads) and
-   "xbox predicted animations" (a data array of requests waiting to be
-   loaded, g_animation_cache_requests). The animation graphs' resources (0x14 bytes each) are
-   what it loads. */
+/* The animation cache, which streams the resources of the animation graphs from the cache files into a memory
+   of its own (animation_cache.cpp). That memory is managed by g_animation_cache_physical_memory;
+   g_animation_cache_loads has one load for each of its blocks, and g_animation_cache_requests holds the
+   resources that wait to be loaded. */
 
 #ifndef ANIMATION_CACHE_H
 #define ANIMATION_CACHE_H
@@ -12,11 +9,11 @@
 #include "base_definitions.h"
 #include <stddef.h>
 
-/* a resource the cache streams: its size, where its data lies (passed to the
-   async read as its location), and the block of the cache it sits in */
+/* a resource that the cache streams: its size, where its data lies in the cache files, and the block of the
+   cache that holds it, or NONE while it is not loaded */
 struct s_cache_resource
 {
-	long unknown00; /* only copied to a dead stack slot by the load */
+	long unknown00; /* animation_cache_load_begin copies it but does not use it */
 	long size;
 	dword location;
 	long block_index;
@@ -26,8 +23,8 @@ struct s_cache_resource
 typedef char assert_cache_resource_size[(sizeof(s_cache_resource) == 0x14) ? 1 : -1];
 typedef char assert_cache_resource_block_index[(offsetof(s_cache_resource, block_index) == 0xc) ? 1 : -1];
 
-/* a load of a resource into its block ("xbox animation", g_animation_cache_loads, one at
-   each block's index): the async read's handle and whether it is done */
+/* a load of a resource into its block (g_animation_cache_loads, at the block's own index): the handle of the
+   read, or NONE once it has been waited for, and whether the read is done */
 struct s_animation_cache_load
 {
 	short salt;
@@ -39,7 +36,7 @@ struct s_animation_cache_load
 };
 typedef char assert_animation_cache_load_size[(sizeof(s_animation_cache_load) == 0x10) ? 1 : -1];
 
-/* a request to load a resource ("xbox predicted animations", g_animation_cache_requests) */
+/* a request to load a resource (g_animation_cache_requests) */
 struct s_animation_cache_request
 {
 	short salt;
@@ -49,10 +46,9 @@ struct s_animation_cache_request
 };
 typedef char assert_animation_cache_request_size[(sizeof(s_animation_cache_request) == 0xc) ? 1 : -1];
 
-/* by request priority (0 is needed now, 1 urgent, 2 predicted): the async
-   read's priority, how long ago a resource of that priority counts as used,
-   and the limit (an index into the physical memory's limits) its block is
-   allocated under */
+/* The settings of a request's priority (0 is needed now, 1 urgent, 2 predicted): the priority of its read,
+   how many ticks ago its block then counts as last used, and how many ticks another block must have been
+   unused before it may be freed to make room (physical_memory_allocator_reserve). */
 struct s_animation_cache_priority
 {
 	long read_priority;
@@ -61,8 +57,8 @@ struct s_animation_cache_priority
 };
 typedef char assert_animation_cache_priority_size[(sizeof(s_animation_cache_priority) == 0xc) ? 1 : -1];
 
-/* whether the animation cache exists (g_animation_cache_initialized) and whether it streams
-   resources (g_animation_cache_active, only between activate and deactivate) */
+/* whether the arrays of the cache exist, and whether it streams resources, which it does only between
+   animation_cache_activate and animation_cache_deactivate */
 extern bool g_animation_cache_initialized;
 extern bool g_animation_cache_active;
 

@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* NETWORK_SESSION_DESCRIPTION.CPP: checking a session description and
-   writing it to and reading it from a bit stream */
+/* The host packs the session description into a bit stream for the browser.
+   A search unpacks the reply and checks the session settings, slot counts and roster size. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -15,7 +15,7 @@ bool player_appearance_decode(s_bitstream *stream, s_player_appearance *appearan
 void player_appearance_encode(s_bitstream *stream, const s_player_appearance *appearance);
 void bitstream_begin_reading(s_bitstream *stream);
 
-/* whether every field of a description is in its range */
+/* Each public or private slot count has its own limit of 16. The check does not add them together. */
 // @retail 0x7b880
 bool session_description_valid(const s_session_description *description)
 {
@@ -35,7 +35,7 @@ bool session_description_valid(const s_session_description *description)
 	{
 		return false;
 	}
-	/* retail checks build's upper bound again here, not compatible_build's */
+	/* The original repeats the upper bound check on build, leaving compatible_build without one. */
 	if (description->compatible_build != -1 && (description->compatible_build <= 0 || description->build > 0xfffe))
 	{
 		return false;
@@ -100,7 +100,8 @@ bool session_description_valid(const s_session_description *description)
 	return true;
 }
 
-/* reads a description; false when a field is out of range or the stream ran out */
+/* The decoder rejects invalid counts, out-of-range settings and incomplete streams.
+   The second player count and team mask say what to read. The first pair says what to keep. */
 // @retail 0x7c110
 bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 {
@@ -178,7 +179,8 @@ bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 	return false;
 }
 
-/* writes a description, its players and the scores of the teams in its mask */
+/* The host sends matching counts and masks for the roster and scores. Names occupy 32 UTF-8
+   bytes each. Adding one to the build numbers, difficulty and team indices encodes NONE as zero. */
 // @retail 0x7ba10
 void __stdcall session_description_encode(s_bitstream *stream, void *session)
 {
@@ -254,7 +256,7 @@ void __stdcall session_description_encode(s_bitstream *stream, void *session)
 	if (description->optional_data_present) bitstream_write_buffer(stream, description->optional_data, 96);
 }
 
-/* reads a description from a buffer, such as the data a QoS probe returned */
+/* A probe reply supplies a byte count. The description can end partway through its last byte. */
 // @retail 0x7c530
 bool session_description_decode_buffer(long size, const byte *data, void *description)
 {

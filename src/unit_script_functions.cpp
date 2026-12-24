@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNIT_SCRIPT_FUNCTIONS.CPP: unit queries and flag setters of the script functions */
+/* What scripts can ask of units and make them do: health and shields, entering and leaving seats, scripted
+   animations, camouflage and single flags. The script evaluators in hs_game_evaluators.cpp call these. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -15,7 +16,7 @@
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
-/* the units (a local view of the object data) */
+/* the unit fields that this file uses; the first part holds for any object */
 struct s_scripted_unit
 {
 	long definition_index;
@@ -78,6 +79,7 @@ struct s_scripted_unit
 	} biped_flags;
 };
 
+/* the unit's animation state, at the offset that the unit holds at +0x12a */
 struct s_unit_current_animation_view
 {
 	long channel_graph_index;
@@ -90,6 +92,7 @@ struct s_unit_current_animation_view
 	long state_name;
 };
 
+/* the unit's actions, at the offset that the unit holds at +0x346; the bit is that of request type 0x32 */
 struct s_unit_surprise_action_view
 {
 	byte unknown0[8];
@@ -115,6 +118,7 @@ void animation_blend_counter_set(s_blend_counter *p, char flag, real x);
 struct s_object;
 s_object *object_try_get(long object_index, dword type_mask);
 
+/* sets the greatest health and shield of an object that is not dead and fills both up */
 inline void object_set_maximum_vitality(long object_index, real maximum_body_vitality, real maximum_shield_vitality)
 {
 	if (object_index != NONE)
@@ -130,8 +134,8 @@ inline void object_set_maximum_vitality(long object_index, real maximum_body_vit
 	}
 }
 
-/* sets the vitality of every object of an object list (full where the
-   maximum is above zero) */
+/* Sets the greatest health and shield of every object in a list. Both are then full, or empty where the
+   maximum is zero. Dead objects are left as they are. */
 // @retail 0x11a220
 void object_list_set_health_limits(long list_index, real maximum_body_vitality, real maximum_shield_vitality)
 {
@@ -149,8 +153,9 @@ extern s_damage_owner const *g_damage_owner_none;
 void object_mark_shield_depleted(long object_index);
 void __stdcall object_mark_body_depleted(long object_index, s_damage_owner const *owner, bool notify_parent, bool unknown);
 
-/* sets the vitality of an object as fractions of its maximum vitality,
-   depleting what drops to zero */
+/* Sets the health and shield of an object that is not dead. The values are in the units of the object's
+   maximums, which they cannot exceed; the object stores fractions of these. What falls to zero counts as
+   depleted, so an object whose health becomes zero dies. */
 // @retail 0x11a320
 void object_set_health_and_shield(long object_index, real body_vitality, real shield_vitality)
 {
@@ -186,7 +191,7 @@ void object_set_health_and_shield(long object_index, real body_vitality, real sh
 	}
 }
 
-/* sets the vitality of every object of an object list (11a320) */
+/* calls object_set_health_and_shield for every object in a list */
 // @retail 0x11a430
 void object_list_set_health_and_shield(long list_index, real body_vitality, real shield_vitality)
 {
@@ -199,7 +204,7 @@ void object_list_set_health_and_shield(long list_index, real body_vitality, real
 	}
 }
 
-/* whether the unit holds a weapon of the given definition */
+/* whether the unit holds a weapon of the given definition in one of its hands */
 // @retail 0x11a4d0
 bool unit_is_holding_weapon_type(long unit_index, long definition_index)
 {
@@ -227,7 +232,8 @@ bool unit_is_holding_weapon_type(long unit_index, long definition_index)
 	return result;
 }
 
-/* sets a flag of every unit of an object list */
+/* Sets or clears, for every unit in a list, the flag that keeps damage from pushing the unit and from
+   making it play a reaction. */
 // @retail 0x11a570
 void unit_list_set_hit_reactions_disabled(long list_index, bool flag)
 {
@@ -247,7 +253,8 @@ void unit_list_set_hit_reactions_disabled(long list_index, bool flag)
 	}
 }
 
-/* sets another flag of every unit of an object list */
+/* Marks every unit in a list so that the weapons and grenades it gives up are deleted instead of dropped
+   (unit_discard_object). There is no way here to take the mark back. */
 // @retail 0x11a680
 void unit_list_set_delete_dropped_items(long list_index)
 {
@@ -262,7 +269,8 @@ void unit_list_set_delete_dropped_items(long list_index)
 	}
 }
 
-// Sets or clears a flag of the unit whose reader is not known, and zeroes its velocity.
+// Sets or clears bit 20 of the unit's flags. In both cases the unit stops: its velocity becomes zero, and a
+// biped (object type 0) no longer counts as airborne.
 // @retail 0x11a770
 void unit_set_motion_stopped(long unit_index, bool flag)
 {
@@ -279,7 +287,8 @@ void unit_set_motion_stopped(long unit_index, bool flag)
 	}
 }
 
-// Switches on or off the value a unit exports as 1 while it is alive.
+// Switches on or off the function value 0x90005a1 of a unit, which is 1 while the unit is alive
+// (unit_get_function_value). The unit's flag means that it is off.
 // @retail 0x11a7f0
 void unit_set_alive_value_exported(long unit_index, bool flag)
 {
@@ -293,7 +302,8 @@ void unit_set_alive_value_exported(long unit_index, bool flag)
 void simulation_entity_mark_changed(long index, dword mask);
 void unit_end_active_camouflage(long unit_index, real rate);
 
-/* starts (or ends) a timed state of the unit lasting the given seconds */
+/* Fades the unit's active camouflage in or out over the given seconds, or one tick if that is longer. The
+   unit stores a rate per second: the two factors of 0.25 cancel out. */
 // @retail 0x11a830
 void unit_set_camouflage_over_time(long unit_index, bool flag, real seconds)
 {
@@ -341,7 +351,8 @@ void unit_play_parking_animation(long unit_index)
 	unit_request_dispatch(unit_index, &request);
 }
 
-// Tells whether a living unit is performing its surprise action.
+// Tells whether a living unit is performing request type 0x32, the animation during which it spawns a squad
+// (unit_action_begin_squad_spawn).
 // @retail 0x11a960
 bool unit_is_surprised(long unit_index)
 {
@@ -355,7 +366,8 @@ bool unit_is_surprised(long unit_index)
 	return result;
 }
 
-// Fades the unit's aiming from its second aiming animation to its first in the given ticks.
+// Fades the unit's aiming from its second pose to its first, in which an actor may fire. There are 30 ticks
+// to a second here.
 // @retail 0x11aac0
 void unit_aim_blend_to_first_screen(long unit_index, short ticks)
 {
@@ -366,7 +378,8 @@ void unit_aim_blend_to_first_screen(long unit_index, short ticks)
 	}
 }
 
-// Fades the unit's aiming from its first aiming animation to its second in the given ticks.
+// Fades the unit's aiming from its first pose to its second, in which an actor does not fire. There are 30
+// ticks to a second here.
 // @retail 0x11ab10
 void unit_aim_blend_to_second_screen(long unit_index, short ticks)
 {
@@ -390,7 +403,7 @@ inline s_unit_seats_definition_view *scripted_unit_get_definition(s_scripted_uni
 	return (s_unit_seats_definition_view *)g_tag_instances[unit->definition_index & 0xffff].bytes;
 }
 
-/* an iteration over the units: the current unit, then the object iterator */
+/* a walk over all units: the current unit, then the walk over the objects */
 struct s_scripted_unit_iterator
 {
 	s_scripted_unit *unit;
@@ -408,7 +421,7 @@ inline bool unit_iterator_next(s_scripted_unit_iterator *iterator)
 	return iterator->unit != NULL;
 }
 
-/* the seats of an object and of the units riding it */
+/* lists the seats of an object and of the units riding it; returns their number */
 inline long object_get_seats(long object_index, s_object_seat *seats, short maximum_count)
 {
 	short count = 0;
@@ -418,7 +431,8 @@ inline long object_get_seats(long object_index, s_object_seat *seats, short maxi
 
 long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_type, long occupancy, s_object_seat *results, long maximum_count);
 
-/* whether the unit sits in a seat (with the label, or any) of the vehicle */
+/* Whether the unit sits in a seat of the vehicle or of a unit riding it. The seat must have the label,
+   unless that is NONE. */
 // @retail 0x11ab60
 bool unit_is_in_vehicle_seat(long vehicle_index, long label, long unit_index)
 {
@@ -446,8 +460,8 @@ done:
 	return result;
 }
 
-/* whether a unit of the object list sits in a seat (with the label, or any)
-   of the vehicle */
+/* Whether any unit in the list sits in a seat of the vehicle or of a unit riding it. The seat must have
+   the label, unless that is NONE. */
 // @retail 0x11ac30
 bool vehicle_seat_has_unit_from_list(long vehicle_index, long label, long list_index)
 {
@@ -483,7 +497,8 @@ bool vehicle_seat_has_unit_from_list(long vehicle_index, long label, long list_i
 	return result;
 }
 
-/* puts the unit into a free seat with the label of the vehicle */
+/* Makes a living unit enter the first seat of the vehicle that has the label, is free and suits the unit. A
+   unit that sits in another seat leaves it at once first (request 0x1e), even if it then finds no new one. */
 // @retail 0x11ade0
 void unit_enter_seat_with_label(long unit_index, long vehicle_index, long label)
 {
@@ -518,7 +533,8 @@ void unit_enter_seat_with_label(long unit_index, long vehicle_index, long label)
 	}
 }
 
-/* makes the unit leave its vehicle if the vehicle has a seat with the label */
+/* Makes a unit in a vehicle board the seat that its own seat leads to (request 0x1f). The label does not
+   choose the seat: the request is sent if any seat of the vehicle has it. */
 // @retail 0x11af10
 void unit_board_seat_of_current_vehicle(long unit_index, long label)
 {
@@ -544,7 +560,9 @@ void unit_board_seat_of_current_vehicle(long unit_index, long label)
 	}
 }
 
-/* makes the unit leave its seat in one of four ways */
+/* Makes the unit leave its seat: mode 0 gets out, 1 is thrown out, 2 is thrown out and dies, 3 gets out in
+   a hurry. For modes 1 and 2 the original does not set the byte after the flag, which
+   unit_action_vehicle_ejection reads as an order to end an ejection at once. */
 // @retail 0x11af90
 void unit_leave_seat_by_mode(long unit_index, short mode)
 {
@@ -580,8 +598,9 @@ void unit_leave_seat_by_mode(long unit_index, short mode)
 	}
 }
 
-/* puts the units of an object list into the free seats (passing a filter) of
-   the vehicle; returns how many got in */
+/* Puts the units in a list into the free seats of the vehicle that the seat filter allows, each into the
+   first that suits it, and returns how many got in. A unit that rides something leaves it at once first. The
+   pragmas are written to match the original's code, which calls script_list_head_object here. */
 // @retail 0x11b0c0
 short vehicle_load_units_from_list(long vehicle_index, long filter_range, long list_index)
 {
@@ -630,8 +649,7 @@ short vehicle_load_units_from_list(long vehicle_index, long filter_range, long l
 	return (short)result;
 }
 
-/* makes the units in the occupied seats (passing a filter) of the vehicle
-   leave; returns how many did */
+/* makes the units leave the seats of the vehicle that the seat filter allows; returns how many started to */
 // @retail 0x11b2b0
 short vehicle_unload_riders(long vehicle_index, long filter_range)
 {
@@ -664,7 +682,7 @@ long players_first_active_local_player(void);
 bool local_player_is_active(long local_player_index);
 long player_get_index(long local_player_index);
 
-/* the players (g_player_records, a local view) */
+/* the player fields that this file uses */
 struct s_scripted_player
 {
 	byte unknown000[0x2c];
@@ -672,7 +690,7 @@ struct s_scripted_player
 	byte unknown030[0x21c - 0x30];
 };
 
-/* sends a request to the unit of the first local player */
+/* makes the unit of the first active local player strike (request 0x1a) */
 // @retail 0x11b350
 void local_player_force_melee(void)
 {
@@ -714,7 +732,8 @@ void vehicle_set_player_entry_allowed(long unit_index, bool flag)
 	}
 }
 
-// Sets or clears the flag that, in the campaign, voids damage from anyone not on the players' team.
+// Sets or clears the flag by which, in the campaign, the unit takes no damage from units of any team but the
+// players' (team 1). Damage without an owner still counts.
 // @retail 0x11b460
 void unit_set_only_hurt_by_player_team(long unit_index, bool flag)
 {
@@ -725,14 +744,16 @@ void unit_set_only_hurt_by_player_team(long unit_index, bool flag)
 	}
 }
 
-/* the object globals (a local view) */
+/* the part of the object globals that this file reads */
 struct s_object_globals_animation_flag_view
 {
 	byte unknown00[0x80];
 	bool should_hold_animation_end;
 };
 
-/* the unit's scripted animation (at the unit's offset +0x33e) */
+/* The unit's animation control, at the offset that the unit holds at +0x33e.
+   unit_animation_play_from_graph sets the bit named attached when the animation does not hold its end; it
+   says nothing about the attached object. */
 struct s_unit_scripted_animation
 {
 	union
@@ -751,7 +772,7 @@ struct s_unit_scripted_animation
 	long attached_object_index;
 };
 
-/* the unit flags at +4 (a local view) */
+/* the object flags at +4 */
 struct s_unit_object_flags_view
 {
 	byte unknown000[4];
@@ -764,8 +785,10 @@ bool unit_animation_play_from_graph(long animation_graph_index, long unit_index,
 void object_blend_node_orientations(long object_index, real seconds);
 void object_cancel_pose_blend(long unit_index);
 
-/* plays a scripted animation (by graph and name) on a unit, optionally
-   relative to another object */
+/* Plays an animation of any graph on a unit, in a loop if flag is set, and keeps the unit active
+   meanwhile. interpolate blends from the present pose over 0.267 seconds. With an attached object the unit
+   leaves its parent and the physics world and moves to the origin, as unit_adjust_root_matrix then places it
+   relative to that object. */
 // @retail 0x11b520
 bool unit_start_scripted_animation(long unit_index, long animation_graph_index, long animation_name, bool interpolate,
 	long attached_object_index, bool flag)
@@ -785,6 +808,7 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 			} *flags = (s_flags_view *)scripted_unit_get(unit_index);
 			s_unit_scripted_animation *animation =
 				(s_unit_scripted_animation *)((byte *)unit + unit->animation_control_offset);
+			/* Written this way to match the original's code. */
 			if (!(bool)((*(dword volatile *)&flags->flags >> 1) & 1))
 			{
 				flags->flags |= 2;
@@ -800,8 +824,7 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 			if (attached_object_index != NONE)
 			{
 				object_detach_by_type(unit_index);
-				/* the flags word at +0xc0: a word bitfield, which retail tests
-				   with a byte load and shift */
+				/* The object flags at +0xc0. Written this way to match the original's code. */
 				struct s_c0_view
 				{
 					byte unknown000[0xc0];
@@ -830,7 +853,8 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 	return result;
 }
 
-/* the same for every unit of an object list; false when one fails */
+/* Plays a scripted animation on every unit in a list. When one fails, the units after it are left out and the
+   result is false. */
 // @retail 0x11a9a0
 bool unit_list_play_scripted_animation(long list_index, long animation_graph_index, long animation_name, bool interpolate)
 {
@@ -848,7 +872,7 @@ bool unit_list_play_scripted_animation(long list_index, long animation_graph_ind
 	return result;
 }
 
-/* plays a scripted animation on a unit from a frame */
+/* plays a scripted animation on a unit from the given frame on, at 30 frames a second */
 // @retail 0x11b4a0
 bool unit_start_scripted_animation_at_frame(long unit_index, long animation_graph_index, long animation_name, bool interpolate, short frame)
 {
@@ -868,7 +892,7 @@ bool unit_start_scripted_animation_at_frame(long unit_index, long animation_grap
 	return result;
 }
 
-/* the object flags at +0xc0 (a local view) */
+/* the object flags at +0xc0, seen as bytes */
 struct s_unit_placement_flags_byte_view
 {
 	byte unknown000[0xc0];
@@ -886,7 +910,7 @@ transform4x3f *object_node_transform(long object_index, short node_index);
 int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 bool unit_is_dual_wielding(long unit_index);
 
-/* the unit's flags word at +0xc0, seen as bits */
+/* the object flags at +0xc0, seen as a word */
 struct s_unit_placement_flags_view
 {
 	byte unknown000[0xc0];
@@ -894,8 +918,11 @@ struct s_unit_placement_flags_view
 	word blocks_physics_reentry : 1;
 };
 
-/* ends a unit's scripted animation: back to its weapons' idle states, and
-   placed at its root node when the animation was attached */
+/* Ends a unit's scripted animation and puts it back into the rest pose (0x400000c) for the weapons it
+   holds. field_7c is the animation mode to go back to; 0x7000101, which stands for the present one, becomes
+   0x6000085. 0x400054b is the weapon class of a unit with two weapons. If the animation was relative to an
+   object and did not hold its end, the unit is placed where its root node is and enters the physics world
+   again. */
 // @retail 0x11b710
 void unit_end_scripted_animation(long unit_index, long field_7c)
 {
@@ -969,7 +996,7 @@ void unit_end_scripted_animation(long unit_index, long field_7c)
 
 real unit_animation_get_elapsed_time(long object_index, real *duration);
 
-/* the seconds left of the unit's animation in state 0xe0000c2 */
+/* the seconds left of the unit's scripted animation, whose state name is 0xe0000c2; 0 when none plays */
 // @retail 0x11b6b0
 real unit_scripted_animation_get_time_left(long unit_index)
 {
@@ -988,7 +1015,7 @@ real unit_scripted_animation_get_time_left(long unit_index)
 	return result;
 }
 
-/* whether the unit's current animation state is 0xe0000c2 */
+/* whether the unit plays a scripted animation, whose state name is 0xe0000c2 */
 // @retail 0x11b930
 bool unit_is_playing_scripted_animation(long unit_index)
 {

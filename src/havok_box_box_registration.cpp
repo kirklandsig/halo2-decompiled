@@ -1,15 +1,14 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): registering the handlers for pairs of
-// shape types in the handler table.
+// Havok (third-party physics library): tells the collision dispatcher which functions handle a pair of boxes
+// (shape type 6).
 #include "havok_agent_table.h"
 
-void *__cdecl havok_box_box_agent_create(long arg_0, long arg_1, long arg_2, long value);
+void *__cdecl havok_box_box_agent_create(long first_side, long second_side, long collision_input, long value);
 void __cdecl havok_box_box_penetrations(void const *a, void const *b, void const *input, void *collector);
 void __cdecl havok_box_box_closest_points(void const *a, void const *b, void const *input, void *collector);
 void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
-// registers handlers for pairs of shape types, each pair both ways round
-// where the pair differs
+// Boxes have no linear cast of their own; they use the general one that other pairs use too.
 // @retail 0x2ef900
 void __cdecl havok_box_box_agent_register(s_havok_collision_dispatcher *table)
 {

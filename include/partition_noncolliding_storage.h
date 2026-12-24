@@ -1,11 +1,11 @@
+/* The links between the clusters of the structure and the objects in them that cannot be collided with.
+   src/object_lifecycle.cpp owns them. */
+
 #ifndef PARTITION_NONCOLLIDING_STORAGE_H
 #define PARTITION_NONCOLLIDING_STORAGE_H
 
 #include <stddef.h>
 #include "object_lifecycle.h"
-
-
-
 
 typedef s_cluster_partition s_partition_noncolliding_storage;
 

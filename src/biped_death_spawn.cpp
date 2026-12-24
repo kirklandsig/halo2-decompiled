@@ -1,8 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* BIPED_DEATH_SPAWN.CPP: an object whose definition names a character (+0x30c)
-   and sets bit 8 of its flags (+0x1f0) passes its position, that character
-   and the definition's mode (+0x310) to 0x1e0fe0 (damage.cpp's damage_destroy_object calls
-   it) */
+/* Lets new characters appear where a biped is destroyed (damage_destroy_object), if its definition says
+   so. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -17,7 +15,8 @@ struct s_biped_death_spawn_header
 point3f *object_get_world_position(long object_index, point3f *result);
 long actor_spawn_on_unit_death(point3f const *point, long unit_index, long character_index, short mode);
 
-// Spawns the configured character at the dying biped with the count from its definition when enabled.
+// Spawns the character that the definition names (+0x30c), if bit 8 of the definition's flags (+0x1f0) is
+// set. The count (+0x310) is used only for a swarm character: it is the number of creatures.
 // @retail 0xe6460
 void __stdcall biped_spawn_characters_on_death(long object_index)
 {

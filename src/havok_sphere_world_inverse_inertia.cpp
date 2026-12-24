@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
+// A sphere has the same inverse inertia about every axis, so its world matrix needs no rotation.
+// Both accessors put the stored inverse inertia on the diagonal of a 3 by 3 matrix.
 #include "sphere_motion.h"
-// Havok (third-party physics library): a diagonal 3x3 matrix holding the
-// value at +0x10.
 #include <xmmintrin.h>
 
 inline void havok_sphere_set_diagonal_matrix(__m128 *rows, float x, float y, float z)

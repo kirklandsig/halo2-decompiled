@@ -1,9 +1,16 @@
+/* The settings of the full screen passes that draw the screen transition. screen_transition_render fills them
+   in each frame and the passes in fullscreen_passes.cpp read them. */
+
 #ifndef FILTER_BUFFER_STORAGE_H
 #define FILTER_BUFFER_STORAGE_H
 
 #include <stddef.h>
 #include "base_definitions.h"
 
+/* The passes draw nothing while neither blur nor distortion is enabled. The target indices are numbers of
+   render targets: the transition is drawn into the primary one, the alternate one takes the distortion and a
+   copy for the blur, and output_target_index is the one that the present pass draws to. zoom_strength scales
+   zoom_step_x and zoom_step_y; 0 means no zoom. progress goes from 0 to 1. */
 struct s_filter_buffer_state
 {
     byte is_blur_enabled;

@@ -1,4 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
+// The sprites of a strip: each one covers the segment between two neighboring points of the strip.
+
 #include "projection_storage.h"
 #include "base_definitions.h"
 #include "camera_storage.h"
@@ -8,8 +10,10 @@
 #include <math.h>
 #include <string.h>
 
-real vector3f_normalize_get_length(vector3f *arg_0);
+real vector3f_normalize_get_length(vector3f *vector);
 
+// A point of a strip, or the sprite of one segment. A sprite's half_width is multiplied by the length of its
+// segment as the camera sees it.
 struct s_sprite_strip_point
 {
     point3f position;
@@ -18,6 +22,7 @@ struct s_sprite_strip_point
     dword color;
 };
 
+// Turns a vector from world space to view space. What lies in front of the camera has a negative k.
 static __forceinline void world_vector_to_view(vector3f const *v, vector3f *out)
 {
     real x = v->i, y = v->j, z = v->k;
@@ -32,63 +37,66 @@ static __forceinline void world_vector_to_view(vector3f const *v, vector3f *out)
     out->k = g_render_view_storage.projection.camera.forward.k * z + g_render_view_storage.projection.camera.up.k * y + g_render_view_storage.projection.camera.right.k * x;
 }
 
+// Whether the vector is less than twice as far to the side, and up or down, as it is deep.
 static __forceinline bool vector_within_depth_cone(vector3f const *v)
 {
     real limit = v->k * v->k * 4.f;
     return limit > v->i * v->i && limit > v->j * v->j;
 }
 
-// Builds the sprite covering the segment between two strip points, or an empty one when it is out of view.
+// Builds the sprite that covers the segment from points[0] to points[1]. It is all zeros when either end is
+// out of view. With perspective its position is the point that the screen shows halfway between the ends,
+// else the plain midpoint. The color is that of the first point.
 // @retail 0x501e0
-void sprite_strip_get_segment_midpoint(s_sprite_strip_point const *arg_0, bool arg_1, s_sprite_strip_point *arg_2)
+void sprite_strip_get_segment_midpoint(s_sprite_strip_point const *points, bool perspective, s_sprite_strip_point *out)
 {
-    vector3f local_0;
-    vector3f local_1;
-    vector3d_from_points3d(&g_render_view_storage.camera.position, &arg_0[0].position, &local_0);
-    vector3d_from_points3d(&g_render_view_storage.camera.position, &arg_0[1].position, &local_1);
-    world_vector_to_view(&local_0, &local_0);
-    world_vector_to_view(&local_1, &local_1);
-    if (local_0.k < 0.f && local_1.k < 0.f &&
-        vector_within_depth_cone(&local_0) &&
-        vector_within_depth_cone(&local_1))
+    vector3f start_in_view;
+    vector3f end_in_view;
+    vector3d_from_points3d(&g_render_view_storage.camera.position, &points[0].position, &start_in_view);
+    vector3d_from_points3d(&g_render_view_storage.camera.position, &points[1].position, &end_in_view);
+    world_vector_to_view(&start_in_view, &start_in_view);
+    world_vector_to_view(&end_in_view, &end_in_view);
+    if (start_in_view.k < 0.f && end_in_view.k < 0.f &&
+        vector_within_depth_cone(&start_in_view) &&
+        vector_within_depth_cone(&end_in_view))
     {
-        real local_4 = 0.f - local_0.k;
-        real local_5 = 0.f - local_1.k;
+        real start_depth = 0.f - start_in_view.k;
+        real end_depth = 0.f - end_in_view.k;
         real scale;
-        if (arg_1)
-            scale = 1.f / (local_5 + local_4);
+        if (perspective)
+            scale = 1.f / (end_depth + start_depth);
         else
         {
-            local_4 = 1.f;
-            local_5 = 1.f;
+            start_depth = 1.f;
+            end_depth = 1.f;
             scale = 0.5f;
         }
-        arg_2->position.x = (arg_0[1].position.x * local_4 + arg_0[0].position.x * local_5) * scale;
-        arg_2->position.y = (arg_0[1].position.y * local_4 + arg_0[0].position.y * local_5) * scale;
-        arg_2->position.z = (arg_0[1].position.z * local_4 + arg_0[0].position.z * local_5) * scale;
-        arg_2->half_width = (arg_0[1].half_width + arg_0[0].half_width) * 0.5f;
-        arg_2->half_height = (arg_0[1].half_height + arg_0[0].half_height) * 0.5f;
-        arg_2->color = arg_0[0].color;
-        if (arg_1)
+        out->position.x = (points[1].position.x * start_depth + points[0].position.x * end_depth) * scale;
+        out->position.y = (points[1].position.y * start_depth + points[0].position.y * end_depth) * scale;
+        out->position.z = (points[1].position.z * start_depth + points[0].position.z * end_depth) * scale;
+        out->half_width = (points[1].half_width + points[0].half_width) * 0.5f;
+        out->half_height = (points[1].half_height + points[0].half_height) * 0.5f;
+        out->color = points[0].color;
+        if (perspective)
         {
-            real local_7 = (local_1.i * local_4 - local_0.i * local_5) * 2.f;
-            real local_8 = (local_1.j * local_4 - local_0.j * local_5) * 2.f;
-            real local_9 = local_8 * local_8 + local_7 * local_7;
-            if (local_9 >= 0.f)
-                arg_2->half_width = (real)(sqrt(local_9) * arg_2->half_width * scale);
+            real apparent_x = (end_in_view.i * start_depth - start_in_view.i * end_depth) * 2.f;
+            real apparent_y = (end_in_view.j * start_depth - start_in_view.j * end_depth) * 2.f;
+            real length_squared = apparent_y * apparent_y + apparent_x * apparent_x;
+            if (length_squared >= 0.f)
+                out->half_width = (real)(sqrt(length_squared) * out->half_width * scale);
         }
         else
         {
-            vector3f local_10;
-            vector3d_from_points3d(&arg_0[0].position, &arg_0[1].position, &local_10);
-            scale = vector3f_normalize_get_length(&local_10);
-            real local_12 = dot3f(&g_render_view_storage.camera.forward, &local_10);
-            real local_13 = 1.f - local_12 * local_12;
-            arg_2->half_width = (real)(sqrt(local_13 < 0.f ? 0.f : local_13 > 1.f ? 1.f : local_13) * arg_2->half_width * scale);
+            vector3f direction;
+            vector3d_from_points3d(&points[0].position, &points[1].position, &direction);
+            scale = vector3f_normalize_get_length(&direction);
+            real facing_cosine = dot3f(&g_render_view_storage.camera.forward, &direction);
+            real sine_squared = 1.f - facing_cosine * facing_cosine;
+            out->half_width = (real)(sqrt(sine_squared < 0.f ? 0.f : sine_squared > 1.f ? 1.f : sine_squared) * out->half_width * scale);
         }
     }
     else
     {
-        memset(arg_2, 0, sizeof(*arg_2));
+        memset(out, 0, sizeof(*out));
     }
 }

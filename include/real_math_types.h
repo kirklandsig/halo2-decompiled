@@ -1,4 +1,5 @@
-/* REAL_MATH_TYPES.H: points, vectors and the math on them */
+/* The points, vectors, colors, rotations and transforms that the whole game uses, and small functions on them
+   that are expanded in place. */
 
 #ifndef REAL_MATH_TYPES_H
 #define REAL_MATH_TYPES_H
@@ -16,8 +17,8 @@ union vector3f
 	real n[3];
 	struct { real i, j, k; };
 
-	/* 0x24f7b0 (thiscall on a unit direction): true when both quantize to the
-	   same 17 bit index, or decode to points within 0.05 of each other */
+	/* For unit vectors: true if both pack to the same 17-bit direction index, or if the squared distance
+	   between the two unpacked directions is below 0.05 (direction_quantized_comparison.cpp). */
 	bool quantized_equal(vector3f const *other) const;
 };
 
@@ -51,7 +52,7 @@ struct matrix3x3
 	vector3f up;
 };
 
-/* scale, three axis vectors and a position: 13 reals */
+/* A scale, three axes and a position, 13 reals in all. */
 struct transform4x3f
 {
 	real scale;
@@ -68,6 +69,7 @@ struct transform4x3f
 	point3f position;
 };
 
+/* The points whose dot product with n is d. */
 struct plane3f
 {
 	union
@@ -78,9 +80,9 @@ struct plane3f
 	real d;
 };
 
-/* a float to integer truncation (cvttss2si), as retail's inlined casts */
+/* Converts a real to an integer, dropping the fraction. The assembly block matches the original's code. */
 #if GAME_BUILD
-/* the cast itself, for a compiler that reads no assembly block */
+/* The PC version uses a plain cast, for compilers that do not accept the assembly block. */
 __forceinline long real_truncate(real x)
 {
 	return (long)x;
@@ -96,8 +98,9 @@ __forceinline long real_truncate(real x)
 }
 #endif
 
-/* a copy of vector3f_normalize_get_length (normalize) for files where retail inlines it;
-   render_light_setup.cpp is /Ob1, which keeps its own out of line */
+/* Scales a vector to unit length and returns its old length. A vector shorter than 0.0001 stays as it is and
+   gives 0. This is vector3f_normalize_get_length (render_light_setup.cpp) for the places where the original
+   expands it. */
 static inline real normalize_inline(vector3f *v)
 {
 	real m = (real)sqrt(v->j * v->j + (v->i * v->i + v->k * v->k));
@@ -112,12 +115,10 @@ static inline real normalize_inline(vector3f *v)
 	return 0.f;
 }
 
-/* retail's shared math constants at 0x440af4-0x440b93, four objects in a row
-   that the pointers at 0x468760-0x4687d8 point at or into: 24 zero bytes
-   (every origin, zero vector and zero angle), the identity orientation, the
-   identity matrix (its rows are the x, y and z axes) and the negative
-   identity matrix (its rows are the negative axes). g_real_math_identity_orientation is defined in
-   animation_graph_lookups.cpp, which has its type; the others in globals.cpp. */
+/* The shared constants. Pointers such as g_real_math_origin3d, g_real_math_forward3d and
+   g_real_math_identity_quaternion point at or into the last four: six zeros for every origin, zero vector and
+   zero angle; the identity orientation; the identity matrix, whose rows are the x, y and z axes; and a matrix
+   whose rows are the negative axes. */
 struct real_quaternion_transform;
 extern color4f const g_color_opaque_white, g_color_opaque_gray, g_color_opaque_black, g_color_opaque_red, g_color_opaque_green, g_color_opaque_blue, g_color_opaque_yellow, g_color_opaque_pink, g_color_opaque_orange;
 extern real const g_real_math_zero_components[6];
@@ -125,10 +126,10 @@ extern real_quaternion_transform const g_real_math_identity_orientation;
 extern transform4x3f const g_matrix4x3_identity_transform;
 extern transform4x3f const g_matrix4x3_negative_identity;
 
-/* retail's table at g_projection_axis_order_table: for each side (axis * 2 + positive) the three
-   coordinate indices, the projection axes last. Defined in polygon_clip_and_projection.cpp. */
+/* For each axis and side (axis * 2 + 1 for the positive side): the two coordinates that a projection along
+   the axis keeps, in order, and then the axis (polygon_clip_and_projection.cpp). */
 extern short const g_projection_axis_order_table[6][3];
-/* The inverse coordinate permutation for each axis and side. */
+/* The order that undoes the one of g_projection_axis_order_table (vocalization_selection.cpp). */
 extern short const g_projection_inverse_axis_table[6][3];
 
 static inline real dot3f(vector3f const *a, vector3f const *b)
@@ -162,8 +163,7 @@ __inline point3f *real_point3d_set(point3f *point, real x, real y, real z)
 	return point;
 }
 
-/* a vector copied as three dwords (integer moves, not float loads), as retail copies it
-   in shader_external_vector_get and at the start of object_lighting_apply_parameters */
+/* A vector as three dwords. copy_vector copies it in this form to match the original's code. */
 struct s_dwords3 { dword a, b, c; };
 
 inline void copy_vector(vector3f *dest, vector3f const *src)
@@ -187,8 +187,7 @@ static inline real plane_distance_to_point(plane3f const *plane, point3f const *
 	return plane->i * point->x + plane->j * point->y + plane->k * point->z - plane->d;
 }
 
-/* q scaled to unit length, or the identity rotation when it has no length;
-   the inverse length is kept in double precision */
+/* Scales a quaternion to unit length, or makes it the identity rotation if its length is 0. */
 static __forceinline void quaternion_unit_or_identity(quaternionf *q)
 {
 	real length_squared = q->i * q->i + q->j * q->j + q->k * q->k + q->w * q->w;
@@ -211,37 +210,39 @@ static __forceinline void quaternion_unit_or_identity(quaternionf *q)
 	}
 }
 
-/* the global random generator step (146240) and the 16 bit scaling of it */
+/* Steps a random seed and returns 16 random bits. */
 static inline dword random_next(dword *seed)
 {
 	*seed = *seed * 0x19660d + 0x3c6ef35f;
 	return *seed >> 16;
 }
 
+/* Steps the seed and returns a random integer from 0 to range - 1. */
 static inline short random_index(dword *seed, short range)
 {
 	return (short)((random_next(seed) * range) >> 16);
 }
 
-/* the generator step of the seeds in g_random_seeds and the real in [0, 1] drawn
-   from it; retail inlines both and drops the file and line arguments */
+/* The same step as random_next. file and line have no effect. */
 static inline dword _random(dword *seed, char const *file, long line)
 {
 	*seed = 1664525 * *seed + 1013904223;
 	return *seed >> 16;
 }
 
+/* Steps the seed and returns a random real from 0 to 1, both included. */
 static inline real random_next_real(dword *seed, char const *file, long line)
 {
 	return (real)_random(seed, file, line) * (1.f / 65535.f);
 }
 
-/* true when a real is finite: its exponent bits are not all set */
+/* True if a real is neither infinite nor NaN: its exponent bits are not all set. */
 static inline bool real_value_is_finite(real value)
 {
 	return (*(long *)&value & 0x7f800000) != 0x7f800000;
 }
 
+/* random_real_between.cpp */
 real distance3d(point3f const *a, point3f const *b);
 real random_real_between(dword *seed, char const *file, long line, real lower_bound, real upper_bound);
 

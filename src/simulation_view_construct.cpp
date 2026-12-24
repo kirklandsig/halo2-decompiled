@@ -1,7 +1,10 @@
 // @flags /O2 /Gr
+/* Prepares the memory of a simulation view, which stands for one remote machine of a network game. */
+
 #include "base_definitions.h"
 #include <string.h>
 
+/* the fields of c_simulation_view that are cleared when a view is made */
 struct s_simulation_view_initial_fields
 {
 	byte unknown00[0x44];

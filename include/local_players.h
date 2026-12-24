@@ -1,6 +1,6 @@
-/* LOCAL_PLAYERS.H: whether a local player slot holds a player (the slots are
-   the entries of g_local_player_assignments, globals.h, NONE when empty), as
-   camera_modes.cpp and render_frame_views.cpp test it */
+/* Camera and rendering code use this test to skip empty local player slots.
+   An entry of NONE in g_local_player_assignments means the slot has no player. */
+
 #ifndef LOCAL_PLAYERS_H
 #define LOCAL_PLAYERS_H
 

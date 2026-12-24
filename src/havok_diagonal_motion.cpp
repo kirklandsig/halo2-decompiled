@@ -1,14 +1,20 @@
 // @flags /O2 /GL-
+// A body with diagonal inertia moves at the mean solver velocities for one step, then takes the final
+// solver velocities for the next step.
 #define MOTION_STEP_LOCAL_MASK
 #include "havok_diagonal_motion.h"
 #include <string.h>
+
 inline void havok_clear_w(__m128 &value)
 {
 	__m128 mask;
 	memcpy(&mask, g_havok_motion_xyz_mask, sizeof(mask));
 	value = _mm_and_ps(value, mask);
 }
-// Advances a body with diagonal inertia using the solver velocities and saves the final velocities.
+
+// The sweep saves the scaled mean velocities. The starting orientation converts the mean angular
+// velocity to world coordinates. The final orientation converts the next angular velocity.
+// The return value points to the next solver record.
 // @retail 0x31b4c0
 s_havok_solver_motion_result const *c_havok_diagonal_inertia_motion::havok_diagonal_motion_apply_solution(float const *step, float scale, s_havok_solver_motion_result const *result)
 {

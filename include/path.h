@@ -1,6 +1,5 @@
-/* PATH.H: the ai's path search (src/path_search_heap.cpp) and the query an
-   actor builds for it (src/actor_path_settings.cpp fills its settings, actor_initialize_path_source
-   its source). */
+/* The path search of the AI (src/path.cpp, src/path_search_heap.cpp) and what an actor asks it with:
+   settings, from actor_build_path_settings, and a source, from actor_initialize_path_source. */
 
 #ifndef PATH_H
 #define PATH_H
@@ -9,7 +8,7 @@
 #include <string.h>
 #include "real_math_types.h"
 
-/* what an actor may path through (0x1c bytes, actor_build_path_settings) */
+/* what an actor may cross, jump over, smash or ignore on its way (0x1c bytes) */
 struct s_path_settings
 {
 	long flags;
@@ -33,7 +32,8 @@ struct s_path_point
 	short unknown0e;
 };
 
-/* where a path starts (0x50 bytes; actor_initialize_path_source fills it) */
+/* Where a path starts and what it costs (0x50 bytes). link_penalty is added to the cost of the links of types
+   1, 2, 5 and 6; distance_limit is the greatest length of the path. */
 struct s_path_source
 {
 	real radius;
@@ -48,7 +48,8 @@ struct s_path_source
 	union
 	{
 		byte attractor_settings[0x44 - 0x28];
-		/* the obstacle the path leads to (path_source_configure_influence) */
+		/* a point that changes the cost of paths near it (path_source_configure_influence); unknown40 is its
+		   weight */
 		struct
 		{
 			bool attractor_valid;
@@ -66,14 +67,15 @@ struct s_path_source
 	real link_penalty;
 };
 
-/* the part of the actor's character block that sets the radius of its path source */
+/* the part of a character's movement settings that holds the radius of its path source */
 struct s_path_radius_block
 {
 	byte unknown00[4];
 	real radius;
 };
 
-/* clears a path source and sets what every source has */
+/* clears a path source and sets what every source has; unknown04 becomes can_cross_broken_surfaces and
+   unknown4c link_penalty */
 static inline void path_source_initialize(s_path_source *source, real radius, byte unknown04, long object_index, real unknown4c)
 {
 	memset(source, 0, sizeof(*source));
@@ -84,7 +86,8 @@ static inline void path_source_initialize(s_path_source *source, real radius, by
 	source->link_penalty = unknown4c;
 }
 
-/* a location a search may begin from (0x1c bytes) */
+/* Links that a search must not use (0x1c bytes): up to three entries of 8 bytes in unknown04. Entry i counts
+   only while bit i of exclusion_mask is set. */
 struct s_path_location
 {
 	short exclusion_mask;
@@ -92,18 +95,22 @@ struct s_path_location
 	byte unknown04[0x18];
 };
 
+/* A node of the search, seen from its place in the heap on. The whole node (0x44 bytes) starts 0x40 bytes
+   earlier. */
 struct s_path_node_heap_view
 {
 	short heap_index;
 	byte unknown02[0x42];
 };
 
+/* an open node; cost is ten times its estimated distance */
 struct path_heap_entry
 {
 	short node;
 	short cost;
 };
 
+/* all the memory of one search (0x1418c bytes); the heap starts at entry 1 */
 struct s_path_search_state
 {
 	s_path_source source;

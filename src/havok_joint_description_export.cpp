@@ -1,9 +1,9 @@
 // @flags /O2 /Ob1 /GL-
+// Hinge and ragdoll joints export their current pivots, axes and limits for the game to save.
 #include "havok_joint_descriptions.h"
 #include "havok_constraint_aggregate.h"
 
-// Mutable registration records are initially zero; neighbouring records are
-// 0x28 bytes apart. These accessors do not inspect their internal fields.
+// Each joint type has a mutable, zero-initialized registration record. Records are 0x28 bytes apart.
 struct s_havok_joint_class_record { unsigned char opaque[0x28]; };
 s_havok_joint_class_record g_havok_ragdoll_type;
 s_havok_joint_class_record g_havok_limited_hinge_type;
@@ -23,6 +23,7 @@ void __cdecl havok_constraint_free_storage(void *object)
 	g_havok_block_allocator->release_block(object, ((c_havok_constraint *)object)->flags, 0x27);
 }
 
+// The description exchanges plane_a and twist_b, reversing the mapping in import_fields.
 // @retail 0x312ab0
 void c_havok_ragdoll::export_description(s_havok_ragdoll_description *description) const
 {
@@ -68,26 +69,25 @@ void c_havok_hinge::export_description(s_havok_hinge_description *description) c
 	description->axle_b = axle_b;
 }
 
-// Copies ragdoll pivots, axes, swing and twist limits and friction into a description.
 // @retail 0x3128d0
 void __cdecl havok_ragdoll_export_description(c_havok_ragdoll const *object, s_havok_ragdoll_description *description)
 {
 	object->export_description(description);
 }
-// Copies the hinge pivots, axes, reference, angular limits and friction into a description.
+
 // @retail 0x3132f0
 void __cdecl havok_limited_hinge_export(c_havok_limited_hinge const *object, s_havok_limited_hinge_description *description)
 {
 	object->export_description(description);
 }
-// Copies the hinge pivots, axles and perpendicular direction into a description.
+
 // @retail 0x313b00
 void __cdecl havok_hinge_export_description(c_havok_hinge const *object, s_havok_hinge_description *description)
 {
 	object->export_description(description);
 }
 
-// Refresh the owner's solver storage when friction changes its row count.
+// Changing friction can change the row count, so the owner needs both the old and new solver sizes.
 // @retail 0x312b80
 void c_havok_ragdoll::set_strength(float strength)
 {

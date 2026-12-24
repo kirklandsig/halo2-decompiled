@@ -1,11 +1,11 @@
 // @flags /O2 /Gr
-#include "view_context_storage.h"
-/* CLUSTER_IN_SKY.CPP: whether a cluster is the one the current zone is in. */
+/* Tells whether a cluster is the one that belongs to the sky of the current view. */
 
+#include "view_context_storage.h"
 #include "base_definitions.h"
 #include "globals.h"
 
-
+/* the structure as read here: for each sky of the scenario, the cluster that belongs to it */
 struct s_sky_clusters_view
 {
 	byte unknown00[0xac];
@@ -24,9 +24,10 @@ static __forceinline bool cluster_selection_matches(long cluster_index, long ind
     return false;
 }
 
+/* Kept out of line to match the original's code. */
 __declspec(noinline) bool cluster_is_in_current_sky(long cluster_index);
 
-// Tells whether the cluster is the one that holds the things in the sky of the current view.
+// Tells whether the cluster holds the things in the sky of the current view. A view of kind 0 has no sky.
 // @retail 0x3eb20
 bool cluster_is_in_current_sky(long cluster_index)
 {

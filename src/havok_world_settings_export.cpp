@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an object's state copied out into a
-// flat record, with one ratio of two of its values.
+// A world description collects gravity, broad phase bounds, solver settings and sleep intervals
+// from the running world. Its contact and cast settings come from the world's collision input.
 #include <xmmintrin.h>
 
 struct s_havok_world_step_options
@@ -50,6 +50,7 @@ struct s_havok_world_settings_snapshot
 	long contact_merge_distance;
 	long contact_slide_limit;
 	long weld_plane_tolerance;
+	// Export leaves the description's weld alignment limit unchanged.
 	char unknown74[4];
 	char flag_78;
 	char unknown79[3];
@@ -94,7 +95,8 @@ public:
 	void havok_world_get_description(s_havok_world_settings_snapshot *out) const;
 };
 
-// Copies gravity, broadphase bounds, solver parameters and collision options into a world description.
+// The description stores the penetration increment as a fraction of the limit. The world
+// constructor multiplies the two to recover the increment.
 // @retail 0x30c200
 void c_havok_world_settings_reader::havok_world_get_description(s_havok_world_settings_snapshot *out) const
 {
@@ -111,6 +113,7 @@ void c_havok_world_settings_reader::havok_world_get_description(s_havok_world_se
 	out->contact_merge_distance = link->detail->contact_merge_distance;
 	out->contact_slide_limit = link->detail->contact_slide_limit;
 	out->weld_plane_tolerance = link->detail->weld_plane_tolerance;
+	// This flag controls whether collision checks can reuse a cached separation.
 	out->flag_64 = link->detail->flag_0;
 	out->flag_78 = link->detail->flag_14;
 	out->linear_cast_tolerance = link->detail->linear_cast_tolerance;

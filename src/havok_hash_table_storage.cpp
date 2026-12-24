@@ -1,21 +1,19 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): giving an open-addressing table's
-// keys and values back to the allocator.
+// The hash table allocates and releases its keys and values as a single block.
+
 #include "physics_allocator.h"
 #include "havok_referenced_objects.h"
 #include "havok_hash_table.h"
 
 void __cdecl havok_memory_fill_bytes(void *buffer, int value, unsigned long size);
 
-// Maps nonzero keys to values and supports insertion, lookup, removal and iteration.
 // @retail 0x2d94b0
 c_havok_hash_table::~c_havok_hash_table()
 {
 	havok_allocator()->release(slots, (mask + 1) * 8, 0x12);
 }
 
-// moves the table into new storage of capacity slots (a power of two),
-// adding each key again
+// Capacity must be a power of two. Reinsert each key because the new mask changes its home slot.
 // @retail 0x2d94d0
 void c_havok_hash_table::havok_hash_table_resize(int capacity)
 {

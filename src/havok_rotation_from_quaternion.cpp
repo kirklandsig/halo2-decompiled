@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
+// Havok converts a unit quaternion in x, y, z, w order to three padded rotation matrix columns.
 #include "havok_motion_base.h"
 
-// Volatile output accesses preserve the retail order of scalar matrix and
-// padding stores; ordinary stores let the compiler clear padding early.
+// Volatile stores keep the matrix entries and padding in the order used by the original code.
 // @retail 0x372500
 void s_havok_motion_rotation_matrix::havok_rotation_from_quaternion(__m128 const *quaternion)
 {

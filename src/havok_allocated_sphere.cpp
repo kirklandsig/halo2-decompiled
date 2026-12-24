@@ -1,12 +1,12 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): builds a radius-only object from its
-// description.
+// Havok (third-party physics library): a sphere on the heap, built from a description: a radius around its
+// own origin.
 #include "havok_shape_base.h"
-#if GAME_BUILD // for the table's slots below
+#if GAME_BUILD // for the virtual functions below
 #include "physics_part_tables.h"
 #include "havok_sphere_cast.h"
 
-/* as havok_sphere_vertices.cpp has it */
+/* the same struct as in havok_sphere_vertices.cpp */
 struct s_havok_sphere_vertex_layout
 {
 	long kind;
@@ -29,9 +29,11 @@ public:
 
 	c_havok_allocated_sphere(s_havok_rounded_primitive_settings const &info);
 #if GAME_BUILD
-	/* The physics calls a shape through its table, so the whole game needs retail's 16 slots (0x455418): the
-	   destructor and the tag sphere's fifteen (c_part_a, table 0x4554c0). verified at 0x455418 */
-	/* 0x244930: a sphere that was given a name gives it up, and the block's size loses the name's bit */
+	/* The physics calls a shape through its table of 16 virtual functions, so the PC version declares them
+	   all: the destructor and the fifteen of c_part_a, the sphere inside tag data. Each one passes the sphere
+	   on to c_part_a's function, which works because the two classes have the same layout. */
+	/* Bit 0x8000 of memory_size says that the sphere was given a name. The name is given up here, and the
+	   bit is cleared so that the block is released with its true size. */
 	virtual ~c_havok_allocated_sphere()
 	{
 		if (memory_size & 0x8000)
@@ -78,7 +80,7 @@ private:
 #endif
 };
 
-// Represents a sphere on the heap, built from a description.
+// The base class keeps all there is to a sphere: the user value and the radius.
 // @retail 0x2deff0
 c_havok_allocated_sphere::c_havok_allocated_sphere(s_havok_rounded_primitive_settings const &info) : c_havok_rounded_shape_base(info)
 {

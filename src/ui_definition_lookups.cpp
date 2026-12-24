@@ -1,7 +1,6 @@
 // @flags /O1 /Oi /Gr
-/* UI_DEFINITION_LOOKUPS.CPP: lookups in the user interface globals
-   tag: a subtitle's text and the range that holds a value
-   (ui_definition.h) */
+/* Lookups in the user interface globals tag: the text of a screen's subtitle, and the range of player levels
+   that a level falls in. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -10,14 +9,15 @@
 
 void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
-/* a subtitle type and the handle of its string */
+/* a subtitle type and the handle of its string in the subtitles' string list */
 struct s_subtitle_string
 {
 	long type;
 	long string_handle;
 };
 
-/* a subtitle's text, by type, from the user interface globals' string list */
+/* Copies the text of a subtitle type, 0 to 22, into the buffer. The buffer stays as it is for any other type
+   and when the string list is missing. */
 // @retail 0x1496f6
 void ui_definition_get_subtitle_text(long subtitle_type, word *buffer)
 {
@@ -55,7 +55,8 @@ void ui_definition_get_subtitle_text(long subtitle_type, word *buffer)
 	}
 }
 
-/* the user interface globals' range that holds a value */
+/* Finds the first range that holds a player level, both ends included, or NONE. The index of the range picks
+   the level's icon. The test compares the value with itself clamped into the range. */
 // @retail 0x149ead
 long ui_definition_find_range(long value)
 {

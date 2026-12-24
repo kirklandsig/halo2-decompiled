@@ -1,8 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a hull builder started from four
-// points: room for 100 face pointers, 100 faces and 55 vertices held inside
-// it, the four points as its first vertices, and the starting tetrahedron's
-// faces built over them.
+// The penetration hull starts as a tetrahedron whose corners are the four input points.
+// The builder has room for 100 face pointers, 100 faces and 55 vertices before it needs more storage.
 #include <xmmintrin.h>
 #include "havok_referenced_objects.h"
 
@@ -21,7 +19,7 @@ struct s_havok_hull_seed_face
 	char unknown10[0x40];
 };
 
-// an array of `type` with room for `count` elements held inside it
+// The high bit keeps the destructor from freeing the embedded array.
 #define EMBEDDED_ARRAY_309A50(name, type, count, tag) \
 	struct name \
 	{ \
@@ -61,7 +59,6 @@ public:
 	void havok_hull_build_initial_tetrahedron();
 };
 
-// Builds an initial tetrahedron and expands the hull by joining a new vertex to the horizon.
 // @retail 0x309a50
 c_havok_penetration_hull::c_havok_penetration_hull(__m128 const *a, __m128 const *b, __m128 const *c, __m128 const *d)
 {

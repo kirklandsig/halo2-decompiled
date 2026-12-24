@@ -1,8 +1,10 @@
 // @flags /O2 /GL-
+// A prismatic joint lets two bodies slide along one axis while holding their relative orientation.
+
 #include "havok_constraint_builders.h"
 
-// Three angular rows hold the frame together, two linear rows keep the
-// pivots on the sliding axis, followed by travel limits and optional friction.
+// Three angular rows align the frames. Two linear rows correct only the offset across the slide axis.
+// Travel limits and optional friction act along the axis.
 // @retail 0x314fc0
 void c_havok_prismatic::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {

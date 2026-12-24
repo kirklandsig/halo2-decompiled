@@ -1,3 +1,7 @@
+// @flags /O1 /arch:SSE /Gr
+/* The HUD offers actions for nearby objects, suggests a weapon change and reports pickups.
+   Each local view draws its own prompts, messages and markers. */
+
 #include "base_definitions.h"
 #include "camera_storage.h"
 #include "globals.h"
@@ -5,12 +9,11 @@
 #include "object_markers.h"
 #include "data_array.h"
 
-// @flags /O1 /arch:SSE /Gr
 #include "projection_storage.h"
 #include "view_context_storage.h"
 
-/* HUD_PROMPTS_AND_ITEM_MESSAGES.CPP: the messages the HUD shows about the player's weapons */
-
+/* In the record from weapon_get_status, age holds heat and total_rounds holds the magazine count.
+   The last three fields hold the first magazine's loaded rounds, capacity and reserve. */
 struct s_weapon_rounds_status_view
 {
 	byte unknown00[4];
@@ -23,7 +26,8 @@ struct s_weapon_rounds_status_view
 	short charge;
 };
 
-// Tells whether a weapon has no loaded rounds and no charge left, or is worn out.
+// Full heat counts as depletion. A weapon with a nonzero magazine capacity also counts
+// as depleted when both the magazine and the reserve are empty.
 // @retail 0x1916dc
 bool weapon_status_is_depleted(s_weapon_rounds_status_view const *state)
 {
@@ -38,7 +42,7 @@ bool weapon_status_is_depleted(s_weapon_rounds_status_view const *state)
 	return depleted;
 }
 
-/* the messages of an item definition (a weapon's pickup messages) */
+/* The item supplies a plain pickup message and two forms for pickups that accumulate. */
 struct s_item_message_definition
 {
 	byte unknown00[0xe0];
@@ -52,7 +56,7 @@ void hud_message_add_count(long player_index, word const *text, word const *plur
 void hud_message_expire_count(long player_index, word const *text, word const *plural_text);
 void hud_message_queue_string_id(long player_index, long string_handle);
 
-/* shows the item's message for one of it */
+/* A grenade pickup adds one to the total and can change the message to its plural form. */
 // @retail 0x191e51
 void __stdcall hud_message_item_announce_single(long definition_index, long player_index)
 {
@@ -70,7 +74,7 @@ void __stdcall hud_message_item_announce_single(long definition_index, long play
 	}
 }
 
-/* shows the item's message for a count of it */
+/* Ammunition pickups add the number of rounds taken from the other weapon. */
 // @retail 0x191ec4
 void __stdcall hud_message_item_announce_quantity(long player_index, long definition_index, short count)
 {
@@ -88,7 +92,7 @@ void __stdcall hud_message_item_announce_quantity(long player_index, long defini
 	}
 }
 
-// Ends the counted pickup messages of an item, so that the next pickup starts a new count.
+// The old total stays visible, but the next pickup starts a new count.
 // @retail 0x191f3a
 void __stdcall hud_message_expire_item_count(long player_index, long definition_index)
 {
@@ -106,7 +110,6 @@ void __stdcall hud_message_expire_item_count(long player_index, long definition_
 	}
 }
 
-// Shows the message an item has for being picked up.
 // @retail 0x191fab
 void __stdcall hud_message_show_item_pickup(long definition_index, long player_index)
 {
@@ -118,7 +121,9 @@ void __stdcall hud_message_show_item_pickup(long definition_index, long player_i
 	}
 }
 
-
+/* Priority identifies the action. For a seat, the two bytes starting at flags hold its index.
+   For a weapon, bits 0 and 1 offer pickup and swap for the main hand, and bits 2 and 3 do the
+   same for the other hand. */
 struct s_target_candidate
 {
     short priority;
@@ -150,7 +155,8 @@ static __forceinline byte *hud_prompt_get_object_definition(long index)
     return g_tag_instances[*(long *)hud_prompt_get_object(index) & 0xffff].bytes;
 }
 
-// Chooses the prompt for what the player can do now: pick up, swap, enter, use or change weapon.
+// The current interaction target selects the prompt. Without a target, seat actions take
+// precedence over a weapon change, which requires every held weapon to be depleted.
 // @retail 0x19188c
 void hud_update_action_prompt(long user_index)
 {
@@ -241,8 +247,11 @@ void hud_update_action_prompt(long user_index)
         }
         return;
     }
+    // The prompt key combines the object index with an offset for the action. Changing the
+    // action on the same object restarts the flash in hud_prompt_set_text.
     switch (candidate->priority)
     {
+    // An overturned vehicle offers a chance to flip it.
     case 8:
         if (player_interaction_target_has_type(candidate, 2))
         {
@@ -274,6 +283,7 @@ void hud_update_action_prompt(long user_index)
                 hud_prompt_set_from_string(user_index, message, (object_index & 0xffff) + 0x400, *(long *)((byte *)g_hud_tag_settings + 0x42c));
         }
         break;
+    // An ally offers the weapon in its primary hand for trade.
     case 2:
         if (object_try_get(candidate->object_index, 3))
         {
@@ -294,6 +304,7 @@ void hud_update_action_prompt(long user_index)
             dword flags = candidate->flags;
             byte *definition = hud_prompt_get_object_definition(object_index);
             long message;
+            // Here sound is the key for the prompt. The sound to play comes from tag_index.
             long sound = object_index & 0xffff;
             long tag_index = NONE;
             if (!(flags & 12))
@@ -344,7 +355,6 @@ void hud_update_action_prompt(long user_index)
     }
 }
 
-
 void hud_draw_teammate_markers(long local_player_index);
 struct s_view_globals;
 extern s_view_globals *g_hud_visibility_flags;
@@ -370,11 +380,10 @@ D3DTexture *bitmap_request_texture(s_bitmap_view *bitmap, real priority);
 void bitmap_draw_about_origin(byte const *bitmap, s_bitmap_screen_position const *position, box2f const *bounds,
 	real scale, real angle, real alpha);
 
-// Draws a marker over a player's head, cut shorter the further away the player is.
+// The marker sits 0.3 world units above the head. Its visible height shrinks with camera depth.
 // @retail 0x191fd8
 void hud_draw_teammate_marker(long player_index)
 {
-	// Read the later camera and view values through const pointer views.
 	s_camera const *camera = (s_camera const *)&g_render_view_storage.projection.camera;
 	s_view const *view = (s_view const *)&g_render_view_storage.camera;
 	byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
@@ -412,7 +421,8 @@ struct s_hud_visibility_flags_view
     bool draw_messages;
 };
 
-// Draws the HUD of the window's local player: prompts, teammate and nav markers, messages and the new HUD.
+// Camera modes 2 and 3 hide the markers but still allow prompt updates.
+// The new HUD checks its own visibility after the messages and markers.
 // @retail 0x1917eb
 void hud_draw_for_current_player(void)
 {
@@ -439,7 +449,7 @@ void hud_draw_for_current_player(void)
     new_hud_render_current_view();
 }
 
-// Draws a marker over each living teammate of the local player, in the campaign and outside cutscenes.
+// Campaign teammates with a unit get markers outside cutscenes. The viewer has no marker.
 // @retail 0x192129
 void hud_draw_teammate_markers(long local_player_index)
 {
@@ -455,6 +465,7 @@ void hud_draw_teammate_markers(long local_player_index)
         {
             byte *other = iterator.datum;
             bool different;
+            // The second campaign check matches the original's code.
             if (g_current_game_options->state == 1)
                 different = other[0xc0] != player[0xc0];
             else

@@ -1,11 +1,8 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a step of the simulation: the step's
-// listeners are told first; then each island, last first, is integrated and
-// told of the step, between two timing marks, unless the work is handed to
-// havok_island_solve_constraints.
+// An island runs its actions before advancing its bodies. Islands with joints use the constraint
+// solver. Other islands integrate each body's motion directly under gravity.
 #include "havok_timer_marks.h"
 
-// the step as the islands see it
 struct s_havok_island_step_input
 {
 	char unknown0[0x10];
@@ -22,12 +19,11 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	// told of the step before the islands
+
+	// The action receives the step timing before any bodies move.
 	virtual void slot_5(void *step) {}
 };
 
-// what each island holds at 0x3c: integrated (slot 2), then told of the step
-// (slot 1)
 class c_havok_integrated_motion
 {
 public:
@@ -48,7 +44,6 @@ struct s_havok_integration_world
 	char gravity[0x10];
 };
 
-// the step's listeners
 struct s_havok_island_step_listeners
 {
 	c_havok_island_step_listener **data;
@@ -78,7 +73,8 @@ public:
 	void havok_island_integrate(s_havok_island_step_input *step);
 };
 
-// Runs the actions of an island, then moves its bodies directly or through the constraint solver.
+// The direct path visits bodies in reverse order between timing marks. Each motion receives
+// the step timing again after integration.
 // @retail 0x316a20
 void c_havok_island_integrator::havok_island_integrate(s_havok_island_step_input *step)
 {

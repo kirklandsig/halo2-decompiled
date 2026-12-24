@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* MATCHMAKING_HOPPER_DEFAULTS.CPP: building the built-in game variants: a variant's
-   names and descriptions from the user interface's string list, its
-   place-to-points table and its settings */
+/* When the game builds a local matchmaking file, it fills seven slots with built-in hoppers.
+   Each hopper combines text from the user interface with rating limits, party rules and
+   start delays for each player count. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -12,14 +12,15 @@
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-/* the settings of a variant of type 1 or 2: the places that score */
+/* For types 1 and 2, first and last are the smallest and largest player counts that can start. */
 struct s_variant_place_settings
 {
 	long first;
 	long last;
 };
 
-/* the settings of a variant of type 3: the teams that score */
+/* In all three team layouts, team_size counts teams. The fields first_team and last_team
+   give the minimum and maximum players per team. Type 3 can allow a difference of one player. */
 struct s_variant_team_settings
 {
 	long team_size;
@@ -29,7 +30,7 @@ struct s_variant_team_settings
 	byte unknown0d[3];
 };
 
-/* the settings of a variant of type 4 */
+/* Type 4 can give parties in a particular size range a team of their own. */
 struct s_variant_type4_settings
 {
 	long team_size;
@@ -45,7 +46,7 @@ struct s_variant_type4_settings
 	long party_team_spread;
 };
 
-/* the settings of a variant of type 5 */
+/* Type 5 uses the team size limits for parties that form whole teams. */
 struct s_variant_type5_settings
 {
 	long team_size;
@@ -54,13 +55,14 @@ struct s_variant_type5_settings
 	long maximum_imbalance;
 };
 
-/* the variant word at +8, which the builders pass by value */
+/* The builders pass the hopper identifier at offset 8 by value. */
 struct s_variant_field_8
 {
 	dword value;
 };
 
-/* a game variant (0x614 bytes); the checks are in unknown_193560.cpp */
+/* This 0x614-byte record has the layout that matchmaking_hopper_is_valid checks.
+   The points array holds start delays in milliseconds for player counts 1 through 16. */
 struct s_built_variant
 {
 	long type;
@@ -82,16 +84,14 @@ struct s_built_variant
 	} settings;
 };
 
-/* the shared user interface globals: the string list of the variants'
-   names at +0x1c */
+/* The shared interface settings select one string list for both hopper names and descriptions. */
 struct s_variant_strings_view
 {
 	byte unknown00[0x1c];
 	long string_list_index;
 };
 
-/* a language's string table and a string list's range of its strings
-   (localized_string_tables.cpp) */
+/* Each language has a string table. A string list selects a range in each table. */
 struct s_string_reference;
 
 struct s_string_table
@@ -130,7 +130,7 @@ const char *string_table_find(s_string_table *table, long first, long count, lon
 void utf8_string_to_utf16_string(const char *source, word *destination, long destination_count);
 void utf16_string_to_utf8_string(const word *source, char *destination, long destination_size);
 
-/* a string of a table, as 0x1a0350, which retail inlines here */
+/* This inline form of string_table_get_string leaves the buffer untouched if the table is unloaded. */
 __forceinline void variant_string_table_get(s_string_table *table, long first, long count, long string_handle, word *buffer)
 {
 	if (table->loaded)
@@ -143,8 +143,8 @@ __forceinline void variant_string_table_get(s_string_table *table, long first, l
 	}
 }
 
-/* a string of a string list in the current language: localized_text_copy without
-   its test for NONE, which the caller makes */
+/* The caller checks for NONE before looking up text in the current language, so the lookup
+   can skip the first check in localized_text_copy. */
 __forceinline void variant_string_get(long tag_index, long string_handle, word *buffer)
 {
 	get_current_language();
@@ -155,8 +155,9 @@ __forceinline void variant_string_get(long tag_index, long string_handle, word *
 		list->languages[g_game_language].count, string_handle, buffer);
 }
 
-/* fills a variant: its type and settings, its nine names and descriptions
-   and its tables */
+/* All nine language slots get the same name and description in the current language.
+   The upper rating limit starts five levels above the player's level. The gap grows in steps
+   to ten levels, with a ceiling of 127. */
 // @retail 0x1936e0
 void matchmaking_hopper_build_common(s_built_variant *variant, long type, s_variant_field_8 field_8, long description_string, long field_5a0, long const *points, long field_59c, long name_string)
 {
@@ -209,7 +210,7 @@ void matchmaking_hopper_build_common(s_built_variant *variant, long type, s_vari
 void matchmaking_hopper_build_player_start_delays(long scale, long first, long last, long *points);
 void matchmaking_hopper_build_team_start_delays(long *points, long team_size, long last_team, long first_team, long scale);
 
-/* fills a variant of type 4 */
+/* Type 4 limits party sizes. The scale sets the longest start delay in milliseconds. */
 // @retail 0x193ac0
 void matchmaking_hopper_build_limited_teams(s_built_variant *variant, long name_string, long description_string, s_variant_field_8 field_8, long scale, s_variant_type4_settings const *settings, long field_59c)
 {
@@ -220,7 +221,7 @@ void matchmaking_hopper_build_limited_teams(s_built_variant *variant, long name_
 	variant->settings.party_limited_teams = *settings;
 }
 
-/* fills a variant of type 3 */
+/* Type 3 accepts any party that fits in the match, even if it must split across teams. */
 // @retail 0x193b30
 void matchmaking_hopper_build_teams(s_built_variant *variant, long name_string, long description_string, s_variant_field_8 field_8, long scale, s_variant_team_settings const *settings, long field_59c)
 {
@@ -231,7 +232,7 @@ void matchmaking_hopper_build_teams(s_built_variant *variant, long name_string, 
 	variant->settings.team = *settings;
 }
 
-/* fills a variant of type 1, or of type 2 when flag is set */
+/* The flag selects solo entry (type 2). Otherwise any party that fits can join (type 1). */
 // @retail 0x193ba0
 void matchmaking_hopper_build_players(bool flag, s_built_variant *variant, long name_string, long description_string, s_variant_field_8 field_8, s_variant_place_settings const *settings, long field_59c, long scale)
 {
@@ -242,7 +243,7 @@ void matchmaking_hopper_build_players(bool flag, s_built_variant *variant, long 
 	variant->settings.place = *settings;
 }
 
-/* fills a variant of type 5 */
+/* Type 5 has no start delay at any permitted player count. */
 // @retail 0x193c00
 void matchmaking_hopper_build_whole_teams(s_built_variant *variant, long name_string, long description_string, s_variant_field_8 field_8, s_variant_type5_settings const *settings, long field_59c)
 {
@@ -253,7 +254,8 @@ void matchmaking_hopper_build_whole_teams(s_built_variant *variant, long name_st
 	variant->settings.whole_teams = *settings;
 }
 
-/* fills one of the seven built-in variants */
+/* game_variants_file_initialize visits all 16 slots. Only indices 0 through 6 have defaults.
+   The remaining slots stay empty and fail the hopper validity check. */
 // @retail 0x193c70
 void matchmaking_hopper_build_default(s_built_variant *variant, long index)
 {

@@ -1,9 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
+/* The difficulty table of the game's global settings: factors that make the game easier or harder, such as
+   the time an actor waits before it fires. */
+
 #include "base_definitions.h"
 #include "globals.h"
 
-/* the globals of g_globals_tag, as 1e96a0 reads them: the table of reals at +0xfc
-   has four columns per row */
+/* The part of g_globals_tag that holds the table: four numbers to a row, one for each difficulty. */
 struct s_game_difficulty_globals
 {
 	byte unknown00[0xf8];
@@ -11,7 +13,8 @@ struct s_game_difficulty_globals
 	real *table;
 };
 
-// Reads the requested row, clamping difficulty to the four columns, or returns one if the table is missing.
+// Returns the factor of a row for a difficulty (column, limited to 0 to 3), or 1 if there is no table. The
+// row is not checked.
 // @retail 0x1e96a0
 real game_lookup_difficulty_modifier(short column, short row)
 {

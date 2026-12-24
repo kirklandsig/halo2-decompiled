@@ -1,4 +1,5 @@
-/* IMPACTS.H: what creates a havok contact impact (src/impacts.cpp) */
+/* Physics contacts supply the bodies, materials and contact geometry that the game
+   uses to group impacts and choose their sounds and effects. */
 
 #ifndef IMPACTS_H
 #define IMPACTS_H
@@ -6,7 +7,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-/* a global material type (a 16 bit index) */
+/* A 16-bit index selects a global material. NONE means no material is set. */
 class c_surface_material_index
 {
 public:
@@ -21,22 +22,23 @@ public:
 	short m_index;
 };
 
-/* a shape of a physics model: its type (sphere, pill, box ...) and index */
+/* The type selects a block in the physics model and the index selects an entry.
+   The same pair can identify a shape such as a sphere or box, or a joint. */
 struct s_physics_model_shape_key
 {
 	short type;
 	short index;
 };
 
-/* a tag block: its element count and address */
 struct s_impact_tag_block
 {
 	long count;
 	byte *address;
 };
 
-/* what creates an impact: the two havok components in contact, their
-   materials, the contact point and normal */
+/* Component B can be NONE for a hit on the level. The type field gives the index of a vehicle
+   friction point or NONE for other contacts. Friction points with the same materials can share
+   a sound through is_shared_sound. */
 struct s_impact_data
 {
 	bool unknown00;
@@ -57,10 +59,13 @@ struct s_impact_data
 	s_physics_model_shape_key shape;
 };
 
+/* unknown08 and unknown14 are the rigid body indices for A and B. A null shape clears
+   both parts of the key. Vehicle contacts can request a shared sound after this call. */
 void impact_data_set(s_impact_data *data, bool unknown00, long component_a, long unknown08, c_surface_material_index material_a,
 	long component_b, long unknown14, c_surface_material_index material_b, point3f const *position, vector3f const *normal,
 	long type, s_physics_model_shape_key const *shape);
 
+/* Here the key selects a joint block. The caller uses element_size to locate the joint. */
 s_impact_tag_block *physics_model_shape_block_get(byte *physics_model, s_physics_model_shape_key const *key, long *element_size);
 
 #endif

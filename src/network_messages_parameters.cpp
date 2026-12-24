@@ -1,13 +1,7 @@
 // @flags /O2 /Gr
-/* NETWORK_MESSAGES_PARAMETERS.CPP: the session parameters message codecs
-   (parameters-update, parameters-request, countdown-timer,
-   mode-acknowledge), the registration of their message types, and the codec
-   of the part both parameters messages share (session_destination_encode, session_destination_decode). A
-   decoder returns whether the message it read is valid.
-
-   s_message_parameters_update (the encoder's view) and s_message_parameters_update_received (the
-   decoder's) are the same parameters-update message, field for field; they
-   are not merged into one structure yet */
+/* Peers request changes to session settings, and the host sends the resulting settings back.
+   These message formats also carry the start countdown and acknowledgements of mode changes.
+   Each decoder returns whether the message passes its checks. */
 
 #include "base_definitions.h"
 #include "bitstream.h"
@@ -17,17 +11,18 @@
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-/* every message starts with a 64 bit header */
+/* The first 64 bits of each message identify the session. */
 struct s_message_header
 {
 	byte data[8];
 };
 
-/* one of the sixteen entries of the parameters-update message at 0x624, 0xe4 bytes */
+/* The game roster has 16 entries of 0xe4 bytes each, starting at offset 0x624 in the update.
+   Entries for departed players retain their identity and properties but omit the address and controls. */
 struct s_message_parameters_update_player
 {
 	bool present;
-	bool flag;
+	bool flag;  /* The decoder calls this has_left. */
 	short local_user_index;
 	long controller_index;
 	byte address[6];
@@ -36,6 +31,8 @@ struct s_message_parameters_update_player
 	byte data[0xc8];
 };
 
+/* This is the encoder's view of s_message_parameters_update_received. The fields correspond
+   in memory, even where the bit stream sends them in a different order. */
 struct s_message_parameters_update
 {
 	byte nonce[8];
@@ -135,7 +132,8 @@ struct s_message_parameters_update
 	dword y_value;
 };
 
-// Writes a parameters update message to a bit stream, each field only when its flag is set.
+// A full update uses NONE for the baseline. For a change, the host sets a bit for each group
+// that differs from the baseline. A second bit lets the host clear a summary, roster or destination.
 // @retail 0x000af890
 void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, s_message_parameters_update *message)
 {
@@ -181,6 +179,7 @@ void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, 
 			bitstream_write_buffer(stream, message->d_data, 64);
 	}
 
+	// Four bits cover machine and player limits of 1 through 16 by storing each limit minus one.
 	stream_write_bit(stream, message->has_e);
 	if (message->has_e)
 	{
@@ -226,6 +225,7 @@ void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, 
 	if (message->has_k)
 		stream_write_checked(stream, message->k_value, 5);
 
+	// The summary precedes the round identifier in the stream.
 	stream_write_bit(stream, message->has_m);
 	if (message->has_m)
 	{
@@ -292,6 +292,7 @@ void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, 
 		stream_write_bit(stream, message->has_t2);
 		if (message->has_t2)
 		{
+			// The mask selects machine addresses. Each player slot has its own presence bit.
 			stream_write_checked(stream, message->t_mask, 16);
 			for (i = 0; i < 16; i++)
 			{
@@ -352,7 +353,6 @@ void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, 
 		stream_write_checked(stream, message->y_value + 1, 5);
 }
 
-/* the decoder's view of the same entries */
 struct s_message_parameters_received_player
 {
 	bool is_present;
@@ -464,7 +464,8 @@ struct s_message_parameters_update_received
 	long voice_relay_member_index;
 };
 
-// Reads a parameters update message and tells whether all its fields are in range and its players differ.
+// The decoder checks the settings and roster and requires the update to follow its baseline.
+// network_session_merge_parameters_update checks the baseline against the receiver's current version.
 // @retail 0xb0900
 bool __stdcall message_parameters_update_decode(s_bitstream *stream, long unused, s_message_parameters_update_received *message)
 {
@@ -588,6 +589,8 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long unused
 					}
 				}
 			}
+			// Player IDs stay unique even after departure. Active players need a listed
+			// machine and distinct local slots and controllers on that machine.
 			for (long entry_index = 0; entry_index < 16; entry_index++)
 			{
 				message->entries[entry_index].is_present = stream_read_bit(stream);
@@ -712,8 +715,8 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long unused
 	return valid;
 }
 
-/* the parameters-request message, 0x59c bytes: a run of optional fields,
-   each preceded by a flag */
+/* A peer marks each setting it wants to change in this 0x59c-byte request. The host accepts
+   most changes only from the leader, but any member can ask to stop matchmaking. */
 struct s_message_parameters_request
 {
 	s_message_header header;
@@ -755,7 +758,8 @@ struct s_message_parameters_request
 	s_parameters_part part15;
 };
 
-// Writes a parameters request message to a bit stream, each field only when its flag is set.
+// The summary and destination each have two flags. The first requests a change, and the second
+// distinguishes a replacement from a request to clear the old value.
 // @retail 0xb14a0
 void __stdcall message_parameters_request_encode(s_bitstream *stream, long size, void *message_)
 {
@@ -838,7 +842,8 @@ void __stdcall message_parameters_request_encode(s_bitstream *stream, long size,
 	}
 }
 
-// Reads a parameters request message and tells whether all its fields are in range.
+// The request uses zero on the wire for an unset playlist or difficulty. The decoder accepts
+// playlist indices 0 through 15 and difficulty levels 0 through 3 in addition to NONE.
 // @retail 0xb1c80
 bool __stdcall message_parameters_request_decode(s_bitstream *stream, long size, void *message_)
 {
@@ -933,7 +938,8 @@ bool __stdcall message_parameters_request_decode(s_bitstream *stream, long size,
 	return result;
 }
 
-/* the countdown-timer message, 0x20 bytes */
+/* A peer sends the host this 0x20-byte countdown request. Only the leader can start or stop
+   the countdown. Mode 1 identifies the player delaying the start. */
 struct s_message_countdown_timer
 {
 	s_message_header header;
@@ -943,7 +949,6 @@ struct s_message_countdown_timer
 	byte data[0xc];
 };
 
-// Writes a countdown timer message to a bit stream.
 // @retail 0xb1fd0
 void __stdcall message_countdown_timer_encode(s_bitstream *stream, long size, void *message_)
 {
@@ -957,7 +962,6 @@ void __stdcall message_countdown_timer_encode(s_bitstream *stream, long size, vo
 		bitstream_write_buffer(stream, message->data, 0x60);
 }
 
-// Reads a countdown timer message and tells whether it is valid.
 // @retail 0xb20c0
 bool __stdcall message_countdown_timer_decode(s_bitstream *stream, long size, void *message_)
 {
@@ -974,7 +978,8 @@ bool __stdcall message_countdown_timer_decode(s_bitstream *stream, long size, vo
 	return false;
 }
 
-/* the mode-acknowledge message, 0x10 bytes */
+/* The host matches both the mode and the change count in this 0x10-byte reply.
+   A late reply for an earlier change to the same mode cannot satisfy the current request. */
 struct s_message_mode_acknowledge
 {
 	s_message_header header;
@@ -982,7 +987,6 @@ struct s_message_mode_acknowledge
 	long value;
 };
 
-// Writes a mode acknowledge message to a bit stream.
 // @retail 0xb2140
 void __stdcall message_mode_acknowledge_encode(s_bitstream *stream, long size, void *message_)
 {
@@ -993,7 +997,6 @@ void __stdcall message_mode_acknowledge_encode(s_bitstream *stream, long size, v
 	bitstream_write_number(stream, message->value, 32);
 }
 
-// Reads a mode acknowledge message and tells whether it is valid.
 // @retail 0xb21b0
 bool __stdcall message_mode_acknowledge_decode(s_bitstream *stream, long size, void *message_)
 {
@@ -1016,7 +1019,7 @@ void network_message_types_register_session_parameters(c_network_message_type_ta
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_mode_acknowledge, "mode-acknowledge", 0x10, message_mode_acknowledge_encode, message_mode_acknowledge_decode);
 }
 
-// Writes the kind, id, key and address of the session that this one is to move to.
+// Requests and updates share the target session's connection details so the whole party can join it.
 // @retail 0xb2330
 void session_destination_encode(s_parameters_part *part, s_bitstream *stream)
 {
@@ -1027,7 +1030,7 @@ void session_destination_encode(s_parameters_part *part, s_bitstream *stream)
 	stream_write_checked(stream, part->network_mode, 2);
 }
 
-// Reads the kind, id, key and address of the session to move to, and tells whether they are in range.
+// Only network modes 0 through 2 are valid. The enclosing message checks for stream overflow.
 // @retail 0xb23d0
 bool session_destination_decode(s_bitstream *stream, s_parameters_part *part)
 {

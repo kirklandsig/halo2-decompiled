@@ -1,5 +1,6 @@
-/* TIMED_EFFECT.H: the timed effect globals (g_timed_effect_globals; timed_effects.cpp,
-   render_filters_and_visibility.cpp) */
+/* The state of the screen effects that scripts and cutscenes start: fades, depth blur, color changes, a
+   bitmap, depth limits and gamma. Also holds the parameters of the frame being drawn, whose time drives the
+   effects. */
 
 #ifndef TIMED_EFFECT_H
 #define TIMED_EFFECT_H
@@ -7,8 +8,10 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-/* a timed effect state: each timed value has a start time and an end time
-   (in seconds against the global time g_frame_parameters.time) */
+/* The first part holds the present values, which timed_effect_update works out for each frame. From
+   is_enabled on come the settings: most pairs of an initial and a target value have a start and an end
+   time, in seconds on the clock of g_frame_parameters.time. A clip distance of 0 leaves the renderer's
+   default in place. */
 struct s_timed_effect_globals
 {
 	word unknown00;
@@ -86,12 +89,13 @@ struct s_timed_effect_globals
 	byte unknown1ad[3];
 	dword bitmap_tag_index;
 	byte unknown1b4[0x1f8 - 0x1b4];
-	real values[32][2];	/* the timed values (020560) */
+	real values[32][2];	/* the start and end value of each value timed_effect_get_value returns */
 	real times[32][2];	/* their start and end times */
 	real screen_gamma;
 };
 
-/* the per-frame parameter block frame_apply_parameters copies in one piece (0x485898..0x4858b0) */
+/* The parameters of the frame being drawn; frame_apply_parameters copies them in one piece. time is in
+   seconds. */
 struct s_render_frame_parameters
 {
     long mode;

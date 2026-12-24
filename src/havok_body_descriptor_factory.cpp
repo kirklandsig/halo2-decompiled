@@ -1,8 +1,8 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): creates an object of 0xa0 bytes from
-// its description.
+// Creating a rigid body from its description. Havok is a third-party physics library.
 #include "havok_body_motion_entity.h"
 
+// The class must have its full size here, because operator new allocates and records it.
 typedef char assert_body_size[sizeof(c_havok_rigid_body) == 0xa0 ? 1 : -1];
 
 // Creates a rigid body with the supplied shape, motion and mass properties.

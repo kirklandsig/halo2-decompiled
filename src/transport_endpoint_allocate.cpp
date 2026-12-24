@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* TRANSPORT_ENDPOINT_ALLOCATE.CPP: allocates a transport endpoint
-   (include/network_socket.h), with no socket yet, while the transport is up */
+/* Creates transport endpoints (include/network_socket.h), the objects the network code sends and receives
+   through. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -33,8 +33,8 @@ PRIVATE s_transport_endpoint *transport_endpoint_allocate()
 	return endpoint;
 }
 
-/* a new endpoint of a type, or none when the transport is not started or
-   the allocation fails */
+/* Creates an endpoint that has no socket yet; transport_endpoint_open_for_type picks the protocol by the
+   type. Returns null when the transport is not started or the allocation fails. */
 // @retail 0xb4d50
 s_transport_endpoint *transport_endpoint_allocate(word type)
 {

@@ -1,17 +1,14 @@
-/* HUD_MESSAGES.H: the one-time hud messages a script shows by index
-   (src/hud_messages.cpp) */
+/* Scripts and gameplay code share the flags set by one-time campaign messages. */
 
 #ifndef HUD_MESSAGES_H
 #define HUD_MESSAGES_H
 
 #include "globals.h"
 
-/* whether each message has been shown (hs_game_evaluators.cpp) */
-/* Entry 8 stops player shields from recharging by themselves: hits of one damage type refill them.
-   Entry 10 triples the impulse that damage gives to objects in the campaign. */
+/* Showing a message also enables the corresponding campaign modifier. */
 extern bool g_campaign_modifiers_active[16];
 
-/* whether the message has been shown; outside game state 1 none has */
+/* Only indices 0 through 14 can be active. Outside the campaign the query always returns false. */
 inline bool function_2ac270_get(long index)
 {
 	if (index >= 0 && index < 15 && g_current_game_options->state == 1)

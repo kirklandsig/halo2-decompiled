@@ -1,31 +1,25 @@
 #ifndef HAVOK_SWEEP_QUANTIZATION_H
 #define HAVOK_SWEEP_QUANTIZATION_H
-// Havok (third-party physics library): the three-axis sweep's shared inline
-// pieces (havok_axis_sweep.h): quantizing a corner or a box to 16-bit words,
-// clearing a bit array in 16-byte blocks, flipping and clearing a box's bit,
-// and the y/z overlap test of two boxes. (src/havok_axis_sweep.cpp,
-// src/havok_sweep_all_bounds.cpp, src/havok_sweep_box_membership.cpp, src/unknown_2e3370.cpp,
-// src/havok_sweep_casts.cpp, src/havok_sweep_move_boxes.cpp, src/havok_sweep_batches.cpp)
+// The sweep converts world coordinates to 16-bit endpoints and tracks candidate boxes in a bit array.
+// It uses the sorted y and z endpoint positions to rule out boxes that overlap only on x.
 #include <xmmintrin.h>
 #include "havok_axis_sweep.h"
 
-// a corner quantized to four 16-bit words
 union s_havok_quantized_corner
 {
 	unsigned short words[4];
 	unsigned __int64 whole;
 };
 
-// a box quantized: its lower words (the low bit cleared) and its upper words
-// (the low bit set), widened to 32 bits
+// Each 16-bit endpoint occupies a 32-bit slot here.
 struct __declspec(align(16)) s_havok_bounds16
 {
 	unsigned long low[4];
 	unsigned long high[4];
 };
 
-// a corner moved by `offset`, scaled, clamped between `floor` and `ceiling`
-// and quantized: the float's integer part, above the bias, in 16-bit words
+// Offsets, scales and clamps each coordinate. Adding the bias puts the integer part in bits
+// 7 through 22 of the floating-point representation.
 __forceinline void havok_sweep_quantize_corner(__m128 const &corner, __m128 const &offset, __m128 const &scale,
 	__m128 const &floor, __m128 const &ceiling, s_havok_quantized_corner &out)
 {
@@ -46,8 +40,8 @@ __forceinline void havok_sweep_quantize_corner(__m128 const &corner, __m128 cons
 	out.words[3] = (short)(quantized.lanes[3] >> 7);
 }
 
-// both corners of a box, the lower one rounded down to an even word and the
-// upper one up to an odd word
+// Rounds lower endpoints down to even values and upper endpoints up to odd values.
+// This places the lower endpoint first when both quantize to the same coordinate.
 __forceinline void havok_sweep_quantize_box(c_havok_axis_sweep const *sweep, s_havok_sweep_bounds const &box, s_havok_bounds16 &out)
 {
 	s_havok_quantized_corner lower;
@@ -64,7 +58,8 @@ __forceinline void havok_sweep_quantize_box(c_havok_axis_sweep const *sweep, s_h
 	out.high[2] = upper.words[2] | 1;
 }
 
-// zeroes `bytes` bytes (and up to 16 more) in 16-byte blocks
+// Clears whole 16-byte blocks, including the block starting at the byte count if it is aligned.
+// Callers reserve up to 16 extra bytes for the final store.
 __forceinline void havok_sweep_clear_flag_blocks(void *block, long bytes)
 {
 	long blocks = bytes >> 4;
@@ -77,7 +72,6 @@ __forceinline void havok_sweep_clear_flag_blocks(void *block, long bytes)
 	}
 }
 
-// flips box `id`'s bit
 __forceinline void havok_sweep_toggle_box_bit(long *bits, int id)
 {
 	int const word = id >> 5;
@@ -85,7 +79,6 @@ __forceinline void havok_sweep_toggle_box_bit(long *bits, int id)
 	bits[word] ^= bit;
 }
 
-// clears box `id`'s bit
 __forceinline void havok_sweep_clear_box_bit(long *bits, int id)
 {
 	int const word = id >> 5;
@@ -93,8 +86,8 @@ __forceinline void havok_sweep_clear_box_bit(long *bits, int id)
 	bits[word] &= ~bit;
 }
 
-// sets `apart` non-zero when the boxes are apart on y or z: either difference
-// of a box's upper words and the other's lower words goes negative
+// Each subtraction compares an upper endpoint with the opposite lower endpoint on y and z.
+// A sign bit in either half of the result signals a gap on that axis.
 __forceinline void havok_sweep_has_yz_gap(s_havok_sweep_box const &box, s_havok_sweep_box const &other, unsigned long &apart)
 {
 	unsigned long const other_lower = ((unsigned long const *)other.slots)[0];
@@ -107,7 +100,6 @@ __forceinline void havok_sweep_has_yz_gap(s_havok_sweep_box const &box, s_havok_
 	apart &= 0x80008000;
 }
 
-// non-zero when the boxes are apart on y or z
 __forceinline unsigned long havok_sweep_has_yz_gap(s_havok_sweep_box const &box, s_havok_sweep_box const &other)
 {
 	unsigned long apart;

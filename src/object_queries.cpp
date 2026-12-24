@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* OBJECT_QUERIES.CPP: object queries: a node matrix, whether an object or one
-   of its parents is hidden, the location of an object's ultimate parent. */
+/* Answers questions about an object: the matrix of a node, whether the object or a parent is hidden,
+   and the location and velocities of its topmost parent. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -49,6 +49,7 @@ transform4x3f *object_node_transform(long object_index, short node_index)
 	return (transform4x3f *)((byte *)object + object->node_matrices_offset) + node_index;
 }
 
+// Tells whether an object or any of its parents is hidden, by the object's own flag or by its table entry's.
 // @retail 0xb9ce0
 bool object_or_parent_hidden(long object_index)
 {
@@ -66,9 +67,8 @@ bool object_or_parent_hidden(long object_index)
 	return false;
 }
 
-/* the location of an object's root (the topmost parent); returns the location it
-   filled in: retail leaves that pointer in eax, and only a function that returns it
-   takes the object in ecx and the location in eax as retail does */
+// Copies the location of an object's topmost parent. It returns the pointer it was given to match the
+// original's code.
 // @retail 0xba300
 s_location *object_get_root_location(long object_index, s_location *location)
 {
@@ -83,7 +83,7 @@ s_location *object_get_root_location(long object_index, s_location *location)
 	return location;
 }
 
-/* an element (0xa0 bytes) of the havok components, g_havok_components */
+/* The parts of a physics component, an entry of g_havok_components, read here. */
 struct s_object_query_havok_component
 {
 	byte unknown00[0x18];
@@ -97,7 +97,8 @@ struct s_havok_component;
 void havok_component_rigid_body_linear_velocity_get(s_havok_component *component, long rigid_body_index, vector3f *velocity);
 void havok_component_rigid_body_angular_velocity_get(s_havok_component *component, long rigid_body_index, vector3f *velocity);
 
-// Reads the linear and angular velocity of an object's topmost parent, from its physics body if any.
+// Reads the linear and angular velocity of an object's topmost parent, from its physics body if it has one.
+// Either output may be null. An object marked as stationary has no velocity.
 // @retail 0xba1d0
 void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity)
 {

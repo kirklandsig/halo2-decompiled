@@ -1,8 +1,9 @@
-#include "transport_and_player_cache.h"
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* ONLINE_TASKS.CPP: the online tasks (the data array g_online_tasks, 24 tasks of
-   0x14 bytes) */
+/* The online tasks: up to 24 requests to the online service at a time, which are created here, updated
+   once per update of the network, polled by the code that waits for them, and closed. Also the state of the
+   logon. */
 
+#include "transport_and_player_cache.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -15,12 +16,10 @@
 #include "window_channels.h"
 #include "online_presence_cache.h"
 
-/* the presence-name cache (online_presence_cache.h); its task index starts
-   as NONE */
+/* the team names of other users, filled by presence_name_cache_update */
 s_presence_name_cache g_online_presence_name_cache = { { 0 }, NONE, 0 };
 
-/* the two development addresses the local machine's address (g_transport_and_bandwidth_globals.hardware_address,
-   globals.h) is compared with */
+/* the network addresses of the two machines that count as development machines */
 const s_online_address g_online_development_address_table[2] =
 {
 	{ 0x00, 0x0d, 0x3a, 0x5d, 0xd1, 0xf1 },
@@ -39,6 +38,8 @@ void online_tasks_initialize(void)
 	g_online_presence_name_cache.task_index = NONE;
 }
 
+// Gets the status of a task: 0 started, 1 running with results already there, 2 finished, 3 failed, 4 not
+// started, 5 gone.
 // @retail 0x6b5d0
 long online_task_poll(long task_index)
 {
@@ -60,6 +61,7 @@ long online_task_poll(long task_index)
 	return status;
 }
 
+// Takes a free task and clears it; the caller starts the request and sets the flags and the type.
 // @retail 0x6b6f0
 inline long online_task_new(void)
 {
@@ -76,13 +78,14 @@ inline long online_task_new(void)
 	return task_index;
 }
 
+// Gets the type of a task, without testing that it still exists.
 // @retail 0x6b7e0
 long online_task_get_type(long task_index)
 {
 	return ((s_online_operation_record *)g_online_tasks->data)[task_index & 0xffff].type;
 }
 
-/* retail inlines the data iterator here (record_pool.cpp is built /Ob1) */
+/* starts a walk over the tasks */
 static inline void online_task_iterator_new(s_record_pool_iterator *iterator)
 {
 	iterator->data = g_online_tasks;
@@ -90,45 +93,44 @@ static inline void online_task_iterator_new(s_record_pool_iterator *iterator)
 	iterator->datum_index = NONE;
 }
 
-/* the data iterator as the task lookup 0x6b800 inlines it: retail
-   reads the pool's high water index again on every step of the bitmap scan
-   (`mov reg, [data + 0x38]` inside the loop), hence the volatile read */
-PRIVATE __forceinline long online_tasks_next_used_index(s_record_pool *arg_0, long arg_1)
+/* finds the next used place of the pool from index on, or NONE. The volatile read is written this way to
+   match the original's code. */
+PRIVATE __forceinline long online_tasks_next_used_index(s_record_pool *pool, long index)
 {
- long local_0 = NONE;
- if (arg_1 >= 0)
+ long result = NONE;
+ if (index >= 0)
  {
-  for (; arg_1 < *(const volatile long *)&arg_0->high_water_index; arg_1++)
+  for (; index < *(const volatile long *)&pool->high_water_index; index++)
   {
-   if (arg_0->bitmap[arg_1 >> 5] & (1 << (arg_1 & 0x1f)))
-   { local_0 = arg_1; break; }
+   if (pool->bitmap[index >> 5] & (1 << (index & 0x1f)))
+   { result = index; break; }
   }
  }
- return local_0;
+ return result;
 }
 
-PRIVATE __forceinline byte *online_task_iterator_advance(s_record_pool_iterator *arg_0)
+/* moves a walk to the next task, or returns null at the end */
+PRIVATE __forceinline byte *online_task_iterator_advance(s_record_pool_iterator *iterator)
 {
- s_record_pool *local_0 = arg_0->data;
- long local_1 = online_tasks_next_used_index(local_0, arg_0->index + 1);
- byte *local_2;
- if (local_1 != NONE)
+ s_record_pool *pool = iterator->data;
+ long absolute_index = online_tasks_next_used_index(pool, iterator->index + 1);
+ byte *task;
+ if (absolute_index != NONE)
  {
-  local_2 = local_0->data + local_0->size * local_1;
-  arg_0->index = local_1;
-  arg_0->datum_index = (*(short *)local_2 << 16) | local_1;
+  task = pool->data + pool->size * absolute_index;
+  iterator->index = absolute_index;
+  iterator->datum_index = (*(short *)task << 16) | absolute_index;
  }
  else
  {
-  arg_0->index = local_0->maximum_count;
-  arg_0->datum_index = NONE;
-  local_2 = 0;
+  iterator->index = pool->maximum_count;
+  iterator->datum_index = NONE;
+  task = 0;
  }
- return local_2;
+ return task;
 }
 
-/* the datum index of the first task of a type for a controller (NONE or
-   0xff match any controller), or NONE */
+/* gets the index of the first task of a type for a controller (NONE or 0xff match any controller), or NONE */
 // @retail 0x6b800
 long online_task_find(long type, long controller_index)
 {
@@ -148,8 +150,8 @@ long online_task_find(long type, long controller_index)
 	return result;
 }
 
-/* counts the matching tasks, but stops at the first (callers compare the
-   count with 2) */
+/* tells whether there is a task of a type for a controller: 1 or 0. Several callers compare the result
+   with 2 to limit the number of tasks, so their limit never applies. */
 // @retail 0x6b890
 long online_task_exists(long type, long controller_index)
 {
@@ -171,6 +173,7 @@ long online_task_exists(long type, long controller_index)
 	return result;
 }
 
+/* a walk over the tasks that keeps the pool a second time, to match the original's code */
 struct s_online_task_iterator
 {
 	s_record_pool *data;
@@ -204,8 +207,9 @@ static __forceinline s_online_operation_record *online_task_iterator_step(s_onli
 	return (s_online_operation_record *)result;
 }
 
-/* disposes every task, the logon (0), change-logon (1), friends (2), mute
-   list startup (11) and 33 tasks only once the tasks that need them are gone */
+/* Closes every task. The tasks that others depend on wait until those are gone: the logon (type 0) goes
+   last, before it the change of the logged-on users (1), the friends (2) and the presence (33); the start of
+   the mute list (11) waits for the mute lists (12). */
 // @retail 0x6b950
 void online_tasks_dispose_all(void)
 {
@@ -306,6 +310,8 @@ s_online_operation_record *online_task_from_index(long task_index)
 	return online_task_try_get(task_index);
 }
 
+// Gets the string for the title of the wait screen, by the task's type; 0 if the task is gone and NONE for a
+// type without one.
 // @retail 0x6ba80
 long online_task_get_title(long task_index)
 {
@@ -459,6 +465,7 @@ long online_task_get_title(long task_index)
 	return result;
 }
 
+// Gets the string for the description of the wait screen, in the same way as online_task_get_title.
 // @retail 0x6bd10
 long online_task_get_description(long task_index)
 {
@@ -612,6 +619,7 @@ long online_task_get_description(long task_index)
 	return result;
 }
 
+// Tells by its network address whether this is a development machine; those use test files in online storage.
 // @retail 0x6bfa0
 void online_check_development_address(void)
 {
@@ -628,15 +636,17 @@ void online_check_development_address(void)
 	g_online_is_development_machine = development;
 }
 
-/* src/transport_state.cpp, src/online_presence.cpp */
 bool transport_is_started(void);
 void online_presence_task_clear(long task_index);
-
 
 long g_online_logon_task_index = NONE;
 long g_online_last_logon_status = 10;
 bool g_online_logon_message_waiting;
 
+// Gets the status of the logon: 0 in progress, 1 connected, 2 the account needs attention, 3 an update is
+// required, 4 the service cannot be reached, 5 the connection was lost, 6 invalid user, 7 the user logged on
+// elsewhere, 8 the servers are busy, 10 any other failure. Without a task it is the last status that was
+// found.
 // @retail 0x6cd50
 long online_task_get_logon_status(long task_index)
 {
@@ -646,7 +656,7 @@ long online_task_get_logon_status(long task_index)
 	if (task_index == NONE)
 	{
 		result = g_online_last_logon_status;
-		goto local_0;
+		goto return_status;
 	}
 	task = online_task_from_index(task_index);
 	if (!task)
@@ -657,14 +667,14 @@ long online_task_get_logon_status(long task_index)
 	if (!handle || handle == (void *)NONE)
 	{
 		result = 10;
-		goto local_1;
+		goto store_status;
 	}
 	if (!transport_is_started())
 	{
 		task->flag_bits.failed = true;
 		task->result = 5;
 		result = 5;
-		goto local_1;
+		goto store_status;
 	}
 	switch (XOnlineLogonTaskGetResults((XONLINETASK_HANDLE)handle))
 	{
@@ -677,17 +687,19 @@ long online_task_get_logon_status(long task_index)
 	case XONLINE_E_LOGON_USER_ACCOUNT_REQUIRES_MANAGEMENT: result = 2; break;
 	case XONLINE_S_LOGON_USER_HAS_MESSAGE: g_online_logon_message_waiting = true;
 	default: result = 10; break;
-	case XONLINE_S_LOGON_CONNECTION_ESTABLISHED: result = 1; goto local_1;
-	case S_OK: result = 0; goto local_1;
+	case XONLINE_S_LOGON_CONNECTION_ESTABLISHED: result = 1; goto store_status;
+	case S_OK: result = 0; goto store_status;
 	}
 	task->flag_bits.failed = true;
 	task->result = result;
-local_1:
+store_status:
 	g_online_last_logon_status = result;
-local_0:
+return_status:
 	return result;
 }
 
+// Lets the service go on with a task's request and returns the result. Without a connection it is 0x80151000,
+// and E_FAIL if there is no request; the logon itself needs only the transport.
 // @retail 0x6c670
 HRESULT online_task_continue(s_online_operation_record *task)
 {
@@ -702,6 +714,7 @@ HRESULT online_task_continue(s_online_operation_record *task)
 	return result;
 }
 
+// Goes on with a task and sets its flags from the result: running, finished or failed.
 // @retail 0x6c450
 HRESULT online_task_update(s_online_operation_record *task)
 {
@@ -717,7 +730,7 @@ HRESULT online_task_update(s_online_operation_record *task)
 			task->flags |= 2;
 			break;
 		case XONLINETASK_S_SUCCESS:
-			{} // falls through; the separate case keeps retail's binary-search switch
+			{} // Falls through. The separate case is written this way to match the original's code.
 		default:
 			task->flags = (task->flags & ~1) | 4;
 			break;
@@ -730,7 +743,8 @@ HRESULT online_task_update(s_online_operation_record *task)
 	return result;
 }
 
-// Closes a task, letting the friends tasks finish their work first, and frees it.
+// Closes a task and frees it. The friends tasks may first finish their work, and a presence task takes back
+// the presence.
 // @retail 0x6b640
 void online_task_close(long task_index)
 {
@@ -768,6 +782,7 @@ void online_task_close(long task_index)
 	}
 }
 
+// Takes a free task if the logon is established; otherwise NONE.
 // @retail 0x6b730
 long online_task_new_if_logged_on(void)
 {
@@ -776,6 +791,7 @@ long online_task_new_if_logged_on(void)
 	return NONE;
 }
 
+// Closes a task and takes a new one with the same index, type and controller, ready to be started again.
 // @retail 0x6b780
 void online_task_restart(long task_index)
 {
@@ -790,6 +806,7 @@ void online_task_restart(long task_index)
 	new_task->flags = 0;
 }
 
+// Gets the status of the logon; false if there is no logon task, and then it is the last status.
 // @retail 0x6c7c0
 bool online_get_logon_status(long *status)
 {
@@ -798,13 +815,14 @@ bool online_get_logon_status(long *status)
 	return valid;
 }
 
-// Tells whether the logon to Xbox Live is established.
+// Tells whether the logon to the online service is established.
 // @retail 0x6c7e0
 bool online_is_logged_on()
 {
 	return online_logon_connected();
 }
 
+// Gets how open the network address translation is: 1 open, 2 moderate, 3 strict, 0 unknown or not logged on.
 // @retail 0x6b550
 long online_get_nat_type(void)
 {
@@ -827,6 +845,7 @@ long online_get_nat_type(void)
 	return nat_type;
 }
 
+// Tells the online service the state of a user, with the session they are in, or none.
 // @retail 0x6d040
 void online_set_notification_state(const XNKID *session_id, DWORD user_index, BYTE *state_data, DWORD state_flags)
 {
@@ -844,7 +863,8 @@ void online_set_notification_state(const XNKID *session_id, DWORD user_index, BY
 void __stdcall online_messages_enumerate(DWORD controller_index, s_entry *entries, long *count);
 bool player_slot_is_guest(long index);
 
-/* retrieves a pending Xbox Live notification for a non-guest controller */
+/* gets a waiting notification of the online service for a controller that is no guest, and finds the
+   message it belongs to among the user's messages */
 // @retail 0x6d080
 bool online_notification_receive(long controller, s_channel_message *result)
 {
@@ -891,13 +911,12 @@ bool online_notification_receive(long controller, s_channel_message *result)
 
 #include "session_channel_observer.h"
 
-
-
 void bandwidth_estimate_recalculate(void);
 void transport_reset(void);
 long online_task_get_change_logon_status(s_online_operation_record *task);
 bool __stdcall online_logon_finish(s_online_operation_record *task);
 
+/* ends the logon as failed; a status that tells of no failure becomes 10 */
 static __forceinline void online_task_logon_failed(s_online_operation_record *task)
 {
 	task->flag_bits.finished = true;
@@ -906,7 +925,8 @@ static __forceinline void online_task_logon_failed(s_online_operation_record *ta
 		task->result = 10;
 }
 
-// Continues the logon task and finishes the logon once it is connected; false if the logon failed.
+// Goes on with the logon task and finishes the logon once it is connected; false if the logon failed. Once it
+// is connected, the control of the bandwidth starts.
 // @retail 0x6c2a0
 bool online_logon_task_update(s_online_operation_record *task, long task_index)
 {
@@ -942,8 +962,8 @@ bool online_logon_task_update(s_online_operation_record *task, long task_index)
 	return result;
 }
 
-/* Continues a task and maps its status to a result code; every outcome but
-   success marks the task finished and failed. */
+/* Goes on with the task that changes the logged-on users, and keeps the result as a logon status. The
+   change is over with 0x1513f1; every failure marks the task finished and failed. */
 // @retail 0x6c360
 bool online_change_logon_task_update(s_online_operation_record *task)
 {
@@ -999,12 +1019,12 @@ bool online_change_logon_task_update(s_online_operation_record *task)
 	return result;
 }
 
-
 extern bool g_online_offering_has_unseen_downloads;
 long online_friends_startup(void);
 void online_file_task_finished(long result, long task_index);
 
-// Updates a started task in the way its type needs, and disposes of it once it may go.
+// Updates a started task in the way its type needs. A finished task that closes by itself goes at the update
+// after the one that finished it. False if the logon failed.
 // @retail 0x6c560
 bool online_task_update_by_type(s_online_operation_record *task, long task_index)
 {
@@ -1058,9 +1078,9 @@ bool online_task_update_by_type(s_online_operation_record *task, long task_index
  return result;
 }
 
-
 void presence_name_cache_update(s_presence_name_cache *cache);
 
+/* the walk over the tasks once more, in the form that matches the original's code of online_tasks_update */
 static __forceinline long online_task_next_absolute_index(s_record_pool *data, long index)
 {
  long result = NONE;
@@ -1100,7 +1120,8 @@ static __forceinline s_online_operation_record *online_task_next(s_record_pool_i
  return result;
 }
 
-// Updates every online task while logging or logged on, then the cache of team names.
+// Updates every online task while logging on or logged on, then the cache of team names. When the logon
+// fails, the other tasks wait for the next update.
 // @retail 0x6b4a0
 void online_tasks_update(void)
 {

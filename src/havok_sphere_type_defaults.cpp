@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): constructing a description in place.
+// The sphere type callback constructs a description in the caller's storage.
+// The radius starts at the default for convex shapes.
 #include <new>
 
 struct s_havok_shape_description
@@ -21,7 +22,6 @@ struct s_havok_radius_description : s_havok_convex_description
 	s_havok_radius_description();
 };
 
-// Constructs the default description of a sphere in the given memory.
 // @retail 0x2df460
 void __cdecl havok_sphere_type_init_description(void *memory)
 {

@@ -1,15 +1,7 @@
-/* OBJECT_TAG_DEFINITIONS.H: the object, unit and biped definition tags as the
-   Xbox map lays them out (g_tag_instances[definition_index & 0xffff].bytes)
-
-   Field names mostly follow the Halo 2 Editing Kit's (H2EK) tag fields; a few
-   are this project's own descriptive names. The layout
-   agrees with Project Cartographer's documented Halo 2 Vista layouts at every
-   offset our code reads. A unit tag starts with the object's fields and a
-   biped tag with the unit's, so a definition is the object part, then the
-   unit part, then the biped part. The comments give each field's offset from
-   the start of the tag, the form the raw reads used (definition + 0x1f8).
-
-   String ids are longs and angles are reals, as elsewhere in this project. */
+/* The definition tags of objects, units and bipeds as they lie in the map file. A unit tag starts with the
+   object's fields and a biped tag with the unit's. The comments give offsets from the start of the tag, or
+   with a plus sign from the start of the struct; code that reads a tag through a byte pointer
+   (g_tag_instances[definition_index & 0xffff].bytes) uses the same offsets. String ids are longs. */
 
 #ifndef OBJECT_TAG_DEFINITIONS_H
 #define OBJECT_TAG_DEFINITIONS_H
@@ -21,9 +13,7 @@
 
 /* ---- object ('obje', 0xbc bytes) ---- */
 
-/* the object tag; every object tag starts with it. carries_objects and
-   model_tag_index are the names object_list.cpp and scenery_animation.cpp
-   read these fields by. */
+/* the object tag; the tag of every kind of object starts with it */
 struct s_object_definition
 {
 	short object_type;                                  /* 0x00 */
@@ -33,7 +23,7 @@ struct s_object_definition
 		struct
 		{
 			word : 6;
-			word carries_objects : 1;                   /* goes in the object list (H2EK: early mover) */
+			word carries_objects : 1;                   /* can carry other objects (object_list.cpp) */
 			word : 9;
 		};
 	};
@@ -85,7 +75,7 @@ typedef char assert_object_definition_preload_list[(offsetof(s_object_definition
 
 /* ---- unit ('unit', 0x1ec bytes) ---- */
 
-/* a unit's (or a seat's) camera */
+/* a unit's camera */
 struct s_unit_definition_camera
 {
 	long camera_marker_name;                            /* +0x00 */
@@ -96,8 +86,8 @@ struct s_unit_definition_camera
 };
 typedef char assert_unit_definition_camera_size[(sizeof(s_unit_definition_camera) == 0x1c) ? 1 : -1];
 
-/* how much acceleration a unit (or a seat's rider) takes before its actions
-   fail */
+/* how acceleration acts on a unit: a scale for each of its axes (forward, sideways, up), then the limits of
+   the scaled acceleration. A seat holds the same data at +0x24 for its rider. */
 struct s_unit_seat_acceleration
 {
 	vector3f acceleration_range;                        /* +0x00 */
@@ -106,7 +96,7 @@ struct s_unit_seat_acceleration
 };
 typedef char assert_unit_seat_acceleration_size[(sizeof(s_unit_seat_acceleration) == 0x14) ? 1 : -1];
 
-/* the damage effects of boarding and melee */
+/* the damage tags for boarding a vehicle and for melee attacks */
 struct s_unit_boarding_melee
 {
 	s_tag_reference boarding_melee_damage;              /* +0x00 */
@@ -117,6 +107,7 @@ struct s_unit_boarding_melee
 };
 typedef char assert_unit_boarding_melee_size[(sizeof(s_unit_boarding_melee) == 0x28) ? 1 : -1];
 
+/* how strong a unit's boost gets and how it builds up and falls off */
 struct s_unit_boost
 {
 	real boost_peak_power;                              /* +0x00 */
@@ -203,7 +194,7 @@ struct s_biped_definition_lock_on
 };
 typedef char assert_biped_definition_lock_on_size[(sizeof(s_biped_definition_lock_on) == 0x8) ? 1 : -1];
 
-/* how a character walks: the slopes it can climb */
+/* how a character walks on slopes; the last five fields hold the angles above as a sine or cosine */
 struct s_biped_movement_ground
 {
 	real maximum_slope_angle;                           /* +0x00 */
@@ -309,7 +300,7 @@ struct s_biped_definition
 typedef char assert_biped_struct_definition_size[(sizeof(s_biped_struct_definition) == 0x314 - 0x1ec) ? 1 : -1];
 typedef char assert_biped_definition_size[(sizeof(s_biped_definition) == 0x314) ? 1 : -1];
 
-/* the offsets the converted reads in bipeds.cpp depend on */
+/* checks that the fields bipeds.cpp reads are at their offsets in the tag */
 typedef char assert_unit_definition_flags[(offsetof(s_unit_definition, unit.flags) == 0xbc) ? 1 : -1];
 typedef char assert_unit_definition_default_team[(offsetof(s_unit_definition, unit.default_team) == 0xc0) ? 1 : -1];
 typedef char assert_unit_definition_seats[(offsetof(s_unit_definition, unit.seats.address) == 0x1cc) ? 1 : -1];

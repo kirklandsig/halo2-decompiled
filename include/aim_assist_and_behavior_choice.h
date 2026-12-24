@@ -1,7 +1,7 @@
-/* AIM_ASSIST_AND_BEHAVIOR_CHOICE.H: the candidate lists of aim_assist_and_behavior_choice.cpp (guessed
-   layouts; only the fields used are named). The slot owner (s_actor_view), the
-   handlers and the tag element are in slot_handler.h; the handler table
-   g_actor_behavior_handler_table is defined in actor_behavior.cpp. */
+/* The lists from which an ai behavior group chooses its children, and the settings by which aiming candidates
+   are sorted (aim_assist_and_behavior_choice.cpp). Only the fields in use are named. The actor (s_actor_view)
+   and the behavior handlers are in slot_handler.h; g_actor_behavior_handler_table is in
+   actor_behavior.cpp. */
 
 #ifndef AIM_ASSIST_AND_BEHAVIOR_CHOICE_H
 #define AIM_ASSIST_AND_BEHAVIOR_CHOICE_H
@@ -9,7 +9,10 @@
 #include "base_definitions.h"
 #include "slot_handler.h"
 
-/* a node of the list that candidate actions are linked into */
+/* A child of a behavior group, with the layout of s_slot_child (slot_handler.h). key is its behavior type. A
+   child with can_interrupt set may take over from one that runs. timer_index and delay_seconds hold it back
+   (actor_behavior_get_child_priority). next and order link requested behaviors to a child
+   (actor_behavior_link_requests). */
 struct s_action_node
 {
 	short key;
@@ -26,6 +29,8 @@ struct s_action_node
 	byte unknown12[2];
 };
 
+/* An extra child for a group. kind says where it goes: 0 before the first child, 1 before the child of the
+   type key, 2 in place of that child, 3 after it, 4 after the last child. */
 struct s_candidate_entry
 {
 	short kind;
@@ -33,6 +38,7 @@ struct s_candidate_entry
 	s_action_node node;
 };
 
+/* the extra children that an actor type gives to one group; type is the group's behavior type */
 struct s_candidate_list
 {
 	short type;
@@ -42,19 +48,19 @@ struct s_candidate_list
 	byte unknown0a[2];
 };
 
-/* three rows of one candidate entry per handler */
+/* one requested behavior for each group, by the group's behavior type */
 struct s_candidate_table
 {
 	s_candidate_entry entries[0x83];
 };
 
-/* five dwords: a set of 0x83 bits */
+/* a set of behavior types, one bit for each of the 0x83 types */
 struct s_flag_bits
 {
 	dword d[5];
 };
 
-/* the sort settings (g_aim_assist_sort_settings): flags at +0x14 */
+/* the weapon's aim limits (s_sort_weight_view) as the sorting reads them, only for their flags */
 struct s_sort_globals
 {
 	byte unknown00[0x14];

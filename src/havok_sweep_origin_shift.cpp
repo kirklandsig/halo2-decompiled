@@ -1,8 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a step of an iterative solver: asks
-// for the response against the reversed direction, accumulates it, offsets
-// the accumulated value by the reciprocal scales, and returns the response
-// reversed.
+// The sweep shifts its origin in world units and keeps both corner offsets in step.
+// The sorting routines order endpoint slots, endpoints and boxes for the sweep.
 #include <xmmintrin.h>
 #include "havok_axis_sweep.h"
 
@@ -23,14 +21,15 @@ public:
 	virtual void slot_9() {}
 	virtual void respond(__m128 const *direction, __m128 *out, void *context) {}
 
-	__m128 accumulated; // at 0x10: the vtable pointer is padded to the vector alignment
+	__m128 accumulated; // Padding after the virtual table pointer aligns this vector at offset 0x10.
 	__m128 offset;
 	float scale[3];
 
 	void havok_sweep_move_origin(__m128 const *direction, __m128 *out, void *context);
 };
 
-// Shifts all endpoints against the given offset, corrects the offsets and returns the shift applied.
+// Shifts the endpoints opposite to the requested origin change and returns the actual origin shift.
+// The upper offset stays one quantized step above the lower offset on each axis.
 // @retail 0x2e0120
 void c_havok_sweep_origin_view::havok_sweep_move_origin(__m128 const *direction, __m128 *out, void *context)
 {
@@ -48,19 +47,18 @@ void c_havok_sweep_origin_view::havok_sweep_move_origin(__m128 const *direction,
 	*out = _mm_xor_ps(response, *(__m128 const *)g_havok_vector_sign_mask);
 }
 
-// an entry sorted by its 16-bit key
 struct s_havok_sort_entry
 {
 	unsigned short key;
 	unsigned short value;
 };
 
-// the order the sort compares by, an empty object passed by value
+// The sort passes its empty ordering object by value.
 struct s_havok_slot_order
 {
 };
 
-// sorts the 16-bit values from low to high (both included)
+// Sorts slot numbers in ascending order, including both boundary indices.
 // @retail 0x2e01c0
 void __cdecl havok_sweep_sort_slots(unsigned short *entries, int low, int high, s_havok_slot_order order)
 {
@@ -103,7 +101,7 @@ struct s_havok_endpoint_order
 {
 };
 
-// sorts the entries from low to high (both included) by key
+// Sorts endpoints by their 16-bit coordinates, including both boundary indices.
 // @retail 0x2e0250
 void __cdecl havok_sweep_sort_endpoints(s_havok_sort_entry *entries, int low, int high, s_havok_endpoint_order order)
 {
@@ -142,7 +140,7 @@ void __cdecl havok_sweep_sort_endpoints(s_havok_sort_entry *entries, int low, in
 	}
 }
 
-// sorts the entries from low to high (both included) by key
+// Sorts boxes by their lower x coordinates, including both boundary indices.
 // @retail 0x2e02d0
 void __cdecl havok_sweep_sort_box_order(s_havok_sort_entry *entries, int low, int high, s_havok_endpoint_order context)
 {

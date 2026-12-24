@@ -1,4 +1,5 @@
 // @flags /O2 /GL-
+// The default constraint callbacks ignore entity events. Constraints can override individual callbacks.
 #include "havok_entity_listeners.h"
 
 void s_havok_constraint_interface::event_1(hkEntity *) {}

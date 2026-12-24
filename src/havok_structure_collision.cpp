@@ -1,3 +1,5 @@
+// The level BSP supplies the fixed collision body and an optional surface tree for physics queries.
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_shape_collection.h"
@@ -18,9 +20,9 @@ public:
  virtual dword next_key(dword) const { unsupported_query(); }
  virtual void const *make_shape(dword, void *) const { unsupported_query(); }
 
- static void operator delete(void *arg_0)
+ static void operator delete(void *collection)
  {
-  g_havok_memory_allocator->allocate((long)arg_0, ((c_havok_bsp_surface_collection *)arg_0)->flags, 0x22);
+  g_havok_memory_allocator->allocate((long)collection, ((c_havok_bsp_surface_collection *)collection)->flags, 0x22);
  }
 };
 class c_havok_block_allocator
@@ -30,11 +32,13 @@ public:
  virtual void slot1() = 0;
  virtual void slot2() = 0;
  virtual void slot3() = 0;
- virtual void *havok_shape_create_swept_child(long arg_0, long arg_1) = 0;
+
+ // This allocator slot takes a block size in bytes and a tag.
+ virtual void *havok_shape_create_swept_child(long size, long tag) = 0;
 };
 extern bool g_havok_rebuilding_simulation;
 extern c_havok_reference_counted *g_havok_bsp_surface_shape;
-void __stdcall loading_progress_begin(char const *arg_0);
+void __stdcall loading_progress_begin(char const *message);
 void loading_progress_end();
 void havok_scenery_map_rebuild();
 void havok_bsp_create_fixed_body();
@@ -44,7 +48,8 @@ PRIVATE __forceinline long havok_bsp_get_surface_tree()
  return *(long *)((byte *)g_loaded_level_section + 0x208);
 }
 
-// Builds the BSP body and creates a surface query shape when the BSP has a surface tree.
+// A simulation rebuild skips the scenery map update. When the BSP has a surface tree,
+// the new tree shape keeps a reference to the surface collection.
 // @retail 0x1c2910
 void havok_bsp_create_structure_shapes()
 {
@@ -53,15 +58,15 @@ void havok_bsp_create_structure_shapes()
  havok_bsp_create_fixed_body();
  if (*(long *)((byte *)g_loaded_level_section + 0x204) > 0)
  {
-  c_havok_bsp_surface_collection *local_0 = (c_havok_bsp_surface_collection *)((c_havok_block_allocator *)g_havok_memory_allocator)->havok_shape_create_swept_child(0xc, 0x22);
-  c_havok_block_allocator *local_2 = (c_havok_block_allocator *)g_havok_memory_allocator;
-  local_0->flags = 0xc;
-  local_0 = new (local_0) c_havok_bsp_surface_collection;
-  c_shape_library_base_a *local_1 = (c_shape_library_base_a *)local_2->havok_shape_create_swept_child(0x14, 0x22);
-  local_1->flags = 0x14;
-  local_1 = new (local_1) c_shape_library_base_a((c_havok_reference_counted *)local_0, havok_bsp_get_surface_tree());
-  g_havok_bsp_surface_shape = (c_havok_reference_counted *)local_1;
-  havok_reference_remove((c_havok_reference_counted *)local_0);
+  c_havok_bsp_surface_collection *surface_collection = (c_havok_bsp_surface_collection *)((c_havok_block_allocator *)g_havok_memory_allocator)->havok_shape_create_swept_child(0xc, 0x22);
+  c_havok_block_allocator *allocator = (c_havok_block_allocator *)g_havok_memory_allocator;
+  surface_collection->flags = 0xc;
+  surface_collection = new (surface_collection) c_havok_bsp_surface_collection;
+  c_shape_library_base_a *tree_shape = (c_shape_library_base_a *)allocator->havok_shape_create_swept_child(0x14, 0x22);
+  tree_shape->flags = 0x14;
+  tree_shape = new (tree_shape) c_shape_library_base_a((c_havok_reference_counted *)surface_collection, havok_bsp_get_surface_tree());
+  g_havok_bsp_surface_shape = (c_havok_reference_counted *)tree_shape;
+  havok_reference_remove((c_havok_reference_counted *)surface_collection);
  }
  loading_progress_end();
 }

@@ -1,7 +1,9 @@
 // @flags /O2 /Gr
+// Reads the appearance of a player from the cache of recently met players, for the lists that show it.
 #include "base_definitions.h"
 #include <string.h>
 
+// a player of the cache: the four colors, the model and the emblem
 struct s_player_status_source
 {
 	byte unknown00[0x4c];
@@ -12,6 +14,7 @@ struct s_player_status_source
 	byte emblem_flags;
 };
 
+// the appearance as the lists take it: the colors in value, then the model and the emblem's bytes in flags
 struct s_player_status_values
 {
 	long value;
@@ -20,7 +23,6 @@ struct s_player_status_values
 	long unknown0c;
 };
 
-// Fills an appearance with the colors, model and emblem of a cached player.
 // @retail 0x80de0
 void player_configuration_get_appearance(s_player_status_values *values, const s_player_status_source *source)
 {

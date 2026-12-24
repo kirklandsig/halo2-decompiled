@@ -1,16 +1,11 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the contact between a sphere and a
-// box, bracketed by two marks in the timing stream: the sphere's centre is
-// carried into the box's frame; outside the box, the contact is along the
-// line from the nearest point of the box, when it is within the tolerance;
-// inside, it is along the axis whose face is nearest. The contact keeps an
-// id the owner hands out once; a miss hands the id back.
+// The sphere and box share one contact ID across updates. The timing marks cover both the
+// contact test and changes to the owner's list of contacts.
 #include "havok_timer_marks.h"
 #include "havok_growable_array.h"
 #include "havok_agent_queries.h"
 #include "sphere_box_contact.h"
 
-// a contact: where the two sides touch, and its id
 struct s_havok_sphere_box_kept_contact
 {
 	s_havok_sphere_box_contact where;
@@ -32,8 +27,8 @@ public:
 	virtual void release_id(unsigned short id) {}
 };
 
-// the contact of a sphere with a box, added to the output with the id the
-// owner hands out; a miss drops it and hands the id back
+// The agent releases the ID on a miss. If the owner returns 0xffff for a new contact,
+// the agent discards the reserved output slot.
 // @retail 0x2f1b80
 void c_havok_sphere_box_update::havok_sphere_box_agent_update(void const *a, void const *b, void const *input, void *collector)
 {

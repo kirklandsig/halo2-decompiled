@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* PUSH_BUFFER_RESERVE.CPP: reserving room in the D3D push buffer (built with SSE,
-   apart from its neighbours in texture_creation.cpp) */
+/* Reserves room in the graphics device's command buffer, so that drawing code can write its commands there
+   directly. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -17,10 +17,12 @@ namespace D3D
 	dword volatile *WINAPI MakeRequestedSpace(dword fallback_size, dword requested_size);
 }
 
-/* retail calls it out of line */
+/* Never inlined, to match the original's code. */
 __declspec(noinline) bool push_buffer_reserve(dword **out, long count);
 
-// Gets room for a number of dwords in the push buffer, or returns false when 2048 or more are asked for.
+// Sets out to a place in the command buffer with room for count dwords, first having the device write its
+// pending state. When the current segment is nearly full, the device is asked for more space first. Returns
+// false and a null place when 2048 dwords or more are asked for.
 // @retail 0x15d00
 bool push_buffer_reserve(dword **out, long count)
 {

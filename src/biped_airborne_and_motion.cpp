@@ -1,10 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* BIPED_AIRBORNE_AND_MOTION.CPP: helpers for a biped's physics mode
-
-biped_mark_airborne meets biped_is_airborne's two conditions (bit 0 of +0x348 and the
-count at +0x399) at once; biped_apply_animation_offset moves a biped in an animation-driven mode
-(4 or 5) by an offset, or stores the offset; biped_restore_default_physics returns a biped to the
-mode biped_get_default_physics_mode gives. */
+/* Two helpers for the movement of a biped: one marks it as airborne at the start of a jump or a throw, the
+   other moves it by an offset while an animation controls its position. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -26,7 +22,7 @@ long biped_get_default_physics_mode(long object_index);
 void biped_set_flying_physics(long object_index);
 void biped_set_death_physics(long object_index);
 
-/* a float rounded to an integer by the x87 (fld, fistp) */
+/* rounds to an integer in the processor's current rounding mode */
 __forceinline long e57e0_round(real value)
 {
 	long result;
@@ -39,7 +35,8 @@ __forceinline long e57e0_round(real value)
 	return result;
 }
 
-/* sets bit 0 of +0x348 and the count at +0x399 to 0.18 seconds of ticks */
+/* Sets the airborne flag (bit 0 of +0x348) and sets the count of airborne ticks (+0x399) to the 0.18
+   seconds for which biped_is_airborne would otherwise wait. Also wakes the physics of the biped. */
 // @retail 0xe57e0
 void __stdcall biped_mark_airborne(long object_index)
 {
@@ -50,10 +47,8 @@ void __stdcall biped_mark_airborne(long object_index)
 	object_set_physics_at_rest(object_index, false);
 }
 
-/* in an animation-driven mode (4 or 5), moves the biped by the offset, or
-   keeps the offset at +0x3f8 for later */
-// Reading the x position through a raw cast, rather than through the position pointer, gives
-// retail's operand order for the x sum (offset first); the y and z sums keep the position first.
+/* In the two physics modes in which an animation controls the position (4 and 5), moves the biped by the
+   offset at once, or keeps the offset (+0x3f8, with a flag at +0x415) for the next physics update. */
 // @retail 0xe5840
 void biped_apply_animation_offset(long object_index, vector3f const *offset, bool move)
 {
@@ -67,6 +62,7 @@ void biped_apply_animation_offset(long object_index, vector3f const *offset, boo
 			point3f const *position = (point3f const *)(biped + 0x64);
 			point3f point;
 
+			/* x is read in another way than y and z to match the original's code */
 			point.x = *(real const *)(biped + 0x64) + offset->i;
 			point.y = position->y + offset->j;
 			point.z = position->z + offset->k;

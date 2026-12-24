@@ -1,12 +1,16 @@
+// @flags /O2 /Gr /arch:SSE
+/* Creates and deletes the simulation entities that keep objects the same on all machines of a distributed
+   network game, marks their changes and sends events about them. Two helpers for objects are here too:
+   waking an object, and getting its position in the world. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "matrix_products.h"
 #include "simulation_view_records.h"
 
-// @flags /O2 /Gr /arch:SSE
-
-/* local views of the simulation world, the object header data and the
-   objects (the other files keep their own views of the same data) */
+/* The simulation world and its entity table, as far as this file uses them. An entry has the state of an
+   entity for all machines: 1 in use, 2 marked for deletion, 4 created by this machine, 8 the first of a
+   chain, 0x10 a later one of a chain. */
 struct s_world_entry
 {
 	byte flag0 : 1;
@@ -57,7 +61,10 @@ bool entity_table_new_entities(long *identifiers, c_entry_table *table, long cou
 void replication_table_update(s_handle_peers *peers, long handle);
 void replication_table_update_chain(s_handle_peers *peers, long handle);
 
-// Creates an entity of a type for an object when this machine is the authority; returns it, or -1.
+// Creates an entity of the given type for an object, if this machine is the host of a distributed game.
+// Returns its identifier, or NONE. For a group of breakable surfaces object_index is the number of the
+// group, and for the globals of a game engine it is NONE. The world's state is tested twice to match the
+// original's code.
 // @retail 0xb57d0
 long simulation_entity_new(long handler_index, long object_index)
 {
@@ -77,7 +84,8 @@ long simulation_entity_new(long handler_index, long object_index)
 	return result;
 }
 
-// Creates one entity for each of several joined objects when this machine is the authority.
+// Creates a chain of entities for up to four joined objects, if this machine is the host of a distributed
+// game. Creates all of them or none.
 // @retail 0xb5830
 bool simulation_entities_new(long *identifiers, long count, long const *handler_indices, long const *object_indices)
 {
@@ -100,9 +108,10 @@ bool simulation_entities_new(long *identifiers, long count, long const *handler_
 	return result;
 }
 
-/* object_index is the object the entity was made for (b57d0's object_index);
-   this build doesn't read it, and LTCG drops the argument, but 185a30 passing
-   its loop index keeps retail's element-index loop there */
+/* Ends an entity and separates it from its object. If this machine created the entity, the other machines
+   delete it too, with the whole chain if it is the first of one; for a later one of a chain nothing is
+   sent. object_index is the object of the entity. It is not used, and is there to match the original's
+   code. */
 // @retail 0xb5920
 void simulation_entity_delete(long identifier, long object_index)
 {
@@ -158,7 +167,8 @@ struct s_object_header
 	s_object *object;
 };
 
-// Marks parts of an entity's state as changed, so that the authority sends them to the other machines.
+// Marks parts of an entity's state as changed, one bit of the mask for each, so that the host sends them to
+// the other machines. index is the identifier of the entity.
 // @retail 0xb58c0
 void simulation_entity_mark_changed(long index, dword mask)
 {
@@ -181,7 +191,8 @@ void simulation_entity_mark_changed(long index, dword mask)
 	}
 }
 
-// Marks an object and every object that it is attached to as awake, so that they are updated.
+// Marks an object and every object that it is attached to as awake, so that they are updated. Does nothing
+// if the object is awake already.
 // @retail 0xb7360
 void object_wake_with_parents(long object_index)
 {
@@ -234,7 +245,6 @@ point3f *object_get_world_position(long object_index, point3f *result)
     return transform_parent_point(matrix, &object->position, result);
 }
 
-
 struct s_entity_definition_ab
 {
     short kind;
@@ -248,7 +258,10 @@ struct s_entity_model_ab
     byte *entries;
 };
 
-// Gets the entity type for an object definition, or -1 if such objects are not shared over the network.
+// Gets the entity type for the definition of an object, or NONE if such objects are not shared over the
+// network. flag is false for an object that belongs to another one: a vehicle then is a turret (15, not 12)
+// and a weapon has no entity. Scenery (kind 6) only has an entity if its model has damage regions or
+// joints.
 // @retail 0xb5990
 long simulation_entity_type_from_definition(long tag_index, bool flag)
 {
@@ -292,7 +305,9 @@ long simulation_watcher_find_machine(s_simulation_world_owner const *watcher, s_
 void simulation_event_send_to_machines(s_event_distribution *distribution, long type, long entity_count,
     long const *entities, dword machine_mask, long size, void const *data, long timeout);
 
-// distributes an event about the given objects to every machine except the one of a player
+// Sends an event about up to two objects to the other machines, except the machine of one player (NONE for
+// no exception). object_indices is the address of the objects. If the first object has no entity, nothing
+// is sent. Only the host leaves out a player's machine.
 // @retail 0xb5a70
 void __stdcall simulation_event_send_excluding_player(long player_index, long type, long count, long object_indices,
     long size, void const *data, long timeout)
@@ -329,7 +344,8 @@ void __stdcall simulation_event_send_excluding_player(long player_index, long ty
     }
 }
 
-// distributes an event about the given objects to the machine of one player
+// Sends an event about up to two objects from the host to the machine of one player. object_indices is the
+// address of the objects. If the first object has no entity, nothing is sent.
 // @retail 0xb5ba0
 void __stdcall simulation_event_send_to_player(long player_index, long type, long count, long object_indices,
     long size, void const *data, long timeout)

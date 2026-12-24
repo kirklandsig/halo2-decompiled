@@ -1,5 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): writing one character to a stream.
+// A single character goes straight to the destination as one byte. The returned
+// text stream lets the caller chain further writes.
+
 #include "havok_text_stream.h"
 
 class c_havok_character_sink

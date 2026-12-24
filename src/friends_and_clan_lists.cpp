@@ -1,9 +1,9 @@
-#include "transport_and_player_cache.h"
 // @flags /O1 /Ob1 /Oi /arch:SSE /Gr
-/* FRIENDS_AND_CLAN_LISTS.CPP: the screen that waits for an online task (vtable
-   0x4549c0: it shows the task's title and description and calls back when
-   the task finishes or is cancelled), and the friends list globals */
+/* The wait screen that is shown while an online task runs, and the lists behind the online menus: the user's
+   friends, and the members of the user's clan together with the players who sent the user a clan invitation.
+   Online tasks fill the lists and keep the presence of everyone on them up to date. */
 
+#include "transport_and_player_cache.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -24,13 +24,13 @@
 #include "online_task_screen.h"
 #include "player_slot_sign_in.h"
 
-/* the last friend request (0x6a2 bytes) */
+/* the clan of the user (see s_friend_request_data) */
 struct s_friend_request
 {
 	byte data[0x6a2];
 };
 
-/* a friend's details (12 bytes) */
+/* the id of a user's clan, all zeros if it is not known */
 struct s_friend_details
 {
 	dword unknown0;
@@ -38,7 +38,9 @@ struct s_friend_details
 	dword unknown8;
 };
 
-/* a friend of the friends list (0xa4 bytes) */
+/* A friend of the friends list. The last entry of the list is empty, with the id 0. status_flags are the
+   flags of online_friend_state_get_flags, and 0x400 and 0x800 for a clan invitation received and sent. name
+   is what the menu shows: the gamertag, with the clan's name or the clan rank if that is known. */
 struct s_friend
 {
 	byte unknown00[2];
@@ -79,14 +81,15 @@ struct s_friend
 	byte unknowna1[0xa4 - 0xa1];
 };
 
-/* a player of the players list (0xac bytes) */
+/* An entry of the clan members list: a member of the user's clan, or a player who sent the user a clan
+   invitation. state is the clan rank (clan_rank_get_name), flagsa8 the flags of the online service. */
 struct s_friend_player : s_friend
 {
 	long state;
 	dword flagsa8;
 };
 
-/* a player as the online service reports it (0x92 bytes) */
+/* a clan member as the online service reports it; state is the rank */
 #pragma pack(push, 1)
 struct s_online_player
 {
@@ -113,7 +116,7 @@ struct s_online_player
 };
 #pragma pack(pop)
 
-/* an entry of the list of player references (8 bytes) */
+/* a place in the sorted order of the clan members: the datum index of the member that is there */
 struct s_friend_player_reference
 {
 	byte unknown0[4];
@@ -138,8 +141,12 @@ void unicode_string_copy(word *destination, const word *source, long maximum_cou
 c_ui_screen *__stdcall online_task_screen_load(s_screen_parameters *parameters);
 void clan_identity_cache_clear();
 
-/* ---- the screen ---- */
+/* ---- the wait screen ---- */
 
+/* The status values in this file are those of online_task_poll: 0 started, 1 running with results already
+   there, 2 finished, 3 failed, 4 not started, 5 gone. */
+
+// Closes the screen's task and keeps the result it ended with for the error dialog.
 // @retail 0x1a2f70
 void online_task_screen_dispose_task(c_online_task_screen *screen)
 {
@@ -156,6 +163,7 @@ void online_task_screen_dispose_task(c_online_task_screen *screen)
 	}
 }
 
+// Closes the task and takes the callback off, which makes the screen close at its next update.
 // @retail 0x1a2fb4
 void online_task_screen_finish(c_online_task_screen *screen)
 {
@@ -163,6 +171,8 @@ void online_task_screen_finish(c_online_task_screen *screen)
 	online_task_screen_dispose_task(screen);
 }
 
+// Ends the wait once the task has finished or failed, and does nothing while it runs. show_error opens a
+// dialog that explains a failure.
 // @retail 0x1a2d8a
 void online_task_screen_end(c_online_task_screen *screen, bool show_error)
 {
@@ -252,8 +262,7 @@ void __stdcall online_task_screen_end_clan_edit(c_online_task_screen *screen)
 
 long ui_definition_get_screen_tag(long screen_id);
 
-/* builds the screen from its definition (the same body as
-   c_session_joining_screen's, which it folds onto) */
+/* Builds the screen. The tag of its definition is looked up and not used, to match the original's code. */
 void c_online_task_screen::v18(void *parameters)
 {
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
@@ -298,6 +307,7 @@ c_online_task_screen::c_online_task_screen(long a, long b, word user_flags) :
 
 // @retail 0x1a2e63 deleting c_online_task_screen
 
+// Closes the task. Task type 1 is the sign in: its slot is told that the wait is over.
 // @retail 0x1a2e7f
 c_online_task_screen::~c_online_task_screen()
 {
@@ -316,6 +326,7 @@ c_online_task_screen::~c_online_task_screen()
 	online_task_screen_dispose_task(this);
 }
 
+// A press of B (1) or back (13) cancels the wait, if the screen has a callback for it.
 // @retail 0x1a2edb
 bool c_online_task_screen::v10(s_widget_event *event)
 {
@@ -328,6 +339,8 @@ bool c_online_task_screen::v10(s_widget_event *event)
 	return false;
 }
 
+// Shows the texts of the task and calls the finished callback at every update. Once the callback is gone, it
+// closes the task and starts the closing animation.
 // @retail 0x1a2f12
 void c_online_task_screen::v3()
 {
@@ -388,6 +401,7 @@ void c_online_task_screen::set_description_from_block(long block_index, long ind
 
 /* ---- the friends list ---- */
 
+// Tells whether the friends have been listed; the task may still run and bring later changes.
 // @retail 0x1a3230
 bool friends_list_task_running()
 {
@@ -410,6 +424,7 @@ bool clan_members_list_is_ready()
 	return g_online_player_data.friend_request.valid ? g_online_player_data.friend_request.is_clan_list_ready : true;
 }
 
+// Copies the clan of the user, or zeros if the user has none; returns whether there is one.
 // @retail 0x1a3269
 bool friend_request_get(s_friend_request *request)
 {
@@ -447,6 +462,7 @@ bool friends_list_contains(XUID const *xuid)
 	return result;
 }
 
+// Tells whether the clan members list has a user.
 // @retail 0x1a32fc
 bool players_list_contains(XUID const *xuid)
 {
@@ -466,7 +482,8 @@ bool players_list_contains(XUID const *xuid)
 	return result;
 }
 
-// Tells whether the user leads the clan and no other listed member of it has the leader's rank.
+// Tells whether the user leads the clan and no other listed member of it has the leader's rank, 3. xuid is
+// the id of the clan. In an entry of the list, 0xa4 is the rank and 0x30 the clan.
 // @retail 0x1a334a
 bool clan_user_is_only_leader(long index, XUID const *xuid)
 {
@@ -476,8 +493,7 @@ bool clan_user_is_only_leader(long index, XUID const *xuid)
 	if (player_slot_get_online_status(index, &block) && *(long *)&block.data[0x1c] == 3 && g_online_player_data.clan_members_list)
 	{
 		s_list_item_iterator iterator;
-		/* set up through a reference, as friends_list_contains and players_list_contains do; with
-		   it, callers re-read memory after this call, as retail's 0x2b24ff does */
+		/* Written this way to match the original's code. */
 		s_record_pool_iterator &data_iterator = iterator.iterator;
 
 		result = true;
@@ -507,6 +523,8 @@ void title_name_get(WCHAR *name, long name_length, DWORD title_id)
 		online_get_title_name(title_id, name, name_length);
 }
 
+// Closes all tasks of the lists and forgets the user. dispose frees the lists; without it the friends and the
+// clan members are only emptied.
 // @retail 0x1a35c8
 void friends_list_reset(bool dispose)
 {
@@ -585,6 +603,7 @@ void friends_list_reset(bool dispose)
 	g_online_player_data.friend_request.valid = false;
 }
 
+// Adds the empty entry, with the id 0, that ends the clan members list.
 // @retail 0x1a43eb
 void friends_player_new()
 {
@@ -602,6 +621,7 @@ void friends_player_new()
 	reference->player_index = player_index;
 }
 
+// Finds the clan of a user in player_clan_map.
 // @retail 0x1a460f
 bool friend_details_get(XUID const *xuid, s_friend_details *details)
 {
@@ -631,6 +651,8 @@ bool friend_details_get(XUID const *xuid, s_friend_details *details)
 	return result;
 }
 
+// Finds the name of a clan in clan_display_names. xuid is the id of the clan; name has room for 16
+// characters.
 // @retail 0x1a4692
 bool friend_name_get(XUID const *xuid, word *name)
 {
@@ -659,7 +681,8 @@ bool friend_name_get(XUID const *xuid, word *name)
 	}
 	return result;
 }
-/* copies at most count characters and terminates the copy */
+
+/* copies at most count - 1 characters and terminates the copy */
 static inline char *string_copy(char *destination, char const *source, long count)
 {
 	strncpy(destination, source, count);
@@ -667,6 +690,8 @@ static inline char *string_copy(char *destination, char const *source, long coun
 	return destination;
 }
 
+// Fills in a clan member from what the online service reports. Of the status flags only the clan invitations
+// are set here; friends_lists_update_presence adds the others.
 // @retail 0x1a4336
 void friends_player_set(s_friend_player *player, s_online_player const *source, long value)
 {
@@ -692,8 +717,7 @@ void friends_player_set(s_friend_player *player, s_online_player const *source, 
 	player->flagsa8 = source->flags;
 }
 
-
-/* the text of a friend's state */
+/* Gets the name of a clan rank, 0 to 3, where 3 is the leader. */
 // @retail 0x1a4714
 void clan_rank_get_name(long state, word *buffer)
 {
@@ -719,7 +743,7 @@ void clan_rank_get_name(long state, word *buffer)
 
 DWORD online_friend_flags_get_state(dword flags);
 
-/* a friend or player of the lists as the online service's friend */
+/* Turns an entry of the friends or the clan members list back into a friend of the online service. */
 // @retail 0x1a3555
 void friend_get_online_friend(s_friend const *player, XONLINE_FRIEND *result)
 {
@@ -733,7 +757,9 @@ void friend_get_online_friend(s_friend const *player, XONLINE_FRIEND *result)
 	memcpy(result->StateData, player->state_data, sizeof(player->state_data));
 }
 
-/* what the friends and players lists know of a user */
+/* Collects what the two lists know of a user. is_player tells that the user is on the clan members list,
+   whose flags are added unless the user is a friend already, without an open friend request (0x30).
+   in_session tells that the user is in a game session. friend_record may be NULL. */
 // @retail 0x1a33c4
 void friends_lists_get_user(XUID const *xuid, bool *on_friends_list, bool *is_player, dword *flags, DWORD *title_id, bool *in_session, XONLINE_FRIEND *friend_record)
 {
@@ -806,7 +832,8 @@ void online_presence_add(long task_index, DWORD group_id, DWORD user_count, XUID
 void online_presence_submit(long task_index);
 void online_presence_task_clear(long task_index);
 
-/* asks for the presence of everyone on the friends and players lists */
+/* Asks the online service for the presence of everyone on the two lists, the friends as the group 'frnd' and
+   the clan members as the group 'clan'. */
 // @retail 0x1a4141
 void friends_lists_request_presence()
 {
@@ -928,8 +955,8 @@ static inline XUID *message_entry_get_xuid(s_entry *entry)
 	return xuid;
 }
 
-/* adds the senders of the player's messages (at most 20) to the players
-   list, except those given and those already on it */
+/* Adds the players who sent the user a clan invitation, at most 20, to the clan members list, except the
+   excluded ones and those already on it. Returns how many it added. */
 // @retail 0x1a4441
 long players_list_add_message_senders(XUID const *excluded, long excluded_count)
 {
@@ -1008,7 +1035,8 @@ static inline char const *online_friend_get_gamertag(XONLINE_FRIEND const *frien
 	return gamertag;
 }
 
-/* rebuilds the friends list from the friends task's latest results */
+/* Rebuilds the friends list, with its empty last entry, from the latest results of the friends task. Asks for
+   the presence again when the number of friends has changed. */
 // @retail 0x1a3728
 void friends_list_update()
 {
@@ -1088,9 +1116,9 @@ bool player_configuration_cache_next_recent_player(s_recent_player *player, long
 extern dword g_window_manager_time_ms;
 #endif
 
-
-/* creates the lists of the controller's friends and team members and starts
-   the tasks that fill them */
+/* Makes the lists for the user of a controller and starts the tasks that fill them. There is room for 100
+   friends and the empty entry, and for 100 clan members, 20 senders of clan invitations and the empty
+   entry. */
 // @retail 0x1a303b
 void friends_lists_create(long controller_index)
 {
@@ -1156,6 +1184,7 @@ void friends_lists_create(long controller_index)
 	{
 		XUID const *xuid = (XUID const *)&player;
 
+		/* 0xfefe at the top of an id marks an account that exists only on this console. */
 		if (xuid->qwUserID && !XOnlineIsUserGuest(xuid->dwUserFlags) && (xuid->qwUserID >> 48) != 0xfefe &&
 			*(word const *)&player.cached_profile[4])
 		{
@@ -1174,7 +1203,10 @@ static inline s_friend_player *clan_member_reference_get_player(void const *refe
 		(((s_friend_player_reference const *)reference)->player_index & 0xffff) * sizeof(s_friend_player));
 }
 
-/* the order of the team members list: whether a goes after b */
+/* The order of the clan members list: true if a goes after b. The senders of clan invitations (flag 0x400)
+   come first and players the user invited (0x800) last. Between them come those who are online, then those
+   who sent a game invite (0xc0), then those with flag 0x200, a message. Equals go by gamertag. The number in
+   a local's name is its bit in the flags. */
 // @retail 0x1a391f
 bool __stdcall clan_member_compare(void const *a, void const *b, void const *context)
 {
@@ -1266,7 +1298,8 @@ done:
 	return result;
 }
 
-/* sorts the team members list, keeping each datum's salt in place */
+/* Sorts the references to the clan members, without the last one, which is the empty entry. The salts are put
+   back in their places afterwards, so that the datum indices stay valid. */
 // @retail 0x1a3a57
 void clan_members_sort()
 {
@@ -1303,10 +1336,9 @@ long network_clock_elapsed(long time);
 void online_team_members_enumerate_get_results(long task_index, DWORD *count, XUID *members);
 void online_team_member_get_details(long task_index, XUID const *user_id, XONLINE_TEAM_MEMBER *member);
 
-/* the seconds between refreshes of the team members list (0x4cf76c) */
-
-/* refills the team members list from the team members task (and the senders
-   of the user's messages), or starts the task again */
+/* Refills the clan members list from its task and from the user's clan invitations; the user is left out.
+   Without a running task it starts one when the user has got a clan, or when clan_member_refresh_time of the
+   network configuration, in seconds, has passed since the last one. */
 // @retail 0x1a3af1
 void clan_members_update()
 {
@@ -1427,8 +1459,9 @@ void clan_members_update()
 
 void online_presence_get_latest(long task_index, DWORD group_id, DWORD count, XONLINE_PRESENCE *presences);
 
-/* copies the presence task's results into the friends and team members
-   lists */
+/* Copies the results of the presence task into the two lists. A user on both lists gets the flags of both.
+   While a friend request (0x30) or a clan invitation (0xc00) is open, the flags for online, voice, playing
+   and joinable (0xf) are hidden, unless the user is on the other list too. */
 // @retail 0x1a3dfe
 void friends_lists_update_presence()
 {
@@ -1558,8 +1591,7 @@ void friends_lists_update_presence()
 	}
 }
 
-/* updates the friends and team members lists while the controller is signed
-   in to Xbox Live */
+/* Updates the two lists while the user of the controller is signed in online. */
 // @retail 0x1a31ff
 void friends_lists_update()
 {

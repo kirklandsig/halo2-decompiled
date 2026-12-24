@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* LIQUID_DRAW.CPP: random seeds drawn from the game's random generator
-   */
+/* Liquid effects appear as strips of sprites along an arc. Layers of animated noise
+   bend each arc, and the liquid definition controls how the strips change along it. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -16,7 +16,8 @@
 #include <string.h>
 #include <math.h>
 
-/* nine random words and two random reals in [0, 1] (0x50 bytes) */
+/* Each arc keeps 80 bytes of noise state. The two time offsets drive cone rotation
+   and strip opacity, respectively. */
 struct s_random_draw
 {
 	dword words[9];
@@ -35,7 +36,8 @@ static inline real random_draw_real(dword *seed)
 	return (real)random_draw_next(seed) * (1.f / 65535.f);
 }
 
-// Clears the noise state of a liquid element and gives it new random seeds and time offsets.
+// Each arc starts with zero phases, nine seeds from the game's random sequence and
+// two time offsets in the range 0 to 1.
 // @retail 0x50690
 void liquid_noise_randomize(s_random_draw *draw)
 {
@@ -66,7 +68,8 @@ static __forceinline void random_draw_advance(real *value, real elapsed)
 	*value = elapsed;
 }
 
-// Advances a liquid element's noise phases by the elapsed time, or the shared state when none is given.
+// A null draw selects the shared noise state. Each phase wraps at one cycle and advances
+// its seed just once, even when the elapsed time in seconds spans several cycles.
 // @retail 0x507e0
 void __stdcall liquid_noise_advance(s_random_draw *draw, const s_random_draw_definition *definition, real elapsed)
 {
@@ -74,6 +77,7 @@ void __stdcall liquid_noise_advance(s_random_draw *draw, const s_random_draw_def
 	if (!draw)
 	{
 		draw = &g_liquid_shared_noise;
+		// The shared state gets new seeds only when the flag is already set.
 		if (g_liquid_shared_noise_randomized)
 		{
 			liquid_noise_randomize(draw);
@@ -134,6 +138,8 @@ struct s_noise_pair
 	real y;
 };
 
+/* The strip renderer reads width and amount as the sprite's half-width and half-height.
+   The flags field holds the packed color. */
 struct s_noise_point
 {
 	real position[3];
@@ -144,9 +150,8 @@ struct s_noise_point
 
 real tag_function_evaluate_fraction(void const *function, real input, real range);
 
-/* the liquid draw callback (liquid_draw): the types it reads; see docs/liquid_draw_callback.md */
-
-/* the payload of a queued liquid record (render_device.cpp's liquid_queue_draw) */
+/* liquid_queue_draw stores opacity as a byte from 0 to 255. The type flag selects
+   reduced detail for a first-person weapon. */
 struct s_liquid_draw_payload
 {
 	bool type;
@@ -161,7 +166,7 @@ struct s_liquid_draw_payload
 	vector3f second;
 };
 
-/* a sub-element of a liquid element (0x38 bytes): one strip */
+/* Each 56-byte strip gives one bitmap sequence its own color, size and opacity curves. */
 struct s_liquid_strip
 {
 	byte unknown00[0xc];
@@ -174,7 +179,8 @@ struct s_liquid_strip
 	s_noise_curve width_curve;
 };
 
-/* an element of a liquid definition (0xec bytes), read here as copies of an arc */
+/* Each 236-byte arc can have several copies. Flag 1 uses the marker's up vector in place
+   of world up. Flag 4 enables collision tests and flag 8 turns off perspective scaling. */
 struct s_liquid_arc
 {
 	byte flags;
@@ -208,7 +214,7 @@ struct s_liquid_arc_definition
 	s_liquid_arc *arc_list;
 };
 
-/* the collision result of collision_trace_line (0x5c bytes), as read here */
+/* The 92-byte result of collision_trace_line supplies the hit point, plane and surface material. */
 struct s_liquid_collision
 {
 	long type;
@@ -256,15 +262,8 @@ long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 	const s_noise_draw_definition *definition, const s_random_draw *draw,
 	const s_noise_basis *basis, real amplitude, s_noise_point *points);
 
-/* draws one queued liquid record: up to eight copies of an arc of noise-displaced points
-   for each element of the liquid definition, faded by the distance from the
-   camera, each arc cut short where it hits something */
-// The inline decision for 0x131bb0 at the colour-curve site matches retail only with src/color_conversion.cpp built
-// /Ob1. The bitmap argument of sprite_strip_draw is a long, as its callers push it. The two bases are scoped to the arc block:
-// declared above the loop, the escaped transform pins the arc reads behind the base stores. The cone's second and
-// third steps are written per component with the step scale in each row; the third step names the base's left k
-// component, which gives retail's operand order in the cross product and the cone rows. The kind-1 fraction
-// measures a delta vector of its own.
+/* The renderer draws up to eight copies of each arc and fades them with distance from the camera.
+   A collision can shorten an arc and trigger the sounds and effects for the surface it hits. */
 // @retail 0x508d0
 void __stdcall liquid_draw(void *payload_data)
 {
@@ -316,6 +315,7 @@ void __stdcall liquid_draw(void *payload_data)
 			else
 				draw = &g_liquid_shared_noise;
 			long copies = arc->copies > 8 ? 8 : arc->copies;
+			// Arcs without an instance advance the shared noise by 1/30 of a second.
 			if (payload->liquid_index == NONE)
 				liquid_noise_advance(NULL, (const s_random_draw_definition *)arc, 1.0f / 30.0f);
 
@@ -350,10 +350,12 @@ void __stdcall liquid_draw(void *payload_data)
 				real fraction = 1.0f;
 				if (arc->cone_angle != 0.0f)
 				{
+					// A nonzero period rotates the evenly spaced endpoints together.
 					real angle = (real)j * 6.2831855f / (real)copies;
 					if (arc->period != 0.0f)
 						angle = draw->reals[0] * 6.2831855f + angle;
 					double radius = tan(arc->cone_angle) * arc->length;
+					// This order of operations matches the original's code.
 					point_offset_along_vector(&bases[0].position, first, arc->length, &bases[1].position);
 					bases[1].position.x = forward->i * (real)(cos(angle) * radius) + bases[1].position.x;
 					bases[1].position.y = forward->j * (real)(cos(angle) * radius) + bases[1].position.y;
@@ -362,6 +364,7 @@ void __stdcall liquid_draw(void *payload_data)
 					bases[1].position.y = left->j * (real)(-(sin(angle) * radius)) + bases[1].position.y;
 					bases[1].position.z = bases[0].left.k * (real)(-(sin(angle) * radius)) + bases[1].position.z;
 				}
+				// Kind 1 uses the supplied endpoint and skips the collision test.
 				if (definition->kind == 1)
 				{
 					bases[1].position = payload->endpoint;
@@ -410,6 +413,7 @@ void __stdcall liquid_draw(void *payload_data)
 				else if (fraction > 1.0f)
 					fraction = 1.0f;
 
+				// The length fraction controls the arc's amplitude and opacity.
 				real amplitude = tag_function_evaluate((s_tag_data const *)&arc->amplitude_curve, fraction, 0.0f);
 				real alpha_scale = tag_function_evaluate((s_tag_data const *)&arc->alpha_curve, fraction, 0.0f);
 				long count = liquid_build_noise_arc(payload->type, j << 8, (const s_noise_draw_definition *)arc,
@@ -452,7 +456,9 @@ void __stdcall liquid_draw(void *payload_data)
 #define FLOOR_516D0(a, b) ((a) < (b) ? (b) : (a))
 #define PIN_516D0(v, lo, hi) ((v) < (lo) ? (lo) : ((v) > (hi) ? (hi) : (v)))
 
-/* builds a multi-octave displaced point strip between two basis endpoints */
+/* Each level halves the spacing between noise samples along the line between the two origins.
+   The function returns the number of points in the displaced strip. Reduced detail drops
+   up to two levels but always leaves at least five points. */
 // @retail 0x516d0
 long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 	const s_noise_draw_definition *definition, const s_random_draw *draw,
@@ -474,6 +480,7 @@ long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 		real phase = draw->phases[level];
 		long stride = (count - 1) >> level;
 		dword base_seed = draw->words[level] + level * 3;
+		// Blending three consecutive seeds keeps the motion smooth when the phase wraps.
 		const real coeffs[3][3] = {
 			{ 0.5f, -1.0f, 0.5f },
 			{ -1.0f, 1.0f, 0.5f },
@@ -512,6 +519,7 @@ long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 			}
 			if (stride > 2)
 			{
+				// Each sample controls the curve between the two neighboring midpoints.
 				real wx[3];
 				real wy[3];
 				wx[0] = noise[0].x;
@@ -545,6 +553,7 @@ long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 				}
 			}
 		}
+		// The weight curve controls how much the finer levels contribute at each point.
 		for (i = 0; i < count; i++)
 		{
 			real value = tag_function_evaluate((s_tag_data const *)&definition->weight_curve, (real)i * inverse_count, 0.0f);

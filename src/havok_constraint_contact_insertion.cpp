@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// Contact storage insertion and its material/notification path.
+// Havok (third-party physics library): adding a new contact point to the contact constraint of two bodies,
+// with the friction and restitution of their materials, and telling the listeners about it.
 #include "havok_constraint_manager.h"
 #include "havok_motion_accessors.h"
 #include <math.h>
@@ -8,6 +9,7 @@ struct s_havok_world_constraint_view { void *havok_world_add_constraint(void *);
 void __cdecl havok_world_notify_contact_created(s_havok_contact_event_world *, s_havok_contact_event_header *);
 void __cdecl havok_entity_body_report_new_contact(s_havok_event_listener_groups *, s_havok_contact_event_header *);
 
+// what the listeners get about a new contact; one that does not want the contact sets rejected to 1
 struct s_havok_constraint_contact_event
 {
 	unsigned short id;
@@ -43,12 +45,13 @@ static __forceinline c_havok_keyframed_motion *havok_constraint_contact_get_moti
 
 static __forceinline float &havok_contact_get_property_float(s_havok_contact_property *property, long offset)
 {
-	// Material and separation values occupy the otherwise opaque payload.
+	// The friction is at 8, the restitution at 12, and at 20 the bias plus the distance between the surfaces.
 	return *(float *)((unsigned char *)property + offset);
 }
 
 static __forceinline void havok_contact_copy_point_geometry(s_havok_solver_contact_point *to, s_havok_solver_contact_point const *from)
 {
+	// The separation is stored last, through a reference, to match the original's code.
 	float separation = from->position.m128_f32[3];
 	to->position = from->position;
 	to->normal = from->normal;
@@ -56,14 +59,11 @@ static __forceinline void havok_contact_copy_point_geometry(s_havok_solver_conta
 	slot = separation;
 }
 
-// 0x31be80 is in its own file (src/havok_contact_constraint_insertion.cpp). The event is built once,
-// after the point copy, field by field in member order, and it is declared in its
-// own block together with the listener calls and the rejection test. With the
-// event at function scope the compiler keeps its stores behind the material reads;
-// inside the block it moves the id, second and rejected stores up into the first
-// square-root statement and the first store into the second, as retail does.
-// The root walk is a plain while, and the copied point's separation is stored
-// through a reference so that it stays behind the normal's store.
+// Adds a contact point and returns its id, or 0xffff when the constraint has more than 250 points or a
+// listener rejects the new one. The first point puts the constraint into the world. Friction and restitution
+// are the geometric means of those of the two bodies. The bias and a first impulse follow from the speed at
+// which the bodies meet along the normal, the restitution and the masses. The event has a block of its own to
+// match the original's code.
 // @retail 0x318c10
 unsigned short c_havok_contact_constraint_manager::add(s_havok_contact_entity_body const *first,
 	s_havok_contact_entity_body const *second, void const *input, s_havok_solver_contact_point const *point)

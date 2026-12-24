@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// Havok: eliminate competing triangle-face scores around a tetrahedron.
+// The convex search starts from cached vertices and alternates which shape it queries first.
+// It refines the separating plane or uses a penetration query when the shapes overlap.
 #include <xmmintrin.h>
 #include <float.h>
 #include <string.h>
@@ -16,7 +17,9 @@ inline float havok_tetrahedron_dot3(__m128 const &a, __m128 const &b)
 	return result;
 }
 
-// Internal linkage permits the compiler's library-local register convention.
+// Internal linkage preserves the original calling convention.
+// Compare projections along the two edges at each base vertex to rule out one competing face.
+// The result is the first remaining positive face index, or -1 if none remains.
 // @retail 0x303110
 static int __cdecl havok_tetrahedron_break_face_ties(__m128 const *vertices, __m128 const *point, float *scores)
 {
@@ -60,7 +63,8 @@ inline __m128 havok_tetrahedron_cross3(__m128 const &a, __m128 const &b)
 	return _mm_sub_ps(_mm_mul_ps(a_yzx, b_zxy), second);
 }
 
-// The tetrahedron reduction shared by the two convex-search functions below.
+// Rank the three faces that meet at the apex by signed squared distance. Return -1 below the cutoff.
+// If the largest score is at most 10 percent above the runner-up, use edge projections to decide.
 // @retail 0x303540
 static int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point, __m128 const *vertices, float orientation)
 {
@@ -126,11 +130,10 @@ static int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point,
 
 #include "convex_search_internal.h"
 
-// Havok: seed a penetration query from the current features, reduce its
-// returned features, and retain its penetration direction.
-// Separate copy of the magnitude mask for the second shape's pair test.
+// The second shape uses a separate magnitude mask for its vertex comparisons.
 static __declspec(align(16)) const unsigned long vertex_difference_mask[4] = {0x7fffffff,0x7fffffff,0x7fffffff,0x7fffffff};
-// True when two points differ by no more than the tolerance on every axis.
+
+// Only the three position coordinates count when checking for duplicate vertices.
 inline bool search_points_close(__m128 const &first, __m128 const &second, __m128 const &mask)
 {
 	__m128 difference = _mm_sub_ps(first, second);
@@ -143,7 +146,8 @@ long __cdecl havok_shapes_compute_penetration(long, long, s_havok_penetration_tr
 struct s_havok_penetration_seed { __m128 a[4], b[4]; int count; };
 struct s_havok_convex_penetration_result { __m128 direction, point; float distance, fraction; };
 
-// Seeds a penetration query with the current vertices, reduces the returned features and sets the normal.
+// Use the current features to seed the penetration query. Remove duplicate vertices from the result
+// and reverse the penetration direction for the separating normal.
 // @retail 0x303dd0
 int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform, s_havok_convex_search_state *state)
 {
@@ -174,6 +178,7 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 	int i;
 	for (i=0; i<3; ++i) s.a[i] = simplex.a[i];
 	for (i=0; i<3; ++i) { __m128 &point = s.source_b[i]; point = simplex.b[i]; }
+	// A single point pair uses the positive x axis as its normal.
 	if (simplex.count == 1) {
 		{ float &normal_x = s.normal.m128_f32[0]; normal_x = 1.0f; } s.normal.m128_f32[1] = 0.0f; s.normal.m128_f32[2] = 0.0f; s.normal.m128_f32[3] = 0.0f;
 		s.first_vertex_count = s.second_vertex_count = 1;
@@ -192,10 +197,7 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 	s.normal = search_negate(penetration.direction);
 	return result;
 }
-// Havok: reduce cached convex features, alternate supporting-point queries,
-// and return the separating direction and signed distance with updated IDs.
 
-// Only the two observed query slots are called through this interface view.
 class c_havok_convex_vertex_provider
 {
 public:
@@ -216,6 +218,9 @@ inline int search_vertices(c_havok_pair_support_shape const *shape, __m128 *out,
 {
 	return ((c_havok_convex_vertex_provider const *)shape)->vertices(ids,count,out);
 }
+
+// The signed squared advance must exceed the threshold at the first corner and match or exceed it
+// at every other corner.
 __forceinline bool search_new_point(__m128 const &first_corner, __m128 const &second_corner, __m128 const &third_corner, __m128 const &point, int count, __m128 const &direction, float threshold)
 {
 	__m128 const along = direction;
@@ -238,7 +243,8 @@ __forceinline bool search_new_point(__m128 const &first_corner, __m128 const &se
 	return true;
 }
 
-// Refines the cached features of two convex shapes to find their separating normal and signed distance.
+// The result packs the unit normal and signed distance into one vector. The search saves both sets
+// of vertex IDs for the next query and returns 3 if it skips a needed penetration test.
 // @retail 0x3048a0
 int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform, s_havok_convex_search_state *state, s_havok_convex_search_result *closest)
 {

@@ -1,10 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* LINK_CONNECTION.CPP: the connections (0xf8 bytes each, at g_link_connections)
-   between this machine and another over a link, and the two kinds of stream
-   they own. A connection handshakes (connecting, establishing,
-   established), hands each packet it reads to its clients, builds packets
-   from what its clients write, and closes on a timeout or a client's
-   request. */
+/* A connection exchanges sequence numbers with another machine, then shares each packet
+   among its streams and simulation clients. The owner controls when to send and how much
+   data fits. A timeout or a client request can close the connection. */
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -15,7 +12,8 @@
 #include <xtl.h>
 #include <string.h>
 
-/* a free connection with no streams, clients or address */
+/* The pool starts with free slots. Each slot acquires its streams and clients on initialization
+   and its address when it connects. */
 // @retail 0x81390
 s_link_connection::s_link_connection()
 {
@@ -40,13 +38,14 @@ s_link_connection::s_link_connection()
 	link_connection_reset_timers(this);
 }
 
-bool g_network_subsystems_running;                  /* the connection pool exists */
-s_connection_counter g_main_time_last_frame_vblank_count;  /* the counter every connection timer copies */
-
+/* Connections and streams can be allocated only while the network subsystems are running. */
+bool g_network_subsystems_running;
+s_connection_counter g_main_time_last_frame_vblank_count;
 
 void unreliable_stream_reset(s_network_stream_header *stream);
 void reliable_stream_reset(s_network_stream_header *stream);
 
+/* The network clock stays fixed during an update so all connections see the same time. */
 static inline long network_time_now(void)
 {
 	if (g_network_time_is_fixed)
@@ -70,7 +69,7 @@ static inline c_network_reliable_stream *link_connection_reliable_stream(s_link_
 	return (c_network_reliable_stream *)network_reliable_stream_get(connection->reliable_stream_index);
 }
 
-/* claims the first free reliable stream for an owner; NONE when all are in use */
+/* Both stream allocators return the first free slot, or NONE if the pool is full or inactive. */
 // @retail 0x820f0
 long network_reliable_stream_allocate(long owner)
 {
@@ -94,7 +93,7 @@ long network_reliable_stream_allocate(long owner)
 	return result;
 }
 
-/* claims the first free unreliable stream for an owner; NONE when all are in use */
+/* The unreliable stream uses the shared message table to encode and decode session messages. */
 // @retail 0x82150
 long network_stream_allocate(long owner)
 {
@@ -119,7 +118,8 @@ long network_stream_allocate(long owner)
 	return result;
 }
 
-/* whether a set of connection flags is consistent */
+/* The unreliable stream needs the reliable stream's delivery reports. The connection's
+   own client needs both streams. Only one end of a loopback pair can be selected at a time. */
 // @retail 0x880b0
 bool link_connection_flags_valid(dword flags)
 {
@@ -133,7 +133,8 @@ bool link_connection_flags_valid(dword flags)
 	return valid;
 }
 
-/* closes a connection, telling the other machine why unless the reason is 6 */
+/* Only an established connection tells the peer why it closed. Reason 6 replaces an old
+   connection during a new handshake, so the peer gets no close message. */
 // @retail 0x88650
 void link_connection_close(s_link_connection *connection, long reason)
 {
@@ -161,7 +162,7 @@ void link_connection_close(s_link_connection *connection, long reason)
 	connection->remote_sequence = NONE;
 }
 
-/* closes a connection if it is open, then frees it and its streams */
+/* Disposal releases queued fragments before returning the streams and connection to their pools. */
 // @retail 0x886e0
 void link_connection_dispose(s_link_connection *connection)
 {
@@ -186,7 +187,6 @@ void link_connection_dispose(s_link_connection *connection)
 	connection->state = _link_connection_state_free;
 }
 
-/* restarts every timer of a connection */
 // @retail 0x88d20
 void link_connection_reset_timers(s_link_connection *connection)
 {
@@ -197,7 +197,6 @@ void link_connection_reset_timers(s_link_connection *connection)
 	}
 }
 
-/* restarts one timer of a connection */
 // @retail 0x88d70
 void link_connection_reset_timer(s_link_connection *connection, long index)
 {
@@ -205,7 +204,8 @@ void link_connection_reset_timer(s_link_connection *connection, long index)
 	connection->timers[index].counter = g_main_time_last_frame_vblank_count;
 }
 
-/* the bytes the reliable stream has sent and not had acknowledged */
+/* The observer uses the bytes still outstanding to limit bursts. A packet leaves this total
+   when the reliable stream reports its outcome in send order. */
 // @retail 0x88fd0
 long link_connection_get_reliable_bytes(s_link_connection *connection)
 {
@@ -216,7 +216,7 @@ long link_connection_get_reliable_bytes(s_link_connection *connection)
 	return result;
 }
 
-/* the reliable messages not yet acknowledged */
+/* The pending count includes packets acknowledged ahead of a gap until their turn in send order. */
 // @retail 0x89000
 long link_connection_get_reliable_pending(s_link_connection *connection)
 {
@@ -230,7 +230,7 @@ long link_connection_get_reliable_pending(s_link_connection *connection)
 	return result;
 }
 
-/* the reliable messages that may still be sent before the window fills */
+/* The observer slows down as the number of free slots in the 128-packet send window falls. */
 // @retail 0x89030
 long link_connection_get_reliable_window(s_link_connection *connection)
 {
@@ -244,7 +244,7 @@ long link_connection_get_reliable_window(s_link_connection *connection)
 	return result;
 }
 
-/* the bits the unreliable stream may still send */
+/* Each free slot in the unreliable stream's 512-slot window contributes 32 bytes of capacity. */
 // @retail 0x89070
 long link_connection_send_capacity(s_link_connection *connection)
 {
@@ -258,7 +258,8 @@ long link_connection_send_capacity(s_link_connection *connection)
 	return result;
 }
 
-/* times a handshake out, or resends it once its retry interval has passed */
+/* The initiator retries the connection request at the configured interval until the handshake
+   times out. The retry test checks handshake_count, but sending a request never increments it. */
 // @retail 0x890b0
 void link_connection_update_handshake(s_link_connection *connection)
 {
@@ -282,7 +283,8 @@ void link_connection_update_handshake(s_link_connection *connection)
 	}
 }
 
-/* acknowledges the other machine's handshake, through the unreliable stream when there is one */
+/* A connection with an unreliable stream queues the reply only on the first handshake.
+   Without that stream, it answers every request out of band. */
 // @retail 0x89180
 void link_connection_send_acknowledge(s_link_connection *connection, bool reliable)
 {
@@ -305,7 +307,8 @@ void link_connection_send_acknowledge(s_link_connection *connection, bool reliab
 	}
 }
 
-/* answers a handshake: a connecting connection starts establishing */
+/* After receiving the peer's sequence number, a connection with an unreliable stream waits for
+   a packet acknowledgement before becoming established. Other connections are ready immediately. */
 // @retail 0x88360
 void link_connection_establish(s_link_connection *connection, long remote_sequence)
 {
@@ -324,13 +327,11 @@ void link_connection_establish(s_link_connection *connection, long remote_sequen
 	link_connection_send_acknowledge(connection, established);
 }
 
-/* ---- reading a connection's packets ---- */
-
 #include "bitstream.h"
 #include "network_configuration_records.h"
 
-/* the clients a connection hands its packets to, and the owner that hears
-   about its traffic; their vtables are in the client code */
+/* Each client reserves space before any client writes. The receiver visits the clients
+   in the same order, with the reliable stream supplying the sequence number to later clients. */
 class c_connection_client
 {
 public:
@@ -344,6 +345,7 @@ public:
 	virtual void message_lost(long sequence, bool resent) {}
 };
 
+/* The owner sets the packet budget and receives traffic and delivery reports for the whole connection. */
 class c_connection_owner
 {
 public:
@@ -356,21 +358,19 @@ public:
 		bool *send_reliable, bool *pad, long *capacity, long *extra_size, long maximum_extra, void *extra) { return false; }
 };
 
-/* src/network_streams.cpp */
 bool __stdcall reliable_stream_retire_oldest(c_network_reliable_stream *stream, bool force, long *type, long *sequence);
 bool __stdcall unreliable_stream_read_message(s_network_stream_header *stream, long *message_type, long *message_size, void *message);
 
-/* src/session_message_dispatch.cpp */
 class c_session_message_dispatcher
 {
 public:
 	void dispatch_connection_message(long channel_index, long message_type, long message_size, const void *message);
 };
 
-/* the bit stream module (src/bitstream_reading_and_writing.cpp) */
 bool bitstream_has_failed(s_bitstream *stream);
 
-/* bitstream_begin_reading, which retail inlines here */
+/* As in bitstream_begin_reading, a leading debug marker sets the error flag.
+   Otherwise the first client starts at bit zero. */
 static inline void stream_begin_reading(s_bitstream *stream)
 {
 	stream->mode = 3;
@@ -386,8 +386,8 @@ static inline void stream_begin_reading(s_bitstream *stream)
 	stream->error = false;
 }
 
-/* the clients of a connection with all the bits of type set: first the
-   connection's own, then its class's (index with the top bit set) */
+/* The top bit of index selects the callback's handlers after the connection's own handlers.
+   The absolute index counts across both lists so each client has its own packet reservation. */
 struct s_connection_client_iterator
 {
 	dword type;
@@ -406,7 +406,7 @@ static inline void connection_client_iterator_new(s_connection_client_iterator *
 	iterator->client = NULL;
 }
 
-/* advances an iterator to the next client handling all of its flags */
+/* A client must match every requested bit. A mask of zero includes all clients. */
 // @retail 0x891e0
 bool link_connection_next_client(s_link_connection *connection, s_connection_client_iterator *iterator)
 {
@@ -487,7 +487,8 @@ bool link_connection_next_client(s_link_connection *connection, s_connection_cli
 	return iterator->index != NONE;
 }
 
-/* drains the reliable stream's events, telling clients and the owner of delivered and lost messages */
+/* Delivery in order (event 1) and early delivery (event 4) both confirm the connection.
+   A packet reported early produces event 2 when its turn comes. Event 3 means loss. */
 // @retail 0x88db0
 void link_connection_update_reliable_stream(s_link_connection *connection)
 {
@@ -515,6 +516,8 @@ void link_connection_update_reliable_stream(s_link_connection *connection)
 				if (connection->owner)
 					connection->owner->message_acknowledged(connection->id, size, time);
 			}
+			/* Only early delivery calls message_delivered. For message_lost, the fragment
+			   stream treats a true second argument as delivery. */
 			if (event == 4)
 			{
 				s_connection_client_iterator iterator;
@@ -534,6 +537,8 @@ void link_connection_update_reliable_stream(s_link_connection *connection)
 					bool late = false;
 					if (resent)
 					{
+						/* A reply must reach both limits to count as late.
+						   A lost packet always counts as late. */
 						long scaled = real_to_long((real)stream->m_round_trip_minimum * g_network_configuration.late_message_rtt_multiplier);
 						long padded = stream->m_round_trip_minimum + g_network_configuration.late_message_padding_time;
 						if (scaled > padded)
@@ -552,7 +557,8 @@ void link_connection_update_reliable_stream(s_link_connection *connection)
 	}
 }
 
-/* hands a packet to the connection's clients, then reads the unreliable stream's messages */
+/* Clients read the packet first. Only accepted in-band packets reset the receive timer
+   and pass complete messages from the unreliable stream to the session. */
 // @retail 0x88750
 bool link_connection_read_packet(s_link_connection *connection, s_bitstream *stream, long packet_size, bool out_of_band)
 {
@@ -585,6 +591,7 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 		if (status)
 			break;
 	}
+	/* The optional padding starts with a 14-bit count of the bits to skip. */
 	if (!status && bitstream_read_flag(stream))
 	{
 		long size = bitstream_read_number(stream, 14);
@@ -601,6 +608,7 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 	}
 	if (stream_overflowed(stream))
 		status = 3;
+	/* Status 1 accepts the packet but discards the unread tail. Statuses 2 and 3 reject it. */
 	switch (status)
 	{
 	case 2:
@@ -634,7 +642,6 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 	return result;
 }
 
-/* src/link_endpoints_and_routes.cpp */
 class c_packet_link;
 bool network_link_add_route(c_packet_link *link, long connection_index, long kind, s_network_address_and_port const *address);
 
@@ -646,7 +653,7 @@ static inline bool transport_address_is_loopback_inline(s_network_address_and_po
 	return result;
 }
 
-/* the link's next connection sequence number (never NONE) */
+/* Sequence numbers skip NONE because it marks a peer whose sequence is still unknown. */
 static inline long link_next_sequence(s_link *link)
 {
 	long sequence = link->sequence;
@@ -656,7 +663,8 @@ static inline long link_next_sequence(s_link *link)
 	return sequence;
 }
 
-/* starts connecting to an address: the initiator sends the handshake */
+/* Both ends install a route and reset their streams. Only the initiator starts sending requests.
+   A route failure closes the connection with reason 2. */
 // @retail 0x88220
 void link_connection_connect(s_network_address_and_port const *address, s_link_connection *connection, bool initiator)
 {
@@ -697,9 +705,8 @@ static inline void connection_add_handler(s_link_connection *connection, dword t
 	connection->handler_count++;
 }
 
-/* sets a connection up: its link, its handler and configuration, and the
-   streams its flags ask for (the reliable stream, the unreliable stream and
-   the connection's own client) */
+/* The requested streams handle packets first, followed by the connection's own client.
+   If a stream is unavailable, disposal returns any slots already claimed. */
 // @retail 0x88110
 bool link_connection_initialize(s_link_connection *connection, long id, dword flags, s_link *link_list, void *link, c_session_message_dispatcher *handler, s_connection_config const *config)
 {
@@ -745,11 +752,12 @@ bool link_connection_initialize(s_link_connection *connection, long id, dword fl
 	return result;
 }
 
-/* sets up the first free connection with the given flags; its index, or NONE */
+/* Only the first free slot is tried. Allocation returns NONE if setup fails or no slot is free. */
 // @retail 0x82060
 long link_connection_allocate(long unused_owner, dword flags)
 {
 	long result = NONE;
+	/* These references match the original's code. */
 	dword const *flags_reference = &flags;
 	long const *owner_reference = &unused_owner;
 	if (g_network_subsystems_running && g_link_connection_capacity > 0)
@@ -770,12 +778,13 @@ long link_connection_allocate(long unused_owner, dword flags)
 
 typedef void (__stdcall *connection_callback_function)(void *context);
 
-/* Retail's only caller keeps the callback pointer in a saved register across this call. */
+/* In the original, simulation_view_open_channel keeps the callback in a saved register across this call. */
 __declspec(noinline) void link_connection_callback_initialize(s_connection_callback *callback,
 	c_connection_client *const *clients, void *context, connection_callback_function function, long count,
 	const dword *types, bool active);
 
-/* fills in a connection class: its close callback and its clients */
+/* The view supplies the clients and their flags. Initially only clients with the packet
+   flag take part in packet reads and writes. */
 // @retail 0x892f0
 inline void link_connection_callback_initialize(s_connection_callback *callback, c_connection_client *const *clients,
 	void *context, connection_callback_function function, long count, const dword *types, bool active)
@@ -799,6 +808,7 @@ void network_link_send_connection_packet(c_packet_link *link, long connection_in
 	long extra_size, const void *extra, long *size_out);
 void reliable_stream_set_message_size(c_network_reliable_stream *stream, long sequence, long size);
 
+/* The repeated mode tests match the original's code. */
 static __forceinline void packet_stream_begin_writing(s_bitstream *stream)
 {
 	stream->mode = 1;
@@ -844,7 +854,8 @@ static __forceinline void packet_stream_write_value(s_bitstream *stream, dword v
 	bitstream_write_number(stream, value, bits);
 }
 
-/* builds a packet from what each client writes and sends it over the link */
+/* Each client reserves bits before writing. The three output sizes are in bytes and cover
+   the whole packet including overhead, the aligned payload and the extra data. */
 // @retail 0x88980
 void link_connection_send_packet(bool reliable, s_link_connection *connection, s_bitstream *stream, bool pad,
 	long extra_size, const void *extra, long *packet_size, long *stream_size, long *sent_extra_size)
@@ -887,6 +898,7 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 			total += bits;
 			reserved[iterator.absolute_index] = bits;
 		}
+		/* Even an unpadded packet needs one bit to say whether padding follows. */
 		total++;
 		if (total > capacity)
 			goto done;
@@ -900,6 +912,7 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 			if ((stream->size_in_bytes << 3) - stream->bit_position < total)
 				goto done;
 		}
+		/* Padding fills the space left after a one-bit flag and a 14-bit length. */
 		if (pad && (stream->size_in_bytes << 3) - stream->bit_position > 15)
 		{
 			long bits = (stream->size_in_bytes << 3) - stream->bit_position - 15;
@@ -940,7 +953,9 @@ done:
 		*sent_extra_size = extra_bytes;
 }
 
-/* times out handshakes, closes on a client's request, and sends a packet when clients have data */
+/* The connection checks handshake deadlines and client requests to close before polling for data.
+   The owner can schedule a packet even when no client requests one. Without an owner,
+   the connection sends only when a client has data. */
 // @retail 0x883c0
 void __stdcall link_connection_update(s_link_connection *connection)
 {
@@ -1018,6 +1033,7 @@ void __stdcall link_connection_update(s_link_connection *connection)
    long sent_extra_size;
    link_connection_send_packet(send_reliable, connection, &stream, pad, extra_size,
     extra_size > 0 ? extra : 0, &packet_size, &stream_size, &sent_extra_size);
+   /* The send timers restart even if the packet builder reports zero bytes. */
    link_connection_reset_timer(connection, _link_connection_timer_packet_sent);
    if (send_reliable)
     link_connection_reset_timer(connection, _link_connection_timer_reliable_sent);

@@ -1,11 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 #include "projection_storage.h"
-/* CUTSCENE_CAMERA_MOTION.CPP: the scripted camera (0x16bd10..0x16c6ea): the
-   velocity profile of a camera pan, cutscene camera points, animated
-   cameras. The state lives at g_camera_scripting_globals (camera_lifecycle.cpp); its mode
-   picks which view of the bytes at +0x40 is current. camera_scripting_view.cpp
-   holds three more functions of this file (camera_scripting_get_first_person_unit, object_get_root_matrix,
-   camera_scripting_set_field_of_view). */
+/* The scripted camera, which the scripts use in cutscenes: it stands at a camera point of the scenario, pans
+   to another one, plays an animation or looks through the eyes of a unit. The functions here start the first
+   three and turn all four into commands for the camera observer. camera_scripting_view.cpp has the rest of
+   the scripted camera. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -16,8 +14,9 @@
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-/* a camera pan's velocity profile: it accelerates from the start rate to
-   the peak, holds it, then moves toward the end rate (0x18 bytes) */
+/* The speed of a camera pan over its time: it changes evenly from the start rate to the peak, holds that,
+   and changes evenly to the end rate. A rate is the part of the way covered in one tick. acceleration and
+   deceleration are half the change of the rate per tick, since they are multiplied by the ticks squared. */
 struct s_camera_velocity_profile
 {
 	real start_rate;
@@ -39,7 +38,13 @@ enum
 	_camera_scripting_mode_first_person
 };
 
-/* the state of each mode, at +0x40 of the scripted camera */
+/* The state of the point mode. type tells how the camera goes with the object it was placed by:
+   0: it moves and turns with the object
+   1: it is turned with the object once, then only moves with it
+   2: it is turned with the object once, then follows it only sideways, on the line through offset along left
+   3: it is placed by the object once and then stays there
+   offset is where the object was at the start. left is forward x up, which points to the right of the camera;
+   only the line it lies on matters. */
 struct s_camera_point_state
 {
 	short point_index;
@@ -48,6 +53,8 @@ struct s_camera_point_state
 	vector3f left;
 };
 
+/* The state of the pan mode: where the pan ends, and when it started. It starts from the camera point that
+   was set last. */
 struct s_camera_pan_state
 {
 	point3f position;
@@ -64,7 +71,9 @@ struct s_camera_animation_state
 	short cutscene_flag_index;
 };
 
-/* the scripted camera (g_camera_scripting_globals, 0x78 bytes) */
+/* The state of the scripted camera (g_camera_scripting_globals). active is set by each new command and
+   cleared by the next update of the camera. The game loop counts ticks, the time left of the transition or
+   animation, down to 0 and field_of_view_time, in seconds, up. The mode selects the member of the union. */
 struct s_camera_scripting_state
 {
 	byte unknown00;
@@ -91,7 +100,8 @@ struct s_unknown_78;
 extern s_unknown_78 *g_camera_scripting_globals;
 #define camera_scripting_state ((s_camera_scripting_state *)g_camera_scripting_globals)
 
-/* the scenario's cutscene camera points (0x40 bytes) and flags (0x38 bytes) */
+/* a cutscene camera point of the scenario; the orientation is three angles, the type as in
+   s_camera_point_state */
 struct s_cutscene_camera_point
 {
 	short flags;
@@ -101,6 +111,7 @@ struct s_cutscene_camera_point
 	real orientation[3];
 };
 
+/* a cutscene flag of the scenario: a place and a direction, as yaw and pitch */
 struct s_cutscene_flag
 {
 	byte unknown00[0x24];
@@ -148,8 +159,7 @@ static inline long camera_seconds_to_ticks_round(real seconds)
 	return real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
 }
 
-/* the cross product a x b, its components computed before the stores (the shared
-   cross3f of vector_products.h stores each as it goes) */
+// Computes the cross product a x b, all of it before the first store. This order matches the original's code.
 static inline void camera_cross3f(vector3f const *a, vector3f const *b, vector3f *out)
 {
 	real k = a->i * b->j - a->j * b->i;
@@ -161,6 +171,9 @@ static inline void camera_cross3f(vector3f const *a, vector3f const *b, vector3f
 	out->k = k;
 }
 
+// Builds the velocity profile of a pan. The start and end rates are given relative to the peak rate, so 1
+// means no change of speed; the peak is chosen so that the pan covers the whole way in the total time.
+// Returns false and leaves the profile invalid if the time rounds to no ticks or the rates give no distance.
 // @retail 0x16bd10
 bool camera_velocity_profile_new(s_camera_velocity_profile *profile, real total_seconds, real acceleration_seconds,
 	real deceleration_seconds, real start_rate, real end_rate)
@@ -212,7 +225,8 @@ bool camera_velocity_profile_new(s_camera_velocity_profile *profile, real total_
 	return result;
 }
 
-/* the profile's value at a tick: per segment ticks * rate + ticks^2 * acceleration, summed, clamped to [0, 1] */
+// Returns the part of the way, from 0 to 1, that a pan has covered at a tick: the sum over its three
+// stretches of ticks * rate + ticks^2 * acceleration. An invalid profile counts as finished.
 // @retail 0x16be50
 real camera_velocity_profile_evaluate(s_camera_velocity_profile const *profile, long ticks)
 {
@@ -260,7 +274,9 @@ real camera_velocity_profile_evaluate(s_camera_velocity_profile const *profile, 
 	return result;
 }
 
-// Starts a named camera animation with an optional unit for timing and a cutscene flag for placement.
+// Starts a named camera animation, 30 frames to the second. If a unit is given and plays a scripted
+// animation, the camera keeps to the time of that animation. A cutscene flag moves the animation to its
+// place.
 // @retail 0x16bf70
 void camera_scripting_start_animation(long animation_graph_index, long animation_name, long unit_index, short cutscene_flag_index)
 {
@@ -317,7 +333,9 @@ void camera_scripting_point_request_resources(short camera_point_index)
 	}
 }
 
-// Sets a cutscene camera point and transition time, optionally placing the camera relative to an object.
+// Moves the camera to a cutscene camera point over a time in thirtieths of a second. With an object, the
+// point is relative to it, in the way the point's type tells (s_camera_point_state). The camera is updated
+// at once with a tiny time step.
 // @retail 0x16c2f0
 void camera_scripting_set_point(short camera_point_index, short ticks, long object_index)
 {
@@ -367,8 +385,8 @@ void camera_scripting_set_point(short camera_point_index, short ticks, long obje
 				matrix4x3_turn_and_scale_vector(&matrix, &camera->up, &camera->up);
 				matrix4x3_turn_and_scale_vector(&matrix, (vector3f *)&camera->position, (vector3f *)&camera->position);
 			{
-				/* retail derives the left vector's address from the offset's
-				   (left directly follows offset in s_camera_point_state) */
+				/* left directly follows offset in s_camera_point_state. Written this way to match the
+				   original's code. */
 				vector3f *offset = &camera->point.offset;
 				vector3f *left;
 
@@ -390,7 +408,8 @@ void camera_scripting_set_point(short camera_point_index, short ticks, long obje
 	}
 }
 
-// Starts a constant speed pan to a camera point or cuts to it if the duration is zero or less.
+// Starts a pan at constant speed from the camera point that was set last to another, over a time in
+// thirtieths of a second. With a time of zero or less it cuts to the point.
 // @retail 0x16c4f0
 void camera_scripting_pan_to_point(short camera_point_index, short ticks)
 {
@@ -420,7 +439,8 @@ void camera_scripting_pan_to_point(short camera_point_index, short ticks)
 	}
 }
 
-// Starts a pan between two camera points with specified acceleration, deceleration and endpoint speeds.
+// Cuts to one camera point and starts a pan to another. The times are in thirtieths of a second, the start
+// and end rates relative to the peak speed. If they make no valid profile, the pan has constant speed.
 // @retail 0x16c5f0
 void camera_scripting_pan_between_points(short camera_point_index, short target_point_index, short ticks, short acceleration_ticks,
 	real start_rate, short deceleration_ticks, real end_rate)
@@ -429,6 +449,7 @@ void camera_scripting_pan_between_points(short camera_point_index, short target_
 
 	camera_scripting_set_point(camera_point_index, 0, NONE);
 	camera = camera_scripting_state;
+	/* Written this way to match the original's code. */
 	*(volatile short *)&camera->mode = _camera_scripting_mode_pan;
 	*(volatile bool *)&camera->active = true;
 	if (camera_velocity_profile_new(&camera->pan.profile, (real)ticks * (1.0f / 30.0f),
@@ -452,7 +473,7 @@ void camera_scripting_pan_between_points(short camera_point_index, short target_
 	}
 }
 
-/* the objects' header data and the tags, as camera_scripting_frame_request_resources reads them */
+/* the fields of an object that camera_scripting_frame_request_resources reads */
 struct s_camera_object
 {
 	long definition_index;
@@ -471,7 +492,8 @@ static inline void *camera_tag_get(long tag_index)
 	return g_tag_instances[tag_index & 0xffff].bytes;
 }
 
-// Requests resources visible at a camera animation frame after applying any object and flag transforms.
+// Requests the resources visible from the camera at a frame of a camera animation, so that they are loaded
+// before the animation plays. An object and a cutscene flag can each move the animation to their place.
 // @retail 0x16c110
 void camera_scripting_frame_request_resources(long animation_graph_index, long animation_name, long object_index, short cutscene_flag_index,
 	long frame)
@@ -487,8 +509,7 @@ void camera_scripting_frame_request_resources(long animation_graph_index, long a
 			transform4x3f matrix;
 			transform4x3f transform;
 
-			/* retail keeps object_index on the stack: reading it through its
-			   address keeps it there */
+			/* Read through a pointer to match the original's code. */
 			long const *object_index_reference = &object_index;
 
 			state.animation_matrix_get(animation_id, (real)frame * (1.0f / 30.0f), 0, &matrix);
@@ -523,7 +544,7 @@ void camera_scripting_frame_request_resources(long animation_graph_index, long a
 	}
 }
 
-/* a unit's animation, as 0x16cfa0 reads it (at the offset in +0x12a) */
+/* the animation that a unit plays; it lies in the unit, animation_offset bytes from its start */
 struct s_camera_unit_animation
 {
 	long graph_tag_index;
@@ -547,7 +568,7 @@ struct s_camera_unit_header
 
 bool point3f_is_in_world_bounds(point3f const *point);
 
-/* the seconds a unit is into its animation, 0 when it has none */
+// Returns how many seconds a unit is into its animation, or 0 if it plays none.
 static inline real camera_unit_animation_seconds(s_camera_unit_animation const *unit_animation)
 {
 	real result = 0.0f;
@@ -559,7 +580,8 @@ static inline real camera_unit_animation_seconds(s_camera_unit_animation const *
 	return result;
 }
 
-/* the animated camera's matrix and the seconds it is into its animation */
+// Gets the matrix of the animated camera and how many seconds it is into its animation. Returns false if the
+// graph has no animation of that name. A position outside the world is replaced by the origin.
 // @retail 0x16cfa0
 bool camera_scripting_animation_matrix_get(transform4x3f *matrix, real *seconds_out)
 {
@@ -650,7 +672,8 @@ static __forceinline long camera_cluster_from_point(point3f *point)
 	return result;
 }
 
-/* the cluster of the structure bsp the scripted camera is in */
+// Returns the cluster of the structure bsp that the scripted camera is in, or NONE. For a pan it is the
+// cluster of the place where the pan ends.
 // @retail 0x16cee0
 long camera_scripting_cluster_get(void)
 {
@@ -695,8 +718,14 @@ long camera_scripting_cluster_get(void)
 	return result;
 }
 
-/* the observer's command a camera director fills in (observer.cpp),
-   as written here */
+/* What a camera asks of the camera observer. The bits of flags:
+   0x01: the command sets a view
+   0x08: the command's times replace blends that would take longer
+   0x10: walls do not shorten the distance
+   0x20: the blend stands still
+   0x40: position and axes are relative to object_matrix
+   timer is the time of the blend in seconds. fov_channel_flags 3 gives the field of view a time of its own,
+   fov_timer. */
 struct s_observer_command
 {
 	dword flags;
@@ -719,7 +748,6 @@ struct s_observer_command
 
 extern real g_camera_default_fov;
 
-/* retail's call sets up ECX (up), EDX (forward) and then EAX (out): register arguments are set up last to first */
 matrix3x3 *matrix3x3_from_axes(matrix3x3 *out, vector3f const *forward, vector3f const *up);
 void quaternion_blend_spherical(quaternionf const *a, quaternionf const *b, quaternionf *out, real t);
 matrix3x3 *matrix3x3_from_quaternion(matrix3x3 *out, quaternionf const *q);
@@ -734,7 +762,9 @@ PRIVATE inline real game_ticks_to_seconds(long ticks)
 	return seconds;
 }
 
-/* the camera director of scripted cameras: fills the observer's command */
+// Fills the camera observer's command from the mode of the scripted camera. If the object or the animation is
+// gone, the command sets no view. The blend time is divided by the speed of the game. The scripted field of
+// view counts only while a cutscene is playing.
 // @retail 0x16c840
 void __stdcall camera_scripting_on_director_update(long user_index, long unused, s_observer_command *command)
 {
@@ -816,10 +846,8 @@ void __stdcall camera_scripting_on_director_update(long user_index, long unused,
 				}
 				command->position = *g_real_math_origin3d;
 				command->distance = 0.0f - distance;
-				/* retail forms cosine * offset.i ahead of sine * offset.j and keeps the cosine in
-				   the dead argument home (+0x64), the sine at +0x10; the compiler orders the two
-				   products by when their factors were first assigned, which comes out that way only
-				   with the sine taken after the j row and the k product named ahead of the cosine */
+				/* The offset, turned by the yaw, and the distance cancel each other out, so that the
+				   camera stands at its position. The order of these lines matches the original's code. */
 				offset.i = 0.0f - command->forward.i * distance;
 				offset.j = 0.0f - command->forward.j * distance;
 				sine = (real)sin(yaw);

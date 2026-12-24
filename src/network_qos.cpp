@@ -1,7 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* NETWORK_QOS.CPP: QoS (quality of service) probes of other machines and of
-   the service, and their results. Each probe is a handle into the
-   "transport qos attempts" data array. */
+/* The game probes other machines and the online service to measure connection quality.
+   One handle in the transport's probe pool tracks all the targets of a lookup. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -10,9 +9,8 @@
 #include <xtl.h>
 #include <string.h>
 
-/* QoS probe handles: a data array of 8-byte elements {salt, state, XNQOS *}
-   held in g_transport_and_bandwidth_globals.qos_attempts. The flag at field_144 tells
-   whether the transport made it valid. */
+/* Each entry in g_transport_and_bandwidth_globals.qos_attempts occupies eight bytes. The transport sets
+   g_transport_and_bandwidth_globals.are_qos_attempts_available once the pool is ready. */
 struct s_qos_handle
 {
 	short salt;
@@ -20,7 +18,6 @@ struct s_qos_handle
 	XNQOS *qos;
 };
 
-/* one machine to probe */
 struct s_qos_target
 {
 	XNKID kid;
@@ -28,19 +25,17 @@ struct s_qos_target
 	XNADDR xna;
 };
 
-/* by lookup kind: the probes to send to each target, and the bandwidth to
-   use when the caller passes NONE */
+/* The lookup kind selects the probe count per target and the default bandwidth in bits per second. */
 static const long g_qos_lookup_probe_counts[2] = { 8, 0 };
 static const long g_qos_lookup_bits_per_second[2] = { 16384, 4096 };
 
-/* Retail reloads the pool pointer after record_pool_allocate. */
+/* The original reads the pool pointer again after record_pool_allocate assigns a handle. */
 PRIVATE s_record_pool **qos_handle_array(void)
 {
 	return &g_transport_and_bandwidth_globals.qos_attempts;
 }
 
-/* retail inlines this into all four callers; with __inline alone, LTCG stopped
-   inlining it */
+/* The low 16 bits select a slot. The salt in the high 16 bits rejects handles to reused slots. */
 static __forceinline s_qos_handle *qos_handle_get(long handle)
 {
 	s_record_pool *data = g_transport_and_bandwidth_globals.qos_attempts;
@@ -59,7 +54,8 @@ static __forceinline s_qos_handle *qos_handle_get(long handle)
 	return 0;
 }
 
-/* starts probing up to 64 machines; returns the probe's handle or NONE */
+/* The lookup probes up to 64 machines and returns NONE on failure. A bandwidth of NONE selects
+   the default for kind 0 or 1. Results follow the order of the targets. */
 // @retail 0x7b4c0
 long qos_lookup(long kind, long count, long bits_per_second, s_qos_target *targets)
 {
@@ -111,7 +107,7 @@ long qos_lookup(long kind, long count, long bits_per_second, s_qos_target *targe
 	return handle;
 }
 
-/* starts probing the service; returns the probe's handle or NONE */
+/* The service probe uses the same handle pool as machine lookups and returns NONE on failure. */
 // @retail 0x7b5e0
 long qos_service_lookup(void)
 {
@@ -141,7 +137,7 @@ long qos_service_lookup(void)
 	return handle;
 }
 
-/* releases a probe and its handle */
+/* The slot returns to the pool even if the transport fails to release the probe. */
 // @retail 0x7b650
 void qos_release(long handle)
 {
@@ -161,8 +157,7 @@ void qos_release(long handle)
 	}
 }
 
-/* whether no target of a probe is still pending (inline: online_search_update inlines
-   it, its other callers call it) */
+/* The lookup finishes when no targets are pending. A missing or stale handle also counts as complete. */
 // @retail 0x7b6c0
 inline bool qos_is_complete(long handle)
 {
@@ -181,8 +176,9 @@ inline bool qos_is_complete(long handle)
 	return result;
 }
 
-/* one target's progress: 0 nothing sent, 1 probing, 2 partial, 3 complete
-   or unknown, 4 disabled, 5 contacted */
+/* A target reports 0 before the first probe, 1 while probing and 2 for partial results.
+   A finished lookup reports 4 for a disabled target, 5 for a reply and 3 for no contact.
+   A missing or stale handle also returns 3. */
 // @retail 0x7b720
 long qos_target_status(long handle, long index)
 {
@@ -221,7 +217,8 @@ long qos_target_status(long handle, long index)
 	return result;
 }
 
-/* copies a contacted target's measurements and the data it returned */
+/* A reply can supply measurements before the lookup finishes. The result points into the
+   probe's data, so callers such as online_search_update read the reply before calling qos_release. */
 // @retail 0x7b7b0
 bool qos_target_result(long handle, long index, s_qos_result *result)
 {

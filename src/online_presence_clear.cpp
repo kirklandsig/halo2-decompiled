@@ -1,13 +1,15 @@
-#include "transport_and_player_cache.h"
 // @flags /O2 /arch:SSE /Gr
+/* Resets the presence that friends see when the users of this machine have just logged on. */
+#include "transport_and_player_cache.h"
 #include "online_presence_clear.h"
 #include "online_tasks.h"
 #include "online_presence.h"
 
-/* publishes an empty presence for every signed-in, non-guest user */
+/* Publishes the presence "in a menu, without a session" for every signed-in user who is not a guest. */
 // @retail 0x6c1d0
 void online_presence_clear(XONLINE_USER *users)
 {
+	/* Written this way to match the original's code. */
 	XONLINE_USER *const *users_reference = &users;
 	for (long i = 0; i != NONE; i = controller_index_next(i))
 	{

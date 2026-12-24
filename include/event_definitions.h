@@ -1,14 +1,15 @@
 #ifndef EVENT_DEFINITIONS_H
 #define EVENT_DEFINITIONS_H
 
-/* EVENT_DEFINITIONS.H: the simulation event definitions, one 12-slot vtable
-   each, deriving from c_event_definition: the unit, vehicle, damage and
-   breakable-surface events (src/simulation_unit_events.cpp) and the projectile,
-   weapon and game engine events (src/simulation_item_events.cpp). */
+/* The events that the simulation sends between the machines of a network game, one class for each kind: how
+   it is named, measured, encoded, decoded and applied. The unit, vehicle, damage and breakable surface
+   events are in simulation_unit_events.cpp and simulation_damage_events_apply.cpp, the projectile, weapon
+   and game engine events in simulation_item_events.cpp. */
 
 #include "base_definitions.h"
 
-/* the size and shape of a "damage section response" event's data */
+/* An event as c_unit_pickup_event_definition::v6 reads it. kind points to the event's data, which starts with
+   the kind of pickup. */
 struct s_event_section_data
 {
 	byte unknown00[0x18];
@@ -17,11 +18,20 @@ struct s_event_section_data
 
 struct s_bitstream;
 
-/* the event definition base: 12 slots (the type id, the name, a number, three
-   shared slots, the size of the event's data, the relevance, its description,
-   the encoding and decoding of the event's data, and the event's handling).
-   The defaults are the bodies that retail's tables share (slots 4 to 7 and
-   10); slots 0, 2 and 3 are small per-class constants. */
+/* The base of the event definitions. c_simulation_event_dispatcher calls the functions, through its own view
+   of this class (c_simulation_event_definition):
+   v0   the number of the event's type
+   v1   its name
+   v2   the size of its decoded data in bytes, 0 if it has none
+   v3   how many entities it refers to, at most 2
+   v4   true if it may be sent although one of these entities is being deleted
+   v5   whether a recipient (b) gets the event (a) at all
+   v6   the size to reckon with when it is sent
+   v7   how relevant it is to a recipient; c holds the bits of a real, the greatest distance that counts
+   v8   writes a line of text about it to buffer
+   v9   encodes its data into the stream
+   v10  decodes its data; false if the data is not valid
+   v11  applies it on the machine that receives it, with its entities and its data */
 class c_event_definition
 {
 public:
@@ -39,8 +49,6 @@ public:
 	virtual bool v11(long a, long const *entities, long c, void const *data) { return false; }
 };
 
-/* the unit, vehicle and damage events (src/simulation_unit_events.cpp); the encoding
-   of the board, exit and enter vehicle events is one folded function */
 class c_unit_melee_initiate_event_definition : public c_event_definition
 {
 public:
@@ -66,7 +74,7 @@ public:
 	virtual void v8(long a, long b, long c, long size, char *buffer);
 	virtual void v9(long a, void const *data, s_bitstream *stream);
 	virtual bool v10(long a, void *data, s_bitstream *stream);
-	virtual bool v11(long arg_0, long const *arg_1, long arg_2, void const *arg_3);
+	virtual bool v11(long entity_count, long const *entities, long data_size, void const *data);
 };
 
 class c_unit_grenade_release_event_definition : public c_event_definition
@@ -120,7 +128,7 @@ public:
 	virtual bool v11(long a, long const *entities, long c, void const *data);
 };
 
-/* the board, exit and enter vehicle tables share slots 9 and 10 (and slot 6, except board's) */
+/* What the board, exit and enter vehicle events have in common: the encoding and decoding of their data. */
 class c_unit_vehicle_event_definition : public c_event_definition
 {
 public:
@@ -163,7 +171,7 @@ public:
 	virtual void v8(long a, long b, long c, long size, char *buffer);
 	virtual void v9(long a, void const *data, s_bitstream *stream);
 	virtual bool v10(long a, void *data, s_bitstream *stream);
-	virtual bool v11(long arg_0, long const *arg_1, long arg_2, void const *arg_3);
+	virtual bool v11(long entity_count, long const *entities, long data_size, void const *data);
 };
 
 class c_unit_enter_vehicle_event_definition : public c_unit_vehicle_event_definition
@@ -188,7 +196,7 @@ public:
 	virtual void v8(long a, long b, long c, long size, char *buffer);
 	virtual void v9(long a, void const *data, s_bitstream *stream);
 	virtual bool v10(long a, void *data, s_bitstream *stream);
-	virtual bool v11(long arg_0, long const *arg_1, long arg_2, void const *arg_3);
+	virtual bool v11(long entity_count, long const *entities, long data_size, void const *data);
 };
 
 class c_damage_section_response_event_definition : public c_event_definition
@@ -203,7 +211,7 @@ public:
 	virtual void v8(long a, long b, long c, long size, char *buffer);
 	virtual void v9(long a, void const *data, s_bitstream *stream);
 	virtual bool v10(long a, void *data, s_bitstream *stream);
-	virtual bool v11(long arg_0, long const *arg_1, long arg_2, void const *arg_3);
+	virtual bool v11(long entity_count, long const *entities, long data_size, void const *data);
 };
 
 class c_damage_aftermath_event_definition : public c_event_definition
@@ -216,10 +224,10 @@ public:
 	virtual void v8(long a, long b, long c, long size, char *buffer);
 	virtual void v9(long a, void const *data, s_bitstream *stream);
 	virtual bool v10(long a, void *data, s_bitstream *stream);
-	virtual bool v11(long arg_0, long const *arg_1, long arg_2, void const *arg_3);
+	virtual bool v11(long entity_count, long const *entities, long data_size, void const *data);
 };
 
-/* the impact effect and object impact effect tables share slot 7 */
+/* What the two impact effect events have in common: how relevant they are to a recipient. */
 class c_projectile_impact_event : public c_event_definition
 {
 public:
@@ -281,7 +289,7 @@ public:
 	virtual bool v10(long a, void *data, s_bitstream *stream);
 };
 
-/* The drop and put-away tables share slots 6, 9 and 10. */
+/* What the drop and put away events have in common: the size, the encoding and decoding of their data. */
 class c_weapon_object_event : public c_event_definition
 {
 public:
@@ -378,7 +386,8 @@ public:
 	virtual bool v10(long a, void *data, s_bitstream *stream);
 };
 
-/* the game engine event: its own slot 5 and 6 differ from the base event */
+/* The game engine event has the same functions as c_event_definition but does not derive from it. Its v5 lets
+   it through only to a recipient whose mask has all the players that the event names. */
 class c_game_engine_event
 {
 public:

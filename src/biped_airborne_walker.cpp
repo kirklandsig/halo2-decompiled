@@ -1,4 +1,5 @@
 // @flags /O2 /Gr
+// Tells whether a walking biped is in the air, which keeps its physics body from going to sleep.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -17,7 +18,7 @@ struct s_biped_mode_header
 
 bool biped_is_airborne(long object_index);
 
-// Checks that the biped uses walking physics and meets the airborne conditions.
+// Holds only in the walking physics mode (1). biped_is_airborne alone also accepts a fallen body (mode 3).
 // @retail 0xe5240
 bool biped_walker_is_airborne(long object_index)
 {

@@ -1,5 +1,5 @@
-/* PARTY_AND_MATCH_SESSIONS.H: the session manager's owner (0x527334) and its
-   states as the manager's functions see them */
+/* The session manager (g_session_lifecycle_state). It keeps the party's session and the match session and is
+   always in one of ten states, such as joining, matchmaking, playing a match or having no session. */
 
 #ifndef PARTY_AND_MATCH_SESSIONS_H
 #define PARTY_AND_MATCH_SESSIONS_H
@@ -9,7 +9,7 @@
 #include "session_states.h"
 #include "network_message_types.h"
 
-/* a session found by a search (only the fields the joining state reads) */
+/* a session that a search found; only the fields that the joining state reads are named */
 struct s_session_description
 {
 	short unknown00;
@@ -30,7 +30,8 @@ struct s_session_description
 	short state;
 };
 
-/* the session owner (0x527334) as these functions see it */
+/* The session manager from its field state on. The states point to this as their owner. The three sessions
+   are the party's (session_a), the match's (session_b) and the one being joined (session_c). */
 struct s_session_owner_view
 {
 	long mode;
@@ -135,8 +136,9 @@ struct s_session_state_matchmaking_view
 
 struct s_network_session_state_view;
 
-/* the session manager (g_session_lifecycle_state): its owner (+0x04, the states' owner),
-   embedded states and client */
+/* The session manager with its states and its client. state is the index of the current state: 0 none, 1
+   pre-game, 2 start-game, 3 in-game, 4 post-game, 5 joining, 6 matchmaking, 7 start-match, 8 in-match, 9
+   post-match. */
 struct s_session_states
 {
 	byte initialized;
@@ -176,7 +178,7 @@ struct s_session_states
 
 extern s_session_states g_session_lifecycle_state;
 
-/* sets up a state of the owner */
+/* sets up a state and enters it in its owner under the index; unknown0d becomes exits_on_party_loss */
 inline void session_state_initialize(s_session_state_view *state, s_session_owner_view *owner, long index, bool unknown0d, bool skip_cleanup)
 {
 	state->owner = owner;

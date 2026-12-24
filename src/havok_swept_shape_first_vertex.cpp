@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): forwards to a virtual method of
-// the object held at offset 0x30.
+// The swept shape takes its first vertex directly from the child without adding the sweep offset.
 
 #include "havok_swept_shape.h"
 

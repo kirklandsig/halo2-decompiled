@@ -1,8 +1,7 @@
 // @flags /O1 /Gr
-/* UI_DEFINITION.CPP: the user interface's tags: the current game
-   mode's shared globals, the user interface globals they name, its skins,
-   and the default game variant of a game engine type
-   (ui_definition.h) */
+/* Finds the user interface's tags for the kind of map that is loaded (campaign, multiplayer or main menu):
+   the shared globals, the user interface globals that they name, and the skins in those. Also builds the
+   default game variant of a game type from the variant settings tag. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -10,8 +9,8 @@
 #include "ui_widget_base.h"
 #include "ui_definition.h"
 
-/* the shared globals tag of the scenario's game mode, if the global tag data
-   has interface tags */
+/* Gets the shared globals tag for the scenario's mode, or null while no scenario is loaded or when the
+   global tag data names no such tag. */
 // @retail 0x1482e8
 s_user_interface_shared_globals *ui_mode_definition_get(void)
 {
@@ -51,7 +50,7 @@ s_user_interface_shared_globals *ui_mode_definition_get(void)
 	return result;
 }
 
-/* the user interface globals tag the shared globals name */
+/* Gets the user interface globals tag that the shared globals name, or null. */
 // @retail 0x148350
 s_ui_globals_definition *ui_definition_get(void)
 {
@@ -65,7 +64,8 @@ s_ui_globals_definition *ui_definition_get(void)
 	return ui_definition;
 }
 
-/* a list skin of the user interface globals */
+/* Gets a skin of the menu lists, or null if there is none with this index. A skin has the bitmap and the
+   places of the scroll arrows and the animations of the list's items. */
 // @retail 0x14837a
 s_sprite_placement *ui_definition_get_skin(short index)
 {
@@ -87,10 +87,9 @@ long saved_game_get_variant_index(long type);
 bool game_variant_validate_or_reset(s_game_variant *variant);
 void game_variant_set_setting(long index, void *base, long value);
 
-/* builds a game engine type's default variant: the engine's own defaults,
-   then the settings the game variant settings tag lists for it, then
-   clamped into range; both retail callers (0x149f88, 0x2ca284) compute the engine
-   type before they push the variant, so the variant is the first parameter */
+/* Builds the default variant of a game type: first the built-in defaults, then the settings that the game
+   variant settings tag lists for the type, then a check of the result. engine_type is the type of the
+   variant's saved game file, which counts from 1. The shared globals must be loaded. */
 // @retail 0x1489b5
 void ui_game_variant_build_default(s_game_variant *variant, long engine_type)
 {

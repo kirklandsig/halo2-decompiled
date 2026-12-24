@@ -1,12 +1,12 @@
-/* CONTACT_SHAPE.H: the shapes and bodies of a collision contact as the game's contact callbacks read them
-   (src/havok_contact_queries.cpp, src/havok_contact_properties.cpp, src/havok_world.cpp) */
+/* The shapes and bodies of a collision contact as the game's contact callbacks read them
+   (havok_contact_queries.cpp, havok_contact_properties.cpp and havok_world.cpp). */
 
 #ifndef CONTACT_SHAPE_H
 #define CONTACT_SHAPE_H
 
 #include "havok_components.h"
 
-/* the material a shape can point at */
+/* The material that a shape can point at. A contact_exclusion_code of 0xff stands for none. */
 struct s_shape_material
 {
 	byte unknown00[6];
@@ -19,8 +19,8 @@ struct s_shape_material
 	byte flags;
 };
 
-/* the word the game keeps with a shape: nothing (0), a small number (1 to 16), a pointer to a material or, on a
-   structure shape (type 0x18), the packed index of a surface */
+/* The word that the game keeps with a shape: nothing (0), a small number (1 to 16), a pointer to a material
+   or, on a structure shape (type 0x18), a surface packed into its bits. */
 union u_shape_user_data
 {
 	long value;
@@ -33,6 +33,7 @@ union u_shape_user_data
 	} surface;
 };
 
+/* A shape of the physics library. type is 0x18 for the shape of the level structure. */
 class c_contact_shape_view
 {
 public:
@@ -42,15 +43,15 @@ public:
 	virtual void slot3() = 0;
 	virtual void slot4() = 0;
 	virtual long type() = 0;
-	/* handed out as a record, not as a plain word: each use then reads it again, as retail does in 0x1822f0,
-	   havok_get_contact_material, 0x1c32d0, 0x1c5400 and 0x1d4880 */
+	/* Returns a record and not a plain word to match the original's code, which reads the word again at each
+	   use. */
 	u_shape_user_data user_data() const { return m_user_data; }
 	long unknown04;
 	u_shape_user_data m_user_data;
 	real radius;
 };
 
-/* the material index of a structure shape */
+/* The material index of the surface of a structure shape. */
 struct s_lookup_source;
 short *havok_surface_get_material_index(s_lookup_source const *source, short *result);
 static inline short contact_index_of_material(c_contact_shape_view const *shape)
@@ -59,15 +60,17 @@ static inline short contact_index_of_material(c_contact_shape_view const *shape)
 	return *havok_surface_get_material_index((s_lookup_source const *)shape, &index);
 }
 
-/* the same word through a function; which of the two getters a place in 0x1822f0 uses is for the match only */
+/* The same word as user_data. Some places use this form to match the original's code. */
 static __forceinline u_shape_user_data contact_shape_word_get(c_contact_shape_view const *shape)
 {
 	return shape->m_user_data;
 }
 
+/* One level of a body in a contact: a shape, its key in the shape above it, and that shape's level as
+   parent. The last level, without a parent, is the body itself; of type 1 it is a rigid body, and entity is
+   that body. */
 struct s_contact_body_view
 {
-	/* the shape at this level of the body */
 	c_contact_shape_view *get_shape() const { return shape; }
 	c_contact_shape_view *shape;
 	long key;
@@ -79,8 +82,8 @@ struct s_contact_body_view
 	hkEntity *entity;
 };
 
-/* true when the shape of the body points at a material whose byte 0x1e is set (0x1822f0, 0x1c5400 and 0x1d4880
-   expand it) */
+/* True when the shape points at a material with a contact_exclusion_code. The contact callbacks pass over
+   such shapes. */
 static __forceinline bool contact_shape_has_material(s_contact_body_view const *body)
 {
 	if (body->get_shape()->type() == 0x18)

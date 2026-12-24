@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* ACTOR_BEHAVIOR_FLEE_PROJECTILE.CPP: slot handler 0xc (handler at g_actor_behavior_flee_projectile) */
+/* The panic of an actor with a projectile stuck to its unit, which runs about for a while (behavior 0xc).
+   Also here: the trigger that smashes an obstacle in the actor's path (8), and the planning of a grenade
+   throw, which checks that no friend is near the point. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -9,7 +11,7 @@
 #include "object_tag_definitions.h"
 #include "axis_rotation.h"
 
-/* the slot state of handler 0xc */
+/* The state of the behavior: the ticks left, and the direction to run in (point). */
 struct s_slot_0c_state
 {
 	s_slot_header header;
@@ -19,7 +21,7 @@ struct s_slot_0c_state
 	real unknown1c;
 };
 
-/* the unit's offset at +0x346 */
+/* The part of a unit used here: where the data of its actions starts within it. */
 struct s_unit_0c_view
 {
 	byte unknown000[0x346];
@@ -51,18 +53,18 @@ s_slot_handler_2 g_actor_behavior_flee_projectile =
 	(t_slot_proc)slot_start_true, 0, actor_behavior_flee_projectile_update_movement
 };
 
-// Rates the behavior: 3 when the actor has a unit, else 0.
+// Returns priority three when the actor has a unit, else zero.
 // @retail 0x2551c0
 short __stdcall actor_behavior_flee_projectile_priority(long actor_index)
 {
-	short local_0 = 0;
-	s_actor_view *local_1 = actor_get(actor_index);
-	local_0 = local_1->unit_index == NONE ? local_0 : 3;
-	return local_0;
+	short priority = 0;
+	s_actor_view *actor = actor_get(actor_index);
+	priority = actor->unit_index == NONE ? priority : 3;
+	return priority;
 }
 
-/* how good a turned direction is: how close it stays to forward, scaled by
-   how far the trace along it reached */
+/* How good a turned direction is: how close it stays to forward, times the share of the 5 units that the
+   trace along it covered. */
 static inline real direction_score(vector3f const *forward_direction, vector3f const *turned_direction, real distance)
 {
 	vector3f const *forward = forward_direction;
@@ -72,7 +74,8 @@ static inline real direction_score(vector3f const *forward_direction, vector3f c
 	return alignment * reach;
 }
 
-// Picks the most open of eight directions to run in, for up to ten seconds, and gets the unit going.
+// Picks the best of eight directions to run in, for up to ten seconds, and starts the unit's wandering. An
+// open way counts for more, and so does a direction near the present one.
 // @retail 0x2551f0
 bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *slot)
 {
@@ -140,7 +143,7 @@ done:
 	return result;
 }
 
-// Clears the unit flag that the behavior set when it started.
+// Ends the unit's wandering: clears the state flag that unit_begin_wandering set.
 // @retail 0x255520
 void __stdcall actor_behavior_flee_projectile_stop(long actor_index, s_slot *slot)
 {
@@ -148,7 +151,8 @@ void __stdcall actor_behavior_flee_projectile_stop(long actor_index, s_slot *slo
 	*flags &= ~0x200000;
 }
 
-// Ends the behavior by its timer, cut to half a second once no projectile is attached to the unit.
+// Ends the behavior by its timer, which is cut to half a second once no projectile (object type 5) is
+// attached to the unit.
 // @retail 0x255570
 short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -205,32 +209,33 @@ struct s_actor_obstacle_edge_view
 	byte field_6[10];
 };
 
-// Tells whether the way from a point is clear for 1.5 units, and how far it reaches.
+// Tells whether the way from a point is clear for 1.5 units, and how far it reaches. An edge with flag 4 in
+// its second flag byte does not block.
 // @retail 0x2556b0
-bool actor_obstacle_side_is_clear(point3f const *arg_0, vector3f const *arg_1, long arg_2, real *arg_3)
+bool actor_obstacle_side_is_clear(point3f const *origin, vector3f const *direction, long sector_index, real *reach)
 {
-	s_pathfinding_data *local_0 = (s_pathfinding_data *)pathfinding_get_current_block();
-	s_sector_trace_result local_2;
-	path_trace_sectors(local_0, arg_0, arg_2, NONE, arg_1, 1.5f, NULL, (s_path_trace_result *)&local_2);
-	if (local_2.blocked)
+	s_pathfinding_data *pathfinding = (s_pathfinding_data *)pathfinding_get_current_block();
+	s_sector_trace_result trace;
+	path_trace_sectors(pathfinding, origin, sector_index, NONE, direction, 1.5f, NULL, (s_path_trace_result *)&trace);
+	if (trace.blocked)
 	{
-		long local_5 = local_2.edge_index;
-		if (local_5 >= 0 && local_5 < *(long *)local_0->edge_count)
+		long blocking_edge = trace.edge_index;
+		if (blocking_edge >= 0 && blocking_edge < *(long *)pathfinding->edge_count)
 		{
-			s_pathfinding_edge const *local_6 = local_0->edges + local_5;
-			byte const *local_7 = (byte const *)local_6;
-			if (local_7[5] & 4)
+			s_pathfinding_edge const *edge = pathfinding->edges + blocking_edge;
+			byte const *edge_bytes = (byte const *)edge;
+			if (edge_bytes[5] & 4)
 			{
-				local_2.distance = 1.5f;
-				local_2.blocked = false;
+				trace.distance = 1.5f;
+				trace.blocked = false;
 			}
 		}
 	}
-	if (arg_3)
+	if (reach)
 	{
-		*arg_3 = local_2.distance;
+		*reach = trace.distance;
 	}
-	return !local_2.blocked;
+	return !trace.blocked;
 }
 
 struct s_clump_member_view
@@ -245,7 +250,7 @@ struct s_clump_member_view
 
 point3f *object_get_world_position(long object_index, point3f *result);
 
-/* walks the clumps of g_clumps, only while the ai is active */
+/* Walks the clumps, which are the groups of actors, only while the ai is active. */
 struct s_clump_datum_walk
 {
 	s_data_datum_iterator iterator;
@@ -262,8 +267,7 @@ static inline void clump_datum_walk_new(s_clump_datum_walk *iterator)
 	}
 }
 
-/* the next clump, or NULL; retail inlines it with the index scan, where LTCG
-   keeps a plain inline out of line */
+/* The next clump, or NULL. Forced inline to match the original's code. */
 PRIVATE __forceinline s_clump_member_view *clump_datum_walk_next(s_clump_datum_walk *iterator)
 {
 	s_clump_member_view *clump = NULL;
@@ -294,89 +298,91 @@ PRIVATE __forceinline s_clump_member_view *clump_datum_walk_next(s_clump_datum_w
 	return clump;
 }
 
-// Tells whether an ally or a friendly player is near a point, and counts the enemies near it.
+// Tells whether an ally or a friendly player is near a point, and counts the enemies within enemy_radius of
+// it. A friend counts as near within the larger of the two radii. A clump is looked at only if its center is
+// within 6 units more than that.
 // @retail 0x255d60
-bool actor_has_friend_near_point(long arg_0, point3f const *arg_1, real arg_2, real arg_3, short *arg_4)
+bool actor_has_friend_near_point(long actor_index, point3f const *point, real enemy_radius, real friend_radius, short *enemy_count)
 {
-	real local_20 = arg_2 > arg_3 ? arg_2 : arg_3;
-	s_actor_view *local_0 = actor_get(arg_0);
-	bool local_3 = false;
-	long local_4 = 0;
-	real local_1 = local_20 * local_20;
-	real local_2 = arg_2 * arg_2;
-	s_clump_datum_walk local_5;
-	clump_datum_walk_new(&local_5);
+	real friend_range = enemy_radius > friend_radius ? enemy_radius : friend_radius;
+	s_actor_view *actor = actor_get(actor_index);
+	bool is_friend_near = false;
+	long enemies_near = 0;
+	real friend_range_squared = friend_range * friend_range;
+	real enemy_radius_squared = enemy_radius * enemy_radius;
+	s_clump_datum_walk clump_walk;
+	clump_datum_walk_new(&clump_walk);
 	for (;;)
 	{
-		s_clump_member_view *local_6 = clump_datum_walk_next(&local_5);
-		if (!local_6)
+		s_clump_member_view *clump = clump_datum_walk_next(&clump_walk);
+		if (!clump)
 		{
 			break;
 		}
-		bool local_8 = game_is_team_hostile(local_0->team, local_6->team);
-		vector3f local_9;
-		vector3d_from_points3d(&local_6->center, arg_1, &local_9);
-		if (sqrt(length_sq3f(&local_9)) < local_20 + 6.0)
+		bool is_hostile = game_is_team_hostile(actor->team, clump->team);
+		vector3f clump_offset;
+		vector3d_from_points3d(&clump->center, point, &clump_offset);
+		if (sqrt(length_sq3f(&clump_offset)) < friend_range + 6.0)
 		{
-			s_clump_member_iterator local_10;
-			s_actor_view *local_11;
-			local_10.next_index = local_6->first_actor_index;
-			local_10.index = NONE;
-			while ((local_11 = element_502420_member_next(&local_10)) != NULL)
+			s_clump_member_iterator member_iterator;
+			s_actor_view *member;
+			member_iterator.next_index = clump->first_actor_index;
+			member_iterator.index = NONE;
+			while ((member = element_502420_member_next(&member_iterator)) != NULL)
 			{
-				if (local_11->unit_index != NONE)
+				if (member->unit_index != NONE)
 				{
-					point3f local_12;
-					vector3f local_13;
-					object_get_world_position(local_11->unit_index, &local_12);
-					vector3d_from_points3d(arg_1, &local_12, &local_13);
-					real local_14 = length_sq3f(&local_13);
-					if (local_8)
+					point3f member_position;
+					vector3f member_offset;
+					object_get_world_position(member->unit_index, &member_position);
+					vector3d_from_points3d(point, &member_position, &member_offset);
+					real distance_squared = length_sq3f(&member_offset);
+					if (is_hostile)
 					{
-						if (local_2 > local_14)
+						if (enemy_radius_squared > distance_squared)
 						{
-							local_4++;
+							enemies_near++;
 						}
 					}
-					else if (local_1 > local_14)
+					else if (friend_range_squared > distance_squared)
 					{
-						local_3 = true;
+						is_friend_near = true;
 						break;
 					}
 				}
 			}
 		}
 	}
-	if (!local_3 && !team_is_enemy(local_0->team, 1))
+	if (!is_friend_near && !team_is_enemy(actor->team, 1))
 	{
-		s_record_pool_iterator local_15;
-		local_15.data = g_player_records;
-		local_15.index = NONE;
+		s_record_pool_iterator player_iterator;
+		player_iterator.data = g_player_records;
+		player_iterator.index = NONE;
 		for (;;)
 		{
-			byte *local_17 = data_iterator_next_calling(&local_15);
-			if (!local_17)
+			byte *player = data_iterator_next_calling(&player_iterator);
+			if (!player)
 			{
 				break;
 			}
-			long local_18 = *(long *)(local_17 + 0x2c);
-			if (local_18 != NONE)
+			long player_unit = *(long *)(player + 0x2c);
+			if (player_unit != NONE)
 			{
-				vector3f local_19;
-				vector3d_from_points3d(arg_1, &object_get(local_18)->bounds_center, &local_19);
-				if (local_1 > length_sq3f(&local_19))
+				vector3f player_offset;
+				vector3d_from_points3d(point, &object_get(player_unit)->bounds_center, &player_offset);
+				if (friend_range_squared > length_sq3f(&player_offset))
 				{
-					local_3 = true;
+					is_friend_near = true;
 					break;
 				}
 			}
 		}
 	}
-	if (arg_4)
+	if (enemy_count)
 	{
-		*arg_4 = (short)local_4;
+		*enemy_count = (short)enemies_near;
 	}
-	return local_3;
+	return is_friend_near;
 }
 
 struct s_unit_animation_names_view
@@ -389,6 +395,7 @@ struct s_unit_animation_names_view
 	long weapon_type;
 };
 
+/* The part of an actor that keeps its planned grenade throw. */
 struct s_actor_grenade_plan_view
 {
 	byte field_0[0x7cc];
@@ -402,44 +409,45 @@ real normalize2d(point2f *v);
 bool unit_animation_has_action(long unit_index, long mode, long set);
 void *actor_get_current_grenade_settings(long actor_index);
 bool actor_is_grenade_target_valid(long actor_index, long prop_index, point3f const *point, long *target);
-bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *arg_0, long arg_4, long arg_1, long arg_2, bool arg_3);
+bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *target_point, long actor_index, long prop_index, long target_vehicle, bool tracks_target);
 
-// Plans a grenade throw at a point when the actor can make it and no ally is too close to the point.
+// Plans a grenade throw at a point when the actor's unit has an animation for it, the point is in front of
+// the actor and in range, and no friend is too close to the point.
 // @retail 0x255b10
-bool actor_plan_grenade_throw(long arg_0, s_path_node_position const *arg_1, long arg_2, bool arg_3)
+bool actor_plan_grenade_throw(long actor_index, s_path_node_position const *target_point, long prop_index, bool tracks_target)
 {
-	s_actor_view *local_0 = actor_get(arg_0);
+	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
-	long local_2 = NONE;
-	point3f local_3;
-	if (arg_1->output_index == NONE || !path_node_point_to_world(arg_1->output_index, &arg_1->point, &local_3))
+	long target_vehicle = NONE;
+	point3f world_point;
+	if (target_point->output_index == NONE || !path_node_point_to_world(target_point->output_index, &target_point->point, &world_point))
 	{
-		local_3 = arg_1->point;
+		world_point = target_point->point;
 	}
-	long local_4 = local_0->unit_index;
-	byte *local_5 = (byte *)object_get(local_4);
-	s_unit_animation_names_view *local_6 = (s_unit_animation_names_view *)(local_5 + *(short *)(local_5 + 0x12a));
-	long local_7 = local_6->mode;
-	if (local_7 == NONE)
+	long thrower_unit = actor->unit_index;
+	byte *unit = (byte *)object_get(thrower_unit);
+	s_unit_animation_names_view *animation_names = (s_unit_animation_names_view *)(unit + *(short *)(unit + 0x12a));
+	long animation_mode = animation_names->mode;
+	if (animation_mode == NONE)
 	{
-		local_7 = 0x6000086;
+		animation_mode = 0x6000086;
 	}
-	c_animation_in_graph local_8 = ((s_graph_tag *)g_tag_instances[local_6->graph_tag_index & 0xffff].bytes)->overlay_get(
-		local_7, local_6->weapon_class, local_6->weapon_type, 0xd000021, NULL, NULL, NULL);
-	if ((local_8.index != NONE || unit_animation_has_action(local_4, 0x7000101, 0xd000021)) && local_0->clump_object_index != NONE)
+	c_animation_in_graph throw_animation = ((s_graph_tag *)g_tag_instances[animation_names->graph_tag_index & 0xffff].bytes)->overlay_get(
+		animation_mode, animation_names->weapon_class, animation_names->weapon_type, 0xd000021, NULL, NULL, NULL);
+	if ((throw_animation.index != NONE || unit_animation_has_action(thrower_unit, 0x7000101, 0xd000021)) && actor->clump_object_index != NONE)
 	{
-		point2f local_9;
-		local_9.x = local_3.x - local_0->position.x;
-		local_9.y = local_3.y - local_0->position.y;
-		if (normalize2d(&local_9) > 0.f &&
-			local_0->forward.i * local_9.x + local_0->forward.j * local_9.y >= 0.f)
+		point2f direction;
+		direction.x = world_point.x - actor->position.x;
+		direction.y = world_point.y - actor->position.y;
+		if (normalize2d(&direction) > 0.f &&
+			actor->forward.i * direction.x + actor->forward.j * direction.y >= 0.f)
 		{
-			byte *local_10 = (byte *)actor_get_current_grenade_settings(arg_0);
-			if (local_10 && actor_is_grenade_target_valid(arg_0, arg_2, &local_3, &local_2))
+			byte *grenade_settings = (byte *)actor_get_current_grenade_settings(actor_index);
+			if (grenade_settings && actor_is_grenade_target_valid(actor_index, prop_index, &world_point, &target_vehicle))
 			{
-				short local_11;
-				if (!actor_has_friend_near_point(arg_0, &local_3, *(real *)(local_10 + 0xc), *(real *)(local_10 + 0x20), &local_11) &&
-					actor_prepare_grenade_throw(arg_1, arg_0, arg_2, local_2, arg_3))
+				short enemy_count;
+				if (!actor_has_friend_near_point(actor_index, &world_point, *(real *)(grenade_settings + 0xc), *(real *)(grenade_settings + 0x20), &enemy_count) &&
+					actor_prepare_grenade_throw(target_point, actor_index, prop_index, target_vehicle, tracks_target))
 				{
 					result = true;
 				}
@@ -449,120 +457,123 @@ bool actor_plan_grenade_throw(long arg_0, s_path_node_position const *arg_1, lon
 	return result;
 }
 
-// Plans the actor's pending grenade throw again, to see whether it is still possible.
+// Plans the actor's pending grenade throw again from its saved values, to see whether it is still possible.
 // @retail 0x255ce0
-bool actor_refresh_grenade_throw(long arg_0)
+bool actor_refresh_grenade_throw(long actor_index)
 {
-	bool local_2 = false;
-	s_actor_view *local_0 = actor_get(arg_0);
-	byte *local_1 = (byte *)object_get(local_0->unit_index);
-	if (!unit_animation_blocks_new_action(local_0->unit_index) && *(real *)(local_1 + 0xf8) == 0.f)
+	bool result = false;
+	s_actor_view *actor = actor_get(actor_index);
+	byte *unit = (byte *)object_get(actor->unit_index);
+	if (!unit_animation_blocks_new_action(actor->unit_index) && *(real *)(unit + 0xf8) == 0.f)
 	{
-		s_actor_grenade_plan_view *local_3 = (s_actor_grenade_plan_view *)local_0;
-		local_2 = actor_plan_grenade_throw(arg_0, &local_3->planned_destination, local_3->prop_index, local_3->tracks_target);
+		s_actor_grenade_plan_view *plan = (s_actor_grenade_plan_view *)actor;
+		result = actor_plan_grenade_throw(actor_index, &plan->planned_destination, plan->prop_index, plan->tracks_target);
 	}
-	return local_2;
+	return result;
 }
 
-long character_movement_settings_get(long arg_0);
+long character_movement_settings_get(long character_index);
 void path_find_root_ground_point(long object_index, long *location_index, s_location_view *location);
 bool unit_animation_get_timing(long unit_index, long mode, long set, short *event_ticks, real *distance, short *duration_ticks, real *event_distance);
-short __stdcall actor_behavior_smash_obstacle_trigger(long arg_0, s_slot *arg_1);
+short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *slot);
 
 s_slot_handler_0 g_actor_behavior_smash_obstacle = {8, 0, 0, -2, 0, actor_behavior_smash_obstacle_trigger};
 
-// Has the unit smash the obstacle in its path ahead or to the clearer side, once it is in reach.
+// Has the unit smash the obstacle in its path, once it moves straight at it and the animation reaches it. The
+// side is 1 for left, 2 for right and 0 for none, which plays the same animation as left: the side on which
+// the obstacle lies if that one is clear, else the one with more room. The trigger never starts another
+// behavior.
 // @retail 0x255740
-short __stdcall actor_behavior_smash_obstacle_trigger(long arg_0, s_slot *arg_1)
+short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *slot)
 {
-	s_actor_view *local_0 = actor_get(arg_0);
-	if (local_0->blocking_object_index != NONE && local_0->obstacle_action == 2)
+	s_actor_view *actor = actor_get(actor_index);
+	if (actor->blocking_object_index != NONE && actor->obstacle_action == 2)
 	{
-		long unit_index = local_0->unit_index;
-		if (!unit_animation_blocks_new_action(unit_index) && local_0->is_moving)
+		long unit_index = actor->unit_index;
+		if (!unit_animation_blocks_new_action(unit_index) && actor->is_moving)
 		{
-			long local_1 = local_0->blocking_object_index;
-			s_slot_object_view *local_2 = object_get(local_1);
-			vector3f local_3 = local_0->path_direction;
-			local_3.k = 0.f;
-			vector3f local_4 = local_0->forward;
-			local_4.k = 0.f;
-			real local_5 = vector3f_normalize_get_length(&local_3);
+			long obstacle_index = actor->blocking_object_index;
+			s_slot_object_view *obstacle = object_get(obstacle_index);
+			vector3f path_heading = actor->path_direction;
+			path_heading.k = 0.f;
+			vector3f facing = actor->forward;
+			facing.k = 0.f;
+			real path_length = vector3f_normalize_get_length(&path_heading);
 			real heading_length = 0.f;
-			if (local_5 > 0.f)
-				heading_length = vector3f_normalize_get_length(&local_4);
+			if (path_length > 0.f)
+				heading_length = vector3f_normalize_get_length(&facing);
 			if (heading_length > 0.f)
 			{
-				real local_6 = *(real *)((byte *)character_movement_settings_get(local_0->character_index) + 4);
-				vector3f local_7;
-				vector3d_from_points3d(&local_0->position, &local_2->bounds_center, &local_7);
-				real local_8 = dot3f(&local_7, &local_3);
-				if (local_8 > 0.f)
+				real actor_radius = *(real *)((byte *)character_movement_settings_get(actor->character_index) + 4);
+				vector3f obstacle_offset;
+				vector3d_from_points3d(&actor->position, &obstacle->bounds_center, &obstacle_offset);
+				real forward_distance = dot3f(&obstacle_offset, &path_heading);
+				if (forward_distance > 0.f)
 				{
-					real size = local_2->bounds_radius;
-					if (size + local_6 + local_5 > local_8)
+					real size = obstacle->bounds_radius;
+					if (size + actor_radius + path_length > forward_distance)
 					{
-						vector3f local_10;
-						local_10.i = 0.f - local_3.j;
-						local_10.j = local_3.i;
-						local_10.k = 0.f;
-						real local_11 = dot3f(&local_7, &local_10);
-						if (fabs(local_11) < (size + local_6) * 0.6f)
+						vector3f left_direction;
+						left_direction.i = 0.f - path_heading.j;
+						left_direction.j = path_heading.i;
+						left_direction.k = 0.f;
+						real side_offset = dot3f(&obstacle_offset, &left_direction);
+						if (fabs(side_offset) < (size + actor_radius) * 0.6f)
 						{
-							s_slot_object_view *local_12 = object_get(local_0->unit_index);
-							if (local_12->type == 0)
-								local_8 -= ((s_biped_definition *)g_tag_instances[local_12->tag_index & 0xffff].bytes)->biped.physics.radius;
-							local_8 -= local_2->bounds_radius;
-							if (dot3f(&local_4, &local_3) > 0.95f)
+							s_slot_object_view *unit = object_get(actor->unit_index);
+							if (unit->type == 0)
+								forward_distance -= ((s_biped_definition *)g_tag_instances[unit->tag_index & 0xffff].bytes)->biped.physics.radius;
+							forward_distance -= obstacle->bounds_radius;
+							if (dot3f(&facing, &path_heading) > 0.95f)
 							{
-								short local_17;
+								short smash_side;
 								{
-									real local_13 = 0.f;
-									real local_14 = 0.f;
-									long local_15;
-									s_location_view local_16;
-									path_find_root_ground_point(local_1, &local_15, &local_16);
-									vector3f local_25;
-									local_25.i = local_10.i * -1.f;
-									local_25.j = local_10.j * -1.f;
-									local_25.k = local_10.k * -1.f;
-									if (actor_obstacle_side_is_clear(&local_16.point.point, &local_10, local_15, &local_13) && local_11 > 0.f)
-										local_17 = 1;
+									real left_reach = 0.f;
+									real right_reach = 0.f;
+									long obstacle_sector;
+									s_location_view obstacle_location;
+									path_find_root_ground_point(obstacle_index, &obstacle_sector, &obstacle_location);
+									vector3f right_direction;
+									right_direction.i = left_direction.i * -1.f;
+									right_direction.j = left_direction.j * -1.f;
+									right_direction.k = left_direction.k * -1.f;
+									if (actor_obstacle_side_is_clear(&obstacle_location.point.point, &left_direction, obstacle_sector, &left_reach) && side_offset > 0.f)
+										smash_side = 1;
 									else
 									{
-										if (actor_obstacle_side_is_clear(&local_16.point.point, &local_25, local_15, &local_14) && local_11 < 0.f)
-											local_17 = 2;
-										else if ((local_13 > local_14 ? local_13 : local_14) > 0.5f)
+										if (actor_obstacle_side_is_clear(&obstacle_location.point.point, &right_direction, obstacle_sector, &right_reach) && side_offset < 0.f)
+											smash_side = 2;
+										else if ((left_reach > right_reach ? left_reach : right_reach) > 0.5f)
 										{
-											local_13 += local_11;
-											local_14 -= local_11;
-											local_17 = local_13 > local_14 ? 1 : 2;
+											left_reach += side_offset;
+											right_reach -= side_offset;
+											smash_side = left_reach > right_reach ? 1 : 2;
 										}
 										else
-											local_17 = 0;
+											smash_side = 0;
 									}
 								}
-								long local_18;
-								switch (local_17)
+								long animation_name;
+								switch (smash_side)
 								{
 								case 0:
 								case 1:
-									local_18 = 0xa00022d;
+									animation_name = 0xa00022d;
 									break;
 								case 2:
-									local_18 = 0xb00022e;
+									animation_name = 0xb00022e;
 									break;
 								}
-								short local_19, local_21;
-								real local_20, local_22;
-								if (unit_animation_get_timing(local_0->unit_index, 0x7000101, local_18, &local_19, &local_20, &local_21, &local_22)
-									? local_20 * 1.33f > local_8 : 0.4f > local_8)
+								short event_ticks, duration_ticks;
+								real event_distance, total_distance;
+								if (unit_animation_get_timing(actor->unit_index, 0x7000101, animation_name, &event_ticks, &event_distance, &duration_ticks, &total_distance)
+									? event_distance * 1.33f > forward_distance : 0.4f > forward_distance)
 								{
-									s_unit_request local_24;
-									*(short *)local_24.arguments = local_17;
-									*(long *)(local_24.arguments + 4) = local_0->blocking_object_index;
-									local_24.type = 0x29;
-									unit_request_dispatch(local_0->unit_index, &local_24);
+									s_unit_request request;
+									*(short *)request.arguments = smash_side;
+									*(long *)(request.arguments + 4) = actor->blocking_object_index;
+									request.type = 0x29;
+									unit_request_dispatch(actor->unit_index, &request);
 								}
 							}
 						}

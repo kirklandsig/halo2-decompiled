@@ -1,16 +1,15 @@
+/* A player profile as it is stored in its saved game file: name, controls, appearance and subtitles. */
+
 #ifndef PLAYER_PROFILE_STORAGE_H
 #define PLAYER_PROFILE_STORAGE_H
-
-/* PLAYER_PROFILE_STORAGE.H: a player profile as player_profile_storage.cpp reads and writes
-   it, the 0x1e0 bytes saved in a profile's saved game file */
 
 #include "base_definitions.h"
 #include <stddef.h>
 
-/* the profile's appearance (0x10 bytes), which player_appearance_is_valid checks */
+/* The appearance of a player (0x10 bytes), which player_appearance_is_valid checks. */
 struct s_player_profile_appearance
 {
-	char colors[4];          /* indices into the scenario's color table */
+	char colors[4];          /* indices for player_color_from_index, -1 to 17 */
 	char model;
 	byte emblem_foreground;  /* 0 to 63 */
 	byte emblem_background;  /* 0 to 31 */
@@ -19,15 +18,15 @@ struct s_player_profile_appearance
 };
 typedef char assert_player_profile_appearance_size[(sizeof(s_player_profile_appearance) == 0x10) ? 1 : -1];
 
-/* a player profile (0x1e0 bytes) */
+/* A player profile (0x1e0 bytes). */
 struct s_player_profile
 {
 	byte unknown00[4];
-	dword flags;             /* bit 0 set by the defaults, clear in a new profile */
+	dword flags;             /* bit 0 is set in default profiles and clear in a profile a player makes */
 	wchar_t name[32];
 	byte unknown48[0xec - 0x48];
-	long keys[4];            /* NONE when empty (player_profile_get_highest_key) */
-	dword type_flags;        /* bit 0 set for default type 1 */
+	long keys[4];            /* campaign map identifiers, NONE when empty */
+	dword type_flags;        /* bit 0 inverts the look; default type 1 sets it */
 	byte button_layout;
 	byte thumbstick_layout;
 	byte look_sensitivity;           /* 3 by default */

@@ -1,13 +1,11 @@
+// These temporary arrays use the allocator's stack for 4, 8 and 16 byte elements.
+// They retain the original block even if the array grows into a separate buffer.
 #ifndef HAVOK_STACK_ARRAYS_H
 #define HAVOK_STACK_ARRAYS_H
-// Havok (third-party physics library): arrays whose storage comes from the
-// allocator's stack area, for elements of 4, 8 and 16 bytes (their
-// constructors and destructors are in havok_stack_arrays.cpp).
 #include "havok_referenced_objects.h"
 #include <xmmintrin.h>
 
-// a block from the top of the allocator's stack area, or from its slot 9 when
-// the area is too small
+// If the stack lacks room, the allocator supplies an overflow block through slot 9.
 inline void *havok_stack_array_allocate(long size)
 {
 	c_havok_memory_allocator *memory = g_havok_block_allocator;
@@ -22,7 +20,7 @@ inline void *havok_stack_array_allocate(long size)
 	return block;
 }
 
-// Define a typed array that releases its buffer only when it owns it.
+// The high bit of the capacity tells the base destructor to leave the buffer alone.
 #define ARRAY_30D740(name, T) \
 	struct name \
 	{ \
@@ -39,7 +37,7 @@ inline void *havok_stack_array_allocate(long size)
 		} \
 	};
 
-// Add the original stack buffer and its capacity to the growable array.
+// The derived destructor returns the original stack block even if data now points elsewhere.
 #define STACK_ARRAY_30D740(name, base, T) \
 	struct name : base \
 	{ \
@@ -57,7 +55,6 @@ struct s_havok_stack_pair_entry
 
 ARRAY_30D740(action_member_array, long)
 STACK_ARRAY_30D740(s_havok_stack_word_array, action_member_array, long)
-
 
 ARRAY_30D740(s_havok_pairs, s_havok_stack_pair_entry)
 STACK_ARRAY_30D740(s_havok_stack_pair_array, s_havok_pairs, s_havok_stack_pair_entry)

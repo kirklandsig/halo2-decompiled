@@ -1,7 +1,5 @@
-/* GAME_ENGINE_SHARED_RULES.H: a view of the game engine globals (g_multiplayer_match_state,
-   0xc9c bytes) and the small inline helpers the game engine files share.
-   globals.h's s_mp_globals is the same data; this view adds the fields the
-   game engine code reads. */
+/* The state of a multiplayer match (g_multiplayer_match_state) and the small functions that most files of the
+   multiplayer rules use. s_mp_globals of globals.h is the same data with other fields named. */
 
 #ifndef GAME_ENGINE_SHARED_RULES_H
 #define GAME_ENGINE_SHARED_RULES_H
@@ -10,8 +8,8 @@
 #include "globals.h"
 #include "engine_peer.h"
 
-/* the statistics of the engine (+0x304, 0x254 bytes): a valid flag, a
-   record per player and one per team */
+/* The statistics of the match: nine shorts of a team, and the same nine at the start of a player's record.
+   The first is the score. */
 struct s_statborg_player
 {
 	short score;
@@ -32,14 +30,14 @@ struct s_statborg
 	s_statborg_team teams[8];
 };
 
-/* per player (+0x558, 0x18 bytes each) */
+/* the marks shown for a player; s_game_engine_player_info of game_engine_scoreboard.cpp has all fields */
 struct s_game_engine_player_state
 {
 	byte has_death_marker;
 	byte unknown01[0x18 - 1];
 };
 
-/* the scenario's netgame entries the engine tracks (+0x7dc) */
+/* a multiplayer item that the scenario places on the map */
 struct s_netgame_entry_state
 {
 	long index;
@@ -47,7 +45,7 @@ struct s_netgame_entry_state
 	short abandoned_time;
 };
 
-/* the objects the engine tracks (+0xc1c, 16 bytes each) */
+/* an objective item of the match, such as a flag, a bomb or a ball */
 struct s_game_engine_object_entry
 {
 	long object_index;
@@ -57,6 +55,11 @@ struct s_game_engine_object_entry
 	long carrier_player_index;
 };
 
+/* A map has up to nine team designators, which mark the bases. present_teams has a bit for each designator of
+   the map and assigned_teams for each that was given to a team; team_designators has these teams, or NONE.
+   The other masks have a bit for each team, and team_flags are the teams that got a designator. round_time is
+   in seconds. slots has the simulation entity of each player, and timers how far the view of each local user
+   has faded to black, 0 to 1. */
 struct s_game_engine_globals
 {
 	dword flags;
@@ -97,11 +100,13 @@ static inline s_game_engine_globals *game_engine_multiplayer_state()
 	return (s_game_engine_globals *)g_multiplayer_match_state;
 }
 
+/* the rules of the current game type, or null outside a multiplayer match */
 static inline c_engine_peer *game_engine_get()
 {
 	return g_game_engine_table[game_engine_multiplayer_state()->engine_index];
 }
 
+/* whether the match is played in teams */
 static inline bool game_engine_is_team_variant()
 {
 	bool result = false;
@@ -113,6 +118,7 @@ static inline bool game_engine_is_team_variant()
 	return result;
 }
 
+/* the statistics of the match, or null outside a multiplayer match */
 static inline s_statborg *game_engine_statborg_inline()
 {
 	s_statborg *result = 0;

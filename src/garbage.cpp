@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* GARBAGE.CPP: creation of temporary debris objects.
-   See docs/garbage.md for the original-object mapping. */
+/* The garbage object type, which is temporary debris: the creation of such an object and the definition of
+   the type. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -8,6 +8,7 @@
 #include "real_math_types.h"
 #include "game_time_delay.h"
 
+/* The part of a garbage object used here; expiration_tick is a game time in ticks. */
 struct s_garbage_object_view
 {
 	long definition_index;
@@ -34,7 +35,9 @@ struct s_garbage_header_view
 
 void object_list_update(long object_index, bool add, long delta);
 
-/* creation: marks the object, then sets it to expire 10 to 20 seconds from now */
+/* The creation callback: puts the object on the garbage list, sets its flags deleted_when_deactivated and
+   shadowless, and lets it expire at a random time 10 to 20 seconds from now. The last two arguments are part
+   of the callback's form and are not used. */
 // @retail 0x11bb40
 bool __stdcall garbage_create(long object_index, long creation_argument1, long creation_argument2)
 {
@@ -50,9 +53,8 @@ bool __stdcall garbage_create(long object_index, long creation_argument1, long c
 	return true;
 }
 
-/* Actual garbage type definition at g_object_type_garbage: callbacks through creation,
-   then the type list (object, item, garbage). Retail's creation ABI has
-   three stack arguments; the unused arguments remain provisional. */
+/* An object type definition as the garbage type fills it in: name, tag group, object size, callbacks (garbage
+   has only the one for creation) and the list of the types it is built from: object, item, garbage. */
 struct s_garbage_type_definition_view
 {
 	char const *name;

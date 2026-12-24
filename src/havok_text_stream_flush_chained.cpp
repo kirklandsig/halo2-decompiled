@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): flushing a stream.
+// This flush operation returns the text stream so the caller can continue writing to it.
 
 class c_havok_flushed_stream
 {
@@ -17,7 +17,6 @@ struct c_havok_flushed_text_stream
 	c_havok_flushed_stream *stream;
 };
 
-// Flushes a text stream and returns it.
 // @retail 0x2d9070
 c_havok_flushed_text_stream *__cdecl havok_text_stream_flush_and_return(c_havok_flushed_text_stream *writer)
 {

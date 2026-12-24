@@ -1,15 +1,15 @@
 // @flags /O1 /Gr
-/* FIRST_PERSON_WEAPON_LOOKUP.CPP: lookups in the per player groups at g_first_person_users (the file
-   of first_person_weapon_slot.cpp). */
+/* Lookups in the first person state of the local users: who holds a weapon object, and where the nodes of its
+   model are. */
 
 #include "base_definitions.h"
 #include "first_person_storage.h"
 #include "real_math_types.h"
 
-
 long first_person_user_find_weapon_slot(long group_index, long key);
 int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 
+/* parts of s_first_person_weapon and s_first_person_user (first_person_users.cpp); key is the weapon */
 struct s_first_person_weapon_nodes_view
 {
 	long key;
@@ -49,7 +49,6 @@ long first_person_find_user_of_weapon(long key)
 	return matching_group_index;
 }
 
-/* retail calls this out of line from the effects */
 __declspec(noinline) bool first_person_user_has_weapon(long group_index, long key);
 
 // Tells whether a user's first person view shows a weapon object.
@@ -63,7 +62,8 @@ bool first_person_user_has_weapon(long group_index, long key)
 	return result;
 }
 
-// Returns the matrix of a node of a first person weapon, relative to the view.
+// Returns the matrix of a node of a first person weapon, relative to the view. The user must hold the weapon;
+// this is not checked.
 // @retail 0x1664a5
 transform4x3f *first_person_node_matrix_pointer(long group_index, long key, short node_index)
 {
@@ -72,7 +72,7 @@ transform4x3f *first_person_node_matrix_pointer(long group_index, long key, shor
 	return &GROUPS[group_index].entries[entry_index].nodes[node_index];
 }
 
-// Gives the matrix of a node of a first person weapon in the world.
+// Gives the matrix of a node of a first person weapon in the world. The user must hold the weapon here too.
 // @retail 0x1664da
 void first_person_node_matrix_to_world(long group_index, long key, short node_index, transform4x3f *out)
 {

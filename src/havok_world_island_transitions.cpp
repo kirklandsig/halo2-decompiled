@@ -1,8 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a world's lists: moving an island
-// between the active and inactive lists, keeping each island's index in its
-// list, adding referenced entries to the pending lists, and flushing the
-// pending lists, dropping their references.
+// The physics world moves simulation islands between active and inactive lists as bodies wake
+// and sleep. Its queues hold references to bodies and constraints until it can process requests.
 #include "havok_growable_array.h"
 #include "world_pair_filter.h"
 
@@ -26,8 +24,7 @@ public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
-// drops a reference, deleting the object with the last one; objects that
-// came with the cache file are never deleted, their count goes back to 1
+// Objects in the map's tag data keep one reference when the queue releases the last one.
 static __forceinline void havok_world_release_queued_reference(void *pointer)
 {
 	c_havok_referenced_object *object = (c_havok_referenced_object *)pointer;
@@ -40,8 +37,7 @@ static __forceinline void havok_world_release_queued_reference(void *pointer)
 		}
 		else
 		{
-			// the deleting destructor, first in the vtable, without the null
-			// test `delete` adds
+			// Calling slot 0 skips the null check in delete to match the original's code.
 			((c_havok_queued_world_reference *)object)->destroy(1);
 		}
 	}
@@ -89,7 +85,7 @@ public:
 	void havok_world_flush_deactivation_requests();
 };
 
-// Retains the body and queues a request to deactivate its island.
+// The queue retains the body so the request follows it if its island changes before integration.
 // @retail 0x30cc20
 void hkWorld::havok_world_queue_body_deactivation(void *pending)
 {
@@ -97,6 +93,8 @@ void hkWorld::havok_world_queue_body_deactivation(void *pending)
 	((c_havok_referenced_object *)pending)->reference_count++;
 }
 
+// A sleeping island moves to the inactive list. The last active island takes its old slot
+// and index before the world notifies listeners.
 // @retail 0x30cc60
 void hkWorld::world_island_discard(c_havok_body_group *island)
 {
@@ -110,7 +108,8 @@ void hkWorld::world_island_discard(c_havok_body_group *island)
 	havok_island_notify_deactivation((s_havok_activation_event_world *)this, (s_havok_activation_event_island *)island);
 }
 
-// Moves an island to the active list, resets its timers and notifies world and body listeners.
+// Waking an island resets both sleep timers before world and body listeners run.
+// After the callbacks, the island queues new pairs with other islands for later processing.
 // @retail 0x30ccd0
 void hkWorld::havok_world_activate_island(c_havok_body_group *island)
 {
@@ -129,7 +128,7 @@ void hkWorld::havok_world_activate_island(c_havok_body_group *island)
 	island->can_add_pairs_directly = false;
 }
 
-// Retains the entity until the world can compact its listener, constraint and action lists.
+// The queue keeps the entity alive until the world can compact its listener, constraint and action lists.
 // @retail 0x30cd50
 void hkWorld::havok_world_queue_entity_compaction(void *pending)
 {
@@ -155,11 +154,12 @@ public:
 	char unknown0[0xfc];
 	s_havok_pending_world_objects collected;
 
-	hkBool havok_world_remove_constraint(void *arg_0);
+	hkBool havok_world_remove_constraint(void *constraint);
 	void havok_world_flush_constraint_removals();
 };
 
-// Removes queued constraints whose first body still has an island and releases all queued references.
+// The world processes entity removals first. If the first body has already left its island,
+// the queue only needs to release its reference to the constraint.
 // @retail 0x30cda0
 void c_havok_component_removal_view::havok_world_flush_constraint_removals()
 {
@@ -175,7 +175,8 @@ void c_havok_component_removal_view::havok_world_flush_constraint_removals()
 	collected.size = 0;
 }
 
-// Deactivates any active islands named by the queued bodies and releases the body references.
+// Before integration, the world puts each queued body's island to sleep if it is still active.
+// Every request releases its reference, even if the body has left the world.
 // @retail 0x30ce20
 void hkWorld::havok_world_flush_deactivation_requests()
 {
@@ -191,7 +192,6 @@ void hkWorld::havok_world_flush_deactivation_requests()
 	pending_islands.size = 0;
 }
 
-// Holds the Boolean result of the pair motion test.
 // @retail 0x30cea0 deleting c_havok_world_pair_filter
 
 struct s_havok_pair_filter_result
@@ -206,6 +206,7 @@ public:
 	s_havok_pair_filter_result havok_pair_has_immovable_body(s_havok_pair_filter_collidable const *a, s_havok_pair_filter_collidable const *b) const;
 };
 
+// The filter returns true if either body is fixed or has keyframed motion.
 s_havok_pair_filter_result c_havok_world_pair_filter::query_pair(s_havok_pair_filter_collidable const *a, s_havok_pair_filter_collidable const *b) const
 {
 	return ((c_havok_pair_motion_filter const *)this)->havok_pair_has_immovable_body(a, b);

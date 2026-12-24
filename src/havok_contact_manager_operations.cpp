@@ -1,11 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an object that keeps the object it
-// was made for, with one reference.
+// Havok (third-party physics library): the factory of the contact managers that only report contacts, and the
+// removal of a contact from a manager that also has a contact constraint.
 #include "havok_contact_factories.h"
 #include "havok_simple_contact_manager.h"
 #include "havok_constraint_manager.h"
 
-// Creates a manager that reports contact events for two entities to the world and their listeners.
 // @retail 0x318b90
 c_havok_simple_contact_factory::c_havok_simple_contact_factory(void *owner)
 	: owner(owner)
@@ -15,6 +14,9 @@ c_havok_simple_contact_factory::c_havok_simple_contact_factory(void *owner)
 #include "havok_constraint_aggregate.h"
 #include "havok_simple_contact_manager.h"
 
+// Tells the listeners of the world and of both entities that a contact goes away, then removes its point.
+// With the last point the constraint leaves the world too. The world is unlocked for that moment, because a
+// locked world would only put the removal off.
 // @retail 0x318e60
 void c_havok_contact_constraint_manager::remove(unsigned short id)
 {
@@ -43,9 +45,9 @@ void c_havok_contact_constraint_manager::remove(unsigned short id)
 	}
 }
 
-// The two entities are read before the allocation, and the manager is built
-// without a reference count store and with its fields assigned after the
-// delay (see havok_contact_manager.h), as retail does.
+// Makes the manager that reports the contacts of two entities to the listeners of the world and of the
+// entities. The input is not used. The entities are read before the allocation, to match the original's code,
+// and the manager's reference count is left unset, as in the original.
 // @retail 0x318bb0
 c_havok_simple_contact_manager *c_havok_simple_contact_factory::havok_simple_contact_manager_create(
     s_havok_contact_entity_body const *first, s_havok_contact_entity_body const *second, void const *input)

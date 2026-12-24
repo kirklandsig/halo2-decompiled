@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* SIMULATION_SETUP.CPP: lifecycle callbacks (entry 23) */
+/* Starts and stops the simulation, which keeps the objects and events of a network game the same on all
+   machines: it sets the shared pointers to its parts and fills the tables of entity and event definitions. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -27,9 +28,9 @@ void simulation_dispose(void)
 void __stdcall simulation_definitions_register(s_simulation_definition_registry *registry,
 	long *entity_count, long *event_count);
 
-// The three pointer globals are written and read through their addresses, with their real
-// types: retail treats them as address-taken (it stores them ahead of the clears and reloads the
-// registry pointer on both sides of the call), and the registry is cleared through that pointer.
+// Points the globals at the world, the watcher and the definitions among the network objects, and registers
+// all entity and event definitions. The globals are used through their addresses to match the original's
+// code.
 // @retail 0x67e30
 void simulation_initialize(void)
 {

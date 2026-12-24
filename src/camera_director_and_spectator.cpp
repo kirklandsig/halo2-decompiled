@@ -1,10 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
+/* Two cameras: the director, which flies freely, circles the player or follows a script, and the spectator,
+   which watches a dead player or somebody else. The file also holds the drawing of particle sprites (their
+   shader pass, constants and quads), the texture for movie frames and a test for held gamepad buttons. */
+
 #include "shader_cache.h"
 #include "render_state_cache.h"
 #include "projection_storage.h"
-/* CAMERA_DIRECTOR_AND_SPECTATOR.CPP: a view state and its default direction, player and
-   object searches, and the vertex shader constant table / full screen quad
-   push buffer writers */
 
 #include "base_definitions.h"
 #include "vector_angles.h"
@@ -21,6 +22,7 @@
 
 __declspec(noinline) long bitmap_compute_total_size(short width, short height, short depth, short format, short alignment, long mipmap_count);
 
+/* the texture format of the graphics device for each bitmap format, -1 where there is none */
 PRIVATE const dword g_bink_frame_format_table[24] =
 {
 	31, 19, 27, 32, -1, -1, 17, -1, 16, 29, 30, 18,
@@ -29,7 +31,8 @@ PRIVATE const dword g_bink_frame_format_table[24] =
 
 typedef void *(__stdcall *texture_allocate_proc)(long size, long alignment);
 
-// Allocates aligned storage for movie frames and fills in the supplied texture header, size and buffer pointer.
+// Allocates the memory of a movie frame, a multiple of 128 bytes, and fills in the texture header for it.
+// Returns the header, or NULL when there is no header or no memory.
 // @retail 0x23e340
 D3DTexture *bink_create_frame_texture(long width, long height, short format,
 	texture_allocate_proc allocate, long *size, void **data, D3DTexture *header)
@@ -57,8 +60,6 @@ D3DTexture *bink_create_frame_texture(long width, long height, short format,
 	return result;
 }
 
-/* ---- types ---- */
-
 /* where a camera is and which way it faces */
 struct s_view_point
 {
@@ -80,6 +81,8 @@ struct s_view_state : s_view_point
 	real field_of_view;
 };
 
+/* The views kept when the director changes cameras: state is the last free view and output the last orbit
+   view, which is there when valid is set. */
 struct s_view_globals
 {
 	s_view_state state;
@@ -109,10 +112,9 @@ struct s_object
 void __stdcall camera_orbit_on_enter(s_view_state *state);
 bool push_buffer_reserve(dword **out, long count);
 
-/* ---- globals ---- */
-
 s_view_globals g_camera_orbit_saved_views;
-/* the camera the director flies (0x54 bytes) */
+
+/* the view that the director showed last (0x54 bytes) */
 struct s_director_camera
 {
 	point3f position;
@@ -126,7 +128,7 @@ struct s_director_camera
 s_director_camera g_camera_director_last_view;
 byte g_camera_free_snap_frames_remaining;
 byte g_camera_director_start_initialized;
-/* the free camera's start */
+/* where the director starts, kept up to date with its last view */
 s_view_point g_camera_director_start_pose;
 short g_camera_director_mode;
 byte g_camera_director_snap_ticks = 2;
@@ -140,9 +142,9 @@ void __stdcall camera_free_on_update(void *a, void *b, void *c);
 void __stdcall camera_orbit_on_update(void *a, void *b, void *c);
 void __stdcall camera_orbit_on_exit(s_view_state *state);
 
-/* the director's cameras by type (0 is the default, 1 flies freely): their
-   updates, and the callbacks that hand their state over (.rdata g_camera_director_update_table
-   and g_camera_director_state_table) */
+/* The cameras of the director by g_camera_director_mode: 0 flies freely and 1 circles the player. Each has an
+   update and two callbacks that hand the view over, set_state on leaving the camera and report_state on
+   entering it. No code here changes the mode from 0. */
 typedef void (__stdcall *camera_update_proc)(void *, void *, void *);
 typedef void (__stdcall *camera_state_proc)(s_view_state *);
 
@@ -177,7 +179,9 @@ struct s_camera_scenario_starts
 	s_camera_start_location *points;
 };
 
-// Initializes the director from the last view or the first scenario start and resets the camera axes.
+// Starts the director at the place where it was last or, the first time, at the first start location of the
+// scenario. The view of the first local user becomes the one that is kept relative to an object: temporary is
+// the index of the local user.
 // @retail 0x23cea0
 void camera_director_initialize(s_view_state *state, long temporary)
 {
@@ -222,7 +226,9 @@ extern byte g_camera_director_scripting_enabled;
 struct s_observer_command;
 void __stdcall camera_scripting_on_director_update(long user_index, long unused, s_observer_command *command);
 
-// Updates the selected free, orbit or scripted view and remembers its position and facing.
+// Runs the director for one frame and remembers its view. A scripted view is shown until the player uses the
+// controls (byte 4 of input); then the free camera goes on from there and cuts at once (flags 1 and 8 and a
+// time of zero). start is not checked for null, as in the original.
 // @retail 0x23d090
 void __stdcall camera_director_on_update(void *state, void *input, s_observer_command *command)
 {
@@ -272,11 +278,7 @@ PRIVATE __forceinline s_player *camera_spectator_get_player(long player_index)
 	return PLAYER(g_player_records, player_index & 0xffff);
 }
 
-
-/* ---- functions ---- */
-
-/* takes the camera's state: remembers it, and places the camera where it
-   was with its forward direction */
+/* Keeps the orbit view for the next time and puts the free camera where the director looked from last. */
 // @retail 0x23d8e0
 void __stdcall camera_orbit_on_exit(s_view_state *state)
 {
@@ -289,7 +291,8 @@ void __stdcall camera_orbit_on_exit(s_view_state *state)
 	camera_free_set_reference_object(g_camera_free_reference_object);
 }
 
-// Saves the free view and restores the last orbit or starts one unit away with the current facing.
+// Keeps the free view and returns to the last orbit view. Without one, the camera starts one unit from the
+// player with the facing it has. In an orbit view position.y is the distance.
 // @retail 0x23d970
 void __stdcall camera_orbit_on_enter(s_view_state *state)
 {
@@ -306,6 +309,7 @@ void __stdcall camera_orbit_on_enter(s_view_state *state)
 	view_face_direction(state, &g_camera_director_last_view.forward);
 }
 
+/* moves index on to the next slot of the pool that is in use; false at the end */
 PRIVATE __forceinline bool camera_spectator_has_next_slot(s_record_pool *players, long *index)
 {
 	++*index;
@@ -354,7 +358,9 @@ bool camera_spectator_has_teammate(long player_index)
 	return result;
 }
 
-// Finds the next other player with a unit, optionally restricting the search to teammates and wrapping around.
+// Returns the next player after last_index who has a unit, but not player_index, and only a teammate if
+// same_team is set. After the last player it starts again with the first. Returns last_index when there is
+// nobody.
 // @retail 0x23dc40
 long camera_spectator_find_next_player(long player_index, long last_index, bool same_team)
 {
@@ -392,7 +398,9 @@ long camera_spectator_find_next_player(long player_index, long last_index, bool 
 		result = last_index;
 	return result;
 }
-// Returns the last unparented scenery object in a valid cluster, or -1 if none qualifies.
+
+// Returns the last scenery object that is attached to nothing and lies in a cluster, or NONE. The spectator
+// watches it when there is no player to watch.
 // @retail 0x23dd30
 long camera_spectator_find_scenery(void)
 {
@@ -416,7 +424,9 @@ long camera_spectator_find_scenery(void)
 	return result;
 }
 
-/* the state of the observer camera that follows another player */
+/* The state of the spectator camera. timer is the time left of the move to a new target and delay the time
+   until the next target, in seconds. reset counts the ticks since the target began to fall to its death;
+   after a third of a second the camera stays at locked_position. */
 struct s_observer_state
 {
 	point3f position;
@@ -442,7 +452,9 @@ PRIVATE inline real camera_spectator_random_range(real minimum, real maximum)
 	return minimum + (maximum - minimum) * random;
 }
 
-// Sets a random viewing angle and distance and targets the current unit, previous unit or another player.
+// Starts the spectator for a local user, 2 to 6 units from its target and looking down on it by 27 to 63
+// degrees. The target is the unit of the user's player, the last one it had, or another player. The next one
+// follows after 3 seconds, 15 in multiplayer, or never when target is given.
 // @retail 0x23da00
 void camera_spectator_initialize(s_observer_state *observer, long local_index, long target)
 {
@@ -495,7 +507,8 @@ PRIVATE inline bool camera_spectator_is_team_game(s_game_options_view *options)
 	return result;
 }
 
-// Chooses the next player under the team rules and starts a transition if the target unit changes.
+// Goes on to the next player. Only teammates are watched in a team game and, outside multiplayer, when the
+// player has any. A new target starts a move of three seconds.
 // @retail 0x23dda0
 void camera_spectator_advance_target(s_observer_state *observer)
 {
@@ -533,8 +546,10 @@ __declspec(noinline) s_player_state *camera_observer_player_get_view_state(long 
 real vector3f_normalize_get_length(vector3f *vector);
 vector3f *vector3f_get_up_for_forward(vector3f const *vector, vector3f *out);
 void camera_command_make_valid(s_observer_command *command);
-void vector3f_cross_product(vector3f const *a, vector3f const *b, vector3f *result); /* inline in src/character_physics_walking.cpp */
+void vector3f_cross_product(vector3f const *a, vector3f const *b, vector3f *result);
 
+/* The view that a camera asks for: it looks along forward at position from the given distance. timer is the
+   length of the move there in seconds, and modes and timers do the same for single parts of the view. */
 struct s_camera_spectator_command
 {
 	dword flags;
@@ -561,7 +576,7 @@ struct s_camera_spectator_input
 PRIVATE __forceinline void camera_spectator_get_forward(s_observer_state const *observer, vector3f *direction)
 {
 #if GAME_BUILD
-	double cosine = cos(observer->pitch); /* unrounded, as on retail's float unit */
+	double cosine = cos(observer->pitch); /* not rounded to a float, as in the original */
 	direction->i = (real)(cos(observer->yaw) * cosine);
 	direction->j = (real)(sin(observer->yaw) * cosine);
 #else
@@ -656,7 +671,9 @@ PRIVATE __forceinline s_object *camera_spectator_get_target_object(long object_i
 	return object_try_get(object_index, -1);
 }
 
-// Builds the view around the watched object and advances to another target on timeout or a button press.
+// Builds the view around the watched object. When a biped falls to its death, the camera stops after a third
+// of a second and only turns to look after it. It goes on to the next target when the time is up, or when the
+// player presses button 0 and the target has been watched for more than a second.
 // @retail 0x23de50
 void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_command *output)
 {
@@ -773,7 +790,7 @@ static inline long next_index(long index, long maximum)
 	return result;
 }
 
-// Checks whether any connected gamepad has the specified button held down.
+// Tells whether a button is held down on any of the four gamepads.
 // @retail 0x23e400
 bool input_is_button_down(long index)
 {
@@ -789,7 +806,9 @@ bool input_is_button_down(long index)
 	return result;
 }
 
-// Uploads sine and cosine samples, their differences and the view axes when sprite constants need refreshing.
+// Uploads the vertex shader constants for sprites if others have overwritten them. They hold the sine and
+// cosine of 16 angles from 0 to 360 degrees, each with the difference to the next, from which the shader
+// works out the rotation of a sprite, and the rotation of the view.
 // @retail 0x23e460
 void effect_sprite_upload_shader_constants(void)
 {
@@ -833,10 +852,10 @@ void effect_sprite_upload_shader_constants(void)
 	}
 }
 
-/* retail calls it out of line */
+/* not inlined, to match the original's code */
 __declspec(noinline) void effect_sprite_set_attribute_slots(void);
 
-// Assigns the eight vertex input slots for the attributes shared by particle sprites and beams.
+// Sets the vertex inputs that the attributes of sprites and beams go to.
 // @retail 0x23ecd0
 void effect_sprite_set_attribute_slots(void)
 {
@@ -857,10 +876,12 @@ void vertex_shader_load(s_shader_cache *state, long tag, long index);
 void vertex_streams_reset(void *state);
 void __stdcall vertex_shader_apply(void *state);
 void vertex_format_select_immediate(long format);
+
 byte g_particle_sprite_pass_active;
 byte g_effect_sprite_immediate_format_enabled = 1;
 
-/* Sets the material pass and matrix constants for an interface draw. */
+/* Sets up one shader pass of a particle tag for drawing its sprites, with the matrix that places them.
+   Returns false when the pass has no vertex shader for the variant. */
 // @retail 0x23ea80
 bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, long variant, long stage, long pass)
 {
@@ -922,6 +943,8 @@ bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, lon
 	return result;
 }
 
+/* These functions write to the push buffer of the graphics device: values for a vertex input, and the start
+   and the end of a list of vertices. */
 static inline void push_vertex_data4f(dword *&push, long slot, real a, real b, real c, real d)
 {
 	push[0] = D3DPUSH_ENCODE(0x1a00 + slot * 16, 4);
@@ -946,6 +969,7 @@ static inline void push_vertex_data4ub(dword *&push, long slot, dword value)
 	push[1] = value;
 	push += 2;
 }
+
 static inline void push_begin(dword *&push, dword primitive, dword count)
 {
 	push[0] = D3DPUSH_ENCODE(D3DPUSH_SET_BEGIN_END, 1);
@@ -961,7 +985,9 @@ static inline void push_end(dword *&push)
 	push += 2;
 }
 
-// Submits a quad with position, direction, color, size, rotation and texture coordinates to the push buffer.
+// Draws one sprite. a is its position, b its direction, c its size and d its rotation. e is the blend between
+// two frames of the animation, whose texture coordinates are f and h, and g is the offset and size of the
+// quad. The attributes hold for all four vertices, which only give the corners.
 // @retail 0x23ed30
 void effect_sprite_draw_quad(point3f *a, point3f *b, real c, real d, dword color, real e, real *f, real *h, real *g)
 {

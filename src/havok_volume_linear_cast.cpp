@@ -1,12 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a cast of an object placed by a
-// transform along a path: the object moved to the path's start, its bounds
-// stretched along the path to find what it may meet, then the cast handed,
-// for each body it overlaps (the last first), to the function the world's
-// table gives for the two shapes' kinds.
+// A linear cast tests a query shape along a straight path. The broad phase finds bodies whose bounds
+// overlap the swept box. The world selects a cast function for each pair of shape kinds.
 #include "placed_query_shape.h"
 
-// what the cast is given: where it ends, two values and a tolerance
+// The caller supplies the start separately. The destination is a world position.
+// The pair test reads minimum_approach as a float and rejects motion that closes the gap by too little.
 struct s_havok_volume_cast_request
 {
 	__m128 end;
@@ -14,7 +12,7 @@ struct s_havok_volume_cast_request
 	float tolerance;
 };
 
-// the world's settings the cast starts from (16 bytes)
+// The first 16 bytes of each cast come from the world settings.
 struct s_havok_world_cast_settings
 {
 	long dispatcher;
@@ -23,7 +21,8 @@ struct s_havok_world_cast_settings
 	long step_settings;
 };
 
-// the cast as the shape functions take it (src/havok_linear_cast_path.cpp)
+// The path stores the displacement and its length. Setting it replaces the contact margin in the
+// copy of the world settings with the requested tolerance.
 class c_havok_linear_cast_path
 {
 public:
@@ -45,7 +44,7 @@ struct s_havok_pair_cast_input : c_havok_linear_cast_path
 	}
 };
 
-// a collidable the object overlaps: its shape first
+// The dispatcher expects the shape pointer first in each body, so the volume passes &body.shape.
 struct s_havok_volume_cast_body
 {
 	c_havok_query_volume_shape *shape;
@@ -76,7 +75,9 @@ public:
 	void havok_transform_volume_linear_cast(__m128 const *start, s_havok_volume_cast_request const *cast, void *collector, void *start_collector);
 };
 
-// Extends the volume bounds along the path and casts its shape against each overlapping body.
+// The cast places the volume at the start and expands its bounds along the path by the full displacement.
+// Both the world tolerance and the cast tolerance widen those bounds.
+// The collector receives hits along the path. The optional start_collector receives initial contacts.
 // @retail 0x30b810
 void c_havok_linear_cast_volume::havok_transform_volume_linear_cast(__m128 const *start, s_havok_volume_cast_request const *cast, void *collector,
 	void *start_collector)
@@ -101,6 +102,8 @@ void c_havok_linear_cast_volume::havok_transform_volume_linear_cast(__m128 const
 	input.set(&path, *(long const *)&cast->tolerance);
 	*(long *)input.minimum_approach = cast->minimum_approach;
 	s_havok_linear_cast_dispatcher *dispatcher = world->dispatcher;
+	// The cast visits the updated overlap list in reverse order. Each row of the dispatch table
+	// has 32 slots, indexed by the other body's shape kind.
 	for (int i = body_count - 1; i >= 0; i--)
 	{
 		s_havok_volume_cast_body **other = &bodies[i];

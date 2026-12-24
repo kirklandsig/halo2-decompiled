@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* ONLINE_RESULT_UPLOAD.CPP: counts the failed attempts of a result upload
-   and gives up on the server list after three attempts per server (built
-   with SSE, apart from its neighbours in online_storage.cpp) */
+/* Counts the failed attempts to upload a game's results and gives the upload up when there were too many.
+   online_storage.cpp does the upload itself. */
 #include "upload_storage.h"
 #include "online_result_cache.h"
 
@@ -16,8 +15,8 @@ static __forceinline long online_result_server_count(void)
 	return count;
 }
 
-/* counts a failed upload attempt; after three per server, drops the
-   server list, its query and the pending upload */
+/* Counts a failed upload attempt. After three for each server, or at once without a server list, it drops the
+   list, its query and the pending upload. */
 // @retail 0xb4050
 void online_result_upload_record_failure(void)
 {

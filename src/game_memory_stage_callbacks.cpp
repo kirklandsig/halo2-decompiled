@@ -1,7 +1,10 @@
 // @flags /O2 /Gr
+/* The subsystems that take their memory from the game's memory stage. When the stage changes,
+   game_memory_switch_stage calls every dispose function, frees the old stage, and then calls every initialize
+   function with the number of the new one, 1 to 5 (game_memory_select_stage). */
+
 #include "base_definitions.h"
 
-// the callback table at g_game_memory_stage_callback_table: pairs of dispose and initialize procedures
 void network_memory_dispose(void);
 void __stdcall network_memory_initialize(long stage);
 void user_interface_memory_pool_release(void);

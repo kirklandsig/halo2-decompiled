@@ -1,11 +1,11 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* SEQUENCE_WINDOW_AND_FALLOFF.CPP: the out-of-line sequence window advance, and a
-   two-term falloff */
+/* Network streams retire old sequence numbers from a circular buffer.
+   Aim assist scores targets by their range and angle from the line of aim. */
 
 #include "base_definitions.h"
 
-/* a window over a range of sequence numbers (network_streams.cpp, which
-   inlines the other window operations) */
+/* The head slot holds sequence number oldest + 1. The window includes newest,
+   so equal bounds mean the window is empty. */
 struct s_sequence_window
 {
 	bool valid;
@@ -18,7 +18,8 @@ struct s_sequence_window
 	long count;
 };
 
-// Moves the start of a sequence window forward to a number and drops the entries before it.
+// Retires entries through sequence, inclusive. If the advance exceeds the number of entries,
+// only the lower bound moves. The buffer keeps its head and count.
 // @retail 0x1a4840
 void sequence_window_advance_to(s_sequence_window *window, long sequence)
 {
@@ -35,7 +36,7 @@ void sequence_window_advance_to(s_sequence_window *window, long sequence)
 	}
 }
 
-/* 1 up to half of maximum, falling linearly to 0 at maximum */
+/* The weight stays at 1 through half the limit, then falls linearly to 0 at the limit. */
 static inline real falloff(real value, real maximum)
 {
 	real minimum = maximum * 0.5f;
@@ -47,7 +48,9 @@ static inline real falloff(real value, real maximum)
 	return (maximum - value) / (maximum - minimum);
 }
 
-// Multiplies two weights that are 1 up to half of their maximum and fall evenly to 0 at the maximum.
+// The score is the product of the angle and range weights. The caller aim_assist_candidate_score
+// passes the angle and its limit in radians as distance and maximum_distance, followed by the
+// range and its limit.
 // @retail 0x1a4870
 inline real aim_assist_get_falloff(real distance, real maximum_distance, real angle, real maximum_angle)
 {

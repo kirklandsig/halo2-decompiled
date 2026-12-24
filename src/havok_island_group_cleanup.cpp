@@ -1,9 +1,8 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the destructor of a list of groups,
-// which frees each group's index list before the list's own storage.
+// After an island split, each connected group's body indices are freed before the base destructor
+// releases the array of groups.
 #include "havok_island_groups.h"
 
-// Owns the list of connected groups and frees the body indices of each group after an island split.
 // @retail 0x372300
 s_havok_island_split_groups::~s_havok_island_split_groups()
 {

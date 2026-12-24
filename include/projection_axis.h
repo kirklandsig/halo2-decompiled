@@ -1,4 +1,4 @@
-/* PROJECTION_AXIS.H: the axis a plane is projected along */
+/* Picks the axis along which to project a plane to two dimensions, so that it keeps the largest area. */
 
 #ifndef PROJECTION_AXIS_H
 #define PROJECTION_AXIS_H
@@ -6,8 +6,9 @@
 #include "real_math_types.h"
 #include <math.h>
 
-/* the axis (0 to 2) of the vector's largest component: the text of vector3f_get_dominant_axis, which retail
-   calls in some functions and expands in others (collision_bsp_find_leaf_surface, breakable_surface_play_effects) */
+/* The axis (0 to 2) of the vector's largest component by size; of equal ones the last axis wins. It does the
+   same as vector3f_get_dominant_axis and exists to match the original's code in
+   collision_bsp_find_leaf_surface and breakable_surface_play_effects. */
 static inline short vector3f_projection_axis(vector3f const *v)
 {
 	real x = (real)fabs(v->i);

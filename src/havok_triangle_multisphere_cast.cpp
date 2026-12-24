@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): queries between the two sides of a
-// pair passed on to the function that runs them, with the sides changed.
+// A triangle can move against a set of spheres. Havok runs the test with the spheres first
+// and converts each hit back to the triangle's point of view.
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
 #include "havok_reversed_cast.h"
@@ -9,7 +9,8 @@ void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *in
 
 void __cdecl havok_multisphere_triangle_closest_points(void const *a, void const *b, void const *input, void *collector);
 
-// the query with the two sides the other way round, its hits passed on as seen from the other side
+// For each sphere within tolerance, the collector moves the contact from the triangle to the
+// sphere along the normal by the signed separation, then reverses the normal.
 // @retail 0x2f8740
 void __cdecl havok_triangle_multisphere_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
@@ -17,8 +18,9 @@ void __cdecl havok_triangle_multisphere_closest_points(void const *a, void const
 	havok_multisphere_triangle_closest_points(b, a, input, &flipped);
 }
 
-// the query with the two sides the other way round: its direction turned
-// around, and each collector wrapped in one that turns its results back
+// Sweeping the spheres in the opposite direction keeps the triangle fixed during the test.
+// Both collectors use the triangle's original motion to adjust hit positions. The optional
+// second collector receives contacts already within tolerance at the start.
 // @retail 0x2f87a0
 void __cdecl havok_triangle_multisphere_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {

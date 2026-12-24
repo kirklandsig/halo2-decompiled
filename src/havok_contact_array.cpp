@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): appends an entry of two vectors and the
-// outermost owners of two linked objects to an array.
+// Havok (third-party physics library): storing the contacts that a query finds. The collectors of the game's
+// contact queries keep their results through this function.
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 
@@ -30,6 +30,7 @@ struct s_havok_stored_contact
 	long second_shape_key;
 };
 
+// The outermost body of a shape that sits inside others.
 static inline s_havok_collidable_link *havok_contact_get_root_collidable(s_havok_collidable_link *link)
 {
 	while (link->parent != 0)
@@ -50,7 +51,8 @@ public:
 	void havok_contact_array_append(s_havok_found_contact const *source);
 };
 
-// Appends a contact, with the outermost body and the shape key of both sides.
+// Appends a contact with the outermost body of both sides. The shape keys are those of the sides themselves,
+// not of their outermost bodies.
 // @retail 0x2df020
 void c_havok_contact_array_writer::havok_contact_array_append(s_havok_found_contact const *source)
 {

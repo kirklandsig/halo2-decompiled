@@ -1,11 +1,12 @@
 // @flags /O2 /Gr /arch:SSE
-/* MATRIX_PRODUCTS.CPP: matrix math */
+/* The game combines rotations and scaled transforms to place objects and their parts.
+   The same operations move groups of points and surface planes between coordinate systems. */
 
 #include "base_definitions.h"
 #include "matrix_products.h"
 #include <math.h>
 
-// Swaps the rows and columns of a matrix, also in place.
+// Transposing a rotation reverses it. The result can replace the input.
 // @retail 0x142b80
 matrix3x3 *matrix3x3_swap_rows_and_columns(
 	matrix3x3 const *in,
@@ -32,6 +33,7 @@ matrix3x3 *matrix3x3_swap_rows_and_columns(
 	}
 	return out;
 }
+
 __inline vector3f *cross3f(
 	vector3f const *a,
 	vector3f const *b,
@@ -43,7 +45,7 @@ __inline vector3f *cross3f(
 	return result;
 }
 
-// Builds a rotation matrix from its forward and up vectors.
+// The caller supplies perpendicular unit vectors. The cross product of up and forward gives left.
 // @retail 0x142d10
 matrix3x3 *matrix3x3_from_axes(
 	matrix3x3 *out,
@@ -64,8 +66,8 @@ matrix3x3 *matrix3x3_from_axes(
 	return out;
 }
 
-/* out = left * right; the right matrix comes first, which gives retail's
-   operand order in the products */
+/* The combined rotation applies left first and right second. Either input can hold the result.
+   The right argument comes first to match the original's code. */
 // @retail 0x142eb0
 matrix3x3 *matrix3x3_concatenate(
 	matrix3x3 const *right,
@@ -97,7 +99,7 @@ matrix3x3 *matrix3x3_concatenate(
 
 __declspec(noinline) vector3f *matrix3x3_apply_to_vector(matrix3x3 const *m, vector3f const *v, vector3f *out);
 
-// Rotates a vector by a matrix, also in place.
+// The output can replace the input vector. The order of the sums matches the original's code.
 // @retail 0x143070
 vector3f *matrix3x3_apply_to_vector(
 	matrix3x3 const *m,
@@ -125,7 +127,7 @@ vector3f *matrix3x3_apply_to_vector(
 	return out;
 }
 
-// Builds a rotation matrix from yaw, pitch and roll.
+// The angles are in radians. Roll turns the left and up axes around the chosen forward direction.
 // @retail 0x142da0
 matrix3x3 *matrix3x3_from_euler_angles(
 	real yaw,
@@ -154,7 +156,8 @@ matrix3x3 *matrix3x3_from_euler_angles(
 	out->up.k = cos_pitch * cos_roll;
 	return out;
 }
-// Computes the inverse of a matrix whose determinant is given.
+
+// The caller supplies the nonzero determinant in scale. The inverse can replace the input matrix.
 // @retail 0x142bf0
 matrix3x3 *matrix3x3_adjugate_over_determinant(
 	matrix3x3 const *in,
@@ -187,7 +190,8 @@ matrix3x3 *matrix3x3_adjugate_over_determinant(
 	return out;
 }
 
-// Transforms an array of points into another array.
+// The same scaled axes and translation apply to every point. The source and destination can be
+// the same array, as when transforming the four corners of a decal.
 // @retail 0x1429d0
 int __stdcall matrix4x3_apply_to_point_array(
 	transform4x3f const *matrix,
@@ -238,10 +242,10 @@ int __stdcall matrix4x3_apply_to_point_array(
 	done:
 	}
 }
-/* naked, all asm: link-time code generation can't see what the body reads or keeps, so
-   callers keep the code that fills its inputs and treat the matrices they pass as escaped
-   (object_place_relative_to_matrix's stores keep their order, unit_action_vertical_entry_finished's frame).
-   tools/build.py reads the declaration under the marker, as naked goes on a definition only. */
+
+/* The result applies b first, then a. For a model node, a is the parent's transform and b is
+   the node's local transform. Either input can hold the result.
+   The assembly definition preserves the order of stores in callers to match the original's code. */
 // @retail 0x142a60
 int __fastcall matrix4x3_concatenate(
 	transform4x3f const *a,
@@ -325,7 +329,9 @@ __declspec(naked) int __fastcall matrix4x3_concatenate(
 		ret 4
 	}
 }
-// Takes a plane from the space around a transform into the space of the transform.
+
+// Decals and visibility tests convert a plane to local coordinates in place. Both the normal
+// and distance take the inverse scale. Zero scale clears only the distance before the division.
 // @retail 0x1428b0
 plane3f *matrix4x3_unapply_plane(
 	transform4x3f const *matrix,
@@ -355,8 +361,7 @@ plane3f *matrix4x3_unapply_plane(
 		vj = inv * vj;
 		vk = inv * vk;
 	}
-	/* stored through a stepped pointer: decal_place_at_point, the only caller, reads its
-	   own point back from memory after this call, as retail does */
+	/* The stepped writes make decal_place_at_point reload its point as in the original's code. */
 	real *component = &out->n.i;
 	*component++ = matrix->rotation.forward.k * vk + matrix->rotation.forward.j * vj + matrix->rotation.forward.i * vi;
 	*component++ = matrix->rotation.left.k * vk + matrix->rotation.left.j * vj + matrix->rotation.left.i * vi;

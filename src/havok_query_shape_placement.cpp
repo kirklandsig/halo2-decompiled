@@ -1,17 +1,16 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): an object built from a description;
-// comparing two transforms within a tolerance; and an object placed by a
-// transform filling a description, and moved to a new transform (its bounds
-// brought up to date).
+// Placed query shapes store their collision settings and pose together. Moving a shape refreshes
+// its bounds and the list of objects it overlaps.
+
 #include "placed_query_shape.h"
 #include "havok_shape_owner.h"
 #include "havok_components.h"
 
-// every bit but the sign bit, in four lanes
+// Clearing the sign bit in each lane gives the absolute differences between coordinates.
 extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4];
 #define havok_vector_absolute_mask g_havok_vector_absolute_value_mask
 
-// Builds a collidable from object settings and releases its shape reference on destruction.
+// The owner takes a reference to the collision shape and releases it on destruction.
 // @retail 0x312590
 c_havok_world_shape_owner::c_havok_world_shape_owner(s_havok_world_object_description const *description)
 	: world(0), collidable((c_havok_referenced_object *)description->collision_shape, (signed char)description->broadphase_type)
@@ -24,6 +23,7 @@ c_havok_world_shape_owner::c_havok_world_shape_owner(s_havok_world_object_descri
 	((c_havok_object_property_view *)this)->havok_world_object_apply_properties(description);
 }
 
+// Compare the rotation and each translation coordinate separately. Ignore the fourth lane.
 // @retail 0x312630
 s_havok_matrix_comparison_result s_havok_query_transform::equal_within(s_havok_query_transform const &other, float tolerance) const
 {
@@ -32,7 +32,7 @@ s_havok_matrix_comparison_result s_havok_query_transform::equal_within(s_havok_q
 		*(__m128 const *)havok_vector_absolute_mask))) & 7) == 0);
 }
 
-// Copies the query shape properties, rotation and translation into a description.
+// Start with an empty property list because the world object appends its properties.
 // @retail 0x3126b0
 void c_havok_placed_query_shape::havok_query_shape_get_description(s_havok_placed_shape_description *description) const
 {
@@ -43,8 +43,8 @@ void c_havok_placed_query_shape::havok_query_shape_get_description(s_havok_place
 	description->transform.translation = transform.translation;
 }
 
-// the game reaches this through its own view of the object
-// (include/havok_components.h)
+// The game calls this through the rigid body interface for a placed query shape.
+// Use the world's collision tolerance when finding overlaps at the new pose.
 // @retail 0x3126f0
 void hkRigidBody::pose_write(hkTransform const &transform)
 {
@@ -56,7 +56,7 @@ void hkRigidBody::pose_write(hkTransform const &transform)
 	self->havok_volume_update_overlaps(&bounds);
 }
 
-// Computes the bounds of the transformed query shape with the world collision tolerance.
+// The bounds include the world's collision tolerance.
 // @retail 0x312760
 void c_havok_placed_query_shape::havok_query_shape_get_bounds(s_havok_query_volume_bounds *bounds_out) const
 {

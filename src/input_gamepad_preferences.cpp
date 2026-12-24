@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* INPUT_GAMEPAD_PREFERENCES.CPP: the default gamepad preferences, the reaction to gamepad changes during a movie, and whether a
-   local player sits in a seat that takes over its controls */
+/* Local players start with a common gamepad layout and can invert pitch separately for flight.
+   Connecting or removing a gamepad can also end a movie after a short grace period. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -8,7 +8,7 @@
 #include "globals.h"
 #include "data_array.h"
 
-/* the gamepad preferences of a player (0x1c bytes) */
+/* Each player's settings take 0x1c bytes. The look speeds are in degrees per second. */
 struct s_gamepad_preferences
 {
 	real look_sensitivity_horizontal;
@@ -19,6 +19,8 @@ struct s_gamepad_preferences
 	bool is_flight_look_inverted;
 };
 
+/* The default speeds match sensitivity 3. The left stick moves the player and the right stick aims.
+   Each entry in button_map selects the physical button for one action. */
 // @retail 0x218420
 void input_preferences_set_defaults(s_gamepad_preferences *preferences)
 {
@@ -46,16 +48,16 @@ void input_preferences_set_defaults(s_gamepad_preferences *preferences)
 	preferences->is_flight_look_inverted = false;
 }
 
-/* the time of the last input and the time gamepads changed while nothing was played */
-#if !GAME_BUILD // a field of the input record in the whole game (globals.h)
+/* The PC version keeps the grace timer in g_input_gamepad_globals so clearing the record resets it. */
+#if !GAME_BUILD
 dword g_input_gamepad_change_grace_start_time;
 #endif
 dword g_input_gamepad_first_change_time;
 
 void bink_playback_end(void);
 
-/* told about gamepad insertions and removals: ends a movie that plays
-   while the gamepads change, after two seconds without input */
+/* A gamepad change can end a movie once two seconds have passed since either the start of the
+   grace period or the first insertion. Either movie flag 0x100 or 0x400 prevents this. */
 // @retail 0x2184a0
 void input_on_gamepad_change(dword device_changes)
 {
@@ -78,14 +80,14 @@ void input_on_gamepad_change(dword device_changes)
 	}
 }
 
-/* the local players' player indices */
+/* Each local slot holds a player index or NONE. */
 struct s_local_player_table_view
 {
 	byte unknown00[0x1c];
 	long player_indices[4];
 };
 
-/* a player (0x21c bytes) */
+/* Player records are 0x21c bytes apart. */
 struct s_input_player_view
 {
 	byte unknown00[0x2c];
@@ -93,14 +95,14 @@ struct s_input_player_view
 	byte unknown30[0x21c - 0x30];
 };
 
-/* an object header (12 bytes) */
+/* The low 16 bits of an object index select a 12-byte header. */
 struct s_input_object_header
 {
 	byte unknown00[8];
 	byte *object;
 };
 
-/* a seat of a unit definition (0xb0 bytes) */
+/* Each seat in the unit definition occupies 0xb0 bytes. */
 struct s_input_unit_seat
 {
 	dword flag0 : 1;
@@ -115,7 +117,8 @@ static inline byte *input_object_get(long object_index)
 	return ((s_input_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-/* whether a local player's unit sits in a seat with its third flag set */
+/* Flight inversion applies to vehicles of type 3 or 5 only when the seat allows steering
+   (seat flag bit 2). */
 // @retail 0x218510
 bool input_is_using_flight_controls(long local_player_index)
 {

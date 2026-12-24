@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): sends a two-argument event (the world
-// and a value) to every listener of one of the world's listener arrays,
-// last first, then squeezes out the listeners that removed themselves.
+// The world reports the end of collision detection after it processes pending island merges
+// and removals. Listeners receive the world and the timing of the current step.
 
 class c_havok_post_collision_listener
 {
@@ -23,7 +22,8 @@ struct s_havok_post_collision_world
 	s_havok_post_collision_listeners post_collision_listeners;
 };
 
-// Passes the world and step to listeners after collision detection and removes cleared entries.
+// The last listener in the list runs first. Listeners can clear their slots during a callback,
+// so the world closes the gaps only after all callbacks finish.
 // @retail 0x3187a0
 void __cdecl havok_world_notify_post_collision(s_havok_post_collision_world *world, void *value)
 {

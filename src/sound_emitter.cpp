@@ -1,16 +1,16 @@
 // @flags /O2 /Gr
-/* SOUND_EMITTER.CPP: the sound scenery object type's creation and
-   scenario placement callbacks, and its type definition */
+/* The sound scenery object type: its definition and the callbacks that create and place an object. */
 
 #include "sound_emitter.h"
 
-/* object flag bit 16, also set on every projectile (projectiles.cpp) */
+/* the object casts no shadow; garbage.cpp and equipment.cpp name the bit shadowless */
 enum
 {
 	_sound_emitter_object_flag_16 = 0x10000
 };
 
-/* creates a sound scenery object: sets object flag 16 */
+/* The creation callback: makes the object shadowless. The last two arguments are part of the callback's form
+   and are not used. */
 // @retail 0x207b90
 bool __stdcall sound_emitter_create(long object_index, long creation_argument1, long creation_argument2)
 {
@@ -20,7 +20,7 @@ bool __stdcall sound_emitter_create(long object_index, long creation_argument1, 
 	return true;
 }
 
-/* places a sound scenery object: copies its data from the placement */
+/* The placement callback: copies the settings of the object's sounds from the scenario. */
 // @retail 0x207bc0
 void __stdcall sound_emitter_place(long object_index, s_sound_emitter_placement *placement)
 {
@@ -34,9 +34,9 @@ void __stdcall sound_emitter_place(long object_index, s_sound_emitter_placement 
 	scenery->sound_emitter_datum_of[6] = placement->sound_emitter_datum_of[6];
 }
 
-/* the type definition (retail g_object_type_sound_scenery): callbacks through creation and
-   placement, the empty callback at +0x80, and the type list (object, then
-   sound scenery); retail's creation callback takes three stack arguments */
+/* An object type definition as the sound scenery fills it in: name, tag group, object size, the callbacks for
+   creation and placement, one empty callback, and the list of the types it is built from: object, sound
+   scenery. */
 struct s_sound_emitter_type_definition
 {
 	char const *name;

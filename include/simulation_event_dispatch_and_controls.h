@@ -1,7 +1,7 @@
-/* SIMULATION_EVENT_DISPATCH_AND_CONTROLS.H: the classes whose vtables are at 0x450c94..0x450d5c.
-   The table holds seven vtables: 0x450c94 (9 slots), g_simulation_event_dispatcher_stub_table (6), 0x450cd0
-   (9), 0x450cf4 (8), 0x450d14 (2), 0x450d1c (9) and 0x450d40 (8). The ones at 0x450c94
-   and 0x450d1c share the same interface (c_view_replicator, which supplies slots 2 and 4). */
+/* What the packets of a distributed network game carry between two machines. A packet client fills and
+   reads the packets for a view of another machine, through three channels: the entities
+   (replication_entity_channel.h), the events and the controls of units. The event dispatcher and the
+   relevance source serve the channels. */
 
 #ifndef SIMULATION_EVENT_DISPATCH_AND_CONTROLS_H
 #define SIMULATION_EVENT_DISPATCH_AND_CONTROLS_H
@@ -12,10 +12,9 @@
 #include "globals.h"
 #include "bitstream.h"
 
-/* ---- shared structures ---- */
-
-/* a block of the interface: x04 is the index of the target, the data pointers
-   start at x40 (two dwords per entry) */
+/* What a channel read from a packet for one entity, event or control. index is the index of a control and
+   NONE for an event, definition_index the type of an event. event_references starts with the two entities
+   of an event. data holds count entries of s_replication_payload_item. */
 struct s_replication_receive_block
 {
 	long definition_index;
@@ -25,13 +24,15 @@ struct s_replication_receive_block
 	void *data[16];
 };
 
+/* An s_bitstream, of which only the bit position is used. */
 struct s_replication_stream_cursor
 {
 	byte unknown00[0x10];
 	long count;
 };
 
-/* a record in a message: 8 bytes (size, type, data) */
+/* A block of data that was read from a packet, with its size in bytes. The types are 9 a control, 10 a
+   motion, 0xc and 0xd the creation data and the state of an entity, and 0xe the data of an event. */
 struct s_replication_payload_item
 {
 	short size;
@@ -39,25 +40,31 @@ struct s_replication_payload_item
 	void *data;
 };
 
-/* ---- the interface of 0x450c94 and 0x450d1c ---- */
-
 struct s_replication_event_node;
 
+/* A channel of the packet client: v0 whether it has anything to send; v1 lists what it has to send, with a
+   priority and a size in bits for each; v2 the number of bits that end its part of a packet; v3 writes one
+   of the listed items, or nothing if fewer than reserved_bits would be left; v4 ends its part of a packet;
+   v5 reads its part of a packet into blocks (0, 2 for no memory, 3 for data that is not valid); v6 applies
+   a block; v7 is told that a packet arrived; v8 the same, or that the packet was lost. A packet is known by
+   its key, the sequence number. */
 class c_view_replicator
 {
 public:
 	virtual bool v0() { return false; }
-	virtual long v1(long a1, long max_count, void *entries) { return 0; }
+	virtual long v1(long observers, long max_count, void *entries) { return 0; }
 	virtual long v2();
-	virtual void v3(s_replication_event_node *node, long a2, long a3, long key, s_bitstream *stream, long reserved_bits) {}
-	virtual void v4(long a1, s_replication_stream_cursor *a2);
-	virtual long v5(dword a1, s_bitstream *stream, long max_blocks, s_replication_receive_block *blocks, long *count) { return 0; }
+	virtual void v3(s_replication_event_node *node, long entity_operation, long observers, long key, s_bitstream *stream, long reserved_bits) {}
+	virtual void v4(long key, s_replication_stream_cursor *stream);
+	virtual long v5(dword key, s_bitstream *stream, long max_blocks, s_replication_receive_block *blocks, long *count) { return 0; }
 	virtual void v6(s_replication_receive_block *block) {}
-	virtual void v7(void *a1) {}
-	virtual void v8(long a1, bool a2) {}
+	virtual void v7(void *key) {}
+	virtual void v8(long key, bool is_delivered) {}
 };
 
-/* the entries v1 of the 0x450c94 class writes (20 bytes) */
+/* An item that a channel offers for the next packet. size is in bits. entity_operation is only used by the
+   entity channel: 1 creation, 2 deletion, 3 creation of a chain, 4 deletion of a chain, 5 update; the
+   others give NONE. */
 struct s_replication_update_candidate
 {
 	long channel_index;
@@ -67,34 +74,41 @@ struct s_replication_update_candidate
 	long index;
 };
 
-/* the object used to look up the three tunables per entry */
+/* Rates the unit of a control index for the observers on the other machine: v1 gives its relevance and the
+   time in milliseconds that may pass between two updates. c_replication_relevance_source is the class that
+   does it. */
 class c_control_relevance_source
 {
 public:
 	virtual void v0() {}
-	virtual void v1(long a1, long a2, real *a3, long *a4) {}
+	virtual void v1(long control_index, long observers, real *relevance, long *update_interval) {}
 };
 
+/* A control, laid out as s_weapon_activity_result: aim, movement, buttons, weapons and aim target. */
 struct s_dword34
 {
 	dword v[13];
 };
 
+/* The motion of a unit, laid out as s_player_object_motion: position, facing and velocities. */
 struct s_dword40
 {
 	dword v[16];
 };
 
-/* the 0x450c94 class */
+/* The channel of the controls and motions of units. Index 0 to 15 is the unit of a player, 16 to 31 that of
+   an actor. active_mask and pending_motion_mask have the controls and motions that wait to be sent, the
+   received masks those that arrived and were not taken yet. controls and motion_states serve both
+   directions. times has when each index was last sent. */
 class c_control_replicator : public c_view_replicator
 {
 public:
 	c_control_replicator() : initialized(false) {}
 	~c_control_replicator();
 	virtual bool v0();
-	virtual long v1(long a1, long max_count, void *entries);
-	virtual void v3(s_replication_event_node *node, long a2, long a3, long key, s_bitstream *stream, long reserved_bits);
-	virtual long v5(dword a1, s_bitstream *stream, long max_blocks, s_replication_receive_block *blocks, long *count);
+	virtual long v1(long observers, long max_count, void *entries);
+	virtual void v3(s_replication_event_node *node, long entity_operation, long observers, long key, s_bitstream *stream, long reserved_bits);
+	virtual long v5(dword key, s_bitstream *stream, long max_blocks, s_replication_receive_block *blocks, long *count);
 	virtual void v6(s_replication_receive_block *block);
 
 	void reset(c_control_relevance_source *new_source);
@@ -114,8 +128,8 @@ public:
 	s_dword40 motion_states[32];
 };
 
-/* ---- the g_simulation_event_dispatcher_stub_table class: dispatches to a handler per message type ---- */
-
+/* An event as the dispatcher reads it, which is the start of an s_replication_event_node. handles has its
+   entities. */
 struct s_simulation_event_header
 {
 	long unknown00;
@@ -124,6 +138,8 @@ struct s_simulation_event_header
 	long handles[2];
 };
 
+/* An entity as the entity channel of a view keeps it (s_handle_entry). state is 0 for none, 1 to be
+   created, 2 creation sent, 3 known to the other machine, 4 deletion sent. */
 struct s_replication_entity_state_slot
 {
 	long handle;
@@ -132,6 +148,7 @@ struct s_replication_entity_state_slot
 	byte unknown0a[10];
 };
 
+/* flags: 1 in use, 2 marked for deletion, 4 created by this machine, 8 and 0x10 part of a chain. */
 struct s_replication_entity_flag_entry
 {
 	byte flags;
@@ -144,6 +161,7 @@ struct s_replication_entity_flag_table
 	s_replication_entity_flag_entry entries[0x400];
 };
 
+/* A c_replication_entity_channel, as the event code reads it. */
 struct s_replication_entity_channel_view
 {
 	byte unknown00[0x14];
@@ -152,24 +170,28 @@ struct s_replication_entity_channel_view
 	s_replication_entity_state_slot slots[0x400];
 };
 
+/* The replication data of a view (c_replication_view_storage), as the event code reads it. */
 struct s_event_replication_storage
 {
 	byte unknown00[0x30];
 	s_replication_entity_channel_view table;
 };
 
+/* The view of the machine that an event may go to. */
 struct s_event_recipient_view
 {
 	byte unknown00[8];
 	s_event_replication_storage *block;
 };
 
+/* The c_replication_relevance_source of that view. */
 struct s_event_relevance_source
 {
 	byte unknown00[4];
 	s_event_recipient_view *a;
 };
 
+/* The observers on that machine (s_replication_observer_set), of which the events use the owner. */
 struct s_simulation_event_context
 {
 	s_event_relevance_source *world;
@@ -177,6 +199,7 @@ struct s_simulation_event_context
 
 bool replication_entity_is_being_deleted(s_event_relevance_source *world, long handle);
 
+/* The definition of an event type. c_event_definition in event_definitions.h explains its functions. */
 class c_simulation_event_definition
 {
 public:
@@ -185,15 +208,16 @@ public:
 	virtual long v2() { return 0; }
 	virtual long v3() { return 0; }
 	virtual bool v4() { return false; }
-	virtual bool v5(s_simulation_event_header *a1, s_simulation_event_context *a2) { return false; }
-	virtual void v6(s_simulation_event_header *a1, s_simulation_event_context *a2, long *a3) {}
-	virtual real v7(s_simulation_event_header *a1, s_simulation_event_context *a2, long a3) { return 0.0f; }
-	virtual void v8(s_simulation_event_header *a1, long a2, long a3, long a4, long a5) {}
-	virtual void v9(long a1, long a2, long a3) {}
-	virtual bool v10(long a1, void *a2, void *a3) { return false; }
-	virtual void v11(long a1, long a2, long a3, void *a4) {}
+	virtual bool v5(s_simulation_event_header *event, s_simulation_event_context *context) { return false; }
+	virtual void v6(s_simulation_event_header *event, s_simulation_event_context *context, long *size) {}
+	virtual real v7(s_simulation_event_header *event, s_simulation_event_context *context, long maximum_distance) { return 0.0f; }
+	virtual void v8(s_simulation_event_header *event, long context, long maximum_distance, long buffer_size, long buffer) {}
+	virtual void v9(long data_size, long data, long stream) {}
+	virtual bool v10(long data_size, void *data, void *stream) { return false; }
+	virtual void v11(long entity_count, long entities, long data_size, void *data) {}
 };
 
+/* The registry of definitions (s_simulation_definition_registry), of which this code uses the events. */
 struct s_simulation_event_definitions
 {
 	byte unknown00[0x84];
@@ -201,6 +225,8 @@ struct s_simulation_event_definitions
 	c_simulation_event_definition *handlers[1];
 };
 
+/* An entry of the entity table (s_entry). counter counts the events still to be sent that need the entity;
+   the entity is not deleted on the other machines before it is 0. */
 struct s_simulation_event_entity
 {
 	long handle;
@@ -215,26 +241,35 @@ struct s_simulation_event_entity_table
 	s_simulation_event_entity data[0x400];
 };
 
+// Gets the entry of an entity, or null if the entity does not exist any more.
 inline s_simulation_event_entity *simulation_event_entity_try_get(s_simulation_event_entity_table *datums, long handle)
 {
 	return datums->data[handle & 0x3ff].handle == handle ? &datums->data[handle & 0x3ff] : 0;
 }
 
+/* Passes each event on to the definition of its type: v0 reads the data of an event into a new block; v1
+   applies a received event and frees its data; v2 writes the data of an event; v3 is told that nobody waits
+   for an event any more; v4 gives the priority and size of sending an event; v5 writes a text about an
+   event. */
 class c_simulation_event_dispatcher
 {
 public:
-	virtual long v0(long index, long a2, long a3, long *count, s_replication_payload_item *items, void *a6);
-	virtual void v1(long index, long a2, long a3, s_replication_payload_item *item);
-	virtual void v2(long index, long a2, long a3, long a4);
-	virtual void v3(s_simulation_event_header *a1);
-	virtual void v4(s_simulation_event_header *a1, s_simulation_event_context *a2, real *a3, long *a4);
-	virtual void v5(s_simulation_event_header *a1, long a2, long a3, long a4);
+	virtual long v0(long index, long entity_references, long maximum_count, long *count, s_replication_payload_item *items, void *stream);
+	virtual void v1(long index, long entity_references, long item_count, s_replication_payload_item *item);
+	virtual void v2(long index, long data_size, long data, long stream);
+	virtual void v3(s_simulation_event_header *event);
+	virtual void v4(s_simulation_event_header *event, s_simulation_event_context *context, real *priority, long *size);
+	virtual void v5(s_simulation_event_header *event, long context, long buffer_size, long buffer);
 
 	byte world_binding[0xc];
 	s_simulation_event_definitions *handlers;
 	s_simulation_event_entity_table *datums;
 };
 
+/* The time in seconds after which a stored control or action is no longer applied. */
+
+
+/* The network time in milliseconds. It stands still while a frame sends its packets. */
 inline long time_now()
 {
 	if (g_network_time_is_fixed)
@@ -244,13 +279,11 @@ inline long time_now()
 
 void *network_heap_allocate(long size);
 
-/* ---- the bit stream (bitstream_read_number reads, bitstream_write_number writes) ---- */
-
-
-/* ---- the 0x450d1c class: a sibling of 0x450c94 that serves queued nodes ---- */
-
 struct s_replication_event_candidate;
 
+/* An event in the queue. definition_index is the type of the event, time when it was queued and timeout the
+   milliseconds after which it is dropped, or NONE. active_mask has the views that still have to get it, and
+   done_mask those to which it is on its way in a packet. */
 struct s_replication_event_node
 {
 	long has_started;
@@ -266,6 +299,8 @@ struct s_replication_event_node
 	s_replication_event_node *next;
 };
 
+/* An event that the event channel offers for the next packet: an s_replication_update_candidate with a node
+   in place of the index. */
 struct s_replication_event_candidate
 {
 	long channel_index;
@@ -275,6 +310,7 @@ struct s_replication_event_candidate
 	s_replication_event_node *node;
 };
 
+/* The event dispatcher (c_simulation_event_dispatcher), as the event queue calls it. */
 class c_replication_event_dispatch
 {
 public:
@@ -282,9 +318,10 @@ public:
 	virtual void v1(long type, dword *items, long count, dword *data) {}
 	virtual void v2(long type, long size, void const *data, s_bitstream *stream) {}
 	virtual void v3(s_replication_event_node *node) {}
-	virtual void v4(s_replication_event_node *node, long a1, real *a2, long *a3) {}
+	virtual void v4(s_replication_event_node *node, long observers, real *priority, long *size) {}
 };
 
+/* The queue of the events that wait to be sent, shared by the views of all machines. */
 struct s_replication_event_queue
 {
 	byte unknown00[4];
@@ -298,7 +335,7 @@ void replication_node_remove(s_replication_event_queue *owner, s_replication_eve
 s_replication_event_node *replication_node_free(s_replication_event_node *node, long flags);
 class c_replication_event_channel;
 
-/* a pending request: the nodes it waits on hang off x04 */
+/* The events that a packet carried. They are kept until the packet is known to have arrived or to be lost. */
 struct s_replication_packet_event_link
 {
 	s_replication_event_node *node;
@@ -312,18 +349,21 @@ struct s_replication_packet_events
 	s_replication_packet_events *next;
 };
 
+/* The channel of the events. It sends events from the shared queue to one machine; player is the number of
+   its view, the bit in the masks of the events. pending counts the events to be sent, in_flight_event_count
+   those under way in a packet. */
 class c_replication_event_channel : public c_view_replicator
 {
 public:
 	c_replication_event_channel() : is_initialized(0) {}
 	~c_replication_event_channel();
 	virtual bool v0();
-	virtual long v1(long a1, long max_count, void *entries);
-	virtual void v3(s_replication_event_node *node, long a2, long a3, long key, s_bitstream *stream, long reserved_bits);
-	virtual long v5(dword a1, s_bitstream *stream, long max_blocks, s_replication_receive_block *blocks, long *count);
+	virtual long v1(long observers, long max_count, void *entries);
+	virtual void v3(s_replication_event_node *node, long entity_operation, long observers, long key, s_bitstream *stream, long reserved_bits);
+	virtual long v5(dword key, s_bitstream *stream, long max_blocks, s_replication_receive_block *blocks, long *count);
 	virtual void v6(s_replication_receive_block *block);
-	virtual void v7(void *a1);
-	virtual void v8(long a1, bool a2);
+	virtual void v7(void *key);
+	virtual void v8(long key, bool is_delivered);
 
 	void settle_packet_events(long key, bool flag);
 
@@ -340,47 +380,38 @@ public:
 	long in_flight_event_count;
 };
 
-/* ---- the 0x450d40 base and the 0x450cf4 class (an aggregate of three children) ---- */
-
 struct s_request;
 
-/* a connection's client, the eight slots the link connection calls
-   (c_connection_client in src/link_connection.cpp). The vtable at 0x450d40
-   is a link connection's own client (s_link_connection::own_client,
-   include/link_connection.h; 0x81390 stores it); 0x450cf4 overrides slots 2
-   to 7 */
+/* The own client of a link connection, which adds one bit to each packet (s_link_connection). It has the
+   functions of c_connection_client in link_connection.cpp: v2 whether it has data to send, v3 the bits it
+   reserves in a packet, v4 and v5 write and read its part, v6 and v7 are told that a packet arrived or was
+   lost. v6 and v7 are never called on the own client, which only takes part in packets. */
 class c_link_connection_own_client
 {
 public:
-	// Trivial folded default; canonical 0x99810 is marked in src/game_engine_defaults.cpp.
 	virtual long v0() { return 0; }
-	// Trivial folded default; canonical 0x2bcc80 is marked in src/simulation_vehicle_entity.cpp.
 	virtual bool v1(long) { return false; }
-	virtual bool v2(bool *a1) { return false; }
-	// 0x450d4c: 0x2d9840, folded (`mov eax, 1; ret 8`): the bits reserved
-	// for the client in each packet
-	virtual long v3(long a1, long a2) { return 1; }
-	// 0x450d50: 0x89340 (src/simulation_entity_table.cpp), ret 0x10
-	virtual bool v4(long a1, s_bitstream *out, long a3, long reserved_bits);
-	// 0x450d54: 0x89390 (src/simulation_entity_table.cpp), ret 8
+	virtual bool v2(bool *is_reliable) { return false; }
+	virtual long v3(long capacity, long available) { return 1; }
+	virtual bool v4(long sequence, s_bitstream *out, long client_bits, long reserved_bits);
 	virtual long v5(dword *source, s_request *request);
-	// 0x450d58 and 0x450d5c: 0x1edf40, folded (one `int 3`); the own client
-	// is added for packets only (src/link_connection.cpp), so the delivered
-	// and lost slots are never called on it
 	virtual void v6(void *a) {}
 	virtual void v7(long a, long b) {}
 };
 
 class c_replication_relevance_source;
 
+/* The packet client of a view. It shares the space of a packet among its three channels: it sorts what they
+   offer by priority and lets them write it from the most important down. source rates the items for the
+   observers of the other machine. */
 class c_replication_packet_client : public c_link_connection_own_client
 {
 public:
 	c_replication_packet_client() { view_state[0] = 0; }
 	~c_replication_packet_client();
-	virtual bool v2(bool *a1);
-	virtual long v3(long a1, long a2);
-	virtual bool v4(long a1, s_bitstream *out, long a3, long reserved_bits);
+	virtual bool v2(bool *is_reliable);
+	virtual long v3(long capacity, long available);
+	virtual bool v4(long sequence, s_bitstream *out, long client_bits, long reserved_bits);
 	virtual long v5(dword *source, s_request *request);
 	virtual void v6(void *a);
 	virtual void v7(long a, long b);
@@ -392,13 +423,12 @@ public:
 	c_replication_relevance_source *source;
 };
 
-/* ---- the 0x450d14 class ---- */
-
 struct s_relevance_vector
 {
 	real v[3];
 };
 
+/* A player on the other machine: the entity of the unit, where the unit is and where it aims. */
 struct s_replication_observer
 {
 	long player_index;
@@ -414,6 +444,7 @@ struct s_replication_machine_address
 	word v[3];
 };
 
+/* The object, the player and the view, as far as c_replication_relevance_source reads them. */
 struct s_relevance_object_view
 {
 	byte unknown00[0x64];
@@ -459,6 +490,8 @@ struct s_replication_relevance_view
 
 class c_replication_relevance_source;
 
+/* The up to four players of the other machine. flag is true while the view is not synchronized, and value
+   has the mask of the players that the view carries. */
 struct s_replication_observer_set
 {
 	c_replication_relevance_source *owner;
@@ -469,11 +502,14 @@ struct s_replication_observer_set
 	s_replication_observer entries[4];
 };
 
+/* Rates what is sent to a machine by how much its players see of it. v0 collects these players; v1 gives
+   the relevance of the unit of a control index and the time in milliseconds that may pass between two
+   updates. */
 class c_replication_relevance_source
 {
 public:
 	virtual s_replication_observer_set *v0();
-	virtual void v1(long a1, long a2, real *a3, long *a4);
+	virtual void v1(long control_index, long observers, real *relevance, long *update_interval);
 
 	s_replication_relevance_view *world;
 	s_replication_observer_set sub;
@@ -489,20 +525,18 @@ s_replication_world_player *__stdcall simulation_world_find_player_by_controller
 long simulation_world_get_controlled_unit(void *table, long index);
 void __stdcall simulation_object_get_update_interval(long object_index, struct s_relevance_observers const *observers, real *relevance, long *value);
 
-
-
-/* ---- the 0x450cd0 class: the handle table of replication_entity_channel.h ---- */
-
 class c_replication_entity_channel;
 struct s_bitstream;
-bool replication_entity_write_creation(c_replication_entity_channel *self, s_bitstream *stream, long index, long a3, long reserved_bits);
+bool replication_entity_write_creation(c_replication_entity_channel *self, s_bitstream *stream, long index, long observers, long reserved_bits);
 bool replication_entity_write_deletion(c_replication_entity_channel *self, long index, s_bitstream *stream, long reserved_bits);
-bool replication_entity_write_chain_creation(c_replication_entity_channel *self, s_bitstream *stream, long index, long a3, long reserved_bits);
+bool replication_entity_write_chain_creation(c_replication_entity_channel *self, s_bitstream *stream, long index, long observers, long reserved_bits);
 bool replication_entity_write_chain_deletion(c_replication_entity_channel *self, long index, s_bitstream *stream, long reserved_bits);
-bool replication_entity_write_update(c_replication_entity_channel *self, s_bitstream *stream, long index, long a3, long reserved_bits);
+bool replication_entity_write_update(c_replication_entity_channel *self, s_bitstream *stream, long index, long observers, long reserved_bits);
 
 #include "replication_entity_channel.h"
 
+/* The replication data of a view of a distributed game: the packet client (aggregate), its three channels
+   and the relevance source. */
 class c_replication_view_storage
 {
 public:

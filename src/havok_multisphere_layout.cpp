@@ -1,12 +1,13 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an accessor that returns a small
-// descriptor by value (hidden return pointer).
+// The sphere set describes how to step through its sphere records and uses its bounding box
+// to measure how far the shape extends in a given direction.
 
 #include "sphere_set_shape.h"
 #include "shape_bounds_projection.h"
 
 typedef s_havok_shape_vertex_layout s_havok_multisphere_vertex_layout;
 
+// The layout uses the sphere count as its kind and a stride of 16 bytes per centre and radius.
 // @retail 0x2fc650
 s_havok_shape_vertex_layout c_sphere_set_shape::get_descriptor() const
 {

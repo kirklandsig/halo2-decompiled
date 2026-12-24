@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): whether a dispatcher's table holds
-// the creation function at havok_swept_pair_agent_create for a pair of kinds, or else the one the
-// test at havok_dispatcher_uses_convex_agent looks for.
+// The collision dispatcher uses a swept pair agent when either shape can sweep.
+// The agent converts each body's motion into a local offset for convex contact queries.
 #include "havok_agent_table.h"
 #include "havok_convex_pair.h"
 #include "havok_timer_marks.h"
@@ -13,9 +12,9 @@ struct s_havok_pair_test_result
 	s_havok_pair_test_result(bool value_) : value((char)value_) {}
 };
 
-typedef void *(__cdecl *t_havok_pair_create_callback)(long arg_0, long arg_1, long arg_2, long value);
+typedef void *(__cdecl *t_havok_pair_create_callback)(long first_side, long second_side, long collision_input, long value);
 
-void *__cdecl havok_swept_pair_agent_create(long arg_0, long arg_1, long arg_2, long value);
+void *__cdecl havok_swept_pair_agent_create(long first_side, long second_side, long collision_input, long value);
 
 struct s_havok_pair_create_table
 {
@@ -25,12 +24,10 @@ struct s_havok_pair_create_table
 
 s_havok_pair_test_result __cdecl havok_dispatcher_uses_convex_agent(s_havok_pair_create_table const *dispatcher, long first, long second);
 
-// the test the pair table uses for whether a pair has a handler; registering
-// the handlers below puts the one above in place
+// Registration extends the convex pair test to recognize the swept agent as well.
 typedef s_havok_pair_test_result (__cdecl *t_havok_pair_test_callback)(s_havok_pair_create_table const *dispatcher, long first, long second);
 t_havok_pair_test_callback g_havok_convex_pair_test_callback = havok_dispatcher_uses_convex_agent;
 
-// Tells whether a pair of shape kinds gets the swept pair object or passes the earlier test.
 // @retail 0x2daec0
 s_havok_pair_test_result __cdecl havok_shape_kinds_use_convex_pair(s_havok_pair_create_table const *dispatcher, long first, long second)
 {
@@ -45,8 +42,7 @@ void __cdecl havok_convex_query_penetrations(void const *a, void const *b, void 
 void __cdecl havok_convex_query_closest_points(void const *a, void const *b, void const *input, void *collector);
 void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
-// registers handlers for pairs of shape types, each pair both ways round
-// where the pair differs
+// Shape kind 23 can sweep against kind 1 in either order or against another swept shape.
 // @retail 0x2daf00
 void __cdecl havok_swept_pair_register(s_havok_collision_dispatcher *table)
 {
@@ -76,7 +72,7 @@ struct s_havok_swept_entity_view
 	s_havok_swept_motion_view const *motion;
 };
 
-// the side at the top of a chain of parents, which knows its entity
+// Only the root of the parent chain supplies the entity whose velocity drives the sweep.
 struct s_havok_root_collidable
 {
 	s_havok_convex_query_body body;
@@ -93,14 +89,13 @@ struct s_havok_swept_pair_input
 	float step;
 };
 
-// a vector of four copies of a float
 inline __m128 havok_vector_repeat_number(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// a vector's squared length
+// Only the three spatial components contribute to the squared speed.
 __forceinline float havok_sweep_length_squared(__m128 const &v)
 {
 	__m128 const squares = _mm_mul_ps(v, v);
@@ -109,8 +104,7 @@ __forceinline float havok_sweep_length_squared(__m128 const &v)
 	return result;
 }
 
-// a vector that can be set to a direction taken into a transform's frame, and
-// scaled
+// The inverse rotation expresses world velocity in the local frame of the shape.
 struct s_havok_local_sweep_vector
 {
 	__m128 value;
@@ -138,8 +132,8 @@ struct s_havok_local_sweep_vector
 		value = _mm_mul_ps(havok_vector_repeat_number(factor), value);
 	}
 };
-// a shape that moves on its own: its velocity in its frame, and the squared
-// speed below which it counts as still
+
+// The velocity field holds the local displacement for one step. The threshold is a squared speed.
 struct s_havok_swept_shape_motion
 {
 	char unknown0[0x10];
@@ -147,9 +141,9 @@ struct s_havok_swept_shape_motion
 	float threshold;
 };
 
-// the pair kept for later, for shapes that may move on their own: notes which
-// sides move, starts the search state again when that changes, and queries
-// the pair without keeping a separating direction meanwhile
+// The low two bits of moving track sweeps on sides a and b, respectively.
+// Restart the contact search while either side sweeps and when the last sweep stops.
+// A change in the mask also disables separation reuse for this query.
 // @retail 0x2daf70
 s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input_, s_havok_convex_contact_candidate *out)
 {
@@ -229,7 +223,8 @@ query:
 	return found;
 }
 
-// the same for a query that brings the pair's kept contact points up to date
+// Update the pair's stored contacts using the same sweep offsets and restart rules as find_contact.
+// Both queries restore the caller's separation setting before returning.
 // @retail 0x2db2b0
 void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input_, void *out)
 {

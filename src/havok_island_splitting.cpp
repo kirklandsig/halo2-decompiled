@@ -1,16 +1,12 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): splitting a world's islands. An island
-// with no bodies left is removed; one marked for checking has its bodies
-// sorted into the groups their joins connect, and every group after the
-// first moves to a new island with its bodies, the actions and joins that
-// reach it and the linked pairs that touch it.
+// The world removes empty active islands and checks marked islands for disconnected bodies.
+// The first connected group stays in the original island. Each remaining group gets a new island
+// with its own bodies, actions, constraints and collision pairs.
 #include "havok_growable_array.h"
 #include "havok_stack_arrays.h"
 #include "havok_island_groups.h"
 #include "havok_simulation_island.h"
 
-// an array of 4-byte values whose storage comes from the allocator's stack
-// area (its constructor and destructor are in havok_axis_sweep.cpp)
 struct s_havok_long_array
 {
 	long *data;
@@ -27,6 +23,7 @@ struct s_havok_long_array
 	}
 };
 
+// The allocator's stack supplies four-byte entries. havok_axis_sweep.cpp manages the stack block.
 struct s_havok_stack_long_array : s_havok_long_array
 {
 	long *stack_block;
@@ -46,7 +43,7 @@ public:
 
 class c_havok_split_island;
 
-// what a body holds that says how much it adds to its island
+// Each body reports the storage its motion needs in the solver.
 class c_havok_motion_output_size
 {
 public:
@@ -70,7 +67,6 @@ struct s_havok_island_member
 
 ELEMENTS_2D91D0(s_havok_island_bodies, s_havok_island_member *);
 
-// a list of bodies with room for sixteen inside it
 struct s_havok_action_body_list
 {
 	s_havok_island_member **data;
@@ -87,6 +83,7 @@ struct s_havok_action_body_list
 	}
 };
 
+// An action can list up to sixteen bodies before the list needs a separate allocation.
 struct s_havok_inline_body_list : s_havok_action_body_list
 {
 	s_havok_island_member *storage[16];
@@ -99,8 +96,7 @@ struct s_havok_inline_body_list : s_havok_action_body_list
 	}
 };
 
-// an action on bodies: it lists them, and is kept by the island of the first
-// one still in an island
+// An action follows the first listed body whose island is still in the world.
 class c_havok_island_action
 {
 public:
@@ -118,13 +114,12 @@ public:
 
 ELEMENTS_2D91D0(s_havok_island_actions, c_havok_island_action *);
 
-// what a join hands its islands when it moves
+// Both islands use the same storage requirements to adjust their totals when a constraint moves.
 struct s_havok_constraint_move_info
 {
 	long values[4];
 };
 
-// a join between two bodies
 class c_havok_island_constraint
 {
 public:
@@ -148,7 +143,7 @@ public:
 
 ELEMENTS_2D91D0(s_havok_island_constraints, c_havok_island_constraint *);
 
-// a linked pair's side: a part 0x10 into the object that holds the body
+// A pair endpoint starts 16 bytes into the collidable that points to the body.
 struct s_havok_collidable_prefix
 {
 	char unknown0[0x10];
@@ -199,7 +194,6 @@ public:
 	char unknown74[0xae - 0x74];
 	char needs_recovery;
 
-	// whether the island was taken out of its world
 	bool taken_out_of_world() const
 	{
 		bool const taken = index == -1;
@@ -219,9 +213,7 @@ public:
 	void havok_world_split_island(c_havok_split_island *island);
 };
 
-
-
-// an island's pairs: room for four for each action, one for each join and link
+// The initial buffer allows four pairs per action and one per constraint or collision link.
 struct s_havok_island_body_pairs : s_havok_stack_pair_array
 {
 	s_havok_island_body_pairs(long links, long joins, long actions) : s_havok_stack_pair_array(actions * 4 + joins + links) {}
@@ -247,7 +239,7 @@ static __forceinline void havok_world_append_island(s_havok_island_pointer_array
 	list.size++;
 }
 
-// whether the grouping left every body in one group, as a stored flag
+// Body zero is a root. Its entry equals the negative body count only if every body belongs to its group.
 static __forceinline bool havok_island_is_connected(c_havok_island_union_find const &grouping)
 {
 	long const count = grouping.parents->size;
@@ -255,7 +247,6 @@ static __forceinline bool havok_island_is_connected(c_havok_island_union_find co
 	return single;
 }
 
-// the island of the body a linked pair's side belongs to
 static __forceinline s_havok_island_member *havok_link_get_body(s_havok_link_endpoint *side)
 {
 	char *address = (char *)side;
@@ -268,43 +259,38 @@ static __forceinline void havok_island_set_index(c_havok_split_island *island, l
 	island->index = index;
 }
 
-// slot `index` of an island list's data given the element at `last`
 static __forceinline void havok_island_fill_vacancy(c_havok_split_island **const &data, long last, long index)
 {
 	data[index] = data[last];
 }
 
-// the number of bodies in an island
 static __forceinline long havok_island_body_count(c_havok_split_island const *island)
 {
 	return island->bodies.size;
 }
 
-// an island's action at `index`
 static __forceinline c_havok_island_action *havok_island_get_action(c_havok_split_island const *island, long index)
 {
 	return island->actions.data[index];
 }
 
-// the number of joins in a list
 inline long havok_island_list_size(s_havok_island_constraints const &list)
 {
 	return list.size;
 }
 
-// the second body of a join
 static __forceinline s_havok_island_member *havok_constraint_second_body(c_havok_island_constraint const *join)
 {
 	return join->second;
 }
 
-// the first body of a join
 static __forceinline s_havok_island_member *havok_constraint_first_body(c_havok_island_constraint const *join)
 {
 	return join->first;
 }
 
-// Deletes empty active islands and splits marked islands into connected groups of bodies and their links.
+// Walking the original active list backwards lets the last island fill an empty slot and
+// leaves newly created islands out of this pass.
 // @retail 0x30e720
 void c_havok_world_stepper::havok_world_split_disconnected_islands()
 {
@@ -358,6 +344,8 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 						created->bodies.data[j] = body;
 					}
 				}
+
+				// The original indices remain valid until all groups have copied their bodies.
 				int k = 0;
 				if (0 < island->bodies.size)
 				{
@@ -400,6 +388,7 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 						island->actions.remove_at(a);
 					}
 				}
+				// Constraints and links use the second body if the first island has left the world.
 				for (int c = havok_island_list_size(island->joins) - 1; c >= 0; c--)
 				{
 					c_havok_split_island *owner = havok_constraint_first_body(island->joins[c])->island;

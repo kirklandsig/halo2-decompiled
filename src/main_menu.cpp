@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /Gr
-/* MAIN_MENU.CPP: the legal notice and main menu screens, which the window
-   manager loads itself, and their lists */
+/* The window manager opens the legal notice and the main menu during sign-in.
+   The menu routes each choice to the right screen for the player's profile
+   and connection, and remembers the last item selected. */
 
 #include "base_definitions.h"
 #include "window_channels.h"
@@ -12,8 +13,8 @@
 #include "ui_widget_base.h"
 #include "main_menu.h"
 
-/* the legal notice screen (vtable 0x4537b8; its deleting destructor is
-   folded with the appear offline screen's) */
+/* The legal notice's virtual table at 0x4537b8 uses the same deleting destructor
+   as the Appear Offline screen. */
 class c_legalese_screen : public c_screen_with_menu
 {
 public:
@@ -25,15 +26,13 @@ public:
 	c_legalese_acceptance_list list;
 };
 
-/* the main menu screen (vtable 0x453828; its deleting destructor is folded
-   with the multiplayer controller settings screen's) */
+/* The main menu's virtual table at 0x453828 shares a deleting destructor with
+   the multiplayer controller settings screen. */
 class c_main_menu_screen : public c_screen_with_menu
 {
 public:
 	c_main_menu_screen(long a, long b, word user_flags);
 
-	/* finishes a sign in the screen was waiting for, and shows the feedback
-	   dialog once */
 	virtual void v3();
 	virtual bool v10(s_widget_event *event);
 	virtual void v19();
@@ -43,7 +42,7 @@ public:
 	long pending_live_controller_index;
 };
 
-/* creates the legal notice screen */
+/* The window manager shows this notice once before Press Start when online play is required. */
 // @retail 0x14741b
 c_ui_screen *__stdcall legalese_open(s_screen_parameters *parameters)
 {
@@ -54,7 +53,6 @@ c_ui_screen *__stdcall legalese_open(s_screen_parameters *parameters)
 	return screen;
 }
 
-/* the legal notice screen shows its acceptance list */
 // @retail 0x147459
 c_legalese_screen::c_legalese_screen(long a, long b, word user_flags) :
 	c_screen_with_menu(0xcb, a, b, user_flags, &list),
@@ -62,14 +60,12 @@ c_legalese_screen::c_legalese_screen(long a, long b, word user_flags) :
 {
 }
 
-/* the legal notice screen's load procedure */
 // @retail 0x14748e
 screen_load_proc c_legalese_screen::get_load_proc()
 {
 	return legalese_open;
 }
 
-/* creates the main menu screen */
 // @retail 0x14752c
 c_ui_screen *__stdcall main_menu_open(s_screen_parameters *parameters)
 {
@@ -80,7 +76,6 @@ c_ui_screen *__stdcall main_menu_open(s_screen_parameters *parameters)
 	return screen;
 }
 
-/* the main menu screen, waiting for no controller's sign in */
 // @retail 0x14756a
 c_main_menu_screen::c_main_menu_screen(long a, long b, word user_flags) :
 	c_screen_with_menu(6, a, b, user_flags, &list),
@@ -89,16 +84,12 @@ c_main_menu_screen::c_main_menu_screen(long a, long b, word user_flags) :
 {
 }
 
-/* the main menu screen's load procedure */
 // @retail 0x1475a3
 screen_load_proc c_main_menu_screen::get_load_proc()
 {
 	return main_menu_open;
 }
 
-/* the lists (in 0x2304d2..0x232708 in retail) */
-
-/* the legal notice's two items: decline and accept */
 // @retail 0x2304d2
 c_legalese_acceptance_list::c_legalese_acceptance_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -114,7 +105,6 @@ c_legalese_acceptance_list::c_legalese_acceptance_list(word user_flags) :
 	accepted = false;
 }
 
-/* the main menu's five items */
 // @retail 0x230738
 c_main_menu_list::c_main_menu_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -129,7 +119,7 @@ c_main_menu_list::c_main_menu_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-/* the text of a legal notice item */
+/* The list shows Decline first and Accept second. */
 // @retail 0x230591
 void c_legalese_acceptance_list::v20(c_ui_widget *widget, long index)
 {
@@ -158,7 +148,7 @@ void c_legalese_acceptance_list::v20(c_ui_widget *widget, long index)
 void __stdcall window_manager_open_initial_screen(long reason);
 void xbox_open_system_menu(long page, dword context, dword parameter1, dword parameter2);
 
-/* a "no" launches the dashboard; a "yes" goes on to the main screen */
+/* Declining opens the dashboard. Accepting continues to the initial screen. */
 // @retail 0x2305d0
 void c_legalese_acceptance_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -173,7 +163,7 @@ void c_legalese_acceptance_list::handle_item(s_controller_reference **controller
 	}
 }
 
-/* event 6 accepts the legal notice too */
+/* Event 6 also accepts the notice without going through the list. */
 // @retail 0x2305f5
 bool c_legalese_screen::v10(s_widget_event *event)
 {
@@ -190,7 +180,7 @@ bool c_legalese_screen::v10(s_widget_event *event)
 	return event_consumed_flag;
 }
 
-/* the text of a main menu item */
+/* The low half of the item handle selects the label. Its index must agree with handle_item. */
 // @retail 0x2307c8
 void c_main_menu_list::v20(c_ui_widget *widget, long index)
 {
@@ -247,9 +237,13 @@ bool __stdcall dialog_callback_split_screen_sign_in(long controller_index);
 bool __stdcall dialog_callback_system_link_sign_in(long controller_index);
 bool __stdcall dialog_callback_dashboard_network_configuration(long controller_index);
 
+/* The PC version keeps the last choice and dirty flag in saved preferences.
+   The window manager holds the online play requirement and campaign choice. */
+
 #include "saved_preferences.h"
 
-/* the campaign */
+
+/* The campaign flag brings a single online player back to this menu from the campaign options. */
 // @retail 0x230888
 void main_menu_list_choose_campaign(s_controller_reference **controller)
 {
@@ -268,7 +262,8 @@ void main_menu_list_choose_campaign(s_controller_reference **controller)
 	}
 }
 
-/* Xbox Live: signs the controller's player in first when it has a profile */
+/* An online user can go straight to the Xbox Live sign-in screen. Otherwise the account
+   picker needs a local profile, and the menu remembers which controller opened it. */
 // @retail 0x2308e0
 void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_controller_reference **controller)
 {
@@ -309,7 +304,7 @@ void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_control
 	}
 }
 
-/* split screen */
+/* An online player must confirm leaving Xbox Live before split-screen sign-in. */
 // @retail 0x2309ec
 void main_menu_list_choose_split_screen(s_controller_reference **controller)
 {
@@ -334,7 +329,8 @@ void main_menu_list_choose_split_screen(s_controller_reference **controller)
 	}
 }
 
-/* system link */
+/* System Link asks online players to leave Xbox Live. If networking is unavailable
+   at sign-in, the warning goes to all signed-in players. */
 // @retail 0x230a64
 void main_menu_list_choose_system_link(s_controller_reference **controller)
 {
@@ -365,7 +361,6 @@ void main_menu_list_choose_system_link(s_controller_reference **controller)
 	}
 }
 
-/* the settings */
 // @retail 0x230aff
 void main_menu_list_choose_settings(s_controller_reference **controller)
 {
@@ -376,7 +371,7 @@ void main_menu_list_choose_settings(s_controller_reference **controller)
 	parameters.load(&parameters);
 }
 
-/* runs the chosen main menu item and remembers it */
+/* The menu remembers the choice even when it leads to a warning. */
 // @retail 0x230827
 void c_main_menu_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -406,19 +401,21 @@ void c_main_menu_list::handle_item(s_controller_reference **controller, long *it
 
 void __stdcall window_manager_open_initial_screen(long reason);
 
-/* after the sign out, back to the main screen */
+/* Reason 1 skips the Xbox Live menu when the sign-out dialog finishes. */
 // @retail 0x230c7d
 void __stdcall main_menu_screen_sign_out_done(long player, bool signed_in)
 {
 	window_manager_open_initial_screen(1);
 }
 
+
+
 void session_lobby_initialize_game(long mode);
 short player_slot_count_active(void);
 void window_manager_sign_out();
 
-/* the main menu shows again: ends any profile edit, resets the session menu
-   and selects the last item chosen */
+/* Returning to the menu ends profile editing, resets the lobby and restores the last choice.
+   If there is no longer exactly one active player, the menu starts sign-in over. */
 // @retail 0x230b32
 void c_main_menu_screen::v19()
 {
@@ -439,6 +436,8 @@ void c_main_menu_screen::v19()
 	g_window_manager.was_campaign_chosen = false;
 }
 
+/* Once a user signs in, the menu repeats the Xbox Live choice for the original controller.
+   A lost connection cancels the choice. Each pending content error appears only once. */
 // @retail 0x230ba6
 void c_main_menu_screen::v3()
 {
@@ -470,7 +469,7 @@ void c_main_menu_screen::v3()
 	}
 }
 
-/* B or back asks a signed in player whether to sign out */
+/* Pressing B or Back asks a signed-in player whether to sign out. */
 // @retail 0x230c2b
 bool c_main_menu_screen::v10(s_widget_event *event)
 {

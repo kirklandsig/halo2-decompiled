@@ -1,12 +1,13 @@
-#include "camera_modes.h"
 // @flags /O2 /Gr
-/* CAMERA_LIFECYCLE.CPP: the lifecycle callbacks of entry 35 */
-
+/* The memory of the camera modes and of the scripted camera, and the callbacks that set it up when the game
+   starts and clear it at the end of a map. */
+#include "camera_modes.h"
 #include "base_definitions.h"
 #include "game_state_memory.h"
 #include "globals.h"
 #include <string.h>
 
+/* the state of the scripted camera; cutscene_camera_motion.cpp has its fields (s_camera_scripting_state) */
 struct s_unknown_78
 {
 	byte unknown00[0x78];
@@ -15,7 +16,8 @@ struct s_unknown_78
 s_camera_mode_globals g_camera_modes;
 s_unknown_78 *g_camera_scripting_globals;
 
-// Clears the local camera entries and allocates the scripted camera state and its enable flag.
+// Clears the local camera entries and allocates the scripted camera's state and its enable flag. Both lie in
+// the game state, so they are saved and restored with the game.
 // @retail 0x1552e0
 void camera_initialize(void)
 {

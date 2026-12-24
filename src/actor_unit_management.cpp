@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* ACTOR_UNIT_MANAGEMENT.CPP: the actor's weapon (called by the behaviors of
-   0x1a8000..0x1affff) */
+/* What ties an actor to the things it controls: its weapon, its unit or swarm, its squad and its team. Here
+   actors are made for units and swarms, taken apart again, and told to forget props, objects and places that
+   are gone. */
 
 #include "base_definitions.h"
 #include "squads.h"
@@ -22,9 +23,8 @@ struct s_ai_weapon_definition
 
 long unit_inventory_weapon_index(long unit_index, short weapon_index);
 
-/* the weapon in the current slot of the unit at +0x274 when the flag at
-   +0x268 is set, else (or when that one holds none) of the actor's unit at
-   +0x18 (unit_inventory_weapon_index inlined by LTCG) */
+/* The weapon the actor fights with: for a gunner the current weapon of weapon_holder_index; for others, or
+   when that has none, the current weapon of the actor's own unit. NONE if there is no such weapon. */
 // @retail 0x1e1f20
 long actor_find_active_weapon(long actor_index)
 {
@@ -44,8 +44,8 @@ long actor_find_active_weapon(long actor_index)
 	return result;
 }
 
-/* the weapon in the slot at +0x213 of the actor's unit, NONE without a unit
-   (unit_inventory_weapon_index inlined by LTCG) */
+/* The second weapon of the actor's unit, whose slot is at +0x213, behind that of the current weapon. NONE
+   without a unit or without such a weapon. */
 // @retail 0x1e1fd0
 long actor_unit_offhand_weapon(long actor_index)
 {
@@ -60,7 +60,8 @@ long actor_unit_offhand_weapon(long actor_index)
 	return result;
 }
 
-// Checks for a current weapon and tests whether the weapon and unit flags permit firing.
+// Tells whether the actor has a weapon that fires: not a melee weapon, and firing is not forbidden to its
+// unit (flag 2 of attack_restrictions).
 // @retail 0x1e2030
 bool actor_can_fire(long actor_index)
 {
@@ -89,7 +90,8 @@ struct s_object_position_view
 	byte type;
 };
 
-// Predicts where a unit would look or fire from and uses the object position for other types.
+// Predicts where a biped or vehicle (types 0 and 1) would look or fire from. For other objects it gives their
+// position.
 // @retail 0x1e3b00
 void actor_predict_aim_origin(long object_index, long mode, point3f const *reference,
 	void const *unknown0, void const *unknown1, point3f *position)
@@ -112,13 +114,8 @@ void unit_apply_control_state(long object_index, void *control);
 void object_get_facing_vector(long object_index, vector3f *forward);
 void __stdcall unit_set_active(long unit_index, bool active);
 
-/* the standard marker (docs/DECOMPILING.md): (1) with it this body matches
-   byte for byte (`ret 4`); without it LTCG passes the actor in eax, and
-   when swarm_initialize_spawn_slot and object_new_from_placement are built it passes it in ecx even with the
-   actor's address taken. (2) retail holds no reference to 0x1e1250's
-   address, and its one caller (actor_take_control) is LTCG code that pushes the
-   argument (`push edi; call actor_unlink_from_unit`). (3) tried: taking the argument's
-   address (matches alone, lost once the object cycle is built). */
+/* Takes the actor off its unit, which then has no actor (+0x12c) and is no longer active. The function is
+   declared __stdcall to match the original's code. */
 // @retail 0x1e1250 standard
 void __stdcall actor_unlink_from_unit(long actor_index)
 {
@@ -135,7 +132,8 @@ void __stdcall actor_unlink_from_unit(long actor_index)
 void __stdcall actor_release_and_unlink(long actor_index, bool value);
 long character_general_settings_get(long character_index);
 
-// Assigns the actor to a unit, releasing its previous unit and removing any other actor controlling the new one.
+// Gives the actor a unit to control. It leaves the unit it had, and an actor that controlled the new one is
+// removed.
 // @retail 0x1e0d50
 void actor_take_control(long actor_index, long unit_index)
 {
@@ -174,7 +172,8 @@ struct s_actor_unit_vectors
 	vector3f second;
 };
 
-// Applies neutral controls while preserving the facing, aiming and looking directions of the unit.
+// Lets the unit stand still: it gets neutral controls that keep its facing, aiming and looking directions,
+// and is no longer active.
 // @retail 0x1e31b0
 void actor_neutralize_unit_controls(long unit_index)
 {
@@ -213,6 +212,7 @@ PRIVATE inline s_actor_object_query *actor_query_object(long index)
 	return (s_actor_object_query *)ai_object_get(index);
 }
 
+/* the object at the top of the hierarchy that the object is attached in */
 PRIVATE inline long actor_query_root(long index)
 {
 	long result = NONE;
@@ -233,7 +233,9 @@ struct s_actor_object_sample
 	vector3f velocity;
 };
 
-// Collects the head or center point, world position, direction, velocity and root location of an object.
+// Takes a sample of an object: its position, direction and velocity, the location of the object it is
+// attached to, and the point to look at, which is the marker 0x4000095 of a biped or vehicle and the
+// position of others.
 // @retail 0x1e3a00
 void actor_sample_object_motion(long object_index, s_actor_object_sample *sample)
 {
@@ -249,13 +251,14 @@ void actor_sample_object_motion(long object_index, s_actor_object_sample *sample
 		memcpy(point_output, &marker.matrix.position, sizeof(point3f));
 	}
 	else
-		memcpy(point_output, &point_output[1], sizeof(point3f)); /* the sample's center follows its point */
+		memcpy(point_output, &point_output[1], sizeof(point3f)); /* copies center, which follows point */
 	object_root_read_velocities(object_index, &(*sample_reference)->velocity, NULL);
 	s_actor_object_query *root = actor_query_object(actor_query_root(object_index));
 	struct location_pair { long first; long second; };
 	*(location_pair *)(*sample_reference)->location = *(location_pair *)root->location;
 }
 
+/* a variant that a character may appear as; variant is the number its units carry at +0xb1 */
 struct s_actor_variant_entry
 {
 	long value;
@@ -270,7 +273,8 @@ struct s_actor_variant_definition
 	s_actor_variant_entry *entries;
 };
 
-// Chooses a least-used variant of the character, breaking ties at random.
+// Chooses the variant for a new unit of a character: the one that the fewest of its actors have now, at
+// random among equals. Returns the value of the entry, or 0 when the character has no usable variant.
 // @retail 0x1e06b0
 long actor_choose_character_variant(long tag_index)
 {
@@ -331,7 +335,7 @@ done:
 void swarm_set_team(long perception_index, short team);
 void swarm_reset_orientations(long perception_index);
 
-// Sets the team of the actor and its unit or swarm.
+// Sets the team of the actor and of its unit or swarm.
 // @retail 0x1e1150
 void actor_assign_allegiance(long actor_index, short team)
 {
@@ -343,7 +347,8 @@ void actor_assign_allegiance(long actor_index, short team)
   *(short *)((byte *)ai_object_get(actor->unit_index) + 0x138) = team;
 }
 
-// Resets unit controls or swarm orientations for each active actor when AI is disabled.
+// Stops all active actors when the ai is switched off: units get neutral controls, and the creatures of
+// swarms have their orientation reset. The actors are marked for reactivation.
 // @retail 0x1e3240
 void actor_on_ai_disabled(void)
 {
@@ -362,7 +367,9 @@ void actor_on_ai_disabled(void)
 
 void actor_reset_movement_goal(long actor_index);
 
-// Releases the firing position, clears selected movement and history entries and notifies behaviors.
+// Gives up the actor's firing position, a movement goal that is a firing position (types 4 to 6) and the
+// last four positions, and tells the behaviors. With conditional set, goal and history lose only dynamic
+// firing points (0x8000 in the second half of the reference).
 // @retail 0x1e22d0
 void actor_release_position_claims(long actor_index, bool conditional)
 {
@@ -393,7 +400,8 @@ void actor_release_position_claims(long actor_index, bool conditional)
 
 void swarm_forget_prop(long perception_index, long index);
 
-// Clears references to a removed prop and notifies the swarm and active behaviors.
+// Makes the actor forget a prop that is removed, as target, threat, hazard, goal and direction to aim or
+// look in, and tells its swarm and its behaviors.
 // @retail 0x1e2150
 void actor_on_prop_removed(long actor_index, long object_index)
 {
@@ -441,7 +449,7 @@ void actor_on_prop_removed(long actor_index, long object_index)
 
 void swarm_creatures_clear_index20(long perception_index);
 
-/* empties a location: no leaf or cluster, in the current structure bsp */
+/* empties a location: no leaf or cluster, in the loaded structure bsp */
 PRIVATE inline void location_make_empty(s_location *location)
 {
  location->leaf_index = NONE;
@@ -449,13 +457,13 @@ PRIVATE inline void location_make_empty(s_location *location)
  location->bsp_index = g_scenario_loaded_structure;
 }
 
-/* the walk over an actor's props: actor_prop_iterator_begin starts it, actor_advance_contact_walk returns the
-   next prop (NULL at the end) */
+/* the walk over an actor's props (ai_clump_iterators.cpp) */
 struct s_node_view;
 void actor_prop_iterator_begin(long actor_index, s_iterator *iterator);
 s_node_view *actor_advance_contact_walk(s_iterator *iterator);
 
-// Clears actor and prop locations, resets movement and tracking state and notifies active behaviors.
+// Drops everything that belongs to a structure bsp: the actor's location and path, the locations of its
+// props and its searches of mode 1, and tells the behaviors.
 // @retail 0x1e23c0
 void actor_clear_bsp_locations(long actor_index)
 {
@@ -480,7 +488,7 @@ void actor_clear_bsp_locations(long actor_index)
  s_prop_node_view *prop;
  while ((prop = (s_prop_node_view *)actor_advance_contact_walk(&iterator)) != NULL)
  {
-  /* retail calls prop_state_get_from_ref here rather than inlining it */
+  /* The pragma keeps the next call from being inlined, to match the original's code. */
 #pragma inline_depth(0)
   s_actor_object_observation *prop_block = prop_state_get_from_ref((s_prop_datum *)prop);
 #pragma inline_depth()
@@ -508,7 +516,8 @@ void squad_remove_actor(long actor_index, bool keep_count);
 void actor_add_to_unassigned_list(long actor_index);
 void actor_remove_from_unassigned_list(long actor_index);
 
-// Moves the actor to the requested squad or the unassigned list, saving a deferred squad when needed.
+// Moves the actor to another squad, or to the unassigned list for a squad_index of -1. An actor that cannot
+// be active now also goes to that list; +0x34 keeps the squad it is to join later.
 // @retail 0x1e3400
 void actor_reassign_squad_membership(long actor_index, short squad_index)
 {
@@ -534,7 +543,8 @@ void actor_reassign_squad_membership(long actor_index, short squad_index)
 void dynamic_firing_points_set_owner(long actor_index, long owner_index);
 void command_script_forget_object(long actor_index, long object_index);
 
-// Clears references to a deleted object, including vehicle and weapon links, and notifies active behaviors.
+// Makes the actor forget an object that is deleted, such as its vehicle, the holder of its weapon or what
+// blocks its path, and tells its behaviors and its command script.
 // @retail 0x1e17d0
 void actor_on_object_deleted(long actor_index, long object_index)
 {
@@ -606,15 +616,11 @@ void actor_on_actor_removed(long actor_index, long object_index);
 void dynamic_firing_points_detach_actor(long actor_index);
 void swarm_leader_detach(long actor_index);
 
-/* the standard marker (docs/DECOMPILING.md). (1) With it this body matches byte for byte; without it LTCG treats `value`
-   as a register candidate from the entry on, and the allocation turns over (297). (2) Retail takes both arguments on
-   the stack (`ret 8`) and holds no reference to 0x1e1a00's address; its callers are LTCG code:
-   ai_vehicle_driver_changed, ai_on_object_deleted, actor_initialize_unit_controller,
-   actor_create_with_swarm_support, actor_take_control, actor_request_death, actor_remove_and_adjust_drops,
-   ai_detach_list_actors, 0x28e390 and hs_ai_detach_unit. (3) Tried: the release call copied into both arms,
-   which matches but has no evidence; and entering the call cycle actor_release_and_unlink -> unit_set_active ->
-   vehicle_update_driver_and_gunner -> ai_vehicle_driver_changed here in tools/build.py's ENTRY_FIRST, which
-   gives the same code and explains the convention. */
+/* Removes an actor: stops its behaviors, takes it out of its joints, squad, clump and firing position,
+   frees its props, tells all other actors, lets go of its unit or swarm and frees its record. The unit
+   itself stays. With value set, its squad's count is kept (keep_count of squad_remove_actor) and the
+   assault counts a casualty. A biped keeps the actor's character at +0x3d8. The function is declared
+   __stdcall to match the original's code. */
 // @retail 0x1e1a00 standard
 void __stdcall actor_release_and_unlink(long actor_index, bool value)
 {
@@ -727,10 +733,12 @@ void __stdcall actor_release_and_unlink(long actor_index, bool value)
 long __stdcall actor_create(long definition_index);
 void actor_refresh_movement_state(long actor_index);
 
-/* the initial team of each actor type */
+/* the initial team for each behavior_class */
 extern short const g_actor_default_team_table[20];
 
-// Creates an actor for a unit, assigns its squad and team and discards it if its location is invalid.
+// Creates an actor of the character entry_index for a unit and returns its index. Its team is that of the
+// squad's definition, else that of the unit, else the default of its class. flag sets activity_mode to 0
+// instead of 3. An actor without a cluster in the loaded bsp is removed again, and the result is -1.
 // @retail 0x1e0160
 long __stdcall actor_initialize_unit_controller(long entry_index, long squad_index, long unit_index, bool flag)
 {
@@ -789,7 +797,8 @@ long __stdcall actor_initialize_unit_controller(long entry_index, long squad_ind
 
 void __stdcall swarm_leader_attach(long actor_index, long perception_index);
 
-// Creates an actor for a unit or swarm, assigns squad and team and checks its initial location.
+// Does the same as actor_initialize_unit_controller for a unit or, when unit_index is -1, for the swarm
+// perception_index.
 // @retail 0x1e02f0
 long __stdcall actor_create_with_swarm_support(long entry_index, long squad_index, long unit_index, long perception_index, bool flag)
 {

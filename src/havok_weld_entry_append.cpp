@@ -1,9 +1,9 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): appends a block to an array, copied
-// from a blank one whose two flags are clear, and returns it.
+// The convex welder reserves an entry for each convex part it tests, even when the
+// part's agent finds no contact.
 #include "welded_contact_entries.h"
 
-// a block's layout with only its flags set; the rest is copied as it is
+// The new entry starts with both flags clear. The other fields are still uninitialized when copied.
 struct s_havok_blank_weld_entry
 {
 	__m128 unknown0[7];
@@ -12,14 +12,14 @@ struct s_havok_blank_weld_entry
 	bool has_contact;
 };
 
-// Appends a welding candidate with both flags clear and returns the new entry.
+// The caller fills in the part and contact data in the returned slot. A later append can move the array.
 // @retail 0x2f9e80
 s_havok_weld_entry_block *c_havok_weld_entry_array::havok_weld_entry_append()
 {
 	s_havok_blank_weld_entry blank;
 	blank.has_contact = false;
 	blank.can_be_culled = false;
-	// constructs the new slot in place (the compiler's explicit constructor call)
+	// The explicit constructor call builds the entry in place to match the original's code.
 	blocks.next_slot().s_havok_weld_entry_block::s_havok_weld_entry_block((s_havok_weld_entry_block const &)blank);
 	return &blocks.data[blocks.size - 1];
 }

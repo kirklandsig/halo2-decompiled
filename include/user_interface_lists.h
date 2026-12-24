@@ -1,5 +1,5 @@
-/* USER_INTERFACE_LISTS.H: the lists of 0x2b0000..0x2cb8c0 that the screens
-   of other files hold as members */
+/* The lists of the menus: the main menu, the pause menus, the settings of player profiles and game variants,
+   the campaign's levels and the online options. Some of the screens that hold these lists are here too. */
 
 #ifndef USER_INTERFACE_LISTS_H
 #define USER_INTERFACE_LISTS_H
@@ -7,13 +7,21 @@
 #include "base_definitions.h"
 #include "screen_widgets.h"
 
-/* "settings list" (vtable 0x45b060; settings_and_options_screens.cpp) */
+/* Every list keeps its entries in a data pool and shows them in its item widgets (items). get_item_count is
+   the number of these widgets, so a list can have more or fewer entries than that. Where a list has its own
+   v1, it focuses the entry that is in effect. v3 runs at each update, v20 fills in one widget, and
+   handle_item acts on the chosen entry.
+   In the comments the name in quotes is the one that a list gives to its data pool, and the address is the
+   place of the virtual table in the original. The original has one copy of the methods that are equal in
+   several lists (user_interface_list_methods.cpp). */
+
+/* "settings list" (vtable 0x45b060; settings_and_options_screens.cpp): the way to the player profiles and to
+   the game variants */
 class c_profile_variant_menu : public c_ui_item_list
 {
 public:
 	c_profile_variant_menu(word user_flags);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void v20(c_ui_widget *widget, long index);
@@ -25,7 +33,8 @@ public:
 	bool extended;
 };
 
-/* "squad privacy setting list" (vtable 0x45ba38; settings_and_options_screens.cpp) */
+/* "squad privacy setting list" (vtable 0x45ba38; settings_and_options_screens.cpp): who may join the squad.
+   The entry with the number 1 is only there while a user is logged on to the online service. */
 class c_squad_privacy_setting_list : public c_ui_item_list
 {
 public:
@@ -33,7 +42,6 @@ public:
 
 	/* focuses the squad's privacy setting */
 	virtual void v1();
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void v20(c_ui_widget *widget, long index);
@@ -44,16 +52,15 @@ public:
 	c_list_item_handler handler;
 };
 
-/* "xbox live menu list" (vtable 0x458b48; menu_screens.cpp) */
+/* "xbox live menu list" (vtable 0x458b48; menu_screens.cpp): a game on the playlist played last, the choice
+   of a playlist, a custom game, and downloads */
 class c_xbox_live_menu_list : public c_ui_item_list
 {
 public:
 	c_xbox_live_menu_list(word user_flags);
 
 	virtual bool v10(s_widget_event *event);
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* retail shares the library's return 4 (0x334304) */
 	virtual long get_item_count() { return 4; }
 	virtual void v20(c_ui_widget *item, long unused);
 
@@ -63,15 +70,14 @@ public:
 	c_list_item_handler handler;
 };
 
-/* "mp controller settings game list" (vtable 0x45b778; settings_and_options_screens.cpp) */
+/* "mp controller settings game list" (vtable 0x45b778; settings_and_options_screens.cpp): the controller
+   settings that a player can change during a multiplayer game */
 class c_mp_controller_settings_game_list : public c_ui_item_list
 {
 public:
 	c_mp_controller_settings_game_list(word user_flags);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* folded with c_main_menu_list's (user_interface_list_methods.cpp) */
 	virtual long get_item_count() { return 5; }
 	virtual void v20(c_ui_widget *item, long unused);
 
@@ -81,15 +87,14 @@ public:
 	c_list_item_handler handler;
 };
 
-/* "handicap settings edit list" (vtable 0x45b8d8; settings_and_options_screens.cpp) */
+/* "handicap settings edit list" (vtable 0x45b8d8; settings_and_options_screens.cpp): the handicap of the
+   controller's player, 0 to 3 */
 class c_handicap_settings_edit_list : public c_ui_item_list
 {
 public:
 	c_handicap_settings_edit_list(word user_flags);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* retail shares the library's return 4 (0x334304) */
 	virtual long get_item_count() { return 4; }
 	virtual void v20(c_ui_widget *item, long unused);
 
@@ -99,15 +104,14 @@ public:
 	c_list_item_handler handler;
 };
 
-/* "variant editing options list" (vtable 0x45bdb8; settings_and_options_screens.cpp) */
+/* "variant editing options list" (vtable 0x45bdb8; settings_and_options_screens.cpp): the categories of
+   settings of the game variant being edited */
 class c_variant_editing_options_list : public c_ui_item_list
 {
 public:
 	c_variant_editing_options_list(word user_flags);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* folded with c_profile_select_list's (settings_and_options_screens.cpp) */
 	virtual long get_item_count() { return 6; }
 	virtual void v20(c_ui_widget *item, long unused);
 
@@ -117,15 +121,14 @@ public:
 	c_list_item_handler handler;
 };
 
-/* "player profile edit list" (vtable 0x45bea0; settings_and_options_screens.cpp) */
+/* "player profile edit list" (vtable 0x45bea0; settings_and_options_screens.cpp): the parts of a player
+   profile that can be edited */
 class c_player_profile_edit_list : public c_ui_item_list
 {
 public:
 	c_player_profile_edit_list(word user_flags);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* folded with c_profile_select_list's (settings_and_options_screens.cpp) */
 	virtual long get_item_count() { return 6; }
 	virtual void v20(c_ui_widget *item, long unused);
 
@@ -135,22 +138,22 @@ public:
 	c_list_item_handler handler;
 };
 
-/* "friends options list" (vtable 0x45b370; settings_and_options_screens.cpp) */
+/* "friends options list" (vtable 0x45b370; settings_and_options_screens.cpp): what the friends tab of the
+   online Y menu offers, such as to send a request to a gamertag that the user types */
 class c_friends_options_list : public c_ui_item_list
 {
 public:
 	c_friends_options_list(word user_flags);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* folded with c_profile_select_list's (settings_and_options_screens.cpp) */
 	virtual long get_item_count() { return 6; }
 	virtual void v20(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[6];
-	/* the online Y menu's tab fills these in (online_y_menu_screen.cpp) */
+	/* The online Y menu's tab fills these in (online_y_menu_screen.cpp): the tab's buffer for a typed name,
+	   the list's entries with their number, and the data pool they come from. */
 	word *name;
 	void *entries;
 	long entry_count;
@@ -169,8 +172,7 @@ public:
 	c_friends_options_list list;
 };
 
-/* the items of the list at 0x459018 (vtable 0x459070): a press of start
-   animates the screen */
+/* an item of the pause menu's list (vtable 0x459070): a press of start closes the menu */
 class c_pause_game_list_item : public c_ui_list_entry
 {
 public:
@@ -179,15 +181,14 @@ public:
 	virtual bool v10(s_widget_event *event);
 };
 
-/* "pause game list" (vtable 0x459018; menu_screens.cpp) */
+/* "pause game list" (vtable 0x459018; menu_screens.cpp): resume, revert, restart the level, settings and
+   quit. handle_item is in pause_game.cpp. */
 class c_pause_game_list : public c_ui_item_list
 {
 public:
 	c_pause_game_list(word user_flags);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* folded with c_main_menu_list's (user_interface_list_methods.cpp) */
 	virtual long get_item_count() { return 5; }
 	virtual void v20(c_ui_widget *widget, long index);
 
@@ -197,15 +198,14 @@ public:
 	c_list_item_handler handler;
 };
 
-/* "mp player settings game list" (vtable 0x45b9c0; settings_and_options_screens.cpp) */
+/* "mp player settings game list" (vtable 0x45b9c0; settings_and_options_screens.cpp): the profile settings
+   that a player can change during a multiplayer game. A guest only gets the first one. */
 class c_mp_player_settings_game_list : public c_ui_item_list
 {
 public:
 	c_mp_player_settings_game_list(word user_flags);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* retail shares the library's return 4 (0x334304) */
 	virtual long get_item_count() { return 4; }
 	virtual void v20(c_ui_widget *item, long unused);
 
@@ -215,22 +215,21 @@ public:
 	c_list_item_handler handler;
 };
 
-/* "clan options list" (vtable 0x45b1b0; settings_and_options_screens.cpp) */
+/* "clan options list" (vtable 0x45b1b0; settings_and_options_screens.cpp): what the clan tab of the online Y
+   menu offers. What the user does not have the rank for is left out. */
 class c_clan_options_list : public c_ui_item_list
 {
 public:
 	c_clan_options_list(word user_flags);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* retail shares the library's return 4 (0x334304) */
 	virtual long get_item_count() { return 4; }
 	virtual void v20(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[4];
-	/* the online Y menu's tab fills these in (online_y_menu_screen.cpp) */
+	/* filled in by the online Y menu's tab, as in the friends options list */
 	word *name;
 	void *entries;
 	long entry_count;
@@ -249,15 +248,14 @@ public:
 	c_clan_options_list list;
 };
 
-/* "mp change teams list" (vtable 0x45b950; settings_and_options_screens.cpp) */
+/* "mp change teams list" (vtable 0x45b950; settings_and_options_screens.cpp): the teams that a player can
+   move to during a multiplayer game */
 class c_mp_change_teams_list : public c_ui_item_list
 {
 public:
 	c_mp_change_teams_list(word user_flags);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* folded with c_main_menu_list's (user_interface_list_methods.cpp) */
 	virtual long get_item_count() { return 5; }
 	virtual void v20(c_ui_widget *item, long unused);
 
@@ -267,8 +265,8 @@ public:
 	c_list_item_handler handler;
 };
 
-/* "custom game profile list" (vtable 0x45d768; variant_selection_screens.cpp): the
-   saved variants of one game type */
+/* "custom game profile list" (vtable 0x45d768; variant_selection_screens.cpp): the variants of one game type,
+   saved and built in */
 class c_saved_variant_menu : public c_ui_item_list
 {
 public:
@@ -276,61 +274,63 @@ public:
 
 	virtual void v1();
 	virtual void v3();
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* folded with c_campaign_level_handles_list's (profile_and_variant_screens.cpp) */
 	virtual long get_item_count() { return 15; }
 	virtual void v20(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
-	/* rebuilds the items from the saved variants */
+	/* builds the entries again from the variants of the game type */
 	void fill();
 	void fill_and_select_first();
 	void fill_and_keep_focus();
 	void select_last_variant();
 
 	c_ui_list_entry items[15];
+	/* the datum index of each variant's entry, NONE where there is no variant */
 	long variants[0x1065];
+	/* a saved game file type, 1 to 9 */
 	long game_type;
 	long value49a0;
 	long previous_edit_file_index;
+	/* A choice opens the variant's editor in edit mode, or goes on to the choice of a map; with neither flag
+	   it sets the variant of the squad. */
 	bool is_edit_mode;
 	bool opens_map_selection;
+	/* set while the user is asked whether to delete a variant that cannot be read */
 	bool refreshes_after_deletion;
 	c_list_item_handler handler;
 };
 
-/* "voice mask list" (vtable 0x45cbd0; profile_and_variant_screens.cpp) */
+/* "voice mask list" (vtable 0x45cbd0; profile_and_variant_screens.cpp): whether the voice is masked */
 class c_voice_mask_list : public c_ui_item_list
 {
 public:
 	c_voice_mask_list(word user_flags);
 
 	virtual void v1();
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* folded with c_dialog_choice_list's (dialog_screens.cpp) */
 	virtual long get_item_count() { return 2; }
 	virtual void v20(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[2];
+	/* Set by the pause menu, whose screens save the profile at each choice. The lists below have this flag
+	   too. */
 	bool saves_on_selection;
 	byte unknown189[0x18c - 0x189];
 	c_list_item_handler handler;
 };
 
-/* "voice through tv list" (vtable 0x45cc38; profile_and_variant_screens.cpp) */
+/* "voice through tv list" (vtable 0x45cc38; profile_and_variant_screens.cpp): where the voices of other
+   players are heard: 0 in the headset if there is one, 1 on the speakers, 2 in the headset only, 3 nowhere */
 class c_voice_through_tv_list : public c_ui_item_list
 {
 public:
 	c_voice_through_tv_list(word user_flags);
 
 	virtual void v1();
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* retail shares the library's return 4 (0x334304) */
 	virtual long get_item_count() { return 4; }
 	virtual void v20(c_ui_widget *widget, long index);
 
@@ -342,15 +342,14 @@ public:
 	c_list_item_handler handler;
 };
 
-/* "thumbstick settings edit list" (vtable 0x45cca8; profile_and_variant_screens.cpp) */
+/* "thumbstick settings edit list" (vtable 0x45cca8; profile_and_variant_screens.cpp): the thumbstick layout,
+   0 to 3 */
 class c_thumbstick_settings_edit_list : public c_ui_item_list
 {
 public:
 	c_thumbstick_settings_edit_list(word user_flags);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* retail shares the library's return 4 (0x334304) */
 	virtual long get_item_count() { return 4; }
 	virtual void v20(c_ui_widget *widget, long index);
 
@@ -362,15 +361,14 @@ public:
 	c_list_item_handler handler;
 };
 
-/* "look sensitivity settings edit list" (vtable 0x45cd20; profile_and_variant_screens.cpp) */
+/* "look sensitivity settings edit list" (vtable 0x45cd20; profile_and_variant_screens.cpp): the look
+   sensitivity, from 1 to 10 */
 class c_look_sensitivity_settings_edit_list : public c_ui_item_list
 {
 public:
 	c_look_sensitivity_settings_edit_list(word user_flags);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* retail shares the library's return 4 (0x334304) */
 	virtual long get_item_count() { return 4; }
 	virtual void v20(c_ui_widget *widget, long index);
 
@@ -382,15 +380,14 @@ public:
 	c_list_item_handler handler;
 };
 
-/* "invert look settings edit list" (vtable 0x45ce38; profile_and_variant_screens.cpp) */
+/* "invert look settings edit list" (vtable 0x45ce38; profile_and_variant_screens.cpp): whether the look is
+   inverted. This list has the same virtual table as the auto level list. */
 class c_invert_look_settings_edit_list : public c_ui_item_list
 {
 public:
 	c_invert_look_settings_edit_list(word user_flags);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* folded with c_dialog_choice_list's (dialog_screens.cpp) */
 	virtual long get_item_count() { return 2; }
 	virtual void v20(c_ui_widget *widget, long index);
 
@@ -402,15 +399,14 @@ public:
 	c_list_item_handler handler;
 };
 
-/* "button settings edit list" (vtable 0x45cdc0; profile_and_variant_screens.cpp) */
+/* "button settings edit list" (vtable 0x45cdc0; profile_and_variant_screens.cpp): the button layout,
+   0 to 3 */
 class c_button_settings_edit_list : public c_ui_item_list
 {
 public:
 	c_button_settings_edit_list(word user_flags);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* retail shares the library's return 4 (0x334304) */
 	virtual long get_item_count() { return 4; }
 	virtual void v20(c_ui_widget *widget, long index);
 
@@ -422,15 +418,14 @@ public:
 	c_list_item_handler handler;
 };
 
-/* "auto level settings edit list" (vtable 0x45ce38; profile_and_variant_screens.cpp) */
+/* "auto level settings edit list" (vtable 0x45ce38; profile_and_variant_screens.cpp): whether the view levels
+   itself */
 class c_auto_level_settings_edit_list : public c_ui_item_list
 {
 public:
 	c_auto_level_settings_edit_list(word user_flags);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* folded with c_dialog_choice_list's (dialog_screens.cpp) */
 	virtual long get_item_count() { return 2; }
 	virtual void v20(c_ui_widget *widget, long index);
 
@@ -442,15 +437,14 @@ public:
 	c_list_item_handler handler;
 };
 
-/* "vibration settings edit list" (vtable 0x45ceb0; profile_and_variant_screens.cpp) */
+/* "vibration settings edit list" (vtable 0x45ceb0; profile_and_variant_screens.cpp): whether the controller
+   vibrates */
 class c_vibration_settings_edit_list : public c_ui_item_list
 {
 public:
 	c_vibration_settings_edit_list(word user_flags);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* folded with c_dialog_choice_list's (dialog_screens.cpp) */
 	virtual long get_item_count() { return 2; }
 	virtual void v20(c_ui_widget *widget, long index);
 
@@ -462,16 +456,15 @@ public:
 	c_list_item_handler handler;
 };
 
-/* "subtitle setting list" (vtable 0x45d4f0; profile_and_variant_screens.cpp) */
+/* "subtitle setting list" (vtable 0x45d4f0; profile_and_variant_screens.cpp): subtitles only where the
+   language of the map is not the game's (0), always (1) or never (2) */
 class c_subtitle_setting_list : public c_ui_item_list
 {
 public:
 	c_subtitle_setting_list(word user_flags);
 
 	virtual void v1();
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* folded with c_squad_privacy_setting_list's (settings_and_options_screens.cpp) */
 	virtual long get_item_count() { return 3; }
 	virtual void v20(c_ui_widget *widget, long index);
 
@@ -481,17 +474,14 @@ public:
 	c_list_item_handler handler;
 };
 
-/* "choose model list" (vtable 0x45d8c8; profile_and_variant_screens.cpp) */
+/* "choose model list" (vtable 0x45d8c8; profile_and_variant_screens.cpp): the model of the player */
 class c_choose_model_list : public c_ui_item_list
 {
 public:
 	c_choose_model_list(word user_flags);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* folded with c_dialog_choice_list's (dialog_screens.cpp) */
 	virtual long get_item_count() { return 2; }
-	/* shows the model's name */
 	virtual void v20(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -500,16 +490,15 @@ public:
 	c_list_item_handler handler;
 };
 
-/* "xbox live appear offline list" (vtable 0x45cb58; profile_and_variant_screens.cpp) */
+/* "xbox live appear offline list" (vtable 0x45cb58; profile_and_variant_screens.cpp): whether the user
+   appears offline to others */
 class c_xbox_live_appear_offline_list : public c_ui_item_list
 {
 public:
 	c_xbox_live_appear_offline_list(word user_flags);
 
 	virtual void v1();
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* folded with c_dialog_choice_list's (dialog_screens.cpp) */
 	virtual long get_item_count() { return 2; }
 	virtual void v20(c_ui_widget *widget, long index);
 
@@ -519,15 +508,14 @@ public:
 	c_list_item_handler handler;
 };
 
-/* "controller settings edit list" (vtable 0x45d240; profile_and_variant_screens.cpp) */
+/* "controller settings edit list" (vtable 0x45d240; profile_and_variant_screens.cpp): the controller settings
+   of the profile being edited */
 class c_controller_settings_edit_list : public c_ui_item_list
 {
 public:
 	c_controller_settings_edit_list(word user_flags);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* folded with c_profile_select_list's (settings_and_options_screens.cpp) */
 	virtual long get_item_count() { return 6; }
 	virtual void v20(c_ui_widget *widget, long index);
 
@@ -537,15 +525,14 @@ public:
 	c_list_item_handler handler;
 };
 
-/* "multiplayer settings edit list" (vtable 0x45d478; profile_and_variant_screens.cpp) */
+/* "multiplayer settings edit list" (vtable 0x45d478; profile_and_variant_screens.cpp): the model, the four
+   colors and the emblem of the profile being edited */
 class c_multiplayer_settings_edit_list : public c_ui_item_list
 {
 public:
 	c_multiplayer_settings_edit_list(word user_flags);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* folded with c_squad_setting_list's (squad_settings_screen.cpp) */
 	virtual long get_item_count() { return 7; }
 	virtual void v20(c_ui_widget *widget, long index);
 
@@ -555,15 +542,14 @@ public:
 	c_list_item_handler handler;
 };
 
-/* "choose player color list" (vtable 0x45d850; profile_and_variant_screens.cpp) */
+/* "choose player color list" (vtable 0x45d850; profile_and_variant_screens.cpp): the 18 colors, for one of
+   the four colors of a profile */
 class c_choose_player_color_list : public c_ui_item_list
 {
 public:
 	c_choose_player_color_list(word user_flags);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* retail shares the library's return 4 (0x334304) */
 	virtual long get_item_count() { return 4; }
 	virtual void v20(c_ui_widget *widget, long index);
 
@@ -571,21 +557,19 @@ public:
 
 	c_ui_list_entry items[4];
 	c_list_item_handler handler;
+	/* which of the profile's four colors is chosen, 0 to 3 */
 	long color_slot_index;
 };
 
-/* "choose emblem list" (vtable 0x45d7e0; profile_and_variant_screens.cpp): the emblems
-   of one of the two kinds */
+/* "choose emblem list" (vtable 0x45d7e0; profile_and_variant_screens.cpp): the images for one of the two
+   parts of a profile's emblem. mode 0 is the foreground, 1 the background. */
 class c_choose_emblem_list : public c_ui_item_list
 {
 public:
 	c_choose_emblem_list(word user_flags, long mode);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* retail shares the library's return 4 (0x334304) */
 	virtual long get_item_count() { return 4; }
-	/* shows the emblem's name */
 	virtual void v20(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -595,14 +579,13 @@ public:
 	long mode;
 };
 
-/* "legalese acceptance list" (vtable 0x458988; main_menu.cpp) */
+/* "legalese acceptance list" (vtable 0x458988; main_menu.cpp): to decline or accept the legal notice */
 class c_legalese_acceptance_list : public c_ui_item_list
 {
 public:
 	c_legalese_acceptance_list(word user_flags);
 
 	virtual void *get_item_data();
-	/* folded with c_dialog_choice_list's (dialog_screens.cpp) */
 	virtual long get_item_count() { return 2; }
 	virtual void v20(c_ui_widget *widget, long index);
 
@@ -613,13 +596,12 @@ public:
 	bool accepted;
 };
 
-/* "main menu list" (vtable 0x458a70; main_menu.cpp) */
+/* "main menu list" (vtable 0x458a70; main_menu.cpp): the five choices of the main menu */
 class c_main_menu_list : public c_ui_item_list
 {
 public:
 	c_main_menu_list(word user_flags);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void v20(c_ui_widget *widget, long index);
@@ -630,8 +612,7 @@ public:
 	c_list_item_handler handler;
 };
 
-/* the multiplayer pause list's item (vtable 0x4592f0): B, back or start
-   closes the menu */
+/* an item of the multiplayer pause menu's list (vtable 0x4592f0): B, back or start closes the menu */
 class c_mp_pause_game_list_item : public c_ui_list_entry
 {
 public:
@@ -640,15 +621,14 @@ public:
 	virtual bool v10(s_widget_event *event);
 };
 
-/* "mp pause game list" (vtable 0x459298; mp_pause_game.cpp) */
+/* "mp pause game list" (vtable 0x459298; mp_pause_game.cpp): the pause menu of a multiplayer game. Some
+   choices are only there for the leader of the session, or if the rules allow them. */
 class c_mp_pause_game_list : public c_ui_item_list
 {
 public:
 	c_mp_pause_game_list(word user_flags);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* folded with c_main_menu_list's (user_interface_list_methods.cpp) */
 	virtual long get_item_count() { return 5; }
 	virtual void v20(c_ui_widget *item, long unused);
 
@@ -658,18 +638,15 @@ public:
 	c_list_item_handler handler;
 };
 
-/* "difficulty list" (vtable 0x45d688; profile_and_variant_screens.cpp) */
+/* "difficulty list" (vtable 0x45d688; profile_and_variant_screens.cpp): the campaign's four difficulties */
 class c_difficulty_list : public c_ui_item_list
 {
 public:
 	c_difficulty_list(word user_flags);
 
 	virtual void v1();
-	/* folded with c_xbox_live_menu_list's (user_interface_list_methods.cpp) */
 	virtual bool v10(s_widget_event *event) { return c_ui_item_list::v10(event); }
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* retail shares the library's return 4 (0x334304) */
 	virtual long get_item_count() { return 4; }
 	virtual void v20(c_ui_widget *widget, long index);
 
@@ -677,19 +654,19 @@ public:
 
 	c_ui_list_entry items[4];
 	c_list_item_handler handler;
+	/* set for the difficulty of a squad's campaign, clear for the solo campaign */
 	bool alternate;
 	bool value2a1;
 };
 
-/* "custom game maps" (vtable 0x45d618; profile_and_variant_screens.cpp): the maps a
-   custom game, or a coop game, can be played on */
+/* "custom game maps" (vtable 0x45d618; profile_and_variant_screens.cpp): the multiplayer maps. Downloaded
+   maps are only there once a signed in player has reached the last level of the campaign. */
 class c_custom_game_maps_list : public c_ui_item_list
 {
 public:
 	c_custom_game_maps_list(word user_flags);
 
 	virtual void v1();
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) and message_action_list's item count */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 14; }
 	virtual void v20(c_ui_widget *widget, long index);
@@ -698,22 +675,22 @@ public:
 	void select_last_map();
 
 	c_ui_list_entry items[14];
+	/* set where a choice goes back to screen 0xb4 and leaves the squad's map as it is */
 	bool coop;
 	c_list_item_handler handler;
 };
 
-/* "campaign level handles" (vtable 0x45ca68; profile_and_variant_screens.cpp): the
-   campaign's levels, or (alternate) the levels from 0x69 on */
+/* "campaign level handles" (vtable 0x45ca68; profile_and_variant_screens.cpp): the campaign's levels, up to
+   the one after the furthest that a signed in player has reached. alternate is set for the levels of a squad,
+   which start at map 0x69. */
 class c_campaign_level_handles_list : public c_ui_item_list
 {
 public:
 	c_campaign_level_handles_list(word user_flags, bool alternate);
 
-	/* selects the level played last */
+	/* focuses the level chosen last */
 	virtual void v1();
-	/* folded with c_xbox_live_menu_list's (user_interface_list_methods.cpp) */
 	virtual bool v10(s_widget_event *event) { return c_ui_item_list::v10(event); }
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void v20(c_ui_widget *widget, long index);
@@ -723,22 +700,23 @@ public:
 	c_ui_list_entry items[15];
 	c_list_item_handler handler;
 	bool alternate;
+	/* set once the player's profile has room for its saved game */
 	bool unlocked;
+	/* the map of the last level in the list */
 	long last_map_id;
 };
 
-/* "game engine variant category list" (vtable 0x45cad8; profile_and_variant_screens.cpp):
-   the game engines a variant can be made of; it opens the engine's settings
-   (edit_settings, edit_alternate, or the plain ones) or creates a variant of
-   it (create) */
+/* "game engine variant category list" (vtable 0x45cad8; profile_and_variant_screens.cpp): the game types. A
+   choice makes a new variant of the type (create) or opens the list of its variants: to edit them
+   (edit_settings), to choose one and then a map (edit_alternate), or, with no flag set, to choose the variant
+   of the squad. */
 class c_game_engine_variant_category_list : public c_ui_item_list
 {
 public:
 	c_game_engine_variant_category_list(word user_flags);
 
-	/* selects the engine of the variant being edited */
+	/* with no flag set, focuses the game type of the variant that was chosen last */
 	virtual void v1();
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void v20(c_ui_widget *widget, long index);
@@ -753,7 +731,8 @@ public:
 	c_list_item_handler handler;
 };
 
-/* the variant game engine type screen (vtable 0x45aff0; settings_and_options_screens.cpp) */
+/* the screen that picks a game type (vtable 0x45aff0; settings_and_options_screens.cpp); its flags are those
+   of the list */
 class c_variant_game_engine_type_screen : public c_screen_with_menu
 {
 public:
@@ -768,17 +747,16 @@ public:
 	bool edit_alternate;
 };
 
-/* "clan member privileges" (vtable 0x45bab0; profile_and_variant_screens.cpp): the
-   privilege to give a clan member, confirmed by a dialog */
+/* "clan member privileges" (vtable 0x45bab0; profile_and_variant_screens.cpp): the rank to give to a clan
+   member, 0 to 3, which the user confirms in a dialog */
 class c_clan_member_privileges_list : public c_ui_item_list
 {
 public:
 	c_clan_member_privileges_list(word user_flags);
 	virtual ~c_clan_member_privileges_list();
 
-	/* focuses the member's current privilege */
+	/* focuses the member's present rank */
 	virtual void v1();
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 4; }
 	virtual void v20(c_ui_widget *widget, long index);
@@ -788,6 +766,7 @@ public:
 
 	c_ui_list_entry items[4];
 	c_list_item_handler handler;
+	/* the rank that the dialog asks about */
 	long privilege;
 };
 
@@ -802,24 +781,22 @@ public:
 	c_clan_member_privileges_list list;
 };
 
-/* "xbox live message list" (vtable 0x45cf40; profile_and_variant_screens.cpp): what can
-   be done with a message */
+/* "xbox live message list" (vtable 0x45cf40; profile_and_variant_screens.cpp): what can be done with an
+   online message, such as to accept, decline, answer or delete it */
 class c_xbox_live_message_list : public c_ui_item_list
 {
 public:
 	c_xbox_live_message_list(word user_flags);
 	~c_xbox_live_message_list();
 
-	/* button event 1 makes the screen go back; 2 plays the voice mail again */
+	/* B (button 1) makes the screen go back, and X (2) plays the voice mail again */
 	virtual bool v10(s_widget_event *event);
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
-	/* shows the item's string */
 	virtual void v20(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
-	/* fills the items with what can be done with the message */
+	/* sets the message and lists what can be done with it */
 	void set_message(struct s_online_message_view *message);
 
 	c_ui_list_entry items[14];
@@ -828,7 +805,8 @@ public:
 	c_list_item_handler handler;
 };
 
-/* the campaign level select screen (vtable 0x45ae38; settings_and_options_screens.cpp) */
+/* The screen that picks a level of the campaign (vtable 0x45ae38; settings_and_options_screens.cpp).
+   alternate is that of its list. */
 class c_level_select_screen : public c_screen_with_menu
 {
 public:
@@ -842,6 +820,8 @@ public:
 	c_campaign_level_handles_list list;
 };
 
+/* The screen between the menus and a campaign level (settings_and_options_screens.cpp). It waits until the
+   level's map is copied and the menu's music has been silent for its time, and then starts the level. */
 class c_campaign_options_screen : public c_ui_screen
 {
 public:
@@ -852,7 +832,9 @@ public:
 	virtual void v18(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
+	/* the screen only copies and starts the map in mode 0 */
 	long loading_mode;
+	/* set once the screen has gone back, because the copy failed or a dialog is open */
 	bool has_requested_return;
 };
 

@@ -1,8 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* SIMULATION_REMOTE_MACHINE_VIEW.CPP: a simulation world's view onto one remote machine:
-   its establishment state machine (states 0..5, each with an id, mirrored by
-   the remote end), its replication baseline and its buffered join data
-   */
+/* The view that a simulation world has of one other machine: how the two agree step by step that a client is
+   in the game, how a joining client gets the game state in chunks, and how tick updates, player input and
+   game results travel between them. Views of type 1 and 3 are a client's view of the host, types 2 and 4 the
+   host's view of a client; types 1 and 2 send every tick, types 3 and 4 replicate entities. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -25,6 +25,7 @@ struct s_view_distribution_senders
 	s_sender *senders[15];
 };
 
+/* Takes one of the three senders of a view out of its packets and gives back the bits reserved for it. */
 static __forceinline void view_clear_child(c_replication_packet_client *aggregate, long index)
 {
 	aggregate->total_reserved_bits -= ((long *)aggregate->channel_reserved_bits)[index];
@@ -79,21 +80,21 @@ void simulation_view_close_channel(c_simulation_view *view)
 	view->channel_index = NONE;
 }
 
-/* the establishment message (type 0x25) */
+/* the establishment message (type 0x25), the state of a view and its id */
 struct s_simulation_view_establishment
 {
 	long state;
 	long id;
 };
 
-/* the next handle of a handle table (replication_entity_channel.cpp) */
+/* the next entity that a channel has not sent yet (replication_entity_channel.cpp) */
 class c_replication_entity_channel;
 long replication_entity_next_uncreated(long handle, c_replication_entity_channel *self);
 
-/* frees a block */
+/* gives memory back to the texture cache */
 void texture_cache_take_back_block(long a);
 
-/* the time source; retail inlines network_clock_now here */
+/* The same as network_clock_now, written out here to match the original's code. */
 static inline long view_time_get(void)
 {
 	if (g_network_time_is_fixed)
@@ -106,12 +107,16 @@ static inline long view_time_since(long time)
 	return view_time_get() - time;
 }
 
+/* Sends a message on the view's channel, if it has one. 3 is the simulation's number among the owners of the
+   channel. */
 static inline void view_send_message(c_simulation_view *view, long message_type, long message_size, const void *message)
 {
 	if (view->channel_index != NONE)
 		network_observer_send_message(view->observer, 3, view->channel_index, false, message_type, message_size, message);
 }
 
+// Tells whether the game results must wait. Against its name it is true when the view has no channel or the
+// connection has too little room for the message.
 // @retail 0x859b0
 bool c_simulation_view::channel_ready(void)
 {
@@ -123,6 +128,10 @@ bool c_simulation_view::channel_ready(void)
 	return result;
 }
 
+// Moves the view to a new state and tells the other machine. The states are 0 closed or failed, 1
+// connecting, 2 established with a new id, 3 ready to be sent the game, 4 receiving it, and 5 in the running
+// game. The id must be NONE below 2 and stay the same above 2, where the states go up one by one; anything
+// else fails the view.
 // @retail 0x85a70
 void c_simulation_view::set_state(long new_state, long id)
 {
@@ -152,6 +161,10 @@ void c_simulation_view::set_state(long new_state, long id)
 	}
 }
 
+// Closes the view and notes why; only the first reason counts. 1 is a closed connection, 2 a client that is
+// out of step, 3 a game state that could not be sent, 4 a client that holds up the game, 5 join data that
+// could not be kept or read, 6 a machine that started over, 7 a wrong state, 8 a client without a confirmed
+// player, 9 and 10 no memory for an entity or event, and 11 game results with a gap.
 // @retail 0x862c0
 inline void c_simulation_view::fail(long reason)
 {
@@ -162,12 +175,13 @@ inline void c_simulation_view::fail(long reason)
 	}
 }
 
-static __forceinline void ring_buffer_clear_storage(long *arg_0)
+static __forceinline void ring_buffer_clear_storage(long *ring)
 {
-	arg_0[0] = 0;
-	arg_0[1] = 0;
+	ring[0] = 0;
+	ring[1] = 0;
 }
 
+// Gives back the ring buffer in which join data waits to be sent.
 // @retail 0x86590
 inline void c_simulation_view::release_buffer(void)
 {
@@ -180,7 +194,7 @@ inline void c_simulation_view::release_buffer(void)
 	}
 }
 
-/* the callback a buffer's owner calls when it goes away */
+/* The texture cache calls this when it takes the memory of a view's ring buffer away. */
 // @retail 0x86aa0
 void __stdcall simulation_view_buffer_disposed(byte *buffer, c_simulation_view *view)
 {
@@ -188,19 +202,22 @@ void __stdcall simulation_view_buffer_disposed(byte *buffer, c_simulation_view *
 		view->release_buffer();
 }
 
+// Takes the view out of its world.
 // @retail 0x85600
 void c_simulation_view::detach(void)
 {
 	if (type == 2 && buffer)
 		release_buffer();
-	c_simulation_world_state *local_0 = world;
-	long local_1 = world_index;
-	local_0->views[local_1] = 0;
-	local_0->view_count--;
+	c_simulation_world_state *previous_world = world;
+	long view_slot = world_index;
+	previous_world->views[view_slot] = 0;
+	previous_world->view_count--;
 	world = 0;
 	world_index = NONE;
 }
 
+// Sets up a view that is in no world and has no channel yet. unknown1c_ is the index of the other machine.
+// The mask 0x14 stands for the types 2 and 4, a view of a client.
 // @retail 0x85540
 void c_simulation_view::initialize(long unknown04_, short type_, s_simulation_view_data *data_, const s_machine_address *address_, long unknown1c_)
 {
@@ -239,6 +256,7 @@ void c_simulation_view::initialize(long unknown04_, short type_, s_simulation_vi
 	}
 }
 
+// Starts or stops the exchange of game results on a view: the host then sends them, a client receives them.
 // @retail 0x86b40
 void simulation_view_baseline_set_active(s_simulation_view_baseline *baseline, bool active)
 {
@@ -272,16 +290,20 @@ void simulation_view_baseline_set_active(s_simulation_view_baseline *baseline, b
 	}
 }
 
+/* The same as c_simulation_view::established. The pragma matches the original's code. */
 #pragma optimize("g", off)
-static __forceinline bool simulation_view_is_established(const c_simulation_view *arg_0)
+static __forceinline bool simulation_view_is_established(const c_simulation_view *view)
 {
- bool local_0 = false;
- long local_1 = arg_0->connection_index;
- if (local_1 != NONE)
-  local_0 = *(const bool *)&arg_0->is_established;
- return local_0;
+ bool result = false;
+ long connection = view->connection_index;
+ if (connection != NONE)
+  result = *(const bool *)&view->is_established;
+ return result;
 }
 #pragma optimize("", on)
+
+// Works out from the states of both ends whether the view is established (both at 2 or more, with the same
+// id) and synchronized (both at 5), and tells the world of a change.
 // @retail 0x861c0
 void c_simulation_view::update_established(void)
 {
@@ -325,7 +347,7 @@ void c_simulation_view::update_established(void)
 	}
 }
 
-/* sends the view's state again */
+/* Sends the view's state again, unchanged. */
 static __forceinline void view_send_establishment(c_simulation_view *view)
 {
 	s_simulation_view_establishment message;
@@ -335,7 +357,8 @@ static __forceinline void view_send_establishment(c_simulation_view *view)
 	view_send_message(view, 0x25, sizeof(message), &message);
 }
 
-/* the remote end's establishment message */
+/* Takes the state that the other machine reports. The host leads: a client that does not follow its state
+   makes the view fail or start again. A client takes over the host's state from 2 on. */
 // @retail 0x85b20
 bool c_simulation_view::handle_establishment(long new_state, long new_id)
 {
@@ -403,6 +426,7 @@ bool c_simulation_view::handle_establishment(long new_state, long new_id)
 	return result;
 }
 
+// Notes whether the client of this view holds up the game. One that does so for 2 seconds fails.
 // @retail 0x86140
 void c_simulation_view::set_unknown88(bool value)
 {
@@ -413,6 +437,9 @@ void c_simulation_view::set_unknown88(bool value)
 		fail(4);
 }
 
+// Takes the input that a client sent for its players. failed tells that the client is out of step, a is the
+// number of the input and b the last tick update that the client has. Old numbers and an update that was
+// never sent are refused; input that comes while the game does not run is dropped.
 // @retail 0x85f50
 bool c_simulation_view::handle_player_update(bool failed, long a, long b, dword controller_mask, const s_simulation_player_state *states)
 {
@@ -436,6 +463,7 @@ bool c_simulation_view::handle_player_update(bool failed, long a, long b, dword 
 	return result;
 }
 
+// Tells whether the client still lacks an entity that its definition says is needed (v6).
 // @retail 0x86ad0
 bool c_simulation_view::has_pending_entity(void)
 {
@@ -465,10 +493,10 @@ bool c_simulation_view::join_data_is_delivered(void)
 {
 	bool result = false;
  if (type == 3)
-  goto local_0;
+  goto check_entities;
  if (type == 4)
  {
-local_0:
+check_entities:
   if (!has_pending_entity())
    result = true;
  }
@@ -476,7 +504,8 @@ local_0:
   result = true;
 	return result;
 }
-/* the input update message (type 0x2b) */
+
+/* the game results message (type 0x2b): what changed since the last one, with a running number */
 struct s_simulation_input_update_message
 {
 	long id;
@@ -484,10 +513,12 @@ struct s_simulation_input_update_message
 	s_input_update update;
 };
 
-/* the input record code (game_results_record_and_updates.cpp) */
+/* the game results (game_results_record_and_updates.cpp) */
 void game_results_take_snapshot(s_input_record *record);
 void __stdcall game_results_build_update(const s_input_record *baseline, const s_input_record *record, s_input_update *update);
 
+// Sends the game results that have changed since the last message and remembers what was sent. After the
+// final results nothing more is sent.
 // @retail 0x86c50
 void simulation_view_baseline_send(s_simulation_view_baseline *baseline)
 {
@@ -507,6 +538,8 @@ void simulation_view_baseline_send(s_simulation_view_baseline *baseline)
 	baseline->time = view_time_get();
 }
 
+// Sends the game results of a host's view: at first, when the final results are in, and at intervals of
+// results_update_time. When the connection has no room, the channel is told that a message waits.
 // @retail 0x86bc0
 void simulation_view_baseline_update(s_simulation_view_baseline *baseline)
 {
@@ -527,6 +560,8 @@ void simulation_view_baseline_update(s_simulation_view_baseline *baseline)
 	}
 }
 
+// Fails a view that replicates entities when it ran out of memory or its game results have a gap, and
+// otherwise sends the game results when it is time.
 // @retail 0x859d0
 void c_simulation_view::update_baseline(void)
 {
@@ -545,7 +580,9 @@ void c_simulation_view::update_baseline(void)
 			simulation_view_baseline_update(&data->baseline);
 	}
 }
-/* the players' update message (type 0x28) */
+
+/* the message with the input of a client's players (type 0x28); buffering tells that the client is out of
+   step */
 struct s_simulation_player_update_message
 {
 	long sequence;
@@ -556,6 +593,8 @@ struct s_simulation_player_update_message
 	s_simulation_player_state states[4];
 };
 
+// Sends the input of this client's players to the host, with a running number and the last tick update that
+// it has. controller_mask has a bit for each controller that is in use.
 // @retail 0x85fc0
 void c_simulation_view::send_player_update(dword controller_mask, const s_simulation_player_state *states)
 {
@@ -578,6 +617,9 @@ void c_simulation_view::send_player_update(dword controller_mask, const s_simula
 		view_send_message(this, 0x28, sizeof(message), &message);
 	}
 }
+
+// Takes the list of players that a client says it has, and keeps those that the world has under the same
+// key. A client that is ready but lacks a player whom all had confirmed fails.
 // @retail 0x85d00
 bool c_simulation_view::update_player_mask(dword player_mask, dword valid_mask, const t_player_key *keys)
 {
@@ -598,8 +640,9 @@ bool c_simulation_view::update_player_mask(dword player_mask, dword valid_mask, 
 	}
 	return result;
 }
-/* the authority starts sending the join data: the client buffers it from
-   update number field_0_4 on */
+
+/* The host begins to send the game state: the client gets a buffer for it. From update field_0_4 on it also
+   keeps the tick updates that arrive, and it runs them to catch up. */
 // @retail 0x85dc0
 bool c_simulation_view::join_data_begin(long field_0_4)
 {
@@ -629,8 +672,7 @@ bool c_simulation_view::join_data_begin(long field_0_4)
 	return result;
 }
 
-/* a chunk of the join data (size > 0), or its end (size == 0, offset is the
-   total size) */
+/* Takes a chunk of the compressed game state, or its end when size is 0; offset is then the total size. */
 // @retail 0x85ed0
 bool c_simulation_view::join_data_receive(long offset, const void *data, long size)
 {
@@ -648,13 +690,12 @@ bool c_simulation_view::join_data_receive(long offset, const void *data, long si
 	return result;
 }
 
-/* the input record module (src/game_results_record_and_updates.cpp) */
+/* the game results (game_results_record_and_updates.cpp) */
 void game_results_apply_update(s_input_record *record, s_input_update *update);
 void game_results_load_snapshot(s_input_record *record);
 
-/* a baseline update from the remote authority, for the establishment with
-   this id: an old id is ignored (true), an update out of sequence marks the
-   baseline stale */
+/* Takes a change of the game results from the host. One with an older id than the view's is ignored but
+   counts as good. One that is out of sequence marks the results stale, which later fails the view. */
 // @retail 0x85e70
 bool c_simulation_view::baseline_update(long id, long sequence, const s_input_update *update)
 {
@@ -691,6 +732,7 @@ void __stdcall simulation_view_connection_closed(c_simulation_view *view);
 void link_connection_callback_initialize(s_connection_callback *callback, c_connection_client *const *clients,
  void *context, void (__stdcall *function)(void *), long count, const dword *types, bool active);
 
+/* Makes a sender one of the three that fill the view's packets, and reserves the bits that it needs. */
 static __forceinline void view_add_child(c_replication_packet_client *aggregate, long index, c_view_replicator *child)
 {
  aggregate->children[index] = child;
@@ -783,7 +825,7 @@ void simulation_view_open_channel(c_simulation_view *view, s_network_observer *o
  view->set_state(view->state, view->state_id);
 }
 
-
+/* A ring buffer: used bytes from start on, which go on at the beginning of data when they reach its end. */
 struct s_ring_buffer
 {
  void write_wrapped(long count, long offset, const void *src);
@@ -794,6 +836,8 @@ struct s_ring_buffer
  long start;
  long used;
 };
+
+/* Adds bytes to a ring buffer and returns where they start, or NONE when they do not fit. */
 static inline long view_buffer_write(s_ring_buffer *buffer, long count, const void *source)
 {
  long result = NONE;
@@ -821,7 +865,9 @@ static inline void view_buffer_read(c_simulation_view *view, long count, void *d
 }
 bool zlib_block_compress(const byte *source, dword source_size, byte *destination, long *compressed_size, dword capacity, long level);
 
-// Compresses the game state and writes it to the ring buffer of the view in chunks of up to 1024 bytes.
+// Compresses the game state and writes it to the ring buffer of the view in chunks of up to 1024 bytes. Each
+// has a header of kind 1 with its size and offset; one of size 0 ends the state and has the total size as
+// its offset. destination is the scratch memory for the compressed state, of capacity bytes.
 // @retail 0x86800
 bool simulation_view_queue_game_state(dword capacity, c_simulation_view *view, dword source_size, byte *destination)
 {
@@ -889,11 +935,10 @@ static __forceinline byte *view_allocate_buffer(long size, long owner, long rele
  return (byte *)texture_cache_borrow_with_timeout(size, owner, 0, release, 30, 0.1f);
 }
 
-/* starts sending the world's state to a joining view: allocates the view's ring buffer and a scratch buffer, writes
-   the opening chunk, then the compressed state (simulation_view_queue_game_state). The ring is filled in
-   through `buffer` and written through its own address expression, as simulation_view_queue_game_state takes
-   the ring just before its write; with one pointer for both, the compiler tells the ring's fields apart and
-   reorders the stores. */
+/* Starts to send the game to a joining client: borrows memory for the ring buffer (512 KB) and for the
+   compressed state (256 KB), writes the opening chunk, of kind 0 with the number of the next tick update,
+   and then the state. The ring is set up through buffer and written through an expression of its own to
+   match the original's code. */
 // @retail 0x862e0
 bool simulation_view_start_sending_state(c_simulation_view *view)
 {
@@ -940,10 +985,10 @@ bool simulation_view_start_sending_state(c_simulation_view *view)
  return result;
 }
 
-
 bool simulation_update_write_to_buffer(long capacity, byte *destination, void *block, long *size);
 
-// Encodes a simulation update and writes it to the ring buffer of the view, behind the game state.
+// Encodes a tick update and writes it to the ring buffer of the view, behind the game state, with a header of
+// kind 2.
 // @retail 0x869a0
 bool simulation_view_queue_update(c_simulation_view *view, void *block)
 {
@@ -968,10 +1013,10 @@ bool simulation_view_queue_update(c_simulation_view *view, void *block)
  return result;
 }
 
-
 bool simulation_update_read_from_buffer(void *block, byte *source, long size);
 
-// Sends chunks from the ring buffer of the view as messages while the connection has room for them.
+// Sends chunks from the ring buffer of the view as messages while the connection has room for them. The
+// stream holds 512 pieces of 32 bytes, and 0x600 bytes of it must be free for a chunk.
 // @retail 0x865d0
 void __stdcall simulation_view_send_queued_data(c_simulation_view *view)
 {
@@ -998,7 +1043,7 @@ void __stdcall simulation_view_send_queued_data(c_simulation_view *view)
   case 1:
    {
     struct { long offset; long size; byte bytes[0xfff8]; } message;
-    memset(&message, 0, 2 * sizeof(long)); // the offset and size words
+    memset(&message, 0, 2 * sizeof(long));
     message.offset = header.value;
     message.size = header.size;
     if (message.size > 0) memcpy(message.bytes, payload, message.size);
@@ -1023,8 +1068,8 @@ void __stdcall simulation_view_send_queued_data(c_simulation_view *view)
  }
 }
 
-
-// Sends a simulation update to a synchronized view, or queues it for a view that is still joining.
+// Sends a tick update to a client in the running game, or queues it for one that is still being sent the
+// game. The view fails with reason 5 when the queue is full.
 // @retail 0x860b0
 void simulation_view_send_update(c_simulation_view *view, void *block)
 {

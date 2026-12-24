@@ -1,10 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* MOVIE_PLAYER.CPP: Bink movie playback
-
-Bink allocates through bink_memory_allocate and
-bink_memory_free, which video_playback_setup (bink_initialization.cpp)
-registers: the allocations come from a permanent block of physical memory
-and are tracked in g_bink_allocations. */
+/* The movie player borrows a block of physical memory from the texture cache.
+   Decoder buffers grow from the bottom of the block and the frame texture occupies the top.
+   The player draws each frame and checks for a skip request or the end of the movie. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -22,13 +19,12 @@ enum
 	k_bink_allocation_slack = 0x3000
 };
 
-/* the outstanding Bink allocations and their count */
+/* The count includes empty slots left by freed buffers. */
 void *g_bink_allocations[k_maximum_bink_allocations];
 long g_bink_allocation_count;
-/* the available physical memory, in kilobytes */
 long g_bink_available_memory_kb = NONE;
 dword g_attract_mode_idle_start_time;
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
+#if !GAME_BUILD // The PC game reads this clock directly from the window manager.
 extern dword g_window_manager_time_ms;
 #endif
 extern byte g_main_time_vblank_sync_overridden;
@@ -48,13 +44,12 @@ int __stdcall function_3e2830(void *movie, void *destination, long pitch, long h
 
 byte g_immediate_draw_interrupted;
 
-/* the texture cache's physical memory (texture_cache_bitmaps.cpp) */
+/* Playback clears this value to let the movie set the frame timing. */
 byte g_main_time_vblank_sync_override;
 
-/* the sound settings Bink plays through (movie_player.h) */
 s_bink_sound_settings *g_sound_driver_globals;
 
-/* the bitmap the movie's texture is drawn as */
+/* The interface material uses this bitmap to draw the decoded frame. */
 struct s_bink_bitmap
 {
 	dword signature;
@@ -87,8 +82,7 @@ int __stdcall function_3e2630(void *movie, dword track, dword *bins, dword count
 int __stdcall function_3e2680(void *movie, dword track, dword *bins, long *volumes, dword count);
 void *__stdcall function_3e3c90(void *a);
 
-/* the shared body of bink_refresh_available_memory, which retail inlines into
-   the memory callbacks */
+/* Both memory callbacks sample the free physical memory in kilobytes. */
 PRIVATE inline void bink_update_memory_available(void)
 {
 	MEMORYSTATUS status;
@@ -99,21 +93,19 @@ PRIVATE inline void bink_update_memory_available(void)
 	g_bink_available_memory_kb = status.dwAvailPhys >> 10;
 }
 
-// Records the current amount of free physical memory in kilobytes.
 // @retail 0x155e50
 void bink_refresh_available_memory(void)
 {
 	bink_update_memory_available();
 }
 
-// Returns whether playback is initialized and a movie is open.
 // @retail 0x155f60
 bool bink_playback_has_open_movie(void)
 {
 	return g_movie_player_state.movie && g_movie_player_state.initialized;
 }
 
-// Returns the borrowed playback block to the texture cache and clears the memory and texture pointers.
+// Returning the block to the texture cache also releases the frame texture stored in it.
 // @retail 0x1565e0
 void bink_release_memory(void)
 {
@@ -126,7 +118,7 @@ void bink_release_memory(void)
 	}
 }
 
-// Closes the movie, returns its memory and clears its frame timing override.
+// Closing the movie restores the game's usual frame timing.
 // @retail 0x156560
 void bink_close_movie(void)
 {
@@ -146,7 +138,8 @@ void bink_close_movie(void)
 	}
 }
 
-/* a lifecycle callback with the body of bink_close_movie */
+/* The texture cache calls this when it needs the borrowed block back.
+   The callback repeats the body of bink_close_movie to match the original's code. */
 // @retail 0x1566c0
 void __stdcall bink_on_memory_release(dword a, dword b)
 {
@@ -166,6 +159,7 @@ void __stdcall bink_on_memory_release(dword a, dword b)
 	}
 }
 
+// Playback restarts the attract mode idle timer when it ends. Flag 0x20 also requests the main menu.
 // @retail 0x1565a0
 void bink_playback_end(void)
 {
@@ -179,7 +173,7 @@ void bink_playback_end(void)
 	}
 }
 
-// Closes any movie, requests the main menu if specified and clears the playback state.
+// Shutdown also clears the initialization flag, so the player must be set up again before use.
 // @retail 0x155ed0
 void bink_playback_shutdown(void)
 {
@@ -193,8 +187,8 @@ void bink_playback_shutdown(void)
 	}
 }
 
-/* takes size bytes, aligned, from the top of the permanent block (the texture
-   allocator bink_create_frame_texture calls) */
+/* bink_create_frame_texture requests 128-byte alignment. The texture and its padding
+   come from the top of the block, reducing the space available to the decoder. */
 // @retail 0x156620
 void *__stdcall bink_texture_allocate(long size, long alignment)
 {
@@ -214,7 +208,6 @@ void *__stdcall bink_texture_allocate(long size, long alignment)
 	return result;
 }
 
-// Returns whether all tracked Bink allocations have been freed.
 // @retail 0x156690
 bool bink_allocation_table_is_empty(void)
 {
@@ -228,7 +221,9 @@ bool bink_allocation_table_is_empty(void)
 	return result;
 }
 
-// Allocates and tracks a decoder buffer, reusing the block once all earlier allocations are free.
+// bink_playback_register_memory_callbacks registers this allocator and bink_memory_free.
+// The decoder can take up to 16 buffers before it must free them all to start over.
+// Each allocation leaves up to 12 KB of padding before the next buffer.
 // @retail 0x156710
 void *__stdcall bink_memory_allocate(unsigned long size)
 {
@@ -257,7 +252,7 @@ void *__stdcall bink_memory_allocate(unsigned long size)
 	return result;
 }
 
-// Marks a decoder buffer as free in the playback allocation table.
+// A freed buffer becomes available again only after the last buffer is free.
 // @retail 0x156810
 void __stdcall bink_memory_free(void *block)
 {
@@ -273,7 +268,7 @@ void __stdcall bink_memory_free(void *block)
 	bink_update_memory_available();
 }
 
-// Checks whether a skip button is pressed on any controller.
+// Holding any analog button, Start or Back on any controller counts as a skip request.
 // @retail 0x156ab0
 bool bink_skip_button_is_down(void)
 {
@@ -291,7 +286,7 @@ bool bink_skip_button_is_down(void)
 	return result;
 }
 
-// Advances the movie and copies decoded pixels into the playback texture.
+// The player advances the movie and copies the decoded frame into the texture for the next draw.
 // @retail 0x1568d0
 void bink_decode_frame(void)
 {
@@ -304,7 +299,9 @@ void bink_decode_frame(void)
 		function_3e2830(g_movie_player_state.movie, locked.pBits, locked.Pitch, g_movie_player_state.height, 0, 0, g_movie_player_state.copy_flags | 0x80000000);
 }
 
-// Checks frame timing, skip buttons and the end of the movie, stopping playback when required.
+// Without vertical sync, the synchronous poll waits for the next frame.
+// Flag 2 allows skipping. With 0x100 set, the loader must also allow it.
+// Unless flag 1 is set, the last frame marks the movie for closing on the next poll.
 // @retail 0x155f80
 void bink_playback_poll_frame_and_skip(bool synchronous)
 {
@@ -332,7 +329,7 @@ void bink_playback_poll_frame_and_skip(bool synchronous)
 	}
 }
 
-// Decodes a frame when due, draws the movie and updates playback timing.
+// With vertical sync, every presentation advances the movie by one frame.
 // @retail 0x156040
 void bink_playback_present_frame(void)
 {
@@ -350,7 +347,7 @@ void bink_playback_present_frame(void)
 	}
 }
 
-/* the surface format a movie is decoded to: Bink's name for it and the bitmap format */
+/* Decoder format 3 and bitmap format 10 describe the same 32-bit pixels. */
 struct s_bink_surface
 {
 	dword copy_flags;
@@ -359,14 +356,13 @@ struct s_bink_surface
 	s_bink_surface() { copy_flags = 0; }
 };
 
-/* what bink_playback_open_movie asks the texture for; only the format at +0x18 is known */
 struct s_bink_texture_request
 {
 	byte unknown00[0x18];
 	s_bink_surface surface;
 };
 
-/* a bitmap's pixels: their size in bytes and the texture that holds them */
+/* The size counts the bytes of image data in the texture. */
 struct s_bink_pixels
 {
 	long size;
@@ -375,21 +371,19 @@ struct s_bink_pixels
 	s_bink_pixels() { size = 0; }
 };
 
-/* what bink_playback_open_movie describes g_bink_bitmap with; only the pixels at +0x18 are known */
 struct s_bink_image
 {
 	byte unknown00[0x18];
 	s_bink_pixels pixels;
 };
 
-/* Opens a movie: its block of memory, its sound, the texture it is decoded to and the bitmap that is drawn.
-   Retail clears the dword at +0x18 of two records on the frame before anything else: the first members of the two
-   pairs here. The two records and their constructors are a guess: nothing outside this function shows them.
-   Match-only: that each pair is filled in its record and then copied whole (it puts the 10 in EBP and the height
-   in SI). */
+/* Opening a movie sets up sound and decodes the first frame. Flag 0x100 permits playback during
+   a map copy and raises the memory budget from 4 MB to 20 MB. Flag 0x200 keeps can_skip clear
+   until the loader finishes waiting for the map. */
 // @retail 0x156090
 void bink_playback_open_movie(char const *name, dword flags)
 {
+	// Clearing both fields at offset 0x18 before copying the pairs matches the original's code.
 	s_bink_texture_request request;
 	s_bink_image image;
 
@@ -437,6 +431,7 @@ void bink_playback_open_movie(char const *name, dword flags)
 		{
 			if (g_sound_driver_globals->surround)
 			{
+				// Surround playback sends the track to the rear speakers at lower volume.
 				dword bins[4];
 				long volumes[4];
 
@@ -495,6 +490,7 @@ void bink_playback_open_movie(char const *name, dword flags)
 					g_bink_bitmap.depth = 1;
 					g_bink_bitmap.texture_type = 0;
 					g_bink_bitmap.format = (short)surface.pixel_format;
+					// Flag 0x10 lets the interface use texture coordinates in pixels.
 					g_bink_bitmap.flags = 0x10;
 					image.pixels.size = bitmap_format_bit_count((short)request.surface.pixel_format) * g_movie_player_state.height * g_movie_player_state.width / 8;
 					image.pixels.texture = g_movie_player_state.texture;
@@ -508,6 +504,7 @@ void bink_playback_open_movie(char const *name, dword flags)
 					g_movie_player_state.flags = flags;
 					if (flags & 4)
 					{
+						// The two consecutive checks match the original's code.
 						bink_refresh_available_memory();
 						bink_refresh_available_memory();
 					}

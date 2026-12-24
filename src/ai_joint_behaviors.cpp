@@ -1,9 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* AI_JOINT_BEHAVIORS.CPP: AI joint behaviors
-
-Actors join a joint behavior through invitations: the joint's leader invites
-participants, each invited actor keeps the invitation in one of its four
-invitation slots until it accepts, declines or the invitation expires. */
+/* Joint behaviors, which several actors carry out together. The actor that starts one leads the joint and
+   invites others. An invited actor keeps the invitation in one of its four slots until it accepts or declines
+   it or the invitation expires. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -24,6 +22,7 @@ enum
 	_participant_accepted
 };
 
+/* an actor in a joint, or invited to it; those with the lowest score are sent away when there are too many */
 struct joint_participant
 {
 	long actor_index;
@@ -32,6 +31,9 @@ struct joint_participant
 	real score;
 };
 
+/* A joint (an element of g_joint_states). The first participant is the leader; participant_count counts those
+   who have accepted and not left. The states are 0 waiting for answers, 1 under way, 2 and 3 over (3: too few
+   accepted). */
 struct joint_state
 {
 	short salt;
@@ -41,7 +43,7 @@ struct joint_state
 	byte unknown7e[0xbc - 0x7e];
 };
 
-/* what an invitation carries: the head of a joint behavior state */
+/* what an invitation carries: the behavior, the joint and the game time at which it expires */
 struct s_joint_header
 {
 	short type;
@@ -50,7 +52,8 @@ struct s_joint_header
 	long expiration_time;
 };
 
-/* the joint behavior's part of an actor's behavior state (an s_slot) */
+/* An actor's slot (s_slot) while it runs a joint behavior. waiting is set for the actor that sends the
+   invitations, and timer counts down the ticks that it still waits for answers. */
 struct s_joint_behavior_state
 {
 	short type;
@@ -65,8 +68,9 @@ struct s_joint_behavior_state
 	short participant_index;
 };
 
-/* the behavior definitions (g_actor_behavior_handler_table, unknown_1a8080.cpp's s_slot_handler):
-   joint behaviors come in two layouts past +0x4c */
+/* The callbacks in the definitions of joint behaviors (g_actor_behavior_handler_table). create joins or
+   creates a joint and returns its index; gather adds candidates and returns how many. The definitions have two
+   layouts past +0x4c: the second is for behaviors that choose a child behavior. */
 typedef long (__stdcall *t_joint_create)(long actor_index, s_joint_behavior_state *behavior);
 typedef void (__stdcall *t_joint_proc)(long actor_index, s_joint_behavior_state *behavior, joint_state *joint);
 typedef bool (__stdcall *t_joint_test)(long actor_index, s_joint_behavior_state *behavior, joint_state *joint);
@@ -102,7 +106,7 @@ struct s_joint_behavior_definition_b
 #define JOINT_DEFINITION(type) ((s_joint_behavior_definition *)g_actor_behavior_handler_table[(type)])
 #define JOINT_DEFINITION_B(type) ((s_joint_behavior_definition_b *)g_actor_behavior_handler_table[(type)])
 
-/* an invitation the leader builds for joint_send_invitations */
+/* the invitation as a message (type 5, laid out like s_ai_event_payload) */
 struct s_joint_invitation_request
 {
 	long unknown00;
@@ -110,7 +114,8 @@ struct s_joint_invitation_request
 	s_joint_header invitation;
 };
 
-/* elements of g_ai_dynamic_firing_points hold a joint index at +4 */
+/* A set of dynamic firing points, as joint_clear_references reads it. joint_index is really the index of the
+   object that the points belong to. */
 struct s_joint_reference
 {
 	short salt;
@@ -125,7 +130,8 @@ short g_ai_joint_behavior_done = NONE;
 #define JOINT_STATE(index) ((joint_state *)(g_joint_states->data + ((index) & 0xffff) * sizeof(joint_state)))
 #define ACTOR_ENTRY(index) ((s_slot_owner_entry *)(g_actors->data + ((index) & 0xffff) * sizeof(s_slot_owner_entry)))
 
-// Allocates a joint with the initiating actor as its first accepted participant.
+// Creates a joint with the actor as its leader and first participant. Returns NONE for an actor without a
+// clump or when the pool is full.
 // @retail 0x26e940
 long joint_create(long actor_index)
 {
@@ -151,7 +157,7 @@ long joint_create(long actor_index)
 	return joint_index;
 }
 
-// Finds the invitation slot a given joint occupies on the actor, or returns -1.
+// Returns the slot in which the actor holds an invitation to the joint, or NONE.
 // @retail 0x26e9c0
 short joint_find_invitation(long actor_index, long joint_index)
 {
@@ -169,6 +175,7 @@ short joint_find_invitation(long actor_index, long joint_index)
 	return result;
 }
 
+// Drops an invitation of the actor and takes the actor out of that joint. Always returns true.
 // @retail 0x26ed40
 bool joint_decline(long actor_index, short invitation_index)
 {
@@ -182,7 +189,9 @@ bool joint_decline(long actor_index, short invitation_index)
 	return true;
 }
 
-// Finds a free slot or declines an expired or lower priority invitation to make one available.
+// Finds a slot for a new invitation: a free or expired one, or else the one whose priority is the lowest,
+// if that is below the given priority. The invitation in it is declined. Returns NONE if there is no such
+// slot.
 // @retail 0x26ea10
 short joint_choose_invitation_slot(long actor_index, short priority)
 {
@@ -224,7 +233,8 @@ short joint_choose_invitation_slot(long actor_index, short priority)
 	return result;
 }
 
-// Adds an actor with a priority and score if both the joint and actor have room.
+// Adds an actor to the joint as a candidate, if the joint has room and the actor could take the invitation.
+// The invitation itself follows later.
 // @retail 0x26eae0
 bool joint_add_candidate(long joint_index, long actor_index, short priority, real score)
 {
@@ -248,7 +258,8 @@ bool joint_add_candidate(long joint_index, long actor_index, short priority, rea
 	return result;
 }
 
-// Stores a received invitation in an available slot for the actor listed in the joint.
+// Takes an invitation that came as a message and puts it in a slot of the actor, if the joint lists the
+// actor as a candidate.
 // @retail 0x26eb70
 void joint_on_invitation_event(long actor_index, s_joint_header const *behavior)
 {
@@ -273,7 +284,7 @@ void joint_on_invitation_event(long actor_index, s_joint_header const *behavior)
 	}
 }
 
-// Places invitations in available slots for all listed actors except the leader.
+// Gives an invitation to every actor listed in the joint except the leader.
 // @retail 0x26ec20
 void joint_send_invitations(s_joint_header const *behavior, long leader_index)
 {
@@ -299,7 +310,7 @@ void joint_send_invitations(s_joint_header const *behavior, long leader_index)
 	}
 }
 
-// Marks a participant accepted, updates the behavior and participant count, and clears the invitation.
+// Has the actor accept an invitation: it becomes a participant of the joint. Always returns true.
 // @retail 0x26ecc0
 bool joint_accept_invitation(long actor_index, short invitation_index, s_joint_behavior_state *behavior)
 {
@@ -317,7 +328,7 @@ bool joint_accept_invitation(long actor_index, short invitation_index, s_joint_b
 	return true;
 }
 
-// Withdraws any pending invitation and marks the participant declined.
+// Turns a participant away and drops its invitation if it has not answered yet.
 // @retail 0x26edb0
 void joint_reject_participant(long joint_index, short participant_index)
 {
@@ -341,7 +352,8 @@ void joint_reject_participant(long joint_index, short participant_index)
 	participant->status = _participant_declined;
 }
 
-// Removes a participant, clearing invitations and freeing the joint when the last member leaves.
+// Takes the actor of this behavior out of its joint. When the last participant leaves, open invitations are
+// cleared and the joint is freed.
 // @retail 0x26ee40
 void joint_remove_participant(s_joint_behavior_state *behavior)
 {
@@ -376,6 +388,7 @@ void joint_remove_participant(s_joint_behavior_state *behavior)
 	}
 }
 
+// Counts the actors that have not answered their invitation yet.
 // @retail 0x26ef40
 long joint_count_invited_participants(joint_state const *joint)
 {
@@ -389,6 +402,8 @@ long joint_count_invited_participants(joint_state const *joint)
 	return count;
 }
 
+// Clears an object from the sets of dynamic firing points that belong to it. Despite the names here,
+// joint_index is the index of an object that is being deleted.
 // @retail 0x26e370
 void joint_clear_references(long joint_index)
 {
@@ -404,7 +419,8 @@ void joint_clear_references(long joint_index)
 	}
 }
 
-// Cancels outstanding invitations and rejects the lowest scoring followers until the group fits the limit.
+// Withdraws all open invitations, then turns away the participants with the lowest scores until at most the
+// given number is left. The leader always stays.
 // @retail 0x26ef70
 void joint_limit_participants(long joint_index, short maximum_participants)
 {
@@ -454,7 +470,9 @@ void joint_limit_participants(long joint_index, short maximum_participants)
 	}
 }
 
-// Advances the joint after replies or a timeout and reports whether this participant may continue.
+// Moves the joint on and tells whether this actor goes on with it. While the leader waits, the joint starts
+// once all have answered or the time is up; with too few participants it ends instead. Others stop when
+// they have been turned away.
 // @retail 0x26e3d0
 bool joint_update_participation(long joint_index, short minimum_participants, short maximum_participants, s_joint_behavior_state *behavior)
 {
@@ -502,6 +520,7 @@ bool joint_update_participation(long joint_index, short minimum_participants, sh
 	return result;
 }
 
+// Stops a joint behavior: lets the behavior clean up, then takes the actor out of the joint.
 // @retail 0x26e600
 void __stdcall joint_leave(long actor_index, s_slot *slot)
 {
@@ -517,6 +536,7 @@ void __stdcall joint_leave(long actor_index, s_slot *slot)
 	}
 }
 
+// Updates a joint behavior. Returns false when the actor should stop.
 // @retail 0x26e650
 bool __stdcall joint_update(long actor_index, s_slot *slot)
 {
@@ -567,6 +587,9 @@ PRIVATE inline long joint_invitation_ticks(real seconds)
 	return ticks;
 }
 
+// Starts a joint behavior. The actor joins or creates a joint; if it leads, it gathers candidates and
+// invites them for the time set in the definition, at least 2 ticks. Without enough candidates it leaves
+// again and returns false.
 // @retail 0x26e4b0
 bool __stdcall joint_initiate(long actor_index, s_slot *slot)
 {
@@ -611,6 +634,8 @@ bool __stdcall joint_initiate(long actor_index, s_slot *slot)
 	return result;
 }
 
+// The same as joint_initiate, for behaviors that choose a child behavior. Their definition has the other
+// layout.
 // @retail 0x26e750
 bool __stdcall joint_initiate_b(long actor_index, s_slot *slot)
 {
@@ -655,7 +680,8 @@ bool __stdcall joint_initiate_b(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Calls the joint behavior selector if participation can continue, otherwise returns the default choice.
+// Lets the behavior choose its child behavior while the actor may go on with the joint. Otherwise returns
+// g_ai_joint_behavior_done.
 // @retail 0x26e8a0
 short __stdcall joint_choose_behavior(long actor_index, short slot_index, t_slot_choice_argument active)
 {
@@ -668,6 +694,7 @@ short __stdcall joint_choose_behavior(long actor_index, short slot_index, t_slot
 	return g_ai_joint_behavior_done;
 }
 
+// Tells whether the actor holds an invitation to a behavior of this type that has not expired.
 // @retail 0x26f060
 bool actor_has_joint_invitation(long actor_index, short type)
 {

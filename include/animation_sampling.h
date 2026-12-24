@@ -1,12 +1,12 @@
-/* ANIMATION_SAMPLING.H: the sampling state the samplers
-   (src/animation_node_sampling.cpp) and the codecs' channel decoders share */
+/* The settings of the current animation sampling, which the samplers (src/animation_node_sampling.cpp) and
+   the codecs' channel decoders share. */
 
 #ifndef ANIMATION_SAMPLING_H
 #define ANIMATION_SAMPLING_H
 
 #include "base_definitions.h"
 
-/* the channel decoders of a codec: rotation, translation and scale */
+/* the decoders of a codec for the parts of a node's transform; each decodes its channel's current node */
 struct s_animation_samplers
 {
 	void (*rotation)(void);
@@ -19,28 +19,33 @@ struct s_graph_inheritance;
 struct s_animation_data;
 struct real_quaternion_transform;
 
-/* the sampling state (0x64 bytes at g_sampling_settings): animation_sample_clip_nodes fills it, and
-   the samplers and the codecs' decoders read it */
+/* animation_sample_clip_nodes fills these, and the samplers and the codecs' decoders read them */
 struct s_animation_sampling_settings
 {
+	/* 0 write, 1 blend, 2 overlay, 3 overlay by weight, 4 write with parent corrections */
 	long blend_method;
+	/* 0 the same nodes, 1 nodes mapped through the inheritance, 2 mapped, with only the root's translation
+	   and scale */
 	long node_kind;
 	bool interpolated_decompressors;
-	long node_count;
+	long node_count; /* the animation's nodes to go through */
 	long destination_node_count;
+	/* the frame, the one after it, and how far between the two to sample (0 to 1) */
 	long frame_index;
 	long next_frame_index;
 	real frame_fraction;
 	real blend_weight;
 	s_animation *animation;
 	s_graph_inheritance *inheritance;
-	dword const *destination_node_mask;
+	dword const *destination_node_mask; /* the nodes to write, NULL for all */
 	s_animation_data *codec_data;
 	s_animation_samplers decompressors;
+	/* one bit per node of the animation: whether the data holds that part of its transform */
 	byte *rotation_bit_flags;
 	byte *translation_bit_flags;
 	byte *scale_bit_flags;
 	real_quaternion_transform *destination_transforms;
+	/* whether a second frame, given like the first, is mixed in by blend_fraction */
 	bool blend_frames;
 	long blend_frame_index;
 	long blend_next_frame_index;

@@ -1,9 +1,7 @@
-/* GAME_VARIANT_SETTINGS.H: the game variant settings tag, which the shared
-   globals of each game mode name (s_user_interface_shared_globals,
-   ui_definition.h): the settings a game variant has, grouped in categories,
-   each with the values it can take; the preset variants; and the default
-   settings of each game engine type. The lookups are in
-   src/game_variant_settings.cpp. */
+/* The game variant settings tag, which the shared globals of each game mode name
+   (s_user_interface_shared_globals, ui_definition.h). It holds the settings a game variant has, grouped in
+   categories, each with the values it can take; the preset variants; and the default settings of each game
+   engine type. */
 
 #ifndef GAME_VARIANT_SETTINGS_H
 #define GAME_VARIANT_SETTINGS_H
@@ -12,9 +10,9 @@
 #include "base_definitions.h"
 #include "window_channels.h"
 
-/* a value a setting can take, and the string that names it */
 struct s_game_variant_preset;
 
+/* A value that a setting can take, and the string that names it. */
 struct s_game_variant_setting_option
 {
 	byte unknown00[4];
@@ -23,14 +21,14 @@ struct s_game_variant_setting_option
 };
 typedef char assert_game_variant_setting_option_size[(sizeof(s_game_variant_setting_option) == 0xc) ? 1 : -1];
 
-/* a setting (a tag of its own): the variant field it edits (by game_variant_read_menu_option
-   and game_variant_set_setting), its strings and its values. Only its first 0x24 bytes are
-   known. */
+/* A setting, which is a tag of its own: the index of the variant field it edits (for
+   game_variant_read_menu_option and game_variant_set_setting), its strings and its values. Only the part of
+   the tag that the code reads is described. */
 struct s_game_variant_setting_definition
 {
 	long setting_index;
 	byte unknown04[8];
-	/* the string list its strings are in, and their handles */
+	/* the string list that holds its strings, and their handles */
 	long string_list_index;
 	long name_string;
 	long title_text;
@@ -41,7 +39,7 @@ struct s_game_variant_setting_definition
 typedef char assert_game_variant_setting_definition_size[(sizeof(s_game_variant_setting_definition) == 0x24) ? 1 : -1];
 typedef char assert_game_variant_setting_definition_options[(offsetof(s_game_variant_setting_definition, option_count) == 0x1c) ? 1 : -1];
 
-/* a category of settings: its id and the setting tags it lists */
+/* A category of settings: its id and the setting tags it lists. */
 struct s_game_variant_setting_category
 {
 	long category_id;
@@ -52,8 +50,7 @@ struct s_game_variant_setting_category
 };
 typedef char assert_game_variant_setting_category_size[(sizeof(s_game_variant_setting_category) == 0x18) ? 1 : -1];
 
-/* one default setting of a game variant: the setting's index and its value
-   (stored by game_variant_set_setting) */
+/* A setting's index and the value that game_variant_set_setting stores for it. */
 struct s_game_variant_default_setting
 {
 	long setting_index;
@@ -61,7 +58,7 @@ struct s_game_variant_default_setting
 };
 typedef char assert_game_variant_default_setting_size[(sizeof(s_game_variant_default_setting) == 0x8) ? 1 : -1];
 
-/* the default settings of one game engine type (0x14 bytes) */
+/* The settings in which one game engine type's default variant differs from the built-in defaults. */
 struct s_game_engine_default_settings
 {
 	byte unknown00[8];
@@ -71,10 +68,9 @@ struct s_game_engine_default_settings
 };
 typedef char assert_game_engine_default_settings_size[(sizeof(s_game_engine_default_settings) == 0x14) ? 1 : -1];
 
-/* the game variant settings tag (the part that is read): the categories of
-   settings, the preset variants (read by 0x149f88) and the default settings
-   of each game engine type, indexed by engine type - 1 (the engine types run
-   from 1 to 9) */
+/* The part of the game variant settings tag that the code reads: the categories of settings, the preset
+   variants (read by game_variant_settings_add_presets) and the default settings of each game engine type.
+   Engine types run from 1 to 9, so engines is indexed by the type minus one. */
 struct s_game_variant_settings
 {
 	byte unknown00[0x18];

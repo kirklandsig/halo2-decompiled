@@ -1,11 +1,12 @@
+// @flags /O2 /arch:SSE /Gr
+// The bodies and query volumes of a vehicle's physics component, and the search for the height at which a
+// body has room.
 #include "base_definitions.h"
 #include "havok_component_query_volumes.h"
 #include <float.h>
 #include <new>
-// @flags /O2 /arch:SSE /Gr
 
 extern hkWorld *g_physics_simulation_world;
-
 
 long __stdcall havok_component_build_from_model(s_havok_component *component, bool first, bool second, bool third);
 __declspec(noinline) void havok_component_object_matrix_get(s_havok_component *component, transform4x3f *result);
@@ -14,6 +15,7 @@ void havok_transform_from_matrix(s_havok_transform *result, transform4x3f const 
 bool vehicle_is_disabled_by_damage(long object_index);
 bool vehicle_get_contact_query_bounds(s_havok_component *component, void const *definition_physics, void *buffer);
 
+// The list of a vehicle's sphere sets, one for each friction point; slot10 gives their number.
 class c_havok_vehicle_shape_list
 {
 public:
@@ -32,7 +34,12 @@ public:
 
 __declspec(noinline) void havok_component_build_vehicle_bodies(s_havok_component *component);
 
-// Builds the vehicle bodies and creates optional shape and box query volumes for vehicle contacts.
+// Builds the bodies of a vehicle, all fixed if the vehicle has fixed motion (bit 2 of its byte at +0x348).
+// With a main body it also gets up to two query volumes on collision layer 0xc: one of the shape of its
+// friction points, a single sphere set without the list around it, and one of the box in its physics
+// definition (+0x2ac). A vehicle that damage has disabled gets the box only if bit 1 of the flags of the
+// definition's shape block (+0x3c) is set. The member rigid_body of the component holds the first volume and
+// not a body.
 // @retail 0x1d56f0
 void havok_component_build_vehicle_bodies(s_havok_component *component)
 {
@@ -43,6 +50,7 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
     char index = component->main_rigid_body_index;
     if (index >= 0 && index < component->rigid_bodies.size)
     {
+        // Written this way to match the original's code.
         short const &converted_index = (short)index;
         if (converted_index != NONE)
         {
@@ -87,60 +95,63 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
     }
 }
 
-/* A member of the component: with `this` the rigid-body lookup reads retail's `[edx + eax + 0x40]` (as the matched
-   member 0x1d08e0). The tail sets the body's frame through the transform setter's inline member spelling (see
-   0x1d0cf0 in src/havok_components.cpp). */
+/* Moves a body up by step_count steps, or down if step_count is negative, as far as there is room. The shape
+   is tested first at the full distance and then one step closer each time, but not at the body's own height.
+   At the first place where it touches nothing the body is put there, settled_steps receives the number of
+   tests made, with the sign of step_count, and the result is true. Otherwise the body stays where it is.
+   Floating point exceptions are masked during the tests. It is a member function to match the original's
+   code. */
 // @retail 0x1d5120
-bool s_havok_component::havok_component_adjust_body_height(long arg_1, long arg_2, long arg_3,
- real arg_4, long arg_5, long *arg_6)
+bool s_havok_component::havok_component_adjust_body_height(long rigid_body_index, long collision_layer, long shape_address,
+ real step_height, long step_count, long *settled_steps)
 {
- bool local_0 = false;
+ bool is_adjusted = false;
  _control87(0x9001f, 0x8001f);
  _mm_setcsr(_mm_getcsr() | 0x1f80);
- hkTransform local_1;
- c_contact_query_transform_volume *local_2;
+ hkTransform pose;
+ c_contact_query_transform_volume *volume;
  {
-  c_contact_query_transform_info local_3;
-  local_1.set(havok_component_rigid_body_get(arg_1, this)->m_motion->m_transform);
-  local_3.transform.set(local_1);
-  local_3.shape = (void *)arg_3;
-  ((real *)&local_1.m_translation.m_quad)[2] += (real)arg_5 * arg_4;
-  local_3.filter = ((object_index + 1) << 16) | arg_2;
-  local_2 = new c_contact_query_transform_volume(&local_3);
+  c_contact_query_transform_info volume_info;
+  pose.set(havok_component_rigid_body_get(rigid_body_index, this)->m_motion->m_transform);
+  volume_info.transform.set(pose);
+  volume_info.shape = (void *)shape_address;
+  ((real *)&pose.m_translation.m_quad)[2] += (real)step_count * step_height;
+  volume_info.filter = ((object_index + 1) << 16) | collision_layer;
+  volume = new c_contact_query_transform_volume(&volume_info);
  }
- ((c_contact_query_world *)g_physics_simulation_world)->add(local_2);
- c_contact_presence local_6;
- bool local_4 = arg_5 > 0;
- long local_5 = arg_5 - (local_4 ? 1 : -1);
- while (local_4 ? local_5 >= 0 : local_5 <= 0)
+ ((c_contact_query_world *)g_physics_simulation_world)->add(volume);
+ c_contact_presence presence;
+ bool goes_up = step_count > 0;
+ long remaining_steps = step_count - (goes_up ? 1 : -1);
+ while (goes_up ? remaining_steps >= 0 : remaining_steps <= 0)
  {
-  local_6.found = false;
-  ((hkRigidBody *)local_2)->pose_write(local_1);
-  ((c_contact_query_dispatch *)local_2)->query(&local_6);
-  if (!local_6.found)
+  presence.found = false;
+  ((hkRigidBody *)volume)->pose_write(pose);
+  ((c_contact_query_dispatch *)volume)->query(&presence);
+  if (!presence.found)
   {
-   *arg_6 = arg_5 - local_5;
-   hkTransform local_7;
-   local_7.m_rotation.m_col0.set(local_1.m_rotation.m_col0(0), local_1.m_rotation.m_col0(1), local_1.m_rotation.m_col0(2));
-   local_7.m_rotation.m_col1.set(local_1.m_rotation.m_col1(0), local_1.m_rotation.m_col1(1), local_1.m_rotation.m_col1(2));
-   local_7.m_rotation.m_col2.set(local_1.m_rotation.m_col2(0), local_1.m_rotation.m_col2(1), local_1.m_rotation.m_col2(2));
-   hkVector4 local_8;
-   local_8.set(local_1.m_translation(0), local_1.m_translation(1), local_1.m_translation(2));
-   local_7.m_translation = local_8;
-   rigid_body_transform_set(arg_1, &local_7);
-   local_0 = true;
+   *settled_steps = step_count - remaining_steps;
+   hkTransform body_transform;
+   body_transform.m_rotation.m_col0.set(pose.m_rotation.m_col0(0), pose.m_rotation.m_col0(1), pose.m_rotation.m_col0(2));
+   body_transform.m_rotation.m_col1.set(pose.m_rotation.m_col1(0), pose.m_rotation.m_col1(1), pose.m_rotation.m_col1(2));
+   body_transform.m_rotation.m_col2.set(pose.m_rotation.m_col2(0), pose.m_rotation.m_col2(1), pose.m_rotation.m_col2(2));
+   hkVector4 translation;
+   translation.set(pose.m_translation(0), pose.m_translation(1), pose.m_translation(2));
+   body_transform.m_translation = translation;
+   rigid_body_transform_set(rigid_body_index, &body_transform);
+   is_adjusted = true;
    break;
   }
-  ((real *)&local_1.m_translation.m_quad)[2] += (local_4 ? -1.0f : 1.0f) * arg_4;
-  if (local_4)
-   local_5--;
+  ((real *)&pose.m_translation.m_quad)[2] += (goes_up ? -1.0f : 1.0f) * step_height;
+  if (goes_up)
+   remaining_steps--;
   else
-   local_5++;
+   remaining_steps++;
  }
- ((c_contact_query_world *)g_physics_simulation_world)->remove(local_2);
- havok_reference_remove((c_havok_reference_counted *)local_2);
+ ((c_contact_query_world *)g_physics_simulation_world)->remove(volume);
+ havok_reference_remove((c_havok_reference_counted *)volume);
  _mm_setcsr(_mm_getcsr() & 0xffffffc0);
  _clearfp();
  _control87(0x9001f, 0xfffff);
- return local_0;
+ return is_adjusted;
 }

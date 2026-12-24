@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): multiplies two 3x3 rotations of SSE
-// columns.
+// Havok composes two 3x3 rotations by applying the left matrix to each column of the right matrix.
 #include <xmmintrin.h>
 
 struct hkVector4
@@ -18,7 +17,7 @@ struct hkRotation
 struct s_havok_rotation_matrix
 {
 	hkRotation columns;
-	void havok_rotation_multiply(hkRotation const *arg_0, hkRotation const *arg_1);
+	void havok_rotation_multiply(hkRotation const *left, hkRotation const *right);
 };
 
 static inline void havok_rotate_by_matrix_columns(hkVector4 &out, const hkVector4 *m, const __m128 &p)
@@ -29,14 +28,13 @@ static inline void havok_rotate_by_matrix_columns(hkVector4 &out, const hkVector
 		_mm_mul_ps(m[2].value, _mm_shuffle_ps(p, p, 0xaa)));
 }
 
-// Sets this matrix to the product of two others.
 // @retail 0x2da8c0
-void s_havok_rotation_matrix::havok_rotation_multiply(hkRotation const *arg_0, hkRotation const *arg_1)
+void s_havok_rotation_matrix::havok_rotation_multiply(hkRotation const *left, hkRotation const *right)
 {
 	hkVector4 *out = &columns.m_col0;
-	const hkVector4 *in = &arg_1->m_col0;
+	const hkVector4 *in = &right->m_col0;
 	for (int i = 0; i < 3; i++)
 	{
-		havok_rotate_by_matrix_columns(out[i], &arg_0->m_col0, in[i].value);
+		havok_rotate_by_matrix_columns(out[i], &left->m_col0, in[i].value);
 	}
 }

@@ -1,10 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): boxes held as 16-bit integer corners,
-// each word moved one step for each of two limits it passes.
+// The sweep stores the position of each box endpoint in a sorted list for its axis.
+// Inserting or removing a box can shift each remaining endpoint by up to two slots.
 #include <mmintrin.h>
 
-// a box's corner words: lower x, lower y, upper x, upper y, then lower z,
-// upper z and two unused words, read as two 64-bit halves
+// The first four words hold lower y, lower z, upper y and upper z. The second half holds both
+// x slots followed by the owner, which the mask preserves.
 struct __declspec(align(16)) s_havok_sweep_box_slots
 {
 	unsigned short words[8];
@@ -15,8 +15,8 @@ struct __declspec(align(16)) s_havok_sweep_box_slots
 
 #include "sweep_index_updater.h"
 
-// each corner word gets one added for each limit it passes: the limit less
-// one and the limit less two
+// The limits are the final insertion slots. The upper slot already includes the shift from
+// inserting the lower endpoint, so its comparison uses the limit minus two instead of minus one.
 // @retail 0x2dfcc0
 void c_havok_sweep_index_updater::havok_sweep_shift_slots_up(s_havok_sweep_box_slots *boxes, long count, unsigned short const *limits)
 {
@@ -50,8 +50,7 @@ void c_havok_sweep_index_updater::havok_sweep_shift_slots_up(s_havok_sweep_box_s
 	_m_empty();
 }
 
-// each corner word gets one taken off for each limit it passes: the limit
-// for the lower corner, and the one for the upper
+// Each slot moves back once for every removed endpoint that preceded it on the same axis.
 // @retail 0x2dfdc0
 void c_havok_sweep_index_updater::havok_sweep_shift_slots_down(s_havok_sweep_box_slots *boxes, long count, unsigned short const *limits)
 {

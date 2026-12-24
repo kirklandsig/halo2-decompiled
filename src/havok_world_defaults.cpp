@@ -1,9 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the default settings a world is
-// built from: gravity (0, -9.8, 0), a world bounding box from -500 to 500 on
-// each axis, and assorted tolerances, counts and switches.
+// A new Havok world description starts with gravity (0, -9.8, 0) and bounds from -500 to 500
+// on each axis. The game overrides these defaults when it builds a world for the loaded BSP.
 
-// four floats, the last 0 here
 struct s_havok_world_vector
 {
 	float x;
@@ -11,6 +9,7 @@ struct s_havok_world_vector
 	float z;
 	float w;
 
+	// The references to the second and fourth components match the original's store order.
 	void set(float x_value, float y_value, float z_value)
 	{
 		x = x_value;
@@ -22,7 +21,6 @@ struct s_havok_world_vector
 	}
 };
 
-// a one-byte boolean with a constructor
 struct s_havok_world_setting_flag
 {
 	char value;
@@ -69,7 +67,8 @@ struct s_havok_world_settings
 	s_havok_world_settings();
 };
 
-// Specifies gravity, world bounds, collision tolerance and solver settings for a new world.
+// By default, separate simulation islands can go to sleep independently.
+// A subdivision count of zero makes the broad phase use a single cell along the X axis.
 // @retail 0x3111d0
 s_havok_world_settings::s_havok_world_settings()
 {
@@ -97,6 +96,7 @@ s_havok_world_settings::s_havok_world_settings()
 	cast_tolerance = 0.01f;
 	cast_iteration_count = 20;
 	allows_sleep_by_default = true;
+	// The two periods are in seconds. Each island tracks its own time between sleep tests.
 	strict_sleep_test_time = 0.2f;
 	relaxed_sleep_test_time = 10.0f;
 }

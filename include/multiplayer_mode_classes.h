@@ -1,13 +1,6 @@
-/* MULTIPLAYER_MODE_CLASSES.H: the game engine base class (vtable of the engine classes at
-   0x45c750, 0x45c8f0, 0x45c9c0 and 0x459d18; its default handlers live in
-   game_engine_defaults.cpp). Only declarations here: the argument types are opaque
-   to the classes that derive from it.
-
-   The numbering is off: the real 51-slot engine vtables start at 0x45c6d8,
-   0x45c7a8, 0x45c878 and 0x45c948, so 0x45c750 is slot 30 of the first one,
-   and each subclass here pairs one engine's slots 30-50 with the next
-   engine's slots 0-28 (see slayer_player_targets.cpp). A later cleanup should
-   renumber from the real starts. */
+/* Multiplayer modes share a set of rules and override the parts that govern their objectives,
+   scoring and player markers. The game calls these methods through c_engine_peer in engine_peer.h.
+   The default handlers are in game_engine_defaults.cpp. */
 
 #ifndef MULTIPLAYER_MODE_CLASSES_H
 #define MULTIPLAYER_MODE_CLASSES_H
@@ -22,8 +15,9 @@ struct s_replicated_player_state;
 class c_game_engine
 {
 public:
-	/* retail's slot order: slots 0..28 are v22..v50, slot 29 is empty, slots
-	   30..50 are v0..v20 (the v numbers keep the older reading's names) */
+	/* Each virtual table has 51 slots. Slots 0 through 28 are v22 through v50.
+	   Slot 29 handles hits and does nothing by default. Slots 30 through 50 are v0 through v20.
+	   In the original Slayer table, slot 0 is at 0x45c6d8 and v0 is at 0x45c750. */
 	virtual long v22();
 	virtual bool v23() { return false; }
 	virtual void v24() {}
@@ -65,6 +59,8 @@ public:
 	virtual bool v8(long) { return false; }
 	virtual long v9();
 	virtual void v10();
+	/* Each group of three methods initializes state, builds an update and applies it on a client.
+	   The groups cover shared settings, the whole game mode and a single player, in that order. */
 	virtual void v11(s_engine_settings *);
 	virtual void v12(byte, dword *, s_engine_settings *);
 	virtual bool v13(byte, s_engine_settings *);
@@ -77,7 +73,8 @@ public:
 	virtual long v20(long, long, long, long, long);
 };
 
-/* slots 44..46 of the engines at 0x45c6d8 and 0x45c7a8 (game_engine_shared_updates.cpp) */
+/* Slayer and Oddball use slots 44 through 46 in game_engine_shared_updates.cpp to send
+   just the five shared groups of settings. */
 class c_game_engine_shared_updates : public c_game_engine
 {
 public:
@@ -86,7 +83,8 @@ public:
 	virtual bool v16(dword, long, long);
 };
 
-/* the engine at 0x45c6d8 (slayer_player_targets.cpp; slot 14 is game_engine_teammate_markers.cpp) */
+/* Slayer tracks player targets in slayer_player_targets.cpp and scores kills in game_engine_defaults.cpp.
+   Slot 14 draws teammate markers in game_engine_teammate_markers.cpp. */
 class c_kill_scoring_engine : public c_game_engine_shared_updates
 {
 public:
@@ -100,14 +98,15 @@ public:
 	virtual bool v4(long);
 };
 
-/* slot 28 of the engines at 0x45c7a8 and 0x45c878 (game_engine_defaults.cpp) */
+/* Oddball and King of the Hill use the same localized text in slot 28. */
 class c_oddball_hill_engine_base : public c_game_engine_shared_updates
 {
 public:
 	virtual void v50(long);
 };
 
-/* the engine at 0x45c7a8 (team_ball_scoring.cpp; slots 1, 6, 14, 15, 18, 19, 23, 24 and 28 are game_engine_defaults.cpp) */
+/* Oddball scores possession in team_ball_scoring.cpp. In its original table at 0x45c7a8,
+   slots 1, 6, 14, 15, 18, 19, 23, 24 and 28 use handlers in game_engine_defaults.cpp. */
 class c_ball_possession_engine : public c_oddball_hill_engine_base
 {
 public:
@@ -126,7 +125,9 @@ public:
 	virtual long v7(long, byte *);
 };
 
-/* the engine at 0x45c878 (hill_game_engine.cpp; slots 30, 32, 35 and 44..46 are hill_and_territories.cpp) */
+/* King of the Hill tracks the active hill and its occupants in hill_game_engine.cpp.
+   In its original table at 0x45c878, slots 30, 32, 35 and 44 through 46 use hill_and_territories.cpp.
+   That file also defines the separate Territories engine whose table starts at 0x45c948. */
 class c_hill_game_engine : public c_oddball_hill_engine_base
 {
 public:

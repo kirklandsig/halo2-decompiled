@@ -1,5 +1,5 @@
-/* NETWORK_QOS.H: the results of a QoS (quality of service) probe
-   (src/network_qos.cpp) */
+/* A quality of service probe reports round-trip times in milliseconds and bandwidth in
+   bits per second for one target. The reply can also carry the host's session description. */
 
 #ifndef NETWORK_QOS_H
 #define NETWORK_QOS_H
@@ -15,6 +15,7 @@ struct s_qos_result
 	long upstream_bits_per_second;
 	long downstream_bits_per_second;
 	long data_size;
+	/* The reply data stays valid until the caller releases the probe. */
 	byte *data;
 };
 

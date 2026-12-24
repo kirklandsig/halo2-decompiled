@@ -1,12 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the closest points of two segments,
-// each given by a start and a direction, with flags saying which ends the
-// answer was clamped to.
+// Havok finds the closest points on two finite segments. Each direction runs from start to end,
+// so a fraction of one reaches the endpoint.
 #include <math.h>
 #include <xmmintrin.h>
 
-// the closest point on the first segment, the offset from the closest point
-// on the second, and the square of that offset's length
+// The offset points from the second closest point to the first. Its squared length uses only x, y and z.
 struct s_havok_segment_closest_points
 {
 	__m128 first_point;
@@ -14,15 +12,14 @@ struct s_havok_segment_closest_points
 	float distance_squared;
 };
 
-// flags: 1 the first segment's end, 2 its start, 4 the second segment's
-// end, 8 its start
+// The return bits mark clamped endpoints. Values 1 and 2 mark the first segment's end and start,
+// and 4 and 8 mark the second segment's end and start. Zero means both points lie inside the segments.
 // @retail 0x308590
 int __cdecl havok_segments_find_closest_points(__m128 const *first_start, __m128 const *first_direction, __m128 const *second_start, __m128 const *second_direction, s_havok_segment_closest_points *result)
 {
 #ifdef GAME_BUILD
-	// The console works these out on its float unit: the products are not
-	// rounded before they are subtracted or compared, and the first fraction
-	// is rounded only when the point is placed.
+	// The PC uses double precision to match the console's unrounded products in differences and
+	// comparisons. The first fraction keeps its extra precision until the point is placed.
 	typedef double kept;
 #else
 	typedef float kept;
@@ -89,7 +86,7 @@ int __cdecl havok_segments_find_closest_points(__m128 const *first_start, __m128
 		goto placed;
 	}
 	{
-		// the second segment was clamped: the first point follows it
+		// After clamping the second point, project that endpoint back onto the first segment.
 		numerator = (kept)directions * second_fraction + first_along;
 		if (numerator <= 0.0f)
 		{

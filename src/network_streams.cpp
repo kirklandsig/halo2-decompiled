@@ -1,8 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* NETWORK_STREAMS.CPP: the two kinds of message stream a connection owns
-   (src/link_connection.cpp allocates them): the unreliable stream (0x2850
-   bytes, vtable 0x450db8) and the reliable stream (0x97c bytes, vtable
-   0x450dd8). Both keep their messages in windows over sequence numbers. */
+/* A connection numbers packets so the two machines can report which ones arrived.
+   The reliable stream tracks acknowledgements and timeouts. The unreliable stream
+   uses those reports to resend missing fragments and rebuild messages in order. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -14,9 +13,6 @@
 #include <xtl.h>
 #include <stdlib.h>
 #include <string.h>
-
-
-
 
 static inline long sequence_window_count(s_sequence_window const *window)
 {
@@ -76,7 +72,8 @@ static inline void sequence_window_advance(s_sequence_window *window, long seque
 	}
 }
 
-
+// An active stream error asks the connection to close. Reason 11 identifies the reliable stream
+// and reason 12 identifies the unreliable stream.
 // @retail 0x81410
 bool c_network_reliable_stream::v1(long *reason)
 {
@@ -110,15 +107,15 @@ static inline dword network_time_now(void)
 	return GetTickCount();
 }
 
-static __forceinline void network_heap_release_block(s_allocator_globals *arg_0, void *arg_1)
+static __forceinline void network_heap_release_block(s_allocator_globals *heap, void *block)
 {
-	c_allocator *local_0 = arg_0->allocator;
-	local_0->release(arg_1, NONE);
-	if (arg_1)
-		arg_0->count--;
+	c_allocator *heap_allocator = heap->allocator;
+	heap_allocator->release(block, NONE);
+	if (block)
+		heap->count--;
 }
 
-/* the release routine retail inlines here */
+/* The unused block query before release matches the original's code. */
 static inline void free_block(void *block)
 {
 	long info;
@@ -127,25 +124,25 @@ static inline void free_block(void *block)
 	network_heap_release_block(g_network_heap.allocator, block);
 }
 
-static __forceinline void network_heap_release_block_and_get_heap(s_allocator_globals *arg_0, void *arg_1, s_allocator_globals **arg_2)
+static __forceinline void network_heap_release_block_and_get_heap(s_allocator_globals *heap, void *block, s_allocator_globals **owner)
 {
-	c_allocator *local_0 = arg_0->allocator;
-	*arg_2 = arg_0;
-	local_0->release(arg_1, NONE);
-	if (arg_1)
-		(*arg_2)->count--;
+	c_allocator *heap_allocator = heap->allocator;
+	*owner = heap;
+	heap_allocator->release(block, NONE);
+	if (block)
+		(*owner)->count--;
 }
 
-static __forceinline void sequence_window_restart(s_sequence_window *arg_0)
+static __forceinline void sequence_window_restart(s_sequence_window *window)
 {
-	arg_0->newest = 0;
-	arg_0->oldest = 0;
-	arg_0->head = 0;
-	arg_0->count = 0;
-	arg_0->valid = true;
+	window->newest = 0;
+	window->oldest = 0;
+	window->head = 0;
+	window->count = 0;
+	window->valid = true;
 }
 
-// Frees all messages and fragments the stream holds and starts both of its windows over.
+// Reset releases both the outgoing queue and any fragments waiting for the rest of a message.
 // @retail 0x94bf0
 void unreliable_stream_reset(s_network_stream_header *header)
 {
@@ -162,13 +159,13 @@ void unreliable_stream_reset(s_network_stream_header *header)
 				if (index != NONE)
 					message = &stream->m_messages[index];
 				stream->m_message_bytes -= message->size;
-				void *local_2 = message->data;
+				void *block = message->data;
 				{
 					long info;
-					if (!g_network_heap.allocator->allocator->get_info(local_2, &info))
+					if (!g_network_heap.allocator->allocator->get_info(block, &info))
 						info = NONE;
 				}
-				network_heap_release_block(g_network_heap.allocator, local_2);
+				network_heap_release_block(g_network_heap.allocator, block);
 				message->data = 0;
 			}
 		}
@@ -184,11 +181,11 @@ void unreliable_stream_reset(s_network_stream_header *header)
 				if (fragment->data)
 				{
 					stream->m_fragment_bytes -= fragment->size;
-					void *local_2 = fragment->data;
-					long local_0;
-					if (!g_network_heap.allocator->allocator->get_info(local_2, &local_0))
-						local_0 = NONE;
-					network_heap_release_block(g_network_heap.allocator, local_2);
+					void *block = fragment->data;
+					long block_info;
+					if (!g_network_heap.allocator->allocator->get_info(block, &block_info))
+						block_info = NONE;
+					network_heap_release_block(g_network_heap.allocator, block);
 					fragment->data = 0;
 				}
 			}
@@ -201,6 +198,7 @@ void unreliable_stream_reset(s_network_stream_header *header)
 	stream->m_fragment_bytes = 0;
 }
 
+// Queued fragments need a numbered packet so the stream can track their delivery.
 // @retail 0x94df0
 bool c_network_unreliable_stream::v2(bool *pending)
 {
@@ -226,6 +224,7 @@ bool c_network_unreliable_stream::v2(bool *pending)
 	return result;
 }
 
+// Even an empty fragment list needs two bits for its end marker.
 // @retail 0x94e80
 long c_network_unreliable_stream::v3(long a, long b)
 {
@@ -245,6 +244,8 @@ inline s_stream_fragment *unreliable_stream_get_fragment(c_network_unreliable_st
 
 void *network_heap_allocate(long size);
 
+// Out-of-order fragments leave gaps in the window. Duplicates have no effect.
+// The caller passes the final fragment flag in reliable and the bit count in identifier.
 // @retail 0x95bc0
 bool unreliable_stream_add_fragment(c_network_unreliable_stream *stream, long sequence, bool reliable, word identifier, void const *data, long size)
 {
@@ -286,6 +287,8 @@ bool unreliable_stream_add_fragment(c_network_unreliable_stream *stream, long se
 	return false;
 }
 
+// A numbered packet carries as many queued fragments as fit before the other clients' reserved bits.
+// A true result means a fragment had to be put back. If even the first one fails, the stream has an error.
 // @retail 0x94e90
 bool c_network_unreliable_stream::v4(long identifier, s_bitstream *stream, long unused, long reserved_bits)
 {
@@ -306,6 +309,7 @@ bool c_network_unreliable_stream::v4(long identifier, s_bitstream *stream, long 
 					long delta = sequence - previous;
 					stream->checkpoints[stream->checkpoint_count] = stream->bit_position;
 					stream->checkpoint_count++;
+					// A step of up to 16 fits in a relative code.
 					if (previous != NONE && delta <= 16)
 					{
 						if (delta == 1)
@@ -355,6 +359,8 @@ bool c_network_unreliable_stream::v4(long identifier, s_bitstream *stream, long 
 	return result;
 }
 
+// The first fragment gives a ten-bit sequence number. Later fragments can refer to the previous one.
+// A pair of zero bits ends the list. Mode 4 reads the list without storing fragments.
 // @retail 0x951c0
 long c_network_unreliable_stream::v5(long const *identifier, s_bitstream *stream)
 {
@@ -391,6 +397,7 @@ long c_network_unreliable_stream::v5(long const *identifier, s_bitstream *stream
 					else if (delta <= -0x200)
 						delta += 0x400;
 					sequence = delta + m_fragment_window.newest;
+					// Allow up to 384 places on either side of the window.
 					if (sequence - m_fragment_window.newest > 0x180 || m_fragment_window.oldest - sequence > 0x180)
 					{
 						result = 2;
@@ -453,13 +460,15 @@ long c_network_unreliable_stream::v5(long const *identifier, s_bitstream *stream
 	return return_value;
 }
 
-// Starts the stream over at a sequence number taken from the clock, with default round trip times.
+// The low eight bits of the scaled clock seed the send window. The receive window stays invalid
+// until a packet from the peer establishes its starting sequence.
 // @retail 0x95cf0
 void reliable_stream_reset(s_network_stream_header *header)
 {
 	c_network_reliable_stream *stream = (c_network_reliable_stream *)header;
 	stream->has_error = false;
 	long sequence = (dword)(g_network_configuration.sequence_clock_rate * network_time_now()) / 1000 & 0xff;
+	// The order of these writes matches the original's code.
 	*(volatile long *)&stream->m_message_window.newest = sequence;
 	*(volatile long *)&stream->m_message_window.oldest = sequence;
 	*(volatile long *)&stream->m_message_window.head = 0;
@@ -484,6 +493,7 @@ void reliable_stream_reset(s_network_stream_header *header)
 	stream->m_backoff = 0;
 }
 
+// Acknowledgements alone can trigger a packet without requesting a new sequence number.
 // @retail 0x95dc0
 bool c_network_reliable_stream::v2(bool *pending)
 {
@@ -498,6 +508,7 @@ bool c_network_reliable_stream::v2(bool *pending)
 	return result;
 }
 
+// The window advances past received packets until it reaches the first gap.
 // @retail 0x96c50
 void c_network_reliable_stream::advance_acknowledgements()
 {
@@ -519,6 +530,8 @@ void c_network_reliable_stream::advance_acknowledgements()
 	}
 }
 
+// The connection reserves space in bits for the sequence and acknowledgement fields.
+// Up to eight gaps before the newest packet fit in a single byte.
 // @retail 0x95df0
 long c_network_reliable_stream::v3(long a, long b)
 {
@@ -557,10 +570,12 @@ void reliable_stream_set_message_size(c_network_reliable_stream *stream, long se
 	stream->m_bytes += size;
 }
 
+// Expand the peer's eight-bit sequence around the newest received packet. The distance tells
+// how far back the peer still tracks delivery, even when this packet carries no new sequence.
 // @retail 0x96710
 long c_network_reliable_stream::read_acknowledgement(long *message_sequence, long sequence, bool valid, long distance)
 {
-	long const *local_0 = &distance;
+	long const *peer_distance = &distance;
 	if (!m_acknowledgement_window.valid)
 	{
 		sequence_window_initialize(&m_acknowledgement_window, sequence - 1);
@@ -576,8 +591,8 @@ long c_network_reliable_stream::read_acknowledgement(long *message_sequence, lon
 		*message_sequence = acknowledged;
 	else
 		*message_sequence = NONE;
-	is_peer_window_empty = *local_0 == 0;
-	long oldest = acknowledged - *local_0;
+	is_peer_window_empty = *peer_distance == 0;
+	long oldest = acknowledged - *peer_distance;
 	peer_window_base = oldest > peer_window_base ? oldest : peer_window_base;
 	if (m_acknowledgement_window.newest <= oldest)
 	{
@@ -621,7 +636,8 @@ void c_network_reliable_stream::mark_received(long sequence)
 	}
 }
 
-// Marks the messages the other side reports as received and times their round trips.
+// The peer acknowledges the newest packet explicitly. Set bits mark missing packets,
+// starting with the packet immediately before it. Each new receipt supplies a round trip time.
 // @retail 0x96910
 long c_network_reliable_stream::apply_acknowledgements(long sequence, long bit_count, dword const *bits, bool complete)
 {
@@ -682,72 +698,78 @@ long c_network_reliable_stream::apply_acknowledgements(long sequence, long bit_c
 	return result;
 }
 
+// Read the peer's sequence for the other packet readers, then apply its report on outgoing packets.
+// Mode 4 consumes the fields without moving either window.
 // @retail 0x96360
-long c_network_reliable_stream::v5(long const *identifier, s_bitstream *arg_1)
+long c_network_reliable_stream::v5(long const *identifier, s_bitstream *stream)
 {
-	long *arg_0 = (long *)identifier;
-	long local_0 = 0;
+	long *sequence_out = (long *)identifier;
+	long result = 0;
 	if (v1(0))
 		return 2;
-	bool local_1 = bitstream_read_flag(arg_1);
-	long local_2 = bitstream_read_number(arg_1, 8);
-	long local_3 = bitstream_read_number(arg_1, 7);
-	if (arg_1->mode == 4)
-		*arg_0 = local_1 ? m_message_window.newest : NONE;
+	bool has_sequence = bitstream_read_flag(stream);
+	long peer_sequence = bitstream_read_number(stream, 8);
+	long distance = bitstream_read_number(stream, 7);
+	if (stream->mode == 4)
+		*sequence_out = has_sequence ? m_message_window.newest : NONE;
 	else
 	{
-		local_0 = read_acknowledgement(arg_0, local_2, local_1, local_3);
-		if (local_0)
-			return local_0;
+		result = read_acknowledgement(sequence_out, peer_sequence, has_sequence, distance);
+		if (result)
+			return result;
 	}
-	long local_4 = bitstream_read_number(arg_1, 8);
-	bool local_5 = false;
-	bool local_6 = bitstream_read_flag(arg_1);
-	bool local_7 = bitstream_read_flag(arg_1);
-	dword local_8[4];
-	memset(local_8, 0, sizeof(local_8));
-	long local_9;
-	if (!local_6 && !local_7)
+	long ack_sequence = bitstream_read_number(stream, 8);
+	bool complete = false;
+	// In transmission order, 00 means no gaps, 10 gives an eight-bit mask and 01 gives one gap.
+	// After 11, a clear bit introduces a longer mask and a set bit means there is no report.
+	bool format_low = bitstream_read_flag(stream);
+	bool format_high = bitstream_read_flag(stream);
+	dword missing_bits[4];
+	memset(missing_bits, 0, sizeof(missing_bits));
+	long bit_count;
+	if (!format_low && !format_high)
 	{
-		local_9 = 0;
-		local_5 = bitstream_read_flag(arg_1);
+		bit_count = 0;
+		complete = bitstream_read_flag(stream);
 	}
-	else if (local_6 && !local_7)
+	else if (format_low && !format_high)
 	{
-		local_9 = 0;
-		for (long local_10 = 0; local_10 < 8; local_10++)
+		bit_count = 0;
+		for (long bit_index = 0; bit_index < 8; bit_index++)
 		{
-			if (bitstream_read_flag(arg_1))
+			if (bitstream_read_flag(stream))
 			{
-				local_8[0] |= 1 << local_10;
-				local_9 = local_10 + 1;
+				missing_bits[0] |= 1 << bit_index;
+				bit_count = bit_index + 1;
 			}
 		}
 	}
-	else if (!local_6 && local_7)
+	else if (!format_low && format_high)
 	{
-		long local_10 = bitstream_read_number(arg_1, 3);
-		local_8[0] |= 1 << local_10;
-		local_9 = local_10 + 1;
+		long bit_index = bitstream_read_number(stream, 3);
+		missing_bits[0] |= 1 << bit_index;
+		bit_count = bit_index + 1;
 	}
 	else
 	{
-		if (bitstream_read_flag(arg_1))
-			return local_0;
-		local_9 = bitstream_read_number(arg_1, 7);
-		for (long local_10 = 0; local_10 < local_9; local_10++)
+		if (bitstream_read_flag(stream))
+			return result;
+		bit_count = bitstream_read_number(stream, 7);
+		for (long bit_index = 0; bit_index < bit_count; bit_index++)
 		{
-			if (bitstream_read_flag(arg_1))
-				local_8[local_10 >> 5] |= 1 << (local_10 & 31);
+			if (bitstream_read_flag(stream))
+				missing_bits[bit_index >> 5] |= 1 << (bit_index & 31);
 			else
-				local_8[local_10 >> 5] &= ~(1 << (local_10 & 31));
+				missing_bits[bit_index >> 5] &= ~(1 << (bit_index & 31));
 		}
 	}
-	if (arg_1->mode != 4)
-		return apply_acknowledgements(local_4, local_9, local_8, local_5);
-	return local_0;
+	if (stream->mode != 4)
+		return apply_acknowledgements(ack_sequence, bit_count, missing_bits, complete);
+	return result;
 }
 
+// The timeout follows the average round trip time plus a margin for variation, all in milliseconds.
+// Losses increase the extra wait and acknowledgements reduce it.
 // @retail 0x96d80
 void c_network_reliable_stream::update_round_trip(long type, long round_trip_time, long sequence, long time)
 {
@@ -775,6 +797,8 @@ void c_network_reliable_stream::update_round_trip(long type, long round_trip_tim
 	}
 }
 
+// The next packet in send order counts as lost on timeout or when an acknowledgement is far enough
+// ahead of it. Reporting the outcome removes the packet's bytes from the outstanding total.
 // @retail 0x96b00
 bool c_network_reliable_stream::get_next_send(long *type, long *sequence, long *size, long *time)
 {
@@ -799,8 +823,8 @@ bool c_network_reliable_stream::get_next_send(long *type, long *sequence, long *
 		}
 		else
 		{
-			long local_1 = message->time;
-			long elapsed = network_time_now() - local_1;
+			long send_time = message->time;
+			long elapsed = network_time_now() - send_time;
 			if (elapsed >= m_timeout + m_backoff || m_last_sequence - next >= g_network_configuration.loss_sequence_gap)
 			{
 				message->elapsed_time = elapsed;
@@ -829,8 +853,8 @@ bool c_network_reliable_stream::get_next_send(long *type, long *sequence, long *
 	return result;
 }
 
-/* The result copy is repeated inside the scan arm: with one copy the compiler keeps it in ECX for the two
-   early exits, where retail reads the type again at every exit (0x96678, 0x966ad, 0x966b8). */
+/* The connection gets event 1 for delivery in order or 3 for loss. While a packet is pending,
+   a later delivery can be reported early as event 4. It then produces event 2 on its turn. */
 // @retail 0x965e0
 long c_network_reliable_stream::get_next_event(long *sequence, long *size, long *time)
 {
@@ -839,6 +863,7 @@ long c_network_reliable_stream::get_next_event(long *sequence, long *size, long 
 	long result = type;
 	if (!sent && sequence_window_count(&m_message_window))
 	{
+		// The repeated assignment matches the original's code.
 		result = type;
 		for (long next = m_next_sequence + 1; next < m_message_window.newest; next++)
 		{
@@ -860,6 +885,8 @@ long c_network_reliable_stream::get_next_event(long *sequence, long *size, long 
 
 bool __stdcall reliable_stream_retire_oldest(c_network_reliable_stream *stream, bool force, long *type, long *sequence);
 
+// A new packet must stay within the send window and fit its distance in seven bits.
+// The stream reports an error if retiring the oldest entry cannot make enough room.
 // @retail 0x96510
 long c_network_reliable_stream::allocate_sequence(long time)
 {
@@ -895,7 +922,6 @@ long c_network_reliable_stream::allocate_sequence(long time)
 	return sequence;
 }
 
-/* 0x1a4840: the out-of-line copy of the window advance */
 void sequence_window_advance_to(s_sequence_window *window, long sequence);
 long network_clock_elapsed(long time);
 
@@ -920,7 +946,8 @@ static __forceinline bool reliable_stream_can_retire_oldest(c_network_reliable_s
 	return result;
 }
 
-// Drops the oldest message from the window once it is settled or too old, or at once when asked to.
+// A packet marked lost stays in the window for a late acknowledgement until its retention time expires.
+// Forced retirement skips the wait but still requires the connection to have processed the packet.
 // @retail 0x96ce0
 bool __stdcall reliable_stream_retire_oldest(c_network_reliable_stream *stream, bool force, long *type, long *sequence)
 {
@@ -940,6 +967,8 @@ bool __stdcall reliable_stream_retire_oldest(c_network_reliable_stream *stream, 
 	return result;
 }
 
+// A packet's outcome applies to every fragment it carried. Lost fragments go back on the queue.
+// Delivered fragments are freed in order so a gap keeps its place in the window.
 // @retail 0x95410
 void c_network_unreliable_stream::v7(long identifier, bool delivered)
 {
@@ -985,6 +1014,7 @@ void c_network_unreliable_stream::v7(long identifier, bool delivered)
 void network_message_write_header(s_bitstream *stream, long type, long size);
 void crc32_add_bytes(dword *crc_reference, void const *buffer, long buffer_size);
 
+// A reserved marker in the first 32 bits signals an error. Otherwise decoding starts at bit zero.
 static inline void stream_begin_payload(s_bitstream *stream)
 {
 	stream->bit_position = 0;
@@ -1007,35 +1037,36 @@ static inline void stream_begin_payload(s_bitstream *stream)
 	}
 }
 
-static __forceinline void stream_begin_writing(s_bitstream *arg_0, void *arg_1, long arg_2)
+static __forceinline void stream_begin_writing(s_bitstream *stream, void *buffer, long capacity)
 {
-	arg_0->data = (byte *)arg_1;
-	arg_0->size_in_bytes = arg_2;
-	arg_0->byte_alignment = 1;
-	arg_0->mode = 1;
-	memset(arg_0->data, 0, arg_0->size_in_bytes);
-	arg_0->bit_position = 0;
-	arg_0->checkpoint_count = 0;
-	arg_0->error = false;
-	long local_0 = arg_0->mode;
-	if (local_0 == 1)
+	stream->data = (byte *)buffer;
+	stream->size_in_bytes = capacity;
+	stream->byte_alignment = 1;
+	stream->mode = 1;
+	memset(stream->data, 0, stream->size_in_bytes);
+	stream->bit_position = 0;
+	stream->checkpoint_count = 0;
+	stream->error = false;
+	long stream_mode = stream->mode;
+	if (stream_mode == 1)
 	{
-		arg_0->discarded_bit_count = 0;
-		arg_0->rollback_count = 0;
+		stream->discarded_bit_count = 0;
+		stream->rollback_count = 0;
 	}
-	else if (local_0 == 3 || local_0 == 4)
+	else if (stream_mode == 3 || stream_mode == 4)
 	{
-		if (bitstream_read_number(arg_0, 32) == 0x64656267)
-			arg_0->error = true;
+		if (bitstream_read_number(stream, 32) == 0x64656267)
+			stream->error = true;
 		else
 		{
-			arg_0->bit_position = 0;
-			arg_0->error = false;
+			stream->bit_position = 0;
+			stream->error = false;
 		}
 	}
 }
 
-// Encodes a message with a checksum, cuts it into 32 byte fragments and queues them for sending.
+// Queue the checksum, header and encoded message in fragments of up to 32 bytes.
+// The final fragment carries its exact bit count even if it fills all 32 bytes.
 // @retail 0x95580
 void __stdcall unreliable_stream_queue_message(void *header, long message_type, long message_size, void const *message_data)
 {
@@ -1057,6 +1088,7 @@ void __stdcall unreliable_stream_queue_message(void *header, long message_type, 
 	if (remainder)
 		stream.size_in_bytes += stream.byte_alignment - remainder;
 	stream.mode = 2;
+	// Both ends include the checksum field in the calculation with all its bits set.
 	payload.crc = NONE;
 	crc32_add_bytes(&payload.crc, &payload, bytes);
 	byte const *data = (byte const *)&payload;
@@ -1126,7 +1158,8 @@ void __stdcall unreliable_stream_queue_message(void *header, long message_type, 
 
 bool network_message_read_header(s_bitstream *stream, long *type, c_network_message_type_table const *collection, long *size);
 
-// Joins the received fragments of the next message, checks and decodes it; false if none is whole.
+// Wait for every fragment through the first end marker before removing any from the window.
+// An incomplete message returns false. A bad checksum, header or payload also sets the stream error.
 // @retail 0x95840
 bool __stdcall unreliable_stream_read_message(s_network_stream_header *header, long *message_type, long *message_size, void *message_data)
 {
@@ -1215,108 +1248,109 @@ bool __stdcall unreliable_stream_read_message(s_network_stream_header *header, l
 	return result;
 }
 
+void bitstream_write_flag(s_bitstream *stream, bool value);
 
-void bitstream_write_flag(s_bitstream *arg_0, bool arg_1);
-
-static __forceinline void stream_write_checked_from(s_bitstream *arg_0, volatile long const *arg_1, long arg_2)
+static __forceinline void stream_write_checked_from(s_bitstream *stream, volatile long const *code, long bits)
 {
-	if (arg_2 < 32)
+	if (bits < 32)
 	{
-		dword checked_value = (dword)*arg_1;
-		if (checked_value >= (dword)(1 << arg_2))
+		dword checked_value = (dword)*code;
+		if (checked_value >= (dword)(1 << bits))
 		{
-			char local_0[256];
-			local_0[0] = 0;
-			csprintf_256(local_0, "%u exceeds max value of %u", checked_value, 1 << arg_2);
+			char message[256];
+			message[0] = 0;
+			csprintf_256(message, "%u exceeds max value of %u", checked_value, 1 << bits);
 		}
 	}
-	bitstream_write_number(arg_0, *arg_1, arg_2);
+	bitstream_write_number(stream, *code, bits);
 }
 
+// The header carries the latest sequence and the distance back to the last packet processed in order.
+// The acknowledgement names the newest packet received and reports any gaps before it.
 // @retail 0x95e40
-bool c_network_reliable_stream::v4(long arg_0, s_bitstream *arg_1, long arg_2, long arg_3)
+bool c_network_reliable_stream::v4(long identifier, s_bitstream *stream, long stream_bits, long reserved_bits)
 {
-	long local_0 = m_message_window.newest;
-	long local_1 = local_0 - m_next_sequence;
-	stream_write_bit(arg_1, arg_0 != NONE);
-	stream_write_checked(arg_1, local_0 & 0xff, 8);
-	stream_write_checked(arg_1, local_1, 7);
-	if (!local_1)
+	long send_sequence = m_message_window.newest;
+	long send_distance = send_sequence - m_next_sequence;
+	stream_write_bit(stream, identifier != NONE);
+	stream_write_checked(stream, send_sequence & 0xff, 8);
+	stream_write_checked(stream, send_distance, 7);
+	if (!send_distance)
 		is_send_window_clear = true;
 	advance_acknowledgements();
 	if (m_acknowledgement_window.valid)
 	{
-		long local_2 = m_acknowledgement_window.newest;
-		long local_13 = local_2 & 0xff;
-		--local_2;
-		stream_write_checked(arg_1, local_13, 8);
+		long ack_cursor = m_acknowledgement_window.newest;
+		long ack_low_bits = ack_cursor & 0xff;
+		--ack_cursor;
+		stream_write_checked(stream, ack_low_bits, 8);
 		last_ack_sent = m_acknowledgement_window.newest;
 		if (!sequence_window_count(&m_acknowledgement_window))
 		{
-			stream_write_bit(arg_1, false);
-			stream_write_bit(arg_1, false);
-			bitstream_write_flag(arg_1, is_peer_window_empty);
+			stream_write_bit(stream, false);
+			stream_write_bit(stream, false);
+			bitstream_write_flag(stream, is_peer_window_empty);
 		}
 		else if (sequence_window_count(&m_acknowledgement_window) <= 9)
 		{
-			long cursor = local_2;
-			dword local_3;
-			volatile long local_4;
-			bool local_5 = false;
-			local_4 = NONE;
-			local_3 = 0;
-			long local_6 = 0;
-			for (; cursor > m_acknowledgement_window.oldest; cursor--, local_6++)
+			long cursor = ack_cursor;
+			dword missing_mask;
+			volatile long first_gap;
+			bool multiple_gaps = false;
+			first_gap = NONE;
+			missing_mask = 0;
+			long gap_offset = 0;
+			for (; cursor > m_acknowledgement_window.oldest; cursor--, gap_offset++)
 			{
-				long local_7 = sequence_window_index(&m_acknowledgement_window, cursor);
-				word *local_8 = 0;
-				if (local_7 != NONE)
-					local_8 = &m_acknowledgements[local_7];
-				if (!(*local_8 & 1))
+				long mask_index = sequence_window_index(&m_acknowledgement_window, cursor);
+				word *mask_entry = 0;
+				if (mask_index != NONE)
+					mask_entry = &m_acknowledgements[mask_index];
+				if (!(*mask_entry & 1))
 				{
-					local_3 |= 1 << local_6;
-					if (local_4 == NONE)
-						local_4 = local_6;
+					missing_mask |= 1 << gap_offset;
+					if (first_gap == NONE)
+						first_gap = gap_offset;
 					else
-						local_5 = true;
+						multiple_gaps = true;
 				}
 			}
-			if (local_5)
+			if (multiple_gaps)
 			{
-				stream_write_bit(arg_1, true);
-				stream_write_bit(arg_1, false);
-				for (long local_9 = 0; local_9 < 8; local_9++)
-					stream_write_bit(arg_1, (local_3 & (1UL << local_9)) != 0);
+				stream_write_bit(stream, true);
+				stream_write_bit(stream, false);
+				for (long mask_bit = 0; mask_bit < 8; mask_bit++)
+					stream_write_bit(stream, (missing_mask & (1UL << mask_bit)) != 0);
 			}
 			else
 			{
-				stream_write_bit(arg_1, false);
-				stream_write_bit(arg_1, true);
-				stream_write_checked_from(arg_1, &local_4, 3);
+				stream_write_bit(stream, false);
+				stream_write_bit(stream, true);
+				stream_write_checked_from(stream, &first_gap, 3);
 			}
 		}
 		else
 		{
-			stream_write_bit(arg_1, true);
-			stream_write_bit(arg_1, true);
-			stream_write_bit(arg_1, false);
-			stream_write_checked(arg_1, sequence_window_count(&m_acknowledgement_window) - 1, 7);
-			for (; local_2 > m_acknowledgement_window.oldest; local_2--)
+			stream_write_bit(stream, true);
+			stream_write_bit(stream, true);
+			stream_write_bit(stream, false);
+			stream_write_checked(stream, sequence_window_count(&m_acknowledgement_window) - 1, 7);
+			for (; ack_cursor > m_acknowledgement_window.oldest; ack_cursor--)
 			{
-				long local_10 = sequence_window_index(&m_acknowledgement_window, local_2);
-				word *local_11 = 0;
-				if (local_10 != NONE)
-					local_11 = &m_acknowledgements[local_10];
-				stream_write_bit(arg_1, !(*local_11 & 1));
+				long window_index = sequence_window_index(&m_acknowledgement_window, ack_cursor);
+				word *window_entry = 0;
+				if (window_index != NONE)
+					window_entry = &m_acknowledgements[window_index];
+				stream_write_bit(stream, !(*window_entry & 1));
 			}
 		}
 	}
 	else
 	{
-		stream_write_checked(arg_1, 0, 8);
-		stream_write_bit(arg_1, true);
-		stream_write_bit(arg_1, true);
-		stream_write_bit(arg_1, true);
+		stream_write_checked(stream, 0, 8);
+		stream_write_bit(stream, true);
+		stream_write_bit(stream, true);
+		stream_write_bit(stream, true);
 	}
 	return false;
 }

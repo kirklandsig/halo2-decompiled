@@ -1,12 +1,14 @@
 // @flags /O2 /Gr /arch:SSE
+/* Loading what the first person view needs before it is drawn. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "target_cache_storage.h"
 #include "geometry_cache.h"
 #include "bitmap_texture_fetch.h"
 
-
-// Asks for the geometry and textures of all first-person models of the view, so that they are loaded.
+// Asks for the geometry of every section and for all textures of the materials of the first-person models
+// that first_person_render_models_update has collected. The geometry is read in the background.
 // @retail 0x3d600
 void first_person_models_request_resources(void)
 {

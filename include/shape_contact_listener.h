@@ -1,3 +1,6 @@
+// A phantom pairs a collision shape with a listener that reports when a rigid body enters or leaves.
+// The listener has no extent of its own and never registers a ray hit.
+
 #ifndef SHAPE_CONTACT_LISTENER_H
 #define SHAPE_CONTACT_LISTENER_H
 
@@ -10,11 +13,11 @@ struct s_contact_body;
 
 struct c_shape_contact_fields : c_a
 {
+	// The material at this index in the physics model selects the phantom's overlap rule.
 	long kind;
 	c_shape_contact_fields(long value) : kind(value) { reference_count = 0x80; }
 };
 
-// The last two slots notify game code when a contact starts or ends.
 struct c_shape_contact_listener : c_shape_contact_fields
 {
 	c_shape_contact_listener(long value) : c_shape_contact_fields(value) {}
@@ -29,6 +32,8 @@ struct c_shape_contact_listener : c_shape_contact_fields
 	virtual float reach(__m128 const &direction) const;
 	virtual void clear_hit(byte *answer, long ray, long hit);
 	virtual void collect_hits(void const *ray, void const *body, void const *collector);
+
+	// The first body's physics component keeps track of overlaps with the second body.
 	virtual void added(s_contact_body const *a, s_contact_body const *b, void *contact);
 	virtual void removed(s_contact_body const *a, s_contact_body const *b);
 };

@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* ONLINE_TASK_RESULTS.CPP: what an online task reports to the interface:
-   its progress, and the error string shown for the result it failed with */
+/* What the interface shows of an online task: the progress of a transfer, and the error string for the result
+   the task failed with. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -8,7 +8,7 @@
 #include <xtl.h>
 #include <xonline.h>
 
-/* a Live result and the string of the error dialog that shows it */
+/* a result of the online service and the string of the error dialog that shows it */
 struct s_online_error_string
 {
 	dword result;
@@ -16,8 +16,7 @@ struct s_online_error_string
 };
 typedef char assert_online_error_string_size[(sizeof(s_online_error_string) == 8) ? 1 : -1];
 
-/* retail's table of the 40 results and their strings; it is the
-   executable's data, so the declaration names its address */
+/* the results that have a string of their own */
 s_online_error_string g_online_error_string_table[40] =
 {
 	{ 0x80152100, 0x5e },
@@ -62,8 +61,8 @@ s_online_error_string g_online_error_string_table[40] =
 	{ 0x80151300, 0x9b },
 };
 
-/* an online task's progress, from 0 to 1, by its task index; false when the
-   task is gone or its progress cannot be read */
+/* gets how much of a storage transfer is done, from 0 to 1; false when the task is gone or its progress
+   cannot be read */
 // @retail 0xb49a0
 bool online_task_transfer_get_fraction_done(long task_index, real *progress)
 {
@@ -92,8 +91,7 @@ bool online_task_transfer_get_fraction_done(long task_index, real *progress)
 	return success;
 }
 
-/* the string of the error dialog for a Live result, 0x6f for one the table
-   does not list */
+/* gets the string of the error dialog for a result, 0x6f for one that the table does not list */
 // @retail 0xb4a20
 dword online_result_get_error_string(dword result)
 {

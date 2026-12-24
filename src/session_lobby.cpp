@@ -1,7 +1,6 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* SESSION_LOBBY.CPP: the menus' view of the network session: the network
-   state the interface shows, the session members and the session queries
-   */
+/* The lobby turns party and match state into the menus and messages players see.
+   It checks who can join, which games the party can play and when the countdown can start. */
 
 #include "base_definitions.h"
 #include "data_array.h"
@@ -19,7 +18,8 @@
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-/* the membership block at +0x4c of the session (network_session_leader_query.cpp) */
+/* The membership block starts at offset 0x4c in the session. The first two fields hold the
+   membership version and the index of the machine that leads the party. */
 struct s_network_session_membership
 {
 	long value4c;
@@ -50,7 +50,7 @@ long player_slot_iterate_next(long value);
 
 bool network_session_get_membership(c_network_game_session *session, long *value4c, long *host_member_index, long *local_member_index, long *value50, long *member_count, s_session_member **members, long *player_count, dword *player_mask, s_network_session_player **players);
 
-extern bool g_network_subsystems_running; /* link_connection.cpp */
+extern bool g_network_subsystems_running;
 
 bool network_session_interface_set_value49a1(const byte *value);
 bool network_session_interface_set_value498c(long value);
@@ -59,7 +59,7 @@ bool network_session_interface_set_value4d08_and_stop_countdown(long value4d08, 
 bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
 const char *level_get_scenario_path(long campaign_id, long map_id);
 
-// Gets the campaign and map identifiers of the current session.
+// On success, a receives the campaign ID and b receives the map ID. A multiplayer map has no campaign ID.
 // @retail 0x19a84e
 bool session_lobby_get_map(long *a, long *b)
 {
@@ -67,7 +67,9 @@ bool session_lobby_get_map(long *a, long *b)
 	return network_session_interface_get_values_4d08(a, b, &c);
 }
 
-// Identifies the network and game type shown in the lobby, or returns -1 if no combination applies.
+// Campaign and custom games form pairs, with campaign first. Local play uses modes 0 and 1,
+// system link uses 2 and 3, and Xbox Live uses 4 and 5. Matchmaking uses 6.
+// The lobby returns NONE (-1) if it cannot identify a mode.
 // @retail 0x19989d
 long session_lobby_get_mode(void)
 {
@@ -93,6 +95,7 @@ long session_lobby_get_mode(void)
 		}
 		if (data)
 		{
+			// Only game types 1 through 4 and 7 through 9 identify a custom game.
 			long state = *(long *)(data + 0x44);
 			if (state > 0 && (state <= 4 || state > 6 && state <= 9))
 			{
@@ -126,89 +129,79 @@ long session_lobby_get_mode(void)
 		}
 		break;
 	}
+	// The volatile read matches the original's code.
 	result = *(long const volatile *)&default_result;
 done:
 	return result;
 }
 
-// Tells whether the given lobby mode is a local, system link or online custom game.
 // @retail 0x199951
 bool session_mode_is_custom_game(long state)
 {
 	return state == 1 || state == 3 || state == 5;
 }
 
-// Tells whether the current lobby is for a custom game.
 // @retail 0x199967
 bool session_lobby_is_custom_game(void)
 {
 	return session_mode_is_custom_game(session_lobby_get_mode());
 }
 
-// Checks whether the current lobby is set to online matchmaking.
 // @retail 0x199971
 bool session_lobby_is_matchmaking(void)
 {
 	return session_lobby_get_mode() == 6;
 }
 
-// Tells whether the given lobby mode is a local, system link or online campaign.
 // @retail 0x19997f
 bool session_mode_is_campaign(long state)
 {
 	return state == 0 || state == 2 || state == 4;
 }
 
-// Tells whether the current lobby is for a campaign.
 // @retail 0x199994
 bool session_lobby_is_campaign(void)
 {
 	return session_mode_is_campaign(session_lobby_get_mode());
 }
 
-// Tells whether the given mode is a local campaign or split screen game.
+// Both local campaign and split screen run on one machine.
 // @retail 0x19999e
 bool session_mode_is_offline(long state)
 {
 	return state == 0 || state == 1;
 }
 
-// Tells whether the current lobby is for play on one machine.
 // @retail 0x1999b3
 bool session_lobby_is_offline(void)
 {
 	return session_mode_is_offline(session_lobby_get_mode());
 }
 
-// Tells whether the given mode is a system link campaign or custom game.
 // @retail 0x1999bf
 bool session_mode_is_system_link(long state)
 {
 	return state == 2 || state == 3;
 }
 
-// Tells whether the current lobby uses system link.
 // @retail 0x1999d7
 bool session_lobby_is_system_link(void)
 {
 	return session_mode_is_system_link(session_lobby_get_mode());
 }
 
-// Tells whether the given mode is an online campaign, custom game or matchmaking lobby.
 // @retail 0x1999e3
 bool session_mode_is_online(long state)
 {
 	return state == 4 || state == 5 || state == 6;
 }
 
-// Tells whether the current lobby is one of the Xbox Live game modes.
 // @retail 0x1999f9
 bool session_lobby_is_online(void)
 {
 	return session_mode_is_online(session_lobby_get_mode());
 }
 
-// Tells whether the party leader has the settings screen open.
 // @retail 0x199eaa
 byte session_leader_is_in_settings(void)
 {
@@ -221,7 +214,7 @@ byte session_leader_is_in_settings(void)
 	return result;
 }
 
-// Returns the number of players in the party, or zero without a party session.
+// The party and match counts are zero until their respective sessions are established.
 // @retail 0x199ebc
 long session_party_player_count(void)
 {
@@ -235,7 +228,6 @@ long session_party_player_count(void)
 	return result;
 }
 
-// Returns the number of players in the match session, or zero without a match.
 // @retail 0x199ef8
 long session_match_player_count(void)
 {
@@ -249,7 +241,7 @@ long session_match_player_count(void)
 	return result;
 }
 
-// Returns the number of machines in the party, or zero without a party session.
+// Each machine counts as one member even when several local players share it.
 // @retail 0x199f34
 long session_party_machine_count(void)
 {
@@ -263,7 +255,7 @@ long session_party_machine_count(void)
 	return result;
 }
 
-// Returns how many of the sixteen party player slots are unused.
+// This counts unused slots out of all 16, even if the game sets a lower player limit.
 // @retail 0x199fd6
 long session_party_free_slots(void)
 {
@@ -277,7 +269,7 @@ long session_party_free_slots(void)
 	return 16 - count;
 }
 
-// Tells whether the session permits another player and the party has an unused slot.
+// An open slot is usable only if the session's privacy, player limit and game mode allow a new player.
 // @retail 0x19a015
 bool session_party_can_add_player(void)
 {
@@ -288,7 +280,7 @@ bool session_party_can_add_player(void)
 	return false;
 }
 
-// Returns the menu choice for who may join the party, using the third choice as the default.
+// The party can be open (0), invite-only (1) or closed (2). Unknown settings appear as closed.
 // @retail 0x19a161
 long session_lobby_get_privacy(void)
 {
@@ -302,7 +294,8 @@ long session_lobby_get_privacy(void)
 	return 2;
 }
 
-// Tells whether the network state allows the menu to offer joining another player.
+// The menu blocks joining a friend while a game starts, while another join is in progress
+// and from the start of matchmaking through the end of the match.
 // @retail 0x19a250
 bool session_lobby_can_join_friend(void)
 {
@@ -320,7 +313,8 @@ bool session_lobby_can_join_friend(void)
 	return result;
 }
 
-// Maps the session state to the menu for the lobby, joining, matchmaking, play or results.
+// The session and the focused screen use the same menu codes. Matchmaking uses 2, the lobby uses 3,
+// play uses 4, results use 6 and joining uses 7. Zero means there is no active session.
 // @retail 0x19a279
 long session_lobby_get_menu_state(void)
 {
@@ -359,7 +353,7 @@ long session_lobby_get_menu_state(void)
 	return result;
 }
 
-// Tells whether the countdown is waiting at one second for all session members to be ready.
+// Countdown mode 2 holds the timer at one second until all machines are ready.
 // @retail 0x19a8ef
 bool session_countdown_is_waiting(void)
 {
@@ -371,7 +365,7 @@ bool session_countdown_is_waiting(void)
 	return result;
 }
 
-// Tells whether the network type is Xbox Live even before a game has been selected.
+// The session can use Xbox Live before the party selects a game and gets a lobby mode.
 // @retail 0x19a935
 bool session_network_is_xbox_live(void)
 {
@@ -382,8 +376,8 @@ bool network_session_manager_get_session(c_network_game_session **session);
 bool network_session_interface_get_id(s_session_id *id, byte *key);
 void __fastcall player_configuration_cache_record_session_player(s_network_session_player *player);
 
-/* when the session or the local member changed, refreshes the properties of
-   the players on the other machines */
+/* The game refreshes recent players when the session ID or membership version changes.
+   It skips local players, guests (low two flag bits) and users with a local ID (signature 0xbad00000). */
 // @retail 0x19b304
 void session_refresh_recent_players(void)
 {
@@ -421,7 +415,7 @@ void session_refresh_recent_players(void)
 		g_session_lobby_state.has_cached_membership = false;
 	}
 }
-// Counts the local controllers with a signed-in player.
+
 // @retail 0x19b3e3
 long session_count_signed_in_controllers(void)
 {
@@ -438,14 +432,14 @@ long session_count_signed_in_controllers(void)
 	return count;
 }
 
-/* the scenario's type, as the presence sees it */
+/* The scenario type determines the activity that friends see. */
 struct s_presence_scenario_view
 {
 	byte unknown00[0x10];
 	short type;
 };
 
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
+#if !GAME_BUILD // The PC version shares the window manager's clock through globals.h.
 extern dword g_window_manager_time_ms;
 #endif
 bool network_session_manager_session_unready(void);
@@ -465,8 +459,8 @@ inline long presence_controller_next(long index)
 	return next;
 }
 
-/* publishes each controller's presence: in a menu, a campaign or a
-   multiplayer game, for how many minutes, and how full the session is */
+/* Friends see the minutes spent in a menu (1), a campaign (5) or multiplayer (6).
+   The timer restarts when the activity changes. Multiplayer also reports the playlist's party limits. */
 // @retail 0x19b40b
 void session_update_controller_presence(void)
 {
@@ -507,6 +501,7 @@ void session_update_controller_presence(void)
 		g_session_lobby_state.presence_start_time = g_window_manager_time_ms;
 	}
 	minutes = (g_window_manager_time_ms - g_session_lobby_state.presence_start_time) / 60000;
+	// The value in players is the privacy code (1 to 3). It is zero outside a party or when leaving.
 	if (network_session_manager_session_unready())
 	{
 		players = session_lobby_get_privacy() + 1;
@@ -539,7 +534,7 @@ void session_update_controller_presence(void)
 	g_session_lobby_state.presence_minutes = (short)minutes;
 }
 
-// Counts the party players on this machine.
+// The membership query puts the local machine's index in host_member_index, even on a client.
 // @retail 0x199f6d
 long session_party_local_player_count(void)
 {
@@ -568,7 +563,7 @@ long session_party_local_player_count(void)
 	return count;
 }
 
-// Tells whether the player index refers to an occupied slot in the party.
+// Party and match lookups use the low 16 bits of the player index to select a slot in the occupancy mask.
 // @retail 0x19a951
 bool session_party_has_player(long player_index)
 {
@@ -596,7 +591,6 @@ bool session_party_has_player(long player_index)
 	return result;
 }
 
-// Tells whether the player index refers to an occupied slot in the match.
 // @retail 0x19a9b4
 bool session_match_has_player(long player_index)
 {
@@ -624,7 +618,7 @@ bool session_match_has_player(long player_index)
 	return result;
 }
 
-// Finds the party player for a local controller or returns -1.
+// The search covers the four player slots on this machine and returns NONE for an unassigned controller.
 // @retail 0x19aa17
 long session_party_find_controller_player(long value)
 {
@@ -658,7 +652,7 @@ long session_party_find_controller_player(long value)
 	return result;
 }
 
-// Gets the properties of a party player or returns null for an empty slot.
+// The party and match lists read the assigned properties. An empty slot returns a null pointer.
 // @retail 0x19aaa5
 byte *session_party_get_player_properties(long player_index)
 {
@@ -679,7 +673,6 @@ byte *session_party_get_player_properties(long player_index)
 	return result;
 }
 
-// Gets the properties of a match player or returns null for an empty slot.
 // @retail 0x19ab0e
 byte *session_match_get_player_properties(long player_index)
 {
@@ -700,7 +693,6 @@ byte *session_match_get_player_properties(long player_index)
 	return result;
 }
 
-// Tells whether the given party player belongs to this machine.
 // @retail 0x19ab77
 bool session_party_player_is_local(long player_index)
 {
@@ -723,7 +715,7 @@ bool session_party_player_is_local(long player_index)
 	return result;
 }
 
-// Tells whether the given party player belongs to the machine that leads the party.
+// Leadership belongs to a machine, so all players on that machine pass this test.
 // @retail 0x19abe4
 bool session_leader_has_player(long player_index)
 {
@@ -746,7 +738,7 @@ bool session_leader_has_player(long player_index)
 	return result;
 }
 
-// Returns the first player index on the machine that leads the party, or -1 if none is present.
+// This returns the first player index on the leader's machine, or NONE if it has no players.
 // @retail 0x19ac53
 short session_party_get_leader(void)
 {
@@ -776,7 +768,7 @@ short session_party_get_leader(void)
 	return result;
 }
 
-// Finds the first party player on another machine or returns -1 if all players are local.
+// A leadership transfer without a target uses this slot. The result is NONE if all players are local.
 // @retail 0x19b4e4
 long session_party_first_remote_player(void)
 {
@@ -794,7 +786,7 @@ long session_party_first_remote_player(void)
 	return result;
 }
 
-/* the game variants (matchmaking_hopper_list.cpp) */
+/* Each matchmaking playlist has a hopper that sets the rules for parties and teams. */
 struct s_surface_description;
 long network_session_interface_get_value_49c8(void);
 s_surface_description *matchmaking_hopper_get(long index);
@@ -804,7 +796,7 @@ bool matchmaking_hopper_has_teams(s_surface_description *p);
 bool network_session_interface_kick_player(long player_index);
 bool network_session_interface_ban_player(long player_index);
 
-// Tells whether the selected hopper restricts parties to one player, a size range or one team.
+// Restricted playlists require solo play, set a separate party size limit or cap a party at one team.
 // @retail 0x19a0c5
 bool session_hopper_has_party_limits(void)
 {
@@ -822,7 +814,7 @@ bool session_hopper_has_party_limits(void)
 	return result;
 }
 
-// Tells whether the selected hopper accepts parties up to the full game size.
+// In an unrestricted playlist a single party can fill the game.
 // @retail 0x19a0e6
 bool session_hopper_is_party_unrestricted(void)
 {
@@ -840,7 +832,7 @@ bool session_hopper_is_party_unrestricted(void)
 	return result;
 }
 
-// Tells whether the selected hopper limits a party to the size of one team.
+// In a type 5 hopper each party forms a team of its own.
 // @retail 0x19a107
 bool session_hopper_is_team_limited(void)
 {
@@ -858,7 +850,6 @@ bool session_hopper_is_team_limited(void)
 	return result;
 }
 
-// Tells whether the selected matchmaking hopper groups players into teams.
 // @retail 0x19a127
 bool session_hopper_has_teams(void)
 {
@@ -876,7 +867,7 @@ bool session_hopper_has_teams(void)
 	return result;
 }
 
-// Checks whether local leadership, session state and matchmaking rules allow removing a player.
+// Only the party leader can remove players. A playlist with party limits blocks removals during a match.
 // @retail 0x19a203
 bool session_party_can_boot_player(void)
 {
@@ -907,7 +898,7 @@ bool session_party_can_boot_player(void)
 	return result;
 }
 
-// Asks to remove the machine of a remote party player if the leader may do so.
+// Removing a remote player removes everyone on that machine from the party.
 // @retail 0x19a1d4
 bool session_party_boot_player(long player_index)
 {
@@ -920,7 +911,8 @@ bool session_party_boot_player(long player_index)
 	return result;
 }
 
-// Passes leadership to the chosen remote player or to the first remote player if none was specified.
+// The leader can pass control to another machine. NONE selects the first remote player.
+// Here network_session_interface_kick_player delegates leadership to the selected player's machine.
 // @retail 0x19a179
 bool session_party_transfer_leadership(long player_index)
 {
@@ -940,12 +932,11 @@ bool session_party_transfer_leadership(long player_index)
 	return result;
 }
 
-/* the voice/peer list (unknown_0b35e0.cpp) and its state */
 #include "session_search_results.h"
 
+/* The lobby tracks its search, the last membership it saw, player presence and reasons for leaving. */
 s_peer_list_globals g_session_lobby_state;
 
-/* the user interface's allocator (user_interface_allocator.cpp) */
 class c_user_interface_allocator : public c_data_allocator
 {
 public:
@@ -955,19 +946,19 @@ public:
 
 extern c_user_interface_allocator g_ui_pool_allocator;
 
-/* session_search_lists.cpp */
 bool session_search_open(long count, c_data_allocator *allocator, bool flag);
 void session_search_close(void);
 void session_search_set_running(bool start);
 
-// Opens a search for up to 32 sessions with the menu allocator and remembers whether it succeeded.
+// The browser requests space for 32 sessions from the menu allocator. A true flag selects
+// an online search and a false flag selects system link.
 // @retail 0x199b33
 void session_search_menu_open(bool flag)
 {
 	g_session_lobby_state.active = session_search_open(0x20, &g_ui_pool_allocator, flag);
 }
 
-// Closes the session search if the menu has it open.
+// The shared search ends when its last user closes it.
 // @retail 0x199b45
 void session_search_menu_close(void)
 {
@@ -978,7 +969,7 @@ void session_search_menu_close(void)
 	}
 }
 
-// Starts or pauses the search while the menu has it open.
+// Stopping the search frees the results but keeps the browser registered for a restart.
 // @retail 0x199b5b
 void session_search_menu_set_running(bool start)
 {
@@ -986,7 +977,7 @@ void session_search_menu_set_running(bool start)
 		session_search_set_running(start);
 }
 
-// Finds the next occupied search slot, starting at the beginning for -1, or returns -1 if none remain.
+// Pass NONE to begin at slot zero. Each call skips empty slots and returns NONE at the end.
 // @retail 0x199b6a
 long session_search_menu_next(long start)
 {
@@ -1008,7 +999,6 @@ long session_search_menu_next(long start)
 	return result;
 }
 
-// Tells whether the menu has an open search with a result at this index.
 // @retail 0x199ba5
 bool session_search_menu_has_result(long index)
 {
@@ -1021,7 +1011,7 @@ bool session_search_menu_has_result(long index)
 	return result;
 }
 
-// Gets the listed session description if its player count is between zero and sixteen.
+// The browser ignores a description if the reported player count falls outside the range 0 to 16.
 // @retail 0x199bbf
 byte *session_search_menu_get_description(long index)
 {
@@ -1047,7 +1037,8 @@ void unicode_string_copy(word *destination, const word *source, long maximum_cou
 void unicode_string_snprintf(word *buffer, long maximum_count, const word *format, ...);
 void network_session_interface_set_local_name(const wchar_t *machine_name, const wchar_t *session_name);
 
-// Sets the local machine and session names when networking is active, allowing an empty machine name.
+// The session name is required and can hold 31 characters. The machine name can hold 15
+// and defaults to an empty string when the caller passes a null pointer.
 // @retail 0x199bef
 bool session_lobby_set_names(const word *machine_name, const word *session_name)
 {
@@ -1088,7 +1079,7 @@ class c_ui_screen;
 typedef bool (__stdcall *dialog_closed_callback)(c_ui_screen *screen, long dialog_id);
 void dialog_ok_show(long a, long dialog_id, long b, short user_flags, dialog_choice_callback chosen, dialog_closed_callback closed);
 
-/* joins the session the search found at the index, with the local users */
+/* All local session users join the selected squad together. The status screen tracks the attempt. */
 // @retail 0x199c47
 void session_search_menu_join(long index)
 {
@@ -1109,7 +1100,8 @@ void session_search_menu_join(long index)
 	session_join_status_screen_open();
 }
 
-/* joins the target with the local users, or says there are none */
+/* The caller sets flag for an invitation so local users can join a friend's private session.
+   If nobody is signed in, only the controller that requested the join gets the dialog. */
 // @retail 0x199c94
 void session_lobby_join_target(const void *target, long controller, bool flag)
 {
@@ -1138,7 +1130,8 @@ long network_session_manager_get_match_mode(void);
 long network_session_manager_matchmaking_stage(void);
 bool __stdcall network_session_manager_player_counts(long a, long b, long c);
 
-/* the session state as the user interface shows it */
+/* The matchmaking screen uses a single stage number. In mode 3, the five steps of the search
+   and match startup occupy stages 3 through 7. Zero means there is no stage to show. */
 // @retail 0x199d7c
 long session_matchmaking_get_stage(void)
 {
@@ -1181,7 +1174,8 @@ long session_matchmaking_get_stage(void)
 	return result;
 }
 
-// Gets the current player count and limits during the matchmaking stages that gather players.
+// Stages 4 and 6 report how many players have gathered. The arguments a, b and c hold
+// the addresses of the current count, maximum and minimum, respectively.
 // @retail 0x199dc9
 bool session_matchmaking_get_counts(long a, long b, long c)
 {
@@ -1198,12 +1192,13 @@ void online_task_screen_open(long a, long b, long load, long c, long d);
 class c_online_task_screen;
 void __stdcall session_leave_task_screen_begin(c_online_task_screen *screen);
 
-/* leaves the sessions and goes back to the main menu. Retail keeps close in
-   a stack slot and pushes it from there, as its address being taken does */
+/* The task screen covers the return to the main menu. Both sessions close immediately
+   if the party has no other machines. Otherwise the session manager handles the departure. */
 // @retail 0x199e3c
 void session_lobby_begin_leave(long controller)
 {
 	bool close = session_party_machine_count() <= 1;
+	/* Taking the address of close matches the original's code. */
 	bool const *close_reference = &close;
 
 	session_lobby_leave_both(close);
@@ -1212,7 +1207,6 @@ void session_lobby_begin_leave(long controller)
 
 long __stdcall network_session_interface_check_hopper(long index);
 
-// Tells whether the party meets the entry requirements of the given matchmaking hopper.
 // @retail 0x199e6d
 bool session_lobby_can_enter_hopper(long index)
 {
@@ -1224,8 +1218,7 @@ void global_preferences_set_playlist(long value);
 
 long simulation_get_connection_stage(void);
 
-/* the string and progress the joining screen shows for the session's
-   state */
+/* The joining screen changes its message with the connection stage. Its progress bar stays empty. */
 // @retail 0x19a02d
 void __stdcall session_join_get_progress(long *string_handle, real *progress)
 {
@@ -1262,7 +1255,8 @@ void __stdcall session_join_get_progress(long *string_handle, real *progress)
 	}
 	*progress = 0.0f;
 }
-// Selects the matchmaking hopper and remembers the selection if the session accepts it.
+
+// The saved playlist changes only when the session accepts the selection.
 // @retail 0x19a0af
 void session_lobby_set_hopper(long value)
 {
@@ -1273,7 +1267,7 @@ void session_lobby_set_hopper(long value)
 void __stdcall bandwidth_estimate_add_probe_result(const byte *data);
 void network_session_interface_set_unknown64(const byte *data, long unknown84);
 
-// Updates the bandwidth estimate and gives the session interface the probe result and NAT type.
+// The probe updates the bandwidth estimate. The session also receives the NAT type in value.
 // @retail 0x19adf6
 void session_record_connection_probe(const byte *data, long value)
 {
@@ -1281,7 +1275,7 @@ void session_record_connection_probe(const byte *data, long value)
 	network_session_interface_set_unknown64(data, value);
 }
 
-/* the menu mode remembered for the next session change, NONE when none */
+/* The last known lobby mode determines where the player returns after leaving the session. */
 long g_session_lobby_pending_mode = NONE;
 
 word player_slots_signed_in_mask(void);
@@ -1304,13 +1298,13 @@ c_ui_screen *__stdcall network_squad_browser_screen_load_system_link(s_screen_pa
 c_ui_screen *__stdcall xbox_live_menu_screen_load(s_screen_parameters *parameters);
 extern bool g_main_map_change_pending;
 
-/* reacts to a change of the network session: remembers the menu mode while
-   the change is pending, then shows the dialog or the menu that follows it.
-   Retail passes all three arguments on the stack: reading the screen id
-   through its address keeps it there */
+/* While a session is active, the lobby remembers its mode. When the session ends, that mode
+   and the focused screen determine which menu or disconnect dialog appears.
+   The caller passes the menu in change, the session's menu state in pending and the screen ID in error. */
 // @retail 0x19ae0f
 void session_lobby_on_state_change(long change, long pending, long error)
 {
+	/* Reading the screen ID through its address matches the original's code. */
 	long const volatile *error_reference = &error;
 
 	if (pending)
@@ -1346,6 +1340,7 @@ void session_lobby_on_state_change(long change, long pending, long error)
 			{
 				return;
 			}
+			// If the Xbox Live menu is no longer in the history, use the lobby's return path.
 		case 3:
 		{
 			bool handled = false;
@@ -1435,6 +1430,7 @@ void session_lobby_on_state_change(long change, long pending, long error)
 			{
 				return;
 			}
+			// A player who chose to leave skips the lost connection dialog.
 			if (g_session_lobby_state.leave_was_chosen)
 			{
 				main_menu_request(0);
@@ -1526,7 +1522,8 @@ void session_lobby_on_state_change(long change, long pending, long error)
 
 bool game_loop_running();
 
-/* which of the network menus a screen belongs to */
+/* The squad browser has menu code 1. Other screens use the codes from session_lobby_get_menu_state.
+   Some screens count as part of the lobby only while a lobby mode is known. */
 // @retail 0x19b0e1
 long session_lobby_classify_screen(long screen_id)
 {
@@ -1610,13 +1607,14 @@ c_ui_screen *__stdcall matchmaking_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall session_lobby_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall session_join_status_screen_load(s_screen_parameters *parameters);
 
-/* when the session state no longer fits the menu a screen belongs to, opens
-   the menu that does, or leaves the sessions */
+/* The lobby opens the screen for the current session state, such as matchmaking or results.
+   If the session is in play but the game is not running locally, the player leaves both sessions. */
 // @retail 0x19b1c9
 void session_lobby_sync_menu(long screen_id, long menu, long state)
 {
 	if (menu == 4 && simulation_is_waiting_to_run() && game_mode_uses_network())
 	{
+		// The game waits on the joining screen until the simulation can run.
 		if (screen_id != 0xe7)
 		{
 			window_manager_open_channel_5_screen(player_slots_signed_in_mask(), (long)session_joining_screen_load);
@@ -1713,7 +1711,7 @@ void session_lobby_sync_menu(long screen_id, long menu, long state)
 	}
 }
 
-/* follows the session for the screen on top */
+/* Both steps use the screen that had focus before the menu changed. */
 // @retail 0x199b08
 void session_lobby_update_screen(void)
 {
@@ -1731,16 +1729,9 @@ void global_preferences_set_game_variant_name(wchar_t const *name);
 bool session_lobby_set_difficulty(short index);
 bool __stdcall session_lobby_set_variant(s_game_variant *variant);
 
-/* makes the variant the session's, if it is valid.
-   Standard convention (see docs/DECOMPILING.md):
-   1. Retail keeps it __stdcall (the variant on the stack, ret 4). With the
-      marker this body matches byte for byte; without it LTCG passes the
-      variant in ecx.
-   2. No data or code in retail holds its address. Its callers (session_lobby_reset_settings,
-      session_lobby_set_difficulty, session_lobby_restore_custom_game, 0x2c8159, 0x2ca284) are all LTCG game
-      code and push the variant.
-   3. Tried: taking the variant's address (it still arrives in ecx, the body
-      unchanged), and the order of its mutually recursive caller session_lobby_set_difficulty. */
+/* Choosing a variant clears the campaign difficulty and saves the variant name.
+   A null pointer clears the variant. A variant with no game type skips validation.
+   The calling convention matches the original's code. */
 // @retail 0x19a728 standard
 bool __stdcall session_lobby_set_variant(s_game_variant *variant)
 {
@@ -1758,7 +1749,7 @@ bool __stdcall session_lobby_set_variant(s_game_variant *variant)
 	return result;
 }
 
-// Sets the campaign difficulty and clears the game variant when a difficulty is selected.
+// Choosing a campaign difficulty clears the variant. Passing NONE leaves the variant in place.
 // @retail 0x19a76d
 bool session_lobby_set_difficulty(short index)
 {
@@ -1775,8 +1766,8 @@ long level_first_multiplayer_map(void);
 bool session_lobby_set_map(long campaign_id, long map_id);
 long __stdcall global_preferences_get_game_variant(byte *buffer);
 
-/* opens the last chosen map, or the first one, with the saved variant or a
-   default one */
+/* The lobby restores the last map and variant independently. If either is unavailable,
+   the first multiplayer map or the default rules take its place. */
 // @retail 0x19a864
 void session_lobby_restore_custom_game(void)
 {
@@ -1797,7 +1788,8 @@ void session_lobby_restore_custom_game(void)
 
 #include "window_channels.h"
 
-// Resets campaign choices, clears the variant for the leader and deselects the matchmaking hopper.
+// The lobby clears local campaign choices and requests a playlist reset. Only the leader
+// clears the session's variant.
 // @retail 0x199a57
 void session_lobby_reset_settings(void)
 {
@@ -1813,7 +1805,8 @@ void session_lobby_reset_settings(void)
 	session_lobby_set_hopper(NONE);
 }
 
-// Translates the join result into a status that tells the screen which error to show or when to close.
+// The join screen waits on 0 and closes without a dialog on 3. Other results select a message,
+// with 11 as the fallback for an unknown result.
 // @retail 0x199cfc
 long session_join_get_result(void)
 {
@@ -1852,7 +1845,7 @@ long session_join_get_result(void)
 	}
 }
 
-/* the string id that names each network session state */
+/* The lobby uses these default messages unless the status needs details about the party or game. */
 // @retail 0x19a50f
 long session_lobby_status_string(long state)
 {
@@ -1934,21 +1927,20 @@ long session_lobby_hopper_status(long state);
 struct s_entry_c;
 s_entry_c *level_find_multiplayer_map(long key);
 
-/* a map's entry as the session state sees it: the most players for each
-   of its player count settings */
+/* The lobby uses the map's limit for each game type to cap the number of distinct teams. */
 struct s_session_map_view
 {
 	byte unknown000[0xc54];
 	byte maximum_players[10];
 };
 
-/* the session's state for the interface: 0 none, 1 not in a session, 4 and
-   5 the members' status, 6 ready, 7 the wrong players, 8 to 10 the host's
-   states; the members' progress goes to progress. Retail keeps progress on
-   the stack: reading it through its address keeps it there */
+/* Matchmaking checks playlist eligibility. Other games check map loading and player or team counts.
+   Status 0 means there is no established party. Status 1 means the party is outside the lobby.
+   When requested, progress gives the slowest machine's map load as a fraction from 0 to 1. */
 // @retail 0x19a2ce
 long session_lobby_get_status(real *progress)
 {
+	/* Taking the address of progress matches the original's code. */
 	real *const *progress_reference = &progress;
 	long state = session_lobby_get_menu_state();
 	long result;
@@ -1984,6 +1976,7 @@ long session_lobby_get_status(real *progress)
 		switch (status)
 		{
 		case 1:
+			// Status 6 means the map copy failed here. Status 5 means it failed elsewhere.
 			if (network_session_interface_get_value_90(&percent) == 1)
 			{
 				result = 6;
@@ -1992,6 +1985,7 @@ long session_lobby_get_status(real *progress)
 			result = 5;
 			break;
 		case 2:
+			// Status 4 means at least one machine is still loading the map.
 			result = 4;
 		case 3:
 		case 4:
@@ -2003,6 +1997,8 @@ long session_lobby_get_status(real *progress)
 		}
 		if (result == 9 || result == 4)
 		{
+		// The host flag is true in campaign modes. The lobby reports 7 unless the party
+		// has exactly two local players and no remote players.
 		if (host)
 		{
 			long ready = 0;
@@ -2031,6 +2027,7 @@ long session_lobby_get_status(real *progress)
 
 			if (data && (*(dword *)(data + 0x48) & 1))
 			{
+				// Team games report 7 for no teams or more teams than the map allows.
 				long maximum = 1;
 				long count;
 				dword teams;
@@ -2081,6 +2078,8 @@ long session_lobby_get_status(real *progress)
 	}
 	if (result == 9 || result == 4)
 	{
+		// A countdown takes priority (10). Otherwise the leader gets the start prompt (9)
+		// and other players see the leader's status (8) unless they are waiting for the map (4).
 		if (network_session_interface_get_value_49ac() >= 0)
 		{
 			result = 10;
@@ -2097,10 +2096,11 @@ long session_lobby_get_status(real *progress)
 done:
 	return result;
 }
+
 bool network_session_interface_start_countdown(long user_index, bool start, long countdown, long mode);
 long session_lobby_countdown_seconds(void);
 
-/* a controller's session user (the controllers are 0xc70 bytes apart) */
+/* Each controller has a 0xc70-byte player slot. Countdown requests use its session user index. */
 struct s_countdown_controller_view
 {
 	dword flags;
@@ -2108,8 +2108,8 @@ struct s_countdown_controller_view
 	byte unknown008[0xc70 - 8];
 };
 
-/* starts the countdown for the controller's user: when ready, from the
-   given seconds; while it runs, one second down when above the minimum */
+/* The leader starts the countdown at the requested number of seconds in status 9.
+   In status 10 each press removes one second until the timer reaches minimum. */
 // @retail 0x19a78e
 bool session_lobby_advance_countdown(long controller, long countdown, long minimum)
 {
@@ -2139,8 +2139,8 @@ bool session_lobby_advance_countdown(long controller, long countdown, long minim
 	return result;
 }
 
-/* stops the countdown for the controller's user (or starts it while it
-   runs) */
+/* The leader stops the countdown. Other players can delay it by requesting a new time in seconds.
+   Mode 1 records which player requested the delay so the lobby can explain the wait. */
 // @retail 0x19a7e9
 bool session_lobby_interrupt_countdown(long controller, long value)
 {
@@ -2173,7 +2173,8 @@ bool session_lobby_interrupt_countdown(long controller, long value)
 done:
 	return result;
 }
-/* the seconds of the host's countdown, while it runs */
+
+/* The clock reads zero both when the countdown ends and when it is inactive. */
 // @retail 0x19a8d0
 long session_lobby_countdown_seconds(void)
 {
@@ -2190,7 +2191,8 @@ long session_lobby_countdown_seconds(void)
 	return result;
 }
 
-/* whether the countdown runs, or the session's mode is 2 or 3 */
+/* The lobby treats the game as starting during the countdown and while the session manager
+   is starting the game (state 2) or already in play (state 3). */
 // @retail 0x19a902
 bool session_lobby_is_starting(void)
 {
@@ -2208,7 +2210,9 @@ bool session_lobby_is_starting(void)
 		result = true;
 	return result;
 }
-/* the interface state for each network session state */
+
+/* Passing the playlist checks gives status 9. Failures map to lobby statuses 11 through 25.
+   An unknown result gives status zero. */
 // @retail 0x19a5fd
 long session_lobby_hopper_status(long state)
 {
@@ -2243,7 +2247,7 @@ long session_lobby_hopper_status(long state)
 	return result;
 }
 
-// Sets or clears the session flag that tells other players the leader is changing settings.
+// Other players see a different waiting message while the leader edits the game settings.
 // @retail 0x199e7e
 bool session_leader_set_editing(byte value)
 {
@@ -2259,7 +2263,7 @@ bool session_leader_set_editing(byte value)
 	return result;
 }
 
-// Sets who may join the party, mapping all but the first two menu choices to the third setting.
+// Any choice other than 0 or 1 closes the party to new join requests.
 // @retail 0x19a148
 bool session_lobby_set_privacy(long privacy)
 {
@@ -2280,7 +2284,6 @@ bool session_lobby_set_privacy(long privacy)
 	return network_session_interface_set_value498c(value);
 }
 
-// Asks to end the game if this machine leads the party.
 // @retail 0x19a1bd
 bool session_party_request_game_end(void)
 {
@@ -2291,7 +2294,7 @@ bool session_party_request_game_end(void)
 	return result;
 }
 
-// Sets the session map by its path, stops the countdown and remembers the map selection on success.
+// Changing the map stops the countdown. The lobby saves the map ID only if the session accepts its path.
 // @retail 0x19a6f2
 bool session_lobby_set_map(long campaign_id, long map_id)
 {
@@ -2310,7 +2313,7 @@ bool session_lobby_set_map(long campaign_id, long map_id)
 	return result;
 }
 
-// Tells whether the party includes the specified user, distinguishing guests on the same account.
+// The guest number distinguishes players who share the same account.
 // @retail 0x19acc6
 bool session_party_has_xuid(XUID const *xuid)
 {
@@ -2338,7 +2341,7 @@ bool session_party_has_xuid(XUID const *xuid)
 	return found;
 }
 
-// Finds the player with the specified user and guest number in an established session, or returns -1.
+// The search requires an established session and an exact guest number. It returns NONE on a miss.
 // @retail 0x19ad39
 long network_session_find_xuid(c_network_game_session *session, XUID const *xuid)
 {
@@ -2359,11 +2362,11 @@ long network_session_find_xuid(c_network_game_session *session, XUID const *xuid
 	}
 	return result;
 }
-/* render_device.cpp's view of the session */
+
 struct s_network_session_state_view;
 bool network_session_manager_get_active(s_network_session_state_view **out);
 
-// Finds a user in the active session and returns the player index or -1.
+// The search uses the party until the match starts, then uses the match session through results.
 // @retail 0x19ad9c
 long session_active_find_xuid(XUID const *xuid)
 {
@@ -2375,7 +2378,6 @@ long session_active_find_xuid(XUID const *xuid)
 	return result;
 }
 
-// Finds a user in the party and returns the player index or -1.
 // @retail 0x19adca
 long session_party_find_xuid(XUID const *xuid)
 {
@@ -2386,13 +2388,13 @@ long session_party_find_xuid(XUID const *xuid)
 		result = network_session_find_xuid(session, xuid);
 	return result;
 }
-/* the session manager (party_and_match_sessions.cpp) */
+
 void network_session_manager_check_joining_leader(void);
 void network_session_manager_leave_session_a(bool close);
 void network_session_manager_leave_session_b(bool close);
 bool network_session_manager_set_mode(void);
 
-/* resets the peer list's state */
+/* The lobby tries to cancel a pending join before clearing its saved membership and presence state. */
 // @retail 0x19987f
 void session_lobby_reset_tracking(void)
 {
@@ -2403,7 +2405,7 @@ void session_lobby_reset_tracking(void)
 void session_refresh_recent_players(void);
 void session_update_controller_presence(void);
 
-/* the peer list's update: the remote players' properties, then the presence */
+/* The recent players list follows session membership. The activity shown to friends follows the scenario. */
 // @retail 0x199893
 void session_lobby_update_presence(void)
 {
@@ -2411,20 +2413,22 @@ void session_lobby_update_presence(void)
 	session_update_controller_presence();
 }
 
-
-// Asks the session to return to the pregame lobby if this machine leads the party.
+// Only the party leader can send the party back to the pregame lobby.
 // @retail 0x19a942
 void session_party_return_to_lobby(void)
 {
 	if (network_session_manager_is_leader())
 		network_session_manager_set_mode();
 }
+
 long player_slots_get_campaign_level(void);
 s_record_pool *level_get_campaign_list();
 void window_manager_set_campaign_difficulty(long value);
 
-/* picks the campaign map to play: the signed in profile's, at least the
-   first one (0x69), and makes it the session's */
+
+/* The first signed-in profile or the global preferences supply the last campaign map.
+   The lobby uses its first map (0x69) if the saved map is missing or has a lower ID.
+   The leader sets the session's map and starts with difficulty 1. */
 // @retail 0x199a92
 void session_lobby_select_campaign(void)
 {
@@ -2457,8 +2461,8 @@ word *player_slot_get_name(long index);
 bool network_session_interface_set_value49a4(long value);
 void session_lobby_restore_custom_game(void);
 
-/* names the session after the first signed in controller and opens the
-   campaign (0) or the matchmaking (2) lobby */
+/* The first signed-in player gives the machine and session their names.
+   Mode 0 selects the campaign and mode 2 restores a custom game. Other values only set the names. */
 // @retail 0x199a03
 void session_lobby_initialize_game(long mode)
 {

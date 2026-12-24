@@ -1,59 +1,64 @@
+// @flags /O2 /arch:SSE /Gr
+/* The point of a prop at which an actor aims. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "props.h"
 #include "object_markers.h"
 #include "path_point_positions.h"
 
-// @flags /O2 /arch:SSE /Gr
+void __stdcall prop_update_path_location(long prop_index);
+long object_get_root(long object_index);
 
-void __stdcall prop_update_path_location(long arg_0);
-long object_get_root(long arg_0);
-
-PRIVATE __forceinline bool actor_find_prop_marker(s_prop_datum *arg_0, long arg_1, s_object_marker *arg_2)
+/* finds a marker on the outermost parent of the prop's object */
+PRIVATE __forceinline bool actor_find_prop_marker(s_prop_datum *datum, long marker_name, s_object_marker *marker)
 {
-    long local_0 = object_get_root(*(long *)((byte *)arg_0 + 0x20));
-    return object_find_markers(local_0, arg_1, arg_2, 1, false);
+    long root_index = object_get_root(*(long *)((byte *)datum + 0x20));
+    return object_find_markers(root_index, marker_name, marker, 1, false);
 }
 
-// Uses the selected marker or the perceived target point and optionally returns a relative position.
+// Gives the point at which to aim at a prop: the marker that actor_select_target_marker chose, if the prop
+// is the current target, otherwise the torso point of the prop's state. path_point_out, which is optional
+// like world_point_out, gets the point relative to the moving object that the prop stands on. Returns false
+// only if that conversion fails.
 // @retail 0x200110
-bool actor_get_prop_aim_point(long arg_0, long arg_1, point3f *arg_2, s_path_node_position *arg_3)
+bool actor_get_prop_aim_point(long actor_index, long prop_index, point3f *world_point_out, s_path_node_position *path_point_out)
 {
-    s_path_node_position *const *local_1 = &arg_3;
-    byte *local_2 = g_actors->data + (arg_0 & 0xffff) * 0x888;
-    s_prop_datum *local_3 = prop_ref_get(arg_1);
-    byte *local_4 = (byte *)prop_state_get_from_ref(local_3);
-    short local_5 = NONE;
-    if (*local_1)
+    s_path_node_position *const *path_point_reference = &path_point_out;
+    byte *actor = g_actors->data + (actor_index & 0xffff) * 0x888;
+    s_prop_datum *datum = prop_ref_get(prop_index);
+    byte *state = (byte *)prop_state_get_from_ref(datum);
+    short path_output_index = NONE;
+    if (*path_point_reference)
     {
-        prop_update_path_location(arg_1);
-        local_5 = *(short *)(local_4 + 0x54);
+        prop_update_path_location(prop_index);
+        path_output_index = *(short *)(state + 0x54);
     }
-    point3f local_6;
-    s_object_marker local_7;
-    bool local_8;
-    if (local_2[0x340] && arg_1 == *(long *)(local_2 + 0x338) &&
-        *(long *)(local_2 + 0x33c) &&
-        actor_find_prop_marker(local_3, *(long *)(local_2 + 0x33c), &local_7))
+    point3f aim_point;
+    s_object_marker marker;
+    bool result;
+    if (actor[0x340] && prop_index == *(long *)(actor + 0x338) &&
+        *(long *)(actor + 0x33c) &&
+        actor_find_prop_marker(datum, *(long *)(actor + 0x33c), &marker))
     {
-        local_6 = local_7.matrix.position;
-        local_8 = true;
+        aim_point = marker.matrix.position;
+        result = true;
     }
     else
     {
-        local_6 = *(point3f *)((byte *)prop_state_get_from_ref(local_3) + 0x10);
-        local_8 = true;
+        aim_point = *(point3f *)((byte *)prop_state_get_from_ref(datum) + 0x10);
+        result = true;
     }
-    if (arg_2)
-        *arg_2 = local_6;
-    if (*local_1)
+    if (world_point_out)
+        *world_point_out = aim_point;
+    if (*path_point_reference)
     {
-        local_8 = false;
-        if (path_node_point_from_world((short)local_5, &local_6, &(*local_1)->point))
+        result = false;
+        if (path_node_point_from_world((short)path_output_index, &aim_point, &(*path_point_reference)->point))
         {
-            (*local_1)->output_index = (short)local_5;
-            local_8 = true;
+            (*path_point_reference)->output_index = (short)path_output_index;
+            result = true;
         }
     }
-    return local_8;
+    return result;
 }

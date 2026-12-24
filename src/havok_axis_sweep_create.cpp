@@ -1,12 +1,12 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): creating an object of 0x80 bytes
-// sized by the number of bits a count needs, and destroying one.
+// Havok (third-party physics library): creates the three-axis sweep with which the world finds overlapping
+// boxes, and destroys it.
 #include "havok_tagged_objects.h"
 
-// the object for a count of at least one, built with the position of the
-// count's highest set bit
+// The sweep covers the space between two corners, given by the addresses of their vectors. `count` is the
+// number of parts to divide the x axis into; it is rounded down to a power of two, and 0 counts as 1.
 // @retail 0x2e4f70
-c_havok_world_broadphase *__cdecl havok_axis_sweep_create(long arg_0, long arg_1, int count)
+c_havok_world_broadphase *__cdecl havok_axis_sweep_create(long bounds_minimum, long bounds_maximum, int count)
 {
 	if (count == 0)
 	{
@@ -18,10 +18,10 @@ c_havok_world_broadphase *__cdecl havok_axis_sweep_create(long arg_0, long arg_1
 		count >>= 1;
 		bits++;
 	}
-	return new c_havok_world_broadphase(arg_0, arg_1, bits);
+	return new c_havok_world_broadphase(bounds_minimum, bounds_maximum, bits);
 }
 
-// Maintains sorted box endpoints on three axes for overlap detection, bounds queries and casts.
+// Releases the grid cells with their lists; the boxes and the axes release their own storage.
 // @retail 0x2e4ff0
 c_havok_axis_sweep::~c_havok_axis_sweep()
 {

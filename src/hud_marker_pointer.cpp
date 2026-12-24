@@ -1,4 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
+/* A HUD pointer aims down at an onscreen target or outward at the edge of the view.
+   Its height tells the HUD how far back to place the icons and their border. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "view_context_storage.h"
@@ -7,11 +10,11 @@
 
 struct s_float_rect;
 struct s_widget_quad;
-void interface_render_textured_widget(s_widget_quad const *arg_0, s_float_rect const *arg_1,
-	long arg_2, long arg_3, long arg_4);
+void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect const *coordinates,
+	long bitmap_tag, long bitmap_index, long shader_index);
 #include "interface_draw_inputs.h"
 
-/* the hud globals' marker kinds (+0x408) */
+/* The marker's label index selects a pointer bitmap and shader from the HUD settings. */
 struct s_hud_marker_pointer_definition
 {
 	long unknown00;
@@ -29,6 +32,7 @@ struct s_hud_marker_pointer_table
 	s_hud_marker_pointer_definition *entries;
 };
 
+/* The marker list supplies both colors. The point field holds the secondary color. */
 struct s_hud_marker_pointer_view
 {
 	bool use_full_alpha;
@@ -55,7 +59,8 @@ struct s_hud_marker_pointer_placement
 	real scale;
 };
 
-/* Draws one marker's sprite at its placement; returns the sprite's height. */
+/* The result is the scaled height in pixels, or zero if no bitmap is available.
+   Even a fully transparent pointer reserves its height. */
 // @retail 0x24e9c7
 real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_marker_pointer_placement const *placement)
 {
@@ -95,6 +100,7 @@ real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_mark
 				point2f across;
 				across.x = -placement->forward_j;
 				across.y = placement->forward_i;
+				// At the edge, size is one. This doubles only the width.
 				real size = placement->size + 1.0f;
 				planar_scale(&across, size, &across);
 				long height = (long)((bounds.y1 - bounds.y0) * bitmap->height * scale);
@@ -131,6 +137,7 @@ real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_mark
 				g_interface_draw_inputs.value18 = 0.0f;
 				g_interface_draw_inputs.marker_fill_fraction = marker->fill_fraction;
 				real alpha;
+				// Full alpha skips hiding and fading but keeps the player's HUD opacity.
 				if (marker->use_full_alpha)
 					alpha = g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * marker->alpha;
 				else if (!placement->hidden)

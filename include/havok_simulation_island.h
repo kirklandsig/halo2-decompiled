@@ -1,11 +1,7 @@
+// A simulation island groups bodies, actions, constraints and collision pairs. It tracks the
+// solver storage they need and receives changes to overlapping pairs through a second interface.
 #ifndef HAVOK_SIMULATION_ISLAND_H
 #define HAVOK_SIMULATION_ISLAND_H
-// Havok (third-party physics library): an object built on two interfaces that
-// owns seven arrays (of 4-, 16- and 8-byte elements), keeps usage figures and
-// an ordered list of entities. Retail's tables are 0x414fd0 (the first
-// interface: the destructor and the five virtuals below, in this order) and
-// 0x414fc4 (the second interface, at +0x1c). Its constructor (0x3171a0) is
-// in havok_simulation_island_init.cpp.
 #include "pair_island_recorder.h"
 #include <stddef.h>
 
@@ -13,7 +9,6 @@ class c_havok_indexed_island_entity;
 struct s_havok_island_allocation_header;
 void __cdecl havok_simulation_island_free_block(s_havok_island_allocation_header *object);
 
-// a one-byte boolean with a constructor
 struct s_havok_island_state_flag
 {
 	char value;
@@ -21,7 +16,7 @@ struct s_havok_island_state_flag
 	s_havok_island_state_flag(bool value_) : value((char)value_) {}
 };
 
-// usage figures added and taken away (0x315f60, 0x315fb0)
+// Adding a constraint can raise the peak term size. Removing one reduces only the running totals.
 struct s_havok_constraint_storage_requirements
 {
 	long maximum_term_bytes;
@@ -30,14 +25,12 @@ struct s_havok_constraint_storage_requirements
 	long result_count;
 };
 
-// storage given back to the allocator
 inline void havok_island_free_array(void *data, long size)
 {
 	g_havok_block_allocator->release_block(data, size, 0x12);
 }
 
-// an array whose capacity's top bit says it does not own its storage; it
-// starts empty
+// The high bit of the capacity marks storage the array must leave alone, including inline storage.
 #define HAVOK_ISLAND_ARRAY(name, T) \
 	struct name \
 	{ \
@@ -69,8 +62,7 @@ HAVOK_ISLAND_ARRAY(havok_island_actions, long)
 HAVOK_ISLAND_ARRAY(havok_island_agents, s_havok_island_agent_entry)
 HAVOK_ISLAND_ARRAY(island_overlap_pairs, s_havok_island_overlap_pair)
 
-// an array of four-byte values whose storage starts as one value inside the
-// object
+// The first four-byte body entry fits inside the array object.
 struct s_havok_island_body_array
 {
 	long *data;
@@ -94,8 +86,7 @@ struct s_havok_island_body_array
 	}
 };
 
-// the ordered entity list (owned like the arrays above, with 4-byte elements,
-// its storage starting as one entity inside the object)
+// The ordered list starts with room for one four-byte entity pointer inside the object.
 struct s_havok_ordered_island_constraints
 {
 	c_havok_indexed_island_entity **data;
@@ -140,7 +131,7 @@ struct s_havok_ordered_island_constraints
 	}
 };
 
-// the constructor leaves the allocation word and reference count alone
+// The constructor resets solver usage while preserving the allocation word and reference count.
 class c_havok_island_solver_usage : public c_havok_referenced_object
 {
 public:
@@ -157,6 +148,8 @@ public:
 	long result_count;
 };
 
+// The original table at 0x414fd0 holds the destructor followed by the five solver methods in order.
+// The pair listener at offset 0x1c uses the table at 0x414fc4.
 class c_havok_simulation_island : public c_havok_island_solver_usage, public c_havok_broadphase_pair_listener
 {
 public:

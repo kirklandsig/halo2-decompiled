@@ -1,9 +1,7 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a filter over pairs of 32-bit keys.
-// Two keys whose top 16 bits are equal and nonzero never pair; otherwise the
-// pair is enabled by bit (second & 31) of word (first & 31) of a 32-word
-// table. The filter answers through four interfaces: for two keys, and for
-// two objects whose keys it reads.
+// Bodies, shape children and rays use the same collision rules. Matching nonzero upper 16 bits
+// exclude a pair. Otherwise the low five bits of the first key select a mask, and the low five
+// bits of the second select the bit that allows the pair.
 #include <stddef.h>
 
 #include "pair_filter_class.h"
@@ -16,7 +14,7 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	// the object's kind, an index into a per-kind flags table
+	// The shape kind indexes the flags table.
 	virtual long slot_5() const { return 0; }
 	virtual void slot_6() {}
 	virtual void slot_7() {}
@@ -37,9 +35,7 @@ struct s_havok_filter_key_view
 	long world_ray_key;
 };
 
-// a pair's side seen as a chain: an object, the key of the part concerned
-// (-1 for the whole), and the chain it belongs to; the outermost link carries
-// the key at +0x1c
+// A part of -1 denotes the whole shape. Its filter key is at offset 0x1c in the outermost link.
 struct s_havok_filtered_shape_chain
 {
 	c_havok_filtered_collection const *object;
@@ -50,15 +46,14 @@ struct s_havok_filtered_shape_chain
 	long collision_filter;
 };
 
-// per-kind flags, bit 2: an object of that kind gives the key of its parts
+// Bit 2 marks shape kinds that supply filter keys for their children.
 struct s_havok_shape_kind_flags
 {
 	char unknown0[0x10c];
 	unsigned long flags[1];
 };
 
-// the key of a chain's part: from the first link up whose kind gives keys
-// for its parts, else 0
+// The first ancestor that supplies keys looks up the original part index. The fallback key is zero.
 __forceinline long havok_mask_filter_part_key(s_havok_shape_kind_flags const *const *kinds, s_havok_filtered_shape_chain const *chain)
 {
 	s_havok_filtered_shape_chain const *link = chain->parent;
@@ -85,8 +80,8 @@ struct s_havok_mask_filter_description
 // @retail 0x2dfba0 adjustor c_havok_collision_group_filter 0xc
 // @retail 0x2dfbb0 adjustor c_havok_collision_group_filter 0x10
 
-// Retail 0x2dfbf0 installs four interface vptrs before field_18; its
-// 32-word table ends at +0x9c. These assert storage only, not vtable identity.
+// Four interface pointers precede field_18. The 32 masks end at offset 0x9c.
+// These checks cover storage layout only.
 typedef char assert_pair_filter_size[(sizeof(c_havok_collision_group_filter) == 0x9c) ? 1 : -1];
 typedef char assert_pair_filter_field[(offsetof(c_havok_collision_group_filter, field_18) == 0x18) ? 1 : -1];
 typedef char assert_pair_filter_table[(offsetof(c_havok_collision_group_filter, enabled) == 0x1c) ? 1 : -1];
@@ -100,26 +95,24 @@ hkBool c_contact_rule_fallback::accepts(long a, long b)
 	return static_cast<c_havok_collision_group_filter &>(*this).test(a, b);
 }
 
-// Tells whether a ray may hit one child of a shape collection, by their filter keys.
+// A ray inside a collection uses its shape key to test a single child.
 // @retail 0x2df8f0
-hkBool c_havok_collision_group_filter::havok_filter_test_ray_child(void const *arg_0, void const *arg_1, long arg_2)
+hkBool c_havok_collision_group_filter::havok_filter_test_ray_child(void const *ray, void const *collection, long child_index)
 {
-	long b = ((c_havok_filtered_collection const *)arg_1)->key(arg_2);
-	return test(((s_havok_filter_key_view const *)arg_0)->shape_ray_key, b);
+	long b = ((c_havok_filtered_collection const *)collection)->key(child_index);
+	return test(((s_havok_filter_key_view const *)ray)->shape_ray_key, b);
 }
 
-// Tells whether two bodies may collide, by their filter keys.
 // @retail 0x2df9d0
-hkBool c_havok_collision_group_filter::havok_mask_filter_test_bodies(void const *arg_0, void const *arg_1)
+hkBool c_havok_collision_group_filter::havok_mask_filter_test_bodies(void const *body_a, void const *body_b)
 {
-	return test(((s_havok_filter_key_view const *)arg_0)->body_key,
-		((s_havok_filter_key_view const *)arg_1)->body_key);
+	return test(((s_havok_filter_key_view const *)body_a)->body_key,
+		((s_havok_filter_key_view const *)body_b)->body_key);
 }
 
-// the key of a chain (its outermost link's for the whole, else its part's)
-// against another object's key for one of its parts
+// Whole shapes use the root filter. Individual parts use the key supplied by an ancestor.
 // @retail 0x2dfa20
-hkBool c_havok_collision_group_filter::havok_mask_filter_test_child(s_havok_shape_kind_flags const *const *kinds, s_havok_filtered_shape_chain const *chain, long arg_2, c_havok_filtered_collection const *other, long index)
+hkBool c_havok_collision_group_filter::havok_mask_filter_test_child(s_havok_shape_kind_flags const *const *kinds, s_havok_filtered_shape_chain const *chain, long other_body, c_havok_filtered_collection const *other, long index)
 {
 	long const b = other->key(index);
 	long a;
@@ -139,15 +132,14 @@ hkBool c_havok_collision_group_filter::havok_mask_filter_test_child(s_havok_shap
 	return test(a, b);
 }
 
-// Tells whether a ray may hit a body, by their filter keys.
+// A ray tested against a body uses its world key.
 // @retail 0x2dfae0
-hkBool c_havok_collision_group_filter::havok_mask_filter_test_ray(void const *arg_0, void const *arg_1)
+hkBool c_havok_collision_group_filter::havok_mask_filter_test_ray(void const *ray, void const *body)
 {
-	return test(((s_havok_filter_key_view const *)arg_0)->world_ray_key,
-		((s_havok_filter_key_view const *)arg_1)->body_key);
+	return test(((s_havok_filter_key_view const *)ray)->world_ray_key,
+		((s_havok_filter_key_view const *)body)->body_key);
 }
 
-// Filters object pairs, shape children and rays using group exclusions and a table of enabled pairs.
 // @retail 0x2dfb30
 c_havok_collision_group_filter::c_havok_collision_group_filter(s_havok_mask_filter_description const &settings)
 {
@@ -158,7 +150,7 @@ c_havok_collision_group_filter::c_havok_collision_group_filter(s_havok_mask_filt
 	field_18 = settings.field_0;
 }
 
-// every pair enabled
+// All group pairs start enabled. The exclusion for matching upper bits still applies.
 // @retail 0x2dfbf0
 c_havok_collision_group_filter::c_havok_collision_group_filter()
 {

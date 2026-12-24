@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* SCENARIO_RAMP_GLOBALS.CPP: the interpolators' state (g_interpolator_globals) through the
-   game's lifecycle: allocated once, cleared for each new map */
+/* The game reserves space once for up to 16 scenario interpolators. Loading a map clears
+   their values and timers along with the last name looked up. */
 
 #include "base_definitions.h"
 #include "game_state_memory.h"
@@ -9,7 +9,6 @@
 
 s_interpolator_globals *g_interpolator_globals;
 
-/* allocates the interpolators' state */
 // @retail 0x134d90
 void scenario_ramps_initialize(void)
 {
@@ -22,7 +21,6 @@ void scenario_ramps_dispose(void)
 	g_interpolator_globals = 0;
 }
 
-/* clears every interpolator's state */
 // @retail 0x134de0
 void scenario_ramps_reset_for_map(void)
 {

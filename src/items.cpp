@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* ITEMS.CPP: the item object type (weapons, equipment and garbage; its
-   definition is at g_object_type_item) */
+/* Weapons, equipment and garbage share the item object type. A unit can carry or stow an item.
+   Loose items can spin, bounce, settle on a surface or detonate after a delay. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -16,21 +16,20 @@
 #include "collision_test_points.h"
 #include "game_time_step.h"
 
-/* an object's axes */
 struct s_object_axes
 {
 	vector3f forward;
 	vector3f up;
 };
 
-/* an object's velocities */
 struct s_object_velocities
 {
 	vector3f linear;
 	vector3f angular;
 };
 
-/* the object part of an item: the fields every object has */
+/* The first 0x12c bytes are common to all objects. Bit 8 of flags marks an object in the
+   level's clusters, where the game checks the item's motion and support. */
 struct s_item_object
 {
 	long definition_index;
@@ -57,7 +56,8 @@ struct s_item_object
 	byte unknown114[0x12c - 0x114];
 };
 
-/* the structure surface an item rests on */
+/* A surface belongs to the level itself when instance_index is NONE. For a breakable surface,
+   plane_index selects the bit that tells whether the surface is still intact. */
 struct s_item_surface
 {
 	short bsp_index;
@@ -67,14 +67,14 @@ struct s_item_surface
 	byte plane_index;
 };
 
-/* the object an item rests on, and where, in the space of its node */
+/* The contact point stays in the supporting node's coordinates so the item can follow the node. */
 struct s_item_support
 {
 	long object_index;
 	point3f point;
 };
 
-/* an item's spin: the axis and one tick's turn */
+/* The sine and cosine describe one tick of rotation about the spin axis. */
 struct s_item_spin
 {
 	vector3f axis;
@@ -82,8 +82,8 @@ struct s_item_spin
 	real cosine;
 };
 
-/* how the item rests: the slow impacts it has had in a row (it comes to rest at four), then the structure surface or the
-   object that holds it (the item part's flags 5 and 6 tell which) */
+/* Item flag 5 marks a rest on level geometry and flag 6 marks a rest on another object.
+   The impact count tracks consecutive slow bounces before the next contact. */
 struct s_item_rest
 {
 	s_item_surface surface;
@@ -93,7 +93,8 @@ struct s_item_rest
 	s_item_support support;
 };
 
-/* the item part (from +0x12c) */
+/* A stowed item still belongs to its carrier. The weapon flags at offset 0x16c tell the
+   game whether a weapon counts as an objective. */
 struct s_item_data
 {
 	union
@@ -130,7 +131,6 @@ struct s_item_data
 	word : 8;
 };
 
-/* the item (the object data) */
 struct s_item
 {
 	s_item_object object;
@@ -145,7 +145,6 @@ struct s_item_header
 	s_item *item;
 };
 
-/* the unit holding an item (a view of the unit) */
 struct s_item_unit
 {
 	byte unknown000[0x13c];
@@ -154,7 +153,8 @@ struct s_item_unit
 
 #define ITEM_GET(index) (((s_item_header *)g_object_headers->data)[(index) & 0xffff].item)
 
-/* the item's marker of that name; false when it has none */
+/* A missing named marker returns false even though object_find_markers supplies the first node's
+   transform as a fallback. */
 static inline bool item_marker_get(long item_index, long marker_name, s_object_marker *marker)
 {
 	return object_find_markers(item_index, marker_name, marker, 1, false) != 0;
@@ -163,7 +163,8 @@ static inline bool item_marker_get(long item_index, long marker_name, s_object_m
 void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 point3f *object_get_world_position(long object_index, point3f *result);
 
-// Wakes an item that lies still and forgets the surface it rested on.
+// Waking clears the slow impact count and the flag for level geometry. The flag for support
+// by another object stays unchanged.
 // @retail 0x10c850
 void item_wake_from_rest(long item_index)
 {
@@ -174,7 +175,7 @@ void item_wake_from_rest(long item_index)
 	word_flags_set(&item->item.flags, 5, false);
 }
 
-// Tells whether a unit holds the item and has it out, not put away.
+// A hidden weapon still counts as held in hand until the carrier stows or drops it.
 // @retail 0x10cf50
 bool item_is_held_in_hand(long item_index)
 {
@@ -186,7 +187,7 @@ bool item_is_held_in_hand(long item_index)
 	return result;
 }
 
-// Gets the position of an item, or of a marker on the unit that holds it.
+// Objective markers follow the carrier's head while the item is carried and the item itself when loose.
 // @retail 0x10da60
 void item_get_carried_position(long item_index, point3f *position)
 {
@@ -205,8 +206,8 @@ void item_get_carried_position(long item_index, point3f *position)
 	}
 }
 
-/* normalizes the vector in place and returns its old length (0 when it is
-   too short) */
+/* Normalize in place and return the old length. Lengths below 0.0001 return zero
+   and leave the vector unchanged. */
 static inline real item_axis_normalize(vector3f *v)
 {
 	real length = (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k);
@@ -222,7 +223,8 @@ static inline real item_axis_normalize(vector3f *v)
 	return length;
 }
 
-// Works out the axis and the turn of one tick from the item's angular velocity, or stops the spin.
+// Convert angular velocity in radians per second to one tick of rotation. Spin stops when the
+// item rests or its angular speed falls to 0.001 or less.
 // @retail 0x10d5f0
 void item_update_spin(long item_index)
 {
@@ -230,12 +232,12 @@ void item_update_spin(long item_index)
 	vector3f axis = item->object.velocities.angular;
 	real length = item_axis_normalize(&axis);
 
+	/* Both branches store the flag before the rotation data to match the original's code. */
 	if (length > 0.001f && !(item->object.physics_state_flags & 1))
 	{
 		real angle = length * g_game_time_globals->rate;
 
 		item->item.is_spinning = true;
-		/* stored through a pointer: retail sets the flag before the copy */
 		vector3f *spin_axis = &item->item.spin.axis;
 		*spin_axis = axis;
 		item->item.spin.sine = (real)sin(angle);
@@ -244,14 +246,14 @@ void item_update_spin(long item_index)
 	else
 	{
 		item->item.is_spinning = false;
-		/* through a pointer: retail clears the flag before loading the zero */
 		real *sine = &item->item.spin.sine;
 		*sine = 0.0f;
 		item->item.spin.cosine = 1.0f;
 	}
 }
 
-/* a collision result of collision_trace_line (as items read it) */
+/* In this view of the line trace, surface_index identifies the geometry instance and
+   material_index identifies the surface within it. */
 struct s_collision_test_result
 {
 	long type;
@@ -271,7 +273,8 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 	long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
 extern vector3f *g_real_math_down3d;
 
-// Finds the surface under a resting item again in a new part of the map, or wakes the item.
+// After a change of level geometry, trace 0.1 world units down from a resting item.
+// Wake it if neither the level nor a geometry instance supports it there.
 // @retail 0x10b190
 void __stdcall item_on_structure_loaded(long item_index)
 {
@@ -304,7 +307,7 @@ void __stdcall item_on_structure_loaded(long item_index)
 
 void item_update_scale(long item_index);
 
-// Starts a new item with no owner and no spin, and sets its creation time and scale.
+// New items start without a carrier or spin. Their age starts at the current game tick.
 // @retail 0x10b2c0
 bool __stdcall item_create(long item_index, long a, long b)
 {
@@ -321,8 +324,8 @@ bool __stdcall item_create(long item_index, long a, long b)
 	return true;
 }
 
-/* the item object type definition: its datum size, the callbacks it
-   dispatches to, and its type list (object, then item) */
+/* The size in g_object_type_item includes the common object data. The game runs the base
+   object callbacks before the item callbacks. */
 struct s_item_type_definition
 {
 	char const *name;
@@ -385,7 +388,8 @@ struct s_item_definition
 	long effect_tag_index;
 };
 
-// Scales an item: 1 while held, else the definition's scale for the kind of game, within 0.5 to 3.
+// Carried items keep scale 1. A loose item uses its game mode's scale, limited to 0.5 through 3.
+// A nonpositive setting also gives scale 1.
 // @retail 0x10dad0
 void item_update_scale(long item_index)
 {
@@ -403,7 +407,7 @@ void item_update_scale(long item_index)
 	object_change_scale(item_index, scale, 0.0f);
 }
 
-/* starts an iteration over the items (weapons, equipment and garbage) */
+/* Mask 0x1c selects weapons, equipment and garbage from the object table. */
 PRIVATE inline void item_iterator_new(s_object_table_cursor *iterator)
 {
 	iterator->signature = 0x86868686;
@@ -413,7 +417,7 @@ PRIVATE inline void item_iterator_new(s_object_table_cursor *iterator)
 	iterator->object_index = NONE;
 }
 
-// Finds an item whose detonation is counting down and gives its index; false when there is none.
+// Find the first item with a running detonation timer. On failure the caller's index stays unchanged.
 // @retail 0x10ca00
 bool __stdcall items_find_detonating(long *item_index)
 {
@@ -449,7 +453,8 @@ static inline bool item_held_by_player(long item_index)
 	return result;
 }
 
-// Notes whether a player holds the item and updates the game engine record of a weapon that has one.
+// A player's stowed items still count as carried. For an objective weapon the game also tracks
+// which player controls the carrier.
 // @retail 0x10ccc0
 void item_update_held_by_player(long item_index)
 {
@@ -468,7 +473,7 @@ void item_update_held_by_player(long item_index)
 #include "slot_handler.h"
 static __forceinline long real_to_long(real value);
 
-/* random_real_between on the first seed of g_random_seeds, inlined */
+/* This is the inline form of random_real_between using the game's deterministic seed. */
 inline real item_real_random_range(real lower, real upper)
 {
 	dword *seed = &g_random_seeds->deterministic_seed;
@@ -476,7 +481,8 @@ inline real item_real_random_range(real lower, real upper)
 	return ((upper - lower) * ((real)(*seed >> 16) * (1.0f / 65535.0f)) + lower);
 }
 
-// Starts an item's detonation countdown with a random delay and its effect, unless one is running.
+// Start the countdown effect and convert a random delay from seconds to ticks.
+// Further hits leave a running countdown alone.
 // @retail 0x10d4e0
 void item_start_detonation(long item_index)
 {
@@ -511,7 +517,7 @@ extern s_object_list *g_object_globals;
 bool predicted_resources_request(s_predicted_resource_block const *block, short mode);
 void __stdcall object_add_to_clusters(long object_index, long unknown);
 
-// Brings an item back into the world from an inventory and requests the resources it needs.
+// Taking out a stowed item requests its resources and restores its links to clusters and lights.
 // @retail 0x10cdf0
 void item_take_out_of_inventory(long object_index)
 {
@@ -533,7 +539,8 @@ void item_take_out_of_inventory(long object_index)
 	}
 }
 
-/* puts an item in an inventory: detaches it and takes it out of the world */
+/* Stowing detaches and hides the item and removes it from the level's clusters.
+   The unit keeps ownership while the item is out of the world. */
 // @retail 0x10cd50
 void item_put_in_inventory(long item_index)
 {
@@ -566,8 +573,7 @@ real vector3f_normalize_get_length(vector3f *vector);
 void object_set_position_and_axes(long object_index, point3f const *position, vector3f const *forward,
 	vector3f const *up, s_location const *location, bool flag);
 
-/* the cross product a x b, the j and k components computed before the
-   stores, so result may be either input */
+/* Computing j and k before writing the cross product lets either input double as the result. */
 static inline void item_cross_product(vector3f const *a, vector3f const *b, vector3f *result)
 {
 	real k = a->i * b->j - a->j * b->i;
@@ -578,7 +584,8 @@ static inline void item_cross_product(vector3f const *a, vector3f const *b, vect
 	result->k = k;
 }
 
-// Turns a loose item upright when its definition asks for that.
+// Definition bit 0 keeps a loose item upright. Project its heading onto the horizontal plane
+// and use world forward if the old heading was vertical.
 // @retail 0x10b360
 void item_stand_upright(long object_index)
 {
@@ -598,6 +605,7 @@ void item_stand_upright(long object_index)
 		object_set_position_and_axes(object_index, &item->object.position, forward, up, &item->object.location, false);
 	}
 }
+
 vector3f *random_unit_vector(dword *seed, vector3f *result);
 struct s_location;
 void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity,
@@ -631,6 +639,8 @@ struct s_item_collision_bsp
 	s_item_collision_instance *instances;
 };
 
+/* Level planes already use world coordinates. An instance's plane needs its rotation, scale
+   and translation before the item can measure its distance from the surface. */
 static __forceinline void item_get_support_plane(s_item &item, plane3f &plane)
 {
 	short instance_index = item.item.rest.surface.instance_index;
@@ -650,7 +660,8 @@ static __forceinline void item_get_support_plane(s_item &item, plane3f &plane)
 	}
 }
 
-// Throws an item: lifts it off what it rests on, adds the velocity and a spin; may start its detonation.
+// An impulse adds velocity and random spin to a loose item. Outside multiplayer, trigger_effect
+// also starts the countdown for items that detonate on impulse.
 // @retail 0x10cf80
 void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_effect)
 {
@@ -672,6 +683,7 @@ void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_e
 	{
 		if (!(0.0001f > length_sq3f(impulse)))
 		{
+			// Lift the item clear of its support using a point 0.05 world units above the plane.
 			if (item_marker_get(item_index, 0xc0000c1, &marker))
 			{
 				plane3f plane;
@@ -704,6 +716,7 @@ void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_e
 	else
 	{
 		dword *seed = &g_random_seeds->deterministic_seed;
+		// A nearly zero impulse still gives the item a random spin.
 		real speed = (real)sqrt((impulse->j * impulse->j + impulse->k * impulse->k) + impulse->i * impulse->i);
 		if (speed < 0.0001f)
 		{
@@ -771,7 +784,8 @@ void material_effects_play(long tag_index, long object_index, long index, long v
 dword vector3d_compress(vector3f const *vector);
 long sound_play_at_position(s_sound_position const *position, real scale, long tag_index);
 
-// Plays the effect and the sound of an item that hits something, stronger the faster it goes.
+// The impact effect and sound reach full strength at 3 world units per second.
+// When two objects collide, the smaller impact sound size selects the material effect.
 // @retail 0x10c880
 void item_play_impact_effects(long item_index, vector3f const *velocity, s_item_impact const *impact, point3f const *point)
 {
@@ -804,7 +818,6 @@ void item_play_impact_effects(long item_index, vector3f const *velocity, s_item_
 	}
 }
 
-
 void object_orientations_from_matrices(long object_index, long a);
 bool object_root_is_in_clusters(long object_index);
 void __stdcall object_relink_attached_lights(long object_index, long remove, long add, long siblings, bool flags);
@@ -817,7 +830,9 @@ void game_engine_on_objective_picked_up(long object_index, long other_index);
 void game_engine_on_objective_dropped(long object_index, long other_index);
 void weapon_request_animations(long weapon_index, long unit_index);
 
-// Gives an item to a unit or, with NONE, drops it, and updates its rest, scale, cleanup and game engine record.
+// Picking up an item clears its support, removes it from cleanup and releases its simulation entity.
+// Passing NONE drops the item and resets its creation time. Both changes update the item's scale
+// and tell the game engine who holds an objective weapon.
 // @retail 0x10ca80
 void item_set_owner_unit(long object_index, long owner_index)
 {
@@ -834,6 +849,7 @@ void item_set_owner_unit(long object_index, long owner_index)
         if (TEST_FIELD_BIT(node_flags->dirty) && object_index != NONE &&
             *(short *)((byte *)item + 0x112) != NONE)
         {
+            // The repeated test of bit 29 matches the original's code.
             if ((bool)((item->object.flags >> 29) & 1))
                 object_orientations_from_matrices(object_index, 0);
             item->object.flags &= ~0x20000000;
@@ -875,6 +891,8 @@ void item_set_owner_unit(long object_index, long owner_index)
         long old_owner = item->item.unit_index;
         if (g_current_game_options->state == 1)
         {
+            // Campaign drops get at least 30 seconds before cleanup. A player's weapon with
+            // ammunition stays off the list if item flag 8 is clear.
             bool add = true;
             if (TEST_FIELD_BIT(item->item.is_held_by_player) && header[3] == 2 && weapon_has_ammunition(object_index) &&
                 !(((byte *)item)[0x12d] & 1))
@@ -895,13 +913,13 @@ void item_set_owner_unit(long object_index, long owner_index)
     item_update_held_by_player(object_index);
 }
 
-
 #include <math.h>
 void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
 void object_move_by_marker(long index, s_object_marker const *old_parent, transform4x3f const *new_parent);
 void quaternion_rotate_point(quaternionf const *q, point3f const *v, point3f *out);
 
-// Turns a loose item so that its ground marker faces along a direction and sits at a point.
+// Align the ground marker's up axis with facing. A null origin keeps the marker in place.
+// When supplied, position receives the item's new world position after alignment.
 // @retail 0x10d710
 void item_align_to_surface(long object_index, vector3f const *facing, point3f const *origin, point3f *position)
 {
@@ -928,6 +946,7 @@ void item_align_to_surface(long object_index, vector3f const *facing, point3f co
             }
             else
             {
+                // Opposite normals give no unique turn axis. Project the old heading onto the surface.
                 vector3f side;
                 cross3f(facing, &marker.matrix.forward, &side);
                 cross3f(&side, facing, &up);
@@ -942,9 +961,10 @@ void item_align_to_surface(long object_index, vector3f const *facing, point3f co
     }
 }
 
-
 void __stdcall object_attach_by_markers(long parent_index, long marker_name, long object_index, long a);
-// Takes an item out and attaches it to a unit's marker; hidden if the unit's definition asks for it.
+
+// Bring the weapon out of inventory and join its marker to the unit's marker.
+// A unit can hide attached weapons and their lights while keeping them in hand.
 // @retail 0x10cec0
 void item_attach_to_unit_marker(long weapon_index, long unit_index, long parent_marker_name, long marker_name)
 {
@@ -964,8 +984,6 @@ void item_attach_to_unit_marker(long weapon_index, long unit_index, long parent_
     }
 }
 
-
-
 #include "physics_globals.h"
 #include "matrix_products.h"
 struct s_vehicle_ray;
@@ -976,10 +994,8 @@ void object_store_velocities(long, vector3f const *, vector3f const *, bool);
 void havok_object_set_velocity(long, void *, void *, bool);
 transform4x3f *object_node_transform(long, short);
 
-
-/* marks the object's node orientations (at +0x112, when it has any) as standing
-   or not, bit 29 of its flags; clearing the bit first rebuilds them from the
-   node matrices (biped_orientation_flag_set of bipeds.cpp, for an item) */
+/* Bit 29 keeps the stored node orientations while physics moves the item. Clearing it first
+   rebuilds the orientations from the current node matrices, as in biped_orientation_flag_set. */
 static inline void item_node_orientations_set_valid(long object_index, bool valid)
 {
 	s_item *item = ITEM_GET(object_index);
@@ -999,16 +1015,15 @@ static inline void item_node_orientations_set_valid(long object_index, bool vali
 	}
 }
 
-/* a case that cannot come (retail keeps the last case's compare and jumps to
-   the next instruction, which `__assume(0)` in the switch itself removes) */
+/* The separate helper preserves the last comparison in the original's switch. */
 static inline void unreachable_case(void)
 {
 	__assume(0);
 }
 
-/* moves an item while it is in motion: the carrier's movement and gravity, the line tested along the step, the impact's
-   effect, then either coming to rest on structure or on an object, or bouncing off (and drifting along a flowing surface);
-   a spinning item is turned about its spin axis, held at its marker when it has one */
+/* Move the item with its platform, apply gravity and trace the path of one tick.
+   A hit plays the impact effects and either leaves the item on its support or makes it bounce.
+   A spinning item at rest turns about its ground marker when it has one. */
 // @retail 0x10b850
 void __stdcall item_update_motion(long object_index)
 {
@@ -1047,6 +1062,7 @@ void __stdcall item_update_motion(long object_index)
 			if (collision_test_points(0x24909c0d, &item->object.position, &end_point, item->item.ignore_object_index, NONE,
 				(s_collision_test_result *)&collision))
 			{
+				// A hit is slow below 1.5 world units per second into the surface.
 				bool flat = collision.normal.k > 0.7071f;
 				bool slow = -dot3f(&collision.normal, &relative_velocity) < 1.5f;
 				bool can_rest = false;
@@ -1063,6 +1079,8 @@ void __stdcall item_update_motion(long object_index)
 					{
 						s_item_header *header = &((s_item_header *)g_object_headers->data)[collision.object_index & 0xffff];
 
+						// Scenery, machines, controls and light fixtures
+						// can support items regardless of their tag flags.
 						if ((1 << header->type) & 0x3c0)
 						{
 							can_rest = true;
@@ -1077,6 +1095,9 @@ void __stdcall item_update_motion(long object_index)
 					}
 					break;
 				}
+				// A slow hit can settle on a flat support at once. After four slow
+				// bounces the next slow hit ignores slope and support.
+				// Surface bit 5 always prevents rest.
 				if (((can_rest && flat && slow) || (slow && item->item.rest.slow_impact_count >= 4)) && !(collision.surface_flags & 0x20))
 				{
 					item->item.rest.slow_impact_count = 0;
@@ -1132,6 +1153,7 @@ void __stdcall item_update_motion(long object_index)
 					}
 					if (field_bit_test(collision.surface_flags, 5) && collision.type == 1)
 					{
+						// Texture scrolling sets the surface velocity.
 						vector3f flow;
 
 						if (structure_get_surface_velocity(((s_item_collision_data *)g_structure_collision_bsp)->surfaces[collision.surface_index].material_index, &flow))
@@ -1157,6 +1179,8 @@ void __stdcall item_update_motion(long object_index)
 					}
 					vector3f_add_scaled(&velocity, &collision.normal, scale, &velocity);
 					end_point = collision.point;
+					// If the hit lies inside solid geometry, step out along the
+					// normal before falling back to the previous position.
 					if (collision_point_is_inside_solid(0x24909c0d, (s_vehicle_ray *)&end_point, object_index, NONE))
 						vector3f_add_scaled((vector3f *)&collision.point, &collision.normal, 0.05f, (vector3f *)&end_point);
 					if (collision_point_is_inside_solid(0x24909c0d, (s_vehicle_ray *)&end_point, object_index, NONE))
@@ -1172,6 +1196,7 @@ void __stdcall item_update_motion(long object_index)
 			havok_object_set_velocity(object_index, &velocity, &angular_velocity, true);
 			if (came_to_rest)
 				item_update_spin(object_index);
+			// A moving item on the cleanup list gets at least another 15 seconds.
 			bool keeps_active = bit_vector_test(&item->object.flags, 14);
 			if (keeps_active)
 				object_list_update(object_index, true, real_to_long((real)g_game_time_globals->ticks_per_second * 15.0f));
@@ -1207,7 +1232,6 @@ void __stdcall item_update_motion(long object_index)
 	}
 }
 
-
 struct s_damage_owner
 {
 	long player_index;
@@ -1215,7 +1239,7 @@ struct s_damage_owner
 	short team;
 };
 
-/* a damage event (0x88 bytes) */
+/* An item detonation fills a 0x88-byte damage event centered on the item. */
 struct s_damage_event
 {
 	long definition_index;
@@ -1247,13 +1271,13 @@ struct s_damage_event
 	short unknown7e;
 	byte unknown80[4];
 #if GAME_BUILD
-	byte attack_category; /* a kind of damage and two flags: see damage.cpp */
+	/* The PC version copies the whole byte to preserve the six-bit damage kind and both flags. */
+	byte attack_category;
 #else
 	bool attack_category;
 #endif
 	byte unknown85[3];
 };
-
 
 #include "object_queries.h"
 struct s_bitmap_tag_reference_list;
@@ -1265,8 +1289,9 @@ void object_request_late_update(long);
 long breakable_surface_is_intact(long index, long bit);
 void __stdcall object_request_deletion(long);
 
-/* updates an item each tick: drops it when what it rests on goes away, damps its spin and counts down
-   its timer (a damage event at zero); returns whether it is still active */
+/* Each tick checks the support under a resting item, damps its spin and advances the detonation
+   timer. If the support breaks or disappears, gravity can start the item falling again.
+   A true result keeps the item awake. */
 // @retail 0x10b4d0
 bool __stdcall item_advance_tick(long object_index)
 {
@@ -1332,6 +1357,7 @@ bool __stdcall item_advance_tick(long object_index)
         if (item->item.detonation_ticks > 0)
         {
             --item->item.detonation_ticks;
+            // When the timer reaches zero, clients leave the blast, damage and deletion to the host.
             if (g_current_game_options->mode != 4 && item->item.detonation_ticks == 0)
             {
                 s_damage_owner owner;

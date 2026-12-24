@@ -1,109 +1,115 @@
+// @flags /O2 /arch:SSE /Gr
+/* The trigger that makes an actor on foot dive out of the way of a hazard: a dangerous unit, a projectile, a
+   moving vehicle or a wreck about to explode. */
+
 #include "base_definitions.h"
 #include "ai_actor.h"
 #include "actor_shared_records.h"
 
-// @flags /O2 /arch:SSE /Gr
+bool actor_has_uninterruptible_animation(long actor_index);
+real point_to_segment_distance_squared(point3f const *point, point3f const *segment_start, vector3f const *segment_vector);
+real ray_get_sphere_entry(point3f const *origin, vector3f const *direction, point3f const *center, real radius);
+void actor_check_threat_path(long actor_index, real distance, bool *near_point, bool *near_actor, bool *near_segment);
+bool __stdcall actor_choose_dive_side(long actor_index, short *side, real *distance, point2f *heading, bool *is_over_drop);
+bool actor_try_dive_animation(long actor_index, point2f const *heading, short side, real distance, real vertical_distance);
+void *actor_get_character_evasion_settings(long actor_index);
 
-bool actor_has_uninterruptible_animation(long arg_0);
-real point_to_segment_distance_squared(point3f const *arg_0, point3f const *arg_1, vector3f const *arg_2);
-real ray_get_sphere_entry(point3f const *arg_0, vector3f const *arg_1, point3f const *arg_2, real arg_3);
-void actor_check_threat_path(long arg_0, real arg_1, bool *arg_2, bool *arg_3, bool *arg_4);
-bool __stdcall actor_choose_dive_side(long arg_0, short *arg_1, real *arg_2, point2f *arg_3, bool *arg_4);
-bool actor_try_dive_animation(long arg_0, point2f const *arg_1, short arg_2, real arg_3, real arg_4);
-void *actor_get_character_evasion_settings(long arg_0);
-
+/* The part of the character's evasion settings used here: the chance to retreat after a dive. */
 struct s_character_dive_settings
 {
     byte field_0[0x10];
     real retreat_chance;
 };
 
-// The radius square happens after the call to point_to_segment_distance_squared, the flag is set
-// before it and the second switch assigns the flag from the condition, as in
-// retail. Register arguments are set up right to left in declared order, so
-// retail's setup means ray_get_sphere_entry takes (origin, direction, center, radius) and
-// actor_try_dive_animation (actor index, point, ...); with both orders this function matches.
+// Dives when the hazard's path over the next 1.5 seconds hits the actor and there is little time left. Hazard
+// type 1 is a unit, 2 a projectile, 3 a moving vehicle, 4 a wreck about to explode. A dive is urgent when the
+// actor is within the hazard's radius and it goes off in under 0.66 seconds (1 second for a unit), or when a
+// vehicle is less than 1 second away. Otherwise only a dive that clears the hazard's path is made, when a
+// projectile or wreck is less than 0.25 seconds away or the actor is within the radius of a unit. A dive
+// makes the actor call out (line 0x24) and may start the retreat group (0x38). The volatile result and the
+// first value of is_in_path, which actor_check_threat_path replaces, are written this way to match the
+// original's code.
 // @retail 0x1a8c30
-short __stdcall actor_behavior_dive_trigger(long arg_0, s_slot *arg_1)
+short __stdcall actor_behavior_dive_trigger(long actor_index, s_slot *slot)
 {
-    volatile short local_1 = g_actor_behavior_result_none;
-    s_actor_view *local_0 = (s_actor_view *)(g_actors->data + (arg_0 & 0xffff) * sizeof(s_actor_view));
-    if (local_0->hazard_type == 0 ||
-        ((s_prop_node_view *)g_prop_references->data)[local_0->hazard_prop_index & 0xffff].state < 1 || local_0->is_hazard_attached)
-        return (short)local_1;
-    real local_2 = local_0->hazard_bounds_radius + 3.0f;
-    if (local_0->hazard_midpoint_distance_squared > local_2 * local_2 || actor_has_uninterruptible_animation(arg_0) || local_0->unit_index == NONE)
-        return (short)local_1;
-    vector3f local_3;
-    point3f *local_17 = &local_0->hazard_position;
-    local_3.i = *(real *)((byte *)local_0 + 0x388) - local_17->x;
-    local_3.j = *(real *)((byte *)local_0 + 0x38c) - local_17->y;
-    local_3.k = *(real *)((byte *)local_0 + 0x390) - local_17->z;
-    real local_4 = local_0->hazard_radius;
-    real local_15 = point_to_segment_distance_squared(&local_0->position, local_17, &local_3);
-    bool local_5 = local_15 < local_4 * local_4;
-    actor_check_threat_path(arg_0, 0.0f, NULL, &local_5, NULL);
-    if (local_5)
+    volatile short result = g_actor_behavior_result_none;
+    s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+    if (actor->hazard_type == 0 ||
+        ((s_prop_node_view *)g_prop_references->data)[actor->hazard_prop_index & 0xffff].state < 1 || actor->is_hazard_attached)
+        return (short)result;
+    real reaction_range = actor->hazard_bounds_radius + 3.0f;
+    if (actor->hazard_midpoint_distance_squared > reaction_range * reaction_range || actor_has_uninterruptible_animation(actor_index) || actor->unit_index == NONE)
+        return (short)result;
+    vector3f hazard_path;
+    point3f *hazard_start = &actor->hazard_position;
+    hazard_path.i = *(real *)((byte *)actor + 0x388) - hazard_start->x;
+    hazard_path.j = *(real *)((byte *)actor + 0x38c) - hazard_start->y;
+    hazard_path.k = *(real *)((byte *)actor + 0x390) - hazard_start->z;
+    real danger_radius = actor->hazard_radius;
+    real path_distance_squared = point_to_segment_distance_squared(&actor->position, hazard_start, &hazard_path);
+    bool is_in_path = path_distance_squared < danger_radius * danger_radius;
+    actor_check_threat_path(actor_index, 0.0f, NULL, &is_in_path, NULL);
+    if (is_in_path)
     {
-        bool local_7 = false;
-        real local_6 = ray_get_sphere_entry(&local_0->hazard_position, &local_3, &local_0->position, local_0->hazard_radius);
-        if (local_6 < 3.402823466e38f)
-            local_6 *= 1.5f;
-        switch (local_0->hazard_type)
+        bool is_urgent = false;
+        real seconds_to_impact = ray_get_sphere_entry(&actor->hazard_position, &hazard_path, &actor->position, actor->hazard_radius);
+        if (seconds_to_impact < 3.402823466e38f)
+            seconds_to_impact *= 1.5f;
+        switch (actor->hazard_type)
         {
         case 2:
-            if (local_6 <= 0.0f && *(short *)((byte *)local_0 + 0x3ac) != NONE &&
-                0.66f > (real)*(short *)((byte *)local_0 + 0x3ac) * g_game_time_globals->rate)
-                local_7 = true;
+            if (seconds_to_impact <= 0.0f && *(short *)((byte *)actor + 0x3ac) != NONE &&
+                0.66f > (real)*(short *)((byte *)actor + 0x3ac) * g_game_time_globals->rate)
+                is_urgent = true;
             break;
         case 4:
-            if (local_6 <= 0.0f && *(short *)((byte *)local_0 + 0x3ac) != NONE &&
-                0.66f > (real)*(short *)((byte *)local_0 + 0x3ac) * g_game_time_globals->rate)
-                local_7 = true;
+            if (seconds_to_impact <= 0.0f && *(short *)((byte *)actor + 0x3ac) != NONE &&
+                0.66f > (real)*(short *)((byte *)actor + 0x3ac) * g_game_time_globals->rate)
+                is_urgent = true;
             break;
         case 1:
-            if (local_6 <= 0.0f && *(short *)((byte *)local_0 + 0x3ac) != NONE &&
-                1.0f > (real)*(short *)((byte *)local_0 + 0x3ac) * g_game_time_globals->rate)
-                local_7 = true;
+            if (seconds_to_impact <= 0.0f && *(short *)((byte *)actor + 0x3ac) != NONE &&
+                1.0f > (real)*(short *)((byte *)actor + 0x3ac) * g_game_time_globals->rate)
+                is_urgent = true;
             break;
         case 3:
-            if (1.0f > local_6)
-                local_7 = true;
+            if (1.0f > seconds_to_impact)
+                is_urgent = true;
             break;
         }
-        long local_8;
-        real local_9;
-        point2f local_10;
-        bool local_11;
-        bool local_12 = actor_choose_dive_side(arg_0, (short *)&local_8, &local_9, &local_10, &local_11);
-        if ((short)local_8 != NONE && *(bool *)((byte *)local_0 + 0x35c) && local_0->vehicle_index == NONE)
+        long dive_side;
+        real dive_distance;
+        point2f dive_heading;
+        bool is_over_drop;
+        bool clears_path = actor_choose_dive_side(actor_index, (short *)&dive_side, &dive_distance, &dive_heading, &is_over_drop);
+        if ((short)dive_side != NONE && *(bool *)((byte *)actor + 0x35c) && actor->vehicle_index == NONE)
         {
-            bool local_13 = false;
-            switch (local_0->hazard_type)
+            bool is_worthwhile = false;
+            switch (actor->hazard_type)
             {
             case 2:
             case 4:
-                local_13 = (local_12 || local_11) && 0.25f > local_6;
+                is_worthwhile = (clears_path || is_over_drop) && 0.25f > seconds_to_impact;
                 break;
             case 1:
-                if ((local_12 || local_11) && local_6 <= 0.0f)
-                    local_13 = true;
+                if ((clears_path || is_over_drop) && seconds_to_impact <= 0.0f)
+                    is_worthwhile = true;
                 break;
             case 3:
                 break;
             default:
                 goto local_done;
             }
-            if ((local_13 || local_7) && actor_try_dive_animation(arg_0, &local_10, (short)local_8, local_9, 0.0f))
+            if ((is_worthwhile || is_urgent) && actor_try_dive_animation(actor_index, &dive_heading, (short)dive_side, dive_distance, 0.0f))
             {
-                s_character_dive_settings *local_14 = (s_character_dive_settings *)actor_get_character_evasion_settings(arg_0);
-                ai_dialogue_request_actor_line(0x24, arg_0, NULL, NONE, NONE);
-                if (local_14 && local_14->retreat_chance > 0.0f &&
-                    local_14->retreat_chance > random_draw_fraction(&g_random_seeds->deterministic_seed))
-                    local_1 = 0x38;
+                s_character_dive_settings *evasion_settings = (s_character_dive_settings *)actor_get_character_evasion_settings(actor_index);
+                ai_dialogue_request_actor_line(0x24, actor_index, NULL, NONE, NONE);
+                if (evasion_settings && evasion_settings->retreat_chance > 0.0f &&
+                    evasion_settings->retreat_chance > random_draw_fraction(&g_random_seeds->deterministic_seed))
+                    result = 0x38;
             }
         }
     }
 local_done:
-    return (short)local_1;
+    return (short)result;
 }

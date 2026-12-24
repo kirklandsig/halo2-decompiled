@@ -1,5 +1,5 @@
-/* ENTITY_RELEVANCE.H: the update relevance and period of a simulation entity
-   (simulation_entity_get_update_relevance, src/simulation_relevance.cpp), which the entity definitions print */
+/* How relevant an update of a simulation entity is to its observers, and the period of its updates
+   (src/simulation_relevance.cpp). The entity definitions print both. */
 
 #ifndef ENTITY_RELEVANCE_H
 #define ENTITY_RELEVANCE_H

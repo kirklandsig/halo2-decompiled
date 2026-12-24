@@ -1,4 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
+/* The state that the graphics device draws decals with. Decals are drawn in seven layers, and each layer
+   mixes them with the picture in its own way. */
+
 #include "base_definitions.h"
 #include "reset_storage.h"
 #include "shader_storage.h"
@@ -10,7 +13,8 @@
 #include <new.h>
 #include "shader_cache.h"
 
-// Retail's start-up (0x4612b0, by 0x3762f0) constructs the shader cache in place, and nothing later does.
+// The start-up code of the original builds the shader cache in place. The PC version does it here, as nothing
+// later would.
 typedef char assert_shader_cache_storage[sizeof(s_shader_cache) == sizeof(g_shader_storage.binding_cache) ? 1 : -1];
 
 struct c_shader_cache_initializer
@@ -43,7 +47,9 @@ void vertex_stream_add(s_shader_cache *state, long a, long b, long c, byte const
 void __stdcall vertex_shader_apply(void *state);
 extern byte const g_vertex_stream_descriptor_table[63][21];
 
-// Sets the texture, depth, blend and shader states that the decals of one layer are drawn with.
+// Sets the texture, depth, blend and shader states that the decals of one layer are drawn with. Layers 0, 1
+// and 5 cover the picture by their alpha, 2 and 3 multiply it (2 by twice the decal), and 4 keeps the
+// brighter of the two. Layer 6 draws plain red without a depth test.
 // @retail 0x43a40
 void __stdcall decal_layer_set_render_state(long mode)
 {
@@ -85,6 +91,7 @@ void __stdcall decal_layer_set_render_state(long mode)
     {
         device_state_write_cached(D3DRS_CULLMODE, 0);
         device_state_write_cached(D3DRS_ZENABLE, 0);
+        // Written this way to match the original's code.
 #pragma inline_depth(0)
         device_state_write_cached(D3DRS_ZFUNC, 0x207);
         device_state_write_cached(D3DRS_ZWRITEENABLE, 1);
@@ -177,6 +184,7 @@ void __stdcall decal_layer_set_render_state(long mode)
     }
     if (mode != 6)
     {
+        // The offset moves the decals toward the viewer, off the surfaces they lie on.
         device_state_write_cached(D3DRS_SOLIDOFFSETENABLE, 1);
         real offset = -200.0f;
         device_state_write_cached(D3DRS_POLYGONOFFSETZOFFSET, *(dword *)&offset);

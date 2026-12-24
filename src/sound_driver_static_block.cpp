@@ -1,21 +1,19 @@
 // @flags /O2 /Ob1 /Gr
-#include "pool_storage.h"
-/* SOUND_DRIVER_STATIC_BLOCK.CPP: the block the 0x82 allocator (XMemAlloc,
-   xmemalloc_overrides.cpp) hands out: 0xcc bytes taken from the static memory pool
-   at startup, handed out whole to the one object of type 1 that asks */
+/* The block of 0xcc bytes that allocator 0x82 hands out (XMemAlloc in xmemalloc_overrides.cpp). It comes from
+   the static memory pool when the sound driver starts and goes whole to the one object of type 1 that asks
+   for memory. */
 
+#include "pool_storage.h"
 #include "base_definitions.h"
 #include "crc.h"
 #include <xtl.h>
 #include <string.h>
 
-/* the static memory pool (defined with the sound code, sound_driver_voices_and_fades.cpp) */
-
 /* xmemalloc_overrides.cpp */
 extern void *g_sound_driver_static_block;
 extern bool g_sound_driver_static_block_used;
 
-// Takes a small aligned block from the static memory pool and marks it free.
+// Takes the block, aligned to 16 bytes, from the static memory pool and marks it free.
 // @retail 0x12c040
 void sound_driver_static_block_initialize(void)
 {
@@ -29,7 +27,8 @@ void sound_driver_static_block_initialize(void)
 	g_sound_driver_static_block_used = false;
 }
 
-// Hands out the static block for the first object type and uses the default allocator for all others.
+// Hands out the static block for objects of type 1 and default memory for all others. It tests neither the
+// size asked for nor whether the block is already in use.
 // @retail 0x12c090
 LPVOID WINAPI sound_driver_static_block_allocate(SIZE_T dwSize, DWORD dwAllocAttributes)
 {

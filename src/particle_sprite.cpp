@@ -1,3 +1,5 @@
+// Draws one particle as a sprite: a quad with an animated bitmap.
+
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include <stddef.h>
@@ -23,6 +25,11 @@ struct s_particle_value_cache
 	void particle_inputs_ensure(dword mask);
 };
 union s_draw_sprite_uv { box2f bounds; real values[4]; };
+// The part of a particle tag that a sprite is drawn from. The flags read here are: 2 and 4 flip half of the
+// particles left to right and top to bottom, 8 ends the animation at the last frame instead of the first,
+// 0x10 gives each particle a random sequence, 0x20 does not blend between frames, 0x180 (either bit) tints
+// with the particle's color, 0x2000 adds a quarter turn, 0x10000 takes the texture bounds and the quad from
+// the tag.
 struct s_draw_sprite_definition
 {
 	dword flags;
@@ -78,6 +85,7 @@ dword __cdecl pack_color4f(color4f const *);
 long real_floored_to_long(real);
 void effect_sprite_draw_quad(point3f *,point3f *,real,real,dword,real,real *,real *,real *);
 
+// Bit 0 flips left to right, bit 1 top to bottom.
 PRIVATE inline long sprite_flip(s_draw_sprite_definition const *definition,s_draw_sprite_seed const *seed)
 {
 	long flip=(definition->flags&2) && (seed->horizontal_flip_seed&1)?1:0;
@@ -97,6 +105,7 @@ PRIVATE inline real interpolate_linear(real a,real b,real t)
 {
 	return (1.0f-t)*a+b*t;
 }
+// Writes the corner and the size of the bounds. A flipped side starts at its far end and has a negative size.
 PRIVATE inline void particle_sprite_encode_uv(box2f const *bounds,long flip,real *out)
 {
 	real dy=(flip&2)?bounds->y0-bounds->y1:bounds->y1-bounds->y0;
@@ -106,7 +115,8 @@ PRIVATE inline void particle_sprite_encode_uv(box2f const *bounds,long flip,real
 	out[0]=x; out[1]=y; out[2]=dx; out[3]=dy;
 }
 
-// Evaluates the tint, size and angle, blends frame pivots and submits one particle sprite.
+// Works out the color, size, angle and animation frame of a particle and submits its quad. The proportions
+// and the pivot of the quad are blended between the current frame and the next, like the picture.
 // @retail 0x224550
 void __stdcall particle_on_sprite_draw(s_draw_sprite_seed const *seed,s_particle_value_cache *values,
 	point3f *position,point3f *direction,real scale,color4f const *color,s_draw_sprite_context *context)
@@ -120,6 +130,7 @@ void __stdcall particle_on_sprite_draw(s_draw_sprite_seed const *seed,s_particle
 	tint.alpha=particle_evaluate_scalar_property(&definition->alpha,values->values)*color->alpha;
 	if(definition->flags&0x180)
 	{
+		// The color is doubled, so that a middle grey changes nothing.
 		color3f seed_color;
 		unpack_color3f(seed->color,&seed_color);
 		tint.red=seed_color.red*tint.red*2.0f;
@@ -130,7 +141,7 @@ void __stdcall particle_on_sprite_draw(s_draw_sprite_seed const *seed,s_particle
 	tint.green=color->green*tint.green;
 	tint.blue=color->blue*tint.blue;
 	real *components=&tint.alpha;
-	// a while loop: with a for loop here 0x131e50 below expands, where retail calls it
+	// A while loop, to match the original's code.
 	long channel=0;
 	while(channel<4)
 	{

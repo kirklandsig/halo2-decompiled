@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// relevance of one object to the observers, and a value scaled from it
+// The simulation uses the observers' positions and viewing directions to decide when a unit's
+// next control update is due. The most relevant units get the shortest interval.
+
 #include "base_definitions.h"
 #include "simulation_event_dispatch_and_controls.h"
 #include "real_math_types.h"
@@ -9,11 +11,10 @@
 struct s_relevance_observers;
 real simulation_position_get_relevance(s_relevance_observers const *observers, point3f const *position, real maximum_distance);
 
-/* the relevance thresholds live in the network configuration */
-
 __declspec(noinline) void __stdcall simulation_object_get_update_interval(long object_index, s_relevance_observers const *observers, real *relevance, long *value);
 
-// Gets the relevance of an object to the observers and the time that may pass between its updates.
+// Relevance ranges from 0 to 1. The update interval falls linearly between the two thresholds
+// in the network configuration, by default from 1000 milliseconds at 0.6 to zero at 1.
 // @retail 0x82a40
 void __stdcall simulation_object_get_update_interval(long object_index, s_relevance_observers const *observers, real *relevance, long *value)
 {

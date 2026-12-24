@@ -1,21 +1,20 @@
-/* VECTOR2F_NORMALIZE.H: a 2-D vector scaled, and made unit length through
-   that scale; src/actor_path_maneuvers.cpp and src/actor_targeting.cpp share them,
-   so they live here */
+/* Scales a planar vector, and makes it unit length. point2f_normalize.h has the same two functions for a
+   planar vector that is held in a point2f. */
 
 #ifndef VECTOR2F_NORMALIZE_H
 #define VECTOR2F_NORMALIZE_H
 
 #include "vector_magnitudes.h"
 
-/* a planar vector times a scale, into out (which may be the vector itself); the vector counterpart of the
-   point pair in src/unit_actions.cpp */
+/* out may be the vector itself */
 static inline void planar_scale(vector2f const *vector, real scale, vector2f *out)
 {
 	out->i = scale * vector->i;
 	out->j = scale * vector->j;
 }
 
-/* makes a planar vector unit length and returns the length it had, or 0 for one too short to scale */
+/* makes the vector unit length and returns the length it had; a vector shorter than 0.0001 stays as it is
+   and gives 0 */
 static inline real planar_normalize(vector2f *vector)
 {
 	real magnitude = magnitude2d(vector);

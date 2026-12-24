@@ -1,15 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): two features (a point, a segment or a
-// triangle each) cut down to the parts that meet: a point inside the other
-// side's triangle is kept alone; otherwise the closest pair of edges is
-// found and each triangle loses the corner off its closest edge.
+// The convex search reduces a pair of features to the vertex and face or the two edges
+// that determine their closest approach.
 #include <xmmintrin.h>
 #include "havok_triangle_distance.h"
 
-// the corner before each corner of a triangle, then the one after (from +2)
-
-// the closest point on the first segment, the offset from the closest point
-// on the second, and the square of that offset's length (havok_segments_find_closest_points)
+// The offset runs from the closest point on the second segment to the closest point on the first.
 struct s_havok_segment_closest_points
 {
 	__m128 first_point;
@@ -30,7 +25,6 @@ struct s_havok_oriented_triangle
 class c_havok_convex_feature_reducer
 {
 public:
-	// the corners of each side's feature, and their count
 	long first_corner_count;
 	long second_corner_count;
 	char unknown8[0x20 - 0x8];
@@ -44,7 +38,8 @@ public:
 	void havok_convex_reduce_feature_pair();
 };
 
-// Keeps a vertex projecting inside the opposite face or reduces the features to their closest edges.
+// A mask of 7 means the vertex projects inside all three edges of the opposite triangle.
+// Otherwise, keep the closest pair of edges and drop the opposite corner of each triangle.
 // @retail 0x303b80
 void c_havok_convex_feature_reducer::havok_convex_reduce_feature_pair()
 {
@@ -74,6 +69,7 @@ void c_havok_convex_feature_reducer::havok_convex_reduce_feature_pair()
 			}
 		}
 	}
+	// The corner table gives the previous corner at index i and the next at i + 2.
 	int const edges_a = (first_corner_count == 3) * 2 + 1;
 	int const edges_b = (second_corner_count == 3) * 2 + 1;
 	float best = 3.40282347e+38f;

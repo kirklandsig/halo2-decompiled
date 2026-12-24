@@ -1,13 +1,12 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): destroys an object built on the
-// reference object and two interfaces, and frees it when asked.
+// The default collision filter releases its base objects and optionally returns its storage to the allocator.
 #include "havok_default_filter.h"
 #include "pair_filter_class.h"
 
 class c_havok_collision_filter_bases;
 void __fastcall havok_collision_filter_destroy_bases(c_havok_collision_filter_bases *object);
 
-// During construction these subobjects use the collection-query interfaces.
+// The two collection interfaces each have a separate entry for destroying just that base object.
 c_havok_default_collision_filter *c_havok_collection_collision_filter::havok_default_filter_destroy(unsigned int flags)
 {
 	pair_collection_filter *part = (pair_collection_filter *)this;
@@ -32,9 +31,9 @@ c_havok_default_collision_filter *c_havok_ray_child_filter::havok_default_filter
 
 #if GAME_BUILD
 #include "havok_type_descriptor.h"
-/* The four slots havok_default_filter.h declares for the whole game (retail's table 0x4138dc): the shared functions of
-   every reference-counted object, and the filter's own descriptor, which start-up (0x379690) builds. Nothing in the
-   game asks a descriptor to create a filter, so its operations are left out. */
+
+/* The PC game shares the reference object methods and builds the filter descriptor at startup.
+   The descriptor omits creation operations because the game never creates filters through it. */
 struct s_havok_filter_class;
 extern s_havok_filter_class g_havok_filter_type;
 c_havok_type_descriptor g_havok_default_filter_type(0, (long)&g_havok_filter_type, 0, 1, 0, 0, 0, 0);
@@ -55,11 +54,11 @@ void *c_havok_filter_reference_base::v3()
 }
 #endif
 
-// through the interfaces at 0xc and 0x10
+// Calls through the collection and ray child interfaces adjust the object pointer by 0xc and 0x10.
 // @retail 0x30d230 adjustor c_havok_default_collision_filter::havok_default_filter_destroy 0xc
 // @retail 0x30d240 adjustor c_havok_default_collision_filter::havok_default_filter_destroy 0x10
 
-// Destroys the default collision filter and frees its storage when requested.
+// Bit zero requests that the allocator reclaim the filter after destruction.
 // @retail 0x30d250
 c_havok_default_collision_filter *c_havok_default_collision_filter::havok_default_filter_destroy(unsigned int flags)
 {

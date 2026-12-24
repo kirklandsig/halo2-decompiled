@@ -1,4 +1,6 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
+// A change in overflow memory use during collision detection or an island merge marks an island for recovery.
+// Cleanup checks both island lists and handles each object only once per island.
 #include "havok_components.h"
 
 struct s_havok_pending_island
@@ -39,137 +41,145 @@ struct s_havok_object_recovery_flags
 extern hkWorld *g_physics_simulation_world;
 extern bool g_havok_island_recovery_pending;
 extern bool g_havok_cleanup_in_progress;
-void __stdcall havok_object_rebuild_component(long arg_0, dword arg_1);
+void __stdcall havok_object_rebuild_component(long object_index, dword flags);
 void havok_memory_relieve_pressure();
-void havok_component_remove_from_world(s_havok_component *arg_0);
-void __stdcall object_request_deletion(long arg_0);
-void __stdcall object_physics_add_to_world(long arg_0);
+void havok_component_remove_from_world(s_havok_component *component);
+void __stdcall object_request_deletion(long object_index);
+void __stdcall object_physics_add_to_world(long object_index);
 
 bool simulation_object_is_client_copy(long object_index);
 
-/* processes the Havok islands flagged as pending in the world's two island lists */
+// Cleanup fixes the motion of client copies and requests deletion of other selected objects.
+// It returns any objects set aside for reinsertion to the physics world.
 // @retail 0x278f00
 void havok_recover_pending_islands()
 {
-	long local_0[128];
-	long local_1[128];
+	long cleanup_objects[128];
+	long reinsert_objects[128];
 	if (g_havok_island_recovery_pending && !g_havok_cleanup_in_progress)
 	{
 		g_havok_cleanup_in_progress = true;
-		for (long local_2 = 0; local_2 < 2; local_2++)
+		for (long list_index = 0; list_index < 2; list_index++)
 		{
-			s_havok_island_array *local_3;
-			if (local_2 == 0)
-				local_3 = (s_havok_island_array *)((byte *)g_physics_simulation_world + 8);
+			s_havok_island_array *island_list;
+			if (list_index == 0)
+				island_list = (s_havok_island_array *)((byte *)g_physics_simulation_world + 8);
 			else
-				local_3 = (s_havok_island_array *)((byte *)g_physics_simulation_world + 0x14);
-			for (long island_index = 0; island_index < local_3->island_count; island_index++)
+				island_list = (s_havok_island_array *)((byte *)g_physics_simulation_world + 0x14);
+			for (long island_index = 0; island_index < island_list->island_count; island_index++)
 			{
-				s_havok_pending_island *local_5 = local_3->islands[island_index];
-				if (!local_5->needs_recovery)
+				s_havok_pending_island *island = island_list->islands[island_index];
+				if (!island->needs_recovery)
 					continue;
+				// Cleanup can change the island list. Check this slot again on the next iteration.
 				island_index--;
 				do
 				{
-					local_5->needs_recovery = false;
-					long local_7 = 0;
-					long local_8 = 0;
-					long local_9 = 0;
+					island->needs_recovery = false;
+					long cleanup_count = 0;
+					long reinsert_count = 0;
+					long pass_index = 0;
+					// The first pass sets aside bipeds and machines (types 0 and 7) for reinsertion.
+					// If no other objects qualify, the second pass includes them in cleanup.
 					do
 					{
-						local_7 = 0;
-						local_8 = 0;
-						for (long local_10 = 0; local_10 < local_5->body_count; local_10++)
+						cleanup_count = 0;
+						reinsert_count = 0;
+						for (long i = 0; i < island->body_count; i++)
 						{
-							hkRigidBody *local_11 = local_5->bodies[local_10];
-							if (!local_11->m_fixed)
+							hkRigidBody *candidate = island->bodies[i];
+							if (!candidate->m_fixed)
 							{
-								long local_12 = havok_component_get(havok_entity_property_get((hkEntity *)local_11, 0x2001))->object_index;
-								s_havok_island_object_header *local_13 = &((s_havok_island_object_header *)g_object_headers->data)[local_12 & 0xffff];
-								bool local_14 = local_9 > 0 || !(((1 << local_13->object_type) & 1) || ((1 << local_13->object_type) & 0x80));
-								bool local_15 = false;
-								long local_16;
-								for (local_16 = 0; local_16 < local_7; local_16++)
+								// Property 0x2001 links the body to its physics component.
+								long object = havok_component_get(havok_entity_property_get((hkEntity *)candidate, 0x2001))->object_index;
+								s_havok_island_object_header *object_state = &((s_havok_island_object_header *)g_object_headers->data)[object & 0xffff];
+								bool cleanup_selection = pass_index > 0 || !(((1 << object_state->object_type) & 1) || ((1 << object_state->object_type) & 0x80));
+								// Several bodies can share an object. Check both lists for duplicates.
+								bool existing_entry = false;
+								long index;
+								for (index = 0; index < cleanup_count; index++)
 								{
-									if (local_0[local_16] == local_12)
+									if (cleanup_objects[index] == object)
 									{
-										local_15 = true;
+										existing_entry = true;
 										break;
 									}
 								}
-								for (local_16 = 0; local_16 < local_8; local_16++)
+								for (index = 0; index < reinsert_count; index++)
 								{
-									if (local_1[local_16] == local_12)
+									if (reinsert_objects[index] == object)
 									{
-										local_15 = true;
+										existing_entry = true;
 										break;
 									}
 								}
-								if (!local_15)
+								if (!existing_entry)
 								{
-									if (local_14)
-										local_0[local_7++] = local_12;
+									if (cleanup_selection)
+										cleanup_objects[cleanup_count++] = object;
 									else
-										local_1[local_8++] = local_12;
+										reinsert_objects[reinsert_count++] = object;
 								}
 							}
 						}
-						if (local_7 > 0)
+						if (cleanup_count > 0)
 							break;
-						local_9++;
-					} while (local_9 < 2);
-					for (long local_10 = 0; local_10 < local_7; local_10++)
+						pass_index++;
+					} while (pass_index < 2);
+					for (long i = 0; i < cleanup_count; i++)
 					{
-						long local_11 = local_0[local_10];
-						s_havok_object *local_12 = havok_object_get(local_11);
-						if (simulation_object_is_client_copy(local_11))
+						long candidate = cleanup_objects[i];
+						s_havok_object *object = havok_object_get(candidate);
+						if (simulation_object_is_client_copy(candidate))
 						{
-							((s_havok_object_recovery_flags *)local_12)->has_fixed_motion = true;
-							havok_object_rebuild_component(local_11, 0);
+							((s_havok_object_recovery_flags *)object)->has_fixed_motion = true;
+							havok_object_rebuild_component(candidate, 0);
 						}
 						else
 						{
-							bool local_13 = TEST_FIELD_BIT(((s_havok_object_recovery_flags *)local_12)->is_physics_active);
-							if (local_13)
+							// Here object_state records whether physics was active before teardown.
+							bool object_state = TEST_FIELD_BIT(((s_havok_object_recovery_flags *)object)->is_physics_active);
+							if (object_state)
 								havok_memory_relieve_pressure();
-							local_12 = havok_object_get(local_11);
-							long local_14 = local_12->havok_component_index;
-							if (local_14 != NONE)
+							object = havok_object_get(candidate);
+							long cleanup_selection = object->havok_component_index;
+							if (cleanup_selection != NONE)
 							{
-								s_havok_component *local_15 = havok_component_get(local_14);
-								long local_16 = local_15->object_index;
-								local_15->~s_havok_component();
-								record_pool_release(g_havok_components, local_14);
-								s_havok_object *local_17 = havok_object_get(local_16);
-								if (*((byte *)local_17 + 0xc0) & 1)
+								s_havok_component *existing_entry = havok_component_get(cleanup_selection);
+								long index = existing_entry->object_index;
+								existing_entry->~s_havok_component();
+								record_pool_release(g_havok_components, cleanup_selection);
+								s_havok_object *owner = havok_object_get(index);
+								if (*((byte *)owner + 0xc0) & 1)
 								{
-									local_17->havok_flag = false;
+									owner->havok_flag = false;
 									(*g_havok_object_count)--;
 								}
-								local_12->havok_component_index = NONE;
+								object->havok_component_index = NONE;
 							}
-							local_12 = havok_object_get(local_11);
-							if (*((byte *)local_12 + 0xc0) & 1)
+							object = havok_object_get(candidate);
+							if (*((byte *)object + 0xc0) & 1)
 							{
-								local_12->havok_flag = false;
+								object->havok_flag = false;
 								(*g_havok_object_count)--;
 							}
-							if (local_13)
+							if (object_state)
 							{
+								// The cleanup flag blocks both calls during recovery.
 								havok_recover_pending_islands();
 								havok_memory_relieve_pressure();
 							}
-							object_request_deletion(local_11);
+							object_request_deletion(candidate);
 						}
 					}
-					for (long local_10 = 0; local_10 < local_8; local_10++)
+					for (long i = 0; i < reinsert_count; i++)
 					{
-						long local_11 = local_1[local_10];
-						s_havok_object *local_12 = havok_object_get(local_11);
-						if (local_12->havok_component_index != NONE)
-							havok_component_remove_from_world(havok_component_get(local_12->havok_component_index));
-						((s_havok_object_recovery_flags *)local_12)->is_physics_active = false;
-						object_physics_add_to_world(local_11);
+						long candidate = reinsert_objects[i];
+						s_havok_object *object = havok_object_get(candidate);
+						if (object->havok_component_index != NONE)
+							havok_component_remove_from_world(havok_component_get(object->havok_component_index));
+						((s_havok_object_recovery_flags *)object)->is_physics_active = false;
+						object_physics_add_to_world(candidate);
 					}
 				} while (false);
 			}

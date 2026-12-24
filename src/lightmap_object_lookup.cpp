@@ -1,12 +1,10 @@
 // @flags /O2 /arch:SSE /Gr /Ob1
-/* LIGHTMAP_OBJECT_LOOKUP.CPP: the index of a scenery location among the structure
-   bsp's locations. Moved out of scenery.cpp into an /Ob1 file: retail calls
-   it out of line from 0x10a820, its only caller. */
+/* When a structure loads, scenery_find_lightmap_entry looks up the baked lighting for each
+   eligible scenery object by its placement and the checksum of its collision model. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
-/* as in scenery.cpp */
 struct s_scenery_location
 {
 	long unique_id;
@@ -31,7 +29,8 @@ struct s_bsp_locations
 	s_bsp_location_entry *entries;
 };
 
-// Finds the baked lighting entry with the same object identifier and model checksum, or -1.
+// Only placement source 0 requires a matching origin BSP. The caller passes the collision
+// model checksum in value and receives the first matching index or NONE.
 // @retail 0x10a8b0
 long lightmap_find_object_entry(s_scenery_location *location, long value)
 {
@@ -48,6 +47,7 @@ long lightmap_find_object_entry(s_scenery_location *location, long value)
 			s_bsp_location_entry *entry = &locations->entries[i];
 			byte match = (entry->object_type == location->object_type) & (entry->placement_source == location->placement_source) & (entry->unique_id == location->unique_id);
 
+			// The extra mask matches the original's code.
 			match &= 1;
 			if (match && !entry->placement_source)
 				match &= entry->origin_bsp == location->origin_bsp;

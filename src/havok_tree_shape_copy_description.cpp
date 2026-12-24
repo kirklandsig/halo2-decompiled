@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): copying an object's description out:
-// the base's values, then one field of its own.
+// A tree shape's description lets the game recreate the shape with the same child collection
+// and search tree.
+
 struct s_havok_rounded_shape_values
 {
 	long field_0;
@@ -29,7 +30,8 @@ public:
 	void havok_tree_shape_get_description(s_havok_tree_shape_values *out) const;
 };
 
-// Copies the user value, child and tree of a tree shape into a description.
+// The common export copies the user value and the child reference. The child occupies the field
+// that holds the radius in a rounded shape.
 // @retail 0x2df5b0
 void c_havok_tree_shape_source_view::havok_tree_shape_get_description(s_havok_tree_shape_values *out) const
 {

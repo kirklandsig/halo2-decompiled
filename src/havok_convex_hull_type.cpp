@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): returns the address of a static
-// object in .data.
+// The convex hull type descriptor links the hull's callbacks to the rounded shape type.
+
 #include "descriptor_callbacks.h"
 #include "convex_hull_shape.h"
 
@@ -14,7 +14,7 @@ struct s_havok_convex_hull_type
 };
 
 s_havok_convex_hull_type g_havok_convex_hull_type = {
-	c_havok_type_descriptor(0, (long)&g_havok_rounded_shape_type, g_havok_convex_hull_callback_table, 0x20, 0, 0, 0, 0) // verified at 0x378ec0
+	c_havok_type_descriptor(0, (long)&g_havok_rounded_shape_type, g_havok_convex_hull_callback_table, 0x20, 0, 0, 0, 0)
 };
 
 // @retail 0x2fd0a0

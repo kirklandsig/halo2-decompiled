@@ -1,7 +1,8 @@
+// @flags /O1 /Gr
+// Checks the line of sight from a local player's head to a scripted navigation point.
+
 #include "base_definitions.h"
 #include "globals.h"
-
-// @flags /O1 /Gr
 
 struct s_collision_test_result;
 bool local_player_is_active(long local_player_index);
@@ -17,7 +18,8 @@ struct s_nav_point_trace_result
 	byte field_26[0x5c - 0x26];
 };
 
-// Ignores the target and the root object of the local unit and returns 2 for a blocked sight line or 0 if clear.
+// The trace ignores the target object and the root of the player's unit.
+// The waypoint stores 2 for a blocked sight line and 0 for a clear one.
 // @retail 0x24da18
 long hud_nav_point_get_occlusion(point3f const *point0, point3f const *point1,
 	long ignore_unit_index, long local_player_index)

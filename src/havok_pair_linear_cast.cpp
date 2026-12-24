@@ -1,15 +1,13 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): casting the first shape of a pair
-// along a direction against the second by conservative advancement: the
-// closest points found by the handler the dispatcher's table picks for the
-// two shapes give how far the first can move before they can touch; it is
-// moved that far and the closest points found again, until they are within
-// the tolerance, the moves run out, or the shapes separate.
+// A linear cast sweeps the first shape past the second to find when they touch.
+// Each closest point query gives the gap and normal used to advance the moving shape
+// without crossing the plane that separates the shapes.
+
 #include <xmmintrin.h>
 #include "havok_agent_queries.h"
 #include "havok_closest_hit_collector.h"
 
-// six vectors copied one at a time (0x2e7d80): where a body sits
+// The cast copies all six vectors one at a time and changes only the translation in the last row.
 struct s_havok_placement_vectors
 {
 	__m128 rows[6];
@@ -17,7 +15,6 @@ struct s_havok_placement_vectors
 	s_havok_placement_vectors(const s_havok_placement_vectors &other);
 };
 
-// a shape: its type from its sixth slot
 class c_havok_cast_shape
 {
 public:
@@ -29,7 +26,6 @@ public:
 	virtual long type() const { return 0; }
 };
 
-// one side of a query: a shape, a key, where it sits, and its parent side
 struct s_havok_linear_cast_body
 {
 	c_havok_cast_shape const *shape;
@@ -50,7 +46,6 @@ struct s_havok_linear_cast_body
 	}
 };
 
-// a vector copied as a whole
 struct s_havok_cast_hit_vector
 {
 	__m128 value;
@@ -62,8 +57,8 @@ struct s_havok_cast_hit_vector
 	}
 };
 
-// a hit: its point, with the distance or fraction in the fourth lane, and
-// its normal
+// The fourth component of the point holds a separation distance for a proximity query
+// and a fraction of the full movement for a sweep hit.
 class c_havok_linear_cast_hit
 {
 public:
@@ -80,7 +75,6 @@ public:
 	void set_distance(float value) { position.value.m128_f32[3] = value; }
 };
 
-// a cast's result: the hit and the two sides
 struct s_havok_pair_cast_result
 {
 	c_havok_linear_cast_hit hit;
@@ -94,7 +88,7 @@ struct s_havok_pair_cast_result
 	}
 };
 
-// a collector of cast results that stops at its early-out fraction
+// The collector can shorten the sweep by lowering the largest fraction it accepts.
 class c_havok_cast_result_collector
 {
 public:
@@ -104,7 +98,7 @@ public:
 	float early_out;
 };
 
-// a collector of hits that stops at its early-out distance
+// Point queries measure the cutoff in distance units.
 class c_havok_cast_point_collector
 {
 public:
@@ -114,7 +108,6 @@ public:
 	virtual void add_hit(c_havok_linear_cast_hit const *candidate) {}
 };
 
-// a collector that keeps the closest hit (0x301a00)
 class c_havok_cast_nearest_collector : public c_havok_closest_hit_collector
 {
 public:
@@ -132,14 +125,12 @@ struct s_havok_cast_dispatch_table;
 
 typedef void (__cdecl *s_havok_cast_proximity_callback)(s_havok_linear_cast_body const *a, s_havok_linear_cast_body const *b, s_havok_cast_distance_query const *header, c_havok_cast_nearest_collector *collector);
 
-// the dispatcher's table of handlers that find two shapes' closest points
 struct s_havok_cast_dispatch_table
 {
 	char unknown0[0x218c];
 	s_havok_cast_proximity_callback handlers[1][32];
 };
 
-// how close counts as touching, and how many moves to try
 struct s_havok_linear_cast_limits
 {
 	char unknown0[0x18];
@@ -155,8 +146,8 @@ struct s_havok_cast_distance_query
 	s_havok_linear_cast_limits const *config;
 };
 
-// a cast: the closest-point query's header, the direction the first shape
-// moves along, and two more terms
+// The direction vector includes the full length of the sweep. Extra tolerance widens the
+// closest point search without changing which starting contacts the second collector receives.
 struct s_havok_linear_cast_input
 {
 	s_havok_cast_distance_query header;
@@ -165,7 +156,6 @@ struct s_havok_linear_cast_input
 	float extra_tolerance;
 };
 
-// the dot product of two vectors' first three terms
 inline float havok_pair_cast_dot3(__m128 const &a, __m128 const &b)
 {
 	__m128 const product = _mm_mul_ps(a, b);
@@ -174,7 +164,9 @@ inline float havok_pair_cast_dot3(__m128 const &a, __m128 const &b)
 	return result;
 }
 
-// Uses successive closest points to find a hit along a sweep and reports initial contacts separately.
+// Select the closest point routine by both shape types. The optional second collector receives
+// contacts at the starting position before the cast tests whether the shapes approach each other.
+// If the iteration limit runs out, the main collector still receives the last estimate.
 // @retail 0x2fe830
 void __cdecl havok_pair_linear_cast(void const *a_, void const *b_, void const *input_, void *collector_, void *second_collector_)
 {
@@ -202,6 +194,7 @@ void __cdecl havok_pair_linear_cast(void const *a_, void const *b_, void const *
 	{
 		second_collector->add_hit(&result);
 	}
+	// A negative projection closes the gap. A positive gap at the end rules out a hit.
 	float const approach = havok_pair_cast_dot3(closest.hit.normal, input->direction);
 	float const end_distance = closest.hit.distance() + approach;
 	if (end_distance > 0.0f)
@@ -277,8 +270,6 @@ void __cdecl havok_pair_linear_cast(void const *a_, void const *b_, void const *
 	collector->add_hit(&result);
 }
 
-// an object that finds the closest points of a pair of shapes itself, in its
-// third slot
 class c_havok_cast_proximity_query
 {
 public:
@@ -287,7 +278,9 @@ public:
 	virtual void get_closest(s_havok_linear_cast_body const *a, s_havok_linear_cast_body const *b, s_havok_cast_distance_query const *header, c_havok_cast_nearest_collector *collector) {}
 };
 
-// Advances one shape using the pair agent to find closest points and reports initial contacts separately.
+// This cast asks the pair agent for closest points at each step. It checks for a missing hit
+// only at the starting position. As in havok_pair_linear_cast, the optional second collector
+// receives starting contacts with their separation distances.
 // @retail 0x2fec10
 void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *a_, void const *b_, void const *input_, void *collector_, void *second_collector_)
 {

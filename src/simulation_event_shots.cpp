@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* SIMULATION_EVENT_SHOTS.CPP: sending the action and collision events of an object to
-   the clients (built with SSE, apart from its neighbours in
-   simulation_event_senders.cpp) */
+/* Sends the shots of weapons and the hits of projectiles to the other machines of a distributed network
+   game. */
 
 #include "base_definitions.h"
 #include "network_configuration_records.h"
@@ -11,6 +10,7 @@
 
 void __stdcall simulation_event_send_excluding_player(long a, long type, long b, long c, long size, void const *data, long d);
 
+/* Whether this machine sends the events that only the host sends: not in the client modes 2 and 4. */
 PRIVATE inline bool event_mode_sends(long mode)
 {
     switch (mode)
@@ -33,6 +33,8 @@ struct s_event_object_header
 bool simulation_unit_is_local_on_client(long index, long which);
 long simulation_object_get_owned_entity(long index);
 
+/* The player who controls a unit, or for a vehicle its gunner, or NONE. The event is not sent to the
+   machine of this player, which has done the action itself. */
 PRIVATE __forceinline long event_player(s_event_object_header const *headers, long index, long mode)
 {
     long player = NONE;
@@ -50,6 +52,7 @@ PRIVATE __forceinline long event_player(s_event_object_header const *headers, lo
 }
 
 struct s_collision_test_result;
+/* The data of the event for a projectile that hits the world. */
 struct s_collision_event_data
 {
     long definition;
@@ -62,6 +65,8 @@ struct s_collision_event_data
     short unknown32;
     s_collision_event_data() { memset(&first_scale, 0, 44); }
 };
+
+/* The same for a hit on an object, with the node that was hit. */
 struct s_collision_target_event_data : s_collision_event_data
 {
     bool flag;
@@ -85,6 +90,8 @@ long vehicle_get_outermost(long index);
 long simulation_object_get_received_entity(long index);
 bool game_is_distributed_client();
 
+/* The data of a weapon fire event. slot is the inventory slot of the weapon and group the barrel. relevance
+   is the aim target, linked_identifier and linked_slot the target of the weapon itself. */
 struct s_action_event_data
 {
     long slot;
@@ -102,7 +109,10 @@ struct s_action_event_data
     long linked_slot;
 };
 
-// Sends that a barrel fires, with its direction, target and any object it is linked to.
+// Sends that a barrel (group) of a weapon (index) fires, from the host to the others, or from the client of
+// the player who fires. target is an object that a projectile of the shot stuck to at once, or NONE, and
+// point the place on its node. A barrel with 1 at +0x34 sends nothing, as every machine makes its
+// projectiles itself.
 // @retail 0xa7d50
 void simulation_event_send_weapon_fire(long index, long group, long target, long node, point3f const *point)
 {
@@ -195,7 +205,9 @@ void simulation_event_send_weapon_fire(long index, long group, long target, long
         }
     }
 }
-// Sends the effect of a projectile that hits an object or the world.
+
+// Sends from the host the effect of a projectile that hits an object or the world. Only a hit on an object
+// that has an entity is sent as a hit on an object. flag is true if the projectile stopped.
 // @retail 0xa85c0
 void simulation_event_send_projectile_impact(long index, vector3f const *direction,
     s_collision_test_result const *collision, bool flag, real first_scale, real second_scale)

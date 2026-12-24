@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* ACTOR_FIRING_POSITION_REQUEST.CPP: choosing a reference for an actor to follow */
+/* The search for a firing position from start to end: prepare it, list the candidates, pick the best. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,7 +9,8 @@
 void __stdcall firing_position_search_prepare(long actor_index, s_firing_position_request const *request);
 s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_firing_position_request const *request, s_firing_position_candidate_view *entries, short count, s_firing_position_candidate_view *reported_entry, long *reported_owner, byte *scratch, bool *unknown3);
 
-// Prepares the search, gathers up to 512 candidates and returns the selected firing position or none.
+// Picks a firing position for the actor from up to 512 candidates, or g_firing_position_none. A swarm actor
+// never gets one. A searching actor keeps to the search areas from here on.
 // @retail 0x2605d0
 s_reference actor_find_firing_position(long actor_index, s_firing_position_request const *request, s_firing_position_candidate_view *reported_entry, long *reported_owner, byte *scratch, bool *unknown3)
 {

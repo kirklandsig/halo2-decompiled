@@ -1,8 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): reallocating its growable arrays.
+// Havok (third-party physics library): moving a growable array into a new block of memory. The top bit of an
+// array's capacity says that the array does not own its block; such a block is left alone, and the new block
+// always belongs to the array.
 #include "havok_growable_array.h"
 
-// Moves an array into a new block with room for the given number of elements.
+// Moves an array into a new block with room for `capacity` elements, which must not be fewer than it holds.
 // @retail 0x2d9160
 void __cdecl havok_array_set_capacity(void *array, long capacity, long element_size)
 {

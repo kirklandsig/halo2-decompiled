@@ -1,20 +1,18 @@
 // @flags /O1 /Oi /Gr
-/* PROFILE_MODE_SCREEN.CPP: the screen (id 0xa) whose list shows the four
-   saved profiles a controller can sign in with; opened either to sign in
-   locally or to sign in online as well (loop_allocator.h) */
+/* The screen on which a controller signs in with one of the saved profiles, four of which show at a time. It
+   opens either for a local sign-in or for one that also signs the profile in online. */
 
 #include "screen_widgets.h"
 #include "loop_allocator.h"
 #include <new>
 
-/* the list's item widgets */
 // @retail 0x18f3ba
 void *c_profile_mode_list::get_item_data()
 {
 	return entries;
 }
 
-/* the list's profiles (always four) */
+/* the cached profiles of the four items */
 // @retail 0x18f3c1
 void *c_profile_mode_list::get_items(long *count)
 {
@@ -32,23 +30,20 @@ void c_profile_mode_screen::v17()
 	menu.is_online_sign_in = sign_in_online;
 }
 
-/* the load proc that rebuilds this screen in its mode */
+/* the load procedure that opens this screen again in the same mode */
 // @retail 0x18f503
 screen_load_proc c_profile_mode_screen::get_load_proc()
 {
 	return sign_in_online ? profile_mode_screen_load_online : profile_mode_screen_load;
 }
 
-// Provides four profile entries and their list widgets for the local or online sign-in screen.
 // @retail 0x18f533 destructor c_profile_mode_screen
 
-// Provides four profile entries and their list widgets for the local or online sign-in screen.
 // @retail 0x18f517 deleting c_profile_mode_screen
 
-// Provides four profile entries and their list widgets for the local or online sign-in screen.
 // @retail 0x18f3f0 destructor c_profile_selection_list_base
 
-// Provides four profile entries and their list widgets for the local or online sign-in screen.
+/* Lists the saved profiles in four items, each with a cached copy of the profile it shows. */
 // @retail 0x18f372
 c_profile_mode_list::c_profile_mode_list(word user_flags) : c_profile_selection_list_base(user_flags)
 {

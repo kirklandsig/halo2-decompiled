@@ -1,11 +1,12 @@
 // @flags /O2 /Gr
-/* GAME_BSP_END.CPP: runs every subsystem's +0x14 callback, last to
-   first, then clears the current index */
+/* The end of play in a structure bsp, one of the parts that a map is loaded in: tells every subsystem of the
+   game that it is about to go away. game_bsp_begin.cpp holds the counterpart. */
 
 #include "game_subsystem_callbacks.h"
 #include "globals.h"
 
-// Calls the leave structure bsp function of every subsystem, last to first, and forgets the bsp index.
+// Calls the bsp_end function of every subsystem, last to first, so that they end in the opposite order of
+// their start. Then the game has no current structure bsp.
 // @retail 0x137da0
 void game_bsp_end()
 {

@@ -1,5 +1,7 @@
 #ifndef HAVOK_CONSTRAINT_MANAGER_H
 #define HAVOK_CONSTRAINT_MANAGER_H
+// Havok (third-party physics library): the manager of the contact points between two bodies. It holds their
+// contact constraint, adds, refreshes and removes points by id, and tells the listeners about them.
 #include "havok_simple_contact_manager.h"
 #include "havok_constraint_aggregate.h"
 #include "havok_contact_constraints.h"
@@ -11,6 +13,8 @@ public:
 	hkBool() {}
 	char m_bool;
 };
+
+// the world, as far as the manager needs it to take its constraint out again
 class c_havok_component_removal_view
 {
 public:
@@ -18,6 +22,8 @@ public:
 	char is_locked;
 	hkBool havok_world_remove_constraint(void *entry);
 };
+
+// remaining_update_count is the number of updates until the listeners hear of the refreshed points again.
 class c_havok_contact_constraint_manager : public c_havok_referenced_object
 {
 public:

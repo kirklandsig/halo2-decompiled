@@ -1,3 +1,6 @@
+// @flags /O2 /arch:SSE /Gr
+// Drawing one particle of a particle model: a small mesh with a turn, scale and color of its own.
+
 #include "base_definitions.h"
 #include "frame_storage.h"
 #include "globals.h"
@@ -8,8 +11,6 @@
 #include <math.h>
 #include <stddef.h>
 
-// @flags /O2 /arch:SSE /Gr
-
 struct s_tag_data { long size; byte *address; };
 struct s_particle_property
 {
@@ -18,6 +19,8 @@ struct s_particle_property
 	short modifier_index;
 	s_tag_data function;
 };
+
+/* the particle inputs that the properties use; bit i of mask says that values[i] is up to date */
 struct s_draw_value_cache
 {
 	real values[17];
@@ -26,11 +29,21 @@ struct s_draw_value_cache
 	void *location;
 	void const *particle;
 };
+
+/* one mesh of the model, as a part of the index list */
 struct s_draw_index_span
 {
 	byte field_0[4];
 	word first, count;
 };
+
+/* A particle model tag. Each span is one mesh, input_mask has a bit for each particle input that the
+   properties use, and orientation is:
+   0: facing the camera
+   1: along the direction of travel, turned about its left axis
+   2: along the direction of travel, turned about its up axis
+   3: upright and following the camera's heading, turned about its left axis
+   4: upright and following the camera's heading, turned about its up axis */
 struct s_draw_mesh_definition
 {
 	long field_0;
@@ -45,7 +58,11 @@ struct s_draw_mesh_definition
 	byte field_98[0xd8-0x98];
 	dword input_mask;
 };
+
+/* constant_index is the vertex input that takes the color, or NONE if the vertex program has none */
 struct s_draw_mesh_context { s_draw_mesh_definition const *definition; long constant_index; };
+
+/* a particle, as far as the random number that picks its mesh */
 struct s_draw_mesh_seed { byte field_0[0x1a]; word mesh_seed; };
 
 typedef char check_draw_mesh_mask[offsetof(s_draw_mesh_definition, input_mask)==0xd8?1:-1];
@@ -57,11 +74,9 @@ vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
 matrix3x3 *matrix3x3_concatenate(matrix3x3 const *right, matrix3x3 const *left, matrix3x3 *out);
 void texture_stages_apply();
 
-/* the rotation by an angle (given as its sine and cosine) about a unit axis, with the i-j term
-   as (t * i) * j, the text of the matched camera_shake_randomize_transform: retail's copy for the
-   g_real_math_up3d axis forms the term that way and its other copy as (j * t) * i
-   (axis_rotation_from_sine_cosine in axis_rotation_matrix.h); VC keeps a parenthesised float product's order
-   and reschedules an unparenthesised chain, so particle_on_model_draw needs both texts (byte match) */
+/* The rotation by an angle, given as its sine and cosine, about a unit axis. It gives the same matrix as
+   axis_rotation_from_sine_cosine (axis_rotation_matrix.h) but multiplies in another order. Written this way
+   to match the original's code. */
 PRIVATE __forceinline void draw_rotation_up(vector3f const *axis, real sine, real cosine, matrix3x3 *out)
 {
 	vector3f axis_squared, axis_sine;
@@ -85,7 +100,10 @@ PRIVATE __forceinline void draw_rotation_up(vector3f const *axis, real sine, rea
 	out->left.k=tkj+axis_sine.i;
 }
 
-// Selects a mesh by seed, sets its orientation, scale, position and color, and draws its triangles.
+// Draws one particle: picks a mesh by the particle's random number, turns it by the angle property (in full
+// turns) and by the model's orientation, scales it by the three scale properties and by scale, and draws its
+// triangles. The matrix and position go into vertex inputs 12 to 14, one row each. direction is the direction
+// of travel. particle_location_visit_particles calls it for every particle.
 // @retail 0x224fd0
 void __stdcall particle_on_model_draw(s_draw_mesh_seed const *seed, s_draw_value_cache *values,
 	point3f const *position, vector3f const *direction, real scale, color4f const *color,
@@ -93,6 +111,7 @@ void __stdcall particle_on_model_draw(s_draw_mesh_seed const *seed, s_draw_value
 {
 	s_draw_mesh_definition const *definition=context->definition;
 	s_draw_index_span const *span=&definition->spans[seed->mesh_seed%definition->span_count];
+	/* 0xf80f: the inputs that belong to the particle itself; the caller has the others ready */
 	dword mask=definition->input_mask&0xf80f;
 	particle_evaluate_inputs(~values->mask&mask,values->system,values->location,values->particle,values->values);
 	values->mask|=mask;
@@ -144,7 +163,7 @@ void __stdcall particle_on_model_draw(s_draw_mesh_seed const *seed, s_draw_value
 	D3DDevice_SetVertexData4f(12,rotation.forward.i,rotation.left.i,rotation.up.i,position->x);
 	D3DDevice_SetVertexData4f(13,rotation.forward.j,rotation.left.j,rotation.up.j,position->y);
 	D3DDevice_SetVertexData4f(14,rotation.forward.k,rotation.left.k,rotation.up.k,position->z);
-	/* the colour through the device's inline method: the basis crosses above then take retail's operand order (byte match) */
+	/* Written this way to match the original's code. */
 	if(context->constant_index!=NONE)
 		D3DDevice::SetVertexData4f(context->constant_index,color->red,color->green,color->blue,color->alpha);
 	word count=span->count, first=span->first;

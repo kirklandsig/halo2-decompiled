@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): an object that holds a reference to
-// another destroys it when it holds the last reference.
+// Destroying a transform shape releases its child and destroys it if this was the last reference.
+
 #include "child_transform.h"
 
 class c_havok_deletable_child
@@ -16,8 +16,7 @@ c_child_transform::~c_child_transform()
 	object->reference_count--;
 	if (object->reference_count == 0)
 	{
-		// the deleting destructor, first in the vtable, without the null test
-		// `delete` adds
+		// Calling the first virtual slot directly skips the null check that delete would add.
 		((c_havok_deletable_child *)object)->destroy(1);
 	}
 }

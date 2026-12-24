@@ -1,9 +1,12 @@
 // @flags /O2 /Ob1 /Gr
-/* PHYSICS_MODEL_BLOCKS.CPP: the shape blocks of a physics model */
+/* Access to the tag blocks of a physics model: the constraints (joints) of six kinds, a walk over all of
+   them, and the shapes that the model's tag refers to by type and index. */
 
 #include "base_definitions.h"
 #include "impacts.h"
 
+// Gets the tag block of the constraints of one kind and the size of its elements. key->type is the kind: 0
+// hinge, 1 limited hinge, 2 ragdoll joint, 3 spring, 4 ball and socket, 5 prismatic joint.
 // @retail 0x1eb1b0
 s_impact_tag_block *physics_model_shape_block_get(
 	byte *physics_model,
@@ -44,6 +47,7 @@ s_impact_tag_block *physics_model_shape_block_get(
 	return block;
 }
 
+/* the place in a walk over the constraints (physics_constraint_iterator.h) */
 struct s_physics_constraint_iterator
 {
 	byte *physics;
@@ -51,7 +55,8 @@ struct s_physics_constraint_iterator
 	short index;
 };
 
-// Positions the iterator at the first constraint, skipping empty blocks.
+// Moves the iterator to the first constraint, past empty blocks. The volatile local here and in
+// physics_model_constraint_iterator_advance matches the original's code.
 // @retail 0x1eb110
 void physics_model_constraint_iterator_begin(s_physics_constraint_iterator *iterator)
 {
@@ -77,7 +82,7 @@ void physics_model_constraint_iterator_begin(s_physics_constraint_iterator *iter
 	}
 }
 
-// Moves to the next constraint, continuing through later blocks as needed.
+// Moves the iterator to the next constraint, in the next block that has one when its own block ends.
 // @retail 0x1eb160
 void physics_model_constraint_iterator_advance(s_physics_constraint_iterator *iterator)
 {
@@ -102,6 +107,7 @@ void physics_model_constraint_iterator_advance(s_physics_constraint_iterator *it
 	}
 }
 
+/* the blocks of a physics model's tag that hold shapes */
 struct s_shape_block_table
 {
 	byte field_0[0x48];
@@ -114,7 +120,8 @@ struct s_shape_block_table
 	s_impact_tag_block phantom_shapes;
 };
 
-// Returns the shape for a model block type and index, or null for an unknown type.
+// Gets the shape that a type and an index name, or null for an unknown type. In the first six blocks the
+// shape lies behind the tag's own values, 0x20 to 0x40 bytes into the element. index is not checked.
 // @retail 0x1eaf30
 void *physics_model_resolve_shape_key(short type, s_shape_block_table *table, short index)
 {

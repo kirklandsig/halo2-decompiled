@@ -1,11 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a bounding sphere's radius grown to
-// take in a shape's box: half the box's diagonal plus the distance from the
-// sphere's centre to the box's centre.
+// The sweep radius encloses the shape's local bounding box even when the centre
+// of mass lies away from the centre of the box.
 #include <xmmintrin.h>
 #include "sphere_motion.h"
 
-// the identity transform: three unit axes and a zero position
+
 extern __declspec(align(16)) const float g_havok_identity_transform[16] = {
 	1.0f, 0.0f, 0.0f, 0.0f,
 	0.0f, 1.0f, 0.0f, 0.0f,
@@ -15,7 +14,6 @@ extern __declspec(align(16)) const float g_havok_identity_transform[16] = {
 
 struct s_havok_shape_bounds_transform;
 
-// a box given by its two corners
 struct s_havok_local_shape_bounds
 {
 	__m128 minimum;
@@ -31,7 +29,7 @@ public:
 	virtual void slot_3() {}
 	virtual void slot_4() {}
 	virtual void slot_5() {}
-	// the shape's bounds under a transform, widened by a tolerance
+	// The tolerance expands the transformed bounds.
 	virtual void bounds(s_havok_shape_bounds_transform const *transform, float tolerance, s_havok_local_shape_bounds *out) const {}
 };
 
@@ -54,14 +52,12 @@ public:
 	void havok_motion_compute_bounding_radius();
 };
 
-// a vector's four terms set to one value
 inline __m128 havok_vector_broadcast_scalar(float value)
 {
 	__m128 single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// the length of a vector's first three terms
 inline float havok_vector_xyz_length(__m128 const &v)
 {
 	__m128 const squares = _mm_mul_ps(v, v);
@@ -70,7 +66,7 @@ inline float havok_vector_xyz_length(__m128 const &v)
 	return result;
 }
 
-// Sets the radius to half the shape box diagonal plus the distance from the box center to the motion center.
+// Half the diagonal reaches every corner from the box centre. Add the offset to the motion centre.
 // @retail 0x3117b0
 void c_havok_motion_radius_calculator::havok_motion_compute_bounding_radius()
 {
@@ -82,8 +78,7 @@ void c_havok_motion_radius_calculator::havok_motion_compute_bounding_radius()
 	sphere->radius = diagonal * 0.5f + havok_vector_xyz_length(_mm_sub_ps(box_centre, sphere->centre));
 }
 
-// builds the object on the one 0x3114d0 builds, with its own sixteen words
-// cleared by their constructors
+// The four vector constructors clear the accumulated force, torque and both saved velocities.
 // @retail 0x311890
 c_havok_sphere_motion::c_havok_sphere_motion(void const *a, void const *b) : c_motion_dispatch(a, b)
 {

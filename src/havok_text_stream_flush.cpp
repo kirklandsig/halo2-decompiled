@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): forwards to a virtual method of
-// the object held at offset 0x8.
+// A text stream passes the result of flushing its destination back to the caller.
 
 struct c_havok_flushable_stream
 {
@@ -18,7 +17,6 @@ struct c_havok_text_stream_flush_view
     long havok_text_stream_flush_target();
 };
 
-// Flushes the stream beneath a text stream.
 // @retail 0x2d9060
 long c_havok_text_stream_flush_view::havok_text_stream_flush_target()
 {

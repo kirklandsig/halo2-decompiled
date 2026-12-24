@@ -1,13 +1,11 @@
 // @flags /O2 /Gr
-/* GAME_STATE_MODULES.CPP: the two passes over the game module table
-   (g_game_state_module_callback_table, game_state_module_callbacks.cpp) around a load of the game state: entries
-   5..9 before the game state is read or decompressed, entries 10..29 after
-   it (simulation_world_and_updates.cpp, game_state_memory.cpp) */
+/* The two passes over the module callbacks of the game state, one before a load and one after it. The table
+   and the bits of the flags are in game_state_module_callbacks.cpp. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
-/* calls the modules that prepare for a load of the game state */
+// Runs the callbacks 5 to 9 of the table, which get the game ready for its state to be overwritten.
 // @retail 0x199520
 void game_state_modules_call_before_load(dword flags)
 {
@@ -21,7 +19,7 @@ void game_state_modules_call_before_load(dword flags)
 	}
 }
 
-/* calls the modules that follow up a load of the game state */
+// Runs the callbacks 10 to 29 of the table, which bring everything outside the game state in line with it.
 // @retail 0x199540
 void game_state_modules_call_after_load(dword flags)
 {

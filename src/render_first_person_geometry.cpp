@@ -1,9 +1,12 @@
+// @flags /O2 /arch:SSE /Gr
+/* Draws the first-person models of a view, such as the weapon in the hands: after the rest of the world, with
+   their own passes and with the light of the lights remembered for them. Also builds the list of everything
+   that is visible from a camera. */
+
 #include "render_source_storage.h"
 #include "render_state_cache.h"
 #include "timed_effect.h"
-// @flags /O2 /arch:SSE /Gr
 #include "material_records_storage.h"
-/* RENDER_FIRST_PERSON_GEOMETRY.CPP: cached light geometry and material pass dispatch */
 
 #include "base_definitions.h"
 #include "visibility_storage.h"
@@ -28,14 +31,16 @@ s_bit_vector_pool *visibility_query_run(long mode, long extra, byte const *camer
 void __stdcall visible_geometry_collect(bool enabled);
 void visible_entries_mark_parts(void);
 
-// Works out what is visible from a camera, adds the given object and builds the visible geometry list.
+// Works out what is visible from a camera and builds the visible geometry list. The given object, the
+// viewer's own unit, is added even when the search does not find it. While the depth blur is on, the search
+// also gets a plane at the distance that parts the near layer from the far one. identifier is not used.
 // @retail 0x3f2c0
 void visibility_build_for_camera(s_planar_camera_source const *source, byte const *view, long object_index, long identifier)
 {
 	long const *identifier_reference = &identifier;
 	long identifier_copy = *identifier_reference;
 	(void)identifier_copy;
-	byte camera[0x1bc]; // a whole s_planar_camera: planar_camera_from_view fills 0x1bc bytes
+	byte camera[0x1bc]; // an s_planar_camera: its position is at +0x60, its near distance at +0x70
 	real offset = 0.0f;
 	planar_camera_from_view(source, (s_planar_camera *)camera, view);
 	byte *effect = (byte *)timed_effect_update(0);
@@ -124,11 +129,9 @@ struct s_light_shape_ab
     };
 };
 
-/* The first cached record block precedes the existing metadata array.
-   Later blocks occupy the preceding metadata entry's values storage. */
-
 extern s_cache_record_state g_transparent_queue;
 extern s_record_pool *g_lights;
+
 extern long g_first_person_geometry_count, g_first_person_light_count;
 extern long g_render_active_mode, g_render_mode_target;
 extern void *g_render_active_mode_group;
@@ -157,11 +160,10 @@ bool light_prepare_for_render(long light_index, s_light_shape_ab *shape, bool re
 void light_begin_rendering(long resource_index, s_view_source *source, s_view_camera *camera,
     s_view_flags *flags, real unused_scale, bool enabled, real scale);
 
-/* Retail keeps `first` in a frame slot of its own (shared later with the material) and gives the entry pointer the
-   dead mode parameter's home: below the loop guard the entry pointer starts ahead of the index. So the entries are
-   walked through a pointer stepped beside the counter, and the guard that repeats the loop's first test keeps the
-   pointer's start below that test (a steering form, kept for the byte match; `&entries[n]` in a plain `for` leaves
-   `first` in the mode parameter's home, two rows off). */
+/* Queues the first-person geometry that one remembered light reaches. The light's entries are copied behind
+   those of the view in the visible geometry list, and their parts go to queue 1, the lit geometry. mode is
+   the depth layer: 0 takes everything, 1 what lies beyond the split distance and 2 what lies before it. The
+   repeated loop test and the pointer beside the counter are written this way to match the original's code. */
 // @retail 0x402b0
 void first_person_geometry_queue_lit(long cache_index, long mode)
 {
@@ -218,7 +220,8 @@ void first_person_geometry_queue_lit(long cache_index, long mode)
     }
 }
 
-// Draws the light of each remembered light on the first-person geometry.
+// Draws the light of each remembered light on the first-person geometry, without shadows. The walk up to the
+// light's root object has no effect. The result is always true.
 // @retail 0x404b0
 bool first_person_geometry_draw_lights(long mode)
 {
@@ -237,7 +240,6 @@ bool first_person_geometry_draw_lights(long mode)
                 parent = *(long *)(*(byte **)(g_object_headers->data + (parent & 0xffff) * 12 + 8) + 0x14);
         }
         first_person_geometry_queue_lit(cache_index, mode);
-        /* the frame first, the shape second, the light index last (retail: eax, ecx, then edx) */
         light_begin_rendering(light_index, (s_view_source *)(light + 0x84), (s_view_camera *)&shape,
             (s_view_flags *)definition, 1024.0f, false, 1.0f);
         g_render_view_storage.is_rendering_light = true;
@@ -259,7 +261,9 @@ bool first_person_geometry_draw_lights(long mode)
     return true;
 }
 
-// Queues the visible first-person geometry and draws its passes, or just the last one.
+// Queues the visible first-person geometry and draws its passes, or only render mode 16 with single_pass set.
+// A view calls it twice, before and after the lights. mode is the depth layer, as in
+// first_person_geometry_queue_lit.
 // @retail 0x3fdf0
 bool first_person_geometry_draw(long mode, bool single_pass)
 {
@@ -271,6 +275,7 @@ bool first_person_geometry_draw(long mode, bool single_pass)
     particle_systems_queue_for_view(true);
     for (long n = 0; n < g_first_person_geometry_count; ++n)
     {
+        // The indices follow the last light block, where they read as the values of the eighth record.
         short index_bits = ((short const *)((s_index_cache *)&g_first_person_light_cache.records.blocks[1].index)[7].values)[n];
         if (index_bits == NONE) continue;
         long index = (short)index_bits;

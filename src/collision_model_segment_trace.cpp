@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* COLLISION_MODEL_SEGMENT_TRACE.CPP: casts a ray against each shape of a lookup (built with
-   SSE, apart from its neighbours in havok_bsp_surface_keys.cpp) */
+/* Tests a line against the collision model of an object, in the pose and with the permutations that the
+   object has at the moment. */
 
 #include <string.h>
 #include <float.h>
@@ -10,6 +10,9 @@
 #include "havok_bsp_rigid_body.h"
 
 struct s_table;
+/* Goes through the BSPs of a collision model: in each region (group) those of the permutation (sub) that is
+   chosen in bytes. position packs the place of current: first is the node that the BSP moves with, and item
+   its index in the permutation. */
 struct s_iterator
 {
 	s_table *table;
@@ -63,6 +66,7 @@ struct s_bsp_trace_context
  long crossing_plane_index;
 };
 
+/* position is the packed place of the BSP that was hit, node its node and item its region */
 struct s_lookup_ray_result
 {
  dword position;
@@ -74,9 +78,7 @@ struct s_lookup_ray_result
 void matrix4x3_invert(const transform4x3f *matrix, transform4x3f *inverse);
 bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *query, long root, real start, real end);
 
-/* the point and the vector in the matrix's frame; the point's x row is
-   summed term by term, as trigger_volumes.cpp's transform4x3f_apply_point
-   does, which keeps retail's order of the products */
+/* Transforms a point by the matrix. The x coordinate is summed term by term to match the original's code. */
 static inline void transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *result)
 {
  real x = point->x, y = point->y, z = point->z;
@@ -94,6 +96,7 @@ static inline void transform4x3f_apply_point(transform4x3f const *matrix, point3
  result->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
 }
 
+/* transforms a vector by the matrix: as for a point, but without the position */
 static inline void transform4x3f_apply_vector(transform4x3f const *matrix, vector3f const *vector, vector3f *result)
 {
  real i = vector->i, j = vector->j, k = vector->k;
@@ -108,7 +111,9 @@ static inline void transform4x3f_apply_vector(transform4x3f const *matrix, vecto
  result->k = matrix->up.k * k + matrix->left.k * j + matrix->forward.k * i;
 }
 
-// Traces a segment through each active collision BSP and saves the closest hit with its node and region.
+// Finds the nearest hit of a line on the model. direction is the whole length of the line, and the fraction
+// of the hit is a part of it. flags are the test flags of collision_flags_to_test_flags. Breakable surfaces
+// always count as whole. Without a hit, the fraction is FLT_MAX.
 // @retail 0x1eff40
 bool collision_model_trace_segment(s_lookup *lookup, long flags, const point3f *point,
  const vector3f *direction, s_lookup_ray_result *result)

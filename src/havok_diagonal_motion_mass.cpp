@@ -1,7 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): setting a value through its
-// reciprocal.
-
+// The motion stores inverse mass both on the body and alongside the three inverse moments of inertia.
 #include "havok_diagonal_motion.h"
 
 // @retail 0x31aaa0

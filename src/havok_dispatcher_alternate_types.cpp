@@ -1,8 +1,11 @@
 // @flags /O2 /GL-
+// The collision dispatcher lets a shape type use the handlers of an alternate type.
+// The type mask also includes indirect alternatives.
+
 #include "havok_dispatcher_views.h"
 
-// Rebuild registered handlers before changing the alternate-type graph,
-// remove duplicate edges, propagate the mask, then append the new edge.
+// The dispatcher replays installed registrations with their original override settings.
+// It replaces duplicate entries with one at the end and passes the new mask to dependent types.
 // @retail 0x2e5e70
 void s_havok_collision_dispatcher::havok_dispatcher_add_alternate_type(long type, long alternate)
 {

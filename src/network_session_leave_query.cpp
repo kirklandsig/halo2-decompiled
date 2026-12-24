@@ -1,7 +1,10 @@
 // @flags /O2 /Ob0 /Gr
+// The session manager checks for a pending departure before starting another leave request.
+
 #include "session_states.h"
 
-// Tells whether this machine is already on its way out of the session.
+// A host can hand over the session and stay in it. States 7 and 8 count as leaving
+// only if the machine also plans to leave after the handoff.
 // @retail 0x58d90
 inline bool network_session_has_begun_leaving(c_network_game_session *s)
 {

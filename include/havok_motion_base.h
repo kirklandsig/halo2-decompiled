@@ -1,16 +1,15 @@
+// Rigid bodies share a motion layout and an interface for stepping the simulation.
+// Each motion type determines how forces, impulses and solver results affect the body.
+
 #ifndef HAVOK_MOTION_BASE_H
 #define HAVOK_MOTION_BASE_H
-// Havok (third-party physics library): an object built on another (0x311890
-// builds that), adding only its own table (0x311920).
 #include "havok_reference_base.h"
 #include "havok_world_object_descriptions.h"
 
 struct s_havok_motion_allocation;
 void __cdecl havok_motion_free_storage(s_havok_motion_allocation *object);
 
-// a class's own operator new: a block from the allocator with the tag 0x29,
-// its size recorded in the object; operator delete gives it back through
-// havok_motion_free_storage
+// Motion allocations use tag 0x29. The object records its block size for havok_motion_free_storage.
 #define OBJECT_NEW_3114B0_ALLOCATE \
 	static __forceinline void *operator new(unsigned int size) \
 	{ \
@@ -61,7 +60,6 @@ union c_motion_inertia_word
 	void operator=(float value) { scalar = value; }
 };
 
-// a rotation matrix set from a quaternion (havok_rotation_from_quaternion)
 struct s_havok_motion_rotation_matrix
 {
 	__m128 column[3];
@@ -70,8 +68,7 @@ struct s_havok_motion_rotation_matrix
 	void havok_rotation_from_quaternion(c_motion_orientation const *q) { havok_rotation_from_quaternion(&q->value); }
 };
 
-// the table and the plain fields come first, so that the table does not take
-// 16 bytes as it would in a class holding vectors itself
+// Keeping the scalar fields in the base avoids padding the table pointer to a 16-byte boundary.
 class c_havok_motion_parameter_base : public c_havok_reference_base
 {
 public:
@@ -107,8 +104,8 @@ struct s_havok_motion_snapshot
 	__m128 vectors[9];
 };
 
-// the object 0x3114d0 builds, which the first one is built on: a position
-// (a) and a rotation (b) with the transform made from them
+// The local centre shares its fourth component with inverse mass. The next nine vectors
+// form a snapshot of the pose, velocities, sweep and transform.
 class c_motion_fields : public c_havok_motion_parameter_base
 {
 public:
@@ -143,7 +140,7 @@ struct s_havok_motion_output;
 struct s_havok_sphere_solver_result;
 struct s_havok_inverse_inertia_diagonal;
 
-// The 0xc0-byte base built at 0x3114d0 installs the abstract table at 0x414328.
+// The abstract motion occupies 0xc0 bytes. Its original virtual table is at 0x414328.
 class c_motion_dispatch : public c_motion_fields
 {
 public:

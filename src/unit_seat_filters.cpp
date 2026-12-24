@@ -1,14 +1,13 @@
 // @flags /O2 /Gr
-/* UNIT_SEAT_FILTERS.CPP: listing the seats of a unit that pass a filter (outside
-   functions AI script functions need) */
+/* Finds seats in vehicles: by kind when a squad is placed, and through the seat filters of the scenario for
+   scripts. The last two functions pass a creature's events on to its swarm. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "units.h"
 
-/* the scenario's seat filters (g_scenario +0x228): an object definition and a
-   bit vector of its seats */
+/* a seat filter of the scenario: an object definition and a bit for each of its seats that is allowed */
 struct s_seat_filter
 {
 	long definition_index;
@@ -21,14 +20,17 @@ struct s_scenario_seat_filters_view
 	s_seat_filter *seat_filters;
 };
 
-/* a seat definition's type (0 for none) */
+/* the type of a seat definition, 0 for none */
 struct s_seat_definition_type_view
 {
 	byte unknown000[0x3c];
 	short type;
 };
 
-// Finds the first free seat of the requested kind and optionally counts occupied seats.
+// Finds the first free seat of an object, or of a unit riding it, that has a type which mode accepts: 0 all
+// types but 3 and 4, 1 type 1, 2 type 2, 3 type 5, 4 type 3, 5 type 4. Returns the index of the seat or NONE,
+// and in *selected_object the object it belongs to. *occupied_count, if given, is raised by the number of
+// taken seats. The addresses of the parameters are taken to match the original's code.
 // @retail 0x200ee0
 short squad_find_available_seat(long object_index, short mode, long *selected_object, short *occupied_count)
 {
@@ -93,7 +95,10 @@ short squad_find_available_seat(long object_index, short mode, long *selected_ob
 	return selected_seat;
 }
 
-// Returns the least occupied vehicle of the required type with a suitable seat and reports its seat index.
+// Goes through a squad's vehicles, a chain from object_index, for those of the given entry of the scenario's
+// vehicle list, and takes the one with the fewest taken seats that still has a seat for mode. Returns the
+// object that this seat belongs to, or NONE. Modes 3 and 6 never find one. The addresses of the parameters
+// are taken to match the original's code.
 // @retail 0x201010
 long squad_choose_vehicle_for_seat(long object_index, short type_index, short mode, short *seat_index)
 {
@@ -136,7 +141,9 @@ long squad_choose_vehicle_for_seat(long object_index, short type_index, short mo
 	return result;
 }
 
-// Checks whether the scenario filter allows a seat on this unit, accepting every seat if no filter is set.
+// Tells whether a seat filter allows a seat of an object. filter_range has the index of the first filter in
+// its low word and their number in its high word; NONE allows every seat. The first filter for the object's
+// definition decides, and without one the seat is not allowed.
 // @retail 0x211830
 bool unit_seat_is_allowed(long filter_range, long object_index, long seat_index)
 {
@@ -166,7 +173,9 @@ bool unit_seat_is_allowed(long filter_range, long object_index, long seat_index)
 	return result;
 }
 
-// Lists seats that pass the scenario, seat type and occupancy filters up to the supplied limit.
+// Lists the seats of a unit and of the units riding it that the seat filter allows, and returns their number.
+// seat_type: 0 all but the driver's, 1 those that control a weapon, 2 neither of these, 3 the driver's,
+// others any. occupancy: 1 taken seats, 2 free ones, others both.
 // @retail 0x2116f0
 long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_type, long occupancy, s_object_seat *results, long maximum_count)
 {
@@ -229,7 +238,8 @@ long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_t
 
 bool swarm_creature_get_pending_velocity(long object_index, point3f *position);
 
-// Retrieves a pending launch velocity from the swarm when the creature uses swarm control.
+// Takes the launch velocity that a swarm has waiting for its creature; false if there is none or if the
+// creature is not controlled by a swarm (control type 0 at +0x134). position receives the velocity.
 // @retail 0x211680
 bool creature_get_pending_launch_velocity(long object_index, point3f *position)
 {
@@ -243,16 +253,15 @@ bool creature_get_pending_launch_velocity(long object_index, point3f *position)
 
 void __stdcall swarm_creature_convert_parent_unit(long object_index);
 
-/* the animation state's note that a creature's parent unit became an actor:
-   hands the unit to the creature's swarm code (its two extra arguments are
-   the animation state's fields, which the conversion ignores) */
+/* Called when an animation that was asked of a creature has ended. If a swarm controls the creature, the
+   unit that it rides may now become an actor (swarm_creature_convert_parent_unit). The stance and the set of
+   the animation are not used. */
 // @retail 0x2116c0
-void creature_on_animation_end(long object_index, long arg_1, long arg_2)
+void creature_on_animation_end(long object_index, long active_stance, long current_set)
 {
-    /* taking the address of the two unused arguments keeps retail's
-       code; without them the callee cleans no stack */
-    long const *arg_1_reference = &arg_1;
-    long const *arg_2_reference = &arg_2;
+    /* The addresses of the two unused parameters are taken to match the original's code. */
+    long const *arg_1_reference = &active_stance;
+    long const *arg_2_reference = &current_set;
     byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
     if (!*(long *)(object + 0x134))
         swarm_creature_convert_parent_unit(object_index);

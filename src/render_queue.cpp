@@ -1,18 +1,20 @@
+// @flags /O2 /arch:SSE /Ob1 /Gr
+/* The render queues. The visible parts of models and of the level, placed objects and other surfaces are
+   added to them with a material; each pass then collects the draw records of its stage, sorts them and
+   draws them. The file also draws the water plane of a level, and it can ask for a bitmap's texture ahead
+   of its use. */
+
 #include "render_source_storage.h"
 #include "placement_table.h"
 #include "camera_storage.h"
 #include "frame_storage.h"
 #include "reset_storage.h"
-// @flags /O2 /arch:SSE /Ob1 /Gr
 #include "material_records_storage.h"
 #include "material_shader_storage.h"
 #include "material_constants_storage.h"
 #include "shader_storage.h"
 #include "projection_storage.h"
 #include "view_context_storage.h"
-/* RENDER_QUEUE.CPP: predicting one bitmap's texture (bitmap_texture_fetch.h);
-   its own /Ob1 file because retail calls it out of line from 0x16e5e0 */
-
 #include "base_definitions.h"
 #include "bitmap_texture_fetch.h"
 #include <xtl.h>
@@ -43,7 +45,8 @@ void __stdcall render_target_copy_screen(long target, bool multiple);
 void surface_select_with_viewport(short index, short element, bool use_depth);
 byte g_water_refraction_captured;
 
-// Copies the view to the refraction target once a frame when the structure has a water plane.
+// Copies the screen to render target 22, through which the water shows what lies behind it, if the level has
+// a water plane. Only the first call for a view does so.
 // @retail 0x3bea0
 bool water_capture_refraction(void)
 {
@@ -71,6 +74,8 @@ bool frustum_build_from_camera(s_frustum_camera_view const *camera, long identif
 void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
 real vector3f_normalize_get_length(vector3f *vector);
 
+/* A camera for the visibility search. plane is its near plane, depth its far distance, and outline the
+   corners of the view at distance 1. */
 struct s_planar_camera
 {
 	bool disabled;
@@ -89,6 +94,8 @@ struct s_planar_camera
 	s_projection_outline outline;
 };
 
+/* The start of s_camera_storage under other names: normal is the forward vector, horizontal the up vector,
+   and offset and depth are the near and the far distance. */
 struct s_planar_camera_source
 {
 	point3f origin;
@@ -101,7 +108,8 @@ struct s_planar_camera_source
 
 PRIVATE inline void matrix_cross(vector3f const *a, vector3f const *b, vector3f *out);
 
-// Builds the camera, clip plane, outline and frustum that the visibility search uses from a view.
+// Builds the camera for the visibility search from a view's camera and its projection block, which has the
+// clip rectangle at 0x68.
 // @retail 0x441b0
 void planar_camera_from_view(s_planar_camera_source const *source, s_planar_camera *state, byte const *view)
 {
@@ -177,6 +185,9 @@ D3DTexture *bitmap_predict_texture(s_bitmap_data *bitmap)
 	return fetch_bitmap_texture((s_bitmap_view *)bitmap, 0xe, 0.0f);
 }
 
+/* What one source draws in one stage. index is the place of the source in its queue, key the low word of
+   its material's tag index. shader_block is the address of the shader variant, and geometry_key tells the
+   geometry. */
 struct s_sort_record
 {
 	word index;
@@ -191,6 +202,9 @@ struct s_sort_record
 	dword unknown14;
 };
 
+/* A material in a render queue. fill makes its record for a stage, or returns false when there is nothing
+   to draw; draw is the address of the function that draws the record. Bit n of flags is set when it draws
+   in stage n. */
 struct s_record_source
 {
 	bool (__stdcall *fill)(long, void *, long, long, long, void *, s_sort_record *);
@@ -210,6 +224,7 @@ c_particle_tag_interface *particle_get_tag_interface(long tag_index);
 extern c_particle_interface g_particle_tag_interface;
 extern c_particle_model_interface g_particle_model_tag_interface;
 
+/* The interface of a particle or particle model tag. Only the two named functions are called here. */
 class c_record_reference_view
 {
 public:
@@ -236,6 +251,13 @@ public:
 	virtual void initialize(long tag_index) = 0;
 };
 
+/* Gets the table of passes that a material draws in, from the tag that the material names. Particle models
+   (PRTM) and particles (prt3) name it through their tag interface, other materials in their block at 0x24.
+   The table has the number of passes at 0 and the passes at 4, 10 bytes each: a word whose low 9 bits are
+   the index of the first stage word, the flags of the stages at 2 and the smallest size on the screen at
+   6. The stage words, one for each stage, are at 0xc: the first entry in the low 9 bits, the number of
+   entries above them. The entries are at 0x14, 10 bytes each, with the tag of the shader at 4. A stage has
+   the number of the render mode that draws it. */
 PRIVATE __forceinline byte *record_format_groups(long tag_index)
 {
 	long *reference;
@@ -283,6 +305,8 @@ long material_stage_choose_variant(long tag, long stage, long pass, bool first, 
 
 __declspec(noinline) long vertex_shader_has_variant(long tag_index, dword block_index);
 
+/* Gets the shader block of an entry of a material's stage. The variants of a shader follow each other
+   there, 0x132 bytes each, with the tag of the vertex shader at 0x100 and flags at 0x118. */
 PRIVATE __forceinline byte *record_material(long tag, long pass, long stage, long entry)
 {
 	byte *groups = record_format_groups(tag);
@@ -292,7 +316,9 @@ PRIVATE __forceinline byte *record_material(long tag, long pass, long stage, lon
 	return *(byte **)(*(byte **)(g_tag_instances[material & 0xffff].bytes + 0x20) + 4);
 }
 
-// Fills the draw record of placed objects of the kinds stored as ready quads or triangles.
+// Fills the draw record of a batch of placed flat shapes (types 1 and 2) if its geometry is loaded. The
+// handle holds the visible cell in the low 8 bits, the batch in the next 22 and the fade step in the top 2.
+// The casts to void here and in the functions below are there to match the original's code.
 // @retail 0x4dfa0
 bool __stdcall placement_geometry_fill_record(long tag, long context, long pass, long stage, long entry, long handle, s_sort_record *out)
 {
@@ -311,7 +337,8 @@ bool __stdcall placement_geometry_fill_record(long tag, long context, long pass,
 		out->shader_block = (dword)material;
 		out->vertex_shader_variant = 0;
 		out->unknown14 = 0;
-		// The helper returns 0 or 1, so its low byte is the bool result.
+		// The function returns 0 or 1, so the low byte is the result. Written this way to match the
+		// original's code.
 		union { long value; bool ready; } result;
 		result.value = vertex_shader_has_variant(*(long *)((byte *)out->shader_block + 0x100), 0);
 		return result.ready;
@@ -319,7 +346,8 @@ bool __stdcall placement_geometry_fill_record(long tag, long context, long pass,
 	return false;
 }
 
-// Fills the draw record of placed objects that repeat a model, when model and placements are loaded.
+// Fills the draw record of a batch of placed models (type 0) if the model and the batch are loaded. They draw
+// nothing in stage 1.
 // @retail 0x4de20
 bool __stdcall placement_model_fill_record(long tag, long context, long pass, long stage, long entry, long handle, s_sort_record *out)
 {
@@ -353,6 +381,8 @@ complete:
     return final_value;
 }
 
+/* These two do the same as record_format_groups and record_material. They are written with references to
+   match the original's code. */
 static __forceinline byte *material_get_format_groups(long tag_index)
 {
 	long *reference;
@@ -394,7 +424,8 @@ static __forceinline byte *material_stage_get_block(long tag, long pass, long st
 	return *(byte **)(kept_block + 4);
 }
 
-// Fills the draw record of placed objects drawn as quads, with a vertex program chosen by their kind.
+// Fills the draw record of a batch of placed quads (types 3 to 5) if its geometry is loaded. The type chooses
+// the vertex program.
 // @retail 0x4e0d0
 bool __stdcall placement_quads_fill_record(long tag, long context, long pass, long stage, long entry, long handle, s_sort_record *out)
 {
@@ -433,7 +464,9 @@ bool __stdcall placement_quads_fill_record(long tag, long context, long pass, lo
 
 typedef bool (__stdcall *t_record_fill)(long, void *, long, long, long, void *, s_sort_record *);
 
-// Adds a material with its fill and draw callbacks and its stage flags to a render queue.
+// Adds a material to a render queue; false if the queue is full. It draws in the stages of its pass that
+// and_mask lets through and in those of or_mask. value04 is the draw callback, value14 the entry to use in
+// each stage.
 // @retail 0x3b9d0
 bool render_queue_add_source(s_record_sources *data, long tag_index, long pass, dword and_mask, dword or_mask,
 	t_record_fill fill, dword value04, void *context, byte value14)
@@ -459,7 +492,7 @@ bool render_queue_add_source(s_record_sources *data, long tag_index, long pass, 
 
 s_render_source_storage g_render_source_storage;
 
-// Allocates the three render queues, for 2560, 1024 and 512 sources.
+// Allocates the three render queues, for 2560, 1024 and 512 sources of 24 bytes.
 // @retail 0x3b8a0
 void render_queues_initialize(void)
 {
@@ -501,12 +534,12 @@ void render_queues_dispose(void)
 	}
 }
 
-// Returns bool: its one caller (render_view_passes) stores AL straight to a byte slot (0x2c10e) with no 0/1 normalisation.
+// Tells whether no source of a queue draws in a stage.
 // @retail 0x3ba90
 bool render_queue_stage_is_empty(long bit, s_record_sources const *data)
 {
 	long result;
-	/* Retail keeps the source-table pointer on the stack. */
+	/* Written this way to match the original's code. */
 	s_record_sources const *const *reference = &data;
 	result = 1 << bit;
 	result &= (*reference)->flags;
@@ -555,11 +588,12 @@ typedef bool (__stdcall *t_record_compare)(void const *, void const *, void cons
 typedef void (__stdcall *t_record_draw)(long, void *, long, long, long, void *, s_sort_record *);
 void array_quicksort(void *elements, unsigned long count, unsigned long element_size, t_record_compare compare, void const *context);
 
-// Asks each source of a queue that draws in a stage for its record, then sorts the records.
+// Asks each source of a queue that draws in a stage for its record, sorts the records and returns their
+// number. They are sorted by shader, in stage 5 by group.
 // @retail 0x3bab0
 long render_queue_collect_records(s_record_sources *data, void *context, long mode, s_sort_record *out)
 {
-	/* All four arguments occupy stack slots in retail. */
+	/* Written this way to match the original's code. */
 	(void)&data;
 	(void)&context;
 	(void)&mode;
@@ -586,7 +620,8 @@ long render_queue_collect_records(s_record_sources *data, void *context, long mo
 	return count;
 }
 
-// Collects the records of a stage in a render queue and calls the draw callback of each.
+// Collects the records of a stage in a render queue and calls the draw callback of each that has a vertex
+// shader. The double counting of the loop is there to match the original's code.
 // @retail 0x3bc30
 void render_queue_draw_stage(void *context, s_record_sources *data, long mode)
 {
@@ -613,16 +648,18 @@ void render_queue_draw_stage(void *context, s_record_sources *data, long mode)
     }
 }
 
-
 #include "flexible_surface_calls.h"
 
+/* A transparent item: the material and what its callbacks need to find the geometry. The two fields lie
+   one after the other in s_depth_sorted_record as well. */
 struct s_material_submission
 {
 	long tag;
 	long context;
 };
 
-// Fills and draws at once each layer that a material has in its transparent stage.
+// Fills and draws at once each layer that a material has in stage 15, the transparent one. Only its first
+// pass counts.
 // @retail 0x40f60
 void material_draw_transparent_layers(void *submission, surface_render_test fill, surface_render_draw submit)
 {
@@ -660,7 +697,9 @@ extern byte g_render_shader_state_dirty;
 struct s_render_reset_state;
 void shader_state_reset(s_render_reset_state *state);
 
-// Draws the queued materials of the current render mode after resetting the shader state.
+// Draws the queued materials of the current render mode after resetting the shader state. The mask has the
+// modes that draw from a queue. Mode 16 also needs fog mode 3, or transparent or first-person objects being
+// drawn.
 // @retail 0x44550
 void render_mode_draw_queue(void)
 {
@@ -676,7 +715,9 @@ void render_mode_draw_queue(void)
 
 extern real g_material_detail_scales[7];
 
-// Picks the pass of a material for a distance and detail level and tells whether there is one.
+// Picks the pass of a material that suits its size on the screen. Despite its name, distance is that size. It
+// is scaled for the detail level, and the first pass whose limit is not above it is taken, or the last pass
+// if there is none. Level 5 always takes the first pass. The result is always true.
 // @retail 0x1bf50
 bool material_choose_detail_pass(long level, long tag, real distance, long *out)
 {
@@ -725,6 +766,8 @@ bool material_choose_detail_pass(long level, long tag, real distance, long *out)
 
 void texture_stages_apply(void);
 
+/* The parts of a geometry block that are read here: a part is a run of indices, and so is each of its
+   subparts. */
 struct s_draw_part
 {
     byte unknown00[6];
@@ -744,7 +787,8 @@ struct s_draw_geometry
     word *indices;
 };
 
-// Draws a part whole or only its subparts marked visible in a mask, and returns the number of indices.
+// Draws a part whole or, when filtered, only the subparts that the mask marks as visible, and returns the
+// number of indices. In a triangle list, visible subparts that follow each other are drawn in one call.
 // @retail 0x4daa0
 long geometry_part_draw_triangles(bool filtered, bool strip, s_draw_geometry const *geometry,
     s_draw_part const *part, dword const *mask)
@@ -818,10 +862,9 @@ struct s_cache_record;
 s_cache_record *transparent_queue_new_item(void);
 long render_sort_type_from_flags(bool first, bool second);
 
-
-
 typedef void (__stdcall *t_41490_callback)(void *);
 
+/* An item of the transparent queue, whose items are drawn from back to front. */
 struct s_depth_sorted_record
 {
     long type;
@@ -836,20 +879,20 @@ struct s_depth_sorted_record
     point3f position;
 };
 
-/* the definition bytes of a material tag */
+/* The definition of a material. */
 PRIVATE __forceinline byte *record_definition(long tag_index)
 {
     long index = tag_index & 0xffff;
     return g_tag_instances[index].bytes;
 }
 
-/* the level word of a material definition (+0x3c) */
+/* The detail level of a material, which chooses the factor in material_choose_detail_pass. */
 PRIVATE __forceinline word record_definition_level(byte const *definition)
 {
     return *(word const *)(definition + 0x3c);
 }
 
-/* the flags of one pass (10 bytes each) of a material's format groups */
+/* The stages in which a pass draws, one bit for each. */
 PRIVATE __forceinline dword record_pass_flags(byte const *groups, long pass)
 {
     byte const *passes = *(byte *const *)(groups + 4);
@@ -857,7 +900,7 @@ PRIVATE __forceinline dword record_pass_flags(byte const *groups, long pass)
     return *(dword const *)(entry + 2);
 }
 
-/* the sort type of a material definition, from its two flag bits at +0x16 */
+/* The sort type of a material, from two of its flags. */
 PRIVATE __forceinline long record_definition_sort_type(byte const *definition)
 {
     bool first = (*(word const *)(definition + 0x16) & 1) != 0;
@@ -865,8 +908,10 @@ PRIVATE __forceinline long record_definition_sort_type(byte const *definition)
     return render_sort_type_from_flags(first, second);
 }
 
-/* queues a material's render records for one group and, for a group-0 pass with flag 0x8000, a depth-sorted
-   record at the position (its depth along the camera's forward axis, its sort type from the definition's flags) */
+/* Queues a surface that is not part of a visible model, such as a cloth or a ring on the ground: its
+   material for stages 1, 2, 3, 5, 6 and 20 and, in the queue of the view, an item of the transparent queue
+   for stage 15. Its depth is measured at position, along the forward axis of the camera. distance is the
+   size on the screen. */
 // @retail 0x41490
 void render_queue_add_surface(short group, long tag, long kind, real distance, t_record_fill fill,
     dword value, t_41490_callback callback, void *context, point3f const *position)
@@ -901,7 +946,8 @@ void render_queue_add_surface(short group, long tag, long kind, real distance, t
 #include <math.h>
 dword __cdecl pack_color3f(color3f const *color);
 
-// Sets the direction, depth fade and wave constants of the water plane and its fog color.
+// Sets the vertex shader constants of the water plane: a direction from two angles, how it fades between two
+// distances, its waves and its color. Its fog color is set as well.
 // @retail 0x3d000
 void water_set_vertex_constants(real const *state)
 {
@@ -969,6 +1015,7 @@ void render_projection_set_constants(bool scaled, real const *projection, real *
 dword vertex_shader_select_global_variant(long mode, dword index, long slot_index);
 point3f g_water_mesh_corners[4];
 
+// The pragma is there to match the original's code.
 #pragma inline_depth(0)
 PRIVATE __forceinline void submit_quad_vertices(void)
 {
@@ -985,7 +1032,8 @@ PRIVATE __forceinline void submit_quad_vertices(void)
 }
 #pragma inline_depth()
 
-// Draws the water plane as a quad that writes no color, so that its visible pixels can be counted.
+// Draws the water plane as a quad that writes no color, so that its visible pixels can be counted. Returns
+// 640 * 480, the number of pixels that counts as fully visible.
 // @retail 0x3bf20
 long __stdcall water_draw_visibility_quad(s_slot *slot, byte *data)
 {
@@ -1043,8 +1091,6 @@ long __stdcall water_draw_visibility_quad(s_slot *slot, byte *data)
     return 0x4b000;
 }
 
-
-
 #include <math.h>
 s_water_matrix g_water_ripple_matrix;
 
@@ -1053,7 +1099,8 @@ PRIVATE __forceinline void set_bump_component(long stage, D3DTEXTURESTAGESTATETY
     D3DDevice_SetTextureStageState(stage, component, *(dword *)&value);
 }
 
-// Turns the bump offsets of three texture stages by the camera heading and the wave angle.
+// Turns the bump offsets of texture stages 1 to 3 by the heading of the camera and the angle of the waves.
+// The water plane has a strength for each stage from 0x68 on; that of stage 2 works the other way round.
 // @retail 0x3c650
 void water_set_ripple_matrices(byte const *state)
 {
@@ -1100,15 +1147,15 @@ void water_set_ripple_matrices(byte const *state)
     set_bump_component(3, D3DTSS_BUMPENVMAT11, *(real const *)(state + 0x70) * g_water_ripple_matrix.left.j);
 }
 
-
-
 byte render_is_widescreen();
 s_water_matrix g_water_camera_matrix;
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-// Places and scales the water mesh so that it fills the view, and finds its four corners.
+// Places the water mesh under the camera, turns it with the view and makes it wide enough to fill the view,
+// then finds its four corners in the world. The size of the mesh grows with the camera's height above the
+// water. The half angle of view counts as at most 44.7 degrees.
 // @retail 0x3ca90
 void water_update_transform(byte const *state)
 {
@@ -1119,7 +1166,6 @@ void water_update_transform(byte const *state)
 	real distance = camera.z - height;
 	if (distance < 0.0f) distance = 0.0f - distance;
 	if (distance < 0.0001f) distance = 0.0001f;
-	/* retail passes the view forward vector itself (eax = 0x4b9dac) */
 	matrix4x3_from_up_and_forward(&g_water_camera_matrix, (vector3f const *)&g_render_view_storage.camera.forward, g_real_math_up3d);
 	g_water_camera_matrix.position.x = camera.x;
 	g_water_camera_matrix.position.y = camera.y;
@@ -1147,7 +1193,7 @@ void water_update_transform(byte const *state)
 	matrix[2][1] = g_water_camera_matrix.left.k * width_scale;
 	matrix[2][2] = g_water_camera_matrix.up.k;
 	matrix[2][3] = g_water_camera_matrix.position.z;
-	/* the near corners, then the far ones in the same two locals; the sums below read the near corners back */
+	/* The two near corners, then the two far ones. */
 	real corner_x = tanf(-12.0f * (*(real const *)(state + 0x7c) * 0.04f));
 	real tangent2 = tanf(*(real const *)(state + 0x7c) * 0.5f) * *(real const *)(state + 0x80);
 	real corner_y = sqrtf(corner_x * corner_x + 1.0f) * tangent2;
@@ -1165,7 +1211,7 @@ void water_update_transform(byte const *state)
 	g_water_mesh_corners[3].x = corner_x;
 	g_water_mesh_corners[3].y = 0.0f - corner_y;
 	g_water_mesh_corners[3].z = 0.0f;
-	/* each matrix row across the four corners; retail adds the far corners' y and z terms of the middle row first */
+	/* The corners moved into the world. The order of the sums matches the original's code. */
 	point3f corners[4];
 	corners[0].x = g_material_constants_storage.matrix[0][0] * g_water_mesh_corners[0].x + g_material_constants_storage.matrix[0][1] * g_water_mesh_corners[0].y + g_material_constants_storage.matrix[0][2] * g_water_mesh_corners[0].z + g_material_constants_storage.matrix[0][3];
 	corners[1].x = g_material_constants_storage.matrix[0][0] * g_water_mesh_corners[1].x + g_material_constants_storage.matrix[0][1] * g_water_mesh_corners[1].y + g_material_constants_storage.matrix[0][2] * g_water_mesh_corners[1].z + g_material_constants_storage.matrix[0][3];
@@ -1182,12 +1228,13 @@ void water_update_transform(byte const *state)
 	memcpy(g_water_mesh_corners, corners, sizeof(corners));
 }
 
-
 void *visible_geometry_get_section_info(short index, bool instance);
 long vertex_shader_get_variant(long mode, dword index, long tag);
 extern byte *g_render_globals_definition;
 extern byte g_transparent_objects_rendering, g_first_person_rendering;
 
+/* What visible_part_get_sort_info finds out about a visible part. If active, values is the plane it sorts
+   by. */
 struct s_render_part_context
 {
     long material;
@@ -1201,7 +1248,10 @@ struct s_render_part_context
 extern real g_render_detail_scale;
 long render_queue_choose(long index, bool first, bool second);
 
-// Queues one visible part for drawing: its material passes through 0x40e30 and, for a sorted material, a depth record.
+// Queues one visible part of a model or of the level: its material in a render queue and, in the view, an
+// item of the transparent queue if it has a stage 15. weight is its size on the screen divided by 4. group is
+// 0 for the view, other values for a light; in group 3 it casts no shadow. A part that is both lit and casts
+// one goes to two queues.
 // @retail 0x41040
 void render_queue_add_visible_part(long index, long part_index, long group, byte weight,
     s_render_part_context const *context, long material_override, bool force,
@@ -1226,6 +1276,8 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
         groups = record_format_groups(context->material);
         dword source_flags = record_pass_flags(groups, pass);
         groups = record_format_groups(material_override);
+        /* The part is left out if its own material draws in stage 7 or 15 but not in 1 or 3, and the other
+           one draws in stage 21. */
         if ((source_flags & 0x8080) && !(source_flags & 0xa) &&
             (*(dword const *)(*(byte **)(groups + 4) + 2) & 0x200000)) return;
     }
@@ -1261,10 +1313,11 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
     }
 }
 
-// Retail's shapes: the instance bit and the geometry lookup are written at each use (the lookup through its own
-// entry pointer), the material index is read back from the stored record byte and the material block from
-// out->value10, the primitive switch only picks which section byte to use (the table sends 1, 2, 3 and the default
-// to the first arm), and case 16 tests its bits as `(bits >> n) & 1` like the other bit reads here.
+// Fills the draw record of a visible part for a stage: the shader variant, the geometry key and the vertex
+// program. The handle holds the part in the low 8 bits, the visible entry in the next 16 and the weight in
+// the top 8. In stage 3 the variant is the kind of baked light. In stages 18 and 19 a material without flag 4
+// is replaced by a default one of the render globals. Lookups are repeated and tests spelled out to match the
+// original's code.
 // @retail 0x4cbf0
 bool __stdcall visible_part_fill_record(long tag, long context, long pass, long stage,
     long entry_index, long handle, void *record)
@@ -1408,14 +1461,6 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
     return result;
 }
 
-
-
-
-
-
-
-
-
 bool __stdcall water_test_visibility(dword value);
 dword vertex_shader_select_variant(long mode, dword index, long tag);
 void vertex_constants_set_transform(real const *constants);
@@ -1428,7 +1473,10 @@ bool __stdcall geometry_draw_indexed(D3DPRIMITIVETYPE type, word const *indices,
 void __stdcall render_target_clear(dword flags, dword color, real depth, byte stencil);
 bool __stdcall render_sky_reflection(real height, dword color);
 
-// Draws the water plane of the structure with its reflection, and asks for its textures early.
+// Draws the first water plane of the level, with the copy of the screen and the reflection of the sky if bits
+// 20 and 19 of its shader's flags ask for them, and asks for its textures ahead of their use. Without render
+// it only does the last. clear is set when the pass of mode 6, which also clears the target, had nothing to
+// draw.
 // @retail 0x3c3c0
 bool __stdcall water_render(bool render, bool clear)
 {
@@ -1501,10 +1549,9 @@ bool __stdcall water_render(bool render, bool clear)
     return true;
 }
 
-
-
-
-// Queues a material in a render group with the pass that suits its distance and detail level.
+// Adds a material to one of the three render queues, with the pass that suits its size on the screen
+// (distance) and its detail level. A group of NONE adds nothing. The pass number shares its place with
+// distance to match the original's code.
 // @retail 0x40e30
 void render_queue_add_material(short group, long tag, real distance, long level, long kind,
     dword and_mask, dword or_mask, t_record_fill fill, dword value, void *context)
@@ -1539,6 +1586,7 @@ void visible_part_apply_shader(byte const *, long, byte, short, long, long, long
 void __stdcall visible_entry_begin_draw(short, long, bool);
 void visible_entry_end_draw(short, long, bool);
 
+/* Where the baked light of a piece of the level is: the bitmap and the palette, or NONE. */
 struct s_lightmap_bitmap_mapping
 {
     short bitmap;
@@ -1567,6 +1615,8 @@ struct s_lightmap_vertex_group
     word *counts;
 };
 
+/* The parts of the level's baked light that are read here. The groups are for pieces of the level,
+   groups_alt for models, with a vertex count for each of their sections. */
 struct s_lightmap_geometry_view
 {
     byte pad00[0x2c];
@@ -1581,6 +1631,9 @@ struct s_lightmap_geometry_view
     s_lightmap_vertex_group *groups_alt;
 };
 
+/* Gets the second vertex stream of the baked light, which buffers with flag 1 have, with 4 bytes for each
+   vertex. first chooses between groups and groups_alt. The offset in the buffer is set as in
+   lightmap_get_vertex_color_stream. */
 PRIVATE inline void *primitive_mask_get(s_lightmap_geometry_view *data, long index, bool first, long element)
 {
     void *result = NULL;
@@ -1606,8 +1659,9 @@ PRIVATE inline void *primitive_mask_get(s_lightmap_geometry_view *data, long ind
     return result;
 }
 
-
-// Draws a visible part from its record: lightmap, vertex streams, shader state and triangles.
+// Draws a visible part from its record: baked light, vertex streams, shader state and triangles. packed is
+// the handle that visible_part_fill_record explains. A material with bit 0 of its flags is a compound one: it
+// gets no baked light, its bitmaps are asked for ahead, and it may need the copy of the screen.
 // @retail 0x4d0b0
 void __stdcall visible_part_draw_record(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

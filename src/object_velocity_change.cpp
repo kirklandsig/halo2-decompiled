@@ -1,6 +1,8 @@
+// @flags /O2 /arch:SSE /Gr
+// Gives an object new velocities in the game and in the physics, and wakes it when it has to move.
+
 #include "globals.h"
 #include "real_math_types.h"
-// @flags /O2 /arch:SSE /Gr
 
 void object_store_velocities(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity,
 	bool skip_update);
@@ -9,7 +11,8 @@ void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 void object_wake_with_parents(long object_index);
 void object_request_late_update(long object_index);
 
-// Sets an object's velocities, also on its physics bodies, and wakes it unless both are near zero.
+// Sets an object's velocities, also on its physics bodies. A velocity that is not given stays as it is. The
+// object is woken, with its parents, if one of the two is faster than 0.01 (its square is over 0.0001).
 // @retail 0xb77d0
 void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity)
 {

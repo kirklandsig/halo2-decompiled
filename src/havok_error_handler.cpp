@@ -1,9 +1,8 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): its default error handler, which
-// counts silenced source locations and switches report ids off.
+// The default Havok error handler filters reports by ID and source location before dispatch.
+// Each location has a count shared by all report levels.
 #include "havok_default_error_handler.h"
 
-// Shows a report of level two, unless its id or its place in the source is silenced.
 // @retail 0x2d8030
 void c_havok_default_error_handler::havok_error_handler_report_level2(char const *title, long id, char const *message, char const *file, long line)
 {
@@ -13,6 +12,7 @@ void c_havok_default_error_handler::havok_error_handler_report_level2(char const
 	}
 }
 
+// Either list can silence a report. The location check ignores directories and file name case.
 // @retail 0x2d81f0
 s_havok_boolean_flag c_havok_default_error_handler::is_silenced(char const *file, long line, long id)
 {
@@ -26,7 +26,7 @@ s_havok_boolean_flag c_havok_default_error_handler::is_silenced(char const *file
 	return s_havok_boolean_flag(false);
 }
 
-// Shows an error, unless its id or its place in the source is silenced.
+// Errors use report level zero.
 // @retail 0x2d82e0
 void c_havok_default_error_handler::havok_error_handler_report_error(char const *title, long id, char const *message, char const *file, long line)
 {
@@ -36,7 +36,6 @@ void c_havok_default_error_handler::havok_error_handler_report_error(char const 
 	}
 }
 
-// Shows a report of level three, unless its id or its place in the source is silenced.
 // @retail 0x2d8330
 void c_havok_default_error_handler::havok_error_handler_report_level3(char const *title, long id, char const *message, char const *file, long line)
 {
@@ -64,6 +63,7 @@ void c_havok_default_error_handler::set_enabled(long id, bool enabled)
 		}
 	}
 }
+
 // @retail 0x2d8640
 void c_havok_default_error_handler::count_location(char const *file, long line)
 {
@@ -80,6 +80,7 @@ void c_havok_default_error_handler::count_location(char const *file, long line)
 	}
 }
 
+// The test uses the count before the decrement. A location stays silenced at zero until the next call.
 // @retail 0x2d86a0
 void c_havok_default_error_handler::uncount_location(char const *file, long line)
 {
@@ -96,8 +97,8 @@ void c_havok_default_error_handler::uncount_location(char const *file, long line
 	}
 }
 
-// slots 7 and 8 of retail's table are 0x2d8640 again, and slots 10 and 11 are
-// 0x2d86a0 again: members with the same bodies, folded by the linker.
+// In the original virtual table, slots 6 through 8 share the implementation of count_location,
+// and slots 9 through 11 share uncount_location.
 void c_havok_default_error_handler::count_location_7(char const *file, long line)
 {
 	s_havok_source_location location;

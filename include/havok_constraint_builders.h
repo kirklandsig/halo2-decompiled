@@ -1,5 +1,7 @@
 #ifndef HAVOK_CONSTRAINT_BUILDERS_H
 #define HAVOK_CONSTRAINT_BUILDERS_H
+// Havok (third-party physics library): what the joints and contacts share to write their rows and operations
+// for the solver: the functions that write single operations, and small transform helpers.
 #include "havok_joint_types.h"
 #include "havok_solver_rows.h"
 #include "havok_components.h"
@@ -31,7 +33,7 @@ struct s_havok_rotation_matrix
 	void havok_rotation_multiply(hkRotation const *, hkRotation const *);
 };
 
-// Entity +0x3c points to its motion; the world transform is at motion +0x80.
+// a body with a pointer to its motion, which has the body's transform in the world at +0x80
 struct s_havok_constraint_body_view
 {
 	unsigned char unknown00[0x3c];

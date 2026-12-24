@@ -1,12 +1,11 @@
 // @flags /O2 /Gr
-/* OBJECT_NODES_ACCESS.CPP: an object's node matrices and their count (objects.cpp
-   in the original). */
+/* Gives access to an object's node matrices, which are kept inside the object's own data. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
 
-/* the object, as read here: the size and offset of its node matrices */
+/* The parts of an object read here: the size in bytes and the offset of its node matrices. */
 struct s_object_node_block_view
 {
 	byte unknown000[0x114];
@@ -20,7 +19,7 @@ struct s_object_node_block_header
 	s_object_node_block_view *object;
 };
 
-// Returns all node matrices of an object and their number.
+// Returns the first of an object's node matrices and stores how many there are.
 // @retail 0xb8c00
 transform4x3f *object_nodes_get(long object_index, long *node_count)
 {

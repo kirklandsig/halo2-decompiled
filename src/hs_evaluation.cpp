@@ -1,8 +1,7 @@
 // @flags /O2 /Gr
-/* HS_EVALUATION.CPP: the script runtime's evaluation side (the /O2 /Gr
-   half; hs_scheduler.cpp has the rest): formatting a value of each type as
-   text, returning a value to the frame below, popping a frame, and waking a
-   sleeping thread */
+/* The script interpreter looks up built-in functions here and converts their results for callers.
+   Verbose evaluation also formats values as text. A sleeping thread keeps its call stack
+   until it resumes or another script cancels its wait. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,17 +10,12 @@
 #include <string.h>
 #include "simulation_objects.h"
 
-/* ---- value formatters: each writes a value of one type as text ---- */
-
-/* the names of an enum type's values */
 struct s_hs_enum_names
 {
 	long count;
 	const char * const *names;
 };
 
-/* the enum types' name tables, starting at g_hs_symbolic_value_table with one {count, names}
-   pair per enum type from _hs_type_game_difficulty on */
 extern const char * const g_hs_game_difficulty_names[4] = { "easy", "normal", "heroic", "legendary" };
 extern const char * const g_hs_team_names[16] =
 {
@@ -40,6 +34,7 @@ static const char * const g_hs_hud_corner_names[6] = { "top_left", "top_right", 
 static const char * const g_hs_model_state_names[5] = { "standard", "minor damage", "medium damage", "major damage", "destroyed" };
 static const char * const g_hs_network_event_names[6] = { "verbose", "status", "message", "warning", "error", "critical" };
 
+/* The six enum types run from _hs_type_game_difficulty through _hs_type_network_event in type order. */
 __declspec(align(8)) s_hs_enum_names const g_hs_symbolic_value_table[6] =
 {
 	{ 4, g_hs_game_difficulty_names },
@@ -64,9 +59,8 @@ void __stdcall hs_boolean_format(long type, bool value, char *buffer, long maxim
 	buffer[maximum_count - 1] = 0;
 }
 
-// Called through t_hs_value_formatter, which passes every value as a long: the
-// real arrives as its bits (on x86 the same stack slot; elsewhere a float
-// parameter would be read from another register).
+// The formatter receives the bits of a real in the integer slot used by t_hs_value_formatter.
+// Both types share a stack slot on x86, but other platforms may pass them in different registers.
 // @retail 0x208d10
 void __stdcall hs_real_format(long type, long value, char *buffer, long maximum_count)
 {
@@ -92,7 +86,6 @@ void __stdcall hs_string_format(long type, const char *value, char *buffer, long
 	buffer[maximum_count - 1] = 0;
 }
 
-/* writes the name of an enum type's value */
 // @retail 0x208dd0
 void __stdcall hs_enum_format(short type, short value, char *buffer, long maximum_count)
 {
@@ -102,9 +95,8 @@ void __stdcall hs_enum_format(short type, short value, char *buffer, long maximu
 
 typedef void (__stdcall *t_hs_value_formatter)(long, long, char *, long);
 
-/* retail's value formatter table (indexed by type) at the entries of
-   _hs_type_boolean to _hs_type_string, and of _hs_type_game_difficulty to
-   _hs_type_network_event */
+/* These entries cover _hs_type_boolean through _hs_type_string in the original formatter table.
+   hs_evaluate_verbose_expression formats the value in a local buffer and discards the text. */
 t_hs_value_formatter g_hs_primitive_value_formatters[5] =
 {
 	(t_hs_value_formatter)hs_boolean_format,
@@ -114,6 +106,7 @@ t_hs_value_formatter g_hs_primitive_value_formatters[5] =
 	(t_hs_value_formatter)hs_string_format,
 };
 
+/* All six enum types share a formatter that looks up the name by type and value. */
 t_hs_value_formatter g_hs_enum_value_formatters[6] =
 {
 	(t_hs_value_formatter)hs_enum_format,
@@ -124,10 +117,6 @@ t_hs_value_formatter g_hs_enum_value_formatters[6] =
 	(t_hs_value_formatter)hs_enum_format,
 };
 
-/* ---- returning values ---- */
-
-/* converts a value of one type to another; indexed
-   [wanted type * k_hs_type_count + returned type] */
 typedef long (__stdcall *t_hs_type_cast_proc)(long value);
 
 s_record_pool *g_hs_threads;
@@ -1044,6 +1033,8 @@ extern s_hs_builtin_signature const g_44f694;
 struct s_hs_three_parameter_function;
 extern s_hs_three_parameter_function const g_44f6a4;
 
+/* Compiled expressions store indices into this table. hs_thread_run uses the evaluator from each
+   signature, and hs_thread_return_value uses the same signature to interpret the result. */
 s_hs_builtin_signature *g_hs_functions_table[911] =
 {
 	(s_hs_builtin_signature *)&g_hs_sequence_signature,
@@ -1958,15 +1949,17 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_44f694,
 	(s_hs_builtin_signature *)&g_44f6a4,
 };
+
+/* hs_cast_table_initialize fills the table by requested type (row) and source type (column). */
 t_hs_type_cast_proc g_hs_type_cast_table[k_hs_type_count * k_hs_type_count];
 
 long object_from_scenario_name(short index);
 #if GAME_BUILD
-extern short const g_hs_type_size_table[62]; /* each type's size in bytes (hs_script_execution.cpp) */
+extern short const g_hs_type_size_table[62];
 #endif
 
-/* stores a value, cast to the type the parent wants, in the frame below the
-   thread's top frame and pops the top frame */
+/* Converts the result to the type the caller expects, stores it in the caller's result slot
+   and pops the call frame. A passthrough function forwards its result without conversion. */
 // @retail 0x209ae0
 void hs_thread_return_value(long thread_index, long value)
 {
@@ -1983,11 +1976,9 @@ void hs_thread_return_value(long thread_index, long value)
 	wanted_type = node->type;
 
 #if GAME_BUILD
-	/* A function sets as many bytes of the word as its result's type has (g_hs_type_size_table, the sizes the game's own
-	   comparison reads); retail stores the others as its stack had them. Here they follow from the bytes that
-	   were set, a byte's as zero and a short's as its sign, so every build stores one word: port/README.md,
-	   "Host differences". A script's own result, and one a function only hands on, went through here when a
-	   function made it. */
+	/* The original leaves old stack bytes above narrow results. The PC version uses the same byte
+	   counts as script comparisons to zero-extend bytes and sign-extend shorts consistently.
+	   Script calls and passthrough functions forward values already handled by the producing function. */
 	if (!(node->flags & _hs_expression_node_flag_script_call))
 	{
 		if (g_hs_type_size_table[returned_type] == 1)
@@ -1998,6 +1989,8 @@ void hs_thread_return_value(long thread_index, long value)
 #endif
 	if (returned_type != wanted_type && returned_type != _hs_type_passthrough)
 	{
+		/* A name remains a scenario index until the caller requests an object.
+		   The repeated conversion branches match the original's code. */
 		if (wanted_type < _hs_type_object_name)
 		{
 			if (wanted_type >= _hs_type_object && wanted_type <= _hs_type_scenery)
@@ -2029,9 +2022,6 @@ void hs_thread_return_value(long thread_index, long value)
 	thread->frame = thread->frame->next;
 }
 
-/* ---- popping frames and waking threads ---- */
-
-/* pops the thread's top frame */
 // @retail 0x209c60
 void hs_thread_frame_pop(long thread_index)
 {
@@ -2039,8 +2029,8 @@ void hs_thread_frame_pop(long thread_index)
 	thread->frame = thread->frame->next;
 }
 
-/* wakes a thread that has not finished: restores the sleep another script
-   overrode, or ends a sleep until a condition by popping its frames */
+/* Finished threads ignore wake requests. Waking a thread restores a wait overridden by another
+   script or cancels a condition wait by popping it and the call above it, if present. */
 // @retail 0x209c80
 void __stdcall hs_thread_wake(long thread_index)
 {

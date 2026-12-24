@@ -1,18 +1,19 @@
 #ifndef OBSERVED_QUERY_VOLUME_H
 #define OBSERVED_QUERY_VOLUME_H
-// Havok (third-party physics library): an object over 0x30b3a0's with an
-// array of words and an array of listeners; destroying it tells each listener
-// still registered, from the last to the first (destructor 0x315950,
-// deleting destructor 0x30b450).
+// Havok (third-party physics library): the base of the volumes that contact queries add to the physics world.
+// It owns a shape and a list of listeners; when it is destroyed it tells each listener still registered, from
+// the last to the first.
 #include "havok_shape_owner.h"
 
+// told when a volume it is registered with is destroyed
 class c_havok_volume_destruction_listener
 {
 public:
 	virtual void object_destroyed(c_reference_object *object) = 0;
 };
 
-// arrays of 4-byte elements that give their blocks back when destroyed
+// Arrays of 4-byte elements that give their block back when destroyed. The top bit of capacity_and_flags says
+// that the array does not own its block; the other bits are the capacity.
 #define HAVOK_VOLUME_ARRAY(name, type) \
 	struct name \
 	{ \
@@ -44,9 +45,8 @@ public:
 	virtual ~c_havok_observed_query_volume();
 	virtual void *v3();
 #if GAME_BUILD
-	// The world calls every volume through these slots (retail's table
-	// 0x4137a4), so the whole game needs them; the checker's view of this
-	// base has the destructor's alone.
+	// The physics world calls every volume through these methods, so the whole game needs them. They are in
+	// the original's table at 0x4137a4 too.
 	virtual long kind() = 0;
 	virtual void get_bounds(__m128 *out) const = 0;
 	virtual void add_body(void *body, bool check) = 0;

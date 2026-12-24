@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* VEHICLE_TRICK_START.CPP: starts a vehicle trick on a unit (an outside function
-   the vehicle trick event, 0x9fdb0, calls) */
+/* Starts a trick of a flying vehicle: a roll to one side or a loop. The vehicle's own physics, the actors
+   that drive vehicles and the network event of a trick all start it here. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -8,7 +8,7 @@
 
 void __stdcall simulation_event_send_vehicle_trick(long unit_index, long trick);
 
-/* the unit object, as the vehicle trick sees it */
+/* The trick fields of a vehicle object. trick_started counts the ticks since the trick began. */
 struct s_unit_trick_view
 {
 	byte unknown000[0x350];
@@ -22,7 +22,8 @@ struct s_trick_object_header
 	s_unit_trick_view *object;
 };
 
-// Sets the selected trick, resets its elapsed time and sends the trick event.
+// Starts a trick and sends it to the other machines of the game. The unit is the vehicle. Trick 1 is a
+// roll to the left, 2 a roll to the right and 3 a loop. Always returns true.
 // @retail 0xf47d0
 bool vehicle_start_trick(long unit_index, long trick)
 {

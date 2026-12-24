@@ -1,4 +1,7 @@
 // @flags /O2 /Oi /arch:SSE /Gr
+/* Maps each gamepad's button hold times, trigger pressures and stick positions to player actions.
+   Each local player can choose a layout and invert vertical aim for all play or just for flight. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include <math.h>
@@ -30,102 +33,103 @@ struct s_mapped_gamepad_state
     byte field_4f;
 };
 
-bool input_is_using_flight_controls(long arg_0);
+bool input_is_using_flight_controls(long local_player_index);
 
+/* The signs of x and y select a quadrant's diagonal angle in radians. */
 PRIVATE real const g_input_stick_diagonal_angle_table[4] =
 {
     0.7853981852531433f, 2.356194496154785f,
     -0.7853981852531433f, -2.356194496154785f
 };
 
-/* Stick travel runs to a unit limit, and one count of a raw stick sample is 1/32767 of it;
-   retail reads both values from data rather than as immediates. */
+/* Each stick axis spans -1 to 1. One raw count represents 1/32767 of full travel. */
 PRIVATE real const k_stick_limit = 1.0f;
-/* Retail holds the step ready-made in read-only data. The checker's build keeps the form that is
-   worked out at startup: with a constant there, input_apply_layouts loads the step and the limit into each
-   other's register (score 2). Round 349 tried `1.0f / 32767.0f` as a constant after the limit,
-   before it, as an array element and defined below the function; all four score 2 in the full
-   check, though the reduced check matches the first. */
-#if GAME_BUILD // for the console's own whole program; the port has the same number either way
-PRIVATE real const k_stick_step = 1.0f / 32767.0f; /* verified at 0x43ba70 */
+
+/* The PC version stores the precomputed step as the original does.
+   Computing it from the limit at startup gives the same value. */
+#if GAME_BUILD
+PRIVATE real const k_stick_step = 1.0f / 32767.0f;
 #else
 PRIVATE real const k_stick_step = k_stick_limit / 32767.0f;
 #endif
 
-PRIVATE __forceinline real input_clamp_stick_axis(real arg_0)
+PRIVATE __forceinline real input_clamp_stick_axis(real value)
 {
-    return arg_0 < -k_stick_limit ? -k_stick_limit : (arg_0 > k_stick_limit ? k_stick_limit : arg_0);
+    return value < -k_stick_limit ? -k_stick_limit : (value > k_stick_limit ? k_stick_limit : value);
 }
 
-/* standard marker before the body matches (frame alignment): retail's
-   prologue self-aligns its frame (`push ebp; mov ebp, esp; and esp, -8`),
-   takes no arguments and returns with a bare `ret`. Our build self-aligns
-   such a function only when its address escapes (a scan of the 170
-   self-aligning functions showed this). Retail holds no reference to its
-   address, and its caller main_loop_run_frame is LTCG code. With the marker main_loop_run_frame and
-   main_loop_run_until_exit match; without it they don't. */
+/* A connected pad keeps its slot while input is suppressed and uses the shared suppressed sample.
+   The function aligns its stack to eight bytes, as in the original. */
 // @retail 0x217c40 standard
 void input_apply_layouts(void)
 {
-    long local_0 = 0;
-    while (local_0 != NONE)
+    long pad_index = 0;
+    while (pad_index != NONE)
     {
-        s_input_state *local_1 = NULL;
-        if (g_input_globals.gamepads[(short)local_0])
-            local_1 = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state : &g_input_globals.gamepad_states[(short)local_0];
-        if (local_1)
+        s_input_state *sample = NULL;
+        if (g_input_globals.gamepads[(short)pad_index])
+            sample = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state : &g_input_globals.gamepad_states[(short)pad_index];
+        if (sample)
         {
             point2f first_axes;
             point2f second_axes;
-            s_mapped_gamepad_state *local_21 = &((s_mapped_gamepad_state *)(g_input_gamepad_globals + 0x70))[local_0];
-            s_gamepad_preferences *local_20 = &((s_gamepad_preferences *)g_input_gamepad_globals)[local_0];
-            real first_angle = (real)atan2((real)local_1->thumbsticks[1], (real)local_1->thumbsticks[0]);
-            real local_6 = (real)fabs(sin(first_angle));
-            real local_7 = (real)fabs(cos(first_angle));
-            real axis_scale = k_stick_limit / (local_6 > local_7 ? local_6 : local_7);
-            first_axes.x = input_clamp_stick_axis(((real)local_1->thumbsticks[0] * axis_scale) * k_stick_step);
-            first_axes.y = input_clamp_stick_axis(((real)local_1->thumbsticks[1] * axis_scale) * k_stick_step);
-            real second_angle = (real)atan2((real)local_1->thumbsticks[3], (real)local_1->thumbsticks[2]);
-            real local_15 = (real)fabs(sin(second_angle));
-            real local_16 = (real)fabs(cos(second_angle));
-            axis_scale = k_stick_limit / (local_15 > local_16 ? local_15 : local_16);
-            second_axes.x = input_clamp_stick_axis(((real)local_1->thumbsticks[2] * axis_scale) * k_stick_step);
-            second_axes.y = input_clamp_stick_axis(((real)local_1->thumbsticks[3] * axis_scale) * k_stick_step);
-            for (long local_22 = 0; local_22 < 16; local_22++)
+            s_mapped_gamepad_state *mapped = &((s_mapped_gamepad_state *)(g_input_gamepad_globals + 0x70))[pad_index];
+            s_gamepad_preferences *settings = &((s_gamepad_preferences *)g_input_gamepad_globals)[pad_index];
+            /* Dividing by the larger absolute direction component maps the circle of full
+               stick travel to a square. A diagonal can then reach full strength on both axes. */
+            real first_angle = (real)atan2((real)sample->thumbsticks[1], (real)sample->thumbsticks[0]);
+            real left_abs_sin = (real)fabs(sin(first_angle));
+            real left_abs_cos = (real)fabs(cos(first_angle));
+            real axis_scale = k_stick_limit / (left_abs_sin > left_abs_cos ? left_abs_sin : left_abs_cos);
+            first_axes.x = input_clamp_stick_axis(((real)sample->thumbsticks[0] * axis_scale) * k_stick_step);
+            first_axes.y = input_clamp_stick_axis(((real)sample->thumbsticks[1] * axis_scale) * k_stick_step);
+            real second_angle = (real)atan2((real)sample->thumbsticks[3], (real)sample->thumbsticks[2]);
+            real right_abs_sin = (real)fabs(sin(second_angle));
+            real right_abs_cos = (real)fabs(cos(second_angle));
+            axis_scale = k_stick_limit / (right_abs_sin > right_abs_cos ? right_abs_sin : right_abs_cos);
+            second_axes.x = input_clamp_stick_axis(((real)sample->thumbsticks[2] * axis_scale) * k_stick_step);
+            second_axes.y = input_clamp_stick_axis(((real)sample->thumbsticks[3] * axis_scale) * k_stick_step);
+            /* Each action takes its frame count and hold time from the same physical button. */
+            for (long action_index = 0; action_index < 16; action_index++)
             {
-                long local_23 = (byte)local_20->button_map[local_22];
-                local_21->button_frames_down[local_22] = local_1->values[local_23];
-                local_21->button_msec_down[local_22] = *(word *)((byte *)local_1 + local_23 * 2 + 0x20);
+                long button_index = (byte)settings->button_map[action_index];
+                mapped->button_frames_down[action_index] = sample->values[button_index];
+                mapped->button_msec_down[action_index] = *(word *)((byte *)sample + button_index * 2 + 0x20);
             }
-            local_21->left_trigger = local_1->analog_buttons[6] * 0.003921568859368563f;
-            local_21->right_trigger = local_1->analog_buttons[7] * 0.003921568859368563f;
-            local_21->are_triggers_swapped = false;
-            long local_24 = 6;
-            if (local_20->button_map[7] == 6)
+            mapped->left_trigger = sample->analog_buttons[6] * 0.003921568859368563f;
+            mapped->right_trigger = sample->analog_buttons[7] * 0.003921568859368563f;
+            /* Buttons 6 and 7 are the left and right triggers. If action 7 uses the left
+               trigger, the right trigger fires the other weapon. */
+            mapped->are_triggers_swapped = false;
+            long dual_fire_trigger = 6;
+            if (settings->button_map[7] == 6)
             {
-                local_24 = 7;
-                local_21->are_triggers_swapped = true;
+                dual_fire_trigger = 7;
+                mapped->are_triggers_swapped = true;
             }
-            local_21->dual_fire_button_index = 6;
-            for (long local_25 = 0; local_25 < 16; local_25++)
+            mapped->dual_fire_button_index = 6;
+            for (long trigger_action = 0; trigger_action < 16; trigger_action++)
             {
-                if ((byte)local_20->button_map[local_25] == local_24)
+                if ((byte)settings->button_map[trigger_action] == dual_fire_trigger)
                 {
-                    local_21->dual_fire_button_index = (byte)local_25;
+                    mapped->dual_fire_button_index = (byte)trigger_action;
                     break;
                 }
             }
-            local_21->b_button_action_index = 4;
-            for (long local_26 = 0; local_26 < 16; local_26++)
+            mapped->b_button_action_index = 4;
+            for (long b_action = 0; b_action < 16; b_action++)
             {
-                if (local_20->button_map[local_26] == 1)
+                if (settings->button_map[b_action] == 1)
                 {
-                    local_21->b_button_action_index = (byte)local_26;
+                    mapped->b_button_action_index = (byte)b_action;
                     break;
                 }
             }
-            short local_27 = local_20->stick_layout;
-            if (local_27 == 2 || local_27 == 3)
+            /* Layouts 2 and 3 mix movement and aim on each stick. They suppress the weaker
+               axis outside 35 degrees of a diagonal on the left and 10 degrees on the right.
+               Both sticks use the same slope inside their respective angles. */
+            short layout = settings->stick_layout;
+            if (layout == 2 || layout == 3)
             {
                 short first_quadrant = (first_axes.x < 0.0f ? 1 : 0) | (first_axes.y < 0.0f ? 2 : 0);
                 short second_quadrant = (second_axes.x < 0.0f ? 1 : 0) | (second_axes.y < 0.0f ? 2 : 0);
@@ -186,55 +190,55 @@ void input_apply_layouts(void)
                 second_axes.x = input_clamp_stick_axis(second_axes.x);
                 second_axes.y = input_clamp_stick_axis(second_axes.y);
             }
-            bool local_28 = local_20->is_look_inverted;
-            if (!local_28 && local_20->is_flight_look_inverted)
-                local_28 = input_is_using_flight_controls(local_0);
-            switch (local_27)
+            bool invert_pitch = settings->is_look_inverted;
+            if (!invert_pitch && settings->is_flight_look_inverted)
+                invert_pitch = input_is_using_flight_controls(pad_index);
+            switch (layout)
             {
             case 0:
-                local_21->move_left = 0.0f - first_axes.x;
-                local_21->move_forward = first_axes.y;
-                local_21->look_yaw = 0.0f - second_axes.x;
-                local_21->uninverted_look_pitch = second_axes.y;
-                local_21->look_pitch = (local_28 ? -k_stick_limit : k_stick_limit) * second_axes.y;
+                mapped->move_left = 0.0f - first_axes.x;
+                mapped->move_forward = first_axes.y;
+                mapped->look_yaw = 0.0f - second_axes.x;
+                mapped->uninverted_look_pitch = second_axes.y;
+                mapped->look_pitch = (invert_pitch ? -k_stick_limit : k_stick_limit) * second_axes.y;
                 break;
             case 1:
-                local_21->look_yaw = 0.0f - first_axes.x;
-                local_21->uninverted_look_pitch = first_axes.y;
-                local_21->look_pitch = (local_28 ? -k_stick_limit : k_stick_limit) * first_axes.y;
-                local_21->move_left = 0.0f - second_axes.x;
-                local_21->move_forward = second_axes.y;
+                mapped->look_yaw = 0.0f - first_axes.x;
+                mapped->uninverted_look_pitch = first_axes.y;
+                mapped->look_pitch = (invert_pitch ? -k_stick_limit : k_stick_limit) * first_axes.y;
+                mapped->move_left = 0.0f - second_axes.x;
+                mapped->move_forward = second_axes.y;
                 break;
             case 2:
-                local_21->look_yaw = 0.0f - first_axes.x;
-                local_21->move_forward = first_axes.y;
-                local_21->move_left = 0.0f - second_axes.x;
-                local_21->uninverted_look_pitch = second_axes.y;
-                local_21->look_pitch = (local_28 ? -k_stick_limit : k_stick_limit) * second_axes.y;
+                mapped->look_yaw = 0.0f - first_axes.x;
+                mapped->move_forward = first_axes.y;
+                mapped->move_left = 0.0f - second_axes.x;
+                mapped->uninverted_look_pitch = second_axes.y;
+                mapped->look_pitch = (invert_pitch ? -k_stick_limit : k_stick_limit) * second_axes.y;
                 break;
             case 3:
-                local_21->move_left = 0.0f - first_axes.x;
-                local_21->uninverted_look_pitch = first_axes.y;
-                local_21->look_pitch = (local_28 ? -k_stick_limit : k_stick_limit) * first_axes.y;
-                local_21->look_yaw = 0.0f - second_axes.x;
-                local_21->move_forward = second_axes.y;
+                mapped->move_left = 0.0f - first_axes.x;
+                mapped->uninverted_look_pitch = first_axes.y;
+                mapped->look_pitch = (invert_pitch ? -k_stick_limit : k_stick_limit) * first_axes.y;
+                mapped->look_yaw = 0.0f - second_axes.x;
+                mapped->move_forward = second_axes.y;
                 break;
             default:
-                local_21->move_left = 0.0f - first_axes.x;
-                local_21->move_forward = first_axes.y;
-                local_21->look_yaw = 0.0f - second_axes.x;
-                local_21->uninverted_look_pitch = second_axes.y;
-                local_21->look_pitch = (local_28 ? -k_stick_limit : k_stick_limit) * second_axes.y;
+                mapped->move_left = 0.0f - first_axes.x;
+                mapped->move_forward = first_axes.y;
+                mapped->look_yaw = 0.0f - second_axes.x;
+                mapped->uninverted_look_pitch = second_axes.y;
+                mapped->look_pitch = (invert_pitch ? -k_stick_limit : k_stick_limit) * second_axes.y;
                 break;
             }
-            if (!(g_input_gamepad_globals + 0x1b4)[local_0])
-                (g_input_gamepad_globals + 0x1b4)[local_0] = true;
+            if (!(g_input_gamepad_globals + 0x1b4)[pad_index])
+                (g_input_gamepad_globals + 0x1b4)[pad_index] = true;
         }
         else
-            (g_input_gamepad_globals + 0x1b4)[local_0] = false;
+            (g_input_gamepad_globals + 0x1b4)[pad_index] = false;
         long next = NONE;
-        if (local_0 >= 0 && local_0 < 3)
-            next = local_0 + 1;
-        local_0 = next;
+        if (pad_index >= 0 && pad_index < 3)
+            next = pad_index + 1;
+        pad_index = next;
     }
 }

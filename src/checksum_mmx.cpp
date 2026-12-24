@@ -1,12 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* CHECKSUM_MMX.CPP: an MMX exclusive-or checksum of a buffer, 8 bytes at a
-   time (written in assembly, as retail's prefetchnta and MMX code shows). */
+/* An exclusive-or checksum of a buffer, written in assembly to work on 8 bytes at a time. */
 
 #include "base_definitions.h"
 
 #pragma warning(disable: 4035)
 
-/* the exclusive-or of a buffer's 8-byte words, folded to 32 bits */
+/* The exclusive-or of a buffer's 8-byte words, whose two halves are then combined to 32 bits. If the number
+   of words is odd, the seed is mixed in too. Bytes after the last whole word do not count. The result is left
+   in eax, so there is no return statement. */
 // @retail 0x123110
 dword __stdcall checksum_buffer_mmx(void const *buffer, dword buffer_size)
 {

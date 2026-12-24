@@ -1,10 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* FOG_SHEETS.CPP: sets the two pass flags and runs their passes.
-
-The file is built /Ob1. Retail keeps this body out of line at both of its
-sites (the `call fog_sheets_draw` at 0x2c156 and 0x2c1cb in render_view_passes), where the same
-142 bytes in an /Ob2 file are expanded at the second, whose first flag is a
-constant false. */
+/* Draws the drifting sheets of fog over a view: chooses which of their full screen passes run. */
 
 #include "render_state_cache.h"
 #include "frame_storage.h"
@@ -22,7 +17,9 @@ bool __stdcall fog_sheets_composite_begin(void *context);
 bool __stdcall fog_sheets_composite_vertex(long mode, real const *bounds, real const *t, real *out, long unused);
 extern byte g_fog_sheets_blend_requested, g_fog_sheets_draw_to_screen;
 
-// Draws the drifting fog sheets: blends them and cuts them by depth, or puts the saved ones on the screen.
+// Draws the drifting fog sheets if the view has any. With first, they are blended anew and cut off by the
+// depth of the scene; the result goes to the screen if second is set too, and is saved for later if not. With
+// second alone, the saved sheets are put on the screen.
 // @retail 0x25dc0
 void fog_sheets_draw(bool first, bool second)
 {

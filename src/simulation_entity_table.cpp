@@ -1,10 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* SIMULATION_ENTITY_TABLE.CPP: the simulation entity table (1024 entries of 0x20
-   bytes, each owned by one of the entity definitions) and its interface to
-   the replication code, the vtable at g_simulation_entity_stub_table (16 slots); also the link
-   connection's own client's two packet slots (0x89340, 0x89390) and the
-   world watcher's third slot (0x843e0), which sit in the tables on either
-   side of it */
+/* The table of simulation entities, which keeps the objects and the match state of a distributed network
+   game the same on all machines, and what the replication code asks of it: to write, read, rate and apply
+   creations and updates. The setup and the reset of the simulation world are here too. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -23,6 +20,8 @@ struct s_sender_tables;
 void replication_table_reset(s_handle_peers *peers);
 void replication_table_clear_senders(s_sender_tables *senders);
 
+// Empties the replicated state of the world before its game starts again: the entities, the events that
+// wait to be sent, the actors and, on a synchronous client, the queue of tick updates.
 // @retail 0x68dc0
 void simulation_world_reset_replication(c_simulation_world_state *world)
 {
@@ -42,10 +41,12 @@ void simulation_world_reset_replication(c_simulation_world_state *world)
 
 void replication_table_mark(s_handle_peers *peers, long handle, dword mask);
 
+// Brings the state of every changed entity up to date with the game and marks what really changed to be
+// sent. The host does this once a frame.
 // @retail 0x8a090
 void entry_table_flush_updates(c_entry_table *table)
 {
-	// The table argument remains on the stack across the handler calls.
+	// Written this way to match the original's code.
 	c_entry_table *const *table_reference = &table;
 	for (long i = 0; i < 1024; i++)
 	{
@@ -64,6 +65,7 @@ void entry_table_flush_updates(c_entry_table *table)
 	}
 }
 
+// Always answers no.
 // @retail 0x843e0
 bool c_lifecycle_watcher::slot2(long a, long b)
 {
@@ -137,7 +139,7 @@ PRIVATE void free_block(void *block)
 // @retail 0x8aed0
 void c_entry_table::release_entity_blocks(dword identifier)
 {
-	/* both arms are the same code; retail still reads busy (a dead load) */
+	/* The two arms are the same, to match the original's code. */
 	if (busy)
 	{
 		s_entry *entry = &entries[ENTRY_INDEX(identifier)];
@@ -176,7 +178,8 @@ void c_entry_table::release_entity_blocks(dword identifier)
 	}
 }
 
-// Fills in the entry of a new entity with its definition, creation data and state.
+// Fills in the entry of a new entity. a and b are the size and the address of its creation data, c and d
+// those of its state. The entry owns both blocks.
 // @retail 0x8ae80
 void c_entry_table::fill_entry(dword identifier, long handler_index, long a, long b, long c, long d)
 {
@@ -209,20 +212,22 @@ PRIVATE void *allocate_block(long block_size)
 	return block;
 }
 
+// The pragmas are there to match the original's code.
 #pragma optimize("g", off)
-static __forceinline void *entity_creation_data_block_allocate(long arg_0, s_allocator_globals *arg_1)
+static __forceinline void *entity_creation_data_block_allocate(long block_size, s_allocator_globals *globals)
 {
- void *local_0 = arg_1->allocator->allocate(arg_0, 0, 0);
- if (!local_0)
+ void *block = globals->allocator->allocate(block_size, 0, 0);
+ if (!block)
  {
-  arg_1->allocator->compact(0);
-  local_0 = arg_1->allocator->allocate(arg_0, 0, 0);
+  globals->allocator->compact(0);
+  block = globals->allocator->allocate(block_size, 0, 0);
  }
- if (local_0)
-  arg_1->count++;
- return local_0;
+ if (block)
+  globals->count++;
+ return block;
 }
 #pragma optimize("", on)
+
 // Allocates cleared creation data for an entity of the given definition, if that kind has any.
 // @retail 0x8af70
 bool c_entry_table::allocate_creation_data(long handler_index, long *size, void **data)
@@ -248,19 +253,20 @@ bool c_entry_table::allocate_creation_data(long handler_index, long *size, void 
 }
 
 #pragma optimize("g", off)
-static __forceinline void *entity_state_block_allocate(long arg_0, s_allocator_globals *arg_1)
+static __forceinline void *entity_state_block_allocate(long block_size, s_allocator_globals *globals)
 {
- void *local_0 = arg_1->allocator->allocate(arg_0, 0, 0);
- if (!local_0)
+ void *block = globals->allocator->allocate(block_size, 0, 0);
+ if (!block)
  {
-  arg_1->allocator->compact(0);
-  local_0 = arg_1->allocator->allocate(arg_0, 0, 0);
+  globals->allocator->compact(0);
+  block = globals->allocator->allocate(block_size, 0, 0);
  }
- if (local_0)
-  arg_1->count++;
- return local_0;
+ if (block)
+  globals->count++;
+ return block;
 }
 #pragma optimize("", on)
+
 // Allocates a cleared state block for an entity of the given definition.
 // @retail 0x8b010
 bool c_entry_table::allocate_state(long handler_index, long *size, void **data)
@@ -281,15 +287,14 @@ bool c_entry_table::allocate_state(long handler_index, long *size, void **data)
 	return result;
 }
 
-/* src/replication_event_channel.cpp: the allocation, out of line */
 void *network_heap_allocate(long size);
 
-/* src/simulation_relevance.cpp */
 real simulation_entities_get_relevance(long count, long const *entity_indices, real maximum_distance,
 	s_relevance_observers const *observers, bool *exact);
 real simulation_entity_get_update_relevance(real *relevance_out, struct s_creation_request const *request, s_update_state const *state, long *period_out);
 
-/* the creation weights of the entity types (globals.h) */
+/* The settings of an entity type that decide the priority of its creation. A weight above 0 is the priority
+   itself; else it lies between the two bounds, by the relevance up to the maximum distance. */
 struct s_creation_weight_view
 {
 	real weight;
@@ -298,10 +303,7 @@ struct s_creation_weight_view
 	byte update[0x3c];
 };
 
-/* a link connection's own client as its two packet slots see it: the
-   connection's two flags follow it (s_link_connection::own_client at +0x18,
-   sent_to_all_clients at +0x1c, read_by_all_clients at +0x1d,
-   include/link_connection.h) */
+/* A connection's own client with the two flags of the connection that follow it (s_link_connection). */
 struct s_own_client_view
 {
 	void *vtable;
@@ -309,6 +311,7 @@ struct s_own_client_view
 	bool read_by_all_clients;
 };
 
+// Writes one bit into the packet: whether all clients of the connection take part in it.
 // @retail 0x89340
 bool c_link_connection_own_client::v4(long a, s_bitstream *stream, long c, long d)
 {
@@ -316,6 +319,8 @@ bool c_link_connection_own_client::v4(long a, s_bitstream *stream, long c, long 
 	return false;
 }
 
+// Reads that bit and compares it with what this end expects. Returns 1 if they differ, and the packet is
+// then not read any further. request is the stream of the packet.
 // @retail 0x89390
 long c_link_connection_own_client::v5(dword *sequence, s_request *request)
 {
@@ -325,10 +330,12 @@ long c_link_connection_own_client::v5(dword *sequence, s_request *request)
 	return result;
 }
 
+// Writes the creation of an entity: its type in 5 bits, its creation data and those of the given parts of
+// its state that may go with a creation. Fails if not all of these parts were written.
 // @retail 0x8a5c0
 bool c_entry_table::write_creation(dword identifier, dword flags, long a, s_bitstream *stream, long b, dword *written_mask)
 {
-	bool local_0 = true;
+	bool result = true;
 	s_entry *entry = &entries[ENTRY_INDEX(identifier)];
 	c_entry_handler *handler = handlers->handlers[entry->handler_index];
 	*written_mask = 0;
@@ -337,26 +344,31 @@ bool c_entry_table::write_creation(dword identifier, dword flags, long a, s_bits
 	dword mask = handler->get_update_mask();
 	if (mask)
 	{
-		dword local_2 = mask & flags;
-		stream_write_bit(stream, local_2 != 0);
-		if (local_2)
+		dword update_flags = mask & flags;
+		stream_write_bit(stream, update_flags != 0);
+		if (update_flags)
 		{
-			if (!handler->v14(true, local_2, written_mask, entry->state_size, entry->state, a, stream, b) || *written_mask != local_2)
-				{ local_0 = false; goto local_1; }
+			if (!handler->v14(true, update_flags, written_mask, entry->state_size, entry->state, a, stream, b) || *written_mask != update_flags)
+				{ result = false; goto done; }
 		}
 	}
-local_1:
-	return local_0;
+done:
+	return result;
 }
 
-PRIVATE __forceinline void entity_received_block_free(s_allocator_globals *arg_0, void *arg_1)
+/* Frees a block. The allocator is read again to match the original's code. */
+PRIVATE __forceinline void entity_received_block_free(s_allocator_globals *source_globals, void *block)
 {
- long local_1;
- arg_0->allocator->get_info(arg_1, &local_1);
- s_allocator_globals *local_0 = g_network_heap.allocator;
- local_0->allocator->release(arg_1, NONE);
- local_0->count--;
+ long info;
+ source_globals->allocator->get_info(block, &info);
+ s_allocator_globals *globals = g_network_heap.allocator;
+ globals->allocator->release(block, NONE);
+ globals->count--;
 }
+
+// Reads the creation of an entity. Gives its type, the parts of the state that came with it, and two new
+// blocks, the creation data and the full state. Returns 0, 2 if there is no memory, or 3 if the data is not
+// valid. result also takes the mask of the parts that were read, to match the original's code.
 // @retail 0x8a6f0
 long c_entry_table::read_creation(long a, long *handler_index_out, dword *mask_out, long b, long *count, s_update_block *blocks, s_bitstream *stream)
 {
@@ -411,6 +423,8 @@ long c_entry_table::read_creation(long a, long *handler_index_out, dword *mask_o
 	return 3;
 }
 
+// Adds an entity that another machine created and makes what it stands for in the game. The entry takes
+// over the blocks and clears the list, so that the caller does not free them.
 // @retail 0x8a920
 void c_entry_table::create(dword identifier, long handler_index, long a, long count, s_update_block *blocks)
 {
@@ -425,6 +439,8 @@ void c_entry_table::create(dword identifier, long handler_index, long a, long co
 	entry->has_game_entity = handler->v22(entry, entry->data_size, entry->data, a, entry->state_size, entry->state) != false;
 }
 
+// Gets the priority of sending the creation of an entity, and its size in bits. Both are 0 if the entity is
+// not to be created on the other machine now.
 // @retail 0x8a460
 void c_entry_table::creation_relevance(dword identifier, dword flags, s_update_observers const *observers, real *relevance, long *bits)
 {
@@ -439,16 +455,16 @@ void c_entry_table::creation_relevance(dword identifier, dword flags, s_update_o
 	{
 		s_creation_weight_view const *weight = (s_creation_weight_view const *)&g_network_configuration.creation_weights[entry->handler_index];
 		real value;
-		real local_0;
+		real priority_range;
 		if (weight->weight > 0.0f)
 		{
 			value = weight->weight;
 		}
 		else
 		{
-			local_0 = weight->relevance_bounds[1] - weight->relevance_bounds[0];
+			priority_range = weight->relevance_bounds[1] - weight->relevance_bounds[0];
 			value = simulation_entities_get_relevance(1, (long const *)&entry->identifier, weight->maximum_distance, (s_relevance_observers const *)observers, 0);
-			value = local_0 * value + weight->relevance_bounds[0];
+			value = priority_range * value + weight->relevance_bounds[0];
 		}
 		*relevance = value;
 		handler->v9(entry, observers, bits);
@@ -474,6 +490,7 @@ void c_entry_table::v9(dword identifier, long a, long b, long c)
 	handlers->handlers[entry->handler_index]->v10(entry, a, b, c);
 }
 
+// Writes the given parts of an entity's state. False if none was written.
 // @retail 0x8aa50
 bool c_entry_table::write_update(dword identifier, dword flags, long a, s_bitstream *stream, long b, dword *written_mask)
 {
@@ -485,11 +502,13 @@ bool c_entry_table::write_update(dword identifier, dword flags, long a, s_bitstr
 	return false;
 }
 
-/* src/simulation_objects.cpp */
 struct s_simulation_entity_table;
 struct s_simulation_entity;
 s_simulation_entity *simulation_entity_try_get(s_simulation_entity_table *table, long entity_index);
 
+// Reads an update into a new copy of the entity's state. In stream mode 4 it starts from the state that the
+// creation data gives, else from the state the entity has now. size_out gets the mask of the parts that
+// were read. Returns 0, or 3 if the entity is not known, the data is not valid or there is no memory.
 // @retail 0x8aac0
 long c_entry_table::read_update(dword identifier, long *size_out, long a, long *count, s_update_block *blocks, s_bitstream *stream)
 {
@@ -553,6 +572,7 @@ long c_entry_table::read_update(dword identifier, long *size_out, long a, long *
 	return result;
 }
 
+// Stores the state of a received update and applies the parts in the mask a to the game.
 // @retail 0x8ac40
 void c_entry_table::apply_update(dword identifier, long a, long b, s_update_source const *source)
 {
@@ -562,6 +582,8 @@ void c_entry_table::apply_update(dword identifier, long a, long b, s_update_sour
 	handler->v23(entry, a, entry->state_size, entry->state);
 }
 
+// Gets the priority of sending an entity's update, and the fewest bits it takes. Both are 0 while the other
+// machine is not synchronized.
 // @retail 0x8a9c0
 void c_entry_table::update_relevance(dword identifier, dword flags, long time, s_update_observers const *observers, real *relevance, long *bits)
 {
@@ -583,6 +605,8 @@ void c_entry_table::update_relevance(dword identifier, dword flags, long time, s
 	}
 }
 
+// Gets the priority of sending an entity's deletion: 0, so that it waits, while events that need the entity
+// are still to be sent.
 // @retail 0x8aca0
 void c_entry_table::deletion_relevance(dword identifier, long a, real *relevance)
 {
@@ -592,6 +616,7 @@ void c_entry_table::deletion_relevance(dword identifier, long a, real *relevance
 		*relevance = 0.85f;
 }
 
+// Takes an entity out of the game. Its entry stays until v17 frees it.
 // @retail 0x8ace0
 void c_entry_table::v15(dword identifier)
 {
@@ -646,46 +671,47 @@ void c_entry_table::capture_from_game(dword identifier)
 	entry->dirty_fields = (1 << handler->get_bit_count()) - 1;
 }
 
-/* src/replication_entity_table.cpp */
 long replication_table_allocate(s_handle_peers *peers);
 long replication_table_create(s_handle_peers *peers, long index);
 bool replication_table_create_chain(s_handle_peers *peers, long count, long *handles);
 
-/* frees a block the way the failed creations do */
-static __forceinline void discard_block(s_allocator_globals *arg_0, void *block)
+/* Frees a block. */
+static __forceinline void discard_block(s_allocator_globals *source_globals, void *block)
 {
-	long local_0;
-	if (!arg_0->allocator->get_info(block, &local_0))
-		local_0 = NONE;
+	long info;
+	if (!source_globals->allocator->get_info(block, &info))
+		info = NONE;
 	s_allocator_globals *globals = g_network_heap.allocator;
 	globals->allocator->release(block, NONE);
 	globals->count--;
 }
 
-/* makes a new entity of a handler, with its data and state; the identifier,
-   or NONE */
-PRIVATE __forceinline void entity_new_block_free(s_allocator_globals *arg_0, void *arg_1, long *arg_2)
+/* Frees a block. info is a spare variable of the caller, to match the original's code. */
+PRIVATE __forceinline void entity_new_block_free(s_allocator_globals *source_globals, void *block, long *info)
 {
- arg_0->allocator->get_info(arg_1, arg_2);
- s_allocator_globals *local_0 = g_network_heap.allocator;
- local_0->allocator->release(arg_1, NONE);
- local_0->count--;
+ source_globals->allocator->get_info(block, info);
+ s_allocator_globals *globals = g_network_heap.allocator;
+ globals->allocator->release(block, NONE);
+ globals->count--;
 }
+
+/* Creates an entity of the given type on this machine, with cleared creation data and state. Returns its
+   identifier, or NONE. The copies of the parameters are there to match the original's code. */
 // @retail 0x8a110
 long entity_table_new_entity(c_entry_table *table, long handler_index)
 {
-	c_entry_table *local_2 = table;
-	long local_1 = *(volatile long *)&handler_index;
+	c_entry_table *entity_table = table;
+	long definition_index = *(volatile long *)&handler_index;
 	long result = NONE;
-	c_entry_table *const *local_0 = &table;
+	c_entry_table *const *table_reference = &table;
 	long data_size;
 	void *data = 0;
 	long state_size;
 	void *state = 0;
 
-	if (local_2->allocate_creation_data(local_1, &data_size, &data) && local_2->allocate_state(local_1, &state_size, &state))
+	if (entity_table->allocate_creation_data(definition_index, &data_size, &data) && entity_table->allocate_state(definition_index, &state_size, &state))
 	{
-		s_handle_peers *peers = (s_handle_peers *)local_2->distribution;
+		s_handle_peers *peers = (s_handle_peers *)entity_table->distribution;
 		long identifier = NONE;
 		long index = replication_table_allocate(peers);
 		if (index != NONE)
@@ -693,19 +719,19 @@ long entity_table_new_entity(c_entry_table *table, long handler_index)
 		result = identifier;
 		if (identifier != NONE)
 		{
-			local_2->fill_entry(identifier, handler_index, data_size, (long)data, state_size, (long)state);
-			goto local_3;
+			entity_table->fill_entry(identifier, handler_index, data_size, (long)data, state_size, (long)state);
+			goto done;
 		}
 	}
 	if (data)
 		entity_new_block_free(g_network_heap.allocator, data, &handler_index);
 	if (state)
 		entity_new_block_free(g_network_heap.allocator, state, &handler_index);
-local_3:
+done:
 	return result;
 }
 
-/* makes count (at most four) new entities, chained, of the given handlers */
+/* Creates a chain of up to four entities of the given types. Creates all of them or none. */
 // @retail 0x8a210
 bool entity_table_new_entities(long *identifiers, c_entry_table *table, long count, long const *handler_indices)
 {
@@ -753,6 +779,7 @@ bool entity_table_new_entities(long *identifiers, c_entry_table *table, long cou
 void replication_table_initialize(s_handle_peers *peers);
 void world_set_substate(c_simulation_world_state *world, long substate);
 
+/* The queue of the events to be sent, with a channel for each of up to 15 views. */
 struct s_distribution_sender_setup
 {
  s_handle_peers *peers;
@@ -763,6 +790,7 @@ struct s_distribution_sender_setup
  void *head;
 };
 
+/* The event dispatcher: it finds the definition of each event and knows the entities that events refer to. */
 struct s_distribution_event_setup
 {
  void *vtable;
@@ -774,13 +802,13 @@ struct s_distribution_event_setup
  c_entry_table *entities;
 };
 
-/* whether the world replicates entities through a distribution (states 4 and 5) */
+/* Whether the world belongs to a distributed game, on the host (4) or a client (5). */
 inline bool simulation_world_distributes(c_simulation_world_state const *world)
 {
  return world->state == 4 || world->state == 5;
 }
 
-/* the sender tables of a distribution, empty and bound to its handle peers */
+/* Sets up an empty event queue. */
 inline void distribution_senders_initialize(s_distribution_sender_setup *senders, s_handle_peers *peers)
 {
  senders->peers = peers;
@@ -791,7 +819,7 @@ inline void distribution_senders_initialize(s_distribution_sender_setup *senders
  senders->head = 0;
 }
 
-/* binds the entity table to its world and handlers and resets its entries */
+/* Connects the entity table to its world, its definitions and the replication code, and empties it. */
 inline void entry_table_initialize(c_entry_table *table, c_simulation_world_state *world, s_simulation_distribution *distribution,
  void *definitions)
 {
@@ -804,6 +832,7 @@ inline void entry_table_initialize(c_entry_table *table, c_simulation_world_stat
  table->initialized = true;
 }
 
+/* Connects the event dispatcher to its world, queue, entity table and definitions. */
 inline void distribution_events_initialize(s_distribution_event_setup *events, c_simulation_world_state *world,
  s_distribution_sender_setup *senders, c_entry_table *entities, void *definitions)
 {
@@ -815,7 +844,9 @@ inline void distribution_events_initialize(s_distribution_event_setup *events, c
  events->initialized = true;
 }
 
-// Sets up the world for the game mode, with entity and event tables if it has any, not yet connected.
+// Sets up the world for the mode of the game, not yet connected. The world's state is 1 for a local game, 2
+// for the host and 3 for a client of a synchronous game, and 4 for the host and 5 for a client of a
+// distributed game. Only a distributed game has the entity table and the event queue.
 // @retail 0x68c00
 void simulation_world_initialize(s_simulation_world_owner *owner, void *definitions,
  s_simulation_distribution *distribution, c_simulation_world_state *world)

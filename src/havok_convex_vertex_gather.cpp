@@ -1,11 +1,9 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): gathering vertices by their byte
-// offsets, each tagged in w with its offset.
+// Havok gathers convex vertices by byte offset and forwards shape queries to the concrete shape.
+
 #include "convex_shape_queries.h"
 
-// The two out-of-line queries in havok_convex_reach.cpp and havok_shape_hit_report.cpp
-// use these receiver declarations. They call back into the concrete shape
-// through slots 12 (support vertex) and 8 (ray hit).
+// The reach query calls slot 12 for a support vertex. The ray query calls slot 8 for a hit.
 class c_havok_convex_reach_view
 {
 public:
@@ -68,6 +66,8 @@ void c_convex_shape::get_first_vertex(__m128 *out) const
 	((c_shape_first_vector const *)this)->get_first_vertex(out);
 }
 
+// Offsets start after the 16-byte shape header. The low bits of each vertex's fourth lane
+// carry its offset back to the search as a vertex ID.
 // @retail 0x2dddb0
 void c_convex_shape::gather(const unsigned short *offsets, int count, __m128 *out) const
 {

@@ -1,7 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* SESSION_CLIENT_REQUESTS.CPP: the session host's join-request queue (retail's neighbours
-   session_client_remove_machine, session_client_answer_all_requests and join_request_release_memory are in
-   src/network_session_client.cpp, which has an older draft of this function) */
+/* The match host checks incoming players against the published roster.
+   While gathering players, it ranks parties that want to reserve places in the match. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -16,7 +15,8 @@
 #include "window_channels.h"
 #include "dialog_screens.h"
 
-/* the published session summary (src/network_session_client.cpp has the same layout) */
+/* The roster groups players by machine and records when the host added each machine.
+   The two player value arrays hold levels and ratings, respectively. */
 struct s_session_summary
 {
 	long machine_count;
@@ -51,16 +51,16 @@ bool __stdcall network_session_admit_machine(c_network_game_session *session, co
  long player_count, const dword *identities, const long *values, bool reserve,
  long timeout, const s_session_id *id, long *reason);
 
-/* the milliseconds since a machine time (g_network_time_fixed_value while g_network_time_is_fixed is set, else the tick count) */
+/* The wait for a missing player uses the same network clock, in milliseconds, as the roster. */
 static inline long network_session_time_since(long time)
 {
  long now = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
  return now - time;
 }
 
-/* Answers the join requests queued at the session host: while the session cannot take players, every request is
-   refused; otherwise each request is checked against the summary and scored, and the best one is added to the
-   summary and to the session, as long as there are free slots. Machines that left the summary are dropped. */
+/* An unavailable host refuses the whole queue. Otherwise the host first checks requests
+   from players already on the roster. Mode 0 keeps new reservations waiting, mode 1
+   rejects them and mode 2 fills the remaining slots in score order. */
 // @retail 0x6d4c0
 void __stdcall session_client_update_requests(void *object)
 {
@@ -77,6 +77,8 @@ void __stdcall session_client_update_requests(void *object)
   session_client_answer_all_requests(client, 3);
   return;
  }
+ /* A party leader reserves places for the whole party. Followers can join only if the
+    request names at least one player and the roster includes every player it names. */
  s_session_request *request = client->requests;
  while (request)
  {
@@ -110,6 +112,8 @@ void __stdcall session_client_update_requests(void *object)
   session_client_answer_all_requests(client, 3);
  if (client->mode == 2)
  {
+  /* The host drops a remote machine if any of its players are still missing after the wait.
+     The copy keeps machine indices stable as the published roster changes. */
   s_session_summary current = *summary;
   session = client->session;
   long host = session->current_member;
@@ -137,6 +141,7 @@ void __stdcall session_client_update_requests(void *object)
  s_surface_description *variant = matchmaking_hopper_get(session->get_value_49c8());
  while (client->request_count > 0)
  {
+  /* A reserved slot counts as occupied even before its player joins. */
   session = client->session;
   long pending = 0;
   s_network_session_reservation *reservations = session->reservations;
@@ -149,6 +154,8 @@ void __stdcall session_client_update_requests(void *object)
   request = client->requests;
   s_session_request *best = 0;
   summary = (s_session_summary *)session_get_data_4a00(session);
+  /* Each admission can change which party sizes fit or can fill a missing team.
+     Both masks use bit zero for a party of one. */
   byte ratings[0x364];
   bool valid = matchmaking_session_rate_players(session, (s_matchmaking_ratings *)ratings);
   while (request)
@@ -161,6 +168,7 @@ void __stdcall session_client_update_requests(void *object)
    else if (*(long *)(data + 0x16c) != 2) reason = 10;
    else if (*(long *)(data + 0x18) > matchmaking_hopper_maximum_party_size(variant)) reason = 3;
    else if (!(*(dword *)(ratings + 0x35c) & (1 << (*(long *)(data + 0x18) - 1)))) reason = 4;
+   /* In playlist type 5 each party must supply a distinct group ID. */
    else if (*(long *)variant == 5 && !memcmp(data + 0x18c, g_network_empty_identifier, 12)) reason = 14;
    else if (*(long *)variant == 5 && session_summary_find_machine_user(summary, (XUID *)(data + 0x18c)) != NONE) reason = 15;
    else reason = network_session_evaluate_join_request(client->session, (s_session_join_request *)(data + 0x18));
@@ -171,6 +179,9 @@ void __stdcall session_client_update_requests(void *object)
    }
    else
    {
+    /* The capped wait bonus uses the party's search time in seconds. A party that fills
+       a missing team earns an extra bonus. The score falls as the party's average level
+       moves away from the match average. */
     *(long *)(data + 0x1c4) = 0;
     long score = *(long *)(data + 0x178) * g_network_configuration.request_wait_weight;
     if (score < 0) score = 0;
@@ -182,6 +193,7 @@ void __stdcall session_client_update_requests(void *object)
    }
    request = next;
   }
+  /* New requests enter at the head, so the newest wins a tie. */
   for (request = client->requests; request; request = request->next)
    if (!best || *(long *)request->score > *(long *)best->score) best = request;
   if (!best) break;
@@ -190,6 +202,7 @@ void __stdcall session_client_update_requests(void *object)
   if (session_summary_add_machine(&current, (s_session_id *)(data + 0x15c), (XUID *)(data + 0x18c),
    *(long *)(data + 0x18), (XUID *)(data + 0x1c), (long *)(data + 0x11c), (long *)(data + 0xdc)))
   {
+   /* The host publishes the roster before it tries to admit the machine. */
    network_session_host_set_summary(client->session, &current);
    network_session_reply_join_request(client->session, (long)best->sender_address, (s_session_join_request *)(data + 0x18), 0);
   }

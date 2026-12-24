@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* PLAYER_BETRAYAL_LIMITS.CPP: two decaying per-console levels raised by the players
-   (global_preferences_globals.current.decaying_level, a real level, and global_preferences_globals.current.decaying_count, a count), lowered over time, and
-   the times of their last changes (g_player_betrayal_timers); a lifecycle callback (entry
-   15, initialize) resets the times */
+/* Two counts that this console keeps in its saved preferences and lowers over time: the betrayal score
+   (decaying_level), raised when a local player kills a teammate or helps to, and the number of betrayers
+   its players have booted (decaying_count). Too high a score marks the player's slot, and too many boots
+   take away the right to boot. The limits and times come from the network configuration. */
 
 #include "base_definitions.h"
 #include "network_configuration_records.h"
@@ -11,6 +11,8 @@
 #include <xtl.h>
 #include <string.h>
 
+/* When the score and the boot count last changed, and when both were last checked, in milliseconds. All
+   players share it. */
 struct s_player_betrayal_timers
 {
 	dword level_time;
@@ -19,14 +21,14 @@ struct s_player_betrayal_timers
 	dword update_time;
 };
 
-/* a player (g_player_records) as seen here: its gamepad */
+/* the gamepad of a player in g_player_records, or NONE */
 struct s_player_gamepad_view
 {
 	byte unknown00[0x24];
 	long gamepad_index;
 };
 
-/* the player slots (g_player_slots) as seen here */
+/* a slot of g_player_slots; level_reached is set while the betrayal score is at the threshold or above */
 struct s_player_betrayal_slot
 {
 	byte unknown000[0x46c];
@@ -36,8 +38,6 @@ struct s_player_betrayal_slot
 
 s_player_betrayal_timers g_player_betrayal_timers;
 
-/* the tuning values */
-
 void player_slot_send_session_record(long gamepad_index);
 
 PRIVATE inline s_player_gamepad_view *player_betrayal_get_player(long player_index)
@@ -45,6 +45,7 @@ PRIVATE inline s_player_gamepad_view *player_betrayal_get_player(long player_ind
 	return (s_player_gamepad_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
 }
 
+/* NULL for a player without a gamepad on this console. */
 PRIVATE inline s_player_betrayal_timers *player_betrayal_get_timers(long player_index)
 {
 	s_player_betrayal_timers *result = NULL;
@@ -59,7 +60,6 @@ PRIVATE inline s_player_betrayal_timers *player_betrayal_get_timers(long player_
 	return result;
 }
 
-// Resets the timers used to lower the betrayal score and boot count.
 // @retail 0x225700
 void player_betrayal_timers_initialize(void)
 {
@@ -70,8 +70,9 @@ void player_betrayal_timers_initialize(void)
 long players_first_active_local_player(void);
 long player_get_index(long local_player_index);
 
-/* lowers both levels once their intervals have passed, for the first active
-   local player with a gamepad */
+/* Lowers the score and the boot count by one each when their time since the last change has passed (by
+   default 10 minutes and an hour), and clears the slot's mark when the score falls below the threshold.
+   This happens once a call, for the first active local player with a gamepad. */
 // @retail 0x225730
 void player_betrayal_limits_update(void)
 {
@@ -115,7 +116,8 @@ void player_betrayal_limits_update(void)
 	}
 }
 
-// Adds one to the local betrayal score and flags the player slot if the threshold is reached.
+// Adds one to the betrayal score when a local player has killed a teammate, and marks the player's slot
+// when the score reaches the threshold.
 // @retail 0x225880
 void player_betrayal_record_kill(
 	long player_index)
@@ -139,7 +141,9 @@ void player_betrayal_record_kill(
 	}
 }
 
-// Applies the configured betrayal assist weight to the local score and checks the slot threshold.
+// Adds the weight of a betrayal assist to the score and checks the threshold in the same way. The sum is
+// cut to a whole number, so the default weight of 0.5 adds nothing and only restarts the time until the
+// score falls.
 // @retail 0x225910
 void player_betrayal_record_assist(
 	long player_index)
@@ -163,7 +167,7 @@ void player_betrayal_record_assist(
 	}
 }
 
-// Increments the console boot count and restarts its decay timer when a local player requests a boot.
+// Counts a boot that a local player asks for and restarts the time until the boot count falls.
 // @retail 0x2259a0
 void player_betrayal_record_boot(
 	long player_index)
@@ -180,8 +184,9 @@ void player_betrayal_record_boot(
 	}
 }
 
+// Whether the player has a gamepad on this console and the console has not booted too many betrayers lately
+// (by default, 2 earlier boots are still allowed).
 __declspec(noinline)
-// Checks that the player has a gamepad and the console boot count is within the configured limit.
 // @retail 0x2259f0
 bool player_can_boot_betrayer(
 	long player_index)

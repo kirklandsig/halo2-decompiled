@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* PLAYER_SPAWN_INFLUENCES.CPP: the influences that weigh the game engine's spawn
-   points (0x23b500..0x23bc40) */
+/* Scores the spawn points of multiplayer games. Players, vehicles, projectiles, zones of the level and the
+   game type each add influences: places that give their weight to the spawn points near them.
+   player_choose_spawn_location takes the point with the best score that has room for the player. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -10,8 +11,9 @@
 #include "object_iterator.h"
 #include "object_surface_lighting.h"
 
-/* the influences' weights (g_spawn_influence_definitions + 2, cleared by game_engine_shared_rules.cpp): two
-   shared values, three per influence type, then the influence table */
+/* the reach and weight of one type of influence. The types are 0 a foe, 1 a friend, 2 a vehicle with a foe in
+   it, 3 a vehicle with only friends in it, 4 an empty vehicle, 5 and 6 a ball, 7 and 8 the hill, 10 a place
+   of death and 11 a territory that the player's side holds. Nothing adds type 9 */
 struct s_spawn_influence_type
 {
 	union
@@ -21,6 +23,8 @@ struct s_spawn_influence_type
 	};
 };
 
+/* what the influences are made with, from word 2 of g_spawn_influence_definitions on; the two heights are the
+   same for all types */
 struct s_spawn_influence_globals
 {
 	real upper_height;
@@ -29,11 +33,11 @@ struct s_spawn_influence_globals
 	byte const *table;
 };
 
-/* retail's code holds no absolute address of the two words at g_spawn_influence_definitions and does not clear
-   them; the weights follow them. Retail addresses the type records 8 bytes below this symbol, which the
-   compiler keeps as an integer offset only within 8 bytes of it */
+/* two words that nothing uses, then the s_spawn_influence_globals, which game_engine_state_allocate clears;
+   declared this way to match the original's code */
 extern dword g_spawn_influence_definitions[0x29];
 
+/* a string id for each influence type, with the length of the string in its last byte */
 byte g_spawn_influence_types_table[48] =
 {
 	140, 7, 0, 5, 141, 7, 0, 6, 142, 7, 0, 13, 143, 7, 0, 16,
@@ -41,6 +45,7 @@ byte g_spawn_influence_types_table[48] =
 	148, 7, 0, 14, 149, 7, 0, 14, 150, 7, 0, 9, 151, 7, 0, 20
 };
 
+/* the scenario's own values for one influence type */
 struct s_spawn_influence_override
 {
 	short type;
@@ -48,6 +53,8 @@ struct s_spawn_influence_override
 	s_spawn_influence_type values;
 };
 
+/* the scenario's spawn settings; a height of 0 is not set. Two lists of spawn zones follow at +0x50 and +0x58
+   (spawn_influences_collect_zones) */
 struct s_spawn_influence_settings
 {
 	real lower_height;
@@ -64,8 +71,9 @@ struct s_scenario_spawn_settings_view
 	s_spawn_influence_settings *settings;
 };
 
-/* sets the influence weights from the game's defaults and the scenario's overrides; the two-by-six copy runs on a
-   byte offset as retail does (0x18..0xa8 from the record 8 bytes below the symbol, which VC unrolls by six) */
+/* sets the reach and weight of the twelve influence types from the globals tag, then from the scenario where
+   it has its own. The copy in two rounds of six, by byte offset, is written this way to match the original's
+   code */
 // @retail 0x23aea0
 void spawn_influences_initialize()
 {
@@ -105,7 +113,7 @@ void spawn_influences_initialize()
 	}
 }
 
-/* an influence on the spawn points (0x20 bytes) */
+/* an influence on the spawn points near it */
 struct s_spawn_influence
 {
 	point3f point;
@@ -123,6 +131,8 @@ struct s_spawn_influence_list
 	s_spawn_influence influences[0x80];
 };
 
+/* adds an influence, unless the list is full: value0c and value10 are its inner and outer radius, value14 and
+   value18 how far it reaches up and down, value1c its weight */
 __forceinline void spawn_influence_add(s_spawn_influence_list *list, point3f const *point,
 	real value0c, real value10, real value14, real value18, real value1c)
 {
@@ -139,7 +149,6 @@ __forceinline void spawn_influence_add(s_spawn_influence_list *list, point3f con
 	}
 }
 
-/* adds an influence of this type at the point */
 // @retail 0x23ba10
 void spawn_influence_add_by_type(long type, point3f const *point, s_spawn_influence_list *list)
 {
@@ -150,9 +159,9 @@ void spawn_influence_add_by_type(long type, point3f const *point, s_spawn_influe
 		globals->lower_height, definition->weight);
 }
 
-/* the influences' weight at the point: an influence counts fully within
-   its inner radius and less towards its outer radius (on the ground plane,
-   between its heights above and below) */
+/* the sum of the influences' weights at the point, 0 outside multiplayer games. An influence counts fully
+   within its inner radius and falls to nothing at its outer radius, both on the ground plane, and only
+   between its heights above and below */
 // @retail 0x23b060
 real spawn_influences_get_weight(s_spawn_influence_list *list, point3f const *point)
 {
@@ -195,7 +204,7 @@ real spawn_influences_get_weight(s_spawn_influence_list *list, point3f const *po
 	return total;
 }
 
-/* the spawn settings of the game variant (the two distances at +0x1c) */
+/* the part of a spawn zone (s_spawn_zone) that holds its heights */
 struct s_spawn_settings_view
 {
 	byte unknown00[0x1c];
@@ -203,7 +212,8 @@ struct s_spawn_settings_view
 	real upper_height;
 };
 
-/* the scenario's spawn data: its first block gives the distances */
+/* the scenario's s_spawn_influence_settings as plain numbers: the first is the lower height, the second the
+   upper height */
 struct s_spawn_scenario_view
 {
 	byte unknown000[0x318];
@@ -217,15 +227,16 @@ struct s_spawn_tag_header_view
 	long globals_index;
 };
 
-/* the globals' default distances */
+/* the globals tag; its data has the default upper height at +0x150 and the default lower height at +0x154 */
 struct s_spawn_globals_tag_view
 {
 	byte unknown00[0xc];
 	byte *data;
 };
 
-/* the two distances spawning uses: the variant's, else the scenario's, else
-   the globals' */
+/* gets how far a spawn zone reaches up (distance20) and down (distance1c): the zone's own heights, else the
+   scenario's, else those of the globals tag. A height of 0 is not set, and the sign of a height does not
+   count */
 // @retail 0x23b3f0
 void spawn_zone_get_height_limits(s_spawn_settings_view *settings, real *distance20, real *distance1c)
 {
@@ -294,12 +305,12 @@ static __forceinline real spawn_random(bool deterministic, dword *seed)
 	return (real)random * (1.f / 65535.f);
 }
 
-/* the weight of a spawn point: the influences' at the point, plus a random
-   share of the globals' random weight */
+/* the score of a spawn point: the influences' weight at the point, plus a random share of the random weight
+   in the globals tag. With deterministic set the random number comes from the caller's seed */
 // @retail 0x23ba90
 real spawn_point_score(point3f const *point, long player_index, bool deterministic, s_spawn_influence_list *list, dword *seed)
 {
-	/* the player stays on the stack, unused */
+	/* player_index is not used; this line is here to match the original's code */
 	long *player_index_reference = &player_index;
 	point3f position = *point;
 	real weight = spawn_influences_get_weight(list, &position);
@@ -333,6 +344,9 @@ struct s_spawn_player_view
 	byte unknown0c1[0x21c - 0xc1];
 };
 
+/* a zone that the level sets for spawning. teams has a bit for each team designator. modes has a bit for each
+   game type, or is 0 for all: 0 kill scoring, 1 ball, 2 hill, 3 capture the flag and assault, 6 juggernaut,
+   7 territories. distance1c and distance20 are how far the zone reaches down and up */
 struct s_spawn_zone
 {
 	dword unknown00;
@@ -353,6 +367,8 @@ struct s_spawn_zone_list
 	s_spawn_zone *zones;
 };
 
+/* the two functions of a game type (c_engine_peer) that spawning calls, at their places in its function
+   table: collect adds the game type's own influences, accepts tells whether a zone counts for the player */
 class c_game_engine_spawn_rules
 {
 public:
@@ -373,7 +389,8 @@ public:
 	virtual bool accepts(long player_index, s_spawn_zone const *zone) = 0;
 };
 
-// Adds spawn zones that pass the team, game mode and player eligibility checks.
+// Adds the spawn zones of the scenario that count for the player's team and the game type. The player's first
+// spawn after a map reset uses the zones at +0x58 of the settings, later spawns those at +0x50.
 // @retail 0x23b170
 void spawn_influences_collect_zones(long player_index, s_spawn_influence_list *list)
 {
@@ -462,7 +479,8 @@ struct s_spawn_object_header_view
 	s_spawn_unit_view *object;
 };
 
-/* where each player last died (in the game engine globals at +0x558) */
+/* where a player last died (a player's entry in the match state, at +0x558); respawn_duration_ticks is 0 once
+   the death marker is gone */
 struct s_spawn_player_state_view
 {
 	bool valid;
@@ -478,7 +496,7 @@ struct s_spawn_engine_globals_view
 	s_spawn_player_state_view players[16];
 };
 
-/* the engine's test of two teams (false without an engine) */
+/* asks the game type whether two teams are opponents; false outside multiplayer games */
 static inline bool spawn_is_opposing_team(short team, short other_team)
 {
 	bool result = false;
@@ -491,8 +509,9 @@ static inline bool spawn_is_opposing_team(short team, short other_team)
 	return result;
 }
 
-/* adds the other players' influences: a living one as a friend or a foe, a
-   dead one where it died */
+/* adds the living units of the other players as friends (type 1) or foes (type 0). For the player and for
+   players without a unit it adds the place of death (type 10) while its death marker lasts, but not that of
+   an opponent in a team game */
 // @retail 0x23b8e0
 void spawn_influences_collect_players(long player_index, s_spawn_influence_list *list)
 {
@@ -557,6 +576,8 @@ struct s_spawn_moving_object_view
 	long player_index;
 };
 
+/* the spawn settings of the globals tag for things that move; the first value is the random weight of
+   spawn_point_score */
 struct s_spawn_motion_settings
 {
 	byte unknown00[8];
@@ -570,7 +591,7 @@ struct s_spawn_motion_settings
 	real vehicle_time;
 };
 
-/* the point a scaled vector away from a point */
+/* where a point is after it moved by the vector for the time t */
 static inline void spawn_influence_predict_position(point3f const *point, vector3f const *vector, real t, point3f *result)
 {
 	result->x = vector->i * t + point->x;
@@ -578,8 +599,11 @@ static inline void spawn_influence_predict_position(point3f const *point, vector
 	result->z = vector->k * t + point->z;
 }
 
-
-// Adds vehicle influences by occupant team and predicts positions of fast vehicles and projectiles.
+// Adds the vehicles and projectiles. A vehicle counts where it is, by who rides in it; one that is faster
+// than the minimum speed also counts where it will soon be, with its speed (up to a limit) as the inner
+// radius. A projectile counts only where it will soon be, and only if its tag sets both the arming time at
+// +0xcc and the value at +0xd0. Destroyed vehicles and vehicles that a model variant added to another object
+// do not count.
 // @retail 0x23b500
 void spawn_influences_collect_moving_objects(long player_index, s_spawn_influence_list *list)
 {
@@ -653,7 +677,7 @@ void spawn_influences_collect_moving_objects(long player_index, s_spawn_influenc
 	}
 }
 
-// Rebuilds the list of zone, object, player and game mode influences for one spawning player.
+// Gathers all influences for one player who is about to spawn. The list is empty outside multiplayer games.
 // @retail 0x23bc40
 void spawn_influences_collect(long player_index, s_spawn_influence_list *list)
 {
@@ -669,7 +693,8 @@ void spawn_influences_collect(long player_index, s_spawn_influence_list *list)
 
 bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excluded_component, long filter);
 
-// Checks for space using the unit collision shape just above the point, allowing a missing unit tag.
+// Tells whether a unit of this tag fits at the point: tests the first pill or sphere shape of the biped, held
+// a little above the point, for contact with anything. Without a tag there is always room.
 // @retail 0x23bb70
 bool spawn_point_has_room(long tag_index, point3f const *position)
 {

@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* MAIN_LOOP_FRAME.CPP: one pass of the main loop: the requests the loop
-   keeps (core loads, level resets, saves, quitting, bsp switches), the
-   background services, then the game time and the systems it advances */
+/* Each frame starts with pending game requests and background work. These still run
+   when the main loop suspends game updates, drawing and sound. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -40,10 +39,10 @@ void simulation_update(void);
 void network_session_manager_update(void);
 bool simulation_is_running(void);
 void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due);
-void __stdcall player_control_submit_local_actions(real arg_0, real arg_1);
-void game_loop_run_ticks(long arg_1, real *arg_2);
+void __stdcall player_control_submit_local_actions(real frame_seconds, real elapsed_seconds);
+void game_loop_run_ticks(long tick_count, real *elapsed_seconds);
 void network_send_frame_updates(void);
-void game_loop_frame_update(real arg_1);
+void game_loop_frame_update(real seconds);
 void camera_modes_update(real elapsed);
 void __stdcall camera_observer_update_all(real dt);
 void rumble_advance_gamepad_effects(real seconds);
@@ -56,17 +55,16 @@ void main_loop_run_frame(void);
 extern long g_main_map_state;
 extern bool g_main_map_change_pending;
 extern void *g_saved_game_storage_cache;
+ // The PC version stores the dirty flag in the saved preferences.
 #include "saved_preferences.h"
 extern bool g_main_loop_suspended;
 extern bool g_network_subsystems_running;
 extern c_packet_link *g_network_packet_transport;
 
-/* the number of jobs the async queue still holds, as of this pass: the async queue's last field (async_globals +
-   0x259c, include/async.h), which async_task_submit and the other queue functions read and write at 0x4e28f0 as
-   well (verified at 0x12b560 and 0x120ba1: both reach 0x4e28f0) */
 #include "async.h"
 
-// Runs one pass of the main loop: waiting requests, background work, game ticks, drawing and sound.
+// The loop handles map and save requests before reading input. Even with the simulation
+// stopped, it sends network updates, clears controller rumble and updates the display and sound.
 // @retail 0x12b450
 void main_loop_run_frame(void)
 {
@@ -75,6 +73,7 @@ void main_loop_run_frame(void)
 		main_globals.exit_requests[0] = false;
 		xbox_start_disc_demo_menu();
 	}
+	// An active map (2) and the unloaded state (5) can both persist between frames.
 	if (g_main_map_state != 2 && g_main_map_state != 5 && !g_main_map_change_pending)
 		main_menu_request(0);
 	main_perform_pending_map_change();
@@ -107,6 +106,7 @@ void main_loop_run_frame(void)
 	if (global_preferences_globals.dirty)
 		global_preferences_write_if_changed();
 	font_cache_update();
+	// Each frame starts the count at the number of tasks still queued. async_task_submit adds to it.
 	async_globals.tasks_added = async_count_pending_tasks();
 	if (g_cache_copy_globals.done)
 		cache_copy_advance();
@@ -122,6 +122,7 @@ void main_loop_run_frame(void)
 		bink_playback_poll_frame_and_skip(false);
 		if (g_network_subsystems_running)
 		{
+			// All packets received in this pass share one timestamp.
 			g_network_time_is_fixed = true;
 			g_network_time_fixed_value = GetTickCount();
 			network_link_receive(g_network_packet_transport);
@@ -133,6 +134,7 @@ void main_loop_run_frame(void)
 		network_session_manager_update();
 		if (simulation_is_running())
 		{
+			// Cameras use the full frame time even when a request cuts the tick loop short.
 			game_time_compute_frame_ticks(seconds, &elapsed, &ticks);
 			player_control_submit_local_actions(seconds, elapsed);
 			game_loop_run_ticks(ticks, &elapsed);

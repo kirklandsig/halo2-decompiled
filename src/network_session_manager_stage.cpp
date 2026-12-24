@@ -1,7 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr /GL-
-/* NETWORK_SESSION_MANAGER_STAGE.CPP: the session manager's state as the menus read it:
-   the matchmaking state's own answer while matchmaking, 5 in the next
-   state, 0 otherwise. */
+/* The menus use a single progress indicator for matchmaking and the start of a match. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -12,7 +10,8 @@
 
 long matchmaking_get_stage(c_session_state_matchmaking *state);
 
-// Returns the matchmaking step for the menus, 5 while a match starts, 0 outside matchmaking.
+// Stages 1 through 3 cover searching, gathering players and joining. Stage 4 means the round is registered.
+// Stage 5 covers the start of the match. Zero means there is no stage to display.
 // @retail 0x59570
 long network_session_manager_matchmaking_stage(void)
 {

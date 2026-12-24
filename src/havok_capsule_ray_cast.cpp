@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the closest points of two infinite
-// lines, each given by a point and a direction.
+// Havok (third-party physics library): casting a segment against a capsule, and the two searches it uses:
+// the closest points of two infinite lines, and the point of a segment closest to a given point.
+
 #include <math.h>
 #include <xmmintrin.h>
 
@@ -20,9 +21,8 @@ public:
 		float *distance_squared, float *first_fraction, float *second_fraction, __m128 *first_closest, __m128 *second_closest);
 };
 
-// the fractions along each direction of the closest points, the points and
-// the square of their distance; nearly parallel lines take the first line's
-// point as its closest
+// Gives the fractions along each direction at which the lines are closest, those two points, and the square
+// of the distance between them. Nearly parallel lines take the first line's own point, at fraction 0.
 // @retail 0x2dddf0
 void c_havok_line_pair_query::havok_lines_closest_points(__m128 const *first_point, __m128 const *first_direction, __m128 const *second_point, __m128 const *second_direction,
 	float *distance_squared, float *first_fraction, float *second_fraction, __m128 *first_closest, __m128 *second_closest)
@@ -56,8 +56,6 @@ void c_havok_line_pair_query::havok_lines_closest_points(__m128 const *first_poi
 	*distance_squared = havok_line_pair_dot3(offset, offset);
 }
 
-// Havok (third-party physics library): the point of a segment closest to a
-// given point.
 #include <xmmintrin.h>
 
 class c_havok_segment_point_query
@@ -73,8 +71,7 @@ inline void havok_segment_store_dot3(float *result, __m128 const &a, __m128 cons
 	_mm_store_ss(result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
 }
 
-// out: start when the point projects before it, end when it projects past
-// it, else the projection itself
+// Gives start when the point projects before it, end when the point projects past it, else the projection.
 // @retail 0x2ddfc0
 void c_havok_segment_point_query::havok_segment_closest_point(__m128 const &point, __m128 const &start, __m128 const &end, __m128 &out)
 {
@@ -102,11 +99,6 @@ void c_havok_segment_point_query::havok_segment_closest_point(__m128 const &poin
 }
 
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): casting a segment against a capsule.
-// A segment starting inside misses; otherwise the closest points of the
-// segment's line and the capsule's axis decide between the side, hit where
-// the line comes within the radius, and an end cap, cast as a sphere about
-// the nearer end point. The temporary sphere needs exception cleanup.
 #include <math.h>
 #include <xmmintrin.h>
 #include "counted_reference_objects.h"
@@ -114,13 +106,11 @@ void c_havok_segment_point_query::havok_segment_closest_point(__m128 const &poin
 
 static __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
-
-// the sphere an end cap is cast as (src/havok_sphere_shape.cpp; its base's
-// destructor is 0xdc370)
+// the sphere an end cap is cast as (src/havok_sphere_shape.cpp)
 class c_havok_sphere_shape : public c_reference_object
 {
 public:
-	c_havok_sphere_shape(real arg_0);
+	c_havok_sphere_shape(real sphere_radius);
 
 	long user_value;
 	float radius;
@@ -137,7 +127,7 @@ struct s_havok_capsule_cap_ray
 	long filter;
 };
 
-// the three-term sum of a vector's squares
+// the squared length of a vector's first three terms, in the first
 __forceinline __m128 havok_capsule_ray_length_squared(__m128 const &value)
 {
 	__m128 const product = _mm_mul_ps(value, value);
@@ -152,7 +142,7 @@ __forceinline float havok_capsule_ray_dot3(__m128 const &a, __m128 const &b)
 	return result;
 }
 
-// one over the square root of the first term, refined by a Newton step
+// one over the square root of the first term, an estimate refined by one Newton step
 __forceinline __m128 havok_capsule_normal_inverse_sqrt(__m128 const &value)
 {
 	__m128 const estimate = _mm_rsqrt_ss(value);
@@ -161,7 +151,7 @@ __forceinline __m128 havok_capsule_normal_inverse_sqrt(__m128 const &value)
 	return _mm_mul_ss(_mm_mul_ss(half, estimate), _mm_sub_ss(three, _mm_mul_ss(_mm_mul_ss(value, estimate), estimate)));
 }
 
-// the same, for a single value
+// The same with the constants loaded first. Written this way to match the original's code.
 __forceinline __m128 havok_capsule_direction_inverse_sqrt(__m128 const &value)
 {
 	__m128 const half = _mm_set_ss(0.5f);
@@ -190,7 +180,9 @@ public:
 	s_havok_sphere_cast_answer havok_capsule_cast_segment(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit);
 };
 
-// Casts a segment against a capsule and gives the fraction and normal of the hit on its side or a cap.
+// Gives the fraction along the segment and the normal where the segment enters the capsule. A segment that
+// starts inside misses. The entry into the endless cylinder around the capsule's axis decides whether the
+// side is hit; elsewhere the end cap on that side is cast as a sphere around its end point.
 // @retail 0x2de1b0
 s_havok_sphere_cast_answer c_havok_capsule_cast_view::havok_capsule_cast_segment(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit)
 {
@@ -246,7 +238,8 @@ s_havok_sphere_cast_answer c_havok_capsule_cast_view::havok_capsule_cast_segment
 		normal = _mm_setzero_ps();
 	}
 
-	// back along the ray to where it enters the infinite cylinder
+	// Step back from the closest point to where the ray enters the endless cylinder. Only the part of the ray
+	// at right angles to the axis counts for that.
 	float const along = -havok_capsule_ray_dot3(ray, normal);
 	ray = _mm_add_ps(ray, _mm_mul_ps(_mm_set_ps1(along), normal));
 	float inverse_length;
@@ -263,7 +256,7 @@ s_havok_sphere_cast_answer c_havok_capsule_cast_view::havok_capsule_cast_segment
 	float const entry_along = havok_capsule_ray_dot3(entry, normal) - a_along;
 	if (ray_fraction >= 0.0f && entry_along > 0.0f && entry_along < axis_length)
 	{
-		// the side
+		// The side is hit: the normal points from the axis to the entry point.
 		s_havok_simd_scalar const fraction(entry_along / axis_length);
 		__m128 const scale = _mm_shuffle_ps(fraction.scalar, fraction.scalar, 0);
 		__m128 const second = _mm_mul_ps(scale, b);
@@ -277,8 +270,7 @@ s_havok_sphere_cast_answer c_havok_capsule_cast_view::havok_capsule_cast_segment
 		return s_havok_sphere_cast_answer(true);
 	}
 
-	// an end cap: none when the start is outside the capsule's radius and
-	// the line entered behind it
+	// No end cap is hit when the start lies outside the endless cylinder and the entry is behind the start.
 	float const start_along = havok_capsule_ray_dot3(start, normal) - a_along;
 	__m128 const start_on_axis = havok_capsule_interpolate_point(a, b, start_along / axis_length);
 	float start_distance;
@@ -287,6 +279,7 @@ s_havok_sphere_cast_answer c_havok_capsule_cast_view::havok_capsule_cast_segment
 	{
 		return s_havok_sphere_cast_answer(false);
 	}
+	// The sphere's cast takes a sphere at the origin, so the segment is moved there with the end point.
 	s_havok_capsule_cap_ray cap;
 	cap.filter = 0;
 	if (entry_along <= 0.0f)

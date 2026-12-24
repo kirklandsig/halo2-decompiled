@@ -1,7 +1,8 @@
+// A shape stores its user value at byte offset 8, just after the reference header.
+// The getter and setter copy this value between the shape and its description.
+
 #ifndef SHAPE_USER_VALUE_H
 #define SHAPE_USER_VALUE_H
-// Havok (third-party physics library): a base holding one word at offset 8,
-// read out by havok_shape_get_user_value (src/havok_shape_user_value.cpp).
 
 struct s_havok_shape_base_type;
 

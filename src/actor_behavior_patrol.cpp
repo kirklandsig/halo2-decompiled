@@ -1,17 +1,19 @@
 // @flags /O2 /arch:SSE /Gr
+/* The patrol behavior (type 0x6d): an actor goes from one area of its squad to the next, on foot or in a
+   vehicle, and starts a new circuit when it has visited them all. */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "actor_firing_position_request.h"
 #include "firing_position_ownership.h"
 #include "normalize3d.h"
 
-/* slot type 0x6d */
-
 short __stdcall actor_behavior_patrol_priority(long actor_index);
 bool __stdcall actor_behavior_patrol_start(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_patrol_move(long actor_index, s_slot *slot);
 
-/* iterates the squads of an encounter (squad_begin_area_search and squad_find_next_area) */
+/* Goes through the areas of a squad (squad_begin_area_search and squad_find_next_area). The index of the
+   current area is the short at offset 2, that of its zone the short at offset 6. */
 struct s_squad_iterator
 {
 	byte area_search[0x14];
@@ -41,8 +43,7 @@ short __stdcall actor_behavior_patrol_priority(long actor_index)
 	return result;
 }
 
-/* the squads slot type 0x6d has tried (a bit per squad) and the one it
-   chose */
+/* The areas visited in this circuit, a bit for each of the squad's first 32, and the area chosen now. */
 struct s_squad_choice
 {
 	dword tried;
@@ -91,16 +92,14 @@ s_slot_handler_2 g_actor_behavior_patrol =
 	(t_slot_proc)actor_behavior_patrol_move, 0, actor_behavior_patrol_set_pace
 };
 
-/* a squad's score: how near its point is to the way the actor faces, less a
-   tenth of its distance. The distance is a parameter because its call,
-   normalize3d, is also what makes the direction a unit vector: a parameter
-   is always worked out before the body, so the dot product is of the unit
-   direction with every compiler, as in retail. Written as one expression,
-   only the retail compiler takes the call first. */
+/* An area's score: the cosine between the direction to its point and the actor's facing, less a tenth of its
+   distance. The distance is a parameter because the call that gives it, normalize3d, also makes the direction
+   a unit vector and so has to run first. */
 static __forceinline real squad_score(real distance, vector3f const *direction, vector3f const *facing)
 {
 #if GAME_BUILD
-	/* the console rounds neither the products nor their sum before the subtraction */
+	/* The PC version uses double precision here, because the console rounds neither the products nor their
+	   sum before the subtraction. */
 	return (real)((double)direction->k * facing->k + (double)direction->j * facing->j +
 		(double)direction->i * facing->i - distance * 0.1);
 #else
@@ -108,7 +107,8 @@ static __forceinline real squad_score(real distance, vector3f const *direction, 
 #endif
 }
 
-// Picks an unvisited area favoring nearby points ahead and restarts the circuit after the last one.
+// Picks the unvisited area with the best score. After the last one it marks only the current area as visited,
+// empties the history of firing positions and picks again. Fails if the squad has fewer than two areas.
 // @retail 0x1b3070
 bool __stdcall actor_patrol_select_destination(long actor_index, s_squad_choice *choice)
 {
@@ -188,7 +188,8 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_squad_choice 
 
 real actor_get_remaining_path_length(long actor_index);
 
-// Selects a position in the chosen area and moves on to another area when the actor gets close.
+// Selects a position in the chosen area and moves there. When the actor has arrived or has less than 0.6
+// units to go, it first adds the old position to its history and chooses the next area.
 // @retail 0x1b3380
 bool __stdcall actor_behavior_patrol_move(long actor_index, s_slot *slot)
 {

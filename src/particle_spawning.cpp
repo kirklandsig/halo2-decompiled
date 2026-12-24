@@ -1,9 +1,14 @@
+// Makes new particles, at a given point or from the shape of an emitter, together with the particle systems
+// that are attached to each particle.
+
 #include "base_definitions.h"
 #include "effects.h"
 #include "vector_products.h"
 
 // @flags /O2 /arch:SSE /Gr
 
+// The 17 particle inputs. A set bit in mask says that the value is up to date for the system, location and
+// particle.
 struct s_particle_spawn_inputs
 {
 	real values[17];
@@ -20,6 +25,8 @@ struct s_particle_list_head
 	long first_particle_index;
 };
 
+// A particle (0x40 bytes). flags: bit 0 is dead, bit 1 touches a surface, bit 3 is at rest.
+// collision_countdown is the number of ticks until its next collision test.
 struct s_particle_spawn_record
 {
 	word field_00;
@@ -47,6 +54,8 @@ struct s_particle_spawn_record
 	dword color;
 };
 
+// The interface of a particle tag: function_24822e counts the particle systems attached to each particle and
+// function_24822f returns one of them.
 class c_particle_child_systems
 {
 public:
@@ -57,87 +66,90 @@ public:
 	virtual void function_24822c() = 0;
 	virtual void function_24822d() = 0;
 	virtual long function_24822e() = 0;
-	virtual s_effect_particle_system_definition *function_24822f(word arg_0) = 0;
+	virtual s_effect_particle_system_definition *function_24822f(word index) = 0;
 };
 
 struct s_particle_spawn_definition;
 struct s_particle_spawn_state;
-void particle_initialize_at_point(s_particle_spawn_definition const *arg_0, s_particle_spawn_state *arg_1,
-	point3f const *arg_2, real const *arg_3, vector3f const *arg_4);
-void __stdcall particle_evaluate_inputs(dword arg_0, void *arg_1, void *arg_2, void const *arg_3, real *arg_4);
+void particle_initialize_at_point(s_particle_spawn_definition const *definition, s_particle_spawn_state *particle,
+	point3f const *position, real const *values, vector3f const *velocity);
+void __stdcall particle_evaluate_inputs(dword mask, void *system, void *location, void const *particle, real *values);
 
 #if GAME_BUILD
-/* retail keeps the number on the float unit until it is cut to a word */
+/* The PC version works in double precision here, because the original keeps the number in a wider register
+   until it is cut to a word. */
 typedef double t_particle_random_fraction;
-PRIVATE __forceinline void particle_spawn_random_fraction(dword *arg_0, double &arg_1)
+PRIVATE __forceinline void particle_spawn_random_fraction(dword *seed, double &fraction)
 {
-	arg_1 = (double)_random(arg_0, 0, 0) * (1.f / 65535.f);
+	fraction = (double)_random(seed, 0, 0) * (1.f / 65535.f);
 }
 #else
 typedef real t_particle_random_fraction;
-PRIVATE __forceinline void particle_spawn_random_fraction(dword *arg_0, real &arg_1)
+PRIVATE __forceinline void particle_spawn_random_fraction(dword *seed, real &fraction)
 {
-	arg_1 = random_next_real(arg_0, 0, 0);
+	fraction = random_next_real(seed, 0, 0);
 }
 #endif
 
-// allocates a particle for a particle system, seeds it from the random stream and spawns its child systems
+// Makes a particle at a point with a given velocity and creates the particle systems attached to it. These
+// get the particle's lifetime. Does nothing when the particle pool is full.
 // @retail 0x247fd0
-void particle_emitter_spawn_at_point(s_particle_list_head *arg_1, s_particle_system_datum *arg_2,
-	point3f const *arg_3, vector3f const *arg_4, dword arg_5, s_particle_spawn_inputs *arg_0)
+void particle_emitter_spawn_at_point(s_particle_list_head *emitter, s_particle_system_datum *emitting_system,
+	point3f const *position, vector3f const *velocity, dword packed_color, s_particle_spawn_inputs *inputs)
 {
-	long local_0 = record_pool_allocate(g_particle_pool);
-	if (local_0 != NONE)
+	long particle_index = record_pool_allocate(g_particle_pool);
+	if (particle_index != NONE)
 	{
-		s_particle_spawn_record *local_1 = &((s_particle_spawn_record *)g_particle_pool->data)[local_0 & 0xffff];
-		s_effect_particle_system_definition *local_2 = arg_2->particle_system_lookup_source_block();
-		s_particle_spawn_definition const *local_3 = *(s_particle_spawn_definition const **)local_2->emitters;
-		local_1->next_index = arg_1->first_particle_index;
-		arg_1->first_particle_index = local_0;
-		local_1->flags &= 0xe004;
-		local_1->flags |= 4;
-		local_1->collision_countdown = (_random(&g_random_seeds->seed, 0, 0) * 5) >> 16;
-		local_1->normalized_age = 0.f;
-		t_particle_random_fraction local_9;
-		particle_spawn_random_fraction(&g_random_seeds->seed, local_9);
-		local_1->horizontal_flip_seed = (word)real_truncate(local_9 * 65535.f);
-		particle_spawn_random_fraction(&g_random_seeds->seed, local_9);
-		local_1->sequence_seed = (word)real_truncate(local_9 * 65535.f);
-		particle_spawn_random_fraction(&g_random_seeds->seed, local_9);
-		local_1->property_seed = (word)real_truncate(local_9 * 65535.f);
-		particle_spawn_random_fraction(&g_random_seeds->seed, local_9);
-		local_1->mesh_seed = (word)real_truncate(local_9 * 65535.f);
-		local_1->system_age_at_birth = arg_2->normalized_age;
-		local_1->rotation_phase = random_real_between(&g_random_seeds->seed, 0, 0, 0.f, 1.f);
-		if (local_1 != arg_0->particle)
+		s_particle_spawn_record *new_particle = &((s_particle_spawn_record *)g_particle_pool->data)[particle_index & 0xffff];
+		s_effect_particle_system_definition *system_definition = emitting_system->particle_system_lookup_source_block();
+		s_particle_spawn_definition const *spawn_definition = *(s_particle_spawn_definition const **)system_definition->emitters;
+		new_particle->next_index = emitter->first_particle_index;
+		emitter->first_particle_index = particle_index;
+		new_particle->flags &= 0xe004;
+		new_particle->flags |= 4;
+		new_particle->collision_countdown = (_random(&g_random_seeds->seed, 0, 0) * 5) >> 16;
+		new_particle->normalized_age = 0.f;
+		t_particle_random_fraction random_fraction;
+		particle_spawn_random_fraction(&g_random_seeds->seed, random_fraction);
+		new_particle->horizontal_flip_seed = (word)real_truncate(random_fraction * 65535.f);
+		particle_spawn_random_fraction(&g_random_seeds->seed, random_fraction);
+		new_particle->sequence_seed = (word)real_truncate(random_fraction * 65535.f);
+		particle_spawn_random_fraction(&g_random_seeds->seed, random_fraction);
+		new_particle->property_seed = (word)real_truncate(random_fraction * 65535.f);
+		particle_spawn_random_fraction(&g_random_seeds->seed, random_fraction);
+		new_particle->mesh_seed = (word)real_truncate(random_fraction * 65535.f);
+		new_particle->system_age_at_birth = emitting_system->normalized_age;
+		new_particle->rotation_phase = random_real_between(&g_random_seeds->seed, 0, 0, 0.f, 1.f);
+		// 0xf80f selects the inputs that differ from particle to particle.
+		if (new_particle != inputs->particle)
 		{
-			arg_0->particle = local_1;
-			arg_0->mask &= ~0xf80f;
+			inputs->particle = new_particle;
+			inputs->mask &= ~0xf80f;
 		}
-		particle_evaluate_inputs(~arg_0->mask & 0xf80f, arg_0->system, arg_0->location, arg_0->particle, arg_0->values);
-		arg_0->mask |= 0xf80f;
-		particle_initialize_at_point(local_3, (s_particle_spawn_state *)local_1, arg_3, arg_0->values, arg_4);
-		local_1->color = arg_5;
-		++arg_1->particle_count;
-		c_particle_child_systems *local_4 = (c_particle_child_systems *)particle_get_tag_interface(local_2->tag_index);
-		for (long local_5 = 0; local_5 < local_4->function_24822e(); ++local_5)
+		particle_evaluate_inputs(~inputs->mask & 0xf80f, inputs->system, inputs->location, inputs->particle, inputs->values);
+		inputs->mask |= 0xf80f;
+		particle_initialize_at_point(spawn_definition, (s_particle_spawn_state *)new_particle, position, inputs->values, velocity);
+		new_particle->color = packed_color;
+		++emitter->particle_count;
+		c_particle_child_systems *child_systems = (c_particle_child_systems *)particle_get_tag_interface(system_definition->tag_index);
+		for (long child_index = 0; child_index < child_systems->function_24822e(); ++child_index)
 		{
-			long tag_index = local_2->tag_index;
-			long effect_index = arg_2->effect_index;
-			long local_6 = particle_system_create(local_4->function_24822f((word)local_5), effect_index,
-				tag_index, (short)local_5, NONE);
-			local_4 = (c_particle_child_systems *)particle_object_for_tag(local_2->tag_index);
-			if (local_6 != NONE)
+			long tag_index = system_definition->tag_index;
+			long effect_index = emitting_system->effect_index;
+			long child_system_index = particle_system_create(child_systems->function_24822f((word)child_index), effect_index,
+				tag_index, (short)child_index, NONE);
+			child_systems = (c_particle_child_systems *)particle_object_for_tag(system_definition->tag_index);
+			if (child_system_index != NONE)
 			{
-				s_particle_system_datum *local_7 = DATUM(g_particle_system_pool, s_particle_system_datum, local_6);
-				particle_system_link(DATUM(g_particle_system_pool, s_particle_system_datum, local_6), &arg_2->first_child_index, &arg_2->last_child_index);
-				local_7->parent = arg_2;
-				local_7->parent_particle_index = local_0;
-				real local_8 = local_1->inverse_lifetime > 0.f ? 1.f / local_1->inverse_lifetime : 0.f;
-				local_7->is_emitting = true;
-				local_7->normalized_age = 0.f;
-				if (local_8 > 0.f) local_7->inverse_lifetime = 1.f / local_8;
-				else local_7->inverse_lifetime = 1.f;
+				s_particle_system_datum *child_system = DATUM(g_particle_system_pool, s_particle_system_datum, child_system_index);
+				particle_system_link(DATUM(g_particle_system_pool, s_particle_system_datum, child_system_index), &emitting_system->first_child_index, &emitting_system->last_child_index);
+				child_system->parent = emitting_system;
+				child_system->parent_particle_index = particle_index;
+				real lifetime = new_particle->inverse_lifetime > 0.f ? 1.f / new_particle->inverse_lifetime : 0.f;
+				child_system->is_emitting = true;
+				child_system->normalized_age = 0.f;
+				if (lifetime > 0.f) child_system->inverse_lifetime = 1.f / lifetime;
+				else child_system->inverse_lifetime = 1.f;
 			}
 		}
 	}
@@ -161,28 +173,28 @@ struct s_particle_emitter_initial_state
 };
 
 struct s_particle_emitter_datum;
-void particle_location_link_emitter(s_particle_emitter_datum *arg_0, long *arg_1, long *arg_2);
+void particle_location_link_emitter(s_particle_emitter_datum *emitter, long *first_index, long *last_index);
 
-// Creates the first emitter at a location if needed and uses it to emit one particle.
+// Emits one particle from the first emitter of a location, which is created if there is none.
 // @retail 0x248cc0
-void particle_location_emit_particle(s_particle_location_emitters *arg_0, s_particle_spawn_inputs *arg_1, s_particle_system_datum *arg_2,
-	point3f const *arg_3, vector3f const *arg_4)
+void particle_location_emit_particle(s_particle_location_emitters *location, s_particle_spawn_inputs *values, s_particle_system_datum *system,
+	point3f const *position, vector3f const *velocity)
 {
-	s_record_pool *local_0 = g_particle_emitter_pool;
-	if (arg_0->first_emitter_index == NONE)
+	s_record_pool *emitter_pool = g_particle_emitter_pool;
+	if (location->first_emitter_index == NONE)
 	{
-		long local_1 = record_pool_allocate(local_0);
-		if (local_1 == NONE)
+		long emitter_index = record_pool_allocate(emitter_pool);
+		if (emitter_index == NONE)
 			return;
-		s_particle_emitter_initial_state *local_2 = &((s_particle_emitter_initial_state *)local_0->data)[local_1 & 0xffff];
-		local_2->next_index = NONE;
-		local_2->particle_count = 0;
-		local_2->first_particle_index = NONE;
-		local_2->emission_accumulator = 0.f;
-		particle_location_link_emitter((s_particle_emitter_datum *)&((s_particle_emitter_initial_state *)local_0->data)[local_1 & 0xffff], &arg_0->first_emitter_index, &arg_0->last_emitter_index);
+		s_particle_emitter_initial_state *new_emitter = &((s_particle_emitter_initial_state *)emitter_pool->data)[emitter_index & 0xffff];
+		new_emitter->next_index = NONE;
+		new_emitter->particle_count = 0;
+		new_emitter->first_particle_index = NONE;
+		new_emitter->emission_accumulator = 0.f;
+		particle_location_link_emitter((s_particle_emitter_datum *)&((s_particle_emitter_initial_state *)emitter_pool->data)[emitter_index & 0xffff], &location->first_emitter_index, &location->last_emitter_index);
 	}
-	if (arg_0->first_emitter_index != NONE)
-		particle_emitter_spawn_at_point((s_particle_list_head *)&((s_particle_emitter_initial_state *)local_0->data)[arg_0->first_emitter_index & 0xffff], arg_2, arg_3, arg_4, arg_2->color, arg_1);
+	if (location->first_emitter_index != NONE)
+		particle_emitter_spawn_at_point((s_particle_list_head *)&((s_particle_emitter_initial_state *)emitter_pool->data)[location->first_emitter_index & 0xffff], system, position, velocity, system->color, values);
 }
 
 #include "actor_shared_records.h"
@@ -206,6 +218,8 @@ struct s_placement
 	short material_index;
 };
 
+// The interface of a particle tag: function_247956 returns the group of the birth effect, function_247958
+// counts the particle systems attached to each particle and function_247959 returns one of them.
 class c_particle_birth_interface
 {
 public:
@@ -216,14 +230,14 @@ public:
 	virtual dword function_247956() = 0;
 	virtual long particle_get_birth_effect() = 0;
 	virtual long function_247958() = 0;
-	virtual s_effect_particle_system_definition *function_247959(word arg_0) = 0;
+	virtual s_effect_particle_system_definition *function_247959(word index) = 0;
 };
 
 struct s_particle_velocity_view;
 struct s_particle_impact;
-void particle_initialize_from_shape(real const *arg_0, s_particle_spawn_state *arg_1, s_particle_spawn_definition const *arg_2, s_particle_system_datum const *arg_3);
-vector3f *matrix3x3_apply_to_vector(matrix3x3 const *arg_1, vector3f const *arg_0, vector3f *arg_2);
-/* the placement's word-sized value: callers build it in the stack argument slot */
+void particle_initialize_from_shape(real const *values, s_particle_spawn_state *particle, s_particle_spawn_definition const *definition, s_particle_system_datum const *system);
+vector3f *matrix3x3_apply_to_vector(matrix3x3 const *matrix, vector3f const *vector, vector3f *out);
+/* A placement's material index. It is passed as an object to match the original's code. */
 class c_placement_value
 {
 public:
@@ -254,91 +268,98 @@ struct s_particle_surface_hit
 	short bsp_surface_index;
 };
 
-/* the blended start point and the age, copied through one record */
+/* The blended start point and the system's age, in one record to match the original's code. */
 struct s_particle_blend_sample
 {
 	point3f blend;
 	real age;
 };
 
-// Places a particle from the emitter shape and motion, links its child systems and triggers its birth effect.
+// Makes a particle from the shape of an emitter, unless the system's effect is hidden. step_fraction is the
+// point of the step at which it leaves, from 0 to 1, and places it between the emitter's previous and current
+// position. Both particle interfaces answer NONE for the birth effect, so none is triggered.
 // @retail 0x247950
-void particle_emitter_spawn_from_shape(s_particle_system_datum *arg_2, s_particle_spawn_definition const *arg_3,
-	dword arg_4, real arg_5, real arg_6, real arg_7, s_particle_spawn_frame *arg_1, s_particle_spawn_inputs *arg_0)
+void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system, s_particle_spawn_definition const *spawn_definition,
+	dword packed_color, real step_fraction, real step_time, real position_scale, s_particle_spawn_frame *emitter, s_particle_spawn_inputs *inputs)
 {
 	bool suppressed = false;
-	long local_0 = arg_2->effect_index;
-	if (local_0 != NONE)
+	long source_effect_index = emitting_system->effect_index;
+	if (source_effect_index != NONE)
 	{
-		s_effect_datum const *effect = DATUM(g_effects, s_effect_datum, local_0);
+		s_effect_datum const *effect = DATUM(g_effects, s_effect_datum, source_effect_index);
+		// The references in this function are there to match the original's code.
 		s_effect_datum const *const &effect_ref = effect;
 		suppressed = ((*(byte const *)((byte const *)effect_ref + 2) >> 3) & 1) != 0;
 	}
 	if (suppressed)
 		return;
-	long local_1 = record_pool_allocate(g_particle_pool);
-	if (local_1 != NONE)
+	long particle_index = record_pool_allocate(g_particle_pool);
+	if (particle_index != NONE)
 	{
 		s_particle_blend_sample blend_sample;
-		s_particle_spawn_record *local_2 = DATUM(g_particle_pool, s_particle_spawn_record, local_1);
-		s_effect_particle_system_definition *local_3 = arg_2->particle_system_lookup_source_block();
-		local_2->next_index = arg_1->first_particle_index;
-		arg_1->first_particle_index = local_1;
-		local_2->flags &= 0xe004;
-		local_2->flags |= 4;
-		local_2->collision_countdown = random_index(&g_random_seeds->seed, 5);
-		local_2->normalized_age = 0.f;
+		s_particle_spawn_record *new_particle = DATUM(g_particle_pool, s_particle_spawn_record, particle_index);
+		s_effect_particle_system_definition *system_definition = emitting_system->particle_system_lookup_source_block();
+		new_particle->next_index = emitter->first_particle_index;
+		emitter->first_particle_index = particle_index;
+		new_particle->flags &= 0xe004;
+		new_particle->flags |= 4;
+		new_particle->collision_countdown = random_index(&g_random_seeds->seed, 5);
+		new_particle->normalized_age = 0.f;
 		t_particle_random_fraction last_sample;
 		particle_spawn_random_fraction(&g_random_seeds->seed, last_sample);
-		local_2->horizontal_flip_seed = (word)real_truncate(last_sample * 65535.f);
+		new_particle->horizontal_flip_seed = (word)real_truncate(last_sample * 65535.f);
 		particle_spawn_random_fraction(&g_random_seeds->seed, last_sample);
-		local_2->sequence_seed = (word)real_truncate(last_sample * 65535.f);
+		new_particle->sequence_seed = (word)real_truncate(last_sample * 65535.f);
 		particle_spawn_random_fraction(&g_random_seeds->seed, last_sample);
-		local_2->property_seed = (word)real_truncate(last_sample * 65535.f);
+		new_particle->property_seed = (word)real_truncate(last_sample * 65535.f);
 		particle_spawn_random_fraction(&g_random_seeds->seed, last_sample);
-		local_2->mesh_seed = (word)real_truncate(last_sample * 65535.f);
-		blend_sample.age = arg_2->normalized_age;
-		local_2->system_age_at_birth = blend_sample.age;
-		if (local_2 != arg_0->particle)
+		new_particle->mesh_seed = (word)real_truncate(last_sample * 65535.f);
+		blend_sample.age = emitting_system->normalized_age;
+		new_particle->system_age_at_birth = blend_sample.age;
+		if (new_particle != inputs->particle)
 		{
-			arg_0->particle = local_2;
-			arg_0->mask &= ~0xf80f;
+			inputs->particle = new_particle;
+			inputs->mask &= ~0xf80f;
 		}
-		particle_evaluate_inputs(~arg_0->mask & 0xf80f, arg_0->system, arg_0->location, arg_0->particle, arg_0->values);
-		arg_0->mask |= 0xf80f;
-		particle_initialize_from_shape(arg_0->values, (s_particle_spawn_state *)local_2, arg_3, arg_2);
-		local_2->position.x = arg_7 * local_2->position.x;
-		local_2->position.y = arg_7 * local_2->position.y;
-		local_2->position.z = arg_7 * local_2->position.z;
-		local_2->normalized_age += arg_5 * arg_6 * local_2->inverse_lifetime;
-		short const u0c = local_3->coordinate_system;
+		particle_evaluate_inputs(~inputs->mask & 0xf80f, inputs->system, inputs->location, inputs->particle, inputs->values);
+		inputs->mask |= 0xf80f;
+		particle_initialize_from_shape(inputs->values, (s_particle_spawn_state *)new_particle, spawn_definition, emitting_system);
+		new_particle->position.x = position_scale * new_particle->position.x;
+		new_particle->position.y = position_scale * new_particle->position.y;
+		new_particle->position.z = position_scale * new_particle->position.z;
+		// The age gains the part of the step before the particle leaves; in the emitter's own space its
+		// motion gains the part after.
+		new_particle->normalized_age += step_fraction * step_time * new_particle->inverse_lifetime;
+		short const u0c = system_definition->coordinate_system;
 		short const &u0c_ref = u0c;
 		if (u0c_ref == 0)
 		{
 			vector3f const *velocity;
-			if (local_0 != NONE)
+			if (source_effect_index != NONE)
 			{
-				s_effect_datum const *vel_eff = DATUM(g_effects, s_effect_datum, arg_2->effect_index);
+				s_effect_datum const *vel_eff = DATUM(g_effects, s_effect_datum, emitting_system->effect_index);
 				s_effect_datum const *const &vel_ref = vel_eff;
 				velocity = &vel_ref->velocity;
 			}
 			else
 				velocity = g_real_math_zero_vector3d;
-			real remaining = 1.f - arg_5;
-			blend_sample.blend.x = arg_1->position.x * arg_5;
-			blend_sample.blend.x += arg_1->previous_position.x * remaining;
-			blend_sample.blend.y = arg_1->previous_position.y * remaining;
-			blend_sample.blend.y += arg_1->position.y * arg_5;
-			blend_sample.blend.z = arg_1->previous_position.z * remaining;
-			blend_sample.blend.z += arg_1->position.z * arg_5;
-			matrix3x3_apply_to_vector(&arg_1->rotation, (vector3f *)&local_2->position, (vector3f *)&local_2->position);
-			local_2->position.x = blend_sample.blend.x + local_2->position.x;
-			local_2->position.y = blend_sample.blend.y + local_2->position.y;
-			local_2->position.z = blend_sample.blend.z + local_2->position.z;
-			matrix3x3_apply_to_vector(&arg_1->rotation, &local_2->velocity, &local_2->velocity);
-			if (*(long *)((byte const *)arg_3 + 0x78) == 8)
+			real remaining = 1.f - step_fraction;
+			blend_sample.blend.x = emitter->position.x * step_fraction;
+			blend_sample.blend.x += emitter->previous_position.x * remaining;
+			blend_sample.blend.y = emitter->previous_position.y * remaining;
+			blend_sample.blend.y += emitter->position.y * step_fraction;
+			blend_sample.blend.z = emitter->previous_position.z * remaining;
+			blend_sample.blend.z += emitter->position.z * step_fraction;
+			matrix3x3_apply_to_vector(&emitter->rotation, (vector3f *)&new_particle->position, (vector3f *)&new_particle->position);
+			new_particle->position.x = blend_sample.blend.x + new_particle->position.x;
+			new_particle->position.y = blend_sample.blend.y + new_particle->position.y;
+			new_particle->position.z = blend_sample.blend.z + new_particle->position.z;
+			matrix3x3_apply_to_vector(&emitter->rotation, &new_particle->velocity, &new_particle->velocity);
+			if (*(long *)((byte const *)spawn_definition + 0x78) == 8)
 			{
-				point3f probe_point = local_2->position;
+				// Shape 8: the particle rests on the surface found in the one unit above it, or dies if there
+				// is none.
+				point3f probe_point = new_particle->position;
 				vector3f probe_dir;
 				s_particle_surface_hit collision;
 				vector3f_assign(&probe_dir, 0.f, 0.f, -1.f);
@@ -346,40 +367,40 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *arg_2, s_particl
 				probe_point.z += 1.f;
 				if (collision_trace_line(0x800005, &probe_point, &probe_dir, NONE, NONE, (s_collision_test_result *)&collision))
 				{
-					vector3f const *local_10 = &collision.normal;
-					vector3f_add_scaled((vector3f const *)&collision.point, local_10, 0.005f, (vector3f *)&local_2->position);
-					local_2->flags |= 0xa;
-					local_2->velocity = *local_10;
+					vector3f const *surface_normal = &collision.normal;
+					vector3f_add_scaled((vector3f const *)&collision.point, surface_normal, 0.005f, (vector3f *)&new_particle->position);
+					new_particle->flags |= 0xa;
+					new_particle->velocity = *surface_normal;
 				}
 				else
-					local_2->flags |= 1;
+					new_particle->flags |= 1;
 			}
-			if (TEST_FIELD_BIT(local_3->inherits_velocity))
+			if (TEST_FIELD_BIT(system_definition->inherits_velocity))
 			{
-				local_2->velocity.i += velocity->i;
-				local_2->velocity.j = velocity->j + local_2->velocity.j;
-				local_2->velocity.k = velocity->k + local_2->velocity.k;
+				new_particle->velocity.i += velocity->i;
+				new_particle->velocity.j = velocity->j + new_particle->velocity.j;
+				new_particle->velocity.k = velocity->k + new_particle->velocity.k;
 			}
 		}
 		else
 		{
-			real local_11 = (1.f - arg_5) * arg_6;
-			local_2->position.x = local_2->velocity.i * local_11 + local_2->position.x;
-			local_2->position.y = local_2->velocity.j * local_11 + local_2->position.y;
-			local_2->position.z = local_2->velocity.k * local_11 + local_2->position.z;
+			real remaining_time = (1.f - step_fraction) * step_time;
+			new_particle->position.x = new_particle->velocity.i * remaining_time + new_particle->position.x;
+			new_particle->position.y = new_particle->velocity.j * remaining_time + new_particle->position.y;
+			new_particle->position.z = new_particle->velocity.k * remaining_time + new_particle->position.z;
 		}
-		local_2->color = arg_4;
-		++arg_1->particle_count;
-		c_particle_birth_interface *local_12 = (c_particle_birth_interface *)particle_get_tag_interface(local_3->tag_index);
+		new_particle->color = packed_color;
+		++emitter->particle_count;
+		c_particle_birth_interface *tag_interface = (c_particle_birth_interface *)particle_get_tag_interface(system_definition->tag_index);
 		{
 			s_placement placement;
 			placement.material_index = NONE;
-			for (long local_13 = 0; local_13 < local_12->function_247958(); ++local_13)
+			for (long child_index = 0; child_index < tag_interface->function_247958(); ++child_index)
 			{
-				long tag_index = local_3->tag_index;
-				long effect_index = arg_2->effect_index;
-				long local_14 = particle_system_create(local_12->function_247959((word)local_13), effect_index, tag_index, local_13, NONE);
-				long system_tag_index = local_3->tag_index;
+				long tag_index = system_definition->tag_index;
+				long effect_index = emitting_system->effect_index;
+				long child_system_index = particle_system_create(tag_interface->function_247959((word)child_index), effect_index, tag_index, child_index, NONE);
+				long system_tag_index = system_definition->tag_index;
 				c_particle_tag_interface *tag_obj = 0;
 				byte const *group_bytes = (byte const *)&g_tag_instances[(short)system_tag_index];
 				byte const *const &tag_ref = group_bytes;
@@ -389,28 +410,28 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *arg_2, s_particl
 				case 'PRTM': tag_obj = (c_particle_tag_interface *)&g_particle_model_tag_interface; break;
 				}
 				if (tag_obj) tag_obj->initialize(system_tag_index);
-				local_12 = (c_particle_birth_interface *)tag_obj;
-				if (local_14 != NONE)
+				tag_interface = (c_particle_birth_interface *)tag_obj;
+				if (child_system_index != NONE)
 				{
-					s_particle_system_datum *local_15 = DATUM(g_particle_system_pool, s_particle_system_datum, local_14);
-					particle_system_link(DATUM(g_particle_system_pool, s_particle_system_datum, local_14), &arg_2->first_child_index, &arg_2->last_child_index);
-					local_15->parent = arg_2;
-					local_15->parent_particle_index = local_1;
-					real local_16 = local_2->inverse_lifetime > 0.f ? 1.f / local_2->inverse_lifetime : 0.f;
-					local_15->is_emitting = true;
-					local_15->normalized_age = 0.f;
-					if (local_16 > 0.f) local_15->inverse_lifetime = 1.f / local_16;
-					else local_15->inverse_lifetime = 1.f;
+					s_particle_system_datum *child_system = DATUM(g_particle_system_pool, s_particle_system_datum, child_system_index);
+					particle_system_link(DATUM(g_particle_system_pool, s_particle_system_datum, child_system_index), &emitting_system->first_child_index, &emitting_system->last_child_index);
+					child_system->parent = emitting_system;
+					child_system->parent_particle_index = particle_index;
+					real lifetime = new_particle->inverse_lifetime > 0.f ? 1.f / new_particle->inverse_lifetime : 0.f;
+					child_system->is_emitting = true;
+					child_system->normalized_age = 0.f;
+					if (lifetime > 0.f) child_system->inverse_lifetime = 1.f / lifetime;
+					else child_system->inverse_lifetime = 1.f;
 				}
 			}
-			if (local_12->particle_get_birth_effect() != NONE)
+			if (tag_interface->particle_get_birth_effect() != NONE)
 			{
-				placement_set(&placement, &local_2->position, &local_2->velocity, g_real_math_up3d, 0);
-				local_3 = arg_2->particle_system_lookup_source_block();
-				long local_19 = local_3->tag_index;
-				long local_20 = local_12->particle_get_birth_effect();
-				dword local_21 = local_12->function_247956();
-				particle_trigger_effect((s_particle_velocity_view const *)local_2, local_19, local_21, local_20, (s_particle_impact const *)&placement);
+				placement_set(&placement, &new_particle->position, &new_particle->velocity, g_real_math_up3d, 0);
+				system_definition = emitting_system->particle_system_lookup_source_block();
+				long definition_tag_index = system_definition->tag_index;
+				long birth_effect_index = tag_interface->particle_get_birth_effect();
+				dword birth_effect_group = tag_interface->function_247956();
+				particle_trigger_effect((s_particle_velocity_view const *)new_particle, definition_tag_index, birth_effect_group, birth_effect_index, (s_particle_impact const *)&placement);
 			}
 		}
 	}

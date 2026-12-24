@@ -1,3 +1,8 @@
+// @flags /O2 /arch:SSE /Gr
+/* How an actor keeps up with the objects around it (its props, see props.h): which ones it checks for sight,
+   when it notices, loses, remembers and forgets them, and which eight it tracks closely. The file also picks
+   the one hazard that the actor may dive away from: a unit, a projectile, a vehicle or a wreck. */
+
 #include "base_definitions.h"
 #include <stdlib.h>
 #include "globals.h"
@@ -7,7 +12,6 @@
 #include <string.h>
 #include "vector_products.h"
 
-// @flags /O2 /arch:SSE /Gr
 #include "object_masks_storage.h"
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
@@ -41,7 +45,22 @@ bool actor_behavior_queue_request(long index, short a, short b, long unknown, sh
 bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long type,
 	long prop_index, long a, long b);
 
-// Updates the hazard position, projected path and countdown, dropping invalid threats.
+/* The fields of an actor's hazard, from +0x358: the type (1 a unit, 2 a projectile, 3 a moving vehicle, 4 a
+   wreck about to explode, 0 none), whose it is (+0x35a: 0 an enemy's or nobody's, 1 a friend's, 2 the actor's
+   own), whether the actor may dive (+0x35c), whether it is attached to the actor (+0x35e), the object
+   (+0x360), its owner (+0x364) and prop_ref (+0x368), the danger radius (+0x36c), position (+0x370) and
+   velocity (+0x37c), the position in 1.5 seconds (+0x388), the distance (+0x394), the squared distance to the
+   middle of the path (+0x398), the radius around that middle which covers the path (+0x39c), the middle
+   (+0x3a0), and the ticks until it goes off, NONE if unknown (+0x3ac). A new hazard replaces one of a lower
+   type, or one of its own type that is farther away. */
+
+// Updates the actor's hazard: where it is, its path over the next 1.5 seconds and the ticks until it goes
+// off. The hazard ends when its object or prop_ref is gone, when a wreck has no damage pending any more, or
+// when a vehicle is slower than 0.2 or farther away than its radius plus 10. A hazard that the actor does not
+// perceive becomes known to it if it is not an enemy's or if it is attached. An attached one makes the actor
+// call out (line 0xae) and asks for threat aggression (0x19) and the panic of
+// g_actor_behavior_flee_projectile (0xc). The code under related never runs, because related is set only
+// together with active.
 // @retail 0x265680
 void __stdcall actor_update_tracked_hazard(long actor_index)
 {
@@ -149,7 +168,8 @@ finished:
 	}
 }
 
-// Selects a nearby projectile to avoid and records whether the actor or a friendly unit fired it.
+// Makes a projectile the actor's hazard if it is within its danger radius plus 10, and notes whether the
+// actor itself or a friend fired it.
 // @retail 0x265050
 void actor_consider_projectile_hazard(long actor_index, long prop_ref_index)
 {
@@ -190,11 +210,11 @@ void actor_consider_projectile_hazard(long actor_index, long prop_ref_index)
 	}
 }
 
-// matches: the facing is fetched by calling unit_get_aim_direction, the unit vector getter,
-// which LTCG inlines here. That inlined copy is what loads the object into ecx,
-// adds 0x168 and reads the three components, the way retail does; the else branch
-// reads the object index out of the reference again, so its second pool lookup
-// stays separate from the inlined one.
+// Notes whether a friendly player in good sight within 3 units looks at the actor. The first time a player
+// faces it within 60 degrees, the actor makes a remark (line 0xa3). After that the player is recorded at
+// +0x310, with a flag at +0x30c, for as long as they look straight at the actor; the ticks at +0x30e lead to
+// more remarks about being stared at. A tracked player with a threat level of 4 or more within 25 units also
+// counts as contact with a player for the actor's clump.
 // @retail 0x264940
 void actor_update_player_gaze(long actor_index, long prop_ref_index)
 {
@@ -254,7 +274,13 @@ void actor_update_player_gaze(long actor_index, long prop_ref_index)
 	}
 }
 
-// Updates the known position, distance, motion, facing and target score of a prop and checks for hazards.
+// Updates what the actor knows of a prop's position, distance, motion and facing, its target score, and
+// whether it is a hazard. The state is read from the object only while the actor perceives or detects the
+// prop, or with force. For a tracked prop it also sorts the distance (+0x38 of the view: 0 to 4, split at 1,
+// 6, 10 and 30 units), the speed (+0x3a: 0 to 3, split at 0.1, 0.5 and 1) and the speed toward the actor
+// (+0x3b: 0 to 6, with 3 for neither) into classes. is_approaching is set after 0.2 seconds of coming closer.
+// An actor that does not perceive an enemy takes it for a body only 5 seconds after its death, and a note
+// that a prop cannot be reached lapses after 5 seconds.
 // @retail 0x264330
 void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s_actor_perception_origin *context,
 	s_prop_motion_sample *motion, bool force)
@@ -411,15 +437,20 @@ s_node_view *actor_advance_contact_walk(s_iterator *iterator);
 
 short actor_get_target_threat_level(s_actor_view *actor);
 
-/* what the prop update reads of the actor's character's weapon properties (actor_get_current_weapon_settings)
-   */
+/* The part of the actor's weapon settings, from actor_get_current_weapon_settings, that is used here. */
 struct s_prop_update_weapon_view
 {
 	byte unknown00[0x1c];
 	real blind_fire_allowance;
 };
 
-// Schedules sight checks and decides when the actor notices, remembers, rediscovers or forgets each prop.
+// Updates what the actor knows of each of its props. At most one prop gets a full sight check: one whose
+// check priority, which rises every time, has reached the highest of the last update. The actor's target
+// gains 25 extra. Then each prop moves between its states (see s_prop_datum). An unnoticed one is noticed
+// once the progress reaches 1. One that gets out of sight is remembered after a grace of 0.33 seconds if it
+// is tracked. The place where a remembered prop was last known counts as checked after 1.5 seconds in view,
+// or 10 if the actor fires blindly. The memory runs out faster once the search is complete, and for the
+// target only then.
 // @retail 0x262ba0
 void actor_refresh_sight_and_memory(long actor_index)
 {
@@ -623,6 +654,7 @@ void actor_refresh_sight_and_memory(long actor_index)
 	actor->sight_check_threshold = maximum;
 }
 
+/* A prop_ref that asks for one of the actor's eight trackings. */
 struct s_tracking_candidate
 {
 	long index;
@@ -631,13 +663,15 @@ struct s_tracking_candidate
 
 void prop_state_initialize(s_actor_object_observation *state);
 
-/* the walk over an actor's props: actor_prop_iterator_begin starts it, actor_advance_contact_walk returns the
-   next prop (NULL at the end) */
+/* The walk over an actor's props: actor_prop_iterator_begin starts it, actor_advance_contact_walk returns the
+   next prop_ref, or NULL at the end. */
 struct s_node_view;
 void actor_prop_iterator_begin(long actor_index, s_iterator *iterator);
 s_node_view *actor_advance_contact_walk(s_iterator *iterator);
 
-// Ranks props by priority, fills up to eight tracking slots and releases those that lose their place.
+// Gives the actor's eight trackings to the props of the highest priority, out of at most 50 that it perceives
+// or remembers and whose type needs a tracking. Each object counts once. Props that lose their place are
+// forgotten. When no tracking is free, inactive actors are made to give up some of theirs, once per call.
 // @retail 0x263210
 void __stdcall actor_select_tracked_props(long actor_index)
 {
@@ -764,11 +798,12 @@ short actor_rate_visual_detection(point3f const *origin, long actor_index, point
 void path_find_root_ground_point(long object_index, long *location_index, s_location_view *location);
 real actor_score_prop_interest(long actor_index, long prop_ref_index);
 
-// Updates one actor's view of a prop: the sight result, the awareness levels and the last-seen times.
-// Forms the match depends on: the root lookup is written in both arms of the unit test (retail merges the two
-// calls and keeps the root in memory), `!current` is written at both sight calls, the prop_rate_visibility call has its own
-// unread output flag (it shares the suppression flag's byte once that is dead), the game time is read after the
-// object lookup, and the other unit's actor index is read from its field at both uses.
+// Checks how well the actor perceives a prop now: the line of sight, how well it sees and hears it, and when
+// it last did. A mounted weapon (behavior class 15) takes over what the actor that drives its vehicle
+// perceives. An actor of a blind squad, in activity mode 1 or with suppressed perception perceives nothing,
+// and an ignored prop is not perceived either. For a remembered prop the place where it was last known is
+// rated too. An already noticed prop is always detected at level 2 or more once it is detected at all. The
+// repeated expressions and the unread out_of_range are there to match the original's code.
 // @retail 0x264b50
 void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index, s_actor_perception_origin *sample, s_prop_motion_sample *motion)
 {
@@ -925,10 +960,12 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index, 
 	prop_state_get_from_ref(reference)->has_perception_update = 1;
 }
 
-
 long character_vitality_settings_get(long index);
 
-// Considers a nearby unit for avoidance when it dies or attacks in melee.
+// Makes a unit the actor's hazard, and returns whether it did. prop_ref_update_tracking asks for this when
+// the unit has just died or strikes in melee. The danger radius comes from the vitality settings of the
+// actor's own character, and the unit has to be within that plus 10. The prop_ref of the hazard is left at 0,
+// so actor_update_tracked_hazard drops the hazard at its next update.
 // @retail 0x265550
 bool __stdcall actor_consider_unit_hazard(long actor_index, long prop_ref_index)
 {
@@ -959,11 +996,14 @@ bool __stdcall actor_consider_unit_hazard(long actor_index, long prop_ref_index)
  return result;
 }
 
-
-
 bool object_has_pending_region_damage(long object_index, short *output_index);
 
-// Selects a moving vehicle or a driverless wreck with a pending damage response as a hazard to avoid.
+// Makes a vehicle the actor's hazard, and returns whether it did. A destroyed vehicle without a driver
+// counts, with a danger radius of 3.5, while a damage response is pending in it and it is within 13.5 units.
+// Any other vehicle must be of a kind that is marked as a hazard (vehicle_is_ai_collision_hazard), move
+// faster than 1 and be within its radius plus 10. An actor in a vehicle ignores vehicles whose value at
+// +0x244 of the definition is not above its own vehicle's. The references to locals are there to match the
+// original's code.
 // @retail 0x265290
 bool __stdcall actor_consider_vehicle_hazard(long actor_index, long prop_ref_index)
 {

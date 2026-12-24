@@ -1,3 +1,5 @@
+/* The camera that the renderer draws a view with: its placement, its lens, the rectangles of the view on the
+   screen and the zoom or shift of the picture. */
 #ifndef CAMERA_STORAGE_H
 #define CAMERA_STORAGE_H
 
@@ -7,13 +9,16 @@
 
 struct short_rectangle2d { short top, left, bottom, right; };
 
+/* The field of view spans outer; the rectangle before it is the part of outer that is drawn. With has_crop
+   the picture shows only a part of itself, crop_scale of its size, around a centre given from -1 to 1.
+   Without it, has_offset shifts the picture by pixels of a 640 by 480 screen. */
 struct s_camera_storage
 {
     point3f position;
     vector3f forward;
     vector3f up;
     dword field_24;
-    real angle;
+    real angle; /* the vertical field of view in radians */
     real scale;
     short top, left, bottom, right;
     short_rectangle2d outer;

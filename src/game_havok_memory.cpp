@@ -1,9 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* GAME_HAVOK_MEMORY.CPP: the game's c_havok_abstract_allocator (vtable 0x45378c), which Havok
-   allocates through: it takes memory from the fixed buffer while only that
-   exists (g_havok_memory_phase is 1), otherwise from the pool, then the ai's scratch
-   buffers, then the buffer in physical memory, and frees an address to the
-   allocator whose memory holds it (see havok_memory_pools.cpp) */
+/* The game's allocator for the physics library, Havok. While no physics world exists (g_havok_memory_phase
+   is 1) it takes memory from the start-up buffer. Later it asks the main pool, then the AI's scratch
+   buffers, then a buffer in physical memory, until one has room. Memory goes back to the allocator that it
+   lies in; these are made in havok_memory_pools.cpp. */
 
 #include "base_definitions.h"
 #include "game_havok_memory.h"
@@ -17,7 +16,9 @@ c_havok_abstract_allocator *havok_physical_pool_get(void);
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-/* whether the address lies in the block: pinning it to the block's bounds leaves it unchanged */
+/* Whether the address lies in the block, its end included: pinning it to the bounds leaves it unchanged.
+   The memory of the main pool starts 0x4340 bytes behind the pool and ends at 0xf0340; that of the start-up
+   buffer goes from 0x30 to 0x15030. */
 #define ADDRESS_IN_BLOCK(address, start, end) (PIN((long)(address), (long)(start), (long)(end)) == (long)(address))
 
 // @retail 0x1470f0 deleting c_game_havok_memory
@@ -160,7 +161,7 @@ void c_game_havok_memory::deallocate16(void *address, long size, long memory_cla
 	}
 }
 
-// Returns the shared game allocator that Havok uses for memory requests.
+// Returns the one allocator of the game, for havok_library_startup.cpp to install.
 // @retail 0x1473b0
 c_havok_abstract_allocator *havok_get_game_allocator(void)
 {

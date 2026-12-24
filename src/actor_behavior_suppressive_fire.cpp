@@ -1,4 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
+/* The suppressive fire behavior (type 0x1e): the actor fires at the place where it last saw a target that is
+   now behind cover. */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "path_point_positions.h"
@@ -6,8 +9,8 @@
 
 static __forceinline long real_to_long(real value);
 
-/* slot type 0x1e: the actor goes to its prop's point */
-
+/* What the behavior keeps in its slot: the point to fire at, the ticks left until the unit calls out, and the
+   delay in ticks before the target's position matters. */
 struct s_slot_1e
 {
 	s_slot_header header;
@@ -18,7 +21,7 @@ struct s_slot_1e
 	byte unknown24[0x40 - 0x24];
 };
 
-/* the block of the actor's character tag actor_get_character_search_settings returns */
+/* the start of a character's search settings, with times in seconds */
 struct s_character_search_settings
 {
 	byte unknown00[8];
@@ -40,14 +43,15 @@ bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_suppress_tick(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slot *slot);
 
-/* whether the actor's prop is in state 3 within 3 of where it should be */
-PRIVATE __forceinline real actor_suppression_target_distance(s_prop_node_view *arg_0, s_prop_view_fields *arg_1)
+// Measures how far the target's known location is from where the actor last saw it.
+PRIVATE __forceinline real actor_suppression_target_distance(s_prop_node_view *node, s_prop_view_fields *view)
 {
-    s_prop_state_view *local_0 = prop_node_state(arg_0);
-    return path_point_distance(&local_0->location, &arg_1->last_seen_position);
+    s_prop_state_view *state = prop_node_state(node);
+    return path_point_distance(&state->location, &view->last_seen_position);
 }
 
-// Returns priority one when the hidden target is within three units of the remembered firing point.
+// Gives priority 1 when the line to the target is blocked close to it (visibility rating 3) and the target is
+// less than 3 units from where the actor last saw it.
 // @retail 0x1b7920
 short __stdcall actor_behavior_suppress_priority(long actor_index)
 {
@@ -68,10 +72,9 @@ short __stdcall actor_behavior_suppress_priority(long actor_index)
 	return result;
 }
 
-/* the delay is random_real_between's interval (bounds upper first, then the
-   draw, rounded by its (real) cast), kept on the x87 stack as retail does;
-   a call to random_real_between itself is computed in SSE after the call to
-   actor_reset_movement_goal here (74 differences) */
+// Takes the place where the target was last seen, raised to the height of its sight point, and stops the
+// actor. The unit calls out up to two seconds after the character's grace time. The delays are computed in
+// this order to match the original's code.
 // @retail 0x1b79d0
 bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 {
@@ -102,13 +105,10 @@ bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 	return result;
 }
 
+/* Inlining is off here to match the original's code. */
 #pragma inline_depth(0)
-/* the slot's status: continue (g_actor_behavior_result_continue) while the delay runs, or once it is
-   over while the prop's point is within the character's distance of the
-   prop's object; finished (g_actor_behavior_result_none) otherwise. Retail calls prop_view_get_from_node out of line here, so
-   inlining is off for this function and the actor and prop node lookups are
-   written out; the result is one local, as retail reloads g_actor_behavior_result_continue for it
-   after the calls. */
+// Goes on while the delay runs, and after it for as long as the target stays within the character's distance
+// of the place where it was last seen.
 // @retail 0x1b7b90
 short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -144,7 +144,7 @@ short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot,
 }
 #pragma inline_depth()
 
-// Counts down the speech timer and requests a vocalization when it expires.
+// Has the unit call out (0x20) once, when the ticks run out.
 // @retail 0x1b7c70
 void __stdcall actor_behavior_suppress_tick(long actor_index, s_slot *slot)
 {
@@ -159,9 +159,10 @@ void __stdcall actor_behavior_suppress_tick(long actor_index, s_slot *slot)
 	}
 }
 
+/* The actor states in which the behavior may run: bits 0 to 9 stand for the alert states, bits 10 to 12 for
+   an actor on foot, driving or riding along. It is copied into the handler at start-up. */
 long g_actor_behavior_suppress_mask = 0x1ff8;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_suppress_mask
 s_slot_handler_2 g_actor_behavior_suppressive_fire =
 {
 	{
@@ -173,7 +174,8 @@ s_slot_handler_2 g_actor_behavior_suppressive_fire =
 };
 static c_slot_mask_initializer actor_suppressive_fire_initialize_mask(g_actor_behavior_suppressive_fire.head.mask, g_actor_behavior_suppress_mask);
 
-/* how the actor's character uses its weapon, by difficulty */
+/* How the actor's character uses its weapon: the first entry is for difficulty 0 and 1, the others for 2 and
+   3. */
 struct s_weapon_difficulty_entry
 {
 	long unknown0;
@@ -187,22 +189,24 @@ struct s_character_weapon_1e
 	s_weapon_difficulty_entry difficulty[3];
 };
 
-PRIVATE __forceinline point3f *actor_suppression_get_world_point(s_path_node_position const *arg_0, point3f *arg_1)
+// Converts a path point to world coordinates.
+PRIVATE __forceinline point3f *actor_suppression_get_world_point(s_path_node_position const *source_point, point3f *world_point)
 {
-	if (arg_0->output_index != NONE)
+	if (source_point->output_index != NONE)
 	{
-		if (!path_node_point_to_world(arg_0->output_index, &arg_0->point, arg_1))
-			*arg_1 = arg_0->point;
+		if (!path_node_point_to_world(source_point->output_index, &source_point->point, world_point))
+			*world_point = source_point->point;
 	}
 	else
 	{
-		*arg_1 = arg_0->point;
+		*world_point = source_point->point;
 	}
 
-	return arg_1;
+	return world_point;
 }
 
-// Aims and fires at the saved point with the final weapon blend value for this difficulty.
+// Aims, looks and fires at the saved point, whether or not the target is seen, with a firing pattern set by
+// the difficulty. Outside the campaign the difficulty counts as 1.
 // @retail 0x1b7cc0
 void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slot *slot)
 {
@@ -230,9 +234,9 @@ void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slo
 		if (weapon)
 		{
 			s_weapon_difficulty_entry *entry;
-			short local_0 = g_current_game_options->state == 1 ? g_current_game_options->difficulty : 1;
+			short difficulty_level = g_current_game_options->state == 1 ? g_current_game_options->difficulty : 1;
 
-			switch (local_0)
+			switch (difficulty_level)
 			{
 			case 2:
 				entry = &weapon->difficulty[1];

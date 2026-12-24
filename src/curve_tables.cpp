@@ -1,11 +1,15 @@
 // @flags /O2 /arch:SSE /Gr
-/* CURVE_TABLES.CPP: lookup-table curve evaluation */
+/* The curves of the game as tables of 1024 samples, where the bytes 0 to 255 stand for 0 to 1: periodic ones,
+   such as waves and noise, and transitions from 0 to 1. The two functions read them with interpolation. */
 
 #include "base_definitions.h"
 #include "x87_round.h"
 #include <math.h>
 
-/* the periodic curves (g_curve_periodic_sample_table) */
+/* The periodic curves. A table spans 28 units of input, and a regular curve has one cycle in a unit: 0 always
+   1, 1 always 0, 2 cosine, 3 cosine of varying period, 4 triangle, 5 triangle of varying period, 6 rising
+   ramp, 7 rising ramp of varying period, 8 to 10 noise from rough to smooth, 11 a rise that gets faster and
+   drops to 0 at irregular times. */
 byte g_curve_periodic_sample_table[12][1024] =
 {
 	{
@@ -418,7 +422,8 @@ byte g_curve_periodic_sample_table[12][1024] =
 	},
 };
 
-/* curve 0..6 lookup tables (curve 7 is empty) */
+/* The transition curves: 0 linear, 1 square root, 2 fourth root, 3 square, 4 fourth power, 5 cosine (slow at
+   both ends), 6 always 1, 7 always 0. */
 byte g_curve_transition_sample_table[8][1024] =
 {
 	{
@@ -666,7 +671,8 @@ byte g_curve_transition_sample_table[8][1024] =
 
 __declspec(noinline) real curve_evaluate_periodic(short function_type, real input);
 
-// Interpolates a periodic curve at the given phase and accounts for wraparound on rising ramps.
+// Gives the value of a periodic curve, from 0 to 1. Between the samples on both sides of the drop of a ramp
+// (6 and 7) it goes on rising past 1 and starts again from 0, where a plain mean would fall in between.
 // @retail 0x17c900
 real curve_evaluate_periodic(short function_type, real input)
 {
@@ -696,7 +702,9 @@ real curve_evaluate_periodic(short function_type, real input)
 
 	return (1.0f - fraction) * a + b * fraction;
 }
-// Clamps the input to the unit interval and maps it through the selected transition curve.
+
+// Limits the input to 0 to 1 and maps it through a transition curve. Curve 0 returns it as it is. The index
+// is rounded and not cut off, so with a fraction above 0.6 the original reads one sample too far.
 // @retail 0x17ca10
 real curve_evaluate_transition(real x, short curve)
 {

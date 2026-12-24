@@ -1,9 +1,15 @@
-/* SOUND_CLUSTER_AUDIBILITY.H: the structure bsp's audibility data (g_loaded_level_section) */
+/* How sound carries between the clusters of the level, from tables in the level's structure bsp
+   (g_loaded_level_section): which clusters lie on the two sides of a door, which pairs of clusters are cut
+   off from each other, and how far sound travels between them. */
 #ifndef SOUND_CLUSTER_AUDIBILITY_H
 #define SOUND_CLUSTER_AUDIBILITY_H
 
 #include "base_definitions.h"
 
+/* The audibility tables. bits has two rows of cluster bits for each door, one for each side; door_bits has
+   a row of door bits for each cluster. cluster_pair_bits marks the pairs of clusters that are cut off from
+   each other, and cluster_pair_distances has a byte for each pair (sound_cluster_pair_distance). clusters
+   holds the machine index of each door, and cluster_count is how many there are. */
 struct s_structure_audibility
 {
 	long door_count;
@@ -21,6 +27,8 @@ struct s_structure_audibility
 	char *clusters;
 };
 
+/* The structure bsp, as the audibility lookups read it. cluster_pair_values is used when there are no
+   audibility tables (sound_get_packed_cluster_audibility). */
 struct s_structure_bsp_view
 {
 	byte unknown00[0x60];

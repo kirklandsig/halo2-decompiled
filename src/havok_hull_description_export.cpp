@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a convex shape whose vertices are kept
-// four to a block, one lane each, copying its planes and its vertices, one
-// vector each, out to a description.
+// A hull description stores the user value, radius and face planes alongside one vector per vertex.
+
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 
@@ -25,7 +24,7 @@ struct s_havok_convex_hull_description : s_havok_rounded_shape_values
 	s_havok_hull_export_array planes;
 };
 
-// four vertices, one lane each
+// Each block holds four vertices. The same lane in all three vectors gives one vertex.
 struct s_havok_hull_export_block
 {
 	__m128 x;
@@ -33,7 +32,6 @@ struct s_havok_hull_export_block
 	__m128 z;
 };
 
-// one lane of a vector
 inline float havok_hull_extract_lane(__m128 const &v, int lane)
 {
 	__m128 shuffled;
@@ -57,7 +55,6 @@ inline float havok_hull_extract_lane(__m128 const &v, int lane)
 	return value;
 }
 
-// copies count vectors
 inline void havok_hull_copy_planes(__m128 *destination, __m128 const *source, int count)
 {
 	for (int i = 0; i < count; i++)
@@ -66,7 +63,7 @@ inline void havok_hull_copy_planes(__m128 *destination, __m128 const *source, in
 	}
 }
 
-// a vector of three floats and a zero
+// The fourth component of each exported position is zero.
 union s_havok_hull_export_point
 {
 	__m128 quad;
@@ -94,7 +91,7 @@ public:
 	void havok_hull_export_description(s_havok_convex_hull_description *out) const;
 };
 
-// Copies the user value, radius and planes and unpacks the hull vertices into a description.
+// Copy the planes directly. The vertex count excludes unused lanes in the last block.
 // @retail 0x2fd8d0
 void c_havok_hull_description_source::havok_hull_export_description(s_havok_convex_hull_description *out) const
 {

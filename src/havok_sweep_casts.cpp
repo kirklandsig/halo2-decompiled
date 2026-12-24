@@ -1,13 +1,10 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a three-axis sweep of boxes
-// (havok_axis_sweep.h): the boxes a box reaches as it moves along a segment,
-// walked endpoint by endpoint through the three sorted axes.
+// Ray and box casts find possible collisions by crossing sorted endpoints in order of travel.
+// A collector can shorten a cast after each hit.
 #include "havok_sweep_quantization.h"
 #include "havok_referenced_objects.h"
 #include <math.h>
 
-// an array of bytes whose storage comes from the allocator's stack area
-// (src/havok_axis_sweep.cpp)
 struct s_havok_byte_array
 {
 	char *data;
@@ -24,6 +21,7 @@ struct s_havok_byte_array
 	}
 };
 
+// The allocator supplies temporary storage from its stack area.
 struct s_havok_stack_byte_array : s_havok_byte_array
 {
 	char *stack_block;
@@ -33,11 +31,11 @@ struct s_havok_stack_byte_array : s_havok_byte_array
 	~s_havok_stack_byte_array();
 };
 
-// the largest quantized corner a moving box may have
+// The cast ceiling limits the scaled coordinates before quantization.
 static __declspec(align(16)) const float g_havok_sweep_cast_ceiling[4] = {65531.0f, 65531.0f, 65531.0f, 65531.0f};
 
-// the moving box: its centre at the start and at the end, its half extent,
-// and the axes to start from (the sweep's own when null)
+// The segment runs between the two box centers. The extent gives the half size on each axis.
+// A null axes pointer selects the full sweep.
 struct s_havok_sweep_box_cast
 {
 	__m128 from;
@@ -46,13 +44,12 @@ struct s_havok_sweep_box_cast
 	s_havok_sweep_axis const *axes;
 };
 
-// takes each box the moving box reaches, and gives back how far along the
-// segment the walk still has to go
+// The collector returns a stopping fraction along the segment. A single box cast uses ray index zero.
 class c_havok_sweep_cast_collector
 {
 public:
 	virtual void slot_0() {}
-	virtual float add_box(long owner, long arg_1) { return 0.0f; }
+	virtual float add_box(long owner, long ray_index) { return 0.0f; }
 };
 
 union s_havok_vector_terms
@@ -62,8 +59,7 @@ union s_havok_vector_terms
 	unsigned long bits[4];
 };
 
-// a box whose byte counts all three axes is passed on, unless it is a grid
-// cell's; the smaller distance left is kept
+// All three axis bits must be set. An odd owner identifies a grid cell, which receives no hit.
 __forceinline void havok_sweep_report_initial_overlap(char const &flags, long const &owner, c_havok_sweep_cast_collector *collector, float *left)
 {
 	if (flags == 7 && (owner & 1) == 0)
@@ -76,7 +72,7 @@ __forceinline void havok_sweep_report_initial_overlap(char const &flags, long co
 	}
 }
 
-// the axis whose next time is the smallest
+// Ties go to the axis with the higher index.
 __forceinline int havok_sweep_cast_earliest_axis(float const *times)
 {
 	if (times[0] < times[1])
@@ -86,8 +82,6 @@ __forceinline int havok_sweep_cast_earliest_axis(float const *times)
 	return times[1] < times[2] ? 1 : 2;
 }
 
-// an array of longs whose storage comes from the allocator's stack area
-// (src/havok_axis_sweep.cpp)
 struct s_havok_long_array
 {
 	long *data;
@@ -104,6 +98,7 @@ struct s_havok_long_array
 	}
 };
 
+// The allocator supplies temporary storage from its stack area.
 struct s_havok_stack_long_array : s_havok_long_array
 {
 	long *stack_block;
@@ -113,8 +108,8 @@ struct s_havok_stack_long_array : s_havok_long_array
 	~s_havok_stack_long_array();
 };
 
-// segments that all start at one point: their count, where their ends are
-// and how far apart, and the axes to start from (the sweep's own when null)
+// The rays share a start point. The stride gives the byte distance between successive ends.
+// A null axes pointer selects the full sweep.
 struct s_havok_sweep_ray_bundle
 {
 	__m128 start;
@@ -124,9 +119,8 @@ struct s_havok_sweep_ray_bundle
 	s_havok_sweep_axis const *axes;
 };
 
-// a box that holds the start point on all three axes is passed to every
-// segment's collector, unless it is a grid cell's; each segment keeps the
-// smaller distance left
+// Both sets of axis bits are set for boxes containing the origin. Each ray gets the same initial
+// hits, excluding grid cells, but keeps its own shortest stopping fraction.
 __forceinline void havok_sweep_report_origin_box(char const &flags, long const &owner, s_havok_sweep_ray_bundle const *rays,
 	c_havok_sweep_cast_collector *collector, long collector_stride, s_havok_stack_long_array const &left)
 {
@@ -143,16 +137,14 @@ __forceinline void havok_sweep_report_origin_box(char const &flags, long const &
 		}
 	}
 }
-// the number of boxes
+
 __forceinline long havok_sweep_cast_box_count(s_havok_sweep_box_array const &list)
 {
 	return list.size;
 }
-// each box a segment's end reaches from the start point, by the axes' high
-// nibbles (the low nibbles say which boxes hold the start point, and the
-// high ones start the same for each segment), is passed to that segment's
-// collector, until its distance left is passed; the boxes that hold the
-// start point go to every collector
+
+// Finds the boxes containing the shared origin once, then follows each ray to its stopping fraction.
+// The collector stride is in bytes.
 // @retail 0x2e3d40
 void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *rays, c_havok_sweep_cast_collector *collectors, long collector_stride)
 {
@@ -165,8 +157,8 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 		start_words[2] = words.words[2];
 		start_words[3] = words.words[3];
 	}
-	// one byte per box: the low nibble a bit for each axis whose interval
-	// holds the start point, the high nibble the same for the walk
+	// Each box has one bit per axis in each nibble. The low nibble records the origin's overlaps.
+	// The high nibble tracks the current ray as it crosses endpoints.
 	int const count = elements.size;
 	s_havok_stack_byte_array flags(count + 16);
 	havok_sweep_clear_flag_blocks(flags.data, count);
@@ -218,7 +210,7 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 		}
 	}
 
-	// each segment's distance left
+	// A fraction of one lets the ray reach its end.
 	s_havok_stack_long_array left(rays->count);
 	left.size = rays->count;
 	for (int i = 0; i < rays->count; i++)
@@ -226,7 +218,7 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 		((float *)left.data)[i] = 1.0f;
 	}
 
-	// the boxes that hold the start point
+	// Adding one to a byte with all three origin bits set carries into bit 3.
 	{
 		s_havok_sweep_box const *element = elements.data;
 		unsigned long const *word = (unsigned long const *)flags.data;
@@ -260,7 +252,7 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 			word++;
 		}
 	}
-	// the first box's byte stands for the axes' sentinels
+	// Box zero marks the sentinels. A crossing time of two puts that axis beyond the ray's end.
 	flags.data[0] = (char)0x88;
 
 	c_havok_sweep_cast_collector *collector = collectors;
@@ -349,7 +341,7 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 				}
 			}
 		}
-		// the high nibbles back to the start point's
+		// Restore the initial axis bits for the next ray.
 		if (r < rays->count - 1)
 		{
 			unsigned long *word = (unsigned long *)flags.data;
@@ -366,7 +358,6 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 		}
 	}
 }
-// exchanges two values
 __forceinline void havok_sweep_cast_swap_bounds(s_havok_sweep_endpoint *&a, s_havok_sweep_endpoint *&b)
 {
 	s_havok_sweep_endpoint *const kept = a;
@@ -388,9 +379,8 @@ __forceinline void havok_sweep_cast_swap_bounds(unsigned long &a, unsigned long 
 	b = kept;
 }
 
-// each box the moving box overlaps at the start, then each box whose three
-// intervals it enters on the way, is passed to the collector, until the
-// collector's distance left is passed
+// Reports boxes that overlap at the start, then reports each new overlap on all three axes
+// until the next crossing exceeds the collector's stopping fraction.
 // @retail 0x2e4660
 void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *ray, c_havok_sweep_cast_collector *collector)
 {
@@ -412,7 +402,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *ray,
 		upper_words[3] = words.words[3];
 	}
 
-	// one byte per box, a bit for each axis whose interval overlaps
+	// Each box has one byte with a bit for each overlapping axis.
 	int const count = elements.size;
 	s_havok_stack_byte_array flags(count + 16);
 	havok_sweep_clear_flag_blocks(flags.data, count);
@@ -474,7 +464,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *ray,
 		}
 	}
 
-	// the boxes overlapped at the start
+	// Adding one carries into bit 3 only when all three axes overlap.
 	float left = 1.0f;
 	{
 		s_havok_sweep_box const *element = elements.data;
@@ -494,8 +484,8 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *ray,
 		}
 	}
 
-	// each axis's step, and the times at which the box's ends reach an
-	// endpoint
+	// For negative motion, swap the ends so the high end always leads. An axis with negligible
+	// motion gets a crossing time of two, beyond the end of the cast.
 	s_havok_vector_terms inverse;
 	s_havok_vector_terms low_offset;
 	s_havok_vector_terms high_offset;
@@ -553,10 +543,10 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *ray,
 	high_time[1] = (float)high_position[1]->value * inverse.terms[1] - high_offset.terms[1];
 	high_time[2] = (float)high_position[2]->value * inverse.terms[2] - high_offset.terms[2];
 	char *const bits = flags.data;
-	// the first box's byte stands for the axes' sentinels
+	// Box zero marks the sentinels. Its flag is larger than any combination of axis bits.
 	bits[0] = 8;
 
-	// the walk: the leading ends enter boxes, the trailing ends leave them
+	// The leading face enters boxes and the trailing face leaves them. Exits take priority on ties.
 	int low_axis = havok_sweep_cast_earliest_axis(low_time);
 	int high_axis = havok_sweep_cast_earliest_axis(high_time);
 	for (;;)

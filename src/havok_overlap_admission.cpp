@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): asking every listener, from the last,
-// about an event; each may change the answer, which starts as the flag.
+// Volume listeners decide whether to reject a body that overlaps the volume.
 
 #include "havok_overlap_listeners.h"
 
@@ -18,7 +17,8 @@ public:
 	virtual void ask(s_havok_overlap_admission_event *event) = 0;
 };
 
-// Asks listeners in reverse order whether to reject the incoming body and returns their final decision.
+// A body already in the list starts out rejected. Listeners run from last to first and can each change
+// the answer. The caller still excludes duplicates even if the listeners accept the body.
 // @retail 0x30af20
 int c_havok_overlap_admission_query::havok_volume_is_overlap_rejected(long value, s_havok_prior_overlap_flag flag)
 {

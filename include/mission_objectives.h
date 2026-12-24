@@ -1,10 +1,9 @@
+/* Campaign scripts reveal or complete up to five objectives in order.
+   The pause screen skips hidden objectives. Each visible objective has an empty box
+   until the script marks it complete. */
+
 #ifndef MISSION_OBJECTIVES_H
 #define MISSION_OBJECTIVES_H
-
-/* MISSION_OBJECTIVES.H: the campaign's five objectives, as the pause screen lists
-   them (an empty box when shown, a checked box when completed). Their
-   states live in the game state at g_mission_objective_states; the scripts show and complete
-   them up to an index. */
 
 enum e_mission_objective_state
 {

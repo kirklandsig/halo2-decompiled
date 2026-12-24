@@ -1,13 +1,15 @@
 // @flags /O1 /Ob1 /arch:SSE /Gr
-#include "view_context_storage.h"
-/* HUD_SCRIPTED_WAYPOINTS.CPP: the navigation points of the HUD (g_hud_player_waypoints): four
-   points for each local user, each naming an object, a type and a team */
+/* Scripts can mark up to four objects or cutscene flags for each local player.
+   Team commands add or remove the same target for each local member of the team. */
 
+#include "view_context_storage.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 #include "game_state_memory.h"
 
+/* The team field identifies the target kind. It holds 0 for a cutscene flag, 1 for an object
+   and NONE for a free slot. The value is a vertical offset in world units. */
 struct s_nav_point
 {
 	short type;
@@ -45,7 +47,8 @@ void hud_nav_points_initialize()
 	g_hud_player_waypoints = (s_nav_points *)game_state_reserve_block("unknown", "unknown", 4 * sizeof(s_nav_points));
 }
 
-// Adds a local navigation point or updates its type and height if the object or flag is already marked.
+// An existing target keeps its slot when its type or height changes. A new target takes the
+// last free slot and is ignored if all four slots are full.
 // @retail 0x24d6d7
 void hud_nav_set_player_waypoint(long player_index, short type, short team, long object_index, real value)
 {
@@ -86,7 +89,6 @@ void hud_nav_set_player_waypoint(long player_index, short type, short team, long
 	}
 }
 
-// Marks an object or cutscene flag for every local player on the specified team.
 // @retail 0x24d7ac
 void __stdcall hud_set_team_waypoint(short type, short player_team, short is_object, long object_index, real value)
 {
@@ -104,7 +106,6 @@ void __stdcall hud_set_team_waypoint(short type, short player_team, short is_obj
 	}
 }
 
-// Removes the navigation point for the given object or cutscene flag from one local player.
 // @retail 0x24d806
 void hud_nav_remove_player_waypoint(long player_index, short team, long object_index)
 {
@@ -132,7 +133,6 @@ void hud_nav_remove_player_waypoint(long player_index, short team, long object_i
 	}
 }
 
-// Removes the specified object or flag marker for every local player on the given team.
 // @retail 0x24d877
 void __stdcall hud_remove_team_waypoint(short player_team, short is_object, long object_index)
 {
@@ -180,7 +180,8 @@ struct s_nav_point_scenario_view
 	s_nav_point_cutscene_flag *cutscene_flags;
 };
 
-// Drops invalid object targets and tests sight lines from the local unit to the remaining points.
+// While the player has a unit, the HUD checks sight lines from its head to each target
+// at the scripted height. A missing object or one with a depleted body frees its slot.
 // @retail 0x24d8d3
 void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 {
@@ -221,8 +222,8 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 						point->type = NONE;
 						continue;
 					}
-					long local_10;
-					object_center_and_radius(object_index, &destination, &local_10);
+					long radius_bits;
+					object_center_and_radius(object_index, &destination, &radius_bits);
 					break;
 				}
 				}
@@ -237,68 +238,68 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 
 #include "map_marker_lists.h"
 
-
-// Draws each active navigation marker in the local HUD color at the specified height above its target.
+// Each point uses the same marker kind and the current view's HUD color.
+// The position follows the object or flag, with the script's height offset applied.
 // @retail 0x24da7d
-void hud_nav_points_draw(long arg_0)
+void hud_nav_points_draw(long local_player_index)
 {
-	if (arg_0 != NONE)
+	if (local_player_index != NONE)
 	{
-		long local_0;
-		if (local_player_is_active(arg_0))
+		long unit_index;
+		if (local_player_is_active(local_player_index))
 		{
-			long local_1 = player_get_index(arg_0);
-			local_0 = *(long *)(g_player_records->data + (local_1 & 0xffff) * 0x21c + 0x2c);
+			long player_index = player_get_index(local_player_index);
+			unit_index = *(long *)(g_player_records->data + (player_index & 0xffff) * 0x21c + 0x2c);
 		}
 		else
-			local_0 = NONE;
-		if (local_0 != NONE && *(long *)((byte *)g_hud_tag_settings + 0x120) != NONE)
+			unit_index = NONE;
+		if (unit_index != NONE && *(long *)((byte *)g_hud_tag_settings + 0x120) != NONE)
 		{
-			s_nav_points *local_2 = &g_hud_player_waypoints[arg_0];
-			for (long local_3 = 0; (short)local_3 < 4; ++local_3)
+			s_nav_points *waypoints = &g_hud_player_waypoints[local_player_index];
+			for (long point_index = 0; (short)point_index < 4; ++point_index)
 			{
-				s_nav_point *local_4 = &local_2->points[(short)local_3];
-				if (local_4->type != NONE && local_4->object_index != NONE && local_4->team != NONE)
+				s_nav_point *point = &waypoints->points[(short)point_index];
+				if (point->type != NONE && point->object_index != NONE && point->team != NONE)
 				{
-					point3f local_5;
-					long local_6;
-					switch (local_4->team)
+					point3f target;
+					long radius_bits;
+					switch (point->team)
 					{
 					case 0:
-						local_5 = ((s_nav_point_scenario_view *)g_scenario)->cutscene_flags[local_4->object_index].position;
+						target = ((s_nav_point_scenario_view *)g_scenario)->cutscene_flags[point->object_index].position;
 						break;
 					case 1:
-						if (!object_try_get(local_4->object_index, NONE))
+						if (!object_try_get(point->object_index, NONE))
 							continue;
-						object_center_and_radius(local_4->object_index, &local_5, &local_6);
+						object_center_and_radius(point->object_index, &target, &radius_bits);
 						break;
 					default:
 						__assume(0);
 					}
-					local_5.z += local_4->value;
-					s_marker_list local_7;
-					local_7.b0 = true;
-					local_7.b1 = true;
-					local_7.label_index = 1;
-					local_7.position = local_5;
-					local_7.base_height = 0.0f;
-					local_7.maximum_lift = 0.0f;
-					local_7.screen_height_offset = 0.0f;
-					local_7.ignored_object_index = NONE;
-					local_7.primary_color = *player_get_marker_color(g_render_view_storage.view_context.local_user);
-					local_7.secondary_color = *player_get_marker_color(g_render_view_storage.view_context.local_user);
-					local_7.alpha = 1.0f;
-					local_7.fill_fraction = 1.0f;
-					local_7.count = 1;
-					local_7.items[0].kind = 0;
-					local_7.items[0].a = *player_get_marker_color(g_render_view_storage.view_context.local_user);
-					local_7.items[0].b = *player_get_marker_color(g_render_view_storage.view_context.local_user);
-					local_7.items[0].r = 1.0f;
-					local_7.items[0].index = NONE;
-					hud_marker_draw_list(&local_7);
+					target.z += point->value;
+					s_marker_list markers;
+					markers.b0 = true;
+					markers.b1 = true;
+					markers.label_index = 1;
+					markers.position = target;
+					markers.base_height = 0.0f;
+					markers.maximum_lift = 0.0f;
+					markers.screen_height_offset = 0.0f;
+					markers.ignored_object_index = NONE;
+					markers.primary_color = *player_get_marker_color(g_render_view_storage.view_context.local_user);
+					markers.secondary_color = *player_get_marker_color(g_render_view_storage.view_context.local_user);
+					markers.alpha = 1.0f;
+					markers.fill_fraction = 1.0f;
+					markers.count = 1;
+					markers.items[0].kind = 0;
+					markers.items[0].a = *player_get_marker_color(g_render_view_storage.view_context.local_user);
+					markers.items[0].b = *player_get_marker_color(g_render_view_storage.view_context.local_user);
+					markers.items[0].r = 1.0f;
+					markers.items[0].index = NONE;
+					hud_marker_draw_list(&markers);
 				}
 				else
-					local_4->team = NONE;
+					point->team = NONE;
 			}
 		}
 	}

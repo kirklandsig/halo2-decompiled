@@ -1,3 +1,6 @@
+// Havok (third-party physics library): a collision shape made of up to eight spheres, and the version of it
+// that the physics models hold.
+
 #ifndef SPHERE_SET_SHAPE_H
 #define SPHERE_SET_SHAPE_H
 
@@ -8,6 +11,7 @@ struct s_havok_multisphere_bounds;
 struct s_havok_multisphere_ray_body;
 class c_havok_multisphere_hit_collector;
 
+// Whether a query has hit the shape.
 struct s_havok_sphere_set_hit
 {
 	char value;
@@ -15,7 +19,7 @@ struct s_havok_sphere_set_hit
 	s_havok_sphere_set_hit(bool value_) : value((char)value_) {}
 };
 
-// Each entry holds a centre and a radius in its fourth component.
+// Each entry of spheres holds a centre, with the radius in the fourth component.
 struct c_sphere_set_shape : c_model_shape
 {
 	union { long count; long sphere_count; };
@@ -34,6 +38,7 @@ struct c_sphere_set_shape : c_model_shape
 	virtual long *get_vertex_storage(long index);
 };
 
+// The shape in a physics model. Its reference count starts at 0x80, as that of the other shapes there does.
 struct c_physics_model_sphere_set : c_sphere_set_shape
 {
 	c_physics_model_sphere_set() { reference_count = 0x80; }

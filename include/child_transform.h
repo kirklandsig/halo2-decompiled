@@ -1,18 +1,18 @@
-// The child shape, its transform and the allocator for its 80-byte pool block.
+// A physics shape that places another shape, its child, by a transform.
 #ifndef CHILD_TRANSFORM_H
 #define CHILD_TRANSFORM_H
 #include "physics_part_tables.h"
 #include "counted_reference_objects.h"
 #include "havok_reference.h"
 
-// a 3x4 transform of SSE columns
+// a transform as four columns: the three axes and the position
 struct s_havok_child_transform
 {
 	__m128 columns[4];
 
-	// the element in a row of a column
 	float &element(int row, int column) { return ((float *)columns)[column * 4 + row]; }
 
+	// makes the transform the identity
 	void load_unit_columns()
 	{
 		columns[0] = _mm_setzero_ps();
@@ -33,11 +33,13 @@ public:
 
 	c_child_transform(c_havok_reference_counted *child);
 	virtual ~c_child_transform();
+	// gives the memory back, although the allocator's function is named allocate
 	static void operator delete(void *block)
 	{
 		g_havok_memory_allocator->allocate((long)block, 0x50, 0x22);
 	}
 
+	// the first three run the code of c_part_b, whose objects have the same layout
 	virtual void *v3() { return ((c_part_b *)this)->c_part_b::v3(); }
 	virtual long shape_kind() const { return ((c_part_b const *)this)->c_part_b::shape_kind(); }
 	virtual void get_bounds(s_extent_transform const *matrix, float tolerance, __m128 *bounds)

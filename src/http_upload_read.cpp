@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* HTTP_UPLOAD_READ.CPP: filling a buffer with the next bytes of an upload (built
-   with SSE, apart from its neighbours in http_connection.cpp) */
+/* The uploader reads a multipart HTTP request in chunks. A single offset counts bytes across
+   both headers, the data and the closing boundary so a send can resume anywhere. */
 
 #include "transaction_storage.h"
 #include "base_definitions.h"
@@ -20,6 +20,8 @@ struct s_upload_file_ab
 
 void http_upload_build_headers(s_upload_ab *upload);
 
+// The file position counts only data bytes. A short read advances it by the bytes received
+// and reports an unexpected end of file.
 static inline bool upload_read_ab(s_upload_file_ab *file, long position, void *buffer, long count)
 {
     if (file->position != position)
@@ -41,7 +43,8 @@ static inline bool upload_read_ab(s_upload_file_ab *file, long position, void *b
     return result;
 }
 
-// Fills a buffer with the next bytes of an upload: headers, data from memory or a file, and ending.
+// The path must be nonempty and the source must be memory (kind 1) or a file (kind 2).
+// Reading from position zero rebuilds the headers, including on a retry.
 // @retail 0xb6320
 bool http_upload_read_next(s_upload_ab *upload, byte *buffer, long maximum, long *written)
 {
@@ -119,6 +122,7 @@ bool http_upload_read_next(s_upload_ab *upload, byte *buffer, long maximum, long
                 result = false;
                 break;
             }
+            // Even a failed read counts the requested bytes. The sender discards that buffer.
             out += count;
             state.position += count;
             remaining = maximum - (out - buffer);

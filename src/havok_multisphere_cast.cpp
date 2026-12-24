@@ -1,7 +1,9 @@
 // @flags /O2 /GL- /GX
+// A linear cast sweeps each sphere along the same path against the other body without keeping an agent.
+// Each cast uses the sphere index as its key and shares the collectors for path and starting hits.
+
 #include "havok_multisphere_dispatch.h"
 
-// Casts along a path between a multisphere and another shape without a kept agent.
 // @retail 0x2e83c0
 void __cdecl havok_multisphere_query_linear_cast(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *collector, void *start_collector)
 {

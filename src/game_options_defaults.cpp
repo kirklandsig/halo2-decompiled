@@ -1,12 +1,13 @@
 // @flags /O2 /Gr
-/* GAME_OPTIONS_DEFAULTS.CPP: the game options (0x1118 bytes, kept at +8 of the
-   game globals g_current_game_options): their defaults and starting a game with them */
+/* The options of a game: their default values, and putting them into effect when a map begins. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "game_variant_validation.h"
 #include <string.h>
 
+/* The options of a game, 0x1118 bytes. state is 1 for a campaign, 2 for a multiplayer game and 3 for the main
+   menu. challenge_level is the difficulty. */
 struct s_game_options
 {
 	long state;
@@ -28,7 +29,7 @@ struct s_game_options
 	byte unknown_end[0x1118 - 0x134 - sizeof(s_game_variant)];
 };
 
-/* the game globals as this file sees them */
+/* the game globals (g_current_game_options), which hold the options from offset 8 on */
 struct s_game_globals_options_view
 {
 	byte unknown00[8];
@@ -46,13 +47,16 @@ struct s_game_globals_options_view
 bool game_variant_validate_or_reset(s_game_variant *variant);
 void transport_get_random_bytes(long count, byte *buffer);
 
+/* the default of unknown128; nothing sets it, so it is always 0 */
 byte g_510c49;
-/* main_frame_timing.cpp */
+
 extern short g_video_refresh_rate;
 
 #define GAME_GLOBALS ((s_game_globals_options_view *)g_current_game_options)
 
-// Copies the options into the game globals, corrects the variant, sets the random seed and resets counts.
+// Puts the options into effect: copies them into the game globals, corrects the variant of a multiplayer
+// game, seeds the random numbers that must be the same on every machine, and clears what the last game left
+// behind. The pointer to the parameter matches the original's code.
 // @retail 0x137dd0
 void game_options_apply(s_game_options const *options)
 {
@@ -71,7 +75,9 @@ void game_options_apply(s_game_options const *options)
 	GAME_GLOBALS->active_ragdoll_count = 0;
 }
 
-// Fills game options with the defaults of a campaign game: difficulty, tick rate, random id and seed.
+// Fills in the options of a campaign game at difficulty 1, without a network session and with no campaign
+// or map chosen yet. The game ticks at half the refresh rate of the display: 30 times a second at 60 Hz and
+// 25 at 50 Hz. The random seed is the same number each time, but the random id is new.
 // @retail 0x138110
 void game_options_set_defaults(s_game_options *options)
 {
@@ -82,7 +88,7 @@ void game_options_set_defaults(s_game_options *options)
 	options->unknown128 = g_510c49;
 	options->simulation_mode = 1;
 	options->network_session_kind = 0;
-	/* read through a const pointer: retail reads the tick rate after the stores above */
+	/* Read through a const pointer to match the original's code. */
 	ticks = *(short const *)&g_video_refresh_rate;
 	if (ticks <= 0)
 		ticks = 60;

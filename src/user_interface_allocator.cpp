@@ -1,13 +1,13 @@
 // @flags /O1 /Gr
-/* USER_INTERFACE_ALLOCATOR.CPP: the user interface heap ("ui memory pool", created by
-   ui_heap_setup.cpp): its allocator object and the data arrays in it */
+/* The memory of the user interface. Its screens and the data pools of its lists come from a heap of its own,
+   g_ui_heap, which ui_heap_setup.cpp creates. */
 
 #include "base_definitions.h"
 #include "data_array.h"
 #include "screen_widgets.h"
 #include "loop_allocator.h"
 
-/* the allocator the user interface data arrays use (vtable 0x454a88) */
+/* gives the data pools of the user interface their memory from the heap */
 class c_user_interface_allocator : public c_data_allocator
 {
 public:
@@ -34,8 +34,8 @@ void c_user_interface_allocator::deallocate(void *block)
 	user_interface_memory_pool_return_block(block);
 }
 
-/* allocates from the heap; when it is full, frees what it can and tries once
-   more */
+/* Allocates from the heap. When there is no room, it frees the screens that are on their way out and tries
+   once more. Returns null if that fails too. */
 // @retail 0x1a47b1
 void *__stdcall user_interface_memory_allocate_retry(long size, char const *file, long line)
 {
@@ -52,13 +52,14 @@ void *__stdcall user_interface_memory_allocate_retry(long size, char const *file
 	return pointer;
 }
 
-// Allocates a block from the user interface pool, or returns null when there is no room.
+// Allocates a block from the user interface's heap, or returns null when there is no room.
 // @retail 0x1a47fd
 void *__stdcall user_interface_memory_allocate(unsigned int size)
 {
 	return user_interface_memory_allocate_retry(size, 0, 0);
 }
 
+// Creates a data pool in the user interface's heap.
 // @retail 0x1a480d
 s_record_pool *user_interface_data_new(const char *name, long maximum_count, long size)
 {

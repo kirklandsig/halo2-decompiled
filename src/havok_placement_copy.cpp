@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// A copy of six vectors, one at a time.
+// A body placement stores its motion bounds and transform in six vectors that copy together.
 #include <xmmintrin.h>
 
 struct s_havok_placement_vectors
@@ -9,7 +9,6 @@ struct s_havok_placement_vectors
 	s_havok_placement_vectors(const s_havok_placement_vectors &other);
 };
 
-// Holds six vectors, as many as the motion bounds and transform of a body placement.
 // @retail 0x2e7d80
 s_havok_placement_vectors::s_havok_placement_vectors(const s_havok_placement_vectors &other)
 {

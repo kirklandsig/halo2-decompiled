@@ -1797,7 +1797,6 @@ address,name,description
 004858b8,g_render_main_target_index,"Holds the index of the render target the scene is drawn to: 0, or the depth layer's or reflection's own."
 004858bc,g_light_pass_active,"Is true from when a light is made current until its passes, or its shadow, are finished."
 004858c4,g_reset_storage,
-004858c8,g_light_shape_type,Holds the shape kind of the light being drawn; 0 is the kind without a projected bitmap or cone.
 0048597c,g_light_projection_constants,"Holds the light's origin, texture projection, falloff and colors as nine vertex shader constants."
 00485a46,g_object_shadows_rendering,Is true while the shadows of the objects in the view are drawn.
 00485a58,g_shader_input_context,"Points to the function values and lighting of the object whose shader inputs are read, or null."
@@ -1919,9 +1918,7 @@ address,name,description
 004cf78c,g_online_tasks,Holds the pool of the 24 online tasks.
 004cf790,g_transport_and_bandwidth_globals,"Holds the title address, the key registry, the QoS attempts and the bandwidth estimate."
 004cf791,g_transport_title_address_resolved,Tells that the query for the title address has finished and need not be repeated.
-004cf7cc,g_transport_hardware_address,Holds the six bytes of the Ethernet address that identify this machine.
 004cf970,g_recent_players_file,Holds the cache of recently met players exactly as it is stored in its file.
-004cf98c,g_player_configuration_cache_entries,"Holds the 350 entries of the cache, sorted by player identifier."
 004d87c4,g_network_memory_size,Holds the total bytes of the memory blocks allocated for the network.
 004d87c8,g_network_memory_start,Holds the lowest address of the memory blocks allocated for the network.
 004d87cc,g_network_memory_end,Holds the address just past the highest memory block allocated for the network.
@@ -2286,12 +2283,8 @@ address,name,description
 00510c98,g_hud_visibility_flags,Points to three flags that say which parts of the HUD are shown.
 00510c9c,g_juggernaut_globals,Points to the mask of players who are the juggernaut and the mask of their teams.
 00510ca0,g_game_results,
-00510cb4,g_game_results_hopper_index,"Holds the matchmaking hopper the game was started from, or -1."
 00511000,g_game_results_player_records,Holds the start and end times and the records of the 16 players in the results.
 00511020,g_game_results_began_at,"Holds the time the game started, with a flag that says whether it is set."
-00511028,g_game_results_ended_at,"Holds the time the game ended, with a flag that says whether it is set."
-00515c34,g_game_results_events,"Holds the last 1000 events of the game: kills, objective holders and flag scores."
-0051e8d4,g_game_results_machines,Holds the address of each machine in the game and marks which one is the host.
 0051e98c,g_motion_sensor_pulse_scale,Holds the scale of the pulse that spreads over the motion sensor every 2.1 seconds.
 0051e990,g_motion_sensor_shows_all_objects,Shows objects on the motion sensor even when they stand still or are hidden; scripts can set it.
 0051e994,g_motion_sensor_globals,Points to the last ten motion sensor samples of each local player.
@@ -2439,8 +2432,6 @@ address,name,description
 00557c90,g_cache_file_table,"Holds the open map cache files, which of them is current, and the maps copied to the utility drive."
 0055b4f0,g_cache_copy_globals,"Holds the state of the copy of a map to the cache: its header, files, progress and requests."
 0055c030,g_saved_game_storage_globals,"Holds the state of the saved game storage, cleared as a whole when it is initialized."
-0055c160,g_saved_game_retained_profile_count,Counts the profile files that players are signed in with.
-0055c164,g_saved_game_retained_profiles,Holds the file index and the location of each profile file that a player is signed in with.
 0055c2d0,g_impact_matching_normal_cosine,Holds the cosine above which two contact normals up to 4 units apart count as the same impact.
 0055c2e0,g_parse_last_hopper_index,"Keeps the last matchmaking hopper, for its name and description when the session has none."
 0055c2e4,g_parse_last_map_name,"Keeps the last map name written into a text, shown again when no map is known."

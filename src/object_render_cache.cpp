@@ -1,7 +1,9 @@
 // @flags /O2 /Gr
+/* What the renderer keeps of each object between frames: its lighting, its packed colors, and the
+   permutations and detail level last shown in each player's view. Also clears this data when a map starts or
+   ends. */
 #include "target_cache_storage.h"
 #include "view_context_storage.h"
-/* OBJECT_RENDER_CACHE.CPP: pool and caption-cache lifecycle */
 
 #include "base_definitions.h"
 #include "data_array.h"
@@ -19,12 +21,13 @@ extern byte g_object_camera_replaces_view;
 
 bool object_or_parent_hidden(long object_index);
 
-// Tells whether neither the object nor a parent is hidden, and whether it is the one seen in first person.
+// Tells whether neither the object nor a parent is hidden. out, which may be null, gets whether it is the
+// object seen in first person, false for a hidden one.
 // @retail 0x3d7c0
 bool object_can_be_rendered(long object_index, bool *out)
 {
 	bool result = false;
-	/* Retail materializes the false fallback in a stack byte. */
+	/* Written this way to match the original's code. */
 	volatile bool fallback = false;
 	bool current;
 	if (!object_or_parent_hidden(object_index))
@@ -76,10 +79,8 @@ void render_close_map_states(void)
 	}
 }
 
-
 bool object_get_tint_color(long object_index, long index, point3f *out);
 dword __cdecl pack_color3f(color3f const *color);
-
 
 struct s_object_render_state_colors_view
 {
@@ -89,7 +90,9 @@ struct s_object_render_state_colors_view
 	byte unknownb9[0x47];
 };
 
-// Copies the object's changeable colors, packed, to its render state.
+// Copies the object's current tint colors, packed, to its render state if it has one. Without force this is
+// done only for an object whose definition has bit 0 of the byte at 0x1c set. The lines that cast a parameter
+// to void, here and below, match the original's code.
 // @retail 0x3dd10
 void object_render_state_update_colors(long object_index, bool force)
 {
@@ -133,15 +136,15 @@ signed char *object_render_state_get_permutations(long object_index)
         long cache = object_cached_state_acquire(object_index);
         if (cache != NONE)
         {
-            // Reload the shared channel index after cache setup.
+            // The view index is read through a cast to match the original's code.
             result = (signed char *)(g_object_lighting_cache_pool->data + (cache & 0xffff) * 0x100 + 0xc0 + *(long const *)&g_render_cache_view_index * 16);
         }
     }
     return result;
 }
 
-__declspec(noinline)
 // Stores the detail level at which the current player's view last showed the object.
+__declspec(noinline)
 // @retail 0x4c640
 void object_render_state_set_detail_level(long object_index, signed char value)
 {
@@ -157,7 +160,8 @@ void object_render_state_set_detail_level(long object_index, signed char value)
     }
 }
 
-// Returns the lighting last computed for the object or its root, the sky's for some, or null if there is none.
+// Returns the lighting last computed for the object, or for its topmost parent if it has one, or null if
+// there is none. Objects with bit 24 of their flags set share one record in g_object_globals.
 // @retail 0x3dc90
 byte *__stdcall object_render_state_get_lighting(long object_index)
 {
@@ -180,7 +184,9 @@ byte *__stdcall object_render_state_get_lighting(long object_index)
     return result;
 }
 
-// Gives the section to draw for each region of a model, from the object's shown permutations or the first ones.
+// Gives the section to draw for each region of a model at a detail level, 0xff for a region with nothing to
+// draw. It uses the permutations the object last showed in this view, or the first ones without an object or
+// view.
 // @retail 0x3e420
 void render_model_get_shown_sections(long object_index, long tag, signed char *output, byte level)
 {
@@ -218,9 +224,6 @@ void packed_color_approach(dword *current, dword const *target, real step);
 void object_render_state_update_lighting(long cache_index, long object_index, real priority);
 
 s_lighting_record g_object_lighting_uncached_record;
-
-
-
 
 struct s_first_person_model;
 struct s_unknown_78;

@@ -1,6 +1,5 @@
-/* UNIT_WEAPON_VIEWS.H: the weapons of a unit and of an actor's character
-   (outside functions firing position evaluators call:
-   unit_firing_weapon.cpp, actor_unit_management.cpp, character_tag_accessors.cpp) */
+/* The weapons that a unit holds, and how the character of an actor uses its weapon. The small lookups here
+   are shared by the code of units, weapons, players and actors. */
 
 #ifndef UNIT_WEAPON_VIEWS_H
 #define UNIT_WEAPON_VIEWS_H
@@ -15,7 +14,8 @@ struct s_object_header_weapon_view
 	byte *object;
 };
 
-/* the unit fields these functions read */
+/* the unit fields these functions read; the two weapon indices are the slots in use for the first and the
+   second hand, NONE for an empty one */
 struct s_unit_weapon_view
 {
 	long tag_index;
@@ -37,7 +37,7 @@ inline s_unit_weapon_view *unit_weapon_view_get(long object_index)
 	return (s_unit_weapon_view *)((s_object_header_weapon_view *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-/* the weapon a unit holds */
+/* the weapon in the unit's first hand, or NONE */
 inline long unit_get_current_weapon(long unit_index)
 {
 	s_unit_weapon_view *unit = unit_weapon_view_get(unit_index);
@@ -51,10 +51,8 @@ inline long unit_get_current_weapon(long unit_index)
 	return result;
 }
 
-/* the weapon in a unit's hand (0 or 1), the unit looked up through the pool
-   the caller passes (unit_actions.cpp and unit_animation_control.cpp give each
-   lookup its own copy of the pool, so each looks the unit up again, as retail
-   does) */
+/* The weapon in a unit's hand (0 or 1), or NONE. The caller passes the object pool, and the unit is looked
+   up twice, to match the original's code. */
 inline long unit_action_pool_hand_weapon_get(s_record_pool *objects, long unit_index, long hand)
 {
 	short index = (&((s_unit_weapon_view *)((s_object_header_weapon_view *)objects->data)[unit_index & 0xffff].object)->current_weapon_index)[hand];
@@ -65,7 +63,7 @@ inline long unit_action_pool_hand_weapon_get(s_record_pool *objects, long unit_i
 	return weapon_index;
 }
 
-/* the weapon in one of a unit's weapon slots */
+/* the weapon in one of a unit's four slots; NONE for the slot NONE */
 static __forceinline long unit_weapon_in_slot(s_unit_weapon_view const *unit, short slot)
 {
     long result = NONE;
@@ -74,7 +72,7 @@ static __forceinline long unit_weapon_in_slot(s_unit_weapon_view const *unit, sh
     return result;
 }
 
-/* how a character uses a weapon (0xcc bytes) */
+/* how a character uses a weapon of the given tag (0xcc bytes) */
 struct s_character_weapon
 {
 	byte unknown00[8];
@@ -92,8 +90,7 @@ struct s_character_weapon
 };
 
 long unit_find_controlled_weapon(long unit_index);
-/* definitions (actor_unit_management.cpp, character_tag_accessors.cpp; declared
-   in ai_actor.h too): actor_get_character_weapon_settings returns an s_character_weapon */
+/* actor_get_character_weapon_settings returns the s_character_weapon for the weapon tag key, or null */
 long actor_find_active_weapon(long actor_index);
 void *actor_get_character_weapon_settings(long actor_index, long key);
 

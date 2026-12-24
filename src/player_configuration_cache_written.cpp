@@ -1,9 +1,11 @@
+// @flags /O2 /Oi /arch:SSE /Gr
+// The last step of saving the cached configurations of recently met players online: once the statistics are
+// written, the players no longer count as changed.
 #include "transport_and_player_cache.h"
 #include "base_definitions.h"
 #include "online_y_menu.h"
 
-// @flags /O2 /Oi /arch:SSE /Gr
-
+// a player of the cache; flag 1 says that the player has changes to be written
 struct s_player_configuration_cache_entry
 {
 	s_recent_player player;
@@ -19,7 +21,7 @@ struct s_player_configuration_cache_entry
 	};
 };
 
-
+// one statistic of a player: type 4 is the name and type 1 a number
 struct s_cache_property
 {
 	long unknown00;
@@ -28,6 +30,7 @@ struct s_cache_property
 	long unknown0c;
 };
 
+// the statistics of one player
 struct s_cache_property_record
 {
 	byte identity[12];
@@ -38,7 +41,9 @@ struct s_cache_property_record
 
 long __stdcall player_configuration_cache_find(const void *identity, long *position);
 
-// Clears the changed mark of every cached player whose statistics were written.
+// Clears the changed mark of every cached player whose statistics were written. A record counts only if it
+// has the form that player_configuration_cache_build_write_requests gives it: type 0x61 with a name and
+// three numbers.
 // @retail 0x80d70
 void player_configuration_cache_finish_write(s_cache_property_record *records, long count)
 {
@@ -63,8 +68,8 @@ void player_configuration_cache_finish_write(s_cache_property_record *records, l
 					valid++;
 				if (valid == 4)
     {
-     s_player_configuration_cache_entry *local_0 = (*(s_player_configuration_cache_entry (*)[350])g_recent_players_file.entries) + index;
-     local_0->flags &= ~1;
+     s_player_configuration_cache_entry *entry = (*(s_player_configuration_cache_entry (*)[350])g_recent_players_file.entries) + index;
+     entry->flags &= ~1;
     }
 			}
 		}

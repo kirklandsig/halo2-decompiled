@@ -1,4 +1,6 @@
 // @flags /O2 /GL-
+// Havok (third-party physics library): checks that the settings of a joint make sense. Axes must have length
+// 1 and stand at right angles where the joint needs it, to within 0.00001, and limits must be in order.
 #include "havok_constraint_types.h"
 #include <math.h>
 
@@ -13,6 +15,7 @@ static __forceinline float havok_dot3(__m128 a, __m128 b)
 	_mm_store_ss(&value, z);
 	return value;
 }
+
 // @retail 0x312bf0
 s_havok_matrix_comparison_result c_havok_ragdoll::valid() const
 {
@@ -25,6 +28,7 @@ s_havok_matrix_comparison_result c_havok_ragdoll::valid() const
 	if (twist_low > twist_high) return false;
 	return true;
 }
+
 // @retail 0x313cc0
 s_havok_matrix_comparison_result c_havok_hinge::valid() const
 {
@@ -34,6 +38,8 @@ s_havok_matrix_comparison_result c_havok_hinge::valid() const
 	if (!(fabs(havok_dot3(axle_b, axle_b) - 1.0f) < 1.0e-5f)) return false;
 	return true;
 }
+
+// The two angles may be at most a full turn apart.
 // @retail 0x3135f0
 s_havok_matrix_comparison_result c_havok_limited_hinge::valid() const
 {

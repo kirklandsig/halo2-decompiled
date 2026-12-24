@@ -1,12 +1,11 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* GAME_LOOP_STATUS.CPP: whether a game is in progress (g_current_game_options). Retail
-   calls it out of line from every caller, so it has a file of its own built
-   /Ob1, where LTCG doesn't inline it (the rest of the game's code is in
-   game_loop.cpp). */
+/* Whether a game is in progress. The function has a file apart from game_loop.cpp to match the original's
+   code, which never inlines it. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
+// Tells whether a map has started and has not ended yet; the main menu runs as a game too.
 // @retail 0x138800
 bool game_loop_running()
 {

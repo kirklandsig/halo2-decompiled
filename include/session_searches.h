@@ -1,6 +1,5 @@
-/* SESSION_SEARCHES.H: the two searches of the session manager (g_session_searches, src/session_searches.cpp):
-   each is a helper object (a vtable, then the fields of c_helper_a); the first is a c_helper_b, the
-   second a c_helper_update. Bodies: src/online_session_and_ratings.cpp, and v5 in src/session_listing_description.cpp. */
+/* The session manager advertises matches to other parties and the party itself to the session browser.
+   Both listings track online tasks, publish available places and answer probes from other machines. */
 
 #ifndef SESSION_SEARCHES_H
 #define SESSION_SEARCHES_H
@@ -24,6 +23,7 @@ struct s_helper_game
 	long mode;
 };
 
+/* The listing reads the party through game and the match through other_game in the same session owner. */
 struct s_helper_source
 {
 	long type;
@@ -44,8 +44,8 @@ struct s_helper_output
 	long available_slot_count;
 	long adjusted_minimum_level;
 	long maximum_level;
-	long session_age;
-	long party_size_mask;
+	long session_age;           /* The host reports the age of the match in seconds. */
+	long party_size_mask;       /* Bit zero admits one player, bit one admits two and so on. */
 };
 
 struct s_online_match_session_info
@@ -59,6 +59,9 @@ struct s_online_match_session_info
 class c_helper_a
 {
 public:
+	/* v0 and v1 set up and release the listing. v2 keeps it in sync with the session.
+	   v3 fills the advertised properties and v4 gives the update interval in milliseconds.
+	   v5 writes a probe reply, v6 gives its bandwidth and v7 decides whether to advertise. */
 	virtual void v0(long a, long b);
 	virtual void v1();
 	virtual void v2();
@@ -71,9 +74,9 @@ public:
 	s_helper_source *source;
 	bool is_initialized;
 	bool is_online;
-	bool ba;
+	bool ba;                    /* The listing is active on this machine. */
 	byte unknownb;
-	long lc;
+	long lc;                    /* This task creates the online listing. */
 	long last_create_time;
 	long update_task_index;
 	long properties_sent_ticks;
@@ -88,6 +91,7 @@ public:
 	s_online_match_session_info info;
 };
 
+/* The match listing includes the hopper and player levels while the host gathers players. */
 class c_helper_b : public c_helper_a
 {
 public:
@@ -98,6 +102,7 @@ public:
 	virtual bool v7();
 };
 
+/* The party listing sends the browser description and copies the listing ID back to the party. */
 class c_helper_update : public c_helper_a
 {
 public:

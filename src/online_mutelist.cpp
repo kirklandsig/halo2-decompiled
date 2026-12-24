@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* ONLINE_MUTELIST.CPP: the Live mute lists (one per controller) and the
-   session state queries */
+/* The mute lists that the online service keeps for each signed-in user: reading them, changing them and
+   looking a player up. The file also holds a few short queries on the state of a game session. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -11,8 +11,8 @@
 #include "party_and_match_sessions.h"
 #include <string.h>
 
-/* the mute list startup task, and each controller's mute list task, users
-   and user count (NONE until the list is read) */
+/* the task that starts the mute list service, and for each controller the task that reads its list, the muted
+   users and their number (NONE until the list is read) */
 struct s_online_mutelist_globals
 {
 	long startup_task;
@@ -23,6 +23,7 @@ struct s_online_mutelist_globals
 
 s_online_mutelist_globals g_online_mutelist_globals;
 
+// Forgets a controller's mute list and the task indices, without closing the tasks.
 // @retail 0x58a50
 void online_mutelist_reset(long controller_index)
 {
@@ -32,6 +33,8 @@ void online_mutelist_reset(long controller_index)
 	g_online_mutelist_globals.user_counts[controller_index] = NONE;
 }
 
+// Starts the mute list service through a task (type 11), once for all controllers. If that fails, the
+// original closes startup_task, which is still NONE here, so the new task stays allocated.
 // @retail 0x58a90
 void online_mutelist_startup(long controller_index)
 {
@@ -60,6 +63,7 @@ void online_mutelist_startup(long controller_index)
 	}
 }
 
+// Drops a controller's mute list, and the service's own task when no list is being read any more.
 // @retail 0x58b00
 void online_mutelist_dispose(long controller_index)
 {
@@ -79,6 +83,9 @@ void online_mutelist_dispose(long controller_index)
 	}
 }
 
+// Starts a task (type 12) that reads a controller's mute list, unless its last one still exists. Task flag 8
+// makes the task close itself soon after it finishes. As in online_mutelist_startup, a failure leaves the new
+// task allocated.
 // @retail 0x58b70
 void online_mutelist_get(long controller_index)
 {
@@ -109,6 +116,7 @@ void online_mutelist_get(long controller_index)
 	}
 }
 
+// Mutes a user and reads the list again; does nothing until the list has been read once.
 // @retail 0x58c10
 void online_mutelist_add(long controller_index, const XUID *xuid)
 {
@@ -118,6 +126,7 @@ void online_mutelist_add(long controller_index, const XUID *xuid)
 		online_mutelist_get(controller_index);
 }
 
+// Takes a user off the mute list and reads the list again; does nothing until the list has been read once.
 // @retail 0x58c60
 void online_mutelist_remove(long controller_index, const XUID *xuid)
 {
@@ -127,6 +136,7 @@ void online_mutelist_remove(long controller_index, const XUID *xuid)
 		online_mutelist_get(controller_index);
 }
 
+// Tells whether the user on this controller has muted a player.
 // @retail 0x58cb0
 bool online_mutelist_contains(long controller_index, const XUID *xuid)
 {
@@ -158,8 +168,7 @@ inline bool c_network_game_session::is_session_host()
 	}
 	else
 	{
-		/* retail keeps a dead stack store of the state on this path,
-		   inlined into every caller: a volatile local reproduces it */
+		/* The original stores the state here without using it. */
 		volatile long unused = current;
 	}
 	return result;
@@ -188,7 +197,7 @@ inline bool network_session_is_established(c_network_game_session *s)
 	return false;
 }
 
-/* the session manager's embedded states and client */
+/* Constructs the session manager; its states and its client have constructors of their own. */
 // @retail 0x58e70
 s_session_states::s_session_states()
 {

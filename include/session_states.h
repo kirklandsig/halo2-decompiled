@@ -1,5 +1,5 @@
-/* SESSION_STATES.H: the game-session state machine states (the vtables at
-   0x450990) and the session structure they drive */
+/* The session manager moves the party from the lobby into a game or a match and back.
+   Its ten states share an owner and a client that handles requests to join the match. */
 
 #ifndef SESSION_STATES_H
 #define SESSION_STATES_H
@@ -7,7 +7,8 @@
 #include "base_definitions.h"
 #include "network_session_records.h"
 
-/* the object the states act on (state +8): sessions and a message buffer */
+/* Each state points to its owner at offset 8. The owner keeps the party in session_a,
+   the match in session_b and the session being joined in session_c. */
 struct s_session_owner
 {
 	void session_owner_initialize(long unknown40, long unknown44, void *unknown2c, c_network_game_session *session_a, c_network_game_session *session_c, c_network_game_session *session_b, void *unknown3c);
@@ -18,14 +19,14 @@ struct s_session_owner
 	c_network_game_session *session_b;
 	class c_session_client *client;
 	byte unknown40[0x4a - 0x40];
-	byte failed;
+	byte failed;       /* A state change is pending. */
 	byte unknown4b;
-	long error_code;
+	long error_code;   /* This is the requested state index. */
 	long data_size;
-	long data[1];
+	long data[1];      /* The new state receives data_size bytes on entry. */
 };
 
-/* the remote machine a session client talks to (only the fields it reads) */
+/* A joining machine sends its players, party ID and range of player levels together. */
 struct s_session_remote
 {
 	long id;
@@ -39,7 +40,7 @@ struct s_session_remote
 	dword member_identity[9];
 };
 
-/* a request the client queues (0x1c8 bytes; network_session_client.cpp) */
+/* The client queues up to 30 requests. Each 0x1c8-byte entry holds the reply address and admission score. */
 struct s_session_request
 {
 	s_session_request *next;
@@ -48,8 +49,8 @@ struct s_session_request
 	byte score[4];
 };
 
-/* the client of a session: slot 0 connects, slot 1 checks an id, slot 3 asks
-   whether the address is known */
+/* The host uses virtual slots 0 and 1 to handle requests and departures.
+   Slot 2 refuses pending requests when the session closes. Slot 3 checks players against the roster. */
 class c_session_client
 {
 public:
@@ -68,7 +69,8 @@ public:
 	long request_count;
 };
 
-/* a snapshot of a session member, built by 05a620 and compared with the live one */
+/* After a match the party host combines the details from network_session_get_key with the
+   match host's address. It updates the party only when the stored copy differs or is missing. */
 struct s_session_snapshot
 {
 	long uses_lan_transport;
@@ -78,8 +80,8 @@ struct s_session_snapshot
 	long network_mode;
 };
 
-/* the common base of the states: slot 0 updates the state, slot 1 enters it,
-   slot 2 leaves it and slot 3 names it */
+/* The virtual tables start at 0x450990. Slots 0 through 3 update, enter, leave and name the state.
+   When update returns true, session_owner_update runs another step immediately. */
 class c_session_state
 {
 public:
@@ -97,7 +99,7 @@ public:
 	bool exits_on_party_loss;
 };
 
-/* in-game */
+/* The saved game ID keeps this state from halting a different game on exit. */
 class c_session_state_in_game : public c_session_state
 {
 public:
@@ -110,7 +112,6 @@ public:
 	long id_b;
 };
 
-/* in-match */
 class c_session_state_in_match : public c_session_state
 {
 public:
@@ -125,7 +126,6 @@ public:
 	long id_b;
 };
 
-/* start-match */
 class c_session_state_start_match : public c_session_state
 {
 public:
@@ -142,7 +142,7 @@ public:
 	long countdown_start_time;
 };
 
-/* pre-game */
+/* The party leader advances the countdown in seconds. At zero the host checks whether play can start. */
 class c_session_state_pre_game : public c_session_state
 {
 public:
@@ -159,7 +159,7 @@ public:
 	long unknown1c;
 };
 
-/* matchmaking */
+/* The party can search for a match or host one. Each attempt has its own start time in milliseconds. */
 class c_session_state_matchmaking : public c_session_state
 {
 public:
@@ -194,8 +194,8 @@ public:
 	long search_start_time;
 };
 
-/* the matchmaking state's player summary and rank values (matchmaking_setup_search,
-   matchmaking_update_player_levels) */
+/* This view of the matchmaking state uses the roster order saved by matchmaking_setup_search.
+   matchmaking_update_player_levels finds each player in that roster before storing a level and rating. */
 struct s_matchmaking_player_values
 {
 	byte unknown00[0x18];
@@ -220,7 +220,6 @@ struct s_matchmaking_player_values
 	long average;
 };
 
-/* post-match */
 class c_session_state_post_match : public c_session_state
 {
 public:
@@ -228,7 +227,6 @@ public:
 	virtual const char *describe_session_state();
 };
 
-/* none */
 class c_session_state_none : public c_session_state
 {
 public:
@@ -236,7 +234,6 @@ public:
 	virtual const char *describe_session_state();
 };
 
-/* start-game */
 class c_session_state_start_game : public c_session_state
 {
 public:
@@ -247,7 +244,7 @@ public:
 	byte has_settled_host;
 };
 
-/* joining */
+/* A join can start with a session description or wait for a lookup by ID. */
 class c_session_state_joining : public c_session_state
 {
 public:
@@ -273,7 +270,6 @@ public:
 	long join_result;
 };
 
-/* post-game */
 class c_session_state_post_game : public c_session_state
 {
 public:
@@ -300,8 +296,8 @@ void session_state_joining_update_with_party(c_session_state_joining *self);
 void session_state_joining_update_alone(c_session_state_joining *self);
 bool network_session_is_established(c_network_game_session *s);
 
-/* the session is live (its state is 3..8): the session code inlines this
-   test, while other code calls network_session_is_established */
+/* This inline form of network_session_is_established includes states 3 through 8.
+   A session that has begun leaving can still be live. */
 static inline bool session_state_is_live(c_network_game_session *s)
 {
 	bool result = false;
@@ -314,8 +310,8 @@ static inline bool session_state_is_live(c_network_game_session *s)
 	return result;
 }
 
-/* the summary the session's host sent, NULL without one: the session code inlines this lookup, while
-   matchmaking_update_gathering calls c_network_game_session::get_data_4a00 (0x5b080) */
+/* The host's roster is available only in a live session with a summary. Otherwise this returns null.
+   matchmaking_update_gathering calls c_network_game_session::get_data_4a00 for the same lookup. */
 static inline byte *session_get_data_4a00(c_network_game_session *s)
 {
 	byte *result = 0;

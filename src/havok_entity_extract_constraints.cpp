@@ -1,11 +1,12 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): removing an entity from the world
-// together with the constraints that hold it, which are passed back.
+// When an entity leaves the world, its constraints pass back to the caller
+// so they can be restored on reinsertion.
+
 #include "havok_growable_array.h"
 
 class c_havok_indexed_island_entity;
 
-// whether the entity was removed now, given back by value
+// The result indicates whether the world detached the entity immediately.
 struct s_havok_entity_removal_result
 {
 	bool value;
@@ -24,7 +25,6 @@ struct s_havok_removed_constraint_info
 	long field_c;
 };
 
-// a constraint between two entities
 class c_havok_removable_constraint
 {
 public:
@@ -47,7 +47,6 @@ public:
 
 ELEMENTS_2D91D0(s_havok_removable_constraint_list, c_havok_removable_constraint *);
 
-// what keeps the world's constraints
 class c_havok_world_constraint_list
 {
 public:
@@ -70,7 +69,8 @@ public:
 	void havok_entity_extract_world_constraints(c_havok_indexed_island_entity *entity, s_havok_removable_constraint_list *removed);
 };
 
-// Removes and returns all world constraints involving the entity before detaching it.
+// The output list replaces its previous contents and preserves the order of matching constraints.
+// The world detaches the entity only after all matching constraints have been removed.
 // @retail 0x30fb40
 void c_havok_entity_remover::havok_entity_extract_world_constraints(c_havok_indexed_island_entity *entity, s_havok_removable_constraint_list *removed)
 {

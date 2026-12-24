@@ -1,3 +1,8 @@
+// @flags /O2 /arch:SSE /Gr
+/* The dynamic lights: how they are made for the scenario, for object attachments and for effects, how their
+   place, color and radius follow their object, which clusters of the level they reach, and the shape and the
+   projections from which they are drawn. */
+
 #include "effects.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -11,20 +16,19 @@
 #include "game_state_memory.h"
 #include "object_lifecycle.h"
 #include "crc.h"
-// @flags /O2 /arch:SSE /Gr
 #include "projection_storage.h"
 #include "normalize3d.h"
 #include "vector_products.h"
 #include "projection_outline.h"
 #include "object_queries.h"
 
-/* Light pool queries and the shapes copied from definitions and placements. */
+/* the pool of lights (s_light_ab) */
 s_record_pool *g_lights;
 #include "light_marks_storage.h"
 s_light_marks_storage g_light_marks_storage;
 
-
-// Returns a fade from 1 to 0 as a sphere gets farther from the camera than the start distance in a table.
+// Returns a fade that falls from 1 to 0 while the near side of a sphere gets farther from the camera than the
+// start distance in a table. range is the length of the fade, at least 0.1.
 // @retail 0xc0a50
 real light_fade_by_camera_distance(point3f const *point, long index, real range, real radius, real const *table)
 {
@@ -117,7 +121,7 @@ struct s_light_object_header_ab
 void __stdcall lights_on_object_deleted(long object_index)
 {
 	s_light_object_ab *object = ((s_light_object_header_ab *)g_object_headers->data)[object_index & 0xffff].object;
-	// Preserve the saved pointer for the shared flag-clear exit.
+	// Kept in memory to match the original's code.
 	s_light_object_ab *volatile saved_object = object;
 	if (TEST_FIELD_BIT(object->has_effect_lights))
 	{
@@ -135,6 +139,9 @@ void __stdcall lights_on_object_deleted(long object_index)
 	saved_object->has_effect_lights = false;
 }
 
+/* The place of a light. endpoint is a point it shines toward: one unit along forward or, for a placed light,
+   at the end of its reach. If a placed light is outside the map, map_entry_point is the first point inside on
+   the way to endpoint, and clip_distance how far along it is. */
 struct s_light_frame_ab
 {
     point3f position;
@@ -146,6 +153,11 @@ struct s_light_frame_ab
     real radius;
 };
 
+/* A light. The bits of flags: 0x1 it may be lit, 0x2 it is lit, 0x4 it is a placement of the scenario, 0x8
+   it is in the cluster partition, 0x10 it goes out after a time, 0x20 a bit copied from the placement.
+   owner_index is the object it is an attachment of, parent_index the object that an effect put it on, with a
+   place relative to the node in the attach fields. centre and radius are the sphere it reaches, and the fade
+   sphere is the one for the distance fades. stamp is that of the last visibility pass that met the light. */
 struct s_light_ab
 {
 	short salt;
@@ -184,11 +196,16 @@ struct s_light_ab
 	byte unknown10c[4];
 };
 
+/* The sizes of a light that is not a sphere: its width at the light, its height as a part of the width, its
+   angle, and its near and far distance. */
 struct s_light_cone_ab
 {
 	real values[5];
 };
 
+/* The shape of a light. kind 0 is a sphere, 1 has parallel sides, 3 starts at a point, and 2 widens from a
+   width of its own. light_shape_compute_extents fills in the part from left on; origin is the point from
+   which the sides spread, origin_offset behind the light. */
 struct s_light_shape_ab
 {
 	long kind;
@@ -266,7 +283,8 @@ void light_shape_from_definition(s_light_definition_ab const *definition, s_ligh
 	}
 }
 
-// Copies the kind and sizes of a light shape from the scenario placement.
+// Copies the kind and sizes of a light shape from the scenario placement. The second radius of a sphere keeps
+// the proportion that it has in the definition.
 // @retail 0xc1980
 void light_shape_from_placement(s_light_placement_ab const *placement, s_light_definition_ab const *definition, s_light_shape_ab *shape)
 {
@@ -289,7 +307,8 @@ void light_shape_from_placement(s_light_placement_ab const *placement, s_light_d
 	}
 }
 
-// Returns how far the scripted light switch has eased on or off, taking one second to change.
+// Returns how far the light switch that scripts set (hs_lights_set_switch) is on, from 0 to 1. A change takes
+// one second.
 // @retail 0xc18e0
 real light_switch_get_fraction()
 {
@@ -344,7 +363,8 @@ struct s_light_scenario_ab
 	s_light_placement_ab *lights;
 };
 
-// Gets the shape of a light from its scenario placement if that overrides it, else from its definition.
+// Gets the shape of a light from its scenario placement if that overrides it, else from its definition. A
+// light of kind 1 has no angle and one of kind 3 no width of its own.
 // @retail 0xc19f0
 void light_get_shape(long light_index, s_light_shape_ab *shape)
 {
@@ -369,7 +389,7 @@ void light_get_shape(long light_index, s_light_shape_ab *shape)
 	}
 }
 
-// Finds the light whose scenario placement has the given name index, or -1.
+// Finds the light whose scenario placement has the given name index, or NONE.
 // @retail 0xc38e0
 long light_find_by_scenario_name(short name_index)
 {
@@ -395,7 +415,7 @@ long light_find_by_scenario_name(short name_index)
 	return result;
 }
 
-
+/* the distances from the camera at which the fades of a light start, by the setting in its definition */
 extern real const g_light_distance_fade_start_table[] = { 20.0f, 15.0f, 10.0f, 5.0f, 0.0f };
 extern real const g_light_color_fade_start_table[] = { 15.0f, 10.0f, 7.0f, 3.0f, 0.0f };
 extern real const g_light_radius_fade_start_table[] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
@@ -407,7 +427,8 @@ static __forceinline real light_distance_fade_ab(s_light_ab *light, long index, 
     return light_fade_by_camera_distance(&light->fade_centre, index, range, light->fade_radius, table);
 }
 
-// Works out the five fades of a light from the distance of its fade sphere to the camera.
+// Works out the five fades of a light from the distance of its fade sphere to the camera. The shadow is never
+// stronger than the light, and the second color never stronger than the shadow.
 // @retail 0xc12d0
 void light_update_distance_fades(long light_index)
 {
@@ -424,7 +445,8 @@ void light_update_distance_fades(long light_index)
 
 bool light_allowed_in_view_mode(long index);
 
-// Collects lights shown only in first person that need no place in the map, and returns their count.
+// Collects the lights that show only in first person (bit 0x20 of the definition) and need no place in the
+// map (bit 0x40000), and returns their number. Without an object it finds none.
 // @retail 0xc3950
 long lights_collect_first_person(long object_index, long *indices, long maximum)
 {
@@ -450,7 +472,6 @@ long lights_collect_first_person(long object_index, long *indices, long maximum)
     return count;
 }
 
-
 struct s_bsp3d;
 extern s_bsp3d *g_structure_bsp3d;
 long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
@@ -463,7 +484,7 @@ static __forceinline void light_offset_point(point3f const *point, vector3f cons
     result->z = point->z + vector->k * scale;
 }
 
-/* scales v to unit length and returns its old length, or 0 for a vector too short to normalize */
+/* Scales v to unit length and returns its old length, or 0 for a vector too short to normalize. */
 static inline real light_segment_normalize_direction(vector3f *v)
 {
     real m = (real)sqrt(v->k * v->k + v->j * v->j + v->i * v->i);
@@ -478,8 +499,8 @@ static inline real light_segment_normalize_direction(vector3f *v)
     return 0.f;
 }
 
-/* steps along the segment from start to end, doubling the step up to 0.1, until a point lies in a
-   BSP leaf with a cluster: that point and its distance along the segment */
+/* Steps along the segment from start to end until a point lies in a cluster of the level, and gets that point
+   and its distance from start. The steps double from 0.001 up to 0.1. */
 // @retail 0xc0840
 bool segment_find_first_point_in_map(point3f const *start, point3f const *end, point3f *out, real *distance)
 {
@@ -516,7 +537,6 @@ bool segment_find_first_point_in_map(point3f const *start, point3f const *end, p
     return result;
 }
 
-
 struct s_tag_data;
 real tag_function_evaluate_fraction(void const *function, real input, real range);
 real tag_function_evaluate(s_tag_data const *function, real input, real range);
@@ -535,6 +555,8 @@ struct s_light_animation_ab
 
 #pragma inline_depth(0)
 // Applies the animation functions of a light definition to its intensity, its color and a pair of values.
+// The time is the same for all lights with bit 0x1 of the flags; without it each light is ahead by its own
+// part of a minute, so that lights of one definition do not run together.
 // @retail 0xc0b00
 void light_animation_apply(s_light_animation_ab const *animation, long seed, real range, real *intensity, vector3f *colour, real *pair)
 {
@@ -575,7 +597,6 @@ void light_animation_apply(s_light_animation_ab const *animation, long seed, rea
 }
 #pragma inline_depth()
 
-
 // Works out the distance fades of every lit light for the current camera.
 // @retail 0xc15a0
 void lights_update_distance_fades()
@@ -598,7 +619,7 @@ static inline real light_direction_dot_product(vector3f const *a, vector3f const
     return a->k * b->k + a->j * b->j + a->i * b->i;
 }
 
-/* result = first x second; the second operand comes first */
+/* The cross product of first and second. The parameters are in the other order. */
 static inline void light_shape_compute_left(vector3f const *second, vector3f const *first, vector3f *result)
 {
     real k = first->i * second->j - first->j * second->i;
@@ -615,13 +636,13 @@ static inline void light_cone_compute_far_size(point2f const *point, vector2f co
     result->y = vector->j * scale + point->y;
 }
 
-/* result = value scaled by the frame's radius */
 static inline void light_scale_sphere_radius(real value, s_light_frame_ab const *frame, real *result)
 {
     *result = value * frame->radius;
 }
 
-// Works out the origin, direction, slopes and near and far sizes of a light shape from the frame of the light.
+// Works out the origin, direction, slopes and near and far sizes of a light shape from the frame of the
+// light. The bitmap of the definition, if it has one, changes the height by its own proportions.
 // @retail 0xc1a80
 void light_shape_compute_extents(s_light_frame_ab const *frame, s_light_shape_ab *shape, s_light_definition_ab const *definition)
 {
@@ -700,10 +721,10 @@ void light_shape_compute_extents(s_light_frame_ab const *frame, s_light_shape_ab
     shape->ready = true;
 }
 
-/* in ctf_touch_return.cpp, so that only link-time code generation inlines it */
+/* in ctf_touch_return.cpp to match the original's code */
 bool lights_engine_enabled(bool respect_engine);
 
-/* whether a light's shape covers anything */
+/* Tells whether a light's shape covers anything. */
 static __forceinline bool light_shape_has_extent(s_light_shape_ab const *shape)
 {
     if ((short)shape->kind == 0)
@@ -783,7 +804,6 @@ bool light_get_volume_corners(long light_index, point3f *corners)
     return result;
 }
 
-
 void bounding_sphere_from_points(point3f const *points, long count, point3f *center, real *radius);
 
 // Sets the sphere the distance fades use: the bounding sphere, or one round the corners of the light volume.
@@ -821,13 +841,15 @@ bool lens_flare_queue_for_view(long tag, bool alternate, long kind, long index, 
 void light_beam_queue_draw(long object_index, long tag_index, point3f const *position,
     vector3f const *first, vector3f const *second, real scale, real width,
     vector3f const *third);
+
+/* set when an object has a second marker for a light; nothing reads it */
 byte g_light_extra_markers_seen;
 
 #define PIN(x, low, high) ((x) < (low) ? (low) : ((x) > (high) ? (high) : (x)))
 
-/* for a light whose flag is set: the definition's first tag at each of its object's markers (at most one)
-   or at the light itself, then its second tag with the clamped opacity; the object marker query reads the
-   object index again into its own local */
+/* Queues the lens flare of a lit light (the definition's tag at +0x94), at the marker of its object or at
+   the light itself, and its light beam (+0xa0), both weaker by the camouflage of the object (+0xc8). Only
+   the first marker is used. object_index has a name of its own to match the original's code. */
 // @retail 0xc3340
 void __stdcall light_submit_lens_flare(long light_index, long unused)
 {
@@ -880,7 +902,8 @@ void __stdcall light_submit_lens_flare(long light_index, long unused)
     }
 }
 
-// Works out the sphere that holds all a light can reach, then the sphere its distance fades use.
+// Works out the sphere that holds all a light can reach, then the sphere its distance fades use. For a light
+// that is not a sphere, the radius goes to the farthest corner of its far side.
 // @retail 0xc28b0
 void light_compute_bounding_sphere(long light_index)
 {
@@ -942,7 +965,8 @@ void light_compute_bounding_sphere(long light_index)
     light_compute_fade_sphere(light_index);
 }
 
-
+/* A projection of a light, with the layout of s_planar_camera in src/render_queue.cpp: plane is its near
+   plane and depth its far distance. */
 struct s_light_projection_ab
 {
     bool orthogonal;
@@ -968,6 +992,7 @@ void box2f_include_points(box2f *bounds, point2f const *points, long count);
 void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
 bool frustum_build_from_camera(s_frustum_camera_view const *camera, long identifier, box2f const *rectangle, s_view_frustum *result);
 
+/* Projects a direction onto the plane at distance 1 in front of a camera matrix. */
 PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vector3f const *point, point2f *result)
 {
     real vi = point->i;
@@ -989,8 +1014,9 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
     result->y = scale * transformed[1];
 }
 
-/* a light's projections, each a camera matrix with the outline of its view on the plane at distance 1: six for a
-   sphere, one for each face of a cube round it, and one along the light's direction for the other kinds */
+/* Builds the projections of a light, each a camera matrix with the outline of its view on the plane at
+   distance 1: six for a sphere, one for each face of a cube round it, and one along its direction for the
+   other kinds. */
 // @retail 0xc1d90
 void __stdcall light_shape_build_projections(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
@@ -1122,8 +1148,7 @@ void cluster_partition_remove(s_cluster_partition *partition, long data_index, l
 
 void __declspec(noinline) light_remove_from_cluster_partition(long light_index);
 
-/* takes a light out of the cluster partition if it is in it (light_remove_from_cluster_partition;
-   lights_disconnect_unattached inlines it) */
+/* Takes a light out of the cluster partition. The test is whether it is lit, not whether it is in there. */
 PRIVATE __forceinline void light_partition_clear(long light_index)
 {
     s_light_ab *light = &((s_light_ab *)g_lights->data)[light_index & 0xffff];
@@ -1157,7 +1182,8 @@ void lights_disconnect_unattached()
     }
 }
 
-// Disconnects and frees a light, and can clear the mark on its object when no other light is left there.
+// Disconnects and frees a light. With clear_object_flag, the object that an effect put it on keeps its mark
+// for such lights (bit 0x40) only if another one is left there.
 // @retail 0xc3260
 void __stdcall light_disconnect_and_release(long light_index, bool clear_object_flag)
 {
@@ -1203,11 +1229,11 @@ bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *poi
 void location_find_for_position(s_location *location, point3f const *point);
 point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
 
-/* brings a light to the marker of its owner or to the node of its parent, then finds its sphere's location and puts it
-   into the cluster partition.
-   Three pieces are there so that it matches wherever the linker puts its symbols, and retail does not show them: the owner
-   and the flags are references that stand ahead of the definition, the marker index is compared as a word, and
-   absolute_index, position and location have names of their own */
+/* Brings a lit light to the marker of its owner or to the node of its parent, works out the sphere it
+   reaches and puts it into the cluster partition. With bit 0x8000 of the definition, the center of the
+   sphere is first moved into free space. A light outside the map can take the location of its object, if the
+   definition has bit 0x8. The references and the names used only once are there to match the original's
+   code. */
 // @retail 0xc2d00
 void __stdcall light_connect_to_map(long light_index)
 {
@@ -1292,9 +1318,11 @@ void __stdcall light_update_color_and_intensity(long light_index);
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
-/* creates the light of a scenario placement: its frame from the placement's
-   rotation, aimed at the placement's target, and its far point; NONE when the
-   pool is full or the light is not wanted */
+/* Creates the light of a scenario placement, with its axes from the placement's rotation and its endpoint
+   toward the placement's target. A light that is not a sphere does not follow a target more than 60 degrees
+   off its axis. Returns NONE if the pool is full or the light is not wanted: with bit 0x1 of the definition,
+   or with the value 3 at +0x40 of the placement unless force is set. A light with a lens flare is always
+   wanted. */
 // @retail 0xc0520
 long __stdcall light_create_from_placement(long tag_index, long placement_index, bool force,
     s_light_placement_ab *placement)
@@ -1382,7 +1410,9 @@ struct s_light_setup_scenario_ab
     s_light_palette_setup_ab *palette;
 };
 
-// Creates a light for each light placement of the scenario that has a valid palette entry.
+// Creates a light for each light placement of the scenario that has a valid palette entry. mode is the state
+// of the game options; 4 and 5 also allow the placements that light_create_from_placement makes only by
+// force.
 // @retail 0xc09c0
 void lights_create_from_scenario(long mode)
 {
@@ -1404,7 +1434,6 @@ void lights_create_from_scenario(long mode)
     }
 }
 
-
 bool __stdcall object_find_named_value(long object_index, long name, real *value);
 bool object_get_tint_color(long object_index, long index, point3f *out);
 color3f *color_interpolate(color3f *result, color3f const *a, color3f const *b, dword flags, real t);
@@ -1416,11 +1445,15 @@ bool object_root_is_in_clusters(long object_index);
 struct s_object_list;
 extern s_object_list *g_object_globals;
 
-
 // Works out the color, intensity and radius of a light, and connects or disconnects it as it goes on or off.
+// An attachment follows a function of its object, an effect light with a lifetime gets weaker with its age,
+// and any other has its full strength. The camouflage of a unit dims its lights, unless the definition has
+// bit 0x80. A light without a radius or a color is off.
 // @retail 0xc0c80
 void __stdcall light_update_color_and_intensity(long light_index)
 {
+    /* s_light_ab with the fields for its look named; fraction places it between the two looks of its
+       definition */
     struct s_light_dynamic
     {
         short salt;
@@ -1546,7 +1579,6 @@ void __stdcall light_update_color_and_intensity(long light_index)
     }
 }
 
-
 void cluster_partition_initialize(s_cluster_partition *partition, char const *name, long payload_size);
 
 // Creates the pool of 350 lights, the light globals and the partition of lights by cluster.
@@ -1567,8 +1599,8 @@ void lights_pool_create()
     }
 }
 
-
-// Takes the node lights of an object out of the partition, connects them again, or both, and counts them.
+// Takes the lights that effects put on an object out of the partition, connects them again, or both, and
+// returns their number.
 // @retail 0xc1720
 long __stdcall lights_reconnect_on_object(long object_index, byte remove_from_partition, byte update)
 {
@@ -1591,7 +1623,6 @@ long __stdcall lights_reconnect_on_object(long object_index, byte remove_from_pa
     return count;
 }
 
-
 struct s_light_flag_bits
 {
     word low : 4;
@@ -1599,7 +1630,10 @@ struct s_light_flag_bits
     word high : 11;
 };
 
-// Creates the light of an object attachment and returns its index, or -1 if unwanted or the pool is full.
+// Creates the light of an object attachment. node_index is the number of the attachment, name the function
+// of the object that the light follows, and value the tint color of the object that it takes. Returns NONE
+// if the pool is full or the light is not wanted: with bit 0x1 of the definition and no lens flare, or with
+// the value 2 at +0xa4 of the definition outside the game modes 4 and 5.
 // @retail 0xc0230
 long __stdcall light_create_for_attachment(long tag_index, long object_index, short node_index, long name, short value)
 {
@@ -1640,11 +1674,8 @@ done:
     return result;
 }
 
-
-
-/* updates every light; a flag 8 light whose object (or its second object)
-   has header bit 2 set leaves the cluster partition and goes to 0xc2d00, and
-   a flag 0x10 light past its lifetime goes to 0xc3260 */
+/* Updates every light. One in the cluster partition is taken out and connected again if its object is updated
+   after the physics (bit 0x4 of the object header's flags), and one past its lifetime is deleted. */
 // @retail 0xc1400
 void lights_advance_tick()
 {
@@ -1678,9 +1709,8 @@ void lights_advance_tick()
     }
 }
 
-
-
-// Creates the light of an effect part, in the world or on a node of an object, and returns its index or -1.
+// Creates the light of an effect part, in the world or on a node of an object, and returns its index or NONE.
+// scale is its strength. On an object, the place is relative to the node.
 // @retail 0xc0350
 long light_create_for_effect(long tag_index, long object_index, long node_index, point3f const *position,
     vector3f const *forward, vector3f const *up, real scale)

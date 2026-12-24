@@ -1,9 +1,8 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the child shape's constructor from
-// its description.
+// A swept shape built from settings starts without an owning body or a sweep offset.
+// It holds a reference to the child and uses the child's radius even if the settings specify another.
 #include "havok_swept_shape.h"
 
-// Wraps a child shape and extends its bounds along the motion of the owning body.
 // @retail 0x2dbf10
 c_havok_swept_shape::c_havok_swept_shape(s_havok_swept_shape_description const &info)
 	: c_havok_sweep_radius_base(info), child(info.child)

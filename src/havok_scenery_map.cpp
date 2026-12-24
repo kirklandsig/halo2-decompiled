@@ -1,12 +1,11 @@
 // @flags /O2 /Gr
-/* HAVOK_SCENERY_MAP.CPP: a lifecycle callback (entry 59, field_c_5) */
-
+/* Havok uses this table to look up live scenery objects by their scenario mapping indices. */
 #include "base_definitions.h"
 #include <string.h>
 
 long *g_havok_scenery_map;
 
-// Clears all 2000 scenery object indices in the lookup table for the new map.
+// Lifecycle entry 59 resets all 2000 slots to NONE when a new map starts.
 // @retail 0x1c2670
 void havok_scenery_map_clear(void)
 {

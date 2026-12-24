@@ -1,14 +1,16 @@
+// @flags /O2 /arch:SSE /Gr
+// Vehicle contact queries use bounds aligned with the world axes. These bounds enclose the vehicle's
+// local query box after rotation and translation.
 #include "base_definitions.h"
 #include "havok_components.h"
-// @flags /O2 /arch:SSE /Gr
 
 class c_havok_query_bounds_volume
 {
 public:
- void havok_bounds_volume_set_corners(__m128 const *arg_0);
+ void havok_bounds_volume_set_corners(__m128 const *replacement_bounds);
 };
-void __cdecl havok_box_compute_bounds(__m128 const *arg_0, __m128 const *arg_1,
- __m128 const *arg_2, real arg_3, __m128 *arg_4);
+void __cdecl havok_box_compute_bounds(__m128 const *matrix, __m128 const *extent,
+ __m128 const *center, real expansion, __m128 *output);
 
 struct s_havok_query_box_transform
 {
@@ -19,7 +21,8 @@ struct s_havok_query_box_transform
  __m128 world_bounds[2];
 };
 
-// Transforms a local box to world bounds and applies them to the component query volume if present.
+// The limits give the low and high coordinates along each local axis in x, y, z order.
+// If the component has a query volume, setting its world bounds also refreshes its overlaps.
 // @retail 0x1cfb90
 void havok_component_update_query_bounds(s_havok_component *component, transform4x3f const *transform, void const *limits)
 {
@@ -27,6 +30,7 @@ void havok_component_update_query_bounds(s_havok_component *component, transform
 	{
 		real_bounds const *bounds = (real_bounds const *)limits;
 		s_havok_query_box_transform box;
+		// The volatile reads and the order of the sums match the original's code.
 		box.local_center(0) = (*(real const volatile *)&bounds[0].lo + bounds[0].hi) * 0.5f;
 		box.local_center(1) = (bounds[1].lo + bounds[1].hi) * 0.5f;
 		box.local_center(2) = (*(real const volatile *)&bounds[2].hi + bounds[2].lo) * 0.5f;

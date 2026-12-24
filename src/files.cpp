@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* FILES.CPP: file references (a path and whether it names a file or a
-   directory) and the file operations on them: create, delete, test, open,
-   close, seek, read, write and query */
+/* File references, each a path and whether it names a file or a directory, and the operations on them:
+   create, delete, test, open, close, seek, read, write and query. When one fails, it reads the system's last
+   error, makes no use of it and clears it. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -9,9 +9,10 @@
 
 #define MAXIMUM_PATH_SIZE 256
 
-void file_path_make_absolute(const char *path, char *dest); /* file_search.cpp: the path a reference names */
+void file_path_make_absolute(const char *path, char *dest); /* file_search.cpp */
 
-/* a reference to a file, or to a directory, by its path */
+/* Makes a reference to a file, or to a directory, by its path. The flags are clear when they are tested, so
+   nothing is ever cut off. Written this way to match the original's code. */
 // @retail 0x136710
 s_file_path_record *file_ref_create(s_file_path_record *file, bool directory, const char *name)
 {
@@ -33,7 +34,7 @@ s_file_path_record *file_ref_create(s_file_path_record *file, bool directory, co
 	return file;
 }
 
-/* creates the file (empty) or the directory a reference names */
+/* Creates the file or the directory that a reference names. A file that exists is emptied. */
 // @retail 0x1367d0
 bool file_ref_create_on_disk(s_file_path_record *file)
 {
@@ -59,7 +60,7 @@ bool file_ref_create_on_disk(s_file_path_record *file)
 	return false;
 }
 
-/* deletes the file or the directory a reference names */
+/* Deletes the file, even a read-only one, or the directory that a reference names. */
 // @retail 0x136860
 bool file_ref_delete(s_file_path_record *file)
 {
@@ -83,7 +84,6 @@ bool file_ref_delete(s_file_path_record *file)
 	return false;
 }
 
-/* whether the file or directory a reference names exists */
 // @retail 0x1368f0
 bool file_ref_exists(s_file_path_record *file)
 {
@@ -103,8 +103,8 @@ bool file_ref_exists(s_file_path_record *file)
 	return success;
 }
 
-/* opens the file a reference names (e_file_open_flags); on failure, *error
-   says why (e_file_open_error) */
+/* Opens the file that a reference names, which must exist. flags are e_file_open_flags. On failure error
+   gets the reason (e_file_open_error). */
 // @retail 0x136970
 bool file_ref_open(s_file_path_record *file, dword flags, dword *error)
 {
@@ -186,7 +186,6 @@ bool file_ref_open(s_file_path_record *file, dword flags, dword *error)
 	return success;
 }
 
-/* closes a reference's open file */
 // @retail 0x136bb0
 bool file_ref_close(s_file_path_record *file)
 {
@@ -205,7 +204,7 @@ bool file_ref_close(s_file_path_record *file)
 	return success;
 }
 
-/* moves an open file's position from its start */
+/* Moves the position in an open file, counted from the file's start. */
 // @retail 0x136bf0
 bool file_ref_seek(s_file_path_record *file, dword position, bool silent)
 {
@@ -224,7 +223,7 @@ bool file_ref_seek(s_file_path_record *file, dword position, bool silent)
 	return success;
 }
 
-/* ends an open file at a position */
+/* Cuts an open file off, or extends it, at a position. */
 // @retail 0x136c40
 bool file_ref_truncate(s_file_path_record *file, dword position)
 {
@@ -254,7 +253,8 @@ bool file_ref_truncate(s_file_path_record *file, dword position)
 	return result;
 }
 
-/* reads from an open file's position */
+/* Reads from the present position on. Fewer bytes than size count as a failure, but they are in the buffer
+   and the position moves past them. */
 // @retail 0x136ca0
 bool file_ref_read(s_file_path_record *file, dword size, void *buffer, bool silent)
 {
@@ -280,7 +280,7 @@ bool file_ref_read(s_file_path_record *file, dword size, void *buffer, bool sile
 	return success;
 }
 
-/* writes at an open file's position */
+/* Writes at the present position. */
 // @retail 0x136d00
 bool file_ref_write(s_file_path_record *file, dword size, const void *buffer)
 {
@@ -300,7 +300,7 @@ bool file_ref_write(s_file_path_record *file, dword size, const void *buffer)
 	return success;
 }
 
-/* reads from a position in an open file */
+/* Written this way to match the original's code: the two calls are not inlined. */
 #pragma inline_depth(0)
 // @retail 0x136d50
 bool file_ref_read_at(s_file_path_record *file, dword position, dword size, bool silent, void *buffer)
@@ -309,7 +309,6 @@ bool file_ref_read_at(s_file_path_record *file, dword position, dword size, bool
 }
 #pragma inline_depth(255)
 
-/* writes at a position in an open file */
 // @retail 0x136d90
 bool file_ref_write_at(s_file_path_record *file, dword position, dword size, const void *buffer)
 {
@@ -327,7 +326,7 @@ bool file_ref_write_at(s_file_path_record *file, dword position, dword size, con
 	return success && file_ref_write(file, size, buffer);
 }
 
-/* when the file or directory a reference names was last written */
+/* The time of the last write to the file or directory that a reference names, 0 on failure. */
 // @retail 0x136df0
 bool file_ref_modified_time(s_file_path_record *file, FILETIME *time)
 {
@@ -348,7 +347,7 @@ bool file_ref_modified_time(s_file_path_record *file, FILETIME *time)
 	return false;
 }
 
-/* the system time, as a file time */
+/* Gives the current system time as a file time. */
 // @retail 0x136e70
 void file_ref_clock_time(FILETIME *time)
 {
@@ -357,7 +356,7 @@ void file_ref_clock_time(FILETIME *time)
 	*time = now;
 }
 
-/* the size of the file a reference names */
+/* The size in bytes of the file that a reference names; only the low 32 bits. */
 // @retail 0x136e90
 bool file_ref_size(s_file_path_record *file, dword *size)
 {

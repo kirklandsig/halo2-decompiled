@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* SOUND_SCRIPT_PLAYBACK.CPP: plays a sound a number of times, on an object or
-   without a position (an outside function script functions need;
-   the sound sources of sound_play_requests.cpp) */
+/* Sounds that scripts start: one sound several times, on an object or without a position, or a sound at an
+   angle around the player's camera. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -23,8 +22,8 @@ long sound_play_node_with_label(s_sound_label_play const *play, long object_inde
 long sound_play_request(s_sound_request const *request, long tag_index);
 long sound_platform_playback_from_label(long label);
 
-/* retail inlines these two of sound_play_requests.cpp here (sound_play_on_marker,
-   sound_play_nonspatial_with_label) */
+/* This function and the next are sound_play_on_marker and sound_play_nonspatial_with_label again, inlined to
+   match the original's code. */
 static inline long sound_play_on_object_marker(long object_index, long marker_name, s_sound_label_play const *play)
 {
 	s_object_marker marker;
@@ -51,7 +50,7 @@ static inline long sound_play_unpositioned(s_sound_label_play const *play)
 	return sound_play_request(&request, play->tag_index);
 }
 
-/* a local player's camera (0x48 bytes, local_cameras.h) with its matrix */
+/* a local player's camera (s_local_camera in local_cameras.h) with its matrix */
 struct s_local_camera_matrix_view
 {
 	byte unknown00[6];
@@ -109,8 +108,9 @@ static inline long local_player_first_index(void)
 	return result;
 }
 
-/* plays a sound around the first local player's camera, at an angle from its
-   forward vector and at its minimum distance */
+/* Plays a sound in the world near the first local player's camera, at the sound's minimum distance. The angle
+   is in degrees from the camera's forward direction toward its left. Without a local player it reads the
+   record before the first camera, as the original does. */
 // @retail 0x189b20
 void sound_play_at_camera_angle(long tag_index, real angle, real scale)
 {
@@ -129,6 +129,7 @@ void sound_play_at_camera_angle(long tag_index, real angle, real scale)
 		direction.j = (real)sin(radians);
 		direction.k = 0.0f;
 
+		/* flag 0x400: the minimum distance comes from the sound's class */
 		if (definition->flags & 0x400)
 			distance = ((s_sound_promotion_distance_view *)sound_class_by_index(definition->promotion_index))->minimum_distance;
 		else
@@ -154,7 +155,8 @@ void sound_play_at_camera_angle(long tag_index, real angle, real scale)
 	}
 }
 
-// Starts the requested number of sounds on an object or without a position.
+// Starts a sound count times at once, on the object's marker with the name 0, or without a position when
+// object_index is NONE.
 // @retail 0x189a50
 void sound_play_multiple(long tag_index, long object_index, real scale, long count)
 {

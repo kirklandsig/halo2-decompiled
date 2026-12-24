@@ -1,17 +1,14 @@
 // @flags /O2 /Ob1 /Gr
-/* HS_SCHEDULER.CPP: the script runtime lifetime and scheduling (the
-   /O2 /Ob1 /Gr half; hs_evaluation.cpp has the rest): creating its data
-   arrays, loading and releasing the syntax nodes, threads and global values
-   of a map, running the threads that are due each tick, and finding the
-   thread of a script */
+/* The scheduler attaches the script runtime to the current map and runs threads as they
+   wake each game tick. AI command scripts resume their own threads separately. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 #include "hs_scheduler.h"
 
-/* releases the threads and the global values of the scenario (the external
-   globals keep theirs) and stops the threads running */
+/* The scheduler stops all threads and releases only the scenario's global slots.
+   The slots reserved for engine globals stay allocated across maps. */
 // @retail 0x209290
 void hs_scheduler_map_end(void)
 {
@@ -28,11 +25,11 @@ void hs_scheduler_map_end(void)
 	g_hs_scheduler_active = false;
 }
 
-void hs_thread_run(long thread_index); /* runs a thread; hs_script_execution.cpp */
+void hs_thread_run(long thread_index);
 
-/* runs a thread for its command script if it is due: 0 when it finished,
-   1 when it went back to waiting for its command script, 2 when it sleeps
-   or was not due */
+/* A call from the AI resumes a thread waiting on a command, but respects a timed sleep.
+   The result is 0 if the script finishes, 1 if it yields to the AI again, or 2 if the
+   thread is not due or goes to sleep. */
 // @retail 0x209580
 short hs_thread_run_if_due(long thread_index)
 {
@@ -56,8 +53,7 @@ short hs_thread_run_if_due(long thread_index)
 	return result;
 }
 
-/* the datum index of the first used element after index (NONE: from the
-   start) */
+/* Passing NONE starts the search at the first slot. Otherwise the search skips the given slot. */
 PRIVATE inline long hs_data_iterate_next(s_record_pool *data, long index)
 {
 	long next = index == NONE ? 0 : (index & 0xffff) + 1;
@@ -66,8 +62,8 @@ PRIVATE inline long hs_data_iterate_next(s_record_pool *data, long index)
 
 void object_lists_garbage_collect(void);
 
-/* runs every thread that is due, except the static script calls, while the
-   threads run; then collects the unused object lists */
+/* The scheduler checks each wake time against the same game tick and skips static scripts,
+   which run on demand. After the pass it frees object lists that no script variable holds. */
 // @retail 0x209310
 void hs_scheduler_update(void)
 {
@@ -93,7 +89,7 @@ void hs_scheduler_update(void)
 	}
 }
 
-/* the thread of a script, or NONE */
+/* Sleeping threads qualify. The search returns the first match or NONE. */
 // @retail 0x209e70
 long hs_thread_for_script(short script_index)
 {
@@ -109,7 +105,7 @@ long hs_thread_for_script(short script_index)
 
 int string_compare_ignore_case(char const *left, char const *right);
 
-/* the thread of the script with this name, or NONE */
+/* The search ignores case and skips threads without a script. It returns NONE if no name matches. */
 // @retail 0x209f00
 long __stdcall hs_thread_for_script_name(char const *name)
 {
@@ -131,13 +127,12 @@ long __stdcall hs_thread_for_script_name(char const *name)
 	return NONE;
 }
 
-/* the object lists of the script engine: their headers ("object list
-   header") and the references they chain ("list object") */
+/* Each list header points to a chain of object references in a separate pool. */
 extern s_record_pool *g_object_list_headers;
 extern s_record_pool *g_object_list_references;
 void hs_temporary_data_release(void);
 
-/* detaches a data array from its storage, once */
+/* The scenario owns the records, so disconnecting the pool leaves their storage intact. */
 PRIVATE __forceinline void hs_data_disconnect(s_record_pool *data)
 {
 	if (!data->is_disconnected)
@@ -148,8 +143,8 @@ PRIVATE __forceinline void hs_data_disconnect(s_record_pool *data)
 	}
 }
 
-/* end-of-map step of the subsystem: releases the threads, syntax
-   nodes, global values and object lists of the map */
+/* At map end the runtime clears temporary nodes before detaching the scenario's storage.
+   It then stops the scheduler and invalidates both object list pools. */
 // @retail 0x20a7d0
 void hs_map_end(void)
 {
@@ -160,8 +155,8 @@ void hs_map_end(void)
 	g_object_list_references->valid = false;
 }
 
-/* releases the expression threads run from outside, and every syntax node
-   not marked permanent */
+/* An active scheduler drops pending external expression threads. Cleanup also frees
+   temporary syntax nodes even if the scheduler has already stopped. */
 // @retail 0x20a850
 void hs_temporary_data_release(void)
 {
@@ -187,13 +182,13 @@ void hs_temporary_data_release(void)
 }
 
 
-extern long g_loaded_scenario_datum; /* the index of the loaded scenario, NONE when none is */
+extern long g_loaded_scenario_datum; /* NONE means no scenario is loaded. */
 void hs_bind_string_literals(void);
 void hs_scheduler_map_begin(void);
 
-/* start-of-map step of the subsystem: loads the syntax nodes of the
-   scenario, points their string constants into its string data, empties
-   the object lists and starts the threads */
+/* At map start the node pool uses the scenario's own records. Binding string literals
+   replaces offsets with pointers to the scenario's strings. The scheduler starts with
+   empty object lists. */
 // @retail 0x20a750
 void hs_map_begin(void)
 {
@@ -216,8 +211,7 @@ void hs_map_begin(void)
 void hs_cast_table_initialize(void);
 long record_pool_allocate_at_index(s_record_pool *data, long index);
 
-/* creates the threads and the global values, and reserves the values of
-   the external globals */
+/* The first global slots have fixed indices so every map can use the same engine globals. */
 // @retail 0x208ff0
 void hs_scheduler_init(void)
 {
@@ -237,8 +231,7 @@ void hs_scheduler_init(void)
 void object_list_allocate_pools(void);
 
 
-/* a data array with its header and occupancy bitmap in one allocation,
-   its elements supplied later */
+/* The header and occupancy bitmap share one allocation. The map supplies the records later. */
 PRIVATE inline s_record_pool *hs_data_new_unattached(char const *name, long count, long size, c_data_allocator *allocator)
 {
     long bitmap_size = ((count + 31) >> 5) * sizeof(dword);
@@ -248,8 +241,7 @@ PRIVATE inline s_record_pool *hs_data_new_unattached(char const *name, long coun
     return data;
 }
 
-/* initialize of the subsystem: creates the syntax nodes, the object lists
-   and the runtime, then sets up for the loaded map */
+/* The script system creates its pools once and immediately sets up the current map. */
 // @retail 0x20a700
 void hs_init(void)
 {

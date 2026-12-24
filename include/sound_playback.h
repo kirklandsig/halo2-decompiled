@@ -1,13 +1,13 @@
-/* SOUND_PLAYBACK.H: the playing sounds of the sound manager (src/sound_playback.cpp)
-   and the request a sound is started from (sound_play_with_effect builds it) */
+/* The sounds that play now (g_sound_sources), which sound_playback.cpp starts, updates and stops, and the
+   state a sound is started from, which sound_play_request fills in. */
 #ifndef SOUND_PLAYBACK_H
 #define SOUND_PLAYBACK_H
 
 #include "base_definitions.h"
 #include "sound_sources.h"
 
-/* what a sound playing through a sound effect (sound_effect_playback.cpp) adds to its
-   marker: the effect and the source the sound had before */
+/* What a sound that plays through a sound effect (sound_effect_playback.cpp) has after its marker: the
+   effect, and the source that the sound had before. */
 struct s_sound_effect_link
 {
 	long effect_index;
@@ -20,8 +20,8 @@ struct s_sound_effect_marker
 	s_sound_effect_link link;
 };
 
-/* what a sound is started from (0xa0 bytes); the flags say which of the
-   optional fields are set */
+/* The flags of s_sound_play_state, which tell which of its optional fields are set. Value8e is
+   voice_effect_index and value90 is mixbin. */
 enum
 {
 	_sound_play_state_has_flags_bit = 0x2,
@@ -35,6 +35,8 @@ enum
 	_sound_play_state_has_variants_bit = 0x400,
 };
 
+/* What a sound is started from. gain is in decibels. variant0 is the pitch range to play and variant1 the
+   permutation in it. */
 struct s_sound_play_state
 {
 	dword flags;
@@ -61,7 +63,9 @@ struct s_sound_play_state
 	word variant1;
 };
 
-/* the flags of a playing sound */
+/* The flags of a playing sound. has_distance_delay: it starts later because sound takes time to reach the
+   listener. holds_reference: it keeps its chunk in the sound cache. source_updated: its source is gone and is
+   not asked for the place any more. */
 struct s_sound_playback_flags
 {
 	word has_distance_delay : 1;
@@ -73,7 +77,9 @@ struct s_sound_playback_flags
 	word unknown04 : 10;
 };
 
-/* a sound being played, in the g_sound_sources array (0xbc bytes) */
+/* A sound that plays or waits to play, an entry of g_sound_sources. Its flags are those above, and bit 9 is
+   set once its voice has started. gain is in decibels and pitch in cents; the times are in milliseconds.
+   fade_curve is 0 for a fade that is linear in the gain and 1 for one along a square root. */
 struct s_sound_playback
 {
 	word identifier;
@@ -121,21 +127,21 @@ struct s_sound_playback
 	long effect_index;
 	short voice_index;
 	short fade_curve;
-	long fade_gain;		/* decibels, as real bits */
+	long fade_gain;	/* decibels, as the bits of a real */
 	long fade_start_time;
 	long fade_end_time;
 };
 
-/* clamps value to [lower, upper], testing the lower bound first */
+/* Limits value to the range from lower to upper; lower is tested first. */
 #define CLAMP_TO_RANGE(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
 
-/* adds delta to value, kept within [-maximum, maximum] */
+/* Moves value by delta, but by no more than maximum in either direction. */
 static inline void sound_apply_limited_delta(real *value, real delta, real maximum)
 {
 	*value += CLAMP_TO_RANGE(delta, 0.0f - maximum, maximum);
 }
 
-// The low half of the index selects the playback record.
+/* The playing sound with an index, of which the low 16 bits are its place in the array. */
 #define SOUND_PLAYBACK_GET(index) (&((s_sound_playback *)g_sound_sources->data)[(index) & 0xffff])
 
 #endif

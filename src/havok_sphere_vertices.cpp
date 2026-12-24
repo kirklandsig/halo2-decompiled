@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a descriptor accessor, vectors
-// cleared and a bounding box around a centre.
+// A sphere has one support vertex at its local origin, regardless of direction.
+// The radius enters separately when computing the bounding box.
 #include <xmmintrin.h>
 
 struct s_havok_sphere_vertex_layout
@@ -44,14 +44,12 @@ s_havok_sphere_vertex_layout c_havok_centered_sphere::get_descriptor() const
 	return s_havok_sphere_vertex_layout(1, 0x10, true);
 }
 
-// Gives the origin as the vertex of a sphere furthest along any direction.
 // @retail 0x2decf0
 void c_havok_centered_sphere::havok_sphere_get_support_vertex(long a, __m128 *out) const
 {
 	*out = _mm_setzero_ps();
 }
 
-// Writes the origin once for each vertex asked for, as a sphere has no other.
 // @retail 0x2ded10
 void c_havok_centered_sphere::havok_sphere_gather_vertices(long a, int count, __m128 *out) const
 {
@@ -62,13 +60,13 @@ void c_havok_centered_sphere::havok_sphere_gather_vertices(long a, int count, __
 	}
 }
 
-// Gives the origin as the first vertex of a sphere.
 // @retail 0x2ded40
 void c_havok_centered_sphere::havok_sphere_get_first_vertex(__m128 *out) const
 {
 	*out = _mm_setzero_ps();
 }
 
+// The first corner gives the minimum and the second gives the maximum, including tolerance on each side.
 // @retail 0x2ded60
 void c_havok_centered_sphere::get_bounds(const s_havok_sphere_placement *body, float tolerance, __m128 *out) const
 {

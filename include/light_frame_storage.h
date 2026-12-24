@@ -1,33 +1,43 @@
+/* Object shadows reuse a frame that matches the one at offset 0x84 in each light record.
+   For each shadow map, object_shadow_render sets both points to the object's center, aligns the
+   axes with its main light and sets the opacity. The other fields keep their initial values. */
+
 #ifndef LIGHT_FRAME_STORAGE_H
 #define LIGHT_FRAME_STORAGE_H
 
 #include <stddef.h>
 #include "base_definitions.h"
 
-/* The light frame at g_light_frame_storage, from which object_shadow_render draws an object's shadow. It
-   has the layout of the frame a light keeps at +0x84 (s_light_frame_ab in
-   src/dynamic_lights.cpp). object_shadow_render writes the two points, the two axes and the
-   alpha on every use; the other fields keep the value the image starts with. */
+/* The frame starts with s_light_frame_ab. When both points coincide, light_shape_compute_extents
+   uses the forward axis as the direction of the light. */
 struct s_light_frame_defaults
 {
-    real position[3];       /* written by object_shadow_render, read by light_shape_compute_extents, light_shape_build_projections,
-   light_shadow_set_constants and light_build_projection_constants */
-    real endpoint[3];       /* written by object_shadow_render, read by light_shape_compute_extents */
-    real clip_distance;     /* light_compute_bounding_sphere tests a light's against 0 and centres the light on the next point */
+    real position[3];
+    real endpoint[3];
+    /* A positive distance makes light_compute_bounding_sphere center the light at clip_centre. */
+    real clip_distance;
     real clip_centre[3];
-    real forward[3];        /* written by object_shadow_render, read by light_shape_compute_extents, light_shape_build_projections,
-   light_shadow_set_constants and light_build_projection_constants */
-    real up[3];             /* the same */
-    real radius;            /* light_shape_compute_extents multiplies the near and far distances by it */
-    real value44;           /* light_submit_lens_flare passes 1 less a light's to the effects drawn at it */
-    real value48;           /* 1 in a new light (light_create_for_attachment, light_create_from_placement) */
-    real value4c;           /* 1 in a new light; light_submit_lens_flare passes it on */
-    real first_colour[3];   /* light_begin_rendering copies it to 0x485944 */
-    real second_colour[3];  /* light_begin_rendering copies it to 0x485950 */
-    real intensity;         /* light_begin_rendering copies it to 0x48595c and passes it to 0x497a0 */
+    /* Both light_shape_build_projections and light_build_projection_constants use these axes.
+       light_shadow_set_constants measures depth along forward from position. */
+    real forward[3];
+    real up[3];
+    /* light_shape_compute_extents scales the near and far distances by this factor. */
+    real radius;
+    /* light_submit_lens_flare uses one minus value44 and the factor in value4c for flares and beams.
+       Newly placed and attached lights start with value48 and value4c both set to one. */
+    real value44;
+    real value48;
+    real value4c;
+    /* light_begin_rendering copies these into g_reset_storage.colors.first, g_reset_storage.colors.second
+       and g_reset_storage.intensity for light_build_projection_constants. */
+    real first_colour[3];
+    real second_colour[3];
+    real intensity;
     byte unknown6c[8];
-    real alpha;             /* written by object_shadow_render */
-    real scale78;           /* light_begin_rendering reads this and the next three only for a light in the pool */
+    real alpha;
+    /* For lights in the pool, light_begin_rendering reads the shadow resolution scale, color fade,
+       secondary color fade limit and shadow filter fade from the last four fields. */
+    real scale78;
     real fade;
     real limit;
     real value84;

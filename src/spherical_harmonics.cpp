@@ -1,7 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
-/* SPHERICAL_HARMONICS.CPP: real spherical harmonics up to the fourth order
-   (16 coefficients): the basis evaluated in a direction, and a directional
-   light projected onto it */
+/* Real spherical harmonics up to order 4, which has 16 coefficients: the values of the basis functions in a
+   direction, and the coefficients of a directional light. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -9,7 +8,8 @@
 
 #define k_spherical_harmonics_pi 3.14159265f
 
-/* the basis functions of the first order*order bands in a direction */
+/* Writes the values of the first order * order basis functions in a direction to result. It always writes at
+   least four values and never more than 16. The order of the steps matches the original's code. */
 // @retail 0x143360
 void spherical_harmonics_evaluate_direction(vector3f const *direction, dword order, real *result)
 {
@@ -70,7 +70,9 @@ void spherical_harmonics_evaluate_direction(vector3f const *direction, dword ord
 	}
 }
 
-/* a directional light's colour in the basis of the first order*order bands */
+/* Gives the order * order coefficients of a directional light for each color. order is at most 4. The light
+   is scaled by pi / 0.75, or by pi / 1.0625 above order 2. green_result and blue_result may be NULL. The
+   result is always true. */
 // @retail 0x146020
 bool spherical_harmonics_evaluate_directional_light(vector3f const *direction, dword order, real red, real green, real blue,
 	real *red_result, real *green_result, real *blue_result)

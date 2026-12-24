@@ -1,11 +1,11 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the corner of a triangle furthest
-// along a direction.
+// Convex collision tests use the furthest corner along a direction to find a triangle's reach.
+// The reach calculation adds the triangle's radius to that corner's projection.
 #include "triangle_shape.h"
 
-// out: the corner with the largest dot product with the direction, its
-// fourth word the corner's offset (0x00, 0x10 or 0x20) tagged with
-// 0x3f000000
+// The corner with the largest dot product is the support vertex. Ties favour corner 1, then 2, then 0.
+// The fourth word combines 0x3f000000 with the corner's byte offset (0x00, 0x10 or 0x20).
+// The low 16 bits let c_convex_shape::gather retrieve the same corner.
 // @retail 0x2fcfd0
 void c_triangle_shape::get_support(__m128 const *direction, __m128 *out) const
 {
@@ -47,7 +47,7 @@ public:
 	void havok_hull_export_description(s_havok_convex_hull_description *out) const;
 };
 
-// the method above called as a free function
+// The convex hull's type descriptor uses this callback to export a hull description.
 // @retail 0x2fd090
 void __cdecl havok_hull_type_get_description(c_havok_hull_description_source const *object, s_havok_convex_hull_description *out)
 {

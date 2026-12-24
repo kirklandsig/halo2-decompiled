@@ -1,4 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
+/* Draws the bitmap widgets of the hud: places the image at its anchor, turns and scales it, and gives
+   the shader the colors the widget asks for (score colors, shield layers or zone icons). */
+
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
@@ -11,7 +14,7 @@ struct s_new_hud_bitmap_widget;
 struct s_widget_transform_block;
 struct s_new_hud_visibility_view;
 extern s_new_hud_visibility_view *g_new_hud_state;
-/* the interface draw inputs: the color at 0x30 and the three colors after it */
+/* the draw inputs the hud shaders read (g_interface_draw_inputs), as this file uses them */
 struct s_shader_player_values
 {
 	byte field_0[0x30];
@@ -34,9 +37,9 @@ bool new_hud_is_alternate_style(long);
 void new_hud_set_colored_player(long);
 inline void point2f_set(point2f *point, real x, real y);
 
-PRIVATE __forceinline real new_hud_clamp_shield_fraction(real arg_0)
+PRIVATE __forceinline real new_hud_clamp_shield_fraction(real fraction)
 {
-	return arg_0 < 0.0f ? 0.0f : arg_0 > 1.0f ? 1.0f : arg_0;
+	return fraction < 0.0f ? 0.0f : fraction > 1.0f ? 1.0f : fraction;
 }
 
 struct s_new_hud_bitmap_geometry
@@ -59,23 +62,27 @@ struct s_new_hud_bitmap_geometry
     bool field_67;
 };
 
-PRIVATE __forceinline real real_clamp_unit_interval(real arg_0)
+PRIVATE __forceinline real real_clamp_unit_interval(real value)
 {
-    real local_0 = arg_0;
-    if (0.0f > arg_0)
-        local_0 = 0.0f;
-    else if (arg_0 > 1.0f)
-        local_0 = 1.0f;
-    return local_0;
+    real clamped_value = value;
+    if (0.0f > value)
+        clamped_value = 0.0f;
+    else if (value > 1.0f)
+        clamped_value = 1.0f;
+    return clamped_value;
 }
 
 #pragma intrinsic(memcpy)
-// Draws a transformed HUD bitmap with optional mirroring, player colors, shield layers or zone indicators.
+// Draws a bitmap widget of the hud. The widget's bytes are read by offset: anchor at 0x1c, flags at 0x1e,
+// bitmap tag at 0x24, shader at 0x2c, offsets and pivots for the three layout sizes from 0x34, transform at
+// 0x58, kind of coloring at 0x60. Flags 1 and 2 mirror the image, 4 and 8 draw it again mirrored to its right
+// and below it, and 0x10 extends it by ten times its size to the left and up. `status` is what
+// hud_player_status_build fills in.
 // @retail 0x22aff1
-void new_hud_draw_bitmap_widget(long arg_0, byte const *arg_1, byte const *arg_2, real const *arg_3)
+void new_hud_draw_bitmap_widget(long local_player_index, byte const *status, byte const *widget, real const *widget_inputs)
 {
-	long local_0 = new_hud_get_layout_size(*(word const *)(arg_2 + 0x1c));
-	if (*(long const *)(arg_2 + 0x2c) != NONE && *(long const *)(arg_2 + 0x24) != NONE)
+	long layout_size = new_hud_get_layout_size(*(word const *)(widget + 0x1c));
+	if (*(long const *)(widget + 0x2c) != NONE && *(long const *)(widget + 0x24) != NONE)
 	{
 		point2f horizontal_axis;
 		point2f vertices[4];
@@ -87,112 +94,114 @@ void new_hud_draw_bitmap_widget(long arg_0, byte const *arg_1, byte const *arg_2
 		long width;
 		box2f coordinates;
 		bool drawn;
-		new_hud_get_widget_bitmap(arg_0, (s_new_hud_bitmap_widget const *)arg_2,
+		new_hud_get_widget_bitmap(local_player_index, (s_new_hud_bitmap_widget const *)widget,
 			&bitmap_index, &width, &height, &coordinates);
 		if (bitmap_index != NONE)
 		{
 			drawn = false;
-			new_hud_get_anchor_position(*(word const *)(arg_2 + 0x1c), &origin);
+			new_hud_get_anchor_position(*(word const *)(widget + 0x1c), &origin);
 			point2f_set(&horizontal_axis, 1.0f, 0.0f);
 			point2f_set(&vertical_axis, 0.0f, 1.0f);
-			switch (local_0)
+			switch (layout_size)
 			{
 			case 0:
-				origin.x += *(short const *)(arg_2 + 0x34);
-				origin.y += *(short const *)(arg_2 + 0x36);
-				anchor.x = coordinates.x0 + (coordinates.x1 - coordinates.x0) * *(real const *)(arg_2 + 0x40);
-				anchor.y = coordinates.y0 + (coordinates.y1 - coordinates.y0) * *(real const *)(arg_2 + 0x44);
+				origin.x += *(short const *)(widget + 0x34);
+				origin.y += *(short const *)(widget + 0x36);
+				anchor.x = coordinates.x0 + (coordinates.x1 - coordinates.x0) * *(real const *)(widget + 0x40);
+				anchor.y = coordinates.y0 + (coordinates.y1 - coordinates.y0) * *(real const *)(widget + 0x44);
 				break;
 			case 1:
-				origin.x += *(short const *)(arg_2 + 0x38);
-				origin.y += *(short const *)(arg_2 + 0x3a);
-				anchor.x = coordinates.x0 + (coordinates.x1 - coordinates.x0) * *(real const *)(arg_2 + 0x48);
-				anchor.y = coordinates.y0 + (coordinates.y1 - coordinates.y0) * *(real const *)(arg_2 + 0x4c);
+				origin.x += *(short const *)(widget + 0x38);
+				origin.y += *(short const *)(widget + 0x3a);
+				anchor.x = coordinates.x0 + (coordinates.x1 - coordinates.x0) * *(real const *)(widget + 0x48);
+				anchor.y = coordinates.y0 + (coordinates.y1 - coordinates.y0) * *(real const *)(widget + 0x4c);
 				break;
 			case 2:
-				origin.x += *(short const *)(arg_2 + 0x3c);
-				origin.y += *(short const *)(arg_2 + 0x3e);
-				anchor.x = coordinates.x0 + (coordinates.x1 - coordinates.x0) * *(real const *)(arg_2 + 0x50);
-				anchor.y = coordinates.y0 + (coordinates.y1 - coordinates.y0) * *(real const *)(arg_2 + 0x54);
+				origin.x += *(short const *)(widget + 0x3c);
+				origin.y += *(short const *)(widget + 0x3e);
+				anchor.x = coordinates.x0 + (coordinates.x1 - coordinates.x0) * *(real const *)(widget + 0x50);
+				anchor.y = coordinates.y0 + (coordinates.y1 - coordinates.y0) * *(real const *)(widget + 0x54);
 				break;
 			}
-			g_interface_draw_inputs.color = *(color4f const *)arg_3;
-			new_hud_apply_widget_transform((s_widget_transform_block const *)(arg_2 + 0x58), &origin, &horizontal_axis, &vertical_axis);
+			g_interface_draw_inputs.color = *(color4f const *)widget_inputs;
+			new_hud_apply_widget_transform((s_widget_transform_block const *)(widget + 0x58), &origin, &horizontal_axis, &vertical_axis);
 			real vertical_scale = (real)height;
-			long local_13 = 0;
+			long corner_index = 0;
 			real horizontal_scale = (real)width;
-			for (; local_13 < 4; ++local_13)
+			for (; corner_index < 4; ++corner_index)
 			{
-				bool local_14 = local_13 > 1;
-				bool local_15 = local_13 == 1 || local_13 == 2;
+				bool at_bottom = corner_index > 1;
+				bool at_right = corner_index == 1 || corner_index == 2;
 				real offset_y;
 				real offset_x;
-				offset_y = local_14 ? (real)real_ceiling((coordinates.y1 - anchor.y) * vertical_scale) :
+				offset_y = at_bottom ? (real)real_ceiling((coordinates.y1 - anchor.y) * vertical_scale) :
 					(real)-real_floor((anchor.y - coordinates.y0) * vertical_scale);
-				offset_x = local_15 ? (real)real_ceiling((coordinates.x1 - anchor.x) * horizontal_scale) :
+				offset_x = at_right ? (real)real_ceiling((coordinates.x1 - anchor.x) * horizontal_scale) :
 					(real)-real_floor((anchor.x - coordinates.x0) * horizontal_scale);
-				vertices[local_13].x = horizontal_axis.x * offset_x + vertical_axis.x * offset_y + origin.x;
-				vertices[local_13].y = horizontal_axis.y * offset_x + vertical_axis.y * offset_y + origin.y;
+				vertices[corner_index].x = horizontal_axis.x * offset_x + vertical_axis.x * offset_y + origin.x;
+				vertices[corner_index].y = horizontal_axis.y * offset_x + vertical_axis.y * offset_y + origin.y;
 			}
-			if (*(word const *)(arg_2 + 0x1e) & 1)
+			if (*(word const *)(widget + 0x1e) & 1)
 			{
-				real local_18 = coordinates.x0;
+				real previous_x0 = coordinates.x0;
 				coordinates.x0 = coordinates.x1;
-				coordinates.x1 = local_18;
+				coordinates.x1 = previous_x0;
 			}
-			if (*(word const *)(arg_2 + 0x1e) & 2)
+			if (*(word const *)(widget + 0x1e) & 2)
 			{
-				real local_19 = coordinates.y0;
+				real previous_y0 = coordinates.y0;
 				coordinates.y0 = coordinates.y1;
-				coordinates.y1 = local_19;
+				coordinates.y1 = previous_y0;
 			}
-			switch (*(word const *)(arg_2 + 0x60))
+			switch (*(word const *)(widget + 0x60))
 			{
 			case 1:
-				new_hud_set_colored_player(*(long const *)(arg_1 + 0x188));
-				g_interface_draw_inputs.primary_bitmap_color = *(color3f const *)(arg_1 + 0x18c);
+				new_hud_set_colored_player(*(long const *)(status + 0x188));
+				g_interface_draw_inputs.primary_bitmap_color = *(color3f const *)(status + 0x18c);
 				break;
 			case 2:
-				new_hud_set_colored_player(*(long const *)(arg_1 + 0x1d4));
-				g_interface_draw_inputs.primary_bitmap_color = *(color3f const *)(arg_1 + 0x1d8);
+				new_hud_set_colored_player(*(long const *)(status + 0x1d4));
+				g_interface_draw_inputs.primary_bitmap_color = *(color3f const *)(status + 0x1d8);
 				break;
 			case 3:
-				g_interface_draw_inputs.primary_bitmap_color = *(color3f const *)(arg_1 + 0x18c);
-				g_interface_draw_inputs.secondary_bitmap_color = *(color3f const *)(arg_1 + 0x18c);
+				g_interface_draw_inputs.primary_bitmap_color = *(color3f const *)(status + 0x18c);
+				g_interface_draw_inputs.secondary_bitmap_color = *(color3f const *)(status + 0x18c);
 				break;
 			case 4:
-				g_interface_draw_inputs.primary_bitmap_color = *(color3f const *)(arg_1 + 0x1d8);
-				g_interface_draw_inputs.secondary_bitmap_color = *(color3f const *)(arg_1 + 0x1d8);
+				g_interface_draw_inputs.primary_bitmap_color = *(color3f const *)(status + 0x1d8);
+				g_interface_draw_inputs.secondary_bitmap_color = *(color3f const *)(status + 0x1d8);
 				break;
+			/* the shield: each layer is one full charge, so an overcharged shield fills up to four more
+			   layers. The part just lost stays visible and fades out. */
 			case 5:
 			{
-				byte const *local_20 = (byte const *)g_new_hud_state + arg_0 * 0x6c;
+				byte const *shield_state = (byte const *)g_new_hud_state + local_player_index * 0x6c;
 				drawn = true;
-				dword local_21[5] = {0, 0xff0000, 0xff00, 0xffff00, 0x7f00ff};
-				dword const *palette = local_21;
-				for (long local_22 = 0; local_22 <= 4; ++local_22)
+				dword layer_colors[5] = {0, 0xff0000, 0xff00, 0xffff00, 0x7f00ff};
+				dword const *palette = layer_colors;
+				for (long layer = 0; layer <= 4; ++layer)
 				{
-					bool local_47 = local_22 == 0;
-					real local_23 = new_hud_clamp_shield_fraction(*(real const *)(arg_1 + 0x2c) - local_22);
-					real local_24 = new_hud_clamp_shield_fraction(*(real const *)local_20 - local_22);
-					bool local_25 = local_24 > local_23;
-					real local_26 = local_25 ? *(real const *)(local_20 + 4) : -1.0f;
-					real local_27 = local_26 < 0.0f ? 0.0f : new_hud_clamp_shield_fraction(1.0f - local_26);
-					color3f local_28;
-					local_28 = *(color3f const *)g_color_rgb_white;
-					local_28.red *= local_27;
-					local_28.green *= local_27;
-					local_28.blue *= local_27;
-					if (!local_25)
-						local_24 = local_23;
-					if (local_23 <= 0.0f && local_24 <= 0.0f)
+					bool is_first_layer = layer == 0;
+					real shield_fraction = new_hud_clamp_shield_fraction(*(real const *)(status + 0x2c) - layer);
+					real shown_fraction = new_hud_clamp_shield_fraction(*(real const *)shield_state - layer);
+					bool is_draining = shown_fraction > shield_fraction;
+					real fade_time = is_draining ? *(real const *)(shield_state + 4) : -1.0f;
+					real fade_brightness = fade_time < 0.0f ? 0.0f : new_hud_clamp_shield_fraction(1.0f - fade_time);
+					color3f fade_color;
+					fade_color = *(color3f const *)g_color_rgb_white;
+					fade_color.red *= fade_brightness;
+					fade_color.green *= fade_brightness;
+					fade_color.blue *= fade_brightness;
+					if (!is_draining)
+						shown_fraction = shield_fraction;
+					if (shield_fraction <= 0.0f && shown_fraction <= 0.0f)
 						break;
-					g_interface_draw_inputs.color.alpha = local_24;
-					g_interface_draw_inputs.color.red = local_23;
-					g_interface_draw_inputs.primary_bitmap_color = local_28;
-					if (local_47)
+					g_interface_draw_inputs.color.alpha = shown_fraction;
+					g_interface_draw_inputs.color.red = shield_fraction;
+					g_interface_draw_inputs.primary_bitmap_color = fade_color;
+					if (is_first_layer)
 					{
-						if (new_hud_is_alternate_style(arg_0))
+						if (new_hud_is_alternate_style(local_player_index))
 						{
 							unpack_color3f(0x45059a, &g_interface_draw_inputs.secondary_bitmap_color);
 							unpack_color3f(0x9c46c1, &g_interface_draw_inputs.tertiary_bitmap_color);
@@ -209,46 +218,47 @@ void new_hud_draw_bitmap_widget(long arg_0, byte const *arg_1, byte const *arg_2
 						unpack_color3f(*palette, &g_interface_draw_inputs.tertiary_bitmap_color);
 					}
 					interface_render_textured_widget((s_widget_quad const *)vertices, (s_float_rect const *)&coordinates,
-						*(long const *)(arg_2 + 0x24), bitmap_index, *(long const *)(arg_2 + 0x2c));
+						*(long const *)(widget + 0x24), bitmap_index, *(long const *)(widget + 0x2c));
 					++palette;
 				}
 				break;
 			}
+			/* the zones of the score display: a centered row with an icon for each, in its color */
 			case 7:
 			{
 				drawn = true;
-				long local_29 = *(long const *)(arg_1 + 0x22c);
-				if (local_29 > 0)
+				long zone_count = *(long const *)(status + 0x22c);
+				if (zone_count > 0)
 				{
-					real repeat_span = (real)(local_29 - 1);
-					real local_31 = repeat_span * ((real)(width + 1) * 0.5f);
-					for (long local_32 = 0; local_32 < 4; ++local_32)
-						vertices[local_32].x -= local_31;
+					real repeat_span = (real)(zone_count - 1);
+					real centering_offset = repeat_span * ((real)(width + 1) * 0.5f);
+					for (long centered_corner = 0; centered_corner < 4; ++centered_corner)
+						vertices[centered_corner].x -= centering_offset;
 					g_interface_draw_inputs.secondary_bitmap_color = *(color3f const *)g_color_rgb_black;
-					for (long local_33 = 0; local_33 < *(long const *)(arg_1 + 0x22c); ++local_33)
+					for (long zone_index = 0; zone_index < *(long const *)(status + 0x22c); ++zone_index)
 					{
-						unpack_color3f(*(dword const *)(arg_1 + 0x230 + local_33 * 4), &g_interface_draw_inputs.primary_bitmap_color);
-						g_interface_draw_inputs.color.alpha = *(real const *)(arg_1 + 0x250 + local_33 * 4);
+						unpack_color3f(*(dword const *)(status + 0x230 + zone_index * 4), &g_interface_draw_inputs.primary_bitmap_color);
+						g_interface_draw_inputs.color.alpha = *(real const *)(status + 0x250 + zone_index * 4);
 						interface_render_textured_widget((s_widget_quad const *)vertices, (s_float_rect const *)&coordinates,
-							*(long const *)(arg_2 + 0x24), bitmap_index, *(long const *)(arg_2 + 0x2c));
-						for (long local_34 = 0; local_34 < 4; ++local_34)
-							vertices[local_34].x += (real)(width + 1);
+							*(long const *)(widget + 0x24), bitmap_index, *(long const *)(widget + 0x2c));
+						for (long advanced_corner = 0; advanced_corner < 4; ++advanced_corner)
+							vertices[advanced_corner].x += (real)(width + 1);
 					}
 				}
 				break;
 			}
 			}
-			if (*(word const *)(arg_2 + 0x1e) & 0x10)
+			if (*(word const *)(widget + 0x1e) & 0x10)
 			{
-				real local_35 = vertices[1].x - vertices[0].x;
-				real local_36 = vertices[2].y - vertices[1].y;
-				for (long local_37 = 0; local_37 < 4; ++local_37)
+				real extended_width = vertices[1].x - vertices[0].x;
+				real extended_height = vertices[2].y - vertices[1].y;
+				for (long extended_corner = 0; extended_corner < 4; ++extended_corner)
 				{
-					bool local_46 = local_37 > 1;
-					if (local_37 != 1 && local_37 != 2)
-						vertices[local_37].x -= local_35 * 10.0f;
-					if (!local_46)
-						vertices[local_37].y -= local_36 * 10.0f;
+					bool is_lower_corner = extended_corner > 1;
+					if (extended_corner != 1 && extended_corner != 2)
+						vertices[extended_corner].x -= extended_width * 10.0f;
+					if (!is_lower_corner)
+						vertices[extended_corner].y -= extended_height * 10.0f;
 				}
 				coordinates.x0 -= (coordinates.x1 - coordinates.x0) * 10.0f;
 				coordinates.y0 -= (coordinates.y1 - coordinates.y0) * 10.0f;
@@ -256,41 +266,41 @@ void new_hud_draw_bitmap_widget(long arg_0, byte const *arg_1, byte const *arg_2
 			if (!drawn)
 			{
 				interface_render_textured_widget((s_widget_quad const *)vertices, (s_float_rect const *)&coordinates,
-					*(long const *)(arg_2 + 0x24), bitmap_index, *(long const *)(arg_2 + 0x2c));
-				real local_38 = vertices[1].x - vertices[0].x;
-				real local_39 = vertices[2].y - vertices[1].y;
-				point2f local_40[4];
-				memcpy(local_40, vertices, sizeof(local_40));
-				if (*(word const *)(arg_2 + 0x1e) & 4)
+					*(long const *)(widget + 0x24), bitmap_index, *(long const *)(widget + 0x2c));
+				real quad_width = vertices[1].x - vertices[0].x;
+				real quad_height = vertices[2].y - vertices[1].y;
+				point2f drawn_vertices[4];
+				memcpy(drawn_vertices, vertices, sizeof(drawn_vertices));
+				if (*(word const *)(widget + 0x1e) & 4)
 				{
-					for (long local_41 = 0; local_41 < 4; ++local_41)
-						if (local_41 != 1 && local_41 != 2)
-							vertices[local_41].x += local_38 * 2.0f;
+					for (long side_corner = 0; side_corner < 4; ++side_corner)
+						if (side_corner != 1 && side_corner != 2)
+							vertices[side_corner].x += quad_width * 2.0f;
 					interface_render_textured_widget((s_widget_quad const *)vertices, (s_float_rect const *)&coordinates,
-						*(long const *)(arg_2 + 0x24), bitmap_index, *(long const *)(arg_2 + 0x2c));
+						*(long const *)(widget + 0x24), bitmap_index, *(long const *)(widget + 0x2c));
 				}
-				memcpy(vertices, local_40, sizeof(local_40));
-				if (*(word const *)(arg_2 + 0x1e) & 8)
+				memcpy(vertices, drawn_vertices, sizeof(drawn_vertices));
+				if (*(word const *)(widget + 0x1e) & 8)
 				{
-					for (long local_42 = 0; local_42 < 4; ++local_42)
-						if (local_42 <= 1)
-							vertices[local_42].y += local_39 * 2.0f;
+					for (long upper_corner = 0; upper_corner < 4; ++upper_corner)
+						if (upper_corner <= 1)
+							vertices[upper_corner].y += quad_height * 2.0f;
 					interface_render_textured_widget((s_widget_quad const *)vertices, (s_float_rect const *)&coordinates,
-						*(long const *)(arg_2 + 0x24), bitmap_index, *(long const *)(arg_2 + 0x2c));
+						*(long const *)(widget + 0x24), bitmap_index, *(long const *)(widget + 0x2c));
 				}
-				memcpy(vertices, local_40, sizeof(local_40));
-				if ((*(word const *)(arg_2 + 0x1e) & 4) && (*(word const *)(arg_2 + 0x1e) & 8))
+				memcpy(vertices, drawn_vertices, sizeof(drawn_vertices));
+				if ((*(word const *)(widget + 0x1e) & 4) && (*(word const *)(widget + 0x1e) & 8))
 				{
-					for (long local_43 = 0; local_43 < 4; ++local_43)
+					for (long opposite_corner = 0; opposite_corner < 4; ++opposite_corner)
 					{
-						bool local_46 = local_43 > 1;
-						if (local_43 != 1 && local_43 != 2)
-							vertices[local_43].x += local_38 * 2.0f;
-						if (!local_46)
-							vertices[local_43].y += local_39 * 2.0f;
+						bool is_lower_corner = opposite_corner > 1;
+						if (opposite_corner != 1 && opposite_corner != 2)
+							vertices[opposite_corner].x += quad_width * 2.0f;
+						if (!is_lower_corner)
+							vertices[opposite_corner].y += quad_height * 2.0f;
 					}
 					interface_render_textured_widget((s_widget_quad const *)vertices, (s_float_rect const *)&coordinates,
-						*(long const *)(arg_2 + 0x24), bitmap_index, *(long const *)(arg_2 + 0x2c));
+						*(long const *)(widget + 0x24), bitmap_index, *(long const *)(widget + 0x2c));
 				}
 			}
 		}

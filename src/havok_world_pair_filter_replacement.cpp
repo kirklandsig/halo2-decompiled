@@ -1,13 +1,13 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): replacing the object held at +0x250,
-// taking a reference to the new one before dropping the old one's.
+// When an island wakes, the world consults its body pair filter to decide which pairs
+// need a search for the time of first contact.
 
 bool __cdecl havok_object_is_cache_resident(long value);
 
 class c_havok_counted_world_filter
 {
 public:
-	// the deleting destructor, first in the vtable
+	// Slot 0 calls the deleting destructor.
 	virtual void destroy(unsigned int flags) = 0;
 
 	unsigned short memory_size;
@@ -20,14 +20,15 @@ public:
 	char field_0[0x250];
 	c_havok_counted_world_filter *held;
 
-	void havok_world_set_pair_filter(unsigned char *arg_0);
+	void havok_world_set_pair_filter(unsigned char *filter);
 };
 
-// Retains the new body pair filter and releases the previous filter before installing the replacement.
+// The caller supplies a nonnull filter. Taking its reference first keeps the filter alive
+// if the caller installs the same one again.
 // @retail 0x30c1a0
-void c_havok_world::havok_world_set_pair_filter(unsigned char *arg_0)
+void c_havok_world::havok_world_set_pair_filter(unsigned char *filter)
 {
-	c_havok_counted_world_filter *object = (c_havok_counted_world_filter *)arg_0;
+	c_havok_counted_world_filter *object = (c_havok_counted_world_filter *)filter;
 	object->reference_count++;
 	c_havok_counted_world_filter *old = held;
 	old->reference_count--;

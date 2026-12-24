@@ -1,22 +1,20 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the weights of a point against the
-// three corners of a triangle; for a triangle with no area, the weights
-// against the ends of its longest edge.
+// Barycentric weights locate a point's projection on a triangle's plane. The convex penetration
+// test uses them to choose a face and interpolate the contact point from its vertices.
 #include <xmmintrin.h>
 
-// the sum of a vector's first three terms, in its first lane
+// Only the first lane holds the sum of the three spatial components.
 __forceinline __m128 havok_barycentric_sum_xyz(__m128 const &v)
 {
 	return _mm_add_ss(_mm_shuffle_ps(v, v, 0xaa), _mm_add_ss(_mm_shuffle_ps(v, v, 0x55), v));
 }
 
-// stores the dot product of two vectors' first three terms
+// The two forms of the dot product match the original's code.
 __forceinline void havok_barycentric_store_dot3(float *result, __m128 const &a, __m128 const &b)
 {
 	_mm_store_ss(result, havok_barycentric_sum_xyz(_mm_mul_ps(a, b)));
 }
 
-// the dot product of two vectors' first three terms
 __forceinline float havok_barycentric_dot3(__m128 const &a, __m128 const &b)
 {
 	float result;
@@ -24,7 +22,9 @@ __forceinline float havok_barycentric_dot3(__m128 const &a, __m128 const &b)
 	return result;
 }
 
-// Computes barycentric weights for a point using the longest edge if the triangle has no area.
+// The weights correspond to a, b and c in order. They can be negative when the projection
+// falls outside the triangle. A triangle with no area uses its longest edge. If all three
+// vertices coincide, all three weights are zero.
 // @retail 0x308260
 void __cdecl havok_triangle_get_barycentric_weights(__m128 const *point, __m128 const *a, __m128 const *b, __m128 const *c, float *weights)
 {
@@ -35,6 +35,7 @@ void __cdecl havok_triangle_get_barycentric_weights(__m128 const *point, __m128 
 	float cb_squared;
 	havok_barycentric_store_dot3(&cb_squared, cb, cb);
 	float const cross = havok_barycentric_dot3(cb, ab);
+	// The determinant is the square of twice the triangle's area.
 	float const determinant = cb_squared * ab_squared - cross * cross;
 	if (determinant > 0.0f)
 	{
@@ -51,6 +52,7 @@ void __cdecl havok_triangle_get_barycentric_weights(__m128 const *point, __m128 
 	}
 	else
 	{
+		// Ties favour the edge from a to c, then the edge from a to b.
 		__m128 const ac = _mm_sub_ps(*a, *c);
 		float const ac_squared = havok_barycentric_dot3(ac, ac);
 		if (ab_squared >= cb_squared)

@@ -1,8 +1,6 @@
 // @flags /O1 /Gr
-/* SESSION_LOBBY_SCREEN.CPP: the network session's lobby screen (screen 0xe):
-   the session's players, each local controller's team, the session's state
-   and the countdown to the game. The rest of its methods are in
-   network_session_screens.cpp. */
+/* The lobby builds the player list from the party and shows the game settings and countdown.
+   The input handlers in network_session_screens.cpp let each local player choose a team. */
 
 #include "session_lobby_screen.h"
 #include "base_definitions.h"
@@ -16,14 +14,14 @@ c_session_lobby_local_team::c_session_lobby_local_team()
 	valid = false;
 }
 
-/* the lobby screen as network_session_screens.cpp passes it here */
+/* This view exposes the four pending team choices to the button update in network_session_screens.cpp. */
 struct s_session_screen_state
 {
 	byte unknown00[0x814];
 	c_session_lobby_local_team teams[4];
 };
 
-/* whether any local controller has a team */
+/* An open team selector keeps the Start and Settings buttons from taking focus. */
 // @retail 0x24fa23
 long session_lobby_screen_any_team_valid(s_session_screen_state const *screen)
 {
@@ -71,14 +69,11 @@ c_session_lobby_screen::c_session_lobby_screen(long a, long b, word user_flags) 
 {
 }
 
-// Checks whether the current lobby is set to online matchmaking.
 // @retail 0x24fba2 destructor c_session_lobby_screen
 
-// Checks whether the current lobby is set to online matchmaking.
 // @retail 0x24fb86 deleting c_session_lobby_screen
 
-/* set elsewhere when a game was chosen before the lobby opened (see
-   menu_screens.cpp) */
+/* The Xbox Live menu sets this flag when the player chooses the last playlist again. */
 extern bool g_session_lobby_countdown_requested;
 bool session_lobby_is_matchmaking(void);
 bool network_session_manager_is_leader(void);
@@ -90,10 +85,9 @@ bool session_lobby_advance_countdown(long controller, long countdown, long minim
 void ui_play_sound(long sound);
 bool session_lobby_has_valid_game(void);
 
-/* on entry: when the session is ready (state 6) with a game chosen, applies
-   the game variant and starts the countdown from three seconds (with a sound
-   when it does not start); otherwise notes whether the session's settings
-   are invalid */
+/* In matchmaking, the leader can reuse the last playlist if the party qualifies.
+   A failed attempt to start the three-second countdown plays an error sound.
+   In other modes the lobby marks invalid settings for the next update. */
 // @retail 0x24fbea
 void session_lobby_screen_enter(c_session_lobby_screen *screen)
 {
@@ -112,7 +106,8 @@ void session_lobby_screen_enter(c_session_lobby_screen *screen)
 
 long session_lobby_get_mode(void);
 
-/* shows the pane that fits the session's state (session_lobby_get_mode) */
+/* Offline, system link and online games share the same campaign and custom game panes.
+   The current pane stays visible until the session has a known lobby mode. */
 // @retail 0x24ff0a
 void session_lobby_screen_update_pane(c_session_lobby_screen *screen)
 {
@@ -140,8 +135,8 @@ struct s_session_player_view;
 bool session_lobby_is_starting(void);
 long session_lobby_is_team_game(s_session_player_view *player);
 
-/* the help text: one pair of strings while the countdown runs, otherwise
-   one pair for team games and one for the others; each pair by leads_party */
+/* The leader and other players see different prompts. Until the countdown starts,
+   the prompts also depend on whether the game uses teams. */
 // @retail 0x24ff61
 void session_lobby_screen_update_help_text(c_ui_widget *screen, bool leads_party, s_session_player_view *session)
 {
@@ -167,11 +162,12 @@ bool text_string_is_ready(word const *string, long font);
 void session_search_menu_close(void);
 byte *session_party_get_player_properties(long player_index);
 
-/* builds the screen from its definition: two lists whose choices go to
-   handle_lobby_choice */
+/* Start and Settings both call handle_lobby_choice. Bit 0 in the screen request marks a return
+   to the lobby, so the screen skips the entry checks and any automatic countdown. */
 // @retail 0x24fc53
 void c_session_lobby_screen::v18(void *parameters)
 {
+	/* The unused definition lookup matches the original's code. */
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	c_ui_widget *buttons[2] = { &button0, &button1 };
 	s_screen_layout layout = { 0, 1, { { 2, buttons, 0, 0 } } };
@@ -190,7 +186,7 @@ void c_session_lobby_screen::v18(void *parameters)
 	g_session_lobby_countdown_requested = false;
 }
 
-/* stops the task the screen started */
+/* The lobby closes any active search before releasing its child widgets. */
 // @retail 0x24fd21
 void c_session_lobby_screen::v2()
 {
@@ -202,11 +198,11 @@ void c_session_lobby_screen::v2()
 	c_ui_widget::v2();
 }
 
-/* sorts session players by team (a qsort comparator) */
+/* The sort compares party slot indices by their assigned teams, even during a local team change. */
 // @retail 0x24fd41
 int __cdecl session_lobby_player_compare_team(void const *left, void const *right)
 {
-	/* The comparator's first argument is stack-resident in retail. */
+	/* Taking the address of the first argument matches the original's code. */
 	void const *const *left_slot_ref = &left;
 	s_session_lobby_player_properties *left_player = (s_session_lobby_player_properties *)session_party_get_player_properties(*(long const *)*left_slot_ref);
 	s_session_lobby_player_properties *right_player = (s_session_lobby_player_properties *)session_party_get_player_properties(*(long const *)right);
@@ -227,11 +223,13 @@ long network_session_interface_player_limit();
 long session_party_player_count();
 bool session_state_text_is_pulsing(long state);
 
-/* the status text: names the session's state (session_lobby_get_status), with the
-   host's states and the entry count spelled out */
+/* Status 7 explains the campaign player requirement or the map's team limit. Status 8 tells players
+   whether the leader is editing settings. During the countdown (10), the message distinguishes
+   a player's delay from a wait for all machines to be ready. */
 // @retail 0x24ffc9
 void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, bool leads_party)
 {
+	/* The extra indirection and separate cases for the same label match the original's code. */
 	c_session_lobby_screen *const *screen_reference = &screen;
 	short text_index;
 	switch ((*screen_reference)->mode)
@@ -286,12 +284,14 @@ void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, boo
 		}
 		if (state == 9)
 		{
+			/* The player limit warning takes precedence over the leader's start prompt. */
 			long limit = network_session_interface_player_limit();
 			if (session_party_player_count() > limit)
 				string_handle = (*screen_reference)->get_definition_value(0, 3);
 		}
 		text->widget_text_set_from_screen(string_handle);
 		c_ui_text_base *text_object = text->widget_get_text_buffer();
+		/* Bit 0 makes the status text pulse. */
 		if (session_state_text_is_pulsing(state))
 			text_object->flags |= 1;
 		else
@@ -315,10 +315,11 @@ void session_lobby_screen_update_player_list(c_session_lobby_screen *screen, lon
 	long *players, long *local_list, long count);
 void session_lobby_clear_leader_in_settings();
 
+/* The inline fill of unused slots matches the original's code. */
 #pragma intrinsic(memset)
 
-/* updates the screen each frame: the local teams, the session's players
-   (sorted by team in team games), the countdown, and every pane's text */
+/* Each frame the lobby matches controllers to party slots and refreshes the countdown and active pane.
+   Outside campaign play, a team variant groups the player rows by team. */
 // @retail 0x24fd74
 void c_session_lobby_screen::v3()
 {
@@ -330,6 +331,7 @@ void c_session_lobby_screen::v3()
 		session = 0;
 	if (settings_invalid && session_lobby_repair_custom_game())
 		settings_invalid = false;
+	/* The controls use the signed-in players' mask. The screen itself also accepts new players. */
 	set_user_flags(player_slots_signed_in_mask());
 	*(short *)&user_flags = NONE;
 	if (!(byte)session_lobby_is_team_game((s_session_player_view *)session))

@@ -1,16 +1,22 @@
-/* ZLIB_INFLATE_STREAMS.H: the streams and states of the game's zlib 1.1.4 inflate
-   copy (src/zlib_inflate_streams.cpp, src/zlib_inflate_loop.cpp) */
+/* The stream, the states and the callback types of the game's copy of zlib 1.1.4 inflate, which unpacks
+   compressed data. The code is in zlib_inflate_streams.cpp and zlib_inflate_loop.cpp;
+   zlib_deflate_block.cpp uses the callback types for packing. */
 
 #ifndef ZLIB_INFLATE_STREAMS_H
 #define ZLIB_INFLATE_STREAMS_H
 
 #include "base_definitions.h"
 
+/* The memory callbacks get the stream's opaque value first, then the count and the size of the elements to
+   allocate, or the address to free. */
 typedef void *(__stdcall *block_allocate)(void *, long, long);
 typedef void (__stdcall *block_free)(void *, void *);
+
+/* Returns the checksum continued over size more bytes; a NULL buffer gives the starting value. */
 typedef dword (__stdcall *block_checksum)(dword checksum, byte const *buffer, dword size);
 
-/* the state of the deflate-block decoder under an inflate stream */
+/* The state of the block decoder of an inflate stream. The window is a buffer of window_end - window bytes
+   for the output, with a read and a write position; tables has room for 1440 entries of 8 bytes. */
 struct s_block_state
 {
 	long mode;
@@ -43,26 +49,28 @@ struct s_block_state
 };
 typedef char assert_block_state_size[(sizeof(s_block_state) == 0x40) ? 1 : -1];
 
-/* the private state of an inflate stream */
+/* The private state of an inflate stream. raw is set for data without header and checksum; the window has
+   2^window_log bytes. */
 struct s_inflate_state
 {
 	long mode;
 	union
 	{
-		dword method;
+		dword method; /* the first header byte */
 		struct
 		{
-			dword computed;
-			dword expected;
+			dword computed; /* from the output */
+			dword expected; /* from the input */
 		} check;
-		dword marker;
+		dword marker; /* set on an error: 5 for a bad header or checksum, otherwise 0 */
 	} sub;
 	long raw;
 	dword window_log;
 	s_block_state *blocks;
 };
 
-/* the stream an inflate works on */
+/* The stream an inflate works on. The caller fills in input, output, the callbacks and opaque; message is the
+   text of the last error, or NULL. */
 struct s_inflate_stream
 {
 	byte const *input;
@@ -83,7 +91,8 @@ struct s_inflate_stream
 typedef char assert_inflate_stream_size[(sizeof(s_inflate_stream) == 0x38) ? 1 : -1];
 typedef char assert_inflate_state_size[(sizeof(s_inflate_state) == 0x18) ? 1 : -1];
 
-/* the inflate stream's modes */
+/* The modes of an inflate stream, in the order it goes through them. The number at the end of a dictionary or
+   check mode is the count of checksum bytes still to read; the highest byte comes first. */
 enum
 {
 	_inflate_method = 0,
@@ -102,7 +111,8 @@ enum
 	_inflate_bad
 };
 
-/* the block decoder's modes that own memory */
+/* The modes of the block decoder that its reset uses. The two tree modes own sub.trees.lengths, the codes
+   mode owns sub.decode.codes; the reset returns to _block_type. */
 enum
 {
 	_block_type = 0,

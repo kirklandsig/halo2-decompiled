@@ -1,12 +1,13 @@
+/* The wait screen that is shown while an online task runs. It takes its title and description from the task's
+   type; the code that opens it says what happens when the task ends or the player backs out. */
 #ifndef ONLINE_TASK_SCREEN_H
 #define ONLINE_TASK_SCREEN_H
-
 #include "screen_widgets.h"
 
 class c_online_task_screen;
 typedef void (__stdcall *online_task_screen_callback)(c_online_task_screen *screen);
 
-/* the screen (0x624 bytes, screen id 0xb6) */
+/* the wait screen (0x624 bytes, screen id 0xb6) */
 class c_online_task_screen : public c_ui_screen
 {
 public:
@@ -22,10 +23,13 @@ public:
 	void set_title_from_block(long block_index, long index);
 	void set_description_from_block(long block_index, long index);
 
+	/* called at every update while it is set; once it is cleared, the screen closes */
 	online_task_screen_callback finished;
+	/* called when the player backs out, if it is set */
 	online_task_screen_callback cancelled;
 	byte callback_argument[4];
 	long task_index;
+	/* what the task ended with, for the error dialog */
 	HRESULT result;
 };
 

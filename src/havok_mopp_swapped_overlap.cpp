@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): queries between the two sides of a
-// pair passed on to the function that runs them, with the sides changed.
+// These adapters handle reversed body order for MOPP overlap tests and for
+// collision agents that query a transformed child shape.
 #include "havok_agent_queries.h"
 #include "havok_transform_agent.h"
 #include "pair_symmetry.h"
@@ -9,7 +9,7 @@
 
 void __cdecl havok_tree_query_penetrations(void const *a, void const *b, void const *input, void *collector);
 
-// the query with the two sides the other way round, its pairs passed on swapped back
+// Search the first body's tree and return each overlapping pair in the caller's order.
 // @retail 0x2eb5b0
 void __cdecl havok_mopp_query_penetrations_swapped(void const *a, void const *b, void const *input, void *collector)
 {
@@ -46,6 +46,7 @@ public:
 	void havok_transform_agent_cleanup();
 };
 
+// Cleanup reads the stored child through the single-child owner. Both views must agree on its offset.
 typedef char assert_pair_child_offset[(offsetof(c_havok_transform_agent_swapped, result) ==
 	offsetof(c_havok_single_child_owner, object)) ? 1 : -1];
 

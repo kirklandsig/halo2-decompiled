@@ -1,5 +1,5 @@
-/* FIRING_POSITION_SCORING.H: firing position evaluation structures (offsets taken from
-the retail code; only the fields the evaluators touch are named) */
+/* What the search for a firing position works on: the candidates with their measurements and scores, and the
+   search itself with its rules and limits. */
 
 #ifndef FIRING_POSITION_SCORING_H
 #define FIRING_POSITION_SCORING_H
@@ -8,6 +8,7 @@ the retail code; only the fields the evaluators touch are named) */
 #include "globals.h"
 #include "real_math_types.h"
 
+/* A firing position, which starts with its point. s_firing_position_definition_view explains the flags. */
 struct s_firing_position_source_record
 {
 	byte unknown00[0xc];
@@ -26,7 +27,7 @@ struct s_firing_position_source_record
 	long sector_index;
 };
 
-/* geometry of a firing position being evaluated (+0x0c..+0x4b, 0x40 bytes) */
+/* The measurements of a candidate. s_firing_position_candidate has names for the unknown ones. */
 struct s_firing_position_geometry
 {
 	point3f position;
@@ -39,7 +40,18 @@ struct s_firing_position_geometry
 	vector3f direct_target_direction;
 };
 
-/* a firing position being evaluated (0x78 bytes) */
+/* A firing position that a search considers (0x78 bytes).
+   type is how well the target can be seen from it: 0 clear, 1 partly, 2 blocked within 1 unit of the
+   position, 3 blocked less than 4 units before the target, 4 blocked elsewhere or out of sight.
+   approach_length is the length of the actor's way there, target_path_distance that of the way from the
+   target, and path_clearance how near the actor's way comes to the target or to what it has to avoid. All
+   are the largest real until they are measured.
+   target_path_direction is the direction in which the way from the target starts, direct_target_direction
+   that of the straight line from the target.
+   A candidate that breaks a rule is flagged. It then counts as not valid unless the search allows flagged
+   ones, which come after all others.
+   cover_side is 0 for no cover, else the side of the corner. cover_point and cover_normal are relative to the
+   object that the position is on, if any. */
 struct s_firing_position_candidate
 {
 	s_firing_position_source_record *definition;
@@ -76,6 +88,17 @@ struct s_firing_position_candidate
 	vector3f cover_normal;
 };
 
+/* A search for a firing position; another view of the bytes of s_firing_position_request.
+   type is what the actor wants: 0 to fight, 1 to retreat, 2 to take cover, 3 to inspect a place, 4 a position
+   in its squad's area, 5 to search or to follow a leader, 7 to move to another place and 8 to go back to its
+   duties after a search. The rules in firing_position_scoring.cpp have a bit for each type.
+   range08 and range18 are the smallest and greatest length of the way there, range0c and range10 the smallest
+   and the preferred distance to the target. They share their bytes with the fields for searching.
+   spheres are places to keep away from.
+   lines are lines of fire: type 0 of other actors, 1 of players on the actor's side. firing_line_count counts
+   both. Type 2 is a line to stay away from, but firing_position_search_prepare never adds one.
+   remaining_score_bonus is the most that the final rules can still add to a score. With can_stop the search
+   ends when no candidate that is left can win any more. */
 struct s_firing_position_search_context
 {
 	byte type;

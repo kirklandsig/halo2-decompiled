@@ -1,4 +1,5 @@
 // @flags /O2 /Gr /arch:SSE
+// Keeps the cached lighting of an object up to date: when it is sampled, and how it blends to a new sample.
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_lighting_update.h"
@@ -18,11 +19,12 @@ s_object *object_try_get(long object_index, dword mask);
 void vector3d_approach_direction_and_length(vector3f *current, vector3f const *target, real step);
 void packed_color_approach(dword *current, dword const *target, real step);
 
-/* Refreshes one object's cached lighting: takes a new sample at an interval set by the priority (always when the
-   cache has to be rebuilt), then moves the current record toward the target, or copies it outright when the cache
-   was just rebuilt or its update is stale. The sample flag is set in each arm of the rebuild test rather than once
-   after it: retail reloads the object pointer in the rebuild arm only, which shows a byte register busy through
-   that arm. */
+/* Refreshes one object's cached lighting. A new sample is taken every 4 to 61 frames, more often at a higher
+   priority, and only when the object has moved at least 0.05 units since the last one. The current light then
+   moves toward the sample, faster for a faster object and not at all below a speed of 0.15, or is replaced by
+   it when the record is new or the object was not drawn in the last frame. A finished record is left alone
+   while the object's physics is at rest.
+   The sample flag is set in both arms of the rebuild test to match the original's code. */
 // @retail 0x3dfe0
 void object_render_state_update_lighting(long cache_index, long object_index, real priority)
 {

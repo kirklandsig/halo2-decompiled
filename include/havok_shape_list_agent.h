@@ -1,7 +1,8 @@
+// A list agent pairs each child of a shape list with the other body in a collision.
+// Children that fail the filter share an empty agent so the indices still match the list.
+
 #ifndef HAVOK_SHAPE_LIST_AGENT_H
 #define HAVOK_SHAPE_LIST_AGENT_H
-// Havok (third-party physics library): a list of child objects for a shape
-// holding children (constructor 0x2edd00) and the types it reads.
 #include "pair_agent_allocation.h"
 #include "havok_growable_array.h"
 #include "havok_sized_reference.h"
@@ -60,7 +61,7 @@ struct c_havok_child_dispatch_shape
 class c_havok_list_child_agent;
 struct s_havok_list_agent_context;
 
-typedef c_havok_list_child_agent *(__cdecl *s_havok_list_agent_factory)(s_havok_list_child_body const *child, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context, long arg_3);
+typedef c_havok_list_child_agent *(__cdecl *s_havok_list_agent_factory)(s_havok_list_child_body const *child, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context, long shared_contact_manager);
 
 struct s_havok_list_agent_dispatcher
 {
@@ -85,7 +86,7 @@ struct s_havok_list_agent_context
 	c_havok_list_child_filter *filter;
 };
 
-// an array that starts out in the room for four children held inside it
+// The first four pointers fit inside the array object. The high capacity bit marks unowned storage.
 struct s_havok_list_child_agents
 {
 	ELEMENTS_2D91D0_MEMBERS(c_havok_list_child_agent *)
@@ -106,7 +107,7 @@ struct s_havok_list_child_agents
 	}
 };
 
-// sized by its allocator, but with no reference count of its own
+// The allocator records the block size. The agent leaves the reference count untouched.
 class c_havok_collection_agent_base : public c_sized_reference_base
 {
 public:
@@ -145,9 +146,9 @@ public:
 	void havok_shape_list_agent_update_filter(s_havok_shape_list_side const *a, s_havok_shape_list_other_shape **b, s_havok_shape_list_query_input const *context);
 
 
-	c_havok_shape_list_agent(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context, long arg_3);
+	c_havok_shape_list_agent(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context, long shared_contact_manager);
 
-	// The existing query methods for a collection supplied as the second body.
+	// These queries handle pairs where the list is the second body.
 	void havok_shape_list_agent_penetrations_swapped(long other, s_havok_shape_list_side const *description, long input, long collector);
 	void havok_shape_list_agent_closest_points_swapped(long other, s_havok_shape_list_side const *description, long input, long collector);
 	void havok_shape_list_agent_linear_cast_swapped(long other, s_havok_shape_list_side const *description, s_havok_shape_list_cast_query const *query, long collector, long start);

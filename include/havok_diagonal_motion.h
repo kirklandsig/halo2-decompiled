@@ -1,11 +1,12 @@
+// Both motion types store diagonal inertia in body coordinates and save velocities for sweep interpolation.
+// They differ in which velocities they keep after the solver step.
 #ifndef HAVOK_DIAGONAL_MOTION_H
 #define HAVOK_DIAGONAL_MOTION_H
-// The two diagonal-inertia motions share the saved velocities, forces and
-// inertia operations. They consume different solver results.
 #include "havok_motion_integration.h"
 #include "motion_dispatch.h"
 #include <stddef.h>
 
+// The first three entries hold inverse moments about the body axes. The fourth holds inverse mass.
 struct s_havok_inverse_mass_properties
 {
 	float values[4];
@@ -21,6 +22,7 @@ struct s_havok_inverse_mass_properties
 	}
 };
 
+// The mean velocities drive the sweep. The next velocities describe the end of the step.
 struct s_havok_solver_motion_result
 {
 	char unknown00[0x10];
@@ -34,8 +36,6 @@ struct s_havok_solver_motion_result
 
 typedef char assert_diagonal_solver_stride[(sizeof(s_havok_solver_motion_result) == 0x80) ? 1 : -1];
 
-// Retail 0x4152b0. The saved velocities start at 0xc0 and the three
-// diagonal inertia factors start at 0xe0.
 class c_havok_diagonal_inertia_motion : public c_havok_motion_dispatch_base
 {
 public:
@@ -77,7 +77,8 @@ protected:
 	MOTION_STEP_319F70
 };
 
-// Retail 0x415230 consumes the angular solver velocity in the body frame.
+// This motion converts the mean angular velocity from body to world coordinates and keeps the mean
+// velocities after the step.
 class c_havok_mean_velocity_motion : public c_havok_diagonal_inertia_motion
 {
 public:

@@ -1,8 +1,8 @@
 // @flags /O2 /GL- /GX
-// Penetration query, stopping when the collector requests early out.
+// The multisphere agent tests its spheres for overlap until the collector asks it to stop.
 #include "havok_multisphere_query.h"
 
-// Tests each sphere for overlap through the agent kept for it until the collector has enough.
+// The entry selects the sphere, but the child key counts down as the entries advance.
 // @retail 0x2e8560
 void c_havok_multisphere_agent::havok_multisphere_agent_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
 {

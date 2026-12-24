@@ -1,12 +1,12 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an array of 48-byte entries giving
-// its storage back unless the top bit of its capacity is set.
+// The hull stores three 48-byte vertex blocks inline. The high capacity bit prevents the
+// destructor from freeing storage the array does not own.
+
 #ifndef HULL_ARRAY_316DA0_INLINE
 #define HULL_ARRAY_316DA0_INLINE
 #include "allocated_hull_shape.h"
 #include "physics_allocator.h"
 
-// Manages packed vertex blocks with space for three blocks inside the hull.
 // @retail 0x316da0
 inline s_havok_hull_vertex_array::~s_havok_hull_vertex_array()
 {

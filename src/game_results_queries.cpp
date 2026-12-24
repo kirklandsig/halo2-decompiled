@@ -1,21 +1,16 @@
+// @flags /O2 /Gr
+/* What the statistics screen reads from the results of a finished multiplayer game
+   (postgame_statistics.cpp). The queries answer only once the results are valid and final. The two
+   functions that store the score and standing of a player or team work only before that, while the game is
+   recorded. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "input_record.h"
 
-// @flags /O2 /Gr
-
-/* GAME_RESULTS_QUERIES.CPP: the queries of the game results (the record that the
-   "game-results" message carries, game_results_record_and_updates.cpp) that the postgame
-   carnage report reads (postgame_statistics.cpp), and the two calls that store a
-   player's and a team's score and standing while the game runs. A query
-   answers only once the results are both valid (g_game_results.valid) and final
-   (g_game_results.final); a store happens only while they are kept (g_game_results.enabled) and not
-   yet final. The players' entries are reached through input_device() */
-
-/* the teams' entries: active, standing (unknown01) and score (value) */
-
-/* a player's statistic of one category (the 45 blocks of 8 counters at
-   +0x9c of each player's counters) */
+/* Gets a player's count for one category of damage, or -1. statistic is 0 kills, 1 deaths, 2 betrayals,
+   3 suicides, 4 shots fired, 5 shots that hit or 6 headshots. category is one of the 45 of
+   game_results_category_from_damage_type. */
 // @retail 0x001969d0
 long game_results_get_player_category_statistic(long player, long statistic, long category)
 {
@@ -27,7 +22,7 @@ long game_results_get_player_category_statistic(long player, long statistic, lon
 	return lookup_hit_value;
 }
 
-/* how many of one medal (0..31) a player earned */
+/* how many of one medal (0 to 31) a player earned, or -1 */
 // @retail 0x00196a10
 long game_results_get_player_medal_count(long player, long medal)
 {
@@ -39,7 +34,7 @@ long game_results_get_player_medal_count(long player, long medal)
 	return medal_count;
 }
 
-/* one of the two statistics a player holds against another player */
+/* how often a player killed another one (statistic 0) or was killed by that one (statistic 1), or -1 */
 // @retail 0x00196a50
 long game_results_get_player_versus_statistic(long player, long opponent, long statistic)
 {
@@ -51,7 +46,7 @@ long game_results_get_player_versus_statistic(long player, long opponent, long s
 	return value;
 }
 
-/* the game type, which picks the statistics the report shows */
+/* the game type (s_game_results), which decides the statistics that are shown, or 0 */
 // @retail 0x00196a90
 long game_results_get_game_type()
 {
@@ -63,6 +58,8 @@ long game_results_get_game_type()
 	return game_type;
 }
 
+/* Stores a player's score and standing, 0 for first place. The score is cut to 16 bits, not clamped as that
+   of a team is. */
 // @retail 0x00196ab0
 void game_results_set_player_score(long player, long score, short standing)
 {
@@ -73,7 +70,7 @@ void game_results_set_player_score(long player, long score, short standing)
 	}
 }
 
-/* stores a team's score, clamped to a short, and standing */
+/* stores a team's score, clamped to 16 bits, and its standing, 0 for first place */
 // @retail 0x00196b00
 void game_results_set_team_score(long team, long score, char standing)
 {
@@ -114,7 +111,7 @@ long game_results_get_team_score(long team)
 	return score;
 }
 
-/* Bit 0 of the variant flags selects the team's standing in team games. */
+/* a player's standing, which in a team game is that of the player's team, or -1 */
 // @retail 0x00196bf0
 long game_results_get_player_standing(long player)
 {
@@ -141,6 +138,7 @@ long game_results_get_player_standing(long player)
 	return standing;
 }
 
+/* a team's standing; without an answer this is 0, the same as first place */
 // @retail 0x00196c60
 long game_results_get_team_standing(long team)
 {
@@ -152,11 +150,11 @@ long game_results_get_team_standing(long team)
 	return standing;
 }
 
-/* a player's name, a wide string (empty when there is none) */
+/* a player's name as a wide string, empty when there is none */
 // @retail 0x00196ca0
 void *game_results_get_player_name(long player)
 {
-	void *name = (void *)L"";  /* the empty string at 0x450aac */
+	void *name = (void *)L"";
 	if (g_game_results.valid && g_game_results.final && player != NONE && input_device(player)->active)
 	{
 		name = input_device(player)->data;
@@ -164,7 +162,7 @@ void *game_results_get_player_name(long player)
 	return name;
 }
 
-/* a player's identifier (the s_id_triplet at +2 of its entry) */
+/* a player's identifier (an s_id_triplet), or null */
 // @retail 0x00196ce0
 void *game_results_get_player_identifier(long player)
 {

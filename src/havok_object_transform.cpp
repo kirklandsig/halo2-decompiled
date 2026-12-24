@@ -1,9 +1,10 @@
+// Object placement changes can move the rigid bodies in the object's physics component.
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
 // @flags /O2 /Gr
 
-void __stdcall havok_component_reposition_bodies(long arg_0, s_havok_component *arg_1);
+void __stdcall havok_component_reposition_bodies(long component_index, s_havok_component *component);
 struct s_havok_transform_flags
 {
  long field_0;
@@ -23,19 +24,20 @@ struct s_havok_transform_flags
  byte field_8[0xa0 - 8];
 };
 
-// Updates body transforms after an object moves if the component flags and the caller's option allow it.
+// Forcing an update still respects the placement block and skips rotation-only changes for components
+// that ignore rotation. The repeated test for blocked matches the original code.
 // @retail 0x1c4a80
-void havok_object_sync_body_placement(long arg_0, bool arg_1, bool arg_2)
+void havok_object_sync_body_placement(long object_index, bool position_unchanged, bool force)
 {
- long local_0 = havok_object_get(arg_0)->havok_component_index;
- if (local_0 != NONE)
+ long index = havok_object_get(object_index)->havok_component_index;
+ if (index != NONE)
  {
-  s_havok_transform_flags *local_1 = &((s_havok_transform_flags *)g_havok_components->data)[local_0 & 0xffff];
-  if (!(bool)local_1->ignores_rotation || !(byte)arg_1)
+  s_havok_transform_flags *flags = &((s_havok_transform_flags *)g_havok_components->data)[index & 0xffff];
+  if (!(bool)flags->ignores_rotation || !(byte)position_unchanged)
   {
-   bool local_2 = (bool)local_1->blocks_placement_sync;
-   if (!local_2 && !(bool)local_1->requires_forced_sync || (byte)arg_2 && !local_2)
-    havok_component_reposition_bodies(local_0, (s_havok_component *)local_1);
+   bool blocked = (bool)flags->blocks_placement_sync;
+   if (!blocked && !(bool)flags->requires_forced_sync || (byte)force && !blocked)
+    havok_component_reposition_bodies(index, (s_havok_component *)flags);
   }
  }
 }

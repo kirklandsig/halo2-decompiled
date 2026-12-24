@@ -1,5 +1,5 @@
-/* LINK_ENDPOINTS_AND_ROUTES.H: the network link (src/link_endpoints_and_routes.cpp), as the message
-   gateway (src/out_of_band_packets.cpp) sends through it */
+/* The message gateway uses the packet link to send a bit stream without an established connection.
+   The optional size includes transport overhead. */
 
 #ifndef LINK_ENDPOINTS_AND_ROUTES_H
 #define LINK_ENDPOINTS_AND_ROUTES_H

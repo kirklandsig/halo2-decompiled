@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-// Update the active unit requests, retaining changes made by callbacks.
+// Runs the actions that a unit has under way, once a tick. unit_request_dispatch.cpp has the request types
+// that start them and their handlers.
 #include "base_definitions.h"
 #include "globals.h"
 
@@ -8,7 +9,7 @@ typedef bool (__stdcall *t_unit_request_proc)(long unit_index, s_unit_request *r
 typedef bool (__stdcall *t_unit_request_update_proc)(long unit_index, long type);
 typedef void (__stdcall *t_unit_request_end_proc)(long unit_index, long type);
 
-// Same definition as the existing table in unit_request_dispatch.cpp.
+// The handlers of a request type, as unit_request_dispatch.cpp describes them.
 struct s_unit_request_definition
 {
     t_unit_request_proc perform;
@@ -24,13 +25,16 @@ struct s_request_owner_object_slot
     byte *object;
 };
 
+// The start of a unit's actions, at the offset that the unit holds at +0x346: a bit for each active request
+// type.
 struct s_unit_action_flags
 {
     dword unknown00;
     dword active[2];
 };
 
-// Updates each active action, clears those that stop and reports whether any callback asked to continue.
+// Updates each active action and clears those whose update handler returns false. Returns whether any goes
+// on. Actions without an update handler stay active here and do not count.
 // @retail 0xe6830
 bool __stdcall unit_action_advance_active_requests(long unit_index)
 {
@@ -49,6 +53,7 @@ bool __stdcall unit_action_advance_active_requests(long unit_index)
                     result = true;
                 else
                 {
+                    // Written this way to match the original's code.
                     long byte_offset = (type >> 5) * 4;
                     *(dword *)(byte_offset + (byte *)block + 4) &= ~mask;
                 }

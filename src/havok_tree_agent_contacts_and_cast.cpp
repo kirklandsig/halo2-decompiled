@@ -1,8 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): queries of one shape against a shape
-// holding a tree of parts that keep an agent for each part the first shape
-// overlaps: the agents are brought up to date, then each runs its query
-// against its part. Each phase is marked in the timing stream.
+// Contact queries and linear casts first update the agents for children that might touch
+// the other shape. Timing marks separate this tree search from the narrow phase, where
+// each agent tests its child.
 #include "havok_agent_queries.h"
 #include "havok_timer_marks.h"
 
@@ -22,11 +21,11 @@ public:
 	virtual void slot_10() {}
 	virtual void slot_11() {}
 	virtual void slot_12() {}
-	// a container's part, built in the buffer given when it must be
+
+	// The collection can build the requested child in the caller's buffer.
 	virtual c_havok_part_container const *part(long key, char *buffer) const { return 0; }
 };
 
-// a shape holding a tree over the parts of a container
 class c_havok_part_tree_shape : public c_havok_part_container
 {
 public:
@@ -35,8 +34,6 @@ public:
 	c_havok_part_container const *container;
 };
 
-// one side of a query: a shape, the key of the part concerned, where it sits,
-// and the side it is a part of
 struct s_havok_part_container_side
 {
 	c_havok_part_container const *shape;
@@ -45,7 +42,7 @@ struct s_havok_part_container_side
 	s_havok_part_container_side const *parent;
 };
 
-// runs the queries of one part of a pair
+// Slot 2 finds closest points, slot 3 casts along a path and slot 4 processes contacts.
 class c_havok_part_agent
 {
 public:
@@ -56,34 +53,31 @@ public:
 	virtual void slot_4(void const *a, void const *b, void const *input, void *collector) {}
 };
 
-// a part's shape and key, set together
 struct s_havok_part_shape_and_key
 {
 	c_havok_part_container const *shape;
 	long key;
 };
 
-// one side of a query whose shape and key are set together
+// Only the shape and key change between tests. Each child uses the tree body's placement.
 struct s_havok_part_query_side : s_havok_part_shape_and_key
 {
 	void const *placement;
 	s_havok_part_container_side const *parent;
 };
 
-// the agent entries and their count, as an array
 struct s_havok_part_agent_array
 {
 	s_havok_part_agent_entry *data;
 	long size;
 };
 
-// one past the last entry
 inline s_havok_part_agent_entry *havok_part_agents_end(s_havok_part_agent_array &array)
 {
 	return array.data + array.size;
 }
 
-// Collects the contacts of a tree shape through its child agents.
+// The child's key and parent identify which part of the tree produced each contact.
 // @retail 0x2ea410
 void c_havok_tree_contact_view::havok_tree_agent_collect_contacts(void const *a, void const *b, void const *input, void *collector)
 {
@@ -108,7 +102,8 @@ void c_havok_tree_contact_view::havok_tree_agent_collect_contacts(void const *a,
 	havok_timer_try_append("lt");
 }
 
-// Casts along a path against a tree shape through its child agents.
+// The swept bounds cover the whole path. The optional second collector receives contacts
+// within the query tolerance at the starting position.
 // @retail 0x2ea530
 void c_havok_tree_linear_cast::havok_tree_agent_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {

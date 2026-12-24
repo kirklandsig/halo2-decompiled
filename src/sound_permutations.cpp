@@ -1,14 +1,15 @@
 // @flags /O2 /arch:SSE /Gr
-/* SOUND_PERMUTATIONS.CPP: the length of a sound permutation in seconds (an
-   outside function the looping sound code in sound_impulse_slot_acquire, sound_impulse_permutation_time_left
-   and sound_impulse_update_unit_animations needs) */
+/* The history of the sounds whose class keeps one apart, such as spoken lines, so that a permutation is not
+   heard again too soon. In g_sound_permutation_history a pitch range has one bit for each permutation
+   played, then the permutation played last in as few bits as hold any of them, then a replay timer of 5
+   bits. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "hud_messages.h"
 
-/* a sound tag's definition, as this file reads it */
+/* A sound's definition; duration is in milliseconds. */
 struct s_sound_duration_definition
 {
 	byte unknown00[0x10];
@@ -19,6 +20,8 @@ real sound_permutation_sample_count(long definition_index, long pitch_range_inde
 real sound_definition_permutation_duration(long definition_index, long pitch_range_index, long permutation_index, real pitch);
 bool game_has_two_players();
 
+// The length in seconds of a permutation, or of the whole sound if the reference names none. In a cooperative
+// campaign it is the length stored with the permutation, else it is computed from the size of its data.
 // @retail 0x20b3c0
 real sound_permutation_reference_duration(long definition_index, s_sound_permutation_reference const *reference)
 {
@@ -47,7 +50,7 @@ real sound_permutation_reference_duration(long definition_index, s_sound_permuta
 	return result * 0.001f;
 }
 
-/* a sound tag's pitch ranges, as the permutation choice reads them */
+/* A sound's definition, with its pitch ranges. */
 struct s_sound_choice_definition
 {
 	byte unknown00[8];
@@ -68,7 +71,7 @@ extern byte *g_sound_permutation_history;
 #define BIT_VECTOR_SET(vector, bit, value) ((value) ? (((dword *)(vector))[(bit) >> 5] |= (1 << ((bit) & 31))) : (((dword *)(vector))[(bit) >> 5] &= ~(1 << ((bit) & 31))))
 #define SET_BIT(flags, bit, value) ((value) ? ((flags) |= (1 << (bit))) : ((flags) &= ~(1 << (bit))))
 
-/* a number in [lower, upper) from the second random seed */
+/* A random number from lower to upper - 1. Steps g_random_seeds->seed. */
 // @retail 0x20b100
 long sound_random_range(short lower, short upper)
 {
@@ -78,9 +81,9 @@ long sound_random_range(short lower, short upper)
 	return (short)(lower + (((dword)(upper - lower) * (*seed >> 16)) >> 16));
 }
 
-/* chooses the permutation of a sound with one pitch range to play next,
-   keeping the permutations played and the last one chosen in the bits of
-   g_sound_permutation_history */
+/* Chooses the permutation of a sound to play next and records it in the history. Without a history the
+   choice is plainly random. A sound that has not exactly one pitch range gives NONE for both indices.
+   all_used, which may be NULL, tells whether every permutation was used now. */
 // @retail 0x20b140
 void sound_choose_permutation(long definition_index, s_sound_permutation_reference *reference, bool *all_used)
 {
@@ -148,7 +151,9 @@ void sound_choose_permutation(long definition_index, s_sound_permutation_referen
 	reference->permutation_index = NONE;
 }
 
-// Returns the permutation count for a single pitch range and writes the used mask for up to 32 choices.
+// Writes the mask of the first 32 permutations played and returns the number of permutations. For a sound
+// that has not exactly one pitch range it returns 0 and leaves mask alone. It does not check that there is
+// a history.
 // @retail 0x20afb0
 short sound_permutation_history_get_mask(long definition_index, dword *mask)
 {
@@ -171,7 +176,8 @@ short sound_permutation_history_get_mask(long definition_index, dword *mask)
 	return result;
 }
 
-// Sets the used flags for up to 32 permutations of a sound with one pitch range.
+// Sets which of the first 32 permutations count as played. False if the sound has not exactly one pitch
+// range. It does not check that there is a history.
 // @retail 0x20b050
 bool sound_permutation_history_set_mask(long definition_index, dword mask)
 {
@@ -192,8 +198,9 @@ bool sound_permutation_history_set_mask(long definition_index, dword mask)
 	return result;
 }
 
+// Written this way to match the original's code.
 #pragma inline_depth(0)
-// Checks whether a sound still has time left on its replay timer.
+// Tells whether the replay timer of a sound, which sound_set_cooldown starts, still runs.
 // @retail 0x20b5c0
 bool sound_is_on_cooldown(long definition_index)
 {
@@ -209,10 +216,10 @@ bool sound_is_on_cooldown(long definition_index)
 			{
 				long count = set->count;
 				long offset = count + (short)log2_ceiling_plus_one(count);
-				long local_0 = bit_index + offset;
-				for (long i = 0; i < 5; i++, local_0++)
+				long timer_bit = bit_index + offset;
+				for (long i = 0; i < 5; i++, timer_bit++)
 				{
-					if (BIT_VECTOR_TEST(g_sound_permutation_history, local_0))
+					if (BIT_VECTOR_TEST(g_sound_permutation_history, timer_bit))
 					{
 						result = true;
 						break;
@@ -225,8 +232,6 @@ bool sound_is_on_cooldown(long definition_index)
 }
 #pragma inline_depth(255)
 
-
-
 struct s_tag_iterator
 {
     long unknown00;
@@ -237,6 +242,7 @@ struct s_tag_iterator
 };
 long cache_list_find_next(s_tag_iterator *iterator);
 
+/* The flags of a sound class. */
 struct s_sound_timer_flags
 {
     byte unknown00[0xa];
@@ -245,7 +251,8 @@ struct s_sound_timer_flags
     word remaining : 10;
 };
 
-// Periodically decrements active replay timers for sounds in timed categories.
+// Takes one step off the replay timers of all sounds whose class uses them, every 56.25 seconds of a
+// campaign.
 // @retail 0x20b660
 void sound_update_cooldowns(void)
 {
@@ -270,6 +277,7 @@ void sound_update_cooldowns(void)
                 if (bit_index != NONE)
                 {
                     long count = set->count;
+                    // Written this way to match the original's code.
                     short const &width = (short)log2_ceiling_plus_one(count);
                     long offset = bit_index + count + width;
                     short timer = 0;

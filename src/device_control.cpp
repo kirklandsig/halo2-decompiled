@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* DEVICE_CONTROL.CPP: placement, touch handling, and control switching.
-   See docs/device_control.md for the original-object mapping. */
+/* Controls, the devices that a unit switches by touch: a toggle switch, an on button, an off button and a
+   call button, which asks for a set value. A control passes the value on to a device group. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -14,6 +14,7 @@ enum e_control_type
 	_control_call_button
 };
 
+/* a control (the object data); flag 1: it can be used from both sides */
 struct s_control_object_view
 {
 	long definition_index;
@@ -68,7 +69,8 @@ bool __stdcall device_group_request_value(long group_index, real value);
 void device_play_effect(long object_index, long tag_index);
 PRIVATE void control_activate(long control_index);
 
-// Copies the flags and the text override of a control from its scenario placement.
+// Copies the flags and the text override of a control from its scenario placement, which counts the override
+// from 1, with 0 for none.
 // @retail 0x11b980
 void __stdcall control_place_from_scenario(long control_index, s_scenario_control_view *placement)
 {
@@ -81,7 +83,7 @@ void __stdcall control_place_from_scenario(long control_index, s_scenario_contro
 	control->hud_override_index = placement->hud_override_string_list_index - 1;
 }
 
-// Switches a control when a unit uses it, if its definition is triggered that way.
+// Switches a control when a unit uses it, if its definition is triggered by touch (trigger 0).
 // @retail 0x11b9d0
 void control_touched_by_unit(long control_index, long unit_index)
 {
@@ -138,8 +140,8 @@ PRIVATE void control_activate(long control_index)
 	}
 }
 
-/* Actual control type definition at g_object_type_control: callbacks through its
-   placement callback, then the type list (object, device, control). */
+/* The object type of the controls. Of its callbacks only the placement one is set; types lists what a control
+   is built on (object, device, control). */
 struct s_control_type_definition_view
 {
 	char const *name;

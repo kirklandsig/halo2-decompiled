@@ -1,4 +1,5 @@
-/* LEVEL_CATALOG.H: the lookup tables of 19c1d0 */
+/* The campaign catalog pairs a campaign ID (key0) and map ID (key1) with a scenario path (name).
+   The game uses these entries to find the current level and advance through the campaign by map ID. */
 
 #ifndef LEVEL_CATALOG_H
 #define LEVEL_CATALOG_H

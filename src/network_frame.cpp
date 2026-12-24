@@ -1,29 +1,23 @@
 // @flags /O2 /Gr
-/* NETWORK_FRAME.CPP: opening and closing the network link and the
-   observer's activity with the network. Nothing in retail calls
-   these or holds their addresses. */
+/* The game updates network services and sends pending messages each frame, including during loading.
+   Transport callbacks open and close the link as connectivity changes. */
 
 #include "base_definitions.h"
 #include "session_channel_observer.h"
 
 class c_packet_link;
 
-/* link_connection.cpp */
 extern bool g_network_subsystems_running;
 
-/* the link and the observer of the network */
 c_packet_link *g_network_packet_transport;
 s_network_observer *g_network_channel_monitor;
 
-/* link_endpoints_and_routes.cpp */
 bool network_link_open(c_packet_link *link);
 void network_link_close(c_packet_link *link);
 void network_link_close_connections(c_packet_link *link);
 
-/* network_link_on_transport_startup and network_link_on_transport_shutdown keep the standard convention (ret 4,
-   the argument unused): no data or code in retail holds their addresses and nothing calls
-   them. Their bodies match byte for byte with the standard marker; without
-   it LTCG drops the unused argument (plain ret). */
+/* network_create_subsystems registers both transport callbacks. Each takes an unused context
+   argument to match the original calling convention. */
 // @retail 0x8e090 standard
 void __stdcall network_link_on_transport_startup(long unused)
 {
@@ -35,7 +29,7 @@ void __stdcall network_link_on_transport_startup(long unused)
 	}
 }
 
-// Closes the connections and the link and stops the observer when the transport shuts down.
+// The connections close before the link. The observer stops controlling bandwidth.
 // @retail 0x8e0b0 standard
 void __stdcall network_link_on_transport_shutdown(long unused)
 {
@@ -66,7 +60,8 @@ void entry_table_flush_updates(c_entry_table *table);
 void network_link_update_connections(c_packet_link *link);
 void network_message_gateway_send_pending_messages(s_network_message_gateway *gateway);
 
-// Updates the sessions, observer and connections after the game has run, and sends what is waiting.
+// All three sessions and the observer use the same timestamp while preparing outgoing traffic.
+// The distributed host flushes changed entities before the connections send their packets.
 // @retail 0x8dfc0
 void network_send_frame_updates(void)
 {
@@ -81,6 +76,7 @@ void network_send_frame_updates(void)
   {
    c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
    long state = world->state;
+   // The overlapping tests for world state 4 match the original code.
    if (state && g_current_game_options && g_current_game_options->is_running && (state == 4 || state == 5) && state != 3 && state != 5)
     entry_table_flush_updates((c_entry_table *)&world->distribution->replicated_entries);
   }
@@ -90,7 +86,6 @@ void network_send_frame_updates(void)
   g_network_time_fixed_value = GetTickCount();
  }
 }
-
 
 void transport_update(void);
 void bandwidth_estimate_update(void);
@@ -105,7 +100,8 @@ void player_configuration_cache_update(void);
 void pending_messages_start_transfers(void);
 void online_result_upload_update(void);
 
-// Updates the transport, searches, online tasks, voice and other network services for a frame.
+// The transport runs even while the other services are stopped. Once active, searches, voice
+// and online tasks share a fixed network time for this update.
 // @retail 0x8df50
 void network_update_services(void)
 {

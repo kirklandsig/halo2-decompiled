@@ -1,7 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* STRUCTURE_CLUSTER_LOOKUP.CPP: the cluster of a leaf of the structure bsp (the file of
-   structure_location.cpp; its own /Ob1 file because retail calls it out of line
-   from the camera code) */
+/* Two lookups in the loaded structure bsp, the level's geometry, which is divided into clusters: the cluster
+   that a leaf belongs to, and whether one cluster can be seen from another. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -18,6 +17,7 @@ struct s_structure_leaves_view
 	s_structure_leaf_view *leaves;
 };
 
+// Returns the cluster of a leaf, or NONE if the leaf is NONE.
 // @retail 0x11bff0
 long structure_leaf_cluster_get(long leaf_index)
 {
@@ -42,7 +42,8 @@ struct s_structure_cluster_visibility_view
 	long cluster_count;
 };
 
-// Tells whether one cluster of the structure can be seen from another.
+// Tells whether one cluster can be seen from another. The table has a row of bits for each cluster, filled up
+// to whole dwords, with one bit for every cluster.
 // @retail 0x11c010
 bool structure_cluster_can_see_cluster(short row, short column)
 {

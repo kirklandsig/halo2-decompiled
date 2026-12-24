@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* CHARACTER_PHYSICS_WALKING.CPP: the state of a moving physics shape (0x74 bytes) and
-   the side of a contact it touches */
+/* The physics of walking characters, bipeds and creatures alike: which contacts carry a character, how it
+   moves along with a platform or another body it stands on, and its velocity, upright direction and ground
+   surface in each tick. One query of an object's collision model with a sphere is here too. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -59,7 +60,9 @@ void collision_bsp_expand_sphere_hits(s_collision_bsp_feature_hits const *hits, 
     transform4x3f const *matrix, real height, real thickness,
     long object_index, long position, s_collision_shape_buffer *collection);
 
-// Tests a sphere in each active node frame and adds the intersecting BSP features to the collection.
+// Tests a sphere against each BSP of an object's collision model, in the frame of the node that the BSP hangs
+// on, and adds shapes for the surfaces, edges and vertices it touches to the collection. True if there are
+// any.
 // @retail 0x1f0230
 bool __stdcall collision_model_gather_sphere_hits(s_lookup *lookup, point3f const *point, real radius,
     real height, real thickness, s_collision_shape_buffer *collection)
@@ -101,6 +104,9 @@ bool __stdcall collision_model_gather_sphere_hits(s_lookup *lookup, point3f cons
 
 #define PIN(x, lower, upper) ((x) < (lower) ? (lower) : ((x) > (upper) ? (upper) : (x)))
 
+/* What a walking character keeps between ticks. point is not a place but the velocity of the platform that
+   carries the character. walk_ticks counts the movement steps since the reset, up to 254, though it is
+   declared as a bool. The support fields and matrix belong to the body the character stands on. */
 struct s_shape_state
 {
 	point3f point;
@@ -123,6 +129,7 @@ extern short g_surface_material_none;
 extern short g_havok_default_material_index;
 
 // Clears support and movement history and restores the default surface normal, material and transform.
+// The volatile stores are written this way to match the original's code.
 // @retail 0x1f03e0
 void character_physics_reset_walker(s_shape_state *state)
 {
@@ -139,20 +146,22 @@ void character_physics_reset_walker(s_shape_state *state)
 	state->matrix = *g_real_math_identity_matrix4x3;
 }
 
-/* the contact at a surface and the side it faces */
+/* the input of a movement step as the next function reads it: normal holds the movement controls */
 struct s_shape_contact
 {
 	byte unknown00[0xdc];
 	vector3f normal;
 };
 
+/* the result of a movement step as the next function writes it: side is the direction of the movement */
 struct s_shape_side
 {
 	long unknown0;
 	long side;
 };
 
-// Chooses a step direction from the sign and dominant horizontal component of the movement controls.
+// Chooses the direction for the movement animation from the larger horizontal component of the controls:
+// 2 right, 3 left, 4 forward or 5 back. Without any input the direction stays as it was.
 // @retail 0x1f1930
 void character_physics_select_step_direction(s_shape_side *side, s_shape_contact const *contact)
 {
@@ -175,7 +184,7 @@ void character_physics_select_step_direction(s_shape_side *side, s_shape_contact
 	}
 }
 
-/* the havok components (g_havok_components, 0xa0 bytes) and their materials */
+/* a contact of a havok component and the component itself, as the next function reads them */
 struct s_component_material
 {
 	byte unknown00[0x12];
@@ -190,23 +199,29 @@ struct s_component
 	byte unknown8c[0xa0 - 0x8c];
 };
 
-// Saves the ground normal and the contact material, using the default material if no contact was selected.
+// Saves the ground's normal and material. material_index is the index of a contact, or -1 for the default
+// material. The union and the repeated test are written this way to match the original's code.
 // @retail 0x1f1df0
 void character_physics_set_ground_surface(s_shape_state *state, long component_index, long material_index, vector3f const *normal)
 {
-	union { short motion_sample; word ground_material_index; } local_0;
-	local_0.motion_sample = 0;
+	union { short motion_sample; word ground_material_index; } contact_material;
+	contact_material.motion_sample = 0;
 	s_component *component = (s_component *)(g_havok_components->data + (component_index & 0xffff) * sizeof(s_component));
 
 	state->normal = *normal;
 	if (material_index != NONE)
-		local_0.motion_sample = component->materials[material_index].material;
+		contact_material.motion_sample = component->materials[material_index].material;
 	if (material_index == NONE)
 		state->material = g_havok_default_material_index;
 	else
-		state->material = (short)local_0.ground_material_index;
+		state->material = (short)contact_material.ground_material_index;
 }
 
+/* The input of a movement step (character_physics_initialize_movement_input and
+   character_physics_set_walking_input fill it). flags: bit 0 the body's physics is active, bit 2 the
+   character is in the air, bit 3 it slips, bit 4 it is stunned. transform is the place of the supporting body
+   in the last tick, normal the ground's, velocity the character's current one and input the velocity it wants
+   in its own axes. damping is the part of the recovery from the stun that is left. */
 struct s_shape_carrier_contact
 {
 	byte unknown00[8];
@@ -241,6 +256,7 @@ typedef char assert_shape_carrier_contact_up[(offsetof(s_shape_carrier_contact, 
 typedef char assert_shape_carrier_contact_input[(offsetof(s_shape_carrier_contact, input) == 0x138) ? 1 : -1];
 typedef char assert_shape_carrier_contact_direct_acceleration[(offsetof(s_shape_carrier_contact, direct_acceleration) == 0x148) ? 1 : -1];
 
+/* the start of s_shape_state as the platform code uses it */
 struct s_shape_carrier_state
 {
 	vector3f previous_velocity;
@@ -252,8 +268,8 @@ bool havok_component_sample_point_motion(long component_index, vector3f *previou
 	transform4x3f const *transform, transform4x3f *matrix, vector3f *velocity,
 	vector3f *delta_velocity, matrix3x3 *rotation);
 
-/* what a step of the shape gives back: character_physics_step_walker (matched) reads and writes the same fields
-   */
+/* The result of a movement step. flags: bit 0 the character slips, bit 3 it moves with a platform.
+   carrier_velocity is the velocity of what the character stands on. */
 struct s_shape_carrier_output
 {
 	dword flags;
@@ -265,7 +281,8 @@ struct s_shape_carrier_output
 	vector3f carrier_velocity;
 };
 
-// Samples velocity, velocity change and rotation at the character position on a listed moving platform.
+// Samples the velocity, its change since the last tick and the rotation of the moving platform that carries
+// the character, at the character's position. False if nothing in g_object_carrier_list carries it.
 // @retail 0x1f1e50
 bool character_physics_sample_platform_motion(s_shape_carrier_state *state, s_shape_carrier_contact const *contact,
 	vector3f *velocity, vector3f *delta_velocity, matrix3x3 *rotation)
@@ -290,8 +307,7 @@ bool character_physics_sample_platform_motion(s_shape_carrier_state *state, s_sh
 	return result;
 }
 
-/* the surfaces' minimum and maximum heights: whether the shape stands at a
-   height it can step to */
+/* a contact of a havok component as the next function reads it */
 struct s_shape_ground
 {
 	byte unknown00[0x1c];
@@ -300,7 +316,10 @@ struct s_shape_ground
 	real height;
 };
 
-// Tests whether a contact stays close enough to the foot of the character to provide support.
+// Tests whether a contact is close enough to the bottom sphere of the character to support it. height is the
+// sphere's radius and base its lowest point; the contact may lie up to 0.1 inside the sphere (0.25 when
+// moving) and up to 0.2 outside (0.1 when stepping is set, which means that the character is in the air).
+// When moving is set, the contact is first moved along velocity for one tick.
 // @retail 0x1f2e60
 bool character_physics_is_contact_reachable(s_shape_ground const *ground, bool moving, vector3f const *velocity, point3f const *base, bool stepping, real height)
 {
@@ -342,7 +361,11 @@ void havok_component_rigid_body_point_velocity_get(vector3f *velocity, long rigi
 void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
 int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 real vehicle_get_parking_brake_strength(long vehicle_index);
-// Finds the best aligned support body and gets its point velocity and rotation when contact continues.
+
+// Finds the reachable contact whose normal is closest to the ground's, within 30 degrees, and remembers its
+// body as the support. If the character already stood on that body in the last tick, gives the body's
+// velocity at the character and its rotation since then. A vehicle with its parking brake fully on gives
+// none.
 // @retail 0x1f1ee0
 bool character_physics_track_support_body(s_shape_carrier_contact const *contact, s_shape_state *state,
     vector3f *velocity, matrix3x3 *rotation)
@@ -417,7 +440,10 @@ PRIVATE inline void contact_cross(vector3f const *a, vector3f const *b, vector3f
     out->k = a->i * b->j - a->j * b->i;
 }
 
-// Combines up to three contact normals into a support direction for the requested movement.
+// Combines the normals of up to three contacts into one for the ground. One contact gives its own, two give
+// the first or the average, whichever opposes the desired direction more, and three give up. If a reachable
+// contact leans over the character, two give the normal at right angles to it and to the crease between them,
+// and three give up without its part along that contact's normal.
 // @retail 0x1f2a80
 void character_physics_compute_support_normal(byte const *request, bool moving,
     vector3f const *desired, long const *indices, long count, vector3f *out, vector3f const *velocity)
@@ -486,13 +512,16 @@ void character_physics_compute_support_normal(byte const *request, bool moving,
     vector3f_normalize_or_default(out, g_real_math_up3d);
 }
 
-PRIVATE __forceinline byte character_physics_can_follow_surfaces(dword arg_0)
+/* movement flag bit 3: the character turns its up vector to the surface it stands on */
+PRIVATE __forceinline byte character_physics_can_follow_surfaces(dword movement_flags)
 {
-	return (arg_0 >> 3) & 1;
+	return (movement_flags >> 3) & 1;
 }
 
 PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 
+/* Gets the axis of the turn from the old up vector to the normal; false if the two already agree. For
+   opposite vectors the axis is the old up vector itself. */
 PRIVATE __forceinline bool contact_prepare_turn(vector3f const *old_up, vector3f const *normal,
     vector3f *up, vector3f *axis)
 {
@@ -507,6 +536,8 @@ PRIVATE __forceinline bool contact_prepare_turn(vector3f const *old_up, vector3f
     return true;
 }
 
+/* The forward vector laid into the plane of the normal. If it points along the normal, the up vector is used
+   in its place; false if that fails too. */
 PRIVATE __forceinline bool contact_project_forward(s_shape_carrier_contact const *state,
     vector3f const *normal, vector3f *forward)
 {
@@ -520,6 +551,7 @@ PRIVATE __forceinline bool contact_project_forward(s_shape_carrier_contact const
     return vector3f_normalize_get_length(forward) != 0.0f;
 }
 
+/* turns the up vector toward the normal by at most 300 degrees (5.236 radians) a second */
 PRIVATE __forceinline void contact_limit_up(s_shape_carrier_contact const *state, vector3f const *normal,
     vector3f *up)
 {
@@ -537,7 +569,8 @@ PRIVATE __forceinline void contact_limit_up(s_shape_carrier_contact const *state
     }
 }
 
-// Keeps the character upright or turns it gradually toward the ground normal and adjusts its facing.
+// Keeps the character upright, or turns it gradually toward the ground's normal if it can follow surfaces,
+// and makes its forward vector fit.
 // @retail 0x1f1460
 void character_physics_orient_walker(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
@@ -568,33 +601,30 @@ void character_physics_orient_walker(s_shape_state const *ground, vector3f *up_r
 
 struct s_physics_globals;
 extern s_physics_globals *g_physics_globals;
+/* see the end of character_physics_compute_walking_velocity */
 real g_character_walking_accel_margin = 0.5f;
 real normalize2d(point2f *v);
 bool __stdcall vector3f_limit_length(vector3f *vector, real maximum);
 
-/* retail sums these dots (k + j) + i (0x1f1202-0x1f12be in character_physics_compute_walking_velocity,
-   0x1f2981-0x1f29af in character_physics_find_walkable_support); the parentheses keep that grouping, an
-   unparenthesized k, j, i chain is regrouped (i + k) + j by the compiler */
+/* the dot product; the parentheses are written this way to match the original's code */
 PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b)
 {
     return (a.k * b.k + a.j * b.j) + a.i * b.i;
 }
 
-
-PRIVATE __forceinline void vector3f_cross_product(vector3f const *arg_0, vector3f const *arg_1, vector3f *arg_2)
+PRIVATE __forceinline void vector3f_cross_product(vector3f const *a, vector3f const *b, vector3f *out)
 {
-    real local_0 = arg_0->j * arg_1->k - arg_0->k * arg_1->j;
-    real local_1 = arg_0->k * arg_1->i - arg_0->i * arg_1->k;
-    real local_2 = arg_0->i * arg_1->j - arg_0->j * arg_1->i;
-    arg_2->i = local_0;
-    arg_2->j = local_1;
-    arg_2->k = local_2;
+    real cross_i = a->j * b->k - a->k * b->j;
+    real cross_j = a->k * b->i - a->i * b->k;
+    real cross_k = a->i * b->j - a->j * b->i;
+    out->i = cross_i;
+    out->j = cross_j;
+    out->k = cross_k;
 }
 
-
-
-
-// The one-use locals and the order of the flag reads and of the direct arm's copy and step are match-only.
+// Computes the velocity for the next tick. current is the velocity relative to what the character stands on,
+// and flying tells that the character can follow surfaces. The single-use locals and the order of the flag
+// reads are written this way to match the original's code.
 // @retail 0x1f0870
 void character_physics_compute_walking_velocity(s_shape_state *history, vector3f const *current, s_shape_carrier_contact const *state, s_shape_carrier_output *out)
 {
@@ -604,6 +634,7 @@ void character_physics_compute_walking_velocity(s_shape_state *history, vector3f
     bool gravity = ((state->flags >> 3) & 1) != 0;
     if (!(state->flags & 1))
     {
+        /* without active physics the character moves exactly as the input says */
         vector3f left;
         contact_cross(&state->up, &state->facing, &left);
         vector3f scaled;
@@ -616,6 +647,7 @@ void character_physics_compute_walking_velocity(s_shape_state *history, vector3f
     }
     else if (direct)
     {
+        /* in the air: a limited change of the horizontal velocity, and gravity */
         point2f rotated;
         rotated.x = state->facing.i * state->input.i - state->facing.j * state->input.j;
         rotated.y = state->facing.j * state->input.i + state->facing.i * state->input.j;
@@ -638,6 +670,7 @@ void character_physics_compute_walking_velocity(s_shape_state *history, vector3f
     }
     else
     {
+        /* on the ground: the input is laid along the surface, and the slope changes the speed */
         real magnitude = magnitude3d(&state->input);
         vector3f desired;
         if (flying)
@@ -684,6 +717,8 @@ void character_physics_compute_walking_velocity(s_shape_state *history, vector3f
                 desired.k = (state->input.j * left.k + forward.k * state->input.i + state->input.k) * 5.0f;
             }
             vector3f_normalize_get_length(&desired);
+            /* The original compares with the downhill falloff angle twice, so the second arm is never taken
+               and the full downhill scale starts at the falloff angle. */
             if (state->settings->ground_physics.negative_sine_downhill_falloff_angle >= desired.k)
                 magnitude *= state->settings->ground_physics.downhill_velocity_scale;
             else if (state->settings->ground_physics.negative_sine_downhill_falloff_angle > desired.k)
@@ -718,6 +753,8 @@ void character_physics_compute_walking_velocity(s_shape_state *history, vector3f
             limited = delta;
         if (!limited_step || flying)
             gravity = false;
+        /* presses the character against the ground, unless an outside force acts on it or a script has
+           switched this off for a time (ground_adhesion_resume_time of the physics globals) */
         if (!state->has_external_force && *(long *)((byte *)g_physics_globals + 0x18) - g_game_time_globals->game_time <= 0)
         {
             limited.i -= state->normal.i * 0.234f;
@@ -734,6 +771,9 @@ void character_physics_compute_walking_velocity(s_shape_state *history, vector3f
             limited.k -= state->gravity * component_time_step();
         vector3f_add(current, &limited, &out->velocity);
     }
+    /* Without the player's movement settings (movement flag bit 2) the velocity changes in one tick by no
+       more than the change of the input since the last tick, the velocity of what the character stands on and
+       g_character_walking_accel_margin allow. */
     if (!(bool)((state->settings->flags >> 2) & 1) && !(state->flags & 4))
     {
         if (history->last_input_tick != NONE && game_time_clock_tick_count() - 1 == history->last_input_tick)
@@ -760,7 +800,7 @@ void character_physics_compute_walking_velocity(s_shape_state *history, vector3f
         out->flags &= ~1;
 }
 
-
+/* the vector turned by the matrix; the sums are written this way to match the original's code */
 PRIVATE inline void shape_rotate_vector(matrix3x3 const *matrix, vector3f const *input, vector3f *out)
 {
     vector3f copy;
@@ -778,7 +818,9 @@ PRIVATE inline void shape_rotate_vector(matrix3x3 const *matrix, vector3f const 
     out->k = k;
 }
 
-/* one step of the shape against its contact, in the frame of a moving carrier or support when it has one */
+/* Computes the movement of one tick. The velocity is worked out relative to what the character stands on, a
+   moving platform or else another body, and that body's velocity and rotation are added again at the end. A
+   surface that moves things along (surface_velocity_mode of the first rigid body) takes the place of both. */
 // @retail 0x1f0450
 void __stdcall character_physics_step_walker(s_shape_state *history, byte *out, s_shape_carrier_contact const *contact)
 {
@@ -843,15 +885,16 @@ void __stdcall character_physics_step_walker(s_shape_state *history, byte *out, 
     *(byte *)((byte *)history + 0x62) = (byte)(count > 0xfe ? 0xfe : count);
 }
 
-
 extern vector3f *g_real_math_down3d;
 bool platform_get_velocity(long object_index, vector3f *velocity);
 
+/* the order of the sum is written this way to match the original's code */
 PRIVATE __forceinline real projection_sum(real i, real j, real k)
 {
     return (j + i) + k;
 }
 
+/* how fast the velocity moves against the contact's normal */
 PRIVATE __forceinline real approach_speed(s_havok_component_element48 const *contact, vector3f const *velocity)
 {
     return 0.0f - shape_dot(contact->normal, *velocity);
@@ -865,6 +908,7 @@ PRIVATE __forceinline real contact_dot(vector3f const *a, vector3f const *b)
     return projection_sum(i, j, k);
 }
 
+/* the desired direction less amount times the normal; amount is their dot product */
 PRIVATE __forceinline void project_on_plane(vector3f const *desired, vector3f const *normal,
     real amount, vector3f *direction)
 {
@@ -873,6 +917,7 @@ PRIVATE __forceinline void project_on_plane(vector3f const *desired, vector3f co
     vector3d_from_points3d((point3f const *)&along, (point3f const *)desired, direction);
 }
 
+/* the part of the desired direction along the crease between two planes, given by their normals */
 PRIVATE __forceinline void project_on_tangent(vector3f const *desired, vector3f const *a,
     vector3f const *b, vector3f *direction)
 {
@@ -882,10 +927,9 @@ PRIVATE __forceinline void project_on_tangent(vector3f const *desired, vector3f 
     vector3f_scale(&tangent, contact_dot(&tangent, desired), direction);
 }
 
+/* normalizes a vector and gives its old length; one shorter than 0.0001 stays as it is and gives 0 */
 PRIVATE inline real contact_normalize(vector3f *vector)
 {
-    /* grouped (j + i) + k as retail's character_physics_find_walkable_support sum at 0x1f251b-0x1f2535 (the
-   unparenthesized chain compiles (k + j) + i) */
     real length = (real)sqrt(contact_dot(vector, vector));
     if (fabs(length) < 0.0001f)
         return 0.0f;
@@ -893,11 +937,13 @@ PRIVATE inline real contact_normalize(vector3f *vector)
     return length;
 }
 
-/* picks the contacts that hold the shape up while it moves toward the requested direction: the preferred
-   contact or up to three supporting ones (the direction projected onto one contact's plane, then along the
-   crease of two), then the climbing speed against the contacts below the step height and the object touched.
-   The request is the first parameter: with the history pointer first, the final height sum and three contact
-   products load their operands the other way round (byte match). */
+/* Looks for the contacts that hold the character up when it presses along input: the one that opposes the
+   direction most, then again with the direction laid along that contact's plane, then along the crease of
+   two. out is their combined normal and surface the last contact. speed is the highest speed against a
+   contact below the character while it is in the air, and object_index an object it touches, a biped before
+   any other. True if the ground is not too steep to walk on. velocity points to the character's
+   s_shape_state, so that the ground's normal is read from it at +0x64. The request has the layout of
+   s_character_physics_update_input_datum_a; its flag bit 1 means in the air. */
 // @retail 0x1f2250
 bool character_physics_find_walkable_support(byte const *request, vector3f const *velocity, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)
@@ -909,7 +955,6 @@ bool character_physics_find_walkable_support(byte const *request, vector3f const
     *surface = NONE;
     long count = 0;
     *object_index = NONE;
-    /* retail keeps count in the bottom stack slot (0x1f22ce, 0x1f2791) and reads it once per added contact */
     long indices[3];
     if (!moving)
     {
@@ -931,6 +976,8 @@ bool character_physics_find_walkable_support(byte const *request, vector3f const
         relative.k -= velocity->k;
     }
     vector3f desired = relative;
+    /* presses against the component that supported the character in the last step, while it has a contact
+       there that is not too steep */
     if (*(long *)(request + 0x44) != NONE)
     {
         for (long i = 0; i < component->contacts.size; ++i)
@@ -983,7 +1030,6 @@ bool character_physics_find_walkable_support(byte const *request, vector3f const
                     (((*(dword *)(request + 0x18) >> 1) & 1) != 0), (*(s_biped_movement const *const *)request)->radius) &&
                     (!((*(dword *)(request + 0x18) & 2) != 0) || *(long *)(request + 0x44) == NONE || *(long *)(request + 0x44) == candidate->component_b))
                 {
-                    /* retail sums this dot (j + i) + k (0x1f2651-0x1f2671); dot3f compiles (k + j) + i */
                     vector3f const *candidate_normal = &candidate->normal;
                     real dot = contact_dot(candidate_normal, &direction);
                     if (dot < -0.025f && dot < minimum)
@@ -1042,20 +1088,22 @@ bool character_physics_find_walkable_support(byte const *request, vector3f const
     return count && out->k > (*(s_biped_movement const *const *)request)->ground_physics.cosine_maximum_slope_angle;
 }
 
-
 real vector3f_normalize_or_default(vector3f *vector, vector3f const *fallback);
 bool havok_component_any_rigid_body_active(s_havok_component *component);
 
-/* one step of the shape against its contacts: picks the supporting contact or asks
-   character_physics_find_walkable_support for a surface, and sets the shape's normal and material from it. The
-   accumulated dots, the named velocity pointers, `material` and the selected `contact` give retail's operand
-   sides, store order and `add eax, 0x28` (byte match); character_physics_set_ground_surface takes state first
-   because both calls here set ESI last. */
+/* Finds what the character stands on after the physics, and saves the ground's normal and material. If the
+   character can follow surfaces or the contact's surface has flag bit 2, the contact supports it unless the
+   controls lead away from it; of several, the one it approaches fastest counts. Otherwise
+   character_physics_find_walkable_support decides. The result, an s_biped_physics_result, has flag bit 0 for
+   no ground and bit 1 for a landing in this tick. The sums in steps and the named pointers are written this
+   way to match the original's code. */
 // @retail 0x1f19c0
 void character_physics_update_ground_contact(byte const *request, s_shape_state *history, byte *out)
 {
     byte *component = g_havok_components->data + (*(long *)(request + 0x40) & 0xffff) * 0xa0;
     dword flags = *(dword *)(request + 0x18);
+    /* The old ground is kept while flag bit 2 is set, while the body rests (bit 0) on the ground, and after a
+       jump (bit 3 for a short time, bit 4 in the tick of the jump). */
     bool preserve = (flags & 4) || ((flags & 1) && !(flags & 2)) || (flags & 0x18);
     real movement = (real)sqrt(history->point.x * history->point.x + history->point.y * history->point.y + history->point.z * history->point.z);
     bool moving = movement != 0.0f;

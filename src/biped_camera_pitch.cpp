@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* BIPED_CAMERA_PITCH.CPP: a unit's camera, moved towards its definition's offset
-   as the unit looks down (for unit_get_eye_position) */
+/* Moves the eye point of a unit towards the place of its head as the unit looks down. The head's place is a
+   saved offset from the root node, along the horizontal axes of the view. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,7 +9,7 @@
 #include "slot_handler.h"
 #include <math.h>
 
-/* the unit as this file reads it */
+/* the unit fields read here; biped_camera_update_offset keeps the head offset up to date */
 struct s_unit_camera_object
 {
 	long definition_index;
@@ -27,7 +27,7 @@ struct s_unit_camera_object_header
 	s_unit_camera_object *object;
 };
 
-/* the unit's tag */
+/* the unit definition's camera settings; the pitches are radians below the horizon */
 struct s_unit_camera_definition
 {
 	byte unknown000[0x224];
@@ -47,6 +47,7 @@ extern vector2f *g_real_math_unit_i2d;
 bool vectors_are_orthonormal(vector3f const *forward, vector3f const *up);
 real curve_evaluate_transition(real x, short curve);
 
+/* returns the old length, or 0 for a vector shorter than 0.0001, which stays as it is */
 static inline real normalize2d(vector2f *v)
 {
 	real m = (real)sqrt(v->i * v->i + v->j * v->j);
@@ -65,7 +66,8 @@ static inline real dot_product2d(vector2f const *a, vector2f const *b)
 	return a->i * b->i + a->j * b->j;
 }
 
-// Finds horizontal forward and left vectors, using the up vector when looking straight up or down.
+// Finds the horizontal forward and left directions of a view. When the view is straight up or down, forward
+// comes from the up vector, which is reversed for a view upwards.
 // @retail 0xde080
 void biped_camera_get_horizontal_axes(vector3f const *forward, vector3f const *up, vector2f *forward2d, vector2f *left2d)
 {
@@ -85,7 +87,9 @@ void biped_camera_get_horizontal_axes(vector3f const *forward, vector3f const *u
 	left2d->j = forward2d->i;
 }
 
-// Moves the eye toward the saved head offset according to downward pitch and the camera movement scales.
+// Moves the eye towards the saved head offset. The movement starts at the definition's minimum pitch and
+// reaches its full scales at the maximum pitch. The target stays at least exclusion_distance in front of the
+// root node. The results of the two vectors_are_orthonormal calls are not used.
 // @retail 0xdf380
 void biped_camera_apply_pitch_offset(long unit_index, point3f *position, vector3f *forward, vector3f *up)
 {

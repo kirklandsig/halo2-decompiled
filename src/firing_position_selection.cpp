@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* FIRING_POSITION_SELECTION.CPP: scoring an actor's candidate positions and choosing the
-   reference to follow */
+/* Choosing the best of the firing positions that a search has listed for an actor, by the paths to them, the
+   scoring rules of firing_position_scoring.cpp and the view from them. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -45,7 +45,14 @@ long character_movement_settings_get(long index);
 long firing_position_lookup_claimant(s_reference reference);
 real point_to_segment_distance_squared(point3f const *b, point3f const *a, vector3f const *d);
 
-// Picks the best valid firing position, with an optional random fallback if none are in range.
+// Returns the candidate with the highest score, or g_firing_position_none. Only positions within
+// maximum_distance along a path, or in a straight line for a flying actor, take part. If there are none, the
+// search can allow a random candidate instead, which must pass the rules too, and the history of positions is
+// cleared. Candidates are rated in the order of their first scores, and the search ends once the bonuses
+// still possible cannot beat the best one. A final score of 0 or less never wins. isolated_search_count
+// counts the searches in a row that found the actor cut off: no position could be reached, and it stands
+// outside the pathfinding or its paths lead almost nowhere. reported_owner gets the other actor that has
+// claimed the position, or NONE.
 // @retail 0x260670
 s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_firing_position_request const *request,
 	s_firing_position_candidate_view *entries_argument, short count, s_firing_position_candidate_view *reported_entry, long *reported_owner, byte *scratch, bool *path_found)
@@ -223,6 +230,8 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		g_firing_position_candidate_table = entries;
 		sorter.sort_4byte(order, count, (t_sort_4byte_compare_function)firing_position_is_ranked_lower, NULL);
 		bool can_stop = true;
+		// Called without a candidate, a rule adds the most it could give to remaining_score_bonus, or
+		// returns false if the search must rate every candidate.
 		context->remaining_score_bonus = 0.0f;
 		firing_position_post_evaluator *evaluator = g_firing_position_post_evaluator_table;
 		while (can_stop && evaluator->proc)
@@ -273,6 +282,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 	if (!request->uses_flight_paths)
 		return result;
 
+	// A flying actor's search hands on the flight points it has tested, for planning the route.
 	s_path_source source;
 	actor_initialize_path_source(actor_index, &source);
 	path_search_initialize((s_path_search_state *)scratch, NULL, NULL, &source, 0);

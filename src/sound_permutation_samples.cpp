@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* SOUND_PERMUTATION_SAMPLES.CPP: a sample of a sound permutation's promotion data. */
+/* Reads the curve stored with a permutation of a sound that moves the animation of the unit it plays on. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -7,13 +7,15 @@
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-/* the sound's permutation set with the given index */
+/* A pitch range of the sound, by its index in the sound. */
 static inline s_sound_permutation_set *sound_permutation_set_get(s_sound_promotion_tag const *sound, short set_index)
 {
 	return &((s_sound_globals_promotion_view *)g_sound_globals_definition)->sets[sound->permutation_base + set_index];
 }
 
-// Clamps the sample index and converts the permutation byte to a unit animation weight from zero to one.
+// The weight of the unit's animation, from 0 to 1, at a sample of the curve. The curve has 30 samples for
+// each second (sound_animation_follow_time); past its end the last one counts. 0 if the permutation has no
+// curve.
 // @retail 0x218e50
 real sound_permutation_sample_weight(long tag_index, short set_index, short permutation_index, long sample_index)
 {

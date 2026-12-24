@@ -1,4 +1,6 @@
 // @flags /O2 /GL-
+// The ragdoll solver keeps the two pivots together and limits swing and twist in world space.
+
 #include "havok_joint_solver.h"
 #include <math.h>
 
@@ -8,6 +10,8 @@ static __forceinline __m128 scale_joint_axis(float factor, __m128 const &axis)
 	return _mm_mul_ps(_mm_shuffle_ps(scalar, scalar, 0), axis);
 }
 
+// Swing limits use dot products. The cone's upper bound of 100 leaves only the lower limit active.
+// Skip a limit when the cross product is too small to give a stable rotation axis.
 // @retail 0x312e00
 void c_havok_ragdoll::build_swing_limits(__m128 const &twist, __m128 const &cone, __m128 const &plane,
 	s_havok_solver_input const *input, s_havok_solver_output *output) const
@@ -46,6 +50,7 @@ void c_havok_ragdoll::build_swing_limits(__m128 const &twist, __m128 const &cone
 	}
 }
 
+// Measure twist about the bisector of the two swing axes. Friction acts along all three axes of body A.
 // @retail 0x312fe0
 void c_havok_ragdoll::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {

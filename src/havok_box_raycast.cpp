@@ -1,11 +1,11 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): casting a segment against a box
-// centred on the origin, clipping it against each face it crosses.
+// Havok (third-party physics library): casts a segment against a box around the origin by clipping it with
+// each face that it crosses.
 #include <xmmintrin.h>
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
-// the one-byte answer of a cast, returned through a hidden pointer
+// Whether a cast hit. It is a class to match the original's code, which returns it through a hidden pointer.
 struct s_havok_box_cast_result
 {
 	char value;
@@ -19,8 +19,8 @@ struct s_havok_box_cast_segment
 	__m128 end;
 };
 
-// where a cast hit: the surface normal, the part hit and the fraction of the
-// segment travelled
+// Where a cast hit: the normal of the surface, the part that was hit and the fraction of the segment
+// travelled. Before the cast, fraction holds the greatest fraction that still counts as a hit.
 struct s_havok_box_ray_hit
 {
 	__m128 normal;
@@ -28,6 +28,7 @@ struct s_havok_box_ray_hit
 	float fraction;
 };
 
+// the box shape (c_box_shape) as the cast sees it; its radius is not used
 class c_havok_box_ray_query
 {
 public:
@@ -37,9 +38,8 @@ public:
 	s_havok_box_cast_result havok_box_cast_ray(s_havok_box_cast_segment const *segment, s_havok_box_ray_hit *hit) const;
 };
 
-// a segment starting inside the box misses; otherwise the faces are taken
-// first on the positive side, then on the negative side, each one the start
-// lies outside of moving the entry and each other one moving the exit
+// Returns true and fills the hit when the segment enters the box. A segment that starts inside the box
+// misses. A box has no parts, so part is set to -1.
 // @retail 0x2fe550
 s_havok_box_cast_result c_havok_box_ray_query::havok_box_cast_ray(s_havok_box_cast_segment const *segment, s_havok_box_ray_hit *hit) const
 {
@@ -60,6 +60,9 @@ s_havok_box_cast_result c_havok_box_ray_query::havok_box_cast_ray(s_havok_box_ca
 	int crossed = end_above | start_above;
 	int outside = start_above;
 	float leave = hit->fraction;
+	// The first pass takes the three faces on the positive side, the second those on the negative side. A
+	// face that the start lies outside of can move the entry later, any other face can move the exit earlier.
+	// The inner loop is written this way to match the original's code.
 	for (int pass = 1; pass >= 0; pass--)
 	{
 		char const *const end_point = (char const *)&segment->end;

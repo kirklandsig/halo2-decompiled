@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a stream over another stream lets go
-// of the stream beneath it when it is destroyed.
+// Destroying a text stream releases its reference to the destination stream.
+
 #include "havok_text_stream.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
@@ -11,8 +11,7 @@ public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
-
-// Retains a destination stream and writes characters, strings, integers and formatted text to it.
+// A cached destination keeps one reference even after the last writer releases it.
 // @retail 0x2d8e70
 c_havok_text_stream::~c_havok_text_stream()
 {
@@ -28,8 +27,7 @@ c_havok_text_stream::~c_havok_text_stream()
 			}
 			else
 			{
-				// the deleting destructor, first in the vtable, without the
-				// null test `delete` adds
+				// The direct call skips a second null check to match the original's code.
 				((c_havok_stream_deletion_view *)object)->destroy(1);
 			}
 		}

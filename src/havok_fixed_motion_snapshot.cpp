@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): copies a body's motion vectors (from
-// +0x30 to +0xb0) into another object at the same offsets, with the two
-// velocities left at zero.
+// A snapshot of a stationary body preserves the motion vectors at offsets 0x30 through 0xb0
+// except for the linear and angular velocities, which are always zero.
 #include "havok_motion_accessors.h"
 
 // @retail 0x31a7f0

@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /GL- /GX
-// A binary file reader with a saved seek position and one-byte status.
+// Havok reads binary files through standard I/O and keeps a one-byte status flag.
 #include "havok_stdio_reader.h"
-// Reads a file through standard I/O and supports seeking, marking and rewinding.
+
 // @retail 0x2d7880
 c_havok_stdio_reader::c_havok_stdio_reader(const char *name)
 	: is_ok(true)
@@ -9,17 +9,22 @@ c_havok_stdio_reader::c_havok_stdio_reader(const char *name)
 	file = fopen(name, "rb");
 	is_ok.value = file != 0;
 }
+
+// The mark has no read limit. Saving it returns zero on success and one on failure.
 // @retail 0x2d78c0
 long c_havok_stdio_reader::set_mark(long limit)
 {
 	saved_position = tell();
 	return saved_position == -1;
 }
+
 // @retail 0x2d78e0
 long c_havok_stdio_reader::rewind_mark()
 {
 	return seek(saved_position, 0);
 }
+
+// A read of zero bytes clears the status flag, even at end of file. Seeking does not reset it.
 // @retail 0x2d78f0
 int c_havok_stdio_reader::read(void *data, int count)
 {
@@ -30,22 +35,25 @@ int c_havok_stdio_reader::read(void *data, int count)
 	}
 	return done;
 }
+
 // @retail 0x2d7920
 s_havok_stream_status c_havok_stdio_reader::status()
 {
 	return is_ok;
 }
+
 // @retail 0x2d7930
 long c_havok_stdio_reader::seek(long offset, long origin)
 {
 	return fseek(file, offset, origin) != 0;
 }
+
 // @retail 0x2d7950
 long c_havok_stdio_reader::tell()
 {
 	return ftell(file);
 }
-// Reads a file through standard I/O and supports seeking, marking and rewinding.
+
 // @retail 0x2d7990
 c_havok_stdio_reader::~c_havok_stdio_reader()
 {
@@ -54,4 +62,5 @@ c_havok_stdio_reader::~c_havok_stdio_reader()
 		fclose(file);
 	}
 }
+
 // @retail 0x2d7960 deleting c_havok_stdio_reader

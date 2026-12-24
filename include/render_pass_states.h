@@ -1,16 +1,19 @@
-/* RENDER_PASS_STATES.H: structures used by the render view code at shadow_map_fit_window */
+/* What light_build_projection_constants reads and writes for the light that is about to be drawn: the
+   shape of the light, its place and direction, its definition and the resulting shader constants. */
 
 #ifndef RENDER_PASS_STATES_H
 #define RENDER_PASS_STATES_H
 
 #include "real_math_types.h"
 
+/* The size of a light of type 0, which shines in all directions. */
 struct s_view_shape_0
 {
 	byte unknown00[0xc];
 	real radius;
 };
 
+/* The size of a light of any other type, which shines along a direction. */
 struct s_view_shape_1
 {
 	byte unknown00[4];
@@ -23,6 +26,7 @@ struct s_view_shape_1
 	real far_distance;
 };
 
+/* The shape of a light. Type 0 uses shape0, all others shape1. */
 struct s_view_source
 {
 	union
@@ -41,6 +45,7 @@ struct s_view_source
 	};
 };
 
+/* The place and direction of a light, and how far its texture is shifted along the depth axis. */
 struct s_view_camera
 {
 	byte unknown00[0x28];
@@ -51,6 +56,8 @@ struct s_view_camera
 	real texture_offset_v;
 };
 
+/* The definition of a light. With both flags 0x20 and 0x40000 the light follows the camera of the view and
+   sways a little. projection_mode is 1 or 2. */
 struct s_view_flags
 {
 	dword flags;
@@ -63,6 +70,8 @@ struct vector4f
 	real i, j, k, l;
 };
 
+/* The constants for the shaders, in rows of four numbers. An axis and its bias make a plane equation that
+   turns a position into a texture coordinate, a depth or a falloff. */
 struct s_view_result
 {
 	point3f origin;

@@ -1,9 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* GAME_ENGINE_AUTHORITY_TRANSFER.CPP: the game engine's update after a round starts (part
-   of multiplayer_mode_classes.cpp in the original): it refreshes the netgame entries and
-   the teams, creates the engine's simulation entities when the simulation
-   world is the authority, then starts the round's timers and ends the game
-   for teams or players already past the score limit */
+/* What a multiplayer game does when this machine takes over from the machine that ran it until now: it
+   rebuilds what only the machine in charge keeps. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,7 +8,7 @@
 #include "game_engine_shared_rules.h"
 #include "simulation_world_entities.h"
 
-/* the players, as read here (0x21c bytes, game_engine_shared_rules.cpp) */
+/* The fields of a player that are used here. */
 struct s_player_respawn_clock_view
 {
 	byte unknown000[0x2c];
@@ -30,7 +27,8 @@ struct s_round_recovery_player_iterator
 	long index;
 };
 
-/* the fields of the game options and the engine globals read here */
+/* The game options and the state of the match, with the fields that are used here. time_limit is the longest
+   time a round may take, in seconds; 0 is no limit. round_start_time is a game time in ticks. */
 struct s_round_time_limit_view
 {
 	byte unknown000[0x190];
@@ -43,7 +41,8 @@ struct s_round_start_time_view
 	long round_start_time;
 };
 
-/* the entity table of the simulation world (simulation_entity_table.cpp) */
+/* The table of the simulation world's entities, the things that are sent to the other machines
+   (simulation_entity_table.cpp). */
 struct c_entry_table
 {
 	void capture_from_game(dword identifier);
@@ -58,7 +57,6 @@ long statborg_get_team_score(long team);
 void game_engine_win_round(long team, bool a);
 bool player_iterator_next(long *iterator);
 
-/* the simulation world (g_simulation_shared_game), read through a getter as the engine globals are */
 static inline s_simulation_world_view *simulation_world_view_get(void)
 {
 	return (s_simulation_world_view *)g_simulation_shared_game;
@@ -78,14 +76,14 @@ static inline bool simulation_world_is_playing(void)
 	return state != 3 && state != 5;
 }
 
-/* stores a new entity's identifier and activates it */
+/* Stores the identifier of a new entity and fills in its state from the game. */
 static inline void simulation_entity_activate(c_entry_table *table, long *identifier_reference, long identifier)
 {
 	*identifier_reference = identifier;
 	table->capture_from_game(identifier);
 }
 
-/* creates an entity of a type in the world's entity table */
+/* Creates an entity of a type that belongs to no object, or returns NONE if this machine is not in charge. */
 static inline long simulation_entity_create(s_simulation_world_view *world, long type)
 {
 	long identifier = NONE;
@@ -134,7 +132,10 @@ static inline bool engine_team_is_playing(long team)
 	return result;
 }
 
-// Rebuilds entities, teams and timers and checks for winners when this machine takes over the game.
+// Takes over the running game. It creates the missing entities (type 6 for each of the 16 slots, type 7 for
+// the scores) and sets the start of the round so that the time left stays the same; round_time holds the
+// seconds left, and minutes is in seconds too. Players without a unit wait their full respawn time again. A
+// round that a team or player has already won ends.
 // @retail 0x162060
 void __stdcall game_engine_on_authority_change(void *engine)
 {

@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
-// Sends a two-argument event to every listener of one of a world's listener
-// arrays, last first, then squeezes out the listeners that removed
-// themselves. Two arrays, at +0x9c and +0xa8, each with its own sender.
+// The world notifies separate listener lists after integration and collision detection. Each pass
+// visits listeners in reverse order and then closes gaps left by listeners that removed themselves.
 
 class c_havok_island_step_observer
 {
@@ -24,7 +23,6 @@ struct s_havok_island_event_world
 	s_havok_island_observer_list post_collision_listeners;
 };
 
-// Notifies listeners after an island integration step and removes cleared entries.
 // @retail 0x318830
 void __cdecl havok_island_notify_post_integration(s_havok_island_event_world *world, void *first, void *second)
 {
@@ -50,7 +48,6 @@ void __cdecl havok_island_notify_post_integration(s_havok_island_event_world *wo
 	}
 }
 
-// Notifies listeners after an island collision pass and removes cleared entries.
 // @retail 0x3188c0
 void __cdecl havok_island_notify_post_collision(s_havok_island_event_world *world, void *first, void *second)
 {

@@ -1,8 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
+// These conversions give a script expression the scalar type its caller expects.
+// The boolean casts return true for zero or an empty string.
+
 #include "base_definitions.h"
 #include "hs.h"
 
-// Sets the boolean result to true only when all bits of the real or long integer are zero.
+// A real or long integer converts to true only if all 32 bits are zero. Negative zero converts to false.
 // @retail 0x20a000
 script_value __stdcall hs_cast_number_to_boolean(script_value v)
 {
@@ -10,7 +13,6 @@ script_value __stdcall hs_cast_number_to_boolean(script_value v)
 	return v;
 }
 
-// Sets the boolean result to true when the short integer is zero and false otherwise.
 // @retail 0x20a020
 script_value __stdcall hs_cast_short_is_zero(script_value v)
 {
@@ -18,7 +20,6 @@ script_value __stdcall hs_cast_short_is_zero(script_value v)
 	return v;
 }
 
-// Sets the boolean result to true for an empty string and false for a nonempty one.
 // @retail 0x20a040
 script_value __stdcall hs_cast_string_is_empty(script_value v)
 {
@@ -35,7 +36,6 @@ script_value __stdcall hs_cast_string_is_empty(script_value v)
 	return v;
 }
 
-// Converts a signed short script value to a real number.
 // @retail 0x20a070
 script_value __stdcall hs_cast_float_from_int16(script_value v)
 {
@@ -43,7 +43,7 @@ script_value __stdcall hs_cast_float_from_int16(script_value v)
 	return v;
 }
 
-// Converts a signed long script value to a real number.
+// The cast treats all 32 bits as a signed integer before converting to a real.
 // @retail 0x20a090
 script_value __stdcall hs_cast_float_from_int32(script_value v)
 {
@@ -51,7 +51,7 @@ script_value __stdcall hs_cast_float_from_int32(script_value v)
 	return v;
 }
 
-// Adds one to the signed enum value and converts the result to a real number.
+// The first enum entry has index zero but converts to 1.0 in a numeric expression.
 // @retail 0x20a0b0
 script_value __stdcall hs_cast_one_based_enum_value(script_value v)
 {
@@ -59,7 +59,7 @@ script_value __stdcall hs_cast_one_based_enum_value(script_value v)
 	return v;
 }
 
-// Truncates a real toward zero and stores the result as a short integer.
+// Both conversions from real to integer truncate toward zero.
 // @retail 0x20a0d0
 script_value __stdcall hs_cast_truncate_float_to_int16(script_value v)
 {
@@ -67,33 +67,29 @@ script_value __stdcall hs_cast_truncate_float_to_int16(script_value v)
 	return v;
 }
 
-// Truncates a real toward zero and returns the result as a long integer.
 // @retail 0x20a0f0
 int __stdcall hs_cast_truncate_float_to_int32(script_value v)
 {
 	return (int)v.r;
 }
 
-// Extends a signed short to a long integer while preserving its sign.
 // @retail 0x20a100
 int __stdcall hs_cast_sign_extend_integer(script_value v)
 {
 	return v.s;
 }
 
-// Uses the low 16 bits of a long script value as a signed short integer.
+// The volatile store to the low 16 bits matches the original's code.
 // @retail 0x20a110
 script_value __stdcall hs_cast_narrow_integer(script_value v)
 {
-	volatile short *local_0 = &v.s;
-	*local_0 = (short)v.w;
+	volatile short *low_half = &v.s;
+	*low_half = (short)v.w;
 	return v;
 }
 
-// Slots of the type cast table g_hs_type_cast_table (hs_evaluation.cpp), wanted type * 62 + returned type; they start at
-// zero, as in retail, and hs_cast_table_initialize (hs_cast_table.cpp) stores these casts into them at run time
-// (verified at 0x20a1b7..0x20a252: its stores go to 0x4f5c60, 0x4f5c64, ... inside the table at g_hs_type_cast_table). The
-// names are the table's own slots, not storage of their own.
+// hs_cast_table_initialize installs these functions in the initially empty table in hs_evaluation.cpp.
+// The requested type selects a row of 62 entries and the source type selects the column.
 typedef script_value (__stdcall *script_cast_proc)(script_value);
 typedef long (__stdcall *t_runtime_cast)(long);
 extern t_runtime_cast g_hs_type_cast_table[0x3e * 0x3e];

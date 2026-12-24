@@ -1,3 +1,7 @@
+// @flags /O2 /arch:SSE /Gr
+/* The aim of a burst: how long an actor fires, how far beside its target the fire starts, and how the aim
+   then moves until the burst ends. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
@@ -6,14 +10,13 @@
 #include "normalize3d.h"
 #include "vector_products.h"
 #include <math.h>
-// @flags /O2 /arch:SSE /Gr
 
-bool actor_can_commit_special_fire(long arg_0, short arg_1);
-void actor_scatter_aim_point(point3f *arg_0, real arg_1);
+bool actor_can_commit_special_fire(long actor_index, short type);
+void actor_scatter_aim_point(point3f *point, real distance);
 
 static __forceinline long real_to_long(real value);
 
-/* the actor as its firing reads it */
+/* The part of an actor's record that its firing uses. */
 struct s_burst_actor
 {
 	byte unknown000[0x22c];
@@ -50,8 +53,10 @@ struct s_burst_actor
 	byte unknown7c4[0x888 - 0x7c4];
 };
 
-/* a firing pattern: the radius and angle a burst starts at, the length and
-   angle it returns along, its duration and its limits */
+/* A firing pattern. A burst starts origin_radius beside the target, tilted by up to origin_angle, and its aim
+   moves back by return_length, tilted by up to return_angle more. duration is in seconds, angular_velocity in
+   radians a second. maximum_error_angle limits how far off the target the burst starts, and twice that angle
+   how far the aim moves. */
 struct s_burst_pattern
 {
 	byte unknown00[0xc];
@@ -67,6 +72,8 @@ struct s_burst_pattern
 	real maximum_error_angle;
 };
 
+/* The part of the character's weapon settings used here: the scatter against a target out of sight, and what
+   a special shot changes. */
 struct s_burst_weapon_entry
 {
 	byte unknown00[0x1c];
@@ -78,7 +85,11 @@ struct s_burst_weapon_entry
 	real special_projectile_error;
 };
 
-/* aims a burst: picks its duration, where it starts beside the target and the way it returns, and stores both on the actor */
+/* Prepares a burst: draws its duration, the point beside the target where it starts and the step by which the
+   aim moves each tick, and stores them in the actor. The burst starts on either side of the target at random.
+   If the aim cannot make up for the start's distance in that time at the pattern's angular velocity, the
+   burst lasts up to 1.5 times as long, and beyond that both distances shrink. Against a target out of sight
+   the target point is scattered. */
 // @retail 0x1fe620
 void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte const *entry_bytes)
 {

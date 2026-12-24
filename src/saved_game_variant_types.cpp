@@ -1,8 +1,9 @@
+// @flags /O2 /Gr
+// The settings menu numbers its seven presets from zero. The corresponding file types
+// skip profiles, Race and Headhunter and follow a different order on disk.
+
 #include "base_definitions.h"
 
-// @flags /O2 /Gr
-
-// Maps a preset engine index to the saved game file type used by the variant settings menu.
 // @retail 0x216ab0
 long game_variant_get_file_type(long index)
 {
@@ -19,7 +20,6 @@ long game_variant_get_file_type(long index)
 	}
 }
 
-// Maps a saved game file type to the zero-based variant index used to build default settings.
 // @retail 0x216b00
 long saved_game_get_variant_index(long type)
 {

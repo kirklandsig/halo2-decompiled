@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* OBJECT_INTERPOLATED_VALUES_SETUP.CPP: the lifecycle callbacks of entry 29 */
+/* The setup of the table of blended object values: its callbacks for the start and end of the game and of a
+   map, which g_game_subsystem_callback_table lists. */
 
 #include "base_definitions.h"
 #include "game_state_memory.h"

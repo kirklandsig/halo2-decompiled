@@ -1,4 +1,7 @@
 // @flags /O2 /GL- /GX
+// The multisphere agent asks the dispatcher for a collision agent for each sphere.
+// It keeps each successful result with its sphere index so skipped spheres leave the keys intact.
+
 #include "havok_multisphere_dispatch.h"
 #include "havok_growable_array.h"
 
@@ -19,6 +22,7 @@ c_havok_multisphere_agent::c_havok_multisphere_agent(s_havok_child_query_body co
 	{
 		__m128 rotated;
 		havok_rotate(rotated, placement.transform, *point);
+		// Each centre is relative to the parent body, so translations never accumulate between spheres.
 		havok_set_add(placement.transform.rows[3],
 			((s_havok_transform_agent_placement const *)a->placement)->transform.rows[3], rotated);
 		sphere.radius = ((float const *)point)[3];

@@ -1,14 +1,15 @@
 // @flags /O2 /arch:SSE /Gr
-/* PHYSICS_MODEL_BODY_ASSEMBLY.CPP: per-object physics setup: which entries of an object's
-   physics model hold (judged by its damage sections), and the layer each of
-   its rigid bodies collides in */
+/* Joins the rigid bodies of an object's physics model into the bodies that are simulated: which links between
+   nodes still hold after damage, which bodies they connect, the shape and mass of each connected group, and
+   the layer it collides in. */
 
 #include "base_definitions.h"
 #include "simulation_objects.h"
 #include "globals.h"
 #include "havok_components.h"
 
-/* a damage section an entry depends on (0xc bytes) */
+/* a constraint of a link, named by its type (key_a) and its index in that type's block (key_b); flag 1 lets
+   it hold the link's nodes together in one body */
 struct s_physics_entry_section
 {
 	short key_a;
@@ -17,7 +18,7 @@ struct s_physics_entry_section
 	byte unknown05[0xc - 5];
 };
 
-/* an entry of the physics model (0x18 bytes) */
+/* a link between two nodes of the physics model, with the constraints that make it up */
 struct s_physics_entry
 {
 	byte unknown00[8];
@@ -26,7 +27,7 @@ struct s_physics_entry
 	byte unknown10[0x18 - 0x10];
 };
 
-/* a rigid body of the physics model (0x90 bytes) */
+/* a rigid body of the physics model; flag 8 picks another collision layer for vehicles and machines */
 struct s_physics_rigid_body
 {
 	byte unknown00[0x18];
@@ -43,6 +44,7 @@ struct s_physics_model
 	s_physics_rigid_body *rigid_bodies;
 };
 
+/* the object's models and node matrices, gathered while its bodies are built */
 struct s_physics_model_owner
 {
 	byte unknown00[0x48];
@@ -60,15 +62,15 @@ struct s_physics_object_header
 
 bool damage_constraint_is_loosened(long object_index, long key_a, long key_b);
 
-/* sets the bit of each entry that has no sections, or one of whose flagged
-   sections is gone; clears the others */
-PRIVATE __forceinline bool havok_component_is_constraint_loosened(s_havok_component const *arg_0, s_physics_entry_section const *arg_1)
+/* The volatile read is written this way to match the original's code. */
+PRIVATE __forceinline bool havok_component_is_constraint_loosened(s_havok_component const *component, s_physics_entry_section const *section)
 {
-    long local_0 = *(volatile long const *)&arg_0->object_index;
-    return damage_constraint_is_loosened(local_0, arg_1->key_a, arg_1->key_b);
+    long owning_object_index = *(volatile long const *)&component->object_index;
+    return damage_constraint_is_loosened(owning_object_index, section->key_a, section->key_b);
 }
 
-// Marks links with no sections or at least one flagged constraint that damage has not loosened.
+// Sets the bit of each link that holds its nodes together as one body: a link without constraints, or with at
+// least one flagged constraint that damage has not loosened. Clears the bits of the others.
 // @retail 0x1d6560
 void __stdcall physics_model_build_link_mask(s_havok_component *component, s_physics_model_owner *owner, dword *mask)
 {
@@ -101,7 +103,9 @@ void __stdcall physics_model_build_link_mask(s_havok_component *component, s_phy
 	}
 }
 
-/* the collision layer of one of the object's rigid bodies, by object type */
+/* The collision layer of one of the object's rigid bodies, by object type (0 biped, 1 vehicle, 7 machine,
+   11 crate; no other type may be passed). kind is the body's motion: 6 is keyframed, 7 is fixed. level is the
+   highest level (+0x1e) among the bodies of the group and matters only for crates. */
 // @retail 0x1d69d0
 long havok_component_select_collision_layer(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
@@ -138,7 +142,7 @@ long havok_component_select_collision_layer(s_havok_component *component, long k
 			result = 12;
 		break;
 	case 0:
-		/* retail looks the object up again from the component here */
+		/* a biped whose body is depleted has its own layer; the object is looked up again to match the original */
 		result = TEST_FIELD_BIT(((s_object_view *)havok_object_get(component->object_index))->is_body_depleted) ? 11 : 9;
 		break;
 	case 7:
@@ -160,6 +164,8 @@ long havok_component_select_collision_layer(s_havok_component *component, long k
 	return result;
 }
 
+/* The same rigid body, link and model records as above, with the fields that following the links needs. With
+   flag 0x20 the body can be replaced by the body whose index is in replacement. */
 struct s_physics_graph_body
 {
     byte unknown00[0x18];
@@ -169,6 +175,7 @@ struct s_physics_graph_body
     byte unknown1e[0x90 - 0x1e];
 };
 
+/* groups are the two nodes the link joins; NONE stands for no node */
 struct s_physics_graph_entry
 {
     byte unknown00[4];
@@ -187,6 +194,7 @@ struct s_physics_graph_model
     s_physics_graph_body *bodies;
 };
 
+/* the rigid bodies of one node, or in the last group (256) those without a node */
 struct s_physics_body_group
 {
     char bodies[64];
@@ -201,8 +209,7 @@ struct s_physics_body_groups
 
 bool damage_constraint_is_broken(long object_index, long key_a, long key_b);
 
-/* physics_model_collect_linked_bodies is a method of the component: retail passes it in ecx, the rest on the
-   stack */
+/* physics_model_collect_linked_bodies is a member function to match the original's code. */
 struct s_physics_component_walk : s_havok_component
 {
     void physics_model_collect_linked_bodies(s_physics_model_owner *owner, char const *kinds,
@@ -215,6 +222,7 @@ static __forceinline long component_object_index(s_havok_component *component)
     return component->object_index;
 }
 
+/* whether at least one constraint of the link is neither loosened nor broken by damage */
 static __forceinline bool entry_section_open(s_havok_component *component, s_physics_graph_entry *entry)
 {
     for (long j = 0; j < entry->section_count; ++j)
@@ -228,7 +236,13 @@ static __forceinline bool entry_section_open(s_havok_component *component, s_phy
     return false;
 }
 
-// Follows intact links to collect bodies for a group, substituting enabled replacements and marking visits.
+// Collects the bodies of a node and, through the links that still hold, those of the nodes joined to it, and
+// marks the visited nodes. A current node of NONE means the bodies without a node. Bodies that have a
+// replacement are swapped for it unless the component's flag 0x2000 is set; flag 0x80000 then records that a
+// replacement exists and 0x100000 that one is in use. Links to a node whose first body is keyframed (kind 6)
+// are not followed, and a link without constraints does not join a fixed body (kind 7). active is set when a
+// holding link leads to no node, which makes the whole body fixed. context and other_context are only passed
+// on, and parent is not read.
 // @retail 0x1d6630
 void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_model_owner *owner, char const *kinds,
     dword const *entry_mask, s_physics_body_groups *groups, void *context, long parent, long current,
@@ -315,6 +329,7 @@ void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_mod
 #include "havok_reference.h"
 #include <new>
 
+/* the volume, mass, center of mass and inertia of one part, or of several together */
 struct s_physics_mass
 {
     real volume;
@@ -324,6 +339,7 @@ struct s_physics_mass
     hkRotation inertia;
 };
 
+/* one part's mass and its placement in the frame of the group's first body */
 struct s_physics_mass_entry
 {
     s_physics_mass mass;
@@ -337,6 +353,7 @@ struct s_physics_mass_array
     long capacity;
 };
 
+/* the physics memory allocator, as called here */
 class c_physics_allocation_view
 {
 public:
@@ -377,6 +394,7 @@ void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
 int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *out);
 extern transform4x3f *g_real_math_identity_matrix4x3;
 
+/* Converts a matrix to the physics library's transform; the scale is dropped. */
 PRIVATE __forceinline void physics_mass_frame(transform4x3f const *matrix, hkTransform *out)
 {
     real *columns = (real *)out;
@@ -403,6 +421,7 @@ PRIVATE inline void physics_mass_identity(hkTransform *out)
     out->m_translation.m_quad = zero;
 }
 
+/* Copies the mass (+0x3c), center (+0x40) and inertia (+0x50) of a rigid body into the array. */
 PRIVATE __forceinline void physics_mass_copy(byte const *body, s_physics_mass_array *array, long i)
 {
     array->data[i].mass.volume = 0;
@@ -411,7 +430,12 @@ PRIVATE __forceinline void physics_mass_copy(byte const *body, s_physics_mass_ar
     array->data[i].mass.inertia = *(hkRotation const *)(body + 0x50);
 }
 
-// Returns a shape and mass properties for the connected bodies, or null if the group is empty.
+// Builds the shape and mass of the body that the group of a node and everything linked to it form. Returns
+// null when the group has no bodies. A single body lends its own shape; several get a list of their shapes,
+// each moved from its own node into the frame of the first body's node when the nodes differ.
+// The trees over shape lists (shape type 0x13) are kept only for keyframed and fixed bodies (kinds 6 and 7).
+// maximum receives the highest level (+0x1e) of the bodies, mixed whether any of them lacks flag 4, and
+// special is set when one of them has bit 0 of +0x8e.
 // @retail 0x1d5ec0
 c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_component *component,
     s_physics_model_owner *owner, char const *kinds, char *output, long *output_count,

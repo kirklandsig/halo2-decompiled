@@ -1,4 +1,6 @@
 // @flags /O1 /arch:SSE /Gr
+/* Asks for the texture of a hud overlay widget before it is drawn. */
+
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
@@ -52,12 +54,12 @@ struct s_new_hud_overlay_bitmap
     byte *bitmaps;
 };
 
-/* predicts the texture of the bitmap a widget shows in its current mode;
-   false when the texture is not ready */
+/* requests the texture an overlay widget shows in the current layout size and player style; false only
+   when that texture is not loaded yet */
 // @retail 0x22b7dd
-bool new_hud_overlay_is_ready(byte const *arg_1, long arg_2)
+bool new_hud_overlay_is_ready(byte const *widget_bytes, long local_player_index)
 {
-    s_new_hud_overlay_resources const *widget = (s_new_hud_overlay_resources const *)arg_1;
+    s_new_hud_overlay_resources const *widget = (s_new_hud_overlay_resources const *)widget_bytes;
     long mode = new_hud_get_layout_size(widget->mode);
     bool result = true;
     long reference;
@@ -100,7 +102,7 @@ bool new_hud_overlay_is_ready(byte const *arg_1, long arg_2)
                 if (sequence->sprite_count > 0)
                 {
                     long index = 0;
-                    if (sequence->sprite_count > 1 && new_hud_is_alternate_style(arg_2))
+                    if (sequence->sprite_count > 1 && new_hud_is_alternate_style(local_player_index))
                         index++;
                     byte *bitmap = tag->bitmaps + sequence->sprites[index].bitmap_index * 0x74;
                     if (!bitmap_predict_texture((s_bitmap_data *)bitmap))
@@ -109,7 +111,7 @@ bool new_hud_overlay_is_ready(byte const *arg_1, long arg_2)
                 else if (sequence->bitmap_count > 0)
                 {
                     long index = 0;
-                    if (sequence->bitmap_count > 1 && new_hud_is_alternate_style(arg_2))
+                    if (sequence->bitmap_count > 1 && new_hud_is_alternate_style(local_player_index))
                         index++;
                     byte *bitmap = tag->bitmaps + (sequence->first_bitmap + index) * 0x74;
                     if (!bitmap_predict_texture((s_bitmap_data *)bitmap))

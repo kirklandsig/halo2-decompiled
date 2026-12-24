@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* AI_PATH_LOCATIONS.CPP: the locations of objects and actors (outside
-   functions; actor_update_path_location has about 30 callers among the slot handlers) */
+/* Finds where objects, actors and props stand for pathfinding: the sector and the point on the ground. The
+   location of an actor or a prop is kept until it is marked as out of date. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -23,7 +23,7 @@ struct s_location_object_header
 	s_location_object *object;
 };
 
-/* the structure bsp (g_loaded_level_section) and its pathfinding data at +0xc4 */
+/* the loaded part of the level (g_loaded_level_section) with its pathfinding data */
 struct s_location_structure_view
 {
 	byte unknown00[0xc4];
@@ -35,14 +35,12 @@ struct s_location_structure_view
 
 void biped_get_ground_location(long object_index, long *unknown, long *location_index, point3f *point, long *a, long *b);
 void vehicle_get_ground_location(long object_index, long *unknown, long *location_index, point3f *point, long *a, long *b);
-bool path_point_from_ground_contact(point3f const *point, long object_index, long marker, s_path_node_position *node_point); /* path_ground_point.cpp */
+bool path_point_from_ground_contact(point3f const *point, long object_index, long marker, s_path_node_position *node_point);
 long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long *unknown, s_collision_test_result *collision);
 
-/* finds the location of the object's root: a unit's (0), a vehicle's (1),
-   otherwise the pathfinding location under its center */
-// The query outputs (the index the query returns, the object and the marker it reports) and the
-// point it finds are shared by both query cases and cleared just before the switch, so each case
-// writes into the same homes; the pathfinding case copies the center as a whole point.
+// Finds the ground under an object, or under the last of its parents if it is attached: the sector (NONE if
+// there is none) and, if location is given, the point. Bipeds (0) and vehicles (1) know what they stand on;
+// for any other object the ground is probed below its center.
 // @retail 0x26bfa0
 void path_find_root_ground_point(long object_index, long *location_index, s_location_view *location)
 {
@@ -102,6 +100,7 @@ void path_find_root_ground_point(long object_index, long *location_index, s_loca
 	}
 	default:
 		{
+			/* Written this way to match the original's code. */
 			point3f query_point;
 			s_location_structure_view *structure = (s_location_structure_view *)g_loaded_level_section;
 
@@ -122,7 +121,7 @@ void path_find_root_ground_point(long object_index, long *location_index, s_loca
 	}
 }
 
-/* the actor (0x888 bytes) as actor_update_path_location reads it */
+/* the actor fields with its location, which location_valid marks as up to date */
 struct s_actor_location_view
 {
 	byte unknown000[0x18];
@@ -142,7 +141,9 @@ struct s_actor_location_view
 void ai_object_get_position(long object_index, point3f *position);
 bool path_can_update_root_location(long object_index);
 
-/* computes the actor's location once per update */
+// Brings the actor's location up to date, once until location_valid is cleared again. An actor that flies
+// gets the position of its vehicle or unit and no sector. While the unit of an actor on foot is in the air,
+// the location is the actor's position, also without a sector.
 // @retail 0x26c180
 void actor_update_path_location(long actor_index)
 {
@@ -182,7 +183,8 @@ void actor_update_path_location(long actor_index)
 
 bool biped_can_update_ground_location(long object_index);
 
-// Checks whether an actor can refresh its path location, excluding airborne walkers on foot.
+// Tells whether the actor's location can be worked out now. It cannot for an actor on foot whose biped is
+// in the air.
 // @retail 0x26c120
 bool actor_can_update_path_location(long actor_index)
 {
@@ -196,6 +198,8 @@ bool actor_can_update_path_location(long actor_index)
 	return true;
 }
 
+/* The observations of a prop (s_actor_object_observation). object_index is the vehicle that the object is
+   in. */
 struct s_location_target_view
 {
 	byte unknown00[0x3c];
@@ -207,7 +211,8 @@ struct s_location_target_view
 
 long actor_get_for_object(long object_index);
 
-// Gets the target location from its actor when available, otherwise from its vehicle or object.
+// Finds the location of an object for the observations of a prop: that of its actor if it has one, else the
+// ground under its vehicle or under the object itself.
 // @retail 0x26c240
 void path_get_target_location(long object_index, s_location_target_view *target)
 {
@@ -229,8 +234,9 @@ void path_get_target_location(long object_index, s_location_target_view *target)
 	}
 }
 
-
-// Refreshes a current contact from its object or locates a remembered prop at its stored position.
+// Brings the location of a prop up to date. While the actor has contact (reference state 1 or 2) it comes
+// from the object; while that is in the air, an older location is kept. Otherwise the ground is probed once
+// at the place where the object was last observed. prop_index is the actor's reference to the prop.
 // @retail 0x26c2d0
 void __stdcall prop_update_path_location(long prop_index)
 {
@@ -261,7 +267,7 @@ void __stdcall prop_update_path_location(long prop_index)
   struct
   {
    void *pathfinding;
-   s_collision_test_result collision; /* 0x5c bytes, to +0x60 */
+   s_collision_test_result collision;
   } request;
   request.pathfinding = 0;
   if (structure->pathfinding_count > 0)

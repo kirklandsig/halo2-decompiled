@@ -1,9 +1,11 @@
+// @flags /O2 /arch:SSE /Gr
+/* How a state that came over the network is put into an object of this machine. The parts of the state are
+   those that simulation_object_collect_changes gathers on the other side. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "simulation_objects.h"
 #include "object_tag_definitions.h"
-
-// @flags /O2 /arch:SSE /Gr
 
 long __stdcall simulation_object_choose_correction(long object_index, long mode, point3f const *position);
 void simulation_object_correct_motion(long selection, long object_index, vector3f const *linear, long mode,
@@ -16,16 +18,18 @@ void object_set_region_states(long index, byte const *states);
 void __stdcall damage_apply_constraint_changes(long index, short first, short second);
 void object_get_region_arrays(long object_index, long *state_count, byte **states, long *a, long *b);
 
+/* the data of an object, as bytes */
 PRIVATE byte *simulation_object_get_update_target(long index)
 {
 	return *(byte **)(g_object_headers->data + (index & 0xffff) * 12 + 8);
 }
 
-// Applies a state built by simulation_object_collect_changes. Matched. The 0x100 block gets the region count from 0xba690 (LTCG inlines it) and
-// compares it with the state byte bound as a `long const &` (compared directly, the 0x100 registers come out one off).
-// The 0x200 block has simulation_object_collect_changes's 0x200 shape: `count = 0` comes after the definition read, and the model tag index is
-// read through definition->model_tag_index at both uses. With the count set to 0 before the object lookup, the pool
-// loads before the index into ECX (+1 byte).
+// Applies the parts of a received state whose flags are set in mask. Flags and layout of the state are those
+// of s_object_state in simulation_object_changes.cpp. A position, axes and velocities (0x36) are not applied
+// to an object that is attached to another one; simulation_object_choose_correction decides how they are. An
+// item that gets a position no longer rests on an object (bit 0x40 of its flags at +0x12c). The states of
+// the regions and constraints are used only if their number is the same as on this machine. The reference to
+// the number of regions and the order of the reads match the original's code.
 // @retail 0xa6430
 void simulation_object_state_take_over(c_object_type_definition const *definition, long mask, long object_index, long state_address)
 {

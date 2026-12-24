@@ -1,4 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
+/* The parts of a path that are not walked: whether a jump, climb or vault is within an actor's limits, which
+   marker of an object to vault, leap or climb by, and where such a move starts and ends. */
 #include "base_definitions.h"
 #include "globals.h"
 #include "actor_shared_records.h"
@@ -17,7 +19,8 @@ bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f cons
     real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc,
     vector3f *direction, real *speed_out, real *time_out, real *distance, real *vertical_speed, real *horizontal_speed);
 
-/* Settings read through g_globals_tag +0xc8/+0xcc. */
+/* The movement limits in the globals tag: a launch speed and a greatest drop (0 for no limit) for each of the
+   six jump types, the height ranges of the climb types and those of the two vault types. */
 struct s_transition_settings
 {
     byte unknown00[0x80];
@@ -33,11 +36,15 @@ struct s_transition_globals
     long count;
     s_transition_settings *settings;
 };
+/* The movement settings of a character. Bits of marker_flags say which markers it can use: 0 and 1 vault,
+   5 to 7 leap, 10 to 12 climb. */
 struct s_transition_character
 {
     byte unknown00[0x1c];
     word marker_flags;
 };
+/* A surface record of the pathfinding data. What the words of vertices mean depends on the type, see
+   path_build_transition_endpoints. */
 struct s_transition_surface
 {
     short type, next;
@@ -46,6 +53,7 @@ struct s_transition_surface
     word destination_node;
     short source_output, destination_output;
 };
+/* the pathfinding data of the structure bsp */
 struct s_transition_path_block
 {
     byte unknown00[0xc4];
@@ -53,15 +61,14 @@ struct s_transition_path_block
     s_pathfinding_data *data;
 };
 
-/* The shared collision result is the whole 0x5c bytes; retail path_probe_ground_along_axis
-   also reads +0x50 after its collision call. Keep the complete buffer
-   local. */
+/* a whole collision result, as path_probe_ground_along_axis reads fields near its end */
 struct s_transition_collision
 {
     s_collision_test_result prefix;
 };
 
-// Checks the drop limit and launch trajectory for a jump and its optional second pair of endpoints.
+// Whether a jump of the type gets from start to end: the drop must be below the type's limit, and its launch
+// speed must be enough for the arc. With a second pair of points the jump must be possible for both.
 // @retail 0x26f150
 bool path_is_jump_feasible(short type, point3f const *start, point3f const *alternate_start,
     point3f const *end, point3f const *alternate_end)
@@ -89,7 +96,7 @@ bool path_is_jump_feasible(short type, point3f const *start, point3f const *alte
     return result;
 }
 
-// Returns the configured launch speed for a jump type, or zero if unavailable.
+// The launch speed of a jump type (0 to 5), or 0 for any other type.
 // @retail 0x26f290
 real path_get_jump_speed(short type)
 {
@@ -100,7 +107,8 @@ real path_get_jump_speed(short type)
     return result;
 }
 
-// Tests whether the height change falls within the limits of an enabled climb type.
+// Whether the height from start to end is within the range of a climb type that the settings allow. Only
+// types 1 and 2 (bits 11 and 12 of the marker flags) are tested; type 0 (bit 10) is masked out.
 // @retail 0x26f2d0
 bool path_can_climb_height(point3f const *start, point3f const *end, s_path_settings const *settings)
 {
@@ -120,7 +128,8 @@ bool path_can_climb_height(point3f const *start, point3f const *end, s_path_sett
     return result;
 }
 
-// Tests whether the height change falls within the limits of an enabled vault type.
+// Whether the height from start to end is within the range of a vault type that the settings allow (bits 0
+// and 1 of the marker flags).
 // @retail 0x26f360
 bool path_can_vault_height(point3f const *start, point3f const *end, s_path_settings const *settings)
 {
@@ -140,7 +149,7 @@ bool path_can_vault_height(point3f const *start, point3f const *end, s_path_sett
     return result;
 }
 
-// Checks whether the marker forward axis points almost straight up.
+// Whether the marker's forward axis is within about 18 degrees of straight up.
 // @retail 0x26f8f0
 bool path_marker_is_upright(s_object_marker const *marker)
 {
@@ -151,7 +160,7 @@ bool path_marker_is_upright(s_object_marker const *marker)
     return result;
 }
 
-// Collects the enabled vault markers on an object up to the supplied capacity.
+// Collects the object's vault markers of the kinds the flags allow (bits 0 and 1) and returns how many.
 // @retail 0x26f930
 short path_collect_vault_markers(long object_index, s_object_marker *markers, short capacity, word flags)
 {
@@ -163,7 +172,7 @@ short path_collect_vault_markers(long object_index, s_object_marker *markers, sh
     return count;
 }
 
-// Collects up to three enabled kinds of leap markers on an object without exceeding capacity.
+// Collects the object's leap markers of the kinds the flags allow (bits 5 to 7) and returns how many.
 // @retail 0x26fbf0
 short path_collect_leap_markers(long object_index, s_object_marker *markers, short capacity, word flags)
 {
@@ -177,7 +186,7 @@ short path_collect_leap_markers(long object_index, s_object_marker *markers, sho
     return count;
 }
 
-// Collects the enabled climb markers on an object up to the supplied capacity.
+// Collects the object's climb markers of the kinds the flags allow (bits 11 and 12) and returns how many.
 // @retail 0x26fe20
 short path_collect_climb_markers(long object_index, s_object_marker *markers, short capacity, word flags)
 {
@@ -197,7 +206,9 @@ static inline void point_along_vector(point3f const *point, vector3f const *vect
     result->z = vector->k * t + point->z;
 }
 
-// Projects a position onto the marker segment, keeping the requested end margins when space permits.
+// The point of a marker's span nearest to a position. The span starts at the marker and runs along its up
+// axis for the length of its scale. The point keeps the margin from both ends if the span is longer than two
+// margins. Always returns true.
 // @retail 0x270130
 bool path_project_onto_marker(s_object_marker const *marker, point3f const *position, real margin, point3f *out)
 {
@@ -225,7 +236,9 @@ bool path_project_onto_marker(s_object_marker const *marker, point3f const *posi
     return true;
 }
 
-// Chooses the nearest upright leap marker by its origin and optionally projects the actor onto its span.
+// Picks the upright leap marker of an object whose start is nearest to the actor and copies it to path, which
+// is an s_object_marker. point, if given, gets the point of its span nearest to the actor; distance is the
+// margin to keep from the span's ends. False when the object has no such marker.
 // @retail 0x26fc80
 bool path_choose_leap_marker(long actor_index, long object_index, real distance, void *path, point3f *point)
 {
@@ -262,7 +275,6 @@ bool path_choose_leap_marker(long actor_index, long object_index, real distance,
     return result;
 }
 
-/* the same helper is expanded in actor_choose_dive_side (twice) and firing_position_select_best_candidate */
 static __forceinline void scale_vector3d_bx(vector3f const *vector, real scale, vector3f *result)
 {
     result->i = vector->i * scale;
@@ -270,15 +282,14 @@ static __forceinline void scale_vector3d_bx(vector3f const *vector, real scale, 
     result->k = vector->k * scale;
 }
 
+/* the squared distance from a point to a segment */
 static __forceinline real distance_squared_segment_bx(point3f const *start, vector3f const *segment, point3f const *point)
 {
     real squared_distance;
     real length_squared = segment->k * segment->k + segment->j * segment->j + segment->i * segment->i;
     if (length_squared > 0.0001f)
     {
-        /* delta is read and written only through a pointer, as segment is through the
-           helpers: that keeps the projection's operands in retail's order (delta first)
-           while the residual still updates the segment components in place */
+        /* Written this way to match the original's code. */
         vector3f delta;
         vector3f *d = &delta;
         d->i = point->x - start->x;
@@ -309,7 +320,8 @@ static __forceinline real distance_squared_segment_bx(point3f const *start, vect
     return squared_distance;
 }
 
-// Chooses the upright climb marker whose segment is closest to the actor and optionally returns a point.
+// Picks the upright climb marker of an object whose span is nearest to the actor. The parameters mean the
+// same as those of path_choose_leap_marker, and out gets the marker.
 // @retail 0x26fe90
 bool path_choose_climb_marker(long actor_index, long object_index, real distance, s_object_marker *out, point3f *point)
 {
@@ -347,7 +359,9 @@ bool path_choose_climb_marker(long actor_index, long object_index, real distance
     return result;
 }
 
-// Selects an upright vault marker by distance and approach alignment and returns the projected point.
+// Picks the upright vault marker of an object that is best for the actor: the distance to its span counts
+// once when the actor comes along the marker's left axis and up to three times when it comes at a right angle
+// to it. The parameters mean the same as those of path_choose_leap_marker, and out gets the marker.
 // @retail 0x26f990
 bool path_choose_vault_marker(long actor_index, long object_index, real distance, s_object_marker *out, point3f *point)
 {
@@ -390,14 +404,14 @@ bool path_choose_vault_marker(long actor_index, long object_index, real distance
     return result;
 }
 
-// Combines the requested position and facing with the unit animation start transform.
+// The world transform a unit has at the start of an animation that is placed at a position and facing. False
+// when the unit has no such animation.
 // @retail 0x270240
 bool path_build_animation_start_transform(long object_index, long mode, long set, point3f const *position,
     vector3f const *forward, transform4x3f *out)
 {
     bool result = false;
-    /* Keep both matrix inputs in one scratch object: the existing matrix
-       multiply uses register-only inline assembly to read its inputs. */
+    /* Written this way to match the original's code. */
     struct { transform4x3f local, world; } matrices;
     if (unit_animation_get_start_matrix(object_index, mode, set, 3, &matrices.local, false))
     {
@@ -408,7 +422,9 @@ bool path_build_animation_start_transform(long object_index, long mode, long set
     return result;
 }
 
-// Aligns two animation starts and optionally returns the resulting position, facing and ground sector.
+// Where a second animation (target_mode, target_set) has to be placed so that a unit starts it just where the
+// first one, placed at position and forward, starts. All outputs are optional: the position, the facing, and
+// the ground below as a path point (location, an s_path_node_position) and a sector.
 // @retail 0x2702a0
 bool path_align_animation_starts(long actor_index, long mode, long set, long target_mode, long target_set,
     point3f const *position, vector3f const *forward, point3f *out_position,
@@ -439,12 +455,13 @@ bool path_align_animation_starts(long actor_index, long mode, long set, long tar
     return result;
 }
 
-// Finds the animation start pose and optional ground location, using the input pose if no actor is given.
+// Where the actor's unit has to stand to start an animation placed at position and forward; without an actor,
+// the position itself. The outputs are those of path_align_animation_starts.
 // @retail 0x270400
 bool path_get_animation_start_location(long actor_index, long mode, long set, point3f const *position,
     vector3f const *forward, point3f *out_position, long *location, vector3f *out_forward, long *node_index)
 {
-    /* retail keeps position on the stack */
+    /* Written this way to match the original's code. */
     point3f const *const *position_reference = &position;
     bool result = false;
     transform4x3f matrix;
@@ -487,15 +504,19 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
     return result;
 }
 
-// The parameters are declared with the stack ones in retail's push order and the register ones (entry in EDI,
-// pathfinding in EAX, surface_index in ECX) in the order retail's caller sets them up, last to first.
+// Works out where a surface record's move starts and ends. The start goes to entry, which is written despite
+// its const, and parent_node_index_out; the end goes to out and out_node_index. False for the other types.
+// Jumps (1 and 6): vertices 0 and 1 are the segment to leave from, 2 and 3 the one to land on. The same
+// fraction is used along both: where the parent point projects on the first, a radius from its ends, or the
+// middle. Climbs (5) and vertical movements (2): the start is where the unit has to stand to begin the
+// animation. When that cannot be found, a climb starts at the parent point and a vertical movement up to 0.2
+// units from its end, along its direction.
 // @retail 0x26f3f0
 bool path_build_transition_endpoints(long actor_index, s_path_node_position const *entry, s_path_search_state *state,
     s_pathfinding_data *pathfinding, long surface_index, s_path_node_position const *parent_point, long parent_node_index,
     long *parent_node_index_out, s_path_node_position *out, long *out_node_index)
 {
-    /* The existing caller's declaration uses const, but retail writes this
-       node field: 0x270ffb passes its mutable node +0x18 in EDI. */
+    /* The caller passes the entry point of its own search node, which is meant to be changed here. */
     s_path_node_position *start_out = const_cast<s_path_node_position *>(entry);
     s_transition_surface *surface = (s_transition_surface *)&pathfinding->surfaces[surface_index];
     bool volatile result = false;

@@ -1,9 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): tells each side of a new or removed
-// pair about the other, when that side is of the kind that listens (2).
+// Broad phase type 2 identifies a query volume. When two volumes form a pair,
+// each receives the other body in its own overlap callbacks.
 
 #include "havok_volume_notifications.h"
 
+// The broad phase reports a new pair, so the volume skips the duplicate check used during refiltering.
 // @retail 0x315e70
 void c_havok_volume_pair_notifier::slot_1(void const *value)
 {
@@ -24,6 +25,7 @@ void c_havok_volume_pair_notifier::slot_1(void const *value)
 	}
 }
 
+// The volume receives the removal even if a listener rejected the body when the overlap began.
 // @retail 0x315ef0
 void c_havok_volume_pair_notifier::slot_2(void const *value)
 {

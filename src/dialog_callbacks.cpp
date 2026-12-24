@@ -1,7 +1,6 @@
 // @flags /O1 /Gr
-/* DIALOG_CALLBACKS.CPP: the callbacks of the choice dialogs that leave the
-   game: for one of the dashboard's pages, for the main menu, or for the four
-   way sign in */
+/* What happens when a player agrees to a dialog that leaves the game: it goes to a page of the console's
+   dashboard, to the main menu, or to the sign in screen of up to four players. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -10,7 +9,7 @@
 #include "saved_game_storage.h"
 #include "dialog_callbacks.h"
 
-/* xbox_image_launch.cpp: launches the dashboard at a page; never returns */
+/* opens the dashboard at a page; never returns (xbox_image_launch.cpp) */
 void xbox_open_system_menu(long page, dword context, dword parameter1, dword parameter2);
 long saved_game_file_type_size_in_blocks(long type);
 long minimal_storage_size_in_blocks();
@@ -21,11 +20,10 @@ void window_manager_sign_out();
 /* signs every controller out (player_slot_state.cpp) */
 void player_slots_sign_out_all(void);
 
-/* the drive the dashboard's memory page is asked to make room on: the
-   letter of the user data drive */
+/* the letter of the drive that the memory page is asked to make room on, that of the user data */
 #define k_dashboard_memory_drive 'u'
 
-/* back to the main menu (the callback of session_lobby_on_state_change's dialog) */
+/* goes back to the main menu; session_lobby_on_state_change shows the dialog */
 // @retail 0x23690b
 bool __stdcall dialog_callback_return_to_main_menu(long controller)
 {
@@ -33,7 +31,7 @@ bool __stdcall dialog_callback_return_to_main_menu(long controller)
 	return true;
 }
 
-/* the dashboard's network configuration */
+/* opens the dashboard's network settings */
 // @retail 0x236917
 bool __stdcall dialog_callback_dashboard_network_configuration(long controller)
 {
@@ -41,7 +39,7 @@ bool __stdcall dialog_callback_dashboard_network_configuration(long controller)
 	return true;
 }
 
-/* gives up the processor once, then leaves the sessions for the main menu */
+/* lets other threads run once, then leaves the sessions for the main menu */
 // @retail 0x236926
 bool __stdcall dialog_callback_leave_sessions(long controller)
 {
@@ -50,7 +48,7 @@ bool __stdcall dialog_callback_leave_sessions(long controller)
 	return true;
 }
 
-/* the dashboard's online menu */
+/* opens the dashboard's online menu */
 // @retail 0x236937
 bool __stdcall dialog_callback_dashboard_online_menu(long controller)
 {
@@ -75,7 +73,7 @@ bool __stdcall dialog_callback_sign_out_to_main_menu(long controller)
 	return true;
 }
 
-/* the dashboard's memory page */
+/* opens the dashboard's memory page */
 // @retail 0x236964
 bool __stdcall dialog_callback_dashboard_memory(long controller)
 {
@@ -83,7 +81,7 @@ bool __stdcall dialog_callback_dashboard_memory(long controller)
 	return true;
 }
 
-/* the dashboard's memory page, asking for room for a profile */
+/* opens the dashboard's memory page and asks for the blocks that a profile takes */
 // @retail 0x236973
 bool __stdcall dialog_callback_dashboard_memory_for_profile(long controller)
 {
@@ -91,7 +89,7 @@ bool __stdcall dialog_callback_dashboard_memory_for_profile(long controller)
 	return true;
 }
 
-/* the dashboard's memory page, asking for room for a game variant */
+/* opens the dashboard's memory page and asks for the blocks that a game variant takes */
 // @retail 0x236989
 bool __stdcall dialog_callback_dashboard_memory_for_game_variant(long controller)
 {
@@ -99,7 +97,7 @@ bool __stdcall dialog_callback_dashboard_memory_for_game_variant(long controller
 	return true;
 }
 
-/* the dashboard's memory page, asking for the room the game needs */
+/* opens the dashboard's memory page and asks for the blocks that the game needs at least */
 // @retail 0x23699f
 bool __stdcall dialog_callback_dashboard_memory_for_minimum_storage(long controller)
 {
@@ -107,20 +105,18 @@ bool __stdcall dialog_callback_dashboard_memory_for_minimum_storage(long control
 	return true;
 }
 
-/* lets go of the online tasks and each controller's online state
-   (online_logon.cpp) */
+/* ends the online tasks and each controller's online state (online_logon.cpp) */
 void online_logon_end(void);
 short player_slot_count_active(void);
-/* the signed in controllers' mask (player_slot_state.cpp) */
+/* the controllers that are signed in, one bit each (player_slot_state.cpp) */
 word player_slots_signed_in_mask(void);
 void __stdcall window_manager_open_initial_screen(long reason);
-/* the four way sign in screen, for split screen (mode 1) and for system
-   link (mode 2) (signin_screen.cpp) */
+/* the sign in screen of up to four players, for split screen and for system link (signin_screen.cpp) */
 c_ui_screen *__stdcall signin_screen_load_split_screen(s_screen_parameters *parameters);
 c_ui_screen *__stdcall signin_screen_load_system_link(s_screen_parameters *parameters);
 
-/* split screen, after letting go of the online state: the four way sign in, or
-   window_manager_open_initial_screen when no player is active */
+/* Goes on to split screen: ends the online state and opens the sign in screen, or the first screen of the
+   game if no player is active. */
 // @retail 0x236877
 bool __stdcall dialog_callback_split_screen_sign_in(long controller)
 {
@@ -140,8 +136,8 @@ bool __stdcall dialog_callback_split_screen_sign_in(long controller)
 	return true;
 }
 
-/* system link, after letting go of the online state: the four way sign in, or
-   window_manager_open_initial_screen when no player is active */
+/* Goes on to system link: ends the online state and opens the sign in screen, or the first screen of the game
+   if no player is active. */
 // @retail 0x2368c1
 bool __stdcall dialog_callback_system_link_sign_in(long controller)
 {

@@ -1,20 +1,28 @@
 // @flags /O2 /Ob1 /Gr
+/* The render targets: textures that the renderer draws into and reads again, such as the shadow map (entry
+   9), the copy of the screen (18) and the reflection of the sky (21). This file keeps their table, makes
+   and releases their memory and gives out their headers and sizes. */
+
 #include "launch_stack_storage.h"
 #include "timed_effect.h"
 #include "base_definitions.h"
 #include <xtl.h>
 
-/* 0x98-byte entries starting at g_render_targets */
+/* An entry of the table. allocation_kind is 1 for a target with memory of its own, 2 for one inside the
+   memory of another target and 3 for one in memory borrowed from the texture cache. sub_header is the
+   texture header and elements holds a surface header for each level. allocation_offset counts how much of
+   the entry's memory allocate_entry_bytes has handed out. A target that is pending release has its memory
+   until the graphics chip is done with it. */
 struct s_render_target
 {
 	byte allocation_kind[4];
-	long sub_header[5];                         /* +0x04 */
-	long elements[4][6];                        /* +0x18, 24-byte elements */
-	long element_count;                         /* +0x78 */
+	long sub_header[5];
+	long elements[4][6];
+	long element_count;
 	byte level_byte_count[4];
-	long width;                                 /* +0x80 */
-	long height;                                /* +0x84 */
-	void *data;                                 /* +0x88 */
+	long width;
+	long height;
+	void *data;
 	byte allocation_offset[8];
 	bool is_linear;
 	byte is_pending_release;
@@ -27,7 +35,8 @@ void texture_cache_take_back_block(long address);
 
 bool render_target_create(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data);
 
-// Takes memory from the top of the physical allocator and makes a linear render target in it.
+// Takes memory from the top of the physical allocator and makes a linear render target in it. alternate makes
+// it a target for depth. The odd use of the parameters matches the original's code.
 // @retail 0x1db10
 bool render_target_create_permanent(long index, long width, long height, long unused, bool alternate)
 {
@@ -56,7 +65,8 @@ bool render_target_create_permanent(long index, long width, long height, long un
 	return render_target_create(index, 1, width, height, alternate, true, 1, data);
 }
 
-// Waits, within a limit, until the graphics chip is done with a render target, then gives its memory back.
+// Waits until the graphics chip is done with a render target, for at most 100000 tries, then gives its memory
+// back. The texture cache calls it to get back the memory that render_target_create_temporary has borrowed.
 // @retail 0x1db90
 void __stdcall render_target_release(void *unused, long index)
 {
@@ -197,11 +207,12 @@ bool render_target_is_available(long index)
 	return result;
 }
 
-
 dword texture_pack_format(bool linear, bool alternate, dword format, long width, long height);
 long g_render_target_failed_create_count;
 
-// Fills an empty render target: its size, texture header and up to four levels in the given memory.
+// Fills an empty render target: its size, its texture header and up to four levels in the given memory. False
+// if the entry is in use. Without memory it does nothing but count the failure, and still returns true. The
+// first words of the headers hold their kind and a count of references, to which each level adds one.
 // @retail 0x1df20
 bool render_target_create(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
@@ -252,7 +263,8 @@ bool render_target_create(long index, long kind, long width, long height, bool a
 
 long texture_cache_borrow_memory_with_timeout(long type, long size, long user_data, long update, long release);
 
-// Makes a render target in memory borrowed from the texture cache, which can take it back.
+// Makes a render target in memory borrowed from the texture cache, which can take it back. In frame modes 4
+// to 7 the memory is asked for as type 2, otherwise as type 1.
 // @retail 0x1dc40
 bool render_target_create_temporary(long index, long width, long height)
 {
@@ -270,7 +282,8 @@ struct s_cutscene_globals;
 extern s_cutscene_globals *g_cutscene_globals;
 extern long g_object_camera[12];
 
-// Frees targets that are leaving and idle, and makes or drops the screen copy as the object camera needs.
+// Frees the targets that are pending release once the graphics chip is done with them. Makes the copy of the
+// screen when a cutscene plays or the object camera is set, and lets it go when neither is so.
 // @retail 0x1de50
 void render_targets_update(void)
 {
@@ -312,6 +325,7 @@ void render_targets_update(void)
 		render_target_create_temporary(18, 640, 480);
 }
 
+// Hands out the next piece of a render target's memory, for a smaller target to lie in.
 PRIVATE __forceinline void *allocate_entry_bytes(long index, long size)
 {
     void *result = (byte *)g_render_targets[index].data + *(long *)g_render_targets[index].allocation_offset;
@@ -319,8 +333,10 @@ PRIVATE __forceinline void *allocate_entry_bytes(long index, long size)
     return result;
 }
 
-/* Entry 9's allocations start again twice below: each restart hands out
-   the entry's data itself and sets the offset past that first block. */
+/* Makes all targets that stay for the whole game; false as soon as one fails. Only 1, 9 and 15 have memory
+   of their own. The memory of 1 also holds 5, 6 and 23, that of the shadow map 9 all the others. It is
+   handed out from its start again several times, so targets lie over each other and cannot be used at the
+   same time. */
 // @retail 0x1d770
 bool render_targets_initialize()
 {

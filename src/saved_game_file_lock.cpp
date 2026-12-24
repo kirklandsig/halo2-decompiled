@@ -1,6 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* SAVED_GAME_FILE_LOCK.CPP: taking the saved-game file lock (in the subsystem's
-   state, include/saved_game_storage.h) */
+/* The shared save lock records the thread that holds it and the file being renamed. */
 
 #include "base_definitions.h"
 #include "saved_game_storage.h"
@@ -8,8 +7,7 @@
 
 void sound_system_update_while_waiting(void);
 
-/* waits until the lock is free, takes it for this thread and the given file,
-   and hands out the lock (its free flag, as src/saved_game_file_writes.cpp declares it) */
+/* Sound keeps playing during the wait. The copy task sets the returned flag to true to unlock the file. */
 // @retail 0x217370
 void __stdcall saved_game_file_acquire_lock(long file_index, bool **lock)
 {

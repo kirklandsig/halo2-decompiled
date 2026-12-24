@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): queries between the two sides of a
-// pair passed on to the function that runs them, with the sides changed.
+// Reversed MOPP queries put the tree second for the search, then restore the
+// caller's body order and contact normals when reporting hits.
 #include "bounded_pair_queries.h"
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
@@ -8,8 +8,8 @@
 
 void __cdecl havok_mopp_query_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
-// the query with the two sides the other way round: its direction turned
-// around, and each collector wrapped in one that turns its results back
+// Reverse the path and use the original direction to map hits back to the moving body.
+// The optional second collector receives contacts at the start of the cast.
 // @retail 0x2eb7d0
 void __cdecl havok_mopp_query_linear_cast_swapped(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {
@@ -28,7 +28,6 @@ void __cdecl havok_mopp_query_linear_cast_swapped(void const *a, void const *b, 
 	}
 }
 
-// the query with the two sides the other way round, its pairs passed on swapped back
 // @retail 0x2eb8d0
 void c_havok_mopp_pair_agent_swapped::get_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
@@ -36,7 +35,6 @@ void c_havok_mopp_pair_agent_swapped::get_penetrations(void const *a, void const
 	havok_tree_agent_penetrations(b, a, input, &swapped);
 }
 
-// the query with the two sides the other way round, its hits passed on as seen from the other side
 // @retail 0x2eb930
 void c_havok_mopp_pair_agent_swapped::get_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
@@ -44,8 +42,7 @@ void c_havok_mopp_pair_agent_swapped::get_closest_points(void const *a, void con
 	havok_tree_agent_closest_points(b, a, input, &flipped);
 }
 
-// with the two sides the other way round, the normals of the hits it adds
-// flipped back
+// Only contacts appended by this query need their normals reversed.
 // @retail 0x2eb990
 void c_havok_reversed_bounded_agent::process_collision(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
 {
@@ -58,8 +55,7 @@ void c_havok_reversed_bounded_agent::process_collision(void const *a, void const
 	}
 }
 
-// the query with the two sides the other way round: its direction turned
-// around, and each collector wrapped in one that turns its results back
+// The pair agent uses the same reversed path and collectors as havok_mopp_query_linear_cast_swapped.
 // @retail 0x2eb9f0
 void c_havok_mopp_pair_agent_swapped::linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {

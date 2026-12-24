@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* ACTOR_PATH_SETTINGS.CPP: the path settings of an actor */
+/* Works out what an actor may path through, from its character, squad, command script and vehicle. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -10,8 +10,7 @@
 
 long character_movement_settings_get(long index);
 
-/* a tag whose block at +0x4c starts with the mask of what may be pathed
-   through (the style tags) */
+/* a style tag; the first of its masks says what kinds of path surface may be used */
 struct s_path_mask_tag
 {
 	byte unknown00[0x4c];
@@ -19,14 +18,14 @@ struct s_path_mask_tag
 	long *masks;
 };
 
-/* the character tag: its style at +0x20 */
+/* the character tag, with the style it refers to */
 struct s_path_character_tag
 {
 	byte unknown00[0x20];
 	long style_tag_index;
 };
 
-/* the movement properties of a character (character_movement_settings_get) */
+/* the movement settings of a character (character_movement_settings_get) */
 struct s_path_movement_properties
 {
 	byte unknown00[0x10];
@@ -39,8 +38,7 @@ struct s_path_movement_properties
 	long marker_flags;
 };
 
-/* a squad (g_squads) and its scenario definition (0x7c bytes, its masks at
-   +0x6c) */
+/* a squad (g_squads) and its definition in the scenario, which has masks like those of a style */
 struct s_path_squad_view
 {
 	byte unknown00[0x2a];
@@ -78,7 +76,10 @@ inline s_path_squad_definition *path_squad_definition_get(short index)
 	return result;
 }
 
-// Combines character, script or squad restrictions with movement limits for the actor or its vehicle.
+// Fills in the path settings. flags has a bit for each type of path surface: the style of the character
+// allows some of them (all without a style), the style of the actor's command script or else its squad
+// limits them further, and bit 0 is always set. The jump and obstacle limits come from the character, or
+// for a driver from its settings for the vehicle. Jump height class 7 lifts the limit on jumps.
 // @retail 0x1f9240
 bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 {
@@ -117,6 +118,7 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 	else if (actor->squad_index != NONE)
 	{
 		s_path_squad_view *squad = &((s_path_squad_view *)g_squads->data)[actor->squad_index & 0xffff];
+		/* the volatile read matches the original's code */
 		s_path_squad_definition *definition = path_squad_definition_get(*(short const volatile *)&squad->definition_index);
 
 		if (definition)

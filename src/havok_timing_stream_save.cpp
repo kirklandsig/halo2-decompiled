@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the timing stream saved: the label of
-// every mark is kept once (havok_timing_keep_label), and the stream itself is then copied
-// whole, between a header and an end label, after the kept strings.
+// The recorder saves the labels referenced by Havok timing marks before copying the marks as a block.
+// An opening header and a closing label pointer delimit the block.
 #include "havok_growable_array.h"
 #include "havok_timing_buffer.h"
 #include "havok_string_operations.h"
@@ -15,7 +14,6 @@ struct s_havok_kept_label
 ELEMENTS_2D91D0(s_havok_labels, s_havok_kept_label);
 ELEMENTS_2D91D0(s_havok_bytes, char);
 
-// what comes before the saved stream
 struct s_havok_timing_stream_header
 {
 	char const *label;
@@ -25,8 +23,7 @@ struct s_havok_timing_stream_header
 	long field_1c;
 };
 
-// room for the header and the `length` bytes that follow it, and where they
-// start
+// Reserve four bytes after the marks for the closing label pointer.
 __forceinline char *havok_timing_stream_append_space(s_havok_bytes &bytes, long length)
 {
 	long offset = bytes.size;
@@ -46,7 +43,6 @@ public:
 	void havok_timing_keep_label(char const *text, unsigned int length);
 };
 
-// the labels that open and close a saved stream
 static char const *g_havok_timing_stream_open_label = "Ii";
 extern char const g_havok_timing_end_label[] = "Fd";
 char const *g_havok_timing_stream_close_label = g_havok_timing_end_label;
@@ -62,8 +58,8 @@ public:
 	void havok_timing_save_marks();
 };
 
-// each mark's label kept, a mark's size read from its label's first letter;
-// a full block, or a label not known, ends the saving
+// The first character of each label determines the mark size. An unknown tag, less than 1 KiB free,
+// or too little space for the complete block stops the save. Labels already copied remain in the store.
 // @retail 0x2d8ab0
 void c_havok_timing_recorder::havok_timing_save_marks()
 {
@@ -87,8 +83,7 @@ void c_havok_timing_recorder::havok_timing_save_marks()
 			break;
 		case 'L':
 		{
-			// two strings, one after the other: the length of both and of
-			// the two bytes between them
+			// An L mark stores two consecutive strings. Count both null terminators.
 			int total = havok_string_get_length(label);
 			total += havok_string_get_length(*(char const **)mark + total + 1) + 2;
 			havok_timing_keep_label(*(char const **)mark, total);
@@ -100,7 +95,7 @@ void c_havok_timing_recorder::havok_timing_save_marks()
 			mark += 8;
 			break;
 		case 'P':
-			// a push mark (retail has a block of its own for each of the two)
+			// The push mark has a separate case from p to match the original's code.
 			havok_timing_keep_label(label, 0);
 			mark += 4;
 			break;

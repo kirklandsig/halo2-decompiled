@@ -1,7 +1,5 @@
-/* MOVIE_PLAYER.H: the sound settings Bink plays through (movie_player.cpp
-   defines g_sound_driver_globals; the voice effects of sound_effects_image.cpp and the sound
-   streams of sound_stream_codecs.cpp use its DirectSound object), and the movie
-   head the Bink files (movie_player.cpp, bink_frame_display.cpp) read */
+/* Movie playback shares the sound device with voice effects and sound streams.
+   The movie header gives the player the frame size and timing it needs to display the movie. */
 
 #ifndef MOVIE_PLAYER_H
 #define MOVIE_PLAYER_H
@@ -18,7 +16,7 @@ struct s_bink_sound_settings
 
 extern s_bink_sound_settings *g_sound_driver_globals;
 
-/* the head of a Bink movie (HBINK) */
+/* The frame rate in frames per second is frame_rate divided by frame_rate_divisor. */
 struct s_bink_movie
 {
 	dword width;

@@ -1,6 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
-/* UI_LIST_NAVIGATION.CPP: the methods of the widget class whose vtable is at
-   0x4594e0 */
+/* How a menu list sets up, updates and draws itself and answers the player's input, and how any widget passes
+   the focus to a child or a sibling. Moving the selection through a list's records is in
+   list_widget_navigation.cpp. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -11,11 +12,12 @@
 
 bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
 
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
+/* the clock of the window manager in milliseconds */
+#if !GAME_BUILD // in the PC version, a field of the window manager (globals.h)
 dword g_window_manager_time_ms;
 #endif
 
-
+/* Gives the list's items the user flags of the list and makes them its children. */
 // @retail 0x24bb60
 void c_ui_item_list::v17()
 {
@@ -33,6 +35,8 @@ void c_ui_item_list::v17()
 	}
 }
 
+/* Gives the list and its items their IDs and fills the items with the first records. Unless the focus is in
+   the list already, the first item takes it and the list's focus handlers are told. */
 // @retail 0x24bb9c
 void c_ui_item_list::v1()
 {
@@ -45,6 +49,7 @@ void c_ui_item_list::v1()
 	}
 }
 
+/* Frees the records, if they belong to the list, and lets the children release theirs. */
 // @retail 0x24bbd0
 void c_ui_item_list::v2()
 {
@@ -60,6 +65,8 @@ void c_ui_item_list::v2()
 	c_ui_widget::v2();
 }
 
+/* Counts down the updates for which each scroll arrow stays bright after a move (list_move_selection sets 5),
+   then updates the widget and its items. */
 // @retail 0x24bd61
 void c_ui_item_list::v3()
 {
@@ -82,6 +89,7 @@ void c_ui_item_list::v3()
 	c_ui_widget::v3();
 }
 
+/* Sets the same animation on the widget and everything in it. The event is an s_ui_transition_state. */
 // @retail 0x22e930
 void c_ui_widget::v5(s_widget_event *event)
 {
@@ -92,12 +100,14 @@ void c_ui_widget::v5(s_widget_event *event)
 	}
 }
 
+/* The delay in milliseconds before the list's opening animation starts (build_animation). */
 // @retail 0x230130
 long c_ui_item_list::v6()
 {
 	return animation_delay_time;
 }
 
+/* Gives the focus to a widget, then to its first child that can take it, and so on down the tree. */
 // @retail 0x22eb8c
 void c_ui_widget::v7(c_ui_widget *widget)
 {
@@ -115,6 +125,7 @@ void c_ui_widget::v7(c_ui_widget *widget)
 	}
 }
 
+/* Moves the focus to the next sibling that can take it, from the last one round to the first. */
 // @retail 0x22ebc3
 void c_ui_widget::v8()
 {
@@ -131,6 +142,7 @@ void c_ui_widget::v8()
 	}
 }
 
+/* Moves the focus to the previous sibling that can take it, from the first one round to the last. */
 // @retail 0x22ec1b
 void c_ui_widget::v9()
 {
@@ -149,7 +161,9 @@ void c_ui_widget::v9()
 
 bool window_manager_channel_window_in_use(long channel, long index);
 
-/* whether a window over the widget's screen's window is in use */
+/* Tells whether a window in front of the one with this widget's screen is in use. The channels with lower
+   numbers are in front; index is the controller's window, and 4 is the shared one. For a screen in channel 1
+   the window of channel 0 only counts if the screen is in the shared window too. */
 // @retail 0x22ef1b
 bool c_widget::widget_has_overlying_window()
 {
@@ -189,6 +203,9 @@ bool c_widget::widget_has_overlying_window()
 	return result;
 }
 
+/* Up (1) and down (3) move the selection. A press (5) of A (0) or start (12) runs the item handlers with the
+   focused item's record, unless another window is in front. Other events go up to the parent.
+   The two stores to key match the original's code. */
 // @retail 0x24c024
 bool c_ui_item_list::v10(s_widget_event *event)
 {
@@ -227,12 +244,15 @@ bool c_ui_item_list::v10(s_widget_event *event)
 	return handled;
 }
 
+/* The channel of the window that the widget's screen is in. */
 // @retail 0x22ec90
 long c_ui_widget::v11()
 {
 	return get_screen()->v20();
 }
 
+/* The index of that window in its channel; without a screen it is 4, the window that all controllers
+   share. */
 // @retail 0x22ec9e
 long c_ui_widget::v12()
 {
@@ -244,6 +264,7 @@ long c_ui_widget::v12()
 	return 4;
 }
 
+/* A list that gets the focus passes it on to its first item and tells its focus handlers. */
 // @retail 0x24c09d
 void c_ui_item_list::v13()
 {
@@ -254,6 +275,8 @@ void c_ui_item_list::v13()
 #include "slot_handler.h"
 static __forceinline long real_to_long(real value);
 
+/* Draws a scroll arrow. left and top are widget coordinates, in which y grows upward; x and y are the split
+   screen offset, and scale is the list's depth. */
 static __forceinline void ui_list_draw_scroll_indicator(s_sprite_element *element, long left, long top,
 	short x, short y, real scale, real opacity, short_rectangle2d const *screen)
 {
@@ -278,6 +301,9 @@ static __forceinline void ui_list_draw_scroll_indicator(s_sprite_element *elemen
 	ui_draw_sprite(element, &from, &to, (alpha << 24) | 0xffffff, 0, 0);
 }
 
+/* Draws the arrows that show that the list has more records above or below, from the list's skin. An arrow is
+   half transparent, and opaque for a moment after a move in its direction. There are none while the list
+   opens or closes. a is the address of the window's rectangle. */
 // @retail 0x24bda2
 void c_ui_item_list::v4(long a)
 {
@@ -324,6 +350,8 @@ void c_ui_item_list::v4(long a)
 		{
 			opacity = 0.5f;
 		}
+		/* The original tests the address of the image here, not the tag's pointer, so the test always
+		   passes. */
 		s_sprite_element *element = &tag->sprite->second;
 		if (element)
 		{

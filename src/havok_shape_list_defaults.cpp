@@ -1,6 +1,5 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): constructing, in place, an object
-// holding two empty arrays.
+// A new shape list description starts with empty arrays for child shapes and collision filters.
 #include <new>
 
 struct s_havok_shape_description
@@ -15,7 +14,7 @@ struct s_havok_convex_description : s_havok_shape_description
 	s_havok_convex_description();
 };
 
-// an array whose storage starts empty and unowned (top bit of the capacity)
+// The high bit of the capacity marks storage that the array does not own.
 struct s_havok_empty_shape_array
 {
 	void *data;
@@ -31,7 +30,7 @@ struct s_havok_empty_list_description : s_havok_convex_description
 	s_havok_empty_shape_array second;
 };
 
-// Initializes a shape list description with empty arrays for children and filters.
+// The caller supplies the memory for the description.
 // @retail 0x2fdea0
 void __cdecl havok_shape_list_init_description(void *memory)
 {

@@ -1,5 +1,5 @@
-/* a character of the font cache (src/font_character_loading.cpp) and the entry it has in the ring of characters
-   drawn into the font bitmap (font_render_cache.h) */
+/* A character of the font cache, and its link to the ring of characters that are drawn into the font
+   bitmap. */
 
 #ifndef FONT_CACHE_CHARACTERS_H
 #define FONT_CACHE_CHARACTERS_H
@@ -8,7 +8,8 @@
 #include "data_array.h"
 #include "font_render_cache.h"
 
-/* the header of a character in the font cache file */
+/* The header of a character in the font cache file. Width and height are in pixels and at most 128. The size
+   of the stored pixels is in bytes. */
 struct s_font_character_header
 {
 	word unknown00;
@@ -25,7 +26,8 @@ struct s_font_character_key
 	long character;
 };
 
-/* a character (0x38 bytes) */
+/* A character of a font. The two ready flags are set when the file read that fills header_offset or header is
+   done, and task is that read. */
 struct s_font_character
 {
 	short salt;
@@ -43,6 +45,7 @@ struct s_font_character
 	long render_index;
 };
 
+/* A character is loaded in two reads: first where its header is in the file, then the header. */
 enum
 {
 	_font_character_state_none,
@@ -76,7 +79,7 @@ static inline s_font_character_header *font_cache_character_get_header(long char
 	return header;
 }
 
-/* the ring entry a character is drawn in (NONE when there is no character or it is not in the ring) */
+/* the ring entry of a character, or NONE if there is no character or it is not drawn in the bitmap */
 static inline long font_cache_character_render_index_get(long character_index)
 {
 	long render_index = NONE;
@@ -86,7 +89,7 @@ static inline long font_cache_character_render_index_get(long character_index)
 	return render_index;
 }
 
-/* takes the entry's character off the font bitmap */
+/* Frees a ring entry: its character no longer counts as drawn in the font bitmap. */
 static inline void font_render_entry_clear(long index)
 {
 	if (index != NONE)

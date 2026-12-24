@@ -1,10 +1,9 @@
 // @flags /O2 /GL-
-// The bounds of one side of a pair query in the other side's frame, widened
-// by the query's tolerance, and, for a query along a path, stretched by that
-// path taken into the same frame.
+// Pair queries use the bounds of shape A in shape B's frame, expanded by the query tolerance.
+// A cast also includes the space swept along the path.
+
 #include "havok_relative_bounds.h"
 
-// three axes and a position (0x2da4d0)
 struct c_query_transform
 {
 	__m128 axes[3];
@@ -12,7 +11,6 @@ struct c_query_transform
 	void inverse_product(const c_query_transform *a, const c_query_transform *b);
 };
 
-// a direction rotated by a transform's inverse (0x2da730)
 struct s_havok_turned_direction
 {
 	__m128 value;
@@ -20,7 +18,6 @@ struct s_havok_turned_direction
 	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 
-// where a body sits: two vectors, then its transform
 struct s_havok_bounds_side_placement
 {
 	__m128 field_0;
@@ -37,12 +34,10 @@ public:
 	virtual void slot_3() {}
 	virtual void slot_4() {}
 	virtual void slot_5() {}
-	// the shape's bounds under a transform, widened by a tolerance
 	virtual void bounds(c_query_transform const *transform, float tolerance, s_havok_relative_bounds *out) const {}
 };
 
-// one side of a query: a shape, the key of the part concerned, where it sits,
-// and the side it is a part of
+// The key identifies the part of the parent shape involved in the query.
 struct s_havok_bounds_query_side
 {
 	c_havok_bounds_shape_view const *shape;
@@ -51,8 +46,6 @@ struct s_havok_bounds_query_side
 	s_havok_bounds_query_side const *parent;
 };
 
-// a query's input: the dispatcher, the filter, the tolerance and, for a
-// query along a path, the path
 struct s_havok_bounds_query_input
 {
 	void *dispatcher;
@@ -62,7 +55,8 @@ struct s_havok_bounds_query_input
 	__m128 path;
 };
 
-// Computes the box of one shape in the frame of the other, stretched along the cast path.
+// Rotate the path into B's frame. On each axis, extend only the end of the box that faces
+// the direction of travel.
 // @retail 0x2e9140
 void __cdecl havok_compute_swept_bounds(void const *a, void const *b, void const *input, s_havok_relative_bounds *bounds)
 {
@@ -79,7 +73,6 @@ void __cdecl havok_compute_swept_bounds(void const *a, void const *b, void const
 	bounds->maximum = _mm_add_ps(bounds->maximum, _mm_max_ps(zero, path.value));
 }
 
-// Computes the box of one shape in the frame of the other, widened by the tolerance.
 // @retail 0x2e91c0
 void __cdecl havok_compute_relative_bounds(void const *a, void const *b, void const *input, s_havok_relative_bounds *bounds)
 {

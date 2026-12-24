@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): stepping through a list (-1 after
-// the last) and reading an entry's second word.
+// Shape lists use consecutive child indices as keys and return -1 after the last child.
+// The second word of each entry holds the child's collision filter.
 
 #include "shape_child_list.h"
 

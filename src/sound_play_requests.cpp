@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* SOUND_PLAY_REQUESTS.CPP: sound sources: whether a sound plays from an object
-   of the vehicle type, and the source description a sound starts from */
+/* Starts sounds: at a place in the world, on a node or marker of an object, or without a place. Each function
+   fills in a request, which sound_play_request turns into the state that the sound system starts from. */
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -21,6 +21,7 @@ struct s_sound_tag_flags
 	byte flags;
 };
 
+/* An object that makes a sound. For a weapon, bit 0 of item_flags means that the unit unit_index holds it. */
 struct s_source_object
 {
 	byte unknown00[0x12c];
@@ -37,6 +38,9 @@ struct s_source_object_header
 	s_source_object *object;
 };
 
+/* A sound marker (s_sound_marker) as it is built here. With bit 1 of flags the sound goes to the left and
+   right channels at left_gain and right_gain, decibels as the bits of a real, instead of being placed in
+   space. */
 struct s_sound_source_description
 {
 	char node_index;
@@ -54,7 +58,7 @@ static inline s_source_object_header *source_object_header(long object_index)
 	return (s_source_object_header *)g_object_headers->data + (object_index & 0xffff);
 }
 
-// Checks whether a weapon is the source and the sound tag enables tracking its holder.
+// Tells whether the object is a weapon and the sound's flag 0x40 ties the sound to the unit that holds it.
 // @retail 0x189010
 bool sound_source_is_weapon_linked(long tag_index, long object_index)
 {
@@ -75,7 +79,8 @@ struct s_sound_label_play;
 long sound_play_node_with_label(s_sound_label_play const *play, long object_index, short value, point3f const *position, vector3f const *direction);
 long sound_play_relative_to_camera(s_sound_position const *position, long object_index, long tag_index, real scale);
 
-// Stores the node, local position and direction and records the weapon holder when applicable.
+// Fills in all of the description but its flags and gains. value is the node, where NONE means the first, and
+// position and direction are relative to it. holder_index becomes the unit that holds the weapon, or NONE.
 // @retail 0x1892a0
 void sound_marker_initialize(short value, point3f const *position, vector3f const *direction, long tag_index, long object_index, s_sound_source_description *description)
 {
@@ -102,6 +107,7 @@ void sound_marker_initialize(short value, point3f const *position, vector3f cons
 	}
 }
 
+/* The flags of a sound class. */
 struct s_sound_class_play_flags
 {
 	byte unknown00[8];
@@ -126,6 +132,7 @@ struct s_sound_class_play_flags
 	word : 8;
 };
 
+/* A sound's definition; duration is in milliseconds. */
 struct s_sound_play_tag
 {
 	word flags;
@@ -139,7 +146,9 @@ s_unknown_5c *sound_class_by_index(short index);
 long sound_platform_playback_from_label(long label);
 void sound_adjust_local_player_spatialization(long object_index, char *audible, long *local_player_index);
 
-// Starts a sound from a request and extends the ambience timers for qualifying sound classes.
+// Starts a sound from a request and returns its index, or NONE. The variant, if given, is the pitch range
+// and the permutation to play. If the sound class extends the ambience timers, latest_sound_end_time moves
+// to 10 ticks after the sound's end, and so does ducking_end_time for a sound that is heard everywhere.
 // @retail 0x189fe0
 long sound_play_request(s_sound_request const *request, long tag_index)
 {
@@ -155,7 +164,7 @@ long sound_play_request(s_sound_request const *request, long tag_index)
 		source ? (state.flags |= 0x20) : (state.flags &= ~0x20);
 		request->object_index != NONE ? (state.flags |= 8) : (state.flags &= ~8);
 		request->platform_playback != NONE ? (state.flags |= 0x100) : (state.flags &= ~0x100);
-		// Retail also clears the padding after the priority field.
+		// This writes the padding after priority too. Written this way to match the original's code.
 		*(long *)&state.priority = priority;
 		state.location = request->location;
 		state.object_index = request->object_index;
@@ -204,7 +213,7 @@ long sound_play_request(s_sound_request const *request, long tag_index)
 	return result;
 }
 
-// Plays a sound at a fixed world position with the supplied scale.
+// Plays a sound at a fixed place in the world.
 // @retail 0x1895f0
 long sound_play_at_position(s_sound_position const *position, real scale, long tag_index)
 {
@@ -225,6 +234,8 @@ long sound_play_at_position(s_sound_position const *position, real scale, long t
 	return sound_play_request(&request, tag_index);
 }
 
+/* A sound to play. label is the name of its platform playback settings, and variant, which may be NULL, its
+   pitch range and permutation. */
 struct s_sound_label_play
 {
 	long label;
@@ -233,7 +244,8 @@ struct s_sound_label_play
 	char const *variant;
 };
 
-// Plays a sound at a world position with the platform playback selected by its label.
+// Plays a sound at a fixed place in the world with the platform playback settings of a label. Ignores
+// variant.
 // @retail 0x189650
 long sound_play_position_with_label(s_sound_position const *position, s_sound_label_play const *play)
 {
@@ -254,7 +266,7 @@ long sound_play_position_with_label(s_sound_position const *position, s_sound_la
 	return sound_play_request(&request, play->tag_index);
 }
 
-// Plays a sound at the given scale without a position or object source.
+// Plays a sound that has no place in the world.
 // @retail 0x1896c0
 long sound_play_nonspatial(real scale, long tag_index)
 {
@@ -268,17 +280,18 @@ long sound_play_nonspatial(real scale, long tag_index)
 	request.marker = NULL;
 	request.source = NULL;
 	request.variant = NULL;
-	long local_0 = *(long const volatile *)&tag_index;
+	// Written this way to match the original's code.
+	long requested_tag_index = *(long const volatile *)&tag_index;
 	request.location.scale = scale;
 	request.object_index = NONE;
 	request.platform_playback = NONE;
-	return sound_play_request(&request, local_0);
+	return sound_play_request(&request, requested_tag_index);
 }
 
 void __stdcall game_event_sound_on_stop(long a, long b, long c);
 extern s_sound_source_callbacks const g_sound_source_event_callback_table = { NULL, NULL, NULL, NULL, game_event_sound_on_stop, NULL, NULL, NULL };
 
-// Starts a queued event sound with a callback that clears the playing flag when it stops.
+// Plays a sound of the game event queue. When it stops, game_event_sound_on_stop lets the next one start.
 // @retail 0x189710
 long sound_play_queued_event(real scale, long tag_index)
 {
@@ -291,15 +304,16 @@ long sound_play_queued_event(real scale, long tag_index)
 	request.location.gain = 0;
 	request.marker = NULL;
 	request.variant = NULL;
-	long local_0 = *(long const volatile *)&tag_index;
+	// Written this way to match the original's code.
+	long requested_tag_index = *(long const volatile *)&tag_index;
 	request.location.scale = scale;
 	request.object_index = NONE;
 	request.platform_playback = NONE;
 	request.source = &g_sound_source_event_callback_table;
-	return sound_play_request(&request, local_0);
+	return sound_play_request(&request, requested_tag_index);
 }
 
-// Plays a nonspatial sound with the platform playback selected by its label.
+// Plays a sound without a place, with the platform playback settings of a label. Ignores variant.
 // @retail 0x189760
 long sound_play_nonspatial_with_label(s_sound_label_play const *play)
 {
@@ -319,7 +333,9 @@ long sound_play_nonspatial_with_label(s_sound_label_play const *play)
 	return sound_play_request(&request, play->tag_index);
 }
 
-// Asks the source callback for the initial location and starts the sound on the object if it succeeds.
+// Plays a sound that follows an object. The source's update function gives the first place; if it fails,
+// nothing plays and the result is NONE. audible is 1 for a sound in space, which becomes 0, a sound without
+// a place, when the object belongs to a local player in first person or following view.
 // @retail 0x189340
 long sound_play_from_object(long object_index, long tag_index, long audible, s_sound_marker const *marker, s_sound_source_callbacks const *source, real scale, long platform_playback, char const *variant)
 {
@@ -354,6 +370,7 @@ void sound_marker_initialize(short value, point3f const *position, vector3f cons
 extern point3f *g_real_math_origin3d;
 extern s_sound_source_callbacks const g_sound_source_directional_callback_table;
 
+/* The gains of the left and right channel for a sound in front of, beside and behind the camera. */
 struct s_sound_globals_side_view
 {
 	long front[2];
@@ -382,7 +399,10 @@ struct s_local_camera_view
 	point3f position;
 };
 
-// Plays at the given point or selects front, side or rear settings relative to the local camera.
+// Plays a sound of an object at a place in the world. If the object belongs to a local player in first
+// person or following view, the sound goes straight to the speakers instead, with the gains for its side of
+// the camera. Flag 4 of the sound turns that off. Beside means within 0.01 world units of the plane through
+// the camera.
 // @retail 0x189400
 long sound_play_relative_to_camera(s_sound_position const *position, long object_index, long tag_index, real scale)
 {
@@ -446,19 +466,21 @@ long sound_play_relative_to_camera(s_sound_position const *position, long object
 extern s_sound_source_callbacks const g_sound_source_object_callback_table;
 extern s_sound_source_callbacks const g_sound_source_weapon_callback_table;
 
-// Starts a sound at a node offset using the appropriate object or weapon callbacks.
+// Plays a sound that follows a node of an object. value is the node, where NONE means the first, and
+// position and direction are relative to it.
 // @retail 0x189060
 long sound_play_on_node(long object_index, short value, point3f const *position, vector3f const *direction, real scale, long tag_index)
 {
-	short const *local_0 = &value;
+	// Written this way to match the original's code.
+	short const *node_reference = &value;
 	s_sound_source_description description;
 
 	description.flags = 0;
-	sound_marker_initialize(*local_0, position, direction, tag_index, object_index, &description);
+	sound_marker_initialize(*node_reference, position, direction, tag_index, object_index, &description);
 	return sound_play_from_object(object_index, tag_index, 1, (s_sound_marker *)&description, sound_source_is_weapon_linked(tag_index, object_index) ? &g_sound_source_weapon_callback_table : &g_sound_source_object_callback_table, scale, NONE, NULL);
 }
 
-// Attaches a sound to an object node with its requested variant and label-based playback settings.
+// The same as sound_play_on_node, with the variant and the platform playback settings of play.
 // @retail 0x1890c0
 long sound_play_node_with_label(s_sound_label_play const *play, long object_index, short value, point3f const *position, vector3f const *direction)
 {
@@ -493,7 +515,7 @@ long sound_play_node_with_label(s_sound_label_play const *play, long object_inde
 	return result;
 }
 
-// Finds the named marker and attaches the labeled sound to its node.
+// Plays a sound that follows a marker of an object, or the object's first node if it has no such marker.
 // @retail 0x1891d0
 long sound_play_on_marker(long object_index, long marker_name, s_sound_label_play const *play)
 {
@@ -503,7 +525,8 @@ long sound_play_on_marker(long object_index, long marker_name, s_sound_label_pla
 	return sound_play_node_with_label(play, object_index, marker.node_index, &marker.node_matrix.position, &marker.node_matrix.forward);
 }
 
-// Uses the world position and facing of a named marker to play a camera-relative sound.
+// Plays a sound where a marker of an object is now; it does not follow the marker. Of play only the sound
+// and the scale are used.
 // @retail 0x189210
 long sound_play_at_marker_position(long object_index, s_sound_label_play const *play, long marker_name)
 {
@@ -523,20 +546,24 @@ real sound_definition_get_audible_radius(long definition_index);
 real vector3f_normalize_get_length(vector3f *vector);
 long sound_play_at_position(s_sound_position const *position, real scale, long tag_index);
 
+// Written this way to match the original's code.
 #pragma inline_depth(0)
-/* the distance is a long double: as a plain double local the full image (not a reduced one) puts the
-   success exit's `mov al, 1` ahead of both pops, where retail has it after the first; other functions'
-   double locals elsewhere in the program decide that, as they did for object_steer_towards_placement's frame */
+/* Plays the sound of a projectile that flies past a local player's camera; true if it played. origin and
+   direction are the projectile's movement in this tick, which must pass the point nearest to the camera
+   within the sound's maximum distance. unit_index is the player who fired: in first person and following
+   view players do not hear their own shots. The offset from the camera is multiplied by the distance
+   without being made a unit vector first, so the sound plays at the square of the true distance, as in the
+   original. */
 // @retail 0x1897c0
 bool sound_play_projectile_flyby(long local_player_index, long unit_index, long tag_index, s_location const *location, point3f const *origin, vector3f const *direction)
 {
-	bool local_1 = false;
+	bool is_started = false;
 	{
 		s_local_camera *camera = &((s_local_cameras *)g_sound_system_globals)->cameras[local_player_index];
 
 		if (!camera->active)
 		{
-			goto local_2;
+			goto done;
 		}
 
 		if ((1 << camera_get_view_type(local_player_index)) & 3)
@@ -546,7 +573,7 @@ bool sound_play_projectile_flyby(long local_player_index, long unit_index, long 
 				player_unit_index = g_local_player_assignments->entries[local_player_index];
 			if (unit_index == player_unit_index)
 			{
-				goto local_2;
+				goto done;
 			}
 		}
 
@@ -562,10 +589,10 @@ bool sound_play_projectile_flyby(long local_player_index, long unit_index, long 
 		length_squared = (direction->j * direction->j + direction->k * direction->k + direction->i * direction->i);
 		if (length_squared != 0.0f)
 		{
-			real local_0 = direction->k * to_camera.k;
-			local_0 += direction->i * to_camera.i;
-			local_0 += direction->j * to_camera.j;
-			real t = local_0 / length_squared;
+			real dot_product = direction->k * to_camera.k;
+			dot_product += direction->i * to_camera.i;
+			dot_product += direction->j * to_camera.j;
+			real t = dot_product / length_squared;
 
 			projection.i = direction->i * t;
 			projection.j = direction->j * t;
@@ -591,6 +618,7 @@ bool sound_play_projectile_flyby(long local_player_index, long unit_index, long 
 			{
 				s_sound_position position;
 				vector3f forward = *direction;
+				// A long double to match the original's code.
 				long double distance = -sqrt((double)distance_squared);
 
 				position.position.x = (real)(perpendicular.i * distance + camera->position.x);
@@ -601,11 +629,11 @@ bool sound_play_projectile_flyby(long local_player_index, long unit_index, long 
 				position.velocity = *g_real_math_zero_vector3d;
 				position.location = *location;
 				sound_play_at_position(&position, 1.0f, tag_index);
-				local_1 = true;
+				is_started = true;
 			}
 		}
 	}
-local_2:
-	return local_1;
+done:
+	return is_started;
 }
 #pragma inline_depth(255)

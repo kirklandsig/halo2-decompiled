@@ -1,11 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* SOUND_COOLDOWN.CPP: setting the five-bit timer a sound keeps after its
-   permutation bits (read and counted down in src/sound_permutations.cpp) */
+/* Starts the timer that keeps a sound from being played again too soon. It has five bits in the permutation
+   history, behind the sound's permutation bits; sound_permutations.cpp reads it and counts it down. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
-/* a sound tag's pitch ranges, as the permutation choice reads them */
+/* a sound tag, as sound_set_cooldown reads it */
 struct s_sound_timer_definition
 {
 	byte unknown00[8];
@@ -23,7 +23,9 @@ extern byte *g_sound_permutation_history;
 #define TIMER_BIT_SET(vector, bit, value) ((value) ? (((dword *)(vector))[(bit) >> 5] |= (1 << ((bit) & 31))) : (((dword *)(vector))[(bit) >> 5] &= ~(1 << ((bit) & 31))))
 
 #pragma inline_depth(0)
-/* stores the time, in ticks up to 1800, in 31 steps */
+/* Sets the timer of a sound. In spite of its name, ticks is a time in seconds: up to 1800 are stored in 31
+   steps, and sound_update_cooldowns takes off a step every 56.25 seconds. Only a sound with a single pitch
+   range has a timer; for others the result is false. */
 // @retail 0x20b450
 bool sound_set_cooldown(long definition_index, real ticks)
 {

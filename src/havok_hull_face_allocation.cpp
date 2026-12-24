@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): allocating face records and extending a hull.
+// The penetration hull grows by joining a new vertex to each edge along the horizon.
 
 #include <xmmintrin.h>
 #include "havok_referenced_objects.h"
@@ -29,7 +29,7 @@ public:
 	void havok_hull_allocate_faces(s_havok_hull_face_batch *out, long count);
 };
 
-// Fills the requested face list from discarded faces first, then from unused slots in the face array.
+// The pool reuses discarded faces before taking unused slots from the face array.
 // @retail 0x30a950
 void c_havok_hull_face_pool::havok_hull_allocate_faces(s_havok_hull_face_batch *out, long count)
 {
@@ -88,7 +88,7 @@ public:
 	int havok_hull_expand_with_vertex(long count, s_havok_hull_half_edge *horizon, __m128 const *position);
 };
 
-// a list of faces that starts out in the room for 100 held inside it
+// The temporary list holds up to 100 face pointers inline.
 struct s_havok_hull_expansion_faces
 {
 	s_havok_penetration_hull_face **data;
@@ -111,8 +111,8 @@ struct s_havok_hull_expansion_faces
 	}
 };
 
-// adds a vertex at the position, and a fan of new faces from it over the
-// horizon; the object starts with the pool the faces come from
+// The hull begins with a face pool that supplies one triangle per horizon edge.
+// A failed link leaves the new vertex in the hull.
 // @retail 0x30ae70
 int c_havok_penetration_hull::havok_hull_expand_with_vertex(long count, s_havok_hull_half_edge *horizon, __m128 const *position)
 {

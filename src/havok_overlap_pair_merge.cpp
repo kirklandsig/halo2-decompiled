@@ -1,9 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): adding a new pair of overlapping
-// objects while merging it into a list of pairs sorted by the two objects'
-// ids: the old pairs that sort before it are copied across, a pair already
-// there is skipped, the islands of the two objects are told, and the pair
-// gets the agent the dispatcher's tables pick for the two shapes.
+// The physics world merges new overlaps into a list sorted by both object IDs. Each new pair can
+// wake an island, queue an island merge and acquire a collision agent.
 
 class hkBool
 {
@@ -35,7 +32,6 @@ public:
 	void havok_island_queue_pair(s_havok_pending_island_pair const *pair);
 };
 
-// an object's shape: its type from its sixth slot
 class c_havok_pair_dispatch_shape
 {
 public:
@@ -47,7 +43,6 @@ public:
 	virtual long type() { return 0; }
 };
 
-// how an entity moves: its type from its seventh slot
 class c_havok_pair_motion_type
 {
 public:
@@ -60,7 +55,6 @@ public:
 	virtual long type() { return 0; }
 };
 
-// the island an entity is in
 struct s_havok_overlap_island_state
 {
 	char unknown0[0x24];
@@ -87,7 +81,7 @@ struct s_havok_overlap_shape_link
 	char unknown4[0x10 - 4];
 };
 
-// the part of an object the pair list holds: its id
+// The pair list points to the sort key inside each collidable object.
 struct s_havok_overlap_sort_key
 {
 	long field_0;
@@ -100,8 +94,6 @@ struct s_havok_overlap_collidable : s_havok_overlap_shape_link, s_havok_overlap_
 	s_havok_overlap_pair_entity *entity;
 };
 
-// what the agent's creator hands the agent's constructor, given back when no
-// agent is made
 class c_havok_pair_contact_manager
 {
 public:
@@ -127,8 +119,7 @@ struct s_havok_overlap_agent
 
 typedef s_havok_overlap_agent *(__cdecl *t_havok_agent_constructor)(s_havok_overlap_collidable *a, s_havok_overlap_collidable *b, void *dispatcher, c_havok_pair_contact_manager *info);
 
-// the dispatcher's tables: creators by the two entities' types, and agent
-// constructors by the two shapes' types
+// The entity types select the contact manager factory. The shape types select the agent constructor.
 struct s_havok_pair_dispatch_tables
 {
 	char unknown0[0xc];
@@ -141,7 +132,6 @@ struct s_havok_pair_dispatcher
 	s_havok_pair_dispatch_tables *tables;
 };
 
-// tells whether two objects collide
 class c_havok_overlap_pair_filter
 {
 public:
@@ -161,7 +151,6 @@ struct s_havok_overlap_key_pair
 	s_havok_overlap_sort_key *b;
 };
 
-// a pair in the list: the two objects, the agent, and whether it collides
 struct s_havok_sorted_pair_record
 {
 	s_havok_overlap_sort_key *a;
@@ -170,7 +159,6 @@ struct s_havok_sorted_pair_record
 	long collides;
 };
 
-// whether a pair sorts before another by its objects' ids
 inline bool havok_overlap_is_before_insertion(s_havok_sorted_pair_record const *record, s_havok_overlap_key_pair const *pair)
 {
 	if (pair->a->id > record->a->id)
@@ -184,13 +172,11 @@ inline bool havok_overlap_is_before_insertion(s_havok_sorted_pair_record const *
 	return record->b->id < pair->b->id;
 }
 
-// whether a pair in the list holds the same two objects
 inline bool havok_overlap_has_same_objects(s_havok_sorted_pair_record const *record, s_havok_overlap_key_pair const *pair)
 {
 	return record->a->id == pair->a->id && record->b->id == pair->b->id;
 }
 
-// copies a pair of the list
 inline void havok_overlap_record_copy(s_havok_sorted_pair_record &to, s_havok_sorted_pair_record const &from)
 {
 	to = from;
@@ -217,8 +203,8 @@ public:
 	void havok_island_add_pair(s_havok_overlap_key_pair const *pair);
 };
 
-// The remaining byte differences are the two first-handle loads in the
-// duplicate check. Capture the selected callback before passing its arguments.
+// Existing pairs with smaller IDs pass through unchanged. When duplicates are skipped, the cursor
+// stays on the matching record so a later copy preserves its agent.
 // @retail 0x316dd0
 void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair const *pair)
 {
@@ -242,12 +228,13 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 	if (first->island != second->island)
 	{
 		s_havok_overlap_island_state *const fixed_island = (s_havok_overlap_island_state *)((char *)this - 0x1c);
-		// the island that is not the fixed one, which holds this object
+		// The merger sits at offset 0x1c in the fixed island. Prefer the first island unless it is fixed.
 		s_havok_overlap_island_state *island = first->island == fixed_island ? second->island : first->island;
 		if (island->index != -1 && !island->is_awake)
 		{
 			((hkWorld *)world)->havok_world_activate_island((c_havok_body_group *)island);
 		}
+		// A queued pair leaves the output slot available for the next insertion.
 		if (!island->can_add_pairs_directly)
 		{
 			((c_havok_island_membership *)island)->havok_island_queue_pair((s_havok_pending_island_pair const *)pair);
@@ -269,6 +256,7 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 	{
 		s_havok_overlap_pair_entity *first_entity = a->entity;
 		s_havok_overlap_pair_entity *second_entity = b->entity;
+		// The collision field is zero for an accepted pair and -1 for a rejected pair.
 		if ((first_entity->motion->type() == 6 || first_entity->fixed) &&
 			(second_entity->motion->type() == 6 || second_entity->fixed))
 		{
@@ -282,6 +270,7 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 	else
 	{
 		record->agent = 0;
+		// Release the manager if no agent takes ownership of it.
 		info->release();
 	}
 	out++;

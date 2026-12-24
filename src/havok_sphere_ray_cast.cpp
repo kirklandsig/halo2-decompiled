@@ -1,13 +1,12 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): casting a segment against a sphere
-// centred on the origin, reporting the first entry point.
+// A ray cast against a sphere centred at the origin returns the entry fraction and outward normal.
+// Tangencies, starts inside the sphere and hits at the far endpoint do not count.
 #include <math.h>
 #include <xmmintrin.h>
 #include "havok_sphere_cast.h"
 
 static __declspec(align(16)) const float g_havok_vector_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
-// three-term dot product of two vectors
 inline float havok_sphere_ray_dot3(__m128 const &a, __m128 const &b)
 {
 	__m128 const product = _mm_mul_ps(a, b);
@@ -16,8 +15,8 @@ inline float havok_sphere_ray_dot3(__m128 const &a, __m128 const &b)
 	return result;
 }
 
-// a long segment is first moved to the point nearest the centre, which keeps
-// the quadratic well conditioned; the hit must lie within the segment
+// When the closest point on the line is more than ten radii ahead, the quadratic uses that
+// point as its origin to reduce rounding error. The hit fraction still refers to the original segment.
 // @retail 0x2deda0
 s_havok_sphere_cast_answer c_havok_sphere_cast_view::havok_sphere_cast_segment(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const
 {

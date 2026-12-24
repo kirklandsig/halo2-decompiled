@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* DISC_ERROR_OVERLAY.CPP: queue an asynchronous read from one of the cache files.
-   The top two bits of a location pick the file. */
+/* The cache files, the copies of maps on the hard disk: opening them when the game starts, reads from them
+   by location, and the header of a map file. Also the disc error message, an image in the console's language
+   that is laid over the screen when the fonts or a map cannot be loaded. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -8,7 +9,7 @@
 #include <string.h>
 #include "map_file_path.h"
 
-/* the open cache files (0x804 bytes each) and the current one */
+/* A cache file (0x804 bytes): its handle and the header of the map in it. */
 struct s_cache_file
 {
 	HANDLE handle;
@@ -23,6 +24,8 @@ s_cache_file_table g_cache_file_table;
 #include "async.h"
 #include "async_write.h"
 
+/* Returns the map that the top two bits of a location name: NONE for the current one, 0 the main menu, 1 the
+   shared map and 2 the campaign shared map, as in cache_file_slot_from_type. */
 static inline long cache_location_file_type(dword location)
 {
 	long type = NONE;
@@ -45,6 +48,8 @@ static inline long cache_location_file_type(dword location)
 	return type;
 }
 
+/* Returns the handle of the cache file for such a type. Nothing calls this function;
+   cache_file_queue_location_read makes the same choice itself. */
 static inline HANDLE cache_file_handle(long type)
 {
 	HANDLE handle = g_cache_file_table.files[g_cache_file_table.current].handle;
@@ -64,13 +69,14 @@ static inline HANDLE cache_file_handle(long type)
 	return handle;
 }
 
-// Queues a read from the current or shared cache file at the offset encoded in the location.
+// Queues a read from the cache file that the top two bits of the location name. The other 30 bits are the
+// offset in that file. type is the category of the task, and the result is its number.
 // @retail 0x213760
 long cache_file_queue_location_read(dword location, long size, void *buffer, dword *bytes_read, bool *done, long type, long priority)
 {
 	HANDLE file = g_cache_file_table.files[g_cache_file_table.current].handle;
-	long local_0 = cache_location_file_type(location);
-	switch (local_0)
+	long file_type = cache_location_file_type(location);
+	switch (file_type)
 	{
 	case 0:
 		file = g_cache_file_table.files[2].handle;
@@ -91,7 +97,8 @@ long cache_file_queue_location_read(dword location, long size, void *buffer, dwo
 
 bool cache_header_verify(s_cache_header const *header);
 
-// Opens a map by name, reads its complete header, verifies it and closes the file.
+// Reads the header (0x800 bytes) of the map file that a name stands for. False if that fails or the header is
+// not valid.
 // @retail 0x213800
 bool cache_file_read_map_header(char const *map_name, s_cache_header *header)
 {
@@ -110,10 +117,8 @@ bool cache_file_read_map_header(char const *map_name, s_cache_header *header)
 	return result;
 }
 
-/* text fields of a cache file's header, each constructed as an empty string.
-   Retail's stores interleave as they do only when every field has its own
-   constructor (one constructor on the file or the header that clears all
-   four schedules the stores differently). */
+/* The strings of a cache file's header, which start empty. Each has its own constructor to match the
+   original's code. */
 struct s_cleared_string_256
 {
 	char string[0x100];
@@ -126,8 +131,7 @@ struct s_cleared_string_32
 	s_cleared_string_32() { string[0] = 0; }
 };
 
-/* the header layout of include/map_tags_and_load_progress.h; only the offsets of the
-   four cleared strings are known */
+/* The layout of s_cache_header, with only the four strings that are cleared. */
 struct s_cache_initial_header
 {
 	byte unknown00[0x20];
@@ -152,9 +156,8 @@ struct s_cache_initial_path
 	s_cache_initial_path() { path[0] = 0; }
 };
 
-/* the 0x385c bytes at g_cache_file_table (g_cache_file_table: the files, the current one and the copies):
-   retail's static initializer at 0x377f00 constructs them with 0x2135c0, and cache_files_reset_and_open
-   clears them with one memset */
+/* g_cache_file_table as the program constructs it when it starts, with every string empty.
+   cache_files_reset_and_open clears the whole table later. */
 struct s_cache_initial_state
 {
 	s_cache_initial_file files[6];
@@ -173,7 +176,7 @@ s_cache_initial_state::s_cache_initial_state()
 
 #if GAME_BUILD
 #include <new.h>
-// Only retail's static initializer (0x377f00, by 0x2135c0) constructs g_cache_file_table; left zero, the first use reads it wrong.
+// The original constructs g_cache_file_table in a static initializer. The PC version does the same here.
 static struct s_cache_initial_state_init
 {
 	s_cache_initial_state_init() { new (&g_cache_file_table) s_cache_initial_state(); }
@@ -184,28 +187,33 @@ static struct s_cache_initial_state_init
 #include "camera_storage.h"
 void screen_overlay_set_image(short_rectangle2d const *bounds, long mode, long count);
 void texture_cache_take_back_block(long address);
+
+/* The unpacked image, in memory borrowed from the texture cache, or 0, and the language it is in. */
 long g_disc_error_image_buffer;
 long g_disc_error_language = NONE;
 
 #pragma optimize("s", on)
 #pragma optimize("y", off)
-// Clears the disc error overlay and returns its image buffer to the texture cache when reclaimed.
+// Called when the texture cache wants the memory of the image back, and by disc_error_update to drop the
+// image: takes it off the screen and returns the memory.
 // @retail 0x21357d
 void __stdcall disc_error_on_buffer_reclaim(long address, long unused)
 {
-    long local_0 = g_disc_error_image_buffer;
-    if (address == local_0)
+    long image_buffer = g_disc_error_image_buffer;
+    if (address == image_buffer)
     {
         short_rectangle2d values;
         memset(&values, 0, sizeof(values));
         screen_overlay_set_image(&values, 0, 0x55);
-        texture_cache_take_back_block(local_0);
+        texture_cache_take_back_block(image_buffer);
         g_disc_error_image_buffer = 0;
         g_disc_error_language = NONE;
     }
 }
 #pragma optimize("", on)
 
+/* The size of the image in each language, in pixels, then its size in bytes, unpacked and packed. The order
+   is that of e_language in include/language.h. No language has the number 8; its image is the English one. */
 extern long const g_disc_error_width_table[9] = { 0x106, 0x106, 0x106, 0x106, 0x106, 0x106, 0x106, 0x106, 0x106 };
 
 extern long const g_disc_error_height_table[9] = { 0x84, 0x84, 0x84, 0x84, 0x84, 0x84, 0x84, 0x84, 0x84 };
@@ -214,6 +222,8 @@ extern long const g_disc_error_unpacked_size_table[9] = { 0x8718, 0x8718, 0x8718
 
 extern long const g_disc_error_compressed_size_table[9] = { 0x53d, 0xa94, 0x4ee, 0x59f, 0x4a5, 0x455, 0x787, 0x951, 0x53d };
 
+/* The images, packed with zlib after their unpacked size (4 bytes, the highest first). A pixel is one byte
+   from 0 to 2. */
 extern byte const g_disc_error_english_image[1341] = {
     0x00, 0x00, 0x87, 0x18, 0x78, 0xda, 0xed, 0x5b, 0x8b, 0xb6, 0xdb, 0x20, 0x0c, 0x43, 0xfe, 0xff,
     0x8f, 0xde, 0x4d, 0x00, 0x5b, 0x26, 0x8f, 0x86, 0xb4, 0xdd, 0xed, 0x3d, 0x95, 0xce, 0xb6, 0xb6,
@@ -1079,6 +1089,7 @@ extern byte const g_disc_error_chinese_image[2385] = {
 
 byte const *g_disc_error_images_table[9] = { g_disc_error_english_image, g_disc_error_japanese_image, g_disc_error_german_image, g_disc_error_french_image, g_disc_error_spanish_image, g_disc_error_italian_image, g_disc_error_korean_image, g_disc_error_chinese_image, g_disc_error_english_image };
 
+/* A packed image: format is its unpacked size in bytes and size the packed one. */
 struct s_disc_error_image
 {
     long width;
@@ -1089,7 +1100,8 @@ struct s_disc_error_image
 };
 
 #pragma optimize("s", on)
-// Fills in the compressed disc warning image and its dimensions for a valid language index.
+// Gets the packed image for a language. Returns 0 and leaves image as it is if index is not from 0 to 8. The
+// test is written twice to match the original's code.
 // @retail 0x21350e
 long disc_error_get_image(long index, s_disc_error_image *image)
 {
@@ -1110,12 +1122,13 @@ long disc_error_get_image(long index, s_disc_error_image *image)
 }
 #pragma optimize("", on)
 
-
+/* set by fonts_initialize and main_load_from_options when the fonts or a map cannot be loaded */
 bool g_disc_error_active;
 
 #pragma optimize("s", on)
 #pragma optimize("y", off)
-// Centers the disc error image on the screen or clears the overlay if the image is unavailable.
+// While the error is active, puts the image in the middle of the 640 by 480 screen, or clears the overlay if
+// there is no image. screen_overlay_draw multiplies each pixel by 0x55 to get its brightness.
 // @retail 0x213484
 void disc_error_set_overlay(void)
 {
@@ -1160,6 +1173,7 @@ PRIVATE inline void cache_wait_for_completion(bool volatile *done)
     }
 }
 
+/* Empties the same four strings as the constructors of s_cache_initial_header. */
 PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 {
     byte *data = (byte *)header;
@@ -1169,14 +1183,14 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
     data[0x1bc] = 0;
 }
 
-/* brings the six cache file slots up at startup: opens each, resizes and re-heads one whose size is wrong, and
-   clears the stored header of any slot that fails its checks. The header write goes through the shared write with
-   no options (include/async_write.h), as the four other option-less writes do: retail loads the handle ahead of the
-   write's other arguments and builds the options zero after them, the order a by-value handle parameter gives;
-   the close sits after the whole handle test, reached from the failed resize and the short write alike */
+/* Opens the files of the six cache slots when the game starts, and deletes any files of the slots 6 to 19. A
+   file of the wrong size is resized and gets an empty header, and the first such file also has the files of
+   all slots after it deleted. The header in memory is cleared for each slot whose map is not valid. The
+   campaign shared map in slot 1 must also have the same identifier as the map file it is a copy of. */
 // @retail 0x213970
 void cache_files_open_slots(void)
 {
+    /* whether the main menu, the shared map and the campaign shared map are in their slots */
     bool valid_types[3];
     memset(valid_types, 1, sizeof(valid_types));
     bool remove_later = true;
@@ -1232,6 +1246,8 @@ void cache_files_open_slots(void)
                         valid = cache_file_read_map_header((char const *)file + 0x24, &header);
                         if (valid)
                             valid = *(long *)((byte *)file + 0x148) == *(long *)((byte *)&header + 0x144);
+                        /* This is never true, because only slot 1 gets here. The test would compare the
+                           times of the maps that this map depends on with those that its header names. */
                         if (valid && index != 0 && index != 1)
                         {
                             for (long type = 0; type < 3; type++)
@@ -1276,12 +1292,14 @@ bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination,
 bool input_is_button_down(long index);
 void xbox_open_system_menu(long page, dword context, dword parameter1, dword parameter2);
 
-// Retail retains the helper calls in this initializer.
+// The pragmas are there to match the original's code.
 #pragma auto_inline(off)
 #pragma inline_depth(0)
 #pragma optimize("s", on)
 #pragma optimize("y", off)
-// Unpacks the localized disc warning if needed and opens the dashboard when a player confirms.
+// While the error is active, unpacks the image for the console's language if it is not in memory, and opens
+// the dashboard when button 0 or 12 is down on any gamepad. The borrowing of memory is repeated until it
+// succeeds.
 // @retail 0x2133a1
 void disc_error_update(void)
 {

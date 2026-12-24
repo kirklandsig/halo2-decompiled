@@ -1,8 +1,5 @@
-/* SESSION_SEARCH_RESULTS.H: one session found by a search (0x784 bytes), the
-   element of the search lists of src/session_search_lists.cpp (system link replies
-   and Live match results) and of the list src/session_search_results.cpp
-   reads. The type keeps its old name, s_session_search_result, because other files
-   declare it under that name */
+/* The session browser uses the same 0x784-byte slots for system link and online searches.
+   A system link reply carries the description. An online search gets it later from a probe. */
 
 #ifndef SESSION_SEARCH_RESULTS_H
 #define SESSION_SEARCH_RESULTS_H
@@ -12,7 +9,7 @@
 #include <xtl.h>
 #include <stddef.h>
 
-/* the part of a Live match search result 0xb3500 copies (0x68 bytes) */
+/* session_search_result_initialize copies only the first three fields of this 0x68-byte result. */
 struct s_online_match_session_info
 {
 	XNKEY key;
@@ -26,23 +23,25 @@ struct s_session_search_result
 {
 	bool used;
 	byte unknown01[3];
-	long time_found;           /* the tick count when it was found or last heard from */
+	long time_found;           /* Each system link reply refreshes this time in milliseconds. */
 	XNKID session_id;
 	XNKEY key;
 	XNADDR address;
-	bool reply_received;       /* set on every system link reply */
-	bool qos_valid;            /* the QoS probe of a Live result gave its result */
+	/* Every system link reply sets this flag. Online probes also set it for a disabled target. */
+	bool reply_received;
+	bool qos_valid;            /* The online probe returned measurements. */
 	byte unknown46[2];
-	long qos_status;           /* the last status of the Live result's QoS probe */
-	s_qos_result qos;          /* that result (its data is the session description) */
-	bool description_changed;  /* set when a reply brings a different description */
+	long qos_status;           /* The search reads results only when the probe status changes. */
+	s_qos_result qos;          /* The data points into the probe reply and carries the description. */
+	/* A changed system link reply or a successful online decode sets this flag. */
+	bool description_changed;
 	byte unknown6d[3];
 	struct
 	{
 		byte unknown00[2];
-		short kind;            /* 0 or 1 (0x7c110 checks it); only kind 0 entries are offered */
+		short kind;            /* The unlisted flag is 0 for a listed game and 1 for a hidden game. */
 		byte unknown04[0x714 - 4];
-	} description;             /* the session description of the reply (read by 0x7c110) */
+	} description;             /* session_description_decode fills this layout from an online reply. */
 };
 typedef char assert_0b35e0_entry_size[(sizeof(s_session_search_result) == 0x784) ? 1 : -1];
 typedef char assert_0b35e0_entry_time_found[(offsetof(s_session_search_result, time_found) == 4) ? 1 : -1];
@@ -58,7 +57,7 @@ s_session_search_result *session_search_results_get(long index);
 
 class c_data_allocator;
 
-/* the session search globals block at g_session_search_globals (0x18 bytes) */
+/* The first caller to open a search chooses the allocator, capacity and search type for all callers. */
 struct s_network_search_globals
 {
 	long active_count;
@@ -66,7 +65,7 @@ struct s_network_search_globals
 	byte unknown05[3];
 	long session_capacity;
 	c_data_allocator *allocator;
-	long entry_count;
+	long entry_count;          /* This counts allocated slots, including empty ones. */
 	s_session_search_result *sessions;
 };
 typedef char assert_network_search_globals_size[(sizeof(s_network_search_globals) == 0x18) ? 1 : -1];

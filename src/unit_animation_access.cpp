@@ -1,9 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNIT_ANIMATION_ACCESS.CPP: queries and resets of a unit's animation. The base
-   channel's time and events and the lookups of the unit's graph act on the
-   animation state (animation_state.cpp); the layer resets, the stance mode and
-   the channel checks act on the animation control (unit_animation_access.h). The
-   rest of the control's code is in unit_animation_layers.cpp and unit_animation_control.cpp. */
+/* Questions about a unit's animation: how far the base animation is, which animations the unit's graph has
+   for a mode, a weapon and a set, and how long they take. Also the resets of the two layers of the animation
+   control (unit_animation_access.h), which unit_animation_layers.cpp runs. The mode, the weapon class, the
+   weapon type and the set are string ids (s_animation_names in animation_state.h). */
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -20,8 +19,8 @@ PRIVATE __forceinline bool channel_valid(c_animation_channel const *channel)
 	return channel->graph_tag_index != NONE && channel->animation_id.index != NONE;
 }
 
-/* whether the periodic layer has its animation and is fading it in or about
-   to play it */
+/* Tells whether the layer that sounds drive has something to show: it is faded in, or its countdown has six
+   ticks or fewer left, in which its periodic animation shows for a moment. */
 // @retail 0x10db60
 bool unit_animation_periodic_layer_active(long unit_index)
 {
@@ -32,7 +31,7 @@ bool unit_animation_periodic_layer_active(long unit_index)
 	return control->periodic_layer.periodic_animation.index != NONE && (fading || due);
 }
 
-/* the time a channel has played, in seconds (none when it plays nothing) */
+/* the time a channel has played in seconds, at 30 frames per second; 0 when it plays nothing */
 static inline void channel_elapsed_seconds_get(c_animation_channel const *channel, real *elapsed)
 {
 	real time = 0.0f;
@@ -42,7 +41,8 @@ static inline void channel_elapsed_seconds_get(c_animation_channel const *channe
 	*elapsed = time;
 }
 
-/* the base channel's time in seconds, and its animation's length */
+/* Returns the time of the base animation in seconds, or 0 without one. duration, which may be null, gets its
+   length. */
 // @retail 0x10f690
 real unit_animation_get_elapsed_time(long unit_index, real *duration)
 {
@@ -64,14 +64,15 @@ real unit_animation_get_elapsed_time(long unit_index, real *duration)
 	return time;
 }
 
-/* the time of the base channel's event */
+/* Returns the time in seconds of the base animation's first primary event, or -1 if it has none. */
 // @retail 0x10f7f0
 real unit_animation_get_event_time(long unit_index)
 {
 	return UNIT_ANIMATION_STATE(ANIMATED_UNIT_GET(unit_index))->channels[0].get_event_time();
 }
 
-/* whether the control's third channel is playing while flag 7 is set */
+/* Tells whether a flinch is playing on the control's third channel. That channel also plays an overlay of the
+   unit at other times, which does not count. */
 // @retail 0x10f890
 bool unit_animation_control_channel_playing(long unit_index)
 {
@@ -84,10 +85,10 @@ bool unit_animation_control_channel_playing(long unit_index)
 	return result;
 }
 
-/* the name the control's first channel was started with */
+/* Written this way to match the original's code. */
 __declspec(noinline) long unit_animation_get_overlay_name(long unit_index);
 
-// Returns the name of the overlay the unit plays over its base animation, or NONE.
+// Returns the name of the action overlay (the control's first channel) that the unit plays, or NONE.
 // @retail 0x10f8f0
 long unit_animation_get_overlay_name(long unit_index)
 {
@@ -99,7 +100,8 @@ long unit_animation_get_overlay_name(long unit_index)
 	return name;
 }
 
-/* moves the base channel to a time, counted from its start or its end */
+/* Moves the base animation to a time in seconds from its start, or back from its end with from_end. Returns
+   false if no animation plays. */
 // @retail 0x10f930
 bool unit_animation_seek(long unit_index, real time, bool from_end)
 {
@@ -118,8 +120,8 @@ bool unit_animation_seek(long unit_index, real time, bool from_end)
 	return result;
 }
 
-/* 0 without a base animation or event, 2 while the base animation's first (or
-   last) event is still ahead, 1 once it has passed */
+/* Tells where the base animation is relative to its primary event (with first) or its secondary one: 2 before
+   the event, 1 from its frame on, 0 if there is no animation or no such event. */
 // @retail 0x10f720
 long unit_animation_get_event_phase(long unit_index, bool first)
 {
@@ -151,7 +153,7 @@ static __forceinline void named_animation_copy(c_animation_in_graph *out, s_grap
 	memcpy(out, &value, sizeof(value));
 }
 
-/* clears the periodic layer and looks up its two animations by name */
+/* Clears the layer that sounds drive and looks its two animations up in the unit's graph. */
 // @retail 0x10dbc0
 void unit_animation_periodic_layer_reset(long unit_index)
 {
@@ -166,7 +168,7 @@ void unit_animation_periodic_layer_reset(long unit_index)
 	control->periodic_layer.trigger = NONE;
 }
 
-/* clears the channel blend and looks up its animation by name */
+/* Clears the blend of the 13 channels and looks its animation up in the unit's graph. */
 // @retail 0x10e920
 void unit_animation_channel_blend_reset(long unit_index)
 {
@@ -182,9 +184,10 @@ void unit_animation_channel_blend_reset(long unit_index)
 
 bool unit_animation_get_current_names(long object_index, long *first, long *second);
 
-/* the mode for the unit's stance name (0x7000101 when it has none). Unless
-   told not to, a mode that differs from the one playing has its resources
-   requested and the playing one is kept, every fifth call */
+/* Returns the mode that goes with the unit's stance name, or 0x7000101 (no change) for any other name.
+   alternate, set while a biped crouches, replaces 0x6000085 and 0x6000086 by 0x6000087. If the mode is not
+   the one playing, the unit keeps the playing one for four calls, in which the resources of the new one are
+   requested; the first change after a reset is not held back. no_request gives the new mode at once. */
 // @retail 0x10eef0
 long unit_animation_mode_from_stance(long unit_index, bool alternate, bool no_request)
 {
@@ -242,7 +245,7 @@ long unit_animation_mode_from_stance(long unit_index, bool alternate, bool no_re
 	return mode;
 }
 
-/* whether the unit's graph has an animation for a mode and set */
+/* Tells whether the unit's graph has an animation for a mode and set with the unit's weapon. */
 // @retail 0x10f340
 bool unit_animation_has_action(long unit_index, long mode, long set)
 {
@@ -258,11 +261,11 @@ bool unit_animation_has_action(long unit_index, long mode, long set)
 	return false;
 }
 
-/* retail keeps this out of line in its only caller (unit_action_animation_has_requested) */
+/* Written this way to match the original's code. */
 __declspec(noinline) byte unit_animation_has_overlay(long unit_index, long mode, long set);
 
-/* whether the unit's graph has an overlay for a mode and set (0x7000101 is
-   the playing mode) */
+/* Tells whether the unit's graph has an overlay for a mode and set with the unit's weapon. 0x7000101 stands
+   for the playing mode and 0x7000001 for the default one, 0x6000086. */
 // @retail 0x10f3b0
 byte unit_animation_has_overlay(long unit_index, long mode, long set)
 {
@@ -284,7 +287,8 @@ byte unit_animation_has_overlay(long unit_index, long mode, long set)
 	return animation_id.index != NONE;
 }
 
-/* whether the unit's graph has an animation for a mode, weapon and set */
+/* Tells whether the unit can hold a weapon in a mode: its graph has the rest animation (0x400000c) for
+   both. */
 // @retail 0x10fcd0
 byte unit_animation_supports_weapon(long unit_index, long mode, long weapon_class, long weapon_type)
 {
@@ -298,8 +302,7 @@ byte unit_animation_supports_weapon(long unit_index, long mode, long weapon_clas
 	return animation_id.index != NONE;
 }
 
-/* a tag's definition: the unit's (its model at +0x38) and the model's (its
-   render model at +4) */
+/* the definition of a unit and that of its model, which lead to the render model */
 struct s_animated_unit_definition
 {
 	byte unknown00[0x38];
@@ -314,7 +317,8 @@ struct s_animated_unit_model_definition
 
 #define TAG_GET(index) (g_tag_instances[(index) & 0xffff].bytes)
 
-/* the start matrix of the animation for a mode and set, if the graph has one */
+/* Gets the matrix of the root node at the start of the animation for a mode and set. any_weapon looks it up
+   for the default weapon class instead of the unit's. Returns false if the graph has no such animation. */
 // @retail 0x10f9b0
 bool unit_animation_get_start_matrix(long unit_index, long mode, long set, long lookup_flags, transform4x3f *matrix, bool any_weapon)
 {
@@ -340,7 +344,7 @@ bool unit_animation_get_start_matrix(long unit_index, long mode, long set, long 
 
 bool animation_channel_is_stopped(c_animation_channel const *channel);
 
-/* whether a channel has stopped playing (animation_channel_is_stopped, inlined) */
+/* The same as animation_channel_is_stopped, written out to match the original's code. */
 PRIVATE inline long channel_stopped(c_animation_channel const *channel)
 {
 	long playing = (channel->flags & 1) && !(channel->status_flags & 9);
@@ -348,8 +352,8 @@ PRIVATE inline long channel_stopped(c_animation_channel const *channel)
 	return !(byte)playing;
 }
 
-/* whether an animation state is done: flagged so, or its third channel (else
-   its base channel) has stopped */
+/* Tells whether an animation state is done: it is frozen (bit 0 of its flags), or the transition that plays
+   before the base animation has stopped, or the base animation if there is no transition. */
 // @retail 0x10ee20
 bool unit_animation_state_finished(s_animation_state *state)
 {
@@ -369,8 +373,11 @@ void animation_measure_travel_distances(s_graph_tag *graph, c_animation_in_graph
 
 bool unit_animation_get_timing(long unit_index, long mode, long set, short *event_ticks, real *distance, short *duration_ticks, real *event_distance);
 
-/* the ticks to the event and to the end, and the distances, of the animation
-   for a mode and set (or of the overlay for the set) */
+/* Gets how long the animation for a mode and set takes, or the overlay of the set if there is no such
+   animation. event_ticks gets the ticks to its primary event, NONE without one, and duration_ticks its
+   length. distance gets the distance it travels up to the event and event_distance the whole one, not what
+   their names say. Fails for a unit that was only just created. The original reads the unit even for the
+   index NONE. */
 // @retail 0x10fa80
 bool unit_animation_get_timing(long unit_index, long mode, long set, short *event_ticks, real *distance, short *duration_ticks, real *event_distance)
 {

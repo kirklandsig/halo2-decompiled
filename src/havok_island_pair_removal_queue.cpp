@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): appends a pair of words to an object's
-// list.
+// The island queues pairs that no longer overlap so it can process their removal together.
 #include "havok_growable_array.h"
 
 struct s_havok_removed_collision_pair
@@ -20,7 +19,6 @@ public:
 	void havok_island_queue_pair_removal(s_havok_removed_collision_pair const *pair);
 };
 
-// Appends an ended collision pair to the list of pairs the island must remove.
 // @retail 0x30dc30
 void c_havok_island_pair_removals::havok_island_queue_pair_removal(s_havok_removed_collision_pair const *pair)
 {

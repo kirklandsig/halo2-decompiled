@@ -1,7 +1,9 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
-#include "orientations_storage.h"
-/* MATRIX4X3.CPP: transform4x3f and quaternion math */
+/* A transform places a local frame in the world with a uniform scale, three axes and a position.
+   The game converts between axes and quaternions for animation and camera movement.
+   The renderer also rotates the lighting stored in spherical harmonics. */
 
+#include "orientations_storage.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "vector_products.h"
@@ -9,11 +11,9 @@
 #include <math.h>
 #include <string.h>
 
-
-
 vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
 
-// Computes the inverse of a transform, or all zeros when its scale is zero.
+// The inverse assumes perpendicular unit axes and can replace the input. Zero scale gives all zeros.
 // @retail 0x141590
 void matrix4x3_invert(
 	transform4x3f const *in,
@@ -54,7 +54,6 @@ void matrix4x3_invert(
 	}
 }
 
-// Builds a transform that only moves to a position.
 // @retail 0x1416c0
 void matrix4x3_from_position(
 	point3f const *position,
@@ -73,6 +72,7 @@ void matrix4x3_from_position(
 	out->position = *position;
 }
 
+// The caller supplies perpendicular unit vectors. The cross product of up and forward gives left.
 // @retail 0x141710
 void matrix4x3_from_forward_and_up(
 	transform4x3f *out,
@@ -100,9 +100,8 @@ bool vector3f_axes_are_orthonormal(vector3f const *forward, vector3f const *left
 quaternionf *g_real_math_identity_quaternion = (quaternionf *)&g_real_math_identity_orientation;
 extern transform4x3f *g_real_math_identity_matrix4x3;
 
-/* rotates a vector by a unit quaternion: the vector form of quaternion_rotate_point
-   (src/quaternion_and_segment_math.cpp), with the same terms; here w squared is named and the doubled
-   w comes after the dot, the order retail computes them in (w2 from a fresh 2.0) */
+/* This is the vector form of quaternion_rotate_point for a unit quaternion.
+   The order of the products matches the original's code. */
 static inline void quaternion_transform_vector(
 	quaternionf const *q,
 	vector3f const *v,
@@ -121,7 +120,8 @@ static inline void quaternion_transform_vector(
 	out->k = v->k * m + cz * w2 + d * q->k;
 }
 
-/* the rotation that takes one unit vector to another */
+/* The rotation takes one unit direction to another. Opposite directions need a half turn
+   around a perpendicular axis because their cross product is zero. */
 // @retail 0x1417b0
 void matrix4x3_rotation_between_vectors(
 	transform4x3f *matrix,
@@ -175,7 +175,7 @@ void matrix4x3_rotation_between_vectors(
 	}
 }
 
-// Builds a rotation at the origin from yaw, pitch and roll.
+// The angles a, b and c are yaw, pitch and roll in radians. The rotation applies them in that order.
 // @retail 0x141ce0
 void matrix4x3_from_euler_angles(
 	real a,
@@ -208,7 +208,7 @@ void matrix4x3_from_euler_angles(
 	out->position.z = 0.f;
 }
 
-// Builds the rotation matrix of a quaternion, which need not have unit length.
+// The quaternion need not have unit length. A squared length of 0.0001 or less gives the identity.
 // @retail 0x141e10
 matrix3x3 *matrix3x3_from_quaternion(
 	matrix3x3 *out,
@@ -240,7 +240,7 @@ matrix3x3 *matrix3x3_from_quaternion(
 	return out;
 }
 
-// Computes the quaternion of a rotation matrix, with its real part not negative.
+// Two opposite quaternions give the same rotation. This conversion chooses a nonnegative real part.
 // @retail 0x141f60
 quaternionf *quaternion_from_matrix3x3(
 	matrix3x3 const *matrix,
@@ -259,6 +259,7 @@ quaternionf *quaternion_from_matrix3x3(
 	}
 	else
 	{
+		// Near a half turn, use the largest diagonal entry to avoid dividing by a small real part.
 		long i = 0, j, k;
 		real root, inverse;
 		if (m[4] > m[0])
@@ -286,7 +287,7 @@ quaternionf *quaternion_from_matrix3x3(
 
 void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
 
-// Builds a transform from a position and its forward and up vectors.
+// The next two functions clear the position before copying it to match the original's code.
 // @retail 0x1420f0
 void matrix4x3_from_position_and_axes(
 	transform4x3f *out,
@@ -310,7 +311,6 @@ void matrix4x3_from_position_and_axes(
 	out->position = *position;
 }
 
-// Builds a transform from a position and a quaternion.
 // @retail 0x1421b0
 void matrix4x3_from_position_and_quaternion(
 	transform4x3f *out,
@@ -329,7 +329,8 @@ static real const g_45dbdc = 0.0001f;
 extern const real g_math_real_one;
 __declspec(align(16)) static const unsigned long g_matrix4x3_quaternion_sign_mask[4] = {0x80000000, 0, 0, 0x80000000};
 
-// Builds a transform from an orientation: quaternion, position and scale.
+// Animation stores each node's rotation as a quaternion. This expands it into three axes
+// and carries the position and scale over unchanged.
 // @retail 0x1421f0
 void __stdcall matrix4x3_to(
 	transform4x3f *out,
@@ -359,7 +360,8 @@ void __stdcall matrix4x3_to(
 		movss dword ptr [ecx + 0x24], xmm0
 		jmp done
 	big:
-#if GAME_BUILD && defined(PORT_RCPSS_XMM1_XMM0) /* the port's own routine: port/README.md, "Host differences" */
+#if GAME_BUILD && defined(PORT_RCPSS_XMM1_XMM0)
+		/* The PC build can use its own reciprocal estimate for consistency across processors. */
 		PORT_RCPSS_XMM1_XMM0
 #else
 		rcpss xmm1, xmm0
@@ -455,7 +457,8 @@ static __forceinline void matrix4x3_get_frame(plane3f const *plane, transform4x3
 	matrix4x3_basis_store(out, &position, &w, &plane->n);
 }
 
-// Builds a transform that lies on a plane, with the normal as its up vector.
+// For a unit normal, the origin of this frame is the point on the plane nearest the world origin.
+// Its up axis follows the normal.
 // @retail 0x142390
 void matrix4x3_on_plane(
 	plane3f const *plane,
@@ -467,6 +470,8 @@ void matrix4x3_on_plane(
 int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 void quaternion_get_angle_and_axis(quaternionf const *q, real *angle, vector3f *axis);
 
+// The camera uses the shortest rotation from a to b. The result points along the rotation axis
+// and its length is the angle in radians, at most half a turn.
 // @retail 0x1424f0
 vector3f *matrix4x3_rotation_between(
 	transform4x3f const *a,
@@ -488,16 +493,14 @@ vector3f *matrix4x3_rotation_between(
 	return out;
 }
 
+// The point can be transformed in place. Translation follows scaling and rotation.
 // @retail 0x142570
 point3f *transform4x3f_apply_point(
 	transform4x3f const *matrix,
 	point3f const *point,
 	point3f *out)
 {
-	/* retail passes the matrix on the stack (ret 4) while matrix4x3_turn_and_scale_vector, with the
-	   same body, takes it in ecx: the parameter's address is taken here, and
-	   the optimizer removes the indirection only after LTCG has chosen the
-	   convention. Its callers' conventions (path_node_point_to_world ...) follow from it. */
+	/* Taking the address keeps the matrix argument on the stack to match the original's code. */
 	transform4x3f const *const *matrix_reference = &matrix;
 	real x = point->x;
 	real y = point->y;
@@ -514,7 +517,7 @@ point3f *transform4x3f_apply_point(
 	return out;
 }
 
-// Scales and rotates a vector by a transform, without its position.
+// A displacement takes the scale and rotation only. The result may replace the input.
 // @retail 0x142640
 vector3f *matrix4x3_turn_and_scale_vector(
 	transform4x3f const *matrix,
@@ -536,7 +539,7 @@ vector3f *matrix4x3_turn_and_scale_vector(
 	return out;
 }
 
-// Takes a point from the space around a transform into the space of the transform.
+// A world point becomes a local point. Zero scale maps every point to the local origin.
 // @retail 0x142700
 point3f *matrix4x3_unapply_point(
 	transform4x3f const *matrix,
@@ -568,7 +571,7 @@ point3f *matrix4x3_unapply_point(
 	return out;
 }
 
-// Takes a vector from the space around a transform into its space, without the position.
+// A world displacement becomes a local displacement. The caller must supply a nonzero scale.
 // @retail 0x1427f0
 vector3f *matrix4x3_unapply_vector(
 	transform4x3f const *matrix,
@@ -616,7 +619,7 @@ static __forceinline real basis_dot_xyz(vector3f const *a, vector3f const *b)
 	return result;
 }
 
-// Returns whether three vectors have unit length and stand at right angles to each other.
+// The axes must be perpendicular unit vectors within tolerance. Either handedness passes.
 // @retail 0x143120
 bool vector3f_axes_are_orthonormal(
 	vector3f const *forward,
@@ -633,8 +636,8 @@ bool vector3f_axes_are_orthonormal(
 
 inline void square_matrix_multiply_vector(unsigned long n, real const *a, real const *b, real *out);
 
-/* out = the n x n matrix a times the vector b. The output comes last: at all three of retail's calls its address is
-   set up before n, and a and b sit at [esp+4] and [esp+8] */
+/* Each output is the dot product of one row of a with b. The output must be separate from b
+   because every row uses the entire input vector. */
 // @retail 0x143250
 void square_matrix_multiply_vector(
 	unsigned long n,
@@ -651,11 +654,9 @@ void square_matrix_multiply_vector(
 	}
 }
 
-// Rotates the coefficients band by band: band 1 through the rotation's own 3x3 entries, then (order above 2) band 2
-// and (order above 3) band 3 through 5x5 and 7x7 matrices built from products of those entries; square_matrix_multiply_vector applies
-// each matrix. The r4 cube starts from its square ahead of the r3 cube and is scaled by r0 after it: retail
-// multiplies the r3 cube first and still sums matrix[34]'s r3 term ahead of the r4 term, which only this order of
-// first use gives.
+// Rotation leaves the constant lighting coefficient unchanged. Band 1 uses a 3 by 3 matrix.
+// Orders above 2 add a 5 by 5 matrix for band 2, and orders above 3 add a 7 by 7 matrix for band 3.
+// The renderer rotates each color separately, with nine coefficients per color at order 3.
 // @retail 0x143600
 real *spherical_harmonics_rotate(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {
@@ -878,6 +879,7 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 		real r1_r0_r7 = r1_r0 * r7;
 		real r3_r1_r4 = r3_r1 * r4;
 		real r0_r0_r0 = r0_r0 * r0;
+		// The products for matrix[34] are split in this order to match the original's code.
 		real r4_r4_r0 = r4_r4;
 		real r3_r3_r0 = r3_r3 * r0;
 		r4_r4_r0 *= r0;

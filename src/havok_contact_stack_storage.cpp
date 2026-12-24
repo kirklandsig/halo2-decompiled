@@ -1,11 +1,9 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): an array of 48-byte elements whose
-// storage comes from the allocator's stack area: its constructor and
-// destructor (the same shape as the arrays in havok_axis_sweep.cpp).
+// The contact search starts with 48-byte entries on the allocator's stack.
+// The array can grow into a separate block while it still holds the stack allocation.
 #include "havok_referenced_objects.h"
 
-// a block from the top of the allocator's stack area, or from its slot 9 when
-// the area is too small
+// Requests that exceed the free stack space go to the allocator's overflow handler in slot 9.
 inline void *havok_contact_stack_allocate(long size)
 {
 	c_havok_memory_allocator *memory = g_havok_block_allocator;
@@ -50,7 +48,7 @@ struct s_havok_stack_contact_array : s_havok_contact_scratch_array
 	~s_havok_stack_contact_array();
 };
 
-// Keeps the original stack allocation and capacity alongside a resizable array of contacts.
+// The high bit tells the base array to leave the stack block for the derived destructor.
 // @retail 0x317060
 s_havok_stack_contact_array::s_havok_stack_contact_array(long capacity)
 {
@@ -61,8 +59,7 @@ s_havok_stack_contact_array::s_havok_stack_contact_array(long capacity)
 	stack_block = (s_havok_contact_buffer_entry *)block;
 }
 
-// the block goes back to the allocator's stack area, then the array's own
-// storage is given back
+// The base destructor releases any replacement block after the stack block goes back.
 // @retail 0x317100
 s_havok_stack_contact_array::~s_havok_stack_contact_array()
 {

@@ -1,6 +1,5 @@
 // @flags /O2 /arch:SSE /Gr /GL-
-/* HAVOK_QUERY_NODE_CHAIN.CPP: a small havok.cpp method that retail compiled without
-   link-time code generation (this in ecx) */
+/* A query hit carries a chain of nodes. The contact query checks the last node for the hit entity. */
 
 #include "base_definitions.h"
 #include "query_node.h"

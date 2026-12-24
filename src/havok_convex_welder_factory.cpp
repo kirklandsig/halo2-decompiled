@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): creates a kind of bounded object
-// (which takes the value as its fourth argument).
+// The convex welding agent filters contacts with the child shapes of the second body.
+// It delegates penetration, distance and sweep queries to the tree handlers.
+
 #include "bounded_pair_queries.h"
 
 class c_havok_convex_welder : public c_bounded_pair_queries
@@ -29,9 +30,9 @@ public:
 	}
 };
 
-// Creates a convex welding agent that filters contacts on the parts of the second shape.
+// The fourth argument supplies the contact manager shared by the child agents.
 // @retail 0x2f9bb0
-c_havok_convex_welder *__cdecl havok_convex_welder_create(long arg_0, long arg_1, long arg_2, long value)
+c_havok_convex_welder *__cdecl havok_convex_welder_create(long first_side, long second_side, long collision_input, long value)
 {
 	return new c_havok_convex_welder(value);
 }

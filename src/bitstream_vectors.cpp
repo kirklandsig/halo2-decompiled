@@ -1,7 +1,7 @@
-/* BITSTREAM_VECTORS.CPP: the bit stream module's codecs that retail compiled
-   with the small helpers (a boolean write, vector normalization, the
-   direction decode) expanded inline. The stream primitives they call are in
-   bitstream_reading_and_writing.cpp */
+// @flags /O2 /Gr /arch:SSE
+/* The part of the bit stream that packs vectors as a direction and a length, and orientations as a direction
+   and an angle, with the table of icosahedron faces that directions are packed with. The functions they call
+   are in bitstream_reading_and_writing.cpp. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -15,9 +15,8 @@
 static __forceinline long real_to_long(real value);
 #include <string.h>
 
-// @flags /O2 /Gr /arch:SSE
-
-/* the 20 icosahedron faces (retail 0x475480..0x475890) */
+/* The 20 faces of an icosahedron, in the order of g_icosahedron_face_planes_table: a scale, the two axes in
+   the face, its normal, and one of its corners. */
 s_direction_face g_icosahedron_face_frames_table[20] =
 {
 	{ 1.0f, { { { 0.0f, 0.0f, 1.0f } }, { { 0.934171975f, -0.356822014f, 0.0f } }, { { 0.356822014f, 0.934171975f, 0.0f } } }, { { 0.0f, 1.61803401f, -1.0f } } },
@@ -42,8 +41,8 @@ s_direction_face g_icosahedron_face_frames_table[20] =
 	{ 1.0f, { { { 0.309017003f, -0.5f, -0.809017003f } }, { { -0.178411007f, -0.866024971f, 0.467085987f } }, { { -0.934171975f, 0.0f, -0.356822014f } } }, { { -1.61803401f, 1.0f, 0.0f } } }
 };
 
-/* the decode path's normalization: the length of the stored components,
-   then each component scaled by its inverse */
+/* Brings a vector to unit length and returns its old length. One shorter than 0.0001 is kept and gives 0.
+   Written this way to match the original's code. */
 static __forceinline real normalize_decoded_direction(vector3f *v)
 {
 	real m = (real)sqrt(v->i * v->i + (v->j * v->j + v->k * v->k));
@@ -67,7 +66,8 @@ void bitstream_write_flag(s_bitstream *stream, bool value)
 	stream->bit_position++;
 }
 
-// Writes a vector as its direction and its length, or one bit if it is too short to matter.
+// Writes a vector as its direction and its length, on a logarithmic scale from lo to hi. A vector shorter
+// than lo is written as a single set bit, and one longer than hi gets the length hi.
 // @retail 0x194c10
 void bitstream_write_direction_and_length(s_bitstream *stream, vector3f const *vector, real lo, real hi, long bits)
 {
@@ -85,9 +85,8 @@ void bitstream_write_direction_and_length(s_bitstream *stream, vector3f const *v
 		bitstream_write_flag(stream, true);
 }
 
-/* the direction an index names: a 64 x 64 grid point on one face of the
-   direction table, built in the output itself (its third component zero),
-   then that face's scale, axes and origin applied to it */
+/* Gets the point on the icosahedron that a direction index names: one of 64 by 64 points on a face, whose
+   side is 2 long. The result is not of unit length. */
 static __forceinline void decode_direction(long index, vector3f *direction)
 {
 	direction->k = 0.f;
@@ -110,7 +109,9 @@ static __forceinline void decode_direction(long index, vector3f *direction)
 	direction->k = z * face->axes[2].k + y * face->axes[1].k + x * face->axes[0].k + face->origin.k;
 }
 
-// Writes a forward direction and the angle of the up vector around it.
+// Writes a forward direction, or a single set bit if it is straight up, and the angle of the up vector around
+// it in 8 bits, with 254 steps to a turn. The angle is measured around the direction as the reader will
+// unpack it.
 // @retail 0x194d30
 void bitstream_write_forward_and_up(s_bitstream *stream, vector3f const *up, vector3f const *forward)
 {
@@ -138,7 +139,8 @@ void bitstream_write_forward_and_up(s_bitstream *stream, vector3f const *up, vec
 	bitstream_write_number(stream, real_to_long((angle - -k_pi) * 40.42535400390625f), 8);
 }
 
-// Reads a vector that was written as its direction and its length.
+// Reads a vector that bitstream_write_direction_and_length wrote with the same bounds and number of bits. One
+// that was too short comes back as zero.
 // @retail 0x195070
 void bitstream_read_direction_and_length(s_bitstream *stream, vector3f *out, real lo, real hi, long bits)
 {
@@ -155,7 +157,8 @@ void bitstream_read_direction_and_length(s_bitstream *stream, vector3f *out, rea
 		*out = *g_real_math_zero_vector3d;
 }
 
-// Tells whether two vectors have the same direction and length once written to a stream.
+// Tells whether two vectors have about the same direction and length once written to a stream. Two that are
+// shorter than lo always match. If only one is, the other must be less than one step longer than lo.
 // @retail 0x195370
 bool __fastcall vectors_match_when_encoded(vector3f const *a, vector3f const *b, real lo, real hi, long bits)
 {

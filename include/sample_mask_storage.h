@@ -1,3 +1,5 @@
+// Object animation uses this mask to select which of up to 256 model nodes to sample.
+
 #ifndef SAMPLE_MASK_STORAGE_H
 #define SAMPLE_MASK_STORAGE_H
 

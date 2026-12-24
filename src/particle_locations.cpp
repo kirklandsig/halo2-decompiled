@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* PARTICLE_LOCATIONS.CPP: the particle locations (g_particle_location_pool) and the particle
-   emitters chained to each (g_particle_emitter_pool) */
+/* The places where a particle system emits (g_particle_location_pool) and the emitters chained to each of
+   them (g_particle_emitter_pool): creating, linking, counting and deleting them, where their particles are
+   drawn, and how they fade with distance. */
 
 #include "base_definitions.h"
 #include "frame_storage.h"
@@ -13,8 +14,7 @@ extern s_record_pool *g_particle_pool;
 extern s_record_pool *g_particle_emitter_pool;
 extern s_record_pool *g_particle_location_pool;
 
-/* the particle emitters (0x4c bytes each): the particles each one owns
-   (g_particle_pool) are chained from it */
+/* a particle emitter; the particles it owns (g_particle_pool) are chained from it */
 struct s_particle_emitter_datum
 {
 	short salt;
@@ -25,7 +25,8 @@ struct s_particle_emitter_datum
 	byte unknown10[0x4c - 0x10];
 };
 
-/* the particle locations (0x34 bytes each) */
+/* A particle location. random is a value of its own from 0 to 254 that particle properties can use; vector is
+   the center of the sphere around its particles and bounds_radius the radius of that sphere. */
 struct s_particle_location_datum
 {
 	short salt;
@@ -50,7 +51,7 @@ struct s_particle_location_datum
 
 dword g_render_frame_number;
 
-/* the particles (0x40 bytes each) */
+/* a particle, as far as its place in the emitter's chain */
 struct s_particle_datum
 {
 	short salt;
@@ -59,7 +60,7 @@ struct s_particle_datum
 	byte unknown08[0x40 - 0x08];
 };
 
-/* deletes the particles of an emitter */
+/* Releases all particles of an emitter without starting their death effects. */
 // @retail 0x2483b0
 void particle_emitter_clear_particles(s_particle_emitter_datum *emitter)
 {
@@ -78,58 +79,56 @@ void particle_emitter_clear_particles(s_particle_emitter_datum *emitter)
 	emitter->first_particle_index = NONE;
 }
 
-PRIVATE __forceinline void particle_emitter_list_append(s_particle_emitter_datum *arg_0, long *arg_1, long *arg_2, s_record_pool *arg_3, long arg_4)
+/* Puts an emitter at the end of a list. Its index is made of the salt and its place in the pool. */
+PRIVATE __forceinline void particle_emitter_list_append(s_particle_emitter_datum *emitter, long *first_index, long *last_index, s_record_pool *pool, long salt)
 {
-	long const &ordinal = (arg_0 - (s_particle_emitter_datum *)arg_3->data);
-	long local_0 = (arg_4 << 16) | ordinal;
-	arg_0->next_index = NONE;
-	if (*arg_1 == NONE)
-		*arg_1 = local_0;
-	if (*arg_2 != NONE)
-		((s_particle_emitter_datum *)arg_3->data)[*arg_2 & 0xffff].next_index = local_0;
-	*arg_2 = local_0;
+	long const &ordinal = (emitter - (s_particle_emitter_datum *)pool->data);
+	long emitter_index = (salt << 16) | ordinal;
+	emitter->next_index = NONE;
+	if (*first_index == NONE)
+		*first_index = emitter_index;
+	if (*last_index != NONE)
+		((s_particle_emitter_datum *)pool->data)[*last_index & 0xffff].next_index = emitter_index;
+	*last_index = emitter_index;
 }
 
-PRIVATE __forceinline void particle_location_list_append(s_particle_location_datum *arg_0, long *arg_1, long *arg_2, s_record_pool *arg_3, long arg_4)
+/* the same for a particle location */
+PRIVATE __forceinline void particle_location_list_append(s_particle_location_datum *particle_location, long *first_index, long *last_index, s_record_pool *pool, long salt)
 {
-	long const &ordinal = (arg_0 - (s_particle_location_datum *)arg_3->data);
-	long local_0 = (arg_4 << 16) | ordinal;
-	arg_0->next_index = NONE;
-	if (*arg_1 == NONE)
-		*arg_1 = local_0;
-	if (*arg_2 != NONE)
-		((s_particle_location_datum *)arg_3->data)[*arg_2 & 0xffff].next_index = local_0;
-	*arg_2 = local_0;
+	long const &ordinal = (particle_location - (s_particle_location_datum *)pool->data);
+	long location_index = (salt << 16) | ordinal;
+	particle_location->next_index = NONE;
+	if (*first_index == NONE)
+		*first_index = location_index;
+	if (*last_index != NONE)
+		((s_particle_location_datum *)pool->data)[*last_index & 0xffff].next_index = location_index;
+	*last_index = location_index;
 }
 
-// Adds an emitter from the global pool to the end of the emitter list at a location.
+// Adds an emitter to the end of a location's list. The volatile read here and in
+// particle_system_link_location is written this way to match the original's code.
 // @retail 0x2483f0
 void particle_location_link_emitter(s_particle_emitter_datum *emitter, long *first_index, long *last_index)
 {
-	long local_0 = *(short const volatile *)&emitter->salt;
-	particle_emitter_list_append(emitter, first_index, last_index, g_particle_emitter_pool, local_0);
+	long emitter_salt = *(short const volatile *)&emitter->salt;
+	particle_emitter_list_append(emitter, first_index, last_index, g_particle_emitter_pool, emitter_salt);
 }
 
-// Adds a location from the global pool to the end of the particle system location list.
+// Adds a location to the end of a particle system's list.
 // @retail 0x248d90
 void particle_system_link_location(s_particle_location_datum *particle_location, long *first_index, long *last_index)
 {
-	long local_0 = *(short const volatile *)&particle_location->salt;
-	particle_location_list_append(particle_location, first_index, last_index, g_particle_location_pool, local_0);
+	long location_salt = *(short const volatile *)&particle_location->salt;
+	particle_location_list_append(particle_location, first_index, last_index, g_particle_location_pool, location_salt);
 }
 
-/* the frame a particle system is drawn in */
+/* a particle emitter, as far as the place it has in the world or relative to the camera */
 struct s_particle_frame
 {
 	byte unknown00[0x10];
 	matrix3x3 rotation;
 	point3f position;
 };
-
-/* the offset of first person particles: a point, then a forward and an up
-   vector */
-
-
 
 matrix3x3 *matrix3x3_concatenate(matrix3x3 const *right, matrix3x3 const *left, matrix3x3 *out);
 
@@ -140,8 +139,9 @@ static inline void particle_cross_product3d(vector3f const *a, vector3f const *b
 	result->k = a->i * b->j - a->j * b->i;
 }
 
-/* the rotation and position a particle system is drawn at: its own, or
-   moved by the first person offset */
+/* Gives the rotation and position that an emitter's particles are drawn with. field_b4 is true for a first
+   person model: the emitter's place is then relative to the camera, so it is worked out in rotation and
+   position and the results point there. Otherwise the results point at the emitter's own values. */
 // @retail 0x248450
 void particle_get_draw_transform(matrix3x3 *rotation, s_particle_frame const *frame, point3f *position, matrix3x3 const **rotation_result, point3f const **position_result, bool field_b4)
 {
@@ -171,9 +171,8 @@ void particle_get_draw_transform(matrix3x3 *rotation, s_particle_frame const *fr
 	}
 }
 
-/* a new particle location at the origin */
-// Matches once g_render_frame_number is treated as address-taken (cloth_get_wind reads it through its address, as retail
-// reloads it there): the frame-count load then stays below the float stores.
+/* Creates a particle location at the origin with no emitters, fully visible, and gives its index, or NONE
+   when the pool is full. */
 // @retail 0x248620
 long particle_location_create()
 {
@@ -196,7 +195,8 @@ long particle_location_create()
 	return location_index;
 }
 
-/* deletes a particle location with its emitters */
+/* Releases a particle location with its emitters and their particles. It does not take the location out of
+   its particle system's list. */
 // @retail 0x2486e0
 void __stdcall particle_location_delete(long particle_location_index)
 {
@@ -220,7 +220,7 @@ void __stdcall particle_location_delete(long particle_location_index)
 	record_pool_release(g_particle_location_pool, particle_location_index);
 }
 
-/* the particles of a location's emitters */
+/* how many particles the emitters of a location have together */
 // @retail 0x248d50
 long particle_location_count_particles(s_particle_location_datum *particle_location)
 {
@@ -243,8 +243,8 @@ long particle_location_count_particles(s_particle_location_datum *particle_locat
 	return count;
 }
 
-/* the fade of something drawn between two distances: in over the first
-   range, out over the last */
+/* A particle system definition, as far as its fade: in over the range after the near distance, out over the
+   range before the far distance. A scale is what the depth inside its range is multiplied by. */
 struct s_distance_fade
 {
 	byte unknown00[0x18];
@@ -259,13 +259,15 @@ struct s_distance_fade
 struct s_cutscene_globals;
 extern s_cutscene_globals *g_cutscene_globals;
 
+/* the cutscene state; fade_disabled is its flag that a cutscene is playing */
 struct s_particle_fade_settings
 {
 	byte unknown00[5];
 	bool fade_disabled;
 };
 
-// Computes the near and far fade factor for a viewing distance or returns one when fading is disabled.
+// How visible particles are at a distance: 0 outside the near and far distances, 1 between the two fade
+// ranges. While a cutscene plays it is always 1.
 // @retail 0x249bb0
 real particle_get_distance_fade(s_distance_fade const *fade, real distance)
 {

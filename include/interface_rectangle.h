@@ -1,13 +1,13 @@
-/* INTERFACE_RECTANGLE.H: what interface_rectangle_fill (0x13c050) hands to the
-   screen-space quad drawer (interface_quad_draw), and the tag data it reaches for
-   the bitmap it fills with */
+/* A solid interface rectangle uses four corners of one color and a bitmap from the globals tag.
+   These records describe the tag data and the drawing request passed to interface_quad_draw. */
+
 #ifndef INTERFACE_RECTANGLE_H
 #define INTERFACE_RECTANGLE_H
 
 #include <stddef.h>
 #include "base_definitions.h"
 
-/* one corner of a quad: screen position, texture coordinates, packed colour */
+/* Each corner pairs a screen position with texture coordinates and a packed ARGB color. */
 struct s_interface_quad_vertex
 {
 	point2f position;
@@ -16,15 +16,13 @@ struct s_interface_quad_vertex
 };
 typedef char assert_interface_quad_vertex_size[(sizeof(s_interface_quad_vertex) == 0x14) ? 1 : -1];
 
-/* one element of a bitmap tag's bitmap block (0x74 bytes, as the other
-   readers of that block step through it) */
+/* The rectangle fill skips the first 0x74-byte bitmap and samples the second. */
 struct s_interface_bitmap
 {
 	byte unknown00[0x74];
 };
 typedef char assert_interface_bitmap_size[(sizeof(s_interface_bitmap) == 0x74) ? 1 : -1];
 
-/* the part of a bitmap tag read here: its bitmap block's elements */
 struct s_interface_bitmap_tag
 {
 	byte unknown00[0x48];
@@ -32,8 +30,7 @@ struct s_interface_bitmap_tag
 };
 typedef char assert_interface_bitmap_tag_bitmaps[(offsetof(s_interface_bitmap_tag, bitmaps) == 0x48) ? 1 : -1];
 
-/* the first element of the block of the global tag data (g_globals_tag) at +0x108:
-   it references the bitmap tag the rectangles are filled with */
+/* The block at offset 0x108 of g_globals_tag must have a first entry to supply the fill bitmap tag. */
 struct s_interface_rectangle_globals_entry
 {
 	byte unknown00[0x60];
@@ -42,8 +39,6 @@ struct s_interface_rectangle_globals_entry
 };
 typedef char assert_interface_rectangle_globals_entry_tag[(offsetof(s_interface_rectangle_globals_entry, bitmap_tag_index) == 0x64) ? 1 : -1];
 
-/* the part of the global tag data (g_globals_tag) read here: that block (an empty
-   block counts as none) */
 struct s_interface_rectangle_globals
 {
 	byte unknown000[0x108];
@@ -53,10 +48,9 @@ struct s_interface_rectangle_globals
 typedef char assert_interface_rectangle_globals_count[(offsetof(s_interface_rectangle_globals, entry_count) == 0x108) ? 1 : -1];
 typedef char assert_interface_rectangle_globals_entries[(offsetof(s_interface_rectangle_globals, entries) == 0x10c) ? 1 : -1];
 
-/* a quad drawing request (0x98 bytes), as interface_quad_draw reads it: up to
-   three bitmaps (one per texture stage), scales and shader constants, the
-   blend mode and whether the bitmaps are point sampled rather than
-   filtered. The members this code does not set stay as unknownNN. */
+/* A 0x98-byte request supplies scales, shader constants and a blend mode for up to three
+   texture stages. Each stage takes one bitmap. All stages share the choice of point sampling
+   or linear filtering. */
 struct s_interface_quad_request
 {
 	dword flags;

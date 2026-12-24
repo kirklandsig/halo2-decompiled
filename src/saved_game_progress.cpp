@@ -1,7 +1,9 @@
+// @flags /O1 /Gr
+// Progress screens track a single save or a batch of up to eight requests.
+// Closing a screen waits for unfinished saves before releasing their memory.
+
 #include "base_definitions.h"
 #include "globals.h"
-
-// @flags /O1 /Gr
 
 class c_saved_game_request_group
 {
@@ -25,10 +27,9 @@ void __stdcall saved_game_batch_on_cleanup(c_saved_game_request_group *slots)
 	user_interface_memory_pool_return_block(slots);
 }
 
-// Tracks a start time and up to eight save requests, freeing each request after it finishes.
 // @retail 0x21566f deleting c_saved_game_request_group
 
-// Tracks a start time and up to eight save requests, freeing each request after it finishes.
+// Each request starts with the completion flag that cleanup waits on.
 // @retail 0x215513
 __stdcall c_saved_game_request_group::~c_saved_game_request_group()
 {
@@ -57,7 +58,7 @@ void c_saved_game_request_group::saved_game_batch_add_request(void *entry)
 	}
 }
 
-// Frees completed save requests and reports whether the batch has any work left.
+// Releases completed requests and returns one when the batch is empty.
 // @retail 0x215561
 long c_saved_game_request_group::saved_game_batch_is_done(void)
 {
@@ -107,7 +108,7 @@ struct s_storage_request
 	byte unknown114[0x2f4 - 0x114];
 };
 
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
+#if !GAME_BUILD // The game reads this clock from the window manager.
 extern dword g_window_manager_time_ms;
 #endif
 extern long g_saved_game_request_count;
@@ -185,7 +186,7 @@ s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_gr
 	return request;
 }
 
-// Frees completed requests, updates the message and reports when the group and display delay are done.
+// The batch message changes after one second. The same display delay applies to single saves.
 // @retail 0x2155f4
 long __stdcall saved_game_batch_on_poll(c_saved_game_request_group *slots, long *description, real *fraction, long *error)
 {

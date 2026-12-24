@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* WIDGET_GROUPS.CPP: the widgets a screen's definition describes besides
-   its texts: bitmaps, models, and groups of widgets laid out on a grid */
+/* The widgets that a screen's definition describes besides its buttons and lists: bitmaps, models, emblems
+   and groups of widgets laid out on a grid. Also builds the children of a group and fills them from an item,
+   such as a player's name, colors, emblem and level icon. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -15,18 +16,19 @@ void widget_text_apply_definition(c_label_widget_base *widget, short index, s_te
 
 c_widget_group *widget_add_grid_group(c_ui_widget *parent, s_widget_point *point, long index, s_widget_block_18 *definition);
 
-/* the views of 0x2b0a14..0x2b0b19 (settings_and_options_screens.cpp) */
+/* tests of the bitmap and emblem widgets (settings_and_options_screens.cpp) */
 struct s_picture_widget_view;
 long bitmap_widget_is_progress_bar(s_picture_widget_view *widget);
 bool bitmap_widget_is_outside_bounds(s_picture_widget_view *widget);
 bool emblem_widget_is_outside_bounds(s_picture_widget_view *widget);
 
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
+#if !GAME_BUILD // in the PC version, a field of the window manager (globals.h)
 extern dword g_window_manager_time_ms;
 #endif
 
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
+/* the part of one image of a bitmap tag read here */
 struct s_bitmap_element
 {
 	byte unknown00[4];
@@ -35,6 +37,7 @@ struct s_bitmap_element
 	byte unknown08[0x74 - 8];
 };
 
+/* the part of a bitmap tag read here */
 struct s_bitmap_group_view
 {
 	byte unknown00[0x44];
@@ -42,7 +45,10 @@ struct s_bitmap_group_view
 	s_bitmap_element *bitmaps;
 };
 
-// Displays a bitmap frame or a progress bar using bounds derived from the widget definition.
+// Makes a widget that shows a bitmap or, when the definition says so, a plain progress bar. A bar starts with
+// no width. A bitmap takes its size from the tag's first image, even if the definition picks another one; y
+// grows upward, so the bottom is the top less the height. The jumps, the small structs and the volatile are
+// written this way to match the original's code.
 // @retail 0x2b01eb
 c_ui_image::c_ui_image(s_bitmap_block *definition) :
 	c_ui_widget(8, 0),
@@ -109,7 +115,7 @@ bounds_done:
 	layer = definition->layer;
 }
 
-// Represents a model in a screen pane and takes its bounds from the model definition.
+// Makes a widget that shows a model, with the bounds that its definition gives.
 // @retail 0x2b0b5e
 c_ui_model_view::c_ui_model_view(s_model_block *definition) :
 	c_ui_widget(7, 0),
@@ -120,7 +126,7 @@ c_ui_model_view::c_ui_model_view(s_model_block *definition) :
 	layer = definition->layer;
 }
 
-// Displays an emblem using the player appearance, team and image selected for the item.
+// Makes a widget that shows a player's emblem. The appearance is empty until emblem_widget_set_appearance.
 // @retail 0x2b1111
 c_emblem_widget::c_emblem_widget(s_widget_block_24 *definition) :
 	c_ui_widget(9, 0),
@@ -137,7 +143,7 @@ c_emblem_widget::c_emblem_widget(s_widget_block_24 *definition) :
 	}
 }
 
-// Places a group of child widgets in the row and column selected by its index.
+// Makes the group for one cell of a grid. It has no children until place builds them.
 // @retail 0x2afd97
 c_widget_group::c_widget_group(long index, s_widget_block_18 *definition) :
 	c_container_widget(10, 0),
@@ -146,7 +152,9 @@ c_widget_group::c_widget_group(long index, s_widget_block_18 *definition) :
 {
 }
 
-/* the bounds of the widget's children that show */
+/* Gets the box around the widget's children, without the bitmaps and emblems whose definitions leave them
+   out. The test at the end is kept as the original has it: it clears only the top and left. With no child to
+   measure, the differences wrap round to 1 as shorts, so the inverted starting box is returned. */
 // @retail 0x2bafa4
 void widget_get_child_bounds(c_ui_widget *widget, s_widget_bounds *bounds)
 {
@@ -201,7 +209,7 @@ void widget_get_child_bounds(c_ui_widget *widget, s_widget_bounds *bounds)
 	}
 }
 
-/* a text of a group, for the parent's controller */
+/* Adds an empty text to a group, for the parent's controller. Flag 0x10 gives it room for 32 characters. */
 // @retail 0x2baeb1
 c_label_widget_base *widget_group_add_text(c_ui_widget *parent, long index, s_text_block *definition)
 {
@@ -225,7 +233,7 @@ c_label_widget_base *widget_group_add_text(c_ui_widget *parent, long index, s_te
 	return text;
 }
 
-// Creates an emblem widget from its definition and attaches it to the parent.
+// Creates an emblem widget from its definition and adds it to the parent.
 // @retail 0x2baf38
 c_emblem_widget *widget_add_emblem(c_ui_widget *parent, s_widget_block_24 *definition)
 {
@@ -251,8 +259,10 @@ void emblem_widget_set_appearance(s_picture_widget_view *widget, short b, short 
 hsv3f *red_green_blue_to_hue(color3f const *rgb, hsv3f *hsv);
 color3f *hue_to_red_green_blue(hsv3f const *hsv, color3f *rgb);
 
-/* Applies an item's optional text, appearance and bitmap fields to the
-   children of its group widget. */
+/* Shows an item in the children of its group widget. Emblems take the item's appearance. Bitmaps and texts
+   are known by the string ID of their role: 0x1400069a is the icon in the player's or team's color,
+   0x0900069c the icon of the item's range, 0x0e00069b what only a placeholder item shows, and 0x0b000698 the
+   item's text. A child whose part of the item is missing is hidden. */
 // @retail 0x2afeae
 void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 {
@@ -358,6 +368,7 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 						else
 							widget->widget_get_text_buffer()->set_text((word *)text_address);
 
+						/* an item without a color gives its text a pale shade of the player's or team's */
 						color3f color;
 						if (TEST_FIELD_BIT(item->has_color))
 							color = item->color;
@@ -382,7 +393,9 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 	}
 }
 
-/* places a group's widgets at the point */
+/* Creates the widgets of a group's definition as children of the widget, moved to the point. Bitmaps and
+   emblems are also moved up by their height. The moved bounds of a grid's groups are worked out but not
+   stored, as in the original; those groups place themselves. */
 // @retail 0x2bacbc
 void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition *group, s_widget_point *point)
 {
@@ -469,7 +482,9 @@ void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition 
 	}
 }
 
-/* places the widget's group in its cell of the grid */
+/* Builds the group's widgets in its cell of the grid and takes the bounds around them. The index counts the
+   cells row by row (order 0) or column by column (order 1); an index past the grid builds nothing. A row or
+   column count below 1 counts as 1. */
 // @retail 0x2afdbc
 void c_widget_group::place(s_widget_point *origin)
 {
@@ -518,7 +533,7 @@ void c_widget_group::place(s_widget_point *origin)
 	}
 }
 
-// Attaches a group to its parent and places it in the grid cell for the supplied index.
+// Creates the group for one cell of a grid, adds it to the parent and builds its widgets.
 // @retail 0x2baf5d
 c_widget_group *widget_add_grid_group(c_ui_widget *parent, s_widget_point *point, long index, s_widget_block_18 *definition)
 {

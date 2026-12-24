@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* SAVED_GAME_FILE_TASKS.CPP: saved game files on the Xbox hard disk: signed reads
-   and writes run as asynchronous tasks, and copying files */
+/* Background tasks read and write signed saves. A rename creates a new directory and copies
+   the optional auxiliary file before the task writes the main save. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -26,7 +26,7 @@ enum
 	_saved_game_file_copy_done
 };
 
-/* a saved game file (0xa0 bytes), and the state of copying it in chunks */
+/* A copy task keeps this 0xa0-byte record between transfers of up to 128 KiB each. */
 struct s_saved_game_file
 {
 	long flags;
@@ -68,7 +68,7 @@ bool file_ref_truncate(s_file_path_record *file, dword position);
 bool saved_game_file_write_save_image(long type, s_saved_game_file_location *location);
 bool saved_game_file_set_location(long flags, s_saved_game_file_location *location);
 
-/* the root of the memory unit a saved game file is on, or the hard disk's */
+/* Bits 4 through 7 select the hard disk or a memory unit. */
 inline void saved_game_file_get_root(const s_saved_game_file *file, char *root)
 {
 	char drive_letter;
@@ -115,7 +115,6 @@ inline void file_ref_initialize_path(s_file_path_record *file, const char *path)
 	file_ref_set_name(file, path);
 }
 
-/* Bungie's argument order */
 inline bool file_ref_write_buffer(s_file_path_record *file, dword size, const void *buffer)
 {
 	return file_ref_write(file, size, buffer);
@@ -176,13 +175,13 @@ bool saved_game_file_read_begin(void *buffer, dword size, bool non_roamable, s_s
 bool saved_game_file_copy_update(s_saved_game_file *file, long *error);
 void saved_game_file_get_path(const s_saved_game_file *file, char *path);
 
-/* a task copying a saved game file (kept in the status block in place of
-   its path) to the hard disk, then writing it */
+/* During a copy, the file record occupies the space normally reserved for the path. */
 inline s_saved_game_file *saved_game_file_task_get_file(s_saved_game_file_task *task)
 {
 	return (s_saved_game_file *)task->path;
 }
 
+// Returns zero while the copy is pending. Once it succeeds, the same job writes the new save data.
 // @retail 0x2acde0
 PRIVATE long __stdcall saved_game_file_copy_work(s_async_task *task, void *parameters_view, long parameters_size)
 {
@@ -229,6 +228,8 @@ bool saved_game_file_copy_begin(void *buffer, dword size, bool non_roamable, s_s
 	task->progress = -1.0f;
 	return async_task_add_work(saved_game_file_copy_work, sizeof(parameters), &parameters, 2, &task->done) != NONE;
 }
+
+// An unchanged name lets the write task skip the copy and use the existing location.
 // @retail 0x2acf40
 s_saved_game_file *saved_game_file_new(s_saved_game_file *file, long flags, const s_saved_game_file_location *location)
 {
@@ -254,6 +255,7 @@ __forceinline void saved_game_file_copy_display_name(wchar_t *destination, wchar
 	destination[0x10] = 0;
 }
 
+// A rename keeps the old directory in the file ID while the location changes to the new directory.
 // @retail 0x2acf80
 s_saved_game_file *saved_game_file_new_from_id(s_saved_game_file *file, long flags, const wchar_t *display_name, const s_saved_game_file_location *location, void *buffer, bool *done)
 {
@@ -278,7 +280,6 @@ s_saved_game_file *saved_game_file_new_from_id(s_saved_game_file *file, long fla
 	return file;
 }
 
-/* creates the saved game's directory on the file's device */
 __forceinline bool saved_game_file_create_directory(const s_saved_game_file *file, const wchar_t *name, char *path)
 {
 	char root[8];
@@ -287,6 +288,7 @@ __forceinline bool saved_game_file_create_directory(const s_saved_game_file *fil
 	return XCreateSaveGame(root, name, CREATE_NEW, 0, path, 0x100) == ERROR_SUCCESS;
 }
 
+// Creates the new directory and reserves space for the main save before copying the auxiliary file.
 // @retail 0x2ad020
 bool saved_game_file_copy_create(s_saved_game_file *file)
 {
@@ -322,6 +324,7 @@ bool saved_game_file_copy_create(s_saved_game_file *file)
 	}
 	return result;
 }
+
 // @retail 0x2ad380
 bool file_copy_read_chunk(s_saved_game_file *copy)
 {
@@ -362,6 +365,7 @@ bool file_copy_write_chunk(s_saved_game_file *copy)
 	return result;
 }
 
+// If the source cannot be opened, the task treats the auxiliary file as absent and continues.
 // @retail 0x2ad220
 bool file_copy_open(s_saved_game_file *copy, bool *exists)
 {
@@ -410,6 +414,9 @@ bool file_copy_open(s_saved_game_file *copy, bool *exists)
 done:
 	return result;
 }
+
+// On success, deletes the old save and updates the catalog. On failure, deletes the new save.
+// Both paths release the file lock.
 // @retail 0x2ad480
 void saved_game_file_copy_finish(s_saved_game_file *file, bool succeeded)
 {
@@ -424,7 +431,7 @@ void saved_game_file_copy_finish(s_saved_game_file *file, bool succeeded)
 		name.fill(type, file->location.display_name, file->location.language);
 		XDeleteSaveGame(root, name.text);
 		saved_game_file_copy_display_name(file->location.display_name, file->display_name);
-		// a store through a pointer keeps retail's order against the flags load
+		// The store through a pointer preserves the original order of the write and the flags read.
 		char *language = &file->location.language;
 		*language = (char)get_current_language();
 		saved_game_file_set_location(file->flags, &file->location);
@@ -436,6 +443,8 @@ void saved_game_file_copy_finish(s_saved_game_file *file, bool succeeded)
 	}
 	*file->done = true;
 }
+
+// Closing the destination resets the source handle a second time and leaves the destination unchanged.
 // @retail 0x2ad5b0
 void file_copy_close(s_saved_game_file *copy)
 {
@@ -451,6 +460,8 @@ void file_copy_close(s_saved_game_file *copy)
 	}
 }
 
+// Each call advances one copy step. Despite its name, _saved_game_file_copy_failed commits a successful
+// rename. Errors instead discard the new directory and release the lock immediately.
 // @retail 0x2ad5f0
 bool saved_game_file_copy_update(s_saved_game_file *file, long *error)
 {
@@ -540,6 +551,7 @@ bool saved_game_file_copy_update(s_saved_game_file *file, long *error)
 	}
 	return result;
 }
+
 inline void saved_game_file_build_path(char *path, const char *folder, long type)
 {
 	strncpy(path, folder, 0x100);
@@ -570,8 +582,7 @@ enum
 	_signed_file_read_signature
 };
 
-/* a signed saved game file read in steps: a header, then a body, then the
-   signature after both */
+/* The stored signature follows the header and body and covers both. */
 #pragma pack(push, 1)
 struct s_signed_file_read_parameters
 {
@@ -588,8 +599,7 @@ struct s_signed_file_read_parameters
 };
 #pragma pack(pop)
 
-/* claims the job thread's scratch buffer for a task and returns the buffer in
-   use */
+/* The job thread records which task owns the buffer and whether it uses external storage. */
 __forceinline byte *job_thread_buffer_claim(s_async_task *task)
 {
 	g_async_scratch_buffer.owner = task;
@@ -597,14 +607,13 @@ __forceinline byte *job_thread_buffer_claim(s_async_task *task)
 	return g_async_scratch_buffer.buffer;
 }
 
-/* the size of the job thread's scratch buffer */
 __forceinline dword job_thread_buffer_size()
 {
 	return g_async_scratch_buffer.size;
 }
 
-/* one step of a signed read: opens the file and reads the header, then reads
-   the body piece by piece, then checks the stored signature */
+/* Reads the header and body, then checks the signature. With no destination for the body,
+   the task still reads it in chunks through the job thread's buffer to verify the whole file. */
 // @retail 0x2ad7c0
 PRIVATE long __stdcall signed_file_read_work(s_async_task *task, void *parameters_view, long parameters_size)
 {
@@ -736,8 +745,6 @@ enum
 	_signed_file_write_signature
 };
 
-/* a signed saved game file write in steps; without a header it only makes
-   sure the file has its full size */
 #pragma pack(push, 1)
 struct s_signed_file_write_parameters
 {
@@ -754,6 +761,8 @@ struct s_signed_file_write_parameters
 };
 #pragma pack(pop)
 
+// Reserves the header with zeros, writes the body, then fills in the header and appends the signature.
+// With a null header, the task extends short files with a zero signature and leaves larger files alone.
 // @retail 0x2adb10
 PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *parameters_view, long parameters_size)
 {
@@ -925,6 +934,7 @@ bool signed_file_write_begin(const char *path, void *header, dword header_size, 
 	return async_task_add_work(signed_file_write_work, sizeof(parameters), &parameters, 2, &task->done) != NONE;
 }
 
+// The task reports success only if the signature immediately after the requested data matches.
 // @retail 0x2adf70
 void saved_game_file_read(s_file_path_record *file, void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task)
 {
@@ -955,6 +965,7 @@ void saved_game_file_read(s_file_path_record *file, void *buffer, dword size, bo
 	}
 }
 
+// Writes the save data followed by its signature. Both writes must succeed.
 // @retail 0x2ae090
 void saved_game_file_write(s_file_path_record *file, void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task)
 {

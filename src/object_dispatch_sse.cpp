@@ -1,11 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* OBJECT_DISPATCH_SSE.CPP: the per-object-type event dispatch, first part (the
-   rest is in object_dispatch.cpp). Each function calls one event function of
-   every definition in the object's type hierarchy (object_dispatch.h) */
+/* The calls to the functions of an object's types. Each function here calls one event function of every
+   definition in the object's type hierarchy (object_dispatch.h), base type first: creation, updates, removal,
+   function values and network entities. The other events are in object_dispatch.cpp. The loops are written
+   this way to match the original's code. */
 
 #include "object_dispatch.h"
 
-/* creates the object in each of its types; false when one of them fails */
+/* Creates the object in each of its types. After one of them fails the others are not called, and the result
+   is false; the caller then has to remove the object. */
 // @retail 0x108a90
 bool object_dispatch_create(long object_index, long placement, long failed)
 {
@@ -26,7 +28,7 @@ bool object_dispatch_create(long object_index, long placement, long failed)
 	return result;
 }
 
-/* places the object from its scenario datum in each of its types */
+/* Lets each of the object's types read the scenario's placement entry of the object. */
 // @retail 0x108b10
 void object_dispatch_place(long object_index, long scenario_datum)
 {
@@ -45,7 +47,7 @@ void object_dispatch_place(long object_index, long scenario_datum)
 	}
 }
 
-/* tells each of the object's types that the new object is set up */
+/* Tells each of the object's types that the new object is fully set up. */
 // @retail 0x108b80
 void object_dispatch_finish_creation(long object_index)
 {
@@ -64,7 +66,7 @@ void object_dispatch_finish_creation(long object_index)
 	}
 }
 
-/* deletes the object in each of its types */
+/* Lets each of the object's types release what it holds for the object, before the object is deleted. */
 // @retail 0x108bf0
 void object_dispatch_remove(long object_index)
 {
@@ -83,7 +85,7 @@ void object_dispatch_remove(long object_index)
 	}
 }
 
-/* updates the object in each of its types; true while any keeps it active */
+/* Runs the tick update of each of the object's types. Returns true when one keeps the object awake. */
 // @retail 0x108c60
 bool object_dispatch_update(long object_index)
 {
@@ -104,7 +106,7 @@ bool object_dispatch_update(long object_index)
 	return result;
 }
 
-/* the second update pass in each of the object's types */
+/* Runs the second update of a tick, after the physics, in each of the object's types. */
 // @retail 0x108cd0
 void object_dispatch_late_update(long object_index)
 {
@@ -123,9 +125,8 @@ void object_dispatch_late_update(long object_index)
 	}
 }
 
-
-/* asks the object's types, until one answers, whether the object is in the
-   clusters; true when one answered (with *visible) */
+/* Asks the object's types, until one answers, whether the object is in one of the clusters of a bit vector.
+   Returns true when one answered; the answer is then in *visible. */
 // @retail 0x108d30
 bool object_dispatch_test_cluster_visibility(long object_index, long clusters, long visible)
 {
@@ -145,8 +146,7 @@ bool object_dispatch_test_cluster_visibility(long object_index, long clusters, l
 	return iterator.answered;
 }
 
-/* the object's named function value from the first type that has it; zero
-   and disabled when none does */
+/* Gets the object's named function value from the first type that has it; zero and off when none does. */
 // @retail 0x108d90
 bool object_dispatch_query_function_value(long object_index, long name, real *value, bool *enabled)
 {
@@ -172,7 +172,7 @@ bool object_dispatch_query_function_value(long object_index, long name, real *va
 	return found;
 }
 
-/* tells each of the object's types that it has a simulation entity */
+/* Tells each of the object's types that the object got a network entity. */
 // @retail 0x108e10
 void object_dispatch_attach_simulation_entity(long object_index)
 {
@@ -191,7 +191,7 @@ void object_dispatch_attach_simulation_entity(long object_index)
 	}
 }
 
-/* tells each of the object's types that it loses its simulation entity */
+/* Tells each of the object's types that the object loses its network entity. */
 // @retail 0x108e80
 void object_dispatch_detach_simulation_entity(long object_index)
 {
@@ -210,7 +210,7 @@ void object_dispatch_detach_simulation_entity(long object_index)
 	}
 }
 
-/* tells each of the object's types that another object is being deleted */
+/* Tells each of the object's types that another object is being deleted. */
 // @retail 0x108ef0
 void object_dispatch_object_removed(long object_index, long deleted_object_index)
 {
@@ -229,7 +229,7 @@ void object_dispatch_object_removed(long object_index, long deleted_object_index
 	}
 }
 
-/* tells each of the object's types that a player is being deleted */
+/* Tells each of the object's types that a player is being deleted. */
 // @retail 0x108f60
 void object_dispatch_player_removed(long object_index, long player_index)
 {

@@ -1,11 +1,11 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): writing a string, a number or
-// formatted text to the stream beneath a stream, through a buffer on the
-// stack.
+// Havok sends strings directly to the destination stream. Numbers and formatted
+// text pass through a 1024-byte stack buffer first.
+
 #include "havok_text_stream.h"
 #include "havok_string_operations.h"
 
-// the stream beneath: its slot 2 writes characters
+// Slot 2 of the destination stream accepts a byte count.
 class c_havok_text_sink : public c_havok_referenced_object
 {
 public:
@@ -13,7 +13,7 @@ public:
 	virtual void write(char const *text, int length) {}
 };
 
-// Writes a string, or (null) when there is none, and returns the stream.
+// A null pointer produces the six characters "(null)".
 // @retail 0x2d8f10
 c_havok_text_stream *c_havok_text_stream::havok_text_stream_write_string(char const *text)
 {
@@ -29,7 +29,6 @@ c_havok_text_stream *c_havok_text_stream::havok_text_stream_write_string(char co
 	return this;
 }
 
-// Writes a signed whole number and returns the stream.
 // @retail 0x2d8f60
 c_havok_text_stream *c_havok_text_stream::havok_text_stream_write_integer(int value)
 {
@@ -40,7 +39,6 @@ c_havok_text_stream *c_havok_text_stream::havok_text_stream_write_integer(int va
 	return this;
 }
 
-// Writes an unsigned whole number and returns the stream.
 // @retail 0x2d8fb0
 c_havok_text_stream *c_havok_text_stream::havok_text_stream_write_unsigned(unsigned int value)
 {
@@ -51,7 +49,7 @@ c_havok_text_stream *c_havok_text_stream::havok_text_stream_write_unsigned(unsig
 	return this;
 }
 
-// Formats text of up to 1024 characters and writes it.
+// The length scan assumes the formatted text and its terminator fit in the buffer.
 // @retail 0x2d9000
 void c_havok_text_stream::havok_text_stream_write_formatted(char const *format, ...)
 {

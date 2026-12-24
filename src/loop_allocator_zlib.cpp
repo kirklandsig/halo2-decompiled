@@ -1,14 +1,14 @@
+// @flags /O2 /Gr
+/* zlib_block_compress and zlib_block_decompress borrow a temporary pool from the texture cache.
+   They pass the address of the pool pointer to these callbacks and disable compaction
+   so that allocated blocks stay in place. */
+
 #include "base_definitions.h"
 #include "loop_allocator.h"
 
-// @flags /O2 /Gr
-
-/* The allocation callbacks a decompressor is given (zlib's zalloc and zfree
-   shape: an opaque pointer to the loop allocator, then the counts or the
-   block). 0x1996c0 and 0x199830 pass their addresses. */
-
 bool loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
 
+// The callback returns the pointer without checking whether the allocation succeeded.
 // @retail 0x24f850
 void *__stdcall loop_allocator_zalloc(void *opaque, long count, long size)
 {
@@ -18,7 +18,7 @@ void *__stdcall loop_allocator_zalloc(void *opaque, long count, long size)
 	return pointer;
 }
 
-/* loop_free (0x18e430) inlined */
+/* The callback inlines loop_free to match the original's code. */
 // @retail 0x24f880
 void __stdcall loop_allocator_zfree(void *opaque, void *address)
 {

@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* SIMULATION_UNIT_EVENTS.CPP: the unit object type, the "game-engine-player" and
-   "breakable-surface-group" entity definitions, and the simulation event
-   definitions of vtables 0x4514e8, 0x4517a8, 0x4519f8 and 0x451ae0 */
+/* Network games keep units, players and groups of breakable surfaces in sync through entity updates
+   and events for unit actions, vehicles and damage. The headers object_types_21_1.h and event_definitions.h
+   explain the numbered methods. Unit updates also use simulation_unit_entity_update.cpp, and
+   simulation_damage_events_apply.cpp handles damage events. */
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -40,7 +41,8 @@ c_unit_pickup_event_definition g_simulation_event_unit_pickup;
 #define OBJECT(index) (OBJECT_HEADER(index)->object)
 #define UNIT_OBJECT(index) ((s_unit_object_view *)OBJECT(index))
 
-/* the unit object, as this code sees it */
+/* Creation data comes from the unit. The replicated fields identify the vehicle, seat, player and actor
+   from the last update. */
 struct s_unit_object_view
 {
 	long definition_index;
@@ -62,7 +64,7 @@ struct s_unit_object_view
 	long replicated_actor_slot_index;
 };
 
-/* the identifier in one of the eight slot table slots, or NONE outside them */
+/* Groups 0 to 7 have entity slots. Other group numbers return NONE. */
 static long slot_table_identifier(long slot)
 {
 	long id = NONE;
@@ -72,7 +74,7 @@ static long slot_table_identifier(long slot)
 	return id;
 }
 
-/* the identifier in a slot, or NONE when there is no manager */
+/* Players 0 to 15 have entity slots. Without a multiplayer engine the result is NONE. */
 static long slot_identifier(short index)
 {
 	long id = NONE;
@@ -82,7 +84,7 @@ static long slot_identifier(short index)
 	return id;
 }
 
-/* the identifier in a slot, or NONE when there is no manager */
+/* The caller supplies the current engine, which can be absent. */
 static long slot_of(c_engine_peer *manager, short index)
 {
 	long id = NONE;
@@ -92,6 +94,7 @@ static long slot_of(c_engine_peer *manager, short index)
 	return id;
 }
 
+/* Only the low ten bits identify the slot. The salt can differ. */
 static bool slot_matches(c_engine_peer *manager, short index, s_entity_slot *entity)
 {
 	bool result = false;
@@ -124,7 +127,7 @@ static void unit_state_clear(s_unit_entity_state *state)
 	*(long *)&state->team_index = 0;
 }
 
-// ---- the unit object type ----
+// A unit entity represents a biped.
 
 // @retail 0x9d200
 long c_unit_type::v0()
@@ -156,6 +159,8 @@ long c_unit_type::v4()
 	return 0x18;
 }
 
+// Creation includes position, motion, control, vehicle, the first three weapon slots and grenades.
+// The bits follow the layout of s_unit_entity_update.
 // @retail 0x9d240
 long c_unit_type::v5()
 {
@@ -178,6 +183,9 @@ void c_unit_type::v10(s_creation_request *request, long parameter, long size, ch
 	string_format_bounded(buffer, size, "unit creation: relevance=%5.3f", relevance);
 }
 
+// The fewest bits an update takes is the size of its smallest part with the presence bits of all 24 parts.
+// The last two tests use 0x16 and 0x17 as masks, although the grenades and the camouflage have the bits 22
+// and 23 (0x400000 and 0x800000). This is kept from the original.
 // @retail 0x9df10
 void c_unit_type::v11(long a, long b, long c)
 {
@@ -208,6 +216,8 @@ void c_unit_type::v11(long a, long b, long c)
 	*(long *)c = result;
 }
 
+// Stores the new identifier in the unit. All entities get the next salt at the same time, so the vehicle in
+// the state gets it too.
 // @retail 0x9dea0
 void c_unit_type::v21(s_entity *entity)
 {
@@ -224,6 +234,7 @@ void c_unit_type::v21(s_entity *entity)
 	}
 }
 
+// A player supplies the unit's colors and emblem. Units without a player get zeros in colors_and_emblem.
 // @retail 0x9d280
 void c_unit_type::v26(long index, long b, s_entity_state *state)
 {
@@ -249,6 +260,7 @@ void c_unit_type::v26(long index, long b, s_entity_state *state)
 	unit_state->team_index = first->team_index;
 }
 
+// A unit whose body is depleted is not created on a machine without observers.
 // @retail 0x9d250
 bool c_unit_type::v28(long index)
 {
@@ -267,7 +279,7 @@ bool c_unit_type::v32(long index)
 	return true;
 }
 
-// ---- the "game-engine-player" entity definition ----
+// The slots in g_multiplayer_match_state hold the entity identifiers of multiplayer players.
 
 // @retail 0x9ac70
 long c_game_engine_player_entity_definition::v0()
@@ -330,6 +342,7 @@ void c_game_engine_player_entity_definition::v11(long a, long b, long *size)
 	*size = 0xb;
 }
 
+// Compares the speed multiplier alone, at the precision of 16 bits over the range 0 to 2, and clears it.
 // @retail 0x9b8e0
 bool c_game_engine_player_entity_definition::v16(s_float_holder *a, s_float_holder *b, long c)
 {
@@ -342,6 +355,7 @@ bool c_game_engine_player_entity_definition::v16(s_float_holder *a, s_float_hold
 	return result;
 }
 
+// The search returns 16 if no player owns the entity.
 // @retail 0x9ad80
 void c_game_engine_player_entity_definition::v18(s_entity_slot *entity, long b, short *slot)
 {
@@ -362,6 +376,7 @@ bool c_game_engine_player_entity_definition::v19(long a, short *b, long c, long 
 	return true;
 }
 
+// The engine compares the state with the player and changes it. Returns false if the entity has no player.
 // @retail 0x9aff0
 bool c_game_engine_player_entity_definition::v20(s_entity_slot *entity, long b, long c, long d)
 {
@@ -383,6 +398,7 @@ bool c_game_engine_player_entity_definition::v20(s_entity_slot *entity, long b, 
 	return result;
 }
 
+// Gives the player whose entity has the same index the new identifier.
 // @retail 0x9b0a0
 void c_game_engine_player_entity_definition::v21(s_entity_slot *entity)
 {
@@ -400,17 +416,18 @@ void c_game_engine_player_entity_definition::v21(s_entity_slot *entity)
 	{
 		long *slot = &g_multiplayer_match_state->slots[(short)index];
 
-		long local_0 = *slot;
-		if (local_0 != NONE)
+		long slot_id = *slot;
+		if (slot_id != NONE)
 		{
 			long id = entity->id;
-			local_0 ^= id;
-			if ((local_0 & 0x3ff) == 0)
+			slot_id ^= id;
+			if ((slot_id & 0x3ff) == 0)
 				*slot = id;
 		}
 	}
 }
 
+// Enters the received entity as that of its player.
 // @retail 0x9aeb0
 bool c_game_engine_player_entity_definition::v22(s_entity_slot *entity, long b, short *slot, long d, long e, long f)
 {
@@ -422,6 +439,7 @@ bool c_game_engine_player_entity_definition::v22(s_entity_slot *entity, long b, 
 	return true;
 }
 
+// Lets the engine apply the update to the player of the entity.
 // @retail 0x9b180
 bool c_game_engine_player_entity_definition::v23(s_entity_slot *entity, long b, long c, long d)
 {
@@ -443,21 +461,22 @@ bool c_game_engine_player_entity_definition::v23(s_entity_slot *entity, long b, 
 	return result;
 }
 
+// Leaves the player without an entity. Returns false if the entity had no player.
 // @retail 0x9af00
 bool c_game_engine_player_entity_definition::v24(s_entity_slot *entity)
 {
 	bool result = false;
 	long index = 0;
-	s_mp_globals *local_0 = g_multiplayer_match_state;
-	c_engine_peer *manager = g_game_engine_table[local_0->engine_index];
-	long local_1 = entity->id;
+	s_mp_globals *match_state = g_multiplayer_match_state;
+	c_engine_peer *manager = g_game_engine_table[match_state->engine_index];
+	long entity_id = entity->id;
 
 	for (; index < 16; index++)
 	{
-		if (slot_of(manager, index) == local_1)
+		if (slot_of(manager, index) == entity_id)
 			break;
 	}
-	if (index != 16 && local_1 == slot_of(manager, index))
+	if (index != 16 && entity_id == slot_of(manager, index))
 	{
 		g_multiplayer_match_state->slots[(short)index] = NONE;
 		result = true;
@@ -465,7 +484,7 @@ bool c_game_engine_player_entity_definition::v24(s_entity_slot *entity)
 	return result;
 }
 
-// ---- the "breakable-surface-group" entity definition ----
+// Each entry in g_breakable_surface_slot_tables.slot_identifiers identifies a group of 32 surfaces.
 
 // @retail 0x9cd70
 long c_breakable_surface_group_entity_definition::v0()
@@ -522,6 +541,7 @@ void c_breakable_surface_group_entity_definition::v18(s_entity_slot *entity, lon
 	*slot = (short)entity->slot;
 }
 
+// At first no surface is broken.
 // @retail 0x9cff0
 bool c_breakable_surface_group_entity_definition::v19(long a, long b, long c, long *d)
 {
@@ -529,6 +549,7 @@ bool c_breakable_surface_group_entity_definition::v19(long a, long b, long c, lo
 	return true;
 }
 
+// Gives the group the new identifier if its entity has the same index.
 // @retail 0x9d0a0
 void c_breakable_surface_group_entity_definition::v21(s_entity_slot *entity)
 {
@@ -539,6 +560,7 @@ void c_breakable_surface_group_entity_definition::v21(s_entity_slot *entity)
 		g_breakable_surface_slot_tables.slot_identifiers[slot] = entity->id;
 }
 
+// Keeps the number of the group in the entity and breaks the surfaces that the first state names.
 // @retail 0x9d0e0
 bool c_breakable_surface_group_entity_definition::v22(s_entity_slot *entity, long b, short *slot, long d, long e, long f)
 {
@@ -555,6 +577,7 @@ bool c_breakable_surface_group_entity_definition::v24(s_entity_slot *entity)
 	return true;
 }
 
+// Enters the entity as that of its group.
 // @retail 0x9d1c0
 bool c_breakable_surface_group_entity_definition::v25(s_entity_slot *entity)
 {
@@ -568,8 +591,6 @@ bool c_breakable_surface_group_entity_definition::v25(s_entity_slot *entity)
 	}
 	return true;
 }
-
-// ---- the event definitions ----
 
 // @retail 0x9f9e0
 const char *c_unit_melee_initiate_event_definition::v1()
@@ -589,6 +610,7 @@ const char *c_unit_pickup_event_definition::v1()
 	return "unit-pickup";
 }
 
+// A pickup of ammunition (kind 1) also carries the number of rounds, in 16 bits.
 // @retail 0x9fe40
 void c_unit_pickup_event_definition::v6(void *a, long b, long *size)
 {
@@ -683,7 +705,7 @@ const char *c_unit_exit_vehicle_event_definition::v1()
 	return "unit-exit-vehicle";
 }
 
-/* the unit object, as the vehicle events see it */
+/* The exit event checks the parent and seat together. */
 struct s_vehicle_event_unit_view
 {
 	byte unknown000[0x14];
@@ -692,7 +714,7 @@ struct s_vehicle_event_unit_view
 	short seat_index;
 };
 
-/* an object header with its object type */
+/* The object type selects the bit to test in the event mask. */
 struct s_typed_object_header
 {
 	byte unknown00[3];
@@ -701,10 +723,10 @@ struct s_typed_object_header
 	void *object;
 };
 
-/* unit_request_by_type, src/unit_request_by_type.cpp */
 bool unit_request_by_type(long unit_index, long type);
 
-/* whether a unit has left the given seat of a vehicle */
+// Request 0x1d makes the unit leave only if it still occupies the specified seat.
+// In the event type masks, 1 selects bipeds, 2 selects vehicles and 3 selects both.
 // @retail 0x9ee20
 bool c_unit_exit_vehicle_event_definition::v11(long a, long const *entities, long c, void const *data)
 {
@@ -729,6 +751,7 @@ bool c_unit_exit_vehicle_event_definition::v11(long a, long const *entities, lon
 	return result;
 }
 
+/* This unused helper tests against 3 even when hi differs. */
 static inline long pin(long value, long lo, long hi)
 {
 	long result;
@@ -743,19 +766,19 @@ static inline long pin(long value, long lo, long hi)
 	return result;
 }
 
-/* vehicle_start_trick, src/vehicle_trick_start.cpp */
 bool vehicle_start_trick(long unit_index, long trick);
 
-static __forceinline void long_clamp_into(long &local_0, long arg_0, long arg_1, long arg_2)
+static __forceinline void long_clamp_into(long &result, long value, long minimum, long maximum)
 {
-	if (arg_0 < arg_1)
-		local_0 = arg_1;
-	else if (arg_0 > arg_2)
-		local_0 = arg_2;
+	if (value < minimum)
+		result = minimum;
+	else if (value > maximum)
+		result = maximum;
 	else
-		local_0 = arg_0;
+		result = value;
 }
 
+// Trick 1 rolls the vehicle left, 2 rolls it right and 3 makes it loop.
 // @retail 0x9fdb0
 bool c_vehicle_trick_event_definition::v11(long a, long const *entities, long c, void const *data)
 {
@@ -764,21 +787,21 @@ bool c_vehicle_trick_event_definition::v11(long a, long const *entities, long c,
 	if (unit_index != NONE && ((1 << ((s_typed_object_header *)g_object_headers->data)[unit_index & 0xffff].type) & 2))
 	{
 		long const &trick = *(long const *)data;
-		long local_0;
-		long_clamp_into(local_0, trick, 0, 3);
-		if (local_0 == trick)
+		long clamped_trick;
+		long_clamp_into(clamped_trick, trick, 0, 3);
+		if (clamped_trick == trick)
 			result = vehicle_start_trick(unit_index, trick);
 	}
 	return result;
 }
 
-/* the data of the unit melee initiate and grenade initiate events */
+/* The action specifies a melee strike (1 or 2) or a grenade type (0 or 1). */
 struct s_unit_action_event_data
 {
 	short type;
 };
 
-/* the unit (or vehicle) object, as the unit action events see it */
+/* Unit actions use the same fields for bipeds and vehicles. */
 struct s_event_unit_view
 {
 	s_object_view object;
@@ -789,7 +812,7 @@ struct s_event_unit_view
 	byte current_grenade_type;
 };
 
-/* a unit definition's seat (0xb0 bytes) */
+/* Each seat occupies 0xb0 bytes. The boarding_seat field identifies the destination of a boarding action. */
 struct s_event_unit_seat
 {
 	union
@@ -816,7 +839,7 @@ struct s_event_unit_seat
 	byte unknown40[0xb0 - 0x40];
 };
 
-/* a unit definition, as the vehicle events see it */
+/* Vehicle events use the seat list in the unit definition. */
 struct s_event_unit_definition
 {
 	byte unknown000[0x1c8];
@@ -827,13 +850,11 @@ struct s_event_unit_definition
 #define TYPED_OBJECT_HEADER(index) ((s_typed_object_header *)(((index) & 0xffff) * sizeof(s_typed_object_header) + g_object_headers->data))
 #define EVENT_UNIT_DEFINITION(object) ((s_event_unit_definition *)g_tag_instances[(object)->definition_index & 0xffff].bytes)
 
-/* 0xe6fe0 (src/unit_action_status.cpp): whether a unit is performing an action */
 bool unit_action_active(long unit_index, long action_type);
 long unit_seat_find_seated_child(long unit_index, short seat_index);
-/* vehicle_seat_can_take_unit: whether a unit can enter a vehicle's seat */
 bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, short seat_index, long *a, bool *b);
 
-/* the request to enter a vehicle's seat (type 0x1c) */
+/* Request 0x1c asks the unit to enter a specific seat. */
 struct s_unit_enter_seat_request
 {
 	long type;
@@ -844,7 +865,7 @@ struct s_unit_enter_seat_request
 	byte unknown0c[0x20 - 0xc];
 };
 
-/* the request to throw a grenade (type 0x16) */
+/* Request 0x16 handles both the start of a grenade throw and the release. */
 struct s_unit_grenade_request
 {
 	long type;
@@ -855,7 +876,7 @@ struct s_unit_grenade_request
 	vector3f velocity;
 };
 
-/* the request to melee (type 0x1b) */
+/* Request 0x1b starts a strike. The suppresses_hit_damage flag prevents the strike from dealing damage. */
 struct s_unit_melee_request
 {
 	long type;
@@ -866,7 +887,7 @@ struct s_unit_melee_request
 	byte unknown0c[0x20 - 0xc];
 };
 
-/* the request to flip a vehicle (type 0x21) */
+/* Request 0x21 asks a unit to flip a vehicle. */
 struct s_unit_flip_request
 {
 	long type;
@@ -874,7 +895,7 @@ struct s_unit_flip_request
 	byte unknown08[0x20 - 8];
 };
 
-/* the data of a grenade release event */
+/* A grenade release sends only the direction of the velocity. */
 struct s_unit_grenade_release_event_data
 {
 	short type;
@@ -882,7 +903,6 @@ struct s_unit_grenade_release_event_data
 	vector3f velocity;
 };
 
-/* sets the grenade type a unit throws */
 static inline void unit_set_grenade_type(long unit_index, short grenade_type)
 {
 	s_event_unit_view *unit = (s_event_unit_view *)OBJECT(unit_index);
@@ -891,6 +911,7 @@ static inline void unit_set_grenade_type(long unit_index, short grenade_type)
 	unit->grenade_type = (byte)grenade_type;
 }
 
+// Puts a unit on foot into the seat that the event names, if both are alive and the seat takes the unit.
 // @retail 0x9ec50
 bool c_unit_enter_vehicle_event_definition::v11(long a, long const *entities, long c, void const *data)
 {
@@ -927,6 +948,8 @@ bool c_unit_enter_vehicle_event_definition::v11(long a, long const *entities, lo
 	return result;
 }
 
+// Lets a unit board a vehicle. If it is not in the boarding seat yet, it leaves its own seat at once (request
+// 0x1e), as does anyone in the boarding seat, and enters it. Request 0x1f then starts the boarding itself.
 // @retail 0x9efa0
 bool c_unit_board_vehicle_event_definition::v11(long a, long const *entities, long c, void const *data)
 {
@@ -985,6 +1008,7 @@ bool c_unit_board_vehicle_event_definition::v11(long a, long const *entities, lo
 	return result;
 }
 
+// Lets a biped begin to throw a grenade of the given type. The empty branches match the original's code.
 // @retail 0x9f270
 bool c_unit_grenade_initiate_event_definition::v11(long a, long const *entities, long c, void const *data)
 {
@@ -1016,6 +1040,7 @@ bool c_unit_grenade_initiate_event_definition::v11(long a, long const *entities,
 	return result;
 }
 
+// Lets a biped release the grenade at the given place. The empty branches match the original's code.
 // @retail 0x9f460
 bool c_unit_grenade_release_event_definition::v11(long a, long const *entities, long c, void const *data)
 {
@@ -1050,6 +1075,8 @@ bool c_unit_grenade_release_event_definition::v11(long a, long const *entities, 
 	return result;
 }
 
+// A biped can target another biped or a vehicle. A separate melee damage event deals the damage.
+// The caller ignores the result, which is always false.
 // @retail 0x9fac0
 bool c_unit_melee_initiate_event_definition::v11(long a, long const *entities, long c, void const *data)
 {
@@ -1074,6 +1101,7 @@ bool c_unit_melee_initiate_event_definition::v11(long a, long const *entities, l
 	return false;
 }
 
+// Flips a vehicle over for a unit (request 0x21), if both are alive.
 // @retail 0x9fbf0
 bool c_vehicle_flip_event_definition::v11(long a, long const *entities, long c, void const *data)
 {
@@ -1145,6 +1173,7 @@ void c_breakable_surface_damage_event_definition::v6(void *a, long b, long *size
 	*size = 0xa0;
 }
 
+// The relevance of a broken surface is always 0.
 // @retail 0xa51e0
 real c_breakable_surface_damage_event_definition::v7(long a, long b, long c)
 {
@@ -1175,15 +1204,13 @@ void c_damage_aftermath_event_definition::v6(void *a, long b, long *size)
 	*size = 0x49;
 }
 
-// ---- the event descriptions, encodings and decodings ----
-
-/* the data of the vehicle trick and the vehicle boarding events */
+/* Vehicle tricks and boarding events each carry one value. */
 struct s_long_event_data
 {
 	long value;
 };
 
-/* the data of a damage section response event */
+/* The response selects a model region, a permutation of that region and a kind (0 or 1). */
 struct s_damage_section_response_event_data
 {
 	long section_index;
@@ -1340,8 +1367,6 @@ bool c_damage_section_response_event_definition::v10(long a, void *data, s_bitst
 	return true;
 }
 
-// ---- the encodings of the "game-engine-player" and "breakable-surface-group" entities ----
-
 extern byte *g_breakable_surface_state;
 byte *breakable_surface_intact_mask(long index);
 long breakable_surface_is_intact(long index, long bit);
@@ -1362,7 +1387,11 @@ bool c_game_engine_player_entity_definition::v13(long a, void *data, s_bitstream
 	return false;
 }
 
-/* a game engine player's update (src/simulation_unit_events.cpp decodes it) */
+/* Bit 0 covers the death marker position and its lifetime in ticks (respawn_ticks).
+   Bit 1 sets the speed multiplier from 0 to 2. Bit 2 carries the three-bit waypoint action in team.
+   Bits 3 and 4 cover teleporter blocking and connection statistics. Bit 5 gives the remaining lives
+   or -1. Bit 6 identifies the last betrayer or NONE. Bit 7 gives the displayed respawn time.
+   Bits 8 through 10 say whether the player cannot enter vehicles, is in the game or sits out. */
 struct s_game_engine_player_update
 {
 	byte team;
@@ -1391,14 +1420,15 @@ struct s_game_engine_player_update
 
 void bitstream_write_flag(s_bitstream *stream, bool value);
 
+// Writes the requested parts of an update, as far as they fit, and adds the flags of those written.
 // @retail 0x9b240
-bool c_game_engine_player_entity_definition::v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8)
+bool c_game_engine_player_entity_definition::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
-	s_game_engine_player_update const *update = (s_game_engine_player_update const *)a5;
-	s_bitstream *stream = (s_bitstream *)a7;
+	s_game_engine_player_update const *update = (s_game_engine_player_update const *)state;
+	s_bitstream *stream = (s_bitstream *)output_stream;
 	bool result = false;
 	s_flags_writer writer;
-	flags_writer_initialize(&writer, stream, 0, 0xb, a2, a8);
+	flags_writer_initialize(&writer, stream, 0, 0xb, requested_flags, reserved_bits);
 	if (writer.space)
 	{
 		if (flags_writer_begin(&writer, 0, "respawn-timer-exists"))
@@ -1451,12 +1481,13 @@ bool c_game_engine_player_entity_definition::v14(long a1, long a2, long a3, long
 		if (flags_writer_begin(&writer, 10, "sitting-out-exists"))
 			bitstream_write_flag(stream, update->is_sitting_out);
 		flags_writer_end(&writer);
-		*(dword *)a3 |= writer.written;
+		*(dword *)written_flags |= writer.written;
 		result = true;
 	}
 	return result;
 }
 
+// Reads an update and sets the flags of the parts it had. Returns false if it had none.
 // @retail 0x9b710
 bool c_game_engine_player_entity_definition::v15(long a, dword *flags, long c, void *data, s_bitstream *stream)
 {
@@ -1539,6 +1570,7 @@ void c_breakable_surface_group_entity_definition::v12(long a, void const *data, 
 	bitstream_write_buffer(stream, data, 16);
 }
 
+// The number of the group must not be -1.
 // @retail 0x9ceb0
 bool c_breakable_surface_group_entity_definition::v13(long a, void *data, s_bitstream *stream)
 {
@@ -1548,19 +1580,20 @@ bool c_breakable_surface_group_entity_definition::v13(long a, void *data, s_bits
 	return false;
 }
 
+// Each of the 32 bits marks whether one surface in the group is broken.
 // @retail 0x9cef0
-bool c_breakable_surface_group_entity_definition::v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8)
+bool c_breakable_surface_group_entity_definition::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
-	s_bitstream *stream = (s_bitstream *)a7;
+	s_bitstream *stream = (s_bitstream *)output_stream;
 	s_flags_writer writer;
-	flags_writer_initialize(&writer, stream, 0, 1, a2, a8);
+	flags_writer_initialize(&writer, stream, 0, 1, requested_flags, reserved_bits);
 	bool result = false;
 	if (writer.space)
 	{
 		if (flags_writer_begin(&writer, 0, "surface-group-update-exists"))
-			bitstream_write_buffer(stream, (void const *)a5, 32);
+			bitstream_write_buffer(stream, (void const *)state, 32);
 		flags_writer_end(&writer);
-		*(dword *)a3 |= writer.written;
+		*(dword *)written_flags |= writer.written;
 		result = true;
 	}
 	return result;
@@ -1577,33 +1610,35 @@ bool c_breakable_surface_group_entity_definition::v15(long a, dword *flags, long
 	return true;
 }
 
+// Sets the bits of the surfaces of the group that are broken and clears those of the whole ones. A slot
+// stands for no surface when both its numbers are NONE. The flag stays set even when no bit changed.
 // @retail 0x9d000
 bool c_breakable_surface_group_entity_definition::v20(s_entity_slot *entity, dword *flags, long c, dword *mask)
 {
 	if (*flags & 1)
 	{
 		dword old_mask = *mask;
-		long const &local_4 = entity->slot;
+		long const &group_index = entity->slot;
 		long i = 0;
-		long index = local_4 * 32;
-		long *local_1 = (long *)((byte *)g_breakable_surface_slot_tables.slot_pairs + (local_4 << 8) + 4);
-		for (; i < 32; i++, local_1 += 2, index++)
+		long index = group_index * 32;
+		long *slot_source = (long *)((byte *)g_breakable_surface_slot_tables.slot_pairs + (group_index << 8) + 4);
+		for (; i < 32; i++, slot_source += 2, index++)
 		{
 			if (index != NONE && index < 0x100)
 			{
-				long local_2 = local_1[-1];
-				long local_3 = *local_1;
-				if (local_2 != NONE || local_3 != local_2)
+				long instance_index = slot_source[-1];
+				long surface_bit = *slot_source;
+				if (instance_index != NONE || surface_bit != instance_index)
 				{
-					if (!(byte)breakable_surface_is_intact(local_2, local_3))
+					if (!(byte)breakable_surface_is_intact(instance_index, surface_bit))
 					{
-						dword local_0 = *mask;
-						*mask = local_0 | (1 << i);
+						dword current_mask = *mask;
+						*mask = current_mask | (1 << i);
 					}
 					else
 					{
-						dword local_0 = *mask;
-						*mask = local_0 & ~(1 << i);
+						dword current_mask = *mask;
+						*mask = current_mask & ~(1 << i);
 					}
 				}
 			}
@@ -1614,6 +1649,7 @@ bool c_breakable_surface_group_entity_definition::v20(s_entity_slot *entity, dwo
 	return true;
 }
 
+// Breaks the surfaces that the state names, without effects, unless breakable surfaces are turned off.
 // @retail 0x9d110
 bool c_breakable_surface_group_entity_definition::v23(s_entity_slot *entity, long b, long c, long d)
 {
@@ -1641,7 +1677,8 @@ bool c_breakable_surface_group_entity_definition::v23(s_entity_slot *entity, lon
 	return true;
 }
 
-/* the scenario's block of object names the events refer to by index */
+/* The object_names array holds tag indices. Events send the position in this list plus one in nine bits.
+   Zero means no definition. */
 struct s_event_scenario_view
 {
 	byte unknown000[0x3d8];
@@ -1649,7 +1686,7 @@ struct s_event_scenario_view
 	long *object_names;
 };
 
-/* reads the index of an object name, and returns that name or NONE */
+/* A zero or an index outside the scenario list decodes to NONE. */
 __forceinline long event_read_scenario_object_name(s_bitstream *stream)
 {
 	long result = NONE;
@@ -1667,6 +1704,9 @@ __forceinline long event_read_scenario_object_name(s_bitstream *stream)
 	return result;
 }
 
+/* The data of a pickup event. The type is 0 for a weapon, 1 for ammunition, 2 for a grenade, 3 for equipment
+   that acts at once and 4 for a blocked teleporter. object_name is the definition of the item and extra the
+   number of rounds, which only type 1 has. */
 struct s_unit_pickup_event_data
 {
 	short type;
@@ -1674,6 +1714,10 @@ struct s_unit_pickup_event_data
 	byte extra[2];
 };
 
+/* In a melee hit, object_name identifies the damage definition. The fields damage_type, material and
+   response identify the breakable surface, its instance and its collision surface. All three are NONE
+   without a surface. The location field gives the material number, scale gives the strength from 0 to 1
+   and region gives the kind of damage. */
 struct s_unit_melee_damage_event_data
 {
 	long object_name;
@@ -1727,6 +1771,9 @@ static inline void event_write_direction(s_bitstream *stream, vector3f const *di
 void simulation_write_position(s_bitstream *stream, real const *position, long bits, bool keep_inside);
 void simulation_read_position(s_bitstream *stream, real *position, long bits);
 
+/* A broken surface event identifies the geometry instance (NONE for the structure itself), the breakable
+   surface and the collision surface. The payload gives the leaf and cluster. The event also carries the
+   hit position, the damage definition and an optional direction. */
 struct s_surface_damage_event_data
 {
 	long instance_index;
@@ -1739,6 +1786,7 @@ struct s_surface_damage_event_data
 	long object_name;
 };
 
+// Writes the event. The pointer to a pointer matches the original's code.
 // @retail 0x9ca90
 void c_breakable_surface_damage_event_definition::v9(long a, void const *data, s_bitstream *stream)
 {
@@ -1750,9 +1798,9 @@ void c_breakable_surface_damage_event_definition::v9(long a, void const *data, s
 	stream_write_bit(stream, event->no_direction);
 	if (!event->no_direction)
 		bitstream_write_direction(stream, &event->direction);
-	real const *local_0 = &event->position.i;
-	real const *const *local_1 = &local_0;
-	simulation_write_position(stream, *local_1, 13, false);
+	real const *components = &event->position.i;
+	real const *const *components_reference = &components;
+	simulation_write_position(stream, *components_reference, 13, false);
 	scenario_object_name_encode(event->object_name, stream);
 }
 
@@ -1761,9 +1809,9 @@ void c_unit_grenade_release_event_definition::v9(long a, void const *data, s_bit
 {
 	s_unit_grenade_release_event_data const *event = (s_unit_grenade_release_event_data const *)data;
 	stream_write_checked(stream, event->type, 1);
-	real const *local_0 = &event->position.i;
-	real const *const *local_1 = &local_0;
-	simulation_write_position(stream, *local_1, 16, false);
+	real const *components = &event->position.i;
+	real const *const *components_reference = &components;
+	simulation_write_position(stream, *components_reference, 16, false);
 	bitstream_write_direction(stream, &event->velocity);
 }
 
@@ -1792,6 +1840,7 @@ static inline long event_scenario_object_name(long index)
 	return result;
 }
 
+// Reads the event. Damage without a direction gets the direction up.
 // @retail 0x9cbc0
 bool c_breakable_surface_damage_event_definition::v10(long a, void *data, s_bitstream *stream)
 {
@@ -1819,7 +1868,9 @@ bool c_breakable_surface_damage_event_definition::v10(long a, void *data, s_bits
 
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= (1 << (bit))) : ((flags) &= ~(1 << (bit))))
 
-/* the data of a damage aftermath event */
+/* In the aftermath event, object_name identifies the damage definition and damage_type identifies the
+   attacking player or is -1. The hit_location_index selects the reaction animation.
+   The event omits flag0, flag8 and unknown04. */
 struct s_damage_aftermath_event_data
 {
 	long object_name;
@@ -1855,6 +1906,8 @@ struct s_damage_aftermath_event_data
 	byte damage_kind_and_modifier;
 };
 
+// Writes the event. The scales go from 0 to 2 in 5 bits, the body damage from 0 to 9 in 7 bits and the shield
+// damage from 0 to 3 in 6 bits.
 // @retail 0x9bf30
 void c_damage_aftermath_event_definition::v9(long a, void const *data, s_bitstream *stream)
 {
@@ -1882,18 +1935,21 @@ void c_damage_aftermath_event_definition::v9(long a, void const *data, s_bitstre
 	stream_write_checked(stream, event->damage_kind_and_modifier, 8);
 }
 
-static __forceinline real damage_event_dequantize_real(long arg_0, long arg_1, real arg_2, real arg_3)
+/* This separate copy of event_dequantize_real matches the original's code. */
+static __forceinline real damage_event_dequantize_real(long value, long maximum, real minimum_value, real maximum_value)
 {
-	real local_0;
-	if (arg_0 == 0)
-		local_0 = arg_2;
-	else if (arg_0 >= arg_1)
-		local_0 = arg_3;
+	real result;
+	if (value == 0)
+		result = minimum_value;
+	else if (value >= maximum)
+		result = maximum_value;
 	else
-		local_0 = (arg_2 * (arg_1 - arg_0) + arg_3 * arg_0) / arg_1;
-	return local_0;
+		result = (minimum_value * (maximum - value) + maximum_value * value) / maximum;
+	return result;
 }
 
+// Reads the event. Damage without a direction gets a zero vector. The flags come in the order they are sent,
+// with bit 9 before bit 7.
 // @retail 0x9c350
 bool c_damage_aftermath_event_definition::v10(long a, void *data, s_bitstream *stream)
 {
@@ -1977,6 +2033,8 @@ void c_damage_aftermath_event_definition::v8(long a, long b, long c, long size, 
 	string_format_bounded(buffer, size, "damage aftermath: relevance=%5.3f", v7(a, b, c));
 }
 
+/* The record that v27 fills has the layout of s_unit_entity_update. The field groups and their update
+   flags are described in simulation_unit_entity_update.cpp. */
 struct s_unit_update_record_weapon
 {
 	long definition_index;
@@ -2009,152 +2067,163 @@ struct s_unit_update_record
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-static __forceinline long unit_get_weapon_in_slot(long arg_0, short arg_1)
+/* A unit has four weapon slots. A missing slot returns NONE. */
+static __forceinline long unit_get_weapon_in_slot(long unit_index, short slot_index)
 {
-	long local_0 = NONE;
-	if (arg_1 != NONE)
+	long weapon_index = NONE;
+	if (slot_index != NONE)
 	{
-		byte *local_1 = (byte *)((s_object_header *)g_object_headers->data)[arg_0 & 0xffff].object;
-		local_0 = ((long *)(local_1 + 0x218))[arg_1];
+		byte *unit = (byte *)((s_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
+		weapon_index = ((long *)(unit + 0x218))[slot_index];
 	}
-	return local_0;
+	return weapon_index;
 }
 
-/* copies each requested unit field that changed into the update record and returns the mask of what changed */
+// Copies requested changes from the unit to its replicated state and returns the bits for changed groups.
 // @retail 0x9d450
-long c_unit_type::v27(long arg_0, long arg_1, long arg_2, long arg_3)
+long c_unit_type::v27(long object_index, long requested_flags, long state_size, long state)
 {
-	s_unit_update_record *local_2 = (s_unit_update_record *)arg_3;
-	long local_18 = (arg_0 & 0xffff) * 12;
-	byte *local_1 = *(byte **)(local_18 + (long)g_object_headers->data + 8);
-	dword local_3 = (dword)arg_1;
-	long local_4 = simulation_object_collect_changes(arg_0, local_3 & 0x3ff, arg_3, this);
-	if (local_3 & 0x400)
+	s_unit_update_record *record = (s_unit_update_record *)state;
+	long header_offset = (object_index & 0xffff) * 12;
+	byte *unit = *(byte **)(header_offset + (long)g_object_headers->data + 8);
+	dword flags = (dword)requested_flags;
+	long changed_flags = simulation_object_collect_changes(object_index, flags & 0x3ff, state, this);
+	if (flags & 0x400)
 	{
-		long local_5 = *(long *)(local_1 + 0x13c);
-		short local_7 = *(short *)(local_1 + 0x130);
-		short local_6 = NONE;
-		if (local_5 != NONE)
-			local_6 = *(short *)(local_1 + 0x13c);
-		if (local_6 == NONE || local_7 == NONE)
+		// The player handle in update_value supplies the player index in paired_value.
+		// Control stays unchanged if the player and the actor slot in unit_field are both set.
+		long update_value = *(long *)(unit + 0x13c);
+		short unit_field = *(short *)(unit + 0x130);
+		short paired_value = NONE;
+		if (update_value != NONE)
+			paired_value = *(short *)(unit + 0x13c);
+		if (paired_value == NONE || unit_field == NONE)
 		{
-			if (local_2->controlling_player_index != local_6 || local_2->actor_slot_index != local_7)
+			if (record->controlling_player_index != paired_value || record->actor_slot_index != unit_field)
 			{
-				local_2->controlling_player_index = local_6;
-				local_2->actor_slot_index = local_7;
-				local_4 |= 0x400;
+				record->controlling_player_index = paired_value;
+				record->actor_slot_index = unit_field;
+				changed_flags |= 0x400;
 			}
 		}
 	}
-	if (local_3 & 0x800)
+	if (flags & 0x800)
 	{
-		long local_5 = NONE;
-		short local_6 = NONE;
-		long local_7 = *(long *)(local_1 + 0x14);
-		if (local_7 != NONE)
+		// The vehicle index in unit_field must resolve to a locally owned entity in update_value.
+		// Otherwise the entity and its seat in paired_value are both NONE.
+		long update_value = NONE;
+		short paired_value = NONE;
+		long unit_field = *(long *)(unit + 0x14);
+		if (unit_field != NONE)
 		{
-			short local_8 = *(short *)(local_1 + 0x1fc);
-			if (local_8 != NONE)
+			short slot_or_change = *(short *)(unit + 0x1fc);
+			if (slot_or_change != NONE)
 			{
-				local_5 = simulation_object_get_owned_entity(local_7);
-				if (local_5 != NONE)
-					local_6 = local_8;
+				update_value = simulation_object_get_owned_entity(unit_field);
+				if (update_value != NONE)
+					paired_value = slot_or_change;
 			}
 		}
-		if (local_2->vehicle_entity_index != local_5 || local_2->seat_index != local_6)
+		if (record->vehicle_entity_index != update_value || record->seat_index != paired_value)
 		{
-			local_2->vehicle_entity_index = local_5;
-			local_2->seat_index = local_6;
-			local_4 |= 0x800;
+			record->vehicle_entity_index = update_value;
+			record->seat_index = paired_value;
+			changed_flags |= 0x800;
 		}
 	}
-	if (local_3 & 0x1000)
+	if (flags & 0x1000)
 	{
-		if (!(fabs(local_2->desired_aim_x - *(real *)(local_1 + 0x15c)) < 0.0001f &&
-			fabs(local_2->desired_aim_y - *(real *)(local_1 + 0x160)) < 0.0001f &&
-			fabs(local_2->desired_aim_z - *(real *)(local_1 + 0x164)) < 0.0001f))
+		if (!(fabs(record->desired_aim_x - *(real *)(unit + 0x15c)) < 0.0001f &&
+			fabs(record->desired_aim_y - *(real *)(unit + 0x160)) < 0.0001f &&
+			fabs(record->desired_aim_z - *(real *)(unit + 0x164)) < 0.0001f))
 		{
-			local_2->desired_aim_x = *(real *)(local_1 + 0x15c);
-			local_2->desired_aim_y = *(real *)(local_1 + 0x160);
-			local_2->desired_aim_z = *(real *)(local_1 + 0x164);
-			local_4 |= 0x1000;
+			record->desired_aim_x = *(real *)(unit + 0x15c);
+			record->desired_aim_y = *(real *)(unit + 0x160);
+			record->desired_aim_z = *(real *)(unit + 0x164);
+			changed_flags |= 0x1000;
 		}
 	}
-	if ((local_3 & 0x2000) && memcmp(&local_2->requested_loadout, local_1 + 0x214, sizeof(long)))
+	if ((flags & 0x2000) && memcmp(&record->requested_loadout, unit + 0x214, sizeof(long)))
 	{
-		local_2->requested_loadout = *(long *)(local_1 + 0x214);
-		local_4 |= 0x2000;
+		record->requested_loadout = *(long *)(unit + 0x214);
+		changed_flags |= 0x2000;
 	}
-	long local_5 = 0;
-	for (long local_16 = 4; local_16 > 0; local_16--)
+	// Here update_value indexes the four weapon slots. Bits 14 to 17 cover weapon identity.
+	// Bits 18 to 21 cover ammunition and heat.
+	long update_value = 0;
+	for (long remaining_slots = 4; remaining_slots > 0; remaining_slots--)
 	{
-		if ((local_3 & (1 << (local_5 + 14))) || (local_3 & (1 << (local_5 + 18))))
+		if ((flags & (1 << (update_value + 14))) || (flags & (1 << (update_value + 18))))
 		{
-			long local_8 = unit_get_weapon_in_slot(arg_0, (short)local_5);
-			long local_9 = NONE;
-			short local_10 = NONE;
-			long local_11 = 0;
-			long local_12 = 0;
-			real local_13 = 0.0f;
-			if (local_8 != NONE)
+			// Here slot_or_change holds the weapon index for this slot.
+			long slot_or_change = unit_get_weapon_in_slot(object_index, (short)update_value);
+			long definition_or_change = NONE;
+			short objective_or_change = NONE;
+			long loaded_rounds = 0;
+			long reserve_rounds = 0;
+			real weapon_heat = 0.0f;
+			if (slot_or_change != NONE)
 			{
-				byte *local_14 = (byte *)((s_object_header *)g_object_headers->data)[local_8 & 0xffff].object;
-				local_9 = *(long *)local_14;
-				local_10 = *(short *)(local_14 + 0x17e);
-				local_13 = *(real *)(local_14 + 0x184);
-				byte *local_15 = g_tag_instances[local_9 & 0xffff].bytes;
-				if (*(long *)(local_15 + 0x2c0) > 0)
+				byte *weapon = (byte *)((s_object_header *)g_object_headers->data)[slot_or_change & 0xffff].object;
+				definition_or_change = *(long *)weapon;
+				objective_or_change = *(short *)(weapon + 0x17e);
+				weapon_heat = *(real *)(weapon + 0x184);
+				byte *weapon_definition = g_tag_instances[definition_or_change & 0xffff].bytes;
+				if (*(long *)(weapon_definition + 0x2c0) > 0)
 				{
-					local_11 = *(short *)(local_14 + 0x22c);
-					local_12 = *(short *)(local_14 + 0x22a);
+					loaded_rounds = *(short *)(weapon + 0x22c);
+					reserve_rounds = *(short *)(weapon + 0x22a);
 				}
 			}
-			if ((local_3 & (1 << (local_5 + 14))) && (local_2->weapons[local_5].definition_index != local_9 || local_2->weapons[local_5].objective_index != local_10))
+			if ((flags & (1 << (update_value + 14))) && (record->weapons[update_value].definition_index != definition_or_change || record->weapons[update_value].objective_index != objective_or_change))
 			{
-				local_2->weapons[local_5].definition_index = local_9;
-				local_2->weapons[local_5].objective_index = local_10;
-				local_4 |= 1 << (local_5 + 14);
+				record->weapons[update_value].definition_index = definition_or_change;
+				record->weapons[update_value].objective_index = objective_or_change;
+				changed_flags |= 1 << (update_value + 14);
 			}
-			if ((local_3 & (1 << (local_5 + 18))) && (local_2->weapons[local_5].loaded_round_count != local_11 || local_2->weapons[local_5].reserve_round_count != local_12 || local_2->weapons[local_5].heat != local_13))
+			if ((flags & (1 << (update_value + 18))) && (record->weapons[update_value].loaded_round_count != loaded_rounds || record->weapons[update_value].reserve_round_count != reserve_rounds || record->weapons[update_value].heat != weapon_heat))
 			{
-				local_2->weapons[local_5].loaded_round_count = (short)local_11;
-				local_2->weapons[local_5].reserve_round_count = (short)local_12;
-				local_2->weapons[local_5].heat = local_13;
-				local_4 |= 1 << (local_5 + 18);
+				record->weapons[update_value].loaded_round_count = (short)loaded_rounds;
+				record->weapons[update_value].reserve_round_count = (short)reserve_rounds;
+				record->weapons[update_value].heat = weapon_heat;
+				changed_flags |= 1 << (update_value + 18);
 			}
 		}
-		local_5++;
+		update_value++;
 	}
-	if ((local_3 & 0x400000) && memcmp(&local_2->grenade_counts, local_1 + 0x23e, sizeof(short)))
+	if ((flags & 0x400000) && memcmp(&record->grenade_counts, unit + 0x23e, sizeof(short)))
 	{
-		local_2->grenade_counts = *(short *)(local_1 + 0x23e);
-		local_4 |= 0x400000;
+		record->grenade_counts = *(short *)(unit + 0x23e);
+		changed_flags |= 0x400000;
 	}
-	if (local_3 & 0x800000)
+	if (flags & 0x800000)
 	{
-		bool local_8 = false;
-		bool local_9 = false;
-		bool local_10 = false;
-		real local_5 = PIN(*(real *)(local_1 + 0x2b0), 0.0f, 1.0f);
-		real local_6 = PIN(*(real *)(local_1 + 0x2b8), 0.0f, 1.0f);
-		byte local_7 = (byte)((*(dword *)(local_1 + 0x134) >> 3) & 1);
-		if (local_2->has_active_camouflage != local_7)
+		// Here update_value holds strength, paired_value holds the fade rate and unit_field holds
+		// the active bit. The three booleans track changes to activity, strength and fade rate in
+		// that order because all three share one update flag.
+		bool slot_or_change = false;
+		bool definition_or_change = false;
+		bool objective_or_change = false;
+		real update_value = PIN(*(real *)(unit + 0x2b0), 0.0f, 1.0f);
+		real paired_value = PIN(*(real *)(unit + 0x2b8), 0.0f, 1.0f);
+		byte unit_field = (byte)((*(dword *)(unit + 0x134) >> 3) & 1);
+		if (record->has_active_camouflage != unit_field)
 		{
-			local_2->has_active_camouflage = local_7;
-			local_8 = true;
+			record->has_active_camouflage = unit_field;
+			slot_or_change = true;
 		}
-		if (local_2->camouflage_strength != local_5)
+		if (record->camouflage_strength != update_value)
 		{
-			local_2->camouflage_strength = local_5;
-			local_9 = true;
+			record->camouflage_strength = update_value;
+			definition_or_change = true;
 		}
-		if (local_2->camouflage_fade_rate != local_6)
+		if (record->camouflage_fade_rate != paired_value)
 		{
-			local_2->camouflage_fade_rate = local_6;
-			local_10 = true;
+			record->camouflage_fade_rate = paired_value;
+			objective_or_change = true;
 		}
-		if (local_8 || local_9 || local_10)
-			local_4 |= 0x800000;
+		if (slot_or_change || definition_or_change || objective_or_change)
+			changed_flags |= 0x800000;
 	}
-	return local_4;
+	return changed_flags;
 }

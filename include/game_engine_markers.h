@@ -1,6 +1,5 @@
-/* GAME_ENGINE_MARKERS.H: the table at g_ctf_objective_table and the types around it, shared by
-   the functions of src/ctf_assault.cpp (the capture the flag and assault
-   engine, whose vtable is at 0x459d18) */
+/* The rules of Capture the Flag and Assault and the state of their flags and bombs, shared by
+   src/ctf_assault.cpp, ctf_carrier_scoring.cpp, ctf_goal_lookup.cpp and ctf_touch_return.cpp. */
 
 #ifndef GAME_ENGINE_MARKERS_H
 #define GAME_ENGINE_MARKERS_H
@@ -9,6 +8,7 @@
 #include "real_math_types.h"
 #include "multiplayer_mode_classes.h"
 
+/* three of the nine entries of carriers, as they are copied into an update */
 struct s_long_triple
 {
 	long a;
@@ -16,6 +16,8 @@ struct s_long_triple
 	long c;
 };
 
+/* The state of a flag or bomb. is_planted and is_fully_charged are for bombs. The player of
+   has_eligible_player_nearby is one who could take the item. */
 struct s_slot_flags
 {
 	byte is_away_from_home : 1;
@@ -25,9 +27,18 @@ struct s_slot_flags
 	byte unused : 4;
 };
 
-/* g_ctf_objective_table (0x208 bytes at +0xfc of the multiplayer globals): nine slots
-   (one per team, the last one neutral), each described by several parallel
-   arrays */
+/* The flags or bombs of a match and the bases they belong to. The entries of a, b, c and bounds are the
+   bases: a is the marker where the item starts, b and c are the markers of the two goals (NONE for none),
+   and bounds has for each goal its radius (x) and how far it reaches down (y) and up (z). The entries of the
+   other arrays are the items, 0 to 7 for the teams and 8 for the neutral one:
+   d            seconds until a lying item goes home or a planted bomb explodes, or NONE
+   times        ticks left of the current one of these seconds
+   unattended_ticks  nine shorts, the ticks that the item has been lying with nobody near who could take it
+   objects      the player with the best score on the item's team
+   carriers     the player who planted the bomb, or NONE
+   e            ticks that the bomb was charged, or NONE
+   player_times has the time from which each player may be warned again that a score or a return is refused.
+   overtime_ticks is the extra time left at the end of a round. */
 struct s_slot_table
 {
 	bool initialized;
@@ -66,7 +77,8 @@ struct s_slot_table
 
 extern s_slot_table *g_ctf_objective_table;
 
-/* the game engine class whose vtable is at 0x459d18 (its object is at g_ctf_assault_engine) */
+/* The rules, of which g_ctf_assault_engine is the only object. engine_peer.h tells what the functions do: v22
+   to v50 are p0 to p28 there, and v0 to v20 are p30 to p50. */
 class c_game_engine_markers : public c_game_engine
 {
 public:
@@ -75,8 +87,8 @@ public:
 	virtual bool v26(long index);
 	virtual void v28(long player_index);
 	virtual void v34();
-	virtual void v35(long arg_0);
-	virtual void v36(long arg_0);
+	virtual void v35(long player_index);
+	virtual void v36(long local_player_index);
 	virtual void v37(long player_index);
 	virtual bool v38(long player_index, long object_index);
 	virtual void v39(long player_index, long unit_index);

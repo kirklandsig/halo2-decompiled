@@ -1,4 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
+/* Behaviors of actors in vehicles: getting out on their own (triggers 0x5b and 0x5c), halting for a friendly
+   player (0x5a), fetching an ally on foot (0x59) and driving in combat (0x51). */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "firing_position_ownership.h"
@@ -16,8 +19,7 @@ s_object *object_try_get(long object_index, dword type_mask);
 bool unit_request_by_type(long unit_index, long type);
 real point_to_segment_distance_squared(point3f const *b, point3f const *a, vector3f const *d);
 
-/* the slot tests 0x5b and 0x5c, and the slot types 0x5a, 0x59 and 0x51 */
-
+/* what the halt keeps in its slot */
 struct s_slot_5a
 {
 	s_slot_header header;
@@ -40,7 +42,8 @@ bool __stdcall actor_behavior_vehicle_collect_move(long actor_index, s_slot *slo
 bool __stdcall actor_behavior_vehicle_combat_move(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_vehicle_combat_tick(long actor_index, s_slot *slot);
 
-// Has the actor get out of a driverless vehicle that is nearly destroyed or in the way of a threat.
+// Has the actor get out of a driverless vehicle that is nearly destroyed or in the path of a projectile
+// (hazard type 2) or a wreck (4), and out of any vehicle when a projectile sticks to it or to the actor.
 // @retail 0x1bc2a0
 short __stdcall actor_behavior_vehicle_escape_trigger(long actor_index, s_slot *slot)
 {
@@ -60,12 +63,12 @@ short __stdcall actor_behavior_vehicle_escape_trigger(long actor_index, s_slot *
 			{
 				vector3f direction;
 				point3f const *end = (point3f *)actor->predicted_hazard_position;
-				point3f const *local_0 = &actor->hazard_position;
-				direction.i = end->x - local_0->x;
-				direction.j = end->y - local_0->y;
-				direction.k = end->z - local_0->z;
+				point3f const *start = &actor->hazard_position;
+				direction.i = end->x - start->x;
+				direction.j = end->y - start->y;
+				direction.k = end->z - start->z;
 				real radius = actor->hazard_radius;
-				if (point_to_segment_distance_squared(&actor->position, local_0, &direction) < radius * radius)
+				if (point_to_segment_distance_squared(&actor->position, start, &direction) < radius * radius)
 					goto trigger;
 			}
 			if (vehicle->body_vitality < 0.1f)
@@ -85,7 +88,7 @@ done:
 	return g_actor_behavior_result_none;
 }
 
-/* the state of slot type 0x59 */
+/* what fetching an ally keeps in its slot */
 struct s_slot_59
 {
 	s_slot_header header;
@@ -109,7 +112,7 @@ inline real distance3d_fast(point3f const *a, point3f const *b)
 
 void actor_update_path_location(long actor_index);
 
-// Returns the priority for halting the vehicle while a friendly player wants its attention.
+// Priority 3 when a player on the actor's side has held its attention for more than two seconds.
 // @retail 0x1bc420
 short __stdcall actor_behavior_vehicle_halt_priority(long actor_index)
 {
@@ -127,7 +130,7 @@ short __stdcall actor_behavior_vehicle_halt_priority(long actor_index)
 	return result;
 }
 
-// Stops the movement of an actor whose team is friendly to the player.
+// Stops the actor. Fails when its team is an enemy of the players' team (1).
 // @retail 0x1bc4f0
 bool __stdcall actor_behavior_vehicle_halt_start(long actor_index, s_slot *slot)
 {
@@ -142,7 +145,7 @@ bool __stdcall actor_behavior_vehicle_halt_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Ends the halt once no player is noted on the actor any more.
+// Ends the halt when no player holds the actor's attention any more or the state has no prop.
 // @retail 0x1bc580
 short __stdcall actor_behavior_vehicle_halt_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -154,7 +157,7 @@ short __stdcall actor_behavior_vehicle_halt_evaluate(long actor_index, s_slot *s
 	return result;
 }
 
-/* the nearest actor of the actor's group not in a vehicle */
+// Finds the nearest actor of the actor's group that is not in a vehicle, except ignore_index, or NONE.
 // @retail 0x1bc5d0
 long actor_find_nearest_ally_afoot(long actor_index, long ignore_index)
 {
@@ -186,8 +189,9 @@ long actor_find_nearest_ally_afoot(long actor_index, long ignore_index)
 	return result;
 }
 
-/* whether the clump's vehicle (+0x26c) still has seats free that the actor
-   cannot take while none of those it wants is taken */
+// Priority 3 when nobody sits in a weapon seat of the actor's vehicle and at least one of them is free and
+// not reserved, so that a gunner is worth fetching. The local refused counts those free seats. An actor alone
+// in its group fetches nobody.
 // @retail 0x1bc6d0
 short __stdcall actor_behavior_vehicle_collect_priority(long actor_index)
 {
@@ -233,7 +237,8 @@ short __stdcall actor_behavior_vehicle_collect_priority(long actor_index)
 	}
 	return result;
 }
-// Chooses the nearest ally on foot to drive to; fails when there is none.
+
+// Chooses the nearest ally on foot to drive to. Fails when there is none.
 // @retail 0x1bc810
 bool __stdcall actor_behavior_vehicle_collect_start(long actor_index, s_slot *slot)
 {
@@ -253,7 +258,7 @@ bool __stdcall actor_behavior_vehicle_collect_start(long actor_index, s_slot *sl
 	return result;
 }
 
-// Drives to the chosen ally, or to the next nearest when there is no path.
+// Drives to the chosen ally. When there is no path to it, chooses the nearest of the others.
 // @retail 0x1bc980
 bool __stdcall actor_behavior_vehicle_collect_move(long actor_index, s_slot *slot)
 {
@@ -297,7 +302,7 @@ void __stdcall actor_behavior_vehicle_collect_control(long actor_index, s_slot *
 	}
 }
 
-// Returns the priority for fighting from the vehicle when the target is a real threat.
+// Priority 3 when the target has a perception priority of 2 or more.
 // @retail 0x1bca60
 short __stdcall actor_behavior_vehicle_combat_priority(long actor_index)
 {
@@ -309,7 +314,8 @@ short __stdcall actor_behavior_vehicle_combat_priority(long actor_index)
 	return result;
 }
 
-// Discards the actor's position once it has been reached, so that a new one is chosen.
+// On arrival, adds the actor's position to its recent ones. The local moving is true once the actor has
+// arrived.
 // @retail 0x1bcc10
 void __stdcall actor_behavior_vehicle_combat_tick(long actor_index, s_slot *slot)
 {
@@ -324,7 +330,8 @@ bool actor_is_following_path(long actor_index);
 real actor_get_remaining_path_length(long actor_index);
 real actor_get_arrival_radius(long actor_index);
 
-// Chooses the next combat position for the driver and discards the one it is about to reach.
+// Chooses the next combat position for the driver. A position that it has reached or is about to reach goes
+// into the recent ones; one that it is still on the way to is named in the request instead.
 // @retail 0x1bcab0
 bool __stdcall actor_behavior_vehicle_combat_move(long actor_index, s_slot *slot)
 {
@@ -369,7 +376,7 @@ bool __stdcall actor_behavior_vehicle_combat_move(long actor_index, s_slot *slot
 	return result;
 }
 
-// Makes the actor look at its target and allows it to fire.
+// Aims at the target, allows fire and lets the vehicle pass through its goal without stopping.
 // @retail 0x1bcc50
 void __stdcall actor_behavior_vehicle_combat_control(long actor_index, s_slot *slot)
 {
@@ -381,18 +388,18 @@ void __stdcall actor_behavior_vehicle_combat_control(long actor_index, s_slot *s
 	actor->wants_to_fire = true;
 }
 
+// Alert states 1 to 9, riding along. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_vehicle_exit_trigger_mask = 0x13fe;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_exit_trigger_mask
 s_slot_handler_0 g_actor_behavior_vehicle_exit =
 {
 	0x5b, 0, 0, -2, 0, actor_behavior_vehicle_exit_trigger
 };
 static c_slot_mask_initializer actor_vehicle_exit_initialize_mask(g_actor_behavior_vehicle_exit.mask, g_actor_behavior_vehicle_exit_trigger_mask);
 
+// Alert states 1 to 9, driving or riding along. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_vehicle_escape_trigger_mask = 0x1bfe;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_escape_trigger_mask
 s_slot_handler_0 g_actor_behavior_vehicle_escape =
 {
 	0x5c, 0, 0, -2, 0, actor_behavior_vehicle_escape_trigger
@@ -419,9 +426,9 @@ s_slot_handler_2 g_actor_behavior_vehicle_collect =
 	(t_slot_proc)actor_behavior_vehicle_collect_move, 0, actor_behavior_vehicle_collect_control
 };
 
+// Alert states 7 to 9, driving. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_vehicle_combat_mask = 0xb80;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_combat_mask
 s_slot_handler_2 g_actor_behavior_vehicle_combat =
 {
 	{
@@ -440,7 +447,9 @@ short vehicle_find_driver_seat(long object_index, long *seat_object_index);
 bool vehicle_gun_can_face_prop(long object_index, long prop_index);
 point3f *object_get_world_position(long object_index, point3f *result);
 
-// Has a passenger get out when nobody drives, no player is near and its wait is over.
+// Has a passenger get out once nobody drives and its wait is over, unless a friendly player holds the
+// driver's seat or its attention or is within 2.5 units, which adds three seconds. A gunner waits ten seconds
+// more from alert state 3 on, but leaves a fixed gun at once that cannot face its visible target.
 // @retail 0x1bbf40
 short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *slot)
 {
@@ -449,6 +458,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
     if (actor->first_command_script_index == NONE && actor->vehicle_index != NONE && !actor->is_in_boarding_seat)
     {
         byte *tag = g_tag_instances[object_get(actor->vehicle_index)->tag_index & 0xffff].bytes;
+        /* the gunner of a fixed gun (movement class 6 of the vehicle's tag) */
         bool special;
         if (*(short *)(tag + 0x1f0) == 6 && actor->is_gunner)
             special = true;
@@ -500,8 +510,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
                     }
                 }
             }
-            /* a statement the release build compiles out: retail keeps the
-               scan's exit join as its own block (the flag is reloaded there) */
+            /* This empty statement is here to match the original's code. */
             do {} while (false);
         }
         if (actor->is_gunner)

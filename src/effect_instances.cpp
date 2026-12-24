@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
+/* The running effects. An effect is started on an object, at given markers or at an impact and plays the
+   events of its tag one after the other. Each event has a delay and a duration, creates parts (sounds,
+   lights, objects, damage, decals) and feeds particle systems, at locations that come from markers. */
+
 #include "cluster_mask_storage.h"
 #include "view_context_storage.h"
-/* EFFECT_INSTANCES.CPP: the effects (entry 40 of the lifecycle table) */
-
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
@@ -23,11 +25,12 @@ s_record_pool *g_particle_system_pool;
 s_record_pool *g_effects;
 s_record_pool *g_effect_locations;
 
-/* the up vector of the effect markers (vector_basis_and_quaternion.cpp) */
+/* the direction of the marker that faces down (vector_basis_and_quaternion.cpp) */
 extern vector3f *g_real_math_down3d;
 
-/* the source of the effect being started (s_effect_parameters::source) */
+/* the source of the effect being started (s_effect_parameters::source), which its decals are given */
 s_effect_source *g_effect_current_source;
+/* lets effects on bipeds that are long dead use their other set of parts; scripts can set it */
 bool g_effect_dead_biped_parts_enabled;
 
 struct s_object;
@@ -43,7 +46,7 @@ int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const
 transform4x3f *first_person_node_matrix_pointer(long group_index, long key, short node_index);
 void first_person_node_matrix_to_world(long group_index, long key, short node_index, transform4x3f *out);
 
-/* the views of objects the effects read */
+/* the parts of an object and its header that the effects read; bit 0 of the header's flags: active */
 struct s_effect_object_header
 {
 	short identifier;
@@ -75,6 +78,7 @@ struct s_effect_object
 	byte unknown70[0x88 - 0x70];
 	vector3f velocity;
 	byte unknown94[0xc2 - 0x94];
+	/* set to the owner of an effect whose acceleration pushes the object: team, player and object */
 	short owner_unknown8;
 	long owner_unknown0;
 	long owner_unknown4;
@@ -113,7 +117,7 @@ struct s_effect_object_definition
 	word : 2;
 };
 
-/* a marker of an object (0x70 bytes; object_find_markers) */
+/* a marker of an object, as object_find_markers gives it: relative to its node and in the world */
 struct s_effect_object_marker
 {
 	short node_index;
@@ -123,11 +127,12 @@ struct s_effect_object_marker
 	byte unknown6c[4];
 };
 
-/* first_person_users.cpp (0x1662c1); its markers have the same layout */
+/* a marker of a first person weapon has the same layout as s_effect_object_marker */
 struct s_first_person_marker;
 short first_person_weapon_get_markers_internal(long weapon_index, long marker_name, s_first_person_marker *markers, short marker_count);
 
-/* the zones of the structure bsp (location_point_is_submerged) */
+/* The zones of the structure. The low 7 bits of a cluster's zone byte select its zone, 0xff is none. With the
+   top bit set only the part of the cluster below the zone's plane belongs to the zone. */
 struct s_effect_zone_cluster
 {
 	byte unknown00[0x70];
@@ -151,7 +156,7 @@ struct s_effect_zone_bsp
 	s_effect_zone_cluster *clusters;
 };
 
-/* a color query of the effects (effect_choose_colors) */
+/* a question for the lighting of a surface: a normal and the two colors that come back */
 struct s_effect_color_query
 {
 	real normal_x;
@@ -184,10 +189,8 @@ extern s_record_pool *g_object_lighting_cache_pool;
 struct s_cutscene_globals;
 extern s_cutscene_globals *g_cutscene_globals;
 
-/* the clusters whose effects are visible */
-
 #define OBJECT_GET(index) ((s_effect_object *)((s_effect_object_header *)g_object_headers->data)[(index) & 0xffff].object)
-/* a location's node index without its high flag bit; NONE stays NONE */
+/* a location's node index without its top bit, which marks a node of a first person weapon; NONE stays */
 #define EFFECT_NODE_INDEX(node_index) ((node_index) == NONE ? NONE : (node_index) & 0x7fff)
 
 static inline transform4x3f *effect_object_node_matrix(long object_index, short node_index)
@@ -197,7 +200,7 @@ static inline transform4x3f *effect_object_node_matrix(long object_index, short 
 	return (transform4x3f *)((byte *)object + object->nodes_offset) + node_index;
 }
 
-/* an object looping sound (g_object_looping_sounds, 0x18 bytes) */
+/* a looping sound (g_object_looping_sounds, 0x18 bytes) */
 struct s_effect_looping_sound
 {
 	short salt;
@@ -220,7 +223,7 @@ struct s_effect_player
 
 struct s_effect_looping_sound;
 
-/* the effect of an index that may be stale (the salt is checked) */
+/* the effect of an index, or null if the effect is gone; the high 16 bits must equal its salt */
 static inline s_effect_datum *effect_try_and_get(long effect_index)
 {
 	s_effect_datum *result = 0;
@@ -360,7 +363,7 @@ struct s_effect_object_tag
 	real acceleration_scale;
 };
 
-/* what the damage effect parts fill in (damage_event_initialize in damage.cpp) */
+/* the damage event that a 'jpt!' part fills in (damage_event_initialize in damage.cpp) */
 struct s_effect_damage_data
 {
 	byte unknown00[8];
@@ -379,7 +382,7 @@ struct s_effect_damage_data
 	byte unknown7e[0xc4 - 0x7e];
 };
 
-/* what the object effect parts fill in (object_placement_set_defaults) */
+/* the placement that an 'obje' part fills in (object_placement_set_defaults) */
 struct s_effect_object_placement
 {
 	byte unknown00[0x1c];
@@ -391,7 +394,7 @@ struct s_effect_object_placement
 	byte unknown58[0xc4 - 0x58];
 };
 
-/* set once an effect part of an unknown type was seen */
+/* set once an effect had a part of an unknown type; nothing reads it */
 bool g_effect_unknown_part_type_seen;
 
 void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result);
@@ -422,7 +425,7 @@ void particle_location_move_emitters(s_particle_location_datum *particle_locatio
 void decal_place_at_point(point3f const *point, s_effect_source *source, long tag_index, vector3f const *vector, real radius, bool unknown0, long unknown1, long unknown2);
 void __stdcall object_apply_impulse(long object_index, long node_index, point3f const *point, vector3f const *impulse, vector3f const *angular_impulse);
 
-/* random_real_between's inline vector helper */
+/* turns a vector by the axes of a matrix, without its scale and position; not used */
 static inline vector3f *effect_matrix_transform_normal(transform4x3f const *matrix, vector3f const *vector, vector3f *out)
 {
 	out->i = matrix->up.i * vector->k + matrix->left.i * vector->j + matrix->forward.i * vector->i;
@@ -431,6 +434,7 @@ static inline vector3f *effect_matrix_transform_normal(transform4x3f const *matr
 	return out;
 }
 
+/* turns a direction by the axes of a matrix; out may be the same vector */
 static inline vector3f *effect_direction_to_world(transform4x3f const *matrix, vector3f const *vector, vector3f *out)
 {
 	real x = vector->i;
@@ -451,6 +455,7 @@ void effects_pools_allocate(void)
 	particle_allocate_pools();
 }
 
+// Forgets the pools of the effects and of the particle systems.
 // @retail 0x175bd0
 void effects_dispose(void)
 {
@@ -519,6 +524,7 @@ PRIVATE __forceinline s_effect_datum *effect_pool_iterator_next(s_record_pool_it
 	return result;
 }
 
+// Deletes every effect and empties the pools of the particle systems.
 // @retail 0x175cb0
 void effects_delete_all(void)
 {
@@ -541,8 +547,7 @@ void effects_delete_all(void)
 	particle_pools_reset();
 }
 
-/* a file-local copy of the shared object getter (object_try_get): retail's effect location update calls the
-   getter out of line, where the optimizer expands the shared one inline; the linker folds this copy into the shared function */
+/* a copy of object_try_get that stays out of line, to match the original's code */
 struct s_effect_owner_object_header
 {
 	short identifier;
@@ -573,7 +578,8 @@ PRIVATE __declspec(noinline) s_object *effect_try_get_object(long object_index, 
 	return result;
 }
 
-// Finds the cluster of every effect and its particle systems again, and deletes effects that have none.
+// Finds the cluster of every effect and its particle systems again. An effect on an object takes the
+// object's. Deletes the effects whose object is gone or whose first location is in no cluster.
 // @retail 0x175d70
 void effects_update_locations(void)
 {
@@ -651,7 +657,7 @@ void effect_markers_set_vertical(point3f const *point, s_effect_marker *markers)
 	markers[1].name = 0x20000ca;
 }
 
-// Fills in six markers at a hit: the normal, the direction, its reverse, its reflection, down and up.
+// Fills in six markers at a hit: along the normal, the direction, its reverse, its reflection, down and up.
 // @retail 0x1763a0
 void effect_markers_from_impact(point3f const *point, vector3f const *direction, s_effect_marker *markers, vector3f const *normal)
 {
@@ -677,8 +683,7 @@ void effect_markers_from_impact(point3f const *point, vector3f const *direction,
 	markers[2].forward.j = direction->j * -1.0f;
 	markers[2].forward.k = direction->k * -1.0f;
 
-	/* marker 3 bounces the incoming direction off the surface; marker 1 is
-	   then made unit length */
+	/* marker 3 bounces the incoming direction off the surface; only then marker 1 gets unit length */
 	vector3f const *incoming = &markers[1].forward;
 	vector3f *unit_direction = &markers[1].forward;
 	vector3f *bounce = &markers[3].forward;
@@ -696,7 +701,7 @@ void effect_markers_from_impact(point3f const *point, vector3f const *direction,
 	markers[5].forward = *g_real_math_up3d;
 }
 
-// Resets the data for a new effect, then sets its tag, its markers and whether it must be created.
+// Resets the data for a new effect, then sets its tag and markers. Mode 1 sets forces_creation.
 // @retail 0x176a50
 void effect_parameters_set_markers(s_effect_parameters *parameters, long tag_index, long marker_count, s_effect_marker *markers, long mode)
 {
@@ -709,7 +714,8 @@ void effect_parameters_set_markers(s_effect_parameters *parameters, long tag_ind
 		parameters->flags = 4;
 }
 
-// Stops an effect; one driven by object functions waits to be restarted, or ends if told to.
+// Stops an effect. One driven by object functions stays and starts again when they are active again, or, with
+// flag set, ends at that point. Any other effect ends now. The pointer to flag matches the original's code.
 // @retail 0x177260
 void effect_pause_or_finish(long effect_index, bool flag)
 {
@@ -805,7 +811,7 @@ void effect_delete_locations(long effect_index)
 	}
 }
 
-// Deletes all particle systems of an effect and clears its table of them.
+// Deletes all particle systems of an effect, from the last to the first, and clears its table of them.
 // @retail 0x177460
 void effect_delete_particle_systems(s_effect_datum *effect)
 {
@@ -859,7 +865,8 @@ void effect_detach_from_object(long effect_index)
 
 			for (long i = 0; i < count; i++)
 			{
-				if (attachments[i].index == effect_index && attachments[i].type == 2)
+				/* attachments of type 2 are effects */
+			if (attachments[i].index == effect_index && attachments[i].type == 2)
 				{
 					attachments[i].index = NONE;
 					return;
@@ -869,7 +876,8 @@ void effect_detach_from_object(long effect_index)
 	}
 }
 
-// Ends an effect: deletes it, or lets its particles die first; returns true if nothing is left of it.
+// Ends an effect. Without particle systems it is deleted; otherwise they stop emitting and the effect stays
+// until they are gone. Returns true if nothing is left of it.
 // @retail 0x177610
 bool effect_finish(long effect_index)
 {
@@ -903,7 +911,7 @@ bool effect_finish(long effect_index)
 
 __declspec(noinline) dword *effect_choose_random_stream(long tag_index);
 
-// Returns the shared or the local random seed, depending on a flag of the effect definition.
+// Returns the seed for an effect's random numbers: the deterministic one if its tag is marked deterministic.
 // @retail 0x177c20
 dword *effect_choose_random_stream(long tag_index)
 {
@@ -912,7 +920,7 @@ dword *effect_choose_random_stream(long tag_index)
 	return &g_random_seeds->seed;
 }
 
-// Deletes the first effect that is not marked as important, to make room; returns whether it found one.
+// Deletes the first effect whose tag is not marked deterministic, to make room; returns whether it found one.
 // @retail 0x178060
 bool effects_delete_one_cosmetic(void)
 {
@@ -935,7 +943,9 @@ bool effects_delete_one_cosmetic(void)
 	return result;
 }
 
-// Allocates an effect for a tag and owner, making room if it must, and sets it to its first event.
+// Allocates an effect for a tag and owner and starts its first event. A tag marked deterministic needs force,
+// and may take the place of an effect that is not deterministic when the pool is full. The original sets
+// has_no_owner and then clears all flags, so that flag is never kept.
 // @retail 0x178120
 long effect_create_empty(long tag_index, s_effect_owner const *owner, bool force)
 {
@@ -987,7 +997,8 @@ long effect_create_empty(long tag_index, s_effect_owner const *owner, bool force
 	return effect_index;
 }
 
-// Stores the two scales, the tint color and a second vector of a new effect, or defaults for them.
+// Stores the two scales, the tint color and the direction of a new effect. origin is the tint color, white by
+// default. Without a direction only its second and third component are set, to zero.
 // @retail 0x178240
 void effect_set_scales_and_color(point3f const *origin, vector3f const *direction, s_effect_datum *effect, real scale_a, real scale_b)
 {
@@ -1007,7 +1018,7 @@ void effect_set_scales_and_color(point3f const *origin, vector3f const *directio
 	}
 }
 
-/* starts the effect's event: clears flag 0 and draws the event's delay */
+// Makes an event the current one, not active yet, and draws the length of its delay.
 // @retail 0x1782a0
 void effect_start_event(long effect_index, short event_index)
 {
@@ -1064,7 +1075,7 @@ bool effect_update_location(s_effect_datum *effect)
 	return effect->location.cluster_index != NONE;
 }
 
-// Empties the table that links an effect's particle systems to their definitions.
+// Empties the table that links an effect's particle systems (at most 16) to their definitions.
 // @retail 0x178ad0
 void effect_clear_event_slots(s_effect_datum *effect)
 {
@@ -1095,7 +1106,8 @@ bool effect_has_free_event_slot(long effect_index)
 	return result;
 }
 
-// Enters a particle system and its definition in the first free entry of the effect's table.
+// Enters a particle system in the first free entry of the effect's table. unknown0 is the address of its
+// definition, unknown4 the index of the particle system.
 // @retail 0x178b30
 void effect_add_event_slot(long effect_index, long unknown0, long unknown4)
 {
@@ -1114,6 +1126,7 @@ void effect_add_event_slot(long effect_index, long unknown0, long unknown4)
 	}
 }
 
+// Frees the entry of a particle system, whose index is value, in the effect's table.
 // @retail 0x178b80
 void effect_remove_event_slot(long effect_index, long value)
 {
@@ -1132,7 +1145,8 @@ void effect_remove_event_slot(long effect_index, long value)
 	}
 }
 
-// Tells whether an effect's object is shown: its root is active and neither it nor a parent is hidden.
+// Tells whether an effect's object is shown. object_index is its root, which must be active;
+// other_object_index is the object itself, which must not be hidden, nor a parent of it.
 // @retail 0x1794a0
 bool effect_object_is_shown(long object_index, long other_object_index)
 {
@@ -1146,7 +1160,8 @@ bool effect_object_is_shown(long object_index, long other_object_index)
 	return result;
 }
 
-// Lets the current event's particle systems emit for its duration and stops those of the event before.
+// Lets the particle systems of the current event emit, with event_delay as their lifetime, and stops those of
+// the previous event.
 // @retail 0x17add0
 void effect_switch_particle_systems(s_effect_datum *effect)
 {
@@ -1175,6 +1190,9 @@ void effect_switch_particle_systems(s_effect_datum *effect)
 	}
 }
 
+// Steps through a list of locations: returns the next one that fits the mode, or null, and moves
+// location_index past it. Mode 1 takes only locations on a first person weapon, mode 3 all, any other mode
+// only the others.
 // @retail 0x17ae50
 s_effect_location_datum *__stdcall effect_location_next(s_effect_datum *effect, long *location_index, short mode)
 {
@@ -1202,7 +1220,7 @@ done:
 	return location;
 }
 
-/* effect_location_next expanded at the call (retail inlines it in some of its location loops) */
+/* effect_location_next expanded at the call, to match the original's code */
 static __forceinline s_effect_location_datum *effect_location_next_inline(s_effect_datum *effect, long *location_index, short mode)
 {
 	s_effect_location_datum *location = 0;
@@ -1249,7 +1267,7 @@ void effect_node_to_world(short node_index, s_effect_datum *effect, transform4x3
     }
 }
 
-// Gets a node's matrix; if asked, that of a first person weapon stays relative to the view.
+// Gets a node's matrix. With field_b4 set, that of a first person weapon stays relative to the view.
 // @retail 0x17af30
 void effect_node_matrix_for_drawing(bool field_b4, short node_index, s_effect_datum *effect, transform4x3f *matrix)
 {
@@ -1289,6 +1307,7 @@ bool effect_is_on_user_unit(long effect_index, long value)
 	return result;
 }
 
+/* mode 1 is not for an effect that uses the parts for long dead bipeds, mode 2 only for one; others always */
 PRIVATE __forceinline byte effect_particle_mode_is_allowed(s_effect_datum const *effect, short placement)
 {
 	if (TEST_FIELD_BIT(effect->uses_dead_biped_parts))
@@ -1296,7 +1315,10 @@ PRIVATE __forceinline byte effect_particle_mode_is_allowed(s_effect_datum const 
 	return placement != 2;
 }
 
-// Tells whether a particle system may be created for the state of the effect and the kind of view.
+// Tells whether a particle system may be created. values is its definition read as shorts: element 8 is
+// create_in_mode, element 9 location_mode. With a single local player, a system for the first person view
+// only (1) or not for it (2) must also fit the view: mode is 1 if the effect is seen in first person,
+// otherwise 0.
 // @retail 0x17b270
 bool effect_particle_system_is_allowed(s_effect_datum *effect, short const *values, long mode)
 {
@@ -1318,6 +1340,10 @@ void effect_fill_location_indices(long *values, long value)
 		values[i] = value;
 }
 
+// Starts an effect. Returns its index, or NONE if it is out of range, cannot be created or is over at once.
+// With advances_on_creation in its tag, and unless object functions drive it, it runs its first second right
+// away. In a multiplayer game with more than eight players, an effect on an object whose tag asks for it
+// creates no objects.
 // @retail 0x175fa0
 long __stdcall effect_new_from_parameters(s_effect_parameters *parameters)
 {
@@ -1399,7 +1425,9 @@ long __stdcall effect_new_from_parameters(s_effect_parameters *parameters)
 	return result;
 }
 
-// Tells whether a new effect's source is close to a player, or within range and in a visible cluster.
+// Tells whether a new effect's source is near enough to a local camera: always within distance_lower, never
+// beyond distance_upper, and in between only in a cluster seen in this frame. Without a source or limits, and
+// while a cutscene plays, every effect passes.
 // @retail 0x176210
 bool effect_source_is_in_range(s_effect_parameters *parameters)
 {
@@ -1449,7 +1477,9 @@ bool effect_source_is_in_range(s_effect_parameters *parameters)
 	return result;
 }
 
-// Starts an effect at a point, with markers made from a direction and a surface normal.
+// Starts an effect at a point, with markers made from a direction and a surface normal. Mode 1 adds a marker
+// along the direction that also serves the marker names the others do not have. deterministic 1 allows tags
+// marked deterministic. Always returns NONE.
 // @retail 0x1765e0
 long effect_new_from_impact(point3f const *point, vector3f const *direction, vector3f const *normal, long tag_index, long mode, long deterministic)
 {
@@ -1474,7 +1504,8 @@ long effect_new_from_impact(point3f const *point, vector3f const *direction, vec
 	return NONE;
 }
 
-// Starts an effect on an object that follows the object's named functions for its scales and color.
+// Starts an effect on an object that follows the object's functions. unknown34 and unknown38 name the
+// functions for the two scales, unknown3c is the index of the object's tint color to use.
 // @retail 0x1766b0
 long effect_new_as_object_attachment(long object_index, long tag_index, long unknown34, long unknown38, short unknown3c)
 {
@@ -1498,7 +1529,7 @@ long effect_new_as_object_attachment(long object_index, long tag_index, long unk
 	return effect_new_from_parameters(&parameters);
 }
 
-// Starts an effect attached to an object, with the given owner, scales and tint color.
+// Starts an effect attached to an object, with the given owner, scales and tint color (origin).
 // @retail 0x176780
 long effect_start_at_object_position(long tag_index, s_effect_owner const *owner, long object_index, real scale_a, real scale_b, point3f const *origin, vector3f const *direction)
 {
@@ -1524,7 +1555,7 @@ long effect_start_at_object_position(long tag_index, s_effect_owner const *owner
 	return effect_new_from_parameters(&parameters);
 }
 
-// Starts an effect attached to an object at one of its named markers.
+// Starts an effect attached to an object at one of its named markers. unknown18 is the node to attach to.
 // @retail 0x176870
 void effect_start_at_named_marker(s_effect_owner const *owner, long object_index, long marker_name, real scale_a, long tag_index, short unknown18, real scale_b, point3f const *origin, vector3f const *direction)
 {
@@ -1552,7 +1583,8 @@ void effect_start_at_named_marker(s_effect_owner const *owner, long object_index
 	effect_new_from_parameters(&parameters);
 }
 
-// Starts an effect attached to a node of an object, at markers that the caller supplies.
+// Starts an effect attached to a node of an object (unknown18), at markers that the caller supplies. flag1
+// makes it follow the object's functions.
 // @retail 0x176970
 void effect_new_on_object_node(s_effect_owner const *owner, real scale_a, long tag_index, long object_index, short unknown18, short marker_count, s_effect_marker *markers, real scale_b, point3f const *origin, vector3f const *direction, bool flag1)
 {
@@ -1576,7 +1608,8 @@ void effect_new_on_object_node(s_effect_owner const *owner, real scale_a, long t
 	effect_new_from_parameters(&parameters);
 }
 
-// Starts an effect in the world at given markers, with an owner, a velocity and scales.
+// Starts an effect in the world at given markers, with an owner, a velocity and scales. unknown30 is the
+// marker name that the name 0x700054e in the effect's tag stands for.
 // @retail 0x176ad0
 void effect_new_moving_at_markers(s_effect_owner const *owner, vector3f const *velocity, long marker_count, s_effect_marker *markers, long tag_index, long unknown30, real scale_a, real scale_b, point3f const *origin, vector3f const *direction, long mode)
 {
@@ -1609,8 +1642,7 @@ void effect_new_at_markers(s_effect_owner const *owner, long marker_count, s_eff
 	effect_new_from_parameters(&parameters);
 }
 
-
-// Tells whether a point suits a setting: anywhere, only above water, only under water, or nowhere.
+// Tells whether a point suits a setting: 0 anywhere, 1 only above water, 2 only under water, 3 nowhere.
 // @retail 0x178020
 bool effect_can_create_in_environment(short placement, point3f const *point, s_location const *location)
 {
@@ -1635,7 +1667,7 @@ bool effect_can_create_in_environment(short placement, point3f const *point, s_l
 	return result;
 }
 
-/* the markers an effect is started at (effect_create_locations) */
+/* the markers an effect is started at and the node they are made relative to */
 struct s_effect_marker_source
 {
 	short node_index;
@@ -1659,7 +1691,10 @@ static inline long effect_marker_find(s_effect_marker const *markers, long marke
 	return result;
 }
 
-// Replaces an effect's locations by those of the given markers and the markers found on its object.
+// Replaces an effect's locations. Each marker name of its tag takes the given marker of that name, or else up
+// to 16 markers on its object and on the first person weapon of the user unknown58, or else the given marker
+// 0x30000d9. The name 0x700054e stands for the marker name the effect was started with. unknown18 is the node
+// of the object.
 // @retail 0x178360
 void effect_create_locations(long effect_index, long object_index, long unknown58, s_effect_marker *markers, long marker_count, long unknown18)
 {
@@ -1732,10 +1767,11 @@ void effect_create_locations(long effect_index, long object_index, long unknown5
 	}
 }
 
-/* the last time effect locations ran out */
+/* the game tick at which effect locations ran out, noted at most once a minute */
 long g_effect_location_exhausted_time = -1000;
 
 // Allocates a location for a marker and puts it at the head of the effect's list for that marker name.
+// field_b4 says that the marker is on a first person weapon. Returns NONE if the pool is full.
 // @retail 0x1785c0
 long effect_add_location(s_effect_object_marker const *marker, s_effect_datum *effect, short location_index, bool field_b4)
 {
@@ -1833,7 +1869,9 @@ void effect_marker_get_node_transform(s_effect_object_marker *out, s_effect_mark
 	*out_position = position;
 }
 
-// Returns the matrix of an effect location, through its node when the effect is on an object.
+// Returns the matrix of an effect location, through its node when the effect is on an object, and in the
+// sky's space when that object is in the sky. field_b4 leaves a first person weapon's matrix relative to the
+// view.
 // @retail 0x178bc0
 transform4x3f *effect_location_get_matrix(s_effect_location_datum *location, s_effect_datum *effect, transform4x3f *matrix, bool field_b4)
 {
@@ -1859,8 +1897,7 @@ transform4x3f *effect_location_get_matrix(s_effect_location_datum *location, s_e
 	return &location->matrix;
 }
 
-/* whether a point is inside the zone of a cluster (an inline copy of
-   location_point_is_submerged) */
+/* whether a point is inside the zone of a cluster; not used */
 static inline bool effect_location_in_zone(s_location const *location, point3f const *point)
 {
 	bool result = false;
@@ -1887,7 +1924,9 @@ static inline bool effect_location_in_zone(s_location const *location, point3f c
 
 static inline s_effect_location_datum *effect_particle_system_location_next(s_effect_datum *effect, long *location_index, s_effect_particle_system_definition const *definition);
 
-// Passes the effect's cluster and colors to a particle system and emits from it at each valid location.
+// Passes the effect's cluster and colors to a particle system and emits from it at each location that suits
+// its placement. unknown is the length of the step and scale the time in the event before it, both in
+// seconds.
 // @retail 0x178c80
 void effect_emit_particle_system(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {
@@ -1941,7 +1980,6 @@ void effect_emit_particle_system(real scale, s_effect_datum *effect, s_particle_
 		}
 	}
 }
-
 
 // Creates and links a particle system of the current event if its view and water settings allow it.
 // @retail 0x178eb0
@@ -2011,6 +2049,7 @@ PRIVATE inline s_particle_system_datum *effect_event_slot_particle_system(s_effe
 	return particle_system;
 }
 
+/* the test of effect_particle_system_is_allowed, written out for the loop over an event's definitions */
 PRIVATE __forceinline bool effect_event_placement_allowed(s_effect_particle_system_definition const *definition, s_effect_datum *effect, long const *mode)
 {
 	bool result = effect_particle_mode_is_allowed(effect, definition->create_in_mode) != 0;
@@ -2023,7 +2062,8 @@ PRIVATE __forceinline bool effect_event_placement_allowed(s_effect_particle_syst
 	return result;
 }
 
-// Creates the current event's missing particle systems and lets all of them emit for a time step.
+// Creates the current event's missing particle systems and lets all of them emit for a time step of unknown
+// seconds that begins scale seconds into the event.
 // @retail 0x179020
 void effect_emit_event_particles(long effect_index, real scale, real unknown)
 {
@@ -2051,7 +2091,10 @@ void effect_emit_event_particles(long effect_index, real scale, real unknown)
 	}
 }
 
-// Returns the event after the current one, looping if need be and skipping some by chance.
+// Returns the event after the current one, passing over events by their skip_chance. An effect that is
+// sustained or driven by object functions goes from the last event back to the restart event, or to the
+// first. A result of event_count or more means that the effect is over. The pointer to effect matches the
+// original's code.
 // @retail 0x179190
 long effect_choose_next_event(s_effect_datum *effect)
 {
@@ -2083,9 +2126,11 @@ long effect_choose_next_event(s_effect_datum *effect)
 	return event_index;
 }
 
-// retail does not inline the delay draw (random_real_between) into this loop
+// Nothing is inlined into the next function, to match the original's code.
 #pragma inline_depth(0)
-// Runs an effect through the delays and durations of its events; returns true if it was deleted.
+
+// Runs an effect through the delays and durations of its events, at most eight of them in one call. Returns
+// true if the effect was deleted. Each call ends the sustained state, which must be renewed for the next one.
 // @retail 0x1792b0
 bool effect_advance_events(long effect_index, real dt)
 {
@@ -2167,11 +2212,10 @@ event_done:
 
 #pragma inline_depth()
 
-// Updates an effect that follows an object: deletes it when the object is gone, otherwise copies the root
-// object's velocity and location, refreshes the marker-driven scales and origin, and takes the root's colours.
-// Returns true when the effect was deleted. The velocity copy goes through a pointer to the field: a store
-// through a pointer local ends the compiler's cached read of the object index, which retail reads again for
-// effect_object_is_shown (root index first, as retail's EAX shows); the deletion path joins ahead of the second object test.
+// Updates an effect on an object: deletes it when the object is gone, otherwise copies the root object's
+// velocity and location, reads the scales and the tint color from the object's functions, stops or restarts
+// the effect as they go inactive or active, and takes the colors of the object's lighting. Returns true if
+// the effect was deleted. The pointer to the velocity matches the original's code.
 // @retail 0x1794e0
 bool __stdcall effect_update_from_object(long effect_index)
 {
@@ -2270,7 +2314,9 @@ static inline bool effect_is_attached_in_sky(s_effect_datum *effect)
 	return cluster_is_in_current_sky(effect->location.cluster_index) && effect->object_index != NONE;
 }
 
-// Marks whether an effect can be seen and ends one that cannot; returns true if it was deleted.
+// Marks whether an effect can be seen: a deterministic one by any player, others by a local player. One that
+// is no longer seen ends, unless it is sustained or driven by object functions. Returns true if it was
+// deleted.
 // @retail 0x179730
 bool effect_hide_or_end_unseen(long effect_index)
 {
@@ -2323,6 +2369,7 @@ void effect_advance_single(long effect_index, real dt)
 		effect_advance_events(effect_index, dt);
 }
 
+/* the next location that is not on a first person weapon */
 static __forceinline s_effect_location_datum *effect_next_acceleration_location(s_effect_datum *effect, long *location_index)
 {
 	s_effect_location_datum *location = 0;
@@ -2337,7 +2384,8 @@ static __forceinline s_effect_location_datum *effect_next_acceleration_location(
 	return location;
 }
 
-/* pushes the effect's object along each acceleration of the event, from every location */
+// Pushes the effect's object along each acceleration of the event, from every location, in a random direction
+// within the cone. The effect's owner is noted in the object as the cause.
 // @retail 0x179fb0
 void effect_apply_accelerations(s_effect_datum *effect)
 {
@@ -2392,7 +2440,8 @@ void effect_apply_accelerations(s_effect_datum *effect)
 	}
 }
 
-// Draws a random value from a range whose start and width the effect's two scales may change.
+// Draws a random value from a range. The effect's scale_a and scale_b multiply its start if bit number bit of
+// a_scales and b_scales is set, and its width if the next bit is set.
 // @retail 0x177c50
 real effect_random_value_scaled(dword *seed, real lower, real upper, dword a_scales, dword b_scales, s_effect_datum *effect, long bit)
 {
@@ -2412,7 +2461,8 @@ real effect_random_value_scaled(dword *seed, real lower, real upper, dword a_sca
 	return base + range * ((real)_random(seed, __FILE__, __LINE__) * (1.f / 65535.f));
 }
 
-// Draws a random speed and a random direction within a cone, both under the effect's scales.
+// Draws a random speed and a random direction within a cone. Bits 0 and 1 of a_scales and b_scales let the
+// effect's scales change the speed, bit 2 the angle of the cone.
 // @retail 0x177d10
 void effect_part_scatter_direction(s_effect_datum *effect, dword *seed, vector3f const *forward, vector3f *direction, vector3f *velocity, real lower, real upper, real cone_angle, dword a_scales, dword b_scales)
 {
@@ -2445,7 +2495,8 @@ void effect_part_scatter_direction(s_effect_datum *effect, dword *seed, vector3f
 	velocity->k = direction->k * speed;
 }
 
-// Draws a random axis and spin under the effect's scales, or gives zero.
+// Draws a random axis and spin, or gives zero. Bits 3 and 4 of a_scales and b_scales let the effect's scales
+// change the spin.
 // @retail 0x177f60
 void effect_part_draw_spin(s_effect_datum *effect, dword a_scales, dword b_scales, dword *seed, vector3f *vector, real lower, real upper)
 {
@@ -2464,7 +2515,10 @@ void effect_part_draw_spin(s_effect_datum *effect, dword a_scales, dword b_scale
 	}
 }
 
-// Creates one part by its type: a particle, damage, decal, object, light or sound.
+// Creates one part by its type: a swarm of creatures, damage, a decal, an object, a light or a sound. A decal
+// more than 20 units from every local camera is placed only one time in four, unless its flag asks for it. A
+// 'coln' part only draws a random number. Lens flares, light beams and liquids are drawn by
+// effect_submit_flares_and_lights.
 // @retail 0x17a8a0
 void effect_create_part(s_effect_location_datum *location, bool detached, s_effect_datum *effect, vector3f const *up, s_effect_part *part, point3f const *point, vector3f const *forward, real scale)
 {
@@ -2592,7 +2646,9 @@ static inline vector3f *effect_part_rotate_axis(transform4x3f const *matrix, vec
 	return out;
 }
 
-/* creates the current event's parts at each of their effect locations */
+// Creates the current event's parts at each of their locations. A part may face down instead of along its
+// marker, or move to free space near it. Bit 5 of a part's a_scales and b_scales lets the effect's scales
+// change its scale.
 // @retail 0x17a380
 void __stdcall effect_create_event_parts(s_effect_datum *effect)
 {
@@ -2676,8 +2732,8 @@ void __stdcall effect_create_event_parts(s_effect_datum *effect)
 	}
 }
 
-/* the next location of an effect for a particle system definition: the definition's location mode is read for
-   every step and handed to the walk as a 16-bit value of its own */
+/* the next location of an effect that fits the location mode of a particle system's definition; the mode is
+   read again at every step to match the original's code */
 static inline s_effect_location_datum *effect_particle_system_location_next(s_effect_datum *effect, long *location_index, s_effect_particle_system_definition const *definition)
 {
 	word mode = definition->location_mode;
@@ -2685,9 +2741,9 @@ static inline s_effect_location_datum *effect_particle_system_location_next(s_ef
 	return effect_location_next(effect, location_index, mode);
 }
 
-/* moves the particle locations of a particle system to its effect's locations again. Retail's frame holds a whole
-   spawn record whose scale and unknown are never written (8 bytes ahead of the particle location cursor), and it
-   reads the location mode at every step with `movzx` over the reloaded definition, which is the step above. */
+// Moves the emitters of a particle system that stays with its effect (coordinate_system not 0) to the
+// effect's locations and gives it the effect's colors. Returns the next particle system of the effect. Only
+// location_index of the spawn record is used; the whole record is there to match the original's code.
 // @retail 0x177040
 long __stdcall effect_move_particle_system(long particle_system_index, long effect_index)
 {
@@ -2729,6 +2785,7 @@ long __stdcall effect_move_particle_system(long particle_system_index, long effe
 	return next_index;
 }
 
+/* moves a point from the space of a matrix to the world */
 static inline point3f *effect_danger_point_to_world(transform4x3f const *matrix, point3f const *point, point3f *out)
 {
 	real x = point->x;
@@ -2747,7 +2804,8 @@ static inline point3f *effect_danger_point_to_world(transform4x3f const *matrix,
 	return out;
 }
 
-// Tells whether a player's unit is within the danger radius of a running effect; blocks a checkpoint.
+// Tells whether a player's unit is within the danger radius of a running effect, which holds back a
+// checkpoint. Only the effect's first marker name counts.
 // @retail 0x1778d0
 bool effects_any_near_player(void)
 {
@@ -2822,6 +2880,7 @@ void light_beam_queue_draw(long a, long b, point3f const *position, vector3f con
 	vector3f const *second, real scale, real width, vector3f const *third);
 real curve_evaluate_transition(real x, short curve);
 
+/* the part of the current event's duration that is left, from 0 to 1 */
 PRIVATE inline real effect_event_fraction_remaining(s_effect_datum const *effect)
 {
 	real result = 1.0f - effect->event_elapsed_time / effect->event_delay;
@@ -2832,7 +2891,9 @@ PRIVATE inline real effect_event_fraction_remaining(s_effect_datum const *effect
 	return result;
 }
 
-// Queues the lens flares and light beams of the current event and fades its liquids with time.
+// Queues the lens flares (at most 64) and light beams of the current event for drawing and fades its liquids.
+// In the first person view of the user of its weapon only the locations on that weapon count, elsewhere only
+// the others.
 // @retail 0x179880
 void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effect_index)
 {
@@ -3006,7 +3067,8 @@ void effects_advance_frame(real dt)
 	particle_systems_advance_roots(dt);
 }
 
-// Adds or removes the first person locations of the effects on a weapon that a user takes up or drops.
+// Adds or removes the first person locations of the effects on a weapon that the user unknown58 takes up or
+// drops.
 // @retail 0x1776e0
 void effects_set_first_person_weapon(long unknown58, long object_index, bool attach)
 {
@@ -3055,7 +3117,8 @@ void effects_set_first_person_weapon(long unknown58, long object_index, bool att
 	}
 }
 
-// Keeps an effect going with new velocity, scales and placement; returns false if it is gone.
+// Keeps an effect going until its next update, with new velocity, scales and placement. values holds half the
+// width and half the height of the area that particles start in. Returns false if the effect is gone.
 // @retail 0x17b030
 bool effect_sustain_with_motion(long effect_index, vector3f const *velocity, real scale_a, real scale_b, transform4x3f const *matrix, real const *values)
 {
@@ -3159,6 +3222,7 @@ bool effect_get_looping_sound_position(long effect_index, point3f *point, vector
 	return result;
 }
 
+/* the next location that is not on a first person weapon; the reference matches the original's code */
 static __forceinline s_effect_location_datum *effect_detach_location_next(s_effect_datum *effect, long *location_index, s_effect_location_datum *&location)
 {
 	if (*location_index == NONE)
@@ -3170,7 +3234,8 @@ static __forceinline s_effect_location_datum *effect_detach_location_next(s_effe
 	return location;
 }
 
-// Ends an effect; if particles remain, fixes its marked locations in the world and drops its object.
+// Ends an effect. If particles remain, it leaves its object: the locations whose bit is set in the tag's
+// location flags are fixed where they are in the world. Returns true if nothing is left of the effect.
 // @retail 0x17b490
 bool effect_leave_object(long effect_index)
 {
@@ -3241,7 +3306,9 @@ bool effect_restart_if_same_tag(long effect_index, long tag_index)
 	return result;
 }
 
-// Sets an effect's two colors from its parameters, its object's lighting or the surfaces near it.
+// Sets an effect's two colors from its parameters, its object's lighting or, with search set, the lighting of
+// the surface it starts at or of those around its first location. Notes the colors in the parameters for the
+// caller.
 // @retail 0x17b5d0
 void effect_choose_colors(s_effect_datum *effect, long object_index, s_effect_parameters *parameters, bool search)
 {
@@ -3306,9 +3373,9 @@ done:
 	}
 }
 
-
 #include "window_channels.h"
 
+/* a screen of the menu; the focused one leads to the others through child */
 struct s_effect_menu_screen
 {
     byte unknown00[4];
@@ -3332,7 +3399,8 @@ PRIVATE __forceinline long effect_pool_datum_index(s_record_pool *array, long in
 	return datum;
 }
 
-// Queues all running effects and all their particle systems while one of two menu screens is shown.
+// Queues all running effects and all their particle systems for drawing in the menu, while the innermost
+// screen of window channel 4 is number 6 or 9.
 // @retail 0x176cb0
 void effects_submit_for_menu(void)
 {
@@ -3357,7 +3425,7 @@ void effects_submit_for_menu(void)
 			while (index != NONE)
 			{
 				s_effect_datum *effect = DATUM(g_effects, s_effect_datum, index);
-				/* the second DATUM lookup is deliberate: it makes the compiler address the effect once, as retail does */
+				/* the effect is looked up a second time to match the original's code */
 				long particle_index = DATUM(g_effects, s_effect_datum, index)->first_particle_system_index;
 				if (TEST_FIELD_BIT(effect->is_event_active) && !TEST_FIELD_BIT(effect->is_stopped) && !TEST_FIELD_BIT(effect->is_hidden) && !TEST_FIELD_BIT(effect->is_finishing))
 				{
@@ -3375,6 +3443,5 @@ void effects_submit_for_menu(void)
 		}
 	}
 }
-
 
 s_cluster_mask_storage g_cluster_mask_storage;

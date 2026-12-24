@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* GAME_ENGINE_SCOREBOARD.CPP: the end of the game engine code (0x1600f0..0x163080):
-   queries on the multiplayer globals (g_multiplayer_match_state) and the current engine
-   object (g_game_engine_table), and the time text the engines draw */
+/* The scoreboard of a multiplayer match: it lays out the title, the rows of the teams and the rows of the
+   players, and draws them. The file also has smaller parts of the multiplayer rules, such as the activity
+   that a player's marker shows, the prompt after a betrayal, who talks on the voice chat, and the round
+   clock. */
 
 #include "base_definitions.h"
 #include "camera_storage.h"
@@ -16,7 +17,7 @@ void text_draw_string(short_rectangle2d const *bounds, word const *text, void co
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 #define FLOOR(n, floor) ((n) < (floor) ? (floor) : (n))
 
-/* the multiplayer globals' fields read here that globals.h does not name */
+/* the multiplayer globals, with the mask of the local users whose view is held black */
 struct s_mp_globals_view
 {
 	byte unknown000[0xf4];
@@ -25,7 +26,7 @@ struct s_mp_globals_view
 	byte unknown304[4];
 };
 
-/* the players (0x21c bytes) */
+/* a record of g_player_records; local_user_index is NONE for a player of another machine */
 struct s_game_engine_player
 {
 	byte unknown000[0x28];
@@ -35,7 +36,7 @@ struct s_game_engine_player
 	byte unknown0c1[0x21c - 0xc1];
 };
 
-/* the objects, as read here */
+/* an object, as the test for a bomb reads it */
 struct s_game_engine_object
 {
 	long definition_index;
@@ -71,7 +72,8 @@ __forceinline s_game_engine_player *score_player_get(long player_index)
 	return result;
 }
 
-// Allows the player HUD to draw until the scoreboard reaches full opacity.
+// Tells whether the HUD of a player may be drawn: until the scoreboard, which opens in a quarter of a second,
+// is fully open.
 // @retail 0x161b60
 bool game_engine_can_draw_hud(long player_index)
 {
@@ -96,13 +98,15 @@ bool game_engine_can_draw_hud(long player_index)
 	return result;
 }
 
+/* the settings of a game, down to the game type */
 struct s_game_variant_type_view
 {
 	byte unknown00[0x44];
 	long type;
 };
 
-// Maps a game variant type to the session kind used by the lobby and matchmaking.
+// Returns the kind of session, for the lobby and matchmaking, that a game type is played in: 2 for the types
+// that the switch lists, 1 for 5, 6 and all others.
 // @retail 0x161c90
 long game_variant_get_session_kind(s_game_variant_type_view const *p)
 {
@@ -126,9 +130,7 @@ long game_variant_get_session_kind(s_game_variant_type_view const *p)
 	return result;
 }
 
-/* game_engine_team_has_players and game_engine_next_playing_team are in game_engine_team_lookup.cpp, 0x161e60
-   and 0x162030 in game_engine_statistics_access.cpp */
-
+/* the multiplayer globals tag and the part of it that has the string list */
 struct s_score_header_strings
 {
 	byte unknown00[0x1c];
@@ -151,7 +153,7 @@ PRIVATE __forceinline s_score_header_strings *score_header_strings_get(s_score_h
 	return &tag->elements[index];
 }
 
-// Looks up a string by identifier in the multiplayer globals string list.
+// Copies a string of the multiplayer globals; the buffer stays as it is if they have no string list.
 // @retail 0x161ef0
 void game_engine_get_localized_text(long string_handle, word *buffer)
 {
@@ -169,7 +171,8 @@ void game_engine_get_localized_text(long string_handle, word *buffer)
 	}
 }
 
-// Clears both global entity indices and all sixteen player entity slots after loading a simulation.
+// Forgets the simulation entities of the match, its statistics and its sixteen players. This happens when
+// loading a saved copy turns a network game into a local one.
 // @retail 0x162420
 void game_engine_clear_simulation_entities(void)
 {
@@ -183,7 +186,7 @@ void game_engine_clear_simulation_entities(void)
 	}
 }
 
-// Checks that the game is Assault and the object definition identifies a bomb.
+// Tells whether an object is the bomb of an Assault game (game type 9).
 // @retail 0x162b10
 bool game_engine_is_assault_bomb(long object_index)
 {
@@ -202,7 +205,7 @@ bool game_engine_is_assault_bomb(long object_index)
 	return result;
 }
 
-// Returns the bomb charge fraction in Assault and zero in other modes.
+// Returns the part of the arming time that a bomb was charged, 0 to 1, and 0 outside Assault.
 // @retail 0x162b70
 real assault_bomb_get_arming_progress(long object_index)
 {
@@ -213,7 +216,8 @@ real assault_bomb_get_arming_progress(long object_index)
 	return 0.0f;
 }
 
-// Checks whether the local view stays black while level geometry loads, pausing HUD message timers.
+// Tells whether the view of a local user is held black until the geometry of the level is loaded. The
+// messages on the HUD do not age during that time.
 // @retail 0x163040
 bool game_engine_is_blackout_held(long index)
 {
@@ -226,7 +230,7 @@ bool game_engine_is_blackout_held(long index)
 	return result;
 }
 
-// Fills an array of sixteen long integers with the given value.
+// Sets all sixteen values of an array.
 // @retail 0x1630b0
 void array_fill_sixteen_longs(long *values, long value)
 {
@@ -240,6 +244,7 @@ void array_fill_sixteen_longs(long *values, long value)
 
 word *unicode_string_format(word *buffer, const word *format, ...);
 
+// Writes a time as minutes and seconds, with a space in place of 0 minutes.
 // @retail 0x161be0
 void game_engine_format_time(long seconds, word *text)
 {
@@ -268,7 +273,9 @@ void game_engine_format_time(long seconds, word *text)
 	}
 	unicode_string_format(text, (const word *)L"%s:%s", minutes_text, seconds_text);
 }
-/* the players, as the respawn code reads them */
+
+/* A player, as the betrayal prompt reads it. respawn_time is the time when the prompt appeared, and
+   spectated_player_index the teammate who betrayed the player. */
 struct s_game_engine_respawn_player
 {
 	byte unknown000[2];
@@ -284,6 +291,7 @@ struct s_game_engine_respawn_player
 	byte unknown1b4[0xc4 + 0x100 - 0x1b4];
 };
 
+/* the same player as a possible betrayer; bit 1 of flags means that the player has left */
 struct s_game_engine_player_view
 {
 	byte unknown000[2];
@@ -301,7 +309,9 @@ static inline s_game_engine_respawn_player *game_engine_player_get(long player_i
 	return (s_game_engine_respawn_player *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
 }
 
-/* the multiplayer globals' per player entries (0x18 bytes at +0x558) */
+/* What is shown for a player: the mark where the player died, for timer ticks, and the activity on the
+   player's marker. The activities are 1 for shots, 3 for hits, 4 and 5 for two of the player's buttons, and 0
+   for none. next_state waits until state_ticks have passed. */
 struct s_game_engine_player_info
 {
 	bool active;
@@ -315,7 +325,8 @@ struct s_game_engine_player_info
 	byte unknown17;
 };
 
-// Advances queued marker activity, replicates changes and removes the death marker when its timer expires.
+// Runs the timers of a player's marks for a tick. A waiting activity then shows for half a second, and the
+// clients are told of the change (mode 4 is a client). The death mark goes when its time is up.
 // @retail 0x162a30
 void player_marker_update(long player_index)
 {
@@ -365,7 +376,8 @@ void player_marker_update(long player_index)
 	}
 }
 
-// Records the first teammate implicated in a player death and marks that choice for replication.
+// Keeps the teammate who betrayed a player, for the prompt, and tells the clients. Only the first one counts
+// until the player lives again.
 // @retail 0x162bf0
 void game_engine_record_betrayer(long player_index, long spectated_player_index)
 {
@@ -388,7 +400,8 @@ void game_engine_record_betrayer(long player_index, long spectated_player_index)
 
 byte *record_pool_lookup(s_record_pool *data, long datum_index);
 
-// Returns the remote teammate named in the betrayal prompt for up to ten seconds while the victim is dead.
+// Tells whether a dead player is asked about a betrayal, and by whom it was. The prompt stays for ten seconds
+// and is only for betrayers on other machines who are still in the game. Flag 0x1000 means that it is up.
 // @retail 0x162c50
 bool game_engine_has_betrayal_prompt(long player_index, long *spectated_player_index)
 {
@@ -427,7 +440,7 @@ bool game_engine_has_betrayal_prompt(long player_index, long *spectated_player_i
 	return result;
 }
 
-/* an iterator over the players (0x19f240 skips the inactive ones) */
+/* the iterator of player_iterator_next, which skips the players who left */
 struct s_game_engine_player_iterator
 {
 	byte *datum;
@@ -438,9 +451,8 @@ struct s_game_engine_player_iterator
 
 bool player_iterator_next(long *iterator);
 
-/* 0x162f89 walks four 0x20-byte rows in the state cleared at 0x1574df. */
-
-// Selects the newest audible talker with at least four consecutive frames of speech, or -1.
+// Returns the player whom a local user has heard talk for the shortest time, but for at least four ticks in a
+// row, or -1.
 // @retail 0x162fd0
 long voice_get_recent_talker(long index)
 {
@@ -464,16 +476,12 @@ long voice_get_recent_talker(long index)
 	return result;
 }
 
-/* the voice state (network code): whether it runs, and per player
-   the masks of the players heard */
-/* the voice object's initialized flag at 0x476fcc (g_voice_xhv + 4, after its interface's table pointer;
-   include/network_voice.h) */
+/* the object of the voice chat (network_voice.h), whose initialized flag is at +4 */
 class c_voice_xhv;
 extern c_voice_xhv g_voice_xhv;
 bool voice_player_is_speaking(long player_index);
 
-
-
+/* the next local user after user_index (NONE for the first) who has a player, or NONE */
 static inline long voice_next_local_user(long user_index)
 {
 	long result = NONE;
@@ -490,6 +498,8 @@ static inline long voice_next_local_user(long user_index)
 	return result;
 }
 
+/* Whether a listener hears a talker through the speakers or the headset. The local called muted has the
+   talkers of the speakers. */
 static inline bool voice_listener_has_talker_route(long listener_index, long talker_index)
 {
 	dword muted = 0;
@@ -512,7 +522,9 @@ static inline bool voice_is_talker_audible(long listener_index, long talker_inde
 		return false;
 	return voice_listener_has_talker_route(listener_index, talker_index);
 }
-/* counts, per local user, the frames each other player has been talking */
+
+/* Counts for each local user the ticks in a row that each player of another machine has been heard talking.
+   The counts of silent players and of users without a player go back to 0. */
 // @retail 0x162de0
 void voice_update_talking_frames(void)
 {
@@ -569,13 +581,15 @@ void voice_update_talking_frames(void)
 		}
 	}
 }
-/* game options fields read here */
+
+/* the game options, with the time limit of a round in seconds */
 struct s_game_options_time_view
 {
 	byte unknown000[0x190];
 	long time_limit;
 };
 
+/* the multiplayer globals, with the game time at which the round began */
 struct s_mp_globals_time_view
 {
 	byte unknown000[0x70];
@@ -587,7 +601,9 @@ bool g_game_engine_clock_change_announced;
 #include "game_engine_events.h"
 #include "data_array.h"
 
-// Gets the remaining round ticks and optionally announces when the game mode first adjusts the clock.
+// Returns the ticks left in the round, which the game type may change, for example to add extra time. With
+// flag the extra time runs, and the first change is announced (event 0x25); a client (mode 4) announces
+// nothing.
 // @retail 0x162470
 long game_engine_round_ticks_remaining(bool flag)
 {
@@ -627,13 +643,15 @@ real vector3f_angle_between(vector3f const *a, vector3f const *b);
 bool player_iterator_next_with_unit(long *iterator);
 long player_control_find_aimed_player(long player_index);
 
+/* a unit, down to its velocity */
 struct s_game_engine_unit_view
 {
 	byte unknown000[0x88];
 	vector3f velocity;
 };
 
-// Checks whether a nearby player is moving toward the object within fifteen degrees of its direction.
+// Tells whether a player less than 10 units away moves toward an object, faster than 1.5 and no more than 15
+// degrees off. Heights do not count. Abandoned items are not deleted while this is so.
 // @retail 0x161cd0
 bool object_has_approaching_player(long object_index)
 {
@@ -669,6 +687,7 @@ bool object_has_approaching_player(long object_index)
 	return result;
 }
 
+/* a player, with the player whose name shows under the reticle and the opacity of the name, 0 to 0x100 */
 struct s_game_engine_player_time_view
 {
 	byte unknown000[0x28];
@@ -679,7 +698,9 @@ struct s_game_engine_player_time_view
 	short target_time;
 };
 
-// Fades the name of the player under the reticle and switches targets once the old name fades out.
+// Fades the name of the player whom a local player aims at. It appears in a quarter of a second. It goes in a
+// second if the player aims at nobody, or in a quarter of a second for the name of another player, which
+// follows once the old name is gone.
 // @retail 0x161f30
 void player_name_update_target_fade(long player_index)
 {
@@ -721,7 +742,10 @@ void player_name_update_target_fade(long player_index)
 		player->target_time = (short)time;
 	}
 }
-// Sets or queues the activity shown by a player marker and marks changes for replication.
+
+// Shows an activity on a player's marker for half a second and tells the clients. One that comes while
+// another shows has to wait, and takes the place of one that waits already, which then shows at once unless
+// the marker shows a hit (3). The activity 0 clears both.
 // @retail 0x1628f0
 void player_marker_set_activity(long player_index, char state)
 {
@@ -783,13 +807,15 @@ struct s_session_machine_address;
 long network_session_find_member_by_machine(c_network_game_session *session, const s_session_machine_address *address);
 bool network_session_host_boot_member(c_network_game_session *session, long member_index);
 
-/* the simulation watcher (g_simulation_session_tracker), as read here */
+/* g_simulation_session_tracker, down to the session */
 struct s_simulation_watcher_session_view
 {
 	byte unknown00[0xc];
 	c_network_game_session *session;
 };
 
+// Removes the machine of a player from the session and tells everyone (event 0x26). The victim of a betrayal
+// can ask for this.
 // @retail 0x162d00
 void game_engine_boot_player(long player_index)
 {
@@ -813,7 +839,7 @@ void game_engine_boot_player(long player_index)
 	}
 }
 
-/* the scenario's kill planes, as read here (the first one's height at +8) */
+/* a kill plane of the scenario: what falls below its height is lost */
 struct s_scenario_kill_plane_height
 {
 	byte unknown00[8];
@@ -829,7 +855,7 @@ struct s_scenario_kill_planes_view
 
 void item_get_carried_position(long item_index, point3f *position);
 
-/* true when an item fell below the scenario's kill height */
+/* Tells whether an item fell below the first kill plane of the scenario. A height of 0 means no plane. */
 // @retail 0x162b90
 bool item_is_below_kill_plane(long item_index)
 {
@@ -856,8 +882,8 @@ bool item_is_below_kill_plane(long item_index)
 
 #include "text_drawing_buffer.h"
 
-/* a score row of the game engine's scoreboard: the place, the name, the
-   score and the time */
+/* A team's row of the scoreboard. The cell called time has the score, which some game types count as a time,
+   and the one called score the rounds won. The header and the rows of the players use these names alike. */
 struct s_game_engine_score_row
 {
 	s_text_widget_a place;
@@ -866,19 +892,24 @@ struct s_game_engine_score_row
 	s_text_widget_a time;
 };
 
+/* which of the two columns are shown; the start of s_game_engine_scoreboard */
 struct s_score_row_columns
 {
 	bool time;
 	bool score;
 };
 
+/* the game options, down to the number of the game type */
 struct s_scoreboard_game_options
 {
 	byte unknown000[0x180];
 	long mode;
 };
 
-/* builds a row of the scoreboard at a position */
+/* Lays out a team's row, 0x14 high and 0x105 wide, at a position (x, then y). The place is 0x19 wide, the
+   rounds won (score) 0x32, the score (seconds) 0x36, and the name gets the rest. The background has the
+   team's color at a quarter of the opacity, and the text a lighter one. dim darkens the text, for a team that
+   has no players left. */
 // @retail 0x1600f0
 void game_engine_score_row_build(short const *position, s_score_row_columns const *columns, color3f const *color, real alpha,
 	word const *name, long place, long score, long seconds, bool dim, s_game_engine_score_row *row)
@@ -963,8 +994,7 @@ void game_engine_score_row_build(short const *position, s_score_row_columns cons
 	}
 }
 
-/* a player's row of the scoreboard: the place, the player's icon, the name,
-   the score, the time and the connection quality */
+/* a player's row of the scoreboard, with the player's icon and the quality of the connection */
 struct s_game_engine_player_row
 {
 	s_text_widget_a place;
@@ -975,6 +1005,8 @@ struct s_game_engine_player_row
 	s_text_widget_c connection;
 };
 
+/* Which columns are shown in a player's row; the start of s_game_engine_scoreboard, where score is
+   alternate_score. */
 struct s_player_row_columns
 {
 	bool time;
@@ -996,13 +1028,17 @@ struct s_player_connection_statistics
 	byte unknown00[0x10];
 };
 
+/* the multiplayer globals, with the connection statistics of each player */
 struct s_game_engine_globals_connections_view
 {
 	byte unknown000[0x6dc];
 	s_player_connection_statistics connections[16];
 };
 
-/* builds a player's row of the scoreboard at a position */
+/* Lays out a player's row at a position (x, then y): as for a team, but with an icon 0x14 wide after the
+   place and the connection, 7 wide, at the end. The first character of the icon's text is a number: 0 for the
+   player's icon, 1 for a dead player (show_icon) while a round runs, 2 for none; that of the connection is
+   its quality. hide_place leaves only the name and the connection. */
 // @retail 0x1603f0
 void game_engine_player_row_build(short const *position, real alpha, long player_index, word const *name, long place,
 	long score, long seconds, bool hide_connection, bool show_icon, bool hide_place, color3f const *color, bool dim,
@@ -1077,8 +1113,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 	unicode_string_copy(parsed_name, name_text, 0x100);
 	parse_text_substitutions(parsed_name, 0x100);
 	unicode_string_copy(name_text, parsed_name, 0x100);
-	/* the name width goes uncast into the name and score columns; a (short) there moves the score
-	   width ahead of it in the time and connection sums */
+	/* The name width has no cast in the next two cells, to match the original's code. */
 	bounds.left = position[0] + 0x2d;
 	bounds.top = position[1];
 	bounds.right = bounds.left + name_width;
@@ -1149,6 +1184,8 @@ bool game_engine_get_status_text(long player_index, word *buffer, long size, lon
 bool game_engine_is_team_game();
 bool player_is_out_of_lives(long player_index);
 
+/* The players and teams in the order of their ranks. A rank is twice the number of those who are better, plus
+   one for a tie. */
 struct s_score_display
 {
 	long players[16];
@@ -1178,12 +1215,15 @@ struct s_string_table
 };
 char const *string_table_find(s_string_table *table, long first, long count, long handle);
 
+/* a player's row; selected marks the player whose view the scoreboard is drawn in */
 struct s_scoreboard_player_entry
 {
 	s_game_engine_player_row row;
 	bool selected;
 	byte field_1c5[3];
 };
+/* The whole scoreboard. The first three tell which columns are shown: time the score, score the rounds won in
+   the header and the rows of the teams, alternate_score the rounds won in the rows of the players. */
 struct s_game_engine_scoreboard
 {
 	bool time;
@@ -1208,6 +1248,7 @@ struct s_short_point2d
 	short y;
 };
 
+/* Shows the rounds won if the options have more than one round, for the players only without teams. */
 PRIVATE __forceinline void score_panel_set_score_columns(s_game_engine_scoreboard *panel)
 {
 	if (*(long *)((byte *)g_current_game_options + 0x188))
@@ -1222,7 +1263,10 @@ PRIVATE __forceinline void score_panel_set_score_columns(s_game_engine_scoreboar
 	}
 }
 
-/* builds the scoreboard panel layout and rows for a player */
+/* Lays out the scoreboard for a local player, centered from left to right. alpha is how far it has opened, 0
+   to 1; the rows fade in from top to bottom. A scoreboard that is higher than the view can be scrolled. Once
+   the end of the game has begun, the rows show the totals of all rounds, before that the score of this round.
+   A row is dim if the player has left, is out of lives, has no team or lacks bit 0 of the flags. */
 // @retail 0x1608e0
 void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_scoreboard *panel, real alpha)
 {
@@ -1398,7 +1442,6 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 	panel->player_count = display.player_count;
 }
 
-
 #include "font_loading.h"
 class c_text_string
 {
@@ -1415,7 +1458,8 @@ void text_set_color(color4f const *color);
 struct s_default_color_view;
 extern s_default_color_view *g_color_argb_black;
 
-
+/* Draw the background and the text of a cell, a text widget of any size. valid is the offset of the byte that
+   tells whether the cell is used. */
 PRIVATE __forceinline void scoreboard_draw_cell_background(byte const *widget, long valid)
 {
     if (widget[valid])
@@ -1434,9 +1478,8 @@ PRIVATE __forceinline void scoreboard_draw_cell_text(byte const *widget, long va
     }
 }
 
-// The text drawer text_draw_string is a free function taking the bounds before the text (text_draw_string_in_bounds's own register
-// convention: bounds in EAX, text in ECX), so each text call loads the text before the bounds push, and the
-// team-text loop is indexed like the other three.
+// Lays out and draws the scoreboard of a player: the icons first, then all backgrounds, the bars of the
+// connections and the border around the player's own row, and last the texts, in font 6 with a black shadow.
 // @retail 0x161420
 void game_engine_scoreboard_draw(long player_index, real alpha)
 {

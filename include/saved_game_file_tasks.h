@@ -1,6 +1,4 @@
-/* SAVED_GAME_FILE_TASKS.H: saved game files on the Xbox hard disk
-   (src/saved_game_file_tasks.cpp); the file references they use are in files.h and
-   the asynchronous tasks that run them in job_queue.h */
+/* The caller and the job thread share this record to track a save operation and request cancellation. */
 
 #ifndef SAVED_GAME_FILE_TASKS_H
 #define SAVED_GAME_FILE_TASKS_H
@@ -10,15 +8,14 @@
 #include "files.h"
 #include "job_queue.h"
 
-/* the state of a saved game file operation */
 struct s_saved_game_file_task
 {
-	/* written by the job thread that runs the operation, while its caller waits */
 	volatile bool done;
 	volatile bool is_cancellation_requested;
 	volatile bool succeeded;
 	byte unknown3;
 	long state;
+	/* A copy task stores its file and transfer state here in place of the path. */
 	char path[256];
 	real progress;
 };

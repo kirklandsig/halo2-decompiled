@@ -1,6 +1,5 @@
 // @flags /O2 /Gr
-/* S3TC.CPP: decoding one pixel of an S3TC (DXT1, DXT3 and DXT5) block
-   (s3tc_expand_rgb565, is in src/timing_counters_and_fixups.cpp) */
+/* The S3TC decoders read a single pixel from a 4 by 4 block. Both coordinates range from 0 to 3. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -8,7 +7,7 @@
 
 void s3tc_expand_rgb565(const word *rgb, S3TC_COLOR *out);
 
-/* a DXT1 block: two 565 colors and 2 bit indices */
+/* DXT1 stores two RGB565 endpoints and a two-bit palette index for each pixel. */
 struct S3TCBlockRGB
 {
 	word first_endpoint;
@@ -16,14 +15,14 @@ struct S3TCBlockRGB
 	long indices;
 };
 
-/* a DXT3 block: 4 bit alphas, then the colors */
+/* DXT3 stores four bits of alpha per pixel before the color block. */
 struct S3TCBlockRGBA_explicit
 {
 	word alpha[4];
 	S3TCBlockRGB rgb;
 };
 
-/* a DXT5 block: two alphas and 3 bit alpha indices, then the colors */
+/* DXT5 stores two alpha endpoints and a three-bit alpha index per pixel before the colors. */
 struct S3TCBlockRGBA_interpolated
 {
 	byte alpha0;
@@ -32,7 +31,8 @@ struct S3TCBlockRGBA_interpolated
 	S3TCBlockRGB rgb;
 };
 
-// Builds the four DXT1 palette entries and returns the one selected by the pixel coordinates.
+// The fourth color is transparent when the first endpoint is no greater than the second.
+// A null block clears all 16 output colors even though a normal call writes just one.
 // @retail 0x223ed0
 void s3tc_decode_dxt1_pixel(S3TCBlockRGB const *block, S3TC_COLOR *out, short x, short y)
 {
@@ -75,6 +75,7 @@ void s3tc_decode_dxt1_pixel(S3TCBlockRGB const *block, S3TC_COLOR *out, short x,
 	*out = colors[(block->indices >> (2 * (x + 4 * y))) & 3];
 }
 
+// Expands the DXT3 alpha to eight bits by repeating its four bits.
 // @retail 0x224040
 void DecodeBlockRGBA_explicit__single_pixel(S3TCBlockRGBA_explicit const *block, S3TC_COLOR *out, short x, short y)
 {
@@ -86,8 +87,8 @@ void DecodeBlockRGBA_explicit__single_pixel(S3TCBlockRGBA_explicit const *block,
 	out->a = (byte)((alpha << 4) | alpha);
 }
 
-/* decodes one pixel of a DXT5 block: the color as DXT1, then the alpha from
-   the eight entry palette its two alphas define and its 3 bit index */
+/* The DXT5 color comes from the DXT1 decoder. If the first alpha is no greater than the second,
+   the last two entries in the eight-value palette give full transparency and full opacity. */
 // @retail 0x224080
 void DecodeBlockRGBA_interpolated__single_pixel(S3TCBlockRGBA_interpolated const *block, S3TC_COLOR *out, short x, short y)
 {

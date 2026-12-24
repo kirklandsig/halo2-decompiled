@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the destructor of an object holding
-// three arrays (of 4-, 80- and 32-byte entries), each giving back the
-// storage it owns.
+// The penetration hull releases its arrays of face pointers, triangular faces and vertices.
+// Their entries occupy 4, 80 and 32 bytes respectively. A set high bit in the capacity marks
+// storage that the array must leave in place.
 #include "havok_referenced_objects.h"
 
 struct s_havok_hull_face_storage
@@ -45,7 +45,6 @@ struct s_havok_hull_face_allocation
 	}
 };
 
-// Releases storage for the hull vertices when the array owns it.
 // @retail 0x309900 destructor s_havok_hull_face_allocation
 
 struct s_havok_hull_vertex_allocation
@@ -78,7 +77,7 @@ public:
 	~c_havok_penetration_hull_storage();
 };
 
-// Owns the arrays of face pointers, triangular faces and hull vertices.
+// The member destructors release each array independently.
 // @retail 0x309990
 c_havok_penetration_hull_storage::~c_havok_penetration_hull_storage()
 {

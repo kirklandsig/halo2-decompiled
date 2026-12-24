@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* PLAYER_HINTS.CPP: recording a unit request in its player's local state
-   (the e6900 callee) */
+/* The control hints shown to local players: records what each player does, chooses the hint to show, and
+   keeps in the player's profile how often each hint was followed. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -8,7 +8,7 @@
 #include <string.h>
 #include <xmmintrin.h>
 
-/* a player (g_player_records, 0x21c bytes): +0x28 is its local player slot */
+/* a player (g_player_records, 0x21c bytes) */
 struct s_player_request_view
 {
 	byte unknown00[0x28];
@@ -20,6 +20,7 @@ struct s_player_request_view
 	byte unknownc1[0x21c - 0xc1];
 };
 
+/* a recorded unit request: when, its type and its result */
 struct s_time_entry
 {
 	long time;
@@ -27,14 +28,16 @@ struct s_time_entry
 	short b;
 };
 
+/* a hint's state (see player_hint_update) and the ticks left in it */
 struct s_request_transition
 {
 	short state;
 	short ticks;
 };
 
-/* a local player's state in g_player_request_globals (src/player_request_state.cpp), 0x1b0 bytes:
-   the four last unit requests at +0x150 */
+/* A local player's state in g_player_request_globals (0x1b0 bytes): the 32 hints, the active one, the last
+   four unit requests, the progress of the hints (request_flags), the profile it belongs to (version) and the
+   ticks for which recent events count. */
 struct s_local_player_state_view
 {
 	s_request_transition transitions[32];
@@ -62,7 +65,7 @@ void player_request_history_record(s_time_entry *entries, short a, byte b);
 bool player_hint_can_start(long local_index, long type);
 bool player_hint_has_met_goal(long local_index, long type);
 
-// Records a device activation for one second so the local player can finish the interaction hint.
+// Notes for one second that a player used a device, which fulfils the hint for it.
 // @retail 0x1e8f60
 void player_hint_on_device_use(long player_index)
 {
@@ -72,7 +75,7 @@ void player_hint_on_device_use(long player_index)
 		((s_local_player_state_view *)g_player_request_globals)[index].device_use_ticks = (byte)g_game_time_globals->ticks_per_second;
 }
 
-// Marks a grenade pickup for one second so the local player can receive the grenade hint.
+// Notes for one second that a player picked up a grenade, so that the grenade hint can be shown.
 // @retail 0x1e9070
 void player_hint_on_grenade_pickup(long player_index)
 {
@@ -89,6 +92,7 @@ struct s_request_screen_bounds
 
 
 
+/* the next local player slot in use after the given one, from the first for -1; -1 at the end */
 PRIVATE inline long next_request_player(long current)
 {
 	long result = NONE;
@@ -108,6 +112,7 @@ PRIVATE inline long next_request_player(long current)
 	return result;
 }
 
+/* asks for a hint by its bit: 1 the light or camouflage button, 2 crouch, 4 the first again with priority */
 PRIVATE inline void set_request_flag(long local_index, byte flag)
 {
 	long player_index = local_index == NONE ? NONE : g_local_player_assignments->entries[local_index];
@@ -140,7 +145,7 @@ void player_hint_request_crouch(void)
 		set_request_flag(index, 2);
 }
 
-// Requests the hint for the light or camouflage button that can override another active hint.
+// Requests the hint for the light or camouflage button that replaces any other active hint.
 // @retail 0x1e7960
 void player_hint_prioritize_toggle_button(void)
 {
@@ -148,14 +153,15 @@ void player_hint_prioritize_toggle_button(void)
 		set_request_flag(index, 4);
 }
 
+/* a hint in the HUD settings tag; the times are in seconds */
 struct s_player_hint_definition
 {
-	long value;
-	word field_04;
-	word limit;
-	word grace_period_time;
-	short duration;
-	byte display_delay_time[8];
+	long value; /* its text */
+	word field_04; /* how long it is drawn, 0 without end */
+	word limit; /* how often the player must follow it to complete it, 1 to 3 */
+	word grace_period_time; /* how long it stays after its conditions end */
+	short duration; /* the pause after the player followed it */
+	byte display_delay_time[8]; /* a real: how long its conditions must hold before it shows */
 };
 
 struct s_player_hint_table
@@ -183,7 +189,7 @@ long player_hint_get_string_id(long index)
 	s_player_hint_table *table = (s_player_hint_table *)g_hud_tag_settings;
 	if (table && index >= 0 && index < table->count)
 	{
-		/* the table is read a second time for the lookup (retail does; with one read the index lands in another register) */
+		/* The table is read a second time; written this way to match the original's code. */
 		s_player_hint_table *entry_table = (s_player_hint_table *)g_hud_tag_settings;
 		entry = &entry_table->entries[index];
 	}
@@ -200,14 +206,14 @@ s_player_hint_definition *player_hint_get_definition(long index)
 	s_player_hint_table *table = (s_player_hint_table *)g_hud_tag_settings;
 	if (table && index >= 0 && index < table->count)
 	{
-		/* the table is read a second time for the lookup (retail does; with one read the index lands in another register) */
+		/* The table is read a second time; written this way to match the original's code. */
 		s_player_hint_table *entry_table = (s_player_hint_table *)g_hud_tag_settings;
 		result = &entry_table->entries[index];
 	}
 	return result;
 }
 
-// Records the request type and result in the history of the local player controlling the unit.
+// Adds a unit request and its result to the history of the local player who controls the unit.
 // @retail 0x1e77c0
 void player_request_record_unit_action(long player_index, long type, byte result)
 {
@@ -217,7 +223,7 @@ void player_request_record_unit_action(long player_index, long type, byte result
 		player_request_history_record(((s_local_player_state_view *)g_player_request_globals)[player->local_player_index].requests, (short)type, result);
 }
 
-// Checks whether any of the four recorded requests has the given type and is younger than the tick limit.
+// Tells whether one of the four recorded requests has the given type and is younger than the limit in ticks.
 // @retail 0x1e69d0
 bool player_request_is_recent(s_time_entry *entries, long type, long age_limit)
 {
@@ -236,13 +242,14 @@ bool player_request_is_recent(s_time_entry *entries, long type, long age_limit)
 	return result;
 }
 
+/* the progress of the 32 hints: each has a number from 0 to 3, its low and high bits in two words */
 struct s_flag_pair
 {
 	dword low;
 	dword high;
 };
 
-// Stores a hint progress value across the two flag words used by the player profile.
+// Stores the progress of a hint, from 0 to 3; 3 means complete.
 // @retail 0x1e6a00
 void player_hint_set_progress(long value, s_flag_pair *flags, long index)
 {
@@ -257,7 +264,7 @@ void player_hint_set_progress(long value, s_flag_pair *flags, long index)
 		flags->high &= ~(1 << index);
 }
 
-// Checks whether the saved progress for a local player marks the hint as complete.
+// Tells whether a local player has completed a hint, so that it is not shown again.
 // @retail 0x1e7a10
 bool player_hint_is_complete(long player, long index)
 {
@@ -271,7 +278,7 @@ bool player_hint_is_complete(long player, long index)
 	return result;
 }
 
-// Returns the stored progress for one hint or zero if there is no local player.
+// Returns the progress of a hint for a local player, from 0 to 3, or 0 for player -1.
 // @retail 0x1e7a60
 long player_hint_get_progress(long player, long index)
 {
@@ -284,6 +291,8 @@ long player_hint_get_progress(long player, long index)
 	return result;
 }
 
+/* a player's action (0x5c bytes): its interaction target has a kind (type), hands or a seat (value) and an
+   object (id) */
 struct s_request_source
 {
 	byte field_00[0x1c];
@@ -297,6 +306,7 @@ struct s_request_source
 	byte field_30[0x2c];
 };
 
+/* the interaction target of a local player and how often the player let go of the interaction button there */
 struct s_request_state
 {
 	word type;
@@ -307,7 +317,8 @@ struct s_request_state
 	short value;
 };
 
-// Resets the counter when the interaction or target changes and counts button releases for supported actions.
+// Counts how often the player lets go of the interaction button at one target; another target starts at 0.
+// Only weapons (1), controls (3) and seats that can be entered (4 to 6) count.
 // @retail 0x1e8ce0
 void player_hint_track_interaction(s_request_state *state, s_request_source *source)
 {
@@ -349,7 +360,8 @@ struct s_request_object_header
 
 bool game_is_team_hostile(short team_a, short team_b);
 
-// Keeps the current and previous actions and counts interaction attempts and recent weapon changes.
+// Keeps the last two actions of a local player, counts its interaction attempts and, on foot, its changes of
+// weapon. The count of changes goes back to 0 two seconds after the last one.
 // @retail 0x1e6b00
 void player_hint_record_action(long player_index, s_request_source *source)
 {
@@ -373,7 +385,8 @@ void player_hint_record_action(long player_index, s_request_source *source)
 	}
 }
 
-// Advances progress for a successful action and marks the hint complete or starts its cooldown.
+// Counts that the player followed a hint: it is complete, or it pauses before it can be shown again. A hint
+// whose limit is not 1 to 3 never completes. Hint 21 counts for hint 22 too. Returns whether it is complete.
 // @retail 0x1e8d80
 bool __stdcall player_hint_advance_progress(long index, s_local_player_state_view *state, s_player_hint_definition *entry, s_request_transition *output)
 {
@@ -411,7 +424,8 @@ bool __stdcall player_hint_advance_progress(long index, s_local_player_state_vie
 	return completed;
 }
 
-// Starts a one-second timer for the damage category when a local player kills an enemy unit.
+// Notes for one second that a local player killed an enemy unit, and by the kind of damage whether it was
+// with a grenade, a melee attack or a weapon.
 // @retail 0x1e8fa0
 void player_hint_on_enemy_kill(long player_index, long object_index, byte kind)
 {
@@ -449,6 +463,7 @@ struct s_parent_seat_header
 	s_parent_seat_object *object;
 };
 
+/* a seat of a unit's tag; enabled marks the driver's seat */
 struct s_parent_seat
 {
 	dword : 2;
@@ -465,7 +480,8 @@ struct s_parent_seat_definition
 	short type;
 };
 
-// Checks for a driver seat in the requested vehicle type or, if allowed, any nonzero type.
+// Tells whether a unit sits in the driver's seat of a vehicle of the given type or, with any_nonzero, of any
+// type but 0.
 // @retail 0x1e8eb0
 bool player_is_driving_vehicle_type(long object_index, long type, bool any_nonzero)
 {
@@ -491,6 +507,7 @@ bool player_is_driving_vehicle_type(long object_index, long type, bool any_nonze
 	return result;
 }
 
+/* the settings of a player's profile; flags is the progress of the hints */
 struct s_request_profile
 {
 	__int64 field_0[0x128 / 8];
@@ -498,7 +515,8 @@ struct s_request_profile
 	byte field_148[0x1e0 - 0x148];
 };
 
-/* copies each requesting player's profile flags into its local state and resets the 32 transitions */
+// Loads the progress of the hints from the profile of each local player, or none without a profile. A
+// completed hint starts in state 5, the others in state 0.
 // @retail 0x1e73b0
 void player_request_state_load_profiles()
 {
@@ -592,6 +610,7 @@ long unit_inventory_weapon_index(long unit_index, short weapon_index);
 bool vehicle_is_performing_trick(long vehicle_index);
 bool game_engine_is_team_game(void);
 
+/* the angle turned from the previous one, within half a turn either way */
 PRIVATE inline real request_angle_delta(real angle, real previous)
 {
  real delta = angle - previous;
@@ -635,7 +654,11 @@ PRIVATE inline long request_weapon(s_player_request_view *player, bool secondary
 }
 
 long game_time_seconds_to_ticks(real seconds);
-// Selects a hint for the local player, advances its display timers and checks for completed actions.
+
+// Runs the hints of a local player for a tick. Each hint is in a state: 0 waiting, 1 chosen but not shown
+// yet, 2 shown, 3 shown for the grace period after its conditions ended, 4 pausing, 5 complete. The lowest
+// number whose conditions hold is chosen, but hint 31 before all others. There are no hints at the campaign
+// difficulties 2 and 3. Hints 15, 17, 18, 23 and 30 count as followed even while they are not shown.
 // @retail 0x1e6bd0
 void player_hint_update(long player_index)
 {
@@ -787,7 +810,9 @@ struct s_request_profile_slot
 	byte field_1fc[0xc70 - 0x1fc];
 };
 
-// Retail realigns the stack before the aligned request settings.
+// Copies the progress of the hints back to the profile of each local player. Without flush, a changed profile
+// is updated and marked as unsaved at +0x19d; with flush, a marked or changed one is stored. The alignment of
+// the local settings is written this way to match the original's code.
 // @retail 0x1e75d0 standard
 void __stdcall player_request_state_save_profiles(dword flush)
 {

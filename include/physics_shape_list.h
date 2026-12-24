@@ -1,3 +1,5 @@
+// Havok (third-party physics library): a shape made of a list of child shapes, allocated at run time, and the
+// array it keeps them in. It holds a reference to each child.
 #ifndef PHYSICS_SHAPE_LIST_H
 #define PHYSICS_SHAPE_LIST_H
 
@@ -7,6 +9,7 @@
 #include "shape_child_list.h"
 #include <stddef.h>
 
+// a child shape and the object that filters its collisions
 struct s_havok_referenced_child
 {
 	union { c_havok_referenced_object *retained_object; c_havok_referenced_object *object; };
@@ -18,6 +21,7 @@ typedef s_havok_referenced_child s_havok_child_filter_pair;
 ELEMENTS_2D91D0(havok_child_pairs, s_havok_child_filter_pair);
 ELEMENTS_2D91D0(havok_shape_references, c_havok_referenced_object *);
 
+// the description a list is built from or fills: its user value, its shapes and their filters
 struct s_havok_shape_list_info
 {
 	union { long user_value; s_havok_shape_description_header shape_info; };
@@ -25,7 +29,7 @@ struct s_havok_shape_list_info
 	havok_shape_references child_filters;
 };
 
-// The descriptor exports these pairs through its nonvirtual storage view.
+// The list as the functions that fill its description and set its children see it.
 class c_havok_shape_list_storage : public c_havok_shape_user_value
 {
 public:
@@ -37,6 +41,8 @@ public:
 
 class c_havok_reference_counted;
 
+// An array with room for four children in itself. The high bit of capacity_and_flags says that the memory
+// is not the array's to free.
 struct s_havok_inline_child_array : havok_child_pairs
 {
 	s_havok_child_filter_pair embedded[4];
@@ -58,8 +64,8 @@ struct s_havok_inline_child_array : havok_child_pairs
 	}
 };
 
-// The allocated list owns its child references and shares the placed list's
-// queries. All three lifecycle routines install the 17 slots at 0x455e00.
+// The allocated list. It has the same layout as the list that lies in a tag (c_havok_shape_list) and uses
+// that one's queries.
 class c_physics_shape_list : public c_shape_query_base
 {
 public:

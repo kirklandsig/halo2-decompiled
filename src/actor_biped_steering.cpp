@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* ACTOR_BIPED_STEERING.CPP: a biped actor moving toward its current path point:
-   whether the point is reached, the requests the path entry needs, the
-   facing and the throttle, the path entry's own movement, a target object,
-   and a pending jump */
+/* The steering of an actor on foot. The direction to the next path point becomes a facing and a throttle, and
+   the unit gets the requests for the climbs, jumps and other actions that the path, an object in the way or a
+   pending jump needs. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -26,7 +25,8 @@ struct s_effect_owner;
 struct s_actor_direction_specification;
 struct s_ai_event_payload;
 
-/* the movement block of the actor's character (character_movement_settings_get) */
+/* The movement settings of the character (character_movement_settings_get). Flag 8 lets the actor jump on the
+   last stretch of its path, flag 0x20 lets it fly. */
 struct s_actor_movement_block
 {
 	byte flags;
@@ -38,7 +38,8 @@ struct s_actor_movement_block
 	real maximum_scale;
 };
 
-/* an entry of the actor's path (s_actor_view's unknown53c) */
+/* An entry of the actor's path (path_entries in s_actor_view). type is that of the surface that leads to
+   point: 1 and 6 a jump, 2 a vertical climb, 5 a climb onto a ledge, NONE plain ground. */
 struct s_actor_path_entry
 {
 	short type;
@@ -49,7 +50,7 @@ struct s_actor_path_entry
 	s_path_node_position point;
 };
 
-/* a surface of the pathfinding data (0x14 bytes) */
+/* A surface of the pathfinding data (0x14 bytes). */
 struct s_actor_path_surface
 {
 	short type;
@@ -64,7 +65,7 @@ struct s_actor_path_surface
 	short destination_output;
 };
 
-/* the arguments of the requests built here (s_unit_request after its type) */
+/* The requests built here, each with the size of s_unit_request. */
 struct s_request_move
 {
 	long type;
@@ -82,8 +83,7 @@ struct s_request_vector
 	byte unknown1c[0x20 - 0x1c];
 };
 
-/* full 0x5c-byte collision result written by path_probe_ground_along_axis (through +0x5a);
-   the shared result type (include/actor_shared_records.h) is all of it */
+/* The collision result that path_probe_ground_along_axis fills in. */
 struct s_actor_landing_collision
 {
 	s_collision_test_result prefix;
@@ -102,7 +102,8 @@ long character_movement_settings_get(long character_index);
 long character_general_settings_get(long character_index);
 void *actor_get_character_retreat_settings(long actor_index);
 bool __stdcall unit_animation_blocks_new_action(long unit_index);
-/* a unit action state, returned by value through the caller's temporary */
+/* The pose mode of a unit: 0 none, 5 perched, 6 and 7 behind cover. It has a constructor to match the
+   original's code. */
 struct s_unit_action_state
 {
 	short value;
@@ -152,7 +153,8 @@ void actor_request_jump(long actor_index);
 union vector2f;
 extern vector2f *g_real_math_unit_i2d;
 
-/* a jump that is pending for the actor (from its 0x464) */
+/* The actor's pending jump (has_pending_jump and what follows it in s_actor_view). The two distances become
+   the horizontal and the vertical speed of the jump. */
 struct s_actor_path_jump
 {
 	bool pending;
@@ -164,30 +166,30 @@ struct s_actor_path_jump
 	real maximum_distance;
 };
 
-/* the current action of a unit (at the offset in the unit's 0x346) */
+/* The actions of a unit, which start at the offset stored at its +0x346. value is the pose mode. */
 struct s_unit_action_view
 {
 	byte unknown00[0x36];
 	short value;
 };
 
-/* what the actor is moving toward besides its path (from its 0x5ac) */
+/* The object in the actor's way (blocking_object_index and obstacle_action in s_actor_view). type is what to
+   do about it: 1 jump over it, 3 vault over it, 4 leap at one of its markers, 5 climb onto it. */
 struct s_actor_target_view
 {
 	long object_index;
 	short type;
 };
 
-/* the AI block of an object definition */
+/* The ai properties in an object's tag. */
 struct s_object_ai_properties
 {
 	byte unknown00[0xe];
 	short size;
 };
 
-/* the actor (slot_handler.h's s_actor_view) as this function reads it: its fields grouped by what they are for. The groups and
-   their borders are a guess; that the fields sit two to four records deep is what the compiled function shows (the order of
-   its float sums follows the number of expressions ahead of them) */
+/* An actor's record, the same as s_actor_view, with its fields grouped by what they are for. The fields are
+   nested two to four levels deep to match the original's code. */
 struct s_movement_actor
 {
 	byte unknown000[0x4 - 0x0];
@@ -393,14 +395,15 @@ struct s_movement_actor
 	} output; /* what goes to the unit */
 };
 
-/* whether the actor's unit is busy (unit_animation_blocks_new_action, on the unit's index); all six tests go through it, for the match */
+/* Tells whether the unit's animation blocks a new action. A function of its own to match the original's
+   code. */
 static inline bool movement_actor_unit_busy(s_movement_actor const *actor)
 {
 	long unit_index = actor->identity.unit.unit_index;
 	return unit_animation_blocks_new_action(unit_index);
 }
 
-/* marks a jump pending along a direction */
+/* Prepares a jump in a direction, with the same speed forward and up. */
 static inline void actor_path_jump_pending(s_actor_path_jump *jump, point2f const *direction, real distance)
 {
 	jump->pending = true;
@@ -410,8 +413,7 @@ static inline void actor_path_jump_pending(s_actor_path_jump *jump, point2f cons
 	jump->maximum_distance = distance;
 }
 
-/* normalize3d (normalize3d.h) with the three squares in locals of their own: retail's frame is four bytes larger than
-   the shared helper gives. For the match only */
+/* The same as normalize3d, with the squares in locals of their own to match the original's code. */
 static __inline real norm2_(vector3f *v)
 {
 	real i2 = v->i * v->i, j2 = v->j * v->j, k2 = v->k * v->k;
@@ -423,7 +425,11 @@ static __inline real norm2_(vector3f *v)
 	return m;
 }
 
-// Chooses facing and throttle for a biped and requests jumps or other actions at path transitions.
+// Steers an actor on foot. input is the vector to its path point. type_out is the axis along which the unit
+// walks, relative to its facing: 0 ahead, 1 backward, 2 to the right, 3 to the left. movement_out is the
+// throttle along the facing and to its left. turning tells that the actor turns on the spot before it walks,
+// reached that it is within its arrival radius of the point (0.05 units at least) or has made the jump or
+// climb there.
 // @retail 0x1f6090
 void __stdcall actor_update_biped_movement(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
@@ -471,7 +477,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		*reached = false;
 	}
 
-	/* a request made once */
+	/* In aggressive pursuit the unit plays the flinch (request 0x33) once, with a line of dialogue. */
 	if (actor->requests.kick.is_pursuing_aggressively && !actor->requests.kick.has_resolved_flinch && !movement_actor_unit_busy(actor) &&
 		!actor->input.unit.is_airborne && !actor->requests.kick.is_flying)
 	{
@@ -483,7 +489,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		}
 	}
 
-	/* the requests the current entry needs */
+	/* The actions to get going: leave a pose (request 0x27), take off again from one (0x28), take off (0x2c),
+	   or start a vertical climb (0x22). */
 	if (!*reached && block && !movement_actor_unit_busy(actor) && actor_is_following_path(actor_index))
 	{
 		byte *unit = (byte *)object_get(actor->identity.unit.unit_index);
@@ -560,7 +567,9 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		}
 	}
 
-	/* the unit's animation mode, taking the character's weapon for 0x4000089 */
+	/* The animation mode. If the unit cannot play mode 0x4000089 without a weapon, it is given the one that
+	   the character's retreat settings name (+0x48). If that fails or the unit already holds it, the mode is
+	   0x6000086. */
 	long mode = actor_choose_animation_mode(actor_index);
 	if (mode == 0x4000089)
 	{
@@ -599,7 +608,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 	if (mode != NONE)
 		actor->output.animation_mode = mode;
 
-	/* whether the actor may move, and a pending animation */
+	/* Whether the actor may walk and look around. A pending animation starts here, if need be only once the
+	   actor faces the temporary look target. */
 	if (actor->input.unit.is_passenger)
 	{
 		actor->control.movement.state.is_moving = false;
@@ -691,7 +701,9 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 
 	if (actor->control.movement.state.is_moving && !actor->control.movement.state.has_reached_waypoint)
 	{
-		/* weaving from side to side */
+		/* Weaving: the direction swings by the angle in the retreat settings (+0x38) to one side, then to the
+		   other, in the time given there (+0x3c). The angle shrinks from 1.6 units before the point on, and
+		   the weaving ends at 0.8. If the way is blocked, the swing starts anew. */
 		if (actor->orders.throttle.should_weave && distance > 0.8f)
 		{
 			byte const *element = (byte const *)actor_get_character_retreat_settings(actor_index);
@@ -738,7 +750,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 			actor->control.weave.weave_ticks = 0;
 		}
 
-		/* the facing */
+		/* The facing for the axis. The axis is fixed if the actor has an order for it. */
 		if (override_axis >= 0 && override_axis <= 3)
 		{
 			axis = override_axis;
@@ -765,7 +777,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 				facing.k = v.k;
 				break;
 			default:
-				/* the range is tested above: retail jumps through the table without a test of its own */
+				/* The range is tested above. Written this way to match the original's code. */
 				__assume(0);
 			}
 		}
@@ -784,7 +796,9 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 			}
 		}
 
-		/* turning in place or moving */
+		/* The actor walks once the cosine between its forward axis and the facing is above the threshold.
+		   Something in the way within 0.4 units raises the threshold; an edge to jump from just ahead
+		   prepares a jump. */
 		real dot = dot3f(&actor->input.forward, &facing);
 		if (actor->control.movement.is_turning_in_place && !(threshold > 0.99f))
 			threshold = 0.99f;
@@ -840,7 +854,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 			}
 		}
 
-		/* the throttle */
+		/* The throttle, which goes down within the braking distance. */
 		real stopping;
 		real round_trip;
 		actor_estimate_braking_travel(actor_index, &stopping, &round_trip);
@@ -873,8 +887,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 				throttle.j = 1.0f;
 				break;
 			default:
-				/* a statement the release build compiles out (no other axis comes here): retail keeps
-				   this arm as a block of its own, where the j cases meet it to read throttle.i again */
+				/* No other axis comes here. The empty statement matches the original's code. */
 				do {} while (false);
 			}
 			if (actor->orders.throttle.uses_half_throttle)
@@ -902,7 +915,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 	*movement_out = throttle;
 	bool handled = actor_approach_perch(actor_index, facing_out, type_out);
 
-	/* the current entry's own movement */
+	/* The jump or climb that the current path entry asks for. */
 	s_movement_actor *current = (s_movement_actor *)actor_get(actor_index);
 	if (current->control.path.has_valid_path && current->control.path.route_status == 1 && !movement_actor_unit_busy(actor) &&
 		!handled && entry->type != NONE)
@@ -1022,7 +1035,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 			break;
 		}
 
-		/* where the actor will face after the transition */
+		/* A jump of type 6 ends on a perch: notes the place and the normal of its ground for four seconds,
+		   for actor_approach_perch. */
 		if (moved && entry->type == 6 && !actor->input.unit.is_airborne)
 		{
 			s_pathfinding_node const *node = &pathfinding->nodes[entry->node_index];
@@ -1045,7 +1059,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		}
 	}
 
-	/* a target object */
+	/* The object in the way. */
 	if (block && actor->control.target.object_index != NONE)
 	{
 		point3f target;
@@ -1133,7 +1147,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		}
 	}
 
-	/* a jump toward the last point now and then */
+	/* On the last stretch an alert actor whose character has flag 8 tries to jump toward the point, every
+	   three seconds at most, as long as it is more than 2 units away. */
 	if (actor->control.movement.state.is_moving && last && actor->control.target.object_index == NONE && !actor->orders.jump.pending &&
 		block && TEST_FIELD_BIT(block->flags & 8) && actor->state.alert_state >= 3 && distance > 2.0f &&
 		g_game_time_globals->game_time - actor->output.last_jump_attempt_time > g_game_time_globals->ticks_per_second * 3)
@@ -1144,7 +1159,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		actor->output.last_jump_attempt_time = g_game_time_globals->game_time;
 	}
 
-	/* the pending jump */
+	/* The pending jump, with its preparation (request 0x30) if one is wanted. */
 	if (actor->input.unit.is_airborne || actor->input.unit.seat.vehicle_index != NONE)
 	{
 		actor->control.leap.has_jump_velocity = false;

@@ -1,3 +1,6 @@
+// Keyframed bodies follow prescribed velocities and ignore forces and impulses.
+// Fixed bodies share that interface but keep their pose unchanged during a step.
+
 #ifndef HAVOK_MOTION_ACCESSORS_H
 #define HAVOK_MOTION_ACCESSORS_H
 #include "motion_dispatch.h"
@@ -50,7 +53,6 @@ public:
 	virtual void snapshot_into(c_motion_dispatch *out) const;
 
 	char const *next_result(s_havok_motion_step const *step, float scale, char const *base);
-	// Trivial folded default; canonical 0x9b910 is marked in src/simulation_item_events.cpp.
 	virtual long kind() { return 7; }
 };
 #endif

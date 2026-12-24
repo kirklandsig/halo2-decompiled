@@ -1,3 +1,8 @@
+// @flags /O2 /arch:SSE /Gr
+/* The drawing of effect beams, which are flat quads that start at a point of an effect and follow a
+   direction. They are queued for a view, handed to the render queue or the transparent queue, and drawn when
+   that queue reaches them. */
+
 #include "base_definitions.h"
 #include "render_state_cache.h"
 #include "frame_storage.h"
@@ -6,11 +11,12 @@
 #include <xtl.h>
 #include <d3d8.h>
 
-// @flags /O2 /arch:SSE /Gr
 #include "function_context_storage.h"
 #include "shader_cache.h"
 #include "real_math_types.h"
 
+/* A queued beam. value is the progress of its effect event from 0 to 1, which effect_beam_on_shader_input
+   also gives to the shaders. */
 struct s_effect_beam_render_entry
 {
 	byte *definition;
@@ -19,6 +25,7 @@ struct s_effect_beam_render_entry
 	real value;
 };
 
+/* The draw record that the render queue has filled in for a pass. */
 struct s_effect_beam_material_record
 {
 	long index;
@@ -32,6 +39,7 @@ struct s_effect_beam_material_record
 	void *state;
 };
 
+/* The beams of the current view. render_world_view empties the queue. */
 s_effect_beam_render_entry g_effect_beam_queue[64];
 long g_effect_beam_queue_count;
 
@@ -39,6 +47,8 @@ struct s_tag_data { long size; byte *address; };
 struct s_shader_cache;
 struct s_cache_record;
 struct s_sort_record;
+
+
 
 real tag_function_evaluate_fraction(void const *function, real input, real range);
 dword tag_function_get_packed_color(s_tag_data const *function, real input);
@@ -63,6 +73,8 @@ void render_queue_add_material(short group, long tag, real distance, long level,
 void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, vector3f const *forward,
 	real value, long row, long column, long element, long entry);
 
+// Returns where a beam's material tag holds the index of its shader template. 'PRTM' and 'prt3' tags tell it
+// through their interface, any other tag holds it at +0x24.
 static __forceinline long const *effect_beam_get_material_reference(long tag)
 {
 	dword group = *(dword *)((byte *)g_tag_instances + (short)tag * 16);
@@ -72,7 +84,8 @@ static __forceinline long const *effect_beam_get_material_reference(long tag)
 	return *(long const **)(definition + 0x24);
 }
 
-// Retrieves a queued beam and draws the pass selected by the render queue.
+// Draws a pass of a queued beam. The render queue calls it for the records of
+// effect_beam_fill_material_record; entry is the index of the beam.
 // @retail 0x156fe0
 void __stdcall effect_beam_on_material_draw(long unused0, long unused1, long row, long column,
 	long element, long entry, void *unused6)
@@ -82,7 +95,10 @@ void __stdcall effect_beam_on_material_draw(long unused0, long unused1, long row
 		row, column, element, entry);
 }
 
-// Fills a beam render record and reports whether the selected pass has the required vertex program.
+// Fills in the draw record of a pass for the render queue. Returns 0 if the vertex shader of the pass has no
+// version for vertex type 8, the one that beams use. In the template's tables an entry has the index of its
+// first part in the low 9 bits and the number of parts in the others: rows lead to columns, which are the
+// stages, and these to elements, the passes.
 // @retail 0x156ed0
 long __stdcall effect_beam_fill_material_record(long tag, long unused1, long row, long column,
 	long element, long unused5, s_effect_beam_material_record *material)
@@ -119,7 +135,8 @@ long __stdcall effect_beam_fill_material_record(long tag, long unused1, long row
 	return 0;
 }
 
-// Draws every pass of the transparent stage for a queued beam.
+// Draws every pass that a queued beam has in stage 15, the transparent one. The transparent queue calls it;
+// entry points to the index of the beam.
 // @retail 0x156e10
 void __stdcall effect_beam_on_transparent_draw(long const *entry)
 {
@@ -135,6 +152,8 @@ void __stdcall effect_beam_on_transparent_draw(long const *entry)
 			render->value, 0, 15, i, *entry);
 }
 
+// Scales a value from 0 to 1 to the output bounds of a tag function. A function that gives a color (the high
+// four bits of its flags) has none, and the value stays as it is.
 PRIVATE real effect_beam_map_curve_range(s_tag_data const *curve, real value)
 {
 	byte *data = curve->address;
@@ -159,7 +178,9 @@ PRIVATE void effect_beam_clamp_color_component(real *value)
 	else if (*value > 1.0f) *value = 1.0f;
 }
 
-// Evaluates beam dimensions, color and opacity, binds the shader and draws a single pass.
+// Draws a pass of a beam. Its color, opacity, width and length are functions of the progress (value) in the
+// beam's definition. The quad starts at position, is as long as the beam and has half of the width on each
+// side.
 // @retail 0x157020
 void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, vector3f const *forward,
 	real value, long row, long column, long element, long entry)
@@ -214,7 +235,10 @@ void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, 
 		attributes, attributes, attributes + 4);
 }
 
-// Applies yaw and pitch curves and queues the beam for transparent or material passes as needed.
+// Queues a beam at the place of matrix, along its forward axis turned by the yaw and pitch of the
+// definition, which are functions of the progress in degrees. A material with a stage 15 (bit 15 of flags)
+// gets an item of the transparent queue, one with other stages is added to the render queue. Beams beyond 64
+// are dropped.
 // @retail 0x156b60
 void effect_beam_queue_draw(s_effect_beam *beam, real progress, transform4x3f const *matrix)
 {

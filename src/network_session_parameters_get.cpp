@@ -1,7 +1,11 @@
 // @flags /O2 /Gr
+// The game reads the host's settings while the session is live (states 3 through 8).
+// Outside those states the queries report no end request, no map and no selected indices or game ID.
+
 #include "base_definitions.h"
 #include "network_session_records.h"
 
+// The game checks this flag for an end request from the party leader.
 // @retail 0x5b040
 byte c_network_game_session::get_value_49c4()
 {
@@ -15,6 +19,7 @@ byte c_network_game_session::get_value_49c4()
 	return result;
 }
 
+// The matchmaking list index selects the playlist for the game. NONE means no selection.
 // @retail 0x5b060
 long c_network_game_session::get_value_49c8()
 {
@@ -28,6 +33,7 @@ long c_network_game_session::get_value_49c8()
 	return result;
 }
 
+// The voice relay is a member index, or NONE when the host has selected no relay.
 // @retail 0x5b0b0
 long c_network_game_session::get_value_5e20()
 {
@@ -41,6 +47,8 @@ long c_network_game_session::get_value_5e20()
 	return result;
 }
 
+// On success the caller gets the campaign ID, map ID and a pointer to the session's scenario path.
+// A missing map ID or empty path leaves all three outputs untouched.
 // @retail 0x5b0d0
 bool c_network_game_session::get_values_4d08(long *a, long *b, byte **c)
 {
@@ -60,8 +68,7 @@ bool c_network_game_session::get_values_4d08(long *a, long *b, byte **c)
 	return result;
 }
 
-/* an 8-byte struct result is not kept by the stand-in caller (the call is
-   dropped and the function folded away), so the pair is returned as an __int64 */
+/* The two halves of the game ID travel as one 64-bit result to match the original's code. */
 // @retail 0x5b120
 __int64 c_network_game_session::get_values_4da0()
 {

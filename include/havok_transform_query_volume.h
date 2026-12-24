@@ -1,15 +1,15 @@
+// The transform query volume tracks overlapping bodies and inherits its listeners from the observed volume.
+// The allocator uses tag 0x2c for this 0xd0-byte volume.
+
 #ifndef HAVOK_TRANSFORM_QUERY_VOLUME_H
 #define HAVOK_TRANSFORM_QUERY_VOLUME_H
-// Havok (third-party physics library): the transform contact-query volume as
-// Havok's own code sees it, a reference-counted object of 0xd0 bytes that its
-// allocator hands out with tag 0x2c, over the listened object (0x315950).
 #include "contact_volume_slots.h"
 #include "observed_query_volume.h"
 
 struct c_contact_query_transform_info;
 
-// The transform has no extra base-owned resources. Its unwind entry at
-// 0x460090 destroys this layer before the listener and its two arrays.
+// This layer owns no resources. During unwinding it is destroyed before the observed volume
+// notifies its listeners and releases its two arrays.
 class c_havok_transform_volume_base : public c_havok_observed_query_volume
 {
 };

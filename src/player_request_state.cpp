@@ -1,24 +1,24 @@
 // @flags /O2 /Gr
-/* PLAYER_REQUEST_STATE.CPP: the lifecycle callbacks (entry 21 of g_game_subsystem_callback_table)
-   of g_player_request_globals, the state the unit request code (player_hints.cpp,
-   player_hint_conditions.cpp) keeps for each of the four local players */
+/* Sets up and saves the state behind the hints that teach a player the controls: which hint each of the four
+   local players sees and which actions the player has used. player_hints.cpp and player_hint_conditions.cpp
+   use it. */
 
 #include "base_definitions.h"
 #include "game_state_memory.h"
 #include <string.h>
 
-/* a local player's state (0x1b0 bytes); player_hints.cpp views it whole */
+/* The state of a local player (0x1b0 bytes). player_hints.cpp uses the fields that are unknown here. */
 struct s_player_request_state
 {
 	byte unknown000[0x80];
 	long current_hint_index;
 	byte unknown084[0x190 - 0x84];
-	long profile_index;              /* the profile its request flags are saved to */
+	long profile_index;              /* the profile that the player's request flags are saved to */
 	byte unknown194[0x1b0 - 0x194];
 };
 typedef char assert_player_request_state_size[(sizeof(s_player_request_state) == 0x1b0) ? 1 : -1];
 
-/* the name other files declare g_player_request_globals's type by */
+/* The states of the four local players, and what the scripts set for all of them. */
 struct s_player_request_globals
 {
 	s_player_request_state signed_in_players[4];
@@ -31,14 +31,14 @@ typedef char assert_unknown_1e6a40_size[(sizeof(s_player_request_globals) == 0x6
 
 s_player_request_globals *g_player_request_globals;
 
-/* allocates the state */
+/* Allocates the state in the game state, so that it is saved with the game. */
 // @retail 0x1e6a40
 void player_request_state_initialize(void)
 {
 	g_player_request_globals = (s_player_request_globals *)game_state_reserve_block("unknown", "unknown", sizeof(s_player_request_globals));
 }
 
-/* clears the state for a new map: no player has a profile yet */
+/* Clears the state for a new map, with the hints on. No player has a hint or a profile yet. */
 // @retail 0x1e6a80
 void player_request_state_initialize_for_new_map(void)
 {
@@ -57,7 +57,7 @@ void player_request_state_initialize_for_new_map(void)
 
 void __stdcall player_request_state_save_profiles(dword flush);
 
-/* saves the players' changed request flags to their profiles */
+/* Saves the changed request flags of the players to their profile files. */
 // @retail 0x1e6ae0
 void player_request_state_dispose_from_old_map(void)
 {

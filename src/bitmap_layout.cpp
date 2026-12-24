@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* BITMAP_LAYOUT.CPP: bitmap dimensions and coordinate interleaving */
+/* How bitmaps are laid out in memory: the format word of a texture header, the place of a pixel in a swizzled
+   bitmap, where the bits of its column and row are interleaved, and the number of mipmap levels. */
 
 #include "base_definitions.h"
 
@@ -8,11 +9,13 @@
 
 long log2_floor(dword value);
 
-// Packs the format word of a texture header from its layout, color or depth use, levels and size.
+// Packs the format word of a texture header. format is the number of mipmap levels, and alternate stands for
+// depth instead of color. A swizzled texture also stores the powers of two of its width and height, rounded
+// up and at least 1.
 // @retail 0x1d6f0
 dword texture_pack_format(bool linear, bool alternate, dword format, long width, long height)
 {
-	/* Both dimensions occupy stack slots in retail. */
+	/* Written this way to match the original's code. */
 	long const *width_reference = &width;
 	long const *height_reference = &height;
 	dword type = linear ? (alternate ? 0x2e : 0x12) : (alternate ? 0x2e : 6);
@@ -30,6 +33,7 @@ dword texture_pack_format(bool linear, bool alternate, dword format, long width,
 	return format;
 }
 
+/* the six bits of a number from 0 to 63, spread over the even bits of a word */
 word const g_bitmap_swizzle_bits_table[64] =
 {
 	0x000, 0x001, 0x004, 0x005, 0x010, 0x011, 0x014, 0x015,
@@ -42,6 +46,7 @@ word const g_bitmap_swizzle_bits_table[64] =
 	0x540, 0x541, 0x544, 0x545, 0x550, 0x551, 0x554, 0x555,
 };
 
+/* the base-2 logarithm, rounded down, and 0 for 0 */
 PRIVATE inline long swizzle_log2(dword value)
 {
 	long result = 0;
@@ -60,12 +65,10 @@ PRIVATE inline long swizzle_log2(dword value)
 	return result;
 }
 
-/* the two parts of a pixel's swizzled (bit-interleaved) offset: out[0] spreads the column over the even bits and
-   out[1] the row over the odd ones, up to the shorter side's bit count; the longer side's remaining bits follow
-   above the interleaved part */
-/* Retail keeps both coordinates as 16-bit register arguments across the two logarithms and widens them only
-   under the mask test, so the long values are assigned inside each arm, where the lookups also read a long
-   copy of the mask. */
+/* Gives the offset of a pixel in a swizzled bitmap in two parts, to be joined with a bitwise or. out[0] has
+   the bits of x at the even places and out[1] those of y at the odd ones, as many as the shorter side needs.
+   The other bits of the longer side follow above them. */
+/* The assignments of the coordinates inside each branch are written this way to match the original's code. */
 // @retail 0x358d0
 void bitmap_get_swizzled_offsets(short width, short x, short y, short height, dword *out)
 {
@@ -107,8 +110,8 @@ static inline bool bitmap_format_uses_block_compression(long format)
 	return format >= 14 && format <= 16;
 }
 
-/* the levels down to 1x1 (compressed formats stop at 4x4), none for a bitmap
-   whose sides are not powers of two, at most maximum_levels */
+/* The number of mipmap levels below the full size, down to a side of 1 (4 for the compressed formats), and at
+   most maximum_levels. A linear bitmap has none, nor has one with a side that is not a power of two. */
 // @retail 0x359e0
 short bitmap_get_mipmap_count(short width, short height, short depth, short format, bool linear, short maximum_levels)
 {

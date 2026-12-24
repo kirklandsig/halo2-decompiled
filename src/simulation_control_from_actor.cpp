@@ -1,8 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
+// The simulation sends an actor's controls in the same format as a player's. The actor supplies
+// its aim and movement while its unit supplies the current weapons and trigger states.
+
 #include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
 #include <math.h>
+
 struct s_control_unit_view
 {
 	byte unknown000[0xc];
@@ -74,7 +78,9 @@ struct s_weapon_definition_view
 };
 
 void simulation_control_read_weapon_triggers(long object_index, s_object_relevance_source *source, s_weapon_activity_result *result);
-// Builds the control to send from the control state of an actor and the weapons of its unit.
+
+// The packet stores the target direction as yaw and pitch in radians. Yaw wraps into the range
+// from 0 to 2 pi. Only the two horizontal components of the actor's throttle go into the packet.
 // @retail 0x824d0
 void simulation_control_from_actor_state(const byte *input, s_weapon_activity_result *output, long object_index)
 {
@@ -91,10 +97,12 @@ void simulation_control_from_actor_state(const byte *input, s_weapon_activity_re
   *(real *)result += 6.2831855f;
  *(long *)(result + 8) = *(const long *)(input + 0x14);
  *(long *)(result + 0xc) = *(const long *)(input + 0x18);
+ // The four packet flags carry input bits 0, 1, 11 and 14, in that order.
  if (*(const dword *)(input + 0x10) & 1) *(word *)(result + 0x10) |= 1; else result[0x10] &= ~1;
  if (*(const dword *)(input + 0x10) & 2) *(word *)(result + 0x10) |= 2; else result[0x10] &= ~2;
  if (*(const dword *)(input + 0x10) & 0x800) *(word *)(result + 0x10) |= 4; else result[0x10] &= ~4;
  if (*(const dword *)(input + 0x10) & 0x4000) *(word *)(result + 0x10) |= 8; else result[0x10] &= ~8;
+ // A change in the unit's weapon set invalidates the actor's choice of slots.
  *(long *)(result + 0x12) = *(long *)(object + 0x210);
  if (*(const short *)(input + 6) == *(short *)(result + 0x12))
   *(long *)(result + 0x12) = *(const long *)(input + 6);

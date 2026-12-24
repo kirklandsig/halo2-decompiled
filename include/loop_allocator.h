@@ -1,4 +1,5 @@
-/* Types shared by the memory, voice and callback table sources. */
+/* Loop allocators manage blocks in the object, voice and user interface pools.
+   This header also defines the screens and lists for choosing a saved player profile. */
 
 #ifndef LOOP_ALLOCATOR_H
 #define LOOP_ALLOCATOR_H
@@ -7,8 +8,7 @@
 #include "base_definitions.h"
 #include <string.h>
 
-/* the memory source of a loop allocator, and the allocators at g_voice_physical_memory_source and
-   g_ui_physical_memory_source (objects whose first dword is the vtable) */
+/* The memory source supplies the whole pool. The loop allocator manages individual blocks. */
 class c_memory_source
 {
 public:
@@ -16,14 +16,13 @@ public:
 	virtual void release(void *block) {}
 };
 
-/* the memory source the voice and UI pools are built from (g_voice_physical_memory_source and
-   g_ui_physical_memory_source, vtable 0x4508fc): whole pages from the top of the physical memory map;
-   releasing does nothing */
+/* The voice and UI pools take whole pages from the top of the current physical memory stage.
+   Releasing a pool does nothing. The pages become available again when the stage ends. */
 class c_physical_memory_source : public c_memory_source
 {
 public:
-	/* retail's g_voice_physical_memory_source and g_ui_physical_memory_source hold 2 here in the file; this inline
-	   constructor folds to static data (no run-time initializer) */
+	/* Both g_voice_physical_memory_source and g_ui_physical_memory_source store 2 after
+	   the vtable pointer in the original's static data. */
 	c_physical_memory_source() : unknown04(2) {}
 	virtual void *allocate(long size);
 	virtual void release(void *block) {}
@@ -31,9 +30,8 @@ public:
 	long unknown04;
 };
 
-/* a block of a loop allocator: its size (header included), the pointer
-   that owns it, and its neighbours; with debug headers, a 'head' header
-   (file, line, time) comes first */
+/* The size includes this header and the optional debug header that precedes it.
+   When a block moves, the allocator writes the new data address through owner. */
 struct s_loop_block
 {
 	long size;
@@ -42,6 +40,7 @@ struct s_loop_block
 	s_loop_block *previous;
 };
 
+/* The 'head' signature marks a record of the allocation site and time in milliseconds. */
 struct s_loop_block_debug_header
 {
 	dword signature;
@@ -50,8 +49,8 @@ struct s_loop_block_debug_header
 	dword time;
 };
 
-/* a "loop" allocator (0x40 byte header, constructed by loop_allocator_initialize; its pool
-   follows, aligned to 16 bytes, so the sources allocate 0x50 more bytes) */
+/* Callers reserve 0x50 extra bytes for the 0x40-byte header and the padding needed
+   to align the start of the pool to 16 bytes. */
 struct s_loop_allocator
 {
 	dword signature;
@@ -73,28 +72,29 @@ void loop_allocator_initialize(s_loop_allocator *loop, long size, const char *na
 void loop_allocator_destroy(s_loop_allocator *loop);
 bool game_stage_is_connected_campaign(long stage);
 
-/* the class of the vtable at 0x453c48 (slot 0 is the deleting destructor at
-   0x18f3d4), derived from a base whose destructor is 0x18f3f0 */
-/* the list's item widgets (screen_widgets.h) */
 typedef c_ui_list_entry c_unknown_249fa3_entry;
 
+/* Both profile lists use the same callbacks to focus the last profile, refresh visible
+   entries after edits or deletions and handle the row that creates a profile. */
 class c_profile_selection_list_base : public c_list_widget_with_items
 {
 public:
-	c_profile_selection_list_base(word arg_0);
-	/* slots 1 to 3 are shared by the tables at 0x459e88, 0x453c48 and 0x45af88 */
+	c_profile_selection_list_base(word user_flags);
+	/* Both lists inherit slots 1 through 3 from this base. */
 	virtual void v1();
 	virtual void v2();
 	virtual void v3();
 	virtual void *get_item_data() = 0;
 	virtual long get_item_count() = 0;
 	virtual void *get_items(long *count) = 0;
+	/* Each row shows a profile's name and appearance or the option to create a profile. */
 	virtual void v20(c_ui_widget *item, long);
 	virtual void *profile_list_get_appearance(long index);
+	/* Only visible profiles need a place in the cache. */
 	virtual void v24();
 	virtual word const *profile_list_get_display_name(long index, bool append);
 	bool profile_list_prompt_new_name(long controller);
-	void profile_list_on_selection(s_controller_reference **arg_0, long *arg_1);
+	void profile_list_on_selection(s_controller_reference **controller, long *item);
 	union { byte requires_online_sign_in; byte is_online_sign_in; };
 	union { bool is_edit_mode; byte field89; };
 	union { bool is_delete_pending; bool needs_delete_refresh; };
@@ -105,6 +105,7 @@ public:
 
 typedef c_profile_selection_list_base c_unknown_249fa3_base;
 
+/* Each cached row holds the profile's file index, its settings and space for the display name. */
 struct s_profile_list_entry
 {
 	s_profile_list_entry();
@@ -113,12 +114,13 @@ struct s_profile_list_entry
 	byte unknown1e4[0x248 - 0x1e4];
 };
 
+/* The sign-in screen shows four profiles at a time. Slot 0 of the list's table runs
+   the deleting destructor, which also destroys the profile selection base. */
 class c_profile_mode_list : public c_unknown_249fa3_base
 {
 public:
 	c_profile_mode_list(word user_flags);
 	virtual void *get_item_data();
-	/* retail folds this onto the library's 0x334304 (push 4; pop eax; ret) */
 	virtual long get_item_count() { return 4; }
 	virtual void *get_items(long *count);
 
@@ -128,13 +130,13 @@ public:
 
 struct s_profile_list_cached_entry;
 
-/* the 26-slot list at 0x45af88; its item count (6) is shared by the lists at
-   0x45b370, 0x45bb78, 0x45bdb8, 0x45bea0, 0x45d020 and 0x45d240 */
+/* The profile selection screen shows six rows. Its 26-slot table shares the count callback
+   with the lists for friends, player actions, profile editing, variants and controller settings. */
 class c_profile_select_list : public c_profile_selection_list_base
 {
 public:
 	c_profile_select_list(word user_flags);
-	/* folded with c_profile_mode_list's (profile_mode_screen.cpp) */
+	/* Both profile lists use the same code to return their row widgets. */
 	virtual void *get_item_data() { return entries; }
 	virtual long get_item_count();
 	virtual void *get_items(long *count);
@@ -143,8 +145,7 @@ public:
 	s_profile_list_entry items[6];
 };
 
-/* s_profile_list_entry as this screen holds it: retail builds it with the
-   entry constructor written inline */
+/* The screen builds its copy of s_profile_list_entry inline to match the original's code. */
 struct s_profile_list_entry_inline
 {
     __forceinline s_profile_list_entry_inline()
@@ -157,14 +158,14 @@ struct s_profile_list_entry_inline
     byte unknown1e4[0x248 - 0x1e4];
 };
 
-/* the screen of the table at 0x45b0b8: its list at +0x614, the chosen profile's
-   entry (0x248 bytes) at +0x176c and a flag at +0x19b4 */
+/* The screen keeps the last focused profile for times when no saved profile has focus.
+   The list starts at offset 0x614, the 0x248-byte copy at 0x176c and the focus flag at 0x19b4. */
 class c_profile_select_screen : public c_screen_with_menu
 {
 public:
     c_profile_select_screen(long a, long b, word user_flags);
     virtual void v3();
-    virtual void v25(s_screen_focus *arg_0);
+    virtual void v25(s_screen_focus *focus);
     virtual screen_load_proc get_load_proc();
     s_profile_list_cached_entry *profile_select_get_current_entry();
     bool profile_select_is_new_entry();
@@ -181,7 +182,7 @@ public:
 	virtual void v19();
 	virtual screen_load_proc get_load_proc();
 	c_profile_mode_list menu;
-	/* choosing a profile also signs it in online */
+	/* When set, choosing a profile also signs it in online. */
 	bool sign_in_online;
 };
 

@@ -1,11 +1,9 @@
 // @flags /O2 /GL-
+// A sphere accumulates forces and torques until the next step. The step applies gravity and damping
+// and clears both accumulators.
 #include "sphere_motion.h"
-// Havok (third-party physics library): a push at a point; accumulating a vector and setting
-// its w to one; and a step of a body's velocities: the accumulated push and
-// turn applied and cleared, gravity added, then both velocities damped.
 #include <xmmintrin.h>
 
-// a vector of four copies of a float
 inline __m128 havok_sphere_step_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
@@ -17,7 +15,6 @@ inline float havok_sphere_damping_maximum(float a, float b)
 	return a > b ? a : b;
 }
 
-// the cross product of two vectors
 inline __m128 havok_sphere_force_cross(__m128 const &a, __m128 const &b)
 {
 	return _mm_sub_ps(
@@ -25,7 +22,7 @@ inline __m128 havok_sphere_force_cross(__m128 const &a, __m128 const &b)
 		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xd2), _mm_shuffle_ps(b, b, 0xc9)));
 }
 
-// a push at a point: the push, and the turn it gives about the position
+// A force away from the centre also produces a torque about the centre.
 // @retail 0x319c20
 void c_havok_sphere_motion::push_at(const __m128 &force, const __m128 &point)
 {
@@ -33,6 +30,8 @@ void c_havok_sphere_motion::push_at(const __m128 &force, const __m128 &point)
 	__m128 const &here = position;
 	add(havok_sphere_force_cross(_mm_sub_ps(point, here), force));
 }
+
+// Adding torque sets the fourth component to one even when the torque is zero.
 // @retail 0x319ca0
 void c_havok_sphere_motion::add_torque(const __m128 &vector)
 {
@@ -40,6 +39,7 @@ void c_havok_sphere_motion::add_torque(const __m128 &vector)
 	sum.components[3] = 1.0f;
 }
 
+// Clamping each damping factor at zero prevents damping from reversing the velocity.
 // @retail 0x319cd0
 void c_havok_sphere_motion::apply_accumulated(float const *step, __m128 const *gravity)
 {
@@ -53,7 +53,7 @@ void c_havok_sphere_motion::apply_accumulated(float const *step, __m128 const *g
 	angular_velocity.scale(havok_sphere_step_splat(havok_sphere_damping_maximum(0.0f, 1.0f - t * angular_damping)));
 }
 
-// A point force adds its torque directly, using the same operation as slot 28.
+// Point forces use the same torque operation as virtual slot 28.
 inline void c_havok_sphere_motion::add(__m128 const &vector)
 {
 	c_havok_sphere_motion::add_torque(vector);

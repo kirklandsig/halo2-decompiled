@@ -1,13 +1,9 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a sphere against a box: the contact
-// between them, from the box's nearest point to the sphere's centre, or from
-// the face nearest the centre when the centre is inside; and the pair
-// reported when the centre is closer to the box than the sum of their radii.
-// Each is bracketed by two marks in the timing stream.
+// Sphere and box queries report either a contact point or an overlapping pair.
+// Timing marks surround each query, including the call to the collector.
 #include "havok_timer_marks.h"
 #include "sphere_box_contact.h"
 
-// a point placed by a transform
 struct s_havok_sphere_box_world_point
 {
 	__m128 value;
@@ -29,7 +25,6 @@ public:
 	virtual void add_pair(s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b) {}
 };
 
-// a contact: where the two sides touch, and the two sides
 struct s_havok_sphere_box_hit
 {
 	s_havok_sphere_box_contact where;
@@ -44,8 +39,8 @@ public:
 	virtual void add_contact(s_havok_sphere_box_hit const *contact) {}
 };
 
-// the contact of a sphere with a box, passed on when they are within the
-// tolerance or the centre is inside the box
+// Both closest-point queries use the nearest point on the box within the tolerance.
+// For a centre inside the box, the nearest face supplies the normal.
 __forceinline void havok_sphere_box_report_contact(void const *a, void const *b, void const *input, void *collector)
 {
 	havok_timer_try_append("TtSphereBox");
@@ -65,21 +60,19 @@ public:
 	void havok_sphere_box_agent_closest(void const *a, void const *b, void const *input, void *collector);
 };
 
-// Passes the contact of the sphere and the box to the collector when they are within the tolerance.
 // @retail 0x2f1ea0
 void c_havok_sphere_box_closest_view::havok_sphere_box_agent_closest(void const *a, void const *b, void const *input, void *collector)
 {
 	havok_sphere_box_report_contact(a, b, input, collector);
 }
 
-// the same as a function
 // @retail 0x2f2130
 void __cdecl havok_sphere_box_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
 	havok_sphere_box_report_contact(a, b, input, collector);
 }
 
-// Reports a sphere whose center is closer to a box than the sum of their radii.
+// The distance from the centre to the box must be less than the sum of the sphere and rounding radii.
 // @retail 0x2f23c0
 void __cdecl havok_sphere_box_penetrations(s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b, void const *input, c_havok_sphere_box_overlap_collector *collector)
 {

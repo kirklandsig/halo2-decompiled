@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): arrays that own their storage unless
-// the top bit of their capacity is set.
+// Sweep arrays use the high bit of capacity to mark storage they do not own.
+// An empty axis starts with this bit set and no endpoint storage.
+
 #ifdef SWEEP_SHORT_STORAGE_H
-// Tracks the storage, size, capacity and ownership of a list of short sweep indices.
 // @retail 0x2e17d0
 inline s_havok_sweep_index_array::~s_havok_sweep_index_array()
 {
@@ -17,10 +17,8 @@ inline s_havok_sweep_index_array::~s_havok_sweep_index_array()
 #include "physics_allocator.h"
 #include "havok_axis_sweep.h"
 
-// Holds the sorted endpoints of all boxes on one axis.
 // @retail 0x2e1800 destructor c_contact_id_storage
 
-// Holds the sorted endpoints of all boxes on one axis.
 // @retail 0x2e1830
 s_havok_sweep_axis::s_havok_sweep_axis()
 {

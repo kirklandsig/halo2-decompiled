@@ -1,4 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
+/* Finds the lighting that the structure stores for objects placed by the scenario. Also holds small helpers
+   for flags, bit vectors and angles. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_iterator.h"
@@ -21,15 +24,14 @@ struct s_object_hdr
 	short shield_stun_ticks;
 };
 
-/* the entries of the object header array (((s_object_header *)g_object_headers->data)) */
+/* an element of the object headers (g_object_headers) */
 struct s_object_header
 {
 	byte unknown00[8];
 	s_object_hdr *object;
 };
 
-/* the tag flags (g_tag_instances's flags pointer); only the bit tested here (108fd0
-   has the fuller view) */
+/* the start of an object's definition, for the one bit tested here */
 struct s_tag_flags
 {
 	byte unknown00[3];
@@ -38,12 +40,13 @@ struct s_tag_flags
 
 extern real const g_real_math_two_pi, g_math_real_pi;
 
-// retail sets this at start-up from the constant at g_real_math_two_pi
+// A full turn in radians. The original sets it at start-up from g_real_math_two_pi.
 real g_angle_wrap_period = g_real_math_two_pi;
-// retail sets this at start-up from the constant at g_math_real_pi
+// Half a turn in radians. The original sets it at start-up from g_math_real_pi.
 real g_angle_wrap_limit = g_math_real_pi;
 
-// Finds the structure's stored lighting entry for an object by its placement identifier, or -1.
+// Stores in an object the index of the structure's lighting entry with the same placement identifier, or -1.
+// The subkey counts only for placement source 0.
 // @retail 0xbfd20
 void object_match_baked_lighting(long object_index)
 {
@@ -97,7 +100,7 @@ void word_flag_set(word *flags, long bit, bool value)
 		*flags &= (word)~(1 << bit);
 }
 
-/* retail never inlines this bit test */
+/* The original never inlines this bit test. */
 __declspec(noinline) bool bit_vector_has_bit(const dword *flags, long bit);
 
 // Checks whether one bit of a bit vector is set.
@@ -116,7 +119,7 @@ struct s_bit_vector
 	bool is_empty() const;
 };
 
-/* inverts the bits, keeping only the first 8 bits of the last word */
+/* Inverts the bits, keeping only the first 8 bits of the last word. */
 // @retail 0xbfe80
 inline void s_bit_vector::invert_all_bits()
 {
@@ -125,7 +128,7 @@ inline void s_bit_vector::invert_all_bits()
 	bits[7] &= 0xff;
 }
 
-/* clears every bit from count on */
+/* Clears every bit from count on. */
 // @retail 0xbfed0
 inline void s_bit_vector::clear_bits_from(long count)
 {
@@ -212,7 +215,6 @@ void objects_match_baked_lighting(void)
 		object_match_baked_lighting(state.iterator.object_index);
 }
 
-
 struct s_object_model_definition_ab
 {
     byte unknown00[0x38];
@@ -233,7 +235,8 @@ struct s_render_blocks_ab
     long section_group_count;
 };
 
-// Gets the render model of an object and a second tag its model names; returns if both can be used.
+// Gets the render model of an object and the animation tag of its model, and returns whether the render model
+// has the extra geometry and the section groups that a lightmap lookup needs.
 // @retail 0xbf9a0
 bool object_get_lightmap_models(long object_index, long *render_index, long *animation_index)
 {

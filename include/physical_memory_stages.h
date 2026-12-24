@@ -1,6 +1,6 @@
-/* PHYSICAL_MEMORY_STAGES.H: the physical memory map (physical_memory_stages.cpp):
-   allocations from the top of the current stage's heap. Retail inlines these
-   everywhere without merging their loads with the caller's. */
+/* The game's physical memory (physical_memory_stages.cpp) as a stack of stages. Memory is taken from the top
+   of the current stage downward, and is given back by returning to the stage before. The functions are forced
+   inline and read the globals again each time to match the original's code. */
 
 #ifndef PHYSICAL_MEMORY_STAGES_H
 #define PHYSICAL_MEMORY_STAGES_H
@@ -16,8 +16,9 @@ __forceinline long physical_memory_available(void)
 	return g_physical_memory_stages.stage_tops[g_physical_memory_stages.heap_depth] - g_physical_memory_stages.stage_bottoms[g_physical_memory_stages.heap_depth];
 }
 
-/* takes size bytes, rounded up to whole pages, from the top of the current
-   stage; NULL when it is full */
+/* takes size bytes, rounded up to whole pages of 4 KB, from the top of the current stage and sets their page
+   protection; NULL when the stage has no room. The result is the physical address with the top bit set,
+   through which it is used. */
 __forceinline void *physical_memory_malloc_fixed(long size, dword protect)
 {
 	void *result = NULL;
@@ -43,7 +44,8 @@ __forceinline void *physical_memory_malloc_fixed(long size, dword protect)
 	return result;
 }
 
-/* starts a new stage with the bounds of the current one */
+/* Starts a new stage with the bounds of the current one, so that what is taken from now on can be given back
+   all at once. There is room for five stages, which is not checked. */
 __forceinline void physical_memory_begin_nested_heap(void)
 {
 	long stage = g_physical_memory_stages.heap_depth;

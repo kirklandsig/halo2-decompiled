@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): three objects that each add a word to
-// one of their lists.
+// Physics bodies keep separate lists for constraints, activation listeners and contact observers.
+// The entity description also controls the material kind and the delay between contact reports.
 #include "havok_growable_array.h"
 #include "havok_world_object_descriptions.h"
 
@@ -8,7 +8,7 @@
 
 ELEMENTS_2D91D0(s_havok_contact_listener_array, void *);
 
-// Appends a constraint to the list of objects listening for removal or destruction of the entity.
+// The constraint receives callbacks when the entity leaves the world or is destroyed.
 // @retail 0x30bdc0
 void c_havok_entity_listener_list::havok_entity_add_constraint_listener(long value)
 {
@@ -20,14 +20,13 @@ struct s_havok_body_contact_listeners
 	char unknown0[0x70];
 	s_havok_contact_listener_array pointers;
 
-	void havok_body_add_activation_listener(void *arg_0);
+	void havok_body_add_activation_listener(void *listener);
 };
 
-// Adds a listener for changes in the activation state of the body.
 // @retail 0x30be00
-void s_havok_body_contact_listeners::havok_body_add_activation_listener(void *arg_0)
+void s_havok_body_contact_listeners::havok_body_add_activation_listener(void *listener)
 {
-	pointers.append(arg_0);
+	pointers.append(listener);
 }
 
 struct s_havok_body_observer_list
@@ -38,14 +37,14 @@ struct s_havok_body_observer_list
 	void havok_body_add_contact_listener(long value);
 };
 
-// Adds an observer for contact additions, removals and updates on the body.
+// Contact observers receive additions, removals and updates.
 // @retail 0x30be40
 void s_havok_body_observer_list::havok_body_add_contact_listener(long value)
 {
 	words.append(value);
 }
 
-// sets the object from the description, with the byte and the word it adds
+// The entity applies the world object properties before copying the material kind and delay in ticks.
 // @retail 0x30be80
 void c_havok_entity_configuration::havok_entity_apply_description(s_havok_entity_description const *description)
 {

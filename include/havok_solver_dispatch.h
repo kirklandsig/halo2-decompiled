@@ -1,3 +1,5 @@
+// The constraint solver reads a stream of operations for each step. A constraint header links
+// its terms and results to the velocity accumulators of the two bodies it acts on.
 #ifndef HAVOK_SOLVER_DISPATCH_H
 #define HAVOK_SOLVER_DISPATCH_H
 #include "havok_solver_rows.h"
@@ -17,7 +19,6 @@ struct s_havok_solver_velocity_accumulator
 	__m128 accumulated_linear, accumulated_angular;
 	unsigned char unknown60[32];
 };
-// The two bodies a constraint acts on, as its op-stream header hands them over.
 struct s_havok_solver_body_pair
 {
 	s_havok_solver_velocity_accumulator *a, *b;
@@ -31,7 +32,7 @@ struct s_havok_constraint_operation_header
 	long result_stride;
 };
 
-// Existing out-of-line row cursor helpers called by retail's result pass.
+// The result pass advances through linear and angular terms in rows of 48 and 32 bytes respectively.
 struct s_havok_solver_linear_term
 {
 	__m128 linear, angular_a, angular_b;

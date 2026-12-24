@@ -1,12 +1,11 @@
+// When the second body is a multisphere, the agent swaps the bodies for collision tests.
+// Query collectors restore the original order, and the collision step flips the new contact normals.
+
 #ifndef HAVOK_MULTISPHERE_AGENTS_H
 #define HAVOK_MULTISPHERE_AGENTS_H
-// Havok (third-party physics library): the multisphere agent used with the
-// two bodies the other way round. It is built with the bodies swapped, and
-// the contacts its collision step adds have their normals flipped back.
 #include "havok_multisphere_dispatch.h"
 #include "havok_flip_collectors.h"
 
-// the input of a query: the dispatcher first
 struct s_havok_collision_input
 {
 	s_havok_dispatch *dispatcher;
@@ -15,7 +14,7 @@ struct s_havok_collision_input
 	long unknown0c;
 };
 
-// the input of a linear cast: a query's input, then the path cast along
+// The cast extends the collision input with the path along which the first body moves.
 struct s_havok_linear_cast_query
 {
 	s_havok_collision_input collision;
@@ -24,7 +23,6 @@ struct s_havok_linear_cast_query
 	long path_length;
 };
 
-// a contact added by a collision step: a point, its normal and the rest
 struct s_havok_agent_contact_point
 {
 	__m128 position;
@@ -38,7 +36,6 @@ struct s_havok_agent_contact_points
 	long count;
 };
 
-// the output a collision step adds its contacts to
 struct s_havok_collision_output
 {
 	s_havok_agent_contact_points *points;
@@ -51,12 +48,9 @@ public:
 		: c_havok_multisphere_agent(b, a, input, manager)
 	{
 	}
-	// the queries with the bodies swapped and the collector flipped
-	// (retail 0x2e8ce0, 0x2e8d40, 0x2e8e90)
 	virtual void havok_multisphere_agent_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
 	virtual void havok_multisphere_agent_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
 	virtual void havok_multisphere_agent_linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector);
-	// the collision step with the bodies swapped (retail 0x2e8da0)
 	virtual void havok_multisphere_agent_collect_contacts(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
 	virtual void is_symmetric(bool *result) { *result = true; }
 };

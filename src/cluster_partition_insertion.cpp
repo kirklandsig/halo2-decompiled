@@ -1,14 +1,14 @@
 // @flags /O2 /Gr /arch:SSE
-/* CLUSTER_PARTITION_INSERTION.CPP: adds a thing to the cluster partition (see
-   src/cluster_reference_lists.cpp): it links the thing into every cluster it touches.
-   Its own file because retail builds it with SSE and its neighbours without */
+/* Adds a thing, such as an object or a light, to a cluster partition (see src/cluster_reference_lists.cpp) by
+   linking it with every cluster it touches. */
 
 #include "base_definitions.h"
 #include "data_array.h"
 #include "real_math_types.h"
 #include <string.h>
 
-/* a cluster's link to one thing */
+/* A link of a cluster to a thing, or of a thing to a cluster (then data_index is the cluster). The payload
+   follows the link of a cluster. */
 struct s_data_reference
 {
 	short identifier;
@@ -39,12 +39,16 @@ struct s_partition_location
 short structure_clusters_from_bit_vector(dword const *bits, short *count, short maximum_count, short *clusters);
 short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters);
 
-// Links a member with at most 256 clusters, copies its optional payload and reports cluster list overflow.
+// Links a thing and the clusters it touches, in both directions. The clusters come from the mask of bits or,
+// if it is NULL, are those that a sphere at the point reaches from the cluster of the location; with a radius
+// of 0 it is that cluster alone. A copy of the payload goes with each cluster's link. overflow tells that
+// there are more than 256 clusters, of which the rest is left out.
 // @retail 0x1cac60
 void cluster_partition_add(dword const *bits, s_cluster_partition *partition, long data_index,
 	long *first_cluster_reference, point3f const *point, real radius, s_partition_location const *location,
 	long payload_size, void const *payload, bool *overflow)
 {
+	/* The addresses are taken to match the original's code. */
 	(void)&partition;
 	(void)&data_index;
 	(void)&first_cluster_reference;

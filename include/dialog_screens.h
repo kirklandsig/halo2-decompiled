@@ -1,5 +1,5 @@
-/* DIALOG_SCREENS.H: the error dialog screens (dialog_screens.cpp) and the
-   button widget the "ok" dialog holds */
+/* The dialogs that report an error or ask a question: one with an "ok" button and one with two choices
+   (src/dialog_screens.cpp). */
 
 #ifndef DIALOG_SCREENS_H
 #define DIALOG_SCREENS_H
@@ -7,8 +7,9 @@
 #include "base_definitions.h"
 #include "screen_widgets.h"
 
-/* a dialog's definition, as ui_definition_get_dialog reads it (0x20 bytes): the string list
-   and the ids of its strings, the number of choices and its screen */
+/* A dialog's definition, as ui_definition_get_dialog reads it (0x20 bytes): the string list and the ids of
+   its strings, and its screen. choices is the choice that has the focus at first: 1 the first, 2 the
+   second. */
 struct s_dialog_definition
 {
 	long dialog_id;
@@ -24,24 +25,23 @@ struct s_dialog_definition
 	byte unknown1e[2];
 };
 
-/* called when a dialog closes, with the dialog id; true lets it close */
+/* called at each update of an open dialog, with the dialog id; true closes it */
 typedef bool (__stdcall *dialog_closed_callback)(c_ui_screen *screen, long dialog_id);
 
-/* called when the player chooses, with the player's controller; true closes
-   the dialog */
+/* called when the player chooses, with the player's controller; true closes the dialog */
 typedef bool (__stdcall *dialog_choice_callback)(long controller_index);
 
-/* the base dialog screen (vtable 0x454640) */
+/* what the two dialogs have in common: the texts and the closing */
 class c_dialog_screen : public c_ui_screen
 {
 public:
 	c_dialog_screen(long screen_id, long a, long b, word user_flags);
 
 	virtual void v3();
-	/* a press of B, back or start is the dialog's */
+	/* takes the buttons B, Y and back, so that they do nothing else */
 	virtual bool v10(s_widget_event *event);
 
-	// The abstract dialog lays out its children; its concrete screen supplies the load procedure.
+	/* builds the screen; each dialog puts its own button or list in */
 	virtual void v18(void *parameters) { c_ui_widget::v1(); }
 	virtual screen_load_proc get_load_proc() = 0;
 
@@ -57,11 +57,11 @@ public:
 	dialog_closed_callback closed;
 };
 
-/* opens the "ok" dialog (0x19b527) */
+/* Opens the "ok" dialog. a and b are the window channel and the window, and user_flags has a bit for each
+   controller that can answer. With no callback for the choice, any answer closes the dialog. */
 void dialog_ok_show(long a, long dialog_id, long b, short user_flags, dialog_choice_callback chosen, dialog_closed_callback closed);
 
-/* opens the ok/cancel dialog (0x19b5af), and without its second choice and
-   closed callbacks (0x19b590) */
+/* opens the ok/cancel dialog; the second function gives it a callback for the first choice only */
 void dialog_choice_show(long a, long dialog_id, long b, short user_flags, dialog_choice_callback first_chosen, dialog_choice_callback second_chosen, dialog_closed_callback closed);
 void dialog_choice_show_default(long a, long b, short user_flags, dialog_choice_callback first_chosen, long dialog_id);
 

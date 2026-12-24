@@ -1,12 +1,14 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a box placed by a transform: the
-// absolute difference of two of its axes' rows scaled by each other's half
-// extent, and one of its corners from a feature key.
+// Havok (third-party physics library): works out the contacts of a pair of boxes from the short keys that
+// name them. A key gives a corner of one box and a face of the other, or two edges. The manifold keeps the
+// keys and not the points, so its contacts are built again each time it is brought up to date.
 #include "havok_box_corners.h"
 #include <xmmintrin.h>
 
 static __declspec(align(16)) const unsigned long absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
+// The signs of a box's eight corners. The index is the corner's three bits: a set bit means the negative end
+// of the x, y or z axis. A row is 16 bytes, so the corner bits 4 to 6 of a key are the row's offset in bytes.
 __declspec(align(16)) const float g_havok_box_contact_sign_table[8][4] = {
 	{1.0f, 1.0f, 1.0f, 0.0f},
 	{-1.0f, 1.0f, 1.0f, 0.0f},
@@ -18,7 +20,7 @@ __declspec(align(16)) const float g_havok_box_contact_sign_table[8][4] = {
 	{-1.0f, -1.0f, -1.0f, 0.0f},
 };
 
-// a vector of four copies of a float
+// Copies a float into all four components of a vector.
 inline __m128 havok_box_broadcast_half_extent(float value)
 {
 	__m128 const single = _mm_set_ss(value);
@@ -44,6 +46,8 @@ struct s_havok_box_vector
 	}
 };
 
+// The part of a box pair's query with the second box's axes in the first box's frame. half_extents is not a
+// size: it is the second box's centre in the first box's frame.
 class c_havok_edge_axis_projection
 {
 public:
@@ -55,7 +59,10 @@ public:
 	void havok_box_project_center_offset(__m128 *out, long i, long j) const;
 };
 
-// |half_extents[j] * row i - half_extents[i] * row j| of the axes
+// Measures the offset between the boxes' centres along the cross products of one axis of the first box with
+// each of the three axes of the second. i and j are the other two axes of the first box. The results are
+// absolute values, not yet divided by the lengths of the cross products. The first store to out is there to
+// match the original's code.
 // @retail 0x305b30
 void c_havok_edge_axis_projection::havok_box_project_center_offset(__m128 *out, long i, long j) const
 {
@@ -68,8 +75,8 @@ void c_havok_edge_axis_projection::havok_box_project_center_offset(__m128 *out, 
 	*out = _mm_and_ps(_mm_sub_ps(scaled_i, scaled_j), *(__m128 const *)absolute_value_mask);
 }
 
-// a box's corner key: an id, then a word whose low byte's high nibble picks
-// the corner and whose high byte's low nibble is kept in the vertex
+// The key of a corner of the second box on a face of the first. id is the face's axis (0 to 2). The high four
+// bits of corner pick the corner, and bit 3 of flags is the sign of the face's side.
 struct s_havok_second_corner_key
 {
 	unsigned short id;
@@ -84,6 +91,8 @@ struct s_havok_second_corner_key
 	};
 };
 
+// A corner of the second box: world is the corner in the first box's frame, local in the second box's own.
+// tagged_one is the face's side, 1 or -1.
 struct s_havok_second_box_corner
 {
 	__m128 world;
@@ -105,7 +114,7 @@ public:
 
 	void havok_box_decode_second_corner(s_havok_second_box_corner *out, s_havok_second_corner_key const *key) const;
 
-	// a point placed by the transform
+	// Takes a point from the second box's frame to the first's.
 	void place(__m128 *out, __m128 const *point) const
 	{
 		__m128 const p = _mm_load_ps((float const *)point);
@@ -116,8 +125,8 @@ public:
 	}
 };
 
-// out: the corner the key picks, in the box's frame and placed by its
-// transform; 1.0 with the key's high nibble in its top four bits; the id
+// Finds the corner of the second box that a key names, in the frames of both boxes. The face's side is made
+// by moving the key's sign bit into the sign bit of 1.0.
 // @retail 0x305bf0
 void c_havok_second_corner_decoder::havok_box_decode_second_corner(s_havok_second_box_corner *out, s_havok_second_corner_key const *key) const
 {
@@ -129,10 +138,6 @@ void c_havok_second_corner_decoder::havok_box_decode_second_corner(s_havok_secon
 	place(&out->world, &out->local.value);
 }
 
-// Havok (third-party physics library): a contact from a feature of the
-// second object: the feature's point in world space, and the normal made
-// from the object's direction for the feature scaled by the reversed
-// distance.
 #include <xmmintrin.h>
 
 struct s_havok_second_box_transform
@@ -148,6 +153,8 @@ struct s_havok_first_face_key
 	unsigned short id;
 };
 
+// The corner in the second box's frame, the face's side (1 or -1, in distance) and the separation of the
+// contact, a float that is copied as raw bits.
 struct s_havok_first_face_feature
 {
 	char pad_0[0x10];
@@ -164,6 +171,8 @@ struct s_havok_first_face_contact
 	unsigned short id;
 };
 
+// The part of a box pair's query with the transforms of the two boxes; directions are the first box's axes in
+// the world.
 class c_havok_first_face_contact
 {
 public:
@@ -174,7 +183,8 @@ public:
 	void havok_box_first_face_contact(s_havok_first_face_contact *out, s_havok_first_face_key const *key, s_havok_first_face_feature const *feature) const;
 };
 
-// Builds a world contact from a corner of the second box and a signed face normal of the first.
+// Builds a world contact from a corner of the second box and a signed face normal of the first. The normal
+// points from the second box toward the first, and the separation goes into the point's fourth component.
 // @retail 0x305ca0
 void c_havok_first_face_contact::havok_box_first_face_contact(s_havok_first_face_contact *out, s_havok_first_face_key const *key, s_havok_first_face_feature const *feature) const
 {
@@ -192,13 +202,11 @@ void c_havok_first_face_contact::havok_box_first_face_contact(s_havok_first_face
 	((long *)&out->point)[3] = feature->separation;
 }
 
-// Havok (third-party physics library): a corner of one box from a feature
-// key, in its own frame and taken into the frame of the other box.
 #include "havok_box_corners.h"
 #include <xmmintrin.h>
 
-// a box's corner key: an id, then a word whose low byte's high nibble picks
-// the corner and whose high byte's low nibble is kept in the vertex
+// The key of a corner of the first box on a face of the second. id is 3 plus the face's axis; the rest is as
+// in s_havok_second_corner_key.
 struct s_havok_first_corner_key
 {
 	unsigned short id;
@@ -213,6 +221,8 @@ struct s_havok_first_corner_key
 	};
 };
 
+// A corner of the first box: own is the corner in the first box's frame, other in the second box's.
+// tagged_one is the face's side, 1 or -1.
 struct s_havok_first_box_corner
 {
 	__m128 own;
@@ -235,9 +245,8 @@ public:
 	void havok_box_decode_first_corner(s_havok_first_box_corner *out, s_havok_first_corner_key const *key) const;
 };
 
-// out: the corner the key picks, in the box's frame, and taken into the
-// other frame by the inverse of the transform; 1.0 with the key's high nibble
-// in its top four bits; the id
+// Finds the corner of the first box that a key names, in the frames of both boxes. The query holds the
+// transform from the second box to the first, so the inverse is used here.
 // @retail 0x305d40
 void c_havok_first_corner_decoder::havok_box_decode_first_corner(s_havok_first_box_corner *out, s_havok_first_corner_key const *key) const
 {
@@ -258,10 +267,6 @@ void c_havok_first_corner_decoder::havok_box_decode_first_corner(s_havok_first_b
 		_mm_mul_ps(row2, _mm_shuffle_ps(d, d, 0xaa)));
 }
 
-// Havok (third-party physics library): a contact from a feature of the
-// first object: the feature's point in world space, and the normal made from
-// the other object's direction for the feature (numbered after the first
-// three) scaled by the reversed distance.
 #include <xmmintrin.h>
 
 struct s_havok_first_box_transform
@@ -277,6 +282,8 @@ struct s_havok_second_face_key
 	unsigned short id;
 };
 
+// The corner in the first box's frame, the face's side (1 or -1, in distance) and the separation of the
+// contact, a float that is copied as raw bits.
 struct s_havok_second_face_feature
 {
 	__m128 point;
@@ -292,6 +299,8 @@ struct s_havok_second_face_contact
 	unsigned short id;
 };
 
+// The part of a box pair's query with the transforms of the two boxes; directions are the second box's axes
+// in the world.
 class c_havok_second_face_contact
 {
 public:
@@ -302,7 +311,8 @@ public:
 	void havok_box_second_face_contact(s_havok_second_face_contact *out, s_havok_second_face_key const *key, s_havok_second_face_feature const *feature) const;
 };
 
-// Builds a world contact from a corner of the first box and a signed face normal of the second.
+// Builds a world contact from a corner of the first box and a signed face normal of the second. The normal
+// again points from the second box toward the first.
 // @retail 0x305e10
 void c_havok_second_face_contact::havok_box_second_face_contact(s_havok_second_face_contact *out, s_havok_second_face_key const *key, s_havok_second_face_feature const *feature) const
 {
@@ -320,11 +330,6 @@ void c_havok_second_face_contact::havok_box_second_face_contact(s_havok_second_f
 	((long *)&out->point)[3] = feature->separation;
 }
 
-// Havok (third-party physics library): bringing a box pair's kept contacts
-// up to date: each kept feature (a corner of one box against a face of the
-// other, or two edges) is worked out again, and passed on as a contact while
-// it still lies within the bounds; otherwise its id goes back to the owner
-// and it leaves the manifold.
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 
@@ -337,7 +342,7 @@ struct s_havok_box_manifold_entry
 	unsigned short contact_id;
 };
 
-// a manifold of up to eight contacts (0x308180)
+// A manifold of up to eight contacts. face_contact_count is the number of them that are a corner on a face.
 class c_havok_box_contact_manifold
 {
 public:
@@ -350,8 +355,9 @@ public:
 	void remove(int index, long a, long b);
 };
 
-// the closest points of two features, a scale, their distance, and the
-// features' keys
+// A contact worked out from its key. For a corner on a face, the points are the corner in the first and the
+// second box's frame, scale is the face's side (1 or -1) and kind the face's axis, 3 to 5 on the second box.
+// For two edges, kind and second_edge_key name the edges.
 struct s_havok_reconstructed_box_feature
 {
 	__m128 first_point;
@@ -407,6 +413,7 @@ struct s_havok_box_contact_output
 	s_havok_retained_box_contacts *contacts;
 };
 
+// The contact manager, which takes back the ids of contacts that end.
 class c_havok_box_contact_owner
 {
 public:
@@ -415,8 +422,8 @@ public:
 	virtual void release_id(unsigned short id) {}
 };
 
-// a pair of boxes: their half extents and the bounds a kept feature must
-// stay within
+// The query of a pair of boxes: their half extents, and the bounds a corner must stay within to be kept (the
+// half extents with the contact distance added).
 class c_havok_box_contact_validator
 {
 public:
@@ -434,7 +441,8 @@ public:
 	void havok_box_refresh_saved_contacts(c_havok_box_contact_manifold *manifold);
 };
 
-// Rebuilds saved contacts, emits those still in range and releases the IDs of discarded contacts.
+// Builds each contact of the manifold again and adds it to the output while it is still in range. Otherwise
+// its id is released and the last contact of the manifold takes its place, so i does not advance then.
 // @retail 0x3072f0
 void c_havok_box_contact_validator::havok_box_refresh_saved_contacts(c_havok_box_contact_manifold *manifold)
 {

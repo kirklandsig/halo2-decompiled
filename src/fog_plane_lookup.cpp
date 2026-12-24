@@ -1,4 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
+/* Finds the plane fog around a viewer: a fog that fills the space on the negative side of a plane, or a whole
+   cluster. */
+
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
@@ -6,6 +9,8 @@
 struct s_fog_state;
 byte *scenario_get_planar_fog_entry(long index);
 
+/* The fields of the plane fog in a view's fog state. plane_blend_color, plane_blend_amount and
+   plane_blend_weight come from the blend of the clusters' fog and are mixed in at the end. */
 struct s_fog_state_plane_fields
 {
 	byte field_0[0x9c];
@@ -28,6 +33,8 @@ struct s_fog_state_plane_fields
 	bool has_plane;
 };
 
+/* A cluster's plane fog: fog_plane_index is a fog plane of the structure bsp. Without one, fog_reference is a
+   planar fog of the scenario that fills the whole cluster, unless its bit 7 is set. */
 struct s_fog_plane_cluster_view
 {
 	byte field_0[0x70];
@@ -59,6 +66,7 @@ struct s_fog_plane_scenario_view
 	byte *planar_fogs;
 };
 
+/* The tag of a plane fog. Flag 0x10 leaves it out here, and flag 0x20 does so unless the viewer is inside. */
 struct s_plane_fog_definition
 {
 	word flags;
@@ -72,8 +80,12 @@ struct s_plane_fog_definition
 	color3f plane_color;
 };
 
-#pragma inline_depth(0)
-// Finds the plane fog of a cluster and fills in its color, depths and plane; true when all of it is fog.
+#pragma inline_depth(0) // Written this way to match the original's code.
+// Finds the plane fog of a cluster and fills in its color, amounts, distances and plane. Returns true if it
+// fills the whole cluster. The plane starts out as the one through the viewer across normal, which is the
+// view direction. A fog that fills the cluster gets a plane across the view as well, at the greater of its
+// full distance and its full depth. uses_fallback_fade is set when the tag gives no valid range for fading in
+// the other fog.
 // @retail 0x12fea0
 bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const *point, vector3f const *normal)
 {
@@ -81,11 +93,11 @@ bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const 
 	s_fog_state_plane_fields *fog = (s_fog_state_plane_fields *)state;
 	s_fog_plane_cluster_view *cluster = &((s_fog_plane_bsp_view *)g_loaded_level_section)->clusters[cluster_index];
 	fog->plane.n = *normal;
-	plane3f *local_0 = &fog->plane;
-	real local_1 = local_0->k * point->z;
-	local_1 += local_0->j * point->y;
-	local_1 += point->x * local_0->i;
-	local_0->d = local_1;
+	plane3f *fog_plane = &fog->plane;
+	real plane_offset = fog_plane->k * point->z;
+	plane_offset += fog_plane->j * point->y;
+	plane_offset += point->x * fog_plane->i;
+	fog_plane->d = plane_offset;
 	{
 		long definition_index;
 		if (cluster->fog_plane_index != NONE)
@@ -119,11 +131,11 @@ bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const 
 			fog->uses_fallback_fade = true;
 			if (fog->has_plane)
 			{
-				real local_2 = local_0->k * point->z;
-				local_2 += local_0->j * point->y;
-				local_2 += point->x * local_0->i;
-				local_2 -= local_0->d;
-				if (local_2 < 0.0f)
+				real signed_distance = fog_plane->k * point->z;
+				signed_distance += fog_plane->j * point->y;
+				signed_distance += point->x * fog_plane->i;
+				signed_distance -= fog_plane->d;
+				if (signed_distance < 0.0f)
 					local_inside = true;
 			}
 			if ((definition->flags & 0x10) || ((definition->flags & 0x20) && !local_inside))
@@ -147,13 +159,13 @@ bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const 
 		}
 	}
 done:
-	real local_3 = fog->plane_blend_weight;
-	if (local_3 > 0.0f)
+	real blend = fog->plane_blend_weight;
+	if (blend > 0.0f)
 	{
-		fog->plane_color.red += (fog->plane_blend_color.red - fog->plane_color.red) * local_3;
-		fog->plane_color.green += (fog->plane_blend_color.green - fog->plane_color.green) * local_3;
-		fog->plane_color.blue += (fog->plane_blend_color.blue - fog->plane_color.blue) * local_3;
-		fog->plane_amount += (fog->plane_blend_amount - fog->plane_amount) * local_3;
+		fog->plane_color.red += (fog->plane_blend_color.red - fog->plane_color.red) * blend;
+		fog->plane_color.green += (fog->plane_blend_color.green - fog->plane_color.green) * blend;
+		fog->plane_color.blue += (fog->plane_blend_color.blue - fog->plane_color.blue) * blend;
+		fog->plane_amount += (fog->plane_blend_amount - fog->plane_amount) * blend;
 		fog->has_plane = true;
 	}
 	return result;

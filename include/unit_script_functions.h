@@ -1,4 +1,5 @@
-/* UNIT_SCRIPT_FUNCTIONS.H: unit queries and flag setters of the script functions */
+/* What scripts can ask of units and make them do: health, seats, scripted animations and single flags. The
+   script evaluators in hs_game_evaluators.cpp call these functions. */
 
 #ifndef UNIT_SCRIPT_FUNCTIONS_H
 #define UNIT_SCRIPT_FUNCTIONS_H

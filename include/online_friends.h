@@ -1,4 +1,5 @@
-/* ONLINE_FRIENDS.H: a friend as the game keeps it (src/online_friends.cpp) */
+/* A friend of an online account as the game keeps it, and the function that makes one from the friend that
+   the online service gives. */
 
 #ifndef ONLINE_FRIENDS_H
 #define ONLINE_FRIENDS_H
@@ -7,8 +8,8 @@
 #include <xtl.h>
 #include <xonline.h>
 
-/* 0x40 bytes: online_friend_copy fills the first 0x1d; retail's frame in
-   0x1a3728 (friends_and_clan_lists.cpp) reserves the full size */
+/* flags are the friend flags explained at online_friend_state_get_flags. online_friend_copy does not fill
+   unknown1d. */
 #pragma pack(push, 1)
 struct s_online_friend
 {

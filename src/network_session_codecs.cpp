@@ -1,8 +1,9 @@
-#include "transport_and_player_cache.h"
 // @flags /O2 /arch:SSE /Gr
-/* NETWORK_SESSION_CODECS.CPP: the transport layer's local address cache, address
-   resolution against the XNet key registry, and the QoS handle pool */
+/* The session shares game rules and player profiles with other machines. Matchmaking rates
+   the parties, chooses a host and packs the results into a description for searching players.
+   The transport caches the console's addresses and manages the pool of quality of service probes. */
 
+#include "transport_and_player_cache.h"
 #include "base_definitions.h"
 #include "data_array.h"
 #include "data_iterator.h"
@@ -22,22 +23,13 @@ struct s_xnet_registry_entry
 	XNKEY key;
 };
 
-/* g_transport_title_address_resolved: the cached title address and the flag for its state */
-
-
-
-
-
-
-
-/* g_transport_zero_identifier: points at the eight zero bytes of g_network_empty_identifier (globals.h) */
+/* A random identifier must differ from the first eight zero bytes of g_network_empty_identifier. */
 const byte *g_transport_zero_identifier = g_network_empty_identifier;
 
 void qos_release(long handle);
 void transport_get_random_bytes(long count, byte *buffer);
 
-/* g_memory_virtual_allocator: the allocator the QoS pool and the online tasks
-   (online_tasks.cpp) are built through. Retail's .data holds g_virtual_memory_allocator. */
+/* The probe pool and the online task list share this virtual memory allocator. */
 extern const void *g_virtual_memory_allocator;
 c_data_allocator *g_memory_virtual_allocator = (c_data_allocator *)&g_virtual_memory_allocator;
 
@@ -46,7 +38,8 @@ static __inline dword byte_swap_long(dword v)
 	return (((v & 0xff0000) | (v >> 16)) >> 8) | (((v << 16) | (v & 0xff00)) << 8);
 }
 
-// Reads the title's network address until it is known, and tells whether it is.
+// Each call retries a pending or unsuccessful lookup. Once the console has an address,
+// g_transport_title_address_resolved keeps later calls from repeating the lookup.
 // @retail 0x7a9b0
 bool transport_title_address_update(void)
 {
@@ -80,7 +73,8 @@ bool transport_title_address_update(void)
 	return g_transport_and_bandwidth_globals.is_title_address_resolved;
 }
 
-// Finds the console's network address, the key and the key's index that belong to a secure address.
+// A local address converts directly. A secure address can resolve even when the session
+// has no matching registry entry. In that case the returned index is NONE.
 // @retail 0x7ab60
 bool transport_security_resolve_address(const s_network_address_and_port *address, long local, long *index_out, XNKID *kid_out, XNKEY *key_out, XNADDR *xnaddr_out)
 {
@@ -144,7 +138,7 @@ bool transport_security_resolve_address(const s_network_address_and_port *addres
 
 __declspec(noinline) bool transport_security_connect(const s_network_address_and_port *address);
 
-// Starts connecting to a secure address, and tells whether that worked.
+// Success means the connection attempt has started. The observer checks its status separately.
 // @retail 0x7acc0
 bool transport_security_connect(const s_network_address_and_port *address)
 {
@@ -163,7 +157,8 @@ bool transport_security_connect(const s_network_address_and_port *address)
 	return result;
 }
 
-// Returns the connect status of an address, or 4 when it is not a secure one.
+// Connection states run from 0 through 3. An address that cannot be converted or an
+// unrecognized state returns 4.
 // @retail 0x7acf0
 long transport_security_get_connect_status(const s_network_address_and_port *address)
 {
@@ -190,7 +185,6 @@ long transport_security_get_connect_status(const s_network_address_and_port *add
 	return 4;
 }
 
-// Fills eight bytes with random values that are not all zero.
 // @retail 0x7ad50
 void transport_get_random_identifier(byte *buffer)
 {
@@ -201,7 +195,7 @@ void transport_get_random_identifier(byte *buffer)
 	while (memcmp(g_transport_zero_identifier, buffer, 8) == 0);
 }
 
-// Reads the console's Ethernet address and keeps it.
+// The transport keeps the console's six-byte Ethernet address separately from its network address.
 // @retail 0x7ae70
 void transport_store_hardware_address(void)
 {
@@ -212,7 +206,7 @@ void transport_store_hardware_address(void)
 	memcpy(g_transport_and_bandwidth_globals.hardware_address, xna.abEnet, 6);
 }
 
-// Creates the pool that holds the quality of service attempts.
+// The pool holds 32 lookups. The transport makes it available when network startup succeeds.
 // @retail 0x7b3e0
 void qos_attempts_initialize(void)
 {
@@ -220,7 +214,7 @@ void qos_attempts_initialize(void)
 	g_transport_and_bandwidth_globals.qos_attempts = data_new_inlined("transport qos attempts", 0x20, 8, 0, g_memory_virtual_allocator);
 }
 
-// Releases every quality of service attempt and shuts their pool down.
+// Shutdown releases every outstanding lookup before marking the pool unavailable.
 // @retail 0x7b430
 void qos_attempts_release_all(void)
 {
@@ -243,7 +237,8 @@ void qos_attempts_release_all(void)
 }
 
 
-/* the session description as the network codecs pack it into a bit stream */
+/* This view of s_game_variant groups the twelve vehicle and weapon choices together.
+   The game type determines how to read the settings in the final union. */
 struct s_session_packet
 {
 	word flag0;
@@ -280,7 +275,7 @@ struct s_session_packet
 	byte unknown10c[0x130 - 0x10c];
 };
 
-/* a value in 0..maximum, written in the fewest bits that hold the maximum */
+/* Both ends use the fewest bits that can represent the inclusive maximum. */
 #define STREAM_WRITE_RANGE(stream, value, maximum) \
 	{ \
 		long bits = 0; \
@@ -292,7 +287,8 @@ struct s_session_packet
 		bitstream_write_number_checked((stream), (value), bits); \
 	}
 
-// Writes a game variant into a bit stream, with the settings of its game type.
+// Type 0 takes only the four type bits. Other variants send the shared rules followed by
+// the settings for their game type.
 // @retail 0x7cc50
 void __stdcall game_variant_encode(s_bitstream *stream, void *part)
 {
@@ -344,6 +340,7 @@ void __stdcall game_variant_encode(s_bitstream *stream, void *part)
 
 		switch (packet->type)
 		{
+		// Assault sends the bomb arming and fuse times in seconds before the shared flag settings.
 		case 9:
 			stream_write_checked(stream, packet->u.w[12], 16);
 			stream_write_checked(stream, packet->u.w[13], 16);
@@ -383,9 +380,10 @@ void __stdcall game_variant_encode(s_bitstream *stream, void *part)
 		}
 	}
 }
+
 bool player_appearance_is_valid(s_player_appearance *appearance);
 
-// Reads a player's colors and emblem from a bit stream, and tells whether they are valid.
+// A zero color or model code decodes to NONE. The emblem indices and flags use their stored values.
 // @retail 0x7efa0
 bool player_appearance_decode(s_bitstream *stream, s_player_appearance *appearance)
 {
@@ -420,7 +418,8 @@ struct s_player_message_properties
 	long rating;
 };
 
-// Reads a player's properties from a bit stream, and tells whether they are valid.
+// An absent clan ID clears both the ID and the clan name. Missing playlist and rating
+// values become NONE. The enclosing message checks for stream overflow.
 // @retail 0x7ca70
 byte player_properties_decode(s_bitstream *stream, void *destination)
 {
@@ -511,7 +510,8 @@ struct s_session_message_values
 	dword identities[16][3];
 };
 
-// Tells whether the values of a matchmaking session's description lie within their limits.
+// The type field holds the local transport flag and mode holds the protocol number.
+// Each build number may be NONE, and each player or slot count can be at most 16.
 // @retail 0x7da60
 bool matchmaking_session_is_valid(const s_session_message_values *values)
 {
@@ -529,7 +529,8 @@ bool matchmaking_session_is_valid(const s_session_message_values *values)
 	return false;
 }
 
-// Reads a matchmaking session's description from a bit stream, and tells whether it is valid.
+// Matchmaking reads the host's bandwidth, open slots and player levels from the probe reply.
+// The four-bit group count selects the identities that follow. Unused entries are cleared.
 // @retail 0x7df00
 bool matchmaking_session_decode(s_bitstream *stream, s_session_message_values *values)
 {
@@ -569,7 +570,7 @@ bool matchmaking_session_decode(s_bitstream *stream, s_session_message_values *v
 	return false;
 }
 
-// Reads a matchmaking session's description from the data of a quality of service reply.
+// A probe supplies the reply size in bytes. An empty or truncated reply fails the search check.
 // @retail 0x7e080
 bool matchmaking_session_decode_buffer(const byte *data, long size, s_session_message_values *values)
 {
@@ -604,7 +605,8 @@ struct s_message_identities
 	s_message_player_identity players[16];
 };
 
-// Tells whether all players of a session belong to one group, and if not, whether any has none.
+// A party shares a clan only if it has players and every player has the same nonzero clan ID.
+// The two optional flags report missing IDs and conflicting IDs independently.
 // @retail 0x7ed20
 bool session_players_share_group(const s_message_identities *message, s_message_identity *common, bool *missing_out, bool *different_out)
 {
@@ -644,7 +646,6 @@ bool session_players_share_group(const s_message_identities *message, s_message_
 	return result;
 }
 
-// Writes a player's colors and emblem into a bit stream.
 // @retail 0x7ee10
 void player_appearance_encode(s_bitstream *stream, const s_player_appearance *appearance)
 {
@@ -658,8 +659,8 @@ void player_appearance_encode(s_bitstream *stream, const s_player_appearance *ap
 	stream_write_checked(stream, appearance->model_and_emblem[3], 4);
 }
 
-/* the title's address: the XNet address and the transport address, read
-   again while the transport runs; true when the title has one */
+/* While the transport runs, this tries to fill the cache before returning either address.
+   The result tells the caller whether the console has an address. */
 // @retail 0x7aaa0
 bool transport_get_title_address(XNADDR *xnaddr, s_network_address_and_port *address)
 {
@@ -690,7 +691,9 @@ struct s_member_quality_collection
 	s_member_quality_entry entries[16];
 };
 
-// Finds the member with the best bandwidth that reaches all others, and how many players it can host.
+// The current host starts as the default. A replacement must reach every member, meet both
+// bandwidth minimums and improve on the best upload rate by the configured margin.
+// The upload thresholds give the player limit, subject to the configured minimum.
 // @retail 0x7e100
 void network_session_choose_best_host(long current, const s_member_quality_collection *collection,
 	long *selected, long *first, long *second, long *level)
@@ -708,6 +711,7 @@ void network_session_choose_best_host(long current, const s_member_quality_colle
 	for (long i = 0; i < count; i++)
 	{
 		const s_member_quality_entry *entry = &collection->entries[i];
+		// Kind 3 indicates strict address translation, which the configuration can exclude.
 		if ((!g_network_configuration.is_strict_nat_restricted || entry->kind != 3) &&
 			entry->first >= g_network_configuration.minimum_host_download &&
 			entry->second >= g_network_configuration.minimum_host_upload &&
@@ -769,7 +773,8 @@ struct s_session_description_payload
 	byte identities[16][12];
 };
 
-// Writes a matchmaking session's description into a bit stream.
+// The host advertises the party and team sizes it can accept. Bit zero in either mask
+// represents one player. The session age is in seconds.
 // @retail 0x7db10
 void matchmaking_session_encode(s_bitstream *stream, const s_session_description_payload *message)
 {
@@ -811,7 +816,8 @@ bool game_variant_validate_or_reset(s_game_variant *variant);
 		(destination) = (type)bitstream_read_number(stream, bits); \
 	}
 
-// Reads a game variant from a bit stream, and tells whether it is valid.
+// Type 0 clears the variant. For a recognized game type, the decoder checks a copy because
+// game_variant_validate_or_reset resets invalid settings to their defaults.
 // @retail 0x7d520
 bool game_variant_decode(s_bitstream *stream, void *part)
 {
@@ -853,6 +859,7 @@ bool game_variant_decode(s_bitstream *stream, void *part)
 
 		switch (packet->type)
 		{
+		// After the two bomb timers, Assault uses the Capture the Flag settings.
 		case 9:
 			packet->u.w[12] = (short)bitstream_read_number(stream, 16);
 			packet->u.w[13] = (short)bitstream_read_number(stream, 16);
@@ -905,8 +912,8 @@ bool game_variant_decode(s_bitstream *stream, void *part)
 
 #undef SESSION_READ_RANGE
 
-
-// Writes a player's properties into a bit stream.
+// The clan name travels only with a clan ID. The rated playlist has its own presence bit,
+// and its adjusted level, rank and rating can each be absent.
 // @retail 0x7c5a0
 void player_properties_encode(s_bitstream *stream, const void *source)
 {
@@ -986,6 +993,8 @@ struct s_ratings_summary
 	s_message_identity players[16];
 	long first[16], second[16], groups[16];
 };
+/* Each party has a machine index in the summary. The two masks advertise sizes that can
+   join the session and sizes that can form a team of their own. */
 struct s_matchmaking_ratings
 {
 	long average, maximum, minimum, player_count, rated_count;
@@ -1012,8 +1021,9 @@ static inline long ratings_party_spread(s_surface_description *variant)
 	return result;
 }
 
-/* the text of 0x63220: retail expands it here only (session_player_table_build_entry calls it), with the hopper
-   lookup expanded too, while 0x63220 itself calls matchmaking_hopper_get */
+/* This uses the same rule as session_summary_get_player_value. For a nonzero playlist index,
+   the highest level on a machine sets the lowest level its other players can count as.
+   An unrated player keeps NONE. */
 static inline long summary_get_player_value(s_session_summary *summary, long player_index, long variant_index)
 {
 	const s_ratings_summary *ratings = (const s_ratings_summary *)summary;
@@ -1026,15 +1036,15 @@ static inline long summary_get_player_value(s_session_summary *summary, long pla
 		{
 			long highest = session_summary_get_machine_highest_value(summary, ratings->groups[player_index]);
 			if (highest != NONE)
+				// The repeated lookup matches the original code.
 				result = value > matchmaking_hopper_lowest_matched_rating(highest, variant) ? value : matchmaking_hopper_lowest_matched_rating(highest, variant);
 		}
 	}
 	return result;
 }
 
-// Matches retail. The nested `if (result)` blocks, the else-chain over the hopper's limits and the `while` loop over
-// the parties are here for tools/build.py's inline limit of 71; at retail's 64 a `for` loop and one condition for each
-// group of tests match too (docs/INLINE_LIMIT.md).
+// Matchmaking checks whether the roster fits the playlist and whether open slots can make
+// up for uneven teams. On success it reports player levels and the party sizes that can join.
 // @retail 0x7e210
 bool matchmaking_session_rate_players(c_network_game_session *session, s_matchmaking_ratings *out)
 {
@@ -1047,6 +1057,7 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 	long player_count = summary ? summary->player_count : 0;
 	if (!summary || player_count > capacity)
 		result = false;
+	// The nested tests and the party loop match the original code.
 	if (result)
 	{
 		if (!variant)
@@ -1084,6 +1095,8 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 				out->first[i] = value;
 				out->second[i] = summary->second[i];
 				out->adjusted[i] = summary_get_player_value((s_session_summary *)summary, i, variant_index);
+				// The low two bits give the guest number. Guests take slots
+				// but do not affect the level averages.
 				if (!(out->identities[i].words[2] & 3))
 				{
 					out->maximum = out->maximum > value ? out->maximum : value;
@@ -1116,7 +1129,8 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 						out->total_counts[j]++;
 					}
 				}
-				// retail tests the array's address here (0x7e5ff-0x7e607: lea, test), so the division below always runs
+				// The original tests the array address. The division always runs,
+				// even for a party with no rated players.
 				if (!out->rated_counts)
 					out->averages[j] = NONE;
 				else
@@ -1145,6 +1159,7 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 					{
 						team_counts[size - 1]++;
 						valid_count++;
+						// The spread uses the first and last qualifying parties.
 						if (smallest == NONE)
 							smallest = size;
 						largest = size;

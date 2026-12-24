@@ -1,3 +1,9 @@
+// @flags /O2 /arch:SSE /Gr
+/* What the multiplayer game engines do unless they have a rule of their own (c_game_engine), the points for
+   kills (c_kill_scoring_engine) and most rules of the ball game (c_ball_possession_engine), with the
+   markers of its balls. engine_peer.h tells what each virtual function is for: v22 to v50 are p0 to p28
+   there, and v0 to v20 are p30 to p50. */
+
 #include <string.h>
 #include <math.h>
 #include "base_definitions.h"
@@ -8,15 +14,11 @@
 #include "game_engine_events.h"
 #include "map_marker_lists.h"
 
-// @flags /O2 /arch:SSE /Gr
 #include "view_context_storage.h"
 
-/* The table at 0x45c750 is the vtable of a game engine class; the other
-   engine objects (reached through g_game_engine_table) are viewed through c_engine_peer. */
-
-/* ---- globals (pointers to the data they name) ---- */
-
-/* the settings an engine update copies (0x24 bytes) */
+/* The part of the match state that all engines share, as it is sent to the other machines. w0 holds the
+   teams in play and w2 the team designators that are given out, one bit each; name holds the team of each
+   of the nine designators, or NONE. */
 struct s_engine_settings
 {
 	word w0;
@@ -32,7 +34,8 @@ struct s_engine_settings
 	word unknown22;
 };
 
-/* the player update (0x28 bytes, see function_24e0e0) */
+/* The state of one player, as it is sent to the other machines. b0 is the state of the player's marker, and
+   speed_multiplier is a real that is copied as a long. */
 struct s_player_update
 {
 	byte b0;
@@ -112,6 +115,7 @@ struct s_tag_a
 };
 
 s_game_engine_data *g_oddball_game_state;
+/* The death position that stands for none. */
 point3f g_game_engine_invalid_death_position = { 0.0f, 0.0f, 500.0f };
 
 bool game_engine_add_player_score(long, long);
@@ -153,9 +157,7 @@ static inline s_player *player_get(long index)
 	return (s_player *)(g_player_records->data + (index & 0xffff) * 0x21c);
 }
 
-/* ---- the markers of the ball and its carriers ---- */
-
-/* a team's entry, as the marker color reads it */
+/* The engine's entry for a ball: the item, the unit that carries it and the player of that unit, or NONE. */
 struct s_team_entry_view
 {
 	long item_index;
@@ -169,7 +171,7 @@ static inline c_engine_peer *current_engine_peer()
 	return g_game_engine_table[g_multiplayer_match_state->engine_index];
 }
 
-/* whether the engine counts the two teams as friends */
+/* Tells whether the engine counts two teams as enemies; the name says the opposite. */
 static inline bool game_engine_teams_friendly(short team, short other_team)
 {
 	bool result = false;
@@ -182,7 +184,6 @@ static inline bool game_engine_teams_friendly(short team, short other_team)
 	return result;
 }
 
-/* whether the game is played in teams */
 static inline bool game_is_team_game()
 {
 	bool result = false;
@@ -198,7 +199,7 @@ extern color3f *g_color_rgb_gray;
 color3f team_get_color(short team_index);
 void item_get_carried_position(long item_index, point3f *position);
 
-/* adds a point item of the color to the list (at most two) */
+// Adds an icon of kind 5 in the given color to a marker, which has room for two. Always returns true.
 // @retail 0x2bcf10
 bool marker_list_add_point(s_marker_list *list, s_color_bits const *color)
 {
@@ -215,7 +216,7 @@ bool marker_list_add_point(s_marker_list *list, s_color_bits const *color)
 	return true;
 }
 
-/* the marker list over an item, in the color */
+// Fills in a marker in the given color over an item, or over the unit that carries it. Always returns true.
 // @retail 0x2bcf90
 bool marker_list_build_for_item(s_marker_list *list, s_color_bits const *color, long item_index)
 {
@@ -236,8 +237,9 @@ bool marker_list_build_for_item(s_marker_list *list, s_color_bits const *color, 
 	return true;
 }
 
-/* the color of a team's markers: its first player's team color when the
-   game shows team colors, else the local player's marker color */
+// Gives the color of a ball's marker (team is the number of the ball): gray while nobody carries it, the
+// team color of the carrier in team games, else one of two fixed colors, by the type of the player who
+// looks at it.
 // @retail 0x2bc5c0
 void team_marker_color(long team, s_color_bits *color)
 {
@@ -289,7 +291,6 @@ void team_marker_color(long team, s_color_bits *color)
 bool oddball_get_home_position(point3f *position, long index);
 point3f *object_get_world_position(long object_index, point3f *result);
 
-/* whether the team's ball, carried by no one, is away from its home marker */
 PRIVATE __forceinline real team_ball_offset_squared(point3f const *home, point3f const *position)
 {
     vector3f delta;
@@ -300,6 +301,7 @@ PRIVATE __forceinline real team_ball_offset_squared(point3f const *home, point3f
     return result;
 }
 
+// Tells whether a ball that nobody carries is more than half a world unit away from its home marker.
 // @retail 0x2bd020
 bool team_ball_away_from_home(long team)
 {
@@ -324,40 +326,44 @@ bool team_ball_away_from_home(long team)
 	return result;
 }
 
-/* ---- the small default handlers ---- */
-
+// The round changes to a new state.
 // @retail 0x72c70
 void c_game_engine::v6(long)
 {
 }
 
-/* an empty function with one argument; retail folds it with c_game_engine::v6 */
+/* A callback that does nothing. In the original it is the same code as c_game_engine::v6. */
 void __stdcall callback_ignore_argument(dword value)
 {
 }
 
+// Gives the type of the engine's simulation entity.
 // @retail 0x99810
 long c_game_engine::v9()
 {
 	return 0;
 }
 
+// Gives the number of the game type.
 // @retail 0x9a280
 long c_game_engine::v22()
 {
 	return 3;
 }
 
+// This machine takes over the game.
 void c_game_engine::v10()
 {
 }
 
+// Writes the text for a token in the message of an event and returns its length; the default knows no tokens.
 // @retail 0x241510
 long c_game_engine::v20(long, long, long, long, long)
 {
 	return 0;
 }
 
+// Prepares a round.
 // @retail 0x24dc40
 bool c_game_engine::v25()
 {
@@ -369,6 +375,7 @@ void c_game_engine::v2(long, long)
 {
 }
 
+// Lets the engine change the ticks that are left in the round.
 // @retail 0x24dd40
 long c_game_engine::v47(long a, bool, bool)
 {
@@ -381,18 +388,22 @@ long c_game_engine::v42(long)
 	return NONE;
 }
 
+// Tells whether two teams are enemies.
 // @retail 0x24dd70
 bool c_game_engine::v49(short a, short b)
 {
 	return a != b;
 }
 
+// Gives the event to announce for a kill; the default has none.
 // @retail 0x24dd90
 long c_game_engine::v1(long, long, bool)
 {
 	return NONE;
 }
 
+// Tells whether the rules give a player bonus b: 1 is camouflage, 2 more damage, 3 less damage taken. Here
+// the game variant gives them to everyone or to no one.
 // @retail 0x24dda0
 bool c_game_engine::v5(long, long b)
 {
@@ -406,6 +417,7 @@ bool c_game_engine::v5(long, long b)
 	return result;
 }
 
+// Gives the engine's status message for a player; the default has none.
 // @retail 0x24de40
 long c_game_engine::v7(long, byte *b)
 {
@@ -413,6 +425,7 @@ long c_game_engine::v7(long, byte *b)
 	return NONE;
 }
 
+// Sets the sent state of a player to its first values: a speed factor of 1, no last betrayer and all else 0.
 // @retail 0x24de50
 void c_game_engine::v17(long, long, real *out)
 {
@@ -421,6 +434,7 @@ void c_game_engine::v17(long, long, real *out)
 	((long *)out)[7] = NONE;
 }
 
+// Sets the sent state of the match to its first values: all 0, and no designator given to a team.
 // @retail 0x24e320
 void c_game_engine::v11(s_engine_settings *settings)
 {
@@ -428,6 +442,9 @@ void c_game_engine::v11(s_engine_settings *settings)
 	memset(&settings->name, 0xff, sizeof(settings->name));
 }
 
+// Brings the sent state of the match up to date. mask tells which parts to look at, and the bits of those
+// that changed are added to changed: 1 the teams, 2 the state of the round, 4 the end of the game, 8 the
+// number of the round, 0x10 the round clock.
 // @retail 0x24e360
 void c_game_engine::v12(byte mask, dword *changed, s_engine_settings *settings)
 {
@@ -482,6 +499,8 @@ void c_game_engine::v12(byte mask, dword *changed, s_engine_settings *settings)
 	}
 }
 
+// Takes over the parts of the match state that arrived from the machine in charge; mask is as in v12. Bit 4
+// starts the countdown to the end of the game, whatever is_game_finished says.
 // @retail 0x24e490
 bool c_game_engine::v13(byte mask, s_engine_settings *settings)
 {
@@ -516,6 +535,11 @@ bool c_game_engine::v13(byte mask, s_engine_settings *settings)
 	return true;
 }
 
+// Takes over the parts of a player's state that arrived from the machine in charge: 1 the respawn time and
+// the place of death, 2 the speed, 4 the marker, 8 whether the player blocks a teleporter, 0x10 the
+// connection statistics, 0x20 the lives left, 0x40 the last betrayer, 0x80 the respawn time to show, 0x100
+// the ban from vehicles, 0x200 active in the game, 0x400 sitting out. Returns false if there is no such
+// player.
 // @retail 0x24e0e0
 bool c_game_engine::v19(short player_index, dword mask, long, s_player_update *update)
 {
@@ -593,7 +617,6 @@ bool c_game_engine::v19(short player_index, dword mask, long, s_player_update *u
 	}
 	return result;
 }
-/* ---- the peer helpers (slots 14..16 of the retail table) ---- */
 
 // @retail 0x2bc1a0
 bool c_kill_scoring_engine::v4(long a)
@@ -609,6 +632,10 @@ bool c_kill_scoring_engine::v4(long a)
 	return result;
 }
 
+// Scores a kill. A kill gives one point and the death of a teammate at the player's hands takes one off. The
+// bits of engine_flags add rules: 1 gives a point more for weapon kinds 0 to 14 and another for killing the
+// leading opponent, 2 takes a point off for a suicide, 4 takes one off for any death. Nothing is scored in
+// mode 4, on a machine that is not in charge.
 // @retail 0x2bc000
 void c_kill_scoring_engine::v0(long killer, long victim, bool suicide_or_betrayal, long weapon)
 {
@@ -644,6 +671,7 @@ void c_kill_scoring_engine::v0(long killer, long victim, bool suicide_or_betraya
 	}
 }
 
+// Sets up the ball game for a map: clears its state and finds the home markers of up to three balls.
 // @retail 0x2bc2e0
 bool c_ball_possession_engine::v23()
 {
@@ -658,6 +686,7 @@ bool c_ball_possession_engine::v23()
 	return true;
 }
 
+// Sends the event that opens the ball game (type 4, subtype 0) for a player whose machine became ready.
 // @retail 0x2bc370
 void c_ball_possession_engine::v28(long a)
 {
@@ -678,6 +707,7 @@ void c_ball_possession_engine::v28(long a)
 	}
 }
 
+// Gives the speed factor of a player: 1, and for one who carries a ball 0.75, 1 or 1.25 by the game variant.
 // @retail 0x2bc3d0
 real c_ball_possession_engine::v41(long a)
 {
@@ -701,6 +731,8 @@ real c_ball_possession_engine::v41(long a)
 	return result;
 }
 
+// Unit b picked up ball a: the first point for holding it comes after one second, and event 4 (subtype 2)
+// tells it to the players.
 // @retail 0x2bc420
 void c_ball_possession_engine::v45(long a, long b)
 {
@@ -728,6 +760,7 @@ void c_ball_possession_engine::v45(long a, long b)
 	}
 }
 
+// Unit b dropped ball a: stops the timer for the points and sends event 4 (subtype 3).
 // @retail 0x2bc4f0
 void c_ball_possession_engine::v46(long a, long b)
 {
@@ -755,6 +788,7 @@ void c_ball_possession_engine::v46(long a, long b)
 	}
 }
 
+// Weakens the camouflage of a player who carries a ball, unless the rules give the player camouflage.
 // @retail 0x2bc920
 void c_ball_possession_engine::v37(long a)
 {
@@ -772,6 +806,8 @@ void c_ball_possession_engine::v37(long a)
 	}
 }
 
+// Updates each ball of the game in every tick, or makes the ball again if there is none. mode_setting is the
+// number of balls. Only the machine in charge does this.
 // @retail 0x2bcbb0
 void c_ball_possession_engine::v40()
 {
@@ -790,6 +826,7 @@ void c_ball_possession_engine::v40()
 	}
 }
 
+// Writes a fixed text of the game's global string list into the buffer that a points to.
 // @retail 0x2bd910
 void c_oddball_hill_engine_base::v50(long a)
 {
@@ -804,7 +841,7 @@ void c_oddball_hill_engine_base::v50(long a)
 	}
 }
 
-/* a player iterator: the current player before the iterator (0x19f240) */
+/* What player_iterator_next steps through: the current player, then the position in the players. */
 struct s_player_iterator_view
 {
 	s_player *player;
@@ -813,7 +850,9 @@ struct s_player_iterator_view
 	long next;
 };
 
-/* the markers of the teams' balls and, in team games, of the other players */
+// Draws the markers of the balls and, in team games, of the teammates on the HUD of a local player. In marker
+// mode 0 a ball has a marker unless a teammate carries it, in mode 1 only while nobody does, and in the other
+// modes never. Except in mode 3, the marker of a teammate who carries a ball gets an icon for the ball.
 // @retail 0x2bc6e0
 void c_ball_possession_engine::v36(long local_player)
 {

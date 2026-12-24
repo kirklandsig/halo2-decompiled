@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): destroying and creating the
-// multisphere agent, and its kind used with the two bodies the other way round.
+// The symmetric agent handles pairs with the multisphere second. It swaps the bodies for the
+// sphere tests and returns contacts in the caller's order.
+
 #include "havok_multisphere_agents.h"
 #include <stddef.h>
 
@@ -23,20 +24,18 @@ typedef char assert_multisphere_children[
 	offsetof(c_havok_multisphere_agent, agents) + offsetof(s_havok_entry_storage, entry_count) == offsetof(c_havok_keyed_agent_owner, count) &&
 	sizeof(s_havok_sphere_entry) == 8 && offsetof(s_havok_sphere_entry, agent) == 4 ? 1 : -1];
 
-// Both sphere tables use the collection operation that releases every child,
-// then destroys the collection through its own deleting slot.
+// The sphere entries share the collection layout, so collection cleanup can release the child
+// agents and then delete their owner.
 void c_havok_multisphere_agent::cleanup()
 {
 	((c_havok_keyed_agent_owner *)this)->havok_collection_agent_cleanup();
 }
 
-// Tests each sphere for overlap through the agent kept for it until the collector has enough.
 // @retail 0x2e8c80 destructor c_havok_multisphere_agent
 
-// Tests each sphere for overlap through the agent kept for it until the collector has enough.
 // @retail 0x2e8e60 deleting c_havok_multisphere_agent
 
-// Tests each sphere for overlap through the agent kept for it until the collector has enough.
+// The collector can stop the overlap tests before the agent checks every sphere.
 // @retail 0x2e8ce0
 void c_havok_symmetric_multisphere_agent::havok_multisphere_agent_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
 {
@@ -44,7 +43,6 @@ void c_havok_symmetric_multisphere_agent::havok_multisphere_agent_penetrations(s
 	c_havok_multisphere_agent::havok_multisphere_agent_penetrations((s_havok_child_query_body const *)b, a, input, &flipped);
 }
 
-// Finds the closest points of each sphere through the agent kept for it.
 // @retail 0x2e8d40
 void c_havok_symmetric_multisphere_agent::havok_multisphere_agent_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
 {
@@ -52,7 +50,7 @@ void c_havok_symmetric_multisphere_agent::havok_multisphere_agent_closest_points
 	c_havok_multisphere_agent::havok_multisphere_agent_closest_points((s_havok_child_query_body const *)b, a, input, &flipped);
 }
 
-// Collects the contacts of each sphere through the agent kept for it.
+// Only contacts added by this pair need their normals reversed.
 // @retail 0x2e8da0
 void c_havok_symmetric_multisphere_agent::havok_multisphere_agent_collect_contacts(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
 {
@@ -66,14 +64,14 @@ void c_havok_symmetric_multisphere_agent::havok_multisphere_agent_collect_contac
 	}
 }
 
-// Creates the agent for a multisphere against another shape.
 // @retail 0x2e8e00
 c_havok_multisphere_agent *__cdecl havok_multisphere_agent_create(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager)
 {
 	return new c_havok_multisphere_agent(a, b, input, manager);
 }
 
-// Casts each sphere along the path, always through the agent kept for the first sphere.
+// Reversing the path preserves relative motion when the bodies swap places. The base agent
+// uses the first sphere's agent for every sphere in the cast.
 // @retail 0x2e8e90
 void c_havok_symmetric_multisphere_agent::havok_multisphere_agent_linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector)
 {
@@ -95,13 +93,10 @@ void c_havok_symmetric_multisphere_agent::havok_multisphere_agent_linear_cast(s_
 	}
 }
 
-// Creates the agent for a shape pair with a multisphere as the second shape.
 // @retail 0x2e8fb0 destructor c_havok_symmetric_multisphere_agent
 
-// Creates the agent for a shape pair with a multisphere as the second shape.
 // @retail 0x2e8f80 deleting c_havok_symmetric_multisphere_agent
 
-// Creates the agent for a shape pair with a multisphere as the second shape.
 // @retail 0x2e8fc0
 c_havok_multisphere_agent *__cdecl havok_multisphere_agent_create_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager)
 {

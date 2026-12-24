@@ -1,8 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): creating an object holding a child
-// object and a counted handle from a description; constructing, in place, a
-// cleared object; and copying an object's description out, as a free
-// function.
+// The tree shape callbacks prepare an empty description or build a shape from a filled one.
+// A separate callback exports the description of a paired shape.
 #include <new>
 #include "havok_shape_base.h"
 #include "havok_reference.h"
@@ -46,7 +44,7 @@ struct c_shape_library_base_a : c_havok_tree_child_owner
 	virtual ~c_shape_library_base_a();
 };
 
-// Creates a shape that retains both its child collection and the tree used to query it.
+// The new shape retains both the child collection and the tree used to query it.
 // @retail 0x2fdff0
 c_shape_library_base_a *__cdecl havok_tree_type_create(s_havok_tree_shape_description const &info)
 {
@@ -74,7 +72,7 @@ struct s_havok_empty_tree_description : s_havok_empty_shape_pair
 	s_havok_empty_tree_description() : tree_code(0) {}
 };
 
-// Constructs an empty tree shape description in the supplied storage.
+// The caller supplies storage for the description. All three fields start at zero.
 // @retail 0x2fe050
 void __cdecl havok_tree_type_init_description(void *memory)
 {
@@ -98,7 +96,7 @@ public:
 	void havok_paired_shape_export_description(s_havok_paired_shape_description *out) const;
 };
 
-// Copies the user value, bounding shape and ray target into a paired shape description.
+// A paired shape stores a user value and separate references for bounds and ray tests.
 // @retail 0x2fe0a0
 void __cdecl havok_paired_shape_get_description(c_havok_paired_shape_source const *object, s_havok_paired_shape_description *out)
 {

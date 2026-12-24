@@ -1,3 +1,6 @@
+// @flags /O2 /arch:SSE /Gr
+/* Computes the next move of a character from its physics state and input: the code of the current mode sets
+   the velocity, then a change of the collision shape is allowed if the new shape fits. */
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "globals.h"
@@ -5,12 +8,12 @@
 #include "real_math_types.h"
 #include "object_tag_definitions.h"
 #include <new>
-// @flags /O2 /arch:SSE /Gr
 
 struct s_shape_state;
 struct s_biped_ragdoll_state;
 struct s_biped_physics_move;
 struct s_biped_physics_output;
+/* a collision shape of the physics library; v5 returns its type */
 class c_z_shape_view
 {
 public:
@@ -54,8 +57,7 @@ bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long comp
 
 static __forceinline long real_to_long(real value);
 
-/* the shape the input carries. It is read at each use: retail loads it again around the shape's
-   virtual calls */
+/* The shape that the input asks for. It is read again at each use to match the original's code. */
 #define INPUT_SHAPE(input) (*(c_z_shape_view **)((input) + 0x14c))
 
 void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
@@ -64,7 +66,9 @@ bool __stdcall object_set_placement(long object_index, point3f const *position, 
 #include "bit_vector.h"
 #include "vector_products.h"
 
-// Calculates the next move, tests whether the requested shape fits and optionally advances the object.
+// Computes the next move into move from the state (physics) and the input (output). Bit 1 of the move's
+// flags tells that the requested shape is in use already, fits, or is a sphere, which is not tested. If bit
+// 5 of the definition's flags is set, the object gets the velocity and its new position here.
 // @retail 0x1e55d0
 void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
@@ -90,6 +94,7 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	case 3: biped_ragdoll_update_motion(input, (s_biped_ragdoll_state *)(state + 0x10), out); break;
 	case 6:
 	{
+		/* state[1] counts down in every mode; a lunge sets it to 0.3 seconds. */
 		real ticks = (real)g_game_time_globals->ticks_per_second * 0.3f;
 		long rounded;
 		rounded = real_to_long(ticks);
@@ -116,7 +121,7 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 		if (same) *(dword *)out |= 2;
 		else if ((shape = INPUT_SHAPE(input))->v5() == 7)
 		{
-			/* a capsule just inside the shape, tested at the component's position */
+			/* Tests a capsule slightly thinner than the requested one, at the body's place but a little higher. */
 			shape = INPUT_SHAPE(input);
 			real margin = g_havok_contact_margin + 0.001f;
 			real radius = g_havok_contact_margin > *(real *)((byte *)shape + 0xc) - margin ? g_havok_contact_margin : *(real *)((byte *)shape + 0xc) - margin;

@@ -1,6 +1,6 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* PLAYER_COLOR_SCREEN_REFRESH.CPP: refreshing the player color screen (built with SSE,
-   apart from its neighbours in profile_and_variant_screens.cpp) */
+/* The update of the screen where a player picks one of the four colors of the profile. The rest of the
+   screen is in profile_and_variant_screens.cpp. */
 
 #include <string.h>
 #include "base_definitions.h"
@@ -15,7 +15,7 @@
 
 void model_widget_show_player(c_ui_model_view *widget, dword const *appearance, long type);
 
-/* a screen that edits the profile settings, keeping a copy to restore */
+/* A screen that edits the profile settings. It keeps a copy of them to restore. */
 class c_profile_setting_screen : public c_screen_with_menu
 {
 public:
@@ -29,8 +29,7 @@ public:
 	dword settings[0x78];
 };
 
-/* the player color screen (vtable 0x45d398): one screen for each of the
-   four colors */
+/* The player color screen. index says which of the four colors it edits. */
 class c_player_color_screen : public c_profile_setting_screen
 {
 public:
@@ -45,6 +44,8 @@ public:
 	long index;
 };
 
+// Puts the focused color into the edited profile, unless the screen is closing, and shows the profile's
+// colors on the two player models. A value outside -1 to 17 leaves the color as it was.
 // @retail 0x2cb350
 void c_player_color_screen::v3()
 {

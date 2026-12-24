@@ -1,26 +1,24 @@
 // @flags /O2 /GL- /Ob1
-// Havok (third-party physics library): the shared object of kind 1, built
-// with one reference and destroyed as its base is.
-// The global instance and allocated instances use the same lifetime interface.
+// The shared deactivator and individually allocated instances both start
+// with one reference and use the same cleanup when destroyed.
+
 #include "havok_shared_deactivator.h"
 #include <new>
 
-// Provides the reference base shared by the entity deactivator and class descriptors.
+// Type descriptors and deactivators share this reference base.
 // @retail 0x3192b0
 c_havok_typed_reference_base::~c_havok_typed_reference_base()
 {
 }
 
-// Provides a shared entity deactivator that returns false for both deactivation tests.
 // @retail 0x3192c0
 __forceinline c_havok_shared_deactivator::c_havok_shared_deactivator()
 {
 }
 
-// The deleting wrapper calls the shared teardown before optionally releasing storage.
 // @retail 0x3192d0 deleting c_havok_shared_deactivator
 
-// Allocates and constructs a deactivator that returns false for both sleep tests.
+// The factory records the allocation size so deletion can return the block under tag 0x26.
 // @retail 0x31c4f0
 c_havok_shared_deactivator *__cdecl havok_deactivator_create_no_sleep()
 {

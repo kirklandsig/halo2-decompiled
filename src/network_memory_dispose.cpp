@@ -1,9 +1,12 @@
 // @flags /O2 /Gr
+/* The network releases its connections and heap allocator when a memory stage ends.
+   The simulation uses the stage's pools for views and a shared registry for entity and event types. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "session_channel_observer.h"
 #include "network_lifecycle.h"
-#if GAME_BUILD // for the two tables below
+#if GAME_BUILD // The PC game uses the class constructors to restore both virtual tables.
 #include <new.h>
 #include "simulation_entity_table.h"
 #include "simulation_event_dispatch_and_controls.h"
@@ -23,7 +26,7 @@ struct s_flagged
 	bool is_valid;
 };
 
-#if !GAME_BUILD // stand-ins for two tables, which the whole game has from their classes
+#if !GAME_BUILD // These arrays supply table addresses only. They contain no callable entries.
 byte g_simulation_event_dispatcher_stub_table[4];
 byte g_simulation_entity_stub_table[4];
 #endif
@@ -43,7 +46,8 @@ long g_network_memory_end;
 
 void __stdcall network_observer_dispose_connections(void *p);
 
-// Closes all connections and forgets the memory of connections, streams, views and heap.
+// Connections close before the view pools become invalid. The physical memory stage
+// reclaims the blocks for the pools, connections, streams and heap together.
 // @retail 0x81f80
 void network_memory_dispose(void)
 {
@@ -51,7 +55,8 @@ void network_memory_dispose(void)
 
 	if (g_simulation_distribution)
 	{
-#if GAME_BUILD // the real tables: a call through the checker's empty stand-ins would jump nowhere
+#if GAME_BUILD
+		// Virtual calls in the PC game need the tables of the event dispatcher and entity table.
 		new (&g_simulation_distribution->event_dispatcher_vtable) c_simulation_event_dispatcher();
 		new (&g_simulation_distribution->entity_table_vtable) c_entry_table();
 #else
@@ -98,19 +103,23 @@ void network_memory_dispose(void)
 	g_network_memory_start = 0;
 	g_network_memory_end = 0;
 }
+
 #include "simulation_event_dispatch_and_controls.h"
 #include <new>
 
 struct s_simulation_view_initial_fields;
 void simulation_view_construct(s_simulation_view_initial_fields *fields);
 
+// The wrapper keeps the constructor call out of line to match the original code.
 #pragma inline_depth(0)
-static __forceinline void simulation_view_construct_allocated(s_simulation_view_initial_fields *arg_0)
+static __forceinline void simulation_view_construct_allocated(s_simulation_view_initial_fields *fields)
 {
- simulation_view_construct(arg_0);
+ simulation_view_construct(fields);
 }
 #pragma inline_depth(8)
-// Allocates a view and, when replication is in use, its replication data; its index or -1.
+
+// The result is a view index or NONE if the view pool is full. When replication is available,
+// the second pool uses the same slot and salt for the view's replication data.
 // @retail 0x821c0
 long simulation_view_allocate(void **allocated_view, c_replication_view_storage **out_storage)
 {
@@ -136,7 +145,6 @@ long simulation_view_allocate(void **allocated_view, c_replication_view_storage 
 	*out_storage = storage;
 	return index;
 }
-
 
 class c_game_engine_player_entity_definition;
 class c_game_engine_statborg_entity_definition;
@@ -225,7 +233,8 @@ extern c_device_touch_event g_simulation_event_device_touch;
 extern c_game_engine_event g_simulation_event_game_engine;
 extern c_game_engine_request_boot_player_event g_simulation_event_boot_player_request;
 
-// Fills the registry with the 17 entity and 26 event definitions and returns the counts.
+// The slots assign type numbers to 17 entities and 26 events. The simulation uses the same
+// numbers to look up their priorities and timeouts in the network configuration.
 // @retail 0x82240
 void __stdcall simulation_definitions_register(s_simulation_definition_registry *registry,
 	long *entity_count, long *event_count)

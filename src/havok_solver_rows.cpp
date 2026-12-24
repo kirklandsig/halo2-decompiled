@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok solver row construction: transform constraint axes into each body's
-// space, compute inverse effective mass, and append Jacobians and operations.
+// The solver builds Jacobian rows for joints and contacts. Each row describes how the two bodies
+// respond along a constraint axis. A separate stream tells the solver how to use the rows.
 #include "havok_solver_rows.h"
 #include "havok_constraint_dependencies.h"
 #include <math.h>
@@ -50,7 +50,6 @@ static inline __m128 angular_diagonal_terms(__m128 const &a, __m128 const &b,
 	return _mm_add_ps(a_weighted, b_weighted);
 }
 
-// Retail keeps this helper inline in the conditional row-construction path.
 static __forceinline void store_body_axis(__m128 &result, __m128 const &axis, s_havok_jacobian_body_input const *body)
 {
 	if (body->axes_already_local)
@@ -59,7 +58,8 @@ static __forceinline void store_body_axis(__m128 &result, __m128 const &axis, s_
 		result = rotated_axis(axis, body);
 }
 
-// A single angular error row and its four-byte operation.
+// The dot product of the two error vectors sets the correction for one angular row.
+// The operation takes four bytes.
 // @retail 0x31e7b0
 void __cdecl havok_solver_add_angular_correction(s_havok_angular_alignment_input const *input,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
@@ -89,7 +89,7 @@ void __cdecl havok_solver_add_angular_correction(s_havok_angular_alignment_input
 	row->b.m128_f32[3] = error;
 }
 
-// One row per supplied axis, with a scalar operation value for each row.
+// The friction axes share a target velocity. Each row uses its own angular error.
 // @retail 0x31e900
 void __cdecl havok_solver_add_angular_friction(s_havok_angular_friction_input const *input,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
@@ -123,7 +123,7 @@ void __cdecl havok_solver_add_angular_friction(s_havok_angular_friction_input co
 	output->operations = (unsigned long *)op;
 }
 
-// An angular row with lower/upper impulse bounds and half inverse mass.
+// The solver halves the reciprocal diagonal for this row and applies lower and upper impulse limits.
 // @retail 0x31f000
 void __cdecl havok_solver_add_angular_limits(s_havok_angular_limit_input const *input,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
@@ -157,8 +157,7 @@ void __cdecl havok_solver_add_angular_limits(s_havok_angular_limit_input const *
 	row->a.m128_f32[3] *= 0.5f;
 }
 
-// A linear velocity row at a common point, retaining its diagonal as well
-// as its reciprocal for the solver's velocity operation.
+// Both bodies use the same contact point. The velocity operation needs the diagonal and its reciprocal.
 // @retail 0x31ea90
 void __cdecl havok_solver_add_linear_friction(s_havok_linear_friction_input const *input,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
@@ -200,7 +199,7 @@ void __cdecl havok_solver_add_linear_friction(s_havok_linear_friction_input cons
 	row->linear.m128_f32[3] = bias;
 }
 
-// Constrain the projected separation between two world-space points.
+// The solver projects the separation of the two world points onto the constraint axis.
 // @retail 0x31ec30
 void __cdecl havok_solver_add_linear_correction(s_havok_linear_axis_input const *input,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
@@ -231,7 +230,7 @@ void __cdecl havok_solver_add_linear_correction(s_havok_linear_axis_input const 
 	output->operations = op + 1;
 }
 
-// A projected separation row with lower and upper operation bounds.
+// The operation bounds the correction along the supplied axis from above and below.
 // @retail 0x31ee10
 void __cdecl havok_solver_add_linear_limits(s_havok_linear_limit_input const *input,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
@@ -272,7 +271,7 @@ void __cdecl havok_solver_add_linear_limits(s_havok_linear_limit_input const *in
 extern __declspec(align(16)) const float g_havok_identity_transform[16];
 #define solver_identity_axes g_havok_identity_transform
 
-// Three Cartesian rows between world-space points.
+// Three rows constrain the separation of the pivots along the world axes.
 // @retail 0x31f3e0
 void __cdecl havok_solver_constrain_world_pivots(__m128 const *point_a, __m128 const *point_b,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
@@ -316,7 +315,7 @@ static inline __m128 transform_point(s_havok_joint_body_transform const *transfo
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-// Transform local pivots and constrain their three world-space components.
+// Each pivot starts in its own body's coordinates. The three constraints use world axes.
 // @retail 0x31f160
 void __cdecl havok_solver_constrain_local_pivots(s_havok_joint_body_transform const *transform_a,
 	s_havok_joint_body_transform const *transform_b, __m128 const *pivot_a, __m128 const *pivot_b,
@@ -401,7 +400,7 @@ typedef char friction_state_size[sizeof(s_havok_contact_friction_state) == 64 ? 
 typedef char contact_property_flags_offset[offsetof(s_havok_solver_contact_properties, flags) == 24 ? 1 : -1];
 typedef char contact_state_tangent_offset[offsetof(s_havok_contact_friction_state, tangent_a) == 32 ? 1 : -1];
 
-// Explicit aligned stores retain the closest contact-row register allocation.
+// The aligned stores and inline helpers below match the original's code.
 static inline void havok_contact_store_local_axis(__m128 &result, __m128 const &axis, s_havok_jacobian_body_input const *body)
 {
 	if (body->axes_already_local)
@@ -410,7 +409,6 @@ static inline void havok_contact_store_local_axis(__m128 &result, __m128 const &
 		_mm_store_ps((float *)&result, rotated_axis(axis, body));
 }
 
-// Retail inlines both normalization sites in the contact builder.
 static __forceinline __m128 normalized_axis(__m128 const &axis)
 {
 	__m128 square = _mm_mul_ps(axis, axis);
@@ -422,7 +420,7 @@ static __forceinline __m128 normalized_axis(__m128 const &axis)
 	return _mm_mul_ps(_mm_shuffle_ps(factor, factor, 0), axis);
 }
 
-// Retail also inlines the normal-row and friction-row coupling calculations.
+// The same coupling terms link pairs of contact normals and pairs of friction axes.
 static __forceinline __m128 linear_coupling_terms(s_havok_linear_jacobian_row const *a,
 	s_havok_linear_jacobian_row const *b, s_havok_jacobian_body_input const *body_a,
 	s_havok_jacobian_body_input const *body_b)
@@ -445,8 +443,7 @@ static __forceinline float linear_coupling(s_havok_linear_jacobian_row const *a,
 	return sum_three(linear_coupling_terms(a, b, body_a, body_b));
 }
 
-// The output reference keeps friction coupling and its inverse determinant
-// in the separate scalar stack slots used by retail.
+// The output reference keeps the coupling separate from the inverse determinant to match the original's code.
 static __forceinline void havok_contact_compute_tangent_coupling(float &result, s_havok_linear_jacobian_row const *a,
 	s_havok_linear_jacobian_row const *b, s_havok_jacobian_body_input const *body_a,
 	s_havok_jacobian_body_input const *body_b)
@@ -457,33 +454,30 @@ static __forceinline void havok_contact_compute_tangent_coupling(float &result, 
 	_mm_store_ss(&result, xyz);
 }
 
-// The wide argument retains retail's x87 float copy and the preceding SIMD
-// reduction's address scheduling; a plain float assignment uses integer moves.
+// The wider argument preserves the original's store sequence.
 static __forceinline void havok_contact_store_friction_radius(float &result, double value)
 {
 	result = value;
 }
 
-// By-value operands retain retail's proposed-shift spill and selection order.
+// These helpers take values by copy to match the original's code.
 static __forceinline float contact_minimum(float a, float b)
 {
 	return a < b ? a : b;
 }
 
-// By-value negation retains retail's normal-accumulation and bias-store order.
 static __forceinline float havok_contact_negate_separation(float value)
 {
 	return -value;
 }
 
-// Keep the local cursor in its stack slot and preserve the loop-exit reload order.
 static __forceinline void havok_contact_advance_operation_cursor(unsigned long *volatile &cursor, unsigned long *position)
 {
 	cursor = position + 1;
 }
 
-// Contact normal rows, optional coupled pairs, a two-axis friction block,
-// and a radius-scaled angular friction row for a multi-point manifold.
+// Each contact contributes a normal row. The contacts share two friction axes at their mean position.
+// Multiple contacts can also resist rotation about the normal.
 // @retail 0x31f620
 void __cdecl havok_contact_build(void const *points_, long count,
 	void *properties_, void *solver_data_, void const *input_, void *output_)
@@ -509,8 +503,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 	float total_friction = 0.0f;
 	__m128 position_sum = _mm_setzero_ps();
 	__m128 normal_sum = _mm_setzero_ps();
-	// The volatile accesses below keep this local cursor on the stack across
-	// paired/unpaired paths, leaving retail's point-pointer register available.
+	// The volatile accesses keep the cursor on the stack to match the original's code.
 	unsigned long *op = (unsigned long *)(header + 1);
 	s_havok_solver_contact_point const *point = points;
 	s_havok_solver_contact_properties *property = properties;
@@ -536,8 +529,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 			normal_axis_a = _mm_load_ps((float const *)&row->a);
 			row->b = result_b;
 		}
-		// Keep A's inverse mass load before B's; a plain sum reverses the
-		// x87 operands here. Only this existing field load is volatile.
+		// The volatile read preserves the original order of the two inverse masses.
 		float diagonal = *(float const volatile *)&body_a->inverse_inertia.m128_f32[3]
 			+ body_b->inverse_inertia.m128_f32[3] + 1.1920928955078125e-7f;
 		diagonal += sum_three(angular_diagonal_terms(normal_axis_a, row->b, body_a, body_b));
@@ -570,12 +562,12 @@ void __cdecl havok_contact_build(void const *points_, long count,
 		}
 		else
 		{
+			// A flagged row pairs with the previous row for a joint solve.
 			float coupling = linear_coupling(row, previous_row, body_a, body_b) * input->coupling_scale;
 			unsigned long *operation = *(unsigned long * const volatile *)&op;
 			operation[-1] = 0x50803;
 			float previous_diagonal = previous_row[0].b.m128_f32[3];
-			// The wide temporary and float denominator retain retail's x87
-			// operand duplication and its single-precision reciprocal constant.
+			// The mixed precision matches the original's code.
 			double current_diagonal = row->b.m128_f32[3];
 			float inverse_determinant = 1.0f / (float)(previous_diagonal * current_diagonal - coupling * coupling);
 			previous_row[0].b.m128_f32[3] = inverse_determinant * current_diagonal;
@@ -607,6 +599,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 		bool retry;
 		do
 		{
+			// Rebuilding a degenerate tangent disables friction for this step.
 			state->tangent_b = cross_axis(state->tangent_a, normal);
 			tangent_length = sum_three(_mm_mul_ps(state->tangent_b, state->tangent_b));
 			retry = !(tangent_length > 0.001f);
@@ -696,6 +689,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 		if (count > 1)
 		{
 			bool radius_valid = true;
+			// Bit 2 requests the mean distance from the contacts to their centre.
 			while (state->flags & 4)
 			{
 				state->radius = 0.0f;

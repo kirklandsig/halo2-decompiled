@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): queries between the two sides of a
-// pair passed on to the function that runs them, with the sides changed.
+// Collision tests for a set of spheres take the triangle second. When the triangle comes first,
+// the collectors restore the caller's body order before reporting overlaps and closest points.
 #include "havok_multisphere_triangle.h"
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
@@ -8,7 +8,7 @@
 
 void __cdecl havok_multisphere_triangle_penetrations(void const *a, void const *b, void const *input, void *collector);
 
-// the query with the two sides the other way round, its pairs passed on swapped back
+// The agent reuses the triangle's barycentric terms and reports the pair on the first overlapping sphere.
 // @retail 0x2f8620
 void c_havok_triangle_multisphere_agent::get_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
@@ -16,7 +16,7 @@ void c_havok_triangle_multisphere_agent::get_penetrations(void const *a, void co
 	havok_multisphere_triangle_test_overlap(b, a, input, &swapped);
 }
 
-// the query with the two sides the other way round, its pairs passed on swapped back
+// Without an agent, the overlap test computes the triangle's terms once for the entire set.
 // @retail 0x2f8680
 void __cdecl havok_triangle_multisphere_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
@@ -24,7 +24,7 @@ void __cdecl havok_triangle_multisphere_penetrations(void const *a, void const *
 	havok_multisphere_triangle_penetrations(b, a, input, &swapped);
 }
 
-// the query with the two sides the other way round, its hits passed on as seen from the other side
+// Each sphere within tolerance contributes a point on its surface with a normal towards the triangle.
 // @retail 0x2f86e0
 void c_havok_triangle_multisphere_agent::get_closest_points(void const *a, void const *b, void const *input, void *collector)
 {

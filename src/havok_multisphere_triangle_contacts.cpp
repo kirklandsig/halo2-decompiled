@@ -1,23 +1,19 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the contacts of a shape of several
-// spheres with a triangle, kept by the pair's object: the triangle's corners
-// and the spheres' centres taken into the world, and each sphere close enough
-// to the triangle given a contact with the id its owner hands out once; a
-// sphere that moves away hands its id back. The query is marked in the timing
-// stream.
+// The multisphere agent keeps each sphere's contact ID while it stays within tolerance of the
+// triangle. Each update places the contact on the sphere's surface in world space.
+
 #include "havok_timer_marks.h"
 #include "havok_growable_array.h"
 #include "havok_triangle_distance.h"
 #include "havok_agent_queries.h"
 
-// three axes and a position (0x2da4d0)
 struct c_query_transform
 {
 	__m128 axes[3];
 	__m128 position;
 };
 
-// a point taken out of a transform's frame (0x2da610, inlined here)
+// This applies the same local-to-world transformation as c_transformed_point::transform.
 inline __m128 havok_multisphere_update_place_point(c_query_transform const *m, __m128 const *point)
 {
 	__m128 p = *point;
@@ -27,7 +23,6 @@ inline __m128 havok_multisphere_update_place_point(c_query_transform const *m, _
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-// where a body sits: two vectors, then its transform
 struct s_havok_multisphere_update_placement
 {
 	__m128 field_0;
@@ -35,7 +30,6 @@ struct s_havok_multisphere_update_placement
 	c_query_transform transform;
 };
 
-// a triangle with a radius
 struct s_havok_multisphere_update_triangle
 {
 	void const *table;
@@ -45,7 +39,7 @@ struct s_havok_multisphere_update_triangle
 	__m128 corners[3];
 };
 
-// spheres, each a centre with its radius in the fourth lane
+// The fourth component of each centre vector holds the sphere's radius.
 struct s_havok_multisphere_update_shape
 {
 	void const *table;
@@ -55,8 +49,7 @@ struct s_havok_multisphere_update_shape
 	__m128 spheres[8];
 };
 
-// one side of a query: a shape, the key of the part concerned, where it sits,
-// and the side it is a part of
+// The key identifies the part of the parent body used in this query.
 struct s_havok_multisphere_update_body
 {
 	void const *shape;
@@ -72,8 +65,7 @@ struct s_havok_multisphere_update_input
 	float tolerance;
 };
 
-// a contact: its point, with the separation in the fourth lane, its normal,
-// and its id
+// The fourth component of the contact point holds the signed separation. Overlap makes it negative.
 struct s_havok_multisphere_kept_contact
 {
 	union
@@ -100,7 +92,8 @@ public:
 	virtual void release_id(unsigned short id) {}
 };
 
-// Adds a contact for each sphere near the triangle and hands back the ids of spheres that moved away.
+// The timed update reuses existing IDs and releases them when a sphere leaves contact.
+// If the manager returns 0xffff for a new contact, the update discards that contact.
 // @retail 0x2f7c40
 void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(void const *a, void const *b, void const *input, void *collector)
 {
@@ -156,6 +149,7 @@ void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(vo
 			contact->position = _mm_add_ps(*centre, _mm_mul_ps(scale, closest.normal));
 			contact->normal = closest.normal;
 			contact->position_and_distance[3] = closest.distance - radii;
+			// The sphere pointers advance while the contact ID slots run in reverse order.
 			unsigned short held = ids[i];
 			if (held == 0xffff)
 			{

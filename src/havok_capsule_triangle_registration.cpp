@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): registering the handlers for pairs of
-// shape types in the handler table.
+// Havok (third-party physics library): registering the functions that handle a capsule and a triangle, in
+// either order, with the collision dispatcher.
 #include "havok_agent_table.h"
 
 struct s_havok_transform_agent_side;
@@ -9,17 +9,17 @@ class c_havok_triangle_capsule_agent;
 struct s_havok_capsule_query_triangle;
 class c_havok_capsule_triangle_agent;
 class c_havok_transform_type_view;
-c_havok_triangle_capsule_agent *__cdecl havok_triangle_capsule_agent_create(s_havok_capsule_query_triangle const **description, c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long arg_3);
+c_havok_triangle_capsule_agent *__cdecl havok_triangle_capsule_agent_create(s_havok_capsule_query_triangle const **description, c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long manager);
 void __cdecl havok_triangle_capsule_penetrations(void const *a, void const *b, void const *input, void *collector);
 void __cdecl havok_triangle_capsule_closest_points(void const *a, void const *b, void const *input, void *collector);
 void __cdecl havok_triangle_capsule_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-c_havok_capsule_triangle_agent *__cdecl havok_capsule_triangle_agent_create(s_havok_transform_agent_side const *description, s_havok_capsule_query_triangle const **other, s_havok_transform_factory_table **dispatcher, long arg_3);
+c_havok_capsule_triangle_agent *__cdecl havok_capsule_triangle_agent_create(s_havok_transform_agent_side const *description, s_havok_capsule_query_triangle const **other, s_havok_transform_factory_table **dispatcher, long manager);
 void __cdecl havok_capsule_triangle_penetrations(void const *a, void const *b, void const *input, void *collector);
 void __cdecl havok_capsule_triangle_closest_points(void const *a, void const *b, void const *input, void *collector);
 void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
-// registers handlers for pairs of shape types, each pair both ways round
-// where the pair differs
+// Shape type 5 is the triangle and 7 the capsule. The handlers create the agent of the pair and look for
+// penetrations, for closest points and for hits along a path, in that order.
 // @retail 0x2f7a70
 void __cdecl havok_capsule_triangle_agent_register(s_havok_collision_dispatcher *table)
 {

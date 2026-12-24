@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): clearing a flag in every entry of one
-// array and a word in every entry of another.
+// The horizon separates faces to replace from those that stay on the penetration hull.
+// Each boundary vertex records its outgoing edge so the new triangles can follow the loop.
 
 #include <xmmintrin.h>
 
@@ -28,8 +28,7 @@ struct s_havok_hull_half_edge
 	s_havok_penetration_hull_face *face;
 };
 
-// a hull's triangle: its plane, its three edges, and a mark: 0 when not
-// reached yet, otherwise what the plane test gave
+// A zero mark means the face is unvisited. The search saves the plane test result on each visit.
 struct s_havok_penetration_hull_face
 {
 	__m128 normal;
@@ -38,14 +37,12 @@ struct s_havok_penetration_hull_face
 	char mark;
 };
 
-// a vertex: its position, and an edge leading out of it
 struct s_havok_hull_boundary_vertex
 {
 	__m128 position;
 	s_havok_hull_half_edge const *edge;
 };
 
-// a face seen as the plane that narrows an interval
 class c_havok_hull_clipping_plane
 {
 public:
@@ -70,6 +67,7 @@ public:
 	int havok_hull_collect_horizon_edges(int *count, s_havok_hull_half_edge const **found, s_havok_penetration_hull_face *face, __m128 const *point);
 };
 
+// Reset both the face marks and the outgoing horizon edges before another walk.
 // @retail 0x30a810
 void c_havok_penetration_hull::clear_marks()
 {
@@ -84,9 +82,9 @@ void c_havok_penetration_hull::clear_marks()
 	}
 }
 
-// visits the faces across the given face's edges that the interval along
-// the point's ray has not ruled out yet, noting each edge whose face lies
-// beyond; 2 when the interval became empty
+// Follow faces marked 1 and collect edges on their neighbors marked 2. Mark 4 means the
+// projection interval is empty and ends the search with result 2. The last edge found
+// serves as the starting edge for the new triangles.
 // @retail 0x30a880
 int c_havok_penetration_hull::havok_hull_collect_horizon_edges(int *count, s_havok_hull_half_edge const **found, s_havok_penetration_hull_face *face, __m128 const *point)
 {
@@ -120,6 +118,7 @@ int c_havok_penetration_hull::havok_hull_collect_horizon_edges(int *count, s_hav
 			*found = twin;
 		}
 	}
+	// Give discarded faces the largest distance and return them to the pool for reuse.
 	face->distance = 3.40282347e+38f;
 	faces[face_count] = face;
 	face_count++;

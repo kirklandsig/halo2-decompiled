@@ -1,9 +1,14 @@
+// @flags /O2 /Gr
+/* The widgets of objects: antennas, cloths and liquids that hang on an object and move by themselves. This
+   file keeps the list of widgets of each object and hands the work on to the code of the widget's type. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "render_view_storage.h"
 #include "data_array.h"
 #include "effects.h"
 
+/* what the render queue sorts its draws by */
 struct s_sort_record
 {
 	word index;
@@ -25,10 +30,10 @@ long material_stage_choose_variant(long tag, long stage, long pass, bool first, 
 void render_queue_add_surface(short group, long tag, long kind, real distance, t_record_fill fill,
 	dword value, t_41490_callback callback, void *context, point3f const *position);
 
-// @flags /O2 /Gr
-
-/* the widget types (antenna, cloth, light volume...): a table of 0x38 byte
-   entries keyed by the tag group, with a set of callbacks each */
+/* A widget type: its tag group (key) and its functions. Some fields hold something else than their names say:
+   unknown14 disposes of the type, advance_simulation takes the elapsed seconds, tag_index is the function
+   that draws one pass of a surface (0 when the type does not use the render queue), callback draws the
+   surface when it is sorted by depth, and get_kind returns the material. */
 struct s_widget_type
 {
 	long key;
@@ -47,7 +52,7 @@ struct s_widget_type
 	void (__stdcall *draw)(short group, long handle);
 };
 
-/* one widget attached to an object (12 bytes) */
+/* One widget of an object. handle is its index in the pool of its type; next is the object's next widget. */
 struct s_widget
 {
 	word identifier;
@@ -56,6 +61,7 @@ struct s_widget
 	long next;
 };
 
+/* a widget that an object's definition asks for: the tag group of its type, and its own tag */
 struct s_widget_reference
 {
 	long key;
@@ -111,9 +117,11 @@ void liquids_dispose(void);
 long __stdcall liquid_create_or_retarget(long, long);
 void __stdcall liquid_delete(long);
 void __stdcall liquids_update(real);
-/* folded with retail 0x24dc50 (ret 8; c_game_engine::v2(long, long) in src/game_engine_defaults.cpp) */
+
+/* for the functions that a cloth does not need */
 static void __stdcall widget_null_callback(long, long) {}
 
+/* antenna, cloth and liquid */
 s_widget_type g_object_widget_type_table[3] =
 {
 	{
@@ -166,6 +174,7 @@ s_widget_type g_object_widget_type_table[3] =
 	}
 };
 
+/* Finds the widget type with a tag group, or NONE. */
 PRIVATE short widget_type_find(long key)
 {
 	short i;
@@ -179,7 +188,7 @@ PRIVATE short widget_type_find(long key)
 	return NONE;
 }
 
-// Allocates the widget pool and initializes each registered widget type.
+// Allocates the pool of 64 widgets and initializes each widget type.
 // @retail 0xd4830
 void object_widgets_initialize(void)
 {
@@ -225,7 +234,8 @@ void object_widgets_on_map_unload(void)
 	g_object_widgets->valid = 0;
 }
 
-// Passes the elapsed frame time to each widget type with an update callback.
+// Moves the widgets of all objects on by a frame. The parameter is not an object: it holds the elapsed
+// seconds, a real passed as a long. It is read through a pointer to match the original's code.
 // @retail 0xd4db0
 void __stdcall object_widgets_update_frame(long object_index)
 {
@@ -239,6 +249,8 @@ void __stdcall object_widgets_update_frame(long object_index)
 	}
 }
 
+// Creates the widgets that a new object's definition asks for and links them to the object. A widget is left
+// out when its type fails to create it.
 // @retail 0xd4900
 void object_widgets_new(long object_index)
 {
@@ -290,6 +302,7 @@ void object_widgets_new(long object_index)
 	}
 }
 
+// Deletes all widgets of an object.
 // @retail 0xd4a60
 void object_widgets_delete(long object_index)
 {
@@ -312,6 +325,8 @@ void object_widgets_delete(long object_index)
 	object->widget_head = NONE;
 }
 
+// Deletes the one widget of an object that has the given handle, whatever its type. The first widget in the
+// list is handled apart from the others.
 // @retail 0xd4ae0
 void object_widget_delete(long object_index, long handle)
 {
@@ -359,7 +374,10 @@ void object_widget_delete(long object_index, long handle)
     }
 }
 
-// Selects a shader variant and fills the material sort record for a drawable pass and stage.
+// Fills the sort record of a surface for one pass and stage of its material: the shader variant and the
+// shader data. Returns false when the material draws nothing in that stage. Stages 3 and 10 have their own
+// variants; that of stage 10 depends on bits 4 and 5 of the view's flags. The two tag groups tested are those
+// of the particles, whose material comes from their tag interface.
 // @retail 0xd4bc0
 bool __stdcall render_queue_fill_surface_record(long tag, long context, long pass, long stage,
 	long entry, long handle, void *record)
@@ -396,7 +414,9 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long pas
 
 
 
-// Queues or draws the widgets attached to an object when the current render group allows them.
+// Draws the widgets of an object in a render group, through the render queue or directly, as their type does.
+// Group 1 is drawn only when the flags have bit 0x1000, group 2 only with 0x2000. The material's level of
+// detail is always that of a distance of 640.
 // @retail 0xd4cf0
 void __stdcall object_widgets_submit_for_draw(long object_index, short group, dword flags)
 {

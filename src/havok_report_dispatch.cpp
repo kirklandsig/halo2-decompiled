@@ -1,4 +1,6 @@
 // @flags /O2 /GL- /GX
+// The default physics error handler formats reports even though the game discards them.
+
 #include "havok_default_error_handler.h"
 
 void __cdecl havok_ignore_level_zero_report(char const *text);
@@ -7,8 +9,7 @@ void __cdecl havok_ignore_level_two_report(char const *text);
 void __cdecl havok_ignore_level_three_report(char const *text);
 void __cdecl havok_ignore_unknown_report_level();
 
-// Format a source location, report id, title and message, then dispatch by
-// level. The retail output callbacks all share an empty implementation.
+// Levels 0 through 3 receive the formatted text. Other levels call a handler without the text.
 // @retail 0x2d8080
 void c_havok_default_error_handler::show(long level, char const *title, long id,
 	char const *message, char const *file, long line, s_havok_boolean_flag flag)

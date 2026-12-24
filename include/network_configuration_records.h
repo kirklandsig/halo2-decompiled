@@ -1,14 +1,14 @@
+// The network configuration controls sessions, simulation updates and bandwidth.
+// The game starts with values from network_configuration_set_defaults. It can replace them
+// with network_configuration.dat from Xbox Live title storage.
+
 #ifndef NETWORK_CONFIGURATION_RECORDS_H
 #define NETWORK_CONFIGURATION_RECORDS_H
 
 #include "base_definitions.h"
 #include <wchar.h>
 
-// The network configuration (retail g_network_tuning_configuration, 0x1730 bytes): the tuning values of the
-// network session, the simulation and the bandwidth controller. network_configuration_set_defaults
-// fills it in; it can be replaced by a .dat configuration file (the wide string in
-// src/network_tuning_defaults.cpp), downloaded from Xbox Live title storage through the online file g_network_configuration_online_file. The field names give their offsets.
-
+// Each new link connection uses the retry and timeout settings in this part of the configuration.
 struct s_connection_config
 {
 	long retry_interval;
@@ -32,8 +32,7 @@ struct s_network_configuration_entry_d20
 	real maximum_priority;
 };
 
-/* The handler passes the 32 bits at +8 as an integer argument. */
-/* the events that the host and its clients send each other */
+/* The event handler receives the 32 bits of maximum_distance at offset 8 as an integer argument. */
 enum e_simulation_event
 {
 	_simulation_event_damage_aftermath,  /* an object took damage */
@@ -63,9 +62,7 @@ enum e_simulation_event
 	_simulation_event_vehicle_entry,  /* a client asks to enter a vehicle seat */
 	_simulation_event_player_boot,  /* a player is to be removed from the game */
 	number_of_simulation_events,
-};
-
-struct s_simulation_event_configuration
+};struct s_simulation_event_configuration
 {
 	real fixed_priority;
 	long unknown04;
@@ -100,7 +97,7 @@ struct s_network_configuration_entry_f28
 	real driven_vehicle_bonus;
 };
 
-/* Entity readers use the weight, the maximum distance and the update block at +0x10. */
+/* Entity definitions read the creation weight and distance here. Update priorities start at offset 0x10. */
 struct s_creation_weight
 {
 	real weight;
@@ -115,6 +112,7 @@ typedef char assert_creation_weight_size[(sizeof(s_network_configuration_entry_f
 struct s_network_configuration
 {
 	byte unknown0[0x10];
+	// The bandwidth estimator takes a pointer to the first of these nine settings.
 	real sample_trim_fraction;
 	long minimum_sample_count;
 	long bandwidth_reserve;
@@ -214,6 +212,7 @@ struct s_network_configuration
 	real nearby_relevance_radius;
 	/* Gives the creation priority, maximum distance and update priorities of each entity type */
 	long quality_level_count;
+	// The connection rating compares each measurement with its best and worst values in this order.
 	union
 	/* Gives the milliseconds after which a waiting event without priority or timeout is made to expire */
 	{
@@ -238,6 +237,7 @@ struct s_network_configuration
 	long state_send_retry_time;
 	long maximum_failed_join_count;
 	long client_recovery_time;
+	// Event and entity settings follow the type numbers assigned by simulation_definitions_register.
 	union
 	{
 		s_network_configuration_entry_d20 simulation_event_settings[number_of_simulation_events];
@@ -432,7 +432,7 @@ struct s_network_configuration
 
 typedef char assert_network_configuration_size[(sizeof(s_network_configuration) == 0x1730) ? 1 : -1];
 
-// an online file: a buffer that can be refreshed from Xbox Live title storage
+// An online file pairs a download buffer with a callback that supplies its default contents.
 struct s_online_file;
 
 struct s_online_file_definition
@@ -474,8 +474,13 @@ struct s_online_file
 	long unknown2c;
 };
 
+// The download buffer of g_network_configuration_online_file is the live configuration itself.
 extern s_network_configuration g_network_configuration;
+
 extern s_online_file g_network_configuration_online_file;
+
+/* Event senders read the timeout at offset 4 in each 0x14-byte entry. */
+
 
 void network_configuration_initialize();
 void network_configuration_set_defaults();

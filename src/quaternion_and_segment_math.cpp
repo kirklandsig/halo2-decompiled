@@ -1,5 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
-/* QUATERNION_AND_SEGMENT_MATH.CPP: language and region codes, quaternion and ray math */
+/* Math on quaternions (blending, and transforms made with them), on line segments, spheres, triangles and
+   boxes. The file also holds the letter codes of the languages and the region of the console. */
 
 #include "base_definitions.h"
 #include "segment_sphere.h"
@@ -13,13 +14,14 @@
 
 inline void decal_flatten_point(real const *point, short axis, bool side, point2f *out);
 
+/* the region once it is known, or NONE */
 long g_console_cached_region = -1;
 
 void quaternion_make_unit(quaternionf *q);
 void quaternion_product(quaternionf const *a, quaternionf const *b, quaternionf *out);
 short vector3f_get_dominant_axis(vector3f const *v);
 
-// Returns the short letter code of a language, or an empty string.
+// Returns the short letter code of a language (1 to 8), or an empty string for any other number.
 // @retail 0x11cb00
 char const *language_get_code(
 	long language)
@@ -56,7 +58,8 @@ char const *language_get_code(
 	return name;
 }
 
-// Returns the region the console was sold in, asking for it only the first time.
+// Returns the region the console was sold in, asking for it only the first time: 0 North America, 1 Japan,
+// 2 the rest of the world, 3 the region of consoles still at the factory. An unknown region counts as 0.
 // @retail 0x11cbb0
 long console_get_region()
 {
@@ -84,7 +87,8 @@ long console_get_region()
 	return g_console_cached_region;
 }
 
-// Mixes two quaternions linearly along the shorter way and normalizes the result.
+// Mixes two quaternions linearly along the shorter way and normalizes the result. The first argument is the
+// result at t = 0, the second at t = 1.
 // @retail 0x11d950
 void quaternion_blend_linear(
 	quaternionf const *b,
@@ -104,6 +108,7 @@ void quaternion_blend_linear(
 	quaternion_make_unit(out);
 }
 
+/* The working values of quaternion_blend_spherical, in one struct to match the original's code. */
 struct s_quaternion_arc_terms
 {
 	real angle_cosine;
@@ -115,7 +120,10 @@ struct s_quaternion_arc_terms
 	};
 };
 
-// Mixes two quaternions along the arc between them, or snaps to one when they nearly coincide.
+// Mixes two quaternions along the arc between them, from a at t = 0 to b at t = 1. When they nearly coincide
+// or are nearly opposite, t is rounded to 0 or 1 and the result is one of the two. When their product is
+// negative, only the sign of b's weight changes and the angle stays the longer one. The result is not
+// normalized.
 // @retail 0x11da10
 void quaternion_blend_spherical(
 	quaternionf const *a,
@@ -123,25 +131,25 @@ void quaternion_blend_spherical(
 	quaternionf *out,
 	real t)
 {
-	s_quaternion_arc_terms local_0;
-	local_0.first_weight = 1.f - t;
-	local_0.angle_cosine = a->j * b->j + a->k * b->k + b->i * a->i + a->w * b->w;
+	s_quaternion_arc_terms arc_terms;
+	arc_terms.first_weight = 1.f - t;
+	arc_terms.angle_cosine = a->j * b->j + a->k * b->k + b->i * a->i + a->w * b->w;
 	real sin_omega;
 	real ta;
 
-	if (local_0.angle_cosine > 1.f)
-		local_0.angle_cosine = 1.f;
-	else if (-1.f > local_0.angle_cosine)
-		local_0.angle_cosine = -1.f;
-	local_0.angle = (real)acos(local_0.angle_cosine);
-	sin_omega = (real)sin(local_0.angle);
+	if (arc_terms.angle_cosine > 1.f)
+		arc_terms.angle_cosine = 1.f;
+	else if (-1.f > arc_terms.angle_cosine)
+		arc_terms.angle_cosine = -1.f;
+	arc_terms.angle = (real)acos(arc_terms.angle_cosine);
+	sin_omega = (real)sin(arc_terms.angle);
 	if (!(0.0001f > (real)fabs(sin_omega)))
 	{
 		real inv = 1.f / sin_omega;
 
-		ta = (real)sin(local_0.angle * t) * inv;
-		local_0.first_weight = (real)sin(local_0.angle * local_0.first_weight) * inv;
-		if (local_0.angle_cosine < 0.f)
+		ta = (real)sin(arc_terms.angle * t) * inv;
+		arc_terms.first_weight = (real)sin(arc_terms.angle * arc_terms.first_weight) * inv;
+		if (arc_terms.angle_cosine < 0.f)
 			ta = 0.f - ta;
 	}
 	else
@@ -150,9 +158,9 @@ void quaternion_blend_spherical(
 		__asm
 		{
 			fld t
-			fistp local_0.rounded_fraction
+			fistp arc_terms.rounded_fraction
 		}
-		if (0.f > (real)local_0.rounded_fraction)
+		if (0.f > (real)arc_terms.rounded_fraction)
 		{
 			ta = 0.f;
 		}
@@ -161,9 +169,9 @@ void quaternion_blend_spherical(
 			__asm
 			{
 				fld t
-				fistp local_0.rounded_fraction
+				fistp arc_terms.rounded_fraction
 			}
-			if ((real)local_0.rounded_fraction > 1.f)
+			if ((real)arc_terms.rounded_fraction > 1.f)
 			{
 				ta = 1.f;
 			}
@@ -172,20 +180,20 @@ void quaternion_blend_spherical(
 				__asm
 				{
 					fld t
-					fistp local_0.rounded_fraction
+					fistp arc_terms.rounded_fraction
 				}
-				ta = (real)local_0.rounded_fraction;
+				ta = (real)arc_terms.rounded_fraction;
 			}
 		}
-		local_0.first_weight = 1.f - ta;
+		arc_terms.first_weight = 1.f - ta;
 	}
-	out->i = a->i * local_0.first_weight + b->i * ta;
-	out->j = b->j * ta + local_0.first_weight * a->j;
-	out->k = b->k * ta + local_0.first_weight * a->k;
-	out->w = b->w * ta + a->w * local_0.first_weight;
+	out->i = a->i * arc_terms.first_weight + b->i * ta;
+	out->j = b->j * ta + arc_terms.first_weight * a->j;
+	out->k = b->k * ta + arc_terms.first_weight * a->k;
+	out->w = b->w * ta + a->w * arc_terms.first_weight;
 }
 
-/* p scaled by s into result (p and result may be the same point) */
+/* p and result may be the same point. */
 static __inline point3f *point3f_scale(point3f const *p, real s, point3f *result)
 {
 	result->x = s * p->x;
@@ -194,7 +202,7 @@ static __inline point3f *point3f_scale(point3f const *p, real s, point3f *result
 	return result;
 }
 
-// rotates a point by a unit quaternion
+// Rotates a point by a unit quaternion.
 __inline void quaternion_rotate_point(
 	quaternionf const *q,
 	point3f const *v,
@@ -214,7 +222,7 @@ __inline void quaternion_rotate_point(
 	out->z = v->z * m + cz * w2 + d * q->k;
 }
 
-// Combines two transforms made of a rotation, a position and a scale.
+// Combines two transforms: the result does what b does and then what a does. out may be a or b.
 // @retail 0x11dbb0
 void quaternion_transform_multiply(
 	real_quaternion_transform const *a,
@@ -249,7 +257,7 @@ void quaternion_transform_multiply(
 	out->position.z = a->position.z + out->position.z;
 }
 
-// Inverts a transform made of a rotation, a position and a scale.
+// Inverts a transform. A scale of 0, which has no inverse, becomes 10000.
 // @retail 0x11dd80
 void quaternion_transform_invert(
 	real_quaternion_transform const *in,
@@ -273,7 +281,7 @@ void quaternion_transform_invert(
 	out->position.z = out->position.z * -1.f;
 }
 
-// Computes the yaw and pitch angles of a direction.
+// Computes the yaw (i) and pitch (j) of a direction, in radians.
 // @retail 0x11df30
 vector2f *vector3f_get_yaw_and_pitch(
 	vector2f *angles,
@@ -284,7 +292,8 @@ vector2f *vector3f_get_yaw_and_pitch(
 	return angles;
 }
 
-// Returns the squared distance from a point to a line segment.
+// Returns the squared distance from a point to a line segment. b is the point, a the start of the segment and
+// d the vector to its end. A segment shorter than 0.01 counts as a point.
 // @retail 0x11e000
 real point_to_segment_distance_squared(
 	point3f const *b,
@@ -311,12 +320,13 @@ real point_to_segment_distance_squared(
 	return result;
 }
 
-PRIVATE inline real segment_sphere_dot_product(vector3f const *arg_0, vector3f const *arg_1)
+PRIVATE inline real segment_sphere_dot_product(vector3f const *a, vector3f const *b)
 {
-	return arg_0->i * arg_1->i + arg_0->j * arg_1->j + arg_0->k * arg_1->k;
+	return a->i * b->i + a->j * b->j + a->k * b->k;
 }
 
-// Tells whether a line segment touches or starts inside a sphere.
+// Tells whether a line segment starts inside a sphere or enters it. direction is the vector to the segment's
+// end.
 // @retail 0x11e5e0
 bool segment_intersects_sphere(
 	point3f const *segment_start,
@@ -402,9 +412,8 @@ PRIVATE __forceinline void segment_get_point_at(point3f const *origin, vector3f 
 	out->z = direction->k * parameter + origin->z;
 }
 
-/* the segment parameters when the directions are parallel: each is the mean of the clamped parameters of the
-   other segment's two ends projected onto it (shared by segments_are_within_radius and
-   segment_to_segment_distance_squared) */
+/* The places on two parallel segments at which to measure their distance, as fractions of their lengths. Each
+   is the mean of the places where the other segment's two ends fall on it, held within 0 to 1. */
 PRIVATE __forceinline void parallel_segments_get_parameters(vector3f const *u, vector3f const *v, vector3f const *delta, real *ta, real *tb)
 {
 	real uv = dot3f_reversed(u, v);
@@ -430,7 +439,8 @@ PRIVATE __forceinline void parallel_segments_get_parameters(vector3f const *u, v
 		*tb = 0.0f;
 }
 
-// Tells whether two line segments come within a radius of each other.
+// Tells whether two line segments come within a radius of each other. a and b are the starts, u and v the
+// vectors to the ends.
 // @retail 0x11ea30
 long segments_are_within_radius(point3f const *a, vector3f const *u, point3f const *b, vector3f const *v, real radius)
 {
@@ -480,8 +490,8 @@ long segments_are_within_radius(point3f const *a, vector3f const *u, point3f con
 	return 0;
 }
 
-/* the direction comes before the center: callers set up register arguments last to first, and retail's
-   actor_behavior_dive_trigger loads the center before the direction */
+// Returns where a ray enters a sphere, as a multiple of direction: 0 when it starts inside, and the largest
+// real when it misses the sphere or points away from it.
 // @retail 0x11e6f0
 real ray_get_sphere_entry(
 	point3f const *origin,
@@ -518,7 +528,8 @@ real ray_get_sphere_entry(
 	}
 }
 
-// Tells whether a point lies on a triangle in space and gives its two weights within it.
+// Tells whether a point lies on the triangle a, b, c, within 0.01 of its plane, and gives the weights of b
+// (u) and c (v) that make up the point. u and v are set only when it does.
 // @retail 0x11e800
 bool point_is_on_triangle(point3f const *p, point3f const *a, point3f const *b, point3f const *c, real *u, real *v)
 {
@@ -566,7 +577,8 @@ bool point_is_on_triangle(point3f const *p, point3f const *a, point3f const *b, 
 	return false;
 }
 
-// Lists the eight corners of a box.
+// Lists the eight corners of a box and returns 8. The x bound changes fastest, then y, then z. The array must
+// hold eight points, because maximum_vertex_count is not looked at.
 // @retail 0x11f9a0
 long box3f_get_corners(
 	box3f const *rectangle,
@@ -600,6 +612,8 @@ long box3f_get_corners(
 	return 8;
 }
 
+/* This and segment_distance_point_at do the same as cross3f_to_output and segment_get_point_at. They exist
+   twice to match the original's code. */
 PRIVATE __forceinline void segment_distance_cross_product(vector3f const *a, vector3f const *b, vector3f *out)
 {
 	out->i = a->j * b->k - b->j * a->k;
@@ -614,7 +628,9 @@ PRIVATE __forceinline void segment_distance_point_at(point3f const *origin, vect
 	out->z = direction->k * parameter + origin->z;
 }
 
-// Returns the squared distance between two line segments.
+// Returns the squared distance between two line segments. a and b are the starts, u and v the vectors to the
+// ends. When the closest points of the two lines lie outside the segments, the distance is measured from the
+// nearer end of each such segment to the other segment, and the smaller one is returned.
 // @retail 0x11e130
 real segment_to_segment_distance_squared(point3f const *a, vector3f const *u, point3f const *b, vector3f const *v)
 {

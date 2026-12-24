@@ -1,12 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* SIMULATION_UPDATE_ENCODING.CPP: whether an update of the simulation's state is within
-   one quantum of the state it would replace */
+/* How the update of a tick and its parts travel between the machines of a synchronous network game: the
+   actions of the players and the changes to the list of players are packed into as few bits as they need,
+   read back and checked. Two actions can also be compared at the precision they are sent with. */
 
 #include "base_definitions.h"
 #include <math.h>
 #include "network_message_types.h"
 
-/* the quantized values compared here */
+/* the values of a player action that are sent with less precision, and so are compared here */
 struct s_simulation_quantized_state
 {
 	long unknown00;
@@ -21,8 +22,9 @@ struct s_simulation_quantized_state
 	real secondary_score;
 };
 
-/* a player action: takes the update's values when every one of them is within a quantum of
-   the state's (the first angle also across the turn) */
+// Compares the angles, movement, trigger pressures and targeting scores of two actions. If each differs by
+// less than one step of its encoding (see player_action_encode), action takes the values of new_action. The
+// yaw is also compared across the full turn. Other fields, such as the buttons, are not looked at.
 // @retail 0x87830
 bool player_action_copy_if_close(s_player_action *new_action, s_player_action *action)
 {
@@ -63,7 +65,8 @@ bool player_action_copy_if_close(s_player_action *new_action, s_player_action *a
 byte player_properties_decode(s_bitstream *stream, void *destination);
 void player_properties_encode(s_bitstream *stream, const void *source);
 
-// Writes a player update to a bit stream: slot, key, kind and what that kind carries.
+// Writes a player update to a bit stream: slot, key, type and what the type needs. Types 3 (updated) and 4
+// carry the player's properties, type 1 (two players swap slots) the other player.
 // @retail 0x87930
 void simulation_player_update_encode(s_bitstream *stream, const s_simulation_player_update *update)
 {
@@ -89,7 +92,8 @@ void simulation_player_update_encode(s_bitstream *stream, const s_simulation_pla
 	}
 }
 
-// Reads a player update from a bit stream; returns false if a value is out of range.
+// Reads a player update from a bit stream. Returns false if a value is out of range or a player would swap
+// slots with itself.
 // @retail 0x87ac0
 bool simulation_player_update_decode(s_bitstream *stream, s_simulation_player_update *update)
 {
@@ -137,6 +141,11 @@ done:
 
 #include "globals.h"
 
+/* A player action (s_player_action), as it is packed. first and second are the trigger pressures of the two
+   weapons. index is the number of the weapon choice, weapon and grenade are the weapon slots for the two
+   hands, slot is the next grenade type and seat the zoom level; -1 means no change in all five. target_type
+   is the kind of thing that the player aims at, 0 for none, and target its index; some kinds also have a
+   slot or a byte. The aim fields are the object and marker that the targeting scores are for. */
 struct s_action_codec_view
 {
  dword control;
@@ -164,6 +173,7 @@ struct s_action_codec_view
 void player_action_initialize(s_player_action *action);
 bool player_action_input_has_valid_values(const s_player_action *action);
 
+/* the real that a quantized value stands for; 0 to maximum are spread evenly from low to high */
 static __forceinline real action_decode_real(long value, long maximum, real low, real high)
 {
  real result;
@@ -176,13 +186,16 @@ static __forceinline real action_decode_real(long value, long maximum, real low,
  return result;
 }
 
+// The separate function and the pragmas match the original's code.
 #pragma inline_depth(0)
-static __forceinline void player_action_clear_before_decode(s_player_action *arg_0)
+static __forceinline void player_action_clear_before_decode(s_player_action *action)
 {
- player_action_initialize(arg_0);
+ player_action_initialize(action);
 }
 #pragma inline_depth(8)
-// Reads a player action from a bit stream and returns whether it is valid.
+
+// Reads a player action from a bit stream and returns whether it is valid. The aimed player is sent as an
+// index, and the salt comes from this machine's own player records.
 // @retail 0x874c0
 byte player_action_decode(s_bitstream *stream, s_player_action *action)
 {
@@ -248,6 +261,7 @@ static __forceinline long action_round(real value)
  return result;
 }
 
+/* the same as stream_write_checked; a separate function matches the original's code */
 static __forceinline void stream_write_range_checked(s_bitstream *stream, dword value, long bits)
 {
  if (bits < 32 && value >= (dword)(1 << bits))
@@ -259,7 +273,8 @@ static __forceinline void stream_write_range_checked(s_bitstream *stream, dword 
  bitstream_write_number(stream, value, bits);
 }
 
-// Writes a player action to a bit stream: control bits, angles, movement, weapons and target.
+// Writes a player action to a bit stream. The yaw (0 to a full turn) takes 13 bits, the pitch (-pi to pi) 12,
+// each movement axis (-1 to 1) and each trigger pressure (0 to 1) 5, and each targeting score (0 to 1) 4.
 // @retail 0x86f90
 void player_action_encode(s_bitstream *stream, s_player_action *action)
 {
@@ -317,6 +332,7 @@ void player_action_encode(s_bitstream *stream, s_player_action *action)
 }
 
 
+/* the machines in the game: a bit for each, and their addresses */
 struct s_simulation_machine_list
 {
  dword mask;
@@ -325,7 +341,14 @@ struct s_simulation_machine_list
 void simulation_write_machines(s_bitstream *stream, const s_simulation_machine_list *machines);
 bool simulation_read_machines(s_bitstream *stream, s_simulation_machine_list *machines);
 
-// Writes a simulation update to a bit stream: actions, machines, player updates, time and random seed.
+// Writes the update of a tick (0x4048 bytes) to a bit stream. The offsets of its parts are:
+//   0       its number
+//   8       a mask of the players with an action, then the 16 actions
+//   0xdd0   whether the machines changed, then the machines
+//   0xe38   the number of player updates, sent in 5 bits, then the updates
+//   0x403c  whether clients are to run the callbacks of a save
+//   0x4040  the game time, then the random seed
+// The control states of the actors, between the actions and the machines, are not sent.
 // @retail 0x87d00
 void simulation_update_encode(s_bitstream *stream, void *message)
 {
@@ -346,7 +369,8 @@ void simulation_update_encode(s_bitstream *stream, void *message)
  stream_write_checked(stream, *(dword *)(block + 0x4044), 32);
 }
 
-// Reads a simulation update from a bit stream; returns false if a part of it is not valid.
+// Reads the update of a tick from a bit stream. Returns false if a part is not valid or the stream ended
+// early.
 // @retail 0x87e90
 bool simulation_update_decode(s_bitstream *stream, void *message)
 {

@@ -1,10 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* OBJECT_VITALITY_FLOOR.CPP: an object state test for the script
-   evaluator hs_object_is_at_floor */
+/* Tests whether an object that is kept from dying has no health left, for scripts that ask this about an
+   object or about AI actors. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
+/* the part of an object read here: its health, and the flag that a script sets to keep it from dying */
 struct s_object_vitality_floor_view
 {
 	byte unknown00[0xec];
@@ -21,7 +22,7 @@ struct s_vitality_object_header
 	s_object_vitality_floor_view *object;
 };
 
-/* what object_get_damage_info returns: flags in the first byte */
+/* the start of the damage info in an object's model, which object_get_damage_info returns */
 struct s_damage_protection_definition
 {
 	byte unknown0 : 7;
@@ -30,7 +31,8 @@ struct s_damage_protection_definition
 
 long object_get_damage_info(long object_index);
 
-// Tests whether the object or its model prevents death and body vitality is at or below 0.0002.
+// Tests whether the object is kept from dying, by a script or by its model, and has no health left.
+// Damage leaves such an object 0.0001 of its health, so 0.0002 or less counts as none.
 // @retail 0xdc310
 bool object_is_at_vitality_floor(long object_index)
 {

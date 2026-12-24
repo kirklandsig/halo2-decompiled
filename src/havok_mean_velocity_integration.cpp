@@ -1,12 +1,9 @@
 // @flags /O2 /GL-
+// Havok advances rigid bodies using the mean velocities from the solver.
 #include "havok_diagonal_motion.h"
-// Havok (third-party physics library): a rigid motion's step from the
-// velocities the solver hands back, its angular velocity given in the
-// body's own frame (include/havok_motion_integration.h has the step).
 
-// the velocities taken from the solver's result, scaled, the angular one
-// turned into the world's frame, their last lanes cleared, then a step with
-// the transform's position from the quaternion; the next result is returned
+// Scale both velocities, rotate angular velocity from body to world space and clear the fourth lanes.
+// The step uses the quaternion to place the body origin. Return the next solver result.
 // @retail 0x31a8c0
 s_havok_solver_motion_result const *c_havok_mean_velocity_motion::havok_mean_velocity_motion_advance(float const *step, float scale, s_havok_solver_motion_result const *result)
 {
@@ -18,7 +15,7 @@ s_havok_solver_motion_result const *c_havok_mean_velocity_motion::havok_mean_vel
 	return result + 1;
 }
 
-// Both diagonal-motion tables call the same step on this prefix.
+// Both diagonal motion tables use the same integration step on these shared fields.
 class c_havok_diagonal_motion_step : public c_havok_motion_dispatch_base
 {
 public:

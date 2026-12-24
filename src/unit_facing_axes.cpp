@@ -1,10 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNIT_FACING_AXES.CPP: picks which of four axes a direction is snapped to:
-   a normalized reference direction, its perpendicular (in the horizontal
-   plane, or the global vector at g_real_math_zero_vector3d in 3D), and their negations. The
-   player facing code at player_align_facing_to_movement calls it. When the reference has no length
-   the fallback (the unit's vector at +0x70) is used and the direction is
-   returned unchanged (flattened and renormalized in 2D). */
+/* Turns the facing of a walking unit to one of the four axes of its movement, so that it walks forward,
+   backward or sideways. Used for players (player_align_facing_to_movement) and for actors on foot. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -14,7 +10,10 @@
 real vector3f_normalize_get_length(vector3f *v);
 real vector3f_normalize_or_default(vector3f *v, vector3f const *fallback);
 
-// Selects a forward, backward or sideways facing relative to movement and optionally returns its axis index.
+// Snaps direction, where the unit wants to face, to an axis of reference, its movement: 0 along it, 1
+// against it, 2 to its left, 3 to its right. fallback is the unit's present forward vector. Without movement
+// the axis is 0 and the result is direction itself, made level if not three_dimensional. result and
+// axis_index may be NULL.
 // @retail 0xe64e0
 void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *direction, vector3f const *fallback,
 	bool three_dimensional, vector3f *result, short *axis_index)
@@ -30,6 +29,7 @@ void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *directi
 			axes[0] = *fallback;
 			valid = false;
 		}
+		/* In three dimensions there is no sideways axis: axes 2 and 3 are zero vectors. */
 		axes[2] = *g_real_math_zero_vector3d;
 	}
 	else
@@ -87,6 +87,9 @@ void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *directi
 			perpendicular_dot = direction->i * axes[2].i + direction->j * axes[2].j;
 		}
 
+		/* The facing is sideways only if direction is nearly at right angles to the movement and not close to
+		   straight up or down. The limit is wider while the unit itself is more than 60 degrees off the line
+		   of the movement. */
 		real up_dot = dot3f(g_real_math_up3d, direction);
 		real threshold = 0.3f;
 

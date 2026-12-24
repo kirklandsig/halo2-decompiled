@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* SCENARIO_FOG_CLUSTERS.CPP: part of fog_state.cpp (src/fog_state.cpp
-   holds the rest): the clusters of the structure bsp a point can see through
-   portals, nearest first, each with its distance through the portals. */
+/* Fog sampling starts in the point's cluster and follows nearby portals in the loaded structure BSP.
+   Clusters appear in discovery order. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -11,7 +10,7 @@
 #define MAXIMUM_CLUSTERS 512
 #define k_fog_cluster_maximum_distance 10.0f
 
-/* a portal between two clusters (0x24 bytes) */
+/* Each 0x24-byte portal connects the clusters on either side of its plane. */
 struct s_fog_cluster_portal
 {
 	short front_cluster;
@@ -22,7 +21,7 @@ struct s_fog_cluster_portal
 	byte unknown18[0xc];
 };
 
-/* a cluster (0xb0 bytes): the portals it has */
+/* Each 0xb0-byte cluster lists its portals by index. */
 struct s_fog_cluster
 {
 	byte unknown00[0x8c];
@@ -31,7 +30,6 @@ struct s_fog_cluster
 	byte unknown94[0xb0 - 0x94];
 };
 
-/* the structure bsp (g_loaded_level_section), as the clusters are walked */
 struct s_fog_structure_bsp
 {
 	byte unknown00[0x60];
@@ -40,8 +38,7 @@ struct s_fog_structure_bsp
 	s_fog_cluster *clusters;
 };
 
-/* a cluster reached: its index, how far away it is, and the cluster it was
-   reached from (0x18 bytes) */
+/* Each 0x18-byte result holds a cluster and its distance. This search leaves previous_index at NONE. */
 struct s_fog_cluster_distance
 {
 	long cluster_index;
@@ -54,9 +51,8 @@ struct s_structure_bsp_planes_view;
 struct s_bsp3d_disk;
 real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner, s_bsp3d_disk const *disk, point3f const *point);
 
-/* the clusters within 10 world units of a point through the portals,
-   starting from the point's cluster, with the shortest distance found to
-   each */
+/* Follow portals less than 10 world units from the point. Keep the smallest portal distance found for
+   each cluster. The starting distance is zero. */
 #pragma inline_depth(0)
 // @retail 0x12e960
 long scenario_fog_clusters_find(long cluster_index, point3f const *point, s_fog_cluster_distance *clusters)

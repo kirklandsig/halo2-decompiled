@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* MAP_TAGS_AND_LOAD_PROGRESS.CPP: the map cache file: its header (0x800 bytes between 'head'
-   and 'foot'), the tag index read from it, tag lookups by group and the
-   structure bsp it loads. */
+/* The map loader reads the tag index from the cache and uses it to find tags by group and to
+   load each structure BSP and its lightmap. Copy progress includes the shared maps a level needs. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -50,17 +49,18 @@ long cache_file_queue_location_read(dword location, long size, void *buffer, dwo
 void cache_files_wait_for_reads(void);
 long cache_file_get_maximum_size(long type);
 
-
 s_cache_file_globals cache_file_globals;
 
 #define CACHE_TAG_INSTANCES ((s_cache_tag_instance *)g_tag_instances)
 
+// The cache accepts format version 8. The loader checks the build version separately before reading tags.
 // @retail 0x122870
 bool cache_header_verify(s_cache_header const *header)
 {
 	bool result = false;
 	FILETIME time;
 
+	// The original reads the clock even though the checks never use the time.
 	GetSystemTimeAsFileTime(&time);
 	if (header->header_signature == 'head' &&
 		header->footer_signature == 'foot' &&
@@ -75,8 +75,7 @@ bool cache_header_verify(s_cache_header const *header)
 	return result;
 }
 
-/* the open cache files (0x804 bytes each, disc_error_overlay.cpp): a handle and
-   the file's header */
+/* Each 0x804-byte slot keeps the header in memory as long as the cache file is open. */
 struct s_cache_file
 {
 	HANDLE handle;
@@ -89,14 +88,14 @@ long cache_file_find(char const *map_name);
 bool cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer);
 bool __stdcall version_is_compatible(char const *version);
 
-/* set when a map fails to load (the main loop shows the error) */
+
+/* The PC build updates the cache version in the saved preferences so the change survives a restart. */
 #include "saved_preferences.h"
 
-/* the scenario tag of the loaded map */
 extern long g_loaded_scenario_datum;
 
-/* takes size bytes, rounded up to whole pages, from the bottom of the
-   current physical memory stage; NULL when it is full */
+/* Allocations grow from the bottom of the current memory stage in 4 KB pages.
+   The allocation fails with NULL if the rounded size would cross the top of the stage. */
 static __forceinline void *physical_memory_malloc_low(long size, dword protect)
 {
 	void *result = NULL;
@@ -127,9 +126,9 @@ static inline long cache_file_sector_align(long size)
 	return size;
 }
 
-/* loads a map's cache file: its header, then its tag data (the tags header
-   and the tag instances) into physical memory; points the tag instances, the
-   scenario and the globals at what it read */
+/* The map must already have a cache slot. The loader reads the tags into physical memory and
+   locates the scenario and globals in the tag index. A failed read or an invalid tag index resets
+   the saved cache version so cache_files_reset_and_open discards the files on the next startup. */
 // @retail 0x1228f0
 bool cache_files_load_map(char const *map_name)
 {
@@ -154,6 +153,7 @@ bool cache_files_load_map(char const *map_name)
 			}
 			else
 			{
+				/* Adjacent blocks on disk go to opposite ends of tag memory. */
 				result = cache_file_read_and_wait(cache_file_location_make(NONE, cache_file_globals.header.tag_data_offset + cache_file_globals.header.tag_data_size),
 					cache_file_sector_align(cache_file_globals.header.trailing_tag_size),
 					(byte *)cache_file_globals.tag_memory - cache_file_globals.header.trailing_tag_size + cache_file_globals.header.tag_memory_size);
@@ -194,10 +194,10 @@ bool cache_files_load_map(char const *map_name)
 			cache_files_wait_for_reads();
 			g_cache_file_table.current = NONE;
 		}
-		/* a statement the release build compiles out: retail keeps the
-		   close's join as its own block (the instance table is reloaded there) */
+		/* The empty loop matches the original code. */
 		do {} while (false);
 	}
+	/* A valid tag index can lack a scenario. The load then succeeds without setting either pointer. */
 	g_loaded_scenario_datum = scenario_index;
 	if (scenario_index != NONE)
 	{
@@ -208,6 +208,7 @@ bool cache_files_load_map(char const *map_name)
 	return result;
 }
 
+// Pending reads finish before the slot becomes available again. The caller owns the map's memory stage.
 // @retail 0x122af0
 void cache_files_dispose_map(void)
 {
@@ -226,6 +227,8 @@ void cache_files_dispose_map(void)
 
 bool cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer);
 
+// The BSP and its optional lightmap share one read, rounded up to 512-byte sectors.
+// Once the 'sbsp' signature checks out, their tag entries point into the new block.
 // @retail 0x122b40
 bool cache_files_load_structure_bsp(s_structure_bsp_reference *bsp)
 {
@@ -246,7 +249,6 @@ bool cache_files_load_structure_bsp(s_structure_bsp_reference *bsp)
 	return result;
 }
 
-/* geometry_cache: forgets the streamed blocks of a tag (geometry_cache_blocks.cpp) */
 void geometry_cache_unload_tag_blocks(long tag_index);
 
 static inline void cache_files_unload_tag(long const &tag_index)
@@ -258,6 +260,7 @@ static inline void cache_files_unload_tag(long const &tag_index)
 	instance->address = NULL;
 }
 
+// The geometry cache must release each tag's streamed blocks before its address is cleared.
 // @retail 0x122bc0
 void cache_files_unload_structure_bsp(s_structure_bsp_reference *bsp)
 {
@@ -268,6 +271,7 @@ void cache_files_unload_structure_bsp(s_structure_bsp_reference *bsp)
 	}
 	cache_file_globals.bsp = NULL;
 }
+
 s_cache_tag_group *cache_tag_group_get(long group_tag);
 
 s_cache_tag_instance *cache_tag_instance_get(long tag_index);
@@ -279,7 +283,8 @@ static inline bool cache_tag_group_is(s_cache_tag_group const *group, long group
 
 __declspec(noinline) void *cache_tag_get_in_group(long group_tag, long tag_index);
 
-// Gets the data of a tag, or null when the tag is missing or not of the wanted group.
+// The full tag index must match the entry in the slot selected by its low 16 bits.
+// The tag's own group and either parent group qualify. A failed lookup returns NULL.
 // @retail 0x122c10
 void *cache_tag_get_in_group(long group_tag, long tag_index)
 {
@@ -301,12 +306,12 @@ void *cache_tag_get_in_group(long group_tag, long tag_index)
 	return result;
 }
 
-// Moves to the next tag of the wanted group, or of any group, and returns its index or -1.
+// A group of NONE accepts every occupied slot. A specific group also matches its descendants.
+// The iterator returns the full tag index on a match and NONE at the end of the table.
 // @retail 0x122c70
 long cache_list_find_next(s_tag_iterator *iterator)
 {
-
-	long local_0 = NONE;
+	long tag_index = NONE;
 	while (iterator->next_index < cache_file_globals.tags->instance_count)
 	{
 		s_cache_tag_instance *instance = &CACHE_TAG_INSTANCES[iterator->next_index++];
@@ -319,11 +324,11 @@ long cache_list_find_next(s_tag_iterator *iterator)
 					continue;
 			}
 			iterator->datum_index = instance->datum_index;
-			local_0 = instance->datum_index;
+			tag_index = instance->datum_index;
 			break;
 		}
 	}
-	return local_0;
+	return tag_index;
 }
 
 // @retail 0x122cf0
@@ -332,6 +337,7 @@ long __stdcall cache_tag_group_compare(void const *a, void const *b, void const 
 	return *(long const *)a - *(long const *)b;
 }
 
+// The cache stores groups in order by group tag so lookups can use a binary search.
 // @retail 0x122d00
 s_cache_tag_group *cache_tag_group_get(long group_tag)
 {
@@ -347,12 +353,11 @@ s_cache_tag_group *cache_tag_group_get(long group_tag)
 	return result;
 }
 
-// Reads part of a map file into memory, waits for it, and tells whether all of it was read.
+// The read queue uses only the offset half of the location. A short read counts as failure.
 // @retail 0x122d60
 bool cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer)
 {
-	/* the read's completion flag lives in the offset's half once the offset
-	   is read */
+	/* The completion flag reuses the offset's storage to match the original code. */
 	s_cache_file_location *parts = (s_cache_file_location *)&location;
 	bool *done = (bool *)&parts->offset;
 	bool result = false;
@@ -391,7 +396,9 @@ static __forceinline void cache_map_progress(char const *name, real *output)
 	}
 }
 
-// Weighs how far a map and the shared maps it needs are copied, as a fraction or as the work left.
+// Mode 0 reports the fraction copied from 0 to 1. Mode 1 reports the weighted work left.
+// A dependency that fails three times counts as complete. If the requested map fails three times,
+// both modes return zero.
 // @retail 0x122dd0
 real __stdcall map_load_get_progress(byte *map_name, long mode, long type)
 {
@@ -421,8 +428,10 @@ real __stdcall map_load_get_progress(byte *map_name, long mode, long type)
 	if (menu_state == 4) menu_progress = 1.0f;
 	if (shared_state == 4) shared_progress = 1.0f;
 	if (campaign_state == 4) campaign_progress = 1.0f;
+	// For the introduction, the campaign shared map always counts as complete.
 	if (!strcmp((char const *)map_name, g_map_introduction_path)) campaign_progress = 1.0f;
 	real weight = 0.0f;
+	// The cases fall through to include each dependency once. Campaign levels count all three.
 	switch (type)
 	{
 	case 0:
@@ -463,7 +472,7 @@ real __stdcall map_load_get_progress(byte *map_name, long mode, long type)
 	return progress;
 }
 
-// Estimates how many milliseconds it still takes until a map and the maps it needs are copied.
+// The estimate allows four units of work per second and returns whole seconds in milliseconds.
 // @retail 0x122db0
 long map_load_get_remaining_time(long type, char const *map_name)
 {

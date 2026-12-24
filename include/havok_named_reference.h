@@ -1,3 +1,6 @@
+// Reference objects store their names in a shared registry. Flag 0x8000 tells the object
+// whether to look up its name when a caller requests a copy.
+
 #ifndef HAVOK_NAMED_REFERENCE_H
 #define HAVOK_NAMED_REFERENCE_H
 #include "counted_reference_objects.h"

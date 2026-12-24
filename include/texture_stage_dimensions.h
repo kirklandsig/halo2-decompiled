@@ -1,8 +1,8 @@
+/* The width and height in pixels of the bitmap on each of the four texture stages (src/render_device.cpp). */
+
 #ifndef TEXTURE_STAGE_DIMENSIONS_H
 #define TEXTURE_STAGE_DIMENSIONS_H
 
-/* the width and height of the bitmap bound to each texture stage: one block,
-   prefetched by address (src/render_device.cpp) */
 struct s_texture_stage_dimensions
 {
 	long width[4];

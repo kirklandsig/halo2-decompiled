@@ -1,4 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
+/* Gets the action that the simulation applies for a player on a tick of a network game. */
+
 #include "base_definitions.h"
 #include "simulation_event_dispatch_and_controls.h"
 #include "replication_entity_channel.h"
@@ -21,7 +23,6 @@ struct s_simulation_controller
 	long state_time;
 	s_player_action action;
 };
-
 
 struct s_object_relevance_result
 {
@@ -50,7 +51,10 @@ c_simulation_view *simulation_world_find_view_by_address(c_simulation_world_stat
 void simulation_control_to_player_action(const s_weapon_activity_result *input, s_player_action *action);
 bool player_action_input_has_valid_values(const s_player_action *action);
 
-// Gets the action of a player, newly received or stored, unless it is too old or not valid.
+// Gets the last action of a player. The control of a remote player of a distributed game (control modes 4
+// and 5) is first taken from the view of the player's machine or, on a client, from the view of the
+// authority. Fails in control mode 2, and when the action is not valid or is older than
+// g_network_configuration.control_expiry_time seconds.
 // @retail 0x84990
 bool __stdcall simulation_controller_get_action(s_simulation_controller *controller, s_player_action *output)
 {
@@ -65,12 +69,13 @@ bool __stdcall simulation_controller_get_action(s_simulation_controller *control
    view = simulation_world_get_authority_view(world);
   if (view)
   {
+   // the control replicator of the view: updates in c_replication_view_storage
    c_control_replicator *source = (c_control_replicator *)((byte *)view->data + 0x5098);
    if (source)
    {
-    long local_0 = controller->player_index;
+    long control_index = controller->player_index;
     s_weapon_activity_result activity;
-    if (source->take_data18(local_0, (s_dword34 *)&activity))
+    if (source->take_data18(control_index, (s_dword34 *)&activity))
     {
      s_player_action action;
      simulation_control_to_player_action(&activity, &action);

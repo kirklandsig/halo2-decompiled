@@ -1,8 +1,9 @@
 // @flags /O2 /Gr
-#include "handles_storage.h"
-/* GAME_STATE_MODULE_CALLBACKS.CPP: the game module callbacks of the table at
-   g_game_state_module_callback_table; every entry takes one dword on the stack */
+/* The module callbacks of the game state: what each part of the game does before the state is saved or loaded
+   and what it sets right afterwards. g_game_state_module_callback_table lists them in their order. The file
+   also makes the cache that holds the vertices of the decals. */
 
+#include "handles_storage.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
@@ -13,14 +14,14 @@
 #include "object_iterator.h"
 #include "sound_playback.h"
 
-/* ---- types ---- */
-
+/* an object; the value at +0xcc is its cached render state, or -1 */
 struct s_object
 {
 	byte unknown00[0xcc];
 	long unknownCC;
 };
 
+/* the start of the simulation world (c_simulation_world_state) */
 struct s_simulation_world
 {
 	byte unknown00[8];
@@ -29,6 +30,7 @@ struct s_simulation_world
 	byte save_sync_pending;
 };
 
+/* the fields of the sound system that are read here */
 struct s_sound_system_clock_view
 {
 	byte unknown00[0x78];
@@ -70,6 +72,7 @@ struct s_element_18_flags
 	word flag8 : 8;
 };
 
+/* a looping sound (g_object_looping_sounds); value is its tag index, and state 2 means that it is ending */
 struct s_element_18
 {
 	byte unknown00[3];
@@ -80,6 +83,7 @@ struct s_element_18
 	byte unknown10[8];
 };
 
+/* a decal (g_decals); table_index is its block in the vertex cache, datum_index the first of its group */
 struct s_element_40
 {
 	byte unknown00[4];
@@ -89,6 +93,7 @@ struct s_element_40
 	byte unknown3c[4];
 };
 
+/* a walk over all tags with the signature, from index on */
 struct s_tag_iterator
 {
 	long unknown00;
@@ -98,11 +103,8 @@ struct s_tag_iterator
 	dword signature;
 };
 
-
 struct s_unknown_5c;
 s_unknown_5c *sound_class_by_index(short index);
-
-/* ---- globals ---- */
 
 byte g_simulation_halt_requested;
 byte g_simulation_halted;
@@ -113,7 +115,7 @@ s_looping_sound_globals *g_object_looping_sound_globals;
 
 void decal_delete_group(long decal_index);
 
-// Deletes the decal group whose vertices were in a cache block that is being thrown out.
+// The decal vertex cache calls this when it throws a block out: deletes the group of decals drawn with it.
 // @retail 0x43820
 void __stdcall decal_vertex_cache_on_block_delete(long index)
 {
@@ -125,7 +127,7 @@ void __stdcall decal_vertex_cache_on_block_delete(long index)
 	}
 }
 
-// Tells whether the decal that owns a cache block is flagged to be kept.
+// Tells the decal vertex cache which blocks it must keep: those of protected (1) and permanent (2) decals.
 // @retail 0x43850
 long __stdcall decal_vertex_cache_block_is_busy(long index)
 {
@@ -134,11 +136,13 @@ long __stdcall decal_vertex_cache_block_is_busy(long index)
 	word flags = entry[2];
 	return (flags & 1) || (flags & 2);
 }
+
 byte g_camera_observer_was_reset;
 byte g_resource_loading_full_wait_requested;
 byte g_main_time_vblank_sync_overridden;
 s_record_pool *g_impacts;
 s_record_pool *g_impact_arrays;
+/* -1 without a physics world, 0 while it runs, more while a save or a load keeps bodies out of it */
 long g_havok_save_load_depth = NONE;
 byte g_havok_bsp_body_attached = 1;
 s_havok_body_observer_list *g_havok_bsp_rigid_body;
@@ -146,8 +150,6 @@ void *g_havok_bsp_contact_listener;
 
 #define GAME_MODE (g_current_game_options->mode)
 #define ELEMENT(array, type, datum) ((type *)((array)->data + sizeof(type) * ((datum) & 0xffff)))
-
-/* ---- the table ---- */
 
 void __stdcall havok_before_save_or_load(dword flags);
 void __stdcall simulation_before_save(dword flags);
@@ -174,6 +176,17 @@ void __stdcall resource_loading_wait_after_load(dword flags);
 void __stdcall checkpoint_sequence_after_load(dword flags);
 void __stdcall hud_messages_after_load(dword flags);
 
+/* The callbacks in the order they run: 0 to 3 before a save, 4 after it, 5 to 9 before a load and 10 to 29
+   after it. Sending the state to a machine that joins counts as a save. Each gets the same bits:
+     0x01  leave the physics of the objects alone, and do not have other machines take part in the save
+     0x02  take the physics body of the level out of the world as well, and put it back
+     0x04  the state comes from a profile or a core file, so it goes on as a game without the network
+     0x08  give the loaded players to the controllers and profiles in use now
+     0x10  leave the stored camera clusters as they are
+     0x20  a revert that lets some of the sounds go on
+     0x40  let the cinematic music go on
+     0x80  keep a checkpoint that waits to be saved
+   No caller sets 0x01, 0x02, 0x10 or 0x80. */
 game_module_proc g_game_state_module_callback_table[30] =
 {
 	havok_before_save_or_load,
@@ -219,7 +232,7 @@ void __stdcall object_render_states_after_load(dword flags)
 		iteration.object->unknownCC = NONE;
 }
 
-// Sets the callbacks of the decal vertex cache again after a load.
+// Sets the callbacks of the decal vertex cache again, as the cache lies in the game state.
 // @retail 0x43970
 void __stdcall decal_vertex_cache_after_load(dword flags)
 {
@@ -227,7 +240,7 @@ void __stdcall decal_vertex_cache_after_load(dword flags)
 	g_decal_vertex_cache->busy_proc = decal_vertex_cache_block_is_busy;
 }
 
-// Notes that a load of the game state has begun, so that nothing is sent to other machines meanwhile.
+// Notes that a load has begun. Until it ends, players that change are not reported to the simulation world.
 // @retail 0x67fb0
 void __stdcall simulation_before_load(dword flags)
 {
@@ -240,7 +253,9 @@ struct s_game_options_mode_view
 	signed long mode : 8;
 };
 
-// Joins the simulation to the loaded state, starting it anew as a local game when a saved copy was loaded.
+// Brings the simulation in line with the loaded state: the world and its watcher take over the machines and
+// players in it. With flag 4 the game goes on without the network. Then a world that was local already (mode
+// and state 1) only drops its connections, and any other is started anew.
 // @retail 0x67fc0
 void __stdcall simulation_after_load(dword flags)
 {
@@ -259,14 +274,15 @@ void __stdcall simulation_after_load(dword flags)
 			simulation_leave_map();
 			if (GAME_MODE == 4)
 			{
+				/* this machine takes over the match that it followed */
 				GAME_MODE = 5;
 				void *proc = g_game_engine_table[g_multiplayer_match_state->engine_index];
 				if (proc)
 					game_engine_on_authority_change(proc);
 			}
-			s_game_options_mode_view *local_0 = (s_game_options_mode_view *)g_current_game_options;
-			long local_1 = local_0->mode;
-			if (local_1 >= 4 && local_1 <= 5)
+			s_game_options_mode_view *options_view = (s_game_options_mode_view *)g_current_game_options;
+			long simulation_mode = options_view->mode;
+			if (simulation_mode >= 4 && simulation_mode <= 5)
 			{
 				game_engine_clear_simulation_entities();
 				objects_detach_simulation_entities();
@@ -282,7 +298,8 @@ void __stdcall simulation_after_load(dword flags)
 	g_simulation_loading_game_state = 0;
 }
 
-// Has the next update tell the other machines to gather their game state for a save at the same moment.
+// Marks the next tick update, so that the machines that follow this one run the callbacks of a save at the
+// same tick. A world in state 3 or 5 follows another machine itself and marks nothing.
 // @retail 0x68090
 void __stdcall simulation_before_save(dword flags)
 {
@@ -294,10 +311,11 @@ void __stdcall simulation_before_save(dword flags)
 	}
 }
 
-static __forceinline void game_state_memory_set_protection(byte *arg_0)
+/* the part for the processor, then the part for the graphics device */
+static __forceinline void game_state_memory_set_protection(byte *base_address)
 {
-	XPhysicalProtect(arg_0, 0x3be000, PAGE_READWRITE);
-	XPhysicalProtect(arg_0 + 0x3be000, 0x40000, PAGE_READWRITE | PAGE_WRITECOMBINE);
+	XPhysicalProtect(base_address, 0x3be000, PAGE_READWRITE);
+	XPhysicalProtect(base_address + 0x3be000, 0x40000, PAGE_READWRITE | PAGE_WRITECOMBINE);
 }
 
 // Makes the memory of the game state writable before a load.
@@ -307,7 +325,8 @@ void __stdcall game_state_memory_make_writable(dword flags)
 	game_state_memory_set_protection(game_state_globals.base_address);
 }
 
-// Notes the game time of the loaded state and clears the pause flag.
+// Notes the tick of the loaded state, by which hs_checkpoint_is_current tells that the game has just gone
+// back to it, and ends a pause.
 // @retail 0x124620
 void __stdcall game_state_time_after_load(dword flags)
 {
@@ -315,7 +334,7 @@ void __stdcall game_state_time_after_load(dword flags)
 	g_game_time_globals->is_paused = 0;
 }
 
-// Builds the game state's allocator again in place, as the loaded one is not valid in this run.
+// Makes the allocator of the game state again in its place, as it lies in the memory that a load overwrites.
 // @retail 0x124750
 void __stdcall game_state_allocator_after_load(dword flags)
 {
@@ -324,13 +343,13 @@ void __stdcall game_state_allocator_after_load(dword flags)
 
 void sound_system_pause_or_resume(long value);
 
-// Ends the playing sounds after a load, but for the ones a revert keeps, and restarts the sound clock.
+// Stops the sounds after a load and starts the sound clock again. With flag 0x20 some go on: those of class
+// 0x20, those of class 0x26 if flag 0x40 is set too, and those in states 1 to 4 whose class has 1 at +0x4c.
 // @retail 0x1264c0
 void __stdcall sounds_after_load(dword flags)
 {
 	bool b = (flags >> 5) & 1;
 	bool a = (flags >> 6) & 1;
-
 
 	/* neither pause (0) nor resume (1): only clears the paused flag */
 	if (!b)
@@ -392,7 +411,7 @@ void __stdcall sounds_after_load(dword flags)
 		looping_sounds_delete_all();
 }
 
-// Matches the players of a loaded saved copy to the controllers and profiles signed in now.
+// With flag 8, gives the players of the loaded state to the controllers and profiles that are signed in now.
 // @retail 0x14b660
 void __stdcall players_rebind_after_load(dword flags)
 {
@@ -410,7 +429,8 @@ void __stdcall players_rebind_after_load(dword flags)
 	}
 }
 
-// Resets the camera mode of each local player after a load and applies the scripted camera setting again.
+// Resets the camera mode of each local player after a load, then switches the scripted camera on or off as
+// the loaded state says.
 // @retail 0x155360
 void __stdcall camera_modes_after_load(dword flags)
 {
@@ -418,7 +438,7 @@ void __stdcall camera_modes_after_load(dword flags)
 	camera_scripting_set_enabled(*g_camera_scripting_enabled);
 }
 
-// Closes the movie that is playing and frees its memory before a load.
+// Closes the movie that plays, gives its memory back and restores the usual frame timing before a load.
 // @retail 0x155f10
 void __stdcall movie_stop_before_load(dword flags)
 {
@@ -438,7 +458,8 @@ void __stdcall movie_stop_before_load(dword flags)
 	}
 }
 
-// Stores the active level part and the cluster of each local player's camera before a save.
+// Stores the loaded structure bsp and the cluster of each local player's camera before a save. After a load a
+// player that has no unit asks for the textures and geometry around that cluster.
 // @retail 0x16eff0
 void __stdcall local_cameras_store_clusters(dword flags)
 {
@@ -465,7 +486,8 @@ void __stdcall local_cameras_store_clusters(dword flags)
 	}
 }
 
-// Resets the camera of each local player after a load and has the next view request all it may see.
+// Resets the camera of each local player after a load. The next camera update then asks for the textures and
+// geometry of all that can be seen from the new place, not only of what is near.
 // @retail 0x16f090
 void __stdcall local_cameras_after_load(dword flags)
 {
@@ -518,7 +540,8 @@ static __forceinline byte *record_pool_iterator_next_used(s_record_pool_iterator
 	return datum;
 }
 
-// Links the cache blocks to the decals of the loaded state again.
+// Fills in again which decal owns each block of the vertex cache, as g_handles_storage is not in the game
+// state. The decals of a group share a block, and its owner is the first of them.
 // @retail 0x17d190
 void __stdcall decal_vertex_cache_restore_owners(dword flags)
 {
@@ -538,7 +561,7 @@ void __stdcall decal_vertex_cache_restore_owners(dword flags)
 	}
 }
 
-// Marks the active looping sound of each tag as no longer active before a load or at the end of a map.
+// Before a load and at the end of a map, unmarks the looping sound that is the active one of its tag.
 // @retail 0x1889d0
 void __stdcall object_looping_sounds_before_load(dword flags)
 {
@@ -565,9 +588,11 @@ void __stdcall object_looping_sounds_before_load(dword flags)
 	}
 }
 
-/* releases the deleted looping sounds and the active ones a reset ends (with flags bit 6 the
-   ones whose tag has an effect of type 0x20 or 0x26 stay), clears the tags' entries at +0x4c of
-   g_sound_globals_definition and the sound globals, and with flags bit 5 updates the listeners once */
+// Sorts out the looping sounds of the loaded state. Those that were ending are freed. An active one with a
+// detached track goes on with flag 0x40. Any other active one is freed if bit 6 of its flags or bit 1 of the
+// flags of its tag is set, and else becomes the active one of its tag again. Then the rate limits of all
+// sounds and the slots of the sounds that play once are cleared, and the sound effect tracks start again.
+// With flag 0x20 the sound environments are updated once, unless a script has asked to skip that.
 // @retail 0x188ac0
 void __stdcall object_looping_sounds_after_load(dword flags)
 {
@@ -602,6 +627,7 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 		datum = data_datum_index(g_object_looping_sounds, data_find_index(g_object_looping_sounds, datum == NONE ? 0 : (datum & 0xffff) + 1));
 	}
 
+	/* 'snd!', the sound tags; byte 0xc of one is the index of its rate limit, or 0xff */
 	iterator.index = 0;
 	iterator.signature = 0x736e6421;
 	while ((tag_datum = cache_list_find_next(&iterator)) != NONE)
@@ -630,7 +656,8 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 	g_object_looping_sound_globals->skip_environment_refresh = 0;
 }
 
-// Takes the physics bodies of the objects, and if asked the level, out of the world before a save or load.
+// Takes the physics bodies of the objects out of the world before a save or a load, unless flag 1 is set.
+// With flag 2 it takes out the body of the level too.
 // @retail 0x1c3540
 void __stdcall havok_before_save_or_load(dword flags)
 {
@@ -650,7 +677,7 @@ void __stdcall havok_before_save_or_load(dword flags)
 	g_havok_save_load_depth++;
 }
 
-// Puts the physics bodies of the objects, and if asked the level, back in the world after a save or load.
+// Puts back into the physics world what havok_before_save_or_load took out with the same flags.
 // @retail 0x1c3590
 void __stdcall havok_after_save_or_load(dword flags)
 {
@@ -669,7 +696,7 @@ void __stdcall havok_after_save_or_load(dword flags)
 	}
 }
 
-// Sets the hash and compare callbacks of the table of firing position owners again after a load.
+// Sets the callbacks of the table of firing position owners again, as the table lies in the game state.
 // @retail 0x1c7f80
 void __stdcall firing_position_owners_after_load(dword flags)
 {
@@ -677,14 +704,15 @@ void __stdcall firing_position_owners_after_load(dword flags)
 	g_firing_position_owners->compare_proc = firing_position_is_same_key;
 }
 
-// Copies the changed request flags of each local player to the player's profile before a save.
+// Copies the progress of the hints of each local player to the player's profile before a save. The profile is
+// not stored yet.
 // @retail 0x1e6af0
 void __stdcall player_request_state_before_save(dword flags)
 {
 	player_request_state_save_profiles(0);
 }
 
-// Cancels a checkpoint in progress after a load, unless told to keep it.
+// Cancels a checkpoint that waits for a safe moment, unless flag 0x80 is set.
 // @retail 0x226030
 void __stdcall checkpoint_sequence_after_load(dword flags)
 {
@@ -692,16 +720,15 @@ void __stdcall checkpoint_sequence_after_load(dword flags)
 		g_checkpoint_sequence_globals.stage = 0;
 }
 
-
-
-
+/* the decal that owns each block of the decal vertex cache, or -1 */
 s_handles_storage g_handles_storage;
 
 #include "crc.h"
 #include "physical_memory.h"
 extern D3DResource *g_decal_vertex_buffer;
 
-// Allocates the vertex memory of the decals and the cache that manages it, with room for 1024 blocks.
+// Makes the vertex buffer of the decals, whose 0x14000 bytes come from the end of the game state, and the
+// cache that hands them out: 0x500 pages of 64 bytes, in at most 1024 blocks.
 // @retail 0x43890
 void decal_vertex_cache_initialize()
 {

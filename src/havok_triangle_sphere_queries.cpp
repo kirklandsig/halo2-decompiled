@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): queries between the two sides of a
-// pair passed on to the function that runs them, with the sides changed.
+// The sphere tests take the triangle second. The collectors swap the bodies back so the caller
+// sees the triangle first in each overlap or closest point report.
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
 #include "havok_reversed_cast.h"
@@ -8,7 +8,8 @@
 
 void __cdecl havok_sphere_triangle_penetrations(void const *a, void const *b, void const *input, void *collector);
 
-// the query with the two sides the other way round, its pairs passed on swapped back
+// The agent reuses the triangle's barycentric terms to test whether the centre is closer to
+// the triangle than the sum of the two collision radii.
 // @retail 0x2f17d0
 void c_havok_triangle_sphere_agent::get_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
@@ -16,7 +17,7 @@ void c_havok_triangle_sphere_agent::get_penetrations(void const *a, void const *
 	c_havok_sphere_triangle_agent::get_penetrations(b, a, input, &swapped);
 }
 
-// the query with the two sides the other way round, its pairs passed on swapped back
+// Without an agent, the overlap test computes the triangle's terms on each call.
 // @retail 0x2f1830
 void __cdecl havok_triangle_sphere_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
@@ -24,7 +25,7 @@ void __cdecl havok_triangle_sphere_penetrations(void const *a, void const *b, vo
 	havok_sphere_triangle_penetrations(b, a, input, &swapped);
 }
 
-// the query with the two sides the other way round, its hits passed on as seen from the other side
+// The collector reports the point on the sphere with its normal facing the triangle.
 // @retail 0x2f1890
 void c_havok_triangle_sphere_agent::get_closest_points(void const *a, void const *b, void const *input, void *collector)
 {

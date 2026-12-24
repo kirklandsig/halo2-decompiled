@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
+/* Devices, the objects that are switched on and off and moved (object types 7 to 9: machines, controls and
+   light fixtures), and the device groups that drive them. A group is a value from 0 to 1 that a device's
+   position or its power moves toward; several devices can share one. Scripts can also play animations on a
+   device. */
+
 #include "orientations_storage.h"
-/* DEVICES.CPP: devices (object types 7..9: machines, controls and light
-   fixtures) and the device groups that drive their position and power.
-   device_groups_initialize and device_groups_dispose (0x106460, 0x106490)
-   are in weapon_target_lock.cpp, the script flag setters (machine_door_set_automatic_opening,
-   machine_door_set_automatic_closing) in machine_door_automation.cpp. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -19,7 +19,8 @@
 
 #define DEVICE_TYPE_MASK 0x380
 
-/* a device group (12 bytes, in g_device_groups.groups) */
+/* A device group (12 bytes, in g_device_groups.groups). desired_value is the value it starts with and is
+   reset to. flags: 1 it may change only once, 2 it has changed, 4 it belongs to one device alone. */
 struct s_device_group
 {
 	short identifier;
@@ -28,7 +29,7 @@ struct s_device_group
 	real desired_value;
 };
 
-/* the scenario's device groups (a view of g_scenario) */
+/* a device group in the scenario; flag 1: it may change only once */
 struct s_scenario_device_group
 {
 	byte unknown00[0x20];
@@ -44,7 +45,8 @@ struct s_scenario_device_groups_view
 	s_scenario_device_group *device_groups;
 };
 
-/* the device definition (the tag data) */
+/* The tag of a device. delay_time is how long it waits before it starts to open, in seconds. position_speed
+   and power_speed have each other's names, as the fields of s_device do. */
 struct s_device_definition
 {
 	byte unknown000[0x38];
@@ -60,8 +62,9 @@ struct s_device_definition
 	real delay_time;
 };
 
-/* a device's motion toward a target value: it accelerates from its velocity,
-   cruises, then decelerates (8 floats, two of them in the device) */
+/* The motion of a scripted animation toward a target: it accelerates from its velocity, cruises, then slows
+   down. The position is the part of the animation that has played, 0 to 1, and velocities are per second. The
+   two distances are how far from the start the acceleration ends and the slowing down begins. */
 struct s_device_motion
 {
 	real position;
@@ -74,7 +77,12 @@ struct s_device_motion
 	real duration;
 };
 
-/* the device (the object data) */
+/* A device (the object data). Six fields have each other's names: the ones named power belong to the position
+   of the device, and position_group_index, position and position_velocity to its power. The motions and
+   channels are not mixed up: position_motion with channels[0], power_motion with channels[1]. flags: 2 it
+   cannot be operated, 4 it has moved, 8 and 0x10 a script plays its position and its power animation, 0x20
+   and 0x40 the motion of that animation has ended, 0x80 it is updated even without a change, 0x100 its power
+   lets it move. */
 struct s_device
 {
 	long definition_index;
@@ -120,15 +128,12 @@ struct s_device_header
 	s_device *device;
 };
 
-/* the location the effects and sounds of a device start from */
-
 struct s_tag_group_view
 {
 	dword group_tag;
 };
 
-/* an iteration over the devices: the current device, then the object
-   iterator */
+/* an iteration over all devices */
 struct s_device_iterator
 {
 	s_device *device;
@@ -316,7 +321,8 @@ void device_play_effect(long object_index, long tag_index)
 	}
 }
 
-// Sets the value its devices move toward, unless it may change once and has; true if it changed.
+// Sets the value, within 0 to 1, that the devices of a group move toward, unless the group may change only
+// once and has; true if it changed.
 // @retail 0x1071e0
 bool __stdcall device_group_request_value(long group_index, real value)
 {
@@ -390,9 +396,6 @@ void device_switch_power(long device_index, real value)
 		device_group_request_value(device->position_group_index, value);
 	}
 }
-
-/* device_snap_position (the power setter) is in device_position_snap.cpp: retail calls it out
-   of line, which needs an /Ob1 file */
 
 // Puts every group and its devices back to the starting value and lets the group change again.
 // @retail 0x1073c0
@@ -502,7 +505,7 @@ void device_groups_create_from_scenario(void)
 	}
 }
 
-/* a control (object type 8) */
+/* a control (object type 8); flag 1: it can be used from both sides */
 struct s_control
 {
 	byte unknown000[0x1cc];
@@ -582,7 +585,8 @@ void __stdcall device_adjust_node_orientations(long device_index, dword const *n
 	}
 }
 
-/* the scenario placement of a device */
+/* The scenario placement of a device. The two group indices have each other's names, as in s_device. flags: 1
+   it starts open, 2 it starts without power, 4 it may change only once, 0x10 it cannot be operated. */
 struct s_device_placement
 {
 	byte unknown00[0x34];
@@ -650,7 +654,7 @@ void __stdcall device_apply_scenario_placement(long device_index, s_device_place
 	device->flags |= 0x80;
 }
 
-/* a machine's flags (beyond the device data) */
+/* a machine's own flags, after the device data */
 struct s_device_machine_view
 {
 	byte unknown000[0x1cc];
@@ -659,6 +663,11 @@ struct s_device_machine_view
 
 #define DEVICE_PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
+// Gives the value, 0 to 1, of a function that effects and sounds of the device follow; active is whether it
+// is above 0. The names: 0x8000080 the position, 0x1200055f how fast it changes, as part of the full speed,
+// 0x5000081 the power, 0xf00055e how fast that changes, 0x5000561 how much of the delay before opening is
+// over, 0x40005ab 1 while the position is at most 0.9, 0x6000560 1 while the device cannot be used, for want
+// of power or because it is locked. Returns false for any other name.
 // @retail 0x106d70
 bool __stdcall device_export_function(long device_index, long name, real *value, bool *active)
 {
@@ -691,6 +700,7 @@ bool __stdcall device_export_function(long device_index, long name, real *value,
 				function_value = 1.0f;
 			if (group->flags & 1)
 			{
+				// Written this way to match the original's code.
 				word flags = group->flags;
 				word const &kept = flags;
 
@@ -745,8 +755,7 @@ bool __stdcall device_export_function(long device_index, long name, real *value,
 
 bool __stdcall device_advance_tick(long device_index);
 
-/* the device object type definition: its callbacks, the empty callback at
-   +0x80, and its type list (object, then device) */
+/* the object type of the devices: its callbacks, and in types what a device is built on (object, device) */
 struct s_device_type_definition
 {
 	char const *name;
@@ -817,7 +826,7 @@ void device_touched_by_unit(long device_index, long unit_index)
 		control_touched_by_unit(device_index, unit_index);
 }
 
-/* whether an object has an animation state (0x1cda50), and the state */
+/* whether a device has an animation state, and the state */
 PRIVATE inline bool device_has_animation_state(long device_index)
 {
 	return DEVICE_GET(device_index)->animation_state_offset != NONE;
@@ -828,8 +837,7 @@ PRIVATE inline s_animation_state *device_get_animation_state(s_device *device)
 	return (s_animation_state *)((byte *)device + device->animation_state_offset);
 }
 
-/* plays an animation on one of a device's two channels: the named animation,
-   else the overlay of that name */
+/* plays the named animation on one of a device's two channels, or else the overlay of that name */
 PRIVATE __forceinline bool device_channel_play(long name, long device_index, short channel_index)
 {
 	bool result = false;
@@ -896,9 +904,9 @@ bool device_change_power_animation(long device_index, long name)
 
 #define PIN(x, low, high) ((x) < (low) ? (low) : ((x) > (high) ? (high) : (x)))
 
-/* starts a motion from the current position toward a target (both pinned to
-   0..1) over a duration: accelerating from a velocity for the acceleration
-   time, cruising, and decelerating to a final velocity */
+/* Starts a motion from the current position toward a target, both within 0 to 1. The times are in seconds:
+   duration in all, of which ramp_up_time is for getting from the first velocity to the cruising one and
+   ramp_down_time for getting to the last one. With no duration the motion is at its target at once. */
 // @retail 0x107ab0
 void device_motion_start(s_device_motion *motion, real target, real duration, real ramp_up_time,
 	real ramp_down_time, real final_velocity, real initial_velocity)
@@ -971,7 +979,7 @@ void device_motion_start(s_device_motion *motion, real target, real duration, re
 	}
 }
 
-/* starts a device's power motion (if the device takes power changes) */
+/* starts the position motion of a device, if a script has put an animation on its position channel */
 // @retail 0x108600
 void device_position_motion_start(long device_index, real target, real duration, real ramp_up_time, real ramp_down_time,
 	bool keep_velocity)
@@ -990,7 +998,7 @@ void device_position_motion_start(long device_index, real target, real duration,
 	}
 }
 
-/* starts a device's position motion (if the device takes position changes) */
+/* starts the power motion of a device, if a script has put an animation on its power channel */
 // @retail 0x108670
 void device_power_motion_start(long device_index, real target, real duration, real ramp_up_time, real ramp_down_time)
 {
@@ -1041,8 +1049,10 @@ PRIVATE inline real device_translation_distance_squared(point3f const *a, point3
 	return difference.k * difference.k + difference.j * difference.j + difference.i * difference.i;
 }
 
-// The time is the frame position converted to seconds with an explicit (real) cast, as 0x10fa80 writes its frame
-// conversions; retail stores it after the animation id's push, which the plain product does not give.
+// Puts a named animation on the position channel for a script to run, or the default one if there is none;
+// true if the named one was found. A device that is not attached to another object is first moved to where
+// the old animation has taken it, so that the new one goes on from there, and the new motion gets a velocity
+// from the old one's speed. seconds is how long the poses are blended.
 // @retail 0x107ed0
 bool __stdcall device_change_position_animation(long device_index, long name, real seconds)
 {
@@ -1073,6 +1083,7 @@ bool __stdcall device_change_position_animation(long device_index, long name, re
 						{
 							transform4x3f sampled;
 							c_animation_in_graph animation = device->channels[0].animation_id;
+							// Written this way to match the original's code.
 							real time = (real)(device->channels[0].frame_position * (1.0f / 30.0f));
 							state->animation_matrix_get(animation, 0.0f, render_model, &start);
 							state->animation_matrix_get(animation, time, render_model, &sampled);
@@ -1210,6 +1221,7 @@ bool device_motion_update(long device_index, s_device_motion *motion, s_animatio
 			}
 			else if (distance > motion->deceleration_distance)
 			{
+				// Written this way to match the original's code.
 				*(volatile dword *)&distance = *(dword *)&absolute_remaining;
 				if (!(fabs(distance) < 0.000001f))
 					motion->velocity += (0.0f - motion->velocity * motion->velocity / (2.0f * distance)) * step;
@@ -1252,8 +1264,8 @@ struct s_index_pair
 };
 bool animation_channel_has_animation(s_index_pair const *pair);
 
-
-// Moves a device's position and power toward their groups or along scripted motions; true if active.
+// Moves a device's position and power toward their groups or along scripted motions; true if active. How fast
+// the position changes depends on the power, and a closed device first waits for the delay time of its tag.
 // @retail 0x106790
 bool __stdcall device_advance_tick(long device_index)
 {

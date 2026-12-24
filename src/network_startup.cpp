@@ -1,4 +1,7 @@
 // @flags /O2 /Gr
+/* The packet link, message handlers and channel observer share one set of network objects.
+   Startup connects them to the sessions used for parties, joining and matchmaking. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "session_channel_observer.h"
@@ -98,6 +101,7 @@ void pending_messages_reset(void);
 void voice_reset_globals(void);
 void network_shut_down_subsystems(void);
 
+// The network objects already have storage. Startup gives the subsystems pointers into it.
 static bool network_memory_base_initialize(
 	c_packet_link **link,
 	c_network_message_type_table **collection,
@@ -139,7 +143,8 @@ static bool network_session_list_initialize(s_network_session_list *session_list
 	return true;
 }
 
-/* initializes the network subsystems and disposes on failure */
+/* A failed startup calls network_shut_down_subsystems with the running flag still clear.
+   Shutdown skips its cleanup in that case. */
 // @retail 0x8d9f0
 void network_create_subsystems(void)
 {
@@ -168,6 +173,7 @@ void network_create_subsystems(void)
 		bool sessions_ready = observer_ready && network_session_list_initialize(g_network_session_list);
 		g_session_channel_session_list = g_network_session_list;
 		((s_network_dispatch_context *)g_session_message_dispatcher)->sessions = g_network_session_list;
+		// The slots hold the current party, the party being joined and the match, in that order.
 		if (sessions_ready &&
 			network_session_initialize(g_network_game_sessions, 0, g_network_channel_monitor, g_network_session_list->sessions, 1, 0, g_network_out_of_band_sender) &&
 			network_session_initialize(g_network_game_sessions + 1, 1, g_network_channel_monitor, g_network_session_list->sessions, 1, 1, g_network_out_of_band_sender) &&

@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* NAME_BUFFER.CPP: a name string setter */
+/* Menus and HUD messages use these fixed buffers for player names and other display text. */
 
 #include "base_definitions.h"
 #include <wchar.h>
@@ -9,7 +9,7 @@ struct s_name_buffer
 	wchar_t name[256];
 };
 
-// Copies a wide string into a buffer of 256 characters and always ends it with a zero.
+// A name can use up to 255 wide characters. The last slot always holds a terminator.
 // @retail 0x8cc20
 void name_buffer_set(s_name_buffer *buffer, const wchar_t *name)
 {
@@ -17,13 +17,13 @@ void name_buffer_set(s_name_buffer *buffer, const wchar_t *name)
 	buffer->name[255] = 0;
 }
 
-/* the 32 names of a list, each a s_name_buffer, after a count */
 struct s_name_list
 {
 	long count;
 	s_name_buffer names[32];
 };
 
+// Empties all 32 strings and leaves the list count unchanged.
 // @retail 0x8cc00
 s_name_list *name_list_clear(s_name_list *list)
 {

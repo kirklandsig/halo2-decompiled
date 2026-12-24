@@ -1,10 +1,13 @@
+/* Path points: positions that can be relative to a node of a machine or another object, so that they move
+   with it. Also the changes to and from the world and the distances between them. */
+
 #ifndef PATH_POINT_POSITIONS_H
 #define PATH_POINT_POSITIONS_H
 
 #include "real_math_types.h"
 
-/* a point, either in the world or (output_index not NONE) relative to the
-   node of an object that an output entry of g_path_node_bindings names */
+/* A point, in the world when output_index is NONE, otherwise relative to the object node that the entry
+   output_index of g_path_node_bindings names. */
 struct s_path_node_position
 {
 	point3f point;
@@ -15,7 +18,7 @@ bool path_node_point_to_world(short output_index, point3f const *point, point3f 
 point3f *path_point_get_world_position(s_path_node_position const *point, point3f *out);
 real path_point_distance_squared(s_path_node_position const *a, s_path_node_position const *b);
 inline real path_point_world_distance_squared(s_path_node_position const *a, point3f const *b);
-/* to world space (2104b0 points, 2105b0 vectors) and back (210690, 210770) */
+/* the change to world space and back, for points (path_node_point_to_world above) and vectors */
 bool path_node_vector_to_world(short output_index, vector3f const *vector, vector3f *out);
 bool path_node_point_from_world(short output_index, point3f const *point, point3f *out);
 bool path_node_vector_from_world(short output_index, vector3f const *vector, vector3f *out);

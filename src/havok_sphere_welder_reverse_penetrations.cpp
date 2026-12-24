@@ -1,13 +1,12 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): queries between the two sides of a
-// pair passed on to the function that runs them, with the sides changed.
+// The sphere welder tests the sphere against the wrapped collection's child tree.
+// The collector returns each overlapping pair with the collection side first.
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
 #include "havok_wrapped_shape_queries.h"
 
 void __cdecl havok_tree_query_penetrations(void const *a, void const *b, void const *input, void *collector);
 
-// the query with the two sides the other way round and the first side replaced by the child of the shape that wraps it, its pairs passed on swapped back
 // @retail 0x2fac70
 void __cdecl havok_sphere_welder_reverse_penetrations(void const *a, void const *b, void const *input, void *collector)
 {

@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* INPUT_GAMEPADS.CPP: gamepads, rumble and memory units through XInput */
+/* Each input update checks for gamepad and memory unit changes, measures how long buttons
+   stay down and sends rumble settings to connected gamepads. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -7,7 +8,7 @@
 #include <xtl.h>
 #include <string.h>
 
-/* Bungie's macros, as in Halo CE's cseries.h */
+/* These macros are credited to Bungie. */
 #ifndef MIN
 #define MIN(a,b) ((a)>(b)?(b):(a))
 #endif
@@ -29,8 +30,7 @@ enum
 XINPUT_FEEDBACK g_input_gamepad_feedback[k_maximum_gamepads];
 s_input_globals g_input_globals;
 
-/* which byte of XINPUT_GAMEPAD::bAnalogButtons each analog button reads, and
-   the XINPUT_GAMEPAD::wButtons bit of each digital button */
+/* Analog buttons select pressure bytes. Digital buttons select bits in the button mask. */
 extern byte const g_input_analog_button_index_table[k_gamepad_analog_button_count] = { 0, 1, 2, 3, 4, 5, 6, 7 };
 extern byte const g_input_digital_button_mask_table[k_gamepad_button_count] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
 
@@ -38,7 +38,7 @@ void input_on_gamepad_change(dword device_changes);
 
 void input_update_all(void);
 
-// Prepares the gamepad and headset devices, clears the input state and reads the gamepads once.
+// The first input sample follows setup for four gamepads and four headsets.
 // @retail 0x1248b0
 bool input_open_devices(void)
 {
@@ -58,7 +58,6 @@ bool input_open_devices(void)
 	return g_input_globals.initialized;
 }
 
-// Closes all open gamepads.
 // @retail 0x124920
 void input_close_all(void)
 {
@@ -72,6 +71,8 @@ void input_close_all(void)
 	}
 }
 
+// Bits 0 through 3 report removals and bits 12 through 15 report insertions, one bit per port.
+// Memory unit changes have their own timestamp and do not affect movie playback.
 // @retail 0x124aa0
 void input_update_device_changes(void)
 {
@@ -135,6 +136,7 @@ void input_update_device_changes(void)
 	input_on_gamepad_change(device_changes);
 }
 
+// Readings from -9000 through 9000 give zero. Rescaling the rest preserves both ends of the axis.
 PRIVATE inline short input_thumbstick_dead_zone(short value)
 {
 	short result = 0;
@@ -147,7 +149,7 @@ PRIVATE inline short input_thumbstick_dead_zone(short value)
 	return result;
 }
 
-// Reads each gamepad: its buttons, how long each has been held, and the sticks past the dead zone.
+// Hold times stop at 255 frames and 65535 milliseconds. A failed read leaves the last sample intact.
 // @retail 0x124c00
 void input_read_gamepads(long milliseconds)
 {
@@ -163,6 +165,8 @@ void input_read_gamepads(long milliseconds)
 
 		for (j = 0; j < k_gamepad_analog_button_count; j++)
 		{
+			// Hold times use the previous pressure. The new pressure can raise the
+			// threshold while the button is down and lower it while the button is up.
 			bool down = gamepad->analog_buttons[j] > gamepad->analog_button_thresholds[j];
 			byte threshold;
 
@@ -202,7 +206,8 @@ void input_read_gamepads(long milliseconds)
 	}
 }
 
-// Sends each gamepad its motor speeds, or 0 while the game is paused or input is suppressed.
+// Both motors stop outside play, during a pause or while input or feedback is suppressed.
+// A pending request must finish before the next one can use its buffer.
 // @retail 0x124ee0
 void input_send_rumble(void)
 {
@@ -231,7 +236,7 @@ void input_send_rumble(void)
 	}
 }
 
-// Notes gamepads put in or taken out, reads the others and sends them their rumble.
+// Suppression lasts until the next update. Each update adds at most 100 ms to button hold times.
 // @retail 0x124950
 void input_update_all(void)
 {
@@ -249,7 +254,6 @@ void input_update_all(void)
 	input_send_rumble();
 }
 
-// Gets the state of a gamepad: null without one, the blank state while input is suppressed.
 // @retail 0x1249a0
 s_input_controller_sample const *input_current_buttons_and_sticks(short gamepad_index)
 {
@@ -265,7 +269,7 @@ s_input_controller_sample const *input_current_buttons_and_sticks(short gamepad_
 	return result;
 }
 
-/* 1 for a standard gamepad, 2 for the alternate one, 0 for none */
+/* A standard gamepad returns 1, the alternate model returns 2 and an absent or unknown one returns 0. */
 // @retail 0x1249d0
 long input_get_gamepad_type(short gamepad_index)
 {
@@ -274,7 +278,7 @@ long input_get_gamepad_type(short gamepad_index)
 	return 0;
 }
 
-// Gets the drive letter of a memory unit, or of the built-in save drive for 0; false if absent.
+// Drive 0 is the built-in utility drive. An unmounted drive clears the letter and returns false.
 // @retail 0x1249f0
 bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter)
 {
@@ -294,7 +298,7 @@ bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter)
 	return (g_input_globals.memory_units & mask) ? true : false;
 }
 
-// Sets the speeds of the two rumble motors of a gamepad, or 0 when its player turned vibration off.
+// A signed-in player's vibration preference can silence both motors before the next update.
 // @retail 0x124a40
 void input_set_gamepad_rumble(short gamepad_index, word left, word right)
 {

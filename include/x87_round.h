@@ -1,11 +1,11 @@
-/* X87_ROUND.H: x87 round-to-nearest conversion shared across subsystems */
+/* The conversion from real to long that rounds instead of truncating. */
 
 #ifndef X87_ROUND_H
 #define X87_ROUND_H
 
 #include "base_definitions.h"
 
-/* rounds as the x87 does (random_real_between's fld/fistp idiom) */
+/* Rounds with the floating point unit's current rounding mode. A plain cast would drop the fraction. */
 static __forceinline long real_to_long(real value)
 {
 	long result;

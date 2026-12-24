@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* SIMULATION_OBJECTS.CPP: the simulation entity database: an entity's object */
+/* The link between the objects of the game and the simulation entities that stand for them in a network game:
+   creating and ending the entity of an object, writing and reading an object's creation and state, smoothing
+   the motion that a client shows, and giving units their players and actor slots. */
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -8,10 +10,10 @@
 #include "simulation_world_entities.h"
 #include <string.h>
 
-// The serializer and initializer now use the complete stream and state-output
-// interfaces at their definitions, declarations, and callers.
 void scenario_object_name_encode(long object_name, s_bitstream *stream);
-// Writes what a client needs to create an object: definition, scenario index, game item and extra bytes.
+
+// Writes what a client needs to create an object: its definition, its placement in the scenario (13 bits),
+// its map item (7 bits, 0 for none) and its emblem settings, which are left out when all three bytes are 0.
 // @retail 0xa6660
 void __stdcall simulation_object_write_creation(s_entity_info const *info, s_bitstream *stream, c_object_type_definition const *definition)
 {
@@ -33,6 +35,7 @@ void __stdcall simulation_object_write_creation(s_entity_info const *info, s_bit
 		stream_write_checked(stream, fields[0xe], 4);
 	}
 }
+
 __declspec(noinline) void *cache_tag_get_in_group(long group_tag, long tag_index);
 void angles_get_forward_and_up(vector3f const *rotation, vector3f *forward, vector3f *up);
 struct s_z_initial_placement_type
@@ -75,7 +78,8 @@ struct s_z_initial_state
 	byte joint_count;
 };
 
-// Fills the state an object starts with, from its definition and its placement in the scenario.
+// Fills the state an object starts with, from its definition and its placement in the scenario. Without a
+// placement it stands at the origin with scale 1. False if the definition is not that of an object.
 // @retail 0xa5bd0
 bool simulation_object_build_initial_state(s_entity_info const *info, s_z_initial_state *state, c_object_type_definition const *object_definition)
 {
@@ -129,9 +133,8 @@ bool simulation_object_build_initial_state(s_entity_info const *info, s_z_initia
 	return result;
 }
 
-/* the entity an index stands for, or none when its salt is stale; retail
-   has no copy of its own (LTCG inlines it everywhere), and inlining it from
-   here keeps the null test after the identifier comparison that retail has */
+/* Finds the entity that an index stands for, or null when the index is stale: the entry then holds another
+   entity. */
 s_simulation_entity *simulation_entity_try_get(s_simulation_entity_table *table, long entity_index)
 {
 	s_simulation_entity *result = 0;
@@ -140,14 +143,8 @@ s_simulation_entity *simulation_entity_try_get(s_simulation_entity_table *table,
 	return result;
 }
 
-/* simulation_entity_get_object, kept out of the build: retail takes the index in ecx (the
-   __fastcall the stub in src/stubs/simulation_object_entities.cpp has), our LTCG passes it
-   in eax or edx (it depends on the body), which breaks the matched caller
-   0xa3a20. With simulation_entity_try_get as it is now, the body is otherwise
-   the same as retail's (the null test after the identifier comparison
-   included). */
-
-
+/* The entity flags as the two functions below read them. Bit 2 (value 4) marks an entity that this machine
+   created. */
 struct s_z_entity_flags
 {
 	byte flags;
@@ -190,7 +187,7 @@ long simulation_object_get_owned_entity(long index)
 	return result;
 }
 
-// Event distribution retains this entity lookup as an out-of-line call.
+// Declared noinline to match the original's code.
 __declspec(noinline) long simulation_object_get_received_entity(long index);
 
 // Gets the simulation entity of an object if another machine created the entity, or -1.
@@ -211,7 +208,7 @@ long simulation_object_get_received_entity(long index)
 	return result;
 }
 
-// Tells whether this machine is a client and the object is its copy of one that the host controls.
+// Tells whether this machine is a client (mode 4) and the object is its copy of one that the host controls.
 // @retail 0xa7670
 bool simulation_object_is_client_copy(long index)
 {
@@ -223,7 +220,9 @@ bool simulation_object_is_client_copy(long index)
 
 void simulation_entity_mark_changed(long index, dword mask);
 
-// Marks parts of an object as changed, so that the host sends them to the clients.
+// Marks parts of an object as changed, so that the host sends them to the clients. Bits 0 to 9 of the mask
+// are the parts that simulation_object_write_update writes. Units have more: bit 10 their player and actor
+// slot, bits 14 to 17 the types and bits 18 to 21 the states of their four weapons.
 // @retail 0xa7a30
 void simulation_object_mark_changed(long index, dword mask)
 {
@@ -258,7 +257,8 @@ struct s_z_state_world
 	long state;
 };
 
-// Reads the smoothed motion kept with the entity of an object; false when there is none.
+// Reads the smoothed motion (s_z_copy_state) kept with the entity of an object; false when there is none.
+// Only a world that replicates entities has it: state 4 is its host, state 5 a client.
 // @retail 0xa9820
 bool simulation_object_get_smoothing(long *block, long index)
 {
@@ -304,6 +304,9 @@ void simulation_object_set_smoothing(long index, long *block)
 
 #include <string.h>
 
+/* The motion that an object is shown with while a correction is smoothed out. Bit 0 of the flags is set while
+   the position is smoothed, bit 1 while the axes are. The names of the axes are swapped, here and in the
+   functions below: up holds the forward axis and forward the up axis. */
 struct s_z_copy_state
 {
 	dword flags;
@@ -350,7 +353,8 @@ void simulation_object_smooth_from_position(long index, vector3f const *position
 	}
 }
 
-// Starts smoothing the turning of an object from the given forward and up vectors.
+// Starts smoothing the turning of an object from the given axes. The caller passes the forward axis as up and
+// the up axis as forward.
 // @retail 0xa9770
 void simulation_object_smooth_from_orientation(long index, vector3f const *up, vector3f const *forward)
 {
@@ -367,7 +371,8 @@ void simulation_object_smooth_from_orientation(long index, vector3f const *up, v
 	}
 }
 
-// Gets the position to show an object without a parent at while it is smoothed; false otherwise.
+// Gets the position to show an object at while it is smoothed; false when its own position is to be used, as
+// for every object with a parent.
 // @retail 0xa98b0
 bool simulation_object_get_smoothed_position(long index, vector3f *position)
 {
@@ -386,7 +391,8 @@ bool simulation_object_get_smoothed_position(long index, vector3f *position)
 	return result;
 }
 
-// Gets the forward and up to show an object without a parent with while it is smoothed; false otherwise.
+// Gets the axes to show an object with while it is smoothed; false when its own are to be used, as for every
+// object with a parent. The forward axis is stored in up and the up axis in forward.
 // @retail 0xa9940
 bool simulation_object_get_smoothed_orientation(long index, vector3f *up, vector3f *forward)
 {
@@ -406,7 +412,7 @@ bool simulation_object_get_smoothed_orientation(long index, vector3f *up, vector
 	return result;
 }
 
-
+/* A unit with the index of its simulation actor slot, and the actor slots of the world. */
 struct s_z_unit_mapping_view
 {
 	byte unknown000[0xd4];
@@ -436,7 +442,8 @@ void player_set_unit(long player_index, long unit_index);
 void players_update_dead_flags(void);
 long weapon_get_inventory_slot(long object_index);
 
-// Frees the simulation actor slot of a unit, updates the unit and marks the change for sending.
+// Frees the simulation actor slot of a unit, so that the unit is no longer active, and marks the change for
+// sending.
 // @retail 0xa7bc0
 void simulation_unit_release_actor_slot(long index)
 {
@@ -456,7 +463,7 @@ void simulation_unit_release_actor_slot(long index)
 	}
 }
 
-// Takes the player off a unit, keeps the unit as the previous one of the player and recounts the players.
+// Takes the player off a unit, keeps the unit as the player's previous one and updates who counts as dead.
 // @retail 0xa94b0
 void simulation_unit_remove_player(long index)
 {
@@ -468,7 +475,8 @@ void simulation_unit_remove_player(long index)
 	players_update_dead_flags();
 }
 
-// Marks the weapon slot of the holder as changed, so that the host sends the rounds of the weapon.
+// Marks the state of a weapon as changed on the unit that carries it, so that the host sends its rounds. Only
+// the host (mode 5) gets past the tests, which are written this way to match the original's code.
 // @retail 0xa7cd0
 void simulation_weapon_mark_ammunition_changed(long index)
 {
@@ -495,8 +503,8 @@ void simulation_weapon_mark_ammunition_changed(long index)
 	}
 }
 
-
-// Moves the smoothed position 45 percent of the way to the true one, or ends it within 0.05.
+// Moves the smoothed position 45 percent of the way to the true one. Within 0.05 world units it takes the
+// true position and ends. The repeated and volatile reads match the original's code.
 // @retail 0xa9a70
 void simulation_object_blend_position(long index, s_z_copy_state *state)
 {
@@ -522,8 +530,8 @@ void simulation_object_blend_position(long index, s_z_copy_state *state)
 	}
 }
 
-
-// Gets the player of a unit or, for a vehicle, of its driver or gunner; false when there is none.
+// Gets the player who controls a biped or vehicle in a network game: its own or, when it has none, that of
+// its driver (which is 0) or gunner (which is 1). False when there is no player.
 // @retail 0xa7700
 bool simulation_unit_get_controlling_player(long index, long which, long *player_out)
 {
@@ -561,10 +569,11 @@ bool simulation_unit_get_controlling_player(long index, long which, long *player
 	return player != NONE;
 }
 
-// Event senders retain this local player eligibility call boundary.
+// Declared noinline to match the original's code.
 __declspec(noinline) bool simulation_unit_is_local_on_client(long index, long which);
 
-// Tells whether this machine is a client and one of its own players controls the unit.
+// Tells whether this machine is a client and one of its own players controls the unit. which is as in
+// simulation_unit_get_controlling_player.
 // @retail 0xa76b0
 bool simulation_unit_is_local_on_client(long index, long which)
 {
@@ -577,11 +586,11 @@ bool simulation_unit_is_local_on_client(long index, long which)
 	return result;
 }
 
-
 bool biped_is_airborne(long object_index);
 bool unit_is_playing_death_animation(long unit_index);
 
-// Tells whether a biped falls dead, was flung by damage or plays one of two animations that move it freely.
+// Tells whether a biped moves in a way that the host's corrections must not steer: it is dead and not in the
+// air, plays an animation of dying, or was hit on a lethal region (bit 27 of its state flags).
 // @retail 0xaa970
 bool biped_is_moving_freely(long index)
 {
@@ -601,7 +610,10 @@ bool biped_is_moving_freely(long index)
 #include "real_math_types.h"
 #include "vector_products.h"
 
-// Keeps a correction of a vehicle from counting as acceleration felt by it and its riders.
+// Keeps a correction of a vehicle's position or velocity from counting as acceleration that is felt. The
+// place (+0x270) from which the vehicle's ride acceleration is measured moves along with the correction.
+// Those of the riders move by what the change in velocity adds in one tick, and their acceleration is
+// smoothed more for one tick (bit 28 of their state flags).
 // @retail 0xaa9e0
 void vehicle_discount_correction(long index, point3f const *previous_position, vector3f const *velocity)
 {
@@ -619,8 +631,7 @@ void vehicle_discount_correction(long index, point3f const *previous_position, v
    vector3f displacement;
 
    vector3d_from_points3d(previous_position, (point3f const *)(object + 0x64), &displacement);
-   /* retail's sums keep each store next to its add: the operand and the destination are
-      separate pointers to the accumulated vector */
+   /* The place is written once as a pointer and once in full to match the original's code. */
    vector3f *accumulated = (vector3f *)(object + 0x270);
    vector3f_add(accumulated, &displacement, (vector3f *)(object + 0x270));
   }
@@ -648,7 +659,6 @@ void vehicle_discount_correction(long index, point3f const *previous_position, v
   }
  }
 }
-
 
 long simulation_entity_type_from_definition(long tag_index, bool flag);
 void simulation_entity_delete(long identifier, long object_index);
@@ -686,7 +696,8 @@ void simulation_object_release_entity(long index)
  }
 }
 
-// Lists an object and the variant objects attached to it that need entities, with the type of each.
+// Lists an object and the variant objects attached to it (bit 26 of their flags) that need entities, with the
+// entity type of each. It ends when the lists are full, at maximum.
 // @retail 0xa7970
 void __stdcall simulation_object_gather_entity_types(long index, bool flag, long maximum, long *count, long *types, long *objects)
 {
@@ -709,7 +720,6 @@ void __stdcall simulation_object_gather_entity_types(long index, bool flag, long
   }
  }
 }
-
 
 #include "engine_peer.h"
 struct c_entry_table
@@ -740,7 +750,8 @@ void game_engine_globals_create_entity()
  }
 }
 
-// Creates and announces the simulation entity for a group of breakable surfaces, on the host only.
+// Creates and announces the simulation entity (type 8) for a group of 32 breakable surfaces, on the host
+// only.
 // @retail 0xa8e90
 void breakable_surface_group_create_entity(long slot)
 {
@@ -760,7 +771,9 @@ void breakable_surface_group_create_entity(long slot)
 struct s_effect_owner;
 void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
 
-// Fills the placement of a new object from received creation info and state, and clears the flags used.
+// Fills the placement of a new object from the creation info and state received, and clears the flags of the
+// parts it used. state is the address of an s_z_initial_state, and the flags are those of
+// simulation_object_write_update. False for an object that the scenario places.
 // @retail 0xa5d90
 bool simulation_object_fill_placement(void *data, s_entity_info *info, long *flags, long state, c_object_type_definition const *definition)
 {
@@ -802,13 +815,13 @@ bool simulation_object_fill_placement(void *data, s_entity_info *info, long *fla
  return result;
 }
 
-
 #include "bitstream_vectors.h"
 void simulation_read_position(s_bitstream *stream, real *position, long bits);
 void bitstream_read_direction_and_length(s_bitstream *stream, vector3f *out, real lo, real hi, long bits);
 bool vector3f_is_finite(vector3f const *vector);
 bool vectors_are_orthonormal(vector3f const *forward, vector3f const *up);
 
+/* Reads a number of the given bits and spreads it over lo to hi. maximum is the number that stands for hi. */
 PRIVATE inline real z_decode_state_scalar(s_bitstream *stream, long bits, long maximum, real lo, real hi)
 {
  long value = bitstream_read_number(stream, bits);
@@ -823,12 +836,9 @@ PRIVATE inline bool z_state_real_valid(real value)
  return (*(long *)&value & 0x7f800000) != 0x7f800000;
 }
 
-// matches retail byte for byte: both decoded counts are read into long locals, the first from the
-// stored byte before the first word read and the second from the state field after it, which
-// reproduces retail's register use in the widening and in the final bound test.
-// Long, unsigned long and int first-count locals all match; an unsigned short local gives 37 and a
-// byte second-count local gives 9.
-// Earlier forms (before the bitstream_read_forward_and_up argument
+// Reads the changed parts of an object and sets the flag of each part that came. False if a value is out of
+// its range or the stream ran out. The parts and their order are those of simulation_object_write_update. The
+// number of joints is read twice to match the original's code.
 // @retail 0xa6d50
 bool simulation_object_read_update(long flags_address, long state_address, s_bitstream *stream, c_object_type_definition const *definition)
 {
@@ -913,7 +923,6 @@ bool simulation_object_read_update(long flags_address, long state_address, s_bit
  return false;
 }
 
-
 bool simulation_entities_new(long *identifiers, long count, long const *handler_indices, long const *object_indices);
 void object_attach_simulation_entity(long object_index, long value);
 
@@ -962,7 +971,6 @@ void __stdcall simulation_object_create_entities(long index)
  }
 }
 
-
 #include "flags_writer.h"
 void simulation_write_position(s_bitstream *stream, real const *position, long bits, bool keep_inside);
 void bitstream_write_flag(s_bitstream *stream, bool value);
@@ -975,7 +983,10 @@ PRIVATE inline void z_encode_state_scalar(s_bitstream *stream, real value, real 
  bitstream_write_number(stream, real_to_long((value - minimum) * multiplier), bits);
 }
 
-// Writes the changed parts of an object to a stream and returns the flags of what fitted.
+// Writes the changed parts of an object to a stream, as far as they fit. b has the flags of the parts to
+// write, c is the address of the flags to which those written are added, d that of the state and e that of
+// the stream; g is the number of bits that must stay free. a or f asks for a position that is still inside
+// the world after the loss of precision. False if there is no room at all.
 // @retail 0xa69a0
 bool simulation_object_write_update(long a, long b, long c, long d, long e, bool f, long g)
 {
@@ -1042,7 +1053,6 @@ bool simulation_object_write_update(long a, long b, long c, long d, long e, bool
  return result;
 }
 
-
 quaternionf *quaternion_from_matrix3x3(matrix3x3 const *matrix, quaternionf *out);
 void quaternion_get_angle_and_axis(quaternionf const *q, real *angle, vector3f *axis);
 matrix3x3 *matrix3x3_from_quaternion(matrix3x3 *out, quaternionf const *q);
@@ -1057,7 +1067,9 @@ PRIVATE inline void z_orientation_matrix(vector3f const *forward, vector3f const
  matrix->up = *up;
 }
 
-// Turns the smoothed orientation 35 percent of the way to the true one, or ends it when close enough.
+// Turns the smoothed axes 35 percent of the way to the true ones, or takes the true ones and ends. The test
+// compares the angles of the two rotations from the world's axes, not the angle between them, so the
+// smoothing also ends at once when the true rotation has the smaller angle.
 // @retail 0xa9b40
 void simulation_object_blend_orientation(long index, s_z_copy_state *state)
 {
@@ -1098,7 +1110,8 @@ void simulation_object_blend_orientation(long index, s_z_copy_state *state)
  }
 }
 
-// Moves the smoothed position and orientation of an object closer to the true ones, once each tick.
+// Moves the smoothed position and axes of an object closer to the true ones, once each tick. The smoothing
+// ends when both have arrived or the object is attached to a parent.
 // @retail 0xa9570
 void simulation_object_update_smoothing(long index)
 {
@@ -1136,7 +1149,7 @@ void simulation_object_update_smoothing(long index)
 class c_simulation_world_state;
 long simulation_world_add_actor(long index, c_simulation_world_state *world, long value);
 
-// Gives a unit without a player the simulation actor slot the host named, if that slot is free.
+// Gives a unit without a player the simulation actor slot that the host named, if that slot is free.
 // @retail 0xa9500
 bool simulation_unit_assign_actor_slot(long unit_index, long index)
 {
@@ -1208,7 +1221,7 @@ void simulation_object_delete_keep_entity(long index)
  }
 }
 
-
+/* The definition at an index of the scenario's list of definitions that messages can name, or NONE. */
 PRIVATE inline long creation_definition_lookup(byte *globals, long index)
 {
     long result = NONE;
@@ -1221,7 +1234,8 @@ PRIVATE inline long creation_definition_lookup(byte *globals, long index)
     return result;
 }
 
-// Reads what a client needs to create an object, and tells whether it is valid for this scenario.
+// Reads what simulation_object_write_creation wrote, and tells whether it is valid for this scenario: the
+// definition is known and the map item, if there is one, exists.
 // @retail 0xa6810
 bool simulation_object_read_creation(s_entity_info *info, s_bitstream *stream, c_object_type_definition const *definition)
 {
@@ -1254,10 +1268,10 @@ bool simulation_object_read_creation(s_entity_info *info, s_bitstream *stream, c
     return valid;
 }
 
-
 bool __stdcall player_spawn_unit(long player_index);
 
-// Puts a player who has no unit in control of the unit, after freeing its actor slot; false if not possible.
+// Puts a player in control of a unit, whose actor slot is freed first. False if the player has left the game
+// or has a unit already.
 // @retail 0xa9440
 bool simulation_unit_set_player(long unit_index, long player_index)
 {

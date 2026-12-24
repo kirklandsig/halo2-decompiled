@@ -1,10 +1,12 @@
 // @flags /O2 /Gr /arch:SSE
+/* The update of all flocks, once per tick of the ai. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 
 extern s_record_pool *g_ai_flock_pool;
-void flock_update(long arg_0);
+void flock_update(long flock_index);
 
 struct s_flock_update_iterator
 {
@@ -13,27 +15,27 @@ struct s_flock_update_iterator
 	long field_10;
 };
 
-__forceinline byte *flock_update_iterator_next(s_flock_update_iterator *arg_0)
+__forceinline byte *flock_update_iterator_next(s_flock_update_iterator *walk)
 {
-	byte *local_0 = NULL;
+	byte *next_flock = NULL;
 	if (g_ai_shared_state->active)
 	{
-		local_0 = data_iterator_next_inlined(&arg_0->iterator);
-		arg_0->flock = local_0;
+		next_flock = data_iterator_next_inlined(&walk->iterator);
+		walk->flock = next_flock;
 	}
-	return local_0;
+	return next_flock;
 }
 
-// Updates every allocated flock while AI is active.
+// Updates every flock. While the ai is not active the walk finds none.
 // @retail 0x293830
 void flock_update_all()
 {
-	s_flock_update_iterator local_0;
+	s_flock_update_iterator walk;
 	if (g_ai_shared_state->active)
 	{
-		local_0.iterator.data = g_ai_flock_pool;
-		local_0.iterator.index = NONE;
+		walk.iterator.data = g_ai_flock_pool;
+		walk.iterator.index = NONE;
 	}
-	while (flock_update_iterator_next(&local_0) != NULL)
-		flock_update(local_0.iterator.datum_index);
+	while (flock_update_iterator_next(&walk) != NULL)
+		flock_update(walk.iterator.datum_index);
 }

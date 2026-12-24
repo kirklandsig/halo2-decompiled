@@ -1,9 +1,13 @@
+/* A walk over all constraints (joints) of a physics model, which are kept in one tag block for each of six
+   kinds (src/physics_model_blocks.cpp). */
+
 #ifndef PHYSICS_CONSTRAINT_ITERATOR_H
 #define PHYSICS_CONSTRAINT_ITERATOR_H
 
 #include "base_definitions.h"
 
-/* walks the constraints of a physics model, of six kinds */
+/* the place in the walk: physics is the tag data of the physics model, which the caller sets first; type is
+   the kind of constraint, 0 to 5, and index the place in the block of that kind */
 struct s_physics_constraint_iterator
 {
 	byte *physics;
@@ -11,6 +15,7 @@ struct s_physics_constraint_iterator
 	short index;
 };
 
+/* a tag block of constraints */
 struct s_physics_constraint_block
 {
 	long count;
@@ -23,7 +28,8 @@ struct s_physics_model_shape_key;
 struct s_impact_tag_block;
 s_impact_tag_block *physics_model_shape_block_get(byte *physics_model, s_physics_model_shape_key const *key, long *element_size);
 
-/* the constraint the iterator stands on, or NULL past the last one of its kind */
+/* gets the constraint that the iterator stands on and the size of an element of its block; NULL at the end of
+   the walk */
 PRIVATE inline byte *damage_constraint_element(s_physics_constraint_iterator *iterator, long *element_size)
 {
 	s_physics_constraint_block *block = (s_physics_constraint_block *)physics_model_shape_block_get(iterator->physics,

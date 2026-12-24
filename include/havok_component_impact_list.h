@@ -1,5 +1,5 @@
-/* HAVOK_COMPONENT_IMPACT_LIST.H: views of an object's and a component's impact records, shared by
-   src/havok_component_impact_list.cpp, src/vehicle_contact_impacts.cpp, src/havok_component_impacts.cpp and src/vehicle_ground_forces.cpp */
+/* The list of impacts that a physics component owns, and the few fields of objects and impacts that the code
+   around these lists reads. An impact is a contact that can make a sound and an effect (src/impacts.cpp). */
 
 #ifndef HAVOK_COMPONENT_IMPACT_LIST_H
 #define HAVOK_COMPONENT_IMPACT_LIST_H
@@ -11,7 +11,7 @@
 
 extern s_record_pool *g_impact_arrays;
 
-/* a component's impacts (g_impact_arrays, 0x40 bytes) */
+/* the impacts of one component, a record of g_impact_arrays */
 struct s_havok_impact_list
 {
 	short identifier;
@@ -24,6 +24,7 @@ static inline s_havok_impact_list *havok_impact_list_get(long list_index)
 	return &((s_havok_impact_list *)g_impact_arrays->data)[list_index & 0xffff];
 }
 
+/* the number of impacts in a list, 0 for a component without one */
 static inline long havok_impact_list_count(long list_index)
 {
 	return list_index == NONE ? 0 : havok_impact_list_get(list_index)->count;
@@ -41,6 +42,8 @@ struct s_impact_object_header
 	s_impact_object_view *object;
 };
 
+/* An impact. count is the number of contacts that hold it, and type the friction point of a vehicle that it
+   belongs to, NONE for other contacts. */
 struct s_component_impact_view
 {
 	byte unknown00[8];

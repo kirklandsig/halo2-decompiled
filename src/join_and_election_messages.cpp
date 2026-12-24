@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
-/* JOIN_AND_ELECTION_MESSAGES.CPP: the session protocol message codecs
-   (join, leave, handoff, session control, host decline, election, time
-   synchronize) and the registration of their message types */
+/* These messages let players join and leave a session, agree on a new host and synchronize clocks.
+   The message table pairs each message type with the functions that pack and unpack it. */
 
 #include "base_definitions.h"
 #include "bitstream.h"
@@ -10,7 +9,8 @@
 #include <string.h>
 #include <xtl.h>
 
-
+/* The id holds protocol version 2. The three eight-byte fields identify the destination session
+   (nonce), the join request for retries and cancellation (nonce2) and the joining party (nonce3). */
 struct s_message_join_request
 {
 	word id;
@@ -21,6 +21,8 @@ struct s_message_join_request
 	long player_indices[16];
 	long player_values[16];
 	byte nonce3[8];
+	/* A request to reserve slots uses secure_address for the timeout in milliseconds.
+	   A timeout of NONE keeps the reservations from expiring. */
 	bool has_secure_address;
 	byte unknown159[3];
 	dword secure_address;
@@ -49,12 +51,15 @@ struct s_message_join_refuse
 	long reason;
 };
 
-/* every session message starts with the 64 bit session id */
+/* Leave and session control messages carry just the 64-bit session ID. The handoff, election
+   and clock messages below also start with it. */
 struct s_session_id_message
 {
 	byte session_id[8];
 };
 
+/* The host proposes a successor and peers echo the proposal. In both messages peer_count
+   holds the proposed host's member index and address holds its identity. */
 struct s_handoff_message
 {
 	byte session_id[8];
@@ -62,6 +67,8 @@ struct s_handoff_message
 	short peer_count;
 };
 
+/* When a peer declines, has_address_flag reports whether it recognizes the sender.
+   The separate has_address flag tells whether the reply identifies the current host. */
 struct s_host_decline_message
 {
 	byte session_id[8];
@@ -72,6 +79,9 @@ struct s_host_decline_message
 	byte address[0x24];
 };
 
+/* The first two identities name the previous and proposed hosts. The four bytes of address2
+   hold the candidate's bandwidth estimate. Each bit in mask0 marks a reachable machine in peers.
+   The same bit in mask1 records agreement on the proposed host. */
 struct s_election_message
 {
 	byte session_id[8];
@@ -104,8 +114,8 @@ struct s_time_synchronize_message
 	word type;
 };
 
-/* the messages that carry only the session id each had their own codecs,
-   which the linker folded into 0xad5a0, 0xad2e0 and 0xad3f0 */
+/* In the original, messages carrying just a session ID share the code of leave_session_encode.
+   Their decoders share the code of leave_session_decode or session_disband_decode. */
 #define SESSION_ID_ENCODE(name) \
 	void __stdcall name##_encode(s_bitstream *stream, long unknown, s_session_id_message const *message) \
 	{ \
@@ -134,6 +144,8 @@ static inline bool mask_fits(dword mask, dword count)
 	return count >= 32 || (mask >> count) == 0;
 }
 
+// Adding one to each player index and value lets zero stand for NONE in the message.
+// Only join type 2 includes player levels and an optional 12-byte identifier.
 // @retail 0x000acc20
 void __stdcall message_join_request_encode(s_bitstream *stream, long size, s_message_join_request *message)
 {
@@ -224,6 +236,7 @@ bool __stdcall message_join_abort_decode(s_bitstream *stream, long size, s_messa
 	return false;
 }
 
+// The host uses reason 2 for privacy, 3 for an unavailable host and 4 for lack of space.
 // @retail 0x000ad230
 void __stdcall message_join_refuse_encode(s_bitstream *stream, long size, s_message_join_refuse *message)
 {
@@ -328,6 +341,7 @@ void __stdcall election_encode(s_bitstream *stream, long unknown, s_election_mes
 	stream_write_checked(stream, message->mask1, 16);
 }
 
+// A proposal can list up to 16 machines. Both masks must refer only to machines in that list.
 // @retail 0xad710
 bool __stdcall election_decode(s_bitstream *stream, long unknown, s_election_message *message)
 {
@@ -366,6 +380,7 @@ void __stdcall election_refuse_encode(s_bitstream *stream, long unknown, s_elect
 		bitstream_write_buffer(stream, message->address, 0x120);
 }
 
+// Only reasons 1 through 10 are valid. A refusal can also identify the host the sender recognizes.
 // @retail 0xad8d0
 bool __stdcall election_refuse_decode(s_bitstream *stream, long unknown, s_election_refuse_message *message)
 {
@@ -379,6 +394,8 @@ bool __stdcall election_refuse_decode(s_bitstream *stream, long unknown, s_elect
 	return false;
 }
 
+// The peer sends its local time in a request of type 0. The host echoes it in a reply of type 1
+// with its receive and send times on the session clock. All times are in milliseconds.
 // @retail 0xad940
 void __stdcall time_synchronize_encode(s_bitstream *stream, long unknown, s_time_synchronize_message const *message)
 {
@@ -405,6 +422,8 @@ void __stdcall time_synchronize_encode(s_bitstream *stream, long unknown, s_time
 	}
 }
 
+// The receiver supplies its own arrival time. The fourth timestamp lets the peer estimate
+// the clock offset from both directions of the exchange.
 // @retail 0xad9e0
 bool __stdcall time_synchronize_decode(s_bitstream *stream, long unknown, s_time_synchronize_message *message)
 {
@@ -434,6 +453,7 @@ bool __stdcall time_synchronize_decode(s_bitstream *stream, long unknown, s_time
 	return result;
 }
 
+// The comparison callback for clock messages clears all four timestamps to NONE.
 // @retail 0xada90
 bool __stdcall time_synchronize_clear(s_bitstream *stream, long unknown, s_time_synchronize_message *message)
 {
@@ -458,7 +478,7 @@ SESSION_CONTROL_DECODE(host_reestablish)
 SESSION_CONTROL_DECODE(peer_reestablish)
 SESSION_CONTROL_DECODE(peer_establish)
 
-// Registers the messages for joining, leaving, host changes, elections and time synchronization.
+// The registered sizes describe the records in memory. The number of bits sent depends on their fields.
 // @retail 0xadab0
 void network_message_join_and_host_messages(c_network_message_type_table *collection)
 {

@@ -1,5 +1,5 @@
-/* SOUND_SOURCES.H: the views shared by the sound source callbacks
-   (sound_source_updates.cpp, sound_source_callbacks.cpp) */
+/* The types that describe where a sound comes from: its marker on an object, its location in the world, the
+   request that starts it, and the callbacks through which a playing sound follows its source. */
 #ifndef SOUND_SOURCES_H
 #define SOUND_SOURCES_H
 
@@ -35,7 +35,8 @@ struct s_sound_tag
 	short class_index;
 };
 
-/* the spatialization of a sound class */
+/* How a sound class places its sounds. Flag 1 puts them at an angle around the listener, in radians; the
+   other two replace the gains, in decibels, of the outputs with and without a position. */
 struct s_sound_class_spatialization
 {
 	union
@@ -66,6 +67,8 @@ struct s_sound_globals_view
 	s_sound_class_view *classes;
 };
 
+/* A sound marker, as the callback for the gains reads it. Flag 1 applies the spatialization of the sound
+   class, and flag 2 plays the sound without a position, with the marker's left and right gains. */
 struct s_sound_source_view
 {
 	byte unknown00;
@@ -75,6 +78,8 @@ struct s_sound_source_view
 	long right_gain;
 };
 
+/* The gains of a playing sound, in decibels: voice_gain with a position, nonspatial_gain without. Flags 1 and
+   2 turn on the output without and the one with a position. */
 struct s_sound_spatialization_view
 {
 	dword flags;
@@ -89,8 +94,9 @@ static inline s_sound_class_spatialization *sound_class_get_spatialization(s_sou
 	return (sound_class->spatialization.flags & 7) ? &sound_class->spatialization : NULL;
 }
 
-/* a sound marker: a node and a position and direction relative to it
-   (sound_play_requests.cpp builds them as s_sound_source_description) */
+/* A sound marker: a node of an object, and a position and direction relative to it. value1c and value20 are
+   the left and right gains of s_sound_source_view, and value24 is the holder of a weapon, as in
+   s_sound_source_state. sound_marker_initialize fills it in. */
 struct s_sound_marker
 {
 	byte node_index;
@@ -114,7 +120,9 @@ struct s_sound_position
 	s_location location;
 };
 
-/* where a sound plays from: what the update callbacks fill in */
+/* Where a sound plays, as the update callbacks fill it in. audible is the spatialization mode: 0 without a
+   position, 1 at a position in the world, 2 at a position relative to the listener; requested_audible is the
+   mode that was asked for. gain is in decibels, as float bits. */
 struct s_sound_source_location
 {
 	union
@@ -149,13 +157,20 @@ struct s_sound_source_location
 	byte spatial_overrides[0x44 - 0x30];
 };
 
+/* a sound marker, as the callback for weapons reads it */
 struct s_sound_source_state
 {
 	byte unknown00[0x24];
 	long holder_index;
 };
 
-/* the sound source types: what a playing sound asks of its source */
+/* What a playing sound asks of its source. Any of them can be null. update: finds the location of the sound;
+   false when the source is gone proc1: called while the sound has a voice, with the index of the sound (a)
+   and the address of its marker (b) proc2: called when the voice is updated, with the address of the
+   permutation that plays, and the time in it in seconds as float bits (scale) spatialize: may change the
+   gains; true when it did stop: called when the sound stops detach: called when the sound is let go to fade
+   out compare: whether two markers are the same, so that their sounds can share a voice same_source: whether
+   the sounds of two objects count as one source in the voice limits */
 struct s_sound_source_callbacks
 {
 	bool (__stdcall *update)(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location);
@@ -168,8 +183,7 @@ struct s_sound_source_callbacks
 	bool (__stdcall *same_source)(long a, s_sound_source_state const *state_a, long b, s_sound_source_state const *state_b);
 };
 
-
-/* what playing a sound asks for (0x58 bytes) */
+/* what a sound is started from */
 struct s_sound_request
 {
 	s_sound_source_location location;

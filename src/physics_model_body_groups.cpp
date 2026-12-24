@@ -1,11 +1,15 @@
 // @flags /O2 /Gr
-/* PHYSICS_MODEL_BODY_GROUPS.CPP: which sections of an object's render model are drawn
-   with the object's current region permutations */
+/* Sorts the rigid bodies of an object's physics model by the node they belong to, leaving out those of
+   region permutations the object does not show, and finds which body of the object's physics component
+   moves each node. What the names here call the render model is the physics model: a section is one of its
+   rigid bodies and a list is one of its nodes. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
 
+/* The permutation data has 10 bytes for each region. Its first bytes, one for each region, are the active
+   permutations (0xff for none). */
 struct s_model_object
 {
 	long definition_index;
@@ -34,6 +38,7 @@ struct s_model_tag
 	long render_model_index;
 };
 
+/* name is the number of the permutation in the physics model */
 struct s_model_permutation
 {
 	byte unknown00[6];
@@ -41,6 +46,7 @@ struct s_model_permutation
 	byte unknown07;
 };
 
+/* name is the number of the region in the physics model */
 struct s_model_region
 {
 	byte unknown00[5];
@@ -56,6 +62,7 @@ struct s_model_regions
 	s_model_region *regions;
 };
 
+/* a rigid body of the physics model: its node (list_index, NONE for no node), region and permutation */
 struct s_render_model_section
 {
 	short list_index;
@@ -64,6 +71,7 @@ struct s_render_model_section
 	byte unknown06[0x90 - 6];
 };
 
+/* the physics model: its rigid bodies and the number of its nodes */
 struct s_render_model_view
 {
 	byte unknown00[0x38];
@@ -73,13 +81,14 @@ struct s_render_model_view
 	long list_count;
 };
 
-/* the sections of each list (0x44 bytes) */
+/* the rigid bodies of one node */
 struct s_section_list
 {
 	byte sections[0x40];
 	long count;
 };
 
+/* the rigid bodies of each node, and those without a node */
 struct s_section_lists
 {
 	long count;
@@ -92,7 +101,8 @@ static inline s_model_object *model_object_get(long object_index)
 	return ((s_model_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-// Finds a region by name and reports its active permutation only when that permutation has the given name.
+// Finds the model's region that has the given number in the physics model, and its active permutation if that
+// one has the given permutation number. Either result is NONE when there is no match.
 // @retail 0x181cf0
 void object_model_find_active_permutation(long model_index, long object_index, long *region_index, long region_name, long permutation_name, long *permutation_index)
 {
@@ -138,7 +148,8 @@ void object_model_find_active_permutation(long model_index, long object_index, l
 	}
 }
 
-// Groups model sections by node, optionally limiting them to the active region permutations.
+// Sorts the indices of the physics model's rigid bodies by node. Unless all_sections is set, only the
+// bodies of the object's active region permutations are listed.
 // @retail 0x181a80
 s_section_lists *physics_model_build_node_section_lists(s_section_lists *lists, long object_index, bool all_sections)
 {
@@ -184,7 +195,7 @@ s_section_lists *physics_model_build_node_section_lists(s_section_lists *lists, 
 	return lists;
 }
 
-/* a rigid body of a havok component (0x60 bytes) and the sections it moves */
+/* a rigid body of the physics component (0x60 bytes) and the physics model's bodies it was built from */
 struct s_model_rigid_body
 {
 	byte unknown00[0x48];
@@ -201,7 +212,7 @@ struct s_model_havok_component
 	byte unknown78[0xa0 - 0x78];
 };
 
-/* the rigid body that moves each list of sections */
+/* the component's rigid body that moves each node, and the one that moves the bodies without a node */
 struct s_list_rigid_bodies
 {
 	long count;
@@ -209,7 +220,8 @@ struct s_list_rigid_bodies
 	char unlisted;
 };
 
-// Finds which component rigid body moves each section list, including the unlisted sections.
+// Finds which rigid body of the object's physics component moves each node of the physics model; NONE for a
+// node that no body moves.
 // @retail 0x181bd0
 s_list_rigid_bodies *havok_component_map_node_bodies(long object_index, s_list_rigid_bodies *rigid_bodies)
 {

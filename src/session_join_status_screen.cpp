@@ -1,6 +1,6 @@
 // @flags /O1 /Oi /Gr
-/* SESSION_JOIN_STATUS_SCREEN.CPP: two screens of the network code (vtables 0x45a250 and
-   0x45a2c0) */
+/* Screen 0xcc blocks input while the local players join a network session.
+   It shows any error to the signed-in players and closes when the join ends. */
 
 #include <string.h>
 #include "base_definitions.h"
@@ -14,18 +14,14 @@ void network_session_manager_check_joining_leader(void);
 bool network_session_manager_is_joining(void);
 bool widget_is_transitioning(c_widget *widget);
 
-
 c_ui_screen *__stdcall session_join_status_screen_load(s_screen_parameters *parameters);
 
-/* the screen of vtable 0x45a250 (screen 0xcc), shown while the network
-   session is lost */
 class c_session_join_status_screen : public c_ui_screen
 {
 public:
 	c_session_join_status_screen(long a, long b, word user_flags);
 
 	virtual void v3();
-	/* folded with dialog_callback_accept (network_session_screens.cpp) */
 	virtual bool v10(s_widget_event *event) { return true; }
 	virtual void v18(void *parameters);
 	virtual screen_load_proc get_load_proc();
@@ -33,8 +29,8 @@ public:
 
 long ui_definition_get_screen_tag(long screen_id);
 
-/* builds the screen from its definition (the same body as
-   c_session_joining_screen's, which it folds onto) */
+/* This screen uses the same single pane as c_session_joining_screen.
+   The unused definition lookup matches the original's code. */
 void c_session_join_status_screen::v18(void *parameters)
 {
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
@@ -57,7 +53,6 @@ screen_load_proc c_session_join_status_screen::get_load_proc()
 	return session_join_status_screen_load;
 }
 
-// Creates the join status screen and initializes it with the supplied screen parameters.
 // @retail 0x24f8c6
 c_ui_screen *__stdcall session_join_status_screen_load(s_screen_parameters *parameters)
 {
@@ -68,15 +63,14 @@ c_ui_screen *__stdcall session_join_status_screen_load(s_screen_parameters *para
 	return screen;
 }
 
-// Blocks input while joining a network session and shows the dialog for the join result.
 // @retail 0x24f902
 c_session_join_status_screen::c_session_join_status_screen(long a, long b, word user_flags) :
 	c_ui_screen(0xcc, a, b, user_flags)
 {
 }
 
-/* shows the error of the session, if any, and leaves the screen once the
-   session no longer joins */
+/* The screen shows a dialog for a cancelled join (2) but stays silent on success (3).
+   In either case it waits for the session manager to leave the joining state before closing. */
 // @retail 0x24f927
 void c_session_join_status_screen::v3()
 {
@@ -96,6 +90,7 @@ void c_session_join_status_screen::v3()
 		case 3:
 			leave = true;
 			break;
+		/* Results 4 to 6 distinguish a failed lookup, a failed probe and an unreadable reply. */
 		case 4:
 			string_handle = 0x3e;
 			leave = true;
@@ -108,6 +103,7 @@ void c_session_join_status_screen::v3()
 			string_handle = 0x40;
 			leave = true;
 			break;
+		/* Result 7 means too few open slots. Result 8 means the privacy setting bars entry. */
 		case 7:
 			string_handle = 0x41;
 			leave = true;
@@ -120,6 +116,7 @@ void c_session_join_status_screen::v3()
 			string_handle = 0x43;
 			leave = true;
 			break;
+		/* The target is joining another session, matchmaking, starting a match or playing one. */
 		case 10:
 			string_handle = 0x45;
 			leave = true;
@@ -141,7 +138,6 @@ void c_session_join_status_screen::v3()
 	((c_widget *)this)->widget_update_tree();
 }
 
-/* opens the screen */
 // @retail 0x24f9d4
 void session_join_status_screen_open()
 {

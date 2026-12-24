@@ -1,4 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
+/* The start and the end of a cutscene, as scripts ask for them: what they switch on and off in the game. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "timed_effect.h"
@@ -13,6 +15,7 @@ extern s_unknown_78 *g_camera_scripting_globals;
 extern byte g_cutscene_object_shadows_enabled;
 byte *g_bloom_settings;
 
+/* the end of g_object_globals that a cutscene sets */
 struct s_object_reset_flags
 {
 	byte unknown00[0x80];
@@ -20,6 +23,7 @@ struct s_object_reset_flags
 	bool filters_sound_curves;
 };
 
+/* the start of g_cutscene_globals */
 struct s_interface_reset_flags
 {
 	real value;
@@ -27,7 +31,9 @@ struct s_interface_reset_flags
 	bool is_playing;
 };
 
-// Ends a cutscene: gives back control and actors, hides the letterbox and resets the screen effect.
+// Ends a cutscene: gives the players back their control and the characters their voices, hides the letterbox,
+// sets the screen effect to its neutral values and stops the camera's change of the field of view. Bloom uses
+// the fades for play again.
 // @retail 0x13ca80
 void cutscene_end(void)
 {
@@ -58,19 +64,21 @@ void cutscene_end(void)
 
 void projectile_delete_all(void);
 
-// Starts a cutscene: stops control and actors, shows the letterbox and deletes all projectiles.
+// Starts a cutscene: takes control from the players, silences the characters, shows the letterbox, deletes
+// all projectiles and lets bloom use its fades for cutscenes. Objects cast no shadows until a script asks for
+// them.
 // @retail 0x13bff0
 void cutscene_begin(void)
 {
-	s_object_reset_flags *local_1 = (s_object_reset_flags *)g_object_globals;
-	s_ai_globals *local_2 = g_ai_shared_state;
-	local_1->filters_sound_curves = true;
-	local_1->holds_final_pose = true;
+	s_object_reset_flags *objects = (s_object_reset_flags *)g_object_globals;
+	s_ai_globals *ai_state = g_ai_shared_state;
+	objects->filters_sound_curves = true;
+	objects->holds_final_pose = true;
 	g_local_player_assignments->local_player_header[6] = true;
-	s_interface_reset_flags *local_3 = (s_interface_reset_flags *)g_cutscene_globals;
-	local_2->vocalizations_enabled = false;
-	local_3->shows_letterbox = true;
-	local_3->is_playing = true;
+	s_interface_reset_flags *interface_state = (s_interface_reset_flags *)g_cutscene_globals;
+	ai_state->vocalizations_enabled = false;
+	interface_state->shows_letterbox = true;
+	interface_state->is_playing = true;
 	projectile_delete_all();
 	*g_bloom_settings = true;
 	g_current_game_options->includes_camera_visibility = true;

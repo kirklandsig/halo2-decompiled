@@ -1,14 +1,10 @@
 // @flags /O2 /Gr
-/* ZLIB_DEFLATE_BLOCK.CPP: the deflate side of the zlib 1.1.4 copy the game links
-   (built with the game's link-time code generation, so it takes its arguments
-   in registers): packing a whole block with caller-supplied allocators, and
-   ending a deflate stream. zlib is (C) 1995-2002 Jean-loup Gailly and Mark
-   Adler, under the zlib license; these bodies are rebuilt from the game's
-   binary */
+/* The deflate side of the game's copy of zlib 1.1.4: packing a whole buffer with the caller's allocator, and
+   freeing a deflate stream. zlib is (C) 1995-2002 Jean-loup Gailly and Mark Adler. */
 
 #include "zlib_inflate_streams.h"
 
-/* the private state of a deflate stream, as far as it is read here */
+/* the state of a deflate stream, as far as it is read here */
 struct s_deflate_state
 {
 	void *stream;
@@ -21,7 +17,7 @@ struct s_deflate_state
 	word *head;
 };
 
-/* the deflate stream's states */
+/* the values of a deflate state's status */
 enum
 {
 	_deflate_init = 42,
@@ -29,7 +25,7 @@ enum
 	_deflate_finish = 666
 };
 
-/* the stream a deflate works on (zlib's z_stream, as s_inflate_stream) */
+/* the stream a deflate works on, with the same layout as s_inflate_stream */
 struct s_deflate_stream
 {
 	byte const *input;
@@ -49,13 +45,15 @@ struct s_deflate_stream
 };
 typedef char assert_deflate_stream_size[(sizeof(s_deflate_stream) == 0x38) ? 1 : -1];
 
+/* function_2cb640 sets a stream up, and function_2cb960 packs its input; flush 4 finishes the stream, and the
+   result is 1 when all of it is written. */
 long __stdcall function_2cb640(s_deflate_stream *stream, long level, long method, long window_bits, long memory_level,
 	long strategy, char const *version, long stream_size);
 long __stdcall function_2cb960(s_deflate_stream *stream, long flush);
 long zlib_deflate_stream_free(s_deflate_stream *stream);
 
-/* packs source_size bytes of source into destination at the given level;
-   destination_size holds the room on entry and the packed size on return */
+/* Packs source_size bytes of source into destination at the given level. destination_size holds the room on
+   entry and the packed size on return. Returns 0 on success, or -5 when the room is too small. */
 // @retail 0x2cb510
 long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, byte const *source, long source_size,
 	long level, block_allocate allocate, block_free release, void *opaque)
@@ -84,7 +82,7 @@ long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, byte 
 	return error;
 }
 
-/* frees a deflate stream's state; -3 when it was ended mid-stream */
+/* Frees a deflate stream's state. Returns -2 for an invalid stream and -3 for one that was not finished. */
 // @retail 0x2cbbf0
 long zlib_deflate_stream_free(s_deflate_stream *stream)
 {

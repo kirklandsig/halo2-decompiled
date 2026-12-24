@@ -1,14 +1,11 @@
-/* SCENARIO_RAMPS.H: the scenario's named interpolators (src/interpolators.cpp,
-   src/scenario_ramp_globals.cpp). Each scenario interpolator names a tag
-   function, the interpolator whose value feeds its accumulated input and the
-   one that scales its output; its state moves its value from a start value to
-   a target value between a start and an end time of the game clock. */
+/* Named scenario interpolators move from a start value to a target over game time. A tag function maps
+   the value to an output. Other interpolators can supply accumulated input and scale the output. */
 
 #ifndef SCENARIO_RAMPS_H
 #define SCENARIO_RAMPS_H
 
 #include "base_definitions.h"
-#include "particle_properties.h" /* s_tag_data */
+#include "particle_properties.h"
 #include <stddef.h>
 
 enum
@@ -16,20 +13,19 @@ enum
 	k_maximum_interpolators = 16
 };
 
-/* one entry of the scenario's interpolator block, 0x18 bytes */
+/* Each scenario interpolator occupies 0x18 bytes. */
 struct s_scenario_interpolator
 {
-	long name; /* string id; 0 for none */
+	long name; /* A string ID of zero means no name. */
 	byte unknown04[8];
 	s_tag_data function;
-	short input_index; /* the interpolator whose value accumulates, or NONE */
-	short scale_index; /* the interpolator that scales the output, or NONE */
+	short input_index; /* NONE disables input accumulation. */
+	short scale_index; /* NONE disables output scaling. */
 };
 typedef char assert_scenario_interpolator_size[(sizeof(s_scenario_interpolator) == 0x18) ? 1 : -1];
 typedef char assert_scenario_interpolator_function[(offsetof(s_scenario_interpolator, function) == 0xc) ? 1 : -1];
 typedef char assert_scenario_interpolator_scale_index[(offsetof(s_scenario_interpolator, scale_index) == 0x16) ? 1 : -1];
 
-/* the scenario (g_scenario) as these functions see it: its interpolator block */
 struct s_scenario_interpolators_view
 {
 	byte unknown000[0x3c0];
@@ -38,26 +34,26 @@ struct s_scenario_interpolators_view
 };
 typedef char assert_scenario_interpolators_view_count[(offsetof(s_scenario_interpolators_view, interpolator_count) == 0x3c0) ? 1 : -1];
 
-/* the state of an interpolator, 0x20 bytes. Times are game seconds. */
+/* Each 0x20-byte state records time in game seconds. */
 struct s_interpolator_state
 {
 	real value;
 	real start_value;
 	real target_value;
-	real current_time; /* the time of the last update; it stays put while stopped */
+	real current_time; /* Time stays fixed while stopped. */
 	real start_time;
 	real end_time;
-	real accumulated_input; /* the input interpolator's value, integrated over time */
+	real accumulated_input; /* This integrates the input value over time. */
 	byte active : 1;
-	byte smooth : 1; /* eases along a cosine curve instead of a straight line */
-	byte periodic : 1; /* its function is a periodic one */
+	byte smooth : 1; /* A cosine curve eases the transition. */
+	byte periodic : 1; /* The tag function is periodic. */
 	byte : 5;
 	byte unknown1d[3];
 };
 typedef char assert_interpolator_state_size[(sizeof(s_interpolator_state) == 0x20) ? 1 : -1];
 typedef char assert_interpolator_state_accumulated_input[(offsetof(s_interpolator_state, accumulated_input) == 0x18) ? 1 : -1];
 
-/* g_interpolator_globals: the name last looked up, then the state of each interpolator */
+/* The last successful lookup selects the interpolator for the toggle command. */
 struct s_interpolator_globals
 {
 	long last_name;

@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* SOUND_VOICE_SHARING.CPP: the sound voices (g_sound_voice_pool, "sound voices", 0x6c
-   bytes each): playing sounds that share a source, a class and a position
-   share one voice, which counts its sounds */
+/* The voices of sounds that have a position. Playing sounds with the same source, a like class and the same
+   place share one voice, which counts them. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -12,7 +11,7 @@
 #include <math.h>
 #include <string.h>
 
-/* a playing sound in g_sound_sources (0xbc bytes), as the voices see it */
+/* a playing sound in g_sound_sources, as the voices see it */
 struct s_voice_playing_sound
 {
 	byte unknown00[0xc];
@@ -24,7 +23,8 @@ struct s_voice_playing_sound
 	byte unknown8c[0xbc - 0x8c];
 };
 
-/* a voice (0x6c bytes) */
+/* A voice, in g_sound_voice_pool. time is the system time at which it was last placed, or NONE before that.
+   sound_index is the number of its channel. */
 struct s_sound_voice
 {
 	short salt;
@@ -71,13 +71,14 @@ struct s_sound_system_voice_view
 
 struct s_sound_system_clock_view;
 extern s_sound_system_clock_view *g_sound_system_globals;
-/* a debug switch that keeps every sound on a voice of its own */
+
+/* Keeps every sound on a voice of its own. Nothing sets it. */
 bool g_sound_voice_sharing_disabled;
 
-/* sound_playback.cpp */
+/* defined in sound_playback.cpp */
 extern s_record_pool *g_sound_voice_pool;
 
-/* structure_location.cpp */
+/* defined in structure_location.cpp */
 void location_find_for_position(s_location *location, point3f const *point);
 
 s_record_pool *record_pool_new_in_static_memory(long maximum_count, const char *name, long size);
@@ -108,6 +109,7 @@ bool sound_voices_initialize(s_sound_voice_settings const *settings)
 	return result;
 }
 
+// Finds the place of every voice in the level again from its position.
 // @retail 0x21dde0
 void sound_voices_update_locations(void)
 {
@@ -119,14 +121,16 @@ void sound_voices_update_locations(void)
 	iterator.datum_index = NONE;
 	while ((voice = (s_sound_voice *)data_iterator_next_inlined(&iterator)) != NULL)
 	{
-		s_sound_position *local_0 = &voice->position;
+		s_sound_position *voice_position = &voice->position;
 
-		location_find_for_position(&local_0->location, &local_0->position);
+		location_find_for_position(&voice_position->location, &voice_position->position);
 	}
 }
 
-/* whether two sound classes play alike */
+/* The pragma keeps the calls below out of line, to match the original's code. */
 #pragma inline_depth(0)
+/* Tells whether sounds of two classes can share a voice: the classes are the same, or have the same gain
+   bound and distances that differ by less than 0.0001. */
 // @retail 0x21e1d0
 long sound_classes_match(long class_a, long class_b)
 {
@@ -140,7 +144,8 @@ long sound_classes_match(long class_a, long class_b)
 }
 #pragma inline_depth(255)
 
-/* whether a playing sound can share a voice */
+/* Tells whether a playing sound can share a voice. Sounds with a source need the same object and an equal
+   marker; sounds without one need the same place and velocity. */
 // @retail 0x21e0b0
 long sound_voice_matches(s_voice_playing_sound const *sound, s_sound_voice const *voice)
 {
@@ -155,8 +160,8 @@ long sound_voice_matches(s_voice_playing_sound const *sound, s_sound_voice const
 		{
 			if (voice->object_index == sound->object_index)
 			{
-				bool (__stdcall *local_0)(void const *, void const *) = source->compare;
-				matched = local_0 && local_0(sound->marker, voice->marker);
+				bool (__stdcall *compare_markers)(void const *, void const *) = source->compare;
+				matched = compare_markers && compare_markers(sound->marker, voice->marker);
 			}
 		}
 		else
@@ -174,6 +179,8 @@ long sound_voice_matches(s_voice_playing_sound const *sound, s_sound_voice const
 	return matched && !g_sound_voice_sharing_disabled;
 }
 
+// Moves a voice to where its sound is, only for the first of its sounds at each system time. Returns whether
+// it did. orphaned tells whether the voice had never been placed before.
 // @retail 0x21dff0
 bool sound_voice_update(s_voice_playing_sound const *sound, bool *orphaned, long voice_index)
 {
@@ -191,6 +198,7 @@ bool sound_voice_update(s_voice_playing_sound const *sound, bool *orphaned, long
 	return result;
 }
 
+// Takes a sound off a voice. The last sound frees the voice and its channel.
 // @retail 0x21e050
 void sound_voice_release(long voice_index)
 {
@@ -217,8 +225,8 @@ static inline s_sound_tag_class_view *sound_tag_get(long definition_index)
 	return (s_sound_tag_class_view *)g_tag_instances[definition_index & 0xffff].bytes;
 }
 
-/* the voice a playing sound shares, or a new one; NONE when there are no
-   voices left */
+/* Finds the voice that a playing sound can share, or makes a new one, and counts the sound in it. Returns
+   NONE when there is no free voice or channel. */
 // @retail 0x21de90
 long sound_voice_find_or_create(s_voice_playing_sound const *sound)
 {

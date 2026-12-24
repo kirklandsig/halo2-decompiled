@@ -1,7 +1,8 @@
+// Havok keeps search state and up to four contacts for a pair of convex shapes.
+// Queries use the bodies' motion to decide when to search again.
+
 #ifndef HAVOK_CONVEX_PAIR_H
 #define HAVOK_CONVEX_PAIR_H
-// Havok (third-party physics library): the object kept for a pair of convex
-// shapes, and the sides of a query it is given.
 #include "havok_transform_agent.h"
 #include "pair_agent_base.h"
 #include "havok_convex_search.h"
@@ -41,14 +42,14 @@ struct s_havok_convex_search_state
 	unsigned short field_6;
 	bool field_8;
 	unsigned char field_9;
-	signed char first_flag;   /* corner limits (see src/havok_convex_search_initialization.cpp) */
+	// The two flags give signed corner limits. A limit of -1 allows any number of corners.
+	signed char first_flag;
 	signed char second_flag;
 
 	void start(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform);
 	void havok_convex_start_triangle_search(c_havok_pair_support_shape const *first, s_havok_pair_search_triangle const *triangle, c_query_transform const *transform);
 };
 
-// where a body sits: two vectors, then its transform
 struct s_havok_convex_body_placement
 {
 	__m128 previous_position;
@@ -56,7 +57,6 @@ struct s_havok_convex_body_placement
 	c_query_transform transform;
 };
 
-// one side of a query: a shape, a key, where it sits, and its parent side
 struct s_havok_convex_query_body
 {
 	c_havok_pair_support_shape const *shape;
@@ -65,7 +65,7 @@ struct s_havok_convex_query_body
 	s_havok_convex_query_body const *parent;
 };
 
-// told of each pair found touching
+// The collector receives each pair that the penetration test reports.
 class c_havok_convex_penetration_collector
 {
 public:
@@ -75,12 +75,8 @@ public:
 
 struct s_havok_convex_contact;
 
-// the result of a query of the pair kept for later: the contact as the search
-// gives it, then its point in the second shape's frame and its normal in the
-// world
 struct s_havok_convex_contact_candidate;
 
-// whether a query found a contact
 struct s_havok_convex_contact_result
 {
 	bool value;
@@ -91,10 +87,8 @@ struct s_havok_convex_contact_result
 	}
 };
 
-// the object as its constructor's file declares it, with its full size: its
-// search state, and the last separating direction with a distance in its
-// fourth lane that the shapes' motion must use up before they can touch; and
-// the contact points it keeps (their count in field_18)
+// The first three lanes of separation hold the last separating normal.
+// The fourth holds the distance the shapes can close before the next search.
 class c_havok_convex_pair_agent : public c_valued_pair_query
 {
 public:
@@ -104,7 +98,7 @@ public:
 	union { __m128 separation; struct { float normal[3]; float separation_distance; }; };
 	union { s_havok_contact_manifold_point points[4]; s_havok_contact_manifold_point entries[4]; };
 
-	c_havok_convex_pair_agent(s_havok_transform_agent_side const *first, s_havok_transform_agent_side const *second, long arg_3);
+	c_havok_convex_pair_agent(s_havok_transform_agent_side const *first, s_havok_transform_agent_side const *second, long contact_owner);
 	virtual void havok_convex_cached_penetrations(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input, c_havok_convex_penetration_collector *collector);
 	virtual void havok_convex_cached_closest_points(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input, void *collector);
 	virtual void cast_pair(void const *a, void const *b, void const *input, void *collector, void *second_collector);
@@ -123,7 +117,7 @@ public:
 		return c_havok_convex_pair_agent::find_contact(a, b, input, out);
 	}
 private:
-	// A set low bit on the deleting destructor returns the pair allocation.
+	// The low bit requests that destruction also free the agent's storage.
 	void destroy(unsigned int flags)
 	{
 		if (flags & 1)
@@ -139,8 +133,8 @@ public:
 	union { long moving; long moving_sides; };
 	char unknownf4[0x100 - 0xf4];
 
-	__forceinline c_havok_swept_pair_agent(s_havok_transform_agent_side const *first, s_havok_transform_agent_side const *second, long arg_3) :
-		c_havok_convex_pair_agent(first, second, arg_3)
+	__forceinline c_havok_swept_pair_agent(s_havok_transform_agent_side const *first, s_havok_transform_agent_side const *second, long contact_owner) :
+		c_havok_convex_pair_agent(first, second, contact_owner)
 	{
 		moving_sides = 0;
 	}
@@ -149,15 +143,14 @@ public:
 	virtual void process_contacts(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input, void *out);
 };
 
-// a direction turned by a transform (0x2da6e0)
 struct s_havok_turned_direction
 {
 	__m128 value;
 	void rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 
-// the closest points as the search finds them: a plane through the second
-// shape's point, and the contact made from it (havok_convex_extract_contact)
+// The separating plane passes through the closest point on the second shape.
+// havok_convex_extract_contact uses it to build the contact.
 struct s_havok_separating_plane;
 
 struct s_havok_convex_contact
@@ -174,8 +167,7 @@ public:
 	void havok_convex_extract_contact(void *unused, s_havok_separating_plane *plane, s_havok_convex_contact *out) const;
 };
 
-// a contact passed to the collector: its point, with the separation in the
-// fourth lane, its normal, and the two sides
+// The collector receives the world point with the surface separation in its fourth lane.
 struct s_havok_convex_closest_contact
 {
 	__m128 point;
@@ -198,14 +190,13 @@ struct s_havok_convex_query_input
 	float tolerance;
 };
 
-// a vector of four copies of a float
 inline __m128 havok_convex_pair_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// a point taken into a transform's frame (0x2da660, inlined here)
+// The inverse transform expresses the surface point in the second shape's frame.
 struct s_havok_local_contact_point
 {
 	__m128 value;
@@ -230,7 +221,6 @@ struct s_havok_local_contact_point
 	}
 };
 
-// a point placed by a transform (0x2da610, inlined here)
 __forceinline __m128 havok_convex_transform_point(c_query_transform const *m, __m128 const &p)
 {
 	__m128 z = _mm_add_ps(_mm_mul_ps(m->axes[2], _mm_shuffle_ps(p, p, 0xaa)), m->position);
@@ -239,12 +229,12 @@ __forceinline __m128 havok_convex_transform_point(c_query_transform const *m, __
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-// a vector moved along a direction by a distance
 inline void havok_convex_offset_contact_point(__m128 *value, float distance, __m128 const *direction)
 {
 	*value = _mm_add_ps(*value, _mm_mul_ps(havok_convex_pair_splat(distance), *direction));
 }
 
+// The candidate keeps the original search result, a point local to the second shape and a world normal.
 struct s_havok_convex_contact_candidate
 {
 	s_havok_convex_contact found;
@@ -260,12 +250,9 @@ struct s_havok_convex_motion_input
 	bool const *keep_separation;
 };
 
-// the closest points of the pair's two convex shapes for later use, skipped
-// while the shapes' motion since the last query cannot have used up the
-// distance they were apart: the search's contact, its normal in the world,
-// and its point taken onto the second shape's surface in that shape's frame;
-// a miss may keep the separating direction for next time (havok_convex_find_contact, and
-// inlined in the pair's other queries)
+// Skip the search while relative motion leaves a positive gap along the cached normal.
+// On a hit, keep the surface point in the second shape's frame. On a miss with no stored contacts,
+// the pair can cache the normal and gap after allowing for 1.1 times the contact tolerance.
 __forceinline s_havok_convex_contact_result havok_convex_query_cached_contact(c_havok_convex_pair_agent *pair, s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input_, s_havok_convex_contact_candidate *out)
 {
 	s_havok_convex_motion_input const *input = (s_havok_convex_motion_input const *)input_;

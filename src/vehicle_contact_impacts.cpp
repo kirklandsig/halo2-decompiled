@@ -1,4 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
+/* Keeps the impact, with its sound and effect, that a vehicle makes where one of its friction points touches
+   something. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
@@ -18,10 +21,15 @@ long impact_new(s_impact_data const *data, long type);
 void impact_set_contact(s_impact *impact, s_impact_data const *data, vector3f const *vector, real unknown44, bool unknownf);
 void vehicle_release_contact_impacts(long const *object_index, long type, bool preserve);
 
-// Finds or creates the impact for a friction point, updates its primary contact and returns the index or -1.
+// Finds the impact of a friction point (its index is data->type) or makes a new one; returns its index, or
+// -1 if there is no room. Before a new one is made, the point's earlier impacts each lose a reference,
+// unless data asks for a shared sound. An impact without a shared sound gets the contact's place and
+// motion: vector is the direction of the slip, scale its speed above the point's sliding speed, flag
+// whether it brakes or is locked.
 // @retail 0x2078f0
 long vehicle_update_contact_impact(long const *object_index, s_impact_data const *data, vector3f const *vector, real scale, bool flag)
 {
+	// Written this way to match the original's code.
 	(void)&object_index;
 	(void)&data;
 	(void)&vector;
@@ -35,7 +43,7 @@ long vehicle_update_contact_impact(long const *object_index, s_impact_data const
 		real strength = impact_distance_squared_to_nearest_player(&data->position, 1);
 		vehicle_release_contact_impacts(object_index, data->type, data->is_shared_sound);
 		if (!havok_component_impact_make_room(NONE, component, strength))
-			goto local_0;
+			goto done;
 		index = impact_new(data, 1);
 		s_component_impact_view *impact = &((s_component_impact_view *)g_impacts->data)[index & 0xffff];
 		havok_component_impact_add(component, index);
@@ -46,6 +54,6 @@ long vehicle_update_contact_impact(long const *object_index, s_impact_data const
 		s_component_impact_view *impact = &((s_component_impact_view *)g_impacts->data)[index & 0xffff];
 		impact_set_contact((s_impact *)impact, data, vector, scale, flag);
 	}
-local_0:
+done:
 	return index;
 }

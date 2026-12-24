@@ -1,16 +1,16 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* CHECKPOINT_SEQUENCE.CPP: the checkpoint sequence the scripts start (g_checkpoint_sequence_globals:
-   when the game may save, retried for a while) and the lifecycle callbacks
-   of entry 66 (g_checkpoint_last_save_time, the time of the last attempt) */
+/* Checkpoints: the sequence that waits for a safe moment and then asks for the game to be saved. Scripts
+   start and cancel it through g_checkpoint_sequence_globals. */
 
 #include "base_definitions.h"
 #include "game_state_memory.h"
 #include "globals.h"
 #include "slot_handler.h"
 
+/* the tick of the last checkpoint, or -1; it is part of the saved game state */
 long *g_checkpoint_last_save_time;
 
-/* the state at g_cutscene_globals (cutscene_state.cpp) as seen here */
+/* the start of s_cutscene_globals (cutscene_state.cpp); active tells that a cutscene is playing */
 struct s_cutscene_globals;
 extern s_cutscene_globals *g_cutscene_globals;
 
@@ -20,14 +20,14 @@ struct s_checkpoint_cutscene_view
 	bool active;
 };
 
-/* g_local_player_assignments as seen here: a flag at +5 */
+/* the start of what g_local_player_assignments points to */
 struct s_checkpoint_players_globals_view
 {
 	byte unknown00[5];
 	bool any_player_dead;
 };
 
-/* the players (g_player_records) as seen here: the unit */
+/* a player of g_player_records as read here */
 struct s_checkpoint_player_view
 {
 	byte unknown00[0x2c];
@@ -42,7 +42,7 @@ struct s_checkpoint_unit_view
 	short body_stun_ticks;
 };
 
-/* the actors (g_actors) as seen here */
+/* an actor of g_actors as read here */
 struct s_checkpoint_actor_view
 {
 	byte unknown000[0x18];
@@ -50,8 +50,8 @@ struct s_checkpoint_actor_view
 	byte unknown01c[0x888 - 0x1c];
 };
 
-/* whether the game is in a state that blocks a checkpoint: each fills in
-   the object responsible */
+/* Each tells whether something holds back a checkpoint; where it takes a pointer, it gives the object
+   responsible. */
 bool __stdcall projectile_find_first(long *value);
 bool __stdcall items_find_detonating(long *value);
 bool effects_any_near_player(void);
@@ -61,7 +61,7 @@ bool __stdcall players_find_ungrounded_unit(long *value);
 bool __stdcall players_find_shield_depleted_unit(long *value);
 bool __stdcall vehicle_find_moving_near_player(long *value);
 bool __stdcall vehicle_find_wreck_pending_damage(long *value);
-long ai_find_actor_threatening_player(bool unknown); /* ai.cpp */
+long ai_find_actor_threatening_player(bool unknown); /* ai.cpp; gives an actor, or -1 */
 void main_request_checkpoint_save(void);
 
 PRIVATE inline long game_seconds_to_ticks_round(real seconds)
@@ -86,14 +86,14 @@ PRIVATE inline bool checkpoint_cooldown_is_over(void)
 	return false;
 }
 
-// Allocates game state space for the tick of the last checkpoint request.
+// Reserves space in the game state for the tick of the last checkpoint.
 // @retail 0x225f80
 void checkpoint_sequence_allocate(void)
 {
 	g_checkpoint_last_save_time = (long *)game_state_reserve_block("unknown", "unknown", sizeof(long));
 }
 
-// Clears the last save time and cancels any pending checkpoint at the start of a map.
+// Forgets the last checkpoint and cancels a pending one at the start of a map.
 // @retail 0x225fc0
 void checkpoint_sequence_reset(void)
 {
@@ -101,7 +101,8 @@ void checkpoint_sequence_reset(void)
 	g_checkpoint_sequence_globals.stage = 0;
 }
 
-// Checks that no projectile, detonation, nearby effect, unit action or enemy threat blocks a checkpoint.
+// Tells whether no projectile, detonation, effect near a player, unit action or enemy holds back a
+// checkpoint.
 // @retail 0x225fe0
 bool checkpoint_is_combat_clear(void)
 {
@@ -115,14 +116,14 @@ bool checkpoint_is_combat_clear(void)
 	return true;
 }
 
-// Reports whether a checkpoint was requested within the last ten game seconds.
+// Tells whether the last checkpoint was made within the last ten seconds of game time.
 // @retail 0x226270
 bool checkpoint_cooldown_is_active(void)
 {
 	return !checkpoint_cooldown_is_over();
 }
 
-// Raises each player unit below full vitality to full before requesting a save.
+// Gives each player unit below full vitality its full vitality back and ends its stun, before a save.
 // @retail 0x2262d0
 void checkpoint_restore_player_vitality(void)
 {
@@ -146,7 +147,8 @@ void checkpoint_restore_player_vitality(void)
 	}
 }
 
-// Checks the save interval, threats, player and vehicle states and records a blocking object when available.
+// Tells whether the game may be saved now. If an object is the reason that it may not, blocking_object_index
+// gets that object.
 // @retail 0x226190
 bool checkpoint_can_save(void)
 {
@@ -190,7 +192,10 @@ bool checkpoint_can_save(void)
 	return result;
 }
 
-// Advances a pending checkpoint, saving on demand or after three safe checks and timing out limited retries.
+// Runs the sequence for one tick. Stage 0 is idle. Stage 1 waits for a safe moment and gives up after 8
+// seconds, and stage 2 waits without a limit; a moment is safe when three checks in a row, a third of a
+// second apart, let the game be saved. Stage 3 saves at once. Stage 4 does so even during a cutscene, while
+// the other stages wait for its end. A stage of 3 or 4 is dropped if the game is being reverted.
 // @retail 0x226050
 void checkpoint_sequence_update(void)
 {

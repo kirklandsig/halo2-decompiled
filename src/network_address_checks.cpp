@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* NETWORK_ADDRESS_CHECKS.CPP: network addresses */
+/* The transport checks whether addresses are set, compares endpoints and extracts
+   IPv4 addresses for secure connections. */
 
 #include "base_definitions.h"
 #include <string.h>
 
-/* Bungie's macro, as in Halo CE's cseries.h */
 #ifndef MIN
 #define MIN(a,b) ((a)>(b)?(b):(a))
 #endif
@@ -28,8 +28,8 @@ struct s_network_address_and_port
 
 bool transport_address_is_set(s_network_address_and_port const *address);
 
-/* an IPv4 address in host byte order whose last octet is zero; the octet is read back from the output through a
-   const reference, a copy of its own (retail copies it to a register of its own before the test, 0x7af25) */
+/* The conversion writes a nonzero IPv4 address in host byte order before testing its last octet.
+   The result is true only for addresses ending in zero, so a failed test can still change the output. */
 // @retail 0x7aec0
 bool transport_address_to_secure_xnet_ip(s_network_address_and_port const *address, dword *ipv4_address)
 {
@@ -38,6 +38,7 @@ bool transport_address_to_secure_xnet_ip(s_network_address_and_port const *addre
 	if (transport_address_is_set(address) && address->address_length == k_ipv4_address_length)
 	{
 		*ipv4_address = (((address->ipv4_address & 0xff0000) | (address->ipv4_address >> 16)) >> 8) | (((address->ipv4_address << 16) | (address->ipv4_address & 0xff00)) << 8);
+		// The separate copy of the last octet matches the original code.
 		byte const &last_octet = (byte)*ipv4_address;
 		if (!last_octet)
 			result = true;
@@ -45,7 +46,7 @@ bool transport_address_to_secure_xnet_ip(s_network_address_and_port const *addre
 	return result;
 }
 
-// Tells whether an address has a known length and is not all zero.
+// This check treats a length of NONE as IPv4. At least one address byte must be nonzero.
 // @retail 0x7af40
 bool transport_address_is_set(s_network_address_and_port const *address)
 {
@@ -71,7 +72,7 @@ bool transport_address_is_set(s_network_address_and_port const *address)
 	return result;
 }
 
-// Tells whether two addresses are the same and, if asked, also their ports.
+// Only matching positive lengths qualify. The caller can ignore the ports when comparing hosts.
 // @retail 0x7af80
 bool transport_address_is_equal(s_network_address_and_port const *a, s_network_address_and_port const *b, bool compare_ports)
 {

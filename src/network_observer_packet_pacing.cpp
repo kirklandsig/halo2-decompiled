@@ -1,4 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
+// The network observer times outgoing packets in video refresh intervals. It divides each
+// channel's available bytes between queued voice and the data that connection clients send.
+
 #include "base_definitions.h"
 #include "network_configuration_records.h"
 #include "session_channel_observer.h"
@@ -8,13 +11,13 @@
 extern short g_video_refresh_rate;
 extern s_connection_counter g_main_time_last_frame_vblank_count;
 
-bool network_observer_channel_has_host(s_network_observer *arg_0, long arg_1);
-bool network_observer_channel_has_voice(long arg_0, bool arg_1, long *arg_2);
-long __stdcall network_observer_channel_write_voice(long arg_0, long arg_1, byte *arg_2);
-long link_connection_get_reliable_window(s_link_connection *arg_0);
-long link_connection_get_reliable_bytes(s_link_connection *arg_0);
-long link_connection_get_reliable_pending(s_link_connection *arg_0);
-bool link_connection_owner_active(s_link_connection *arg_0);
+bool network_observer_channel_has_host(s_network_observer *observer, long channel_index);
+bool network_observer_channel_has_voice(long channel_index, bool target, long *bandwidth);
+long __stdcall network_observer_channel_write_voice(long channel_index, long capacity, byte *output);
+long link_connection_get_reliable_window(s_link_connection *connection);
+long link_connection_get_reliable_bytes(s_link_connection *connection);
+long link_connection_get_reliable_pending(s_link_connection *connection);
+bool link_connection_owner_active(s_link_connection *connection);
 
 struct s_channel_send_clock
 {
@@ -45,220 +48,236 @@ struct s_channel_send_limits_view
 	long probe_state;
 };
 
-static __forceinline long nearest_long_from_real(real arg_0)
+// The conversion uses the processor's current rounding mode.
+static __forceinline long nearest_long_from_real(real value)
 {
-	long local_0;
+	long rounded;
 	__asm
 	{
-		fld arg_0
-		fistp local_0
+		fld value
+		fistp rounded
 	}
-	return local_0;
+	return rounded;
 }
 
-static __forceinline long network_observer_channel_from_connection(s_network_observer *arg_0, long arg_1)
+static __forceinline long network_observer_channel_from_connection(s_network_observer *observer, long index)
 {
-	long local_0 = NONE;
-	for (long local_1 = 0; local_1 < MAXIMUM_OBSERVER_CHANNELS; local_1++)
+	long result = NONE;
+	for (long channel_index = 0; channel_index < MAXIMUM_OBSERVER_CHANNELS; channel_index++)
 	{
-		s_network_observer_channel *local_2 = &arg_0->channels[local_1];
-		if (local_2->state && local_2->connection_index == arg_1)
+		s_network_observer_channel *channel = &observer->channels[channel_index];
+		if (channel->state && channel->connection_index == index)
 		{
-			local_0 = local_1;
+			result = channel_index;
 			break;
 		}
 	}
-	return local_0;
+	return result;
 }
 
+// link_connection_update asks whether a packet is due after polling clients for ordinary and
+// priority data. On success, this writes the voice data and returns the remaining stream capacity
+// in bytes, along with the reliability and padding decisions.
 // @retail 0x75fc0
-bool s_network_observer::connection_v05(long arg_1,
-	bool arg_2, bool arg_3, bool arg_4, bool *arg_5, bool *arg_6,
-	long *arg_7, long *arg_8, long arg_9, byte *arg_10)
+bool s_network_observer::connection_v05(long connection_index,
+	bool ordinary, bool priority, bool reliable, bool *send_reliable, bool *pad,
+	long *capacity, long *voice_size, long voice_capacity, byte *voice_data)
 {
-	s_network_observer *arg_0 = this;
-	long local_0 = network_observer_channel_from_connection(arg_0, arg_1);
-	bool local_2 = false;
-	if (local_0 != NONE)
+	s_network_observer *self = this;
+	long channel_index = network_observer_channel_from_connection(self, connection_index);
+	bool send = false;
+	if (channel_index != NONE)
 	{
-		s_link_connection *local_3 = link_connection_get(arg_1);
-		long local_26 = NONE;
-		long local_6 = NONE;
-		s_channel_send_clock *counter = &((s_channel_send_limits_view *)&arg_0->channels[local_0])->counter;
-		bool local_7 = false;
-		bool local_8 = false;
-		if (network_observer_channel_has_host(arg_0, local_0))
+		s_link_connection *connection = link_connection_get(connection_index);
+		long packet_bytes = NONE;
+		long payload_bytes = NONE;
+		s_channel_send_clock *counter = &((s_channel_send_limits_view *)&self->channels[channel_index])->counter;
+		bool pad_packet = false;
+		bool host_or_local = false;
+		// A channel to or from the host gets a reliable packet after the idle timeout.
+		if (network_observer_channel_has_host(self, channel_index))
 		{
-			arg_3 = true;
-			arg_4 = true;
-			local_8 = true;
+			priority = true;
+			reliable = true;
+			host_or_local = true;
 		}
-		long local_9;
-		bool local_10 = network_observer_channel_has_voice(local_0, false, &local_9);
-		long local_11 = time_now();
+		long voice_needed;
+		bool has_voice = network_observer_channel_has_voice(channel_index, false, &voice_needed);
+		long now = time_now();
 		__int64 counter_snapshot = *(__int64 *)&g_main_time_last_frame_vblank_count;
-		long local_13 = NONE;
-		bool local_14 = (local_3->callback || local_10) && !local_8;
-		bool local_15 = ((s_channel_send_limits_view *)&arg_0->channels[local_0])->active;
-		bool local_16 = false;
-		real local_17 = -1.0f;
-		long local_18 = NONE;
-		long local_5 = NONE;
-		if (local_15 && !local_8)
+		long send_interval = NONE;
+		bool use_budget = (connection->callback || has_voice) && !host_or_local;
+		bool channel_active = ((s_channel_send_limits_view *)&self->channels[channel_index])->active;
+		bool needs_padding = false;
+		real packet_rate = -1.0f;
+		long bits_per_second = NONE;
+		long burst_limit = NONE;
+		if (channel_active && !host_or_local)
 		{
-			if (((s_channel_send_limits_view *)&arg_0->channels[local_0])->wanted && ((s_channel_send_limits_view *)&arg_0->channels[local_0])->probe_state == 2)
+			if (((s_channel_send_limits_view *)&self->channels[channel_index])->wanted && ((s_channel_send_limits_view *)&self->channels[channel_index])->probe_state == 2)
 			{
-				local_16 = true;
-				local_14 = true;
+				needs_padding = true;
+				use_budget = true;
 			}
-			else if (((s_channel_send_limits_view *)&arg_0->channels[local_0])->has_callback)
-				local_16 = true;
+			else if (((s_channel_send_limits_view *)&self->channels[channel_index])->has_callback)
+				needs_padding = true;
 		}
-		if (!local_8)
+		if (!host_or_local)
 		{
-			if (local_14)
+			if (use_budget)
 			{
-				if (local_15)
-					local_17 = ((s_channel_send_limits_view *)&arg_0->channels[local_0])->rate;
-				else if (local_3->callback)
-					local_17 = ((s_channel_send_limits_view *)&arg_0->channels[local_0])->base_rate;
+				if (channel_active)
+					packet_rate = ((s_channel_send_limits_view *)&self->channels[channel_index])->rate;
+				else if (connection->callback)
+					packet_rate = ((s_channel_send_limits_view *)&self->channels[channel_index])->base_rate;
 				else
-					local_17 = g_network_configuration.voice_packet_rate;
+					packet_rate = g_network_configuration.voice_packet_rate;
 			}
-			else if (!arg_2)
-				local_17 = arg_3 ? 4.0f : 0.0f;
+			else if (!ordinary)
+				packet_rate = priority ? 4.0f : 0.0f;
 		}
-		if (local_3->state == 5 && !local_8)
+		// When free slots fall below the configured threshold, the reliable window limits the rate.
+		if (connection->state == 5 && !host_or_local)
 		{
-			long local_19 = 0;
-			if (local_3->flags & 8)
-				local_19 = 128;
-			long local_20 = link_connection_get_reliable_window(local_3);
-			real local_21 = (real)local_20 /
-				((real)local_19 * *(real *)((byte *)arg_0->configuration + 0x90));
-			if (local_21 < 1.0f)
+			long window_size = 0;
+			if (connection->flags & 8)
+				window_size = 128;
+			long free_slots = link_connection_get_reliable_window(connection);
+			real window_ratio = (real)free_slots /
+				((real)window_size * *(real *)((byte *)self->configuration + 0x90));
+			if (window_ratio < 1.0f)
 			{
-				real local_22 = *(real *)((byte *)arg_0->configuration + 0x94) +
-					(1.0f - local_21) * (*(real *)((byte *)arg_0->configuration + 0x98) -
-					*(real *)((byte *)arg_0->configuration + 0x94));
-				if (!(local_17 > 0.0f && 1.0f / local_22 > local_17))
-					local_17 = 1.0f / local_22;
+				real interval_seconds = *(real *)((byte *)self->configuration + 0x94) +
+					(1.0f - window_ratio) * (*(real *)((byte *)self->configuration + 0x98) -
+					*(real *)((byte *)self->configuration + 0x94));
+				if (!(packet_rate > 0.0f && 1.0f / interval_seconds > packet_rate))
+					packet_rate = 1.0f / interval_seconds;
 			}
 		}
-		if (local_14)
+		if (use_budget)
 		{
-			local_18 = local_15 ? ((s_channel_send_limits_view *)&arg_0->channels[local_0])->budget : ((s_channel_send_limits_view *)&arg_0->channels[local_0])->base_budget;
-			local_5 = local_15 ? ((s_channel_send_limits_view *)&arg_0->channels[local_0])->burst : ((s_channel_send_limits_view *)&arg_0->channels[local_0])->base_burst;
-			arg_4 = true;
+			bits_per_second = channel_active ? ((s_channel_send_limits_view *)&self->channels[channel_index])->budget : ((s_channel_send_limits_view *)&self->channels[channel_index])->base_budget;
+			burst_limit = channel_active ? ((s_channel_send_limits_view *)&self->channels[channel_index])->burst : ((s_channel_send_limits_view *)&self->channels[channel_index])->base_burst;
+			reliable = true;
 		}
-		long local_23 = g_main_time_last_frame_vblank_count.low - (long)counter->last_send_vblank_count;
-		long local_24 = g_video_refresh_rate;
-		if (local_24 <= 0)
-			local_24 = 60;
-		if (local_23 < 0)
+		long elapsed_vblanks = g_main_time_last_frame_vblank_count.low - (long)counter->last_send_vblank_count;
+		long refresh_rate = g_video_refresh_rate;
+		if (refresh_rate <= 0)
+			refresh_rate = 60;
+		if (elapsed_vblanks < 0)
 		{
 			counter->last_send_vblank_count = *(__int64 *)&g_main_time_last_frame_vblank_count;
-			counter->last_send_time = local_11;
-			local_23 = 0;
+			counter->last_send_time = now;
+			elapsed_vblanks = 0;
 		}
 		bool can_send = true;
-		if (local_17 > 0.0f)
+		// A negative rate allows an immediate send. Zero suppresses the packet.
+		if (packet_rate > 0.0f)
 		{
-			local_13 = nearest_long_from_real((real)local_24 / local_17);
-			can_send = local_23 >= local_13;
+			send_interval = nearest_long_from_real((real)refresh_rate / packet_rate);
+			can_send = elapsed_vblanks >= send_interval;
 		}
-		else if (local_17 == 0.0f)
+		else if (packet_rate == 0.0f)
 			can_send = false;
-		if (can_send && local_18 >= 0)
+		if (can_send && bits_per_second >= 0)
 		{
-			local_26 = (local_23 * local_18 / local_24) / 8;
-			local_6 = local_26 - 45;
-			if (local_6 < 48)
+			packet_bytes = (elapsed_vblanks * bits_per_second / refresh_rate) / 8;
+			// Each packet needs 45 bytes of overhead and room for at least 48 bytes of payload.
+			payload_bytes = packet_bytes - 45;
+			if (payload_bytes < 48)
 				can_send = false;
 		}
 		if (can_send)
 		{
-			if (local_13 >= 0)
+			if (send_interval >= 0)
 			{
-				counter->last_send_time = local_11;
-				counter->last_send_vblank_count += local_13;
-				if (counter->is_behind(local_13, counter_snapshot))
+				counter->last_send_time = now;
+				counter->last_send_vblank_count += send_interval;
+				// Skipping missed intervals prevents a burst of late packets.
+				if (counter->is_behind(send_interval, counter_snapshot))
 					counter->last_send_vblank_count = counter_snapshot;
 			}
-			local_2 = true;
-			if (local_16)
-				local_7 = true;
-			if (local_5 >= 0 && local_26 >= 0)
+			send = true;
+			if (needs_padding)
+				pad_packet = true;
+			if (burst_limit >= 0 && packet_bytes >= 0)
 			{
-				long local_27 = link_connection_get_reliable_bytes(local_3);
-				long local_28 = link_connection_get_reliable_pending(local_3);
-				if (local_28 > 0 && local_27 + local_26 > local_5)
+				long pending_bytes = link_connection_get_reliable_bytes(connection);
+				long pending_messages = link_connection_get_reliable_pending(connection);
+				if (pending_messages > 0 && pending_bytes + packet_bytes > burst_limit)
 				{
-					long local_29 = local_5 - local_27;
-					long headroom = local_29 - 45;
-					if (local_29 < local_27 / local_28)
-						local_2 = false;
+					long burst_remaining = burst_limit - pending_bytes;
+					long headroom = burst_remaining - 45;
+					// The remaining bytes must cover the average size of
+					// an unacknowledged packet.
+					if (burst_remaining < pending_bytes / pending_messages)
+						send = false;
 					else if (headroom < 48)
-						local_2 = false;
+						send = false;
 					else
-						local_6 = headroom;
-					if (((s_channel_send_limits_view *)&arg_0->channels[local_0])->active)
-						((s_channel_send_limits_view *)&arg_0->channels[local_0])->burst_limited = true;
+						payload_bytes = headroom;
+					if (((s_channel_send_limits_view *)&self->channels[channel_index])->active)
+						((s_channel_send_limits_view *)&self->channels[channel_index])->burst_limited = true;
 				}
 			}
-			if (local_2)
+			if (send)
 			{
-				long local_30;
-				if (local_10)
+				long voice_bytes;
+				if (has_voice)
 				{
-					real local_31 = 1.0f;
-					if (arg_2)
+					real voice_share = 1.0f;
+					// Ordinary data limits the share available to voice.
+					// The default shares are 25% for an active owner, 50% for an
+					// inactive owner and 75% for a connection without a callback.
+					if (ordinary)
 					{
-						if (local_3->callback)
+						if (connection->callback)
 						{
-							if (link_connection_owner_active(local_3))
-								local_31 = *(real *)((byte *)arg_0->configuration + 0xe4);
+							if (link_connection_owner_active(connection))
+								voice_share = *(real *)((byte *)self->configuration + 0xe4);
 							else
-								local_31 = *(real *)((byte *)arg_0->configuration + 0xe8);
+								voice_share = *(real *)((byte *)self->configuration + 0xe8);
 						}
 						else
-							local_31 = *(real *)((byte *)arg_0->configuration + 0xec);
+							voice_share = *(real *)((byte *)self->configuration + 0xec);
 					}
-					long local_32 = local_6 >= 0 ? nearest_long_from_real((real)local_6 * local_31) : 512;
-					if (local_32 > arg_9)
-						local_32 = arg_9;
-					if (((s_channel_send_limits_view *)&arg_0->channels[local_0])->active && local_32 < local_9)
-						((s_channel_send_limits_view *)&arg_0->channels[local_0])->budget_limited = true;
-					local_30 = network_observer_channel_write_voice(local_0, local_32, arg_10);
+					long voice_limit = payload_bytes >= 0 ? nearest_long_from_real((real)payload_bytes * voice_share) : 512;
+					if (voice_limit > voice_capacity)
+						voice_limit = voice_capacity;
+					if (((s_channel_send_limits_view *)&self->channels[channel_index])->active && voice_limit < voice_needed)
+						((s_channel_send_limits_view *)&self->channels[channel_index])->budget_limited = true;
+					voice_bytes = network_observer_channel_write_voice(channel_index, voice_limit, voice_data);
 				}
 				else
-					local_30 = 0;
-				long local_33;
-				if (local_6 >= 0)
+					voice_bytes = 0;
+				long stream_bytes;
+				if (payload_bytes >= 0)
 				{
-					local_33 = local_6 - local_30;
-					if (local_33 <= 48)
-						local_33 = 48;
+					stream_bytes = payload_bytes - voice_bytes;
+					if (stream_bytes <= 48)
+						stream_bytes = 48;
 				}
 				else
-					local_33 = 0x600;
-				long local_34 = 0x516 - local_30;
-				local_34 -= local_34 % 8;
-				if (local_34 >= 0)
+					stream_bytes = 0x600;
+				// Voice and the stream share 1,302 bytes. The stream capacity
+				// rounds down to a multiple of eight.
+				long stream_limit = 0x516 - voice_bytes;
+				stream_limit -= stream_limit % 8;
+				if (stream_limit >= 0)
 				{
-					if (local_33 > 8)
-						local_33 -= local_33 % 8;
-					if (local_33 > local_34)
-						local_33 = local_34;
-					*arg_7 = local_33;
-					*arg_8 = local_30;
-					*arg_5 = arg_4;
-					*arg_6 = local_7;
+					if (stream_bytes > 8)
+						stream_bytes -= stream_bytes % 8;
+					if (stream_bytes > stream_limit)
+						stream_bytes = stream_limit;
+					*capacity = stream_bytes;
+					*voice_size = voice_bytes;
+					*send_reliable = reliable;
+					*pad = pad_packet;
 				}
 				else
-					local_2 = false;
+					send = false;
 			}
 		}
 	}
-	return local_2;
+	return send;
 }

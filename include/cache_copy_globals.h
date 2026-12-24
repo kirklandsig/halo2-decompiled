@@ -1,7 +1,5 @@
-/* CACHE_COPY_GLOBALS.H: the state of the copy of a map into the cache
-   (g_cache_copy_globals, 0xb40 bytes). Retail holds it as one object: cache_files_reset_and_open
-   clears it whole, and cache_copy_advance keeps its stores in order around the
-   clears of the header. */
+/* The state of the copy of a map from the disc into one of the cache files on the hard disk
+   (g_cache_copy_globals, 0xb40 bytes). One map is copied at a time, and one more can wait. */
 #ifndef CACHE_COPY_GLOBALS_H
 #define CACHE_COPY_GLOBALS_H
 
@@ -10,21 +8,23 @@
 #include <xtl.h>
 #include "job_queue.h"
 
-/* a map waiting to be copied */
+/* a map to copy; a higher priority goes first */
 struct s_cache_copy_request
 {
 	char map_name[256];
 	long priority;
 };
 
-/* the bytes copied so far and the size of the map */
+/* the bytes copied so far and the size of the map file */
 struct s_cache_copy_progress
 {
 	long completed;
 	volatile dword total;
 };
 
-/* the parts of a map's header the copy reads */
+/* The parts of a map's header that the copy uses. path and last_used are filled in by the copy. The three
+   dependencies are the main menu, shared and campaign shared maps: a map that requires one names the
+   source_time that its cache file must have. */
 struct s_copy_header_view
 {
 	long signature;
@@ -46,6 +46,10 @@ struct s_copy_header_view
 	byte unknown2d4[0x800 - 0x2d4];
 };
 
+/* task is the number of the last file operation, and done turns true when it has finished. state is the step
+   of cache_copy_advance, and slot the cache file that is written. result is 1 for a finished copy, 2 for one
+   that was stopped and 3 for one that failed. buffer is borrowed from the texture cache, which sets
+   reclaim_requested to get it back. checksum is that of the data copied so far. */
 struct s_cache_copy_globals
 {
 	s_copy_header_view header;

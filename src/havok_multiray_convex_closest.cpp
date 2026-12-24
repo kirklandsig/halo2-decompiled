@@ -1,9 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a shape of several rays against a
-// convex shape, bracketed by two marks in the timing stream: each ray is
-// carried into the convex shape's frame and cast against it; each result is
-// reported as a contact: the result point and normal in world space, and the
-// distance back along the ray.
+// The multiray agent casts each ray in the convex shape's local frame and reports hits in world space.
 #include "havok_timer_marks.h"
 #include <xmmintrin.h>
 
@@ -16,7 +12,6 @@ struct c_query_transform
 
 	void inverse_product(const c_query_transform *a, const c_query_transform *b);
 
-	// a point placed by the transform
 	__m128 apply(__m128 const &p) const
 	{
 		__m128 z = _mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(p, p, 0xaa)), position);
@@ -25,7 +20,6 @@ struct c_query_transform
 		return _mm_add_ps(_mm_add_ps(x, y), z);
 	}
 
-	// a direction turned by the transform
 	__m128 rotate(__m128 const &d) const
 	{
 		__m128 z = _mm_mul_ps(axes[2], _mm_shuffle_ps(d, d, 0xaa));
@@ -35,7 +29,7 @@ struct c_query_transform
 	}
 };
 
-// a ray: its start, with its length in the fourth lane, and its end
+// The fourth component of the start point holds the ray length.
 struct s_havok_multiray_agent_ray
 {
 	__m128 start;
@@ -65,7 +59,7 @@ struct s_havok_multiray_agent_cast_output
 	char unknown18[8];
 };
 
-// whether the ray result, given back through a hidden pointer
+// The cast returns the hit flag through a hidden result pointer.
 class c_havok_multiray_agent_ray_hit
 {
 public:
@@ -119,9 +113,8 @@ public:
 
 #include "ray_part_queries.h"
 
-
-// each ray of the shape, carried into the convex shape's frame and cast
-// against it, every hit reported as a contact between the two bodies
+// The timer covers the whole set of rays. Each hit contributes a contact whose position stores
+// the signed distance from the ray end in its fourth component. Hits before the end are negative.
 // @retail 0x2f89b0
 void c_havok_multiray_closest_view::havok_multiray_convex_agent_closest(s_havok_multiray_agent_body const *a, s_havok_multiray_agent_body const *b, void const *input, c_havok_multiray_agent_collector *collector)
 {

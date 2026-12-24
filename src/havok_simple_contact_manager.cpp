@@ -1,5 +1,8 @@
 // @flags /O2 /GL-
+// The manager reports removals immediately and counts down to the next contact update.
+// The world receives each event before the entities.
 #include "havok_simple_contact_manager.h"
+
 // @retail 0x318980
 void c_havok_simple_contact_manager::remove(unsigned short id)
 {
@@ -19,6 +22,8 @@ void c_havok_simple_contact_manager::remove(unsigned short id)
 	if (second->constraint_or_contact_listeners.size)
 		havok_entity_notify_contact_removed((s_havok_event_listener_groups *)second,&event);
 }
+
+// A delay of zero reports every call. Each report restarts the countdown using the shorter current delay.
 // @retail 0x3189f0
 void c_havok_simple_contact_manager::processed(s_havok_contact_entity_body const *first,
 	s_havok_contact_entity_body const *second, void const *, void const *input)
@@ -43,6 +48,7 @@ void c_havok_simple_contact_manager::processed(s_havok_contact_entity_body const
 			havok_entity_notify_contacts_updated((s_havok_event_listener_groups *)entity_b,&event);
 	}
 }
+
 // @retail 0x318a80
 void c_havok_simple_contact_manager::cleanup()
 {

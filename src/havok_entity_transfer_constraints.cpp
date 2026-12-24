@@ -1,12 +1,11 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): removing an entity from the world, or
-// queueing it for removal while the world is locked; and first moving the
-// constraints and actions that tie it only to fixed entities from its island
-// to the world.
+// When an entity leaves its simulation island, the world can take over its connections to fixed bodies.
+// A locked world queues the removal and keeps the entity alive until it can detach it.
 #include "havok_growable_array.h"
 #include "havok_stack_arrays.h"
 
 class c_havok_indexed_island_entity;
+// An island or the world can own a constraint.
 class c_havok_constraint_transfer_owner;
 
 struct s_havok_constraint_transfer_info
@@ -17,7 +16,6 @@ struct s_havok_constraint_transfer_info
 	long field_c;
 };
 
-// a constraint between two entities
 class c_havok_transferable_constraint
 {
 public:
@@ -46,7 +44,6 @@ public:
 
 ELEMENTS_2D91D0(s_havok_transferable_constraints, c_havok_transferable_constraint *);
 
-// what keeps constraints: an island, or the world
 class c_havok_constraint_transfer_owner
 {
 public:
@@ -59,7 +56,6 @@ public:
 	s_havok_transferable_constraints constraints;
 };
 
-// something acting on entities, which can list them
 class c_havok_transferable_action
 {
 public:
@@ -106,7 +102,6 @@ public:
 	void havok_island_remove_action(s_havok_detachable_island_action *entry);
 };
 
-// whether the entity was removed now, given back by value
 struct s_havok_entity_removal_result
 {
 	bool value;
@@ -154,7 +149,8 @@ public:
 	void havok_entity_transfer_fixed_connections(c_havok_indexed_island_entity *entity);
 };
 
-// Detaches the entity from the broad phase and its island, or queues removal if the world is locked.
+// The result is false for a queued removal. Immediate removal finishes pending island merges before
+// taking the entity out of the broad phase and its island.
 // @retail 0x30f8d0
 s_havok_entity_removal_result c_havok_entity_remover::havok_world_detach_entity(c_havok_indexed_island_entity *entity)
 {
@@ -174,9 +170,8 @@ s_havok_entity_removal_result c_havok_entity_remover::havok_world_detach_entity(
 	return s_havok_entity_removal_result(true);
 }
 
-// the entity's island gives up to the world each constraint whose other
-// entity is fixed, and each action all of whose other entities are fixed;
-// then the entity is removed
+// Before requesting removal, the world takes constraints whose other body is fixed, except for type 11.
+// It also takes actions that involve no other movable body.
 // @retail 0x30f960
 void c_havok_entity_remover::havok_entity_transfer_fixed_connections(c_havok_indexed_island_entity *entity)
 {

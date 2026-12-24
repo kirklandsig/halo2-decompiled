@@ -1,6 +1,5 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): an object holding an array of
-// referenced children lets go of each child, then frees the array.
+// A physics shape list drops its reference to each child before the array releases any storage it owns.
 #include "physics_shape_list.h"
 
 class c_havok_list_child_destructor
@@ -18,8 +17,7 @@ c_physics_shape_list::~c_physics_shape_list()
 		child->reference_count--;
 		if (child->reference_count == 0)
 		{
-			// the deleting destructor, first in the vtable, without the null
-			// test `delete` adds
+			// The first virtual slot invokes the deleting destructor without a null check.
 			((c_havok_list_child_destructor *)child)->destroy(1);
 		}
 	}

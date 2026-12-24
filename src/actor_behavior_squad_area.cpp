@@ -1,16 +1,17 @@
 // @flags /O2 /arch:SSE /Gr
+/* The squad area behavior (type 0x6b): the actor goes from one firing position to the next in the areas of
+   its squad. Also the evaluate callback of all behaviors that never end by themselves. */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "actor_firing_position_request.h"
 #include "firing_position_ownership.h"
 
-/* slot type 0x6b, and the evaluate callback many handlers share */
-
 short __stdcall actor_behavior_squad_area_priority(long actor_index);
 bool __stdcall actor_behavior_squad_area_move(long actor_index, s_slot *slot);
 real actor_get_remaining_path_length(long actor_index);
 
-/* iterates the squads of an encounter (squad_begin_area_search and squad_find_next_area) */
+/* walks the areas of a squad (squad_management.cpp) */
 struct s_squad_iterator
 {
 	byte unknown00[0x14];
@@ -33,7 +34,10 @@ short __stdcall actor_behavior_squad_area_priority(long actor_index)
 	return result;
 }
 
-// Moves the actor to a position in its squad's areas and discards the one it has reached.
+// Moves the actor to a position in its squad's areas. The position it holds is done with when the route ends
+// or less than 0.6 of the path is left, 1.2 when the actor pursues aggressively. It is then remembered, so
+// that the search passes it over. The same is done with a new position that the actor cannot get to when it
+// is in a vehicle or its path_exclusion_mask is above 4. Returns false when no position is found.
 // @retail 0x1bcd00
 bool __stdcall actor_behavior_squad_area_move(long actor_index, s_slot *slot)
 {
@@ -80,7 +84,7 @@ bool __stdcall actor_behavior_squad_area_move(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Sets the actor's movement flags for the trip, with a slower pace in a vehicle.
+// Sets the actor's movement flags for the trip, at 0.6 of the speed in a vehicle.
 // @retail 0x1bce80
 void __stdcall actor_behavior_squad_area_control(long actor_index, s_slot *slot)
 {

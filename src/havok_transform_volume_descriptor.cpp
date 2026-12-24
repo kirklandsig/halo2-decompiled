@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): returns the address of a static
-// object in .data.
+// The transform query volume shares the placed shape's 96-byte description.
+// Its type descriptor supplies the callbacks that create a volume and read or apply its settings.
 #include "descriptor_callbacks.h"
 #include "havok_transform_query_volume.h"
 
@@ -14,7 +14,7 @@ struct s_havok_transform_volume_descriptor
 };
 
 s_havok_transform_volume_descriptor g_havok_transform_volume_type = {
-	c_havok_type_descriptor(0, (long)&g_havok_placed_shape_type, g_havok_transform_volume_callback_table, 0x60, 0, 0, 0, 0) // verified at 0x3790a0
+	c_havok_type_descriptor(0, (long)&g_havok_placed_shape_type, g_havok_transform_volume_callback_table, 0x60, 0, 0, 0, 0)
 };
 
 // @retail 0x30b610

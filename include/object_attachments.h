@@ -1,15 +1,13 @@
-/* OBJECT_ATTACHMENTS.H: the part of an object that links it into its
-   parent's list of attached children, as object_children_reattach
-   (0x13c5a0) and object_find_child_at_marker (0x10ae60) read it */
+/* The part of an object that links it into its parent's list of attached children, as
+   object_children_reattach and object_find_child_at_marker read it. */
 #ifndef OBJECT_ATTACHMENTS_H
 #define OBJECT_ATTACHMENTS_H
 
 #include <stddef.h>
 #include "base_definitions.h"
 
-/* an object: the next child of its parent, its own first child, the node of
-   the parent it is attached to, its position, and the flag that rebuilds its
-   physics */
+/* The parts of an object read here. The node is the one of the parent that the object is attached to; the
+   position of an attached object is relative to that node. */
 struct s_object_attachment_view
 {
 	byte unknown00[0xc];
@@ -26,7 +24,7 @@ struct s_object_attachment_view
 		struct
 		{
 			word : 5;
-			word physics_flag : 1; /* changing it rebuilds the havok component */
+			word physics_flag : 1; /* a change needs the physics component rebuilt */
 		};
 		struct /* the same bit, read as a byte */
 		{
@@ -41,7 +39,7 @@ typedef char assert_object_attachment_view_parent_node[(offsetof(s_object_attach
 typedef char assert_object_attachment_view_position[(offsetof(s_object_attachment_view, position) == 0x64) ? 1 : -1];
 typedef char assert_object_attachment_view_flags[(offsetof(s_object_attachment_view, flags) == 0xc0) ? 1 : -1];
 
-/* an element of the object header data (g_object_headers): the object pointer */
+/* an element of the object headers (g_object_headers) */
 struct s_object_attachment_header
 {
 	byte unknown00[8];

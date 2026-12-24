@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* SOUND_EFFECT_IMPULSES.CPP: the impulse parameters of a sound effect */
+/* Finds the impulse of a sound effect in the tags: a curve for the impulse buffers of the sound driver. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -17,7 +17,7 @@ struct s_tag_block_view
 	long unused;
 };
 
-/* a function of the impulse (an element of the impulse's data blocks) */
+/* a curve with which a template replaces the one of the definition */
 struct s_sound_impulse_function
 {
 	long unknown00;
@@ -26,6 +26,7 @@ struct s_sound_impulse_function
 	long address;
 };
 
+/* an entry of the effect definition: the string handle of an effect's name and the default curve */
 struct s_sound_impulse_entry
 {
 	long name;
@@ -48,6 +49,7 @@ struct s_sound_impulse_definition
 	s_sound_impulse_entry *entries;
 };
 
+/* how a sound uses an effect definition */
 struct s_sound_effect_template
 {
 	byte unknown00[4];
@@ -57,6 +59,7 @@ struct s_sound_effect_template
 	s_sound_impulse_override *overrides;
 };
 
+/* the settings a sound is played with, as sound_get_platform_playback returns them */
 struct s_sound_effect_view
 {
 	byte unknown00[0x2c];
@@ -64,7 +67,9 @@ struct s_sound_effect_view
 	s_sound_effect_template *effect_template;
 };
 
-// Finds the impulse mix bin and curve, preferring the template override to the definition default.
+// Finds the mix bin and the curve for a sound played with the given settings; a curve in the template comes
+// before the one of the definition. Without an impulse, mixbin and identifier are NONE and data is NULL. The
+// caller sets the index of the impulse buffer.
 // @retail 0x222930
 void sound_effect_get_impulse_parameters(long tag_index, long handle, s_looping_impulse_parameters *parameters)
 {
@@ -73,6 +78,7 @@ void sound_effect_get_impulse_parameters(long tag_index, long handle, s_looping_
 	parameters->identifier = NONE;
 
 	s_sound_effect_view *effect = (s_sound_effect_view *)sound_get_platform_playback(tag_index, handle);
+	/* true if there is at least one template; written this way to match the original's code */
 	if (effect && PIN(0, 0, effect->count - 1) == 0)
 	{
 		s_sound_effect_template *effect_template = effect->effect_template;

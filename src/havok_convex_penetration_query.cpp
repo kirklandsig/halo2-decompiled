@@ -1,9 +1,8 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the penetration query between two
-// shapes: a simplex of support points grown towards the origin, and when it
-// encloses the origin, a hull expanded face by face until the face nearest
-// the origin lies on the shapes' difference; restarted with the position
-// moved by a tiny random offset when the hull fails.
+// Havok measures penetration by growing a simplex of support point differences around the origin.
+// It expands the hull toward the nearest face until the next support point adds too little height.
+// If expansion fails, the search retries with a smaller simplex and then with small random offsets.
+
 #include <math.h>
 #include <xmmintrin.h>
 #include "havok_referenced_objects.h"
@@ -13,16 +12,14 @@ static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {
 static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 static __declspec(align(16)) const float g_havok_penetration_height_tolerance[4] = {0.001f, 0.001f, 0.001f, 0.001f};
 
-// the zero vector (src/havok_triangle_distance_queries.cpp)
 extern __m128 g_havok_zero_vector;
 
-// Matrix columns read by the vector rotation methods.
+// The rotation methods use the three axes as matrix columns.
 struct c_query_transform
 {
 	__m128 axes[3];
 };
 
-// a direction carried through a transform's axes (0x2da730)
 struct s_havok_turned_direction
 {
 	__m128 value;
@@ -30,11 +27,10 @@ struct s_havok_turned_direction
 	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 
-// a point's weights over a triangle's corners (havok_triangle_get_barycentric_weights)
 void __cdecl havok_triangle_get_barycentric_weights(__m128 const *point, __m128 const *a, __m128 const *b, __m128 const *c, float *weights);
 
-// a support point: the first shape's point, the second's in its own frame,
-// and that point in the first shape's frame (src/havok_simplex_support_search.cpp)
+// The search keeps the second support point in both local frames so it can subtract points
+// in the first frame and still recover the original pair.
 struct s_havok_shape_pair_support
 {
 	__m128 first;
@@ -44,7 +40,6 @@ struct s_havok_shape_pair_support
 
 class c_havok_support_shape;
 
-// the supporting point of the pair along a direction (havok_pair_get_support_points)
 class c_havok_pair_support_query
 {
 public:
@@ -56,15 +51,14 @@ public:
 	void havok_pair_get_support_points(__m128 const *direction, s_havok_shape_pair_support *out) const;
 };
 
-// a support point and how far along the search direction it lies
+// The distance measures the support point's projection along the search direction.
 struct s_havok_projected_support_point
 {
 	s_havok_shape_pair_support support;
 	float distance;
 };
 
-// what the query gives back: the direction of the penetration, the point,
-// the distance and a fixed one half
+// The first vertex and the flat simplex cases set the weight to 0.5. The hull leaves it unchanged.
 struct s_havok_penetration_result
 {
 	__m128 direction;
@@ -73,7 +67,7 @@ struct s_havok_penetration_result
 	float weight;
 };
 
-// the one-byte answer of a step, returned through a hidden pointer
+// The caller supplies storage for the one-byte result through a hidden pointer.
 class c_havok_simplex_test_result
 {
 public:
@@ -85,7 +79,6 @@ public:
 
 struct s_havok_support_simplex;
 
-// the steps of the search over the simplex (src/havok_simplex_support_search.cpp)
 class c_havok_simplex_support_search
 {
 public:
@@ -103,7 +96,7 @@ public:
 	void havok_simplex_add_third_vertex();
 };
 
-// three pseudo-random values between two bounds (havok_penetration_generate_retry_offset)
+// Each retry offset has three pseudorandom components between the supplied bounds.
 class c_havok_random_vector_generator
 {
 public:
@@ -120,7 +113,6 @@ struct s_havok_hull_half_edge
 	s_havok_penetration_hull_face *face;
 };
 
-// a face of the hull: its plane, and its three edges
 struct s_havok_penetration_hull_face
 {
 	__m128 normal;
@@ -131,21 +123,19 @@ struct s_havok_penetration_hull_face
 
 struct s_havok_hull_face_distance;
 
-// the hull's faces, seen as a list (havok_hull_find_nearest_face)
 class c_havok_hull_face_list
 {
 public:
 	s_havok_hull_face_distance *havok_hull_find_nearest_face() const;
 };
 
-// a vertex of the hull
 struct s_havok_penetration_hull_vertex
 {
 	__m128 position;
 	char unknown10[0x10];
 };
 
-// the hull's storage, and its destructor (0x309990)
+// The high bit of each capacity stores a flag and does not count toward available space.
 class c_havok_penetration_hull_storage
 {
 public:
@@ -167,7 +157,7 @@ public:
 	~c_havok_penetration_hull_storage();
 };
 
-// the hull built from the simplex's four points (0x309a50)
+// The four simplex vertices form the initial tetrahedron.
 class c_havok_penetration_hull : public c_havok_penetration_hull_storage
 {
 public:
@@ -180,7 +170,7 @@ public:
 	int havok_hull_expand_with_vertex(long count, s_havok_hull_half_edge *horizon, __m128 const *position);
 };
 
-// an array of points with room for 55 of them held inside it
+// The array holds 55 points inline. The high bit of the capacity marks storage it must leave in place.
 struct s_havok_hull_support_points
 {
 	__m128 *data;
@@ -209,8 +199,7 @@ struct s_havok_hull_support_points
 	}
 };
 
-// the simplex: each point's first-shape point (and its second-shape point
-// four entries on), and the number of points
+// Each support point on the first shape has a partner four entries later on the second shape.
 struct s_havok_penetration_simplex
 {
 	__m128 points[8];
@@ -228,16 +217,15 @@ public:
 	long attempts;
 	__m128 *differences;
 
-	long havok_convex_query_penetration(long arg_0);
+	long havok_convex_query_penetration(long result_address);
 };
 
-// the sum of a vector's first three terms, in the first
+// Only the first lane holds the sum of x, y and z.
 __forceinline __m128 havok_penetration_sum_xyz(__m128 const &v)
 {
 	return _mm_add_ss(_mm_shuffle_ps(v, v, 0xaa), _mm_add_ss(_mm_shuffle_ps(v, v, 0x55), v));
 }
 
-// three-term dot product of two vectors
 __forceinline float havok_penetration_dot3(__m128 const &a, __m128 const &b)
 {
 	float result;
@@ -245,7 +233,6 @@ __forceinline float havok_penetration_dot3(__m128 const &a, __m128 const &b)
 	return result;
 }
 
-// a vector scaled to unit length
 __forceinline __m128 havok_penetration_normalize(__m128 const &v)
 {
 	__m128 const sum = havok_penetration_sum_xyz(_mm_mul_ps(v, v));
@@ -255,14 +242,12 @@ __forceinline __m128 havok_penetration_normalize(__m128 const &v)
 	return _mm_mul_ps(_mm_shuffle_ps(scale, scale, 0), v);
 }
 
-// the cross product of two vectors' first three terms
-// one point less another
+// The edge points from the second argument toward the first.
 __forceinline __m128 havok_penetration_edge_vector(__m128 const &from, __m128 const &to)
 {
 	return _mm_sub_ps(from, to);
 }
 
-// one vector copied over another
 __forceinline __m128 &havok_penetration_copy_point(__m128 &to, __m128 const &from)
 {
 	to = from;
@@ -279,7 +264,7 @@ __forceinline __m128 havok_penetration_cross3(__m128 const &a, __m128 const &b)
 	return _mm_sub_ps(_mm_mul_ps(a_yzx, b_zxy), second);
 }
 
-// the point of the simplex's first three first-shape points with these weights
+// The face weights interpolate the corresponding support points on the first shape.
 __forceinline __m128 havok_penetration_blend_hull_face(__m128 const *points, float const *weights)
 {
 	__m128 const w0 = _mm_set_ps1(weights[0]);
@@ -287,7 +272,7 @@ __forceinline __m128 havok_penetration_blend_hull_face(__m128 const *points, flo
 	return _mm_add_ps(_mm_add_ps(_mm_mul_ps(w0, points[0]), second), _mm_mul_ps(_mm_set_ps1(weights[2]), points[2]));
 }
 
-// the same point from weights spread after all three are read
+// This version reads all three weights before broadcasting them to match the original code.
 __forceinline __m128 havok_penetration_blend_triangle(__m128 const *points, float const *weights)
 {
 	__m128 const w0 = _mm_set_ss(weights[0]);
@@ -296,16 +281,15 @@ __forceinline __m128 havok_penetration_blend_triangle(__m128 const *points, floa
 	return _mm_add_ps(_mm_add_ps(_mm_mul_ps(_mm_shuffle_ps(w0, w0, 0), points[0]), _mm_mul_ps(_mm_shuffle_ps(w1, w1, 0), points[1])), _mm_mul_ps(_mm_shuffle_ps(w2, w2, 0), points[2]));
 }
 
-// The penetration of the two shapes: 0 with the direction, point and
-// distance in `arg_0` (or nothing found by the first step), 2 when the
-// simplex can't grow or the hull fails too often, and from the hull, 1 when
-// it ran out of room
+// Return 0 for a contact, including nearly coincident initial support points. The output holds
+// the direction, point and distance. Return 1 if the hull fills up, or 2 if the simplex cannot grow
+// or the hull exhausts its retries. A full hull still supplies a contact.
 // @retail 0x309b50
-long c_havok_convex_penetration_query::havok_convex_query_penetration(long arg_0)
+long c_havok_convex_penetration_query::havok_convex_query_penetration(long result_address)
 {
 	for (;;)
 	{
-		s_havok_penetration_result *result = (s_havok_penetration_result *)arg_0;
+		s_havok_penetration_result *result = (s_havok_penetration_result *)result_address;
 		int grown = -1;
 		__m128 normal;
 		switch (simplex->count)
@@ -365,8 +349,8 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long arg_0
 			{
 				if (grown >= 2)
 				{
-					// the simplex is a segment: a direction across it, and the point
-					// between its ends
+					// The third vertex lies on the segment. Use a perpendicular direction
+					// and interpolate the contact between the endpoints.
 					result->distance = 0.0f;
 					__m128 along = _mm_sub_ps(differences[0], differences[1]);
 					int across = 1;
@@ -409,7 +393,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long arg_0
 			((c_havok_simplex_support_search *)this)->havok_simplex_choose_farther_support(&normal, differences, &scored);
 			if (scored.distance < 0.001f)
 			{
-				// the triangle's plane is the direction
+				// Use the triangle normal and zero depth for a nearly flat tetrahedron.
 				normal = havok_penetration_normalize(normal);
 				result->distance = 0.0f;
 				result->direction = normal;
@@ -518,6 +502,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long arg_0
 			}
 			if (failed != 0)
 			{
+				// Keep one vertex on the first retry. Later retries shift the position.
 				if (++attempts == 1)
 				{
 					simplex->count = 1;
@@ -536,7 +521,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long arg_0
 			}
 
 		found:
-			// the face the origin projects into, walked to from the nearest
+			// Walk up to ten steps from the nearest face to find one containing the projection.
 			{
 				float weights[3];
 				for (int step = 0; ; )

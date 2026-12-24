@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): forwards to a virtual method of
-// the object held at offset 0xc.
+// A tree shape asks its child collection for the bounds of the whole shape in the requested frame.
 #include "havok_tree_shape.h"
 
 struct c_havok_tree_child_bounds
@@ -17,5 +16,6 @@ struct c_havok_tree_child_bounds
 // @retail 0x2df5d0
 void c_shape_library_base_a::get_bounds(s_havok_bounds_transform const &transform, float tolerance, s_havok_local_bounds &bounds) const
 {
+    // The collection pointer at offset 0xc follows the four bytes of user data.
     (*(c_havok_tree_child_bounds * const *)(user_data + 4))->get_bounds(transform, tolerance, bounds);
 }

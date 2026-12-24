@@ -1,6 +1,9 @@
 // @flags /O2 /GL-
+// Havok (third-party physics library): the ball and socket constraint and the spring constraint write their
+// rows for the constraint solver.
 #include "havok_constraint_builders.h"
 
+// Three rows, one for each world axis, hold the pivots of the two bodies together.
 // @retail 0x314220
 void c_havok_ball_socket::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {
@@ -11,6 +14,9 @@ void c_havok_ball_socket::build(s_havok_solver_input const *input, s_havok_solve
 		&pivot_a, &pivot_b, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 }
 
+// One row along the line between the two pivots holds them `length` apart. The distance comes from the
+// processor's estimate of an inverse square root, refined once. The row's error is then replaced by the
+// length less the distance.
 // @retail 0x3149e0
 void c_havok_spring::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {

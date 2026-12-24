@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* LIQUIDS.CPP: setting a value on the data (g_liquids) an object keeps
-   for a tag. */
+/* Objects can carry liquid effects whose arcs start at a named marker.
+   The game keeps up to 64 liquids in a pool and advances the noise of each arc separately. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -27,14 +27,13 @@ struct s_liquid_kind_view
 	short behavior_kind;
 };
 
-// Creates the pool of 64 liquids.
 // @retail 0xc3a40
 void liquids_initialize()
 {
 	g_liquids = data_new_inlined("liquid", 64, 0x110, 0, g_game_state_allocator);
 }
 
-// Makes the liquid pool valid and empties it.
+// Activation discards any liquids left in the pool.
 // @retail 0xc3a80
 void liquids_activate()
 {
@@ -43,14 +42,13 @@ void liquids_activate()
 	record_pool_release_all(array);
 }
 
-// Marks the liquid pool as not valid.
 // @retail 0xc3aa0
 void liquids_deactivate()
 {
 	g_liquids->valid = false;
 }
 
-// Forgets the liquid pool.
+// The game state allocator owns the storage, so disposal only drops the reference.
 // @retail 0xc3ab0
 void liquids_dispose()
 {
@@ -58,7 +56,6 @@ void liquids_dispose()
 		g_liquids = 0;
 }
 
-// Frees a liquid.
 // @retail 0xc3cc0
 void __stdcall liquid_delete(long index)
 {
@@ -70,7 +67,8 @@ void __stdcall liquid_delete(long index)
 long __stdcall liquid_create_or_retarget(long tag_index, long object_index);
 void __stdcall liquids_update(real step);
 
-/* The seven lifecycle, creation, deletion and update callbacks. */
+/* Entry 2 of g_object_widget_type_table holds these seven callbacks in order,
+   immediately after the 'tdtl' tag and a zero word. */
 struct s_liquid_callbacks
 {
     void (*initialize)();
@@ -81,14 +79,12 @@ struct s_liquid_callbacks
     void (__stdcall *release)(long);
     void (__stdcall *update)(real);
 };
-/* They are entry 2 of the widget type table g_object_widget_type_table (src/object_widgets.cpp), after its key 'tdtl' and a zero
-   word, which holds liquids_initialize to liquids_update in this order (verified at 0x467508: 0x7464746c, 0, liquids_initialize,
-   liquids_activate, liquids_deactivate, liquids_dispose, liquid_create_or_retarget, liquid_delete,
-   liquids_update); the name is that entry's storage, not a copy of it. */
+
 struct s_widget_type;
 extern s_widget_type g_object_widget_type_table[3];
 
-// Returns the noise state of an arc of a liquid, or null when there is no such liquid.
+// Each liquid has room for three 80-byte noise records. The caller supplies the arc index.
+// An inactive pool or a liquid index of NONE gives a null result.
 // @retail 0xc4210
 byte *liquid_get_arc_noise(long index, long element_index)
 {
@@ -102,7 +98,7 @@ byte *liquid_get_arc_noise(long index, long element_index)
 	return result;
 }
 
-// Returns the object a liquid is on, or -1.
+// The collision test uses this index to ignore the source object. A missing liquid gives NONE.
 // @retail 0xc4250
 long liquid_get_object(long index)
 {
@@ -126,7 +122,8 @@ struct s_liquid_object_header
 	s_liquid_object_tree *object;
 };
 
-// Looks for an object among another object, its children and its siblings, and returns its index or -1.
+// The search visits the starting object and its descendants before moving to the next sibling.
+// It returns the target index on a match and NONE otherwise.
 // @retail 0xc4280
 long __stdcall object_tree_find_object(long object_index, long target_index)
 {
@@ -141,7 +138,8 @@ long __stdcall object_tree_find_object(long object_index, long target_index)
 	return result;
 }
 
-// Sets the opacity, from 0 to 1, of the liquids of a definition on an object that take it from outside.
+// Effects set the opacity of every matching kind 0 liquid on the object. The value stays in
+// the range 0 to 1 and can follow the fraction of an effect event still to run.
 // @retail 0xc40f0
 void liquid_set_opacity_on_object(long tag_index, long object_index, real value)
 {
@@ -156,6 +154,7 @@ void liquid_set_opacity_on_object(long tag_index, long object_index, real value)
 		{
 			s_liquid_instance *element = (s_liquid_instance *)array->data + (datum & 0xffff);
 
+			// The repeated kind check matches the original's code.
 			if (element->object_index == object_index && element->tag_index == tag_index &&
 				((s_liquid_kind_view *)g_tag_instances[element->tag_index & 0xffff].bytes)->behavior_kind == 0 &&
 				definition->behavior_kind == 0)
@@ -181,6 +180,7 @@ struct s_liquid_element_ab
     byte unknown00[0xec];
 };
 
+/* The enabled field holds the name of the marker where the arc starts. */
 struct s_liquid_definition_ab
 {
     byte unknown00[2];
@@ -215,7 +215,10 @@ static __forceinline long liquid_datum_ab(s_record_pool *pool, long index)
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
-// Creates a liquid on an object, or moves the end of the liquids of the owner of a projectile to the projectile.
+
+// Creating a liquid requires a marker name. Kind 2 always returns NONE.
+// On a projectile, kind 2 moves the endpoints of kind 1 liquids in the owner's object tree
+// to the projectile's current position and restarts their fade.
 // @retail 0xc3ad0
 long __stdcall liquid_create_or_retarget(long tag_index, long object_index)
 {
@@ -262,9 +265,7 @@ long __stdcall liquid_create_or_retarget(long tag_index, long object_index)
                 liquid->flags = (liquid->flags & ~2) | 1;
                 liquid->time = definition->kind == 0 ? -1.0f : 0.0f;
                 liquid->field_3 = 0;
-                /* the object index stored in both arms; the barrier keeps the
-                   compiler from hoisting the store above the branch, so the
-                   arms' common tail is merged at the join */
+                /* The repeated stores and the barrier match the original's code. */
                 real value;
                 if (definition->kind == 0)
                 {
@@ -284,7 +285,7 @@ long __stdcall liquid_create_or_retarget(long tag_index, long object_index)
             }
         }
     }
-    // Keep the result in the stack slot used by the common return.
+    // The volatile read at the common return matches the original's code.
     return *(volatile long *)&result;
 }
 #pragma function(_ReadWriteBarrier)
@@ -298,7 +299,9 @@ void liquid_queue_draw(byte type, long object_index, long tag_index, long liquid
     point3f const *position, point3f const *endpoint, vector3f const *first,
     vector3f const *second, real opacity);
 
-// Queues a liquid for drawing at its marker, with its set opacity or one that fades within a third of a second.
+// Only pass zero queues the liquid. In first person, the weapon supplies its own marker.
+// Kind 0 keeps its assigned opacity and uses time -1 to skip the age test. Other liquids fade
+// to zero over a third of a second.
 // @retail 0xc3cf0
 void __stdcall liquid_submit_for_draw(short pass, long liquid_index)
 {
@@ -355,12 +358,10 @@ void __stdcall liquid_submit_for_draw(short pass, long liquid_index)
     }
 }
 
-
-
 bool object_or_parent_hidden(long object_index);
 bool item_is_held_in_hand(long object_index);
 
-// Queues for drawing every active liquid whose object is not hidden.
+// A hidden object or parent normally hides the liquid too. An item held in hand still shows it.
 // @retail 0xc3e90
 void liquids_submit_visible()
 {
@@ -391,7 +392,8 @@ void liquids_submit_visible()
 struct s_random_draw_definition;
 void __stdcall liquid_noise_advance(s_random_draw *draw, const s_random_draw_definition *definition, real elapsed);
 
-// Advances the noise of each arc of every active liquid by the elapsed time.
+// Each active arc advances by the step in seconds. If game time moves backwards, a liquid's
+// fade cannot start later than the new game time.
 // @retail 0xc3f90
 void __stdcall liquids_update(real step)
 {

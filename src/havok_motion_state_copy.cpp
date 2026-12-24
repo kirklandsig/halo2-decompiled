@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): copies a body's nine motion vectors
-// (from +0x30 to +0xb0) into another object at the same offsets.
+// A rigid body can copy its motion state to another body or update it from a new transform.
 #include "motion_dispatch.h"
 
+// The nine vectors at offsets 0x30 through 0xb0 leave the destination's mass and damping unchanged.
 // @retail 0x319950
 void c_motion_dispatch::snapshot_into(c_motion_dispatch *out) const
 {
@@ -17,10 +17,9 @@ void c_motion_dispatch::snapshot_into(c_motion_dispatch *out) const
 	out->state.vectors[8] = state.vectors[8];
 }
 
-// the 3x3 rotation part of a transform, as the matched setter declares it
 struct hkRotation;
 
-// a rotation held as four floats, set from a rotation matrix (0x2da2d0)
+// The four components hold the quaternion derived from the rotation matrix.
 class c_component_rotation
 {
 public:
@@ -28,7 +27,6 @@ public:
 	void set(hkRotation const &rotation);
 };
 
-// three axes and a position
 struct c_query_transform
 {
 	__m128 axes[3];
@@ -36,7 +34,6 @@ struct c_query_transform
 
 };
 
-// a point transformed by a matrix (0x2da610)
 struct c_transformed_point
 {
 	__m128 value;
@@ -61,8 +58,8 @@ inline void c_motion_transform::copy_from(c_query_transform const &other)
 	position = other.position;
 }
 
-// takes a new transform: pushes the time at +0x6c a million on, and derives
-// the rotation and the point's world position from the transform
+// Applying a transform adds one million to the angular sweep distance and resets the sweep fraction.
+// The new orientation and world centre of mass both come from the supplied transform.
 // @retail 0x3199c0
 void c_motion_dispatch::store_transform(c_query_transform const *given_transform)
 {

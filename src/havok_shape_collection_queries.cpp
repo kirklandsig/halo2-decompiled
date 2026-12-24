@@ -1,12 +1,11 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a container of parts: its bounding
-// box and its furthest reach along a direction, gathered over its parts,
-// each bracketed by two marks in the timing stream.
+// A shape collection combines child bounds and projections and passes ray hits to a collector.
+// Timing marks bracket each query.
+
 #include "havok_timer_marks.h"
 #include "havok_shape_collection.h"
 
-// one side of a query: a shape, the key of the part concerned, a value
-// passed on to parts, and the side it is a part of
+// A child inherits its parent's placement and links back to it so a hit identifies the full path.
 struct s_havok_collection_ray_body
 {
 	void const *shape;
@@ -15,8 +14,8 @@ struct s_havok_collection_ray_body
 	s_havok_collection_ray_body const *parent;
 };
 
-// the box around every part's box: the first part's box, then every part's
-// box merged in (zero when there are no parts)
+// An empty collection has both corners at the origin. The first child sets the initial box
+// and is queried again in the merge loop to match the original's code.
 // @retail 0x2fbcc0
 void c_havok_shape_collection::get_bounds(__m128 const *transform, float tolerance, s_havok_shape_collection_bounds *out) const
 {
@@ -41,7 +40,7 @@ void c_havok_shape_collection::get_bounds(__m128 const *transform, float toleran
 	havok_timer_try_append("Et");
 }
 
-// the largest reach of any part
+// An empty collection returns the most negative finite float.
 // @retail 0x2fbdc0
 float c_havok_shape_collection::havok_collection_get_maximum_projection(__m128 const *direction) const
 {
@@ -57,8 +56,7 @@ float c_havok_shape_collection::havok_collection_get_maximum_projection(__m128 c
 	return best;
 }
 
-// a ray cast against every part (or every part a filter on the ray
-// accepts), each described as a part of the body, hits going to a collector
+// Each child that passes the optional filter reports hits directly to the same collector.
 // @retail 0x2fbe90
 void c_havok_shape_collection::havok_collection_collect_ray_hits(s_havok_collection_ray_input const *ray, s_havok_collection_ray_body const *body, void *collector) const
 {

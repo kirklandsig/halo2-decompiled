@@ -1,16 +1,17 @@
 // @flags /O2 /arch:SSE /Gr
-/* FOG_STATE.CPP: the fog state blended each tick (fog_state_compute_for_view
-   updates it through these) */
+/* Steps in working out the fog of a view, after the fogs of the clusters are blended: keeping the values in
+   their ranges, the effect of how deep the viewer is in the plane fog, and the choice of how to draw it all. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
 
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
 
-/* shader_external_vector.cpp: a global colour pointer (its colour at +4) */
+/* black with an alpha; its color is at +4 */
 struct s_default_color_view;
 extern s_default_color_view *g_color_argb_black;
 
+/* A layer of fog. It starts at distance and reaches its full amount, intensity, at height. */
 struct s_fog_layer
 {
 	color3f color;
@@ -19,6 +20,9 @@ struct s_fog_layer
 	real height;
 };
 
+/* The fog of a view. pending is the plane fog: its distance and height are the distance through it and the
+   depth below its plane at which it reaches its full amount. The third layer has only a color and an
+   intensity. */
 struct s_fog_state
 {
 	byte unknown00[0x1c];
@@ -45,7 +49,7 @@ struct s_fog_state
 	real layers_fraction;
 };
 
-// Limits the colors and ranges of the fog sheets and clears them when they do not show.
+// Limits the colors, amounts and distances of the fog sheets, and clears them if they do not show.
 // @retail 0x130bb0
 void fog_state_validate_sheets(s_fog_state *fog)
 {
@@ -86,11 +90,10 @@ void fog_state_validate_sheets(s_fog_state *fog)
 	}
 }
 
-/* the fog layers' state: 0 none shows, 1 the first or second shows, 2 only the
-   third, 3 a pending layer waits; a waiting layer (when value10c is 1 and
-   value118 is 0) moves into an empty first or second layer, or at full
-   intensity into the first of them reaching at least as far (4: the first,
-   5: the second) */
+/* Chooses how the fog of a view is drawn: 0 no fog, 1 the first and second layers, 2 only the third, 3 the
+   plane fog. When the viewer is at the full depth of the plane fog and the layers are gone, the plane fog is
+   just another layer. Then it takes the place of an empty layer, or, if it is fully dense, of one that starts
+   behind it. The result is 4 if that was the first layer and 5 if it was the second. */
 // @retail 0x130de0
 long fog_state_choose_mode(s_fog_state *fog)
 {
@@ -157,8 +160,7 @@ static __forceinline color3f const *fog_black(void)
 	return (color3f const *)((byte const *)g_color_argb_black + 4);
 }
 
-/* pins a layer's colour, keeps its height above its distance and clears a
-   faded layer */
+/* limits a layer's color, keeps its end behind its start and clears a layer that is too faint */
 #define FOG_LAYER_VALIDATE(layer) \
 	if ((layer).intensity > 0.0001f) \
 	{ \
@@ -184,7 +186,9 @@ static __forceinline color3f const *fog_black(void)
 		(layer).height = 0.0f; \
 	}
 
-// Clears disabled fog layers and limits the colors, amounts and distances of the others.
+// Clears the fogs that the flags switch off (bit 0 the first layer, bit 1 the second, bit 2 the plane fog)
+// and limits the colors, amounts and distances of the others. The range over which the layers come back above
+// the plane fog starts at an eighth of its end, unless the fallback range is used.
 // @retail 0x1301c0
 void fog_state_validate_layers(s_fog_state *fog)
 {
@@ -259,6 +263,9 @@ void fog_state_validate_layers(s_fog_state *fog)
 #include "globals.h"
 bool cluster_contains_fog(long cluster_index, long value);
 
+/* The fog of a view again, with the fields that depend on the plane. plane_distance is the viewer's height
+   above the plane, blend its depth in the fog from 0 to 1, and offset the distance at which the plane fog
+   starts. fade is the share that the first two layers keep. */
 struct s_fog_plane_view
 {
 	byte unknown00[0x1c];
@@ -294,6 +301,8 @@ struct s_fog_plane_view
 	byte unknown114[4];
 	real fade;
 };
+/* The fog sheets inside a plane fog. They take over from threshold on, a depth from 0 to 1. index is the tag
+   of the sheets. */
 struct s_fog_blend_definition
 {
 	color3f sheet_color;
@@ -312,6 +321,7 @@ struct s_fog_blend_tag
 	long count;
 	s_fog_blend_definition *definitions;
 };
+// Limits a value to 0 to 1 and makes one within 0.0001 of either end exact.
 __forceinline real fog_pin_unit(real value)
 {
 	value = PIN(value, 0.0f, 1.0f);
@@ -322,7 +332,11 @@ __forceinline real fog_pin_unit(real value)
 	return value;
 }
 
-// Works out how deep a point is in plane fog and blends sheets, background color and fade by it.
+// Works out how deep a point is in the plane fog. By that depth it changes the sheets to those of the plane
+// fog, mixes the colors of the plane fog and the third layer, and fades out the first two layers. With force
+// the point counts as at full depth. A point below the plane counts as outside if its cluster does not have
+// this fog. The fallback range for the fade, 1023 to 1024 units above the plane, in effect keeps the layers
+// out.
 // @retail 0x1305d0
 void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_fog_plane_view *fog, bool force)
 {

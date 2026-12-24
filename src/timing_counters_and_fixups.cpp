@@ -1,4 +1,6 @@
 // @flags /O2 /Ob1 /Gr
+// A stopwatch on the processor's time stamp counter, the RGB565 color expansion of the S3TC decoder, and the
+// fixups that turn the offsets in a loaded block of geometry into pointers.
 #include "base_definitions.h"
 #include <xtl.h>
 #include "timing_counters_and_fixups.h"
@@ -11,6 +13,7 @@ static inline __int64 read_tsc(void)
 	__asm rdtsc
 }
 
+// Clears a counter and starts it.
 // @retail 0x223af0
 timing_counter *timing_counter_start(timing_counter *c)
 {
@@ -20,6 +23,7 @@ timing_counter *timing_counter_start(timing_counter *c)
 	return c;
 }
 
+// Lets a stopped counter run on and returns the ticks counted so far.
 // @retail 0x223b20
 __int64 timing_counter_resume(timing_counter *c)
 {
@@ -33,9 +37,11 @@ __int64 timing_counter_resume(timing_counter *c)
 	return total;
 }
 
-/* a compiler barrier ahead of the time stamp read, as 0x194260 has before its timer mark */
+/* The barrier in timing_counter_stop is there to match the original's code. */
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
+
+// Stops a counter and returns its total in ticks. A run that would come out negative counts as 0.
 // @retail 0x223b60
 __int64 timing_counter_stop(timing_counter *c)
 {
@@ -51,6 +57,7 @@ __int64 timing_counter_stop(timing_counter *c)
 }
 #pragma function(_ReadWriteBarrier)
 
+// Converts time stamp ticks to seconds, at 733,333,333 ticks to a second.
 // @retail 0x223bb0
 double timing_ticks_to_seconds(__int64 ticks)
 {
@@ -60,6 +67,7 @@ double timing_ticks_to_seconds(__int64 ticks)
 	return (double)r / (double)frequency + (double)q;
 }
 
+// Returns the ticks counted so far without stopping the counter.
 // @retail 0x223c20
 __int64 timing_counter_peek(timing_counter *c)
 {
@@ -73,7 +81,7 @@ __int64 timing_counter_peek(timing_counter *c)
 	return total;
 }
 
-// Expands a packed RGB565 color into three eight-bit channels by repeating the high bits.
+// Expands a packed RGB565 color into three eight-bit channels by repeating the high bits. Alpha is not set.
 // @retail 0x223e70
 void s3tc_expand_rgb565(const word *rgb, S3TC_COLOR *out)
 {
@@ -93,6 +101,7 @@ void s3tc_expand_rgb565(const word *rgb, S3TC_COLOR *out)
 	*out = color;
 }
 
+// Finds the element an entry of type 2 refers to. base8 is the start of the block's data.
 PRIVATE inline s_fixup_element *fixup_entry_target(s_fixup_entry *entry, byte *base8)
 {
 	if (entry->target_index == 0xFFFF)
@@ -100,6 +109,8 @@ PRIVATE inline s_fixup_element *fixup_entry_target(s_fixup_entry *entry, byte *b
 	return (s_fixup_element *)(*(byte **)(base8 + entry->target_offset + 4) + (entry->target_index << 5));
 }
 
+// Fixes up a block that was just loaded at base: stores the pointer to its data and points every place its
+// entries name at their resources. The data starts behind a header of 8 bytes.
 // @retail 0x223c70
 void fixup_group_apply(s_fixup_group *group, byte *base)
 {
@@ -147,6 +158,7 @@ void fixup_group_apply(s_fixup_group *group, byte *base)
 	}
 }
 
+// Tells whether the graphics device still uses the data of an element.
 PRIVATE inline bool fixup_element_is_busy(s_fixup_element *element)
 {
 	D3DResource *resource = (D3DResource *)element->trailer;
@@ -156,6 +168,7 @@ PRIVATE inline bool fixup_element_is_busy(s_fixup_element *element)
 	return busy;
 }
 
+// Tells whether the graphics device still uses any type 2 resource of a block.
 // @retail 0x223d80
 bool fixup_group_has_resource(s_fixup_group *group, byte *base)
 {
@@ -176,6 +189,7 @@ bool fixup_group_has_resource(s_fixup_group *group, byte *base)
 	return result;
 }
 
+// Waits until the graphics device has finished with every type 2 resource of a block. It frees nothing.
 // @retail 0x223e00
 void fixup_group_release_resources(s_fixup_group *group, byte *base)
 {

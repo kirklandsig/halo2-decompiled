@@ -1,10 +1,13 @@
 #ifndef HAVOK_COMPONENT_QUERY_VOLUMES_H
 #define HAVOK_COMPONENT_QUERY_VOLUMES_H
-
+// Query volumes: a shape or a box in the physics world that keeps a list of the bodies near it. A vehicle can
+// have one of each, and some queries make one for a moment. Here are their descriptions, the objects that
+// receive what a query finds, and the calls that add a volume to the world and take it out.
 #include "base_definitions.h"
 #include "havok_components.h"
 #include "havok_reference.h"
 
+// The physics memory allocator, with its function that allocates a block of a size with a tag.
 class c_contact_query_allocator
 {
 public:
@@ -14,12 +17,17 @@ public:
  virtual void slot3() = 0;
  virtual void *allocate(long size, long kind) = 0;
 };
+
+// Allocates a volume (tag 0x2c). The block keeps its size in itself, which is needed to free it.
 PRIVATE __forceinline void *contact_query_allocate(long size)
 {
  void *block = ((c_contact_query_allocator *)g_havok_memory_allocator)->allocate(size, 0x2c);
  ((c_havok_reference_counted *)block)->allocation_size = (word)size;
  return block;
 }
+
+// Describes a box volume. filter is the collision layer in the low half and the object's index plus 1 in the
+// high half. The allocator's function that is named allocate and takes three values gives memory back.
 struct c_contact_query_bounds_info
 {
  long filter;
@@ -35,6 +43,8 @@ struct c_contact_query_bounds_info
    g_havok_memory_allocator->allocate((long)properties.data, (properties.capacity_and_flags & 0x7fffffff) * 8, 0x12);
  }
 };
+
+// Describes a volume of any shape at a place in the world; filter is as above.
 struct c_contact_query_transform_info
 {
  long filter;
@@ -51,6 +61,8 @@ struct c_contact_query_transform_info
  }
 };
 struct s_contact_body_view;
+
+// The box volume, with the bodies found in it.
 class c_contact_query_bounds_volume
 {
 public:
@@ -62,6 +74,8 @@ public:
  static void *operator new(size_t size) { return contact_query_allocate(size); }
 };
 #include "havok_transform_query_volume.h"
+
+// Receives the bodies that a query finds.
 class c_contact_callback
 {
 public:
@@ -76,6 +90,8 @@ public:
   g_havok_memory_allocator->allocate((long)block, 8, 0x1a);
  }
 };
+
+// Remembers only whether the query found any body.
 class c_contact_presence : public c_contact_callback
 {
 public:
@@ -83,6 +99,8 @@ public:
  virtual void hit(void const *query, s_contact_body_view const *body);
  long unknown08;
 };
+
+// A volume seen through its virtual functions; query tests the bodies near it.
 class c_contact_query_dispatch
 {
 public:
@@ -100,6 +118,8 @@ public:
  virtual void slot0b() = 0;
  virtual void query(c_contact_callback *callback) = 0;
 };
+
+// The physics world, for adding and removing volumes.
 class c_contact_query_world
 {
 public:

@@ -1,4 +1,6 @@
 // @flags /O2 /Gr
+/* The memory for decoded WMA sound, which the game has only in the first of its memory stages. */
+
 #include "base_definitions.h"
 
 struct s_sound_wma_codec_view
@@ -12,7 +14,7 @@ extern c_wma_codec g_sound_stream_wma_codec;
 
 void sound_wma_allocate_packets(s_sound_wma_codec_view *p);
 
-// Allocates space for two WMA packets and clears their status when memory stage one starts.
+// Allocates the two packets of the WMA codec when memory stage 1 starts.
 // @retail 0x21ebc0
 void __stdcall sound_wma_memory_initialize(long stage)
 {
@@ -22,7 +24,7 @@ void __stdcall sound_wma_memory_initialize(long stage)
 	}
 }
 
-// Clears the WMA packet buffer pointer when the memory stage ends.
+// Forgets the packets when a memory stage ends. Their memory is freed with the stage.
 // @retail 0x21ebe0
 void sound_wma_memory_dispose(void)
 {

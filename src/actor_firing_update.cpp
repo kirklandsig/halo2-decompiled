@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* ACTOR_FIRING_UPDATE.CPP: one tick of an actor's combat: its state (+0x6fe), its
-   target, its aim and the firing outputs (+0x810, +0x820, +0x824) that
-   actor_apply_unit_controls hands to the unit (see docs/actor_firing_update.md) */
+/* One tick of an actor's shooting: its target, the state of its burst, its aim, and the triggers that
+   actor_apply_unit_controls hands to the unit. The states are 0 idle, 1 the wait before the first burst, 2
+   a burst, 3 the wait between bursts, and 4, in which the actor fires without a target until its timer
+   ends. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -22,7 +23,7 @@
 #include "units.h"
 #include "object_tag_definitions.h"
 
-/* the actor (0x888 bytes) as its combat update reads it */
+/* The actor as this update reads it. In target_type 0 is no target, 1 a prop and 2 a point. */
 struct s_actor_combat_view
 {
 	byte unknown000[0x18];
@@ -133,7 +134,7 @@ static inline s_actor_combat_view *actor_combat_get(long actor_index)
 	return (s_actor_combat_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_combat_view));
 }
 
-/* the unit object as the update reads it */
+/* The unit as this update reads it. */
 struct s_combat_unit_view
 {
 	long tag_index;
@@ -161,7 +162,7 @@ static inline s_combat_unit_view *combat_unit_get(long object_index)
 	return (s_combat_unit_view *)((s_moving_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-/* a ramp of the blend factor per difficulty */
+/* How the blend between two firing patterns rises during an attack. */
 struct s_combat_ramp
 {
 	real start;
@@ -169,7 +170,9 @@ struct s_combat_ramp
 	real seconds;
 };
 
-/* the character's entry for the weapon it holds (actor_get_character_weapon_settings) */
+/* The character's settings for the weapon it holds (actor_get_character_weapon_settings). special_mode 1
+   holds the trigger until the next burst and 2 fires the second barrel; type is the special attack type.
+   The ramps are for the difficulties up to 1, 2 and 3. */
 struct s_combat_weapon_entry
 {
 	dword flags;
@@ -187,7 +190,7 @@ struct s_combat_weapon_entry
 	s_combat_ramp difficulty[3];
 };
 
-/* the character's entry for the unit's grenade type (actor_get_current_grenade_settings) */
+/* The character's settings for its unit's grenade type (actor_get_current_grenade_settings). */
 struct s_combat_grenade_entry
 {
 	byte unknown00[4];
@@ -209,13 +212,14 @@ struct s_combat_weapon_data
 	s_combat_barrel *barrels;
 };
 
-/* the projectile definition (s_projectile_definition of projectiles.cpp) as the update reads it */
+/* The projectile definition as this update reads it. */
 struct s_combat_projectile_definition
 {
 	byte unknown00[0xd0];
 	real hazard_radius;
 };
 
+/* A firing pattern; actor_firing_patterns.cpp names the other fields. */
 struct s_combat_blend_values
 {
 	real firing_rate;
@@ -236,8 +240,6 @@ struct s_combat_blend_values
 	real field_3c;
 };
 
-/* doubles the firing rate of enemies of team 1 in a campaign game */
-
 struct s_equipped_weapon_tag;
 struct s_combat_delay;
 struct s_combat_wait_range;
@@ -248,7 +250,7 @@ s_equipped_weapon_tag *actor_lookup_equipped_weapon_tag(long actor_index);
 void actor_set_weapon_lowered(long actor_index, bool enabled);
 bool actor_can_fire(long actor_index);
 void actor_get_aim_origin(long actor_index, point3f *position);
-bool actor_refresh_grenade_throw(long arg_0);
+bool actor_refresh_grenade_throw(long actor_index);
 short unit_grenades_left_of_type(long unit_index, short grenade_type);
 short unit_give_grenades(long unit_index, short grenade_type, short delta);
 bool actor_request_grenade_throw(long actor_index);
@@ -257,8 +259,8 @@ long unit_animation_is_weapon_raised(long unit_index);
 bool biped_is_stunned(long biped_object_index);
 real game_get_allegiance_modifier(short kind, short team);
 bool actor_can_attempt_special_fire(long actor_index, short type);
-bool actor_can_commit_special_fire(long arg_0, short arg_1);
-bool actor_get_prop_aim_point(long arg_0, long arg_1, point3f *arg_2, s_path_node_position *arg_3);
+bool actor_can_commit_special_fire(long actor_index, short type);
+bool actor_get_prop_aim_point(long actor_index, long prop_index, point3f *world_point_out, s_path_node_position *path_point_out);
 bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
 	long ignore_object_index, long ignore_unit_index, s_collision_test_result *collision);
 bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_index,
@@ -268,28 +270,27 @@ bool actor_has_uninterruptible_animation(long actor_index);
 bool actor_is_aiming_at_target(long actor_index);
 bool actor_is_looking_at_target(long actor_index);
 void actor_resolve_aim_direction(long actor_index, vector3f *direction);
-bool actor_has_friend_near_point(long arg_0, point3f const *arg_1, real arg_2, real arg_3, short *arg_4);
+bool actor_has_friend_near_point(long actor_index, point3f const *point, real enemy_radius, real friend_radius, short *enemy_count);
 bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_values *out);
 void actor_set_recovery_time(long actor_index, s_combat_wait_range const *range);
 bool actor_start_initial_fire_delay(long actor_index, s_combat_delay const *delay);
-void actor_prepare_burst_aim(long arg_0, byte const *arg_1, byte const *arg_2);
+void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte const *entry_bytes);
 real game_get_campaign_modifier(short row);
 real weapon_barrel_estimate_time_to_target(long weapon_index, short barrel_index, real distance);
 real vector3f_normalize_get_length(vector3f *v);
 bool ai_firing_line_is_clear(long actor_index, long excluded_object, point3f const *origin,
 	vector3f const *direction, long *blocking_index);
-short __stdcall ai_rate_line_of_sight(short arg_2, point3f const *arg_1, point3f const *arg_4, short arg_3,
-	long arg_0, long arg_5, bool arg_6, bool arg_7, bool arg_8, long *arg_9);
+short __stdcall ai_rate_line_of_sight(short origin_cluster_index, point3f const *origin, point3f const *target, short target_cluster_index,
+	long ignore_object_index, long extra_trace_mode, bool ignores_breakable_surfaces, bool is_in_vehicle, bool accepts_any_hit, long *blocking_object_index);
 
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= (1 << (bit))) : ((flags) &= ~(1 << (bit))))
 
-/* one tick of the actor's combat: counts its timers down, picks and rates its
-   target, decides whether it may fire and moves its firing state, blends the
-   firing values, aims, and leaves the triggers and their scales for
-   actor_apply_unit_controls */
+// Runs one tick of the actor's shooting: counts its timers down, picks and rates its target, decides
+// whether it may fire, moves the state of the burst, blends the firing pattern, aims, and sets the
+// triggers. The target does not change during a burst.
 // @retail 0x1fc7e0
 void __stdcall actor_update_weapon_fire(long actor_index)
 {
@@ -463,6 +464,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 			if (actor->target_type > 0)
 			{
+				/* without a tracking view the line of sight is rated three times a second */
 				long interval = real_to_long((real)g_game_time_globals->ticks_per_second * 0.33f);
 
 				if (actor->target_type == 1)
@@ -528,6 +530,8 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 						fire = true;
 						actor->has_valid_fire_target = true;
+						/* the weapon must point within 14 degrees of the target, or up to 45 at close range
+						   */
 						if (1.5f > actor->target_distance)
 							tolerance = actor->target_distance * 0.17526217f + 0.70710677f;
 						else
@@ -557,6 +561,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 			if (barrel->projectile_definition_index != NONE)
 			{
+				/* no shot when the projectile would endanger a friend at the target */
 				real radius = ((s_combat_projectile_definition *)g_tag_instances[barrel->projectile_definition_index & 0xffff].bytes)->hazard_radius;
 
 				if (radius > 0.0f && actor_has_friend_near_point(actor_index, &aim_position, 0.0f, radius + 1.0f, NULL))
@@ -700,6 +705,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			distance_squared = to_aim.i * to_aim.i + to_aim.j * to_aim.j + to_aim.k * to_aim.k;
 			if (settings->minimum_range * settings->minimum_range > distance_squared)
 			{
+				/* an aim point nearer than the minimum range is moved out to it */
 				vector3f push;
 
 				vector3d_from_points3d(&origin, &actor->aim_point, &push);
@@ -743,6 +749,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		{
 			real rate = values.firing_rate;
 
+			/* a campaign modifier doubles the firing rate of the enemies of team 1 */
 			if (g_current_game_options->state == 1 && g_campaign_modifiers_active[13] && team_is_enemy(1, actor->team))
 				rate = values.firing_rate * 2.0f;
 			if (actor->special_pending)
@@ -776,6 +783,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			triggered = true;
 			primary = 1.0f;
 		}
+		/* bits 16 and 17 are the two triggers of the weapon, 21 and 22 those of the off-hand weapon */
 		SET_FLAG(actor->unit_commands, 16, triggered);
 		actor->first_scale = primary;
 		SET_FLAG(actor->unit_commands, 17, secondary);

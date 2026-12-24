@@ -1,11 +1,11 @@
-/* OBJECT_QUERIES.H: object queries (object_queries.cpp) */
+/* Questions about an object: the matrix of a node, whether it is hidden, where it is, how fast it moves. */
 #ifndef OBJECT_QUERIES_H
 #define OBJECT_QUERIES_H
 
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-/* where an object is: a leaf and a cluster of the structure bsp */
+/* Where an object is in the level: its leaf and cluster, and the structure bsp they belong to. */
 struct s_location
 {
 	long leaf_index;

@@ -1,10 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the contact between a sphere and a
-// triangle, bracketed by two marks in the timing stream: the triangle's
-// corners are taken out of its frame, and the point of the triangle nearest
-// the sphere's centre gives the contact when it lies within their radii and
-// the tolerance. The contact keeps an id the owner hands out once; a miss
-// hands the id back.
+// A sphere and a triangle share one contact ID while their separation stays below the tolerance.
+// The agent transforms the triangle's corners into world space to find the contact point.
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 #include "havok_agent_queries.h"
@@ -12,7 +8,7 @@
 #include "havok_timer_marks.h"
 #include "havok_sphere_triangle.h"
 
-// a shape with a radius: a sphere, or a triangle whose corners follow
+// Both shapes supply a radius. Only the triangle supplies corners.
 struct s_havok_sphere_triangle_update_shape
 {
 	char unknown0[0xc];
@@ -26,7 +22,6 @@ struct s_havok_sphere_triangle_update_transform
 	__m128 position;
 };
 
-// where a body sits: two vectors, then its transform
 struct s_havok_sphere_triangle_update_placement
 {
 	__m128 field_0;
@@ -34,7 +29,6 @@ struct s_havok_sphere_triangle_update_placement
 	s_havok_sphere_triangle_update_transform transform;
 };
 
-// one side of a query: a shape, a key, where it sits, and its parent side
 struct s_havok_sphere_triangle_update_body
 {
 	s_havok_sphere_triangle_update_shape const *shape;
@@ -49,8 +43,7 @@ struct s_havok_sphere_triangle_update_input
 	float tolerance;
 };
 
-// a contact: its point, with the separation in the fourth lane, its normal,
-// and its id
+// The fourth component of the position holds the signed separation. Negative values mean overlap.
 struct s_havok_sphere_triangle_kept_contact
 {
 	union
@@ -69,7 +62,6 @@ struct s_havok_sphere_triangle_results
 	s_havok_sphere_triangle_kept_contacts *contacts;
 };
 
-// a point placed by a transform
 struct s_havok_sphere_triangle_update_point
 {
 	__m128 value;
@@ -84,6 +76,8 @@ struct s_havok_sphere_triangle_update_point
 	}
 };
 
+// The owner returns 0xffff if it cannot assign an ID, so the reserved contact slot goes unused.
+// A miss releases any ID held from the previous update.
 // @retail 0x2f1080
 void c_havok_sphere_triangle_agent::process_contacts(void const *a_, void const *b_, void const *input_, s_havok_swapped_contact_collector *collector)
 {

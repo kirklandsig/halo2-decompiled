@@ -1,17 +1,16 @@
 #ifndef HAVOK_AGENT_QUERIES_H
 #define HAVOK_AGENT_QUERIES_H
-// Havok (third-party physics library): objects that run a query between two
-// sides of a pair (each side a shape, a key, a placement and a parent side)
-// through a method, and their methods that run the same query with the two
-// sides given the other way round, or with one side replaced by the child
-// of the shape that wraps it.
+// Havok (third-party physics library): the agents that test the two sides of a pair against each other for
+// contacts, closest points, overlaps, or hits along a path. A side is a shape with its key, its placement and
+// the side it is a part of. The swapped and reversed methods run a query with the two sides the other way
+// round, and those of the welders replace one side by the child of the shape that wraps it.
 #include <xmmintrin.h>
 
 class c_havok_transform_child_agent;
 
 class c_havok_part_agent;
 
-// a part's key, and the agent that runs queries against that part
+// a part of a container shape, by its key, and the agent that runs queries against it
 struct s_havok_part_agent_entry
 {
 	long key;
@@ -28,12 +27,12 @@ public:
 	long entry_count;
 };
 
-// runs a query between two sides through the dispatcher's function for
-// their kinds
+// creates the agent for two sides with the function that the dispatcher has for their shape types
 typedef c_havok_part_agent *(__cdecl *s_havok_pair_agent_factory)(void const *a, void const *b, void const *input, void *collector);
 c_havok_part_agent *__cdecl havok_create_pair_agent(void const *a, void const *b, void const *input, void *collector);
 
-// bring the agent list up to date with the parts the sides overlap
+// Brings the list of agents up to date with the parts of the container that the other side overlaps, or, for
+// a swept query, comes across on its whole path. query creates the agent of a new part.
 class c_havok_tree_overlap_updater
 {
 public:
@@ -89,7 +88,6 @@ public:
 	void havok_capsule_triangle_agent_penetrations(void const *a, void const *b, void const *input, void *collector);
 };
 
-// holds the terms that solve for a point's weights in a triangle's plane
 class c_havok_capsule_capsule_overlap_view
 {
 public:
@@ -106,7 +104,7 @@ public:
 	void havok_transform_agent_update_filter_swapped(void const *a, void const *b, void *collector);
 };
 
-// a collector of hits, each a point and a normal, in an array it points to
+// the hits that a collector gathers, each a point and a normal
 struct s_havok_swapped_contact
 {
 	__m128 point;
@@ -127,8 +125,8 @@ struct s_havok_swapped_contact_collector
 
 class c_havok_multisphere_contact_owner;
 
-// keeps the ids its owner hands out for each sphere of a shape of several, and
-// the terms that solve for a point's weights in a triangle's plane
+// Keeps the contact id that its owner hands out for each sphere of a shape of up to eight, 0xffff for none,
+// and the terms that solve for a point's weights in the triangle's plane.
 class c_havok_multisphere_update_view
 {
 public:
@@ -142,6 +140,7 @@ public:
 
 class c_havok_multiray_contact_owner;
 
+// a truth value of one byte, written this way to match the original's code
 struct s_havok_ray_contact_validity
 {
 	char value;
@@ -216,7 +215,6 @@ public:
 };
 
 
-
 class c_havok_sphere_box_closest_view
 {
 public:
@@ -234,7 +232,6 @@ class c_havok_tree_contact_view : public c_havok_part_agent_list
 public:
 	void havok_tree_agent_collect_contacts(void const *a, void const *b, void const *input, void *collector);
 };
-
 
 
 class c_havok_sphere_box_contact_owner;
@@ -263,6 +260,5 @@ public:
 };
 
 #include "pair_agent_base.h"
-
 
 #endif

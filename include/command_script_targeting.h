@@ -1,4 +1,6 @@
-/* COMMAND_SCRIPT_TARGETING.H */
+/* What the script commands tell the command script that is being run: what its actor looks and aims at,
+   follows and fires at, and how it moves (command_script_targeting.cpp). Without a script being run they do
+   nothing. */
 
 #ifndef COMMAND_SCRIPT_TARGETING_H
 #define COMMAND_SCRIPT_TARGETING_H

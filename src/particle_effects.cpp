@@ -1,14 +1,19 @@
+// @flags /O2 /Ob1 /arch:SSE /Gr
+// The effects, impact responses and sounds that a single particle starts when it is born, hits something or
+// dies. How strong they are depends on the particle's speed.
+
 #include "effects.h"
 #include "sound_sources.h"
 
-// @flags /O2 /Ob1 /arch:SSE /Gr
-
+/* a particle, as far as its velocity; its position is at 0x1c */
 struct s_particle_velocity_view
 {
 	byte unknown00[0x28];
 	vector3f vector;
 };
 
+/* what a particle hit: the point, the particle's direction of travel, the surface normal and the index of the
+   surface material */
 struct s_particle_impact
 {
 	point3f position;
@@ -25,7 +30,8 @@ dword vector3d_compress(vector3f const *vector);
 void location_find_for_position(s_location *location, point3f const *point);
 long sound_play_at_position(s_sound_position const *position, real scale, long tag_index);
 
-// Subtracts half a unit from particle speed and clamps the result between zero and one.
+// The strength of what the particle starts: 0 up to a speed of 0.5 units a second, then rising to 1 at a
+// speed of 1.5.
 // @retail 0x246eb0
 real particle_get_effect_scale(s_particle_velocity_view const *object)
 {
@@ -41,7 +47,8 @@ real particle_get_effect_scale(s_particle_velocity_view const *object)
 	return r;
 }
 
-// Builds six markers from the impact or from the position and direction of travel of the particle.
+// Fills in the six effect markers of an impact (effect_markers_from_impact). Without an impact they are taken
+// at the particle, with its direction of travel, or down if it does not move, and a normal that points up.
 // @retail 0x246f10
 void particle_build_effect_markers(s_particle_velocity_view const *particle, s_particle_impact const *impact, s_effect_marker *markers)
 {
@@ -57,7 +64,8 @@ void particle_build_effect_markers(s_particle_velocity_view const *particle, s_p
 	}
 }
 
-// Plays a sound at the particle position with its scale set by particle speed.
+// Plays a sound at the particle's position with a scale from its speed. The sound does not move and always
+// faces the same way.
 // @retail 0x247000
 void particle_play_sound(s_particle_velocity_view const *particle, volatile long tag_index)
 {
@@ -73,8 +81,10 @@ void particle_play_sound(s_particle_velocity_view const *particle, volatile long
 void effect_parameters_set_markers(s_effect_parameters *parameters, long tag_index, long marker_count, s_effect_marker *markers, long mode);
 long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
 
+// Written this way to match the original's code.
 #pragma inline_depth(0)
-// Creates an effect at six markers with both scale inputs set from particle speed.
+
+// Starts an effect at the particle. Both of the effect's scales come from the particle's speed.
 // @retail 0x246fa0
 void particle_spawn_effect(s_particle_velocity_view const *particle, s_particle_impact const *impact, long tag_index)
 {
@@ -91,7 +101,8 @@ void particle_spawn_effect(s_particle_velocity_view const *particle, s_particle_
 
 #pragma inline_depth(255)
 
-/* The particle definition's material-selection interface. */
+/* The particle's tag interface as far as it is needed here: v12 tells whether the particle always uses the
+   first variant of a material's response. */
 class c_particle_material_interface
 {
 public:
@@ -114,7 +125,8 @@ public:
 void material_effects_play(long tag_index, long object_index, long index, long variant, c_surface_material_index material,
 	point3f const *point, vector3f const *forward, long effect_value, s_location const *location, real scale);
 
-// Uses the hit material, surface normal and travel direction to play effects scaled by particle speed.
+// Plays the effects and sounds that a material response tag holds for a particle that hits the impact's
+// surface material. Does nothing without an impact. The 10 selects the kind of response.
 // @retail 0x247070
 void particle_play_material_effects(s_particle_velocity_view const *particle, s_particle_impact const *impact, long definition_index, long tag_index)
 {
@@ -131,7 +143,8 @@ void particle_play_material_effects(s_particle_velocity_view const *particle, s_
 	}
 }
 
-// Selects an effect, a material response or a sound to play according to the tag group.
+// Starts whatever tag a particle has for an event: an effect, a material response or a sound, by the tag's
+// group. Other groups and a tag index of NONE do nothing.
 // @retail 0x246e60
 void particle_trigger_effect(s_particle_velocity_view const *particle, long definition_index, dword group, long tag_index, s_particle_impact const *impact)
 {

@@ -1,4 +1,5 @@
-/* HAVOK_CONTACT_QUERIES.H: batch contact query result shared with src/vehicle_ground_forces.cpp */
+/* Vehicle ground forces use one result per contact sphere. The fraction field in a batch
+   holds the contact distance plus the sphere radius. A ray callback uses a fraction of the ray. */
 
 #ifndef HAVOK_CONTACT_QUERIES_H
 #define HAVOK_CONTACT_QUERIES_H

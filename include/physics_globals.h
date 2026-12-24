@@ -1,5 +1,4 @@
-/* PHYSICS_GLOBALS.H: the globals of entry 25 (guessed layout), initialized by
-   1eb550 and read by 211030 */
+/* The physics settings of the world, such as gravity (src/physics_globals.cpp). Scripts can change them. */
 
 #ifndef PHYSICS_GLOBALS_H
 #define PHYSICS_GLOBALS_H
@@ -7,6 +6,9 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
+/* gravity is in world units per second squared, and the densities are relative to water. vector is the
+   velocity of the medium, which a script can set. ground_adhesion_resume_time is a game time in ticks, which
+   a script sets up to 5 seconds ahead. */
 struct s_physics_globals
 {
 	real gravity;
@@ -18,7 +20,7 @@ struct s_physics_globals
 
 extern s_physics_globals *g_physics_globals;
 
-/* the world's gravity (the first value of entry 25's globals) */
+/* the world's gravity, positive for downward */
 inline real physics_gravity_get(void)
 {
 	return g_physics_globals->gravity;

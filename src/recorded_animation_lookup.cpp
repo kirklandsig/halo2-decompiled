@@ -1,18 +1,17 @@
-/* RECORDED_ANIMATION_LOOKUP.CPP: finding a named entry of the scenario's block at
-   +0x110 */
+// @flags /O2 /Gr
+/* Finds a recorded animation of the scenario by its name. A command script names the recording it plays,
+   and recorded_animation_start needs the index. */
 
 #include "base_definitions.h"
 
-// @flags /O2 /Gr
-
-/* an entry of the block (0x34 bytes), named by its first bytes */
+/* one recorded animation of the scenario (0x34 bytes); only its name is read here */
 struct s_named_entry
 {
 	char name[0x20];
 	byte unknown20[0x34 - 0x20];
 };
 
-/* the scenario, as this file reads it */
+/* the scenario, of which this file reads only the block of recorded animations at +0x110 */
 struct s_named_entry_owner
 {
 	byte unknown000[0x110];
@@ -22,7 +21,7 @@ struct s_named_entry_owner
 
 int string_compare_ignore_case(char const *s1, char const *s2);
 
-/* the index of the entry with the name (case aside), or NONE */
+// Returns the index of the first entry with the name, or NONE. Upper and lower case count as the same.
 // @retail 0x2c0bf0
 short named_entry_find(s_named_entry_owner const *owner, char const *name)
 {

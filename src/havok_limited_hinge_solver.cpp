@@ -1,4 +1,6 @@
 // @flags /O2 /GL-
+// The limited hinge solver keeps the pivots together and the axles aligned.
+// It enforces angle limits and applies optional friction around the hinge axis.
 #include "havok_joint_solver.h"
 
 // @retail 0x313810
@@ -6,7 +8,7 @@ void c_havok_limited_hinge::build(s_havok_solver_input const *input, s_havok_sol
 {
 	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, 8);
 	s_havok_joint_body_view const *a = (s_havok_joint_body_view const *)body_a;
-	// Retail reads the body pointer again after rotating its local vectors.
+	// The volatile reference preserves the original second read of body_b after rotation.
 	void * const volatile &second_body = body_b;
 	__m128 world_a[4], world_b[3];
 	rotate_joint_vectors(world_a, &pivot_a, a->transform(), 4);
@@ -32,7 +34,7 @@ void c_havok_limited_hinge::build(s_havok_solver_input const *input, s_havok_sol
 		float sine = joint_dot(world_b[2], world_a[2]);
 		float cosine = joint_dot(joint_cross(world_b[2], world_b[1]), world_a[2]);
 		range.error = havok_approximate_atan2(sine, cosine);
-		// Keep the angle continuous when crossing the +/-pi boundary.
+		// Adding or subtracting a full turn keeps the angle continuous at plus or minus pi radians.
 		if (previous_angle - range.error > 3.1415927410125732f)
 			range.error += 6.2831854820251465f;
 		else if (range.error - previous_angle > 3.1415927410125732f)

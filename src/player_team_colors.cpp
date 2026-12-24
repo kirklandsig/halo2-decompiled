@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* PLAYER_TEAM_COLORS.CPP: a player's colours from their appearance and team */
+/* The colors of a player, from their appearance and team, and the names that players get when their own name
+   is empty or taken. The team colors and the random names come from the multiplayer globals tag. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -8,9 +9,11 @@
 
 color3f player_color_from_index(long index);
 
-/* the default team colour */
+/* the color of a team that the multiplayer globals do not have */
 color3f const *g_color_rgb_pink = (color3f const *)&g_color_opaque_pink.red;
 
+/* the part of the multiplayer globals that all game types share; +4 of name_string_references is the text tag
+   with the random player names */
 struct s_team_colors
 {
 	byte name_string_references[0x10];
@@ -46,7 +49,8 @@ color3f team_get_color(short team)
 	return result;
 }
 
-// Gets the four colors of an appearance; on a team the first is the team color.
+// Gets the four colors of an appearance. On a team (team_index is not NONE) the first becomes the team color
+// and the second the first color of the appearance. With use_default these two are white instead.
 // @retail 0x7f790
 void player_get_appearance_colors(short team_index, bool use_default, s_player_appearance const *appearance, color3f *colors)
 {
@@ -75,7 +79,8 @@ void player_get_appearance_colors(short team_index, bool use_default, s_player_a
 #include "main_messages.h"
 long string_get_text_handle(long index);
 
-// Copies one of the hundred random player names of the multiplayer globals; false if there are none.
+// Copies one of the hundred random player names of the multiplayer globals; false if there are none. capacity
+// is in characters. The names have the string ids of the numbers 0 to 99.
 // @retail 0x7f5b0
 bool player_name_choose_random(word *name, long capacity)
 {
@@ -103,7 +108,8 @@ bool player_name_choose_random(word *name, long capacity)
 	return result;
 }
 
-// Copies the requested name, or random ones until none of the given names equals it.
+// Copies the requested name, or random names until one differs from all the given names. It gives up after
+// 100 tries and returns false.
 // @retail 0x7f660
 bool __stdcall player_name_choose_unique(wchar_t *name, long length, const wchar_t *requested, long count, const wchar_t **names)
 {

@@ -1,12 +1,11 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an array of 16-byte entries giving
-// its storage back unless the top bit of its capacity is set.
+// The hull releases its copied planes in 16-byte units. A set high bit in the capacity means
+// the array does not own the storage.
 #ifndef HULL_ARRAY_309960_INLINE
 #define HULL_ARRAY_309960_INLINE
 #include "allocated_hull_shape.h"
 #include "physics_allocator.h"
 
-// Stores the copied hull planes and tracks their count, capacity and ownership.
 // @retail 0x309960
 inline s_havok_hull_plane_array::~s_havok_hull_plane_array()
 {

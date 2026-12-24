@@ -1,8 +1,7 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): two steps run on a member with the
-// owner's flag at +0x12c set, then put back as it was; and adding a member
-// with the constraints that come with it, noting the pairs of members that
-// the member's constraints and actions now tie together.
+// Reinserting an entity restores its constraints and queues pairs of entities whose
+// constraints or actions may require their simulation islands to merge.
+
 #include "havok_growable_array.h"
 #include "havok_stack_arrays.h"
 
@@ -17,7 +16,6 @@ struct s_havok_added_constraint_info
 	long field_c;
 };
 
-// a constraint between two members
 class c_havok_entity_constraint
 {
 public:
@@ -44,7 +42,7 @@ ELEMENTS_2D91D0(s_havok_entity_constraints, c_havok_entity_constraint *);
 class c_havok_entity_action;
 ELEMENTS_2D91D0(s_havok_owned_actions, c_havok_entity_action *);
 
-// what keeps constraints and actions: an island, or the world
+// An island or the world can own constraints and actions.
 class c_havok_constraint_owner
 {
 public:
@@ -57,7 +55,6 @@ public:
 	s_havok_entity_constraints constraints;
 };
 
-// something acting on members, which can list them
 class c_havok_entity_action
 {
 public:
@@ -101,7 +98,6 @@ public:
 	void havok_island_remove_action(s_havok_detachable_island_action *entry);
 };
 
-// two members something ties together
 struct s_havok_entity_connection
 {
 	s_havok_world_entity *first;
@@ -135,7 +131,8 @@ public:
 
 };
 
-// Temporarily locks the world while assigning the entity to an island and reinserting it in the broadphase.
+// The world stays locked through island assignment and broad phase insertion.
+// The previous lock state applies again on return.
 // @retail 0x30f340
 void c_havok_entity_inserter::havok_world_reinsert_entity(s_havok_world_entity *member)
 {
@@ -146,12 +143,8 @@ void c_havok_entity_inserter::havok_world_reinsert_entity(s_havok_world_entity *
 	locked = flag;
 }
 
-// adds the member, gives its island the constraints added with it, and notes
-// each member its constraints and actions tie it to that is not fixed; an
-// action the fixed island held moves to the member's island
-// adds the member, gives its island the constraints added with it, and notes
-// each member its constraints and actions tie it to that is not fixed; an
-// action the fixed island held moves to the member's island
+// The new island takes the supplied constraints and any of the entity's actions held by the fixed island.
+// The merge queue skips constraints of type 11.
 // @retail 0x30f380
 void c_havok_entity_inserter::havok_world_reinsert_constrained_entity(s_havok_world_entity *member, s_havok_entity_constraints const *added)
 {
@@ -177,6 +170,7 @@ void c_havok_entity_inserter::havok_world_reinsert_constrained_entity(s_havok_wo
 			{
 				append_pair(member, second);
 			}
+			// If the second entity is fixed, this branch can pair the member with itself.
 			else if (!first->fixed)
 			{
 				append_pair(member, first);

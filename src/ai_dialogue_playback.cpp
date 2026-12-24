@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* AI_DIALOGUE_PLAYBACK.CPP: the ai dialogue vocalizations an actor or an object
-   speaks (outside functions script functions need) */
+/* Plays lines of scripted dialogue. A script names a line; the ai dialogue globals of the scenario give the
+   sound for it, which is spoken by an actor in the voice of its unit or played on an object. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -8,8 +8,8 @@
 #include "ai_script_commands.h"
 #include "hs_game_evaluators.h"
 
-/* a variant of a vocalization, by the speaker's dialogue definition
-   (0x10 bytes) */
+/* The sound of a line for speakers of one dialogue definition (0x10 bytes). name is a playback label, which
+   sound_platform_playback_from_label turns into the way the sound is played. */
 struct s_vocalization_variant
 {
 	long dialogue_name;
@@ -18,7 +18,7 @@ struct s_vocalization_variant
 	long name;
 };
 
-/* a vocalization of the ai dialogue globals (0x10 bytes) */
+/* a line in the ai dialogue globals (0x10 bytes) with its variants; default_name is a playback label */
 struct s_vocalization
 {
 	long name;
@@ -40,7 +40,7 @@ struct s_tag_reference_view
 	long index;
 };
 
-/* the scenario's reference to the ai dialogue globals (g_scenario) */
+/* the part of g_scenario that refers to the ai dialogue globals */
 struct s_scenario_ai_dialogue_view
 {
 	byte unknown000[0x3b0];
@@ -48,8 +48,7 @@ struct s_scenario_ai_dialogue_view
 	s_tag_reference_view *dialogue_tag_references;
 };
 
-/* the globals tag (g_globals_tag): the default name at +0x68 of its first block
-   element */
+/* the part of g_globals_tag with the default playback label, at +0x68 of the first element */
 struct s_globals_tag_dialogue_view
 {
 	byte unknown00[0xc8];
@@ -57,7 +56,7 @@ struct s_globals_tag_dialogue_view
 	byte *elements;
 };
 
-/* the dialogue state of a unit, at the offset the unit's +0x342 gives */
+/* The dialogue state of a unit, dialogue_offset bytes into the unit. name is its playback label. */
 struct s_unit_dialogue_view
 {
 	long dialogue_definition_index;
@@ -84,6 +83,7 @@ struct s_ai_dialogue_object_header
 	s_ai_dialogue_speaker_unit *object;
 };
 
+/* replaces the playback label if the value is one at all (neither 0 nor NONE) */
 inline void dialogue_name_override(long *name, long value)
 {
 	if (value != 0 && value != NONE)
@@ -92,7 +92,10 @@ inline void dialogue_name_override(long *name, long value)
 
 #define TAG_GET_291EA0(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
 
-/* plays the actor's variant of a vocalization; returns whether it found one */
+// Has an actor speak a line, in the variant that belongs to the dialogue definition of its unit, and
+// returns whether there was one. script_index names the command script that waits for the sound; with NONE
+// the actor waits itself. duration gets the seconds it lasts. The playback label comes from the variant,
+// else from the unit, the line or the globals, in this order.
 // @retail 0x291ea0
 bool ai_dialogue_play_actor_line(long line_name, long actor_index, long script_index, real *duration)
 {
@@ -121,8 +124,7 @@ bool ai_dialogue_play_actor_line(long line_name, long actor_index, long script_i
 						long default_name = 0;
 						if (globals_tag && globals_tag->count > 0)
 						{
-							/* the first element through a reference-bound local: VC then keeps
-							   the pointer chain in the tag pointer's register, as retail does */
+							/* Written this way to match the original's code. */
 							byte *elements = globals_tag->elements;
 							byte *&element = elements;
 							default_name = *(long *)(element + 0x68);
@@ -170,7 +172,8 @@ bool ai_dialogue_play_actor_line(long line_name, long actor_index, long script_i
 	return result;
 }
 
-/* plays a vocalization on an object; returns whether it found one */
+// Plays a line on an object, always in its first variant, and returns whether there was one. duration gets
+// the seconds it lasts.
 // @retail 0x292080
 bool ai_dialogue_play_object_line(long object_index, long line_name, real *duration)
 {

@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): destroying the transform contact-query
-// volume: its list of bodies found goes, then the listened object under it.
+// The transform query volume frees its list of overlapping bodies before the base class
+// notifies the remaining destruction listeners in reverse order.
 #include "havok_transform_query_volume.h"
 
 // @retail 0x30bb90

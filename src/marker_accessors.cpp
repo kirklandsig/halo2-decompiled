@@ -1,8 +1,11 @@
 // @flags /O2 /Gr
+// Player spawns and teleporters take their positions and facing angles from the scenario.
+// Angles are in radians. Callers can pass NULL for either output.
+
 #include "base_definitions.h"
 #include "globals.h"
 
-// player_spawn_unit passes a 0x34-byte record; only this prefix is read here.
+// Only the start of the 0x34-byte record passed by player_spawn_unit is needed here.
 struct s_marker_position_angle
 {
 	point3f position;

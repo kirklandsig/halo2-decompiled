@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): copying an object's first value and
-// its value at +0xc out, and a constructor clearing its second field.
+// These descriptions pair a shape's user value with the field at offset 0xc in the shape.
 
 struct s_havok_shape_description
 {
@@ -32,7 +31,7 @@ public:
 	void havok_shape_export_common_fields(s_havok_rounded_shape_values *out) const;
 };
 
-// Copies the shape user value and the next field, such as a radius or child pointer, into a description.
+// The second field can hold a radius or a child pointer. The copy preserves its bits.
 // @retail 0x2fc4e0
 void c_havok_rounded_shape_view::havok_shape_export_common_fields(s_havok_rounded_shape_values *out) const
 {

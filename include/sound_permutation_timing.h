@@ -1,13 +1,14 @@
-/* SOUND_PERMUTATION_TIMING.H: a sound tag's definition and the tables of the sound
-   globals (g_sound_globals_definition) it indexes: playback parameters, pitch ranges and their
-   bounds, rate limits (src/sound_permutation_timing.cpp, src/sound_playback.cpp) */
+/* The definition of a sound and the tables of the sound globals (g_sound_globals_definition) it points into:
+   playback parameters, pitch ranges with their bounds, and rate limits. Pitches are in cents. */
 #ifndef SOUND_PERMUTATION_TIMING_H
 #define SOUND_PERMUTATION_TIMING_H
 
 #include "base_definitions.h"
 #include "globals.h"
 
-/* a sound tag's definition */
+/* The definition of a sound, the data of its tag. sample_rate_index, type (the channels) and format (the
+   compression) select from the tables in sound_permutation_timing.cpp. promotion_index is the sound class
+   that sound_class_by_index finds; class_index is an entry of the classes in the sound globals. */
 struct s_sound_definition
 {
 	word flags;
@@ -22,7 +23,8 @@ struct s_sound_definition
 	char rate_limit_index;
 };
 
-/* the playback parameters of a sound (0x14 bytes) */
+/* The playback parameters of a sound. The gains are in decibels. The skip fractions are the chance that the
+   sound is not played, at scale 0 and scale 1 (sound_can_be_heard). */
 struct s_sound_playback_parameters
 {
 	real gain_lower;
@@ -33,7 +35,8 @@ struct s_sound_playback_parameters
 	real skip_fraction_upper;
 };
 
-/* the pitch bounds of a pitch range (10 bytes) */
+/* The pitches of a pitch range: the one at which its samples play unchanged, the bounds that tell how near
+   a pitch is to it, and the bounds in which it may play. */
 struct s_sound_pitch_bounds
 {
 	short natural_pitch;
@@ -43,7 +46,7 @@ struct s_sound_pitch_bounds
 	short playback_upper;
 };
 
-/* a pitch range (12 bytes) */
+/* A pitch range of a sound: its permutations, which are variations of the same sound. */
 struct s_sound_pitch_range
 {
 	short unknown00;
@@ -53,7 +56,10 @@ struct s_sound_pitch_range
 	short permutation_count;
 };
 
-/* a stage of a rate limit (16 bytes): how many starts it allows */
+/* A stage of a rate limit. The counter of the stage gains increment at each start of the sound and loses 1
+   each millisecond. When it reaches threshold, the next stage has its turn, unless count is 0. duration is
+   how many seconds the stage holds back more starts, and pitch_range_index the range it plays from, or
+   NONE. */
 struct s_sound_rate_limit_stage
 {
 	short pitch_range_index;
@@ -63,7 +69,7 @@ struct s_sound_rate_limit_stage
 	long increment;
 };
 
-/* a rate limit (0x1c bytes) */
+/* A limit on how often sounds may start (sound_definition_rate_limited). The times are in milliseconds. */
 struct s_sound_rate_limit
 {
 	long stage_count;
@@ -75,7 +81,7 @@ struct s_sound_rate_limit
 	long end_time;
 };
 
-/* the sound globals' tables, as the definition lookups read them */
+/* The sound globals, with the tables that the structs above describe. */
 struct s_sound_globals_definitions_view
 {
 	byte unknown00[0xc];
@@ -95,6 +101,7 @@ static inline s_sound_definition *sound_definition_get(long definition_index)
 	return (s_sound_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 }
 
+/* The rate limit with an index, or NULL for NONE. */
 static inline s_sound_rate_limit *sound_rate_limit_get(char index)
 {
 	if (index == NONE)
@@ -102,7 +109,7 @@ static inline s_sound_rate_limit *sound_rate_limit_get(char index)
 	return &SOUND_GLOBALS_DEFINITIONS->rate_limits[index];
 }
 
-/* gains in decibels are kept as real bits in longs */
+/* Adds two gains in decibels, each kept as the bits of a real in a long. */
 static inline long decibels_add(long a, long b)
 {
 	real result = *(real *)&a + *(real *)&b;

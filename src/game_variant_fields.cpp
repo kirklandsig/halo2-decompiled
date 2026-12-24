@@ -1,14 +1,20 @@
+// @flags /O1 /arch:SSE /Gr
+// The settings of a game variant by setting index: where each one lies in s_game_variant and how it is
+// stored. The variant menus and the preset variants read and write every setting through this table.
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 
-// @flags /O1 /arch:SSE /Gr
-
+// The bit number of a setting that is a flag (i), or the factor from the stored number to the menu's (r).
 union field_param
 {
 	long i;
 	real r;
 };
 
+// Describes one setting: its type, its byte offset in s_game_variant and its bit number or factor.
+// Type 0 is a bit of a word, 1 a bit of a dword, 2 a byte that is true or false, 3 a byte, 4 a short,
+// 5 a long and 6 a real. The settings here use only types 1, 3, 4 and 5, always with a factor of one.
 typedef void (__stdcall *field_info_proc)(long *type, long *offset, field_param *param);
 
 void __stdcall game_variant_round_limit_field(long *type, long *offset, field_param *param);
@@ -74,8 +80,8 @@ void __stdcall game_variant_secondary_weapon_field(long *type, long *offset, fie
 void __stdcall game_variant_teams_field(long *type, long *offset, field_param *param);
 void __stdcall game_variant_team_limit_field(long *type, long *offset, field_param *param);
 
-// Retail table of field descriptor callbacks, indexed by field id (g_game_variant_fields_table).
-// An entry that is 0 has no function.
+// The function that describes each setting, by setting index; 0 where an index has no setting. Several
+// indexes share a function, because the game modes give the same place in the variant different meanings.
 field_info_proc g_game_variant_fields_table[0x70] =
 {
 	game_variant_round_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_time_limit_field, game_variant_map_reset_field, game_variant_tiebreaker_field, game_variant_optional_team_field, function_236bbe, function_236be5,
@@ -87,7 +93,7 @@ field_info_proc g_game_variant_fields_table[0x70] =
 	game_variant_mode_parameter_field, game_variant_retained_charge_field, game_variant_territory_neutralization_field, game_variant_mode_parameter_field, game_variant_objective_overtime_field, game_variant_carrier_vehicle_field, game_variant_touch_return_field, game_variant_home_flag_field, game_variant_damage_boost_field, game_variant_damage_resistance_field, game_variant_carrier_resistance_field, game_variant_carrier_camouflage_field, game_variant_carrier_resistance_field, game_variant_carrier_resistance_field, game_variant_carrier_camouflage_field, game_variant_respawn_balance_field,
 };
 
-// Describes the setting that ends a match after a fixed number of rounds or wins.
+// Locates the setting that ends a match after a fixed number of rounds or wins.
 // @retail 0x236ae6
 void __stdcall game_variant_round_limit_field(long *type, long *offset, field_param *param)
 {
@@ -141,7 +147,7 @@ void __stdcall game_variant_optional_team_field(long *type, long *offset, field_
 	param->i = 5;
 }
 
-// Describes an integer setting that defaults to zero and accepts values from zero to two.
+// Locates unknown58, a setting from 0 to 2 that is 0 by default.
 // @retail 0x236bbe
 void __stdcall function_236bbe(long *type, long *offset, field_param *param)
 {
@@ -150,7 +156,7 @@ void __stdcall function_236bbe(long *type, long *offset, field_param *param)
 	param->r = 1.0f;
 }
 
-// Describes an integer setting that defaults to sixteen and accepts values from zero to sixteen.
+// Locates unknown74, a setting from 0 to 16 that is 16 by default.
 // @retail 0x236be5
 void __stdcall function_236be5(long *type, long *offset, field_param *param)
 {
@@ -267,7 +273,7 @@ void __stdcall game_variant_betrayal_penalty_field(long *type, long *offset, fie
 	param->r = 1.0f;
 }
 
-// Identifies the flag that increases the damage players deal by default.
+// Identifies the flag that makes players deal 1.5 times the damage, unless the game mode overrides it.
 // @retail 0x236dc3
 void __stdcall game_variant_damage_boost_field(long *type, long *offset, field_param *param)
 {
@@ -276,7 +282,7 @@ void __stdcall game_variant_damage_boost_field(long *type, long *offset, field_p
 	param->i = 12;
 }
 
-// Identifies the flag that reduces the damage players take by default.
+// Identifies the flag that makes players take half the damage, unless the game mode overrides it.
 // @retail 0x236de4
 void __stdcall game_variant_damage_resistance_field(long *type, long *offset, field_param *param)
 {
@@ -294,7 +300,8 @@ void __stdcall game_variant_respawn_balance_field(long *type, long *offset, fiel
 	param->i = 14;
 }
 
-// Identifies a mode flag used for returns on touch, Slayer death penalties and Juggernaut camouflage.
+// Identifies a flag for flag and bomb returns on touch, Slayer death penalties, extra damage dealt on the
+// hill, damage resistance of the ball carrier or Juggernaut camouflage, depending on mode.
 // @retail 0x236e26
 void __stdcall game_variant_touch_return_field(long *type, long *offset, field_param *param)
 {
@@ -312,7 +319,8 @@ void __stdcall game_variant_objective_mode_field(long *type, long *offset, field
 	param->r = 1.0f;
 }
 
-// Identifies the flag for requiring a home flag to score, resisting damage on the hill or penalizing ally kills.
+// Identifies a flag for requiring the home flag to score, resisting damage on the hill or losing a point for
+// kills between players who are not the Juggernaut, depending on mode.
 // @retail 0x236e6e
 void __stdcall game_variant_home_flag_field(long *type, long *offset, field_param *param)
 {
@@ -330,7 +338,7 @@ void __stdcall game_variant_objective_reset_field(long *type, long *offset, fiel
 	param->r = 1.0f;
 }
 
-// Locates the movement speed setting for a player carrying a flag or bomb.
+// Locates the speed of a player carrying a flag or bomb: 0 is 75%, 1 is 100% and 2 is 125% of normal.
 // @retail 0x236eb6
 void __stdcall game_variant_carrier_speed_field(long *type, long *offset, field_param *param)
 {
@@ -339,7 +347,7 @@ void __stdcall game_variant_carrier_speed_field(long *type, long *offset, field_
 	param->r = 1.0f;
 }
 
-// Locates the rule for extra damage dealt by a player carrying a flag or bomb.
+// Locates the rule for extra damage dealt by a player carrying a flag or bomb, which 0 turns on.
 // @retail 0x236edd
 void __stdcall game_variant_carrier_damage_field(long *type, long *offset, field_param *param)
 {
@@ -402,7 +410,7 @@ void __stdcall game_variant_bomb_fuse_field(long *type, long *offset, field_para
 	param->r = 1.0f;
 }
 
-// Identifies the flag for keeping bomb charge on a drop or giving the Juggernaut unlimited ammunition.
+// Identifies a flag for keeping bomb charge on a drop or giving the Juggernaut unlimited ammunition.
 // @retail 0x236fdc
 void __stdcall game_variant_retained_charge_field(long *type, long *offset, field_param *param)
 {
@@ -410,7 +418,8 @@ void __stdcall game_variant_retained_charge_field(long *type, long *offset, fiel
 	*offset = 0xf0;
 	param->i = 5;
 }
-// Locates the rule for extra damage dealt by the ball carrier.
+
+// Locates the rule for extra damage dealt by the ball carrier, which 0 turns on.
 // @retail 0x236ffd
 void __stdcall game_variant_oddball_damage_field(long *type, long *offset, field_param *param)
 {
@@ -419,7 +428,7 @@ void __stdcall game_variant_oddball_damage_field(long *type, long *offset, field
 	param->r = 1.0f;
 }
 
-// Locates the movement speed setting for a player holding a ball.
+// Locates the speed of a player holding a ball: 0 is 75%, 1 is 100% and 2 is 125% of normal.
 // @retail 0x237024
 void __stdcall game_variant_oddball_speed_field(long *type, long *offset, field_param *param)
 {
@@ -437,7 +446,8 @@ void __stdcall game_variant_oddball_marker_field(long *type, long *offset, field
 	param->r = 1.0f;
 }
 
-// Identifies a mode flag used for objective overtime, Slayer suicide penalties and Juggernaut shields.
+// Identifies a flag for objective overtime, Slayer suicide penalties, scoring by every team member on the
+// hill, camouflage of the ball carrier or Juggernaut shields, depending on mode.
 // @retail 0x237072
 void __stdcall game_variant_objective_overtime_field(long *type, long *offset, field_param *param)
 {
@@ -446,7 +456,8 @@ void __stdcall game_variant_objective_overtime_field(long *type, long *offset, f
 	param->i = 1;
 }
 
-// Identifies a flag for Slayer bonuses, lone hill control, Oddball vehicle use or the Juggernaut motion sensor.
+// Identifies a flag for Slayer bonuses, lone hill control, Oddball vehicle use or the motion sensor of the
+// Juggernaut, depending on mode.
 // @retail 0x23708e
 void __stdcall game_variant_slayer_bonus_field(long *type, long *offset, field_param *param)
 {
@@ -571,6 +582,7 @@ void __stdcall game_variant_shield_pickup_field(long *type, long *offset, field_
 	*offset = 0x48;
 	param->i = 8;
 }
+
 // Identifies the flag that allows the first powerup in the list regardless of the shield setting.
 // @retail 0x2372a1
 void __stdcall game_variant_single_pickup_field(long *type, long *offset, field_param *param)
@@ -643,7 +655,8 @@ void __stdcall game_variant_team_limit_field(long *type, long *offset, field_par
 	param->r = 1.0f;
 }
 
-// Writes a menu value to the selected variant setting, changing a flag or scaling a number as needed.
+// Writes a menu value to the variant's setting with this index, changing a flag or scaling a number as its
+// type asks. An index without a setting is ignored.
 // @retail 0x2373be
 void game_variant_set_setting(long index, void *base, long field_store_amount)
 {
@@ -692,8 +705,8 @@ void game_variant_set_setting(long index, void *base, long field_store_amount)
 		}
 	}
 }
-/* reads the field of a variant's settings that index names, scaled to the
-   value the user interface shows */
+
+// Reads the variant's setting with this index as the value that the menus show; 0 without such a setting.
 // @retail 0x2374f0
 long game_variant_read_menu_option(void *base, long index)
 {

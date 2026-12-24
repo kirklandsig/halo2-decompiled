@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* FILE_SEARCH.CPP: file enumeration and path helpers (0x136fc0..0x1374c0) */
+/* Lists the files and directories in a directory, with its subdirectories if wanted, and holds the helpers
+   that put paths together and take them apart. Paths have at most 255 characters. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -8,6 +9,9 @@
 
 #define MAXIMUM_PATH_SIZE 256
 
+/* A search in progress. flags: 1 goes into subdirectories, 2 finds directories and no files, 4 finds both;
+   without 2 and 4 it finds only files. path is the directory it is in, root the pattern that names must
+   match. handles has one open search for each of the directories down to depth. */
 struct s_file_search
 {
 	dword flags;
@@ -19,6 +23,8 @@ struct s_file_search
 	WIN32_FIND_DATA data;
 };
 
+/* A reference to a file (bit 0 of flags set) or a directory. files.h has the same bytes as
+   s_file_path_record. */
 struct file_reference_data
 {
 	dword signature;
@@ -38,9 +44,8 @@ void file_path_make_absolute(const char *path, char *dest);
 void file_path_append_name(char *path, const char *name);
 void file_path_string_cut_last_part(char *path);
 
-/* retail inlines file_path_append_name / file_path_string_cut_last_part into file_search_next at two sites only and calls them elsewhere.
-   Built as one translation unit LTCG inlines them everywhere (/Ob2, 889 bytes) or nowhere (/Ob1 alone, 513 bytes; retail is 798),
-   so the two inlined sites keep these copies and /Ob1 keeps the rest out of line. */
+/* These two do the same as file_path_append_name and file_path_string_cut_last_part. Written this way to
+   match the original's code, where some of the calls in file_search_next are inlined and others are not. */
 inline void find_files_path_append(char *path, const char *name)
 {
 	if (*name)
@@ -75,7 +80,7 @@ static inline char *csstrncpy(char *destination, const char *source, long size)
 	return destination;
 }
 
-// Sets up a search for the files of a directory that match a pattern.
+// Sets up a search in a directory for names that match the pattern root.
 // @retail 0x136f00
 void file_search_begin(s_file_search *find, dword flags, file_reference_data *directory, const char *root)
 {
@@ -106,7 +111,8 @@ void file_search_end(s_file_search *find)
 	}
 }
 
-// Finds the next file or directory of a search, going into subdirectories if asked to.
+// Finds the next file or directory. False when there is none left. time is optional and gets the time of the
+// last write. The pattern must also match the names of the subdirectories that the search goes into.
 // @retail 0x137000
 bool file_search_next(s_file_search *find, file_reference_data *file, s_file_time *time)
 {
@@ -200,7 +206,7 @@ done:
 	return result;
 }
 
-// Adds a file or directory name to the end of a path, with a backslash between.
+// Adds a file or directory name to the end of a path, with a backslash between if the path needs one.
 // @retail 0x137320
 void file_path_append_name(char *path, const char *name)
 {
@@ -250,7 +256,9 @@ void file_path_string_cut_last_part(char *path)
 	path[index] = 0;
 }
 
-// Splits a path in place into directory, parent directory, file name and extension.
+// Splits a path in place: a gets the file name, b the extension, c the directory and d the last name in the
+// directory. flag says that the path names a file; without it a and b stay empty. A part that is missing
+// points at the empty end of the path.
 // @retail 0x137400
 void file_path_string_separate_parts(char *path, char **a, char **b, char **c, char **d, bool flag)
 {
@@ -296,7 +304,7 @@ void file_path_string_separate_parts(char *path, char **a, char **b, char **c, c
 
 char g_file_path_default_drive_root[] = "d:\\";
 
-// Copies a path and puts the disc drive in front if it names no drive.
+// Copies a path and puts the disc drive in front if it does not start with a drive.
 // @retail 0x1374c0
 void file_path_make_absolute(const char *path, char *dest)
 {
@@ -320,7 +328,8 @@ void file_path_make_absolute(const char *path, char *dest)
 	dest[MAXIMUM_PATH_SIZE - 1] = 0;
 }
 
-// Fills an array with references to the files of a directory and returns how many there are.
+// Fills an array with what a search with these flags finds in a directory. Returns the number of references,
+// at most maximum_count.
 // @retail 0x136770
 long file_search_list_files(dword flags, file_reference_data *directory, long maximum_count, file_reference_data *files)
 {

@@ -1,13 +1,14 @@
+// A reference-counted owner manages the shared buffer where Havok records timing marks.
+
 #ifndef HAVOK_TIMING_BUFFER_H
 #define HAVOK_TIMING_BUFFER_H
-// Havok (third-party physics library): a scratch buffer shared through four
-// globals, owned by a reference-counted object.
 #include "havok_referenced_objects.h"
 
-extern char *g_havok_timing_buffer_start; // start
-extern char *g_havok_timing_buffer_cursor; // cursor
-extern char *g_havok_timing_buffer_limit; // limit, 16 bytes before the end
-extern char *g_havok_timing_buffer_end; // end
+extern char *g_havok_timing_buffer_start;
+extern char *g_havok_timing_buffer_cursor;
+// The limit sits 16 bytes before the end so the last mark fits.
+extern char *g_havok_timing_buffer_limit;
+extern char *g_havok_timing_buffer_end;
 
 class c_havok_timing_buffer_owner : public c_havok_referenced_object
 {

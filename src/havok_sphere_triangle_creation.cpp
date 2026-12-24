@@ -1,27 +1,24 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): creating the object kept for a pair
-// of shapes one of which is a triangle, holding the terms that solve for a
-// point's weights in the triangle's plane, either way round.
+// The sphere and triangle agents cache the triangle's barycentric terms in either body order.
+// The contact test uses these terms to find the point nearest the sphere's centre in world space.
 #include <xmmintrin.h>
 #include "havok_transform_agent.h"
 #include "havok_triangle_distance.h"
 #include "havok_sphere_triangle.h"
 
-// Creates the agent of a sphere and a triangle and works out the projection terms of the triangle.
 // @retail 0x2f0e70
-c_havok_sphere_triangle_agent *__cdecl havok_sphere_triangle_agent_create(s_havok_transform_agent_side const *description, s_havok_sphere_query_triangle const **other, s_havok_transform_factory_table **dispatcher, long arg_3)
+c_havok_sphere_triangle_agent *__cdecl havok_sphere_triangle_agent_create(s_havok_transform_agent_side const *description, s_havok_sphere_query_triangle const **other, s_havok_transform_factory_table **dispatcher, long contact_owner)
 {
-	return new c_havok_sphere_triangle_agent(other, arg_3);
+	return new c_havok_sphere_triangle_agent(other, contact_owner);
 }
 
-// Creates the agent of a triangle and a sphere, in that order.
 // @retail 0x2f0ef0
-c_havok_triangle_sphere_agent *__cdecl havok_triangle_sphere_agent_create(s_havok_sphere_query_triangle const **description, c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long arg_3)
+c_havok_triangle_sphere_agent *__cdecl havok_triangle_sphere_agent_create(s_havok_sphere_query_triangle const **description, c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long contact_owner)
 {
-	return new c_havok_triangle_sphere_agent(description, arg_3);
+	return new c_havok_triangle_sphere_agent(description, contact_owner);
 }
 
-// a shape with a radius: a sphere, or a triangle whose corners follow
+// Both shapes supply a radius. Only the triangle supplies corners.
 struct s_havok_sphere_triangle_test_shape
 {
 	char unknown0[0xc];
@@ -35,7 +32,6 @@ struct s_havok_sphere_triangle_test_transform
 	__m128 position;
 };
 
-// where a body sits: two vectors, then its transform
 struct s_havok_sphere_triangle_test_placement
 {
 	__m128 field_0;
@@ -43,7 +39,6 @@ struct s_havok_sphere_triangle_test_placement
 	s_havok_sphere_triangle_test_transform transform;
 };
 
-// a point placed by a transform
 struct s_havok_sphere_triangle_test_point
 {
 	__m128 value;
@@ -64,7 +59,6 @@ struct s_havok_sphere_triangle_test_point
 	}
 };
 
-// one side of a query: a shape, a key, where it sits, and its parent side
 struct s_havok_sphere_triangle_test_body
 {
 	s_havok_sphere_triangle_test_shape const *shape;
@@ -80,17 +74,16 @@ struct s_havok_sphere_triangle_test_input
 	float tolerance;
 };
 
-// a contact: its point, with the separation in the fourth lane, and its
-// normal
+// The fourth component of the point holds the signed separation after subtracting both radii.
 struct s_havok_sphere_triangle_test_contact
 {
 	__m128 point;
 	s_havok_sphere_triangle_test_point normal;
 };
 
-// the contact of a sphere with a triangle, the triangle's corners taken into
-// world space: 0 when they are further apart than their radii and the
-// tolerance, otherwise 1, or 2 for the triangle's other closest parts
+// The test returns 0 when separation reaches or exceeds the tolerance.
+// A contact returns 1 for a projection within the face tolerance or 2 for an edge or corner.
+// The normal points from the triangle towards the sphere's centre.
 // @retail 0x2f0f70
 int __cdecl havok_sphere_triangle_get_contact(s_havok_sphere_triangle_test_body const *a, s_havok_sphere_triangle_test_body const *b, s_havok_sphere_triangle_test_input const *input, float const *terms, s_havok_sphere_triangle_test_contact *contact)
 {

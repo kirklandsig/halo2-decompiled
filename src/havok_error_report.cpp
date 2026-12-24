@@ -1,9 +1,7 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): reporting an error message through
-// the error handler the game installs.
+// Havok sends plain error messages to the error handler installed by the game.
 #include "havok_text_stream.h"
 
-// the game's error handler; its third slot reports a message
 class c_havok_error_handler_interface
 {
 public:
@@ -16,7 +14,7 @@ c_havok_error_handler_interface *g_havok_error_handler;
 
 __declspec(nothrow) void __cdecl havok_report_error_message(char const *message);
 
-// Reports a message as an error through the shared error handler.
+// All messages sent here share one report ID and source location, so a single filter covers them all.
 // @retail 0x2d97d0
 void __cdecl havok_report_error_message(char const *message)
 {

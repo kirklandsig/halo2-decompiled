@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* LINK_ENTRIES.CPP: a link's list of connection entries (outside its
-   regions: 0x88650 calls it) */
+/* The link keeps its connections in a packed list. When link_connection_close removes
+   an entry, the last one takes its place. */
 
 #include "base_definitions.h"
 #include "link_connection.h"

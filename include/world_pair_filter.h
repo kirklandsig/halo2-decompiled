@@ -1,3 +1,5 @@
+// The filter that a physics world asks about a pair of bodies.
+
 #ifndef WORLD_PAIR_FILTER_H
 #define WORLD_PAIR_FILTER_H
 
@@ -6,7 +8,7 @@
 struct s_havok_pair_filter_result;
 struct s_havok_pair_filter_collidable;
 
-// The world owns a reference to this two-slot pair filter at +0x250.
+// Tells whether either body of a pair is immovable. The world holds a reference to it in pair_filter.
 class c_havok_world_pair_filter : public c_havok_reference_base
 {
 public:

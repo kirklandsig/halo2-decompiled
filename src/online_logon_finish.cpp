@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* ONLINE_LOGON_FINISH.CPP: finishing an Xbox Live logon once its connection is
-   up */
+/* The last step of an Xbox Live logon, once its connection is up: checks the users and services, then starts
+   everything that needs the logon. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -9,7 +9,7 @@
 #include "online_tasks.h"
 #include "pending_messages.h"
 
-/* the services the logon asks for (online_logon.cpp) */
+/* a service that the logon asks for; the table is in online_logon.cpp */
 struct s_online_service
 {
 	DWORD service_id;
@@ -23,8 +23,8 @@ struct s_online_service
 extern s_online_service g_online_logon_service_table[k_online_service_count];
 extern bool g_online_logon_message_waiting;
 
-/* the online files a logon requests, each starting with a request header:
-   the network configuration, the hoppers and the message of the day */
+/* the three files that a logon downloads, each starting with a request: the network configuration, the
+   matchmaking playlists and the message of the day */
 struct s_online_file;
 struct s_game_variant_globals;
 extern s_online_file g_network_configuration_online_file;
@@ -42,7 +42,7 @@ bool pending_message_request_receive(s_pending_message_header *header, long valu
 long online_friends_startup(void);
 long online_offering_check_new_content(void);
 
-/* asks for an online file for a controller, with no values */
+/* requests one of the files for a controller */
 static inline void online_file_request_receive(s_pending_message_header *header, long controller)
 {
 	s_pending_message_values values;
@@ -51,7 +51,10 @@ static inline void online_file_request_receive(s_pending_message_header *header,
 	pending_message_request_receive(header, controller, values, 0);
 }
 
-/* finishes a logon task once its connection is up; mapped in docs/online_logon_finish.md */
+/* Finishes a logon task (type 0), or one that changed the users of the logon (type 1), once the connection is
+   up. The files, the friends list and the check for new content are requested only after a new logon. The
+   result, also stored in the task, is 1 for success, 2 if an account needs management, 5 if the connection
+   is gone and 10 if there are no users or a required service is missing. Returns whether it is 1. */
 // @retail 0x6bff0
 bool __stdcall online_logon_finish(s_online_operation_record *task)
 {

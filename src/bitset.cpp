@@ -1,10 +1,10 @@
 // @flags /O2 /Gr
-/* BITSET.CPP: integer base-2 logarithms and bit vectors (arrays of
-   dwords holding bit_count bits, the lowest bit first) */
+/* Base 2 logarithms of whole numbers, and operations on bit vectors: arrays of dwords that hold bit_count
+   bits, the lowest bit of the first dword first. */
 
 #include "base_definitions.h"
 
-/* the index of value's highest set bit (0 for 0) */
+/* Returns the index of the highest set bit of a value, which is its logarithm rounded down. Gives 0 for 0. */
 // @retail 0x13e3a0
 long log2_floor(dword value)
 {
@@ -21,8 +21,7 @@ long log2_floor(dword value)
 	return result;
 }
 
-/* the bits needed to store an index below value, at least 1: value's
-   base-2 logarithm rounded up */
+/* Returns the number of bits that hold any index below value, but at least 1. */
 // @retail 0x13e3c0
 long log2_ceiling_plus_one(dword value)
 {
@@ -39,7 +38,7 @@ long log2_ceiling_plus_one(dword value)
 	return result + 1;
 }
 
-/* destination = a | b, over bit_count bits */
+/* Combines two bit vectors into one that has the set bits of both. Always writes whole dwords. */
 // @retail 0x13e3e0
 void bitset_or(const dword *a, const dword *b, dword *destination, long bit_count)
 {
@@ -47,7 +46,7 @@ void bitset_or(const dword *a, const dword *b, dword *destination, long bit_coun
 		destination[i] = b[i] | a[i];
 }
 
-/* the mask of the bits of the last dword that a vector of bit_count bits uses */
+/* Returns the mask of the bits that a vector of bit_count bits uses in its last dword. */
 static dword bit_mask_for_count(long bit_count)
 {
 	long remainder = bit_count & 31;
@@ -66,7 +65,7 @@ static dword popcount32(dword v)
 	return (v >> 16) + (v & 0xffff);
 }
 
-/* the number of set bits */
+/* Counts the set bits of a bit vector. */
 // @retail 0x13e420
 long bit_vector_count_bits(const dword *bits, long bit_count)
 {
@@ -77,6 +76,7 @@ long bit_vector_count_bits(const dword *bits, long bit_count)
 	return total + popcount32(bits[word_count - 1] & bit_mask_for_count(bit_count));
 }
 
+/* Returns the index of the highest set bit of a value, or -1 for 0. */
 static long highest_set_bit(dword value)
 {
 	long result = -1;
@@ -88,7 +88,7 @@ static long highest_set_bit(dword value)
 	return result;
 }
 
-/* the index of the highest set bit, or -1 */
+/* Returns the index of the highest set bit of a bit vector, or -1 if none is set. */
 // @retail 0x13e530
 long bit_vector_highest_set_bit(const dword *bits, long bit_count)
 {

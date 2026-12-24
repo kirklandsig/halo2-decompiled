@@ -1,10 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* SCENARIO_OBJECT_PLACEMENT.CPP: the scenario's object placements
-
-The objects the scenario places, made from its datums
-and palettes when a map or structure bsp loads, and kept in step with the
-game. object_placement_allocate_globals and object_placement_on_map_load
-(object_placement_allocate_globals, object_placement_on_map_load) are in scenario_placement_setup.cpp. */
+/* The scenario supplies placements and palettes for each object type. Map loading creates persistent
+   objects, and BSP switches hide, restore or replace objects as sections change. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -16,7 +12,7 @@ game. object_placement_allocate_globals and object_placement_on_map_load
 
 typedef long string_handle;
 
-/* the object type definitions' scenario fields (g_object_type_definition_table, by object type) */
+/* Each type definition gives the offsets of its placement and palette blocks in the scenario. */
 struct s_object_type_placement_view
 {
 	byte unknown00[0xa];
@@ -30,21 +26,20 @@ enum
 	k_object_type_count = 13
 };
 
-/* a block of the scenario (g_scenario), at the offsets above */
 struct s_scenario_block
 {
 	long count;
 	byte *elements;
 };
 
-/* the scenario's cluster references block at +0x380 */
+/* The cluster reference block starts at scenario offset 0x380. */
 struct s_scenario_cluster_view
 {
 	byte unknown000[0x380];
 	s_scenario_block cluster_references;
 };
 
-/* an object the scenario places (a datum of a per-type block) */
+/* The scenario groups placements by object type. */
 struct s_scenario_object_placement
 {
 	short palette_index;
@@ -68,7 +63,7 @@ struct s_scenario_object_placement
 	word multiplayer_flags;
 };
 
-/* a palette entry (0x28 bytes) */
+/* Each 0x28-byte palette entry identifies a tag. */
 struct s_scenario_palette_entry
 {
 	byte unknown00[4];
@@ -76,7 +71,7 @@ struct s_scenario_palette_entry
 	byte unknown08[0x28 - 0x8];
 };
 
-/* what a new object is made from (b7930) */
+/* Scenario values override the defaults supplied by object_placement_set_defaults. */
 struct s_object_placement_data
 {
 	byte unknown00[4];
@@ -97,7 +92,6 @@ struct s_object_placement_data
 	color3f tint_colors[4];
 };
 
-/* the object fields the placement code reads */
 struct s_placement_object
 {
 	long tag_index;
@@ -146,7 +140,6 @@ struct s_object_placement_globals
 };
 
 extern s_object_placement_globals *g_object_placement_globals;
-/* the maximum number of each type's scenario objects */
 long g_object_placement_limit_table[k_object_type_count] = { 0x80, 0x100, 0x80, 0x100, 0, 0, 0x7d0, 0x190, 0x64, 0x1f4, 0x100, 0x400, 0x80 };
 
 #define OBJECT_TYPE_PLACEMENT(type) ((s_object_type_placement_view *)g_object_type_definition_table[type])
@@ -188,7 +181,6 @@ void objects_collect_garbage();
 long object_find_by_identifier(long const *unique_id);
 void loop_compact(s_loop_allocator *loop);
 
-/* a type's scenario datums (and their size) and palette */
 PRIVATE inline s_scenario_block *scenario_get_placement_block(void *scenario, long type, long *datum_size)
 {
 	s_object_type_placement_view *definition = OBJECT_TYPE_PLACEMENT(type);
@@ -202,7 +194,7 @@ PRIVATE inline s_scenario_block *scenario_type_palette_block(void *scenario, lon
 	return (s_scenario_block *)((byte *)scenario + OBJECT_TYPE_PLACEMENT(type)->scenario_palette_offset);
 }
 
-/* a scenario object of a type, NULL out of range */
+/* Return NULL if the placement index falls outside the block for this type. */
 // @retail 0xd5260
 s_scenario_object_placement *scenario_lookup_spawn_record(long type, long index)
 {
@@ -219,18 +211,7 @@ s_scenario_object_placement *scenario_lookup_spawn_record(long type, long index)
 	return result;
 }
 
-/* whether an object of this type made from this tag can be placed by more
-   than its name (it can be damaged, or is scenery with a damage model) */
-/* the standard marker (docs/DECOMPILING.md): (1) with it this body matches
-   byte for byte, in the build's standard /Gr convention (type in ecx,
-   tag_index in edx, plain ret); without it LTCG passes tag_index in eax and
-   keeps the mask in edx (score 19), and the caller object_placement_is_map_spawn differs only in
-   loading tag_index into eax (score 2). (2) retail holds no reference to
-   object_placement_can_persist's address; its three callers (object_placement_hide_or_delete at 0xd52e0,
-   object_placement_spawn_missing_bsp_objects at 0xd57cd, object_placement_is_map_spawn at 0xd5a2e) are LTCG
-   code that pass type in ecx and tag_index in edx. (3) tried: an explicit __fastcall (score 19, LTCG still
-   moves tag_index to eax), a volatile read of tag_index (score 30) and
-   copying tag_index to a local first (score 19). */
+/* An unnamed object can persist if its type supports damage or if it is scenery with a damage model. */
 // @retail 0xd5990 standard
 bool object_placement_can_persist(long type, long tag_index)
 {
@@ -252,7 +233,6 @@ bool object_placement_can_persist(long type, long tag_index)
 	return result;
 }
 
-/* a scenario object's palette entry */
 // @retail 0xd58a0
 s_scenario_palette_entry *scenario_get_placement_palette_entry(s_scenario_object_placement const *datum, void *scenario)
 {
@@ -279,8 +259,8 @@ s_scenario_palette_entry *scenario_get_placement_palette_entry(s_scenario_object
 	return result;
 }
 
-/* how a scenario object picks its structure bsps: 0 any, 1 its own,
-   2 those in its mask */
+/* Policy 0 allows transitions between BSPs, 1 restricts the object to its origin BSP and 2 uses the
+   placement's BSP mask. */
 // @retail 0xd5a70
 long object_placement_get_bsp_policy(s_scenario_object_placement const *datum)
 {
@@ -312,7 +292,8 @@ long object_placement_get_bsp_policy(s_scenario_object_placement const *datum)
 	return result;
 }
 
-/* whether a scenario object is made with its map */
+/* Named and persistent objects can spawn at map load even when their origin BSP is elsewhere. Placement
+   flag bit 0 blocks automatic creation. */
 // @retail 0xd59f0
 bool object_placement_is_map_spawn(s_scenario_object_placement const *datum)
 {
@@ -337,7 +318,7 @@ bool object_placement_is_map_spawn(s_scenario_object_placement const *datum)
 	return creatable && (persistent || global);
 }
 
-/* whether a scenario object belongs on the current structure bsp */
+/* Forcing creation bypasses the automatic placement flag. An explicit BSP mask still applies. */
 // @retail 0xd5910
 bool object_placement_can_spawn_here(s_scenario_object_placement const *datum, bool force)
 {
@@ -360,8 +341,7 @@ bool object_placement_can_spawn_here(s_scenario_object_placement const *datum, b
 	return result;
 }
 
-/* the scenario's cluster references, sorted by their key (scenario
-   +0x380), and their binary searches */
+/* References are sorted by BSP pair so two binary searches can isolate the matching range. */
 struct s_scenario_cluster_reference
 {
 	long key;
@@ -434,8 +414,8 @@ s_scenario_cluster_reference *cluster_reference_upper_bound(s_scenario_cluster_r
 	return first;
 }
 
-/* whether an object is in one of the clusters a pair of structure bsps
-   share (true when the scenario lists none) */
+/* The object's bounds center must lie in a trigger volume listed for this BSP pair. A pair with no
+   valid references allows passage anywhere. */
 // @retail 0xd5390
 bool object_can_use_bsp_transition(long object_index, long key)
 {
@@ -475,7 +455,8 @@ bool object_can_use_bsp_transition(long object_index, long key)
 	return result;
 }
 
-/* whether an object placed on one structure bsp stays on another */
+/* The larger BSP index occupies the upper 16 bits of the key so both directions use the same
+   references. */
 // @retail 0xd5460
 bool object_placement_can_cross_bsp(short previous_bsp_index, short bsp_index, long object_index)
 {
@@ -499,7 +480,6 @@ bool object_placement_can_cross_bsp(short previous_bsp_index, short bsp_index, l
 	return result;
 }
 
-/* whether an object stays after a structure bsp switch, by its policy */
 // @retail 0xd54e0
 bool object_placement_can_stay(long object_index, s_scenario_object_placement const *datum, short bsp_index, short previous_bsp_index)
 {
@@ -523,7 +503,6 @@ bool object_placement_can_stay(long object_index, s_scenario_object_placement co
 	return result;
 }
 
-/* brings back an object the structure bsp switch had hidden */
 __forceinline void object_placement_unhide(long object_index)
 {
 	s_placement_object *object = PLACEMENT_OBJECT(object_index);
@@ -533,7 +512,8 @@ __forceinline void object_placement_unhide(long object_index)
 		object_add_to_clusters(object_index, 0);
 }
 
-/* hides an object that isn't on the current structure bsp, or deletes it */
+/* Hide persistent objects for later reuse. In mode 4, objects attached to the simulation are exempt
+   from deletion. */
 // @retail 0xd52b0
 void object_placement_hide_or_delete(long object_index)
 {
@@ -566,7 +546,6 @@ void object_placement_hide_or_delete(long object_index)
 	}
 }
 
-/* brings back an object hidden by a structure bsp switch */
 // @retail 0xd4ff0
 void object_placement_restore_hidden(long object_index)
 {
@@ -580,14 +559,14 @@ void object_placement_restore_hidden(long object_index)
 	}
 }
 
-/* an iterator over placed objects: the current pointer, then the object iterator */
 struct s_placement_object_iterator
 {
 	s_placement_object *object;
 	s_object_table_cursor iterator;
 };
 
-/* keeps the placed objects in step with a structure bsp switch */
+/* Objects tied to players stay through a switch. Only objects hidden by a previous switch can become
+   visible again here. */
 // @retail 0xd4e60
 void __stdcall object_placement_on_bsp_change(short bsp_index)
 {
@@ -634,7 +613,8 @@ void __stdcall object_placement_on_bsp_change(short bsp_index)
 	g_object_placement_globals->last_bsp_index = bsp_index;
 }
 
-/* fills in the data a scenario object is made from */
+/* Build placement data from the palette tag and scenario overrides. For scenery, a multiplayer game
+   type mask can override the usual creation flag. */
 // @retail 0xd5060
 bool object_placement_build_from_scenario(s_scenario_block *palette, long type, long unknown10,
 	s_scenario_object_placement const *datum, bool unknown, s_object_placement_data *data)
@@ -714,7 +694,7 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 	return result;
 }
 
-/* makes the scenario's objects that come with the map */
+/* The caller can skip objects whose unique identifiers are already present. */
 // @retail 0xd5560
 void object_placement_spawn_map_objects(bool skip_existing)
 {
@@ -748,7 +728,7 @@ void object_placement_spawn_map_objects(bool skip_existing)
 	}
 }
 
-/* a bit for each scenario object of every type (5176 in all) */
+/* The placement limits reserve one bit for each of 5,176 possible objects across all types. */
 struct s_scenario_object_bits
 {
 	dword bits[0xa2];
@@ -780,8 +760,8 @@ PRIVATE __forceinline bool object_placement_is_bsp_eligible(s_scenario_object_pl
 	return result;
 }
 
-/* makes the scenario's objects that belong on a new structure bsp and
-   don't exist yet */
+/* Mark existing placements by type and index before spawning missing objects for the new BSP. Named and
+   persistent objects belong to the map load. */
 // @retail 0xd5640
 void object_placement_spawn_missing_bsp_objects()
 {

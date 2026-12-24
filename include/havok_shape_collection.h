@@ -1,3 +1,6 @@
+// A Havok shape collection uses keys to find children for bounds and ray queries.
+// The key -1 marks the end of the collection.
+
 #ifndef HAVOK_SHAPE_COLLECTION_H
 #define HAVOK_SHAPE_COLLECTION_H
 

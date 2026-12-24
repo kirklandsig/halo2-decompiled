@@ -1,8 +1,7 @@
+// A Havok transform agent handles collisions by placing the wrapped child shape in world space.
+// It keeps the child agent selected for the child and the other shape.
 #ifndef HAVOK_TRANSFORM_AGENT_H
 #define HAVOK_TRANSFORM_AGENT_H
-// Havok (third-party physics library): an object created for a pair of
-// shapes, which moves the first's placement into world space and keeps what
-// the handler a table picks by the two shapes' types returns.
 #include "pair_agent_base.h"
 #include "havok_shape_extents.h"
 
@@ -57,7 +56,7 @@ struct s_havok_transform_agent_side
 	}
 };
 
-typedef long (__cdecl *s_havok_transform_child_factory)(s_havok_transform_agent_side const *description, c_havok_transform_type_view **other, void *dispatcher, long arg_3);
+typedef long (__cdecl *s_havok_transform_child_factory)(s_havok_transform_agent_side const *description, c_havok_transform_type_view **other, void *dispatcher, long pair_manager);
 
 struct s_havok_transform_factory_table
 {
@@ -65,8 +64,8 @@ struct s_havok_transform_factory_table
 	s_havok_transform_child_factory handlers[1][32];
 };
 
-// The pair keeps the allocator's size and the factory argument at +8.
-// Its deleting destructor uses the shared reference teardown and tag 0x1a.
+// The base stores the allocation size and keeps the contact manager at offset 8.
+// The deleting destructor uses the shared reference cleanup and allocation tag 0x1a.
 class c_havok_transform_agent_base : public c_valued_pair_query
 {
 public:
@@ -86,8 +85,8 @@ public:
 	virtual void is_symmetric(bool *result);
 	virtual void update_filter(void const *a, void const *b, void *input);
 
-	__forceinline c_havok_transform_agent(s_havok_transform_agent_side const *description, c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long arg_3) :
-		c_havok_transform_agent_base(arg_3)
+	__forceinline c_havok_transform_agent(s_havok_transform_agent_side const *description, c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long pair_manager) :
+		c_havok_transform_agent_base(pair_manager)
 	{
 		s_havok_transform_wrapper_view const *shape = description->shape;
 		c_havok_transform_type_view *inner_shape = shape->child;
@@ -98,20 +97,19 @@ public:
 		long first = inner_shape->type();
 		long second = (*other)->type();
 		s_havok_transform_child_factory handler = table->handlers[first][second];
-		result = handler(&child, other, dispatcher, arg_3);
+		result = handler(&child, other, dispatcher, pair_manager);
 	}
 };
 
-// the same with the two shapes the other way round
+// This agent accepts pairs with the wrapped shape second.
 class c_havok_transform_agent_swapped : public c_havok_transform_agent
 {
 public:
-	__forceinline c_havok_transform_agent_swapped(c_havok_transform_type_view **other, s_havok_transform_agent_side const *description, s_havok_transform_factory_table **dispatcher, long arg_3) :
-		c_havok_transform_agent(description, other, dispatcher, arg_3)
+	__forceinline c_havok_transform_agent_swapped(c_havok_transform_type_view **other, s_havok_transform_agent_side const *description, s_havok_transform_factory_table **dispatcher, long pair_manager) :
+		c_havok_transform_agent(description, other, dispatcher, pair_manager)
 	{
 	}
 
-	// Retail 0x412bc4 dispatches queries with the wrapped shape second.
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector);
 	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
 	virtual void cast_pair(void const *a, void const *b, void const *input, void *collector, void *start);

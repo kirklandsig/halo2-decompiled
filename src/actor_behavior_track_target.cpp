@@ -1,4 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
+/* Tracking a target that is out of sight (behavior 0x24): the actor goes to where the target was last known
+   to be, or to a point picked to investigate, looks around there and calls out what it finds. */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "path_sector_traces.h"
@@ -9,8 +12,6 @@ static __forceinline long real_to_long(real value);
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-/* slot type 0x24 */
-
 short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot, bool active);
 bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot);
@@ -18,7 +19,7 @@ void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 bool clump_can_announce_search(long prop_index, long actor_index, long clump_index);
 void prop_search_finish(long prop_ref_index, short type, long actor_index);
 
-// Returns priority three when an actor outside a swarm loses sight of a tracked target.
+// Priority 3 while the actor tracks a target that is out of sight, unless it is a swarm.
 // @retail 0x1b2340
 short __stdcall actor_behavior_tracking_priority(long actor_index)
 {
@@ -38,7 +39,7 @@ short __stdcall actor_behavior_tracking_priority(long actor_index)
 	return result;
 }
 
-/* slot type 0x24's data: the block after the slot's header (s_slot's unknownc) */
+/* What the behavior keeps in its slot, after the slot header. */
 struct s_slot_24_data
 {
 	bool is_finished;
@@ -50,7 +51,8 @@ struct s_slot_24_data
 	byte unknown0e[0x34 - 0xe];
 };
 
-/* the block of the actor's character tag actor_get_character_tracking_settings returns */
+/* The start of the character's tracking settings: bit 0 of flags makes the actor crouch, bit 1 has it move at
+   half throttle while its alert state is 3 or lower. */
 struct s_character_tracking_flags
 {
 	dword flags;
@@ -59,7 +61,7 @@ struct s_character_tracking_flags
 void *actor_get_character_tracking_settings(long actor_index);
 short actor_get_target_threat_level(s_actor_view *actor);
 
-// Ends when the search finishes or tracking is lost and may announce the result.
+// Ends when the place has been checked, with a call if the group allows one, or when the target is lost.
 // @retail 0x1b2630
 short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -91,9 +93,9 @@ short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot,
 	return result;
 }
 
+// Alert states 2 to 9, on foot or driving. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_tracking_mask = 0xffc;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_tracking_mask
 s_slot_handler_2 g_actor_behavior_track_target ={
 	{
 		0x24, 2, 0, -2, 0,
@@ -105,7 +107,7 @@ s_slot_handler_2 g_actor_behavior_track_target ={
 static c_slot_mask_initializer actor_track_target_initialize_mask(g_actor_behavior_track_target.head.mask, g_actor_behavior_tracking_mask);
 
 short __stdcall ai_rate_line_of_sight(short type, point3f const *origin, point3f const *point, short team,
-	long object_index, long count, bool unknown, bool unknown2, bool unknown3, long *arg_9);
+	long object_index, long count, bool unknown, bool unknown2, bool unknown3, long *hit_object);
 void actor_predict_aim_origin(long object_index, long mode, point3f const *reference, void const *unknown0,
 	void const *unknown1, point3f *position);
 short __stdcall structure_find_cluster_above_point(s_match_globals *structure, point3f const *point);
@@ -114,10 +116,9 @@ bool __stdcall actor_hold_position(long actor_index);
 long pathfinding_get_current_block(void);
 bool actor_set_point_goal(long actor_index, s_path_node_position const *point, long target_index, long unknown, bool unknown2);
 
-/* slot type 0x24's update: moves the actor to its prop (to the point the
-   prop names, or along its direction) and flags the slot when it is there
-   or cannot get there (always returns true) */
-/* Retail looks the prop up through a second actor lookup and tests type 0 on the field itself. */
+// Moves the actor up to 1.2 units past the target's last place (search mode 0) or to the point to investigate
+// (mode 1). Finishes on arrival, when a point to investigate within two units is in clear view, or after many
+// failed path searches. The second actor_get matches the original's code. Always returns true.
 // @retail 0x1b2770
 bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 {
@@ -236,7 +237,8 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Directs attention along the path or at the suspected point and allows fire at higher threat levels.
+// Looks along the path while moving, and toward the place where the target should be once there. In search
+// mode 0 the actor may fire from a threat level of 5 on.
 // @retail 0x1b2bb0
 void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 {
@@ -291,10 +293,13 @@ void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 		}
 	}
 }
+
 bool squad_has_nearby_firing_position(long actor_index, s_path_node_position const *point, long sector, real radius, real path_distance);
 void actor_reset_movement_goal(long actor_index);
 
-// Checks reachability, sets the search duration and may announce the start of the search.
+// Fails when the squad has no firing position close to the place, which in search mode 0 also ends the search
+// as failed. Otherwise sets the time to look around, 3 seconds in mode 0 and else by the character's settings
+// or 8, and may call out.
 // @retail 0x1b23c0
 bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
 {
@@ -337,6 +342,7 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
         if (view->search_mode == 0)
         {
             byte *prop = g_props->data + (node->prop_index & 0xffff) * 0xc4;
+            /* set once this call has been made about the prop */
             if (!prop[0x32])
                 prop[0x32] = ai_dialogue_request_actor_line(0x31, actor_index, NULL, node->object_index, NONE);
         }

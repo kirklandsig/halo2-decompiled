@@ -1,11 +1,20 @@
 #ifndef RENDER_VIEW_STORAGE_H
 #define RENDER_VIEW_STORAGE_H
 
+/* The view that is being drawn: its camera, its projection, what else is known about it, and the flags of
+   the light that is being drawn in it. */
+
 #include <stddef.h>
 #include "camera_storage.h"
 #include "projection_storage.h"
 #include "view_context_storage.h"
 
+/* is_interface_scene is set while a scene is drawn inside the interface. uses_detail_override makes
+   materials and textures use more detail; it is set for zoomed views, among others.
+   flags describe the light while is_rendering_light is set. Bit 0: it shines in all directions. Bit 1: it
+   has a second color. Bit 2: it casts a shadow. Bit 3: the edge of the shadow is filtered. Bit 4 without
+   bit 5: it stands for the shadow of a single object and uses the small shadow map. Bit 6: the shadow map
+   covers only a marked object. */
 struct s_render_view_storage
 {
     s_camera_storage camera;

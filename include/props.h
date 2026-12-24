@@ -1,12 +1,7 @@
-/* PROPS.H: the ai's props (src/actor_props.cpp): what an actor knows of
-   the objects around it.
-
-   - "prop" (g_props): 0x100 elements of 0xc4 bytes, one per object an
-     actor team knows of; its state starts at +0x58.
-   - "prop_ref" (g_prop_references): 0x400 elements of 0x3c bytes, one per actor and
-     prop, chained from the actor's first_prop_index.
-   - "tracking" (g_prop_trackings): 0x64 elements of 0x124 bytes for the props an
-     actor follows closely: a state at +4 and a view at +0x70. */
+/* The records of what actors know about the objects around them. A prop (g_props, up to 256) is an object as
+   a group of actors knows it. A prop_ref (g_prop_references, up to 1024) is one actor's own knowledge of a
+   prop; an actor's prop_refs are chained from its first_prop_index. A tracking (g_prop_trackings, up to 100)
+   is the detailed record of a prop that an actor follows closely. */
 
 #ifndef PROPS_H
 #define PROPS_H
@@ -17,7 +12,7 @@
 #include "slot_handler.h"
 #include "object_queries.h"
 
-/* the state of a prop as an actor perceives it (0x6c bytes) */
+/* What is known about a prop's object at the last look: where it is, how it moves and what it is doing. */
 struct s_actor_object_observation
 {
 	long sample_ticks;
@@ -50,7 +45,9 @@ struct s_actor_object_observation
 };
 typedef char assert_type_5cfb45_size[(sizeof(s_actor_object_observation) == 0x6c) ? 1 : -1];
 
-/* the view of a tracked prop (0xb4 bytes) */
+/* How an actor sees a prop that it tracks: sight ratings and times, the target score, and after the prop is
+   lost the remembered position and the progress of the search. visibility is the rating of the line of sight,
+   from 0 (clear) to 4 (blocked), and the _time fields are game times in ticks, NONE for never. */
 struct s_prop_tracking_view
 {
 	short unknown00;
@@ -100,7 +97,8 @@ struct s_prop_tracking_view
 };
 typedef char assert_type_f95cd3_unknown3c[((long)&((s_prop_tracking_view *)0)->target_score == 0x3c) ? 1 : -1];
 
-/* a "prop" element (0xc4 bytes) */
+/* A prop. state is shared by the actors that know the prop. An actor that tracks the prop has a state of its
+   own in the tracking, except for the prop types of kind 1 (allies and projectiles). */
 struct s_ai_prop
 {
 	short salt;
@@ -133,7 +131,9 @@ struct s_ai_prop
 typedef char assert_type_76cf92_team[((long)&((s_ai_prop *)0)->team == 0x20) ? 1 : -1];
 typedef char assert_type_76cf92_size[(sizeof(s_ai_prop) == 0xc4) ? 1 : -1];
 
-/* a "prop_ref" element (0x3c bytes): an actor's reference to a prop */
+/* A prop_ref. Its state is 0 while the actor has not noticed the prop, 1 while it perceives it, 2 for a
+   moment after it lost it, 3 while it remembers it and 4 while it is finding it again. notice_progress rises
+   to 1 before the prop is noticed. The detection levels go from 0 (not at all) to 3. */
 struct s_prop_datum
 {
 	short salt;
@@ -157,12 +157,12 @@ struct s_prop_datum
 	byte unknown30[0x3c - 0x30];
 };
 
-/* the same element as prop_view_get_from_node takes it */
+/* The same record under the name that prop_view_get_from_node takes. */
 struct s_prop_node : s_prop_datum
 {
 };
 
-/* a "tracking" element (0x124 bytes) */
+/* A tracking: the actor's own state of the prop, and how the actor sees it. */
 struct s_prop_tracking
 {
 	short salt;
@@ -171,7 +171,8 @@ struct s_prop_tracking
 	s_prop_tracking_view view;
 };
 
-/* the prop types (g_ai_prop_types_table), indexed by s_prop_datum::type */
+/* A prop type, indexed by s_prop_datum::type. sight_priority_increment is what each tick adds to the priority
+   of a prop's next sight check, and a tracking_mode of 2 marks the types that need a tracking. */
 struct s_prop_type_entry
 {
 	short id;
@@ -184,7 +185,7 @@ struct s_prop_type_entry
 
 extern s_prop_type_entry g_ai_prop_types_table[9];
 
-/* the actor fields the prop code reads (the actor of g_actors, 0x888 bytes) */
+/* The fields of an actor (an element of g_actors) that the prop code reads. */
 struct s_actor_prop_view
 {
 	byte unknown000[9];
@@ -214,9 +215,8 @@ struct s_actor_prop_view
 	byte unknown690[0x888 - 0x690];
 };
 
-/* a macro, so the pool read is the caller's own: a loop that also walks prop refs through an inlined
-   helper then loads this pool first (actor_find_known_prop, actor_resolve_object_prop, clump_on_object_deleted)
-   */
+/* A macro and not a function, to match the original's code in actor_find_known_prop,
+   actor_resolve_object_prop and clump_on_object_deleted. */
 #define prop_get(prop_index) ((s_ai_prop *)(g_props->data + ((prop_index) & 0xffff) * sizeof(s_ai_prop)))
 
 inline s_prop_datum *prop_ref_get(long prop_ref_index)

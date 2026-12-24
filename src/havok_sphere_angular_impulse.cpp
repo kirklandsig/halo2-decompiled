@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
+// A sphere scales angular impulses by its inverse inertia and accumulates forces for the next step.
 #include "sphere_motion.h"
-// Havok (third-party physics library): accumulating vectors into a body's
-// sums.
 #include <xmmintrin.h>
 
 // @retail 0x319bb0

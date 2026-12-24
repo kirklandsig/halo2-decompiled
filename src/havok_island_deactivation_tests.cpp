@@ -1,8 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): two timers advanced by a step; when
-// one passes its period every entry's listener is asked to act, and the
-// answer says whether all of them did (the first timer also waits for five
-// successful rounds in a row).
+// Two timers poll the island's entities to decide when the island can sleep. Every entity must have
+// a listener and vote in favor. If both timers are due, the first takes priority.
 
 struct s_havok_deactivation_vote
 {
@@ -55,7 +53,8 @@ public:
 	s_havok_deactivation_vote havok_island_can_deactivate(float const *step);
 };
 
-// Asks every entity at set intervals whether it is at rest and tells whether the island may sleep.
+// Starting at zero, the first timer counts five unanimous votes and allows sleep on the sixth. A
+// failed vote leaves the count intact. The second timer needs only one unanimous vote.
 // @retail 0x316b30
 s_havok_deactivation_vote c_havok_island_deactivation_timers::havok_island_can_deactivate(float const *step)
 {

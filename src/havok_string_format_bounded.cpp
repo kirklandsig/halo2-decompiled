@@ -1,17 +1,15 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): formatting into a buffer of a given
-// size, through the C library.
+// Havok limits formatted output to a byte count supplied by the caller.
+// If the output fills the buffer, it can lack a terminating zero.
 #include <stdio.h>
 #include "havok_string_operations.h"
 
-// Formats text into a buffer of a given size from a list of arguments.
 // @retail 0x2d8c90
 int __cdecl havok_string_format_argument_list(char *buffer, unsigned int count, char const *format, va_list arguments)
 {
 	return _vsnprintf(buffer, count, format, arguments);
 }
 
-// Formats text into a buffer of a given size.
 // @retail 0x2d8ca0
 int __cdecl havok_string_format_with_limit(char *buffer, unsigned int count, char const *format, ...)
 {

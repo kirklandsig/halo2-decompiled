@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* WEAPON_FIRE_EVENT.CPP: the fire event of a weapon (built with SSE, apart from
-   its neighbours in simulation_item_events.cpp) */
+/* The network event of a weapon that fires: this file holds the part that plays the shot on the receiving
+   machine. The rest of the event is in simulation_item_events.cpp. */
 
 #include "unit_requests.h"
 #include "effects.h"
@@ -11,6 +11,7 @@
 #include <string.h>
 #include <xmmintrin.h>
 
+/* an entry of the object table */
 struct s_z_event_header
 {
     word identifier;
@@ -26,7 +27,7 @@ void __stdcall weapon_fire_pending_barrels(long weapon_index);
 transform4x3f *object_nodes_get(long object_index, long *count);
 point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *result);
 
-/* a unit's object relevance (0x24 bytes, at +0x1c8), which simulation_aim_target_to_object fills */
+/* what a unit aims at (0x24 bytes, at +0x1c8 of the unit) */
 struct s_object_relevance_source
 {
     long object_index, identifier;
@@ -38,6 +39,7 @@ struct s_object_relevance_source
 };
 typedef char assert_object_relevance_source_size[(sizeof(s_object_relevance_source) == 0x24) ? 1 : -1];
 
+/* the same as it is sent, with a simulation entity in place of the object */
 struct s_object_relevance_result
 {
     real first, second;
@@ -45,7 +47,9 @@ struct s_object_relevance_result
 };
 void simulation_aim_target_to_object(s_object_relevance_result const *source, s_object_relevance_source *result);
 
-/* the data of a weapon-fire event (0x44 bytes, c_weapon_fire_event::v2) */
+/* The data of the event (0x44 bytes). slot is the weapon's place among the unit's four. If
+   has_relative_aim_point is set, point is relative to the given node of the event's second entity. The
+   attachment is the target that the weapon has locked on to and the marker on it. */
 struct s_weapon_fire_event_data
 {
     long slot;
@@ -97,8 +101,10 @@ struct s_fire_event_barrel
 };
 typedef char assert_fire_event_barrel_size[(sizeof(s_fire_event_barrel) == 0xec) ? 1 : -1];
 
-/* applies a weapon-fire event: the firing unit's object relevance and target
-   point, the barrel's attachment, then fires the weapon's barrel */
+/* Plays a shot: turns the unit to the direction of the shot, gives it and the weapon the targets that the
+   sender had, and fires the barrel. The first entity is the unit, or the weapon itself when nobody holds it; a
+   dead unit does not fire. A shot by the gunner of the unit uses the gunner's aim. The aim point is marked as
+   valid only for this shot. Returns whether the weapon was found and fired. */
 // @retail 0xa2ba0
 bool c_weapon_fire_event::v11(long a, long const *entities, long c, void const *data)
 {

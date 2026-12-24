@@ -1,6 +1,5 @@
-/* ONLINE_Y_MENU_SELECTED_PLAYER.H: the online Y menu's player
-   selected list (settings_and_options_screens.cpp) and the screen that holds it
-   (online_y_menu_selected_player.cpp) */
+/* The list of what can be done to the player who is selected in the online Y menu. Its functions are in
+   settings_and_options_screens.cpp, the screen that holds it in online_y_menu_selected_player.cpp. */
 
 #ifndef ONLINE_Y_MENU_SELECTED_PLAYER_H
 #define ONLINE_Y_MENU_SELECTED_PLAYER_H
@@ -8,8 +7,8 @@
 #include "base_definitions.h"
 #include "screen_widgets.h"
 
-/* "Y-menu player selected list" (vtable 0x45bb78): what can be done to the
-   player the online Y menu selected */
+/* The list of actions (vtable 0x45bb78). mode is the mode of its screen: 0 any player, 1 a friend, 2 a clan
+   member, 3 a recent player, 4 a player of the postgame statistics. */
 class c_y_menu_player_selected_list : public c_ui_item_list
 {
 public:
@@ -17,9 +16,9 @@ public:
 
 	virtual void v1();
 	virtual void v3();
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	/* the original shares the code of c_legalese_acceptance_list here */
 	virtual void *get_item_data() { return items; }
-	/* folded with c_profile_select_list's (settings_and_options_screens.cpp) */
+	/* the original shares the code of c_profile_select_list here */
 	virtual long get_item_count() { return 6; }
 	virtual void v20(c_ui_widget *item, long unused);
 
@@ -31,7 +30,8 @@ public:
 	bool has_built_actions;
 };
 
-/* opens the clan member screen on the selected player (settings_and_options_screens.cpp) */
+/* Opens the screen that shows a message the selected player sent; value is the kind of message, one of the
+   modes above. */
 c_ui_screen *xbox_live_message_display_screen_open(long user_flags, long value);
 
 #endif

@@ -1,11 +1,9 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): merges two sorted runs of one axis's
-// interval endpoints back into place, telling each object where its
-// endpoints now sit.
+// Batch changes move endpoints in the sorted list for one sweep axis. Each box records
+// the new positions of its endpoints so later queries can find them directly.
+
 #include "havok_referenced_objects.h"
 
-// an array of longs whose storage comes from the allocator's stack area
-// (src/havok_axis_sweep.cpp)
 struct s_havok_long_array
 {
 	long *data;
@@ -22,6 +20,7 @@ struct s_havok_long_array
 	}
 };
 
+// The temporary copy of the first run uses the allocator's stack storage.
 struct s_havok_stack_long_array : s_havok_long_array
 {
 	long *stack_block;
@@ -31,19 +30,16 @@ struct s_havok_stack_long_array : s_havok_long_array
 	~s_havok_stack_long_array();
 };
 
-// one end of an object's interval on an axis: its position, whose low bit
-// says whether it is the upper end, and the object's index
+// The low bit of the position marks an upper endpoint.
 struct s_havok_axis_endpoint
 {
 	unsigned short value;
 	unsigned short object;
 };
 
-// where each axis's lower and upper endpoint index sits in an object's
-// 16-byte record, in bytes
+// Each pair gives the byte offsets of the lower and upper slots in a 16-byte box record.
 static const long g_havok_sweep_endpoint_offsets[6] = {8, 10, 0, 4, 2, 6};
 
-// the endpoint at out, recorded in its object as sitting at its index
 inline void havok_sweep_record_endpoint_slot(s_havok_axis_endpoint const *out, s_havok_axis_endpoint const *endpoints, char *objects, long axis)
 {
 	long const index = out - endpoints;
@@ -51,21 +47,20 @@ inline void havok_sweep_record_endpoint_slot(s_havok_axis_endpoint const *out, s
 	*(unsigned short *)(objects + out->object * 16 + offset) = (unsigned short)index;
 }
 
-// the indices of the endpoints to remove
 struct s_havok_removed_slots
 {
 	unsigned short *indices;
 	long count;
 };
 
-// each object's new index, by its old one
+// The old box index selects the new index after compaction.
 struct s_havok_box_renumbering
 {
 	unsigned short *new_index;
 };
 
 void __cdecl havok_array_set_capacity(void *array, long capacity, long element_size);
-// the order the sort compares by, an empty object passed by value
+// The sort takes its ordering argument by value.
 struct s_havok_slot_order
 {
 };
@@ -83,8 +78,8 @@ public:
 	void havok_sweep_axis_remove_slots(char *objects, s_havok_removed_slots *removed, long axis, s_havok_box_renumbering const *renumbering);
 };
 
-// the first run (after the sentinel at the start) is copied aside, then the
-// two runs are merged into the list
+// Copy the old run aside so the merge can overwrite it. Leave the leading sentinel
+// and any entries before the first new endpoint in place.
 // @retail 0x2e2190
 void c_havok_sweep_axis_editor::havok_sweep_axis_merge_runs(char *objects, long first_count, long second_count, long axis)
 {
@@ -141,9 +136,8 @@ void c_havok_sweep_axis_editor::havok_sweep_axis_merge_runs(char *objects, long 
 	}
 }
 
-// the endpoints at the removed indices taken out, the rest moved down, each
-// renumbered to its object's new index, and the objects told where their
-// endpoints now sit
+// Sort the slots to remove and close the gaps in one pass. Even endpoints before the
+// first gap need new box indices because the boxes have already moved.
 // @retail 0x2e2370
 void c_havok_sweep_axis_editor::havok_sweep_axis_remove_slots(char *objects, s_havok_removed_slots *removed, long axis, s_havok_box_renumbering const *renumbering)
 {

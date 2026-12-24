@@ -1,7 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a second copy of havok_tree_query_closest_points_swapped's query: the
-// two sides swapped for the tree query, into a collector of the nearest
-// result; and a cast of a box through a grid.
+// MOPP queries use the tree as the second body. Closest-point queries can reverse the pair,
+// while linear casts sweep the moving body's bounding box through the tree's grid.
 #include "havok_timer_marks.h"
 #include <xmmintrin.h>
 #include "havok_flip_collectors.h"
@@ -11,7 +10,7 @@ struct s_havok_distance_query_input;
 
 void __cdecl havok_tree_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector);
 
-// a collector that starts with no result: the largest float as its distance
+// The largest finite distance means the collector has no hit yet.
 class c_havok_mopp_nearest_base
 {
 public:
@@ -29,17 +28,14 @@ public:
 	long value;
 };
 
-// Finds closest points to a mopp given as the first shape and turns the results back.
+// When the MOPP comes first, reverse the query and report points in the caller's body order.
 // @retail 0x2eb610
 void __cdecl havok_mopp_query_closest_points_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, long value)
 {
-	/* the caller's collector, wrapped in the one that turns what the
-	   swapped query finds back (retail table 0x412970) */
 	c_havok_flip_point_collector collector((c_havok_collision_point_collector *)value);
 	havok_tree_query_closest_points(b, a, input, &collector);
 }
 
-// three axes and a position (0x2da4d0)
 struct c_query_transform
 {
 	__m128 axes[3];
@@ -55,7 +51,6 @@ struct s_havok_turned_direction
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
-// a box given by its two corners
 struct s_havok_mopp_cast_box
 {
 	__m128 minimum;
@@ -71,11 +66,10 @@ public:
 	virtual void slot_3() {}
 	virtual void slot_4() {}
 	virtual long count() { return 0; }
-	// the shape's bounds under a transform, widened by a tolerance
+	// The tolerance expands the bounds after the transform.
 	virtual void bounds(c_query_transform const *transform, float tolerance, s_havok_mopp_cast_box *out) const {}
 };
 
-// where a body sits: two vectors, then its transform
 struct s_havok_mopp_cast_placement
 {
 	__m128 field_0;
@@ -83,7 +77,6 @@ struct s_havok_mopp_cast_placement
 	c_query_transform transform;
 };
 
-// one side of a query
 struct s_havok_mopp_cast_side
 {
 	c_havok_mopp_cast_shape const *shape;
@@ -92,7 +85,6 @@ struct s_havok_mopp_cast_side
 	s_havok_mopp_cast_side const *parent;
 };
 
-// a cast's input: the tolerance and the path the first side moves along
 struct s_havok_mopp_cast_input
 {
 	void *dispatcher;
@@ -105,7 +97,7 @@ struct s_havok_mopp_cast_input
 class c_havok_swept_shape_type;
 struct s_havok_sweep_grid_holder;
 
-// a segment and the direction it sweeps (havok_grid_sweep_box)
+// Start and end trace the box centre. The direction field holds the padded half extents.
 struct s_havok_grid_sweep_input
 {
 	__m128 start;
@@ -131,18 +123,17 @@ public:
 	long field_28;
 	s_havok_grid_sweep_input const *input;
 
-	void havok_grid_sweep_box(s_havok_grid_sweep_input const *input_, long arg_1, long arg_2);
+	void havok_grid_sweep_box(s_havok_grid_sweep_input const *input_, long hit_collector, long start_collector);
 };
 
-// a vector of four copies of a float
 inline __m128 havok_vector_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// the first side's box, taken into the second side's frame, swept along the
-// path through the second side's grid
+// Express the box and its path in the grid's local coordinates. The tolerance expands the
+// shape bounds and is added again to the half extents used by the grid walker.
 // @retail 0x2eb670
 void __cdecl havok_mopp_query_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {

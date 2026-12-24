@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* ANIMATION_CACHE.CPP: the xbox animation cache, which streams the animation
-   graphs' resources into blocks of a physical memory allocator
-   (0x123180..0x123b00). */
+/* The animation cache: it loads the resources of the animation graphs into blocks of its own memory when an
+   animation needs them, or ahead of that when they are requested, and frees the blocks that have not been
+   used for the longest time. */
 
 #include <xtl.h>
 #include "base_definitions.h"
@@ -13,6 +13,7 @@
 #include "globals.h"
 #include "async.h"
 
+/* by request priority: 0 needed now, 1 urgent, 2 predicted */
 const s_animation_cache_priority g_animation_cache_priorities[3] =
 {
 	{ 8, 0, 0 },
@@ -20,23 +21,22 @@ const s_animation_cache_priority g_animation_cache_priorities[3] =
 	{ 2, 20, 50 },
 };
 
-/* the cache's physical memory ("xbox animation cache") */
+/* the allocator of the cache's blocks, and the memory that they lie in */
 s_physical_object *g_animation_cache_physical_memory;
 dword g_animation_cache_memory;
 long g_animation_cache_memory_size;
 long g_animation_cache_page_count;
 
-/* the loads, one per block of the memory ("xbox animation") */
+/* the loads, one for each block, at the block's index */
 s_record_pool *g_animation_cache_loads;
-/* the requests waiting to be loaded ("xbox predicted animations") */
+/* the requests that wait to be loaded */
 s_record_pool *g_animation_cache_requests;
-/* when a full request array may next be noted (GetTickCount, every 30 s) */
+/* The system time in milliseconds from which a full request array is noted again, 30 seconds after the last
+   time. Nothing else comes of it. */
 dword g_animation_cache_request_full_time;
-/* whether the cache exists, and whether it streams resources */
 bool g_animation_cache_initialized;
 bool g_animation_cache_active;
 
-/* how many times the cache has been updated */
 long g_animation_cache_update_count;
 
 void animation_cache_process_requests(void);
@@ -48,8 +48,8 @@ bool __stdcall animation_cache_block_busy(long block_index);
 long cache_file_queue_location_read(dword location, long size, void *buffer, dword *bytes_read, bool *done, long type, long priority);
 bool async_task_set_priority(long job, long priority);
 
-/* allocates the cache's memory (smaller from stage 2 on) and hands its pages
-   to the physical memory */
+/* Allocates the cache's memory, 4 MB up to stage 1 and 3 MB from stage 2 on, and gives the allocator its
+   pages of 2 KB. */
 // @retail 0x123230
 void __stdcall animation_cache_memory_initialize(long stage)
 {
@@ -74,7 +74,7 @@ void __stdcall animation_cache_memory_initialize(long stage)
 	}
 }
 
-/* takes the cache's pages back from the physical memory */
+/* Takes the pages back from the allocator, which frees every block. The memory itself is not freed here. */
 // @retail 0x1232e0
 void animation_cache_memory_dispose(void)
 {
@@ -87,7 +87,7 @@ void animation_cache_memory_dispose(void)
 	}
 }
 
-/* the request waiting for a resource, or NONE */
+/* Gets the index of the request that waits for a resource, or NONE. */
 // @retail 0x123680
 long animation_cache_find_request(s_cache_resource *resource)
 {
@@ -114,8 +114,8 @@ long animation_cache_find_request(s_cache_resource *resource)
 	return result;
 }
 
-/* asks for a resource ahead of its use: queues a request for it, or marks
-   its block as recently used if it is loaded already */
+/* Asks for a resource ahead of its use: adds a request for it, or marks its block as used recently if it is
+   loaded already. A request is lost when the array is full. */
 // @retail 0x1236f0
 void animation_cache_request_resource(s_cache_resource *resource, bool urgent)
 {
@@ -157,8 +157,7 @@ void animation_cache_request_resource(s_cache_resource *resource, bool urgent)
 	}
 }
 
-/* the resource's data, loading it now (and waiting for it) if it is not
-   loaded */
+/* Gets the data of a resource. One that is not loaded is loaded now, and the game waits until it is there. */
 // @retail 0x1237e0
 void *animation_cache_get_resource(s_cache_resource *resource, long name)
 {
@@ -192,7 +191,8 @@ void *animation_cache_get_resource(s_cache_resource *resource, long name)
 	return (void *)(g_animation_cache_memory + (block->offset << g_animation_cache_physical_memory->page_shift));
 }
 
-/* creates the load and request arrays and the physical memory, once */
+/* Creates the arrays of loads and requests and the allocator, which has no pages until
+   animation_cache_memory_initialize. */
 // @retail 0x123180
 void animation_cache_initialize(void)
 {
@@ -208,7 +208,6 @@ void animation_cache_initialize(void)
 	}
 }
 
-/* deletes the load and request arrays and the physical memory */
 // @retail 0x123310
 void animation_cache_dispose(void)
 {
@@ -233,7 +232,7 @@ void animation_cache_dispose(void)
 	g_animation_cache_initialized = false;
 }
 
-/* starts streaming: empties the load and request arrays and marks them valid */
+/* Starts streaming, with no loads and no requests. */
 // @retail 0x1233a0
 void animation_cache_activate(void)
 {
@@ -253,7 +252,7 @@ void animation_cache_activate(void)
 	}
 }
 
-/* stops streaming: frees every block and marks the arrays invalid */
+/* Stops streaming: frees every block and marks the arrays as not valid. */
 // @retail 0x1233f0
 void animation_cache_deactivate(void)
 {
@@ -272,8 +271,8 @@ void animation_cache_deactivate(void)
 	}
 }
 
-/* each update: advances the physical memory's clock and loads what is
-   requested */
+/* Starts a new tick of the allocator's clock, lifts its limits and starts loading what is requested. The
+   state is cleared and the clock read through volatile to match the original's code. */
 // @retail 0x123430
 void animation_cache_update(void)
 {
@@ -293,8 +292,9 @@ void animation_cache_update(void)
 	}
 }
 
-/* allocates a block for a resource; when there is no room and flush is set,
-   ages every block up to three times to make room */
+/* Gets a block for a resource, or NONE. With flush set, when there is no room, it moves the clock on up to
+   three ticks, so that blocks used in this tick may be freed too, and also gives up blocks that are still
+   loading. */
 // @retail 0x1234a0
 long animation_cache_allocate_block(s_cache_resource *resource, long allocation_limit, bool flush)
 {
@@ -332,7 +332,7 @@ long animation_cache_allocate_block(s_cache_resource *resource, long allocation_
 	return block_index;
 }
 
-/* allocates a block and a load for a resource at a priority, or NULL */
+/* Gets a block and a load for a resource, or NULL when there is no room at this priority. */
 // @retail 0x123550
 s_animation_cache_load *animation_cache_load_new(s_cache_resource *resource, long priority)
 {
@@ -353,8 +353,9 @@ s_animation_cache_load *animation_cache_load_new(s_cache_resource *resource, lon
 	return result;
 }
 
-/* starts the async read of a load's resource into its block; a priority 0
-   load is waited for */
+/* Starts to read a load's resource into its block, in whole sectors of 512 bytes; with priority 0 it waits
+   for the end. name is not used for anything: the copies through name_pointer and read are there to match the
+   original's code. */
 // @retail 0x1235b0
 void animation_cache_load_begin(s_animation_cache_load *load, long name, long priority)
 {
@@ -390,7 +391,7 @@ void animation_cache_load_begin(s_animation_cache_load *load, long name, long pr
 	((s_physical_block *)g_animation_cache_physical_memory->blocks->data)[load->resource->block_index & 0xffff].time = g_animation_cache_physical_memory->time - g_animation_cache_priorities[priority].age;
 }
 
-/* waits for a load's read still in flight; whether it had to */
+/* Waits for a load if its read is not done yet, raising the priority of the read; true if it had to wait. */
 // @retail 0x1237a0
 bool animation_cache_load_wait(s_animation_cache_load *load)
 {
@@ -409,7 +410,7 @@ bool animation_cache_load_wait(s_animation_cache_load *load)
 	return result;
 }
 
-/* the physical memory's busy callback: whether a block's read is in flight */
+/* Tells the allocator whether a block is still being read into. */
 // @retail 0x1238b0
 bool __stdcall animation_cache_block_busy(long block_index)
 {
@@ -423,7 +424,8 @@ bool __stdcall animation_cache_block_busy(long block_index)
 	return result;
 }
 
-/* the physical memory's delete callback: forgets a block's load */
+/* Called by the allocator when it frees a block: waits for the read into it and marks the resource as not
+   loaded. */
 // @retail 0x1238f0
 void __stdcall animation_cache_block_delete(long block_index)
 {
@@ -434,7 +436,6 @@ void __stdcall animation_cache_block_delete(long block_index)
 	record_pool_release(g_animation_cache_loads, block_index);
 }
 
-/* how many loads are still reading */
 // @retail 0x123970
 long animation_cache_count_pending_loads(void)
 {
@@ -455,7 +456,7 @@ long animation_cache_count_pending_loads(void)
 	return count;
 }
 
-/* steps a datum iterator, keeping the current datum */
+/* moves the iterator to the next element and returns it, or NULL at the end */
 static __forceinline byte *request_datum_iterator_next(s_data_datum_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
@@ -478,8 +479,9 @@ static __forceinline byte *request_datum_iterator_next(s_data_datum_iterator *it
 	return result;
 }
 
-/* turns up to 8 waiting requests into loads (urgent ones first) while the
-   async queue is short */
+/* Starts loads for the waiting requests, the urgent ones first, as long as fewer than 8 loads are under way.
+   It does nothing while more than 25 other tasks wait to be done in the background. A request without room
+   for its block stays. */
 // @retail 0x1239d0
 void animation_cache_process_requests(void)
 {

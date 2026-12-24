@@ -1,8 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
-/* NETWORK_SESSION_PLAYER_ADD.CPP: the host takes a player a peer adds, or refuses it.
-   Retail keeps all three arguments on the stack (ret 0xc); its only caller
-   is the message handler's handle_player_add. The disabled copy in
-   src/network_session_host_and_peers.cpp is the same body. */
+/* The host handles a peer's request to add a player to one of its four local slots.
+   A refusal echoes the slot and player identity so the peer can match it to the request. */
+
 #include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -34,6 +33,8 @@ struct s_network_message_player_refuse
 long network_session_find_member_by_channel(c_network_game_session *session, long channel_index);
 long network_session_add_local_player(c_network_game_session *session, long member_index, long slot, const dword *identity);
 
+// A true result means the host handled the request, even if it refused the player.
+// The only caller, handle_player_add, passes all three arguments on the stack to match the original's code.
 // @retail 0x5efd0 standard
 bool __stdcall network_session_handle_player_add(c_network_game_session *session, long remote_index, const void *data)
 {

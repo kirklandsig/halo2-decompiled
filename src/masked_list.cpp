@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* MASKED_LIST.CPP: calls a procedure for the entries of a list whose
-   masks match */
+/* The renderer uses masked lists to visit visible clusters for decals and visible lights
+   for lens flares. */
 
 #include "base_definitions.h"
 
@@ -15,6 +15,8 @@ struct s_masked_list
 	long *values;
 };
 
+// An entry qualifies if it shares any bit with the requested mask. A mask of 0xffff includes
+// even entries with no bits set. The callback receives the low 16 bits of the requested mask.
 // @retail 0x163cd0
 void masked_list_iterate(s_masked_list const *list, long mask, masked_list_proc proc)
 {

@@ -1,4 +1,6 @@
 // @flags /O1 /Oi /Gr
+// Each asynchronous save keeps a copy of the profile in the request until the write finishes.
+
 #include "base_definitions.h"
 #include "saved_game_file_tasks.h"
 #include <string.h>
@@ -8,32 +10,34 @@ struct s_player_profile;
 struct s_player_profile_settings;
 struct s_storage_request;
 
-s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_group *arg_0, byte arg_1);
-void __stdcall saved_game_request_free(void *arg_0);
-void saved_game_show_progress(long arg_0, s_storage_request *arg_1, long arg_2);
-bool player_profile_store(long arg_0, s_player_profile *arg_1);
-bool player_profile_store_async(s_player_profile *arg_0, long arg_1, s_saved_game_file_task *arg_2);
+s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_group *slots, byte option);
+void __stdcall saved_game_request_free(void *pointer);
+void saved_game_show_progress(long controller, s_storage_request *request, long title);
+bool player_profile_store(long file_index, s_player_profile *profile);
+bool player_profile_store_async(s_player_profile *profile, long file_index, s_saved_game_file_task *task);
 
-// Copies a player profile into a save request and falls back to a synchronous save if no request remains.
+// If allocation fails, the game saves synchronously. A standalone save also retries
+// synchronously if the write fails to start. Otherwise its progress screen handles cleanup.
+// Grouped saves leave cleanup to the batch even when the write fails to start.
 // @retail 0x2153dd
-void __stdcall player_game_store_profile(long arg_0, long arg_1, s_player_profile_settings *arg_2, long arg_3)
+void __stdcall player_game_store_profile(long controller, long file_index, s_player_profile_settings *settings, long slots)
 {
-    s_storage_request *local_0 = saved_game_request_allocate((c_saved_game_request_group *)arg_3, true);
-    if (local_0)
+    s_storage_request *request = saved_game_request_allocate((c_saved_game_request_group *)slots, true);
+    if (request)
     {
-        s_player_profile *local_1 = (s_player_profile *)((byte *)local_0 + 0x114);
-        memcpy(local_1, arg_2, 0x1e0);
-        if (player_profile_store_async(local_1, arg_1, (s_saved_game_file_task *)local_0))
+        s_player_profile *profile_copy = (s_player_profile *)((byte *)request + 0x114);
+        memcpy(profile_copy, settings, 0x1e0);
+        if (player_profile_store_async(profile_copy, file_index, (s_saved_game_file_task *)request))
         {
-            if (!arg_3)
-                saved_game_show_progress(arg_0, local_0, 0x15000715);
+            if (!slots)
+                saved_game_show_progress(controller, request, 0x15000715);
         }
-        else if (!arg_3)
+        else if (!slots)
         {
-            saved_game_request_free(local_0);
-            local_0 = NULL;
+            saved_game_request_free(request);
+            request = NULL;
         }
     }
-    if (!local_0)
-        player_profile_store(arg_1, (s_player_profile *)arg_2);
+    if (!request)
+        player_profile_store(file_index, (s_player_profile *)settings);
 }

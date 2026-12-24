@@ -1,4 +1,5 @@
 // @flags /O2 /GL-
+// The contact manager updates persistent solver contacts and tells listeners about processed pairs.
 #include "havok_constraint_manager.h"
 
 struct s_havok_identified_contact_point
@@ -12,8 +13,8 @@ struct s_havok_contact_update_list
 	long size;
 };
 
-// Refresh persistent points through the id map, then notify listeners when
-// the per-pair delay expires.
+// Contact IDs map incoming points to solver slots. Both bodies share a notification countdown
+// that skips the smaller of their two delays between events.
 // @retail 0x318fb0
 void c_havok_contact_constraint_manager::processed(s_havok_contact_entity_body const *first,
 	s_havok_contact_entity_body const *second, void const *, void const *input)

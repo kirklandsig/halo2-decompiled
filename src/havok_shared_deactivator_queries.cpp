@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// A one-byte query result returned through MSVC's hidden result pointer.
+// The shared deactivator returns false for both deactivation checks.
+// Each check writes a one-byte result through a hidden return pointer.
 #include "havok_shared_deactivator.h"
 
 // @retail 0x3192a0

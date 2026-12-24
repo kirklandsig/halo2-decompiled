@@ -1,4 +1,7 @@
 // @flags /O2 /Gr
+/* Walks over the actors of a clump and over the props of an actor, and the tests whether an object stands
+   on the ground, so that its place in the pathfinding data can be found. */
+
 #include "base_definitions.h"
 #include "ai_clumps.h"
 #include "globals.h"
@@ -10,6 +13,7 @@ struct s_clump_view
 	byte unknown1c[0x34];
 };
 
+/* an actor (g_actors) as the walks read it: its first prop reference and the next actor of its clump */
 struct s_clump_object_view
 {
 	byte unknown0[0x58];
@@ -19,6 +23,7 @@ struct s_clump_object_view
 	byte unknown84[0x804];
 };
 
+/* a prop reference (g_prop_references) of an actor */
 struct s_node_view
 {
 	byte unknown0[0x2c];
@@ -63,10 +68,9 @@ struct s_game_object_header
 	s_game_object *object;
 };
 
-
 #define OBJECT(index) (((s_game_object_header *)(g_object_headers->data) + ((index) & 0xffff))->object)
 
-// Starts an actor iterator at the first member of the clump.
+// Starts a walk over the actors of a clump.
 // @retail 0x26bda0
 void clump_actor_iterator_begin(long clump_index, s_iterator *iterator)
 {
@@ -74,7 +78,7 @@ void clump_actor_iterator_begin(long clump_index, s_iterator *iterator)
 	iterator->next = clump->first_object;
 }
 
-// Returns the next clump member and saves its index, or returns null at the end.
+// Returns the next actor of the clump and keeps its index in the iterator, or returns null at the end.
 // @retail 0x26bdd0
 s_clump_object_view *clump_advance_member_walk(s_iterator *iterator)
 {
@@ -91,7 +95,7 @@ s_clump_object_view *clump_advance_member_walk(s_iterator *iterator)
 	return object;
 }
 
-// Starts an iterator at the first prop reference belonging to the actor.
+// Starts a walk over the prop references of an actor. The index is the actor's, not a clump's.
 // @retail 0x26be00
 void actor_prop_iterator_begin(long clump_index, s_iterator *iterator)
 {
@@ -99,7 +103,7 @@ void actor_prop_iterator_begin(long clump_index, s_iterator *iterator)
 	iterator->next = object->first_prop_index;
 }
 
-// Returns the next actor prop reference and saves its index, or returns null at the end.
+// Returns the actor's next prop reference and keeps its index in the iterator, or returns null at the end.
 // @retail 0x26be30
 s_node_view *actor_advance_contact_walk(s_iterator *iterator)
 {
@@ -116,7 +120,8 @@ s_node_view *actor_advance_contact_walk(s_iterator *iterator)
 	return node;
 }
 
-// Allows a ground location update unless the biped uses walking physics and is airborne.
+// Tells whether the biped's location on the ground can be updated: not while it is airborne in physics mode
+// 1. In the other modes it always can.
 // @retail 0x26be60
 bool biped_can_update_ground_location(long object_index)
 {
@@ -129,7 +134,8 @@ bool biped_can_update_ground_location(long object_index)
 	return true;
 }
 
-// Rejects an airborne walking biped or creature at the root of the object hierarchy.
+// Tells whether the location of the object at the top of the hierarchy can be updated: not while it is a
+// biped (type 0) or creature (type 12) that is airborne in physics mode 1.
 // @retail 0x26be90
 bool path_can_update_root_location(long object_index)
 {
@@ -163,7 +169,9 @@ bool path_can_update_root_location(long object_index)
 	}
 }
 
-// Accepts a biped with a surface or a probe this tick, or a creature that passes the ground check.
+// Tells whether the ground below the object at the top of the hierarchy is known: a biped has a ground
+// surface or looked for one this tick, a creature is not airborne in physics mode 1. Other objects never
+// qualify.
 // @retail 0x26bf10
 bool path_can_use_ground_contact(long object_index)
 {

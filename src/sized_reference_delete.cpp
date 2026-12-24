@@ -1,9 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* SIZED_REFERENCE_DELETE.CPP: the deleting destructor of the sized
-   reference base (vtable 0x452c30) that frees itself to the allocator at
-   g_havok_memory_allocator with the size it keeps in its first word; the same layout as
-   the base in src/simulation_object_correction_choice.cpp. (src/simulation_object_motion.cpp holds other
-   functions.) */
+/* The deleting destructor of c_sized_reference_base, the base of the physics library's reference counted
+   objects that know their own size. It gives the object back to g_havok_memory_allocator with the size in
+   memory_size. Its code comes from the class in havok_sized_reference.h. */
 
 #include "havok_sized_reference.h"
 

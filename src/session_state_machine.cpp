@@ -1,8 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* SESSION_STATE_MACHINE.CPP: one update of the session manager's state machine:
-   the owner's helper first, then every requested change of state (the old
-   state leaves, the new one enters with the request's data), then the
-   current state's update, until it is done and no change is pending */
+/* The session manager handles queued join requests once per update. It then runs the
+   current state and any states it enters until no further work is pending. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -12,7 +10,8 @@
 void __stdcall session_client_update_requests(void *object);
 void session_owner_update(s_session_owner_view *owner);
 
-// Answers join requests, changes the session state as asked and updates it until nothing is pending.
+// State changes take priority over another update. The old state sees its successor on exit,
+// and the new state receives its predecessor and the data saved by session_owner_request_state.
 // @retail 0x6dec0
 void session_owner_update(s_session_owner_view *owner)
 {
@@ -29,6 +28,7 @@ void session_owner_update(s_session_owner_view *owner)
 			long current = owner->mode;
 
 			owner->is_changing_state = true;
+			// A request for the current state clears the pending flag but skips both callbacks.
 			if (current != next)
 			{
 				c_session_state *from = owner->states[current];

@@ -1,18 +1,15 @@
 // @flags /O2 /GL-
+// An impulse changes the sphere's linear velocity by the impulse divided by its mass.
+// The offset from the centre determines how much spin the impulse adds.
 #include "sphere_motion.h"
-// Havok (third-party physics library): an impulse applied to a body at a
-// point: its velocity changed by the impulse over its mass, and its turning
-// velocity by the turn the impulse gives about its position.
 #include <xmmintrin.h>
 
-// a vector of four copies of a float
 inline __m128 havok_sphere_impulse_splat(float value)
 {
 	__m128 single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// the cross product of two vectors
 inline __m128 havok_sphere_impulse_cross(__m128 const &a, __m128 const &b)
 {
 	return _mm_sub_ps(

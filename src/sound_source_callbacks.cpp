@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* SOUND_SOURCE_CALLBACKS.CPP: the sound source types (the callback tables at
-   0x444afc..0x444b7c) and their callbacks built without /arch:SSE
-   (sound_source_updates.cpp has the rest) */
+/* The kinds of source that a sound can have. Each is a table of callbacks that a playing sound calls to find
+   its position, to move its unit's animation and to clean up when it stops. The callbacks that find the
+   position and move the animation are in sound_source_updates.cpp. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -12,7 +12,8 @@
 #define TRUE 1
 
 void unit_animation_clear_sound_trigger(long object_index, long value);
-// Clears the unit animation trigger associated with the sound that stopped.
+
+// Clears a sound that stopped from the animation state of the unit that made it.
 // @retail 0x18c8c0
 void __stdcall sound_source_on_object_stop(long object_index, long source_index, long unused)
 {
@@ -23,7 +24,7 @@ void __stdcall sound_source_on_object_stop(long object_index, long source_index,
 	}
 }
 
-// Clears the unit animation trigger if attached and frees the slot for the stopped impulse sound.
+// Does the same for an impulse sound, if it has an object, and frees the slot that the sound played in.
 // @retail 0x18c910
 void __stdcall sound_impulse_slot_release_on_completion(long object_index, long source_index, long unused)
 {
@@ -44,22 +45,24 @@ void __stdcall sound_impulse_slot_release_on_completion(long object_index, long 
 	}
 }
 
-// Checks whether two sound markers have identical contents.
+// Tells whether two sound markers are the same in every byte. Sounds on equal markers can share a voice.
 // @retail 0x18c960
 bool __stdcall sound_marker_is_equal(void const *a, void const *b)
 {
 	return memcmp(a, b, 0x28) == 0;
 }
 
-
-// Checks whether both weapon sounds identify the same unit as their holder.
+// Tells whether the same unit holds the weapons that make two sounds. The limits on how many voices one
+// source may use then count them as one source.
 // @retail 0x18c980
 bool __stdcall sound_source_has_same_holder(long a, s_sound_source_state const *state_a, long b, s_sound_source_state const *state_b)
 {
 	return state_a->holder_index != NONE && state_b->holder_index != NONE && state_a->holder_index == state_b->holder_index;
 }
 
-// Applies spatial settings from the sound class or a directional override from the source marker.
+// Changes the gains of a sound as its marker asks. Flag 1 of the marker applies the overrides of the sound's
+// class. Flag 2 turns off the output with a position and plays at full gain without one, with the marker's
+// own left and right gains. Returns whether the marker has any flag.
 // @retail 0x18c810
 bool __stdcall sound_source_on_spatialization(long object_index, long tag_index, s_sound_source_view const *source, s_sound_spatialization_view *spatialization)
 {
@@ -97,6 +100,8 @@ bool __stdcall sound_source_on_spatialization(long object_index, long tag_index,
 	return source->flags != 0;
 }
 
+/* The sources: an object, a weapon, an impulse sound's slot, and an object whose sound is played to the left
+   and right of the listener. */
 extern s_sound_source_callbacks const g_sound_source_object_callback_table = { sound_source_update_object, sound_source_on_voice_start, sound_source_on_voice_update, NULL, sound_source_on_object_stop, NULL, sound_marker_is_equal, NULL };
 extern s_sound_source_callbacks const g_sound_source_weapon_callback_table = { sound_source_update_object, sound_source_on_voice_start, sound_source_on_voice_update, NULL, sound_source_on_object_stop, NULL, sound_marker_is_equal, sound_source_has_same_holder };
 extern s_sound_source_callbacks const g_sound_source_impulse_callback_table = { sound_source_update_directional, sound_source_on_voice_start, sound_source_on_voice_update, sound_source_on_spatialization, sound_impulse_slot_release_on_completion, NULL, NULL, NULL };

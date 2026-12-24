@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): queries between the two sides of a
-// pair passed on to the function that runs them, with the sides changed.
+// The overlap and distance tests take the capsule first. The collectors report the triangle
+// first to preserve the order of the caller's pair.
 #include "havok_capsule_triangle.h"
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
@@ -8,7 +8,8 @@
 
 void __cdecl havok_capsule_triangle_penetrations(void const *a, void const *b, void const *input, void *collector);
 
-// the query with the two sides the other way round, its pairs passed on swapped back
+// The agent uses its saved triangle measurements and reports the pair if either contact
+// has negative separation.
 // @retail 0x2f7790
 void c_havok_triangle_capsule_agent::get_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
@@ -16,7 +17,7 @@ void c_havok_triangle_capsule_agent::get_penetrations(void const *a, void const 
 	havok_capsule_triangle_agent_penetrations(b, a, input, &swapped);
 }
 
-// the query with the two sides the other way round, its pairs passed on swapped back
+// The direct overlap test measures the triangle on each call.
 // @retail 0x2f77f0
 void __cdecl havok_triangle_capsule_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
@@ -24,7 +25,8 @@ void __cdecl havok_triangle_capsule_penetrations(void const *a, void const *b, v
 	havok_capsule_triangle_penetrations(b, a, input, &swapped);
 }
 
-// the query with the two sides the other way round, its hits passed on as seen from the other side
+// If the closer contact is within tolerance, the collector moves the point to the capsule
+// and turns the normal towards the triangle.
 // @retail 0x2f7850
 void c_havok_triangle_capsule_agent::get_closest_points(void const *a, void const *b, void const *input, void *collector)
 {

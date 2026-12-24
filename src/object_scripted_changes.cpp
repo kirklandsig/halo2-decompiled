@@ -1,14 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* OBJECT_SCRIPTED_CHANGES.CPP: object changes the scripts make: attaching an object to
-   another's marker, scaling an object and its children over time, and
-   setting an object's velocity in its own frame */
+/* Changes that scripts make to objects: attaching an object to another's marker, scaling an object and its
+   children over time, and setting an object's velocity along its own axes. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "vector_products.h"
 
-/* the object (a view of the object data) */
+/* The parts of an object read here. */
 struct s_scripted_object
 {
 	long definition_index;
@@ -31,7 +30,6 @@ struct s_scripted_object_header
 	s_scripted_object *object;
 };
 
-/* the object with the given datum index */
 PRIVATE __forceinline s_scripted_object *scripted_object_get(long object_index)
 {
 	s_record_pool *data = g_object_headers;
@@ -49,7 +47,8 @@ void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 void object_wake_with_parents(long object_index);
 void object_request_late_update(long object_index);
 
-/* attaches an object that has no parent to a marker of another object */
+/* Attaches other_object_index to a marker of object_index. It does nothing if the other object has a parent
+   already, or is a weapon, equipment or garbage (types 2 to 4) with bit 0 of its item flags set. */
 // @retail 0x10af20
 void object_attach_at_markers(long object_index, long marker_name, long other_object_index, long other_marker_name)
 {
@@ -62,7 +61,7 @@ void object_attach_at_markers(long object_index, long marker_name, long other_ob
 	}
 }
 
-/* scales an object and its children over a number of ticks */
+/* Scales an object and its children over a number of ticks, at 30 ticks a second. */
 // @retail 0x10af80
 void __stdcall object_scale_with_children(long object_index, real scale, short ticks)
 {
@@ -88,8 +87,8 @@ PRIVATE __forceinline void scripted_vector_scale(vector3f const *vector, real sc
 	result->k = vector->k * scale;
 }
 
-/* sets an object's linear velocity from speeds along its forward, left and up
-   axes */
+/* Sets an object's linear velocity from speeds along its forward, left and up axes. The object is woken
+   unless the new velocity is almost zero. */
 // @retail 0x10b010
 void object_set_velocity_along_axes(long object_index, real forward_speed, real left_speed, real up_speed)
 {

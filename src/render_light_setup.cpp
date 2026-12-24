@@ -1,3 +1,8 @@
+// @flags /O2 /Ob1 /Gr /arch:SSE
+/* Prepares the drawing of lights and shadows: which geometry a light reaches and which of it casts a shadow,
+   which shader variant each light pass uses and which objects get a finer shadow. Also projects points,
+   spheres and displacements to the screen. */
+
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "render_view_records.h"
@@ -8,7 +13,6 @@
 #include "vector_products.h"
 #include "vector_split.h"
 
-// @flags /O2 /Ob1 /Gr /arch:SSE
 #include "flags_storage.h"
 #include "projection_storage.h"
 
@@ -36,7 +40,8 @@ PRIVATE inline real bounds_vector_length(vector3f const *vector)
 	return (real)sqrt(vector->k * vector->k + vector->j * vector->j + vector->i * vector->i);
 }
 
-// Widens the cylinder about an axis until it holds the object, its children and its siblings.
+// Widens a cylinder about an axis through origin until it holds the bounding spheres of the object, its
+// children and its siblings. radial is its radius and axial its half length.
 // @retail 0x31f50
 void __stdcall object_shadow_bounds_extend(long index, point3f const *origin, vector3f const *axis, real *radial, real *axial)
 {
@@ -63,11 +68,13 @@ void __stdcall object_shadow_bounds_extend(long index, point3f const *origin, ve
 	}
 }
 
-/* ---- globals ---- */
+/* A flag of the light that is drawn: 0 it shines to all sides, 1 it has a second color, 2 it casts a shadow,
+   3 the shadow is filtered, 4 (with 5 clear) it is the simple shadow of an object, 5 it is the shadow of a
+   light, 6 it is the finer shadow of a marked object. */
 #define BIT(n) ((bool)((g_render_view_storage.flags >> (n)) & 1))
 long g_object_shadow_marker_count;
 
-/* the vector scaled and rotated into the camera's frame (no translation) */
+/* Scales the vector and turns it into the camera's axes; the camera's position is left out. */
 __inline void transform_vector(s_camera const *camera, vector3f const *v, vector3f *out)
 {
 	real x = v->i, y = v->j, z = v->k;
@@ -82,12 +89,14 @@ __inline void transform_vector(s_camera const *camera, vector3f const *v, vector
 	out->k = camera->right.k * x + camera->up.k * y + camera->forward.k * z;
 }
 
-/* the screen bounds of a sphere (centre p, radius) seen through the camera:
-   the tangents to it in the horizontal and vertical planes, projected */
+/* The bounds in pixels of a sphere (center p) seen through the camera, from its tangents in the horizontal
+   and the vertical plane. A side whose tangent runs behind the eye is unbounded, and a sphere behind the eye
+   gives empty bounds, with the low sides above the high ones. y is not turned over as in
+   render_project_point_to_screen. */
 // @retail 0x30290
 void render_sphere_get_screen_bounds(point3f const *p, s_view const *view, s_camera const *camera, real radius, box2f *bounds)
 {
-	/* read through its address, so the radius stays in its stack slot as in retail */
+	/* Read through its address to match the original's code. */
 	real const *radius_home = &radius;
 	real const &radius_value = *radius_home;
 	vector3f delta;
@@ -180,7 +189,8 @@ void render_sphere_get_screen_bounds(point3f const *p, s_view const *view, s_cam
 	}
 }
 
-// Projects a point in camera space to screen pixels and tells whether it lies on the screen.
+// Projects a point in camera space to pixels of rect, or of the view when rect is null, and tells whether it
+// lies inside. A point behind the eye gives 0, 0 and false.
 // @retail 0x30710
 bool render_project_point_to_screen(s_camera const *camera, short_rectangle2d const *rect, vector3f const *v, point2f *out, s_view const *view)
 {
@@ -209,6 +219,7 @@ bool render_project_point_to_screen(s_camera const *camera, short_rectangle2d co
 	return result;
 }
 
+/* Like transform_vector, with the camera's position added. */
 __inline void transform_point(s_camera const *camera, point3f const *p, point3f *out)
 {
 	real x = p->x, y = p->y, z = p->z;
@@ -223,8 +234,10 @@ __inline void transform_point(s_camera const *camera, point3f const *p, point3f 
 	out->z = camera->right.k * x + camera->up.k * y + camera->forward.k * z + camera->position.z;
 }
 
-/* projects the displacement `d` at point `a` onto the screen: the difference between the projections of the point and of
-   the point moved along it (moved the other way when that one falls on the eye plane); false when it has no length */
+/* Projects the displacement d at the point a onto the screen: the difference between the projections of the
+   point and of the point moved along it, or moved the other way when that one falls on the eye plane. scale
+   is used only with negate, which also turns the result round. False when the result has no length or cannot
+   be found. */
 // @retail 0x30830
 bool render_project_displacement(vector3f const *d, point3f const *a, s_camera const *camera, point2f const *scale, bool perspective, bool negate, point2f *out)
 {
@@ -284,9 +297,10 @@ bool render_project_displacement(vector3f const *d, point3f const *a, s_camera c
 	return valid && (delta.x != 0.f || delta.y != 0.f);
 }
 
-/* inline, as Bungie's header math was: the out-of-line copy then gives its callers no register summary, so they assume edx is clobbered across the call, as retail's 360 callers do */
 __declspec(noinline) real vector3f_normalize_get_length(vector3f *v);
-// Scales the vector to length 1 and returns its old length, or 0 when it is too short.
+
+// Scales the vector to length 1 and returns its old length. A vector shorter than 0.0001 is kept and gives 0.
+// Declared first and then defined inline to match the original's code.
 // @retail 0x30bf0
 inline real vector3f_normalize_get_length(vector3f *v)
 {
@@ -302,7 +316,8 @@ inline real vector3f_normalize_get_length(vector3f *v)
 	return 0.f;
 }
 
-// Gives the center and radius of the object's bounding sphere.
+// Gives the center and radius of the object's bounding sphere. out gets the bits of the radius, which is a
+// real.
 // @retail 0x30c60
 void object_center_and_radius(dword handle, point3f *position, long *out)
 {
@@ -321,7 +336,8 @@ void light_pass_flag_set(long bit, bool value)
 		g_render_view_storage.flags &= ~(1 << bit);
 }
 
-// Chooses the shader variant that draws a shadow caster, by model or level geometry; -1 to leave it out.
+// Chooses the shader variant that draws a shadow caster: 0 or 1 for a model (b), 2 for level geometry.
+// First-person geometry (a) casts no shadow and gives -1.
 // @retail 0x30cd0
 long light_shadow_caster_pass_variant(bool a, bool b)
 {
@@ -337,6 +353,8 @@ long light_shadow_caster_pass_variant(bool a, bool b)
 }
 
 // Chooses the shader variant of the pass before a light's color, by its shadow and second color; -1 for none.
+// a tells whether the material's word at +0x3e is set and c first-person geometry; b is always true. The
+// switch is written this way to match the original's code.
 // @retail 0x30d10
 long light_shadow_receiver_pass_variant(bool a, bool b, bool c)
 {
@@ -359,7 +377,8 @@ long light_shadow_receiver_pass_variant(bool a, bool b, bool c)
 	return (long)bit;
 }
 
-// Chooses the shader variant that adds the light's color, by its shape, shadow and second color.
+// Chooses the shader variant that adds the light's color, by its shape, shadow and second color. a and b are
+// as in light_shadow_receiver_pass_variant.
 // @retail 0x30da0
 long light_color_pass_variant(bool a, bool b)
 {
@@ -373,6 +392,7 @@ long light_color_pass_variant(bool a, bool b)
 		return 2;
 	return 3;
 }
+
 // Chooses the shader variant of the extra pass for a point light with a second color, or -1.
 // @retail 0x30e00
 long light_second_color_pass_variant(bool a)
@@ -382,7 +402,9 @@ long light_second_color_pass_variant(bool a)
 	return -1;
 }
 
-// Adds, changes or removes an object marker around which a finer shadow is drawn; there is room for 16.
+// Adds, changes or removes a marker of an object around which a finer shadow is drawn. key is the object,
+// value the name of the marker and x the radius to cover around it. An object has one marker, and there is
+// room for 16.
 // @retail 0x30e30
 void object_shadow_marker_set(long key, long value, bool add, real x)
 {
@@ -422,8 +444,8 @@ void object_shadow_marker_set(long key, long value, bool add, real x)
 
 real vector3f_normalize_get_length(vector3f *v);
 
-/* makes vector perpendicular to axis in the plane of both: axis x (vector x axis), normalized by
-   vector3f_normalize_get_length, whose length result it returns */
+/* Turns vector, in the plane of both, until it is perpendicular to axis, and scales it to length 1. The
+   result is that of vector3f_normalize_get_length, 0 when the two are parallel. */
 // @retail 0x31b40
 real vector3f_make_perpendicular_to_axis(vector3f const *axis, vector3f *vector)
 {
@@ -467,8 +489,9 @@ struct s_visibility_lists_flags_view
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
-/* sets or clears flags 13 and 12 of the second list's entries of the first group, then of the second
-   group when it differs (every entry for NONE), and/or of every entry of the first and third lists */
+/* Sets or clears two flags of what a light reaches: 12, it is lit, and 13, it casts a shadow. The second list
+   holds the objects, of which only first_group and second_group are changed, or all for NONE. The first list
+   holds the clusters and the third the instanced geometry, and these are changed as a whole. */
 static __forceinline void light_update_visibility_flags(s_visibility_lists_flags_view *state, long first_group,
     long second_group, bool update_second, bool update_first_and_third, bool set13, bool set12)
 {
@@ -517,7 +540,9 @@ static __forceinline void light_update_visibility_flags(s_visibility_lists_flags
     }
 }
 
-// Marks which clusters, pieces and objects the light shines on and which cast shadows, by its settings.
+// Marks what the light shines on and what casts a shadow in it, by the flags of its definition: 0x10000 takes
+// the shadows from the level, 0x20000 from the objects. For the two given objects, the light's parent and
+// root, 0x800 takes the light away and 0x1000 the shadow, both only together with 0x2000.
 // @retail 0x31660
 void light_mark_shadow_casters(long index, long tag, s_visibility_lists_flags_view *state,
     long first_group, long second_group, bool skip, bool *output)
@@ -540,7 +565,8 @@ void light_mark_shadow_casters(long index, long tag, s_visibility_lists_flags_vi
     if (state->first->count > 0 && (*definition & 4) && state->first->count > 1)
     {
         *(real *)((byte *)entry + 0xf8) = 1.0f;
-        // Retail's final store is reached only with a null output argument.
+        // The test of output is the wrong way round: the store would need a null pointer. The only caller
+        // always passes one that is not null, so nothing is marked here.
         if (!output && !skip)
         {
             for (long i = 0; i < state->first->count; ++i)

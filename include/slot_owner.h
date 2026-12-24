@@ -1,14 +1,15 @@
-/* SLOT_OWNER.H: the elements (0x888 bytes) of the actor slot-owner data array
-   g_actors, as seen by actor_behavior.cpp (the slots and their entries),
-   actor_path_planning.cpp (the owner state) and ai_joint_behaviors.cpp (the joint
-   invitations). Only the fields they touch are
-   named. */
+/* The behavior side of an actor (an element of g_actors, 0x888 bytes): the behaviors that it runs, its
+   invitations to joint behaviors, the behaviors requested for it and the state of its movement.
+   s_actor_view (slot_handler.h) shows the same actor with more of its fields. */
 
 #ifndef SLOT_OWNER_H
 #define SLOT_OWNER_H
 
 #include "base_definitions.h"
 
+/* A behavior that an actor runs. state is 0 while it runs and 1 once it is stopped, child_index is the child
+   that a group runs, or NONE, and time is the game time at which the behavior started. The rest belongs to
+   the behavior. */
 struct s_slot
 {
 	short type;
@@ -19,6 +20,9 @@ struct s_slot
 	byte local_variables[0x34];
 };
 
+/* A behavior requested for the actor (actor_behavior_queue_request). For remaining_ticks it is offered as an
+   extra child of the group whose type is group_index. insertion_mode says where among the children it goes,
+   for some values relative to the child of type reference_behavior_type. */
 struct s_slot_entry
 {
 	short type;
@@ -29,7 +33,7 @@ struct s_slot_entry
 	short priority;
 };
 
-/* an invitation to join a joint behavior (ai_joint_behaviors.cpp) */
+/* an invitation to a joint behavior (ai_joint_behaviors.cpp); it expires at a game time */
 struct s_joint_invitation
 {
 	short type;

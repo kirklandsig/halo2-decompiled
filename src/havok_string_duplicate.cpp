@@ -1,10 +1,8 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): string copies and a sized block
-// handed back to the allocator.
+// Havok uses the same allocator for plain string copies and shared strings with a header.
 #include <string.h>
 #include "physics_allocator.h"
 
-// Copies a string into newly allocated memory.
 // @retail 0x2d8e10
 char *__cdecl havok_string_allocate_copy(const char *string)
 {
@@ -15,6 +13,7 @@ char *__cdecl havok_string_allocate_copy(const char *string)
 
 #include "havok_string_block.h"
 
+// The shared string allocation includes a 12-byte header and one byte for the terminating zero.
 // @retail 0x2d8e50
 void c_havok_string_block::release()
 {

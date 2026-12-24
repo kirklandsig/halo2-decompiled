@@ -1,8 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a world taking an entity out of its
-// island, dropping the island when it is left empty, and flushing the pending
-// list; and a world taking in an object that joins entities together, which
-// merges the islands of the entities it joins.
+// The world groups connected entities into simulation islands. Removing an entity can empty
+// its island, while adding an action can connect entities from several islands.
 #include "havok_growable_array.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
@@ -57,7 +55,7 @@ public:
 	void havok_entity_compact_reference_lists();
 };
 
-// an entity: the island it belongs to at +0x44
+// The entity stores its simulation island at offset 0x44.
 struct s_havok_island_member_entity
 {
 	char unknown0[8];
@@ -68,7 +66,7 @@ struct s_havok_island_member_entity
 
 class c_havok_island_entity_remover;
 
-// an object joining entities: it lists them through its seventh slot
+// The seventh virtual function lists the entities that the action connects.
 class c_havok_world_action
 {
 public:
@@ -89,7 +87,8 @@ public:
 ELEMENTS_2D91D0(s_havok_indexed_island_array, c_havok_entity_island *);
 ELEMENTS_2D91D0(s_havok_pending_entity_cleanup, void *);
 
-// a list of entities that starts out in the room for four held inside it
+// Up to four entity pointers fit in the list itself. The high bit of the capacity keeps
+// the destructor from freeing this embedded storage.
 struct s_havok_action_entity_list
 {
 	s_havok_island_member_entity **data;
@@ -103,6 +102,7 @@ struct s_havok_action_entity_list
 		size = 0;
 		capacity_and_flags = 0x80000004;
 	}
+
 	~s_havok_action_entity_list()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
@@ -125,8 +125,8 @@ public:
 	c_havok_world_action *havok_world_add_action(c_havok_world_action *joint);
 };
 
-// takes the entity out of its island; an island left empty is taken out of
-// its list and deleted. Then each pending object is run and let go
+// The fixed island has index -1 and stays in the world even when empty. For any other empty
+// island, the last entry in the active or inactive list takes its slot before deletion.
 // @retail 0x30e2c0
 void c_havok_island_entity_remover::havok_entity_detach_from_island(c_havok_indexed_island_entity *entity)
 {
@@ -149,6 +149,7 @@ void c_havok_island_entity_remover::havok_entity_detach_from_island(c_havok_inde
 		}
 		((c_havok_island_cleanup_target *)island)->destroy(1);
 	}
+	// The queue holds each entity until its listener, constraint and action lists are compacted.
 	for (int i = 0; i < pending_entity_compactions.size; i++)
 	{
 		((c_havok_entity_list_compactor *)pending_entity_compactions.data[i])->havok_entity_compact_reference_lists();
@@ -169,8 +170,9 @@ void c_havok_island_entity_remover::havok_entity_detach_from_island(c_havok_inde
 	pending_entity_compactions.size = 0;
 }
 
-// the first linked entity's island takes the joint, and is woken when it
-// sleeps; each other entity in another island has that island merged in
+// The world skips fixed bodies and assigns the action to the first remaining body's island.
+// It wakes that island if needed and queues merges with the others. An action with only fixed
+// bodies still triggers the insertion event.
 // @retail 0x30e3b0
 c_havok_world_action *c_havok_island_entity_remover::havok_world_add_action(c_havok_world_action *joint)
 {

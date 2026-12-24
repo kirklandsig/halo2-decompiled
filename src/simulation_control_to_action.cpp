@@ -1,5 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
+// The simulation rebuilds one tick of a remote player's input from a control packet.
+// Actions the packet omits keep the defaults from player_action_initialize.
+
 #include "base_definitions.h"
+
 struct s_weapon_activity_result;
 struct s_player_action;
 struct s_object_relevance_result;
@@ -7,13 +11,16 @@ struct s_object_relevance_source;
 void player_action_initialize(s_player_action *action);
 void simulation_aim_target_to_object(const s_object_relevance_result *source, s_object_relevance_source *result);
 
+// The pragmas keep the initialization call separate to match the original's code.
 #pragma inline_depth(0)
-static __forceinline void player_action_reset_before_unpack(s_player_action *arg_0)
+static __forceinline void player_action_reset_before_unpack(s_player_action *action)
 {
- player_action_initialize(arg_0);
+ player_action_initialize(action);
 }
 #pragma inline_depth(8)
-// Turns a received control into the action of a player.
+
+// The packet carries four button flags and two triggers per hand. The aim target names a simulation
+// entity, so the action keeps its default target unless the entity maps to a local object.
 // @retail 0x825e0
 void simulation_control_to_player_action(const s_weapon_activity_result *input, s_player_action *action)
 {
@@ -35,6 +42,7 @@ void simulation_control_to_player_action(const s_weapon_activity_result *input, 
  if (source[0x1a]) *(dword *)result |= 0x800000; else *(dword *)result &= ~0x800000;
  if (source[0x1b]) *(dword *)result |= 0x1000000; else *(dword *)result &= ~0x1000000;
  simulation_aim_target_to_object((const s_object_relevance_result *)(source + 0x20), (s_object_relevance_source *)(result + 0x34));
+ // Bits 30 and 31 report dry fires for the two hands. The next flag records motion sensor activity.
  if (source[0x30]) *(dword *)result |= 0x40000000; else *(dword *)result &= ~0x40000000;
  if (source[0x31]) *(dword *)result |= 0x80000000; else *(dword *)result &= ~0x80000000;
  result[0x58] = source[0x32];

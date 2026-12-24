@@ -1,4 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
+/* A HUD widget maps part of a bitmap onto four screen corners. Its shader reads the selected
+   bitmap from the shared interface inputs. */
+
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "bitmap_texture_fetch.h"
@@ -32,7 +35,8 @@ struct s_widget_bitmap_corner
 	dword vertex_color;
 };
 
-// Applies a shader and draws a bitmap region across four supplied screen corners if its texture is ready.
+// Draw only when the texture is ready. The sequence selects a bitmap within the tag and color
+// selects the shader tag. Bitmap flag 0x10 converts the supplied texture coordinates to pixels.
 // @retail 0x22a664
 void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect const *coordinates,
 	long bitmap_index, long sequence, long color)
@@ -45,6 +49,7 @@ void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect co
 		real width = (((s_bitmap_predict_view *)bitmap)->flags & 0x10) ? (real)bitmap->width : 1.0f;
 		real height = (((s_bitmap_predict_view *)bitmap)->flags & 0x10) ? (real)bitmap->height : 1.0f;
 		point2f const *points = (point2f const *)quad;
+		// The volatile read keeps the original's order of operations.
 		real right = *(real const volatile *)&coordinates->x1;
 		vertices[0].screen_x = points[0].x;
 		vertices[0].screen_y = points[0].y;

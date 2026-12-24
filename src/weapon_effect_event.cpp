@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* WEAPON_EFFECT_EVENT.CPP: the weapon effect event's v11, which retail built in a
-   scalar-SSE object (its negations and 1.0f stores use xmm registers) */
+/* The network event that shows the effect of a flag at a position when it is captured or reset. This file
+   holds the part that plays it on the receiving machine; simulation_event_send_weapon_effect sends it. */
 
 #include "effects.h"
 #include "globals.h"
@@ -11,6 +11,9 @@
 extern vector3f *g_real_math_down3d;
 long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
 
+// Plays the event. data holds the kind of effect (0 or 1, one of two effects of the multiplayer globals) and
+// the position. The effect gets five markers there, which point up or down. Nothing happens unless the object
+// is a flag. The result is always false.
 // @retail 0xa36a0
 bool c_weapon_effect_event::v11(long a, long const *entities, long c, void const *data)
 {

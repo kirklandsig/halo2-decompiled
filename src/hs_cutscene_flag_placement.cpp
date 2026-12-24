@@ -1,10 +1,13 @@
+// @flags /O2 /Ob1 /arch:SSE /Gr
+// Scripts use a scenario cutscene flag to move an object or turn it in place.
+// For a local player, the flag also sets the direction of the view.
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "object_default_placement.h"
 #include "game_engine_events.h"
 #include <math.h>
-// @flags /O2 /Ob1 /arch:SSE /Gr
 
 struct s_cutscene_flag_pose
 {
@@ -36,96 +39,102 @@ struct s_object_flag_placement_view
 	vector3f look_goal;
 };
 
-void object_reset_after_teleport(long arg_0);
-void object_placement_restore_hidden(long arg_0);
+void object_reset_after_teleport(long object_index);
+void object_placement_restore_hidden(long object_index);
 struct s_object;
-s_object *object_try_get(long arg_0, dword arg_1);
-vector3f *vector3f_get_up_for_forward(vector3f const *arg_0, vector3f *arg_1);
-void matrix4x3_invert(transform4x3f const *arg_0, transform4x3f *arg_1);
-bool player_teleport_biped(long arg_0, long arg_2, point3f const *arg_1);
-void player_control_point_view(long arg_0, vector3f const *arg_1);
+s_object *object_try_get(long object_index, dword type_mask);
+vector3f *vector3f_get_up_for_forward(vector3f const *forward, vector3f *up);
+void matrix4x3_invert(transform4x3f const *matrix, transform4x3f *inverse);
+bool player_teleport_biped(long player_index, long target_index, point3f const *position);
+void player_control_point_view(long player_index, vector3f const *forward);
 
-PRIVATE __forceinline real vector3d_dot_product_components(real arg_0, real arg_1, real arg_2, real arg_3, real arg_4, real arg_5)
+// Each row of the inverse transform gives one component of the view direction.
+// The products follow the original's order of evaluation.
+PRIVATE __forceinline real vector3d_dot_product_components(real left, real y, real up, real z, real forward, real x)
 {
-	real local_0 = arg_0 * arg_1;
-	local_0 += arg_2 * arg_3;
-	local_0 += arg_4 * arg_5;
-	return local_0;
+	real sum = left * y;
+	sum += up * z;
+	sum += forward * x;
+	return sum;
 }
 
-// Applies a cutscene flag position or facing to an object and updates the local player view as needed.
+// Moving an attached object detaches it first. Even a change of facing alone resets the object's
+// velocities and refreshes its physics.
 // @retail 0x29ffb0
-void __stdcall hs_object_apply_cutscene_flag(long arg_0, short arg_1, bool arg_2, bool arg_3)
+void __stdcall hs_object_apply_cutscene_flag(long object_index, short flag_index, bool move, bool turn)
 {
-	if (arg_0 != NONE)
+	if (object_index != NONE)
 	{
-		s_object_flag_placement_view *local_0 = (s_object_flag_placement_view *)object_get(arg_0);
-		s_cutscene_flag_pose *local_1 = &((s_hs_teleport_scenario *)g_scenario)->cutscene_flags[arg_1];
-		if (arg_2)
+		s_object_flag_placement_view *object = (s_object_flag_placement_view *)object_get(object_index);
+		s_cutscene_flag_pose *flag = &((s_hs_teleport_scenario *)g_scenario)->cutscene_flags[flag_index];
+		if (move)
 		{
-			if (local_0->parent_index != NONE)
-				object_detach_by_type(arg_0);
+			if (object->parent_index != NONE)
+				object_detach_by_type(object_index);
 			else
 			{
-				s_object_default_placement_view *local_2 = (s_object_default_placement_view *)local_0;
-				if (TEST_FIELD_BIT(local_2->hidden))
+				s_object_default_placement_view *placement = (s_object_default_placement_view *)object;
+				if (TEST_FIELD_BIT(placement->hidden))
 				{
-					s_object_default_placement_view *placed = object_default_placement_get(arg_0);
+					s_object_default_placement_view *placed = object_default_placement_get(object_index);
 					placed->hidden = false;
 					if (!TEST_FIELD_BIT(placed->is_in_clusters) && g_object_globals && *(byte *)g_object_globals)
-						object_add_to_clusters(arg_0, 0);
+						object_add_to_clusters(object_index, 0);
 				}
 			}
 		}
-		vector3f local_3;
-		vector3f local_4;
-		vector3f local_5;
-		real local_6 = (real)cos(local_1->pitch);
-		local_3.i = (real)cos(local_1->yaw) * local_6;
-		local_3.j = (real)sin(local_1->yaw) * local_6;
-		local_3.k = (real)sin(local_1->pitch);
-		vector3f_get_up_for_forward(&local_3, &local_4);
-		object_reset_after_teleport(arg_0);
-		object_placement_restore_hidden(arg_0);
-		s_object_flag_placement_view *local_7 = (s_object_flag_placement_view *)object_try_get(arg_0, 3);
-		if (local_7)
+		vector3f flag_forward;
+		vector3f flag_up;
+		vector3f view_forward;
+		real cos_pitch = (real)cos(flag->pitch);
+		flag_forward.i = (real)cos(flag->yaw) * cos_pitch;
+		flag_forward.j = (real)sin(flag->yaw) * cos_pitch;
+		flag_forward.k = (real)sin(flag->pitch);
+		vector3f_get_up_for_forward(&flag_forward, &flag_up);
+		object_reset_after_teleport(object_index);
+		object_placement_restore_hidden(object_index);
+		s_object_flag_placement_view *view_unit = (s_object_flag_placement_view *)object_try_get(object_index, 3);
+		if (view_unit)
 		{
-			long local_8 = NONE;
-			s_object_flag_placement_view *local_9 = (s_object_flag_placement_view *)object_try_get(arg_0, 3);
-			if (local_9)
-				local_8 = local_9->player_index;
-			if (local_7->parent_index != NONE)
+			long controlling_player = NONE;
+			// The repeated unit lookup matches the original's code.
+			s_object_flag_placement_view *unit = (s_object_flag_placement_view *)object_try_get(object_index, 3);
+			if (unit)
+				controlling_player = unit->player_index;
+			if (view_unit->parent_index != NONE)
 			{
-				s_object_flag_placement_view *local_10 = (s_object_flag_placement_view *)object_get(local_7->parent_index);
-				transform4x3f local_11;
-				matrix4x3_invert((transform4x3f *)((byte *)local_10 + local_10->node_matrices_offset) + local_7->parent_node_index, &local_11);
-				local_5.i = vector3d_dot_product_components(local_11.left.i, local_3.j, local_11.up.i, local_3.k, local_11.forward.i, local_3.i);
-				local_5.j = vector3d_dot_product_components(local_11.left.j, local_3.j, local_11.up.j, local_3.k, local_11.forward.j, local_3.i);
-				local_5.k = vector3d_dot_product_components(local_11.left.k, local_3.j, local_11.up.k, local_3.k, local_11.forward.k, local_3.i);
+				// The view uses the parent node's axes. The unit's goals stay in world space.
+				s_object_flag_placement_view *parent = (s_object_flag_placement_view *)object_get(view_unit->parent_index);
+				transform4x3f node_inverse;
+				matrix4x3_invert((transform4x3f *)((byte *)parent + parent->node_matrices_offset) + view_unit->parent_node_index, &node_inverse);
+				view_forward.i = vector3d_dot_product_components(node_inverse.left.i, flag_forward.j, node_inverse.up.i, flag_forward.k, node_inverse.forward.i, flag_forward.i);
+				view_forward.j = vector3d_dot_product_components(node_inverse.left.j, flag_forward.j, node_inverse.up.j, flag_forward.k, node_inverse.forward.j, flag_forward.i);
+				view_forward.k = vector3d_dot_product_components(node_inverse.left.k, flag_forward.j, node_inverse.up.k, flag_forward.k, node_inverse.forward.k, flag_forward.i);
 			}
 			else
-				local_5 = local_3;
-			if (arg_3)
+				view_forward = flag_forward;
+			if (turn)
 			{
-				local_7->facing_goal = local_3;
-				local_7->aim_goal = local_3;
-				local_7->look_goal = local_3;
+				view_unit->facing_goal = flag_forward;
+				view_unit->aim_goal = flag_forward;
+				view_unit->look_goal = flag_forward;
 			}
-			if (local_8 != NONE)
+			if (controlling_player != NONE)
 			{
-				if (arg_2)
+				if (move)
 				{
-					player_teleport_biped(local_8, NONE, &local_1->position);
-					arg_2 = false;
+					// Even if the biped teleport fails, the final object update skips the position.
+					player_teleport_biped(controlling_player, NONE, &flag->position);
+					move = false;
 				}
-				if (arg_3)
+				if (turn)
 				{
-					s_event_player *local_12 = event_player_get(local_8);
-					if (local_12->local_index != NONE)
-						player_control_point_view(local_12->local_index, &local_5);
+					s_event_player *player = event_player_get(controlling_player);
+					if (player->local_index != NONE)
+						player_control_point_view(player->local_index, &view_forward);
 				}
 			}
 		}
-		object_set_position_and_axes(arg_0, arg_2 ? &local_1->position : NULL, arg_3 ? &local_3 : NULL, arg_3 ? &local_4 : NULL, NULL, false);
+		object_set_position_and_axes(object_index, move ? &flag->position : NULL, turn ? &flag_forward : NULL, turn ? &flag_up : NULL, NULL, false);
 	}
 }

@@ -1,13 +1,10 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): bringing an object's overlaps up to
-// date: the broad phase lists the pairs its bounding box touches; each other
-// object the filter accepts is added to the object (and to the object's
-// listener when it has one of kind 2), each one it rejects is removed the
-// same way.
+// A change to the world's collision filter can affect a query volume even when nothing moves.
+// The broad phase finds bodies whose bounds overlap the volume. The volume removes bodies
+// the filter rejects and adds those it accepts.
 #include "havok_stack_arrays.h"
 #include "havok_growable_array.h"
 
-// a flag passed by value
 struct s_havok_overlap_notify_flag
 {
 	bool value;
@@ -31,7 +28,6 @@ struct s_havok_overlap_query_bounds
 	__m128 maximum;
 };
 
-
 class c_havok_volume_overlap_listener
 {
 public:
@@ -47,7 +43,8 @@ public:
 	virtual void overlaps_changed() {}
 };
 
-// the part the broad phase keeps
+// The broad phase returns a handle embedded in the collidable. Kind 2 identifies another
+// query volume, which also needs to update its own overlap list.
 struct s_havok_broadphase_overlap_entry
 {
 	char unknown0[8];
@@ -65,7 +62,7 @@ class c_havok_overlap_collidable : public s_havok_overlap_body_prefix, public s_
 {
 };
 
-// an object, listening to its own overlaps
+// The volume handles overlap events for its own collidable.
 class c_havok_overlap_query_volume : public c_havok_volume_overlap_listener
 {
 public:
@@ -94,7 +91,8 @@ public:
 	virtual s_havok_overlap_filter_result accept(c_havok_overlap_collidable const *first, c_havok_overlap_collidable const *second) { s_havok_overlap_filter_result result = {false}; return result; }
 };
 
-// an array of objects, owning no storage until it grows
+// The high bit of the capacity marks storage the array does not own.
+// The first append allocates a block with tag 0x12.
 struct s_havok_overlap_candidate_array
 {
 	ELEMENTS_2D91D0_MEMBERS(c_havok_overlap_collidable *)
@@ -137,17 +135,15 @@ public:
 	void havok_world_refilter_volume_overlaps(c_havok_overlap_query_volume *object, s_havok_overlap_notify_flag notify);
 };
 
-// Preserve the separate handle reads observed before the self test, for the
-// filter arguments, and after the filter callback. The pair array may change
-// during that callback, so callers select its current element each time.
-// This is a local-array-element volatile, not the caller's own parameter.
-// It gives the 667-byte 0x30dce0 match and requires the requested maintainer ruling.
+// The filter can change the pair array, so the caller reads the current handle again after the call.
+// The volatile access keeps the handle reads separate to match the original's code.
 static inline s_havok_broadphase_overlap_entry *read_overlap_handle(long const &value)
 {
 	return *(s_havok_broadphase_overlap_entry *const volatile *)&value;
 }
 
-// Queries the volume bounds, removes rejected overlaps and adds the pairs accepted by the world filter.
+// If requested, overlaps_changed runs between removals and additions, even when the query finds no pairs.
+// Additions check for duplicates because the volume may already contain an accepted body.
 // @retail 0x30dce0
 void c_havok_volume_refilter::havok_world_refilter_volume_overlaps(c_havok_overlap_query_volume *object, s_havok_overlap_notify_flag notify)
 {

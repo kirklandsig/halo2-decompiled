@@ -1,7 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): reports failure through its
-// argument.
-
+// The base stream writer reports that it does not support seeking.
 #include "havok_buffered_writer.h"
 
 // @retail 0x2fe820

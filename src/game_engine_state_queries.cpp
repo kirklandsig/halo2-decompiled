@@ -1,11 +1,12 @@
+// @flags /O2 /Gr
+/* Questions about the state of the multiplayer match (g_multiplayer_match_state): whether a round is being
+   played, whether the game has teams, and who leads alone. */
+
 #include "base_definitions.h"
 #include "globals.h"
 
-// @flags /O2 /Gr
-
-/* Two state queries of the multiplayer globals (g_multiplayer_match_state). The
-   engine at 0x459d18 (ctf_assault.cpp) inlines them. */
-
+/* The part of the match state that these functions read. The round states are 1 while a round is played, 2
+   after it and 3 before the next one. */
 struct s_engine_state_globals
 {
 	byte unknown00[0x6c];
@@ -16,11 +17,11 @@ struct s_engine_state_globals
 	long engine_index;
 };
 
-/* retail calls this out of line everywhere except game_engine_check_round_survivors, which inlines
-   its own copy */
+/* Never inlined, to match the original's code; game_engine_check_round_survivors has a copy of its own. */
 __declspec(noinline) bool game_engine_is_round_active();
 
-/* true while the engine runs the game (always on a client) */
+/* Tells whether a round is being played. It is over as soon as another state is requested, but on a network
+   client (mode 4) only the current state counts. */
 // @retail 0x15b2f0
 bool game_engine_is_round_active()
 {
@@ -33,7 +34,6 @@ bool game_engine_is_round_active()
 	return mode_gate_open;
 }
 
-/* true when the game has teams */
 // @retail 0x15eaf0
 bool game_engine_is_team_game()
 {
@@ -45,6 +45,8 @@ bool game_engine_is_team_game()
 	return result;
 }
 
+/* The players and teams in the order of their standing, with their ranks, as game_engine_build_standings
+   fills it in. A rank is twice the number of those ahead, plus 1 for a tie. */
 struct s_score_display
 {
     long players[16];
@@ -57,6 +59,7 @@ struct s_score_display
 
 void game_engine_build_standings(s_score_display *display, long mode, bool fallback);
 
+/* Whether the game has teams. The volatile copy is written this way to match the original's code. */
 PRIVATE __forceinline byte sweep_score_teams()
 {
     byte result = 0;
@@ -68,7 +71,8 @@ PRIVATE __forceinline byte sweep_score_teams()
     return result;
 }
 
-// Returns the leading team or player, or -1 if first place is tied.
+// Returns the team, or in a game without teams the player, that leads the current round alone. NONE if the
+// first place is tied. The parameter is not used.
 // @retail 0x15b330
 long game_engine_get_sole_leader(bool teams)
 {

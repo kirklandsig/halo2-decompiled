@@ -1,5 +1,7 @@
 #ifndef PAIRED_SHAPE_H
 #define PAIRED_SHAPE_H
+// Havok (third-party physics library): a shape made of two others, one that gives the bounds and one that
+// answers the ray queries.
 
 #include "shape_query_base.h"
 #include "havok_reference.h"
@@ -11,7 +13,9 @@ void __cdecl havok_shape_block_free(void *block);
 struct s_havok_paired_shape_info;
 class c_havok_pair_ray_target;
 
-// Bounds come from the first shape. Ray and collector queries use the second.
+// Bounds come from the first shape. Ray and collector queries go to the second. The destructor gives up a
+// reference to each shape; the constructor from a description takes one of each, the one from two pointers
+// does not.
 struct c_pair_shape : c_shape_query_base
 {
 	typedef c_shape_query_base c_havok_shape_base;

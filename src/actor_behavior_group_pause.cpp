@@ -1,11 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
-/* ACTOR_BEHAVIOR_GROUP_PAUSE.CPP: slot handler 0x70 (handler at g_actor_behavior_group_pause) */
+/* The group pause (behavior 0x70): a short stop that the actors of a group make together once most of those
+   of the same actor type are in a joint search. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_object_iterators.h"
 
-/* the slot state of handler 0x70 */
+/* The state of the behavior: the ticks since it started. */
 struct s_slot_70_state
 {
 	s_slot_header header;
@@ -32,9 +33,9 @@ s_slot_handler_2 g_actor_behavior_group_pause =
 	0, 0, 0
 };
 
-PRIVATE __forceinline s_actor_view *actor_get_unchecked(long arg_0)
+PRIVATE __forceinline s_actor_view *actor_get_unchecked(long actor_index)
 {
-	return (s_actor_view *)(g_actors->data + (arg_0 & 0xffff) * sizeof(s_actor_view));
+	return (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 }
 
 struct s_clump_readiness_iterator
@@ -45,7 +46,8 @@ struct s_clump_readiness_iterator
 
 static inline s_actor_view *actor_group_pause_next_member(s_clump_readiness_iterator *iterator);
 
-// Rates the behavior: 3 when over 60 percent of the same kind of actors in the group are in one behavior.
+// Returns priority three when over 60 percent of the group's actors of the same actor type are in a joint
+// search (behavior 0x1b).
 // @retail 0x256070
 short __stdcall actor_behavior_group_pause_priority(long actor_index)
 {
@@ -79,7 +81,7 @@ short __stdcall actor_behavior_group_pause_priority(long actor_index)
 	return result;
 }
 
-/* walks the actors of the group at g_clumps (actor_behavior_group_pause_start) */
+/* The next actor of a group, or NULL at the end. */
 static inline s_actor_view *actor_group_pause_next_member(s_clump_readiness_iterator *iterator)
 {
 	s_actor_view *member = 0;
@@ -93,13 +95,14 @@ static inline s_actor_view *actor_group_pause_next_member(s_clump_readiness_iter
 	return member;
 }
 
-// Starts the behavior with the longest time that another actor of the group has been in it.
+// Starts the behavior with the longest time that another actor of the group has been in it, so that all of
+// them stop together.
 // @retail 0x256150
 bool __stdcall actor_behavior_group_pause_start(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_70_state *state = (s_slot_70_state *)slot;
-	bool local_0 = false;
+	bool result = false;
 
 	if (actor->clump_object_index != NONE)
 	{
@@ -126,12 +129,13 @@ bool __stdcall actor_behavior_group_pause_start(long actor_index, s_slot *slot)
 		}
 	}
 
-		local_0 = true;
+		result = true;
 	}
-	return local_0;
+	return result;
 }
 
-// Ends the behavior after one and a half seconds.
+// Ends the behavior after one and a half seconds with the abort result, which also ends the group behavior
+// above it.
 // @retail 0x256210
 short __stdcall actor_behavior_group_pause_evaluate(long actor_index, s_slot *slot, bool active)
 {

@@ -1,10 +1,14 @@
 #ifndef SPHERE_BOX_PAIR_H
 #define SPHERE_BOX_PAIR_H
+// Havok (third-party physics library): the agents that keep the one contact of a sphere and a box, for either
+// order of the two sides. index is the number of that contact, or -1 when there is none.
 #include "single_contact_pair.h"
 #include "havok_agent_queries.h"
 
 struct s_havok_sphere_box_body;
 class c_havok_sphere_box_overlap_collector;
+
+// the overlap queries of both agents; value is the address of the collector
 class c_havok_sphere_box_overlap
 {
 public:
@@ -12,6 +16,7 @@ public:
 	void havok_box_sphere_agent_penetrations(s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b, void const *input, long value);
 };
 
+// the agent for a sphere and a box, in that order
 class c_havok_sphere_box_agent : public c_single_contact_pair
 {
 public:
@@ -31,6 +36,7 @@ public:
 	}
 
 protected:
+	// the queries of this class, for the agent with the sides swapped
 	void havok_sphere_box_agent_closest(void const *a, void const *b, void const *input, void *collector)
 	{
 		c_havok_sphere_box_agent::get_closest_points(a, b, input, collector);
@@ -41,6 +47,8 @@ protected:
 	}
 };
 
+// The agent for a box and a sphere, in that order. It swaps the sides, runs the queries for a sphere and a
+// box, and turns the results back.
 class c_havok_box_sphere_agent : public c_havok_sphere_box_agent
 {
 public:

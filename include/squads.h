@@ -1,5 +1,5 @@
-/* SQUADS.H: the squads, the squad groups and the actors as their iterators
-   see them (src/squads.cpp), and the iterators themselves */
+/* The records of the squads, the squad groups and the actors, and the walks over the actors of a squad and
+   the squads of a group. */
 
 #ifndef SQUADS_H
 #define SQUADS_H
@@ -9,8 +9,7 @@
 #include "object_queries.h"
 #include <stddef.h>
 
-/* the squad groups (g_squad_groups), 0x38 bytes each: a tree of groups, each with
-   a list of squads */
+/* The squad groups (g_squad_groups), 0x38 bytes each: a tree of groups, each with a list of squads. */
 struct s_squad_group_datum
 {
 	byte unknown00[4];
@@ -23,7 +22,8 @@ struct s_squad_group_datum
 	byte unknown2e[0x38 - 0x2e];
 };
 
-/* the squads (g_squads), 0x98 bytes each */
+/* The squads (g_squads), 0x98 bytes each. actor_count counts the actors, unit_count the units and the
+   creatures of swarms. */
 struct s_squad_datum
 {
 	byte unknown00[2];
@@ -48,15 +48,15 @@ struct s_squad_datum
 	long first_vehicle_index;
 	short next_squad_index;
 	byte team_and_state[0x84 - 0x76];
-	dword enabled_types[5];        /* a set of 0x83 slot types; all set when the squad is created */
+	dword enabled_types[5];        /* a set of 0x83 behavior types; all set at first */
 };
 
-/* the actors (g_actors), 0x888 bytes each; slot_handler.h's s_actor_view
-   (actor_get) is another view of the same array */
+/* The actors (g_actors), 0x888 bytes each. s_actor_view (actor_get in slot_handler.h) is another view of the
+   same array. next_actor_index links the actors of a squad, or those of the unassigned list. */
 struct s_actor_datum
 {
 	byte unknown000[7];
-	bool swarm;                    /* a swarm actor: no unit; its creatures go by perception_index */
+	bool swarm;                    /* has no unit; its creatures go by perception_index */
 	byte unknown008;
 	bool active;
 	bool is_unassigned;
@@ -71,9 +71,9 @@ struct s_actor_datum
 	byte previous_squad_index[0x38 - 0x34];
 	long starting_location_name;
 	byte unknown03c[0x3e - 0x3c];
-	short bsp_index;               /* the structure bsp its locations are in */
+	short bsp_index;               /* the structure bsp that its locations are in */
 	byte unknown040[0x54 - 0x40];
-	long character_index;           /* its character tag (character_tag_accessors.h) */
+	long character_index;           /* its character tag */
 	byte unknown058[0x7c - 0x58];
 	long clump_object_index;
 	byte unknown080[0x86 - 0x80];
@@ -86,7 +86,7 @@ struct s_actor_datum
 		struct
 		{
 			byte unknown224_0;
-			bool is_aggressive_pursuit;          /* mirrored in its unit's flags (+0x134 bit 0x20) */
+			bool is_aggressive_pursuit;          /* also in its unit's flags (+0x134 bit 0x20) */
 			bool has_triggered_pursuit;
 			byte unknown227;
 		};
@@ -139,7 +139,8 @@ inline s_actor_datum *actor_datum_get(long actor_index)
 	return (s_actor_datum *)g_actors->data + (actor_index & 0xffff);
 }
 
-/* walks the actors of a squad (or all actors, for NONE) */
+/* A walk over the actors of a squad, or over the unassigned actors for NONE. It finds none while the ai is
+   inactive. */
 struct s_squad_actor_iterator
 {
 	long squad_index;
@@ -147,7 +148,7 @@ struct s_squad_actor_iterator
 	long next_actor_index;
 };
 
-/* walks the squads of a squad group and of all the groups below it */
+/* A walk over the squads of a squad group and of all the groups below it. */
 struct s_squad_group_iterator
 {
 	s_squad_group_datum *group;
@@ -157,8 +158,8 @@ struct s_squad_group_iterator
 	long previous_squad_index;
 };
 
-/* the walk's first step and next step (squad_begin_member_walk, squad_advance_member_cursor), which retail
-   also inlines into callers such as ai_reassign_squads_and_flocks */
+/* The two steps of squad_begin_member_walk and squad_advance_member_cursor, for callers such as
+   ai_reassign_squads_and_flocks that have them inline. */
 inline void squad_actors_begin(s_squad_actor_iterator *iterator, long squad_index)
 {
 	if (g_ai_shared_state->active)

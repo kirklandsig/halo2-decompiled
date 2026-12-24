@@ -1,6 +1,5 @@
-/* NETWORK_STREAMS.H: the two kinds of message stream a connection owns
-   (src/network_streams.cpp): the unreliable stream (0x2850 bytes, vtable
-   0x450db8) and the reliable stream (0x97c bytes, vtable 0x450dd8) */
+/* A connection uses the reliable stream to track packet delivery and the unreliable stream
+   to carry message fragments. Both keep recent sequence numbers in ring buffers. */
 
 #ifndef NETWORK_STREAMS_H
 #define NETWORK_STREAMS_H
@@ -10,8 +9,8 @@
 
 struct s_bitstream;
 
-/* a window over a range of sequence numbers: the messages oldest+1..newest,
-   kept in a ring buffer from head */
+/* The head slot holds sequence number oldest + 1. The window includes newest,
+   so equal bounds mean the window is empty. */
 struct s_sequence_window
 {
 	bool valid;
@@ -24,6 +23,8 @@ struct s_sequence_window
 	long count;
 };
 
+/* Each outgoing entry holds one fragment. Bits 0 and 1 record delivery and transmission.
+   Bit 2 queues the fragment for sending and bit 3 marks the end of a message. */
 struct s_stream_message
 {
 	byte flags;
@@ -33,6 +34,7 @@ struct s_stream_message
 	long packet_sequence;
 };
 
+/* On receipt, bit 0 distinguishes a filled slot from a gap and bit 1 marks the final fragment. */
 struct s_stream_fragment
 {
 	byte flags;
@@ -41,15 +43,21 @@ struct s_stream_fragment
 	void *data;
 };
 
+/* A packet's size is in bytes and its send time and elapsed time are in milliseconds.
+   The distance records how far ahead of the last processed sequence this packet was at send time. */
 struct s_reliable_message
 {
 	long time;
 	long size;
 	long elapsed_time;
 	word distance;
+	/* Bits 0 and 1 mark acknowledgement and early reporting. Bits 2 and 3 record delivery
+	   or loss in send order. Bit 4 marks a packet already processed in that order. */
 	word flags;
 };
 
+/* The connection calls these methods through c_connection_client. It reserves space for
+   every stream before asking any of them to write to the shared packet. */
 class c_network_stream
 {
 public:
@@ -63,6 +71,7 @@ public:
 	virtual void v7(long identifier, bool delivered) {}
 };
 
+/* The original virtual table for the unreliable stream is at 0x450db8. */
 class c_network_unreliable_stream : public c_network_stream
 {
 public:
@@ -85,10 +94,11 @@ public:
 	long m_fragment_bytes;
 };
 
+/* The original virtual table for the reliable stream is at 0x450dd8. */
 class c_network_reliable_stream : public c_network_stream
 {
 public:
-	virtual bool v4(long arg_0, s_bitstream *arg_1, long arg_2, long arg_3);
+	virtual bool v4(long identifier, s_bitstream *stream, long stream_bits, long reserved_bits);
 	virtual bool v1(long *reason);
 	virtual bool v2(bool *pending);
 	virtual long v3(long a, long b);

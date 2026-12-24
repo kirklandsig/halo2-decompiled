@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an array of 8-byte entries giving
-// its storage back unless the top bit of its capacity is set.
+// Physics objects release their arrays of 8-byte properties unless the high bit of the capacity marks
+// the storage as externally owned.
 #include "physics_allocator.h"
 #include "havok_shape_owner.h"
 

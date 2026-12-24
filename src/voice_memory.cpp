@@ -1,4 +1,7 @@
 // @flags /O2 /Gr
+/* The memory of the voice chat: its pool in physical memory and the voice engine, set up anew for each stage
+   of the game. */
+
 #include "base_definitions.h"
 #include "loop_allocator.h"
 #include "network_voice.h"
@@ -7,6 +10,7 @@
 
 c_physical_memory_source g_voice_physical_memory_source;
 
+// Takes the memory from the current stage; it is given back when the stage ends.
 // @retail 0x531b0
 void *c_physical_memory_source::allocate(long size)
 {
@@ -18,7 +22,9 @@ void voice_xhv_reset_port_modes(c_voice_xhv *xhv);
 bool voice_xhv_create(c_voice_xhv *xhv);
 void voice_xhv_dispose(c_voice_xhv *xhv);
 
-// Picks the voice mode of a game stage and, when voice is fully used, creates its pool and engine.
+// Picks the voice mode of a game stage: none for an offline campaign (stages 4 and 5), voice mail only for a
+// campaign while online (2 and 3), and the full voice chat otherwise (1). The full mode also gets a pool of
+// 480 KB and the voice engine. The code goes on as if the allocation of the pool could not fail.
 // @retail 0x53310
 void __stdcall voice_memory_initialize(long stage)
 {
@@ -74,11 +80,12 @@ void __stdcall voice_memory_initialize(long stage)
 	}
 }
 
-PRIVATE __forceinline void voice_pool_release(s_loop_allocator *arg_0)
+// Clears the pool's header and gives its memory back to where it came from.
+PRIVATE __forceinline void voice_pool_release(s_loop_allocator *pool)
 {
- c_memory_source *local_0 = arg_0->source;
- memset(arg_0, 0, sizeof(*arg_0));
- local_0->release(arg_0);
+ c_memory_source *memory_source = pool->source;
+ memset(pool, 0, sizeof(*pool));
+ memory_source->release(pool);
 }
 
 // Disposes the voice engine and releases the voice pool.

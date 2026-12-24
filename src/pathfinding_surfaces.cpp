@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* PATHFINDING_SURFACES.CPP: lookups in the structure's 2d trees and surfaces, and
-   the surface a contact lies on */
+/* Lookups in the pathfinding data of the structure: the sector at a point or under a collision hit, the edges
+   of a sector, and sectors that lie on breakable surfaces. Also the movement of flying characters: their
+   velocity, steering, bank and recovery after a fall. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -14,6 +15,8 @@
 void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine); /* src/biped_lunge_and_ragdoll.cpp */
 void axes_from_forward_and_up(vector3f const *in, vector3f const *up, vector3f *forward, vector3f *left, vector3f *out);
 
+/* the movement input of a flying character (s_biped_physics_output in character_motion_and_contacts.cpp), as
+   read here: target is the wanted velocity along forward, left and up, and rate the acceleration */
 struct s_motion_adjustment
 {
 	byte unknown00[0x20];
@@ -33,7 +36,8 @@ struct s_motion_adjustment_result
 	vector3f velocity;
 };
 
-// Converts the flight command to world space and moves the current velocity toward it at a limited rate.
+// Turns the wanted velocity of a flying character into world space and moves the current velocity toward it,
+// by at most the acceleration in rate. Also counts down the ticks of a flight recovery.
 // @retail 0x1fa810
 void __stdcall character_physics_compute_flight_velocity(long *ticks, s_motion_adjustment_result *out, s_motion_adjustment const *state)
 {
@@ -67,7 +71,8 @@ void __stdcall character_physics_compute_flight_velocity(long *ticks, s_motion_a
 	*ticks = *ticks - 1 < 0 ? 0 : *ticks - 1;
 }
 
-/* a node of a 2d tree: a line and the two children (negative: a leaf) */
+/* a node of a 2d tree: the line i * x + j * y = d, and the children in front of it and behind it. A child
+   with the top bit set is another node, one without it is a sector, and NONE is nothing. */
 struct s_tree2d_node
 {
 	real i;
@@ -77,6 +82,8 @@ struct s_tree2d_node
 	long back;
 };
 
+/* the 2d trees of the pathfinding data: leaves holds the root of the tree of each structure surface, nodes
+   the nodes of all trees */
 struct s_tree2d
 {
 	byte unknown00[0x10];
@@ -86,7 +93,8 @@ struct s_tree2d
 	s_tree2d_node *nodes;
 };
 
-/* the leaf of the tree the point is in, or NONE */
+/* the sector that holds the point, found by walking the tree down from index (a child as in s_tree2d_node),
+   or NONE */
 // @retail 0x1fa590
 long pathfinding_find_sector_leaf(long index, point2f const *point, s_tree2d const *tree)
 {
@@ -111,7 +119,8 @@ long pathfinding_find_sector_leaf(long index, point2f const *point, s_tree2d con
 	return NONE;
 }
 
-// Returns the tree root slot for a valid structure surface when no object is specified.
+// Gets the place of the tree root of a structure surface, or null when there is no such surface. unknown is
+// the index of the object that was hit: with an object the result is null too.
 // @retail 0x1fa5e0
 long *pathfinding_get_surface_root(s_tree2d const *tree, long index, long unknown)
 {
@@ -122,7 +131,9 @@ long *pathfinding_get_surface_root(s_tree2d const *tree, long index, long unknow
 	return result;
 }
 
-/* the unit vector of the first axis direction set in the flags */
+/* the up direction of a sector, from its flags: 0x10 is up and 0x20 down, 0x40 and 0x80 are the two
+   directions along y, 0x100 and 0x200 those along x. The first bit that is set counts; without one the vector
+   is left as it is. */
 // @retail 0x1fa600
 inline void pathfinding_get_sector_up(vector3f *vector, long flags)
 {
@@ -164,6 +175,8 @@ inline void pathfinding_get_sector_up(vector3f *vector, long flags)
 	}
 }
 
+/* a collision surface of the structure: flag 8 marks one that can break, and bit is its place in the mask of
+   intact surfaces */
 struct s_surface_flags
 {
 	byte unknown0[4];
@@ -178,6 +191,8 @@ struct s_structure_view
 	s_surface_flags *flags;
 };
 
+/* the loaded structure, as read here: first is the address of the pathfinding data, and count is 0 when
+   there is none */
 struct s_structure_pathfinding_view
 {
 	byte unknown00[0x18];
@@ -189,7 +204,8 @@ struct s_structure_pathfinding_view
 
 byte *breakable_surface_intact_mask(long index);
 
-// Checks whether the breakable surface supporting a path sector has been destroyed.
+// Checks whether the breakable surface that a sector lies on is broken. Only the first entry of type 7 (a
+// breakable surface) in the chain of the sector counts.
 // @retail 0x1fa6b0
 bool pathfinding_sector_has_broken_surface(s_pathfinding_data const *pathfinding, s_pathfinding_node const *node)
 {
@@ -218,7 +234,9 @@ bool pathfinding_sector_has_broken_surface(s_pathfinding_data const *pathfinding
 	return result;
 }
 
-// Returns the next edge from the surface chain or edge ring and sets its direction and starting vertex.
+// Gets the next edge of a sector and sets its direction and start vertex: first the edges that entries of
+// type 0 in the surface chain name, then those of the ring around the sector. Returns null at the end, and
+// also after 2000 steps.
 // @retail 0x1fa720
 s_pathfinding_edge *pathfinding_edge_iterator_next(s_edge_iterator *iterator)
 {
@@ -262,7 +280,7 @@ found:
 	return edge;
 }
 
-// Returns the first pathfinding block of the current structure or null if none exists.
+// Gets the address of the pathfinding data of the current structure, or 0 if it has none.
 // @retail 0x1fa7f0
 long pathfinding_get_current_block(void)
 {
@@ -274,20 +292,23 @@ long pathfinding_get_current_block(void)
 	return result;
 }
 
-/* the contact at a surface and its orientation (2..5 by the larger of i and j) */
+/* the movement input of a flying character: normal holds the movement controls, i forward and j
+   to the left */
 struct s_contact
 {
 	byte unknown00[0xdc];
 	vector3f normal;
 };
 
+/* the calculated move: orientation is the direction of the movement animation */
 struct s_contact_result
 {
 	long unknown0;
 	long orientation;
 };
 
-// Chooses a flight animation direction from the stronger horizontal control axis or idle for no input.
+// Chooses the direction of the flight animation from the stronger of the two horizontal controls: 1 idle, 2
+// right, 3 left, 4 forward, 5 back.
 // @retail 0x1faeb0
 void character_physics_select_flight_direction(s_contact const *contact, s_contact_result *result)
 {
@@ -308,14 +329,14 @@ void character_physics_select_flight_direction(s_contact const *contact, s_conta
 	}
 }
 
-/* a timer of 1.5 seconds and a zero vector */
+/* the recovery of a flying character: the ticks left, and the angular velocity of its turn upright */
 struct s_character_flight_recovery
 {
 	long ticks;
 	vector3f vector;
 };
 
-// Gives a flying character 1.5 seconds to right itself after a fall and clears its angular velocity.
+// Gives a flying character 1.5 seconds to right itself after a fall, starting without angular velocity.
 // @retail 0x1faf30
 void character_physics_start_flight_recovery(s_character_flight_recovery *timer)
 {
@@ -323,6 +344,7 @@ void character_physics_start_flight_recovery(s_character_flight_recovery *timer)
 	timer->vector = *g_real_math_zero_vector3d;
 }
 
+/* the sectors of one collision part of an object: the key of the part, and its first and last sector */
 struct s_contact_surface_range
 {
     long key;
@@ -331,6 +353,8 @@ struct s_contact_surface_range
     long unknown0c;
 };
 
+/* an object or a structure instance with sectors of its own: first and last are those of an instance, ranges
+   those of the parts of an object */
 struct s_contact_surface_owner
 {
     long unknown00;
@@ -341,6 +365,7 @@ struct s_contact_surface_owner
     byte unknown14[8];
 };
 
+/* the pathfinding data, as read here: mapping starts with the owner of each structure instance */
 struct s_contact_surface_table
 {
     long count;
@@ -360,7 +385,11 @@ short vector3f_get_dominant_axis(vector3f const *v);
 real *point3f_project_along_axis(real const *point, short axis, byte side, real *out);
 short path_get_object_owner_index(long object_index);
 
-// Maps a hit on a structure, instance or object to its pathfinding sector, or returns -1.
+// Finds the sector at a collision hit, or NONE. The sectors of an object or a structure instance
+// (structure_index) follow the order of its collision surfaces, so the surface index is added to the first
+// sector. On the structure itself, the tree of the surface is searched for the point, projected along the
+// main axis of the surface's plane. The references to node_index and to the tree root are there to match the
+// original's code.
 // @retail 0x1fa3a0
 long pathfinding_find_contact_sector(long structure_index, long surface_index, long object_index,
     long node_index, point3f const *point)
@@ -452,16 +481,20 @@ long pathfinding_find_contact_sector(long structure_index, long surface_index, l
 }
 
 extern real const g_45e638;
+// The angular velocity below which a flying character counts as at rest: 2 degrees a second, in radians.
 real g_character_physics_flight_rest_turn_rate = g_45e638;
 real vector3f_normalize_get_length(vector3f *v);
 void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate,
     vector3f *velocity, real const *limits, real max_speed, real acceleration);
 
-/* facing comes third, after the settings: biped_update_facing forms the facing address before it pushes the
-   settings, and creature_update_facing only after the control address, the order a right-to-left evaluation of
-   (object_index, settings, facing, control, ...) gives in both. The operand orders below are retail's with two
-   named values ahead of the test (speed_squared, limit_squared), forward.i read through the forward pointer and
-   the up pointer the older symbol */
+/* Steers a flying biped or creature: turns its forward direction toward the wanted facing, and moves its bank
+   angle (turn, positive to the right) toward the one that fits its turn and sidestep. A character that is
+   nearly still, has no control input and faces within threshold (a cosine) keeps its direction. Always
+   returns true. settings_pointer is an s_biped_movement_flying, read as reals: 0 is the bank angle, 1 and 2
+   the seconds to apply and to end a bank, 3 the pitch ratio, 8 and 9 the largest angular velocity and
+   acceleration; without an acceleration the turn is immediate. The local left points to the right. The bank
+   to the right is limited to 1.5 times the bank angle, the one to the left is not. The order of the operands
+   matches the original's code. */
 // @retail 0x1faf80
 bool character_physics_steer_flight(long object_index, void const *settings_pointer, vector3f *facing, vector3f const *control,
     real threshold, real *turn)
@@ -522,7 +555,10 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
     return true;
 }
 
-// Rotates a flying character upright during recovery or sets its up vector from the bank angle.
+// Orients a flying character. During a flight recovery (ticks, an s_character_flight_recovery) its up
+// direction turns toward the world's up, and the recovery ends early when there is nothing left to turn.
+// Otherwise the up direction follows from the forward direction and the bank angle. state is the movement
+// input: 0x8 is the movement definition, 0x28 the bank angle, 0xf4 the forward and 0x100 the up direction.
 // @retail 0x1faa20
 void character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const *state, long *ticks)
 {

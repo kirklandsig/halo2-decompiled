@@ -1,25 +1,18 @@
 // @flags /Od /Ob1 /GL- /GX /GF
-// Havok (third-party physics library): the unoptimised build (inline
-// functions expanded, nothing else optimised) of two queries of one shape
-// against a shape holding a tree of parts. The first is the same query as
-// src/havok_tree_agent_contacts_and_cast.cpp: the agents are brought up to date, then each runs
-// its query against its part. The second gathers the keys of the parts that
-// overlap the first shape's bounds and runs the dispatcher's query for each
-// part the input's filter allows. Both stop when the collector says to, and
-// each phase is marked in the timing stream.
-//
-// Their small helpers were not expanded, and the linker folded them onto game
-// functions with the same bytes, so they are called by their game names.
+// Penetration queries test a body against the children of a tree shape. The collector
+// can stop either query after any child test. Timing marks separate the tree search
+// from the individual tests.
 #include "havok_agent_queries.h"
 #include "havok_timer_marks.h"
 #include "havok_relative_bounds.h"
-// the game's linked-node getter, whose bytes are those of the tree shape's
-// container getter (src/breakable_surface_state.cpp)
+
+// The tree's collection getter shares the code of s_node::get_next_event.
+// Both read the pointer at offset 0xc.
 #include "query_node.h"
 
 typedef unsigned char byte;
 
-// a one-byte truth value (src/breakable_surface_state.cpp)
+// The timing, filter and collector tests share the game's one-byte flag helpers.
 struct s_flag_byte
 {
 	byte value;
@@ -27,8 +20,7 @@ struct s_flag_byte
 	s_flag_byte *set(byte new_value);
 };
 
-// the game's flag copy, whose bytes are those of the collector's stop flag
-// getter (src/havok_collector_stop_flag.cpp)
+// The collector returns a pointer to a copy of its stop flag.
 struct c_havok_collector_stop_flag
 {
 	byte unknown00[4];
@@ -39,11 +31,9 @@ struct c_havok_collector_stop_flag
 
 class c_allocator;
 c_allocator *havok_get_memory_allocator(void);
-void *__fastcall havok_noop_constructor(void *arg_0);
+void *__fastcall havok_noop_constructor(void *object);
 
-// whether the timing stream has room for another mark, as a flag built in a
-// temporary (a temporary's byte sits right under the frame's saved registers,
-// where retail keeps it; a named flag would sit 3 bytes lower)
+// The timing buffer check uses a temporary flag to match the original's code.
 struct s_havok_timer_has_room : s_flag_byte
 {
 	s_havok_timer_has_room()
@@ -52,7 +42,7 @@ struct s_havok_timer_has_room : s_flag_byte
 	}
 };
 
-// adds a mark to the timing stream when there is room
+// A timing mark records the label and the low 32 bits of the time stamp counter.
 #define TIMER_ADD_2EAB70(text) \
 	{ \
 		if (s_havok_timer_has_room().is_set()) \
@@ -75,7 +65,6 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	// the shape's kind
 	virtual long kind() const { return 0; }
 	virtual void slot_6() {}
 	virtual void slot_7() {}
@@ -83,14 +72,13 @@ public:
 	virtual void slot_9() {}
 	virtual void slot_10() {}
 	virtual void slot_11() {}
-	// the keys of the parts that overlap the bounds
 	virtual void overlapping_keys(s_havok_relative_bounds const *bounds, void *keys) const {}
-	// a container's part, built in the buffer given when it must be
+
+	// The collection can build the requested child in the caller's buffer.
 	virtual c_havok_overlap_shape_view const *part(long key, char *buffer) const { return 0; }
 };
 
-// one side of a query: a shape, the key of the part concerned, where it sits,
-// and the side it is a part of
+// Each child uses the tree body's placement and keeps a link to that body as its parent.
 struct s_havok_overlap_query_side
 {
 	c_havok_overlap_shape_view const *shape;
@@ -105,13 +93,11 @@ struct s_havok_overlap_query_side
 	}
 };
 
-// the shape a side holds
 inline c_havok_overlap_shape_view const *havok_query_side_get_shape(void const *side)
 {
 	return ((s_havok_overlap_query_side const *)side)->shape;
 }
 
-// runs the queries of one part of a pair
 class c_havok_overlap_part_agent
 {
 public:
@@ -143,7 +129,8 @@ struct s_havok_overlap_agent_list
 	s_havok_overlap_agent_array entries;
 };
 
-// Tests a tree shape for overlap through its child agents until the collector has enough.
+// The overlap update gives filtered children the shared empty agent. The loop can then
+// query every entry without checking the filter again.
 // @retail 0x2eab70
 void c_havok_tree_penetration_query::havok_tree_agent_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
@@ -175,7 +162,7 @@ void c_havok_tree_penetration_query::havok_tree_agent_penetrations(void const *a
 
 typedef void (__cdecl *t_havok_penetration_query)(void const *a, void const *b, void const *input, void *collector);
 
-// the queries for each pair of shape kinds
+// The first shape's type selects the row and the child's type selects the column.
 struct s_havok_penetration_table
 {
 	char unknown0[0x118c];
@@ -185,7 +172,6 @@ struct s_havok_penetration_table
 class c_havok_overlap_part_filter
 {
 public:
-	// whether the part of the second side may meet the first side
 	virtual byte *allowed(byte *out, void const *input, void const *a, void const *b, c_havok_overlap_shape_view const *container, long key) const { return out; }
 };
 
@@ -212,13 +198,12 @@ inline void havok_key_array_free(long *data, long count)
 	allocator->release(data, count * sizeof(long), 0x12);
 }
 
-// how many keys are kept in place
 inline long havok_key_array_inline_capacity()
 {
 	return 0x80;
 }
 
-// up to 128 keys kept in place, more in a block from the allocator
+// Up to 128 keys fit in the array itself. The high bit marks storage the array must not free.
 struct s_havok_overlap_key_array
 {
 	long *data;
@@ -236,7 +221,8 @@ struct s_havok_overlap_key_array
 	}
 };
 
-// Tests a tree shape for overlap with another shape without a kept agent.
+// The first shape's bounds in the tree's frame select candidate keys. For each key that
+// passes the filter, the dispatcher supplies a penetration test without creating a child agent.
 // @retail 0x2ead90
 void __cdecl havok_tree_query_penetrations(void const *a, void const *b, void const *input, void *collector)
 {

@@ -1,15 +1,15 @@
 #ifndef HAVOK_CONTACT_FACTORIES_H
 #define HAVOK_CONTACT_FACTORIES_H
-// Havok (third-party physics library): two reference-counted objects (vtables
-// 0x415060 and 0x41506c) that keep the object they were made for; their
-// blocks come from the allocator with tag 0x1d, and their deleting destructor
-// is the one 0x30c3b0 shares.
+// Havok (third-party physics library): the two factories that make the contact manager of a pair of colliding
+// bodies. owner is the world they were made for. Their memory has the usage tag 0x1d, and in the original
+// they share the deleting destructor of c_havok_null_contact_manager.
 #include "havok_reference_base.h"
 
 class c_havok_simple_contact_manager;
 class c_havok_contact_constraint_manager;
 struct s_havok_contact_entity_body;
 
+// Makes managers that only report contacts.
 class c_havok_simple_contact_factory : public c_havok_reference_base
 {
 public:
@@ -22,6 +22,7 @@ public:
 	void *owner;
 };
 
+// Makes managers whose contact constraint also keeps the bodies apart.
 class c_havok_contact_constraint_factory : public c_havok_reference_base
 {
 public:

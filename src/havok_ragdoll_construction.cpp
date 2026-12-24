@@ -1,4 +1,6 @@
 // @flags /O2 /Ob1 /GL-
+// A new ragdoll joint takes its shared constraint settings and its joint limits from the same description.
+
 #include "havok_joint_descriptions.h"
 #include <stddef.h>
 

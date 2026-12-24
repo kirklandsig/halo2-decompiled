@@ -1,3 +1,6 @@
+/* The physical memory allocator keeps the bounds of free memory for up to five nested stages.
+   A new stage inherits both bounds. Popping it releases all its allocations at once. */
+
 #ifndef LAUNCH_STACK_STORAGE_H
 #define LAUNCH_STACK_STORAGE_H
 

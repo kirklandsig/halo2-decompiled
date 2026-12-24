@@ -1,11 +1,14 @@
 // @flags /O1 /Gr
+// Creates and releases the memory pool that the user interface's screens and widgets are allocated from.
+
 #include "base_definitions.h"
 #include "loop_allocator.h"
 
 c_physical_memory_source g_ui_physical_memory_source;
 s_loop_allocator *g_ui_heap;
 
-// Creates the user interface memory pool, with a size that depends on the stage the game is in.
+// Creates the pool when the game enters a memory stage (game_memory_select_stage). It has 1 MiB in stage 1,
+// 384 KiB in the online campaign stages 2 and 3, and 96 KiB in the offline campaign stages 4 and 5.
 // @retail 0x1a474c
 void __stdcall user_interface_memory_pool_create(long stage)
 {

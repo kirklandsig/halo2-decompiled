@@ -1,9 +1,8 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an object that holds a reference to
-// another reference-counted object.
+// A Havok text stream takes its own reference to an existing destination stream.
+
 #include "havok_text_stream.h"
 
-// Retains a destination stream and writes characters, strings, integers and formatted text to it.
 // @retail 0x2d9090
 c_havok_text_stream::c_havok_text_stream(c_havok_referenced_object *object)
 {

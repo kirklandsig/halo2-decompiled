@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNIT_ACTIVE_CAMOUFLAGE.CPP: ending a unit's timed state (an outside function lane
-   A's unit script functions need) */
+/* Ends the active camouflage of a unit, for scripts, for actors, and for players whose time with it is up. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
+/* the fields of a unit that its camouflage uses; rate is how much the camouflage changes per second */
 struct s_unit_camouflage_view
 {
 	byte unknown000[0xd4];
@@ -25,7 +25,6 @@ struct s_unit_camouflage_header
 
 void simulation_entity_mark_changed(long index, dword mask);
 
-/* sets or clears one bit of a flags word */
 static inline void flags_set_bit(dword *flags, long bit, bool value)
 {
 	if (value)
@@ -34,7 +33,8 @@ static inline void flags_set_bit(dword *flags, long bit, bool value)
 		*flags &= ~(1 << bit);
 }
 
-// Clears the camouflage flags, sets the fade rate and marks the change for replication.
+// Makes a camouflaged unit fade back into view and marks the change for the network. Flags 3 and 4 keep up
+// the camouflage and its extended form. The fade takes four seconds at a rate of 1, half as long at 2.
 // @retail 0xd0e00
 void unit_end_active_camouflage(long unit_index, real rate)
 {

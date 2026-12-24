@@ -1,8 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): an entity built from its description
-// over the object holding its shape, and destroyed: everything listening to
-// it is told, it lets go of the object it holds at 0x54, and its arrays are
-// freed.
+// A physics entity owns its collidable and keeps lists of observers, constraints and actions.
+// These routines set up the entity and notify listeners before releasing its references.
 #include "havok_shape_owner.h"
 #include "havok_entity_registry.h"
 #include "havok_bsp_surface_keys.h"
@@ -16,13 +14,12 @@ public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
-// the entity's description, as far as this file reads it
 struct s_havok_body_description : s_havok_entity_description
 {
 	s_havok_body_description();
 };
 
-// an array of 4-byte elements, empty when built, its block freed when destroyed
+// The high bit of the capacity tells the destructor to leave the storage alone.
 struct s_havok_entity_pointer_array
 {
 	long *data;
@@ -40,7 +37,7 @@ struct s_havok_entity_pointer_array
 	}
 };
 
-// the same with room for one element inside it, which it does not own
+// The first observer fits inside the entity, so a single observer needs no separate allocation.
 struct s_havok_inline_entity_observers
 {
 	long *data;
@@ -64,7 +61,6 @@ struct s_havok_inline_entity_observers
 	}
 };
 
-// a kind and two values, one half and 0.4 when built
 struct s_havok_entity_material
 {
 	unsigned char kind;
@@ -79,7 +75,6 @@ class c_havok_physics_entity : public c_havok_world_shape_owner
 public:
 	REFERENCED_NEW_2D88A0(0x28)
 
-	// built from a body's description (0x30beb0)
 	c_havok_physics_entity(s_havok_body_description const *description);
 	virtual ~c_havok_physics_entity();
 	ENTITY_REGISTRY_30BEB0
@@ -98,7 +93,8 @@ public:
 	s_havok_entity_pointer_array field_94;
 };
 
-// Owns the collidable, material and listener lists shared by physics entities.
+// The new entity starts outside any island. The description supplies the material kind and the contact
+// report delay in ticks. Friction and restitution keep their defaults.
 // @retail 0x30beb0
 c_havok_physics_entity::c_havok_physics_entity(s_havok_body_description const *description)
 	: c_havok_world_shape_owner(description)
@@ -112,7 +108,8 @@ c_havok_physics_entity::c_havok_physics_entity(s_havok_body_description const *d
 	island_index = -1;
 }
 
-// Owns the collidable, material and listener lists shared by physics entities.
+// Listeners receive the destruction event while the deactivator is still available.
+// A cached deactivator keeps one reference even after the entity releases its last one.
 // @retail 0x30bf50
 c_havok_physics_entity::~c_havok_physics_entity()
 {
@@ -129,16 +126,15 @@ c_havok_physics_entity::~c_havok_physics_entity()
 			}
 			else
 			{
-				// the deleting destructor, first in the vtable, without the
-				// null test `delete` adds
+				// The original calls the deleting destructor without another null check.
 				((c_havok_entity_owned_reference *)object)->destroy(1);
 			}
 		}
 	}
 }
 
-// The shape-owner prefix uses the same size and reference words as the
-// registry object. Both operations use that existing implementation.
+// The shape owner and the registry object store size and reference count at the same offsets,
+// so both registry methods can use the shared implementation.
 unsigned int c_havok_physics_entity::v1(char *buffer, unsigned int size)
 {
 	return ((c_a *)this)->c_a::v1(buffer, size);

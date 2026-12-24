@@ -1,8 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a world refreshing every member's
-// pairs: each member of each group, in both lists of groups, has its pairs
-// ended and begun again and its group marked, then every added object has its
-// overlaps brought up to date.
+// A change of collision filter can affect bodies that have not moved. The world rebuilds
+// their collision pairs and checks every query volume against the new filter.
 #include "havok_growable_array.h"
 
 class c_havok_indexed_island_entity;
@@ -10,7 +8,6 @@ class c_havok_overlap_query_volume;
 
 struct s_havok_refiltered_island;
 
-// a member: the group it belongs to at +0x44
 struct s_havok_refiltered_entity
 {
 	char unknown0[0x44];
@@ -52,7 +49,6 @@ public:
 	void havok_broadphase_insert_entity(s_havok_world_entity *member);
 };
 
-// a flag passed by value
 struct s_havok_overlap_notify_flag
 {
 	bool value;
@@ -81,7 +77,8 @@ public:
 	void havok_world_refresh_collision_pairs();
 };
 
-// Rebuilds collision pairs in active and inactive islands and refilters overlaps for every query volume.
+// Removing and reinserting each body in the broad phase ends its old pairs and tests new ones.
+// The world marks each affected island for a connectivity check, even if the island is asleep.
 // @retail 0x30f710
 void c_havok_world_pair_refresher::havok_world_refresh_collision_pairs()
 {

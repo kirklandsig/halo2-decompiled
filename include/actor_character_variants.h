@@ -1,7 +1,10 @@
+/* The character variant of an actor: a tag that selects which elements of its character's settings it
+   uses. */
+
 #ifndef ACTOR_CHARACTER_VARIANTS_H
 #define ACTOR_CHARACTER_VARIANTS_H
 
-/* a starting location of the scenario (0x7c bytes) */
+/* A starting location in the scenario (0x7c bytes). variant_index counts into the scenario's variants. */
 struct s_scenario_starting_location_variant
 {
 	byte unknown00[0x20];
@@ -9,9 +12,8 @@ struct s_scenario_starting_location_variant
 	byte unknown22[0x7c - 0x22];
 };
 
-/* a character variant (actor_get_character_variant): the default index at +0x24, then
-   for each block of the character tag an index plus one, or 0 (or less) for
-   the default */
+/* A character variant. Each of the block_indices belongs to one block of the character tag and holds the
+   index of an element plus one, or 0 for the default index. */
 struct s_character_variant
 {
 	byte unknown00[0x24];
@@ -20,7 +22,7 @@ struct s_character_variant
 	char block_indices[11];
 };
 
-/* the character variant of an actor's squad or starting location, or 0 */
+/* The variant of a starting location and that of an actor; NULL if there is none. */
 void *scenario_starting_location_get_variant(s_scenario_starting_location_variant *location);
 void *actor_get_character_variant(long actor_index);
 short actor_get_default_variant_index(long actor_index);

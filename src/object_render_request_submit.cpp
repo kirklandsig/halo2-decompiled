@@ -1,9 +1,9 @@
+// @flags /O2 /arch:SSE /Gr
+/* Hands the models of an object that are ready to draw to the visible geometry list, one entry per region. */
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
 #include <string.h>
-
-// @flags /O2 /arch:SSE /Gr
 
 struct s_object_render_request
 {
@@ -56,22 +56,25 @@ struct s_object_render_request
 
 typedef char t_object_render_request_size_check[sizeof(s_object_render_request) == 0x1e4 ? 1 : -1];
 
-short visible_geometry_add(long arg_1, dword arg_3,
-	long arg_4, dword arg_5, long arg_6, short arg_2, long arg_7, byte *arg_8, short arg_9, byte arg_10,
-	void *arg_11, long arg_12, real arg_13, long arg_14, long arg_15,
-	bool arg_16, bool arg_17, bool arg_18, real arg_19, real arg_20,
-	real arg_21, word arg_22, point3f const *arg_23, real arg_24);
+short visible_geometry_add(long geometry_index, dword flags,
+	long render_model_index, dword matrix_set_index, long node_count, short instance_index, long region_index, byte *model_cache, short cluster_mask_index, byte distance_opacity,
+	void *instance, long override_material_index, real projected_diameter, long depth_group_index, long depth_group_type,
+	bool is_unbounded, bool has_empty_bounds, bool is_camouflage_pass, real camouflage_strength, real overlay_opacity,
+	real group_depth, word sort_bias, point3f const *bounds_center, real bounds_radius);
 
-// Adds each section of the prepared models of an object to the visible geometry list.
+// Adds the section chosen for each region of the prepared models of an object to the visible geometry list.
+// With first_object_only it leaves out models that belong to another object than the first model does. A
+// weapon whose definition has a nonzero short at 0x290 is drawn without a group of type 1: it is submitted
+// from a copy of the request that has no depth group, no replacement material and no camouflage.
 // @retail 0x133f70
-void object_render_request_submit(s_object_render_request const *record, bool arg_2)
+void object_render_request_submit(s_object_render_request const *record, bool first_object_only)
 {
 	s_object_render_request const *const original = record;
 	s_object_render_request copy;
 	for (long i = 0; i < record->model_count; i++)
 	{
 		record = original;
-		if (i <= 0 || !arg_2 || *(long *)original->model_caches[i] == *(long *)original->model_caches[0])
+		if (i <= 0 || !first_object_only || *(long *)original->model_caches[i] == *(long *)original->model_caches[0])
 		{
 			if (record->depth_group_type == 1)
 			{

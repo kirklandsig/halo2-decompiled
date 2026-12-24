@@ -1,8 +1,9 @@
+// A reference-counted Havok world object holds a reference to its shape and owns a list of properties.
+// The broad phase uses its handle to track overlaps with other objects.
+
 #ifndef HAVOK_WORLD_OBJECT_H
 #define HAVOK_WORLD_OBJECT_H
-// Havok (third-party physics library): a reference-counted object that keeps
-// a reference to the object it is given and a list whose owner it is
-// (constructor 0x30b340).
+
 #include "havok_shape_owner.h"
 
 struct s_havok_world_object_properties
@@ -15,7 +16,7 @@ struct s_havok_world_object_properties
 	~s_havok_world_object_properties() { elements.release(); }
 };
 
-// The value is initialized before the two handle words are cleared.
+// The wrapper sets the type before the box index and object ID are cleared to match the original's code.
 struct s_havok_broadphase_type
 {
 	long value;
@@ -45,6 +46,8 @@ public:
 
 	c_havok_world_object(c_havok_referenced_object *object_, long value);
 	virtual ~c_havok_world_object();
+
+	// This returns the class descriptor for the common base of entities and query volumes.
 	virtual void *v3();
 };
 

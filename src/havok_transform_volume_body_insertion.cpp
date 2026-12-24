@@ -1,8 +1,7 @@
 // @flags /O2 /GL-
+// The transform query volume asks its listeners whether to accept a body that enters the volume.
+
 #include "havok_transform_query_volume.h"
-// Havok (third-party physics library): adds an item to an object's list,
-// unless the item is empty, a listener objects or (when asked to check) it is
-// there already.
 #include "havok_growable_array.h"
 #include "havok_overlap_listeners.h"
 
@@ -22,7 +21,8 @@ public:
 	void havok_transform_volume_add_body(s_havok_entering_volume_body *item, bool check);
 };
 
-// Adds a body with a shape if it passes the optional duplicate check and the listeners accept it.
+// Ignore bodies without a shape. When duplicate checking is enabled, listeners still hear about
+// an existing body, but the volume does not add it again.
 // @retail 0x30bab0
 void c_havok_transform_volume_admission::havok_transform_volume_add_body(s_havok_entering_volume_body *item, bool check)
 {

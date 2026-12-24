@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* ACTOR_BEHAVIOR_EVASION.CPP: the slot handlers of types 0x46, 0x2f, 0x2d and 0x58
-   (0x47d980..0x47da7c), which watch a target moving towards the actor */
+/* How an actor gets out of the way of a hazard or of its target: avoiding a hazard on foot (behavior 0x2d) or
+   as a driver (0x58), the triggers for a dive (0x2f) and for an evade to the side (0x2e), and the choice of
+   the dive animation. The rally group (0x46) is here as well. In a handler's mask, bits 0 to 9 stand for the
+   alert states and bits 10 to 12 for an actor on foot, driving or riding along. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -9,7 +11,7 @@
 #include "actor_shared_records.h"
 #include "vector_magnitudes.h"
 
-/* the state of a slot of type 0x58 */
+/* The state of a driver's evasion (0x58): the ticks since the path of the hazard became clear. */
 struct s_slot_58
 {
 	s_slot_header header;
@@ -24,20 +26,21 @@ real vector3f_normalize_get_length(vector3f *v);
 real point_to_segment_distance_squared(point3f const *b, point3f const *a, vector3f const *d);
 real segment_to_segment_distance_squared(point3f const *a0, vector3f const *a, point3f const *b0, vector3f const *b);
 
-/* where the target (actor +0x360) stands relative to the line the actor
-   watches (from +0x370 along +0x37c): whether the actor's own position, the
-   point at +0x510 and the segment along +0x5ec come within reach */
+/* The length of a vector. The pragma and the copies are written this way to match the original's code. */
 #pragma optimize("g", off)
-PRIVATE __forceinline real vector3f_length(vector3f const *arg_0)
+PRIVATE __forceinline real vector3f_length(vector3f const *vector)
 {
-    real local_2 = arg_0->k;
-    real local_1 = arg_0->j;
-    real local_0 = arg_0->i;
-    return (real)sqrt(local_0 * local_0 + local_1 * local_1 + local_2 * local_2);
+    real z = vector->k;
+    real y = vector->j;
+    real x = vector->i;
+    return (real)sqrt(x * x + y * y + z * z);
 }
 #pragma optimize("", on)
 
-// Tests whether the projected path of an approaching threat crosses the actor, its destination or its route.
+// Tests whether the hazard's path over the next 1.5 seconds comes within its radius of the actor (near_actor,
+// with distance added to the radius), of the end of the actor's path (near_point) or of the next stretch of
+// its way (near_segment, tested only while the actor moves and the other two are clear). A hazard that moves
+// away is no danger. Any of the three results may be NULL.
 // @retail 0x1a8fa0
 void actor_check_threat_path(long actor_index, real distance, bool *near_point, bool *near_actor, bool *near_segment)
 {
@@ -124,7 +127,9 @@ short __stdcall actor_behavior_rally_choose(long actor_index, short level, t_slo
 	return result;
 }
 
-// Raises avoidance priority when the actor or its route lies in the path of a nearby threat.
+// Returns priority three when the actor or its way lies in the path of a nearby hazard, else one while the
+// hazard is near. A claimed firing position in the hazard's path goes into the actor's list of recent
+// positions.
 // @retail 0x1a92b0
 short __stdcall actor_behavior_avoid_threat_priority(long actor_index)
 {
@@ -156,7 +161,7 @@ short __stdcall actor_behavior_avoid_threat_priority(long actor_index)
 	return result;
 }
 
-// Ends avoidance when the threat disappears or the actor can ignore it.
+// Ends avoidance when the hazard is gone or sticks to the actor.
 // @retail 0x1a93c0
 short __stdcall actor_behavior_avoid_threat_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -168,7 +173,7 @@ short __stdcall actor_behavior_avoid_threat_evaluate(long actor_index, s_slot *s
 	return result;
 }
 
-// Searches for a position away from the threat and sends the actor there.
+// Searches for a firing position away from the hazard and sends the actor there.
 // @retail 0x1a9400
 bool __stdcall actor_behavior_avoid_threat_move(long actor_index, s_slot *slot)
 {
@@ -192,8 +197,10 @@ bool __stdcall actor_behavior_avoid_threat_move(long actor_index, s_slot *slot)
 	}
 	return true;
 }
+
 #pragma inline_depth(0)
-// Directs the actor to look at its target or the approaching threat during avoidance.
+// Aims and fires at the target while its threat level is 6 or more. Otherwise the actor watches the hazard,
+// or its target when there is no hazard.
 // @retail 0x1a94b0
 void __stdcall actor_behavior_avoid_threat_control(long actor_index, s_slot *slot)
 {
@@ -223,7 +230,8 @@ void __stdcall actor_behavior_avoid_threat_control(long actor_index, s_slot *slo
 }
 #pragma inline_depth(255)
 
-// Rates the need for a driver to evade a nearby threat with extra clearance around the vehicle.
+// The same rating as actor_behavior_avoid_threat_priority for an actor whose steering mode is 3, with half a
+// unit more clearance around the actor.
 // @retail 0x1a9540
 short __stdcall actor_behavior_driver_evasion_priority(long actor_index)
 {
@@ -256,7 +264,7 @@ short __stdcall actor_behavior_driver_evasion_priority(long actor_index)
 	return result;
 }
 
-// Resets the time clear of danger and requests a call from the driver.
+// Resets the time clear of danger and requests a call (0x26) from the driver.
 // @retail 0x1a9660
 bool __stdcall actor_behavior_driver_evasion_start(long actor_index, s_slot *slot)
 {
@@ -269,7 +277,8 @@ bool __stdcall actor_behavior_driver_evasion_start(long actor_index, s_slot *slo
 	return true;
 }
 
-// Ends evasion when the threat vanishes or switches to repositioning after a second clear of its path.
+// Ends evasion when the hazard is gone, or switches to moving the vehicle to a new position (0x54) after more
+// than a second clear of its path.
 // @retail 0x1a96b0
 short __stdcall actor_behavior_driver_evasion_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -300,16 +309,14 @@ short __stdcall actor_behavior_driver_evasion_evaluate(long actor_index, s_slot 
 	return result;
 }
 
-/* ---- the handlers ---- */
-
 s_slot_child g_actor_behavior_rally_child_table[1] =
 {
 	{2, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
+// Alert states 2 to 9, on foot or in any seat. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_rally_mask = 0x1ffc;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_rally_mask
 s_slot_handler_1 g_actor_behavior_rally_group =
 {
 	{
@@ -321,9 +328,9 @@ s_slot_handler_1 g_actor_behavior_rally_group =
 };
 static c_slot_mask_initializer actor_rally_group_initialize_mask(g_actor_behavior_rally_group.head.mask, g_actor_behavior_rally_mask);
 
+// Alert states 1 to 9, on foot. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_dive_trigger_mask = 0x7fe;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_dive_trigger_mask
 s_slot_handler_0 g_actor_behavior_dive_trigger =
 {
 	0x2f, 0, 0, -2, 0, actor_behavior_dive_trigger
@@ -331,9 +338,9 @@ s_slot_handler_0 g_actor_behavior_dive_trigger =
 
 static c_slot_mask_initializer actor_dive_trigger_initialize_mask(g_actor_behavior_dive_trigger.mask, g_actor_behavior_dive_trigger_mask);
 
+// Alert states 1 to 9, on foot. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_avoid_threat_mask = 0x7fe;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_avoid_threat_mask
 s_slot_handler_2 g_actor_behavior_avoid_threat =
 {
 	{
@@ -345,9 +352,9 @@ s_slot_handler_2 g_actor_behavior_avoid_threat =
 };
 static c_slot_mask_initializer actor_avoid_threat_initialize_mask(g_actor_behavior_avoid_threat.head.mask, g_actor_behavior_avoid_threat_mask);
 
+// Alert states 1 to 9, driving. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_driver_evasion_mask = 0xbfe;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_driver_evasion_mask
 s_slot_handler_2 g_actor_behavior_driver_evasion =
 {
 	{
@@ -362,6 +369,7 @@ static c_slot_mask_initializer actor_driver_evasion_initialize_mask(g_actor_beha
 #include "props.h"
 #include "path_sector_traces.h"
 
+/* The part of the unit's tag used here: how far its evade to the side goes. */
 struct s_unit_evade_definition
 {
     byte field_0[0x120];
@@ -376,61 +384,63 @@ bool actor_can_play_animation(long actor_index, long name);
 bool actor_request_animation(long actor_index, long animation, long const *target);
 bool actor_has_uninterruptible_animation(long actor_index);
 
-// Tries a left or right evade animation across the line to a target in front of the actor.
+// Tries a left or right evade animation across the line to a target in front of the actor (cosine above 0.4),
+// when the way to that side is clear.
 // @retail 0x1ae820
-bool actor_try_evade_sideways(long arg_0)
+bool actor_try_evade_sideways(long actor_index)
 {
-    bool local_0 = false;
-    s_actor_view *local_1 = actor_get(arg_0);
-    if (local_1->vehicle_index != NONE)
-        goto local_10;
-    if (actor_has_uninterruptible_animation(arg_0))
-        goto local_10;
-    if (local_1->prop_index == NONE || local_1->is_airborne || local_1->unit_index == NONE)
-        goto local_10;
+    bool result = false;
+    s_actor_view *actor = actor_get(actor_index);
+    if (actor->vehicle_index != NONE)
+        goto done;
+    if (actor_has_uninterruptible_animation(actor_index))
+        goto done;
+    if (actor->prop_index == NONE || actor->is_airborne || actor->unit_index == NONE)
+        goto done;
     {
-        s_unit_evade_definition *local_2 = (s_unit_evade_definition *)g_tag_instances[ai_object_get(local_1->unit_index)->definition_index & 0xffff].bytes;
-        s_prop_view_fields *local_3 = prop_node_view(prop_node_get(local_1->prop_index));
-        if (!local_3 || !(local_2->sideways_distance > g_math_real_zero))
-            goto local_10;
-        point2f local_5;
-        real local_11;
-        if (*(byte *)character_general_settings_get(local_1->character_index) & 2)
+        s_unit_evade_definition *unit_definition = (s_unit_evade_definition *)g_tag_instances[ai_object_get(actor->unit_index)->definition_index & 0xffff].bytes;
+        s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_index));
+        if (!view || !(unit_definition->sideways_distance > g_math_real_zero))
+            goto done;
+        point2f heading;
+        real alignment;
+        if (*(byte *)character_general_settings_get(actor->character_index) & 2)
         {
-            local_11 = dot3f(&local_3->direction_to_prop, &local_1->forward);
+            alignment = dot3f(&view->direction_to_prop, &actor->forward);
         }
         else
         {
-            local_5 = *(point2f const *)&local_3->direction_to_prop;
-            if (!(normalize2d(&local_5) > g_math_real_zero))
-                goto local_12;
-            local_11 = local_1->forward.i * local_5.x + local_1->forward.j * local_5.y;
+            heading = *(point2f const *)&view->direction_to_prop;
+            if (!(normalize2d(&heading) > g_math_real_zero))
+                goto choose_side;
+            alignment = actor->forward.i * heading.x + actor->forward.j * heading.y;
         }
-        if (!(local_11 > 0.4f))
-            goto local_10;
-local_12:
-        long local_6 = 4;
-        local_5 = *(point2f const *)&local_3->direction_to_prop;
-        if (normalize2d(&local_5) == g_math_real_zero)
+        if (!(alignment > 0.4f))
+            goto done;
+choose_side:
+        long side = 4;
+        heading = *(point2f const *)&view->direction_to_prop;
+        if (normalize2d(&heading) == g_math_real_zero)
         {
-            local_5 = *(point2f const *)&local_1->forward;
+            heading = *(point2f const *)&actor->forward;
         }
-        bool local_7;
-        s_path_trace_result local_8;
-        if (actor_choose_evasion_direction(&local_5, arg_0, local_2->sideways_distance, (short *)&local_6, 0.0f, &local_7, &local_8))
+        bool is_over_drop;
+        s_path_trace_result trace;
+        if (actor_choose_evasion_direction(&heading, actor_index, unit_definition->sideways_distance, (short *)&side, 0.0f, &is_over_drop, &trace))
         {
-            long local_9 = (short)local_6 == 1 ? 0x0b00002e : 0x0a00002d;
-            if (actor_can_play_animation(arg_0, local_9))
-                local_0 = actor_request_animation(arg_0, local_9, (long const *)&local_5);
+            long animation_name = (short)side == 1 ? 0x0b00002e : 0x0a00002d;
+            if (actor_can_play_animation(actor_index, animation_name))
+                result = actor_request_animation(actor_index, animation_name, (long const *)&heading);
         }
     }
-local_10:
-    return local_0;
+done:
+    return result;
 }
 
 
 #include "ai_dialogue_requests.h"
 
+/* The part of the character's evasion settings used here. */
 struct s_character_evade_settings
 {
     real minimum_pressure;
@@ -442,43 +452,45 @@ struct s_character_evade_settings
 void *actor_get_character_evasion_settings(long actor_index);
 real ai_probability_per_tick(real fraction);
 
-// Checks range, delay and chance before evading, then records the time and requests a call on success.
+// Evades to the side by chance when the target is near or the actor is under pressure, neither firing line
+// flag is set and the cooldown has passed. An evade clears the pressure and makes the actor call out (line
+// 0x25). The trigger never starts another behavior.
 // @retail 0x1aea20
-short __stdcall actor_behavior_evade_trigger(long arg_0, s_slot *arg_1)
+short __stdcall actor_behavior_evade_trigger(long actor_index, s_slot *slot)
 {
-    short local_0 = g_actor_behavior_result_none;
-    s_actor_view *local_1 = actor_get(arg_0);
-    s_character_evade_settings *local_2 = (s_character_evade_settings *)actor_get_character_evasion_settings(arg_0);
-    if (local_2)
+    short result = g_actor_behavior_result_none;
+    s_actor_view *actor = actor_get(actor_index);
+    s_character_evade_settings *settings = (s_character_evade_settings *)actor_get_character_evasion_settings(actor_index);
+    if (settings)
     {
-        long local_3 = local_1->prop_index;
-        s_prop_node_view *local_4 = prop_node_get(local_3);
-        real local_5 = local_2->minimum_pressure;
-        if (local_3 != NONE && local_4->visibility >= 1 &&
-            !local_1->firing_line_flags[1] && !local_1->firing_line_flags[0] &&
-            (local_5 > g_math_real_zero && local_1->smoothed_threat > local_5 ||
-                local_2->proximity_threshold > local_4->distance))
+        long target_index = actor->prop_index;
+        s_prop_node_view *target = prop_node_get(target_index);
+        real pressure_threshold = settings->minimum_pressure;
+        if (target_index != NONE && target->visibility >= 1 &&
+            !actor->firing_line_flags[1] && !actor->firing_line_flags[0] &&
+            (pressure_threshold > g_math_real_zero && actor->smoothed_threat > pressure_threshold ||
+                settings->proximity_threshold > target->distance))
         {
-            long local_6 = local_1->times[10];
-            if (local_6 == NONE || (real)(g_game_time_globals->game_time - local_6) * g_game_time_globals->rate > local_2->cooldown_time)
+            long last_evade_time = actor->times[10];
+            if (last_evade_time == NONE || (real)(g_game_time_globals->game_time - last_evade_time) * g_game_time_globals->rate > settings->cooldown_time)
             {
-                real local_7 = random_draw_fraction(&g_random_seeds->deterministic_seed);
-                if (ai_probability_per_tick(local_2->evade_chance) > local_7 && actor_try_evade_sideways(arg_0))
+                real random_fraction = random_draw_fraction(&g_random_seeds->deterministic_seed);
+                if (ai_probability_per_tick(settings->evade_chance) > random_fraction && actor_try_evade_sideways(actor_index))
                 {
-                    local_1->smoothed_threat = 0.0f;
-                    local_1->times[10] = g_game_time_globals->game_time;
-                    local_1->unknown3f1 = true;
-                    ai_dialogue_request_actor_line(0x25, arg_0, NULL, NONE, NONE);
+                    actor->smoothed_threat = 0.0f;
+                    actor->times[10] = g_game_time_globals->game_time;
+                    actor->unknown3f1 = true;
+                    ai_dialogue_request_actor_line(0x25, actor_index, NULL, NONE, NONE);
                 }
             }
         }
     }
-    return local_0;
+    return result;
 }
 
+// Alert states 7 to 9, on foot. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_evade_trigger_mask = 0x780;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_evade_trigger_mask
 s_slot_handler_0 g_actor_behavior_evade_trigger =
 {
     0x2e, 0, 0, -2, 0, actor_behavior_evade_trigger
@@ -486,6 +498,8 @@ s_slot_handler_0 g_actor_behavior_evade_trigger =
 static c_slot_mask_initializer actor_evade_trigger_initialize_mask(g_actor_behavior_evade_trigger.mask, g_actor_behavior_evade_trigger_mask);
 
 
+/* A dive animation, the axis it moves along (0 left, 1 right, 2 forward, 3 back) and a bonus for its score,
+   which favors the four dives over the two evades to the side. */
 struct s_actor_dive_animation
 {
     long action_name;
@@ -506,92 +520,95 @@ s_actor_dive_animation g_actor_dive_animation_table[] =
 };
 
 #pragma inline_depth(0)
-/* The actor index comes before the point: retail's actor_behavior_dive_trigger loads the point (EAX) before the
-   index (EBX), and callers set up register arguments last to first. */
+// Dives to a side of the heading if the way is clear: side 0 is left of it, 1 right, 2 along it, 3 away from
+// it and 4 whichever side is free. Of the animations the unit can play, the one whose axis fits the direction
+// best is chosen, and the actor is turned to fit it. Side 3 uses the heading itself, not its opposite, as in
+// the original.
 // @retail 0x1a8a10
-bool actor_try_dive_animation(long arg_0, point2f const *arg_1, short arg_2, real arg_3, real arg_4)
+bool actor_try_dive_animation(long actor_index, point2f const *heading, short side, real distance, real vertical_distance)
 {
-    s_actor_view *local_1 = (s_actor_view *)(g_actors->data + (arg_0 & 0xffff) * sizeof(s_actor_view));
-    bool local_0 = false;
-    bool local_2;
-    s_path_trace_result local_3;
-    if (local_1->vehicle_index == NONE && actor_choose_evasion_direction(arg_1, arg_0, arg_3, &arg_2, arg_4, &local_2, &local_3))
+    s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+    bool result = false;
+    bool is_over_drop;
+    s_path_trace_result trace;
+    if (actor->vehicle_index == NONE && actor_choose_evasion_direction(heading, actor_index, distance, &side, vertical_distance, &is_over_drop, &trace))
     {
-        point2f local_4;
-        switch (arg_2)
+        point2f dive_direction;
+        switch (side)
         {
         case 0:
-            local_4.x = 0.0f - arg_1->y;
-            local_4.y = arg_1->x;
+            dive_direction.x = 0.0f - heading->y;
+            dive_direction.y = heading->x;
             break;
         case 1:
-            local_4.x = arg_1->y;
-            local_4.y = 0.0f - arg_1->x;
+            dive_direction.x = heading->y;
+            dive_direction.y = 0.0f - heading->x;
             break;
         case 2:
-            local_4.x = arg_1->x;
-            local_4.y = arg_1->y;
+            dive_direction.x = heading->x;
+            dive_direction.y = heading->y;
             break;
         case 3:
-            local_4.x = arg_1->x;
-            local_4.y = arg_1->y;
+            dive_direction.x = heading->x;
+            dive_direction.y = heading->y;
             break;
         default:
             __assume(0);
         }
-        real local_5[4];
-        /* the facing turned a quarter left, then the point's offsets along the facing and along that */
+        real axis_values[4];
+        /* The dive direction measured along the actor's left, right, front and back. The array is used again
+           below for the direction the animation faces. */
         vector2f left;
-        left.i = 0.0f - local_1->forward.j;
-        left.j = local_1->forward.i;
-        real facing_i = local_1->forward.i;
-        real facing_j = local_1->forward.j;
-        local_5[2] = facing_i * local_4.x + facing_j * local_4.y;
-        local_5[0] = left.i * local_4.x + left.j * local_4.y;
-        local_5[3] = 0.0f - local_5[2];
-        local_5[1] = 0.0f - local_5[0];
-        long local_7 = NONE;
-        short local_8 = NONE;
-        real local_6 = -0.5f;
-        s_actor_dive_animation *local_9 = g_actor_dive_animation_table;
+        left.i = 0.0f - actor->forward.j;
+        left.j = actor->forward.i;
+        real facing_i = actor->forward.i;
+        real facing_j = actor->forward.j;
+        axis_values[2] = facing_i * dive_direction.x + facing_j * dive_direction.y;
+        axis_values[0] = left.i * dive_direction.x + left.j * dive_direction.y;
+        axis_values[3] = 0.0f - axis_values[2];
+        axis_values[1] = 0.0f - axis_values[0];
+        long best_animation = NONE;
+        short best_axis = NONE;
+        real best_score = -0.5f;
+        s_actor_dive_animation *entry = g_actor_dive_animation_table;
         do
         {
-            real const &bias = local_9->score_bias;
-            short const &axis = local_9->axis;
-            long const &identifier = local_9->action_name;
-            if (local_5[axis] + bias > local_6 && actor_can_play_animation(arg_0, identifier))
+            real const &bias = entry->score_bias;
+            short const &axis = entry->axis;
+            long const &identifier = entry->action_name;
+            if (axis_values[axis] + bias > best_score && actor_can_play_animation(actor_index, identifier))
             {
-                local_8 = axis;
-                local_7 = identifier;
-                local_6 = local_5[local_8] + bias;
+                best_axis = axis;
+                best_animation = identifier;
+                best_score = axis_values[best_axis] + bias;
             }
-            local_9++;
+            entry++;
         }
-        while (local_9->action_name != NONE);
-        if (local_7 != NONE)
+        while (entry->action_name != NONE);
+        if (best_animation != NONE)
         {
-            switch (local_8)
+            switch (best_axis)
             {
             case 0:
-                local_5[0] = local_4.y;
-                local_5[1] = 0.0f - local_4.x;
+                axis_values[0] = dive_direction.y;
+                axis_values[1] = 0.0f - dive_direction.x;
                 break;
             case 1:
-                local_5[0] = 0.0f - local_4.y;
-                local_5[1] = local_4.x;
+                axis_values[0] = 0.0f - dive_direction.y;
+                axis_values[1] = dive_direction.x;
                 break;
             case 2:
-                local_5[0] = local_4.x;
-                local_5[1] = local_4.y;
+                axis_values[0] = dive_direction.x;
+                axis_values[1] = dive_direction.y;
                 break;
             case 3:
-                local_5[0] = local_4.x;
-                local_5[1] = local_4.y;
+                axis_values[0] = dive_direction.x;
+                axis_values[1] = dive_direction.y;
                 break;
             }
-            local_0 = actor_request_animation(arg_0, local_7, (long const *)local_5);
+            result = actor_request_animation(actor_index, best_animation, (long const *)axis_values);
         }
     }
-    return local_0;
+    return result;
 }
 #pragma inline_depth(255)

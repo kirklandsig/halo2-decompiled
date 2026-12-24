@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a triangle's description out (the
-// base's values, then its three corners), and its bounding box under a
-// transform, grown by its radius plus a tolerance.
+// Havok stores a triangle's corners in local space. The shape description keeps those coordinates,
+// while collision queries need an axis-aligned box around the transformed triangle.
 #include "triangle_shape.h"
 
 struct s_havok_rounded_shape_values
@@ -14,7 +13,6 @@ class c_havok_rounded_shape_view
 {
 public:
 	char field_0[0xc];
-	// copied out as the description's second value; a radius here
 	float radius;
 
 	void havok_shape_export_common_fields(s_havok_rounded_shape_values *out) const;
@@ -56,7 +54,7 @@ public:
 	void havok_triangle_export_description(s_havok_triangle_description *out) const;
 };
 
-// Copies the user value, radius and three triangle vertices into a shape description.
+// The first two fields hold the user value and radius. The three corners follow at byte offset 16.
 // @retail 0x2fcb70
 void c_havok_triangle_description_source::havok_triangle_export_description(s_havok_triangle_description *out) const
 {
@@ -66,6 +64,8 @@ void c_havok_triangle_description_source::havok_triangle_export_description(s_ha
 	out->corners[2] = corners[2];
 }
 
+// The box extends beyond the outermost corners by the collision radius plus the query tolerance
+// on both sides of each axis.
 // @retail 0x2fcba0
 void c_triangle_shape::get_bounds(const void *transform, float tolerance, s_havok_convex_shape_bounds *out) const
 {

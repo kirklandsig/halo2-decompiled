@@ -1,4 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
+/* Starts the sound driver: opens the sound device, loads the effects image of the sound processor and creates
+   the streams, the voices and the buffers that bring effects and reverbs back to the speakers. */
+
 #include "pool_storage.h"
 #include "base_definitions.h"
 #include "sound_driver.h"
@@ -14,6 +17,7 @@ struct s_sound_i3dl2_parameters;
 struct s_sound_send_parameters;
 struct s_sound_mixbin_source;
 
+/* send levels; s_sound_effect_settings in sound_stream_codecs.cpp names them by their use */
 struct s_sound_effect_settings
 {
 	s_decibels level00;
@@ -31,6 +35,7 @@ struct s_sound_effect_settings
 	byte unknown30[0x10];
 };
 
+/* the effects processor, whose methods are in sound_stream_codecs.cpp */
 class c_sound_effects
 {
 public:
@@ -49,6 +54,7 @@ public:
 
 c_sound_effects g_sound_driver_effects;
 
+/* the fields of the WMA codec that the start of the driver sets */
 struct s_sound_wma_codec_view
 {
 	void *vtable;
@@ -73,6 +79,7 @@ struct s_sound_listener
 	s_sound_listener_environment const *environments;
 };
 
+/* How many streams and voices to make. The three stream types are mono and stereo ADPCM and decoded WMA. */
 struct s_sound_driver_counts
 {
 	short channels[3];
@@ -94,8 +101,8 @@ void sound_driver_set_listener(s_sound_listener const *listener);
 bool sound_driver_voice_create_buffer(long voice_index);
 void sound_driver_create_impulse_buffer(LPDIRECTSOUNDBUFFER *buffer_reference);
 
-// Reads the speaker configuration and records whether surround output is available;
-// false when the query fails.
+// Records whether surround output is available: the low word of the speaker configuration must be 2 and bit
+// 0x10000 must be set. The result is false when the device does not tell its configuration.
 PRIVATE __forceinline bool sound_driver_query_surround(void)
 {
 	DWORD speaker_flags;
@@ -105,7 +112,10 @@ PRIVATE __forceinline bool sound_driver_query_surround(void)
 	return true;
 }
 
-// Initializes the sound device, builds streams and voice buffers and sets up effects and impulse playback.
+// Takes the driver's globals from the static memory pool, opens the sound device and creates everything the
+// driver plays through. If the device, the effects image, a stream or a voice fails, it disposes the driver
+// and returns false. A world unit is 3.048 meters. The device's own Doppler effect and rolloff are switched
+// off, because the game computes pitch and loudness itself.
 // @retail 0x21e4b0
 bool sound_driver_initialize(s_sound_driver_counts const *counts)
 {
@@ -158,6 +168,8 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts)
 				for (long voice = 0; result && voice < counts->voices; voice++)
 					result = result && sound_driver_voice_create_buffer(voice);
 				sound_effects_create_input_voices(SOUND_DRIVER_GLOBALS->direct_sound);
+				/* Levels in decibels, as the bits of reals: 0xc0c0a8c1 is -6.02, half the gain, and
+				   0xc0400000 is -3. */
 				SOUND_DRIVER_GLOBALS->effect_levels_a[0] = 0;
 				SOUND_DRIVER_GLOBALS->effect_levels_a[1] = 0xc0c0a8c1;
 				SOUND_DRIVER_GLOBALS->effect_levels_b[0] = 0;
@@ -166,6 +178,7 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts)
 				((dword *)SOUND_DRIVER_GLOBALS->effect_settings)[1] = 0xc0400000;
 				((dword *)SOUND_DRIVER_GLOBALS->effect_settings)[2] = 0xc0c0a8c1;
 				((dword *)SOUND_DRIVER_GLOBALS->effect_settings)[7] = 0xc0c0a8c1;
+				/* the mix bins of the left, right and reverb sends; each gets a plain and a 3D buffer */
 				SOUND_DRIVER_GLOBALS->effect_mixbins[0] = 23;
 				SOUND_DRIVER_GLOBALS->effect_mixbins[1] = 24;
 				SOUND_DRIVER_GLOBALS->effect_mixbins[2] = 25;
@@ -198,6 +211,8 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts)
 					}
 				}
 				sound_driver_set_effects((c_sound_driver_effects *)&g_sound_driver_effects);
+				/* One group of four buffers for each of the two reverbs brings its output to the 3D
+				   speaker bins 6 to 9. sound_driver_end_frame sets their volumes. */
 				long input_mixbins[8] = {15, 16, 17, 18, 19, 20, 21, 22};
 				long output_mixbins[4] = {6, 7, 8, 9};
 				for (long group = 0; group < 2; group++)

@@ -1,5 +1,5 @@
-/* NETWORK_SOCKET.H: a transport endpoint, a socket of the transport
-   layer (src/network_socket.cpp; src/transport_endpoint_allocate.cpp creates them) */
+/* A transport endpoint keeps the protocol and connection state for one socket.
+   The packet link binds an endpoint to each local port it uses. */
 
 #ifndef NETWORK_SOCKET_H
 #define NETWORK_SOCKET_H
@@ -31,8 +31,8 @@ void transport_endpoint_close(s_transport_endpoint *endpoint);
 short transport_endpoint_receive_from(s_transport_endpoint *endpoint, void *buffer, short length, s_network_address_and_port *address);
 short transport_endpoint_send_to(s_transport_endpoint *endpoint, void const *buffer, short length, s_network_address_and_port const *address);
 
-/* makes an endpoint's socket non-blocking; retail has it expanded in
-   network_link_open_endpoint (0x92ae0) and transport_endpoint_begin_connection */
+/* The packet link and outgoing connections use nonblocking sockets to avoid waiting for data.
+   This succeeds without changing the socket if the transport is stopped. */
 __forceinline bool transport_endpoint_set_nonblocking(s_transport_endpoint *endpoint)
 {
 	bool result = true;

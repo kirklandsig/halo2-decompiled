@@ -1,13 +1,10 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the constructor of a list of child
-// objects for a shape that hands out its children by key: one object per
-// child the filter accepts and the handler a table picks by the two shapes'
-// types makes, kept with the child's key.
+// Havok (third-party physics library): creating the agent of a shape collection and another shape with the
+// agents of its children, and releasing it.
 #include "havok_collection_agent.h"
 #include <stddef.h>
 
-// the collection operation havok_collection_agent_cleanup: every child's object let go, then the
-// collection destroyed through its own deleting slot
+// The agent as havok_collection_agent_cleanup sees it. slot0 is the deleting destructor.
 struct s_havok_collection_agent_entry;
 class c_havok_keyed_agent_owner
 {
@@ -25,17 +22,17 @@ typedef char assert_keyed_list_children[
 	offsetof(c_havok_collection_agent, children) + offsetof(s_havok_keyed_agent_array, size) == offsetof(c_havok_keyed_agent_owner, count) &&
 	sizeof(s_havok_keyed_child_agent) == 8 ? 1 : -1];
 
-// Slot 5 of retail's tables 0x412b60 and 0x412b80 is havok_collection_agent_cleanup itself, which
-// the multisphere agents' tables share.
+// Releases the child agents and destroys this one. The multisphere agents end through the same function.
 void c_havok_collection_agent::cleanup()
 {
 	((c_havok_keyed_agent_owner *)this)->havok_collection_agent_cleanup();
 }
 
-// Retains one agent for each accepted child key and forwards collision queries to those agents.
+// Makes an agent for each child that the filter accepts, with the function the dispatcher has for the types
+// of the child and the other shape. A child for which that function makes no agent is left out.
 // @retail 0x2ec680
-c_havok_collection_agent::c_havok_collection_agent(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context, long arg_3) :
-	c_havok_collection_agent_base(arg_3)
+c_havok_collection_agent::c_havok_collection_agent(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context, long manager) :
+	c_havok_collection_agent_base(manager)
 {
 	s_havok_list_child_body child;
 	s_havok_collection_child_buffer buffer;
@@ -55,7 +52,7 @@ c_havok_collection_agent::c_havok_collection_agent(s_havok_list_parent_body cons
 			long first = ((c_havok_child_dispatch_shape *)child.key)->type();
 			long second = (*other)->type();
 			s_havok_list_agent_factory handler = table->handlers[first][second];
-			c_havok_list_child_agent *made = handler(&child, other, context, arg_3);
+			c_havok_list_child_agent *made = handler(&child, other, context, manager);
 			if (made)
 			{
 				s_havok_keyed_child_agent &slot = children.next_slot();

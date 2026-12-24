@@ -1,5 +1,7 @@
-/* PARTICLE_MOTION_RULES.CPP: filling a placement (a position, a unit direction and
-   a second vector) */
+// @flags /O2 /arch:SSE /Gr
+/* How particles move after they are spawned. A motion rule tag is a list of rules, each of one kind: gravity
+   and drag, collisions with the level and its objects, flocking, or wind. Every rule runs over the whole
+   particle chain of an emitter and changes the velocities. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -8,9 +10,8 @@
 #include "vector_products.h"
 #include "reciprocal_normalize.h"
 
-// @flags /O2 /arch:SSE /Gr
-
-/* a placement (0x28 bytes) */
+/* Where something hits or starts: the position, the unit direction of travel, the surface normal or up
+   vector, and the index of the surface material, or NONE. It has the layout of s_particle_impact. */
 struct s_placement
 {
 	point3f position;
@@ -19,12 +20,11 @@ struct s_placement
 	short material_index;
 };
 
-/* the direction used when the given one cannot be normalized */
 extern vector3f *g_real_math_down3d;
 
 real vector3f_normalize_or_default(vector3f *v, vector3f const *fallback);
 
-/* the placement's word-sized value: callers build it in the stack argument slot */
+/* The surface material index of placement_set. Written this way to match the original's code. */
 class c_placement_value
 {
 public:
@@ -32,6 +32,7 @@ public:
 	short m_value;
 };
 
+// Fills in a placement. The direction is made unit length first; one with no length becomes straight down.
 // @retail 0x2ba3e0
 void placement_set(s_placement *placement, point3f const *position, vector3f const *direction, vector3f const *up, c_placement_value value)
 {
@@ -47,6 +48,12 @@ void placement_set(s_placement *placement, point3f const *position, vector3f con
 #include "data_array.h"
 extern s_record_pool *g_particle_pool;
 
+/* A particle, as far as its motion. normalized_age goes from 0 to 1 over its life. The flags used here:
+   bit 0: it is dead and is removed at the next update
+   bit 1: its last impact has been reported
+   bit 3: it is at rest and no longer moves
+   bit 4: it lies on a surface that faces up
+   bits 13 to 15: how many updates to wait before the next collision test */
 struct s_particle_dynamics_view
 {
     short id;
@@ -60,7 +67,8 @@ struct s_particle_dynamics_view
     byte unknown38[8];
 };
 
-// Finds the closest other particle in the chain, or returns null if there is none.
+// Finds the closest other particle in the chain that starts at index, or returns null if there is none. The
+// heading worked out at the start is not used.
 // @retail 0x2b9670
 s_particle_dynamics_view *particle_find_nearest_neighbor(s_particle_dynamics_view *particle, long index)
 {
@@ -96,7 +104,8 @@ s_particle_dynamics_view *particle_find_nearest_neighbor(s_particle_dynamics_vie
     return result;
 }
 
-// Adds a steering force based on the difference between two particle headings.
+// Adds a force that turns a particle toward the heading of another: the difference of the two unit headings
+// times scale.
 // @retail 0x2b98b0
 void particle_add_alignment_force(s_particle_dynamics_view const *particle, s_particle_dynamics_view const *other, real scale, vector3f *result)
 {
@@ -110,6 +119,7 @@ void particle_add_alignment_force(s_particle_dynamics_view const *particle, s_pa
         result->n[component] += delta.n[component];
 }
 
+/* a fast, rough square root, made from the bits of the number */
 PRIVATE __forceinline real particle_distance_estimate_2b(real squared)
 {
     real estimate;
@@ -117,7 +127,9 @@ PRIVATE __forceinline real particle_distance_estimate_2b(real squared)
     return estimate;
 }
 
-// Adds a force between two particles and reverses its direction when they are closer than the given radius.
+// Adds a force that keeps a particle at a distance from its neighbor. other is the particle that is steered
+// and particle the neighbor. Outside the radius (0.1 at least) the force pulls toward the neighbor with the
+// strength scale; inside it pushes away, and gets weaker the closer the two are.
 // @retail 0x2b9750
 void particle_add_spacing_force(s_particle_dynamics_view const *other, s_particle_dynamics_view const *particle, real radius, real scale, vector3f *result)
 {
@@ -146,11 +158,16 @@ void __stdcall particle_evaluate_inputs(dword mask, void *a, void *b, void const
 void particle_direction_sample_cell(short index, real const *position, byte flags, vector3f *out);
 real curve_evaluate_periodic(short function_type, real input);
 
+/* one setting of a rule */
 struct s_particle_motion_parameter
 {
     long unused;
     s_particle_property property;
 };
+
+/* One rule. Its first word is its kind (particle_apply_motion_rule). Bit i of constant_mask says that
+   property i is the same for all particles, and input_mask has a bit for each particle input that the
+   properties use. */
 struct s_particle_motion_rule
 {
     byte unknown00[8];
@@ -161,6 +178,10 @@ struct s_particle_motion_rule
     void particle_apply_flocking(void const *origin, long first, real scale, void *system) const;
 };
 
+/* The particle inputs that the properties are evaluated with; bit i of valid says that values[i] is up to
+   date. The functions below split the inputs in two: 0x107f0 are those of the system, its location, its
+   effect and the time, which are worked out once, and 0xf80f are those of the particle, worked out again for
+   each one. */
 struct s_particle_motion_input_cache
 {
     real values[17];
@@ -170,6 +191,8 @@ struct s_particle_motion_input_cache
     s_particle_dynamics_view *current_particle;
 };
 
+/* a motion rule tag; mode is a set of bits that says what particles collide with
+   (particle_resolve_collisions) */
 struct s_particle_motion_rules
 {
     byte unknown00[8];
@@ -181,7 +204,8 @@ struct s_particle_motion_rules
 void particle_apply_motion_rule(s_particle_motion_rule const *definition, void *system,
     long first, void const *origin, real scale, long mode);
 
-// Applies each motion rule in order to the particle chain of an emitter.
+// Applies each motion rule in order to the particle chain that starts at first. origin is the particle
+// location and scale the length of the update in seconds; both mean the same in the functions below.
 // @retail 0x2ba3a0
 void particle_apply_motion_rules(s_particle_motion_rules const *group, long first,
     void *system, void const *origin, real scale)
@@ -193,10 +217,12 @@ void particle_apply_motion_rules(s_particle_motion_rules const *group, long firs
 }
 
 long game_time_clock_tick_count(void);
-real device_tick_length(); /* inline in src/devices.cpp */
+real device_tick_length(); /* the length of a game tick in seconds, from src/devices.cpp */
 
-/* applies wind impulse and angular spin to a particle chain (wind.i is copied before linear so the i row multiplies
-   the scaled amount by memory wind.i while j and k preload wind.j/k first, matching retail) */
+/* Blows the particles about with the wind of the system's cluster. How hard it blows swings between plus and
+   minus one half over time. The properties are: 0 how much the wind changes the velocity, 1 an offset in
+   time, times scale, and 2 how much it changes the spin, which needs no wind. Dead and resting particles are
+   left out. */
 // @retail 0x2ba100
 void particle_apply_wind(s_particle_motion_rule const *definition, void *system, long first, real scale)
 {
@@ -245,6 +271,7 @@ void particle_apply_wind(s_particle_motion_rule const *definition, void *system,
                 if (!(definition->constant_mask & (1 << j)))
                     properties_values[j] = particle_evaluate_scalar_property(&properties[j].property, cache.values);
             }
+            /* the clusters of the level section are 0xb0 bytes each, with the wind source's index at 0x76 */
             long wind_index = NONE;
             short cluster = *(short *)((byte *)system + 0x20);
             if (cluster != NONE)
@@ -255,6 +282,7 @@ void particle_apply_wind(s_particle_motion_rule const *definition, void *system,
             real phase = curve_evaluate_periodic(10, time + properties_values[1] * scale);
             real amount = (phase - 0.5f) * scale;
             *(real *)((byte *)particle + 0x34) += amount * properties_values[2];
+            /* Written this way to match the original's code. */
             real wind_i = wind.i;
             real linear = amount * properties_values[0];
             vector3f delta;
@@ -268,7 +296,8 @@ void particle_apply_wind(s_particle_motion_rule const *definition, void *system,
 
 #include "actor_shared_records.h"
 
-// Traces ahead along the particle velocity and adds the surface normal to the steering vector on a hit.
+// Looks ahead along the particle's velocity for the given distance and, if the level is in the way, adds the
+// normal of the surface to the steering vector.
 // @retail 0x2b9a00
 void particle_add_obstacle_avoidance(s_particle_dynamics_view const *particle, real distance, vector3f *result)
 {
@@ -294,6 +323,8 @@ void particle_add_obstacle_avoidance(s_particle_dynamics_view const *particle, r
     }
 }
 
+/* Makes a velocity unit length with the approximate reciprocal square root. This and the next function do the
+   same but sum in another order. Written this way to match the original's code. */
 PRIVATE __forceinline vector3f *normalize_particle_velocity_2b(vector3f *v)
 {
     real squared = v->i * v->i + v->j * v->j + v->k * v->k;
@@ -307,8 +338,6 @@ PRIVATE __forceinline vector3f *normalize_particle_velocity_2b(vector3f *v)
     return v;
 }
 
-/* normalizes the velocity for the speed limit with the approximate reciprocal square root; the
-   squared length is summed i, j, k with k read first, the order retail keeps there */
 PRIVATE __forceinline void normalize_particle_speed_2b(vector3f *v)
 {
     real k = v->k;
@@ -322,10 +351,15 @@ PRIVATE __forceinline void normalize_particle_speed_2b(vector3f *v)
     }
 }
 
-/* steers each particle of the list by its nearest neighbour and the attraction center, then limits
-   the change and the speed. The definition is the function's own object: as the object
-   pointer it is the first value the compiler tracks, so at the loop's foot retail reloads it ahead of
-   the first index (0x2bdc70 is the same case). */
+/* Makes the particles of a chain fly like a flock. Each is steered by its nearest neighbor, by the emitting
+   location, which pulls harder the farther away it is, and by surfaces ahead of it. A quarter of the change
+   goes into the velocity at each update. Dead and resting particles are steered too. The properties are:
+   0, 1: the distance to keep from the neighbor, and how strongly
+   2, 3: the distance at which the location pulls with its full strength, and that strength
+   4: how strongly the neighbor's heading is followed
+   5: how far to look ahead for surfaces
+   6, 7: the lowest and highest speed
+   8: the largest change of the velocity */
 // @retail 0x2b9b10
 void s_particle_motion_rule::particle_apply_flocking(void const *origin, long first, real scale, void *system) const
 {
@@ -417,10 +451,11 @@ void s_particle_motion_rule::particle_apply_flocking(void const *origin, long fi
     }
 }
 
-
 PRIVATE __declspec(noinline) void particle_damping_update_2b(s_particle_motion_rule const *definition,
     void *system, long first, real scale);
 
+// Applies gravity and drag. The properties are: 0 the share of gravity that the particles feel, 1 the part of
+// the velocity and 2 the part of the spin that is lost each second. Dead and resting particles are left out.
 // @retail 0x2b8e10
 PRIVATE void particle_damping_update_2b(s_particle_motion_rule const *definition,
     void *system, long first, real scale)
@@ -487,6 +522,8 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 #include "effects.h"
 
 struct s_particle_velocity_view;
+
+/* what a particle hit, as the effect functions in src/particle_effects.cpp take it */
 struct s_particle_impact
 {
     point3f position;
@@ -495,6 +532,8 @@ struct s_particle_impact
     short index;
 };
 
+/* The particle's tag interface as far as it is needed here: the group and index of the tag that an impact
+   starts, and whether the particle dies on a hit. */
 class c_particle_impact_settings
 {
 public:
@@ -522,21 +561,17 @@ void particle_play_material_effects(s_particle_velocity_view const *particle, s_
 
 extern real const g_45dca8;
 
-// retail sets this at start-up from the constant at 0x45dca8
+// The part of the sweep, one sixth, in which a hit counts as an impact now. It is set when the game starts.
 real g_particle_collision_sweep_fraction = g_45dca8;
 
-/* Colliding particles: sweeps each live particle of a chain along its velocity and, on a hit, puts it on the
-   surface, splits its velocity along the surface normal (the tangent part kept by one coefficient, the normal
-   part reversed by the other) and reports the impact once.
-   What retail's code shows of the source's shape:
-   - the collision record belongs to the countdown block: declared at function scope, the particle's stores
-     could alias it, and its value argument's load and its NONE word then sit below them;
-   - retail holds no single dot product: each perpendicular row takes a copy of the sum (`movaps xmm5, xmm0`,
-     `movaps xmm6, xmm0`) and the last scales it in place, where a named sum makes the compiler copy the
-     normal's components instead, so the sum is written in each row;
-   - the velocity's j and k are memory operands through the velocity pointer (`movaps xmm4, xmm2`,
-     `mulss xmm4, [esi + 8]`) with the normal's component as the register side, which the compiler gives only
-     when each is read through a pointer to that component. */
+/* Lets the particles bounce. Each is swept along twelve steps of its motion, from one step behind it. A hit
+   in the first sixth, so before its next step, puts it on the surface and turns its velocity: property 0 is
+   the part lost along the surface (and of the spin), property 1 the part given back along the normal. The
+   first such hit starts the particle's impact tag. A hit farther off means the next update tests again; no
+   hit at all skips the next five updates.
+   A property that differs between particles stays 0, because only the constant ones are ever evaluated.
+   The bits of mode: 0x2 the level and its instances, 0x4 fog planes, 0x8 scenery, 0x10 vehicles, 0x20 bipeds.
+   With none of 0x1, 0x2, 0x4 and 0x8 set there is no test. */
 // @retail 0x2b9060
 void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definition, void *system,
     long first, real scale, long mode)
@@ -591,6 +626,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
             requested = definition->input_mask & 0xf80f;
             particle_evaluate_inputs(requested & ~cache.valid, cache.current_system, cache.current_emitter, cache.current_particle, cache.values);
             cache.valid |= requested;
+            /* turns the bits of mode into the flags of collision_trace_line */
             long mode2 = mode & 2;
             dword collision_flags = 0x800000 + (mode2 != 0);
             if (mode2) collision_flags |= 4;
@@ -635,6 +671,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
                             remaining &= ~bit;
                         }
                     }
+                    /* The repeated sums below are written this way to match the original's code. */
                     vector3f *velocity = &particle->velocity;
                     vector3f const *normal = (vector3f const *)(collision.storage + 0x28);
                     real keep = 1.0f - coefficients[0];
@@ -650,15 +687,16 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
                     tangent.k = *velocity_k - perpendicular.k;
                     s_particle_impact impact;
                     impact.index = NONE;
+                    /* 0.005 units off the surface */
                     particle->position.x = normal->i * 0.005f + collision.value.point.x;
                     particle->position.y = normal->j * 0.005f + collision.value.point.y;
                     particle->position.z = normal->k * 0.005f + collision.value.point.z;
-                    /* retail copies the collision's value whole (`mov edx, [esp + x]; push edx`), so it is this class there */
                     placement_set((s_placement *)&impact, &particle->position, velocity, normal, *(c_placement_value const *)&collision.value.surface_type_index);
                     particle->velocity.i = tangent.i * keep - perpendicular.i * coefficients[1];
                     particle->velocity.j = tangent.j * keep - perpendicular.j * coefficients[1];
                     particle->velocity.k = tangent.k * keep - perpendicular.k * coefficients[1];
                     particle->angular_velocity *= keep;
+                    /* a system with location mode 1, only on first person models, has no impact effects */
                     if (!(particle->flags & 2))
                     {
                         if (((s_particle_system_datum *)system)->particle_system_lookup_source_block()->location_mode != 1 && material->tag_index() != NONE)
@@ -680,6 +718,8 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
                     }
                     if (normal->k > 0.8f) particle->flags |= 0x10;
                     else particle->flags &= ~0x10;
+                    /* The kinds of hit: 1 the level, 2 a fog plane, 3 an instance, 4 an object. The original
+                       asks stop_on_object for a fog plane and never ends a particle on an object. */
                     if ((*(long *)collision.storage == 1 && material->stop_on_surface()) ||
                         (*(long *)collision.storage == 3 && material->stop_on_surface()) ||
                         (*(long *)collision.storage == 2 && material->stop_on_object()))
@@ -698,7 +738,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
     }
 }
 
-// Selects damping, collision response, flocking or wind for the current rule and particle chain.
+// Runs one rule by its kind: 0 gravity and drag, 1 collisions, 2 flocking, 3 wind.
 // @retail 0x2b8da0
 void particle_apply_motion_rule(s_particle_motion_rule const *definition, void *system,
     long first, void const *origin, real scale, long mode)

@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* CACHE_COPY_REQUESTS.CPP (part): which map file a map name stands for and
-   where it is: open as a cache file, copied to the utility drive, or being
-   copied (0x213d20..0x214e40). */
+/* Requests to copy maps from the disc to the cache files on the hard disk: which file a map name stands for,
+   whether it is in the cache, being copied or waiting, and how often its copy has failed. The copy itself is
+   in cache_copy_state_machine.cpp. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -12,8 +12,7 @@
 char *csprintf_256(char *buffer, const char *format, ...);
 int string_compare_ignore_case(char const *s1, char const *s2);
 
-/* the open cache files (0x804 bytes each, disc_error_overlay.cpp); the name of
-   each file's map is at +0x24 */
+/* an open cache file: its handle and the header of the map in it, with the path of the map at +0x24 */
 struct s_cache_file
 {
 	HANDLE handle;
@@ -24,9 +23,8 @@ struct s_cache_file
 
 #define cache_file_map_name(index) ((char const *)&g_cache_file_table.files[index] + 0x24)
 
-/* the map being copied and the two maps waiting to be */
-
-
+/* Where a map is. _map_location_open means it is in a cache file. Despite its name,
+   _map_location_copied means that the copy of the map has failed three times and is not tried again. */
 enum
 {
 	_map_location_none = 0,
@@ -38,6 +36,8 @@ enum
 
 __declspec(noinline) void cache_copy_hurry(void);
 
+// Copies a path in lower case and without its extension, which starts at the first dot after any leading
+// dots. name holds 256 characters.
 // @retail 0x214d40
 void map_name_from_path(char const *path, char *name)
 {
@@ -68,6 +68,8 @@ void map_name_from_path(char const *path, char *name)
 	}
 }
 
+// Writes the path of the map file that a name stands for. A path on drive t or w keeps its folder; of any
+// other only the file name counts, and the map is in the maps folder of the disc.
 // @retail 0x214db0
 void s_map_name::map_file_path_get(char *path) const
 {
@@ -96,6 +98,7 @@ void s_map_name::map_file_path_get(char *path) const
 	}
 }
 
+// Returns the slot of the cache file that holds a map, or NONE.
 // @retail 0x214a60
 long cache_file_find(char const *map_name)
 {
@@ -116,6 +119,7 @@ long cache_file_find(char const *map_name)
 	return result;
 }
 
+// Finds the record of the failed copies of a map, or NULL.
 // @retail 0x214060
 s_cache_copy *cache_copy_find(char const *map_name)
 {
@@ -139,6 +143,7 @@ s_cache_copy *cache_copy_find(char const *map_name)
 	return result;
 }
 
+// Clears the count of failed copies of a map, once it has been copied.
 // @retail 0x2141b0
 void cache_copy_forget(char const *map_name)
 {
@@ -150,6 +155,8 @@ void cache_copy_forget(char const *map_name)
 	}
 }
 
+// Counts a failed copy of a map. A map without a record takes a free one, or the one that was used longest
+// ago. The result of the last call is not used, as in the original.
 // @retail 0x214100
 void __stdcall cache_copy_record_use(char const *map_name)
 {
@@ -191,6 +198,7 @@ void __stdcall cache_copy_record_use(char const *map_name)
 	}
 }
 
+// Tells whether the copy of a map has failed three times, so that it is not tried again.
 // @retail 0x2141d0
 bool cache_copy_complete(char const *map_name)
 {
@@ -204,11 +212,11 @@ bool cache_copy_complete(char const *map_name)
 	return state >= 3 ? true : false;
 }
 
-
 long texture_cache_borrow_memory_with_timeout(long type, long size, long user_data, long update, long release);
 void texture_cache_take_back_block(long address);
 bool cache_copy_advance(void);
 
+// Gives the copy buffer back to the texture cache.
 // @retail 0x214030
 void cache_copy_buffer_release(void)
 {
@@ -220,6 +228,8 @@ void cache_copy_buffer_release(void)
 	}
 }
 
+// Called when the texture cache wants its memory back. Runs the copy until the step that uses the buffer has
+// ended and the buffer is released.
 // @retail 0x213fa0
 void __stdcall cache_copy_buffer_reclaim(long address, long user_data)
 {
@@ -233,6 +243,8 @@ void __stdcall cache_copy_buffer_reclaim(long address, long user_data)
 	}
 }
 
+// Makes the copy buffer the given size in bytes, with memory from the texture cache. Leaves no buffer when no
+// memory is free.
 // @retail 0x213fe0
 void cache_copy_buffer_resize(long size)
 {
@@ -247,6 +259,7 @@ void cache_copy_buffer_resize(long size)
 	}
 }
 
+// Returns the priority of the copy in progress if it is of this map, or else NONE.
 // @retail 0x213e30
 long cache_copy_current_priority(char const *map_name)
 {
@@ -265,6 +278,7 @@ long cache_copy_current_priority(char const *map_name)
 	return result;
 }
 
+// Returns the priority of the waiting copy if it is of this map, or else NONE.
 // @retail 0x213e90
 long cache_copy_queued_priority(char const *map_name)
 {
@@ -283,9 +297,10 @@ long cache_copy_queued_priority(char const *map_name)
 	return result;
 }
 
-/* retail calls this out of line from its one caller, 0x163680 */
+/* not inlined into map_load_request_get, to match the original's code */
 __declspec(noinline) long cache_copy_priority(char const *map_name);
 
+// Returns the priority of the copy of a map, in progress or waiting, or NONE.
 // @retail 0x213ef0
 long cache_copy_priority(char const *map_name)
 {
@@ -298,6 +313,7 @@ long cache_copy_priority(char const *map_name)
 	return result;
 }
 
+// Tells where a map is, as a _map_location value.
 // @retail 0x213f10
 long map_location_get(char const *map_name)
 {
@@ -322,6 +338,7 @@ long map_location_get(char const *map_name)
 	return cache_copy_queued_priority(map_name) != NONE;
 }
 
+// Tells whether two map names stand for the same file.
 // @retail 0x214e40
 bool map_names_equal(char const *map_name, char const *other_map_name)
 {
@@ -340,6 +357,8 @@ bool map_names_equal(char const *map_name, char const *other_map_name)
 	return result;
 }
 
+// Stops the copy in progress, so that the waiting one can start: goes on with the steps that close it (0x11),
+// with the result 2.
 // @retail 0x214990
 void cache_copy_hurry(void)
 {
@@ -350,6 +369,9 @@ void cache_copy_hurry(void)
 	}
 }
 
+// Asks for a map to be copied. It takes the waiting place unless a request of higher priority has it. A
+// waiting map of at least the same priority stops the copy in progress. Returns false when the request is
+// refused or the map has failed too often.
 // @retail 0x213d20
 bool map_copy_request(char const *map_name, long priority)
 {

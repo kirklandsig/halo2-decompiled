@@ -1,7 +1,6 @@
 // @flags /O1 /Ob1 /arch:SSE /Gr
-/* USER_INTERFACE_HUD_FUNCTIONS.CPP: the named values the new hud draws
-   with, and the function context that hands them to its shaders (named to
-   link after unknown_*.cpp, which keeps 0x73360 matching) */
+/* The hud functions: values that the widgets and shaders of the hud read by name while they are drawn, such
+   as a color, an opacity or a part of the player's emblem. The function context hands them to the shaders. */
 
 #include "view_context_storage.h"
 #include "base_definitions.h"
@@ -9,9 +8,8 @@
 #include "new_hud_functions.h"
 #include <stddef.h>
 
-/* the hud's draw inputs, cleared each map: the color at 0x30 and the
-   values before it are set by whatever is drawing, the per-user values by
-   new_hud_set_opacity */
+/* What the hud is being drawn with. The code that draws a part of the hud sets color and the values before
+   it. user_values is the opacity of each local player's hud (new_hud_set_opacity). */
 struct s_shader_player_values
 {
 	byte unknown00[0x18];
@@ -36,8 +34,9 @@ bool new_hud_is_alternate_style(long local_player_index);
 bool player_get_function_value(long player_index, long name, real *value);
 bool player_appearance_get_function_value(long name, s_player_appearance const *appearance, real *value);
 
-/* the value of the hud function name (a string id): the draw inputs, the
-   shown player's own values, or 1 */
+/* Gives the value of a hud function, by the string id of its name: one of the draw inputs, or a value from
+   the appearance of the player whose colors the hud uses. An unknown name gives 1. context is not used, and
+   quantity is kept in 64ths. */
 // @retail 0x22ace7
 real __stdcall new_hud_function_evaluate(long context, long name)
 {
@@ -92,8 +91,7 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 	return result;
 }
 
-/* the function context the hud draws with: its values come from
-   new_hud_function_evaluate */
+/* the function context that the hud's shaders are drawn with; evaluate gives them the value of a name */
 struct s_interface_function_context
 {
 	long index;
@@ -104,7 +102,8 @@ struct s_interface_function_context
 s_interface_function_context g_new_hud_function_context;
 void render_context_initialize(s_interface_function_context *context);
 
-/* sets up the hud's function context */
+/* Sets up the hud's function context, which belongs to no object and takes its values from
+   new_hud_function_evaluate. */
 // @retail 0x22a648
 void new_hud_function_context_initialize(void)
 {

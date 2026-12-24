@@ -1,10 +1,11 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a box's constructor from its
-// description: its half extents, with the smallest of them kept in the
-// fourth component (w).
+// Havok (third-party physics library): builds the box shape that is made on the heap, and passes its queries
+// on to the box shape c_box_shape, which has the same layout.
 #include "allocated_primitive_shapes.h"
 
-// Represents a box with a convex radius and half extents for ray and support queries.
+// Takes the user value, the radius and the half extents from the description. The fourth component of the
+// half extents holds the smallest of the three, by which havok_box_box_agent_create tells a thin box. It is
+// written twice to match the original's code.
 // @retail 0x2fe6d0
 c_havok_allocated_box::c_havok_allocated_box(s_havok_rounded_primitive_settings const &info) : c_havok_rounded_shape_base(info)
 {

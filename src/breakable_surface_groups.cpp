@@ -1,9 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* BREAKABLE_SURFACE_GROUPS.CPP: the structure bsp bit vectors (g_breakable_surface_state, allocated by
-   183e40) and the eight slot identifiers (slot_identifiers) with the tables that map
-   to them (g_breakable_surface_slot_tables, slot_pairs); the lifecycle callbacks of the
-   entry with 183e40 (initialize_for_new_structure_bsp and
-   dispose_from_old_structure_bsp) */
+/* Which breakable surfaces are still whole, and how a network game shares that. The surfaces of a structure
+   bsp get up to 256 slots, in eight groups of 32. Each group is one simulation entity, which sends the state
+   of its surfaces to the other machines. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -12,8 +10,10 @@
 #define FALSE 0
 #define TRUE 1
 
-/* g_breakable_surface_state's 0x4201 bytes: a flag, then per structure bsp a 256 bit vector
-   and a block of 0x400 bytes */
+/* The 0x4201 bytes at g_breakable_surface_state. The first byte is the flag that lets surfaces break. The
+   rest are bits that are set while a surface is whole, for each of the 16 structure bsps: 256 bits for the
+   surfaces of the structure itself, and one byte for each of 0x400 instances of its geometry, for up to eight
+   surfaces. */
 struct s_bsp_bit_vectors
 {
 	byte unknown0;
@@ -23,7 +23,8 @@ struct s_bsp_bit_vectors
 
 extern byte *g_breakable_surface_state;
 
-/* the view of the match globals the slot code reads */
+/* A collision surface as read here. Bit 3 of flags marks a breakable surface, and slot is its number in the
+   bsp. */
 struct s_slot_entry
 {
 	byte unknown0[4];
@@ -39,6 +40,7 @@ struct s_slot_entry_list
 	s_slot_entry *entries;
 };
 
+/* an instanced geometry definition; list holds its collision surfaces */
 struct s_slot_owner
 {
 	byte unknown00[0x70];
@@ -46,6 +48,7 @@ struct s_slot_owner
 	byte unknown_a0[0xc8 - 0xa0];
 };
 
+/* a placed instance of an instanced geometry; owner_index is its definition */
 struct s_slot_reference
 {
 	byte unknown00[0x34];
@@ -53,6 +56,7 @@ struct s_slot_reference
 	byte unknown36[0x58 - 0x36];
 };
 
+/* the structure bsp (g_loaded_level_section): the definitions and the instances of its geometry */
 struct s_match_globals_slot_view
 {
 	byte unknown00[0x13c];
@@ -68,6 +72,7 @@ void breakable_surface_build_groups(void);
 
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
+/* the bits of the structure (NONE) or of an instance, in the loaded structure bsp */
 static inline byte *bsp_bit_vector(long index)
 {
 	if (index == NONE)
@@ -77,7 +82,7 @@ static inline byte *bsp_bit_vector(long index)
 	return &((s_bsp_bit_vectors *)g_breakable_surface_state)->bits[g_scenario_loaded_structure][index];
 }
 
-// Deletes group entities on the host and clears all active group identifiers.
+// Deletes the entities of the groups, except in game mode 4 (a client), and forgets them.
 // @retail 0x185a30
 void breakable_surface_release_groups(void)
 {
@@ -92,7 +97,7 @@ void breakable_surface_release_groups(void)
 	g_breakable_surface_slot_tables.active_slot_count = 0;
 }
 
-// Clears both directions of the mapping between surface slots and simulation bits.
+// Clears the tables that map a surface to its network slot, and a network slot back to its surface.
 // @retail 0x185a70
 void breakable_surface_clear_mappings(void)
 {
@@ -105,7 +110,7 @@ void breakable_surface_clear_mappings(void)
 	memset(g_breakable_surface_slot_tables.owner_entry_slots, 0xff, sizeof(g_breakable_surface_slot_tables.owner_entry_slots));
 }
 
-// Rebuilds the surface groups for a new structure BSP in a networked simulation.
+// Builds the groups again for a new structure bsp. Only game modes 4 and 5, a client and a host, have groups.
 // @retail 0x183ee0
 void breakable_surface_initialize_for_bsp(void)
 {
@@ -118,7 +123,7 @@ void breakable_surface_initialize_for_bsp(void)
 	}
 }
 
-// Releases surface groups and clears their slot mappings as the structure BSP unloads.
+// Releases the groups and clears their tables when the structure bsp is unloaded.
 // @retail 0x183f00
 void breakable_surface_dispose_from_bsp(void)
 {
@@ -126,7 +131,7 @@ void breakable_surface_dispose_from_bsp(void)
 	breakable_surface_clear_mappings();
 }
 
-// Resets the active group count and identifiers without deleting simulation entities.
+// Forgets the groups without deleting their simulation entities.
 // @retail 0x183f10
 void breakable_surface_forget_groups(void)
 {
@@ -137,7 +142,8 @@ void breakable_surface_forget_groups(void)
 	}
 }
 
-// Checks that a structure or instance surface exists, is breakable and belongs to the given slot.
+// Checks that a collision surface exists, is breakable and carries the given number. owner_index is the
+// instance, or NONE for the structure itself.
 // @retail 0x183f50
 bool breakable_surface_has_slot(long owner_index, long entry_index, long slot)
 {
@@ -172,14 +178,15 @@ bool breakable_surface_has_slot(long owner_index, long entry_index, long slot)
 	return result;
 }
 
-// Returns the intact surface bits for the current structure or one of its geometry instances.
+// Returns the bits of the surfaces that are still whole, for the structure (NONE) or one of its instances.
 // @retail 0x183fc0
 byte *breakable_surface_intact_mask(long index)
 {
 	return bsp_bit_vector(index);
 }
 
-// Returns true for an unspecified slot or a surface whose intact bit is set.
+// Tells whether a surface is still whole. bit is the number of the surface; for NONE the answer is always
+// yes.
 // @retail 0x184000
 long breakable_surface_is_intact(long index, long bit)
 {
@@ -194,7 +201,8 @@ long breakable_surface_is_intact(long index, long bit)
 	return TRUE;
 }
 
-// Looks up the simulation entity for the group containing a structure or instance surface slot.
+// Returns the simulation entity of the group that a surface belongs to, or NONE. a is the number of the
+// surface, b the instance, or NONE for the structure itself.
 // @retail 0x184400
 long breakable_surface_get_group_entity(long a, long b)
 {
@@ -222,6 +230,7 @@ long breakable_surface_get_group_entity(long a, long b)
 void breakable_surface_group_create_entity(long slot);
 s_slot_table_globals g_breakable_surface_slot_tables;
 
+/* a cluster of the structure bsp; references are the instances in it */
 struct s_slot_group
 {
 	byte field_0[0x98];
@@ -237,6 +246,7 @@ struct s_slot_groups_view
 	s_slot_group *groups;
 };
 
+/* the same as breakable_surface_get_group_entity, for use within this file */
 PRIVATE inline long slot_identifier(long entry, long owner)
 {
 	long result = NONE;
@@ -250,6 +260,8 @@ PRIVATE inline long slot_identifier(long entry, long owner)
 	return result;
 }
 
+/* Gives a surface the network slot index, in both tables. The first surface of a group also asks for the
+   simulation entity of the group. used tells which groups have one. */
 __forceinline void slot_assign(long owner, long entry, long index, bool *used)
 {
 	long slot = index / 32;
@@ -267,7 +279,9 @@ __forceinline void slot_assign(long owner, long entry, long index, bool *used)
 	}
 }
 
-// Assigns breakable slots to groups of 32 and requests a simulation entity for each group.
+// Numbers the breakable surfaces of the structure and then of its instances, cluster by cluster, and asks for
+// a simulation entity for each group of 32. In game mode 4, a client, the entities are forgotten again at the
+// end.
 // @retail 0x185630
 void breakable_surface_build_groups()
 {

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* AI_ASSAULT_AND_REFERENCES.CPP: the search of a graph's weapon types with the "any"
-   names as fallbacks */
+/* Several small parts: the group assault of the ai with its phases and callouts, lists of keyed references
+   in a pool, the ties between placed scenery and machines and the pathfinding data, the search of an
+   animation graph's weapon types and the lookup of a point in a collision surface tree. */
 
 #include "base_definitions.h"
 #include "animation_graph_lookups.h"
@@ -12,12 +13,13 @@
 #include <float.h>
 #include <string.h>
 
-
+/* the string id of "any", the name an animation graph uses for its fallbacks */
 #define ANY_NAME 0x30000d9
 
 struct s_scenario_identifier_ab;
 void *__stdcall scenario_find_placed_object(s_scenario_identifier_ab const *identifier, long *index_out);
 
+/* the scenario's counts of placed scenery and of placed machines */
 struct s_path_object_counts
 {
 	byte unknown00[0x50];
@@ -31,7 +33,9 @@ __forceinline long path_count_placed_objects(s_path_object_counts const *counts)
 	return (word)(counts->first_count + counts->second_count);
 }
 
-// Lists scenery and machine indices in scenario order, leaves BSP slots empty and returns the full count.
+// Fills objects with the objects of the scenario's scenery, then of its machines, each in scenario order.
+// Pieces that do not exist now stay -1, and so do the slots behind them, one for each entry that the loaded
+// bsp counts at +0x140. Returns the number of slots, which can be more than maximum_count.
 // @retail 0x2960e0
 long path_collect_placed_objects(s_path_object_counts *counts, long *objects, long maximum_count)
 {
@@ -77,6 +81,10 @@ long path_collect_placed_objects(s_path_object_counts *counts, long *objects, lo
 	return counts->first_count + counts->second_count + extra_count;
 }
 
+// Returns the next weapon type of the graph that suits the iterator's mode, weapon class and weapon type,
+// or null after the last. It starts with the exact names and goes on to "any" in their place: bit 0 of step
+// stands for the weapon type, bit 1 for the class and bit 2 for the mode. The found values are the names
+// that were used.
 // @retail 0x2963f0
 s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *iterator, long *found_mode,
 	long *found_weapon_class, long *found_weapon_type)
@@ -173,10 +181,11 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 	return result;
 }
 
-/* Object, pool, and tree utilities. */
-
 extern void *g_ai_assault_state;
 
+/* The assault that all eligible actors share. phase is 0 while they wait and 1 during the assault.
+   unseen_ticks counts the time without a target in sight. indices holds up to three actors that are to call
+   out and counts the ticks until each does. */
 struct s_ai_assault_state
 {
 	short phase;
@@ -192,7 +201,7 @@ struct s_ai_assault_state
 	long indices[3];
 };
 
-// Resets the shared assault phase, casualty counters and pending speakers when starting a map.
+// Resets the assault at the start of a map.
 // @retail 0x295970
 void ai_assault_reset(void)
 {
@@ -214,15 +223,16 @@ void ai_assault_reset(void)
 
 char *string_format_bounded(char *buffer, long size, char const *format, ...);
 
-// Creates a named reference pool with space for a link header and a payload in each record.
+// Creates a pool for reference lists. Each record is a header of 12 bytes (s_reference_list_entry) and size
+// bytes of payload. Records of 32 bytes are also aligned to 32.
 // @retail 0x296270
 s_record_pool *reference_list_create_pool(char const *name, long size, long count)
 {
 	s_record_pool *result = NULL;
 	char label[256];
 	string_format_bounded(label, sizeof(label), "%s reference", name);
-	long *local_0 = &size;
-	size = *(volatile long *)local_0 + 12;
+	long *size_reference = &size;
+	size = *(volatile long *)size_reference + 12;
 	if (size == 32)
 		result = data_new(label, count, size, 5, g_game_state_allocator);
 	else
@@ -240,7 +250,8 @@ struct s_path_object_view
 	short machine_owner_index;
 };
 
-// Returns the pathfinding owner index stored on scenery or a machine, or -1 for other object types.
+// Returns the index that path_bind_objects_to_bsp stored on a piece of scenery (type 6) or a machine (type
+// 7), or -1 for other objects.
 // @retail 0x296230
 short path_get_object_owner_index(long object_index)
 {
@@ -253,6 +264,7 @@ short path_get_object_owner_index(long object_index)
 	return result;
 }
 
+/* the header of a reference; the payload follows it */
 struct s_reference_list_entry
 {
 	long unknown00;
@@ -277,6 +289,8 @@ void reference_list_update_payload(s_record_pool *pool, long *head, long key, lo
 	}
 }
 
+/* The assault's settings. time_limits are seconds: how long the target may be out of sight before it is
+   seen again (0) and at all (1) without ending the assault, and how long the assault may last (2). */
 struct s_ai_assault_settings
 {
 	byte field_0[0x120];
@@ -294,7 +308,9 @@ struct s_ai_assault_globals_view
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra);
 void ai_assault_schedule_dialogue(bool prefer_selected);
 
-// Changes assault phase after casualties or timeouts and triggers dialogue as speaker delays expire.
+// Runs the assault for a tick. Three casualties start it, when no 10 seconds pass between them; a time
+// limit ends it. Either way actors call out, and each speaker gets its line when its delay is over: 0x11
+// for the start and 0x10 for the end.
 // @retail 0x2959c0
 void ai_assault_update()
 {
@@ -419,6 +435,7 @@ void reference_list_free(s_record_pool *pool, long index)
 	}
 }
 
+/* A node splits the plane by a line. A child with 0x8000 set is a surface index, or -1 for none. */
 struct s_collision_bsp2d_node
 {
 	point2f normal;
@@ -432,7 +449,7 @@ struct s_collision_bsp2d_tree
 	s_collision_bsp2d_node *nodes;
 };
 
-// Follows the splitting lines for a projected point and returns its surface index, or -1.
+// Returns the surface that holds a point projected onto the tree's plane, or -1.
 // @retail 0x296520
 long collision_bsp2d_find_surface(s_collision_bsp2d_tree *tree, long index, point2f const *point)
 {
@@ -447,6 +464,7 @@ long collision_bsp2d_find_surface(s_collision_bsp2d_tree *tree, long index, poin
 	return NONE;
 }
 
+/* the character's general settings; enabled lets its actors take part in the assault */
 struct s_ai_assault_flags
 {
 	dword other0 : 3;
@@ -463,6 +481,7 @@ struct s_ai_assault_character
 	s_ai_assault_flags *entries;
 };
 
+// Finds the settings of the actor's character, or else of the nearest parent that has some.
 __forceinline s_ai_assault_flags *ai_assault_get_character_flags(long actor_index)
 {
 	long index = actor_get(actor_index)->character_index;
@@ -486,7 +505,9 @@ __forceinline short ai_assault_find_score(real const *scores, real value)
 	return NONE;
 }
 
-// Scores actors by target distance and state, then schedules up to three speakers with random delays.
+// Picks up to three actors to call out and gives each a random delay of 0.2 to 1.5 seconds. Eligible actors
+// with a target within 25 are rated, nearer ones higher. With prefer_selected set, those whose target's
+// state is not 1 or 2 come first.
 // @retail 0x295bd0
 void ai_assault_schedule_dialogue(bool prefer_selected)
 {
@@ -505,7 +526,7 @@ void ai_assault_schedule_dialogue(bool prefer_selected)
 		if (!flags)
 			continue;
 		bool enabled = (bool)flags->enabled;
-		// Preserve the retail temporary store without reloading it for the test.
+		// Written this way to match the original's code.
 		volatile bool flag_copy = enabled;
 		if (enabled && actor->unit_index != NONE)
 		{
@@ -542,7 +563,7 @@ void ai_assault_schedule_dialogue(bool prefer_selected)
 						do
 						{
 							if (minimum > *current)
-								// Retail assigns the candidate score here, not *current.
+								// The original takes the new score here, not *current, so this need not be the lowest.
 								minimum = score;
 							current++;
 						}
@@ -577,6 +598,7 @@ void ai_assault_schedule_dialogue(bool prefer_selected)
 	}
 }
 
+/* the scenery or machine object, whose index into the pathfinding data differs for each structure bsp */
 struct s_path_object_binding
 {
 	long definition_index;
@@ -593,6 +615,7 @@ struct s_path_owner_reference
 	short value;
 };
 
+/* its placement in the scenario, with one such index for each structure bsp */
 struct s_path_object_placement
 {
 	byte unknown00[0x40];
@@ -607,9 +630,11 @@ struct s_scenery_placement;
 short __fastcall scenery_get_pathfinding_policy(long definition_index, s_scenery_placement *placement);
 inline void object_refresh_cluster_record(long object_index);
 
-// Updates pathfinding flags and owner indices for scenery and machines and refreshes their cluster records.
+// Ties scenery and machines to the pathfinding data of a structure bsp. The pathfinding policy of an object
+// decides: under policy 1 it gets its index there and flag 0x400000 if it has one, and under all but policy
+// 2 flag 0x800000, which keeps it from being an obstacle.
 // @retail 0x295e60
-void path_bind_objects_to_bsp(short arg_0)
+void path_bind_objects_to_bsp(short bsp_index)
 {
 	struct
 	{
@@ -632,9 +657,9 @@ void path_bind_objects_to_bsp(short arg_0)
 				*flags |= 0x800000;
 				break;
 			case 1:
-				if (arg_0 < placement->scenery_owner_count)
+				if (bsp_index < placement->scenery_owner_count)
 				{
-					s_path_owner_reference *entry = &placement->scenery_owners[arg_0];
+					s_path_owner_reference *entry = &placement->scenery_owners[bsp_index];
 					state.object->scenery_owner_index = entry->value;
 					if (entry->value != NONE)
 						*flags |= 0x400000;
@@ -673,9 +698,9 @@ void path_bind_objects_to_bsp(short arg_0)
 				*flags |= 0x800000;
 				break;
 			case 1:
-				if (arg_0 < placement->machine_owner_count)
+				if (bsp_index < placement->machine_owner_count)
 				{
-					s_path_owner_reference *entry = &placement->machine_owners[arg_0];
+					s_path_owner_reference *entry = &placement->machine_owners[bsp_index];
 					state.object->machine_owner_index = entry->value;
 					if (entry->value != NONE)
 						*flags |= 0x400000;

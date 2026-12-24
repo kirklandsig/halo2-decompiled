@@ -1,8 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* ACTORS_SSE.CPP: the actor functions built with SSE code (the rest are in
-   src/actors.cpp): moving an actor's locations into the current structure
-   bsp, and the actor helpers the ai script functions (ai_script_commands.cpp)
-   call */
+/* The move of an actor into the structure bsp that is now loaded, and the actor functions behind some of the
+   script commands (ai_script_commands.cpp): whether it is in combat, its death and its camouflage. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -19,7 +17,7 @@ struct s_bsp3d;
 extern s_bsp3d *g_structure_bsp3d;
 long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
-/* the leaves of the structure bsp (g_loaded_level_section) */
+/* a leaf of the structure bsp (g_loaded_level_section) */
 struct s_actor_bsp_leaf
 {
 	short cluster_index;
@@ -33,11 +31,11 @@ struct s_actor_structure_bsp
 	s_actor_bsp_leaf *leaves;
 };
 
-/* moves the actor into the current structure bsp (g_scenario_loaded_structure): drops its
-   location record, and when actor_can_activate succeeds recomputes the
-   location of the actor and of each prop it knows from a point a tenth of a
-   unit along g_real_math_up3d from their positions, and resets the tracked props'
-   views; returns actor_can_activate's result */
+/* Moves the actor into the loaded structure bsp (g_scenario_loaded_structure) and returns whether it can be
+   active there. It always gives up its firing positions. If it can be active, its own location and those of
+   the props it knows are found again, from points 0.1 above their positions, and searches for a prop in
+   mode 1 start over. The references to the parameter and the result are there to match the original's
+   code. */
 // @retail 0x1e1500
 bool actor_update_bsp_locations(long actor_index)
 {
@@ -118,7 +116,7 @@ bool actor_update_bsp_locations(long actor_index)
  return *result_reference;
 }
 
-/* the units of the actors (a view of the objects of g_object_headers) */
+/* the unit of an actor, as far as this file reads it */
 struct s_actor_unit
 {
 	byte unknown000[0xd4];
@@ -150,8 +148,8 @@ void __stdcall actor_release_and_unlink(long index, bool value);
 void swarm_creatures_set_object_flag(long perception_index, bool flag);
 void squad_update_statistics(long squad_index);
 
-/* whether the active actor, at state level 3 or more and within its first
-   20 seconds of state ticks, has no behavior at level 0x38 */
+/* Whether the actor is active and in combat: its state_level is 3 or more, at most 20 seconds of
+   state_ticks have passed, and it does not run the retreat group (behavior type 0x38). */
 // @retail 0x1e1de0
 bool actor_is_engaged_in_combat(long actor_index)
 {
@@ -170,8 +168,9 @@ bool actor_is_engaged_in_combat(long actor_index)
 	return result;
 }
 
-/* flags the actor's swarm creature, or its unit (0x40 or 0x20 at +0x10a),
-   then unless keep is set calls actor_release_and_unlink and updates its squad */
+/* Marks the actor's unit, or the creatures of its swarm, to be killed, silently (0x40) if flag is set, else
+   in the normal way (0x20). Unless keep is set, the actor itself is removed at once as a casualty and its
+   squad's counts are updated. */
 // @retail 0x1e2a00
 void actor_request_death(long actor_index, bool flag, bool keep)
 {
@@ -201,16 +200,15 @@ void actor_request_death(long actor_index, bool flag, bool keep)
 	}
 }
 
-/* the object of an object index, data first */
+/* actor_unit_get once more; it reads the headers' address first, to match the original's code */
 static __forceinline s_actor_unit *actor_unit_get_from_headers(long object_index)
 {
 	s_actor_unit_header *headers = (s_actor_unit_header *)g_object_headers->data;
 	return headers[object_index & 0xffff].object;
 }
 
-/* with flag set marks the actor's unit (+0x134 bit 8, 0.25 at +0x2b8, its
-   +0xd4 object's 0x800000 bit), else calls unit_end_active_camouflage at rate 1;
-   false when it has no unit */
+/* With flag set, starts the unit's active camouflage (flag 8) at a rate of 0.25 and reports the change to
+   the simulation (0x800000); otherwise ends it at a rate of 1. Returns false when the actor has no unit. */
 // @retail 0x1e32e0
 bool actor_toggle_unit_cloaking(long actor_index, bool flag)
 {

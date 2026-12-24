@@ -1,9 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a box's normal for a contact feature:
-// an axis for a face, a scaled edge direction for an edge, or the feature's
-// own normal otherwise.
+// Havok (third-party physics library): sets the normal that the contacts of a pair of boxes share. Contacts
+// whose own normals turn away from it are dropped later (havok_box_prune_misaligned_contacts).
 #include <xmmintrin.h>
 
+// A contact that is being tried. distance is not a length here but the side of the face, 1 or -1. type is the
+// face's axis, 0 to 2 on the first box and 3 to 5 on the second, or a higher value for two edges.
 struct s_havok_box_normal_source
 {
 	char pad_0[0x20];
@@ -13,7 +14,7 @@ struct s_havok_box_normal_source
 	unsigned short type;
 };
 
-// a flag passed by value
+// A flag passed by value.
 struct s_havok_new_contact_flag
 {
 	s_havok_new_contact_flag(bool value_) : value(value_) {}
@@ -22,6 +23,8 @@ struct s_havok_new_contact_flag
 	bool value;
 };
 
+// The part of a box pair's query with the second box's axes in the first box's frame. edges starts three
+// vectors before those axes, so that the indices 3 to 5 of the second box's faces reach them.
 class c_havok_box_normal_builder
 {
 public:
@@ -31,7 +34,9 @@ public:
 	void havok_box_set_manifold_normal(__m128 *out, unsigned short const *index, s_havok_box_normal_source const *feature, s_havok_new_contact_flag unused) const;
 };
 
-// Sets the shared contact normal from a signed face axis of either box or the edge contact normal.
+// Sets the shared contact normal from a signed face axis of either box or the edge contact normal. It is in
+// the first box's frame and points from the second box toward the first. index is the first field of the
+// contact's key, which for a face is its axis as in type.
 // @retail 0x3059e0
 void c_havok_box_normal_builder::havok_box_set_manifold_normal(__m128 *out, unsigned short const *index, s_havok_box_normal_source const *feature, s_havok_new_contact_flag unused) const
 {

@@ -1,3 +1,6 @@
+// Havok (third-party physics library): a convex hull shape made on the heap, with its own copies of the
+// hull's points and planes. It has the layout of c_shape_array_members (convex_hull_shape.h) and answers its
+// queries with that class's functions.
 #ifndef ALLOCATED_HULL_SHAPE_H
 #define ALLOCATED_HULL_SHAPE_H
 
@@ -7,6 +10,7 @@
 
 void __cdecl havok_shape_block_free(void *block);
 
+// the lowest and the highest corner of the box around the points
 struct s_havok_hull_bounds
 {
 	__m128 lower;
@@ -42,7 +46,8 @@ struct s_havok_hull_point_block
 	__m128 z;
 };
 
-// the blocks, with room for three in the object itself
+// The blocks of points, with room for three in the object itself. The top bit of the capacity says that the
+// array does not own its storage.
 struct s_havok_hull_vertex_array
 {
 	s_havok_hull_point_block *data;
@@ -54,7 +59,7 @@ struct s_havok_hull_vertex_array
 	s_havok_hull_vertex_array() : data(storage), size(0), capacity_and_flags(3 | 0x80000000) {}
 	~s_havok_hull_vertex_array();
 
-	// point i's coordinates in its block (the index taken as unsigned)
+	// stores the coordinates of point i in its block
 	void set_point(unsigned int i, float const *point)
 	{
 		data[i >> 2].x.m128_f32[i & 3] = point[0];
@@ -70,6 +75,7 @@ struct s_havok_hull_plane_view
 	long count;
 };
 
+// the hull's own planes; the top bit of the capacity is as in s_havok_hull_vertex_array
 struct s_havok_hull_plane_array
 {
 	__m128 *data;
@@ -79,8 +85,7 @@ struct s_havok_hull_plane_array
 	s_havok_hull_plane_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
 	~s_havok_hull_plane_array();
 
-	// a copy of the planes, in storage of exactly that many when there is
-	// not room
+	// copies the planes, into new storage for exactly that many when there is not enough room
 	__forceinline void assign(s_havok_hull_plane_view const &source)
 	{
 		long const &count = source.count;
@@ -106,7 +111,8 @@ struct s_havok_hull_plane_array
 	}
 };
 
-// The allocated convex prefix adds the radius and the support-vertex slots.
+// The base of the convex shapes made on the heap: the radius around the shape and the queries for its
+// vertices.
 class c_allocated_convex_shape : public c_shape_query_base
 {
 public:
@@ -126,6 +132,7 @@ public:
 	virtual long vertex_limit() const { return -1; }
 };
 
+// The hull: the box around its points (centre and half extents), the points and the planes.
 struct c_shape_arrays : c_allocated_convex_shape
 {
 	typedef c_allocated_convex_shape c_havok_rounded_shape_base;
@@ -157,6 +164,8 @@ typedef char assert_allocated_hull_planes[(offsetof(c_shape_arrays, planes) == 0
 typedef char assert_allocated_hull_size[(sizeof(c_shape_arrays) == 0xe0) ? 1 : -1];
 
 typedef char assert_hull_block_stride[sizeof(s_havok_hull_point_block) == 48 ? 1 : -1];
+
+// the inline destructors of the two arrays
 #include "../src/havok_hull_block_release.cpp"
 #include "../src/havok_hull_plane_storage_release.cpp"
 

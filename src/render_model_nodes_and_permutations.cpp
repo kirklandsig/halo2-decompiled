@@ -1,15 +1,15 @@
 // @flags /O2 /arch:SSE /Gr
-#include "orientations_storage.h"
-/* RENDER_MODEL_NODES_AND_PERMUTATIONS.CPP: render model queries (0x16d280..0x16e2b3), the rest of
-   the models file that model_name_lookup.cpp starts: node lookups, default
-   orientations and node matrices built down the node hierarchy */
+/* What the game asks of a model: its nodes by name, their default pose and their matrices, and which
+   permutation, one of several looks, each region of an object shows. A permutation is picked by chance, and
+   again when the damage state or a state flag of the region changes. */
 
+#include "orientations_storage.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "effects.h"
 
-/* a render model node (0x60 bytes) */
+/* A node of a render model: its place in the tree of nodes and its default pose. */
 struct s_render_model_node
 {
 	long name;
@@ -22,7 +22,8 @@ struct s_render_model_node
 	byte unknown28[0x60 - 0x28];
 };
 
-/* a render model's marker group (16 bytes) */
+/* A region of a model with the index that render_model_find_marker_group looks for. It is the same block
+   of the tag that s_model_variant_regions_view shows as regions. */
 struct s_render_model_marker_group
 {
 	byte unknown00[5];
@@ -30,13 +31,16 @@ struct s_render_model_marker_group
 	byte unknown06[0x10 - 6];
 };
 
-/* an entry of the block at +0x78 (0x5c bytes) */
+/* A node of a model, in the same order as the nodes of its render model. */
 struct s_render_model_named_entry
 {
 	long name;
 	byte unknown04[0x5c - 4];
 };
 
+/* Parts of two kinds of tags. The functions here that take a tag index read an object's model:
+   model_index, which names its render model, and the two blocks after unknown50. Those that take a
+   definition read a render model, which has the nodes. */
 struct s_render_model_definition
 {
 	byte unknown00[4];
@@ -51,10 +55,6 @@ struct s_render_model_definition
 	s_render_model_named_entry *named_entries;
 };
 
-/* an orientation: a quaternion, a translation and a scale (0x20 bytes;
-   matrix4x3.cpp) */
-
-
 int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 
 static inline s_render_model_definition *render_model_get(long render_model_index)
@@ -62,9 +62,11 @@ static inline s_render_model_definition *render_model_get(long render_model_inde
 	return (s_render_model_definition *)g_tag_instances[render_model_index & 0xffff].bytes;
 }
 
-/* retail calls this from 0xdbb40, its only caller, instead of inlining it */
+/* Kept out of line to match the original's code. */
 __declspec(noinline) long render_model_find_marker_group(long render_model_index, long index);
 
+/* Returns the region of a model that carries the given index, or NONE. damage_find_physics_root_node looks
+   for the index that a physics node names. */
 // @retail 0x16d890
 long render_model_find_marker_group(long render_model_index, long index)
 {
@@ -83,6 +85,8 @@ long render_model_find_marker_group(long render_model_index, long index)
 	return result;
 }
 
+/* Moves all nodes below node_index by applying parent_matrix to their matrices. The node itself is left as it
+   is. */
 // @retail 0x16d8d0
 void __stdcall render_model_build_child_node_matrices(s_render_model_definition const *definition, transform4x3f const *parent_matrix,
 	long node_index, long node_count, transform4x3f *field_50)
@@ -102,6 +106,7 @@ void __stdcall render_model_build_child_node_matrices(s_render_model_definition 
 	}
 }
 
+// Gives the default pose of a render model, one orientation for each node.
 // @retail 0x16d940
 void render_model_get_default_orientations(s_render_model_definition const *definition, rigid_transform_scaled *orientations)
 {
@@ -117,9 +122,10 @@ void render_model_get_default_orientations(s_render_model_definition const *defi
 	}
 }
 
-/* retail calls this out of line from both of its callers (unit_animation_reset, trigger_volume_get_matrix) */
+/* Kept out of line to match the original's code. */
 __declspec(noinline) long render_model_find_named_entry(long render_model_index, long name);
 
+// Finds a node of a model by name, or NONE. The result is also the index of the node's matrix in an object.
 // @retail 0x16da90
 long render_model_find_named_entry(long render_model_index, long name)
 {
@@ -142,9 +148,11 @@ long render_model_find_named_entry(long render_model_index, long name)
 	return result;
 }
 
-/* retail keeps this out of line where it is called */
+/* Kept out of line to match the original's code. */
 __declspec(noinline) void *render_model_get_model_definition(long render_model_index);
 
+// Returns the definition of the render model that a model names. Despite its name, the parameter is the
+// model.
 // @retail 0x16ddf0
 void *render_model_get_model_definition(long render_model_index)
 {
@@ -157,6 +165,8 @@ void __stdcall matrix4x3_to(transform4x3f *out, rigid_transform_scaled const *or
 #define MACRO_D9C4AE 255
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
+/* Computes the matrices of all nodes from a pose, with the root placed at the given position and axes. The
+   nodes go through a queue, so that each parent has its matrix before its children need it. */
 // @retail 0x16d9c0
 void render_model_build_node_matrices(vector3f const *forward, vector3f const *up, point3f const *position,
 	s_render_model_definition const *definition, transform4x3f *field_50, rigid_transform_scaled const *orientations)
@@ -194,7 +204,8 @@ void render_model_build_node_matrices(vector3f const *forward, vector3f const *u
 	}
 }
 
-/* a weighted choice of a permutation (0x1c bytes) */
+/* A permutation that can be chosen. index is its place in the variant's region, or NONE when it does not
+   come from a variant. name is the damage state it is for, and the effect belongs to that state. */
 struct s_permutation_choice
 {
 	long permutation_index;
@@ -247,8 +258,8 @@ long permutation_choice_pick_weighted(long count, s_permutation_choice const *ch
 	return result;
 }
 
-/* a model variant's choices for one region (0x20 bytes each); each holds
-   weighted alternatives (0x18 bytes each) */
+/* What a variant can show in one region: its permutations, each with alternatives that take its place in a
+   damage state (name) and with certain state flags. The weights decide the choice by chance. */
 struct s_model_variant_alternative
 {
 	byte unknown00[4];
@@ -280,8 +291,10 @@ struct s_variant_region_choices
 	byte unknown10[0x14 - 0x10];
 };
 
-/* the permutations of a variant's region that match a name, or a random
-   alternative of each */
+/* Collects the permutations that a variant offers for a region, or only the one at permutation_index. With
+   random, each gives one of its alternatives by chance, or itself where the weights leave room. Without
+   it, name is the damage state and value the state flags that an alternative must have; 0 and 0 give the
+   permutation itself. If nothing has the flags, a second pass looks again without them. */
 // @retail 0x16dad0
 void model_variant_region_get_choices(s_variant_region_choices const *region, long permutation_index, long name, long value,
 	bool random, long maximum_count, long *count, s_permutation_choice *choices)
@@ -373,8 +386,8 @@ found:
 	while (passes);
 }
 
-/* the render model's regions (0x10 bytes each) and their permutations
-   (8 bytes each) */
+/* The regions of a model and their permutations. Bit 0 of a permutation's flags keeps it out of the random
+   choice. */
 struct s_render_model_permutation
 {
 	long name;
@@ -389,7 +402,7 @@ struct s_render_model_region
 	s_render_model_permutation *permutations;
 };
 
-/* the model's variants (0x38 bytes each) */
+/* A variant of a model. region_indices gives the entry of regions for each region of the model, or NONE. */
 struct s_model_variant
 {
 	byte unknown00[4];
@@ -399,6 +412,7 @@ struct s_model_variant
 	byte unknown1c[0x38 - 0x1c];
 };
 
+/* The parts of a model that the choice of permutations reads. */
 struct s_model_variant_regions_view
 {
 	byte unknown00[0x54];
@@ -408,7 +422,8 @@ struct s_model_variant_regions_view
 	s_render_model_region *regions;
 };
 
-/* the permutation chosen for a region (8 bytes) */
+/* What an object keeps of the choice for one of its regions: the place of the permutation in the variant's
+   region, the damage state (name), the state flags and the effect that runs for them. */
 struct s_region_permutation_choice
 {
 	char permutation_index;
@@ -429,6 +444,9 @@ static inline void permutation_choice_add_default(s_permutation_choice *choice, 
 	choice->weight = 1.0f;
 }
 
+/* Picks the permutations of a new object by chance, from its variant or, where that has nothing for a
+   region, from all permutations of the region. A region without any that may be chosen takes its first
+   one. Regions with their bit in fixed_region_mask stay at NONE. */
 // @retail 0x16d280
 void render_model_choose_permutations(long render_model_index, long variant_index, char *permutation_indices,
 	s_region_permutation_choice *region_choices, dword fixed_region_mask)
@@ -511,9 +529,11 @@ __declspec(noinline) void effect_parameters_initialize(s_effect_parameters *para
 long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
 void effect_pause_or_finish(long effect_index, bool flag);
 
-/* changes the permutations of an object's regions to the ones its variant
-   offers under a name (and a bit of the regions' state), starting and
-   stopping the permutations' effects */
+/* Picks the permutations of an object again, in one region or, for a region_filter of NONE, in all, and
+   tells whether any was found. name is the new damage state, NONE to keep the present one; only force lets
+   a region go back to a lower state. With a bit_index, that state flag of each region is set to the
+   region's bit in bit_mask. A change of the damage state ends the effect of the old one and starts that of
+   the new one. */
 // @retail 0x16d660
 bool object_change_region_permutations(long object_index, long render_model_index, long variant_index, long region_filter,
 	long name, bool force, long bit_index, short bit_mask, char *permutation_indices, s_region_permutation_choice *region_choices)

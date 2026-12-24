@@ -1,3 +1,5 @@
+/* The mask of the clusters, one bit for each, that any view has seen in the current frame. */
+
 #ifndef CLUSTER_MASK_STORAGE_H
 #define CLUSTER_MASK_STORAGE_H
 
