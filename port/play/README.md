@@ -218,21 +218,18 @@ spare A presses: a press that came too early is made up for by a spare. A
 start press before the title screen has drawn is lost.
 
 **The films.** With the player's film files beside `maps` the game begins with
-a film of 18.6 s. A button ends it, but only once the game has read the
-menus' map: with a fresh cache that takes some seconds, and until then every
-press is lost. A start pressed in the film ends the film and never reaches
-the title. So where those files are there, the run's own copy of a kept
-script taps X 20, 14 and 8 s before its title's start (no screen on the way
-takes X), and moves the script's times in seconds on by as much as it takes
-to have that start at 30 s or later: for `main-menu.txt`, by 10 s. The kept
-file stays as it is, and a script from elsewhere is played as written. With
+a film of 18.6 s. A button ends it, but only once the game has read the menus'
+map; until then, some seconds with a fresh cache, every press is lost. A start
+pressed in the film never reaches the title. So where those files are there,
+the run's own copy of a kept script taps X 20, 14 and 8 s before its title's
+start, and moves its times on so that this start comes at 30 s or later
+(`main-menu.txt`: by 10 s). A script from elsewhere is played as written. With
 `--drive` the driver watches for a film and taps X as soon as the game takes
-it (`read_film` and `Driver.pass_film` in `drive.py`). The title and the main
-menu show another film when nobody has touched the gamepad for 75 s, and come
-back after it; a run of `main-menu.txt` that measures the menu for longer
-measures that film as well. The campaign's end has a third one, some six
-minutes long, which no button ends. Without the files the game passes over
-all three.
+it (`Driver.pass_film` in `drive.py`). The title and the main menu show
+another film after 75 s without a press, and come back after it, so a longer
+look at the menu measures that film as well. The campaign's end has a third
+one, some six minutes long, which no button ends. Without the files the game
+passes over all three.
 
 **The menus by their screens.** With `--drive`, the driver makes the menu
 presses itself. `run.py` turns the script's own menu lines into comments
@@ -240,8 +237,7 @@ presses itself. `run.py` turns the script's own menu lines into comments
 At each sample the driver reads which screen is in front and which row of its
 list has the focus. A screen that has been up for 1.5 s gets its press, after
 the focus was moved to the wanted row one tap a second. A screen that is still
-up 15 s later gets it again. On the way of a kept profile the name
-keyboard (the press made a new one) gets B, and the profile list then 8 s.
+up 15 s later gets it again; a name keyboard on a kept profile's way gets B.
 From start-up to play this takes about 50 s, where the timed script needs 180
 to 260. `--menus timed` turns it off.
 
@@ -762,12 +758,11 @@ over or through them).
 
 **Beside a shaft** the walk is careful: it stands still while the view makes a
 wide turn, and a unit pushed off its line goes back onto it before it goes on.
-The planner also tells where the floor round the unit ends in a fall, and no
-fight step, side step or jump goes that way. Where it knows no floor, any step
-will do, but in the goals a level names under `edges`: there only one back to
-where the unit has walked. Where the floors end short of a goal the unit
-hops once toward it, crouched, from the second time on: off a wreck's rim, or
-over a curb.
+No fight step, side step or jump goes where the floor round the unit ends in a
+fall. Where the planner knows no floor any step will do, but in the goals a
+level names under `edges`: there only one back to where the unit has walked.
+Where the floors end short of a goal the unit hops once toward it, crouched,
+from the second time on.
 
 **A control answers** when the line of sight goes through it, height included,
 from 0.95 away or less, and most only from their front
@@ -802,10 +797,9 @@ the start of the next. That shows what the port runs there, not that anybody
 can win it: a unit without those settings dies too often in all eight.
 
 **One level after another in one program** works from the first to the ninth
-level, as far as that was tried, and needs more and more room: with a graphics
-driver that draws on the processor, the program holds 1.9 GB of its 4 GB of
-addresses in the menus, 2.7 GB on the sixth level and 3.4 GB on the ninth.
-Starting it again between two levels gives the room back.
+level, as far as that was tried. With a graphics driver that draws on the
+processor the program holds 1.9 GB of its 4 GB of addresses in the menus and
+3.4 GB on the ninth level; starting it again gives the room back.
 
 Two copies on one computer meet in a lobby over the system link, start a match
 and play its first ticks together; split screen starts a match on one copy.
