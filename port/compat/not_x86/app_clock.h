@@ -1,0 +1,127 @@
+/* The game's wall and elapsed clocks omit the pause. Absolute waits
+   still have to use the system's clock. */
+extern void sound_lock(void), sound_unlock(void);
+static unsigned outputs_in_progress;
+
+int port_app_clock_gettime(clockid_t clock, struct timespec *at)
+{
+	if (clock != CLOCK_MONOTONIC && clock != CLOCK_REALTIME)
+		return clock_gettime(clock, at);
+	pthread_mutex_lock(&session->lock);
+	int error = clock_gettime(clock, at);
+	if (!error)
+	{
+		uint64_t ns = (uint64_t)at->tv_sec * 1000000000 + at->tv_nsec;
+		if (session->pause_start)
+			ns = clock == CLOCK_MONOTONIC ? session->pause_start : session->paused_wall_time;
+		ns -= session->paused_duration;
+		at->tv_sec = ns / 1000000000;
+		at->tv_nsec = ns % 1000000000;
+	}
+	pthread_mutex_unlock(&session->lock);
+	return error;
+}
+
+time_t port_app_time(time_t *out)
+{
+	struct timespec now;
+	port_app_clock_gettime(CLOCK_REALTIME, &now);
+	if (out)
+		*out = now.tv_sec;
+	return now.tv_sec;
+}
+
+static struct timespec host_deadline(const struct timespec *when)
+{
+	pthread_mutex_lock(&session->lock);
+	uint64_t ns = (uint64_t)when->tv_sec * 1000000000 + when->tv_nsec + session->paused_duration;
+	pthread_mutex_unlock(&session->lock);
+	return (struct timespec){ns / 1000000000, ns % 1000000000};
+}
+
+int port_app_pthread_mutex_clocklock(pthread_mutex_t *lock, clockid_t clock, const struct timespec *until)
+{
+	struct timespec end = host_deadline(until);
+	return pthread_mutex_clocklock(lock, clock, &end);
+}
+
+int port_app_pthread_cond_clockwait(pthread_cond_t *cond, pthread_mutex_t *lock, clockid_t clock, const struct timespec *until)
+{
+	struct timespec end = host_deadline(until);
+	return pthread_cond_clockwait(cond, lock, clock, &end);
+}
+
+/* Hold the session lock across the wait and the caller's next step. */
+static void wait_for_resume(void)
+{
+	while (session->pause_start && !session->stop)
+		pthread_cond_wait(&session->changed, &session->lock);
+}
+
+void port_app_wait(void)
+{
+	pthread_mutex_lock(&session->lock);
+	wait_for_resume();
+	int done = finishing;
+	pthread_mutex_unlock(&session->lock);
+	if (done)
+		port_leave();
+}
+
+int port_app_clock_nanosleep(clockid_t clock, int flags, const struct timespec *when, struct timespec *left)
+{
+	struct timespec end = flags & TIMER_ABSTIME ? host_deadline(when) : *when;
+	int error = clock_nanosleep(clock, flags, &end, left);
+	port_app_wait();
+	return error;
+}
+
+void port_app_output_begin(void)
+{
+	pthread_mutex_lock(&session->lock);
+	wait_for_resume();
+	outputs_in_progress++;
+	pthread_mutex_unlock(&session->lock);
+}
+
+void port_app_output_end(void)
+{
+	pthread_mutex_lock(&session->lock);
+	outputs_in_progress--;
+	pthread_cond_broadcast(&session->changed);
+	pthread_mutex_unlock(&session->lock);
+}
+
+/* Freeze both clocks after draining the frame. Let outstanding output
+   finish before telling the host it can suspend the game. */
+void port_app_frame(void)
+{
+	pthread_mutex_lock(&session->lock);
+	session->progress.frames++;
+	if (session->pause && !session->stop)
+	{
+		pthread_mutex_unlock(&session->lock);
+		port_app_drain();
+		sound_lock();
+		pthread_mutex_lock(&session->lock);
+		struct timespec wall;
+		clock_gettime(CLOCK_REALTIME, &wall);
+		session->paused_wall_time = (uint64_t)wall.tv_sec * 1000000000 + wall.tv_nsec;
+		session->pause_start = port_monotonic_ns();
+		sound_unlock();
+		while (outputs_in_progress)
+			pthread_cond_wait(&session->changed, &session->lock);
+		session->progress.state = PORT_PAUSED;
+		pthread_cond_broadcast(&session->changed);
+		while (session->pause && !session->stop)
+			pthread_cond_wait(&session->changed, &session->lock);
+		session->paused_duration += port_monotonic_ns() - session->pause_start;
+		session->pause_start = 0;
+		session->progress.state = PORT_RUNNING;
+		pthread_cond_broadcast(&session->changed);
+	}
+	int stop = session->stop;
+	pthread_mutex_unlock(&session->lock);
+	if (stop)
+		port_app_exit(0);
+}

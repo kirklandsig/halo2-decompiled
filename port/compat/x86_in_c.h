@@ -1,27 +1,7 @@
-/* port/compat/x86_in_c.h: what the game's assembly blocks do, in plain C++.
-
-   The game's source holds some 130 blocks of x86 assembly: rounding on the
-   x87 unit, bit scans, the time stamp counter, and vector arithmetic in MMX
-   and SSE registers. The console and the PC run those blocks as they are. A
-   processor that is not an x86 cannot, so there the game's source calls the
-   functions below in their place. Each gives the block's own answer, bit for
-   bit, for every operand the block can meet, and x86_in_c_test.py runs each
-   beside the assembly it stands for.
-
-   Where the answers could differ, and what is done about it:
-   - x86's conversions of a number that is too large for the integer, or of
-     something that is not a number, give 0x80000000. ARM's give the nearest
-     integer that fits, or 0.
-   - rcpss and rsqrtss give a table's answer, 12 bits of it: reciprocal.h's,
-     which is that of Intel's processors, the console's maker's.
-   - The sums are added in the block's order, one rounding each. The build must
-     not join a product and a sum in one instruction (-ffp-contract=off).
-
-   One difference stays: an operation without a result, such as infinity less
-   infinity, gives a "not a number" whose sign is set on x86 and clear on ARM.
-
-   msvc.h includes it for a build that cannot read the blocks: one for another
-   processor, or one by GCC. */
+/* Portable C++ equivalents of the game's x86 assembly blocks.
+   Keep the original order and round each operation separately
+   (-ffp-contract=off). ARM can give an invalid result a different NaN
+   sign, so handle the sign explicitly where the game tests it. */
 
 #ifndef PORT_X86_IN_C_H
 #define PORT_X86_IN_C_H
@@ -30,19 +10,9 @@
 
 #define X86_BODY static inline
 
-/* a float's bits, and the float with given bits */
-X86_BODY unsigned long x86_bits(float value)
-{
-	union { float f; unsigned int u; } both;
-	both.f = value;
-	return both.u;
-}
-X86_BODY float x86_float(unsigned int bits)
-{
-	union { float f; unsigned int u; } both;
-	both.u = bits;
-	return both.f;
-}
+/* Keep the unsigned long result expected by the game and test callers. */
+X86_BODY unsigned long x86_bits(float value) { return port_reciprocal_bits(value); }
+X86_BODY float x86_float(unsigned int bits) { return port_reciprocal_real(bits); }
 
 /* ---- numbers to integers ---- */
 
@@ -159,8 +129,8 @@ X86_BODY unsigned long x86_pixel32_interpolate(float t, unsigned long second, un
 
 /* ---- a buffer's checksum ---- */
 
-/* the exclusive-or of the buffer's 8-byte words from the last to the first,
-   from a seed where their number is odd, its halves joined */
+/* XOR the two halves of each complete word. The seed contributes
+   only when the number of words is odd. */
 X86_BODY unsigned long x86_checksum(void const *buffer, unsigned long size)
 {
 	const unsigned long words = size >> 3;
@@ -196,7 +166,8 @@ X86_BODY float x86_distance_squared(float const *a, float const *b)
 	return x * x + y * y + z * z;
 }
 
-/* a matrix here is a scale, three rows of three numbers and a place */
+/* Matrix layout in floats, with scale at 0, three rows at 1..9
+   and translation at 10..12. */
 
 /* points through a matrix, the rows times the scale first */
 X86_BODY void x86_transform_points(float const *matrix, long count, float const *source, float *destination)
@@ -240,17 +211,13 @@ X86_BODY void x86_transform_product(float const *a, float const *b, float *resul
 
 /* ---- rotations: four numbers, i j k w ---- */
 
-/* the squared length, in the two orders the blocks add in, times the estimate
-   of its root: with rsqrtps each of the four has a sum of its own, whose order
-   differs, and with rsqrtss all four share the first */
-X86_BODY void x86_normalize4(float *q)
+/* Preserve the pairing of the four squared components before rounding. */
+X86_BODY void x86_normalize4(float const *q, float *result)
 {
 	const float ii = q[0] * q[0], jj = q[1] * q[1], kk = q[2] * q[2], ww = q[3] * q[3];
-	/* lanes 0 and 2 hold ii + kk, lanes 1 and 3 jj + ww, and each adds the
-	   other pair to its own; addition gives the same sum either way round */
 	const float scale = x86_rsqrtss((ii + kk) + (jj + ww));
 	for (int i = 0; i < 4; i++)
-		q[i] *= scale;
+		result[i] = q[i] * scale;
 }
 
 /* four 16-bit numbers as a rotation of length one */
@@ -261,9 +228,7 @@ X86_BODY void x86_rotation_load(void const *quantized, float *result)
 	__builtin_memcpy(part, quantized, 8);
 	for (int i = 0; i < 4; i++)
 		q[i] = (float)part[i];
-	x86_normalize4(q);
-	for (int i = 0; i < 4; i++)
-		result[i] = q[i];
+	x86_normalize4(q, result);
 }
 
 /* t0 of the one and t1 of the other, as a rotation of length one */
@@ -275,9 +240,7 @@ X86_BODY void x86_rotation_blend(void const *a, void const *b, float t0, float t
 	__builtin_memcpy(part_b, b, 8);
 	for (int i = 0; i < 4; i++)
 		q[i] = (float)part_a[i] * t0 + (float)part_b[i] * t1;
-	x86_normalize4(q);
-	for (int i = 0; i < 4; i++)
-		result[i] = q[i];
+	x86_normalize4(q, result);
 }
 
 /* from a towards b by t, as a rotation of length one */
@@ -286,9 +249,7 @@ X86_BODY void x86_rotation_between(float const *a, float const *b, float t, floa
 	float q[4];
 	for (int i = 0; i < 4; i++)
 		q[i] = (b[i] - a[i]) * t + a[i];
-	x86_normalize4(q);
-	for (int i = 0; i < 4; i++)
-		result[i] = q[i];
+	x86_normalize4(q, result);
 }
 
 /* the same with the shorter way round chosen: the source's signs are turned
@@ -302,9 +263,7 @@ X86_BODY void x86_rotation_blend_shorter(float *destination, float const *source
 	float q[4];
 	for (int i = 0; i < 4; i++)
 		q[i] = (x86_float((unsigned int)x86_bits(source[i]) ^ sign) - destination[i]) * fraction + destination[i];
-	x86_normalize4(q);
-	for (int i = 0; i < 4; i++)
-		destination[i] = q[i];
+	x86_normalize4(q, destination);
 }
 
 /* the product of two rotations */
@@ -325,23 +284,23 @@ X86_BODY void x86_orientation_to_matrix(float const *rotation, float epsilon, fl
 	float *const rows = matrix + 1;
 	const float ii = rotation[0] * rotation[0], jj = rotation[1] * rotation[1];
 	const float kk = rotation[2] * rotation[2], ww = rotation[3] * rotation[3];
-	const float length = (ii + kk) + (jj + ww);
-	if (!(length > epsilon))
+	const float length_squared = (ii + kk) + (jj + ww);
+	if (!(length_squared > epsilon))
 	{
 		for (int i = 0; i < 9; i++)
 			rows[i] = i % 4 ? 0.0f : one;
 	}
 	else
 	{
-		/* twice the reciprocal: the estimate, made better by one step */
-		float two = x86_rcpss(length);
-		const float correction = length * two * two;
-		two = two + two;
-		two = two - correction;
-		two = two + two;
+		/* Refine the reciprocal once, then double it for the matrix. */
+		float factor = x86_rcpss(length_squared);
+		const float correction = length_squared * factor * factor;
+		factor = factor + factor;
+		factor = factor - correction;
+		factor = factor + factor;
 		float q[4], x[4], y[4], w[4];
 		for (int i = 0; i < 4; i++)
-			q[i] = rotation[i] * two;
+			q[i] = rotation[i] * factor;
 		for (int i = 0; i < 4; i++)
 		{
 			x[i] = rotation[0] * q[i];

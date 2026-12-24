@@ -1,11 +1,6 @@
-/* port/compat/xmmintrin.h: the SSE vector type and the SSE intrinsics the
-   game uses, for GCC and clang. It stands in front of the compiler's own
-   xmmintrin.h (port/compat is earlier on the include path) because the game
-   reads a vector's elements through a member, v.m128_f32[i], which the
-   compilers' own vector type does not have. It declares only the names the
-   game uses: the type, its m128_f32 member, 32 intrinsics, two prefetch hints
-   and the 4x4 transpose. One of them, the approximate reciprocal root, can
-   come from a table (reciprocal.h) in place of the processor's instruction. */
+/* SSE intrinsics for game files. The union lets the game access
+   m128_f32 directly while the compiler uses native vector operations.
+   The portable versions preserve the lane and operand order of x86. */
 
 #ifndef PORT_XMMINTRIN_H
 #define PORT_XMMINTRIN_H
@@ -23,15 +18,9 @@
 typedef float port_v4sf __attribute__((vector_size(16)));
 typedef int port_v4si __attribute__((vector_size(16)));
 
-/* The vector type: 16 bytes, 16-byte aligned, its four floats readable and
-   writable as m128_f32[0..3]. The float array comes first, so a brace list
-   of four floats sets the four elements. The alignment comes from the vector
-   in it and is not written out: the port's -fmax-type-align (port/probe.py)
-   has clang read a vector through a pointer wherever it lies, and leaves out
-   the types that state an alignment of their own. ARM's own rules give such a
-   vector 8 bytes, with which some 60 files' structures come out too small, so
-   there it has to be stated: that build must not use instructions that need
-   an aligned address (probe.py's ARM_ELF_FLAGS). */
+/* The array comes first for brace initializers. Let the vector supply
+   alignment so -fmax-type-align still applies through pointers. Only
+   ARM needs an explicit 16 to preserve the layout of game structures. */
 #if defined(__arm__)
 #define PORT_M128_ALIGNED __attribute__((aligned(16)))
 #else
@@ -52,14 +41,9 @@ static inline port_v4sf port_v(__m128 a) { return a.v; }
 static inline port_v4si port_vi(__m128 a) { return (port_v4si)a.v; }
 static inline __m128 port_m128i(port_v4si v) { return port_m128((port_v4sf)v); }
 
-/* What the intrinsics below ask of the processor beyond plain arithmetic. On
-   x86 these are the instructions themselves. On another processor they are
-   written out, with the instructions' answers for every operand: where a
-   comparison is not true, minps and maxps give the second operand, so a value
-   that is not a number, or a zero of the other sign, comes from there; the
-   and the root of a negative number is x86's own "not a number", whose sign is
-   set. x86_in_c_test.cpp asks for the written out forms on x86
-   (PORT_WRITTEN_OUT) and compares the two. */
+/* On a tie or unordered comparison min and max take the second
+   operand, even for signed zero and NaN. PORT_WRITTEN_OUT lets the
+   test compare the portable implementation with x86 instructions. */
 #if (defined(__i386__) || defined(__x86_64__)) && !defined(PORT_WRITTEN_OUT)
 #define PORT_X86_VECTORS 1
 #define PORT_MINPS(a, b) __builtin_ia32_minps((a), (b))
@@ -106,14 +90,8 @@ static inline __m128 _mm_sub_ss(__m128 a, __m128 b) { a.m128_f32[0] -= b.m128_f3
 static inline __m128 _mm_mul_ss(__m128 a, __m128 b) { a.m128_f32[0] *= b.m128_f32[0]; return a; }
 static inline __m128 _mm_div_ss(__m128 a, __m128 b) { a.m128_f32[0] /= b.m128_f32[0]; return a; }
 static inline __m128 _mm_sqrt_ss(__m128 a) { return port_m128(PORT_SQRTSS(a.v)); }
-/* the hardware's approximate reciprocal square root, as the game's code
-   expects (not an exact 1 / sqrt). Processors of different makers give
-   different words for it. With HALO2_PORT_RECIPROCAL=table the word comes
-   from compat/reciprocal.h's table, the same on every processor; the flag is
-   compat/msvc_runtime.c's, and a program without that file (a test of one
-   game file) runs the instruction. A processor that is not an x86 has no such
-   instruction, and its own estimate is another: there it is always the
-   table. */
+/* Use the table on other processors and on x86 when requested.
+   Standalone ELF tests can omit the runtime and its selector. */
 #ifdef PORT_X86_VECTORS
 #ifdef __cplusplus
 extern "C" {
@@ -178,12 +156,8 @@ static inline void _mm_store_ss(float *p, __m128 a) { *p = a.m128_f32[0]; }
 #define _MM_HINT_NTA 0
 #define _mm_prefetch(p, h) __builtin_prefetch((p), 0, (h))
 
-/* The SSE control and status register (rounding, exception masks). clang
-   with -fms-extensions already knows these two as built-in functions on x86.
-   Another processor has no such register: the game only masks the
-   exceptions, which are masked there from the start, and clears the flags
-   that say one happened, which it never reads. So the value written is kept
-   and read back, one for each file. */
+/* Clang provides the x86 register calls. Elsewhere the game only
+   needs to read back the mask it sets. */
 #if !defined(__i386__) && !defined(__x86_64__)
 static unsigned int port_csr = 0x1f80;
 static inline unsigned int _mm_getcsr(void) { return port_csr; }

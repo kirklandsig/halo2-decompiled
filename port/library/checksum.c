@@ -1,6 +1,9 @@
-/* Accumulate the two sums in the RFC 1950 container. */
+/* Adler-32 for the zlib stream. The low half sums the bytes and the
+   high half sums those running sums. Reduce both after each chunk. */
 #include "format.h"
 #include <emmintrin.h>
+
+enum { adler_modulus = 65521, chunk_bytes = 4096 };
 
 dword __stdcall zlib_output_checksum_update(dword checksum, const byte *buffer, dword size)
 {
@@ -10,7 +13,7 @@ dword __stdcall zlib_output_checksum_update(dword checksum, const byte *buffer, 
     dword second = checksum >> 16;
     while (size) {
         /* Even all bytes set to 255 fit in the second sum over this span. */
-        unsigned count = size > 4096 ? 4096 : size;
+        unsigned count = size > chunk_bytes ? chunk_bytes : size;
         size -= count;
         if (count >= 16) {
             /* In each group of 16, its first byte contributes to all
@@ -41,8 +44,8 @@ dword __stdcall zlib_output_checksum_update(dword checksum, const byte *buffer, 
             first += *buffer++;
             second += first;
         }
-        first %= 65521;
-        second %= 65521;
+        first %= adler_modulus;
+        second %= adler_modulus;
     }
     return second << 16 | first;
 }

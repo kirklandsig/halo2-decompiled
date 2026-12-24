@@ -1,4 +1,6 @@
-/* Supply the network allocator table and pack live blocks into the game's page heap. */
+/* The network allocator divides runs of game pages into equal slots.
+   Each span tracks the requested size of its live slots. A release
+   makes one slot reusable. Compaction returns empty spans to the heap. */
 #include <limits.h>
 #ifdef PORT_ARM64_32
 /* The allocator and both method tables have the game's layout. Keep the
@@ -46,7 +48,7 @@ struct span {
     struct span *next;
     unsigned char *base;
     long bytes, stride;
-    unsigned slots, live, next_free;
+    unsigned slots, live, search_start;
     long sizes[];
 };
 
@@ -78,11 +80,15 @@ struct allocator_methods {
     void (__thiscall *dispose)(struct c_paged_heap_allocator *, long);
 };
 
+/* The game supplies four words per size class. The first gives the
+   slot capacity and the third the preferred span size in bytes. */
+enum { slot_capacity = 0, preferred_span = 2 };
+
 static const unsigned long *size_row(const unsigned long (*rows)[4], unsigned long size)
 {
     if (rows)
-        for (; (*rows)[0]; ++rows)
-            if (size <= (*rows)[0])
+        for (; (*rows)[slot_capacity]; ++rows)
+            if (size <= (*rows)[slot_capacity])
                 return *rows;
     return NULL;
 }
@@ -118,7 +124,7 @@ static struct span *new_span(struct c_paged_heap_allocator *self, long stride, u
     span->stride = stride;
     span->slots = slots;
     span->live = 0;
-    span->next_free = 0;
+    span->search_start = 0;
     for (unsigned i = 0; i < slots; ++i)
         span->sizes[i] = -1;
     self->spans = span;
@@ -137,24 +143,24 @@ static void *__thiscall allocate(struct c_paged_heap_allocator *self, long size,
         row = size_row(self->small, needed);
     if (!row)
         row = size_row(self->large, needed);
-    unsigned long unit = row ? row[0] : needed;
-    if (unit > LONG_MAX - 3)
+    unsigned long capacity = row ? row[slot_capacity] : needed;
+    if (capacity > LONG_MAX - 3)
         return NULL;
-    long stride = (long)((unit + 3) & ~3ul);
+    long stride = (long)((capacity + 3) & ~3ul);
     port_pages_lock();
     struct span *span = self->spans;
     while (span && (span->stride != stride || span->live == span->slots))
         span = span->next;
     if (!span)
-        span = new_span(self, stride, row ? row[2] : unit);
+        span = new_span(self, stride, row ? row[preferred_span] : capacity);
     void *result = NULL;
     if (span) {
-        unsigned slot = span->next_free;
+        unsigned slot = span->search_start;
         while (span->sizes[slot] >= 0)
             slot = (slot + 1) % span->slots;
         span->sizes[slot] = size;
         ++span->live;
-        span->next_free = (slot + 1) % span->slots;
+        span->search_start = (slot + 1) % span->slots;
         result = span->base + slot * (unsigned long)stride;
     }
     port_pages_unlock();
@@ -163,14 +169,14 @@ static void *__thiscall allocate(struct c_paged_heap_allocator *self, long size,
 
 static struct span *find_block(struct c_paged_heap_allocator *self, const void *block, unsigned *slot)
 {
-    for (struct span *s = self->spans; s; s = s->next) {
-        uintptr_t offset = (uintptr_t)block - (uintptr_t)s->base;
-        if (offset >= (unsigned long)s->bytes || offset % s->stride)
+    for (struct span *span = self->spans; span; span = span->next) {
+        uintptr_t offset = (uintptr_t)block - (uintptr_t)span->base;
+        if (offset >= (unsigned long)span->bytes || offset % span->stride)
             continue;
-        unsigned index = offset / s->stride;
-        if (index < s->slots && s->sizes[index] >= 0) {
+        unsigned index = offset / span->stride;
+        if (index < span->slots && span->sizes[index] >= 0) {
             *slot = index;
-            return s;
+            return span;
         }
     }
     return NULL;
@@ -197,7 +203,7 @@ static void __thiscall release(struct c_paged_heap_allocator *self, void *block,
     if (span) {
         span->sizes[slot] = -1;
         --span->live;
-        span->next_free = slot;
+        span->search_start = slot;
     }
     port_pages_unlock();
 }

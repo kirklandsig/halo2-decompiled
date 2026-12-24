@@ -16,6 +16,15 @@
 #define PORT_STACK_DEFAULT (1ul << 20)
 #define PORT_STACK_STEP 0x10000ul
 
+/* Both the standalone program and the app round low stacks to the
+   same boundary and leave one step below or between stacks as a guard. */
+static inline size_t port_stack_size(size_t requested)
+{
+	if (requested < PORT_STACK_MIN || requested > PORT_STACK_MAX)
+		return PORT_STACK_DEFAULT;
+	return (requested + PORT_STACK_STEP - 1) & -PORT_STACK_STEP;
+}
+
 typedef int port_reserve_at(uintptr_t, size_t);
 
 static inline uintptr_t port_find_space(size_t size, port_reserve_at *take)
@@ -26,9 +35,10 @@ static inline uintptr_t port_find_space(size_t size, port_reserve_at *take)
 	};
 	/* First skip quickly across a large occupied range. Return for
 	   the smaller gaps on the second pass, even without /proc. */
-	for (uintptr_t step = 0x100000; step >= 0x4000; step >>= 6)
+	static const uintptr_t steps[] = {0x100000, 0x4000};
+	for (unsigned pass = 0; pass < sizeof(steps) / sizeof(*steps); pass++)
 		for (unsigned i = 0; i < sizeof(ranges) / sizeof(*ranges); i++)
-			for (uintptr_t at = ranges[i][0]; at + size <= ranges[i][1]; at += step)
+			for (uintptr_t at = ranges[i][0]; at + size <= ranges[i][1]; at += steps[pass])
 				if (take(at, size))
 					return at;
 	return 0;

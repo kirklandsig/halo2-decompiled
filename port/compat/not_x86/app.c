@@ -1,5 +1,6 @@
-/* The part that dlopen sees. Only the monitor enters or removes the
-   embedded link. A status or log reader never has to pin that link. */
+/* The host side of the app library. The monitor owns the low image
+   from load to unload. Status and log readers use only the session,
+   which survives even after the image is gone. */
 #define _GNU_SOURCE
 #include "app_internal.h"
 #include <setjmp.h>
@@ -84,51 +85,57 @@ static void *run_game(void *unused)
 	return unused;
 }
 
+/* Build a null-terminated environment for the new image. On failure
+   clear_settings can free the partially filled array. */
+static int copy_settings(const struct port_setting_pair *settings, size_t count)
+{
+	app.settings = count < SIZE_MAX / sizeof(char *) ? calloc(count + 1, sizeof(char *)) : NULL;
+	if (!app.settings || (count && !settings))
+		return 0;
+	for (size_t i = 0; i < count; i++)
+	{
+		const char *name = settings[i].name;
+		char *line;
+		if (!name || !*name || strchr(name, '=') || !settings[i].value ||
+			asprintf(&line, "%s=%s", name, settings[i].value) < 0)
+			return 0;
+		app.settings[i] = line;
+	}
+	return 1;
+}
+
 int port_start(const struct port_setting_pair *settings, size_t count)
 {
 	int result = -1;
 	pthread_mutex_lock(&app.lock);
 	if (started)
-		snprintf(app.last, sizeof(app.last), "port app: call port_stop before another start");
-	else
 	{
-		app.settings = count < SIZE_MAX / sizeof(char *) ? calloc(count + 1, sizeof(char *)) : NULL;
-		if (!app.settings || (count && !settings))
-			goto bad;
-		for (size_t i = 0; i < count; i++)
-		{
-			const char *name = settings[i].name;
-			char *line;
-			if (!name || !*name || strchr(name, '=') || !settings[i].value ||
-				asprintf(&line, "%s=%s", name, settings[i].value) < 0)
-				goto bad;
-			app.settings[i] = line;
-		}
-		app.progress = (struct port_progress){.state = PORT_STARTING};
-		app.last[0] = 0;
-		app.pause = app.stop = 0;
-		app.began = port_now();
-		app.paused = app.lost = 0;
-		if (pthread_create(&monitor, NULL, run_game, NULL))
-			goto bad;
-		started = 1;
-		result = 0;
+		snprintf(app.last, sizeof(app.last), "port app: call port_stop before another start");
+		goto done;
 	}
+	if (!copy_settings(settings, count))
+		goto bad;
+	app.progress = (struct port_progress){.state = PORT_STARTING};
+	app.last[0] = 0;
+	app.pause = app.stop = 0;
+	app.began = port_monotonic_ns();
+	app.pause_start = app.paused_duration = 0;
+	if (pthread_create(&monitor, NULL, run_game, NULL))
+		goto bad;
+	started = 1;
+	result = 0;
+	goto done;
+bad:
+	clear_settings();
+	snprintf(app.last, sizeof(app.last), "port app: invalid settings or no room for a start");
+	app.progress = (struct port_progress){.state = PORT_ENDED, .result = 125};
+done:
 #ifdef __ANDROID__
 	if (result)
 		__android_log_print(ANDROID_LOG_ERROR, "halo2-port", "%s", app.last);
 #endif
 	pthread_mutex_unlock(&app.lock);
 	return result;
-bad:
-	clear_settings();
-	snprintf(app.last, sizeof(app.last), "port app: invalid settings or no room for a start");
-	app.progress = (struct port_progress){.state = PORT_ENDED, .result = 125};
-#ifdef __ANDROID__
-	__android_log_print(ANDROID_LOG_ERROR, "halo2-port", "%s", app.last);
-#endif
-	pthread_mutex_unlock(&app.lock);
-	return -1;
 }
 
 struct port_progress port_status(void)
@@ -136,12 +143,14 @@ struct port_progress port_status(void)
 	pthread_mutex_lock(&app.lock);
 	struct port_progress progress = app.progress;
 	if (progress.state != PORT_IDLE && progress.state != PORT_ENDED)
-		progress.nanoseconds = (app.paused ? app.paused : port_now()) - app.began - app.lost;
+		progress.nanoseconds = (app.pause_start ? app.pause_start : port_monotonic_ns()) - app.began - app.paused_duration;
 	pthread_mutex_unlock(&app.lock);
 	return progress;
 }
 
-static int change(int pause)
+/* The game acknowledges a pause at a frame boundary. Stop can wake
+   either side while this request is pending. */
+static int set_paused(int pause)
 {
 	pthread_mutex_lock(&app.lock);
 	if (!started || app.stop || app.progress.state == PORT_ENDED)
@@ -158,8 +167,8 @@ static int change(int pause)
 	return result;
 }
 
-int port_pause(void) { return change(1); }
-int port_resume(void) { return change(0); }
+int port_pause(void) { return set_paused(1); }
+int port_resume(void) { return set_paused(0); }
 
 int port_stop(void)
 {

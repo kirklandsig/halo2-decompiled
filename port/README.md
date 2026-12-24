@@ -402,7 +402,8 @@ function. It stays as a second reader: what both take is plain C++.
 The game calls some 70 functions of the C library. `compat/` has its own small headers for them,
 each with only the names the game uses and every function `__cdecl`: with the fastcall default,
 the host's headers would have the game pass its arguments in the wrong places. The functions
-themselves are the host's, but for those in `compat/msvc_runtime.c`:
+themselves come from the host except for the calls in `compat/msvc_runtime.c` and its
+private headers in `compat/runtime/`.
 
 - **Microsoft's names**: the prints with a limit, the compares that ignore case, the control word
   of the floating-point unit. `%e`, `%f` and `%g` print as the console's library did: 17 digits
@@ -451,7 +452,7 @@ Both builds call `pow` for powers of two ("The compiler").
 
 Approximate reciprocals and inverse roots can differ between processors. With
 `HALO2_PORT_RECIPROCAL=table`, the intrinsics and the assembly replacements in
-`compat/msvc_runtime.c` use one Intel processor's results (`compat/reciprocal.h`). One block in
+`compat/runtime/reciprocal_blocks.h` use one Intel processor's results (`compat/reciprocal.h`). One block in
 `src/view_projection_and_weather.cpp` still uses the processor. The console's results are unknown.
 
 **Where a float is rounded.** The console's x87 unit keeps double precision until a store.
