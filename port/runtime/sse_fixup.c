@@ -1368,9 +1368,74 @@ int PORT_HOST_CALL port_sse_fixup_install(void)
    default action the process has ended before kill returns; should it
    not have in two seconds, it ends with the shell's status for the
    signal, 130. With a handler of the program's own, that handler runs as
-   at Ctrl+C, and the call returns. */
+   at Ctrl+C, and the call returns; the end then has PORT_END_SECONDS. */
 /* files.c's; a weak name, null in a program without it */
 void port_files_finish(void) __attribute__((weak));
+
+/* The seconds an end that runs the exit-time functions may take, as in the
+   Windows start-up (PORT_EXIT_SECONDS there). It lets the sound, the
+   graphics card's driver and the threads that serve them go, and any of
+   those may wait for ever. The player closed the window, or chose an entry
+   that ends the game, and sees nothing of the program any more, but left
+   running it keeps its folders: the next start would say that another copy
+   of the game runs. A saved game being written has long been waited for by
+   then (files.c) */
+#define PORT_END_SECONDS 15
+
+/* the status the end was to have; PORT_END_BY_INTERRUPT: none, the
+   interrupt signal ends the process, so whoever started the program sees
+   the end it asked for */
+#define PORT_END_BY_INTERRUPT (-1)
+static int port_end_status = PORT_END_BY_INTERRUPT;
+
+static void *port_end_limit(void *unused)
+{
+	static const char line[] = "port runtime: the program's end did not finish in 15 s; the process ends at once\n";
+	struct timespec rest = {PORT_END_SECONDS, 0};
+	struct sigaction plain;
+	sigset_t interrupt;
+	(void)unused;
+	port_host_fault_stack();
+	while (nanosleep(&rest, &rest) != 0 && errno == EINTR)
+		;
+	if (write(2, line, sizeof(line) - 1) < 0)
+		;
+	if (port_end_status != PORT_END_BY_INTERRUPT)
+		_exit(port_end_status);
+	memset(&plain, 0, sizeof(plain));
+	plain.sa_handler = SIG_DFL;
+	sigemptyset(&plain.sa_mask);
+	sigaction(SIGINT, &plain, NULL);
+	sigemptyset(&interrupt);
+	sigaddset(&interrupt, SIGINT);
+	pthread_sigmask(SIG_UNBLOCK, &interrupt, NULL);
+	raise(SIGINT);
+	_exit(128 + SIGINT);
+}
+
+/* its thread, with every signal but its own faults held off: a signal for
+   the program is for the program's threads. The first call counts */
+void PORT_HOST_CALL port_host_end_limit(int status)
+{
+	static int begun;
+	pthread_t thread;
+	pthread_attr_t attributes;
+	sigset_t all, before;
+	int i;
+	if (__atomic_exchange_n(&begun, 1, __ATOMIC_ACQ_REL))
+		return;
+	port_end_status = status;
+	sigfillset(&all);
+	for (i = 0; i < PORT_FAULT_SIGNALS; i++)
+		sigdelset(&all, port_fault_signals[i].number);
+	pthread_sigmask(SIG_SETMASK, &all, &before);
+	pthread_attr_init(&attributes);
+	pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
+	pthread_attr_setstacksize(&attributes, 65536);
+	pthread_create(&thread, &attributes, port_end_limit, NULL);
+	pthread_attr_destroy(&attributes);
+	pthread_sigmask(SIG_SETMASK, &before, NULL);
+}
 
 void PORT_HOST_CALL port_host_interrupt(void)
 {
@@ -1395,6 +1460,8 @@ void PORT_HOST_CALL port_host_interrupt(void)
 	   file being written is waited for here (files.c) */
 	if (!handled && port_files_finish)
 		port_files_finish();
+	if (handled)
+		port_host_end_limit(PORT_END_BY_INTERRUPT);
 	sigemptyset(&interrupt);
 	sigaddset(&interrupt, SIGINT);
 	pthread_sigmask(SIG_UNBLOCK, &interrupt, NULL);

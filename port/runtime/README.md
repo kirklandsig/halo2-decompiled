@@ -69,7 +69,7 @@ own layers. Without the compiler layer's `string.h`, `test.py` skips tests that 
 | `console_test.cpp` | settings, saved games, two copies at one save, signatures, launching |
 | `drives_test.cpp` | a full disk, a forbidden folder, a drive pulled out, a second copy, one folder for several drives; what the player is told when the game wants room for a save |
 | `finish_test.cpp` | the program's end in the middle of a save |
-| `saves_test.cpp`, `saves_test.py` | a save, its first one and a new name for one: the program ended at each call of the host, the disk full from each call on, a name another program holds, ends at any moment (`test.py --kills N`: how many) |
+| `saves_test.cpp`, `saves_test.py` | a save, its first one and a new name for one: the program ended at each call of the host, the PC's power gone at each (what was not flushed is lost, on Linux also the names), the disk full from each call on, a name another program holds, ends at any moment (`test.py --kills N`: how many) |
 | `settings_file_test.cpp`, `settings_test.py` | the settings file as players and editors write it, for each program that reads it; the file the game writes and adds to |
 | `log_test.cpp` | the log's length, two threads writing, a crash in the middle of a cut |
 | `player_test.cpp` | Linux: a start with no terminal, the log, the messages, the folder of the saves |
@@ -78,7 +78,7 @@ own layers. Without the compiler layer's `string.h`, `test.py` skips tests that 
 | `gamepad_windows_test.cpp` | stand-ins for the Windows library, joystick maps and PlayStation reports, including duplicate pads, stick and trigger ranges and stopping the motors |
 | `gamepad_range_test.cpp` | Linux: five kinds of pad at every place of their sticks and triggers, through the game's own dead zone and stick shaping, held against the console's pad |
 | `gamepad_script_test.cpp` | the scripted gamepad |
-| `sse_fixup_test.cpp`, `linux/sse_refused_test.c` | every form of an aligned move, every packed instruction against the processor's own; a stack overflow; the interrupt; a system that refuses the calls the fix-up reads memory with |
+| `sse_fixup_test.cpp`, `linux/sse_refused_test.c` | every form of an aligned move, every packed instruction against the processor's own; a stack overflow; the interrupt, and an end that never finishes; a system that refuses the calls the fix-up reads memory with |
 | `namesakes_test.cpp` | the calls Windows exports under the same names |
 | `host_review_test.cpp` | edges: a handle closed during a call on it, an empty path |
 | `windows/host_layer_test.c` | the POSIX and C calls for host code, on both systems, and over a Windows as strict as its documents (`windows/strict_system.c`) |
@@ -178,7 +178,7 @@ game objects can include the headers alike. Each header's comments have the deta
 | | `port_host_player_no_window(why)` | the window could not be opened ("No window to open") |
 | `host_faults.h` | `port_sse_fixup_install()`, `port_sse_fixup_moves(places)` | the fix-up in front of whatever handles faults; its counts. Code that sets a SIGSEGV action of its own calls the first again after it |
 | | `port_host_fault_stack()` | Linux: a signal stack for the calling thread. **Host code calls it first in each thread it starts with `pthread_create`** |
-| | `port_host_interrupt()` | ends the run as Ctrl+C does |
+| | `port_host_interrupt()`; `port_host_end_limit(status)` | ends the run as Ctrl+C does; Linux: an end by `exit` that is about to begin gets its 15 seconds |
 | `host_settings.h` | `port_setting(name)`, `port_setting_off(name)`, `port_setting_number(name, usual)` | a setting's value: the environment's, else the settings file's, else null for the one the caller has built in |
 | `host_wave.h` | `port_host_wave_calls(library)` | Windows: the system's calls for sound in and out, loaded once for the sound output and the voice headset |
 
@@ -275,8 +275,11 @@ The game names files by console paths (`d:\maps\%s.map`, `z:\preferences.dat`, `
   of the levels stay, so a level played before loads faster; whether a console's start finds them
   is not known.
 - **The copies go to the disk as they are written**, as on the console: `port_WriteFile` flushes a
-  file the game opened unbuffered after every 8 MB, and a flush that fails is that write's failure.
-  One flush of up to 545 MB at the end would hold up the game's one thread for files for seconds.
+  file the game opened unbuffered after every 1 to 8 MB, fewer where that makes a slow disk's flush
+  shorter. One flush of up to 545 MB at the end would hold up the game's one thread for files for
+  seconds. A flush that fails is that write's failure; after one the game asked for, whose result
+  it ignores, the next write's. So no copy with a lost piece gets the header that calls it whole,
+  and one cut off, also by the PC's power, is made again.
 
 ## Saved games
 
@@ -284,34 +287,28 @@ A save is a folder of `u:` named by 8 hex digits, with its display name in `save
 the game's own files. A new save takes the first free number, and a search gives them in the order
 of their folders' names, so the game lists the profiles in one order on every system.
 
-- **Whole or not at all.** The game writes a save's file over the old one. The runtime gives it a
-  file beside that (`NAME.port-new-NUMBER`), puts it on the disk as the game closes it, and
-  renames it to `NAME.port-whole`, from where on it is the save, and then to `NAME`. So a crash, a
-  program ended in the task list or a power cut leaves the save before or the new one. A name
-  another program holds is tried again for a second, and then the whole file is copied into the
-  old one's place.
-- **A new name.** The game makes a new save, deletes the old one, and only then writes the new
-  one's file. The runtime keeps the old one, without its name (`savename.old-` and the new
-  folder's number), until the new file is whole. After an end in between the old save has its name
-  back at the next start.
-- **A new save that cannot be made** (a full disk, no room for another open file) leaves nothing,
-  and the game says so. A delete takes the name first and finishes at the next start when it was
-  cut off.
-- **A full disk.** The game does not say when a campaign could not be saved: its screen shows the
-  same words. So the runtime keeps the room for one more campaign beside the saves
-  (`port~saves.room`, 4 MB) and gives it up when a save finds none. The old save's room then takes
-  its place. It never takes the 4.6 MB that the game wants to find free as a player signs in, so a
-  disk with 4.6 to 8.8 MB free has none. Where there is none and the disk is full, a save is
-  written over the old one in place: gathered in memory, and in one go as the game closes it. Only
-  an end in that write costs the save.
-- **One call at a time.** Making, deleting and searching lock the folder against the program's
-  other threads and against other programs. A lock held for longer than two seconds is not waited
-  for any further.
-- **Leftovers.** A save that a program ended in the middle of making is not listed, and its name
-  is free. The start takes away each folder of `u:` that is named as a save, has not changed for a
-  day and holds nothing of the player's: a name, a picture, files that are empty or all zeros, or
-  a new name's copy of another save's campaign. (A day, since a folder kept the same on two PCs
-  may get a save's name long before its files.)
+- **Whole or not at all.** The game writes a save's file over the old one. The runtime gives it a file beside
+  that (`NAME.port-new-NUMBER`), puts it on the disk as the game closes it, and renames it to `NAME.port-whole`,
+  from where on it is the save, and then to `NAME`. So a crash, a program ended in the task list or a power cut
+  leaves the save before or the new one. A name another program holds is tried again for a second, and then the
+  whole file is copied into the old one's place.
+- **A new name.** The game makes a new save, deletes the old one, and only then writes the new one's file. The
+  runtime keeps the old one, without its name (`savename.old-` and the new folder's number), until the new file
+  is whole. After an end in between the old save has its name back at the next start.
+- **A new save that cannot be made** (a full disk, no room for another open file) leaves nothing, and the game
+  says so. A delete takes the name first and finishes at the next start when it was cut off.
+- **A full disk.** The game does not say when a campaign could not be saved: its screen shows the same words. So
+  the runtime keeps the room for one more campaign beside the saves (`port~saves.room`, 4 MB) and gives it up
+  when a save finds none. The old save's room then takes its place. It never takes the 4.6 MB that the game
+  wants to find free as a player signs in, so a disk with 4.6 to 8.8 MB free has none. Where there is none and
+  the disk is full, a save is written over the old one in place: gathered in memory, and in one go as the game
+  closes it. Only an end in that write costs the save.
+- **One call at a time.** Making, deleting and searching lock the folder against the program's other threads and
+  against other programs. A lock held for longer than two seconds is not waited for any further.
+- **Leftovers.** A save that a program ended in the middle of making is not listed, and its name is free. The
+  start takes away each folder of `u:` that is named as a save, has not changed for a day and holds nothing of
+  the player's: a name, a picture, files that are empty or all zeros, or a new name's copy of another save's
+  campaign. (A day, since a folder kept the same on two PCs may get a save's name long before its files.)
 - **Downloaded content** is found, not downloaded: each folder in `content` on `t:` is one package
   (a map pack: its maps with their `patch.lvl`), and its display name is the folder's name.
 - **Signatures** are SHA-1 of a fixed prefix, the non-roamable flag and the data.
@@ -327,13 +324,13 @@ to delete it. One whose name is spoiled is not listed, and its files stay.
   its text window was closed, and the save before stays ("Saved games"). That holds for the
   window's close, Ctrl+C and the game's own end.
 - **The motors stop**, on every way out ("Rumble").
-- **On Windows no library is told of the end** (`port_end_process` in `windows/start.c`), since
-  one that waits for a thread of its own would keep the program for ever. A function of the port's
-  own for the end has 15 seconds; then the process ends and says so.
-- **The dashboard.** The port has none. When the game asks for it the program ends through `exit`
-  with status 0, since the game does not go on after that call. One line says which page the game
-  wanted. A second one is for the player, in a message too: what the game wanted the page for, and
-  what to do instead. For the page that makes room for saves that is the next part's.
+- **An end has 15 seconds.** A library that waits for a thread of its own would keep the program,
+  unseen, and with it its folders. So on Windows no library is told of the end (`port_end_process`
+  in `windows/start.c`). On Linux the limit is for the window's close and the dashboard's call
+  (`port_host_end_limit` in `sse_fixup.c`). Past it the process ends and says so.
+- **The dashboard.** The port has none. When the game asks for it the program ends with status 0,
+  as the game does not go on after that call. One line says which page it wanted, and a second,
+  in a message too, tells the player what for and what to do instead (room for saves: next part).
 
 Exit statuses are in [port/README.md](../README.md), "When something fails".
 
@@ -451,7 +448,7 @@ source's own answer would be to align the buffer.
   those that read through a pointer or an index, 31 of them in the physics. The result, the
   rounding and the marks the processor keeps are its own.
 - **What it leaves:** the rest, and what cannot be read or written, goes to what handled faults before.
-- **What it says:** each new place once (`port runtime: sse fix-up: ...`), up to 64 places, and the
+- **What it says** (`port runtime: sse fix-up: ...`): each new place once, up to 64 places, and the
   count at 1,000 and each power of ten after.
 - **In front.** A constructor puts it in place. On Linux, host code that sets a SIGSEGV action of
   its own afterwards calls `port_sse_fixup_install` again.
@@ -468,9 +465,8 @@ another program sent is no crash.
 
 At a **stack overflow** the kernel has no room for a handler, unless the thread has a signal stack
 of its own. `port_host_fault_stack()` gives the calling thread one until it ends, with a page below
-it that faults. Without that stack an overflow can go unreported. The runtime covers the main thread,
-the game's threads and its own. `port/link/thread_start.c` covers other threads in linked images.
-The line gives the thread, the stack's ends and the callers.
+it that faults. The runtime covers the main thread, the game's and its own, `port/link/thread_start.c`
+the others in linked images. The line gives the thread, the stack's ends and the callers.
 
 ## On Windows: the runtime's own names
 
@@ -593,10 +589,10 @@ with `by-hand.txt`, the list of what a person has to look at. Both lists are in
 [port/README.md](../README.md), "What only a Windows PC can show"; `pc_check.py` reads the second
 one there, so that heading and the form of its lines have to stay.
 
-- Each part runs in a process of its own, so a driver that crashes ends its own part only.
-- `pc-check.txt` holds fixed words and numbers, and a graphics card's or a library's name through
-  a filter; none of the user, the PC or a folder.
-- No microphone is opened, no setting is changed, and no byte of the game's files is read.
+- Each part has a process of its own, so a driver that crashes ends its part only. No microphone is
+  opened, no setting changed. `pc-check.txt` holds fixed words and numbers, and a card's or a
+  library's name through a filter. The game's program looks at the player's copy; what it finds
+  names folders and stands at the end of the window alone.
 
 **The build's name.** A program that was built with one says it first in its log, `port build: NAME`
 (`port/link/data_folder.c`). Its start file has the same name: `play.cmd` from `demo.py`, `play.sh`
@@ -879,21 +875,21 @@ A film or slow frame can put timed presses on the wrong screen. Wait for a scree
 - **File sharing modes** are not enforced. A file's attributes are a folder's or a normal file's; setting them changes nothing.
 - **File times:** units of 100 ns from 1601-01-01 UTC, cut and never rounded up, the same on both
   systems: the game compares its font table's time exactly.
-- **The cluster size** is 0x4000, the unit the game counts saves in.
-- **Free memory** is capped at 1 GB. Linux counts free RAM without reclaimable file cache.
-- The default heap aligns to 16 bytes. There are no memory units.
-- Every section name gives the same stand-in address because the whole image stays in memory.
-- **Floating-point state:** kept for each thread, up to 8 deep.
-- **Launching** a console program returns at once: the port cannot run one.
+- **The cluster size** is 0x4000, the unit the game counts saves in. **Free memory** is capped at
+  1 GB. Linux counts free RAM without reclaimable file cache.
+- The default heap aligns to 16 bytes. There are no memory units. Every section name gives the same
+  stand-in address, because the whole image stays in memory.
+- **Floating-point state** is kept for each thread, up to 8 deep. **Launching** a console program
+  returns at once: the port cannot run one.
 
 ## What is not done
 
 - **The runtime tests use Linux and Wine.** Players report games on Windows 10 and
   11. The tests of PlayStation reports, controller maps and duplicate pads use stand-ins.
-- No power cut, stick or server's folder was tried with a save under way.
+- No real power cut, stick or server's folder was tried with a save under way. On Windows, where a folder has no
+  flush, a power cut in the seconds after a save may bring back the one before.
 - Two pads that report one number and one place are not told apart ("Gamepads").
-- A host that forbids memory which can be written and run at once leaves the graphics folder's
-  faster code off.
+- A host that forbids memory which can be written and run at once leaves the graphics folder's faster code off.
 
 ## Rules
 

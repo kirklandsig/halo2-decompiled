@@ -18,12 +18,15 @@
      "server" (none ever does, and there is no call that flushes, as in some
      servers' folders), "full" (no room for a second file but what the
      runtime keeps for that) or "no room" (nor that);
-     "first": the campaign has no save yet;
+     "first": the campaign has no save yet; "power" and "power names": the
+     PC's power goes with the program (below, "the power"), and "first
+     power" both;
    - rename: looks at the save there is, which must be the only one listed,
      then gives it another name with the game's own steps
      (saved_game_file_copy_update) and ends at the host call
      HALO2_PORT_TEST_STEP; with the host "filled" the disk is full from that
-     call on instead, and the program goes on; with "end" it only looks, once
+     call on instead, and the program goes on; with "power" the PC's power
+     goes with the program; with "end" it only looks, once
      what ended programs left is a day old (saves_test.py makes it so);
    - kill: looks at the save there is, then makes one after another and ends
      at a moment that HALO2_PORT_TEST_STEP (a seed) chooses;
@@ -72,7 +75,9 @@ struct s_host_disk { unsigned long block_size, unit; unsigned long long blocks, 
 #endif
 #define HOST_PLACE lseek64
 extern "C" long long __cdecl lseek64(int file, long long offset, int origin);
-enum { HOST_NEW_FILE = 0x241, HOST_MAKE = 0x40 }; /* write only, make, empty */
+extern "C" int __cdecl read(int file, void *bytes, unsigned int size);
+#define HOST_READ read
+enum { HOST_NEW_FILE = 0x241, HOST_MAKE = 0x40, HOST_WRITE_ONLY = 1 }; /* write only, make, empty */
 extern "C" int *__cdecl __errno_location(void);
 extern "C" int __cdecl kill(int process, int signal);
 extern "C" int __cdecl getpid(void);
@@ -103,7 +108,9 @@ static void host_age(const char *path, long long seconds)
 struct s_host_disk { unsigned long long available, blocks, free_blocks; unsigned long unit; }; /* host_windows.h */
 #define HOST_PLACE _lseeki64
 extern "C" long long __cdecl _lseeki64(int file, long long offset, int origin);
-enum { HOST_NEW_FILE = 0x301, HOST_MAKE = 0x100 };
+extern "C" int __cdecl _read(int file, void *bytes, unsigned int size);
+#define HOST_READ _read
+enum { HOST_NEW_FILE = 0x301, HOST_MAKE = 0x100, HOST_WRITE_ONLY = 1 };
 extern "C" int *__cdecl _errno(void);
 extern "C" unsigned long *__cdecl __doserrno(void);
 extern "C" int __cdecl _access(const char *path, int mode);
@@ -146,6 +153,63 @@ static bool g_saves_file[4096], g_second_file[4096];
 static bool g_disk_named;                 /* how much room the disk has: so many bytes */
 static unsigned long g_disk_room;
 
+/* ---- the power ----
+
+   A program that ends leaves its files to the system, which writes them to
+   the disk in its own time. When the power goes, that time does not come:
+   what was written to a file since its last flush is lost (here: zeros, as
+   the length is there already), while its new name may have come through.
+   That is the host "power". With "power names" the names given, taken and
+   made since the folder's last flush are lost as well. Windows has no flush
+   of a folder, so that one is for Linux alone. */
+static bool g_power, g_power_names;
+enum { MOST_PATHS = 16, PATH_SIZE = 1200 };
+static char g_open_path[MOST_PATHS][PATH_SIZE];   /* of the files being written, by g_open_file */
+static int g_open_file[MOST_PATHS], g_folder_file; /* handles, plus 1 */
+static char g_behind[MOST_PATHS][PATH_SIZE];      /* files with bytes that are not on the disk */
+struct s_name_change { char from[PATH_SIZE], to[PATH_SIZE], kept[PATH_SIZE]; }; /* no TO: made or taken away; KEPT: the file that was there */
+static s_name_change g_names[MOST_PATHS];
+static int g_name_count;
+static void power_goes();
+
+static char *path_of(int file)
+{
+	for (int i = 0; i < MOST_PATHS; i++)
+		if (g_open_file[i] == file + 1)
+			return g_open_path[i];
+	return NULL;
+}
+
+static void behind(const char *path, bool is)
+{
+	int place = -1;
+	for (int i = 0; i < MOST_PATHS; i++)
+	{
+		if (test_same(g_behind[i], path))
+			place = i;
+		else if (place < 0 && is && !g_behind[i][0])
+			place = i;
+	}
+	if (place >= 0)
+		test_copy(g_behind[place], is ? path : "");
+}
+
+static bool is_behind(const char *path)
+{
+	for (int i = 0; i < MOST_PATHS; i++)
+		if (test_same(g_behind[i], path))
+			return true;
+	return false;
+}
+
+/* the end of the program, at a watched call */
+static void end_here()
+{
+	if (g_power)
+		power_goes();
+	host_end();
+}
+
 static void unwatch()
 {
 	g_watch = false;
@@ -175,7 +239,7 @@ static bool counted(bool write = false)
 	if (g_calls != g_last_call)
 		return false;
 	if (!write)
-		host_end();
+		end_here();
 	return true;
 }
 
@@ -207,6 +271,8 @@ static bool ends_so(const char *path, const char *end)
 	return a >= b && test_same(path + a - b, end);
 }
 
+static void name_changes(const char *from, const char *to);
+
 extern "C"
 {
 #ifdef PORT_ARM64_32
@@ -225,8 +291,12 @@ host_write_result __cdecl HOST_WRITE(__wrap_)(int file, const void *bytes, unsig
 				printf("CUT in the save itself\n"); /* this end costs it */
 			fflush(NULL);
 			HOST_WRITE(__real_)(file, bytes, size / 2);
-			host_end();
+			if (g_power && path_of(file))
+				behind(path_of(file), true);
+			end_here();
 		}
+		if (g_power && path_of(file))
+			behind(path_of(file), true);
 		if (g_watch)
 			g_writes_not_flushed++;
 		if (g_empty_write)
@@ -266,7 +336,11 @@ int __cdecl HOST_FLUSH(__wrap_)(int file)
 		}
 		g_flushes++;
 		g_writes_not_flushed = 0;
+		if (g_power && path_of(file))
+			behind(path_of(file), false);
 	}
+	if (g_folder_file == file + 1)
+		g_name_count = 0;
 	return HOST_FLUSH(__real_)(file);
 }
 
@@ -289,6 +363,12 @@ int __cdecl HOST_RENAME(__wrap_)(const char *from, const char *to)
 		g_renames++;
 		g_renamed_not_flushed += g_writes_not_flushed;
 		gives_room(to);
+		if (g_power)
+		{
+			name_changes(from, to);
+			behind(to, is_behind(from));
+			behind(from, false);
+		}
 	}
 	return HOST_RENAME(__real_)(from, to);
 }
@@ -300,6 +380,11 @@ int __cdecl HOST_UNLINK(__wrap_)(const char *path)
 	{
 		counted();
 		gives_room(path);
+		if (g_power && host_there(path))
+		{
+			name_changes(path, "");
+			behind(path, false);
+		}
 	}
 	if (is_kept_room(path) && host_there(path))
 	{
@@ -361,8 +446,20 @@ int __cdecl HOST_OPEN(__wrap_)(const char *path, int flags, int mode)
 			host_error(HOST_NO_ROOM);
 			return -1;
 		}
+		if (g_power && !host_there(path))
+			name_changes("", path);
 	}
 	file = HOST_OPEN(__real_)(path, flags, mode);
+	if (g_power && file >= 0 && in_save(path) && (flags & 3) == HOST_READ_ONLY && !strstr(strstr(path, "/0000000") + 1, "/"))
+		g_folder_file = file + 1;
+	else if (g_power && file >= 0 && save && (flags & 3) != HOST_READ_ONLY)
+		for (int i = 0; i < MOST_PATHS; i++)
+			if (!g_open_file[i])
+			{
+				g_open_file[i] = file + 1;
+				test_copy(g_open_path[i], path);
+				break;
+			}
 	if (file >= 0 && file < 4096)
 	{
 		g_saves_file[file] = save && (flags & 3) != HOST_READ_ONLY;
@@ -384,6 +481,11 @@ int __cdecl HOST_CLOSE(__wrap_)(int file)
 		counted();
 		g_saves_file[file] = g_second_file[file] = false;
 	}
+	for (int i = 0; i < MOST_PATHS; i++)
+		if (g_open_file[i] == file + 1)
+			g_open_file[i] = 0;
+	if (g_folder_file == file + 1)
+		g_folder_file = 0;
 	return HOST_CLOSE(__real_)(file);
 }
 
@@ -426,6 +528,62 @@ static void gives_room(const char *path)
 		return;
 	g_filled_room += (long)HOST_PLACE(file, 0, 2);
 	HOST_CLOSE(__real_)(file);
+}
+
+/* the whole of a file to another place */
+static void file_goes_to(const char *from, const char *to)
+{
+	static char bytes[0x10000];
+	const int in = HOST_OPEN(__real_)(from, HOST_READ_ONLY, 0), out = HOST_OPEN(__real_)(to, HOST_NEW_FILE, 0644);
+	int size;
+	while (in >= 0 && out >= 0 && (size = HOST_READ(in, bytes, sizeof(bytes))) > 0)
+		HOST_WRITE(__real_)(out, bytes, size);
+	if (in >= 0)
+		HOST_CLOSE(__real_)(in);
+	if (out >= 0)
+		HOST_CLOSE(__real_)(out);
+}
+
+/* a name that changes: noted, and the file it had before kept */
+static void name_changes(const char *from, const char *to)
+{
+	const char *gone = to[0] ? to : from;
+	if (!g_power_names || g_name_count == MOST_PATHS)
+		return;
+	s_name_change *change = &g_names[g_name_count++];
+	test_copy(change->from, from);
+	test_copy(change->to, to);
+	change->kept[0] = 0;
+	if (from[0] && host_there(gone))
+	{
+		port_host_path("z:\\kept0.bin", change->kept, sizeof(change->kept));
+		change->kept[test_length(change->kept) - 5] = (char)('a' + g_name_count);
+		file_goes_to(gone, change->kept);
+	}
+}
+
+static void power_goes()
+{
+	static const char nothing[0x10000] = {0};
+	for (int i = 0; i < MOST_PATHS; i++)
+	{
+		const int file = g_behind[i][0] ? HOST_OPEN(__real_)(g_behind[i], HOST_WRITE_ONLY, 0) : -1;
+		if (file < 0)
+			continue;
+		for (long left = (long)HOST_PLACE(file, 0, 2), at = (long)HOST_PLACE(file, 0, 0); at < left; at += sizeof(nothing))
+			HOST_WRITE(__real_)(file, nothing, left - at < (long)sizeof(nothing) ? (unsigned int)(left - at) : sizeof(nothing));
+		HOST_CLOSE(__real_)(file);
+	}
+	while (g_name_count)
+	{
+		const s_name_change *change = &g_names[--g_name_count];
+		if (change->from[0] && change->to[0])
+			HOST_RENAME(__real_)(change->to, change->from);
+		else if (change->to[0])
+			HOST_UNLINK(__real_)(change->to);
+		if (change->kept[0])
+			file_goes_to(change->kept, change->to[0] ? change->to : change->from);
+	}
 }
 
 /* ---- the game's saves ---- */
@@ -1128,11 +1286,14 @@ static int new_name(const char *host, int step)
 			g_fill_at = step;
 		else
 			g_last_call = step;
+		g_power = host && test_same(host, "power");
 		const bool good = rename_save(from, to, g_told[2]);
 		if (good)
 			tell(3, g_told[2]);
 		unwatch();
 		printf("CALLS %d, %s\n", g_calls, good ? "made" : "refused");
+		if (g_power)
+			power_goes();
 	}
 	printf("done ok\n");
 	return 0;
@@ -1209,7 +1370,7 @@ int main()
 	fflush(NULL);
 	if (test_same(mode, "cut"))
 	{
-		if (host && test_same(host, "first"))
+		if (host && strstr(host, "first"))
 		{
 			DeleteFileA(g_campaign);
 			tell(1, 0);
@@ -1217,6 +1378,8 @@ int main()
 		tell(0, g_told[0] + 1);
 		watch();
 		g_last_call = step ? atoi(step) : 0;
+		g_power = host && strstr(host, "power") != NULL;
+		g_power_names = host && test_same(host, "power names");
 		g_server = host && test_same(host, "server");
 		if (g_server || (host && test_same(host, "refused")))
 			g_refuse_name = -1;
@@ -1226,6 +1389,8 @@ int main()
 			tell(1, g_told[0]);
 		unwatch();
 		printf("CALLS %d\ndone ok\n", g_calls);
+		if (g_power)
+			power_goes(); /* right after the game was told that its save is done */
 		return 0;
 	}
 	if (test_same(mode, "kill"))

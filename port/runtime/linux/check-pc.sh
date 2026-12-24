@@ -732,7 +732,7 @@ then
 			else
 				# Give the player the details, which can name folders,
 				# apart from the fault the check below already explains.
-				said=$(printf '%s\n' "$words" | sed -n 's/^port link: game data: //p' | grep -v "^the game's executable,")
+				said=$(printf '%s\n' "$words" | sed -n 's/^port link: game data: //p' | grep -v "^the game's executable, default.xbe, ")
 				if [ "$said" ] || ! printf '%s\n' "$words" | grep -q '^port link: game data: '
 				then
 					failed "Something is wrong with the folder of your copy of the game's files. Start the game: it says at once which file it is and what to do. Mostly the copy stopped half way: copy the whole maps folder again."
@@ -764,7 +764,14 @@ if [ "$data" ] && [ "$maps" ] && [ -z "$(place HALO2_PORT_XBE)" ]
 then
 	if [ "$executable" ]
 	then
-		passed "Your copy of the game's executable is beside the maps folder, for the first level."
+		# (what the program has against it: the file may be cut short or another program's)
+		case ${words:-} in
+		*"game data: the game's executable, default.xbe, is not one this program can read"*)
+			failed "Your copy of the game's executable (default.xbe) is not one that the game can use: it must be the console game's own, whole and unchanged. The menus work without it, and the game stops as a level or a match begins. Copy it again from your own copy of the game." ;;
+		*"game data: the game's executable, default.xbe, cannot be opened"*)
+			failed "Your copy of the game's executable (default.xbe) may not be opened by your account. The menus work without it, and the game stops as a level or a match begins. Give your account the right to read it, or copy it again." ;;
+		*) passed "Your copy of the game's executable is beside the maps folder, for the first level." ;;
+		esac
 	else
 		failed "Your copy of the game's executable (default.xbe) is not beside the maps folder. The menus work without it, and the game stops as a level or a match begins: copy it there. The game's files must be the console's, not another edition's."
 	fi
