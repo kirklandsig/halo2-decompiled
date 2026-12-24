@@ -8,8 +8,6 @@
             android:drawableStart="@drawable/icon" android:drawablePadding="12dp" android:gravity="center_vertical" />
         <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:paddingVertical="16dp" android:textSize="17sp" android:accessibilityLiveRegion="polite" />
-        <TextView android:id="@+id/pad" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="@string/pad" android:textColor="#FFCD7A" android:paddingBottom="12dp" />
         <ProgressBar android:id="@+id/progress" android:layout_width="match_parent" android:layout_height="wrap_content"
             style="?android:attr/progressBarStyleHorizontal" android:max="1000"
             android:keepScreenOn="true" />

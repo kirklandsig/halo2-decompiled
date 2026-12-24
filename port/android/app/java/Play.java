@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.hardware.input.InputManager;
 import android.os.*;
 import android.view.*;
+import android.widget.FrameLayout;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
 
@@ -30,8 +31,12 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         getWindow().setDecorFitsSystemWindows(false);
         SurfaceView view = new SurfaceView(this);
         view.getHolder().addCallback(this);
-        setContentView(view);
-        pads = new Pads(getSystemService(InputManager.class), () -> {});
+        Overlay overlay = new Overlay(this);
+        FrameLayout screen = new FrameLayout(this);
+        screen.addView(view);
+        screen.addView(overlay);
+        setContentView(screen);
+        pads = new Pads(getSystemService(InputManager.class), overlay);
         audio = new Sound(this);
         try {
             Bridge.load();
@@ -58,15 +63,17 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
 
     protected void onPause() {
         audio.close();
-        sound(false, false);
+        sound(false, 0);
         super.onPause();
     }
 
-    void sound(boolean allowed, boolean ask) {
+    // The game runs only while its sound may play. A message, if any,
+    // stays until the player resumes or ends the game.
+    void sound(boolean allowed, int message) {
         audible = allowed;
         update();
-        if (ask && !leaving && (interrupted == null || !interrupted.isShowing()))
-            interrupted = new AlertDialog.Builder(this).setMessage(R.string.paused).setCancelable(false)
+        if (message != 0 && !leaving && (interrupted == null || !interrupted.isShowing()))
+            interrupted = new AlertDialog.Builder(this).setMessage(message).setCancelable(false)
                     .setPositiveButton(R.string.resume, (dialog, which) -> ui.post(audio::request))
                     .setNegativeButton(R.string.exit, (dialog, which) -> end()).show();
     }
@@ -138,7 +145,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         }
         ui.post(() -> {
             if (playing && !ui.hasCallbacks(poll)) {
-                pads.listen(true);
+                pads.listen();
                 tick();
             }
         });
@@ -161,7 +168,11 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         return (playing && pads.motion(event)) || super.dispatchGenericMotionEvent(event);
     }
 
-    public void onBackPressed() { end(); }
+    // Back is a swipe from the edge, close to a thumb that plays. Ask first.
+    public void onBackPressed() {
+        audio.block();
+        sound(false, R.string.leave);
+    }
 
     protected void onDestroy() {
         end();
