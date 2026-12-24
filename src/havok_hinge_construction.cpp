@@ -18,7 +18,8 @@ c_havok_limited_hinge::c_havok_limited_hinge(s_havok_limited_hinge_description c
 	import_fields(description);
 }
 
-// An existing hinge can also import new settings, so validation uses the virtual method of its class.
+// As in import_description, valid checks the lengths of the directions and whether the two
+// directions on body A are perpendicular. The hinge keeps the settings even if the check fails.
 inline void c_havok_hinge::import_fields(s_havok_hinge_description const *description)
 {
 	pivot_a = description->pivot_a;

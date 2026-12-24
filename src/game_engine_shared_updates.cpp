@@ -31,8 +31,8 @@ void c_game_engine_shared_updates::v15(dword *value, long, long c)
 	*value = decoded_peer_bits;
 }
 
-// Takes over on a client the parts of the state that a names from the update c. False if they could not be
-// used.
+// On a client, applies the parts of update c selected by the low five bits of a.
+// Returns true if no parts are selected or the engine accepts the update.
 // @retail 0x2bce40
 bool c_game_engine_shared_updates::v16(dword a, long, long c)
 {

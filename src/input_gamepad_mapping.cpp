@@ -42,11 +42,11 @@ PRIVATE real const g_input_stick_diagonal_angle_table[4] =
     -0.7853981852531433f, -2.356194496154785f
 };
 
-/* Each stick axis spans -1 to 1. One raw count represents 1/32767 of full travel. */
+/* Each stick axis spans -1 to 1. The step is 1/32767 per count after dead zone correction,
+   before the direction adjustment for diagonal travel. */
 PRIVATE real const k_stick_limit = 1.0f;
 
-/* The PC version stores the precomputed step as the original does.
-   Computing it from the limit at startup gives the same value. */
+/* The PC version uses a literal numerator so the step can be computed at compile time. */
 #if GAME_BUILD
 PRIVATE real const k_stick_step = 1.0f / 32767.0f;
 #else
@@ -58,8 +58,8 @@ PRIVATE __forceinline real input_clamp_stick_axis(real value)
     return value < -k_stick_limit ? -k_stick_limit : (value > k_stick_limit ? k_stick_limit : value);
 }
 
-/* A connected pad keeps its slot while input is suppressed and uses the shared suppressed sample.
-   The function aligns its stack to eight bytes, as in the original. */
+/* Each connected pad maps its buttons and sticks to actions using the layout for its slot.
+   While input is suppressed, all connected pads use the same blank sample. */
 // @retail 0x217c40 standard
 void input_apply_layouts(void)
 {

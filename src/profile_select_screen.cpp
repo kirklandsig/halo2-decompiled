@@ -30,8 +30,9 @@ struct s_profile_list_cached_entry
 short player_slot_count_active(void);
 bool profile_edit_prompt_new_name(long controller, long type);
 
-// Opens the keyboard on a name for a new profile. The type decides what follows: 1, when nobody is signed in
-// yet, signs the new profile in; 0, from the list for editing, and 2 open its settings.
+// Opens the keyboard to name a new profile. In edit mode, type 0 assigns it to the controller and opens
+// its settings. Otherwise, type 1 starts sign-in if no player is active, and type 2 opens settings without
+// assigning the profile if a player is already active.
 // @retail 0x24a2e7
 bool c_profile_selection_list_base::profile_list_prompt_new_name(long controller)
 {
@@ -59,7 +60,7 @@ void *c_profile_selection_list_base::profile_list_get_appearance(long index)
 	return result;
 }
 
-/* a row of the list: the profile's file index, or NONE for the row that makes a new profile */
+/* Each row stores a profile's file index or NONE for the row that creates a profile. */
 struct s_profile_list_datum
 {
 	long field_00;
@@ -91,7 +92,7 @@ s_profile_list_cached_entry *profile_list_get_focused_entry(c_profile_selection_
 bool network_session_manager_session_unready(void);
 void widget_text_show_block_string(long block_index, long index, c_label_widget_base *widget);
 
-// Shows the second heading of the screen's definition while there is a party, otherwise the first.
+// Shows the second heading while in a party and the first once the machine starts leaving or has no party.
 // @retail 0x24a7bf
 void c_profile_mode_screen::v19()
 {
@@ -285,8 +286,8 @@ void list_detach_children(c_ui_item_list *list);
 void __stdcall saved_game_list_by_type(long controller, long type, word *capacity, long *indices, bool include_cached);
 bool player_slot_profile_in_use(long profile_index);
 
-// Fills the list with the saved profiles and empties the cached ones. For a sign-in, profiles in use are left
-// out and built-in ones are listed too. The row for a new profile comes first, but is missing in a party.
+// Rebuilds the rows and clears the profile cache. Sign-in includes built-in profiles and skips those in use.
+// The first row offers to create a profile unless the machine is in a party it has not begun to leave.
 // @retail 0x24a190
 void profile_list_rebuild(void *profile_list)
 {
@@ -342,8 +343,8 @@ c_ui_screen *__stdcall passcode_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameters);
 bool __stdcall dialog_callback_delete_unreadable_profile(long controller_index);
 
-// Handles the choice of a row: makes a new profile, opens the actions for a profile, or signs the controller
-// in with it. An online sign-in first goes to the account picker or the passcode screen where one is needed.
+// Prompts for a new name, opens profile actions in edit mode or signs in with the selected profile.
+// Online sign-in may require an account or passcode and stops if the network is down.
 // A profile that cannot be read can be deleted.
 // @retail 0x24a30e
 void c_profile_selection_list_base::profile_list_on_selection(s_controller_reference **controller, long *item)
@@ -462,8 +463,7 @@ void c_profile_select_screen::v25(s_screen_focus *focus)
 
 void model_widget_show_player(c_ui_model_view *widget, dword const *appearance, long type);
 
-// Shows a model widget with the profile's colors and emblem if it is of the profile's player model. The row
-// for a new profile hides it.
+// Shows only the matching model with the profile's colors and emblem. The new profile row hides both models.
 // @retail 0x24a7ec
 void profile_select_update_model(dword const *appearance, c_ui_model_view *widget, long model_index, bool is_new_entry)
 {
@@ -486,8 +486,8 @@ s_entry_b *level_find_campaign_definition(long map_id);
 wchar_t *localized_name_get(s_localized_name *definition);
 s_text_block *widget_text_get_definition(c_ui_widget *widget);
 
-// Shows the focused profile: its name, appearance and model, its thumbstick layout (byte 0x105 of the entry)
-// and button layout (byte 0x104), the campaign level that comes next and the difficulty it was reached on.
+// Shows the profile's name, model, colors, thumbstick layout (byte 0x105) and button layout (byte 0x104).
+// Shows the difficulty of the furthest completed map and the next map's name, or the last map at the end.
 // The row for a new profile shows the default texts and no model.
 // @retail 0x24a886
 void c_profile_select_screen::v3()

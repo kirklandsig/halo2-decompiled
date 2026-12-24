@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Converts gains between a linear scale and decibels and blends gains along a curve. Decibels go from -64,
-   which is silence, to 0; the functions with a result in decibels return the bits of a real. */
+/* Converts between linear gain and decibels and blends gains along a curve. The conversions limit
+   levels to -64 (silence) through 0 dB. Curve 0 interpolates the supplied decibels without clamping.
+   Functions returning decibels return the bits of a real. */
 
 #include "base_definitions.h"
 #include <math.h>

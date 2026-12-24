@@ -54,8 +54,9 @@ PRIVATE __forceinline real havok_body_get_mass(s_scale_owner const *body)
 	return mass;
 }
 
-// Only the first scale decreases when the ratio falls outside the allowed range.
-// Ratios at or below 0.001 leave both scales unchanged.
+// Despite their names, inverse_a and inverse_b hold masses. Both scales start at 1 and stay
+// there if either mass is below 0.001 or their ratio is at most 0.001. Otherwise only the first
+// scale decreases when the ratio falls outside the allowed range.
 // @retail 0x181ee0
 void __cdecl havok_contact_compute_mass_scales(s_scale_owner const *a, s_scale_owner const *b, real *scale_a, real *scale_b)
 {

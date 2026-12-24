@@ -229,8 +229,8 @@ bool c_animation_channel_frame_sample(c_animation_channel const *channel, real f
 
 #define PIN(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
 
-// Sets remaining_events to the types (as bits) of the frame events that are still ahead of the current frame
-// in the direction the animation plays.
+// Records the types of upcoming frame events as bits in remaining_events. The current frame is excluded.
+// A zero rate looks back toward frame zero just like a negative rate.
 // @retail 0x1c69b0
 void c_animation_channel::update_events()
 {
@@ -301,8 +301,8 @@ void c_animation_channel::set_frame_last()
 	delay_ticks = 0;
 }
 
-// Moves to a frame, kept inside the animation, without reporting events. Status flag 2 tells whether the next
-// tick reaches the end.
+// Clamps the frame and updates the remaining events without reporting any. For a playing channel that
+// is neither paused nor ended, status flag 2 predicts whether one more step reaches the end.
 // @retail 0x1c6560
 void c_animation_channel::set_frame_position(real frame)
 {
@@ -366,6 +366,7 @@ void c_animation_channel::set_frame_ratio_and_advance(real ratio, s_animation_st
 	c_animation_channel_advance(this, PIN(frame, 0.0f, last_frame), state, callback, user);
 }
 
+// Divides by the full frame count, so the last whole frame gives a ratio below 1.
 // @retail 0x1c6e30
 real c_animation_channel::get_frame_ratio() const
 {
@@ -451,9 +452,9 @@ extern dword g_animation_combined_node_mask[8];
 
 dword const *node_masks_combine(dword const *mask, dword const *other);
 
-// Samples the current frame onto the transforms by weight, limited to node_mask and to the graph's right
-// (flag 0x400) or left (0x800) arm. Interpolates with flag 0x40, or when playing at other than one frame a
-// tick. While the start is delayed, an animation of a type other than 0 only has its data requested.
+// Applies the pose within node_mask and any arm mask (0x800 left takes priority over 0x400 right).
+// Flag 0x40 requests interpolation. So does playback at a nonzero rate if rate differs from 1 or the
+// game runs at other than 30 ticks per second. Delayed clips of nonzero type only request variant data.
 // @retail 0x1c6f60
 void c_animation_channel::sample(void const *render_model, real weight, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms, long unused6, long unused7)
@@ -559,7 +560,7 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 					data.tag_index = NONE;
 					data.type = event->type;
 					data.flags = 0;
-					/* the name the object callbacks take as no marker */
+					/* The weapon sound callback treats this name as no marker. */
 					data.marker_name = 0x600008a;
 					callback(user, frame, &data);
 				}
@@ -675,9 +676,9 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 	return events;
 }
 
-// Moves the channel to a frame and reports the events passed. At the end a looping animation goes on from its
-// loop frame (status flag 4), with flag 0x20 as a new variant; any other animation stops (status flag 8). The
-// callback may start another animation on the channel, so the id is compared after each round of events.
+// Reports events up to the requested frame. At the end, playback stops (status 8) or resumes at the
+// loop frame (status 4). Flag 0x20 picks a variant only on loops to frame zero.
+// The callback can replace the animation, so each dispatch is followed by an id check.
 // @retail 0x1c66a0
 void __stdcall c_animation_channel_advance(c_animation_channel *channel, real frame, s_animation_state *state,
 	animation_event_callback callback, long user)
@@ -705,6 +706,7 @@ void __stdcall c_animation_channel_advance(c_animation_channel *channel, real fr
 		channel->triggered_events |= events;
 		if (next_frame >= last_frame)
 		{
+			// Dispatching again from the old position can report the same event twice.
 			events = animation_events_dispatch(graph, animation, channel->flags, position, FLT_MAX, callback, user);
 			if (animation_id == channel->animation_id)
 			{

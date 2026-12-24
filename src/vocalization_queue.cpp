@@ -175,8 +175,8 @@ void __stdcall vocalization_on_player_death(long value)
 	}
 }
 
-// Marks a record for release together with the replies to it, and the replies to those, further on in the
-// queue.
+// Marks this line for release, then marks each later reply whose parent is marked. This also catches
+// replies to other lines already marked for release.
 // @retail 0x20fda0
 void vocalization_mark_chain_for_release(long node_index)
 {

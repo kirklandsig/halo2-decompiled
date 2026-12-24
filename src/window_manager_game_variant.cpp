@@ -6,7 +6,7 @@
 #include "screen_widgets.h"
 #include "window_channels.h"
 
-/* Returns the chosen hopper's index, or NONE before one is chosen. */
+/* Returns the chosen hopper's index, or NONE if the selection is unset or cleared. */
 // @retail 0x148d30
 long window_manager_get_game_variant_index()
 {

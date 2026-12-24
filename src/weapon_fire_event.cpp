@@ -39,7 +39,7 @@ struct s_object_relevance_source
 };
 typedef char assert_object_relevance_source_size[(sizeof(s_object_relevance_source) == 0x24) ? 1 : -1];
 
-/* the same as it is sent, with a simulation entity in place of the object */
+/* The event carries the two aim values, the target's simulation entity and its marker index. */
 struct s_object_relevance_result
 {
     real first, second;
@@ -66,7 +66,7 @@ struct s_weapon_fire_event_data
 };
 typedef char assert_weapon_fire_event_data_size[(sizeof(s_weapon_fire_event_data) == 0x44) ? 1 : -1];
 
-/* the unit fields read here */
+/* The unit supplies the weapon slot. Its gunner, if present, receives the aim target. */
 struct s_fire_event_unit
 {
     byte unknown000[0x10a];
@@ -81,7 +81,7 @@ struct s_fire_event_unit
     long gunner_index;
 };
 
-/* the weapon fields written here */
+/* The weapon stores the lock target separately from the unit's aim target. */
 struct s_fire_event_weapon
 {
     long definition_index;
@@ -101,10 +101,9 @@ struct s_fire_event_barrel
 };
 typedef char assert_fire_event_barrel_size[(sizeof(s_fire_event_barrel) == 0xec) ? 1 : -1];
 
-/* Plays a shot: turns the unit to the direction of the shot, gives it and the weapon the targets that the
-   sender had, and fires the barrel. The first entity is the unit, or the weapon itself when nobody holds it; a
-   dead unit does not fire. A shot by the gunner of the unit uses the gunner's aim. The aim point is marked as
-   valid only for this shot. Returns whether the weapon was found and fired. */
+/* Replays a shot if the weapon definition and barrel match. The first entity names the weapon directly
+   or a living unit whose slot selects it. Only the unit path applies the sender's aim and lock target.
+   The relative aim point is valid only for this shot. Success means the shot was attempted. */
 // @retail 0xa2ba0
 bool c_weapon_fire_event::v11(long a, long const *entities, long c, void const *data)
 {

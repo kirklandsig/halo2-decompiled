@@ -9,7 +9,7 @@
 
 color3f player_color_from_index(long index);
 
-/* the color of a team that the multiplayer globals do not have */
+/* Pink is the fallback when the multiplayer tag index is NONE or the team index is out of range. */
 color3f const *g_color_rgb_pink = (color3f const *)&g_color_opaque_pink.red;
 
 /* the part of the multiplayer globals that all game types share; +4 of name_string_references is the text tag
@@ -28,7 +28,6 @@ struct s_multiplayer_globals
 	s_team_colors *universal;
 };
 
-// Returns the color of a team from the multiplayer globals, or the default color.
 // @retail 0x7f720
 color3f team_get_color(short team)
 {
@@ -79,8 +78,8 @@ void player_get_appearance_colors(short team_index, bool use_default, s_player_a
 #include "main_messages.h"
 long string_get_text_handle(long index);
 
-// Copies one of the hundred random player names of the multiplayer globals; false if there are none. capacity
-// is in characters. The names have the string ids of the numbers 0 to 99.
+// Looks up a random player name using the string id of a number from 0 to 99. Capacity is in characters.
+// Returns false if the name list is unavailable. An empty result from the lookup still counts as success.
 // @retail 0x7f5b0
 bool player_name_choose_random(word *name, long capacity)
 {
@@ -108,8 +107,8 @@ bool player_name_choose_random(word *name, long capacity)
 	return result;
 }
 
-// Copies the requested name, or random names until one differs from all the given names. It gives up after
-// 100 tries and returns false.
+// Tries the requested name first if nonempty, then random names until one is unique after truncation.
+// Returns false after 100 collisions or if a random name is needed and the list is unavailable.
 // @retail 0x7f660
 bool __stdcall player_name_choose_unique(wchar_t *name, long length, const wchar_t *requested, long count, const wchar_t **names)
 {

@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Takes a unit out of the zoom of its weapon. The code of the units and of the weapons calls this when
-   something ends the zoom. */
+/* Unit and weapon actions can cancel zoom. These routines reset the unit and local controls
+   and choose the sound the player hears when zoom ends. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -12,7 +12,7 @@ bool weapon_can_zoom(long weapon_index);
 long sound_play_nonspatial(real scale, long tag_index);
 long unit_get_player_index(long unit_index);
 
-/* the parts of a unit that its zoom uses; a zoom level of NONE is no zoom */
+/* A zoom level of NONE means the unit is not zoomed in. */
 struct s_zoom_unit
 {
 	byte unknown000[0x13c];
@@ -34,21 +34,20 @@ struct s_zoom_object_header
 	s_zoom_unit *unit;
 };
 
-/* the part of a weapon's definition with the sound of leaving its zoom */
 struct s_zoom_weapon_definition
 {
 	byte unknown000[0x278];
 	long zoom_out_sound_index;
 };
 
-/* a player (0x21c bytes); user_index is NONE for a player without a local user */
+/* Player records are 0x21c bytes apart. A player without a local user has user_index set to NONE. */
 struct s_zoom_player
 {
 	byte unknown00[0x28];
 	short user_index;
 };
 
-/* the sounds of the globals tag */
+/* The globals tag supplies the sound when the current weapon cannot zoom. */
 struct s_zoom_sounds
 {
 	byte unknown00[0xd0];
@@ -73,10 +72,9 @@ static __forceinline long weapon_get_zoom_out_sound(long weapon_index)
 	return ((s_zoom_weapon_definition *)g_tag_instances[*(long *)weapon & 0xffff].bytes)->zoom_out_sound_index;
 }
 
-// Ends the zoom of a unit and, for a local player, the zoom of the player's controls. With keep_weapon_zoom
-// set, a unit whose weapon can zoom keeps it. A local player who was zoomed hears the sound of the weapon or,
-// if the weapon has no zoom, the one of the globals tag. weapon_zoomed only tells that the weapon can zoom.
-// The unit is looked up twice to match the original's code.
+// With keep_weapon_zoom set, zoom stays in effect only if the current weapon can zoom now.
+// Otherwise a local player leaving zoom hears the weapon's sound if it can zoom, or the global
+// sound if it cannot. A missing sound leaves the transition silent.
 // @retail 0xc86e0
 void unit_zoom_cancel(long unit_index, bool keep_weapon_zoom)
 {
@@ -86,11 +84,13 @@ void unit_zoom_cancel(long unit_index, bool keep_weapon_zoom)
 		user_index = NONE;
 	else
 		user_index = ((s_zoom_player *)(g_player_records->data + (unit_get_player_index(unit_index) & 0xffff) * 0x21c))->user_index;
+	// The unit is looked up twice to match the original's code.
 	s_record_pool *objects = g_object_headers;
 	s_record_pool *&pool = objects;
 	s_unit_weapon_view *weapon_unit = (s_unit_weapon_view *)((s_object_header_weapon_view *)pool->data)[unit_index & 0xffff].object;
 	short slot_index = weapon_unit->current_weapon_index;
 	long weapon_index = unit_weapon_in_slot(weapon_unit, slot_index);
+	// weapon_zoomed tests whether zoom is available. A busy magazine prevents it.
 	bool weapon_zoomed = weapon_index == NONE ? false : weapon_can_zoom(weapon_index);
 	bool was_zoomed = false;
 

@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
-/* The effects image, which gives the sound processor its effects. The file loads it, tells which mix bins and
-   effects the sound effects of the tags use, and puts back the settings of the effects that sounds have
-   changed. */
+/* Loads the effects image into the sound processor and maps named effects to mix bins and processor
+   effects. Restores the saved speaker settings when sounds stop using them. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -211,7 +210,8 @@ void sound_effects_restore_unused(void)
 }
 
 /* Loads the effects image into the sound processor again, after a reset of the processor or from a script.
-   The voice engine is stopped before and started again after. */
+   If both voice systems are initialized, it shuts down the voice engine before the download.
+   It calls voice_start_engine after every download attempt. */
 // @retail 0x1915f0
 void sound_effects_reload_image(void)
 {

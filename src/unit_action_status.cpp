@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* Tells whether a unit is performing an action, such as entering a vehicle. The actions themselves are
-   started and updated in unit_actions.cpp. */
+/* Tests whether a unit has an action under way, such as entering a vehicle. unit_request_dispatch.cpp
+   dispatches requests to the action handlers and unit_request_ticks.cpp updates active actions. */
 
 #include "base_definitions.h"
 #include "globals.h"

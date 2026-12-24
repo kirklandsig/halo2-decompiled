@@ -4,8 +4,7 @@
 #include "havok_bsp_shape_owner.h"
 #include <new>
 
-// The allocator of the physics library. Its last function here returns a block of size bytes; tag is a number
-// for what the block is used for.
+// The allocator returns a block of size bytes. The tag identifies its use.
 class c_havok_block_allocator
 {
 public:

@@ -81,7 +81,7 @@ public:
 // @retail 0x2ecb40 deleting c_havok_collection_agent_swapped
 // @retail 0x2ecb70 destructor c_havok_collection_agent_swapped
 
-// a collector of penetrations, whose flag stops the query
+// A penetration query checks early_out after each child it tests.
 class c_havok_collection_stop_collector
 {
 public:
@@ -113,7 +113,7 @@ public:
 	s_havok_early_out_collector *target;
 };
 
-// a collector of hits; distance is how near a hit must be to be of use, at the start any distance
+// The hit limit starts at the largest finite float and follows the target collector's limit after each hit.
 class c_havok_collection_nearest_base
 {
 public:
@@ -123,7 +123,7 @@ public:
 	float distance;
 };
 
-// passes each hit on to another collector as seen from the other side
+// The collector swaps the bodies, moves the point along the normal and reverses the normal.
 class c_havok_collection_hit_flipper : public c_havok_collection_nearest_base
 {
 public:
@@ -143,7 +143,8 @@ public:
 	void *target;
 };
 
-// passes each hit on to another collector as seen from the other side, along the query's original direction
+// The collector swaps the bodies and reverses the normal. It adds the original displacement multiplied
+// by the hit fraction for a sweep or by the signed separation for a starting contact.
 class c_havok_collection_cast_flipper : public c_havok_collection_nearest_base
 {
 public:
@@ -162,7 +163,6 @@ public:
 	void *target;
 };
 
-// Looks for penetrations between the other shape and the collection.
 // @retail 0x2ec880
 void c_havok_collection_agent_swapped::havok_collection_agent_penetrations(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, void const *input, s_havok_early_out_collector *collector)
 {
@@ -170,7 +170,6 @@ void c_havok_collection_agent_swapped::havok_collection_agent_penetrations(s_hav
 	c_havok_collection_agent::havok_collection_agent_penetrations(body, other, input, (s_havok_early_out_collector *)&swapped);
 }
 
-// Finds the closest points of the other shape and the collection.
 // @retail 0x2ec8e0
 void c_havok_collection_agent_swapped::havok_collection_agent_closest_points(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, void const *input, void *collector)
 {
@@ -207,9 +206,9 @@ c_havok_collection_agent *__cdecl havok_collection_agent_create(s_havok_list_par
 	return new c_havok_collection_agent(description, other, context, manager);
 }
 
-// Casts the other shape along the path against the collection, by casting the collection along the reversed
-// path. As in the base class, only the agent of the first child is used. second_collector may be 0; it takes
-// the closest points at the start of the path.
+// Casting the collection backwards tests the other shape's forward motion. The base class repeatedly
+// casts the first stored child, once per entry. The optional second_collector receives closest points
+// at the start of the path.
 // @retail 0x2eca50
 void c_havok_collection_agent_swapped::havok_collection_agent_linear_cast(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, s_havok_collection_cast_query const *query, void *collector, void *second_collector)
 {
@@ -246,8 +245,8 @@ void __cdecl havok_collection_query_penetrations(s_havok_collection_query_side c
 void __cdecl havok_collection_query_closest_points(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *collector);
 void __cdecl havok_collection_query_linear_cast(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *collector, void *start_collector);
 
-// Registers the handlers for shape type 2, which all shape collections are handled as, with any type (-1) in
-// both orders. The four handlers create the agent, look for penetrations, find closest points and cast.
+// Registers the collection type (2) against any type (-1) in both orders. The four handlers create
+// the agent, look for penetrations, find closest points and cast.
 // @retail 0x2ecbf0
 void __cdecl havok_collection_agent_register(s_havok_collision_dispatcher *table)
 {

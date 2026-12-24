@@ -14,11 +14,11 @@ struct s_light_frame_defaults
 {
     real position[3];
     real endpoint[3];
-    /* A positive distance makes light_compute_bounding_sphere center the light at clip_centre. */
+    /* A positive distance makes light_compute_bounding_sphere center the bounding sphere at clip_centre. */
     real clip_distance;
     real clip_centre[3];
     /* Both light_shape_build_projections and light_build_projection_constants use these axes.
-       light_shadow_set_constants measures depth along forward from position. */
+       light_shadow_set_constants measures depth along forward and offsets it in projection mode 1. */
     real forward[3];
     real up[3];
     /* light_shape_compute_extents scales the near and far distances by this factor. */

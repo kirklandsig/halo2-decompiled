@@ -8,7 +8,7 @@
 #include "base_definitions.h"
 #include "squads.h"
 
-/* walks the actors an ai index names */
+/* Actor and starting location references select at most one actor. Squad groups include their subgroups. */
 struct s_ai_actor_iterator
 {
 	long squad_index;
@@ -34,7 +34,7 @@ inline long ai_index_get_type(long ai_index)
 	return (dword)ai_index >> 30;
 }
 
-/* walks the squads an ai index names */
+/* Only squad and squad group references yield squads. Actor and starting location references yield none. */
 struct s_ai_squad_iterator
 {
 	s_squad_group_iterator group_iterator;
@@ -45,7 +45,7 @@ struct s_ai_squad_iterator
 
 void ai_squad_iterator_new(long ai_index, s_ai_squad_iterator *iterator);
 
-/* The inline form of ai_squad_iterator_new, which the original has in some callers. */
+/* Some callers use this inline form of ai_squad_iterator_new to match the original's code. */
 inline void ai_squad_iterator_new_inline(s_ai_squad_iterator *iterator, long ai_index)
 {
 	if (ai_index_get_type(ai_index) == _ai_index_type_squad_group)

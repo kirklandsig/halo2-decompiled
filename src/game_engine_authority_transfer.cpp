@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* What a multiplayer game does when this machine takes over from the machine that ran it until now: it
-   rebuilds what only the machine in charge keeps. */
+/* When this machine takes charge of a multiplayer match, it rebuilds the simulation entities and
+   timers needed to continue the round and checks for a winner. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -8,7 +8,7 @@
 #include "game_engine_shared_rules.h"
 #include "simulation_world_entities.h"
 
-/* The fields of a player that are used here. */
+/* The new host uses the displayed respawn time in seconds to rebuild the countdown in ticks. */
 struct s_player_respawn_clock_view
 {
 	byte unknown000[0x2c];
@@ -83,7 +83,8 @@ static inline void simulation_entity_activate(c_entry_table *table, long *identi
 	table->capture_from_game(identifier);
 }
 
-/* Creates an entity of a type that belongs to no object, or returns NONE if this machine is not in charge. */
+/* Creates an entity without an associated object. Returns NONE unless this machine is the playing
+   authority and the allocation succeeds. */
 static inline long simulation_entity_create(s_simulation_world_view *world, long type)
 {
 	long identifier = NONE;
@@ -132,10 +133,9 @@ static inline bool engine_team_is_playing(long team)
 	return result;
 }
 
-// Takes over the running game. It creates the missing entities (type 6 for each of the 16 slots, type 7 for
-// the scores) and sets the start of the round so that the time left stays the same; round_time holds the
-// seconds left, and minutes is in seconds too. Players without a unit wait their full respawn time again. A
-// round that a team or player has already won ends.
+// Recreates missing entities for the 16 slots (type 6) and scores (type 7). In a running round, players
+// without units get at least one second on their respawn timers. Each active team or individual player
+// at or above the nonzero winning score gets a round win.
 // @retail 0x162060
 void __stdcall game_engine_on_authority_change(void *engine)
 {
@@ -177,6 +177,8 @@ void __stdcall game_engine_on_authority_change(void *engine)
 
 	if (game_engine_round_in_progress() && ((s_round_time_limit_view *)g_current_game_options)->time_limit)
 	{
+		// For a timed round, round_time holds the seconds left. Despite its name, minutes counts
+		// elapsed seconds, with a minimum of one, to reconstruct the start tick.
 		long minutes = ((s_round_time_limit_view *)g_current_game_options)->time_limit - game_engine_multiplayer_state()->round_time;
 
 		if (minutes < 1)

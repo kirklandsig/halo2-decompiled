@@ -9,7 +9,7 @@
 long first_person_user_find_weapon_slot(long group_index, long key);
 int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 
-/* parts of s_first_person_weapon and s_first_person_user (first_person_users.cpp); key is the weapon */
+/* Each key holds the weapon_index of an s_first_person_weapon in first_person_users.cpp. */
 struct s_first_person_weapon_nodes_view
 {
 	long key;
@@ -29,7 +29,7 @@ struct s_first_person_user_nodes_view
 
 #define GROUPS ((s_first_person_user_nodes_view *)g_first_person_users)
 
-// Returns the local user whose first person view shows a weapon object, or -1.
+// Returns the last local user with this weapon in either slot, or NONE. Inactive slots count too.
 // @retail 0x166244
 long first_person_find_user_of_weapon(long key)
 {
@@ -51,7 +51,7 @@ long first_person_find_user_of_weapon(long key)
 
 __declspec(noinline) bool first_person_user_has_weapon(long group_index, long key);
 
-// Tells whether a user's first person view shows a weapon object.
+// Checks the stored weapon index even when the user is outside first person view.
 // @retail 0x166283
 bool first_person_user_has_weapon(long group_index, long key)
 {

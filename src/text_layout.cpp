@@ -30,8 +30,8 @@ typedef void (__stdcall *text_glyph_callback)(long, long, long, long, long,
 void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d const *bounds,
 	short *position, short_rectangle2d const *clip, short line_gap, real scale, dword const *text);
 
-// Grows the measured bounds by one character. text_layout_lines calls it for each character of a text that is
-// being measured.
+// Expands the ink bounds for each visible glyph, adding one pixel at the right and bottom before
+// converting the scaled edges to whole pixels.
 // @retail 0x13e8e0
 void __stdcall text_measure_add_glyph(long unknown0, long font, long unknown2, long unknown3, long unknown4,
 	real x, real y, real unknown7, real unknown8, real width, real height, real scale, long unknown12, long unknown13)
@@ -110,7 +110,7 @@ void text_set_color(color4f const *color)
 	text_set_color_unlimited(&c);
 }
 
-// Clears the text style: first font, no tab stops, left justified, in white.
+// Resets the style to the first font, left justified, with no tab stops and brightness-limited white.
 // @retail 0x13e8a0
 void text_style_reset()
 {
@@ -175,7 +175,7 @@ void text_set_shadow_color(color4f const *field_24)
 	}
 }
 
-// Loads a font and selects it for the text that follows.
+// Waits for a pending font load and selects the font even if no load has started.
 // @retail 0x13ed90
 void text_set_font(long font)
 {
@@ -341,6 +341,7 @@ void text_iterator_next(s_text_iterator *iterator)
 		}
 	} while (token == NONE);
 
+	// The token two steps back determines whether kerning uses the preceding character.
 	if (iterator->previous_token != _text_token_character)
 	{
 		iterator->previous_character = 0;
@@ -354,7 +355,8 @@ void text_iterator_next(s_text_iterator *iterator)
 	iterator->token = token;
 }
 
-// Returns whether all the decoded characters are loaded, and asks the font cache to load those that are not.
+// Requests missing glyphs and returns false if any character lacks a cached header. If the font itself
+// is unavailable, the loop never runs and the result stays true.
 // @retail 0x13eeb0
 bool text_characters_are_ready(dword const *string, long font)
 {
@@ -426,7 +428,7 @@ static __forceinline void unicode_string_to_characters(long maximum_count, word 
 	}
 }
 
-// Returns whether all characters of a string are loaded, and asks the font cache to load those that are not.
+// Checks the first 0x7ff decoded characters with text_characters_are_ready.
 // @retail 0x13ee20
 bool text_string_is_ready(word const *string, long font)
 {
@@ -530,11 +532,9 @@ struct s_text_line_measurement
 	long index;
 };
 
-/* Measures one line, up to the next token that is not a character or to the character that passes the right
-   edge. Returns the width and the index at which the next line starts. If the style wraps lines, the line
-   ends at the last place where it may break, or behind the character that passed the edge if there is none.
-   Otherwise the walk goes on, but characters past the edge do not add to the width. The advance is computed
-   twice to match the original's code. */
+/* Measures up to a control token. The first glyph always counts. Later glyphs that reach the right edge
+   add no width. With wrapping, the first such glyph ends the line at the last usable break or, if none
+   exists, just after that glyph. The returned index tells the caller where to resume. */
 // @retail 0x13ef40
 s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f const *position, box2f const *bounds, real scale)
 {
@@ -557,6 +557,7 @@ s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f con
 				real kerning = font_get_kerning(iterator->active_font, iterator->previous_character, iterator->character) * scale;
 				real offset = *(short *)header->bearings * scale;
 				real advance = (short)header->advance_width * scale;
+				// The repeated calculation matches the original's code.
 				real edge_advance = (short)header->advance_width * scale;
 				if (iterator->can_break)
 				{
@@ -674,9 +675,8 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 	}
 }
 
-// Lays out text in a rectangle and calls back for each character. A piece of text between two tabs has the
-// columns between its tab stops as bounds and may wrap into lines of its own. A new line starts below the
-// longest piece. end_position, if given, gets the x and the baseline of the end of the text.
+// Calls back for visible glyphs. Each tab column wraps independently, and the next row starts below
+// the tallest column. If supplied, end_position receives the final x coordinate and baseline.
 // @retail 0x13f0e0
 void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d const *bounds,
 	short *end_position, short_rectangle2d const *clip, short line_gap, real scale, dword const *text)

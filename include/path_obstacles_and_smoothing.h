@@ -7,10 +7,10 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-/* An obstacle (0x14 bytes). Bits of flags: 0 for a biped moving ahead in the path's direction, or for the
-   attractor of the path; 3 for an object that can be shot out of the way; 4 to 8 for how an actor can deal
-   with the object: smash it, jump over it, vault it, climb it, leap onto it; 9 for a friendly vehicle
-   driving ahead. */
+/* Each obstacle takes 0x14 bytes. Bit 0 lets a retry ignore a biped moving ahead or the attractor.
+   A retry can reassign bit 0 to destructible objects (bit 3) in one group. Bit 1 marks overlap with
+   the goal. Bits 4 through 8 allow smashing, jumping over, vaulting, climbing and leaping onto the
+   object, respectively. Bit 9 marks a friendly vehicle driving ahead. */
 struct s_obstacle
 {
 	word flags;
@@ -21,7 +21,8 @@ struct s_obstacle
 	real radius;
 };
 
-/* The obstacles (0x50c bytes). flag0_count and flag3_count are how many have bit 0 and bit 3 set. */
+/* The obstacles (0x50c bytes). flag0_count and flag3_count count bits 0 and 3 at insertion.
+   Changing the flags during a retry leaves these counts unchanged. */
 struct s_obstacle_list
 {
 	short group_count;

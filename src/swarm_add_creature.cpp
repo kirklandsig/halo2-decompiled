@@ -1,7 +1,6 @@
 // @flags /O2 /Ob0 /Gr
-/* Adds a creature to a swarm of the ai. The other functions here, a sort type for the renderer and two steps
-   of the network startup, have nothing to do with swarms. They share the file because the original does not
-   inline them. */
+/* Adds a creature to the chain controlled by a swarm's actor. This file also contains the renderer's
+   material sort rule and two network startup routines. Inlining is disabled to match the original's code. */
 
 #include "base_definitions.h"
 #include "globals.h"

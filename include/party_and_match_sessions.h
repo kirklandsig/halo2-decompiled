@@ -84,7 +84,8 @@ struct s_session_state_joining_view
 	long join_result;
 };
 
-/* the fields every state has */
+/* Every state shares the fields through exits_on_party_loss. Only the pre-game state uses the next
+   pointer here to start matchmaking. */
 struct s_session_state_view
 {
 	void *vtable;

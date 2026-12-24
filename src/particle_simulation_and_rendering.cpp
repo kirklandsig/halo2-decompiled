@@ -162,7 +162,7 @@ void __stdcall particle_on_transparent_draw(s_particle_render_request const *req
 	particle_system_draw_with_cluster_fog(request->system, request->location, (void *)15, 0);
 }
 
-// Draws every location of a queued system. first is the stage and second the pass; the rest is not used.
+// Draws every location of the system at system_index. The stage is first and the pass is second.
 // @retail 0x173d80
 void __stdcall particle_system_on_material_draw(long a, long b, long c, void *first, void *second, long system_index, void *unused)
 {
@@ -393,7 +393,8 @@ void s_particle_system_datum::set_location(s_location const *location)
 	}
 }
 
-// Counts the live particles of the system, without those of its child systems.
+// Sums the particle counts of this system's emitters, excluding child systems. A particle marked dead
+// still counts until it is removed.
 // @retail 0x1753a0
 long particle_system_count_particles(s_particle_system_datum *particle_system)
 {
@@ -605,7 +606,8 @@ PRIVATE inline real particle_spawn_clamp_component(real const &value, real minim
 	return value < minimum ? minimum : value > maximum ? maximum : value;
 }
 
-// Emits one particle at the given position and velocity, from the first location, which is created if needed.
+// Emits at the given point from the first location, creating it if needed. The emitter sets the speed
+// unless the supplied velocity is nearly zero.
 // Ignores positions beyond 100000 units and velocities beyond 100 units per second on any axis.
 // @retail 0x175430
 void __stdcall particle_system_emit_particle(s_particle_system_datum *system, point3f const *position, vector3f const *velocity)
@@ -645,8 +647,9 @@ void __stdcall particle_system_emit_particle(s_particle_system_datum *system, po
 	}
 }
 
-// Creates a system from its definition and notes it in its effect. Returns NONE when the definition has flag3
-// set, no particle tag or no emitters, when the effect has no free slot or when the pool is full.
+// Only systems defined by an effect take an event slot, but any system with an effect needs a free slot.
+// Creation returns NONE if no slot is available, flag3 is set, the particle tag is missing or unsupported,
+// there are no emitters or the system pool is full.
 // @retail 0x173fd0
 long particle_system_create(s_effect_particle_system_definition *definition, long effect_index, long tag_index, short definition_index, long event_index)
 {
@@ -943,9 +946,9 @@ struct s_sort_record;
 typedef bool (__stdcall *t_record_fill)(long, void *, long, long, long, void *, s_sort_record *);
 void render_queue_add_material(short, long, real, long, long, dword, dword, t_record_fill, dword, void *);
 
-// Queues the visible locations of a system and of its child systems for drawing. view_pass selects the
-// locations in the space of the first person view or the others; camera_relative says that positions are
-// relative to the camera; force_visible skips the visibility tests, for the menus.
+// Queues a system and its children for the first person pass when view_pass is true, or the world pass
+// otherwise. Camera-relative locations bypass culling. For menu effects, force_visible bypasses cluster
+// and frustum checks but still applies distance fading outside the sky.
 // @retail 0x174420
 void __stdcall particle_system_queue_tree(long system_index, bool view_pass, bool camera_relative, bool force_visible)
 {
@@ -1030,6 +1033,7 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
                                 *(dword *)((byte *)request.location + 0x30) = g_render_frame_number;
                             }
                         }
+                        /* If the cluster fails the outer test, draw keeps its initial value of true. */
                         position = request.location->position;
                     }
                     if (draw)
@@ -1070,9 +1074,9 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
 long camera_get_view_type(long index);
 bool effect_is_on_user_unit(long effect_index, long value);
 
-// Queues the systems that the current view may see. With view_pass it takes only those on the viewer's own
-// first person weapon, without it all the others. While that weapon is zoomed, its systems are taken in both
-// calls if their definition asks for it, and in neither if not.
+// Selects the viewer's first person weapon systems for view_pass and other systems for the world pass.
+// While zoomed, draws_when_zoomed decides whether both calls queue the weapon systems or neither does.
+// Other effects on the viewer's unit are skipped in first person when location_mode is 2.
 // @retail 0x174220
 void __stdcall particle_systems_queue_for_view(bool view_pass)
 {

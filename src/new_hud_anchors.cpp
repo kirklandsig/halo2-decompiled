@@ -38,9 +38,9 @@ long player_get_index(long local_player_index);
 long camera_get_view_type(long index);
 s_player_state *camera_observer_player_get_view_state(long index);
 
-// Gets the screen point of an anchor. 0 to 3 are the corners: top right, top left, bottom left, bottom right.
-// 4 is the center; for a player with a unit in first person, its height is that of a projected point ahead of
-// the camera. Any other anchor is the locked target, or a point far off the screen when there is none.
+// Anchors 0 to 3 are top right, top left, bottom left and bottom right. Anchor 4 is the center.
+// In first person with a unit, a point offset along the camera's up axis sets its height if projection works.
+// Other anchors track the target during and after lock acquisition, or go off screen if no point projects.
 // @retail 0x1396c7
 void new_hud_get_anchor_position(long a, point2f *point)
 {

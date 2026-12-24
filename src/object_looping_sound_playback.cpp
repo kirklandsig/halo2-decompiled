@@ -81,9 +81,9 @@ real sound_permutation_reference_duration(long definition_index, s_sound_permuta
 void sound_playback_fade_out(long sound_index);
 void sound_choose_permutation(long definition_index, s_sound_permutation_reference *reference, bool *all_used);
 
-/* Takes the slot that plays a sound, stopping what it plays, or else one that is empty or whose sound is
-   over, and chooses the permutation it plays next. Returns -1 when all slots are busy. A slot's datum_index
-   holds the sound tag, and its end_time the game tick at which it was started. */
+/* Reuses the slot for this tag, fading its source only if active is false. Otherwise it takes the
+   first empty or expired slot, or returns -1 if none is available. It chooses a new permutation and
+   stores the tag in datum_index and the start tick in end_time. */
 // @retail 0x189ee0
 long sound_impulse_slot_acquire(long tag_index)
 {
@@ -206,7 +206,7 @@ void sound_impulse_slot_fade_and_release(long datum_index)
 	}
 }
 
-// Asks a looping sound to end at its next update and returns its flags.
+// Requests a stop for an explicitly controlled loop and returns a pointer to its flags.
 // @retail 0x18a5e0
 word *object_looping_sound_request_stop(long datum_index)
 {
@@ -303,7 +303,7 @@ long looping_sound_create(long tag_index, long object_index, real value)
 
 #pragma auto_inline(on)
 
-// Creates a detached looping sound, which ends by itself if its definition gives a duration in seconds.
+// A detached loop gets an end tick only if its definition gives a positive duration in seconds.
 // @retail 0x18a600
 long looping_sound_create_timed_source(long tag_index, real value)
 {
@@ -484,7 +484,7 @@ struct s_looping_sound_tag_flags
 };
 
 // Ends the active loop with this tag and starts a new one at the given scale, detached if a track of the tag
-// asks for it, else on the object. If the tag's flags have 4 set, the detached loops that play now fade out
+// asks for it, else on the object. If the tag has flag 0x04, the detached loops that play now fade out
 // first.
 // @retail 0x18a430
 void __stdcall looping_sound_start_by_tag(long tag_index, long object_index, real scale)
@@ -608,7 +608,7 @@ void __stdcall object_looping_sound_update(long datum_index)
 		if (sound->type == 4) flags |= 0x10;
 		else flags &= ~0x10;
 		if ((play_flags & 2) && !TEST_FIELD_BIT(location.has_no_position) && !sound_has_listener_in_range(&location.spatial.position, radius))
-			sound_bytes[5] &= 0xfe; // clears was_audible
+			sound_bytes[5] &= 0xfe; // This clears was_audible.
 		else
 		{
 			if (active)

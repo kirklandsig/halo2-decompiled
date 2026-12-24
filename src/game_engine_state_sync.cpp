@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* How the state that all multiplayer engines share goes over the network, as a part of the entity that
-   holds the state of the match (game_engine_entity_definitions.cpp). An update has five parts, each sent
-   only when it changed: bit 0 the teams, 1 the state of the round, 2 the end of the game, 3 the round
+   holds the state of the match (game_engine_entity_definitions.cpp). Five bits select the parts to send.
+   Bit 0 selects the teams, 1 the state of the round, 2 the end of the game, 3 the round
    number, 4 the round timer. */
 
 #include "base_definitions.h"
@@ -80,7 +80,7 @@ bool game_engine_globals_write_update(c_game_engine_entity_definition const *def
 			stream_write_checked(stream, update->current_round, 5);
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, 4, "round-timer-exists"))
-			/* one more, so that a timer of NONE fits into the unsigned number */
+			/* Adding one encodes NONE as zero in the unsigned field. */
 			stream_write_checked(stream, update->round_timer + 1, 16);
 		flags_writer_end(&writer);
 		*written |= writer.written;
@@ -91,7 +91,7 @@ bool game_engine_globals_write_update(c_game_engine_entity_definition const *def
 
 /* Reads an update and adds the bits of the parts it held to read. Returns false if its teams cannot be right:
    teams that play must have been present, teams that were present must be selectable and those must be in the
-   first mask, and each designator needs a team from 0 to 7. */
+   first mask, and each designator in team_mask needs a team from 0 to 7. */
 // @retail 0xa4e20
 bool game_engine_globals_read_update(c_game_engine_entity_definition const *definition, s_game_engine_globals_update *update, s_bitstream *stream, dword *read)
 {
@@ -137,7 +137,7 @@ bool game_engine_globals_read_update(c_game_engine_entity_definition const *defi
 		update->round_state = (byte)bitstream_read_number(stream, 2);
 		mask |= 2;
 	}
-	/* the same as stream_read_bit twice, written this way to match the original's code */
+	/* The presence bit and optional game_finished bit are read this way to match the original's code. */
 	long end = stream->size_in_bytes << 3;
 	long position = stream->bit_position;
 	bool present = false;

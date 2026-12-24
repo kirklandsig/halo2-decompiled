@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok initializes the eight fields of a type description before a descriptor exports its values.
-// The export leaves the declared item list and count untouched, so both keep their zero defaults.
+// Havok clears all eight fields of a type description. If the caller then exports a descriptor
+// into this record, the declared item list and count stay zero because the export skips them.
 
 struct s_havok_type_description_words
 {

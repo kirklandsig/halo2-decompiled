@@ -8,7 +8,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-/* a model to draw: its render model tag, the object it belongs to and the matrices of its nodes */
+/* Each model has a render model tag, an object index and space for 64 node transforms. */
 struct s_render_model_cache_entry
 {
 	long tag;

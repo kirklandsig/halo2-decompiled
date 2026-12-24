@@ -53,8 +53,8 @@ void game_state_profile_read(long profile_index, void *state, long size)
 		async_wait_until_done(&task.done, true);
 }
 
-// Writes a game state to a profile and waits for it. Without a state (NULL) it only makes the file as large
-// as a saved state, if it is smaller.
+// Writes a game state to a profile and waits for it. A NULL state reserves space for the state and its
+// signature, leaving a file that is already large enough alone.
 // @retail 0x124840
 bool game_state_profile_write(long profile_index, void const *state, long header_size, long total_size)
 {

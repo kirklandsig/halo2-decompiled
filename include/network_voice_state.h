@@ -12,14 +12,15 @@ struct s_loop_allocator;
 /* The state of the voice chat.
    `mode`: 0 off, 1 in a running game, 2 outside a game, 3 outside a game with teams kept apart.
    `session_kind`: 0 none, 1 the party, 2 the match.
-   `routing_restriction`: 1 and 2 send everything through the relay member if there is one; without it, 2 sends
-   voice to one member at most.
+   With routing_restriction set to 1 or 2, all voice goes through the relay if it is eligible.
+   Without an eligible relay, setting 2 limits voice to one member.
    `pool_mode`: 0 no voice, 1 voice mail only, 2 full voice chat.
    `unknownEE`: a bit for each player whose voice can be used, local or remote.
    `unknownF0`: for each player, a bit for each player muted by that player.
    `player_port_flags`: for each player, 1 can talk, 2 has voice turned off, 4 may not use voice.
-   `port_states`: the voice output setting of each controller: 0 headset if one can be used, otherwise the
-   speakers, 1 always the speakers, 2 always the headset, 3 off. */
+   Each controller's port_states entry selects voice output. Setting 0 keeps the requested route, with
+   speakers as a fallback when the headset is unavailable. Settings 1, 2 and 3 select speakers, headset
+   and silence respectively. */
 struct s_voice_globals
 {
 	long relay_member_index;
@@ -48,7 +49,7 @@ typedef char assert_voice_mode_offset[(offsetof(s_voice_globals, mode) == 0x10) 
 typedef char assert_voice_initialized_offset[(offsetof(s_voice_globals, initialized) == 0x140) ? 1 : -1];
 typedef char assert_voice_globals_size[(sizeof(s_voice_globals) == 0x144) ? 1 : -1];
 
-/* cleared and set up by voice_reset_globals */
+/* voice_reset_globals clears and initializes this state. */
 extern s_voice_globals g_voice_globals;
 
 #endif

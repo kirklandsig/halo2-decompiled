@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// An island runs its actions before advancing its bodies. Islands with joints use the constraint
-// solver. Other islands integrate each body's motion directly under gravity.
+// An island runs its actions before advancing its bodies. If the constraint list is empty,
+// the island skips the solver and integrates each body's motion directly under gravity.
 #include "havok_timer_marks.h"
 
 struct s_havok_island_step_input

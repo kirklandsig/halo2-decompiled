@@ -1,6 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* The fog that a cluster takes from a sky: which of the scenario's skies it is, and the fog of a sky in the
-   direction of the view. */
+/* Selects a sky for a cluster and blends its fog layers for the current view direction. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -40,16 +39,16 @@ struct s_palette_owner
 	char default_palette_index;
 };
 
-/* a sky tag as read here */
+/* Flag bit 4 rules out this sky as a cluster's default. */
 struct s_palette_tag_view
 {
 	byte unknown00[0x10];
 	byte flags;
 };
 
-// Finds the sky tag that a cluster takes its fog from: its own, its second choice unless that sky has flag
-// bit 4, or that of the structure. palette_index gets its number in the scenario's list. Both are -1 if there
-// is none.
+// Returns the fog sky tag and writes its scenario slot to palette_index. An in-range cluster slot wins
+// even if its tag is NONE. Only a cluster slot of NONE allows the default sky, which must have bit 4 clear.
+// The last choice is the structure's sky. If no slot is selected, both outputs are NONE.
 // @retail 0x130f60
 long cluster_choose_fog_sky(s_palette_owner const *owner, long *palette_index)
 {
@@ -190,7 +189,6 @@ __forceinline void fog_direction_from_angles(vector3f *out, s_fog_angles const *
 	out->k = (real)sin(a->pitch);
 }
 
-/* the opposite of a direction, laid flat */
 __forceinline void fog_planar_opposite(vector3f *out, vector3f const *in)
 {
 	out->i = -in->i;
@@ -205,7 +203,7 @@ __forceinline void fog_color_add_scaled(color3f const *a, color3f const *b, real
 	result->blue = a->blue + b->blue * scale;
 }
 
-/* adds a fog with a weight, which is limited to 0 to 1 */
+/* Each fog takes its clamped share of the remaining base fog but adds its full clamped weight to the sum. */
 __forceinline void fog_accumulate(s_fog_accumulator *out, color3f const *color, real intensity, real distance, real height, real weight)
 {
 	weight = weight < 0.0f ? 0.0f : (weight > 1.0f ? 1.0f : weight);
@@ -218,7 +216,7 @@ __forceinline void fog_accumulate(s_fog_accumulator *out, color3f const *color, 
 }
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
-/* adds a base fog whose distance counts as 0 and whose height counts as 1 */
+/* The third base layer always contributes a distance of 0 and a height of 1. */
 __forceinline void fog_accumulate_colored(s_fog_accumulator *out, s_fog_base_layer const *layer, real weight)
 {
 	fog_accumulate(out, &layer->color, layer->intensity, 0.0f, 1.0f, weight);
@@ -232,9 +230,9 @@ __forceinline void fog_accumulate_sample(s_fog_accumulator *out, s_fog_direction
 	fog_accumulate(out, &sample->color, sample->intensity, sample->distance, sample->height, weight);
 }
 
-// Works out the three fogs of a sky tag for a view direction: first those of the sky's directions, by the
-// angle to the view, then the base fogs for the share that is left. The first two share one such value, the
-// product of both. The results are sums that the caller has yet to divide by their weight.
+// Weights the first sample on each side of each direction by its angle to the view. The first two base
+// layers each get the product of their remaining shares. The third gets its own share. Missing base layers
+// still add weight. The caller divides each layer's sums by its weight.
 // @retail 0x131030
 void sky_get_fog_for_direction(long tag_index, vector3f const *view_direction, s_fog_accumulator *first, s_fog_accumulator *second, s_fog_accumulator *third)
 {

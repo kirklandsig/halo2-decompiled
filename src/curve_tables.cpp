@@ -671,8 +671,9 @@ byte g_curve_transition_sample_table[8][1024] =
 
 __declspec(noinline) real curve_evaluate_periodic(short function_type, real input);
 
-// Gives the value of a periodic curve, from 0 to 1. Between the samples on both sides of the drop of a ramp
-// (6 and 7) it goes on rising past 1 and starts again from 0, where a plain mean would fall in between.
+// For nonnegative input the result lies between 0 and 1. Ramps 6 and 7 interpolate across a drop
+// from above 0.75 to below 0.25 by adding 1 to the next sample and wrapping results above 1.
+// Negative fractional positions extrapolate because the remainder is negative.
 // @retail 0x17c900
 real curve_evaluate_periodic(short function_type, real input)
 {
@@ -703,8 +704,9 @@ real curve_evaluate_periodic(short function_type, real input)
 	return (1.0f - fraction) * a + b * fraction;
 }
 
-// Limits the input to 0 to 1 and maps it through a transition curve. Curve 0 returns it as it is. The index
-// is rounded and not cut off, so with a fraction above 0.6 the original reads one sample too far.
+// Clamps x to [0, 1]. Curve 0 returns the clamped value. Rounding the scaled position minus 0.1
+// starts interpolation one sample ahead for fractions above 0.6, using the original fraction.
+// At index 1023 the last sample is used alone.
 // @retail 0x17ca10
 real curve_evaluate_transition(real x, short curve)
 {

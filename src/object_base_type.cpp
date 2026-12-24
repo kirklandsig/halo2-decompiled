@@ -114,9 +114,9 @@ struct s_local_time
 void local_time_get(s_local_time *time);
 long holiday_get_today();
 
-// Gives 1 while no weapon has fired loudly and in the tick of a loud shot, and 0 or less after that. The
-// first test already takes every time above one second, so the steps at 15 and 20 seconds are never reached.
-// The caller limits the negative values of the first second to 0.
+// Returns 1 before the first loud shot and on the tick of a shot. For the next second the formula
+// gives a negative value that object_query_function_value clamps to zero. After one second the first
+// test returns zero, so the branch for more than 20 seconds is unreachable.
 // @retail 0xbca70
 real loud_shot_get_function_value()
 {
@@ -135,7 +135,7 @@ real loud_shot_get_function_value()
 	return result;
 }
 
-// Gives the hour of the local time as a fraction of twelve hours; 12 and 24 give 0.
+// Gives the local hour as a fraction of twelve hours. Hours 12 and 24 give 0, but hour 0 counts as 1.
 // @retail 0xbcad0
 real clock_hour_get_function_value()
 {
@@ -348,7 +348,7 @@ bool __stdcall object_query_function_value(long object_index, long id, real *out
     case 0x040005a7: value = 0.0f; break;
     /* 1 until the object dies */
     case 0x0500055b: value = TEST_FIELD_BIT(((s_object_flags_10a *)object)->has_died) ? 0.0f : 1.0f; break;
-    /* the heading as a fraction of a turn, 0.5 along the scenario's own angle; 1 when it points up or down */
+    /* Heading is 0.5 along the scenario angle and 1 when the forward vector is nearly vertical. */
     case 0x0700055c:
         {
             transform4x3f *matrix = object_node_transform(object_index, 0);
@@ -361,7 +361,7 @@ bool __stdcall object_query_function_value(long object_index, long id, real *out
                 value = 1.0f;
         }
         break;
-    /* the number of the model variant, as a fraction of all variants of the model */
+    /* The one-based variant number is divided by the variant count. No variant gives zero. */
     case 0x0700055d:
         {
             byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
@@ -479,9 +479,9 @@ color3f *color_interpolate(color3f *result, color3f const *a, color3f const *b, 
 color3f *hue_to_red_green_blue(hsv3f const *hsv, color3f *rgb);
 void object_render_state_update_colors(long object_index, bool force);
 
-// Sets an object's tint colors: those whose bit is set in color_mask are taken from `colors`, the others are
-// picked by weight from the ranges in the definition. The pick depends on the object's position, so an object
-// at the same place always gets the same colors. The base colors are followed by a copy, the current colors.
+// Takes the tints selected by color_mask from colors. For the others, position and tint index
+// determine a weighted choice among ranges allowed by the model variant and a blend within that range.
+// The default is white. The clamped base colors also become the initial current colors.
 // @retail 0xbe240
 void __stdcall object_choose_tint_colors(long object_index, dword color_mask, color3f const *colors)
 {
@@ -602,8 +602,8 @@ struct s_colour_function_ab
 };
 color3f *color_interpolate(color3f *result, color3f const *a, color3f const *b, dword flags, real t);
 
-// Computes an object's current tint colors from the base colors: first every function that blends, then every
-// function that scales. Returns true when the object has colors that change.
+// For each tint, the last blend replaces the base color, then all scale factors multiply the result.
+// Returns true if at least one tint was evaluated, even if its color stayed the same.
 // @retail 0xbe8e0
 bool __stdcall object_update_tint_colors(long object_index)
 {

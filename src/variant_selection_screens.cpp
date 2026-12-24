@@ -11,7 +11,7 @@
 
 void game_variant_commit_changes();
 
-/* walks over the items of a list (settings_and_options_screens.cpp) */
+/* Pairs the current list item with its position in the record pool. */
 struct s_list_item_iterator
 {
 	byte *item;
@@ -20,12 +20,11 @@ struct s_list_item_iterator
 
 bool list_item_iterator_next(s_list_item_iterator *iterator);
 
-/* reads the variant chosen last, or a default one, and returns its file index or NONE */
+/* Reads the last choice or a default variant and returns the file index or NONE. */
 long __stdcall global_preferences_get_game_variant(byte *buffer);
-/* copies the variant's display name */
 word *saved_game_copy_file_title(long variant, word *buffer);
 
-/* the variant that is deleted once the user confirms, or NONE */
+/* The confirmation dialog uses this file index to delete an unreadable variant. */
 long g_saved_variant_delete_index;
 
 /* An item of the list's data. variant is a file index, or NONE for the item that makes a new variant.
@@ -53,11 +52,9 @@ bool __stdcall variant_list_on_delete_confirmed(long controller_index);
 c_ui_screen *__stdcall actions_screen_load_game_variant(s_screen_parameters *parameters);
 c_ui_screen *__stdcall custom_game_maps_screen_load_coop(s_screen_parameters *parameters);
 
-/* Acts on the chosen item. A variant that can be read goes to the screen that offers to edit, copy or
-   delete it (edit mode), on to the choice of a map, or into the lobby. For one that cannot be read the user
-   is asked whether to delete it. In edit mode the item without a variant makes a new file with the defaults
-   of the game type, and a built-in variant (bit 21 of its file index) a new file with a copy of it; the
-   keyboard then asks for the name. */
+/* Opens the actions screen, opens map selection or sets the lobby variant. An unreadable selection
+   prompts for deletion. In edit mode, the new item and built-in variants (file index bit 21) create
+   a file and ask for a name, starting from the game type defaults or a copy of the built-in variant. */
 // @retail 0x2ca284
 void c_saved_variant_menu::handle_item(s_controller_reference **controller, long *item)
 {
@@ -200,7 +197,6 @@ void c_custom_game_profile_screen::v17()
 	list.opens_map_selection = opens_map_selection;
 }
 
-// The destructors of the two classes are not written out: they only destroy the members and the base class.
 // @retail 0x2c9e4b deleting c_custom_game_profile_screen
 // @retail 0x2c9e9f destructor c_custom_game_profile_screen
 // @retail 0x2c9f55 deleting c_saved_variant_menu
@@ -223,7 +219,7 @@ c_saved_variant_menu::c_saved_variant_menu(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-// Fills the list and saves the variant that was being edited, if there is one. When the choice is for the
+// Fills the list and commits pending edits to a user variant. When the choice is for the
 // lobby, the variant chosen last gets the focus.
 // @retail 0x2c9f73
 void c_saved_variant_menu::v1()
@@ -387,9 +383,7 @@ screen_load_proc c_custom_game_profile_screen::get_load_proc()
     }
 }
 
-/* The functions that create the screen, three for each game type: to edit variants, to choose one for the
-   lobby, and to choose one and go on to the maps. The one for the lobby uses another screen definition
-   (0xd0). */
+/* Lobby selection uses screen definition 0xd0. Editing and map selection use 0xf. */
 
 // Creates the screen for editing or creating Slayer variants.
 // @retail 0x2ca4cd
@@ -692,9 +686,8 @@ bool game_variant_load(long file_index, s_game_variant *variant);
 long string_get_text_handle(long index);
 void list_assign_initial_records(c_widget *widget);
 
-// Builds the items from the variants of the game type, saved and built in. In edit mode the item that makes a
-// new variant comes first. A built-in variant that has a preset_text_index from 0 to 100 gets the description
-// with that number; the other variants share one text.
+// Edit mode puts the new variant item first. A built-in variant that loads successfully uses its
+// preset_text_index to select a description if the index is in 0 to 100. All other variants share one text.
 // @retail 0x2ca0d9
 void c_saved_variant_menu::fill()
 {
@@ -736,7 +729,6 @@ void c_saved_variant_menu::fill()
 
 void __stdcall saved_game_delete_and_reindex(long index);
 
-// Deletes the variant that waits for it, after the user has confirmed.
 // @retail 0x2cb001
 bool __stdcall variant_list_on_delete_confirmed(long unused)
 {

@@ -64,9 +64,9 @@ void particle_location_visit_particles(s_particle_value_cache *, s_particle_syst
 void __stdcall particle_on_sprite_draw(s_draw_sprite_seed const *, s_particle_value_cache *,
 	point3f *, point3f *, real, color4f const *, s_draw_sprite_context *);
 
-// Draws the particles at a location as sprites, with the first sequence and the aspect ratio of the bitmap.
-// Draws nothing when the tag has no shader, the shader pass cannot be bound or the bitmap tag holds no
-// bitmap.
+// Draws sprites using the tag's sequence index modulo the sequence count and the first bitmap's
+// aspect ratio. Without a bitmap reference the ratio defaults to 1. A referenced tag with no bitmaps,
+// a missing shader or a failed pass binding prevents drawing.
 // @retail 0x2243c0
 void __stdcall particle_render_sprite_pass(s_interface_definition *definition, long drawn_system, long drawn_location,
 	long tag_index, long stage, long pass)

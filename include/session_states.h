@@ -26,7 +26,8 @@ struct s_session_owner
 	long data[1];      /* The new state receives data_size bytes on entry. */
 };
 
-/* A joining machine sends its players, party ID and range of player levels together. */
+/* A joining machine sends its players, party ID and range of player levels together.
+   id counts the players. The party leader sets has_address to reserve places for the party. */
 struct s_session_remote
 {
 	long id;
@@ -195,7 +196,7 @@ public:
 };
 
 /* This view of the matchmaking state uses the roster order saved by matchmaking_setup_search.
-   matchmaking_update_player_levels finds each player in that roster before storing a level and rating. */
+   matchmaking_update_player_levels stores levels and ratings in that order, with NONE for guests. */
 struct s_matchmaking_player_values
 {
 	byte unknown00[0x18];

@@ -7,10 +7,10 @@
 #include "base_definitions.h"
 #include "bitstream.h"
 
-/* requested to truncated have a bit for each field: requested by the caller, started, written, given up by
-   the caller, and left out for lack of space. space tells whether there was room for the block at all.
-   reserve_bits are the bits that must stay free after the block, and reserve adds one for the bit of each
-   field that is still to come. index and name are those of the current field. */
+/* The masks from requested through truncated track which fields the caller requests, starts, writes,
+   discards or loses for lack of space. The space flag says whether all presence bits and reserve_bits fit.
+   The reserve adds one bit per unfinished field to reserve_bits. This includes the current field.
+   The index and name identify the current field. */
 struct s_flags_writer
 {
 	s_bitstream *stream;

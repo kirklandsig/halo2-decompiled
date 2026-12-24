@@ -45,7 +45,8 @@ void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_slot *slot);
 bool prop_is_last_position_checked(s_prop_node_view *node);
 
-// Returns priority three if the target is lost and the place where it is believed to be is still unchecked.
+// With close approach disabled, a lost target gets priority three if its last position is unchecked.
+// Search mode 1 also qualifies when that position has already been checked.
 // @retail 0x1b84a0
 short __stdcall actor_behavior_inspect_priority(long actor_index)
 {
@@ -63,7 +64,8 @@ short __stdcall actor_behavior_inspect_priority(long actor_index)
 	return result;
 }
 
-// Clears the behavior's state; refuses when the actor has no target or still perceives it well.
+// Starts only with a target whose visibility is below 2. Clears the finish flag, move goal flag and
+// look-ahead delay.
 // @retail 0x1b8540
 bool __stdcall actor_behavior_inspect_start(long actor_index, s_slot *slot)
 {
@@ -99,8 +101,8 @@ bool actor_has_arrived(long index);
 bool actor_request_cover_pose(long actor_index, short unknown, s_path_node_position const *point, bool face_prop, vector3f const *facing);
 void actor_remember_firing_position(long actor_index, s_reference reference, bool unknown);
 
-// Finishes when the actor has arrived; at a corner it takes its cover pose first. Also finishes when the
-// target's last position has been checked, and then adds the actor's firing position to its history.
+// Finishes on arrival, allowing one request for a cover pose first. In search mode 0, checking the last
+// position can also end the search early and add the firing position to the actor's history.
 // @retail 0x1b89d0
 void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot)
 {
@@ -141,8 +143,9 @@ void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot)
 		state->is_finished = true;
 }
 
-// Looks at the place where the target is believed to be. While two or more units of path are left and the
-// target's visibility rating has stayed at 2 for the last second, the actor looks along the path instead.
+// Looks toward the target in search mode 0 or the investigation point in mode 1. With at least two units
+// of path left, the actor looks ahead instead unless delayed. The delay starts at zero and resets to one
+// second whenever the visibility rating differs from 2.
 // @retail 0x1b8ae0
 void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_slot *slot)
 {

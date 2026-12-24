@@ -37,7 +37,8 @@ PRIVATE __forceinline bool hud_marker_team_is_enemy(short first_team, short seco
 	return is_enemy;
 }
 
-// Draws the markers of all other players on the team of a local player, while that player has a unit.
+// While the local player has a unit, draws available markers for other players whose teams the
+// engine does not consider enemies.
 // @retail 0x24dc60
 void c_kill_scoring_engine::v36(long local_player_index)
 {

@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The online listing of a session (created, kept up to date, answered for when others probe it, and removed),
-   the ratings and levels of matchmaking with the statistics they are stored in, and the online rounds to
-   which a finished game reports its results. */
+/* The host advertises party and match sessions and answers probes from other machines.
+   Online rounds report game results to the leaderboards. The game also keeps a local copy of
+   each user's ratings, levels and counters for each matchmaking hopper. */
 
 #include "transport_and_player_cache.h"
 #include <string.h>
@@ -15,11 +15,9 @@
 #include "session_searches.h"
 #include "online_tasks.h"
 
-/* In the listing classes, ba tells that the listing is made and its key registered, and lc is the task that
-   creates it. */
+/* In the listing classes, ba means the listing has a registered key. lc holds the creation task. */
 
-// Starts without a listing; a is the owner of the sessions, b the place of the listing's key in the key
-// registry.
+// Starts without a listing. Parameter a points to the session owner and b selects the key registry slot.
 // @retail 0x72db0
 void c_helper_a::v0(long a, long b)
 {
@@ -37,7 +35,7 @@ void c_helper_a::v0(long a, long b)
 	is_initialized = 1;
 }
 
-// The same start as c_helper_a::v0, with place 3 of the key registry.
+// Sets up the party listing as in c_helper_a::v0, using key registry slot 3.
 // @retail 0x73750
 void c_helper_update::v8(long a)
 {
@@ -62,8 +60,8 @@ long c_helper_a::v4()
 	return 60000;
 }
 
-// Tells whether the session should be listed now: signed in, and this machine hosts a session of a network
-// type other than 0. The unused copy of the mode is written this way to match the original's code.
+// The party can be listed when signed in with a nonzero owner state, host mode (5 through 8)
+// and a nonzero network type. The unused copy of the mode matches the original's code.
 // @retail 0x73820
 bool c_helper_a::v7()
 {
@@ -91,8 +89,8 @@ bool c_helper_a::v7()
 	return result;
 }
 
-// Gets the properties to list: only the free places (of 16 without a live session) and a bit for each party
-// size that still fits. No hopper and no levels.
+// Advertises free places and a bit for each party size that fits, without a hopper or levels.
+// Modes 3 through 8 use the session's player limit. Other modes use 16.
 // @retail 0x73860
 void c_helper_a::v3(s_helper_output *out)
 {
@@ -322,8 +320,8 @@ s_surface_description *matchmaking_hopper_get(long index);
 long matchmaking_hopper_get_player_capacity(s_surface_description *variant);
 long network_session_get_maximum_players(c_network_game_session *session);
 
-// Tells whether the match session should be listed: signed in, this machine hosts both sessions, the first is
-// gathering players (type 11), and the match session is no bigger than its hopper allows.
+// In owner state 6, the signed-in host can list a match if it also hosts the party, the party is
+// gathering players (type 11) and the match's player limit fits the hopper's capacity.
 // @retail 0x73360
 bool c_helper_b::v7()
 {
@@ -362,8 +360,9 @@ struct s_match_rating_collection
 	s_match_rating_entry entries[16];
 };
 
-// Averages the points a team wins from or loses to each other active team. The result keeps the team's
-// rating between 0 and 0x3fffffff and is held within the configured bounds.
+// Averages the points won or lost against other active teams with known skill levels.
+// First limits the change to keep the rating in 0 through 0x3fffffff, then applies the configured
+// minimum and maximum changes.
 // @retail 0x74720
 long __stdcall matchmaking_rating_team_change(const s_match_rating_collection *collection, long selected)
 {
@@ -414,7 +413,7 @@ struct s_match_player_rating_entry
 	signed char rank;
 	byte unknowna1[3];
 };
-/* the counters of a player or a team that are reported with a rating: three counts of fifteen bits */
+/* Each player or team reports three 15-bit counters with its rating. */
 struct s_rating_counters_player
 {
 	word first : 15;
@@ -451,9 +450,9 @@ struct s_match_player_rating_collection
 	s_rating_counters_team team_counters[16];
 };
 
-/* the rating change of a player: the average of the points against each opponent of another team in the same
-   hopper. Guests are left out. The result keeps the rating between 0 and 0x3fffffff and is held within the
-   configured bounds. In a team game the places are those of the teams. */
+/* Averages points against active non-guest opponents on other teams in the same hopper with known
+   skill levels. Team games use team ranks. The change first keeps the rating in 0 through 0x3fffffff,
+   then the configured limits apply to the change itself. */
 // @retail 0x74800
 long __stdcall matchmaking_rating_player_change(const s_match_player_rating_collection *collection, long selected)
 {
@@ -504,8 +503,8 @@ long __stdcall matchmaking_rating_player_change(const s_match_player_rating_coll
 
 #include "online_round_state.h"
 
-// Ends the current online round and drops its pending task. The value is the reason that
-// online_round_get_status reports later (see s_online_round_state::end_reason).
+// Ends an active round and closes its registration or report task. online_round_get_status
+// translates the stored end_reason into a status code.
 // @retail 0x73dc0
 void online_round_end(long value)
 {
@@ -613,8 +612,8 @@ void online_round_begin(const s_session_id *session_id, const s_session_id *roun
 struct s_online_match_session;
 long online_match_session_update(const s_online_match_session *session);
 
-// Sends the session's properties to its online listing: at once when the party sizes or the level range
-// changed, and any other change only after the interval.
+// Sends the first update immediately, as well as changes to the party size mask or level bounds.
+// Other changes wait for the update interval.
 // @retail 0x73100
 void session_listing_update_properties(c_helper_a *helper)
 {
@@ -640,8 +639,8 @@ long online_match_session_delete(const s_search_session *session, bool *unavaila
 long network_clock_now(void);
 long network_clock_elapsed(long time);
 
-// Follows the removal of an online listing, and starts removing one that is no longer in use, at most once in
-// three seconds. The listing is forgotten once it is gone or the service no longer knows it.
+// Retries removal of an inactive listing at intervals of at least three seconds while online.
+// Success and service error 0x80155100 both let the host forget the listing.
 // @retail 0x72f60
 void session_listing_update_delete(c_helper_a *helper)
 {
@@ -713,8 +712,7 @@ struct s_search_player_values
 	byte unknown38[0x98 - 0x38];
 };
 
-/* the statistics of one local user: one entry for each hopper, of the user or, in a hopper of teams, of the
-   user's team */
+/* Each local user has one entry per hopper. Type 5 hoppers store the team's statistics. */
 struct s_search_value_group
 {
 	byte unknown00[4];
@@ -739,9 +737,9 @@ struct s_cache_property_record
 	s_cache_property *properties;
 };
 
-/* the statistics of the local users in each hopper, with the online requests that read them and write changed
-   player settings. network_create_subsystems and network_shut_down_subsystems clear all of it. The last 0x34
-   bytes are g_matchmaking_statistics. */
+/* This block holds cached statistics and the requests that read them and update player settings.
+   The last 0x34 bytes hold s_online_round_state. Both network_create_subsystems and
+   network_shut_down_subsystems clear the whole block. */
 struct s_search_value_globals
 {
 	bool initialized;
@@ -819,8 +817,9 @@ struct s_session_interface_globals
 
 extern s_session_interface_globals g_network_session_interface_globals;
 
-// Gets a statistic of a local user in a hopper; false until it has been read for that user. player is the
-// index of the hopper and group_index that of the local user.
+// Only returns a value for the current user while the cached statistics are in state 3.
+// Marking them stale hides them until the next successful read. player indexes the hopper
+// and group_index selects the local user.
 // @retail 0x73a10
 bool matchmaking_statistics_get_value(long player, long group_index, long field, long *value)
 {
@@ -977,8 +976,8 @@ void session_listing_update_probe_reply(c_helper_a *helper)
 
 bool online_task_get_finished(long task_index, bool *succeeded);
 
-/* the attributes and the steps of a statistics report; the steps point into the attributes, and there are as
-   many of them as fit behind the head */
+/* Report operations refer to statistics in attributes. The caller provides room for the full
+   operations array at the end of the buffer. */
 struct s_query_batch
 {
 	long attribute_count;
@@ -1271,7 +1270,7 @@ long game_results_find_machine(s_address_table *table, byte const *address);
 long game_results_find_host_machine(byte *results);
 char *__stdcall player_identity_to_string(byte const *address);
 
-/* a summary of a player's reported rating; it is filled in but nothing reads it */
+/* The game fills in this summary for each rated player but never reads it. */
 struct s_rating_summary
 {
     ULONGLONG session;
@@ -1280,10 +1279,9 @@ struct s_rating_summary
     char name[64];
 };
 
-// Rates each player of a finished game, or each team in a hopper of type 5, and builds the batch of
-// statistics to report. In the other hoppers the known statistics of local users are changed at once. All
-// statistics of the hopper are then marked to be read again. Each hopper has three leaderboards: its
-// identifier, and that plus 32 and plus 64.
+// Reports eligible teams in type 5 hoppers and individual players elsewhere. The three leaderboard
+// IDs are the hopper identifier, that identifier plus 32 and that identifier plus 64.
+// Updates cached player statistics immediately and marks all known entries for this hopper stale.
 // @retail 0x741f0
 void __stdcall online_round_build_statistics(s_match_player_rating_collection *collection, s_query_batch *batch)
 {
@@ -1456,7 +1454,7 @@ static inline long variant_get_identifier(const s_surface_description *variant)
 	return result;
 }
 
-/* after a failed read: puts the statistics that were being read back in line */
+/* A failed read puts both initial requests and requests for fresh values back in the queue. */
 static __forceinline void query_restore_pending()
 {
     for (long group = 0; group < 5; group++)
@@ -1470,10 +1468,9 @@ static __forceinline void query_restore_pending()
 
 bool player_slot_is_guest(long index);
 
-// Reads the statistics of the signed-in local users that are due and the settings of recently met players,
-// and writes changed settings of the local players. Reads are 2 seconds apart, or 5 minutes in a running game
-// (but not in state 3) and after more than 3 failures in a row; writes are 5 minutes apart. One read asks for
-// up to 4 hoppers of each user.
+// Reads up to four hoppers per user plus cached player settings. Reads wait two seconds, or five
+// minutes if a game is running outside state 3 or more than three reads have failed in a row.
+// Writes of changed local settings wait five minutes between attempts.
 // @retail 0x74aa0
 void matchmaking_statistics_update(void)
 {
@@ -1773,8 +1770,8 @@ void matchmaking_statistics_update(void)
 long online_round_report(XNKID const *session_id, ULONGLONG const *round_key,
     long count, XONLINE_STAT_PROC const *procedures, bool flag0, bool flag1);
 
-// Reports the game's results for the online round, or an empty report when they do not belong to the round or
-// this machine took no part. The round ends at once if the report cannot be started.
+// Sends an empty report if results are missing, the hopper is unknown, the round ID differs or
+// this machine is absent from the results. Failure to start the report ends the round.
 // @retail 0x73ca0
 void online_round_report_results(byte *results)
 {
@@ -1787,6 +1784,7 @@ void online_round_report_results(byte *results)
         if (!variant || ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->results_round_id.a != *(long *)(results + 0x130) ||
             ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->results_round_id.b != *(long *)(results + 0x134))
             valid = false;
+        // The empty loop matches the original's code.
         for (long i = 0; i < 16 && valid; i++) {}
         if (valid)
         {
@@ -1850,7 +1848,7 @@ void online_round_update(void)
                         ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state = 2;
                         ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->extend_time = network_clock_now();
                     default:
-                        /* reached from state 1 and by any unknown state */
+                        /* Registration falls through to close the task. */
                         online_task_close(((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->task);
                         ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->task = NONE;
                         break;

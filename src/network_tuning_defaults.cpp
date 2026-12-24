@@ -1,7 +1,6 @@
-// The built-in values of the network configuration (g_network_configuration): how the session, the
-// matchmaking, the simulation, the bandwidth control and the voice chat behave. They hold until the online
-// file network_configuration.dat replaces them. Most times are in milliseconds and most bandwidths in bits
-// per second.
+// The built-in settings in g_network_configuration govern sessions, matchmaking, simulation,
+// bandwidth control and voice chat. The online file network_configuration.dat can replace them.
+// Most times are in milliseconds and most bandwidths are in bits per second.
 #include "base_definitions.h"
 #include "network_configuration_records.h"
 #include <string.h>
@@ -16,8 +15,9 @@ void network_configuration_set_entity_update_defaults();
 void network_configuration_set_observer_defaults();
 void network_configuration_set_simulation_defaults();
 
-// Sets the default priorities and timeouts of the 26 kinds of simulation events. Kinds 16 to 25 have a fixed
-// priority; the others are ranked by distance, up to a maximum priority.
+// Sets the default priorities and timeouts of the 26 kinds of simulation events.
+// Kinds 16 to 25 have a fixed priority. For the others, the event handler receives a distance
+// limit and supplies a fraction between the minimum and maximum priorities.
 // @retail 0x66db0
 void network_configuration_set_event_defaults()
 {
@@ -347,8 +347,8 @@ void network_configuration_set_entity_update_defaults()
 	g_network_configuration.simulation_entity_settings[8].update_maximum_distance = 100.0f;
 }
 
-// Sets the defaults of the simulation: how much an update matters to a player by distance and aim, the
-// limits of the connection quality levels, and the times and counts for players who join.
+// Distance and aim affect how much an update matters to a player. These defaults also set
+// the limits for connection quality levels and the retry counts and timeouts for joining players.
 // @retail 0x678d0
 void network_configuration_set_simulation_defaults()
 {
@@ -387,7 +387,7 @@ void network_configuration_set_simulation_defaults()
 	network_configuration_set_entity_update_defaults();
 }
 
-// Sets the defaults of the network observer: channel timeouts, bandwidth probes and rate limits.
+// Sets the network observer's default channel timeouts, bandwidth probes and rate limits.
 // @retail 0x67a40
 void network_configuration_set_observer_defaults()
 {
@@ -493,7 +493,7 @@ void network_configuration_set_observer_defaults()
 	g_network_configuration.probe_reset_wait_time = 8000;
 }
 
-// Rounds to the nearest whole number with the rounding mode of the processor.
+// Converts to an integer using the processor's current rounding mode.
 __forceinline long real_round_to_long(real value)
 {
 	long result;
@@ -506,8 +506,9 @@ __forceinline long real_round_to_long(real value)
 	return result;
 }
 
-// Fills in the bandwidth needed to send voice to each number of members: a base and 12288 more for each
-// member after the first. No bandwidth is asked for 0 and 1.
+// The observer uses these bandwidth thresholds to limit direct voice recipients.
+// Zero or one recipient requires no minimum. Larger counts require the base plus 12288 bits
+// per second for each recipient after the first.
 __forceinline void network_configuration_levels_initialize(s_network_configuration_levels *levels, long base)
 {
 	levels->base = base;
@@ -524,7 +525,7 @@ __forceinline void network_configuration_levels_initialize(s_network_configurati
 	}
 }
 
-// Clears the network configuration and sets every value to its default.
+// Settings without an explicit default keep the zero value from the initial clear.
 // @retail 0x66330
 void network_configuration_set_defaults()
 {
@@ -547,7 +548,8 @@ void network_configuration_set_defaults()
 	configuration->host_latency_scale = 0.0125f;
 	configuration->host_latency_exponent = 2.0f;
 
-	/* the bandwidth for each number of players: from the fourth player on, each one adds more */
+	/* Through four players the per-player rates stay constant. Starting at five, the higher
+	   rates apply to every player after the first. */
 	for (i = 0; i <= 16; i++)
 	{
 		long value40;
@@ -629,8 +631,8 @@ void network_configuration_set_defaults()
 	configuration->latency_scores[8] = -200;
 	configuration->latency_scores[9] = -200;
 
-	/* The score for the languages of a searching player and a session. Languages 1, 6 and 7 are flagged:
-	   they strongly prefer their own language and avoid all others. */
+	/* Matchmaking awards 100 points for a language match in languages 1, 6 and 7.
+	   A mismatch costs 100 points if either language is in that group and 50 otherwise. */
 	bool flags[9];
 	memset(flags, 0, sizeof(flags));
 	flags[1] = true;
@@ -670,7 +672,7 @@ void network_configuration_set_defaults()
 	configuration->rating_gap_penalty = 50;
 	configuration->round_registration_time = 300;
 
-	/* Rating points for a win and a loss against one opponent. The index is the player's level minus the
+	/* These tables score wins and losses against one opponent. The index is the player's level minus the
 	   opponent's, plus 127. */
 	memset(configuration->win_points, 0, sizeof(configuration->win_points));
 	for (i = 0; i < 120; i++)
@@ -720,7 +722,8 @@ void network_configuration_set_defaults()
 		configuration->loss_points[i] = -180;
 	}
 
-	/* the rating each level starts at; the levels from 50 on cannot be reached */
+	/* Levels 50 through 127 share the maximum rating as their threshold.
+	   At that rating matchmaking_rating_get_level skips straight to level 127. */
 	configuration->level_thresholds[0] = 0;
 	configuration->level_thresholds[1] = 100;
 	configuration->level_thresholds[2] = 200;
@@ -765,8 +768,8 @@ void network_configuration_set_defaults()
 		configuration->level_thresholds[i] = 0x3fffffff;
 	}
 
-	/* the part of the win and loss points that counts, by the player's level: low levels lose little and
-	   high levels win little */
+	/* The player's level scales the points for each opponent. Low levels lose a smaller
+	   percentage of the loss points and high levels earn a smaller percentage of the win points. */
 	configuration->loss_percentages[0] = 0;
 	configuration->loss_percentages[1] = 5;
 	configuration->loss_percentages[2] = 10;
@@ -886,7 +889,7 @@ void network_configuration_set_defaults()
 	configuration->clan_member_refresh_time = 600;
 }
 
-// Fills the online file with the built-in values.
+// The online file callback resets the global configuration regardless of the file argument.
 // @retail 0x662e0
 PRIVATE bool __stdcall network_configuration_initialize_defaults(s_online_file *file)
 {
@@ -894,7 +897,7 @@ PRIVATE bool __stdcall network_configuration_initialize_defaults(s_online_file *
 	return true;
 }
 
-/* the online file that can replace the configuration */
+/* The online file uses g_network_configuration itself as its data buffer. */
 extern wchar_t const g_network_configuration_filename[];
 s_online_file_definition g_network_configuration_file_definition =
 {

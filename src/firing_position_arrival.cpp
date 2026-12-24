@@ -14,8 +14,8 @@ bool firing_position_get_world_facing(vector3f *vector, s_reference reference);
 /* Written this way to match the original's code, which never inlines it. */
 __declspec(noinline) bool firing_position_get_perch_target(s_reference reference, point3f *point, vector3f *vector);
 
-// Gives the world point of a perch and the direction it faces, level and of length 1. False when there is no
-// such position or it faces straight up or down.
+// Gives the world point of a perch and a horizontal unit vector for its facing. Returns false if the
+// position is missing, its facing cannot be transformed or its horizontal component is too small.
 // @retail 0x262a90
 bool firing_position_get_perch_target(s_reference reference, point3f *point, vector3f *vector)
 {

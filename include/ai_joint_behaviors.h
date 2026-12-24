@@ -7,18 +7,18 @@
 #include "base_definitions.h"
 #include "slot_owner.h"
 
-/* callbacks for a behavior without child behaviors: start, stop, update and the change of being active */
+/* These callbacks run a joint behavior that has no children. */
 bool __stdcall joint_initiate(long actor_index, s_slot *slot);
 void __stdcall joint_leave(long actor_index, s_slot *slot);
 bool __stdcall joint_update(long actor_index, s_slot *slot);
 void __stdcall joint_activate(long actor_index, s_slot *slot);
 void __stdcall joint_deactivate(long actor_index, s_slot *slot);
 
-/* callbacks for a behavior that chooses a child behavior: start and choose; joint_leave stops it as well */
+/* Behaviors that choose a child use these callbacks and share joint_leave with the others. */
 bool __stdcall joint_initiate_b(long actor_index, s_slot *slot);
 short __stdcall joint_choose_behavior(long actor_index, short slot_index, t_slot_choice_argument active);
 
-/* joints and invitations, for the callbacks of the single behaviors */
+/* Individual behaviors use these calls to form a joint or respond to an invitation. */
 struct s_joint_behavior_state;
 
 long joint_create(long actor_index);

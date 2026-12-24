@@ -19,7 +19,7 @@ public:
 	virtual void slot_4() {}
 	virtual void slot_5() {}
 
-	// Shapes supply their transformed bounding box expanded by the given tolerance.
+	// Shapes supply their transformed bounding box here. A contact listener always returns a zero box.
 	virtual void slot_6(s_havok_bounds_transform const &transform, float tolerance, s_havok_local_bounds &out) const {}
 
 	float havok_shape_reach_from_bounds(__m128 const &direction) const;

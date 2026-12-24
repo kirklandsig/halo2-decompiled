@@ -1,5 +1,6 @@
-/* Deletes the equipment object a unit carries. unit_apply_placement and unit_on_removal expand
-   carried_equipment_delete in place; other code calls unit_remove_carried_item, which does the same. */
+/* Requests deletion of the equipment a unit carries and clears its slot immediately.
+   unit_apply_placement and unit_on_removal use the inline helper. Other callers can use
+   unit_remove_carried_item. */
 
 #ifndef UNIT_EQUIPMENT_H
 #define UNIT_EQUIPMENT_H

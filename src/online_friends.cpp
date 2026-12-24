@@ -155,7 +155,7 @@ void online_friend_copy(const XONLINE_FRIEND *friend_, s_online_friend *result)
 
 /* Turns a friend's state into the game's friend flags: 0x1 online, 0x2 has voice, 0x4 playing, 0x8 can be
    joined, 0x10 sent this player a friend request, 0x20 got one from this player, 0x80 sent a game invite,
-   0x40 that invite is for this game, 0x100 got a game invite and has not refused it. */
+   0x40 sent a game invite and is now online in this title, 0x100 got an invite and has not refused it. */
 // @retail 0x8cf00
 dword online_friend_state_get_flags(DWORD state, DWORD title_id)
 {
@@ -275,8 +275,8 @@ PRIVATE __forceinline s_long_pair *friend_invite_get_current_session_id(void)
  return session_id;
 }
 
-/* Invites a friend to the current game session. The original does not check whether there is one: without a
-   session it reads the identifier through a null pointer. */
+/* Invites a friend to the current game session. When connected, the original dereferences a null pointer
+   if there is no live session with a listing identifier. */
 // @retail 0x8cfe0
 void online_friends_game_invite(DWORD controller_index, XONLINE_FRIEND *friend_)
 {
@@ -385,10 +385,8 @@ struct s_friend_presence_status
 	word session_minutes;
 };
 
-// Unpacks what online_presence_build packed for a friend who is in this game too; false when the friend is
-// not or the data does not start with 0xfcf1. The time is one byte: 0 to 126 is elapsed_minutes, 127 and more
-// is session_minutes, each in steps of 1 minute up to an hour, 5 up to 3 hours and 10 up to 10 hours. It is
-// rounded up to the end of its step.
+// Reads presence for an online friend in this title while connected. At least four bytes starting with
+// 0xfcf1 are required. Only an exact four-byte record supplies lobby privacy and multiplayer mode.
 // @retail 0x8d230
 bool online_friend_get_presence_status(const XONLINE_FRIEND *friend_, s_friend_presence_status *status)
 {
@@ -402,6 +400,8 @@ bool online_friend_get_presence_status(const XONLINE_FRIEND *friend_, s_friend_p
 		long signature = 0xfcf1;
 		if (!memcmp(data, &signature, sizeof(word)))
 		{
+			// Codes below 127 give elapsed minutes, the rest session minutes. Each gives the end of a
+			// one-minute interval up to an hour, five minutes up to three hours, then ten up to ten hours.
 			byte time = friend_->StateData[2];
 			result = true;
 			if (time <= 59)

@@ -68,10 +68,9 @@ bool object_root_is_in_clusters(long object_index);
 
 /* The pragma keeps the calls below out of line, to match the original's code. */
 #pragma inline_depth(0)
-// Runs once in a frame in which game time passes; elapsed is that time in seconds. The ambience is 0 during
-// a cutscene, 1 until ducking_end_time and NONE otherwise. A detached loop is told to stop at its end time. A
-// loop on an object is updated only while the object is in a cluster that a listener can hear, and is freed
-// if it is under explicit control and its object is gone.
+// Each frame with positive elapsed game time in seconds selects ambience 0 for a cutscene, otherwise
+// 1 through ducking_end_time or NONE afterward. A detached loop requests a stop at or past its end tick.
+// Object loops update in audible root clusters. Explicitly controlled loops are freed if the object is gone.
 // @retail 0x18c060
 void __stdcall game_looping_sounds_update(real elapsed)
 {

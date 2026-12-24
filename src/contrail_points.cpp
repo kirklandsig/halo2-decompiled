@@ -23,7 +23,7 @@ void __stdcall contrail_age_and_move_points(long contrail_index, real dt);
 
 /* An element of g_contrails. scale is the value of the object's function named marker_name, which also
    switches the contrail on. point_indices has the newest point of each ribbon, u and v the scrolling of the
-   texture, and attachment_update_time the part of the tick that contrail_update has dealt with already. */
+   texture, and attachment_update_time the seconds already passed to contrail_update this frame. */
 struct s_contrail_datum
 {
 	short salt;
@@ -47,8 +47,9 @@ struct s_contrail_datum
 };
 
 /* An element of g_contrail_points. Bits of flags: 1 the point is new and has not moved yet, 2 it is changing
-   from state_index to the next state, 4 its last state is over. state_time goes from 0 to 1 in each state or
-   change, by state_rate per second. next_index is the point added before this one. */
+   from state_index to the next state, 4 its last state is over. state_time advances by state_rate per second.
+   A state or transition ends when state_time exceeds 1 or state_rate is zero.
+   next_index is the point added before this one. */
 struct s_contrail_point_datum
 {
 	short salt;
@@ -164,7 +165,7 @@ void object_root_read_velocities(long object_index, vector3f *linear_velocity, v
 void location_find_for_position(s_location *location, point3f const *point);
 void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result);
 
-/* the leaf and cluster of the structure bsp a point is in */
+/* Finds the point's leaf and cluster in the loaded structure BSP. */
 static inline void contrail_location_from_point(s_location *location, point3f *point)
 {
 	long cluster_index;
@@ -381,8 +382,8 @@ long contrail_create_for_attachment(long object_index, short marker_index, long 
 	return contrail_index;
 }
 
-// Adds the points of a part of a tick, at least one, between the updates of all contrails. With detach the
-// contrail lets go of its object, adds nothing more and goes away with its last point.
+// During a tick, an emitting contrail requests at least one point per marker, skipping markers that
+// coincide with their newest point. Detaching stops emission and leaves the existing points to age.
 // @retail 0x17bbd0
 void contrail_update(long contrail_index, bool detach, real dt)
 {
@@ -402,10 +403,8 @@ void contrail_update(long contrail_index, bool detach, real dt)
 	contrail->attachment_update_time += dt;
 }
 
-/* Updates every contrail once a frame: adds its points, steps its bitmap, scrolls its texture, ages its
-   points and deletes it once it has no points and no object. When it is switched on or off it adds a point
-   of scale 0, so that the ribbon narrows to nothing there. The bitmap steps only while the texture scrolls,
-   as in the original. */
+/* Emission and aging use the full frame time. A change in emission adds a zero-scale point, which
+   tapers the ribbon if its width scales. Detached contrails disappear when their last point expires. */
 // @retail 0x17bc40
 void contrails_advance_frame(real dt)
 {
@@ -437,6 +436,8 @@ void contrails_advance_frame(real dt)
 			if (active)
 				contrail_emit_at_markers(contrail_index, contrail_count_due_points(contrail_index, dt), true);
 		}
+		/* Scrolling and bitmap animation use only the time left after attachment updates.
+		   Both require at least one positive scroll rate. */
 		if (elapsed > 0.0f && (definition->u_scroll_rate > 0.0f || definition->v_scroll_rate > 0.0f))
 		{
 			real remaining = elapsed;
@@ -582,7 +583,7 @@ static inline real contrail_scale_if_enabled(word flags, word mask, real scale, 
 }
 
 // Adds count points at each marker of a contrail, spread evenly from the last point to the marker, or one if
-// there is no last point. Without force a marker that has not moved since then gets none.
+// there is no last point. Without force, a marker at the newest point's current position gets none.
 // @retail 0x17c0e0
 void contrail_emit_at_markers(long contrail_index, short count, bool force)
 {
@@ -669,9 +670,8 @@ void contrail_emit_at_markers(long contrail_index, short count, bool force)
 	}
 }
 
-// Steps the points of a contrail through their states, moves them by their state's physics and frees the
-// oldest ones whose last state is over. Such a point stays until the one after it is over too, because the
-// ribbon still reaches to it.
+// Advances point states and applies physics to live points after their first update. The oldest expired
+// point stays until its newer neighbor also expires. A lone expired point is freed immediately.
 // @retail 0x17c540
 void __stdcall contrail_age_and_move_points(long contrail_index, real dt)
 {
@@ -765,7 +765,6 @@ void __stdcall contrail_age_and_move_points(long contrail_index, real dt)
 	}
 }
 
-// Frees all points of a contrail.
 // @retail 0x17c880
 void contrail_delete_points(long contrail_index)
 {

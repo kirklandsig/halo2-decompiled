@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr /Ob1
 /* When a structure loads, scenery_find_lightmap_entry looks up the baked lighting for each
-   eligible scenery object by its placement and the checksum of its collision model. */
+   eligible scenery object by its placement and the checksum of its render model. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -29,8 +29,9 @@ struct s_bsp_locations
 	s_bsp_location_entry *entries;
 };
 
-// Only placement source 0 requires a matching origin BSP. The caller passes the collision
-// model checksum in value and receives the first matching index or NONE.
+// Only placement source 0 requires a matching origin BSP. The caller reads the render model
+// through a field named collision_model_index and passes its checksum in value.
+// The result is the first matching index or NONE.
 // @retail 0x10a8b0
 long lightmap_find_object_entry(s_scenery_location *location, long value)
 {

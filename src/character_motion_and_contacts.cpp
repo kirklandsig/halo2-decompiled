@@ -221,9 +221,9 @@ struct s_physics_movement_globals
 	s_physics_movement_settings *settings;
 };
 
-// Fills in the input for walking. If bit 2 of the definition's flags is set and the character is not
-// airborne, the control sets a velocity between the standing and the crouching speeds (crouch from 0 to 1);
-// limited allows only walking forward at one speed. mode is stored as has_external_force.
+// With definition bit 2 set and airborne false, scales the controls by walking speeds blended from
+// standing to crouching (crouch from 0 to 1). Movement flag bit 2 forces standing speeds.
+// The limited setting scales only positive forward input by limited_speed. mode sets has_external_force.
 // @retail 0x1e6120
 void character_physics_set_walking_input(s_biped_physics_output *output, void *physics,
 	bool airborne, bool limited, bool mode, real rate, real crouch)
@@ -375,8 +375,8 @@ struct s_time_entry
 	short b;
 };
 
-// Fills in the input for a ragdoll: the vector kept in the physics state if it has one, otherwise the world's
-// up. a tells whether the shape can expand, b whether it stays small.
+// Uses the ragdoll's support direction on static ground and world up otherwise.
+// Parameter a allows the shape to expand and b keeps it small.
 // @retail 0x1e67a0
 void character_physics_set_ragdoll_input(s_character_physics_component *component, s_character_physics_motion_input *datum, byte a, byte b)
 {
@@ -440,7 +440,8 @@ void character_physics_initialize_contact_input(s_character_physics_update_input
 	datum->control = *p3;
 }
 
-// Replaces the oldest of a player's last four requests with one of now, by its type (a) and result (b).
+// Records the request type (a) and result (b) at the current tick in the oldest of four slots.
+// Ties go to the first slot with that time.
 // @retail 0x1e6980
 void player_request_history_record(s_time_entry *entries, short a, byte b)
 {
@@ -476,10 +477,9 @@ real magnitude3d(vector3f const *v);
 bool g_character_physics_flight_animation_enabled = true;
 bool g_character_flight_jitter_enabled;
 
-// Fills in the input for flying: the wanted velocity and the acceleration, both scaled by crouching
-// (blend), boost and the speed scale. Without control the deceleration takes the place of the acceleration.
-// The movement of the animation replaces the velocity along its direction. rate is the bank angle. The
-// speed that is stored and read back and the factors applied one by one match the original's code.
+// Scales flight velocity and acceleration by crouch (blend), boost and speed scale. Control strength
+// blends deceleration at zero input into acceleration at full input. When enabled, animation motion
+// replaces the velocity component along its direction. The rate parameter is the bank angle.
 // @retail 0x1e6360
 void character_physics_set_flight_input(s_biped_physics_output *output, real rate, long object_index, real blend)
 {
@@ -501,6 +501,7 @@ void character_physics_set_flight_input(s_biped_physics_output *output, real rat
  limits.k = (*(real *)(definition + 0x7c) * *(real *)((byte *)state + 0x20)) * factor;
  state->speed = ((1.0f - input_fraction) * *(real *)(definition + 0x80) +
   *(real *)(definition + 0x84) * input_fraction) * *(real *)((byte *)state + 0x20) * factor;
+ /* The separate factors and the read back from speed match the original's code. */
  *(real *)&state->airborne_acceleration = state->speed;
  state->velocity.i = state->control.i * limits.i;
  state->velocity.j = state->control.j * limits.j;
@@ -526,8 +527,7 @@ void character_physics_set_flight_input(s_biped_physics_output *output, real rat
  }
  if (g_character_flight_jitter_enabled)
  {
-  /* adds a push of up to a fifth of the speed limits that changes each tick, with a pattern of its own for
-     each character */
+  /* The tick and component index select a signed offset of 0, 10 or 20 percent of each axis limit. */
   long bits = g_game_time_globals->game_time * *(long *)((byte *)state + 0x18);
   vector3f offset;
   offset.i = (bits & 1) ? 1.0f : 0.0f;
@@ -589,10 +589,9 @@ struct s_biped_physics_output
 
 void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine);
 
-// Fills in the input that all modes share and takes over the movement of the animation, except while landing.
-// The turn of the animation moves the forward vector, but with c and turning set it stops at the facing goal
-// (bit 5 of the flags). grounded is true while the character is airborne. The copies with memcpy match the
-// original's code.
+// Sets up movement for all modes. The grounded parameter marks an airborne character, and landing
+// suppresses animation motion. When c and turning are set, a turn near the facing goal can snap to it
+// and set flag bit 5. The copies with memcpy match the original's code.
 // @retail 0x1e5bb0
 void character_physics_initialize_movement_input(s_biped_physics_output *state, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
@@ -650,6 +649,7 @@ void character_physics_initialize_movement_input(s_biped_physics_output *state, 
    if (c && turning)
    {
     real alignment = dot3f(facing_goal, &state->forward);
+    /* Snap on crossing the goal, or on turning away when already nearly aligned. */
     if (alignment > 0.5f)
     {
      vector3f old_cross, new_cross;

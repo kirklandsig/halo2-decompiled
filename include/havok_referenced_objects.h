@@ -58,7 +58,7 @@ public:
 class c_havok_referenced_object
 {
 public:
-	// The contact manager leaves the reference count untouched.
+	// The simple contact manager uses this option to leave the reference count untouched.
 	struct preserve_reference {};
 	c_havok_referenced_object(preserve_reference) {}
 	unsigned short memory_size;
@@ -79,7 +79,7 @@ public:
 		return object; \
 	}
 
-// Deletion uses the saved size and the same tag as allocation.
+// Ordinary deletion uses the saved size and the tag supplied to this macro.
 #define REFERENCED_SIZED_DELETE(tag) \
 	static void operator delete(void *object) \
 	{ \

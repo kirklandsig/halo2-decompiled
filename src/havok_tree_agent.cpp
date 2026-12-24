@@ -87,7 +87,7 @@ struct s_havok_tree_child_side
 	void const *parent;
 };
 
-// The factory passes the pair's contact manager to each new child agent.
+// The last argument to the factory is the pair's contact manager.
 typedef s_havok_tree_child_agent *(__cdecl *t_havok_child_agent_factory)(void const *a, void const *b, void const *input, long value);
 
 // Successive children share the same parent and placement. The collection can reuse the buffer
@@ -217,8 +217,9 @@ __forceinline void havok_child_keys_sort(unsigned long *data, int size)
 	havok_child_keys_sort_with_order(data, size, s_havok_child_key_order());
 }
 
-// The first pass releases agents whose keys have disappeared. The second inserts new agents
-// at the positions of their keys in the query result.
+// The first pass releases agents whose keys have disappeared and keeps the rest in their old order.
+// If the counts still differ, the second pass inserts new agents at their positions in the query
+// result. It assumes the retained keys appear in the same relative order.
 __forceinline void havok_child_agents_refresh_in_place(s_havok_child_agent_array *elements, s_havok_overlapping_child_keys *keys, void const *a,
 	s_havok_tree_child_source *children, s_havok_tree_filter_context const *context, s_havok_pair_agent_factory query, long value)
 {

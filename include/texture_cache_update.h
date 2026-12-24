@@ -16,8 +16,8 @@ void texture_cache_load_predicted_bitmaps(void);
 void texture_cache_advance_frame(void);
 void texture_cache_update_scale(void);
 
-/* Updates the blocks that are lent out, loads predicted bitmaps and counts the frame. Every 200 milliseconds
-   it also updates the level bias. */
+/* Updates the blocks that are lent out, loads predicted bitmaps and counts the frame. The first update
+   past the 200 millisecond deadline adjusts the level bias and sets a new deadline. */
 static inline void texture_cache_update_inlined(void)
 {
 	texture_cache_update_locks();

@@ -103,7 +103,7 @@ void c_havok_tree_contact_view::havok_tree_agent_collect_contacts(void const *a,
 }
 
 // The swept bounds cover the whole path. The optional second collector receives contacts
-// within the query tolerance at the starting position.
+// whose distance at the starting position is less than the query tolerance.
 // @retail 0x2ea530
 void c_havok_tree_linear_cast::havok_tree_agent_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {

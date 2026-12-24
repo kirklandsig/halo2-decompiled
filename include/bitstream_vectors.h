@@ -32,7 +32,7 @@ extern s_direction_face g_icosahedron_face_frames_table[20];
    coordinates on it. */
 long __fastcall direction_pack_unit_vector(vector3f const *direction);
 
-/* Gets the unit vector that an index stands for. */
+/* Writes the unit vector to direction and returns its length before normalization. */
 real __fastcall direction_unpack_unit_vector(dword index, vector3f *direction);
 
 real vector3f_normalize_get_length(vector3f *v);

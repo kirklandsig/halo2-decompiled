@@ -63,8 +63,9 @@ struct s_game_cluster_bsp
 typedef char assert_game_cluster_bsp_visibility[(offsetof(s_game_cluster_bsp, cluster_visibility) == 0x58) ? 1 : -1];
 typedef char assert_game_cluster_bsp_size[(sizeof(s_game_cluster_bsp) == 0xa0) ? 1 : -1];
 
-/* The start of g_local_player_assignments, as the revert countdown reads it. players_update_dead_flags sets
-   the first flag while all players are dead and the second while any is. */
+/* The revert countdown reads these flags from g_local_player_assignments. players_update_dead_flags
+   counts a player as dead only with no unit and bit 3 of the player flags clear. The first flag means
+   all players are dead and the second means at least one is dead. */
 struct s_game_players_view
 {
 	byte unknown00[4];

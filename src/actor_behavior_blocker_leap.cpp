@@ -46,9 +46,9 @@ bool actor_find_leap_point(point3f *point, long actor_index, long object_index);
 point3f *object_get_world_position(long object_index, point3f *result);
 bool actor_can_jump_to_point(long actor_index, point3f const *origin, point3f const *target);
 
-// Gives priority 3 when a biped is within 4 of the object that hides its target and could jump onto it. The
-// jump is tried from beside the object at the actor's height, always on the side of negative x, not from
-// where the actor stands.
+// Gives priority 3 if a biped is less than 4 units from the blocker and a test jump can reach the
+// landing point. The test starts at the actor's height, one bounding radius in the negative x direction
+// from the landing point. It does not use the actor's actual horizontal position.
 // @retail 0x1be4b0
 short __stdcall actor_behavior_blocker_leap_priority(long actor_index)
 {
@@ -83,8 +83,9 @@ done:
 	return result;
 }
 
-// Ends when another object hides the target or, before the leap, when the object moves faster than 0.1. It
-// also ends once the actor has landed and recovered; the actor then plays an animation toward its target.
+// Requires a target and a saved blocker. Until a jump succeeds, the blocker's speed must be below 0.1.
+// Once the actor has been seen airborne, the blocker no longer has to hide the target. After landing
+// recovery the actor requests an animation toward the target if possible and the behavior ends.
 // @retail 0x1be6e0
 short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -115,8 +116,8 @@ short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *s
 	return result;
 }
 
-// Finds where on the object the actor should land: on its nearest leap marker, else on top of its bounding
-// sphere. Always returns true.
+// Uses the nearest upward-facing leap marker, allowing the character's radius at the ends of its span.
+// Falls back to the top of the bounding sphere if no marker qualifies. Always returns true.
 // @retail 0x1be410
 bool actor_find_leap_point(point3f *point, long actor_index, long object_index)
 {
@@ -135,8 +136,8 @@ bool actor_find_leap_point(point3f *point, long actor_index, long object_index)
 	return true;
 }
 
-// Notes the object and the ground below it and stops the actor's movement. Fails when there is no such
-// ground.
+// Saves the blocker and its ground location, then clears the movement goal. A missing ground sector
+// prevents the leap from starting.
 // @retail 0x1be630
 bool __stdcall actor_behavior_blocker_leap_start(long actor_index, s_slot *slot)
 {
@@ -158,7 +159,7 @@ bool __stdcall actor_behavior_blocker_leap_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Ends the suppressed perception that the leap began.
+// Restores perception even if the behavior ends before the actor lands.
 // @retail 0x1be6b0
 void __stdcall actor_behavior_blocker_leap_stop(long actor_index, s_slot *slot)
 {

@@ -7,9 +7,9 @@
 
 #include "base_definitions.h"
 
-/* A behavior that an actor runs. state is 0 while it runs and 1 once it is stopped, child_index is the child
-   that a group runs, or NONE, and time is the game time at which the behavior started. The rest belongs to
-   the behavior. */
+/* Each slot holds one behavior. State 0 means running and 1 means stopped. For a group, child_index
+   is the position of the selected child in its list, or NONE. The time field records the game tick
+   when the behavior started. The rest belongs to the behavior. */
 struct s_slot
 {
 	short type;
@@ -33,7 +33,7 @@ struct s_slot_entry
 	short priority;
 };
 
-/* an invitation to a joint behavior (ai_joint_behaviors.cpp); it expires at a game time */
+/* The participant_index selects the invited actor in the joint (ai_joint_behaviors.cpp). */
 struct s_joint_invitation
 {
 	short type;

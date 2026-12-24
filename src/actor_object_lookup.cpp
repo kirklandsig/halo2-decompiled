@@ -4,8 +4,8 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-/* the parts of an object that lead to its actor: a unit holds the actor itself, a creature (type 12) holds it
-   in the block at creature_offset */
+/* A unit stores its actor index directly. A creature (type 12) stores it in the block at
+   creature_offset. */
 struct s_actor_object
 {
 	byte unknown000[0xaa];
@@ -30,8 +30,8 @@ struct s_actor_creature
 	long actor_index;
 };
 
-// Returns the actor of a biped, vehicle or creature, or NONE if the object has none. A creature with a
-// controller type other than 0 never has one.
+// Reads the actor index directly for bipeds and vehicles. Only creatures with controller type 0
+// use the creature block. Returns NONE if no actor is found.
 // @retail 0x1e3480
 long actor_get_for_object(long object_index)
 {

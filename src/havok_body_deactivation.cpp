@@ -47,7 +47,7 @@ struct s_havok_body_motion_control : hkRigidBody
 	void havok_body_apply_point_impulse(hkVector4 const &impulse, hkVector4 const &point);
 };
 
-// Sets the linear velocity. A body asleep in an island is woken first.
+// Requests activation before setting the velocity if the body's island is asleep.
 // @retail 0x1d8e40
 void s_havok_body_motion_control::havok_body_set_linear_velocity(hkVector4 const &velocity)
 {
@@ -56,7 +56,7 @@ void s_havok_body_motion_control::havok_body_set_linear_velocity(hkVector4 const
 	m_motion->setLinearVelocity(velocity);
 }
 
-// Applies an impulse at a point. A body asleep in an island is woken first.
+// Requests activation before applying the impulse if the body's island is asleep.
 // @retail 0x1d8ec0
 void s_havok_body_motion_control::havok_body_apply_point_impulse(hkVector4 const &impulse, hkVector4 const &point)
 {
@@ -105,9 +105,9 @@ struct s_havok_deactivation_object_header
 bool vehicle_has_active_controls(long vehicle_index);
 bool biped_walker_is_airborne(long object_index);
 
-// Tells whether the game keeps the body awake whatever its motion: when it rests on a surface that moves
-// things along (surface_velocity_mode 1, the byte at 0x44), when a walking biped is airborne, or when a
-// vehicle's controls are in use. A biped in ragdoll state 1 (the byte at 0x34b) is never kept awake here.
+// A moving surface keeps the body awake only without other support (surface_velocity_mode 1 at 0x44).
+// An airborne walker or a vehicle with active controls also stays awake. A biped in ragdoll state 1
+// (byte at offset 0x34b) bypasses all these overrides.
 // @retail 0x1d1910
 char havok_body_has_sleep_override(c_havok_object_deactivator *deactivator)
 {

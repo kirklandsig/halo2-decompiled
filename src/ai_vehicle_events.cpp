@@ -43,7 +43,7 @@ struct s_ai_event_unit_definition
 	s_ai_event_seat *seats;
 };
 
-// Has the actor speak when it begins to get out of its vehicle.
+// Requests a line when the actor begins to get out of its vehicle.
 // @retail 0x1bba20
 void ai_actor_vehicle_exit_started(long actor_index)
 {
@@ -56,8 +56,8 @@ void ai_actor_vehicle_exit_started(long actor_index)
 	}
 }
 
-/* Gives up the seat kept for a player who has got into a vehicle and asks for a line of dialogue (0x66),
-   unless the player boarded it by force. */
+/* Clears the player's reservation on entry. Only an occupied seat without the boarding flag
+   prompts a request for dialogue (0x66). */
 // @retail 0x1bbc00
 void ai_player_vehicle_entered(long player_index, long vehicle_index)
 {
@@ -144,11 +144,9 @@ real squad_get_nearest_area_distance(long squad_index, long actor_index, short m
 void dynamic_firing_points_set_owner(long actor_index, long owner_index);
 __declspec(noinline) bool vehicle_is_overturned(long object_index);
 
-// Finds a squad for an actor that has got out of a vehicle. It goes back to the squad it came from (+0x28) if
-// its character says so for this vehicle or if that squad has an area within 3 world units. If not, it stays
-// with the vehicle's squad when that has an area within 3, or else waits ten seconds (+0x2c) and then joins a
-// squad nearby (+0x3c, actor_update_squad_reassignment). A fixed gun (movement class 6) that is attached to
-// nothing changes no squads. The actor remembers the vehicle and the seat for 15 seconds.
+// On exit, remember the seat and vehicle for 15 seconds. Unless the vehicle is an unattached
+// fixed gun (movement class 6), return to the former squad (+0x28) if the character requests it
+// for this vehicle or a squad area is less than 3 world units away.
 // @retail 0x1bba70
 void ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_index)
 {
@@ -172,6 +170,8 @@ void ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_ind
                     actor_reassign_squad_membership(actor_index, (short)*(long *)((byte *)actor + 0x28));
                 else
                 {
+                    // A nearby vehicle squad area keeps the current assignment. Otherwise set the
+                    // search flag (+0x3c) so actor_update_squad_reassignment tries after 10 seconds (+0x2c).
                     long squad_index = *(long *)(vehicle + 0x3a0);
                     if (squad_index == NONE || !(3.0f > squad_get_nearest_area_distance(squad_index, actor_index, 0)))
                     {

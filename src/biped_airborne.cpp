@@ -9,7 +9,6 @@
 #include "slot_handler.h"
 #include <math.h>
 
-/* the fields of a biped that biped_is_airborne reads */
 struct s_biped_airborne_view
 {
 	byte unknown00[0x14];
@@ -34,8 +33,8 @@ struct s_biped_airborne_header
 
 static __forceinline long real_to_long(real value);
 
-/* Tells whether a biped has been in the air for at least 0.18 seconds. Only one that walks or is a ragdoll
-   (physics modes 1 and 3), has its physics on and is not attached to another object counts. */
+/* An unattached walker or ragdoll (mode 1 or 3) needs active physics, the airborne flag and at least
+   0.18 seconds rounded to ticks on its counter. biped_mark_airborne can set that count immediately. */
 // @retail 0xe4050
 bool biped_is_airborne(long object_index)
 {
@@ -50,8 +49,8 @@ bool biped_is_airborne(long object_index)
 // Declared this way to match the original's code.
 inline __declspec(noinline) real real_inverse_lerp_clamped(real a, real b, real c, bool flag);
 
-/* Returns where c lies between a (0) and b (1), clamped to that range. When a and b are equal the result
-   is a step at that point: with flag set it is 1 from there up, otherwise 1 below it. */
+/* Returns where c lies between a (0) and b (1), clamped to that range. If the endpoints differ by
+   less than 0.0001, the result steps at a. With flag set it is 1 at or above a, otherwise 1 below a. */
 // @retail 0x12aff0
 real real_inverse_lerp_clamped(real a, real b, real c, bool flag)
 {

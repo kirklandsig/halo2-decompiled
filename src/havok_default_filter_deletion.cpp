@@ -33,7 +33,7 @@ c_havok_default_collision_filter *c_havok_ray_child_filter::havok_default_filter
 #include "havok_type_descriptor.h"
 
 /* The PC game shares the reference object methods and builds the filter descriptor at startup.
-   The descriptor omits creation operations because the game never creates filters through it. */
+   The descriptor has no callbacks. The world constructs the default filter directly. */
 struct s_havok_filter_class;
 extern s_havok_filter_class g_havok_filter_type;
 c_havok_type_descriptor g_havok_default_filter_type(0, (long)&g_havok_filter_type, 0, 1, 0, 0, 0, 0);

@@ -7,7 +7,6 @@
 #include "box_shape.h"
 #include "sphere_set_shape.h"
 
-// the description that a sphere set is made from
 struct s_havok_sphere_set_info : s_havok_shape_description_header
 {
 	__m128 const *points;

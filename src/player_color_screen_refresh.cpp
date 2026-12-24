@@ -36,7 +36,7 @@ public:
 	c_player_color_screen(long a, long b, word user_flags);
 	virtual void v3();
 
-	/* focuses the color the profile has */
+	/* The first profile color must be in range before the list selects the color being edited. */
 	virtual void v19();
 	virtual screen_load_proc get_load_proc();
 

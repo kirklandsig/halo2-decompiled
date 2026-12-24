@@ -13,7 +13,7 @@ void __cdecl havok_child_transform_free(void *block)
 	g_havok_memory_allocator->allocate((long)block, 0x50, 0x22);
 }
 
-// the start of an allocated object, which keeps its own size
+// Each allocation stores its size in bytes at the start of the object.
 struct s_havok_allocation_header
 {
 	long field_0;
@@ -80,8 +80,7 @@ void havok_mask_filter_destroy(c_havok_collision_filter_base *filter)
 
 struct s_havok_body_observer_list;
 extern s_havok_body_observer_list *g_havok_bsp_rigid_body;
-/* the shape of the level's surfaces, which havok_bsp_create_structure_shapes makes if the level has a tree of
-   them */
+/* havok_bsp_create_structure_shapes sets this when the level has a surface tree. */
 c_havok_reference_counted *g_havok_bsp_surface_shape;
 
 /* Drops the references to the shape of the level's surfaces, if there is one, and to the level's body, and

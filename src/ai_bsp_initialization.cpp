@@ -7,7 +7,7 @@
 #include "globals.h"
 #include "squads.h"
 
-/* the squad as this file reads it; bit 0x80 of the flags is set while it is active */
+/* Flag 0x80 marks an active squad. */
 struct s_ai_bsp_squad_view
 {
  byte field_0[2];
@@ -38,7 +38,6 @@ struct s_ai_bsp_squad_iterator
  long squad_index;
 };
 
-/* starts the walk over all squads */
 PRIVATE inline void squad_walk_begin(s_ai_bsp_squad_iterator *iterator)
 {
  if (g_ai_shared_state->active)
@@ -48,7 +47,7 @@ PRIVATE inline void squad_walk_begin(s_ai_bsp_squad_iterator *iterator)
  }
 }
 
-/* the next squad, or NULL at the end */
+/* Returns the next squad, or NULL at the end or while the AI is off. */
 PRIVATE __forceinline byte *ai_bsp_next_squad(s_ai_bsp_squad_iterator *iterator)
 {
  byte *result = NULL;
@@ -63,10 +62,9 @@ PRIVATE __forceinline byte *ai_bsp_next_squad(s_ai_bsp_squad_iterator *iterator)
  return result;
 }
 
-// Sorts squads and actors for the loaded bsp. A squad that can be active there is bound to it, and its
-// actors get new locations; an actor that cannot leaves the squad for the unassigned list and remembers it
-// at +0x34. Every squad and unassigned actor is put to sleep. Unassigned actors that can be active again
-// return to the remembered squad if it is bound to this bsp.
+// Binds eligible squads to the loaded BSP and suspends active squads. Members that cannot activate
+// in a bound squad remember it in previous_squad_index and move to the unassigned list.
+// Actors on that list go to sleep even if they can now rejoin their previous squad in this BSP.
 // @retail 0x1c7bb0
 void ai_reassign_squads_and_flocks()
 {

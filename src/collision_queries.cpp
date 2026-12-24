@@ -25,18 +25,18 @@
    0x8         the objects
    0x1fff0     the types of objects, one bit each, from 0x10 for bipeds (type 0) to 0x10000 for creatures (12)
    0x20000     not the children of an object
-   0x40000     only instances and objects with pathfinding
+   0x40000     require pathfinding for objects and, when the index block is present, instances
    0x80000     not the objects that object_set_collision_exclusion has marked
    0x100000    not the bipeds whose body is depleted
-   0x200000    not the crates whose tag sets bit 1 of the crate flags
-   0x400000    not the bipeds whose tag sets bit 3 of the state flags
+   0x200000    skip crates with flag bit 1, which crate_create can set from the tag or physics model
+   0x400000    skip bipeds with state bit 3, copied from bit 1 of the biped definition
    0x800000    surfaces where the line goes from open into solid space
    0x1000000   surfaces where the line goes from solid into open space
    0x2000000   not the surfaces with open space on both sides
    0x4000000   not the surfaces with surface flag 2
    0x8000000   not the breakable surfaces (surface flag 8)
    0x10000000  any hit will do: stop at the first one found
-   0x20000000  move the point of the hit off the surface, into open space
+   0x20000000  try to move the hit point into open space if its leaf differs from the expected leaf
    0x40000000  only objects with lightmap models */
 
 /* the surfaces of a collision BSP; the byte flags of a surface are the lowest byte of flags */
@@ -661,8 +661,8 @@ bool collision_model_trace_segment(s_lookup *lookup, long flags, point3f const *
 short *object_lookup_model_material(long object_index, long region_index, short *material);
 
 // Tests a line against an object, its children and the objects that follow it in the list, and changes the
-// result for each hit nearer than the one it holds. a leaves out the tests of the flags and of the bounding
-// sphere. The hit's material type comes from the object's model.
+// result for each nearer hit. The material comes from the object's model. When a is true, the whole list
+// skips the object filters and bounding sphere tests. Recursive calls for children still run both tests.
 // @retail 0x169510
 bool __stdcall collision_trace_object_chain(long object_index, bool a, dword flags, dword test_flags, point3f const *point,
 	vector3f const *vector, long ignore_object_index, long ignore_unit_index, s_collision_test_result *result)
@@ -738,7 +738,7 @@ PRIVATE inline void point_at_line_fraction(point3f const *point, vector3f const 
 bool collision_trace_single_object(long flags, s_biped_ground_collision *output, long object_index,
 	point3f const *point, vector3f const *vector, long ignore_object_index, long ignore_unit_index)
 {
-	/* written this way to match the original's code */
+	/* Written this way to match the original's code. */
 	point3f const *const *point_reference = &point;
 	s_collision_test_result *collision = (s_collision_test_result *)output;
 	collision->type = 0;
@@ -881,10 +881,9 @@ inline bool __stdcall collision_point_is_inside_solid(long flags, s_vehicle_ray 
 	return result;
 }
 
-// Finds what a line hits first. vector is the whole length of the line. The flags are listed at the top of
-// this file; without any of 0x1800000 both are set, and without any object type all types are tested. The
-// result also gets the point of the hit, or the line's end, and the locations of the line's start and end.
-// g_cluster_marks_storage and g_object_masks_storage make each cluster, instance and object be tested once.
+// Traces the full displacement vector and returns the nearest hit, or any hit with 0x10000000.
+// The result point is the hit point or the segment end. If neither bit in 0x1800000 is set, both apply.
+// Object queries default to all types when the type mask is empty.
 // @retail 0x1697c0
 bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
 	long ignore_object_index, long ignore_unit_index, s_collision_test_result *collision)
@@ -953,6 +952,8 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 	{
 		long leaf_index;
 
+		/* The locations come from the first and last recorded level leaves. A closer hit in a cluster
+		   can shorten the trace without changing the end location. */
 		leaf_index = bsp_result.leaves[0];
 		collision->start_location.leaf_index = leaf_index;
 		collision->start_location.cluster_index = (short)collision_leaf_cluster(leaf_index);
@@ -966,6 +967,7 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 		{
 			long leaf;
 
+			/* Visit stamps skip repeated clusters, instances and object entries in the cluster lists. */
 			g_cluster_marks_storage.current_cluster_stamp++;
 			g_cluster_marks_storage.is_cluster_walk_active = true;
 			if (flags & 4)
@@ -1116,8 +1118,8 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 		}
 		/* Rounding can put the point behind the surface or into another leaf. Then it moves 1/4096 unit along
 		   the plane's normal, and if that does not bring it into open space, back along the line in steps that
-		   take it 1/4096 unit away from the plane. The BSP of an instance or object is searched for the point
-		   as it is in the world, without a transform. */
+		   change the plane distance by 1/4096 unit. For a parallel line each step is 1/32 of the line.
+		   The instance or object BSP is searched with the world point, without a transform. */
 		if ((collision->end_location.leaf_index == NONE ||
 			bsp3d_find_leaf(g_structure_bsp3d, 0, &collision->point) == collision->end_location.leaf_index) &&
 			(!surface_bsp || collision->bsp_surface_reference[0] == NONE ||
@@ -1194,7 +1196,7 @@ __declspec(noinline) bool collision_test_vector_object(dword flags, s_collision_
 bool collision_test_vector_object(dword flags, s_collision_test_result *collision, long object_index,
 	point3f const *point, vector3f const *vector)
 {
-	/* written this way to match the original's code */
+	/* Written this way to match the original's code. */
 	point3f const *const *point_reference = &point;
 	collision->type = 0;
 	collision->t = 1.0f;
@@ -1271,7 +1273,6 @@ void collision_bsp_expand_sphere_hits(s_collision_bsp_feature_hits const *hits, 
     transform4x3f const *matrix, real height, real thickness,
     long object_index, long position, s_collision_shape_buffer *collection);
 
-/* transforms a point by the matrix */
 PRIVATE __forceinline void sweep_transform_point(transform4x3f const *matrix, point3f const *point, point3f *out)
 {
     real x = point->x, y = point->y, z = point->z;
@@ -1286,7 +1287,7 @@ PRIVATE __forceinline void sweep_transform_point(transform4x3f const *matrix, po
     out->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
 }
 
-/* transforms a vector by the matrix: as for a point, but without the position */
+/* Translation affects the start of the sweep but leaves its displacement unchanged. */
 PRIVATE __forceinline void sweep_transform_vector(transform4x3f const *matrix, vector3f const *vector, vector3f *out)
 {
     real x = vector->i, y = vector->j, z = vector->k;
@@ -1606,11 +1607,9 @@ bool collision_trace_shapes(s_shapes const *shapes, point3f const *start,
 real *plane_unproject_point(real const *plane, real const *point, short axis, byte side, real *out);
 real magnitude3d(vector3f const *v);
 
-// Moves the center of a sphere away from the surfaces near it and shrinks its radius to the room there. For
-// each surface that the sphere reaches, a line through the center, along the way to the nearest place of the
-// surface, gives a free stretch. The new center is the mean of the middles of these stretches, the new radius
-// half the shortest one. If the center lies on surfaces, only those count, with a line along the normal, to
-// the front only. Returns false and the sphere as it was if radius is 0 or no surface is near.
+// Fits a sphere by tracing from its center against nearby shapes. The new center is the average of the
+// free segments' midpoints and the radius is half the shortest segment. A nonpositive radius or no
+// qualifying prism leaves the sphere unchanged and returns false.
 // @retail 0x16a8e0
 bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
@@ -1693,6 +1692,7 @@ bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *poi
 			}
 			else
 				separation = nearest_squared;
+			// This test uses separation in the plane and ignores the center's distance from the plane.
 			if (radius * radius > separation)
 			{
 				vector3f direction;
@@ -1705,6 +1705,8 @@ bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *poi
 					if (normalize3d(&direction) > 0.01f)
 						use_normal = false;
 				}
+				// Within 0.01 units of the chosen point, trace only along the outward normal.
+				// If any such segments exist, they alone determine the fit.
 				if (use_normal)
 				{
 					vector3f ray;

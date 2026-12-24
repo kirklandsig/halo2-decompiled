@@ -7,7 +7,8 @@
 extern descriptor_callback const g_havok_multisphere_callback_table[6];
 extern c_havok_type_descriptor g_havok_rounded_shape_parent_type;
 
-// The array starts at byte offset 4. Each vector holds a sphere centre followed by its radius.
+// The array header starts at byte offset 4 in the creation data. Each vector holds a sphere centre
+// followed by its radius.
 static s_havok_type_member const sphere_members[] = {
 	{ "spheres", 0, 19, 12, 0, 4 }
 };

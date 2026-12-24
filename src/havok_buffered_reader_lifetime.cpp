@@ -5,7 +5,7 @@
 
 bool __cdecl havok_object_is_cache_resident(long value);
 
-// The first function of every stream: destroys it, and frees its memory if flags is 1.
+// The first virtual slot destroys the source. Passing 1 also frees its memory.
 class c_havok_stream_deletion_view
 {
 public:

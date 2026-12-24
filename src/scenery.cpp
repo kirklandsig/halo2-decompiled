@@ -133,7 +133,8 @@ long lightmap_find_object_entry(s_scenery_location *location, long value);
 
 short scenery_get_lightmap_policy(long scenery_index);
 
-/* Match the placement and collision model checksum to a lightmap entry. Store NONE if no entry applies. */
+/* Match the placement and render model checksum to a lightmap entry. Despite its name,
+   collision_model_index here reads the render model reference. Store NONE if no entry applies. */
 // @retail 0x10a820
 void scenery_find_lightmap_entry(long scenery_index)
 {
@@ -235,7 +236,7 @@ void __stdcall scenery_apply_scenario_placement(long scenery_index, s_scenery_pl
 	object_refresh_cluster_record(scenery_index);
 }
 
-// Puts the scenery's root matrix in the space of the object its animation is relative to.
+// Apply the reference object's first node transform to the scenery's root matrix.
 // @retail 0x10a390
 void __stdcall scenery_adjust_root_matrix(long scenery_index, transform4x3f *matrix)
 {
@@ -503,8 +504,9 @@ struct s_scenery_graph_view
 struct s_physics_node_matrices;
 bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index);
 
-/* Scenery must belong to a cluster. Without physics shapes, each variant in the tested model regions
-   must have one collision shape. */
+/* Scenery in a cluster qualifies immediately if it has a physics model. Otherwise at least one
+   indexed model region must have parts, and every part in each such region must map to exactly one
+   collision BSP. */
 // @retail 0x10a520
 bool scenery_has_collision_surfaces(long object_index)
 {

@@ -263,8 +263,8 @@ struct s_cached_player_record
 	byte source_bytes[0x90];
 };
 
-// Fills a cached player from its identifier and properties. A highest level of 0xff is not known and is taken
-// from previous, which may be null.
+// Fills a cached player from its identifier and properties. If the highest level is unknown (0xff),
+// the player keeps the previous level when available and 0xff otherwise.
 // @retail 0x7f8b0
 void player_configuration_build(s_cached_player_view *result, const s_cached_player_identity *identity,
 	const s_cached_player_source *source, const s_cached_player_view *previous)
@@ -319,8 +319,9 @@ void player_configuration_cache_mark_met(long index)
 struct s_player_appearance;
 bool player_appearance_is_valid(s_player_appearance *appearance);
 
-// Tells whether the cache is sound: its version is 8, the entries are sorted and have valid appearances and
-// identifiers, and each chain visits every entry once.
+// Checks version 8, the entry count, strict identifier order, appearances and identifier flags.
+// Each chain must visit every entry once unless both ends are -1, which skips that chain even
+// when the cache contains players.
 // @retail 0x80660
 bool player_configuration_cache_is_valid(void)
 {
@@ -599,8 +600,9 @@ void player_configuration_cache_build_write_requests(long record_capacity, s_cac
 #include <xtl.h>
 #include <wchar.h>
 
-// Stores the names and numbers that were read from the statistics and marks the players as refreshed. A
-// player for whom some value is missing keeps the old data but also counts as refreshed.
+// Stores the name and numbers only if all four values are present. A missing value (type 0)
+// preserves the old data but still counts as a refresh. An unexpected type or a null string
+// pointer for type 4 prevents the refresh.
 // @retail 0x80aa0
 void player_configuration_cache_store_read_results(s_cache_property_record *records, long count)
 {
@@ -662,14 +664,16 @@ struct s_profile_record;
 void player_configuration_reset(s_profile_record *record);
 long player_configuration_cache_insert(const s_cached_player_identity *identity, long position, const s_cached_player_source *source);
 
+// The wrappers limit inline expansion to match the original's code.
 #pragma inline_depth(0)
 static __forceinline void player_configuration_cache_mark_updated_met(long index)
 {
  player_configuration_cache_mark_met(index);
 }
 #pragma inline_depth(8)
-// Stores the properties of a player, who is added if new. local marks a local player, whose changes are
-// written to the statistics later, and recent one met recently.
+// Adds or updates the player and queues changed local properties for a statistics write.
+// Every update moves the player to the front of the meeting list. A true recent flag marks
+// the player as recently met, and false leaves that mark unchanged.
 // @retail 0x80490
 void player_configuration_cache_update_player(const s_cached_player_identity *identity, const s_cached_player_source *source,
 	bool local, bool recent)
@@ -868,8 +872,8 @@ bool g_player_configuration_cache_save_enabled;
 dword g_player_configuration_cache_save_time;
 bool player_configuration_cache_save(void);
 
-// Saves a changed cache at most every ten seconds, and marks the players who were not refreshed for more than
-// 7.2 hours (72 units of six minutes) as due.
+// When saving is enabled, retries a dirty cache only after more than ten seconds since the last attempt.
+// Players are due for refresh when the six-minute counter advances by more than 72 (7.2 hours).
 // @retail 0x80390
 void player_configuration_cache_update(void)
 {

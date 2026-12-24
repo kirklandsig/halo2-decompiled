@@ -64,8 +64,8 @@ void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 void object_wake_with_parents(long object_index);
 void biped_on_platform_removed(long object_index);
 
-/* Takes an object out of the list and wakes the weapons, equipment, garbage and bipeds it carried. The last
-   object of the list fills the gap. */
+/* Removes a carrier and fills the gap with the last index. Wakes active weapons, equipment, garbage
+   and bipeds it carries or carried last tick, except those marked for deletion. */
 // @retail 0x109400
 void __stdcall object_list_erase(long object_index)
 {

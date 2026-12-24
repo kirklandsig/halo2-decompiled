@@ -7,8 +7,7 @@
 
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
-// Waits until no read from a map is left on the asynchronous task queue. Reads from maps have the categories
-// 2 to 6 there.
+// Waits for map read categories 2 through 6 to empty in turn. Earlier categories are not checked again.
 // @retail 0x213890
 void cache_files_wait_for_reads(void)
 {
@@ -25,7 +24,7 @@ extern char const *g_map_slot_suffix;
 char *string_format_bounded(char *buffer, long maximum_count, const char *format, ...);
 
 // Deletes the cache files of the slots from first up to but not including last. Each slot is tried on both
-// drives that hold cache files, and the error of a missing file is cleared at the end.
+// drives that hold cache files. The last error is cleared unconditionally after the loop.
 // @retail 0x2138f0
 void __stdcall cache_files_delete_range(long first, long last)
 {

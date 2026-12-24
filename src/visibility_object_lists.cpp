@@ -29,7 +29,7 @@ struct s_visibility_object_lists
 	s_visible_object_list *effects;
 };
 
-/* An object. The flag hidden is set for an object that has lightmap models. */
+/* Here hidden is the bit that marks objects with lightmap models. */
 struct s_visibility_object_view
 {
 	long definition_index;
@@ -50,10 +50,9 @@ static inline s_visibility_object_view *visibility_object_get(long object_index)
 	return ((s_visibility_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-/* Prepares the lists for the shadow of one object. Only this object still casts a shadow, and the shadow
-   falls on the level, on objects with lightmap models and on those of the types in type_mask (bit 1 << type).
-   The object itself gets it only with field_b4, and an object whose model has no render model loses all its
-   flags. For an object without a model the list of clusters is emptied, which leaves the shadow out. */
+/* Only the selected object can keep its shadow flag. It can receive its own shadow only with field_b4.
+   Other objects can receive it if they have lightmap models or their type bit is set in type_mask.
+   Clusters and geometry instances keep their lighting flags. */
 // @retail 0x165a20
 void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long object_index, bool field_b4,
 	dword type_mask)
@@ -75,6 +74,7 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 				{
 					short flags;
 
+					/* Without a render model the selected object loses all flags. */
 					if (*(long *)(g_tag_instances[*(long *)(definition + 0x38) & 0xffff].bytes + 4) != NONE)
 					{
 						flags = list->flags[(short)i];
@@ -112,6 +112,7 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 		}
 		else
 		{
+			/* Without a model, clear the cluster list so the shadow pass skips this object. */
 			lists->lights->count = 0;
 		}
 	}

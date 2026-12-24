@@ -1,10 +1,11 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): sets the normal that the contacts of a pair of boxes share. Contacts
-// whose own normals turn away from it are dropped later (havok_box_prune_misaligned_contacts).
+// Sets the shared contact normal for two boxes. If the pair has a saved normal in the second
+// box's frame, havok_box_prune_misaligned_contacts then drops contacts that point too far away.
 #include <xmmintrin.h>
 
-// A contact that is being tried. distance is not a length here but the side of the face, 1 or -1. type is the
-// face's axis, 0 to 2 on the first box and 3 to 5 on the second, or a higher value for two edges.
+// For a face contact, distance gives the sign of the direction from the first box to the second
+// along the chosen axis (1 or -1). type identifies that axis on the first box (0 to 2) or the
+// second (3 to 5). Higher values identify edge contacts.
 struct s_havok_box_normal_source
 {
 	char pad_0[0x20];
@@ -14,7 +15,7 @@ struct s_havok_box_normal_source
 	unsigned short type;
 };
 
-// A flag passed by value.
+// The caller says whether the contact is new, but this choice of normal is the same either way.
 struct s_havok_new_contact_flag
 {
 	s_havok_new_contact_flag(bool value_) : value(value_) {}

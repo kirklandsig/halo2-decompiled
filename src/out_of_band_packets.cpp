@@ -45,7 +45,6 @@ static inline void stream_finish_writing(s_bitstream *stream)
 	stream->mode = 2;
 }
 
-// Sends the collected packet, if there is one.
 // @retail 0x7b330
 void network_message_gateway_send_pending_messages(s_network_message_gateway *gateway)
 {
@@ -58,8 +57,8 @@ void network_message_gateway_send_pending_messages(s_network_message_gateway *ga
 	}
 }
 
-// Sends the collected packet now if it is for this address. network_observer_channel_forget_address calls
-// this before it drops the address.
+// network_observer_channel_forget_address flushes pending messages before dropping the address.
+// Both this check and the queue compare only the address bytes and their length, ignoring the port.
 // @retail 0x7b390
 void network_message_gateway_send_pending_messages_to_address(s_network_message_gateway *gateway, s_network_address_and_port const *address)
 {
@@ -102,9 +101,9 @@ static __forceinline void gateway_stream_begin(s_bitstream *stream)
 	}
 }
 
-// Adds a message to the packet for an address, first sending the packet if it is full or for another
-// address. object is the gateway and destination a pointer to the address. A message that does not fit into
-// an empty packet of 0x518 bytes is dropped and the result is false.
+// object is the gateway and destination points to the address. A change of address sends the old packet.
+// If the message leaves no room for the final zero bit, undo it, send any earlier messages and retry.
+// Failure in a fresh 0x518-byte packet returns false and leaves that empty packet pending.
 // @retail 0x7b140
 bool __stdcall network_message_of_band_queue(void *object, long destination, long type, long size, void *message)
 {

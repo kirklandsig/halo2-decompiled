@@ -1,7 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 
-// The regular update of the four local player slots: it passes the controllers' input on to the menus, notes
-// what is plugged in, and collects what the online service answers about the clans of the online users.
+// Each update sends controller input to the menus, tracks connected devices and refreshes
+// the status shown to friends and clan details for the four local player slots.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,13 +9,13 @@
 #include <xonline.h>
 #include <string.h>
 
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
+#if !GAME_BUILD // The PC build reads the time from the window manager in globals.h.
 extern dword g_window_manager_time_ms;
 #endif
 
-// A slot of g_player_slots. The low bits of flags tell what is there: bit 0 the controller, bits 1 and 2 a
-// memory unit in its first and second socket, bit 3 a player who can talk. team is the clan of the online
-// user and member their membership in it; the two tasks look these up.
+// In each slot of g_player_slots, bit 0 marks a connected controller. Bits 1 and 2 mark memory
+// units in its first and second sockets. Bit 3 means the player can talk. The two tasks look up
+// the user's clan (team) and membership in that clan (member).
 struct s_slot_update_view
 {
 	union
@@ -74,10 +74,9 @@ PRIVATE inline bool slot_update_connected(short index)
 	return g_input_globals.gamepads[index] != 0;
 }
 
-// Updates the menu input and the four slots. A waiting menu event goes first, one at each update; without one
-// the controllers are read, unless menu input is blocked. For each slot it refreshes the flags and polls the
-// clan lookup, which starts the lookup of the clan's members. A slot whose clan arrived sends its record to
-// the session.
+// Dispatches one queued event even when menu input is blocked. Only an empty queue allows fresh
+// input. The first clan returned starts a member lookup and triggers a session update without
+// waiting for that lookup to finish.
 // @retail 0x18f62b
 void player_slots_update()
 {

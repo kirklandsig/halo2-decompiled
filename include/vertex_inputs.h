@@ -1,4 +1,4 @@
-/* The search for an input of a vertex program by its type, for code that sets such an input itself. */
+/* Code that supplies vertex data uses the input type to find the register to fill. */
 
 #ifndef VERTEX_INPUTS_H
 #define VERTEX_INPUTS_H

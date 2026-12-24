@@ -11,9 +11,9 @@ bool path_build_animation_start_transform(long object_index, long mode, long set
 	vector3f const *forward, transform4x3f *out);
 bool path_find_reachable_sector(point3f const *origin, point3f const *target, long sector_index, long *output_sector);
 
-// Finds where the actor has to stand to start its cover animation (pose_type 1 to 3, each with an alternate
-// one) when that is placed at cover_point. False when it has no such animation or the way there from origin
-// is blocked. Without an actor the point is cover_point itself. The two outputs are optional.
+// Tests whether the actor can reach the start of cover pose 1, 2 or 3 or its alternate animation.
+// The start uses the height of cover_point. Without an actor the test uses cover_point itself.
+// Both outputs are optional. A missing animation or a blocked horizontal approach gives false.
 // @retail 0x29da40
 bool __stdcall firing_position_find_cover_start(long actor_index, s_path_node_position const *origin, long sector_index,
 	short pose_type, bool alternate, point3f const *cover_point, vector3f const *cover_direction,
@@ -118,9 +118,9 @@ __forceinline void path_mark_flight_group(dword *marks, short const &group_index
 	marks[group_index >> 5] |= 1 << (group_index & 31);
 }
 
-// Adds the points of the flight groups that are linked to a firing area, until the list has 30. The area is
-// range_index in the scenario's zone block_index. It stops altogether at the first group that is in the list
-// already, so the groups linked after that one are left out. marked_groups has a bit for each of 64 groups.
+// Adds up to 30 points in total from flight groups linked to area range_index in zone block_index.
+// The 64 bits in marked_groups let the loop skip repeated links within this area. A group already
+// in the list before this call ends collection immediately.
 // @retail 0x29db90
 void path_collect_area_flight_points(s_flight_point_list *list, short block_index, short range_index)
 {
@@ -163,6 +163,7 @@ void path_collect_area_flight_points(s_flight_point_list *list, short block_inde
 								if (list->point_count >= 30)
 									return;
 							}
+							// The repeated limit check matches the original code.
 							if (list->point_count >= 30)
 								return;
 						}

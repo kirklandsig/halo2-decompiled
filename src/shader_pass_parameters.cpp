@@ -183,7 +183,8 @@ PRIVATE inline byte const *material_parameters(long tag)
 }
 
 // The four indices select a material group, stage, pass and variant in that order. A new material
-// or pass reloads the fixed values. A switch can change the pixel program within the same pass.
+// tag or a different pass record reloads the fixed values. A switch can change the pixel program
+// within the same pass.
 // @retail 0x16b90
 void __stdcall shader_pass_apply(byte *state, long tag, long first, long second,
     long third, long fourth, real scale)
@@ -569,8 +570,8 @@ struct s_shader_function_curve
 real tag_function_evaluate_fraction(void const *function, real input, real range);
 
 // The context supplies the input and, for curves with two ranges, the blend between them.
-// Input index zero uses frame time divided by the period. Only periodic curves (type 3)
-// keep the whole cycles as well as the fractional part.
+// Input index zero uses frame time divided by the period and requires curve data to read the type.
+// Only periodic curves (type 3) keep the whole cycles of this time input.
 // @retail 0x1b230
 real shader_function_evaluate(s_shader_function_curve const *definition, long input_index, long range_index, real period)
 {
@@ -743,8 +744,8 @@ PRIVATE __forceinline real shader_curve_remap(s_shader_function_curve const *cur
     return value;
 }
 
-// Component 4 samples an RGB color and defaults to white if the curve is empty. For a single
-// component, mode 1 inverts the value and modes 2 through 5 use cosine or sine over one turn.
+// After evaluation, component 4 samples an RGB color or uses white if the curve is empty.
+// For a single component, mode 1 inverts the value and modes 2 through 5 use cosine or sine over one turn.
 // @retail 0x1b580
 bool shader_animated_parameter_evaluate(long unused, byte const *definition, long component, long mode, real *out)
 {
@@ -1054,8 +1055,9 @@ PRIVATE inline void value_pair_clear(real *values, long first)
     values[first + 1] = 0.0f;
 }
 
-// Selectors 0 through 3 write one scalar component and 4 writes RGB. Selectors 5 through 20
-// combine texture width and height with zeros and ones. Texture index zero gives a size of one by one.
+// Selectors 0 through 3 write one scalar component and 4 copies a three-component vector.
+// Selectors 5 through 20 combine texture width and height with zeros and ones.
+// Texture index zero gives a size of one by one.
 // @retail 0x1b2c0
 bool shader_input_get_components(byte const *state, real *out, long index, long component, long texture, long mode)
 {
@@ -1477,8 +1479,9 @@ void __stdcall shader_submit_changed_pixel_constants(byte *state)
         D3DDevice_SetRenderState(D3DRS_PSFINALCOMBINERCONSTANT1, *(dword *)(state + 0x14d4));
 }
 
-// The last four ranges in the animation record supply render states, sampler states, pixel colors
-// and vertex values. The pass has already applied the texture animation in the first range.
+// Here stage selects the material group and group selects the stage within it, as passed by shader_pass_apply.
+// The pass has already applied the texture animation in the first range. The last four ranges supply
+// render states, sampler states, pixel colors and vertex values.
 // @retail 0x17420
 void shader_pass_apply_animations(byte *state, long stage, long group, long pass, long variant)
 {

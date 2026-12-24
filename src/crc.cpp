@@ -53,7 +53,8 @@ void crc32_add_bytes(
 	*crc_reference = crc;
 }
 
-// Fills the table with the checksum of each byte value. The counters are short to match the original's code.
+// Each entry gives the CRC for one byte with an initial value of zero instead of CRC_NEW.
+// The counters are short to match the original's code.
 // @retail 0x163c00
 PRIVATE void crc32_build_table(
 	dword *crc_table)

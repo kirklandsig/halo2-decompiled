@@ -14,9 +14,8 @@ bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f cons
 	real *speed_out, real *time_out, real *distance, real *vertical_speed, real *horizontal_speed);
 real vector3f_normalize_get_length(vector3f *vector);
 
-// Finds the velocity with which a creature leaps to a point. The solver overwrites speed with the slowest
-// speed that reaches the point. If the given speed was too slow, a second try is made at 0.01 above the
-// slowest one, as long as that is below maximum_speed.
+// Finds the velocity for a leap to the target. If the first attempt fails and the minimum speed is
+// positive and below maximum_speed, it retries at the minimum plus 0.01. The retry can exceed the limit.
 // @retail 0x2900b0
 bool swarm_creature_solve_launch_velocity(long object_index, point3f const *target_position, real speed, real maximum_speed, vector3f *launch_velocity)
 {
@@ -157,8 +156,8 @@ struct s_swarm_center_view
 	long first_creature_index;
 };
 
-// The wander part of a character's swarm settings. The times are in seconds. A component of the wander
-// direction below the threshold counts as 0.
+// Wander blend times are in seconds. Horizontal components whose absolute value falls below the
+// selected threshold are set to zero.
 struct s_swarm_wander_settings
 {
 	byte field_0[0x14];

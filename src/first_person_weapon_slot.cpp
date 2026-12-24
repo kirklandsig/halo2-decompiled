@@ -4,7 +4,7 @@
 #include "base_definitions.h"
 #include "first_person_storage.h"
 
-/* the slots of s_first_person_user (first_person_users.cpp); key is the weapon object */
+/* Each key holds the weapon_index of an s_first_person_weapon in first_person_users.cpp. */
 struct s_first_person_slot_view
 {
 	long key;
@@ -22,7 +22,7 @@ typedef char assert_first_person_group_size[(sizeof(s_first_person_slots_view) =
 
 void *g_first_person_users;
 
-// Returns which of a user's two first person weapons is the given weapon object, or -1.
+// Returns the first matching slot or -1. Passing NONE as the weapon finds the first empty slot.
 // @retail 0x16658d
 long first_person_user_find_weapon_slot(long group_index, long key)
 {

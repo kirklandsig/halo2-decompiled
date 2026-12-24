@@ -38,8 +38,9 @@ static inline s_effect_unit *effect_unit_get(long object_index)
 void player_powerup_effect_begin(long player_index, short effect);
 void player_extend_timed_effect(long player_index, short effect);
 
-// Adds time to a timed power-up and starts it if it is not running. Outside multiplayer it renews one that is
-// running. Camouflage is refused, with false, while the camouflage of the unit is on (bit 3 of its flags).
+// Returns false without adding time if effect 0 is requested while unit flag bit 3 indicates camouflage.
+// Otherwise adds ticks in all modes and starts an idle effect. Outside multiplayer, a running camouflage
+// timer also restores the unit's camouflage flags.
 // @retail 0x152000
 bool player_powerup_add_time(long player_index, short effect, short ticks)
 {

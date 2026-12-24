@@ -456,6 +456,7 @@ void hill_ring_draw(long tag, long group, long variant, long pass, void *context
                 *(bool *)((byte *)g_shader_storage.binding_cache + 0x20c) = true;
             vertex_shader_apply(g_shader_storage.binding_cache);
         }
+        // The repeated shader call matches the original's code.
         vertex_shader_apply(g_shader_storage.binding_cache);
         texture_stages_apply();
         D3DDevice_Begin(D3DPT_TRIANGLESTRIP);
@@ -484,6 +485,7 @@ void hill_ring_draw(long tag, long group, long variant, long pass, void *context
             if (uv != NONE)
                 D3DDevice_SetVertexData2f(uv, texture_position, 0.0f);
             D3DDevice_SetVertexData4f(0, top.x, top.y, top.z, 1.0f);
+            // The texture advances after each vertex by the length of the edge that ends there.
             long previous = index != 0 ? step - 1 : count - 1;
             point2f const *vertex = &vertices[index];
             double edge_x = (double)vertices[previous].x - (double)vertex->x;

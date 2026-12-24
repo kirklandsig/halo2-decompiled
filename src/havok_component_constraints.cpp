@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Builds a constraint of the physics library for every joint of an object's physics model whose two ends
-   belong to two different rigid bodies of the component. */
+/* Turns intact physics model joints into constraints between rigid bodies or between a body
+   and the fixed world. */
 #include "base_definitions.h"
 #include "havok_components.h"
 #include "globals.h"
@@ -12,8 +12,7 @@
 #include "physics_constraint_iterator.h"
 bool damage_constraint_is_broken(long object_index, long key_a, long key_b);
 
-/* the rigid body of the component that each node of the model belongs to, NONE for none; unlisted stands for
-   the bodies without a node */
+/* Each node maps to a body index or NONE. The unlisted entry covers bodies without a node. */
 struct s_list_rigid_bodies
 {
 	long count;
@@ -23,8 +22,7 @@ struct s_list_rigid_bodies
 
 s_list_rigid_bodies *havok_component_map_node_bodies(long object_index, s_list_rigid_bodies *rigid_bodies);
 
-/* the place and axes of a joint in the frame of each of its two nodes; node_b is NONE for a joint that holds
-   the body to the world */
+/* Each frame locates the joint in its node's coordinates. A world joint has node_b set to NONE. */
 struct s_component_frame_pair
 {
 	long unknown00;
@@ -53,9 +51,8 @@ void havok_constraint_resolve_body_frames(hkTransform *frame_a, s_havok_componen
 	s_component_frame_owner *owner, s_component_frame_map const *mapping, hkTransform *frame_b,
 	hkRigidBody **body_a, hkRigidBody **body_b, s_component_frame_pair const *pair);
 
-/* A joint as the physics model holds it: its frames, then the link between nodes that it belongs to. The link
-   (s_component_joint_override_group) lists its joints by kind and index, each with a friction that replaces
-   the joint's own unless it is 0. */
+/* The joint's link lists overrides by kind and index. A nonzero strength replaces the friction
+   of a limited hinge or ragdoll joint. Sliders always use their own friction. */
 struct s_component_joint
 {
 	s_component_frame_pair frames;
@@ -95,14 +92,14 @@ struct s_component_joint_angles
 	real strength;
 };
 
-/* a spring */
+/* A spring specifies the distance between its anchors at rest. */
 struct s_component_joint_kind3
 {
 	byte unknown00[0x78];
 	real rest_length;
 };
 
-/* a slider */
+/* A slider limits travel along its axis. */
 struct s_component_joint_kind5
 {
 	byte unknown00[0x78];
@@ -175,7 +172,6 @@ struct s_havok_prismatic_frames
 		__m128 const *axis_b, __m128 const *perpendicular_a, __m128 const *perpendicular_b);
 };
 
-/* the constraints of the joint kinds 3, 4 and 5 */
 typedef c_havok_spring c_component_joint_3;
 typedef c_havok_ball_socket c_component_joint_4;
 typedef c_havok_prismatic c_component_joint_5;
@@ -184,7 +180,6 @@ void havok_component_add_constraint(s_havok_component *component, s_havok_contac
 byte *__fastcall havok_world_get_fixed_body(hkWorld *world);
 extern hkWorld *g_physics_simulation_world;
 
-/* the rigid body a node of the model belongs to */
 static __forceinline char rigid_body_list_get(s_list_rigid_bodies const *bodies, long node)
 {
 	return node == NONE ? bodies->unlisted : bodies->lists[node];
@@ -192,7 +187,7 @@ static __forceinline char rigid_body_list_get(s_list_rigid_bodies const *bodies,
 
 /* Builds the constraint of one joint between its two rigid bodies. The kinds are 0 hinge, 1 hinge with
    limits, 2 ragdoll joint, 3 spring, 4 ball and socket, 5 slider. Angles change from degrees to radians, and
-   a pair of limits may stand in either order. The limits of a hinge also change their sign. */
+   angular limits may come in either order. Hinge angles change sign. Sliders keep the given order. */
 static __forceinline s_havok_contact_entities *joint_constraint_create(s_havok_component *component, s_physics_model_owner *owner,
 	s_list_rigid_bodies *bodies, s_component_joint *joint, s_physics_constraint_iterator *iterator, long type, long index)
 {
@@ -251,6 +246,7 @@ static __forceinline s_havok_contact_entities *joint_constraint_create(s_havok_c
 				&frame_a.m_rotation.m_col1.m_quad, &frame_b.m_rotation.m_col1.m_quad);
 			info.twist_low = (angles->twist_minimum > angles->twist_maximum ? angles->twist_maximum : angles->twist_minimum) * 0.01745329238474369f;
 			info.twist_high = (angles->twist_minimum > angles->twist_maximum ? angles->twist_minimum : angles->twist_maximum) * 0.01745329238474369f;
+			// The ragdoll uses sines for the plane limits and the cosine of the larger cone angle.
 			info.plane_low = (real)sin((angles->plane_minimum > angles->plane_maximum ? angles->plane_maximum : angles->plane_minimum) * 0.01745329238474369f);
 			info.plane_high = (real)sin((angles->plane_minimum > angles->plane_maximum ? angles->plane_minimum : angles->plane_maximum) * 0.01745329238474369f);
 			info.cone_limit = (real)cos((angles->cone_minimum > angles->cone_maximum ? angles->cone_minimum : angles->cone_maximum) * 0.01745329238474369f);
@@ -298,10 +294,8 @@ static __forceinline s_havok_contact_entities *joint_constraint_create(s_havok_c
 	return constraint;
 }
 
-// Adds a constraint for each joint of the model that damage has not broken, if its ends belong to two
-// different bodies and the first one is not fixed. A joint whose second node has no body is left out. The
-// component gets the flag 0x400 (is_constrained_to_world) when a joint holds one of its bodies to the world,
-// and it has no main body any more when that is the main body.
+// An intact joint needs a nonfixed first body and a different second body. For a world joint,
+// both the second node and its body mapping must be NONE.
 // @retail 0x1d77d0
 void __stdcall havok_component_build_constraints(s_havok_component *component, s_physics_model_owner *owner)
 {
@@ -332,6 +326,8 @@ void __stdcall havok_component_build_constraints(s_havok_component *component, s
 			}
 		}
 	}
+	// Only the first world constraint sets is_constrained_to_world (0x400) and gets checked
+	// against the main body. If it holds that body, the component clears both main indices.
 	component->flags &= ~0x400;
 	for (long i = 0; i < component->constraints.size; i++)
 	{

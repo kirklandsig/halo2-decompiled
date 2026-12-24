@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr /GL-
-/* Tells whether a controller port is playing or recording voice mail. It is a file of its own, with its own
-   build flags and the standard calling convention, to match the original's code. */
+/* Tells whether a controller port is playing or recording voice mail.
+   The build flags and standard calling convention match the original's code. */
 
 #include "base_definitions.h"
 #include <xtl.h>

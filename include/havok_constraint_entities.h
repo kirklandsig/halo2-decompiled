@@ -13,7 +13,7 @@ public:
 	char unknown0c[0x88 - 0xc];
 	void **listeners;
 	long listener_count;
-	// -1 for a listener that is not in the list
+	// Returns -1 if the listener is absent.
 	long index_of(void *listener) const
 	{
 		for (long i = 0; i < listener_count; i++)

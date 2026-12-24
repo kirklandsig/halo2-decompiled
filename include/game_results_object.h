@@ -1,7 +1,6 @@
-/* The results of a multiplayer game in one object, g_game_results: a few bytes that say whether they are
-   being recorded, then the record itself, from the field valid on. The record is cleared for each game,
-   sent to the other machines, shown after the game and uploaded. The names g_game_results_... are the
-   object's fields. */
+/* g_game_results holds recording flags and event tracking data followed by the multiplayer results
+   starting at valid. The host sends changes to other machines. The final results supply the postgame
+   statistics screen and can be uploaded. */
 
 #ifndef GAME_RESULTS_OBJECT_H
 #define GAME_RESULTS_OBJECT_H
@@ -12,14 +11,14 @@
 struct s_game_results
 {
 	byte enabled;                         /* the game is being recorded */
-	byte locked;                          /* set between rounds, when nothing may be added */
+	byte locked;                          /* blocks counter changes and new events between rounds */
 	byte is_receiving_from_host;          /* the host sends this machine the running results */
 	byte unknown03;
 	dword sample_index;                   /* the next place in samples */
-	dword event_time;                     /* when game_results_record_objective_holder last stored an event */
+	dword event_time;                     /* start time or last attempt to log a holder, in seconds */
 	byte unknown0c[0x10 - 0xc];
 	byte valid;                           /* set once game_results_start has filled in the record */
-	byte final;                           /* the game is over and the results no longer change */
+	byte final;                           /* the results are ready for postgame queries */
 	byte is_incomplete;                   /* the map was left before the game ended */
 	byte unknown13;
 	long variant_index;                   /* the matchmaking hopper the game was started from, or -1 */

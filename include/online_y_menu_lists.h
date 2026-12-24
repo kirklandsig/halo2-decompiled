@@ -57,8 +57,8 @@ struct s_name_request
 typedef char assert_name_request_size[(sizeof(s_name_request) == 0x78) ? 1 : -1];
 typedef char assert_name_request_friend[(offsetof(s_name_request, friend_) == 4) ? 1 : -1];
 
-/* flag 2 keeps the clan details that were looked up for the player, 1 drops them, and 0 drops them and
-   looks them up again. */
+/* Flag 2 keeps the previous clan details and lookups. Flags 1 and 0 clear them. Flag 0 also starts
+   a lookup for a non-guest player with a valid ID if a signed-in controller is available. */
 void __stdcall window_manager_set_target_player(s_name_request *request, long flag);
 
 /* Gets the game's flags of the friend with this id (see online_friend_state_get_flags), or 0 for anyone

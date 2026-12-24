@@ -26,7 +26,7 @@ void window_manager_set_campaign_difficulty(long value);
 void dialog_ok_show(long a, long dialog_id, long b, short user_flags, dialog_choice_callback chosen, dialog_closed_callback closed);
 void __stdcall variant_category_screen_open(long type, long a, long b, word user_flags);
 
-/* the settings that open a screen of their own (settings_and_options_screens.cpp) */
+/* These settings open separate screens defined in settings_and_options_screens.cpp. */
 void squad_settings_open_maps(s_controller_reference **controller);
 void squad_settings_open_game_types(s_controller_reference **controller);
 void squad_settings_open_levels(s_controller_reference **controller);
@@ -71,7 +71,7 @@ class c_squad_setting_list : public c_ui_item_list
 public:
 	c_squad_setting_list(word user_flags);
 
-	/* an event of type 6 opens the matchmaking playlists */
+	/* An event of type 6 opens the matchmaking playlists. */
 	virtual bool v10(s_widget_event *event);
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
@@ -83,15 +83,14 @@ public:
 	c_list_item_handler handler;
 };
 
-/* the squad settings screen */
 class c_squad_settings_screen : public c_ui_screen
 {
 public:
 	c_squad_settings_screen(long a, long b, word user_flags);
 
-	/* shows the name, the description, the value and the picture of the setting in focus */
+	/* Shows the name, description, value and picture of the setting in focus. */
 	virtual void v3();
-	/* a press of X (button 2) opens the privacy setting, but not when the lobby is offline */
+	/* A press of X (button 2) opens the privacy setting unless the lobby is offline. */
 	virtual bool v10(s_widget_event *event);
 	virtual void v18(void *parameters);
 	virtual screen_load_proc get_load_proc();
@@ -258,6 +257,7 @@ void c_squad_settings_screen::v3()
 		goto done;
 	case 3:
 	{
+		/* Despite its name, privacy holds the campaign difficulty here. */
 		short privacy;
 
 		name = 0x160005e3;
@@ -510,7 +510,8 @@ void __stdcall squad_settings_switch_to_campaign(c_squad_setting_list *list, s_c
 	}
 }
 
-// Switches the lobby to a custom game, restores its last map and variant and closes the screen.
+// Switches to a custom game and closes the screen. If the last map or variant is unavailable,
+// the first multiplayer map or the default rules take its place.
 // @retail 0x2bba66
 void __stdcall squad_settings_select_custom_game(c_squad_setting_list *list)
 {
@@ -528,7 +529,7 @@ void __stdcall squad_settings_open_matchmaking(c_squad_setting_list *list, s_con
 	list->get_screen()->start_animation(3);
 }
 
-/* Does the same as squad_settings_open_matchmaking; the original has one function for both. */
+/* The original uses squad_settings_open_matchmaking for both playlist choices. */
 void __stdcall squad_settings_change_playlist(c_squad_setting_list *list, s_controller_reference **controller)
 {
 	playlist_listing_screen_open((*controller)->controller_index, true);
@@ -545,7 +546,7 @@ bool c_squad_setting_list::v10(s_widget_event *event)
 	return ((c_widget *)this)->c_widget::v18((s_event *)event);
 }
 
-/* Does what the chosen entry stands for. */
+/* The low 16 bits of the selection identify a list record. Its item number selects the setting or mode. */
 // @retail 0x2bb801
 void c_squad_setting_list::handle_item(s_controller_reference **controller, long *item)
 {

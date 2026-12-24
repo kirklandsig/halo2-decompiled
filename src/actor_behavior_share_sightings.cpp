@@ -47,7 +47,7 @@ struct s_joint_participant_25
 };
 
 /* A joint (an element of g_joint_states) as this behavior uses it. A participant with status 0 has not
-   answered its invitation yet. The two times are -1 until someone supplies a sighting or a direction. */
+   answered its invitation yet. Each time stays at -1 until its sighting or direction has a valid time. */
 struct s_shared_sighting_joint
 {
 	short salt;
@@ -187,9 +187,9 @@ inline s_prop_search_callout_view *prop_get_search_callout_view(long index)
 	return (s_prop_search_callout_view *)(g_props->data + (index & 0xffff) * sizeof(s_prop_search_callout_view));
 }
 
-// Waits until no invited actor is left to answer, or for ten seconds, and then gives the actor the newest
-// sighting and direction of the joint. The others leave after their own delays. receives_updates is read from
-// this actor and not from the invited one, as in the original.
+// Waits while this actor receives updates and an invitee able to share has yet to answer. The wait ends
+// once the counter exceeds ten seconds. Each actor copies the latest sighting and nonzero direction on
+// exit. The actor that ends the exchange skips its exit delay, and a missing target ends all waits.
 // @retail 0x1b6450
 short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -278,7 +278,8 @@ short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot
 	return result;
 }
 
-// Invites the clump members that search for the same object (group 0x22) and returns how many there are.
+// Counts clump members added as candidates for an invitation. They must be able to share sightings
+// and be searching for the same object in group 0x22.
 // @retail 0x1b6740
 short __stdcall actor_behavior_share_sightings_invite(long actor_index, long leader_index, long a, long b)
 {

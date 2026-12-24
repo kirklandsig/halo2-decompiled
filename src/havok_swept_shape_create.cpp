@@ -31,7 +31,7 @@ struct s_havok_sweep_settings : s_havok_radius_description
 	s_havok_sweep_settings();
 };
 
-// The default speed threshold is 20 and the reduction is 5. The caller supplies the child.
+// The caller must supply a child before creating a swept shape from these settings.
 // @retail 0x2dc030
 s_havok_sweep_settings::s_havok_sweep_settings()
 {

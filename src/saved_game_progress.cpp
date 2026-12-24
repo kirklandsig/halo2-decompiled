@@ -163,7 +163,8 @@ void saved_game_show_progress(long controller, s_storage_request *request, long 
 		(long)saved_game_request_on_cleanup, (c_campaign_options_list *)request);
 }
 
-// Allocates and timestamps a save request while the game loop runs and optionally adds it to a group.
+// Only a running game loop can allocate a request. The display delay starts at allocation.
+// A new request starts marked complete so a batch can release it even if no write starts.
 // @retail 0x215454
 s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_group *slots, byte option)
 {

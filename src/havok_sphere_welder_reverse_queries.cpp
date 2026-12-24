@@ -7,8 +7,8 @@
 
 void __cdecl havok_tree_query_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
-// The value argument points to the caller's collector. The wrapper swaps the bodies and reverses
-// the contact normal before passing on each point.
+// The value argument points to the caller's collector. The wrapper swaps the bodies, moves each
+// contact point along the normal to the other body and reverses the normal before forwarding the hit.
 // @retail 0x2facf0
 void __cdecl havok_sphere_welder_reverse_proximity(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, long value)
 {

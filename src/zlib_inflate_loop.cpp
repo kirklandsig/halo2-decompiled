@@ -1,7 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
-/* The main loop of the game's copy of zlib 1.1.4 inflate: it reads the stream's header, has the blocks
-   decoded and compares the checksum at the end. The rest is in zlib_inflate_streams.cpp; this function has
-   its own file because it needs other compiler flags to match the original's code.
+/* The main loop of zlib 1.1.4 inflate decodes blocks and checks the header and final checksum
+   unless the stream is raw. This file uses separate flags to match the original's code.
    zlib is (C) 1995-2002 Jean-loup Gailly and Mark Adler. */
 
 #include "zlib_inflate_streams.h"
@@ -12,10 +11,9 @@
 /* Decodes the stream's blocks into its output. Returns 1 after the last block, -3 if the data is damaged. */
 long __stdcall zlib_block_decoder_run(s_block_state *blocks, s_inflate_stream *stream, long result);
 
-/* Inflates as much of the stream's input as it can. The state keeps the place, so a later call goes on where
-   the input ran out. Returns 0 after some progress, 1 at the end of the stream, 2 if the data needs a preset
-   dictionary (its checksum is then in stream->checksum), or a negative error: -2 for an unusable stream, -3
-   for damaged data, -5 for no progress. With flush 4 every stop before the end of the stream gives -5. */
+/* Resumes decoding and returns 1 at the end or 2 for a required dictionary whose checksum is in
+   stream->checksum. A pause returns 0 after progress or -5 without progress. Flush 4 changes 0 to -5.
+   An unusable stream gives -2 and damaged data gives -3. */
 // @retail 0x2cc9d0
 long zlib_inflate_stream_run(s_inflate_stream *stream, long flush)
 {
@@ -97,7 +95,7 @@ long zlib_inflate_stream_run(s_inflate_stream *stream, long flush)
 			stream->checksum = stream->state->sub.check.expected;
 			stream->state->mode = _inflate_dictionary_0;
 			return 2;
-		/* Reached only by calling again after the result 2. */
+		/* Calling again without supplying the requested dictionary puts the stream in the error state. */
 		case _inflate_dictionary_0:
 			stream->state->mode = _inflate_bad;
 			stream->message = "need dictionary";

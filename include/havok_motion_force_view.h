@@ -1,5 +1,5 @@
 // Force callbacks and sweep interpolation use these fields of a 0x110-byte motion.
-// This view exposes only the data and methods those operations need.
+// The diagonal inertia motion saves both velocities so it can reconstruct a pose within the step.
 
 #ifndef HAVOK_MOTION_FORCE_VIEW_H
 #define HAVOK_MOTION_FORCE_VIEW_H

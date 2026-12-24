@@ -12,7 +12,7 @@
 #include "slot_handler.h"
 
 void ai_object_get_position(long object_index, point3f *position);
-/* inlined in actor_transform_movement_input, as in the original */
+/* This call is inline in actor_transform_movement_input to match the original. */
 __forceinline void object_get_forward(long object_index, vector3f *forward);
 bool __stdcall actor_plan_path(long actor_index, long unknown);
 
@@ -111,9 +111,9 @@ void actor_update_path_following(long actor_index)
 	}
 }
 
-/* Checks whether the actor is within the radius of its destination. An actor on foot that may pass
-   through has arrived once it crosses the end of the last part of its path. A vehicle that may pass
-   through has also arrived when it is up to 0.5 farther away and its driver moves away from the point. */
+/* Without a vehicle, a pass-through goal ignores the radius and requires crossing the destination
+   plane on the last segment. Otherwise the actor must be inside the radius. For pass-through goals
+   in a vehicle, the radius grows by 0.5 if the unit is moving away from the destination. */
 // @retail 0x1f3230
 bool actor_has_reached_destination(long actor_index, real radius)
 {
@@ -260,7 +260,7 @@ bool actor_extend_movement_pause(long actor_index, short value)
 void axes_from_forward_and_up(vector3f const *in, vector3f const *up, vector3f *forward, vector3f *left, vector3f *out);
 
 // Converts a movement vector from the frame of the controlled object to that of the given forward direction.
-// Both frames take the world's up as their up direction.
+// Both frames use world up as a reference to find the left axis.
 // @retail 0x1f3e40
 void __stdcall actor_transform_movement_input(long object_index, vector3f const *forward, vector3f *vector)
 {
@@ -304,9 +304,9 @@ long game_time_seconds_to_ticks(real seconds);
 
 static __forceinline long real_to_long(real value);
 
-// Plays an idle animation (0x600005f) at random intervals, whose bounds in seconds are in the settings, and
-// stops it when the actor may no longer idle. An actor idles only without a command script, below alert
-// state 6, and where its behavior allows it: at rest (+0x484) or while moving (+0x485).
+// Requests idle animation 0x600005f outside vehicles at random intervals set in seconds.
+// Starting requires no command script, alert below 6 and permission to idle at rest or in motion.
+// Permission at rest can also keep an active idle playing while the actor moves.
 // @retail 0x1f3640
 void actor_update_idle_animation(long actor_index)
 {

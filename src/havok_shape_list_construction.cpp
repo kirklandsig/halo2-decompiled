@@ -9,7 +9,7 @@ c_physics_shape_list::c_physics_shape_list(c_havok_reference_counted **shapes, l
 	((c_havok_shape_list_storage *)this)->havok_shape_list_set_children((c_havok_referenced_object **)shapes, count, 0);
 }
 
-// Unless every child has a corresponding filter, the list uses null filters throughout.
+// If the shape and filter counts differ, each nonnull child gets a null filter.
 // @retail 0x2fc390
 c_physics_shape_list::c_physics_shape_list(s_havok_shape_list_info const *lists) :
 	c_shape_query_base(lists->shape_info)

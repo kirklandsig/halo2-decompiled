@@ -1,12 +1,10 @@
 #ifndef HAVOK_COLLIDABLE_BODY_H
 #define HAVOK_COLLIDABLE_BODY_H
-// Havok (third-party physics library): the record that collision queries take for each of the two sides: a
-// shape and where it is.
+// Collision queries use one record for each side of a shape pair.
 #include "havok_referenced_objects.h"
 
-// key is the shape's key in the collection it is a child of, or -1 if it stands on its own. placement is the
-// address of its placement, with the transform at 0x20, and parent the address of the record of the shape
-// it is a part of.
+// A standalone shape starts with key -1 and no parent. A child can carry a collection key and a
+// pointer to its parent record. The shape's transform is at offset 0x20 from the address in placement.
 struct s_havok_collidable_body
 {
 	c_havok_referenced_object *shape;

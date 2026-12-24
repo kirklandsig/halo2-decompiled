@@ -10,9 +10,9 @@
 #include "havok_bsp_rigid_body.h"
 
 struct s_table;
-/* Goes through the BSPs of a collision model: in each region (group) those of the permutation (sub) that is
-   chosen in bytes. position packs the place of current: first is the node that the BSP moves with, and item
-   its index in the permutation. */
+/* For each region, bytes selects the permutation whose BSPs the iterator visits. position packs four
+   indices for the current BSP, from low byte to high byte. They identify its node (first), its place in
+   the permutation (item), the permutation (sub) and the region (group). */
 struct s_iterator
 {
 	s_table *table;
@@ -66,7 +66,7 @@ struct s_bsp_trace_context
  long crossing_plane_index;
 };
 
-/* position is the packed place of the BSP that was hit, node its node and item its region */
+/* position packs the hit BSP's indices. Here item holds the region, which the iterator calls group. */
 struct s_lookup_ray_result
 {
  dword position;
@@ -96,7 +96,7 @@ static inline void transform4x3f_apply_point(transform4x3f const *matrix, point3
  result->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
 }
 
-/* transforms a vector by the matrix: as for a point, but without the position */
+/* The segment offset takes the same scale and rotation as its start point, without translation. */
 static inline void transform4x3f_apply_vector(transform4x3f const *matrix, vector3f const *vector, vector3f *result)
 {
  real i = vector->i, j = vector->j, k = vector->k;
@@ -111,9 +111,9 @@ static inline void transform4x3f_apply_vector(transform4x3f const *matrix, vecto
  result->k = matrix->up.k * k + matrix->left.k * j + matrix->forward.k * i;
 }
 
-// Finds the nearest hit of a line on the model. direction is the whole length of the line, and the fraction
-// of the hit is a part of it. flags are the test flags of collision_flags_to_test_flags. Breakable surfaces
-// always count as whole. Without a hit, the fraction is FLT_MAX.
+// Finds the nearest hit along the full offset direction, leaving the fraction at FLT_MAX on a miss.
+// Bit 4 of the flags from collision_flags_to_test_flags skips breakable surfaces. Otherwise they count
+// as intact. The leaf list describes the last BSP tested, even if an earlier BSP supplied the hit.
 // @retail 0x1eff40
 bool collision_model_trace_segment(s_lookup *lookup, long flags, const point3f *point,
  const vector3f *direction, s_lookup_ray_result *result)

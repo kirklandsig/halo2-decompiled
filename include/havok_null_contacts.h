@@ -1,4 +1,5 @@
-// Body pairs with collision response type 3 share a manager that discards all contacts.
+// If either body has collision response type 3, the pair uses the world's shared manager
+// that discards all contacts.
 #ifndef HAVOK_NULL_CONTACTS_H
 #define HAVOK_NULL_CONTACTS_H
 

@@ -7,8 +7,8 @@
 
 real real_inverse_lerp_clamped(real a, real b, real c, bool flag);
 
-// Returns the gain of a sound at the distance c, from 0 to 1. It is 1 up to the minimum distance a, then
-// falls with the distance, and reaches 0 at the maximum distance b.
+// For a positive minimum a and a maximum b at least 0.0001 higher, gain is 1 up to a and 0 from b on.
+// Between them the linear fade is multiplied by a / c, where c is the distance.
 // @retail 0x192d70
 real sound_distance_get_gain(real a, real b, real c)
 {
@@ -32,9 +32,9 @@ static point3f const g_sound_speaker_direction_table[5] =
 	{ 0.7071067690849304f, 0.0f, 0.0f },
 };
 
-// Returns the gain of one of the five speakers for a sound from a direction, or 1 for any other speaker
-// number. With linear set it is 1 minus the square of half the distance d between the ends of the two
-// directions, and otherwise exp(-0.2 * 2^d).
+// Speakers 0 through 4 use the distance d between the tips of the sound and speaker vectors.
+// With linear set, gain is 1 - (d / 2)^2 clamped to [0, 1]. Otherwise it is exp(-0.2 * 2^d).
+// Other speaker numbers give a gain of 1.
 // @retail 0x192b90
 real sound_speaker_get_gain(point3f const *direction, long speaker, bool linear)
 {

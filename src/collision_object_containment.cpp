@@ -7,9 +7,9 @@
 #include "havok_bsp_surface_keys.h"
 
 struct s_table;
-/* Goes through the BSPs of a collision model: in each region (group) those of the permutation (sub) that is
-   chosen in bytes. position packs the place of current: first is the node that the BSP moves with, and item
-   its index in the permutation. */
+/* For each region, bytes selects the permutation whose BSPs the iterator visits. position packs four
+   indices for the current BSP, from low byte to high byte. They identify its node (first), its place in
+   the permutation (item), the permutation (sub) and the region (group). */
 struct s_iterator
 {
 	s_table *table;

@@ -8,14 +8,14 @@
 #include <xtl.h>
 #include "job_queue.h"
 
-/* a map to copy; a higher priority goes first */
+/* A waiting request can stop the current copy if its priority is equal or higher. */
 struct s_cache_copy_request
 {
 	char map_name[256];
 	long priority;
 };
 
-/* the bytes copied so far and the size of the map file */
+/* Progress counts bytes from the start of the file, including the 0x800 bytes reserved for the header. */
 struct s_cache_copy_progress
 {
 	long completed;
@@ -48,8 +48,8 @@ struct s_copy_header_view
 
 /* task is the number of the last file operation, and done turns true when it has finished. state is the step
    of cache_copy_advance, and slot the cache file that is written. result is 1 for a finished copy, 2 for one
-   that was stopped and 3 for one that failed. buffer is borrowed from the texture cache, which sets
-   reclaim_requested to get it back. checksum is that of the data copied so far. */
+   that was stopped and 3 for one that failed. buffer is borrowed from the texture cache, whose callback sets
+   reclaim_requested to get it back. The checksum excludes the header. */
 struct s_cache_copy_globals
 {
 	s_copy_header_view header;

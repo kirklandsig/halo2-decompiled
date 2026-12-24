@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
 /* What the renderer keeps of each object between frames: its lighting, its packed colors, and the
-   permutations and detail level last shown in each player's view. Also clears this data when a map starts or
-   ends. */
+   permutations and detail level last shown in each player's view. A new map clears the cache. Ending a map
+   marks it invalid. */
 #include "target_cache_storage.h"
 #include "view_context_storage.h"
 
@@ -52,7 +52,7 @@ void render_globals_teardown(void)
 	g_object_lighting_cache_pool = 0;
 }
 
-// Clears the object render states, the shadow markers and the screen effects for a new map.
+// Resets the object render states, shadow marker count, object camera and sky cache for a new map.
 // @retail 0x2b540
 void render_reset_for_map(void)
 {
@@ -91,8 +91,8 @@ struct s_object_render_state_colors_view
 };
 
 // Copies the object's current tint colors, packed, to its render state if it has one. Without force this is
-// done only for an object whose definition has bit 0 of the byte at 0x1c set. The lines that cast a parameter
-// to void, here and below, match the original's code.
+// done only for an object whose definition has bit 0 set in runtime_flags at 0x1c. The casts of parameter
+// addresses to void here and below match the original's code.
 // @retail 0x3dd10
 void object_render_state_update_colors(long object_index, bool force)
 {
@@ -126,7 +126,8 @@ extern s_object_list *g_object_globals;
 long object_get_root(long object_index);
 long __stdcall object_cached_state_acquire(long object_index);
 
-// Returns the permutations last shown for the object's regions in the current player's view, or null.
+// Returns the current player's cached permutations, or null without a player view or cache record.
+// A new record starts with the object's current permutations in all four views.
 // @retail 0x3d430
 signed char *object_render_state_get_permutations(long object_index)
 {
@@ -185,8 +186,8 @@ byte *__stdcall object_render_state_get_lighting(long object_index)
 }
 
 // Gives the section to draw for each region of a model at a detail level, 0xff for a region with nothing to
-// draw. It uses the permutations the object last showed in this view, or the first ones without an object or
-// view.
+// draw. It uses the cached permutations for this view or the first permutation in each region if the
+// cache is unavailable or no object was supplied.
 // @retail 0x3e420
 void render_model_get_shown_sections(long object_index, long tag, signed char *output, byte level)
 {

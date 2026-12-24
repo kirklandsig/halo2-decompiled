@@ -273,7 +273,7 @@ void global_preferences_verify(s_global_preferences *preferences)
 }
 
 // A short read, a version mismatch or a bad signature restores defaults. If the file opened,
-// the game writes those defaults and resizes the file to one preferences record.
+// the game tries to save those defaults and queues a resize to one preferences record.
 // @retail 0x121350
 void global_preferences_initialize(void)
 {

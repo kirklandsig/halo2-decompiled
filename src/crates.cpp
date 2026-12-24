@@ -71,7 +71,7 @@ struct s_crate_model_info_view
 	byte unknown4c[8];
 };
 
-/* object_model_bind_transforms fills an s_crate_model_info_view, which it knows under another type name */
+/* s_crate_model_info_view exposes the physics model in the result of object_model_bind_transforms. */
 struct s_physics_node_matrices;
 bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index);
 void __stdcall havok_component_apply_phantom_forces(s_havok_component *component, real position);
@@ -79,8 +79,9 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
 #define CRATE_GET(index) (((s_crate_header_view *)g_object_headers->data)[(index) & 0xffff].object)
 #define CRATE_TAG_GET(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
 
-// Sets up a new crate. Bit 1 of its flags comes from bit 0 of the definition's flags, and is also set when
-// all rigid bodies of the physics model have the motion type 1 or 2. False if the model has no rigid bodies.
+// Sets bit 1 if the definition has bit 0 set or its physics model has no bodies with motion types
+// outside 1 and 2. Creation succeeds only if object_model_bind_transforms succeeds and the bound
+// physics model has at least one rigid body.
 // @retail 0x11bbf0
 bool __stdcall crate_create(long object_index, s_crate_placement_view const *placement, long creation_argument2)
 {
@@ -139,8 +140,8 @@ bool __stdcall crate_update(long object_index)
 	return result;
 }
 
-/* the record of the crate object type: its sizes, its callbacks, of which it shares the one at +0x4c with the
-   machine, and its type list (object, then crate) */
+/* The crate type record lists the base object before the crate. Crates share the function query
+   callback at +0x4c with machines. */
 struct s_crate_type_definition_view
 {
 	char const *name;

@@ -24,9 +24,9 @@ struct s_bitstream;
    v1   its name
    v2   the size of its decoded data in bytes, 0 if it has none
    v3   how many entities it refers to, at most 2
-   v4   true if it may be sent although one of these entities is being deleted
+   v4   true if the event can still be sent while deletion of a referenced entity is pending
    v5   whether a recipient (b) gets the event (a) at all
-   v6   the size to reckon with when it is sent
+   v6   the estimated number of bits for the event data
    v7   how relevant it is to a recipient; c holds the bits of a real, the greatest distance that counts
    v8   writes a line of text about it to buffer
    v9   encodes its data into the stream

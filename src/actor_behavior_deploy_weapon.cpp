@@ -11,7 +11,6 @@
 
 __forceinline s_firing_position *firing_position_get(long reference);
 
-/* The state of the behavior. */
 struct s_slot_82
 {
 	s_slot_header header;
@@ -83,9 +82,9 @@ PRIVATE inline void actor_point_target_position(s_actor_point_target const *targ
 	}
 }
 
-// Chooses a firing position for the weapon among the zones with flag 2 in the loaded structure. The cost is
-// the path length plus the distance to the target, times one to two as the position faces the target less
-// directly. Positions that face away from the target or cannot be reached are never chosen.
+// Searches the first zone set for reachable positions in zones with flag 2 in the loaded structure.
+// The target must be in front of the position. The cost is the sum of path length and target distance
+// multiplied by two minus the cosine of the facing angle. The output unknown receives the sector index.
 // @retail 0x1c0b80
 bool actor_choose_deployment_position(long actor_index, long const *excluded, short excluded_count,
 	s_actor_point_target *target, long *unknown, long *reference)
@@ -272,9 +271,9 @@ bool __stdcall actor_behavior_deploy_weapon_start(long actor_index, s_slot *slot
 	return true;
 }
 
-// At the position, asks the unit to deploy its weapon (request 0x35) once it faces the chosen direction (a
-// cosine above 0.9). When the weapon stands, ends the behavior and asks the unit to enter its vacant
-// controlling seat (request 0x1c).
+// On arrival, requests deployment (0x35) if no facing is set or the facing cosine exceeds 0.9.
+// Once the actor no longer carries the weapon and can act, the behavior ends. It requests entry (0x1c)
+// only if the first seat that controls the deployed weapon is empty.
 // @retail 0x1c1160
 short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -352,8 +351,8 @@ short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Sends the actor to the script's point or the best firing position. A position that cannot be reached is
-// excluded from the next choice; when four are excluded, the next failure ends the behavior.
+// Tries the script point or searches for a firing position. Only the search skips previously failed
+// goals, so a script point can be retried. No position or a fifth failed goal ends the behavior.
 // @retail 0x1c1320
 bool __stdcall actor_behavior_deploy_weapon_move(long actor_index, s_slot *slot)
 {

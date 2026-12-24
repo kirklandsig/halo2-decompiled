@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The voices of sounds that have a position. Playing sounds with the same source, a like class and the same
-   place share one voice, which counts them. */
+/* Compatible sounds share a voice and its channel. A reference count keeps both in use until the
+   last sound releases them. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -144,8 +144,9 @@ long sound_classes_match(long class_a, long class_b)
 }
 #pragma inline_depth(255)
 
-/* Tells whether a playing sound can share a voice. Sounds with a source need the same object and an equal
-   marker; sounds without one need the same place and velocity. */
+/* Sharing requires matching source callbacks, ambient flags and compatible classes. With callbacks,
+   the object must match and the marker comparison must succeed. Otherwise the cluster and leaf must
+   match and each position and velocity component must differ by less than 0.0001. */
 // @retail 0x21e0b0
 long sound_voice_matches(s_voice_playing_sound const *sound, s_sound_voice const *voice)
 {

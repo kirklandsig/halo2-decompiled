@@ -210,8 +210,8 @@ PRIVATE inline bool collision_damage_recent_inlined(s_havok_component const *com
 }
 
 // The caller passes the object's speed in impulse and the strongest world and object impulses
-// in speed_b and speed_a. The larger impulse sets the damage multiplier. Speeds of 4 or less
-// require a recent impact.
+// in speed_b and speed_a. A recent impact adds speed to all three values and allows speeds
+// of 4 or less. The larger adjusted impulse sets the damage multiplier.
 // @retail 0x1da9e0
 bool havok_collision_apply_speed_damage(long object_index, point3f const *position, real speed_b, real speed_a,
 	real impulse, bool use_owner, long owner_index)
@@ -288,8 +288,9 @@ real magnitude3d(vector3f const *vector);
 long collision_damage_pair_is_eligible(long object_index, long other_object_index);
 void biped_start_stun(long object_index);
 
-// The striking object's speed and transfer factor determine how much force reaches the target.
-// Its owner gets credit. This path leaves the event position at the origin.
+// The contact impulse in speed_b must exceed a quarter of the reference impulse in speed_a.
+// The striker's transfer factor scales the larger impulse. A slower striker transfers less force.
+// Its owner gets credit. The event position stays at the world origin.
 // @retail 0x1da6d0
 bool havok_collision_apply_transferred_damage(point3f const *position, long object_index, real impulse, long other_object_index, real speed_b,
     real speed_a)

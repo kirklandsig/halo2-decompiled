@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The markers of a render model: finds a marker group by its name, places the markers of a group on the
-   matrices of a model's nodes, and bends a chain of three nodes so that a marker on the last one reaches a
-   target, as for a hand on a weapon. */
+/* Finds groups of markers by name and places visible markers on the nodes of a render model.
+   A chain of three nodes can bend to bring a marker toward a target, as for a hand on a weapon. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,7 +10,7 @@
 
 #define k_real_epsilon 0.0001f
 
-/* one marker of a group (0x24 bytes), placed relative to its node; a region_index of NONE is no region */
+/* Each marker takes 0x24 bytes and is relative to its node. A region_index of NONE means no region. */
 struct s_render_model_marker
 {
 	char region_index;
@@ -23,7 +22,7 @@ struct s_render_model_marker
 	real scale;
 };
 
-/* a named group of markers (0xc bytes) */
+/* Each named group of markers takes 0xc bytes. */
 struct s_render_model_marker_group
 {
 	long name;
@@ -31,7 +30,7 @@ struct s_render_model_marker_group
 	s_render_model_marker *markers;
 };
 
-/* a node of the model (0x60 bytes) */
+/* Each model node takes 0x60 bytes. */
 struct s_render_model_node_view
 {
 	long name;
@@ -112,7 +111,7 @@ PRIVATE __forceinline void render_model_build_marker_transform(transform4x3f *ma
     marker_matrix->position = *translation;
 }
 
-/* the place in a marker group while it is walked through; marker_offset is in bytes */
+/* The cursor tracks the current marker by index and by byte offset within the group. */
 struct s_render_model_marker_cursor
 {
 	long marker_offset;
@@ -220,10 +219,9 @@ short render_model_get_named_markers(long render_model_index, long marker_name, 
 		*node_remapping_reference, *node_matrices_reference, *mirrored_reference, (s_object_marker *)*markers_reference, *count_reference);
 }
 
-/* Bends the chain of the node, its parent and its grandparent so that the marker on the node reaches the
-   target, then moves the nodes below it along. marker_matrix is relative to the node. A weight below 1 leaves
-   the node nearer to its own position, but it still takes the whole turn. Does nothing for a node without a
-   parent and a grandparent. */
+/* Moves the node and its descendants toward the target for its node-relative marker. The node needs
+   both a parent and a grandparent. The solver limits reach to 98% of the two bones' combined length.
+   The weight blends only the node's position. The solver uses the full target rotation. */
 // @retail 0x1d90e0
 void render_model_reach_marker_target(long render_model_index, long node_index, transform4x3f *nodes, transform4x3f const *marker_matrix,
 	transform4x3f const *target_matrix, real weight, long node_count)

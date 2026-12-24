@@ -7,7 +7,7 @@
 
 #define PIN(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
 
-// the size of the loaded map's tag data in bytes, 0 when no map is loaded
+// Returns the tag data size in bytes, or zero when no map is loaded.
 PRIVATE inline long cache_file_get_loaded_size()
 {
     if (cache_file_globals.loaded)
@@ -15,9 +15,9 @@ PRIVATE inline long cache_file_get_loaded_size()
     return 0;
 }
 
-// value is the object's address. The tag data starts at 0x80061000, the bottom of the game's memory, and the
-// address just past its end counts too. The test compares the address with its clamped value and reads the
-// size twice to match the original's code.
+// The address range includes both 0x80061000 and the address just past the tag data.
+// With no map loaded, only the base address passes. The clamp repeats the size lookup above
+// the upper bound to match the original's code.
 // @retail 0x279740
 bool __cdecl havok_object_is_cache_resident(long value)
 {

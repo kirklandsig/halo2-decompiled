@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// Hull clipping narrows an interval along a direction by projecting a point relative to the plane origin.
+// The horizon search clips an interval using the signed distance of the new point
+// from each face plane. The first vertex of the face serves as the plane origin.
 #include <xmmintrin.h>
 
 class c_havok_hull_clipping_plane

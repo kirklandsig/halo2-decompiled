@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Havok handles a convex shape against multiple rays by running the ray query in reverse order.
+// The convex agent swaps the two bodies so the multiray query receives the rays first.
 
 #include "havok_agent_queries.h"
 

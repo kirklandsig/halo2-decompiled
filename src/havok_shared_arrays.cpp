@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
 // Two reference-counted services hold pointers and shared text records.
-// The high bit of each array's capacity marks storage the array must leave alone.
+// The high bit of each array's capacity marks storage the array must not free.
 
 #include "havok_referenced_objects.h"
 #include "havok_string_block.h"
@@ -51,7 +51,7 @@ struct s_havok_text_record_buffer
 };
 struct s_havok_text_record_list : s_havok_text_record_buffer
 {
-	// The owner destroys the records inline. The base frees the buffer even during unwinding.
+	// The owner destroys the records inline. The base frees owned storage even during unwinding.
 	__forceinline ~s_havok_text_record_list()
 	{
 		for (long i = 0; i < size; ++i)

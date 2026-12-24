@@ -1,11 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* The randomized parameters of a sound's filters and modulation: a value between two bounds, plus an
-   offset and a random variation. sound_driver_apply_channel_effects evaluates them for each channel. */
+/* sound_driver_apply_channel_effects varies filter and modulation settings for each channel.
+   The interpolation can extend past either bound before the fixed and random offsets are added. */
 
 #include "base_definitions.h"
 #include "interpolate_linear.h"
 
-/* The variation is the largest random change in either direction (16 bytes). */
+/* Each 16-byte parameter gives the maximum random change in either direction as variation. */
 struct s_sound_random_parameter
 {
 	real lower;

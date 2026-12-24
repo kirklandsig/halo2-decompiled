@@ -29,7 +29,8 @@ struct s_character_melee_settings
 	byte unknown1c[0x40 - 0x1c];
 };
 
-/* a collision result (0x5c bytes, all of which collision_trace_line writes) */
+/* collision_trace_line needs a 0x5c-byte result. On a miss, point holds the line's end.
+   On a hit, surface_type_index holds the material type. */
 struct s_collision_test_result
 {
 	byte type_and_fraction[8];

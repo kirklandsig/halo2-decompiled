@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Turns the 17 bit index of a direction back into a unit vector. The index names a face of an icosahedron and
-   a point on it; direction_quantization.cpp makes it. */
+/* Turns the 17-bit index from direction_quantization.cpp back into a unit vector. The index selects
+   an icosahedron face and a grid point in its plane. Rounding down can put the point outside the triangle. */
 
 #include "base_definitions.h"
 #include "bitstream_vectors.h"

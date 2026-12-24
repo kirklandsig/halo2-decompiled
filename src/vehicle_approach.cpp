@@ -7,7 +7,7 @@
 #include "actor_shared_records.h"
 #include "vector2f_products.h"
 
-/* the result of the ground probe; only its material type is set beforehand */
+/* Only the material type is initialized before the ground probe. */
 struct s_approach_ground_hit
 {
     byte field_0[0x24];
@@ -38,11 +38,9 @@ static inline real dot_product2d_j_first(vector2f const *a, vector2f const *b)
     return result;
 }
 
-// Finds the goal of an actor that wants to reach target_point at the vehicle, on foot with a way around the
-// vehicle's body. The result is false if there is no path sector under the goal. With uses_point_directly
-// the vehicle's body does not matter, the result is always true and sector_index is not written.
-// sector_index and is_detour are optional; is_detour tells whether the goal is another point than the
-// target.
+// Finds a way around the vehicle and returns false if the ground probe finds no path sector.
+// With uses_point_directly, skips the probe, leaves sector_index untouched and always returns true.
+// Both outputs sector_index and is_detour are optional. A detour is a sideways or upward offset.
 // @retail 0x1badc0
 bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, point3f const *target_point,
     s_path_node_position *approach_point, long *sector_index, bool uses_point_directly, bool *is_detour)
@@ -71,9 +69,8 @@ bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, 
         if (target_distance_squared > 0.0f)
         {
             real center_fraction = dot_product2d((vector2f const *)&actor_to_target, (vector2f const *)&actor_to_center) / target_distance_squared;
-            // The vehicle's center lies beside the way to the target, or up to a fifth of its length
-            // beyond it. The goal becomes a point 1.1 bounding radii from the center, on the side where
-            // the way passes.
+            // Project the center onto the horizontal route. If it falls ahead of the actor and less
+            // than 20% of the route length beyond the target, aim 1.1 radii to the side of the center.
             if (center_fraction > 0.0f && center_fraction < 1.2f)
             {
                 vehicle_approach_left_perpendicular((vector2f const *)&actor_to_target, (vector2f *)&side_direction);
@@ -88,10 +85,10 @@ bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, 
                     actor_to_destination.i = destination.x - actor->position.x;
                     actor_to_destination.j = destination.y - actor->position.y;
                     actor_to_destination.k = destination.z - actor->position.z;
-                    // The square of the distance until the root is taken below.
+                    // This distance stays squared until the test below passes.
                     real destination_distance = actor_to_destination.k * actor_to_destination.k + actor_to_destination.j * actor_to_destination.j + actor_to_destination.i * actor_to_destination.i;
-                    // A goal less than 2 units from the actor moves on, crosswise to the line from the
-                    // target to the vehicle's center, by what is missing to 2 units.
+                    // For distances between 0.01 and 2 units, push the goal by the shortfall from 2.
+                    // The push is perpendicular to the horizontal line from the target to the center.
                     if (destination_distance > 0.0001f && destination_distance < 4.0f)
                     {
                         destination_distance = (real)sqrt(destination_distance);
@@ -114,7 +111,7 @@ bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, 
             }
         }
         byte *level_section = (byte *)g_loaded_level_section;
-        volatile long saved_pathfinding = 0; // Not used; it is here to match the original's code.
+        volatile long saved_pathfinding = 0; // Written this way to match the original's code.
         if (*(long *)(level_section + 0xc4) > 0)
             saved_pathfinding = *(long *)(level_section + 0xc8);
         s_approach_ground_hit ground_hit;

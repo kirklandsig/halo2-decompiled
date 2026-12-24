@@ -31,7 +31,7 @@ static inline s_online_operation_record *online_task_try_and_get(long task_index
 
 static __forceinline long online_task_allocate_if_logged_on();
 
-/* starts reading the given statistics; refused when one of them belongs to a guest or has no valid user */
+/* A guest or an invalid user in any request prevents the entire batch from being read. */
 // @retail 0x92220
 long online_stats_read(word count, XONLINE_STAT_SPEC *specs)
 {
@@ -67,7 +67,7 @@ done:
 	return result;
 }
 
-/* gets the statistics that a read task has received; the values go to the buffers that specs points at */
+/* The read fills the buffers referenced by specs and uses extra_buffer for additional data. */
 // @retail 0x92330
 bool online_stats_read_result(long task_index, XONLINE_STAT_SPEC *specs, word count, byte *extra_buffer, word extra_size)
 {
@@ -81,7 +81,8 @@ bool online_stats_read_result(long task_index, XONLINE_STAT_SPEC *specs, word co
 	return result;
 }
 
-/* starts writing the given statistics */
+/* Matchmaking uses this task to save changed player settings. The caller checks the result
+   with online_stats_write_succeeded before marking the settings as saved. */
 // @retail 0x923c0
 long online_stats_write(XONLINE_STAT_SPEC const *specs, word count)
 {
@@ -115,7 +116,7 @@ long online_stats_write(XONLINE_STAT_SPEC const *specs, word count)
     return task_index;
 }
 
-/* tells whether the service accepted the statistics of a write task */
+/* Only a running or finished task can supply a write result while signed in. */
 // @retail 0x92450
 bool online_stats_write_succeeded(long task_index)
 {
@@ -132,8 +133,8 @@ bool online_stats_write_succeeded(long task_index)
 	return result;
 }
 
-/* starts registering this machine for an online round, which lasts for the given seconds. The task has the
-   type of a statistics read (0x12), like those of the report and the extension. */
+/* Registers this machine for the given number of seconds. Registration, reporting and extension
+   share task type 0x12 with statistics reads. */
 // @retail 0x924e0
 long online_round_register(bool free_for_all, XNKID const *session_id, ULONGLONG const *round_key, long seconds)
 {
@@ -163,7 +164,7 @@ long online_round_register(bool free_for_all, XNKID const *session_id, ULONGLONG
 	return task_index;
 }
 
-/* the same as online_task_new_if_logged_on, repeated here to match the original's code */
+/* This repeats online_task_new_if_logged_on to match the original's code. */
 static __forceinline long online_task_allocate_if_logged_on()
 {
     long task_index;
@@ -184,9 +185,9 @@ static __forceinline long online_task_allocate_if_logged_on()
     return task_index;
 }
 
-/* starts reporting the steps that change the statistics after a round. Every user in them must be valid
-   and no guest, and at most 1000 steps are accepted. The caller sets flag0 on the host's machine, and flag1
-   to leave the statistics out: then no step is sent. */
+/* Reports the round with flag0 indicating the local host. Even when flag1 suppresses all statistics,
+   the supplied operations must pass the checks for guests, invalid users and the 1000-operation limit.
+   Each operation must be a replacement, increment or condition so that it supplies a user. */
 // @retail 0x925c0
 long online_round_report(XNKID const *session_id, ULONGLONG const *round_key, long count, XONLINE_STAT_PROC const *procedures, bool flag0, bool flag1)
 {
@@ -229,7 +230,8 @@ done:
 	return task_index;
 }
 
-/* tells whether the task failed with 0x8015b108; the caller does not end the online round for that error */
+/* A further attempt to continue the extension task can return 0x8015b108. In that case
+   online_round_update keeps the round open for another attempt. */
 // @retail 0x92750
 bool online_task_service_unavailable(long task_index)
 {
@@ -240,7 +242,7 @@ bool online_task_service_unavailable(long task_index)
 	return result;
 }
 
-/* starts extending a registered online round by the given seconds */
+/* Requests an extension in seconds. online_round_update passes the full registration time. */
 // @retail 0x927b0
 long online_round_extend(XNKID const *session_id, ULONGLONG const *round_key, word seconds)
 {

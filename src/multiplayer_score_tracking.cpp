@@ -51,6 +51,8 @@ void game_engine_add_team_statistic(long team, s_statborg *statistics, long fiel
 long game_results_category_from_damage_type(byte code);
 void game_results_add_category_statistic(long player_index, long counter, long code, long delta);
 void player_betrayal_record_kill(long player_index);
+
+// The second argument identifies the betrayer shown in the victim's prompt.
 void game_engine_record_betrayer(long player_index, long arg_1f407d_2);
 void game_engine_add_player_statistic(long player_index, long counter, s_statborg *statistics, long field, long delta, bool by_team);
 
@@ -144,9 +146,13 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long thr
 struct s_object;
 s_object *object_try_get(long object_index, dword types);
 bool game_is_team_hostile(short team, short other_team);
+
+// The second player is the victim.
 void game_results_record_kill(long player_index, long arg_1f407d_2, byte code);
 long object_get_root(long object_index);
 void game_engine_player_death(long attacker_index, long victim_index, bool betrayal, byte damage);
+
+// The third argument is the other player's slot. Counter 0 counts kills and counter 1 counts deaths.
 void game_results_add_versus_statistic(long player_index, long counter, long arg_1f407d_2, long delta);
 void game_engine_record_betrayal_assist(long first_player, long player_index, s_object_values *table);
 
@@ -303,7 +309,8 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 	}
 	if (victim != NONE)
 	{
-		// Here hostile is the betrayal flag. Medal awards need the victim's streak before it resets.
+		// Here hostile means the killer is not an enemy. The game checks the victim's streak
+		// before resetting it so it can announce the end of a killing spree.
 		game_engine_player_death(killer, victim, hostile, damage_code);
 		if (killer != NONE)
 		{
@@ -1035,7 +1042,7 @@ void player_hint_draw(long local_player_index)
 }
 
 /* The starting corner rotates the same texture to fit different sides of the hint panel.
-   The point pointers preserve the original order of reads in player_hint_draw_background. */
+   The point pointers match the original's code. */
 // @retail 0x1e90b0
 void player_hint_build_quad(const s_request_screen_bounds *bounds, point2f *points, long first)
 {

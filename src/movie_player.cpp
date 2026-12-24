@@ -330,6 +330,7 @@ void bink_playback_poll_frame_and_skip(bool synchronous)
 }
 
 // With vertical sync, every presentation advances the movie by one frame.
+// Otherwise the poll after drawing waits for the next frame and requests a decode for the next draw.
 // @retail 0x156040
 void bink_playback_present_frame(void)
 {
@@ -378,8 +379,8 @@ struct s_bink_image
 };
 
 /* Opening a movie sets up sound and decodes the first frame. Flag 0x100 permits playback during
-   a map copy and raises the memory budget from 4 MB to 20 MB. Flag 0x200 keeps can_skip clear
-   until the loader finishes waiting for the map. */
+   a map copy and raises the memory budget from 4 MB to 20 MB. A pending copy or flag 0x200
+   clears can_skip until the loader finishes waiting for the map. */
 // @retail 0x156090
 void bink_playback_open_movie(char const *name, dword flags)
 {
@@ -517,5 +518,6 @@ void bink_playback_open_movie(char const *name, dword flags)
 			}
 		}
 	}
+	// If texture creation fails after the movie opens, the decoder stays open.
 	bink_release_memory();
 }

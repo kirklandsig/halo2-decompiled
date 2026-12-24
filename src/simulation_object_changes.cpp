@@ -9,10 +9,10 @@
 #include <math.h>
 #include <string.h>
 
-/* numbers that differ by less than this count as equal */
+/* Position, axis and velocity components count as equal when they differ by less than this. */
 #define k_real_epsilon 0.0001f
 
-/* the bounds of the world, in which positions are encoded */
+/* Positions are clamped to the world bounds before comparison. */
 struct s_position_bounds
 {
 	byte unknown00[0x34];
@@ -89,14 +89,14 @@ struct s_object_replicated_fields_view
 	short regions_offset;
 };
 
-/* an object definition, with its model */
+/* child_tag_index identifies the model used by the object definition. */
 struct s_object_state_definition_view
 {
 	byte unknown00[0x38];
 	long child_tag_index;
 };
 
-/* a model, with its damage info; the number of its constraints is at +0xe0 of the first entry */
+/* The first damage entry of the model holds the constraint count at +0xe0. */
 struct s_model_constraint_info_view
 {
 	byte unknown00[0x60];
@@ -125,10 +125,9 @@ class c_object_type_definition;
 
 #define CLOSE(a, b) (fabs((a) - (b)) < k_real_epsilon)
 
-// Compares the parts of an object whose flags are given with its state, copies what changed into the state
-// and returns the flags of these parts. An object that is attached to another one has no position or axes of
-// its own to send. The regions are compared only if the state has the same number of them. A constraint that
-// is broken or loosened once stays so in the state. definition is not used.
+// Updates the saved state for the requested fields and returns a mask of differences. Attached objects
+// skip position and axes. Region and constraint comparisons each require matching counts.
+// The definition parameter is unused.
 // @retail 0xa5e70
 long simulation_object_collect_changes(long object_index, long flags, long state_pointer, c_object_type_definition const *definition)
 {
@@ -233,11 +232,13 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 	if (flags & 0x100)
 	{
 		s_object_replicated_fields_view *current = OBJECT(object_index);
+		// The volatile read of the region offset matches the original's code.
 		signed char *entry = (signed char *)current + *(short volatile *)&current->regions_offset;
 		long count = current->regions_size / 10;
 		if (state->count == count && count > 0)
 		{
 			byte *bytes = state->bytes;
+			// Skip two bytes per region, then compare the second byte of each eight-byte record.
 			entry += count * 2 + 1;
 			for (long n = count; n > 0; n--)
 			{
@@ -271,6 +272,7 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 			word object_words = object->words_a;
 			if (state_words != object_words || state->words_b != object->words_b)
 			{
+				// A difference counts even if the saved masks already include every broken or loose constraint.
 				state->words_a = object_words | state_words;
 				state->words_b |= object->words_b;
 				changed |= 0x200;
@@ -285,9 +287,9 @@ byte simulation_positions_close(long bits, real const *a, real const *b);
 bool forward_and_up_match(vector3f const *up_a, vector3f const *a, vector3f const *up_b, vector3f const *b);
 bool __fastcall vectors_match_when_encoded(vector3f const *a, vector3f const *b, real lo, real hi, long bits);
 
-// Tells whether two states are equal at the precision they are sent with. In both states it clears the parts
-// that it compares, and the 0x28 bytes from +0x68 on, which hold the smoothed motion. The flags, regions and
-// constraints are neither compared nor cleared.
+// Compares motion, scale and vitality at transmission precision. Even after a mismatch, both states
+// lose all these values and the smoothed motion (0x28 bytes at +0x68). Flags, regions and constraints
+// are neither compared nor cleared.
 // @retail 0xa7180
 bool simulation_object_states_match(long state_a, long state_b, c_object_type_definition const *definition)
 {

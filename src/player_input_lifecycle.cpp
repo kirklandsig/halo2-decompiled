@@ -9,7 +9,8 @@
 
 byte g_input_gamepad_globals[0x6f * 4];
 
-// Clears the preferences, button states and connection flags of the gamepads and the input timer.
+// Clears gamepad preferences, button states and connection flags. Only the PC version also clears
+// the start time of the grace period for gamepad changes.
 // @retail 0x217c20
 void player_input_clear_all(void)
 {
@@ -33,7 +34,8 @@ extern dword g_input_gamepad_change_grace_start_time;
 /* Written this way to match the original's code: input_preferences_set_defaults is called, not expanded. */
 #pragma inline_depth(0)
 
-// Gives the four gamepads their default settings, notes which are connected and starts the input timer.
+// Sets the four gamepads to their defaults and records which are connected. The grace period keeps
+// a gamepad change from immediately ending a movie.
 // @retail 0x217bc0
 void input_gamepad_state_initialize(void)
 {

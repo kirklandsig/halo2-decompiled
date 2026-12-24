@@ -4,7 +4,7 @@
    server of it whose key and address are registered for a connection. */
 #include <xtl.h>
 
-/* one upload server, as the service's query returns it */
+/* Each query result stores one server with two-byte alignment. */
 #pragma pack(push, 2)
 struct s_online_cached_result
 {
@@ -30,10 +30,10 @@ struct s_online_result_list
 };
 typedef char online_result_list_size[sizeof(s_online_result_list) == 0x260 ? 1 : -1];
 
-/* The whole cache; network_create_subsystems clears it as one block. */
+/* network_create_subsystems clears the whole cache as one block. */
 struct s_online_result_cache
 {
-    bool valid;         /* the server list has been read */
+    bool valid;         /* The query returned at least one server. */
     long server_list_task;    /* the online task that queries the server list, or NONE */
     s_online_result_list list;
 };

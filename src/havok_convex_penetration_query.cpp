@@ -96,7 +96,7 @@ public:
 	void havok_simplex_add_third_vertex();
 };
 
-// Each retry offset has three pseudorandom components between the supplied bounds.
+// Each retry component multiplies the sum of a pseudorandom fraction and low by (high - low).
 class c_havok_random_vector_generator
 {
 public:
@@ -349,7 +349,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 			{
 				if (grown >= 2)
 				{
-					// The third vertex lies on the segment. Use a perpendicular direction
+					// The three vertices are collinear. Use a perpendicular direction
 					// and interpolate the contact between the endpoints.
 					result->distance = 0.0f;
 					__m128 along = _mm_sub_ps(differences[0], differences[1]);
@@ -375,6 +375,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 					result->direction.m128_f32[other] = -along.m128_f32[across];
 					result->direction = havok_penetration_normalize(result->direction);
 					__m128 const magnitude = _mm_and_ps(differences[0], *(__m128 const *)g_havok_vector_absolute_value_mask);
+					// Both sizes use the first difference to match the original's code.
 					float second_size;
 					float first_size;
 					_mm_store_ss(&second_size, havok_penetration_sum_xyz(magnitude));
@@ -521,7 +522,8 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 			}
 
 		found:
-			// Walk up to ten steps from the nearest face to find one containing the projection.
+			// Test up to ten faces for the origin's projection. Each walk can cross several edges.
+			// After a tenth miss, the new face still uses the last tested face's weights.
 			{
 				float weights[3];
 				for (int step = 0; ; )

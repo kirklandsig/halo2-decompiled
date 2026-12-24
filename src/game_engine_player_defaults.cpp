@@ -29,7 +29,8 @@ struct s_game_engine_strings_view
 
 void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
-// Copies the label of the score column into buffer, an address of text; it stays as it is without the tag.
+// Treats buffer as the address of the score column label to fill in. If the multiplayer globals tag
+// or its string list is missing, the text stays unchanged.
 // @retail 0x24ddf0
 void c_game_engine::v50(long buffer)
 {

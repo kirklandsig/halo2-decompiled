@@ -46,10 +46,9 @@ struct s_sound_transmission_view
 	short cluster_index;
 };
 
-/* Tells whether a sound cannot reach a listener, which is also so without a listener. A sound with a place in
-   the world reaches one in the same leaf or cluster, or one whose cluster is less than 256 away. scale
-   multiplies that distance; sound_source_find_listener passes the sound's distance as a fraction of its
-   maximum distance. */
+/* A missing listener is unreachable. Only non-ambient sounds of type 1 require two valid clusters
+   and either a shared leaf, a shared cluster or a scaled cluster distance below 256.
+   sound_source_find_listener scales by the listener distance divided by the sound's maximum distance. */
 // @retail 0x221da0
 bool sound_listener_is_unreachable(long listener_index, s_sound_transmission_view const *sound, real scale)
 {
@@ -143,7 +142,7 @@ struct s_effect_components
 	s_effect_component *components;
 };
 
-/* a function that sets a parameter from the inputs of the effect; period is that of the time, in seconds */
+/* The function maps effect inputs to a parameter. Its period is in seconds. */
 struct s_effect_function
 {
 	short input;
@@ -185,10 +184,9 @@ struct s_effect_inputs
 
 dword sound_effect_get_dsp_mask(long string_handle, long index);
 
-/* Fills the block of one component, for one speaker or, with NONE, for all. The time is taken within the
-   period of the function, and the gain by position is multiplied by that of the speaker. A parameter in an
-   effect's memory is stored as a whole number or a 24-bit fraction. A block for an effect as a whole begins
-   with the number of the effect and keeps reals as they are. */
+/* Builds parameters for one speaker or all speakers (NONE). Time is a fraction of a cycle and
+   positional gain includes the speaker gain. Effect memory uses integers or 24-bit fixed point.
+   Whole-effect blocks start with the effect number and preserve floating-point values. */
 // @retail 0x2222c0
 void sound_effect_build_component_block(s_effect_component const *component, s_effect_component_overrides const *overrides,
 	s_effect_inputs const *inputs, long speaker, s_effect_data_block *block)
@@ -289,8 +287,8 @@ void sound_effect_build_component_block(s_effect_component const *component, s_e
 	}
 }
 
-/* Writes the number of components of a sound effect to a buffer, and then their blocks. One kind of component
-   gets a block for each of the four speakers. buffer_size becomes the size in bytes. */
+/* The first word counts components, even though component 0x11000138 produces four blocks,
+   one per speaker. Each block starts on a word boundary. The byte count excludes padding. */
 // @retail 0x2225a0
 void sound_effect_build_dsp_buffer(s_effect_overrides const *overrides, s_effect_components const *components, s_effect_inputs const *inputs,
 	long *buffer, long *buffer_size)
@@ -510,8 +508,8 @@ static inline s_effect_components *sound_effect_tag_get_components(long tag_inde
 	return ((s_sound_effect_tag_view *)g_tag_instances[tag_index & 0xffff].bytes)->components;
 }
 
-/* Collects the effects of a sound: a filter, a pitch and a filter oscillator, and the blocks of its sound
-   effect. Each one in its own playback settings goes before that of its class. */
+/* The sound can override the class filter, pitch oscillator and filter oscillator separately.
+   A valid effect on either the class or the sound triggers construction of the sound's effect blocks. */
 // @retail 0x222770
 void sound_playback_build_effects(long tag_index, long handle, s_effect_inputs const *inputs, s_sound_playback_effects *effects)
 {
@@ -615,10 +613,9 @@ struct s_sound_environment_bsp_view
 	s_sound_environment_disk_view *environments;
 };
 
-/* Finds the portal of a cluster that is nearest to point. The first result grows with the distance d from
-   listener to that portal, as 1 - 1 / (d + 1), and the second is the entry of values at index. For a cluster
-   without portals they are 1 and 0. The only caller passes the camera as point and the sound's position as
-   listener. */
+/* The caller passes the camera as point and the sound position as listener. For the portal nearest
+   the camera, returns 1 - 1 / (d + 1), where d is the distance from the sound to that portal, and
+   values[index] as the second result. Without a portal the results are 1 and 0. */
 // @retail 0x222150
 void sound_portal_get_attenuation(long cluster_index, real const *values, point3f const *point, point3f const *listener, long index, real *result)
 {
@@ -641,9 +638,8 @@ void sound_portal_get_attenuation(long cluster_index, real const *values, point3
 	}
 }
 
-/* A sound to be tested for one listener (s_voice_position_entry). obstruction, portal_attenuation and
-   occlusion are the results, from 0 to 1. The hits are where the path meets the level from the listener's and
-   the sound's end. */
+/* Each s_voice_position_entry stores obstruction, portal attenuation and occlusion for one listener.
+   A positive blocked fraction between two hits records the first hit from each end of the path. */
 struct s_sound_voice_obstruction_test
 {
 	long field_0;
@@ -688,11 +684,8 @@ PRIVATE inline void sound_obstruction_hit_point(point3f const *point, vector3f c
 	result->z = vector->k * t + point->z;
 }
 
-// Works out how much the level holds back a sound on its way to a listener's camera; nothing is changed if
-// both are in the same leaf. obstruction grows by the part of the straight path between the first hits from
-// each end or, without traces, by the share of the distance between their clusters in the sum of that and the
-// straight distance. For a sound in another cluster, occlusion becomes the door gain of its cluster, and
-// portal_attenuation tells how far the sound is from the nearest portal of the camera's cluster.
+// Sounds in the camera's leaf keep their current values. Otherwise the blocked part of the path
+// adds to obstruction. Sounds in a different valid cluster also get occlusion and portal attenuation.
 // @retail 0x221e30
 void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, real const *cluster_gains, s_local_camera const *camera)
 {
@@ -725,17 +718,22 @@ void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, 
 					}
 				}
 				else
+					// If the reverse trace misses, the entire path beyond the first hit counts as blocked.
 					blocked_fraction = 1.0f - forward_result.hit_fraction;
 			}
 		}
 		else if (!test->is_non_spatial && camera->index != test->cluster_index)
 		{
+			// Without traces, subtract the straight-line distance divided by the total distance from 1.
+			// The total is the sum of straight-line and cluster distances, floored at 0.001.
 			real cluster_distance = sound_cluster_pair_distance(bsp, camera->index, test->cluster_index);
 			real direct_distance = distance3d(&camera->position, &test->position);
 			blocked_fraction = 1.0f - direct_distance / ((direct_distance + cluster_distance) > 0.001f ? (direct_distance + cluster_distance) : 0.001f);
 		}
 		if (camera->index != NONE && test->cluster_index != NONE && camera->index != test->cluster_index)
 		{
+			// Non-spatial sounds use the cluster's door gain directly. Spatial sounds get zero
+			// occlusion without a portal and use portal attenuation only across environment paths.
 			if (test->is_non_spatial)
 			{
 				test->portal_attenuation = 0.0f;

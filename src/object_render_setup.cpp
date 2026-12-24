@@ -38,18 +38,16 @@ void object_get_variant_region_values(long object_index, byte *output, long mode
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 
-// Chooses an object's detail level and overlay effects, and returns how many models to draw, 0 when hidden.
-// The dword at 0x16c of the output holds the batch flags: 1 the shield was hit lately, 2 a camouflage pass, 4
-// with it when the model always has that pass, 8 and 0x10 give the pass endless or empty screen bounds, 0x20
-// the shield is above full, 0x40 the model's vertex lighting data is loaded, 0x80 an overlay driven by an
-// object function. The overlays' materials follow at 0x170 and their strengths at 0x180. With override, only
-// the camouflage pass is set. Level 4 is used in first person and level 5 for objects with a fixed level.
-// Views with a detail override count distances as shorter, and dead objects count as farther away.
+// Returns the number of models to draw, or zero when hidden. force bypasses the cached first-person
+// models. With override, camouflage is the only possible overlay and vertex lighting is not requested.
+// The overlay materials start at 0x170 and their strengths at 0x180.
 // @retail 0x4bcc0
 short object_render_batch_setup(byte *output, long object_index, real distance, long override,
     bool *cached, bool force, signed char *level)
 {
     short result = 0;
+    // Batch flags 1 and 0x20 select the shield hit and overcharge overlays. Flag 0x80 selects an overlay
+    // driven by an object function. Flag 0x40 means the model's vertex lighting data is loaded.
     *(dword *)(output + 0x16c) = 0;
     bool eligible = false;
     bool current = false;
@@ -85,6 +83,8 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
                         }
                     }
                 }
+                // First-person models use level 4. Other models use fixed level 5 or a distance that
+                // shrinks for a view with a detail override and grows for an object with depleted health.
                 *level = *cached ? 4 : -1;
                 if (!*cached)
                 {
@@ -105,6 +105,8 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
                 }
                 if (*level != -1)
                 {
+                    // Flag 2 selects camouflage and 4 marks models that always use it. Flags 8 and 0x10
+                    // make its screen bounds unbounded or empty, respectively.
                     bool transparent = false;
                     if (*(dword *)(model + 0x9c) & 1)
                     {

@@ -167,8 +167,8 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 			{
 			case 0:
 			{
-				// Gathers where the swarm was when the order began: sets off when more than 3 units away and
-				// stops within 1 unit.
+				// Save the swarm center if no gathering point is set. Return from more than 3 units
+				// away until less than 1 unit away. Wandering can still change the movement afterward.
 				if (!swarm->has_gather_position)
 				{
 					swarm->gather_position = swarm->position;
@@ -198,8 +198,9 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 			}
 			case 1:
 			case 2:
-				// Attacks: runs at the target and leaps when it faces it within about 18 degrees. For the 1
-				// to 3 seconds between two leaps it holds its distance as in order 3.
+				// Run at the target and try a leap when facing within about 18 degrees of it.
+				// Hold distance during the 1 to 3 second cooldown, which counts down only on the
+				// ground with no leap pending.
 				if (has_target)
 				{
 					swarm_get_displacement(&target_position, &creature->position, &target_direction);
@@ -272,9 +273,9 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 				}
 				break;
 			case 5:
-				// Goes to the marker on the chosen side of the body and attaches itself within 0.2 units. It
-				// gives the body up if there is no marker, or if on the ground the marker is straight below
-				// it or, where the ground slopes less than 45 degrees, straight above it.
+				// Approach the chosen body marker and attach at a nonzero distance under 0.2 units.
+				// Drop the target if the marker is missing or nearly opposite the ground normal.
+				// On slopes under 45 degrees, nearly parallel also counts. Both tests require ground contact.
 				if (has_target)
 				{
 					short marker_count = 0;
@@ -343,7 +344,6 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 				}
 				break;
 			case 7:
-				// Follows the command script.
 				swarm_creature_get_script_movement(object_index, &creature->forward, &creature->movement_input);
 				break;
 			}

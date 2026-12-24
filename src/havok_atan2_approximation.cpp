@@ -3,9 +3,9 @@
 // constraints measure their angles.
 #include <math.h>
 
-// The angle of the vector (x, y) in radians, from minus pi to pi. It is a cubic in the smaller coordinate
-// divided by the larger, and for vectors of about unit length it stays within 0.006 of the exact angle. The
-// small constant keeps the division safe when both are 0; the angle is then 0.
+// Returns the angle of (x, y) in radians from minus pi to pi. The cubic uses the smaller absolute
+// coordinate divided by the larger, with a small addition to the denominator so (0, 0) gives zero.
+// For vectors of about unit length the error stays below 0.006 radians.
 // @retail 0x3725e0
 float __cdecl havok_approximate_atan2(float y, float x)
 {

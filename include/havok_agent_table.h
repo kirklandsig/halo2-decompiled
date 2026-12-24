@@ -24,7 +24,7 @@ struct s_havok_agent_callbacks
 	s_havok_agent_callback handler[4];
 };
 
-// A registered pair, where the type -1 stands for all types. flag is what checks_overrides was at the time.
+// Type -1 matches types 1 through 31. flag saves the value of checks_overrides at registration.
 struct s_havok_agent_registration
 {
 	long first_type;
@@ -33,9 +33,8 @@ struct s_havok_agent_registration
 	s_havok_agent_callbacks handlers;
 };
 
-// The registration that the installed handlers of a pair come from. level is 0 for the registered pair itself
-// and one more for each step to a type handled as another and for each -1; a pair without handlers has level
-// 100.
+// The type fields identify the registered pair. An exact match has level 0. Each alternate type step
+// and each wildcard adds one to the level. Pairs with the default handlers start at level 100.
 struct s_havok_agent_pair_record
 {
 	char first_type;
@@ -99,8 +98,8 @@ public:
 
 // The collision dispatcher. response_objects has a contact factory for each pair of collision response types.
 // type_mask has one bit for each type that a shape type is handled as, its own included. The handler tables
-// have one function for each pair of the 32 shape types. While checks_overrides is set, installing checks
-// whether handlers replace those of a more special registration.
+// have one function for each pair of the 32 shape types. When checks_overrides is set, replacing a more
+// specific registration formats a warning but still installs the new handlers.
 struct s_havok_collision_dispatcher : c_havok_dispatcher_base
 {
 	REFERENCED_NEW_2D88A0(0x22)

@@ -74,8 +74,9 @@ static inline real direction_score(vector3f const *forward_direction, vector3f c
 	return alignment * reach;
 }
 
-// Picks the best of eight directions to run in, for up to ten seconds, and starts the unit's wandering. An
-// open way counts for more, and so does a direction near the present one.
+// Starts up to ten seconds of wandering along the actor's horizontal heading. With ground contact and
+// a valid sector, the actor tries eight directions and favors open paths close to its forward direction.
+// If none scores above zero it keeps the initial heading.
 // @retail 0x2551f0
 bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *slot)
 {
@@ -190,7 +191,7 @@ short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot
 	return result;
 }
 
-// Makes the actor face and run in the direction it picked.
+// Requests direct movement along the chosen direction with animation mode 0x4000089.
 // @retail 0x255660
 void __stdcall actor_behavior_flee_projectile_update_movement(long actor_index, s_slot *slot)
 {
@@ -298,9 +299,9 @@ PRIVATE __forceinline s_clump_member_view *clump_datum_walk_next(s_clump_datum_w
 	return clump;
 }
 
-// Tells whether an ally or a friendly player is near a point, and counts the enemies within enemy_radius of
-// it. A friend counts as near within the larger of the two radii. A clump is looked at only if its center is
-// within 6 units more than that.
+// Counts enemies inside enemy_radius and checks for nonhostile units inside the larger radius, including
+// the actor itself. Only clumps centered less than 6 units beyond that range qualify. If team 1 is not
+// an enemy, any player unit inside the larger radius also counts as a friend.
 // @retail 0x255d60
 bool actor_has_friend_near_point(long actor_index, point3f const *point, real enemy_radius, real friend_radius, short *enemy_count)
 {
@@ -411,8 +412,9 @@ void *actor_get_current_grenade_settings(long actor_index);
 bool actor_is_grenade_target_valid(long actor_index, long prop_index, point3f const *point, long *target);
 bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *target_point, long actor_index, long prop_index, long target_vehicle, bool tracks_target);
 
-// Plans a grenade throw at a point when the actor's unit has an animation for it, the point is in front of
-// the actor and in range, and no friend is too close to the point.
+// Requires a clump and a throw animation. A point directly to either side is allowed, but one behind
+// the actor or at the same horizontal position is not. Checks range, target validity and nearby friends
+// before preparing the throw.
 // @retail 0x255b10
 bool actor_plan_grenade_throw(long actor_index, s_path_node_position const *target_point, long prop_index, bool tracks_target)
 {
@@ -479,10 +481,9 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *
 
 s_slot_handler_0 g_actor_behavior_smash_obstacle = {8, 0, 0, -2, 0, actor_behavior_smash_obstacle_trigger};
 
-// Has the unit smash the obstacle in its path, once it moves straight at it and the animation reaches it. The
-// side is 1 for left, 2 for right and 0 for none, which plays the same animation as left: the side on which
-// the obstacle lies if that one is clear, else the one with more room. The trigger never starts another
-// behavior.
+// Requests a smash while moving nearly straight at the obstacle. The gap must be below 1.33 times the
+// travel to the animation event, or below 0.4 units if timing is unavailable. The trigger starts no
+// other behavior.
 // @retail 0x255740
 short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *slot)
 {
@@ -526,6 +527,9 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *
 							forward_distance -= obstacle->bounds_radius;
 							if (dot3f(&facing, &path_heading) > 0.95f)
 							{
+								// Prefer the obstacle's side if clear. Otherwise compare reaches adjusted for
+								// its offset, favoring right (2) on ties. If neither reach exceeds 0.5 units,
+								// side 0 uses the same timing as left (1).
 								short smash_side;
 								{
 									real left_reach = 0.f;

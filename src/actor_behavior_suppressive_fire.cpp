@@ -50,8 +50,8 @@ PRIVATE __forceinline real actor_suppression_target_distance(s_prop_node_view *n
     return path_point_distance(&state->location, &view->last_seen_position);
 }
 
-// Gives priority 1 when the line to the target is blocked close to it (visibility rating 3) and the target is
-// less than 3 units from where the actor last saw it.
+// Gives priority 1 when the line of sight is blocked near the target (rating 3) and its recorded
+// location is less than 3 units from where the actor last saw it.
 // @retail 0x1b7920
 short __stdcall actor_behavior_suppress_priority(long actor_index)
 {
@@ -72,9 +72,9 @@ short __stdcall actor_behavior_suppress_priority(long actor_index)
 	return result;
 }
 
-// Takes the place where the target was last seen, raised to the height of its sight point, and stops the
-// actor. The unit calls out up to two seconds after the character's grace time. The delays are computed in
-// this order to match the original's code.
+// Clears the movement goal and saves the last seen position plus the target's sight point offset.
+// The callout timer uses the maximum search grace time plus up to two seconds. The separate suppression
+// delay controls the distance check. The order of the draws matches the original's code.
 // @retail 0x1b79d0
 bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 {
@@ -107,8 +107,8 @@ bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 
 /* Inlining is off here to match the original's code. */
 #pragma inline_depth(0)
-// Goes on while the delay runs, and after it for as long as the target stays within the character's distance
-// of the place where it was last seen.
+// Requires a target and search settings throughout. After the suppression delay, stops if the tracking
+// view is missing or the target's world position is too far from where it was last seen.
 // @retail 0x1b7b90
 short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot, bool active)
 {

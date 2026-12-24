@@ -49,11 +49,9 @@ public:
 
 extern real g_havok_contact_margin;
 
-// Corrects the motion of an object. selection comes from simulation_object_choose_correction, called with
-// the same mode: 0 does nothing, 1 moves the object at once, 2 changes its velocities so that it gets there
-// by itself. A biped that moves freely is not steered. In mode 2, the motion that a player's machine sends,
-// a velocity counts only if it differs enough: the square of the difference must be over 0.06 (linear) or
-// 0.01 (angular). Any of the pointers may be null, and the object then keeps what it has.
+// A selection of 0 leaves the object alone, 1 moves it at once and 2 steers it using supplied velocities.
+// Steering skips free-moving bipeds and uses the current values for missing inputs. In mode 2 (motion from
+// the player's machine), squared velocity differences must exceed 0.06 for linear or 0.01 for angular motion.
 // @retail 0xaa260
 void simulation_object_correct_motion(long selection, long object_index, vector3f const *linear, long mode,
 	point3f const *position, vector3f const *forward, vector3f const *up, vector3f const *angular)
@@ -121,9 +119,9 @@ void simulation_object_clear_smoothing(long object_index);
 void object_set_position_and_axes(long object_index, point3f const *position, vector3f const *forward,
     vector3f const *up, s_location const *location, bool unknown);
 
-// Moves an object at once to a received motion. A biped that moves by less than 1 unit is shown on its way
-// from the old place to the new one, unless it is attached to something or a player of this client controls
-// it. Any of the pointers may be null.
+// Applies the supplied motion at once. All motion pointers are optional. A position correction clears
+// smoothing unless an unattached biped outside local client control moves at most one world unit.
+// Without a position, both axes and an active entity with smoothing data suffice to start smoothing a turn.
 // @retail 0xaab40
 void simulation_object_move_at_once(long object_index, point3f const *position, vector3f const *forward,
     vector3f const *up, vector3f const *linear, vector3f const *angular)

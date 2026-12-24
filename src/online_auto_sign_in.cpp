@@ -10,8 +10,8 @@ extern bool g_online_auto_signin_attempted;
 bool online_can_sign_in_automatically();
 DWORD online_get_users(XONLINE_USER *users);
 
-// Copies the account stored on the console that has the given gamertag, and returns whether there is one.
-// The automatic sign-in can be tried only once; every later call finds nothing until the game starts again.
+// Copies the last account whose gamertag matches exactly and returns whether a match was found.
+// Once automatic sign-in is allowed, even an empty name uses the only attempt until the game restarts.
 // @retail 0x24ab0c
 bool __stdcall online_find_automatic_signin_user(long controller, XONLINE_USER *user, char const *name)
 {

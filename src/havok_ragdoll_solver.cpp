@@ -50,7 +50,8 @@ void c_havok_ragdoll::build_swing_limits(__m128 const &twist, __m128 const &cone
 	}
 }
 
-// Measure twist about the bisector of the two swing axes. Friction acts along all three axes of body A.
+// Measure twist from twist_b to twist_a around the bisector of plane_a and plane_b in world space.
+// Positive friction acts along all three axes of body A.
 // @retail 0x312fe0
 void c_havok_ragdoll::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {

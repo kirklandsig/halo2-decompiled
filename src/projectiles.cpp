@@ -40,12 +40,12 @@ struct s_projectile_target
 	byte unknown06[2];
 };
 
-/* A projectile: the fields that all objects have, then its own from +0x12c. Bit 3 of the object flags, called
-   is_attached here, is set while the projectile is under water. Of the projectile's own flags, unknown2 is
-   set once it has hit a floor, unknown4 when it has nearly come to rest, unknown5 when its timer runs,
-   unknown11 once it has hit anything and unknown13 once stuck_to is set. action is what happens at the end of
-   the tick: 0 nothing, 1 it detonates, 2 it is deleted. speed is not a speed but the range of the
-   projectile's damage. */
+/* Projectile fields start at +0x12c. Object flag bit 3 (is_attached) marks underwater travel.
+   Flag unknown2 records a hit with an upward normal component above 0.3 and unknown4 a speed below
+   0.3 after impact. A failed penetration that becomes an attachment sets both flags too.
+   unknown5 marks a running timer, unknown11 any hit and unknown13 a recorded stuck_to target.
+   At tick end, action 0 does nothing, 1 requests detonation and 2 requests deletion.
+   The speed field holds the damage range. */
 struct s_projectile
 {
 	long tag_index;
@@ -178,12 +178,12 @@ struct s_projectile_attachment_state
 	long value;
 };
 
-/* The fields of the projectile definition tag ('proj') that are read here. The flags: unknown0 turns the
-   projectile along its flight, unknown4 lowers its damage with the distance, drifts moves it by a tick as
-   soon as it is fired, unknown6 turns it toward its target and unknown8 lets it turn back to a target behind
-   it. The timer starts at once (timer_start_condition 0), at the first hit on a floor (1), at rest (2) or at
-   the first hit (3), and in any case when the projectile sticks to something. initial_speed and final_speed
-   are the damage range in the air and under water. */
+/* In the projectile definition ('proj'), unknown0 aligns the projectile with its velocity and unknown4
+   reduces impact damage with distance. The drifts flag advances flight one tick on launch. During guidance,
+   unknown6 faces the aim point and unknown8 allows steering toward a target behind the projectile.
+   The timer_start_condition values start the timer immediately (0), on a floor hit (1), near rest (2)
+   or on any hit (3). Attachment also starts it. The fields initial_speed and final_speed give the
+   damage ranges in air and water respectively. */
 struct s_projectile_definition
 {
 	s_object_definition object;
@@ -301,7 +301,6 @@ PRIVATE inline real projectile_normalize(vector3f *v)
 	return 0.0f;
 }
 
-/* Sets what a guided projectile homes in on. */
 // @retail 0xf8db0
 void projectile_set_target(long projectile_index, s_projectile_target const *target)
 {
@@ -408,7 +407,7 @@ real projectile_get_speed_scale(long definition_index, long owner_index)
 	return 1.0f;
 }
 
-// Returns the seconds a projectile needs for a distance at its launch speed, or 0 if it has no speed.
+// Returns flight time in seconds at the difficulty-adjusted launch speed, or 0 for a nonpositive speed.
 // @retail 0xfa7b0
 real projectile_get_flight_duration(long definition_index, real distance)
 {
@@ -421,7 +420,7 @@ real projectile_get_flight_duration(long definition_index, real distance)
 	return 0.0f;
 }
 
-// Detaches a projectile from its destroyed parent and lets its timers run out, so that it goes off next.
+// Detaches the projectile and marks both timers complete when the parent is destroyed.
 // @retail 0xfd3c0
 bool __stdcall projectile_on_parent_destroyed(long projectile_index)
 {
@@ -457,9 +456,8 @@ bool __stdcall projectile_find_first(long *value)
 	return false;
 }
 
-/* Aims at a target in a straight line and gives the direction, and if asked for the distance, speed and time.
-   The direction is up when the target is at the origin, and the time is 0 without a speed. The result is
-   always true. */
+/* Always returns true. A target less than 0.0001 units away gives zero distance and an upward direction.
+   Distance, speed and time are optional. Speeds at or below 0.0001 give zero flight time. */
 // @retail 0xfa580
 bool projectile_aim_straight(real speed, point3f const *origin, point3f const *target, vector3f *direction,
 	real *distance, real *speed_out, real *time)
@@ -513,10 +511,9 @@ void projectile_update_spin(long projectile_index)
 	}
 }
 
-/* Gives the function values that a projectile offers, by name: the part of its lifetime that has passed
-   (0xe000562), 1 for a tracer (0x6000564), the part of its range that it has flown (0xf000563), how far it
-   has changed from its launch speed to its terminal speed (0x12000565) and 1 when it is attached
-   (0x11000566). False for any other name. */
+/* Reports lifetime (0xe000562), tracer status (0x6000564), range fraction (0xf000563), acceleration
+   progress by distance (0x12000565) or attachment (0x11000566). Positive values are active.
+   Returns false for an unknown name. */
 // @retail 0xfbe70
 bool __stdcall projectile_get_function_value(long projectile_index, long name, real *value, bool *active)
 {
@@ -760,8 +757,8 @@ PRIVATE inline void projectile_effect_parameters_initialize(s_effect_parameters 
 	parameters->source = 0;
 }
 
-/* Pushes a projectile that is not attached to anything: adds to its velocity and spins it about a random axis
-   by up to a quarter turn per second for each unit of the push's strength. */
+/* Adds velocity to a projectile without a parent and adds spin about a random axis by up to a quarter
+   turn per second for each unit of the push's strength. */
 // @retail 0xfa820
 void projectile_apply_impulse(long projectile_index, vector3f const *impulse)
 {
@@ -900,9 +897,9 @@ void projectile_get_material_effects(point3f const *point, byte const *effects, 
 		*sound2 = NONE;
 }
 
-/* The same for the hit of a given projectile (object_index). In a multiplayer game the distance to the
-   players is ignored for a projectile that the network knows, unless this is a client (mode 4). The reference
-   to the local is there to match the original's code. */
+/* Selects impact effects and sounds for a projectile. In multiplayer, a projectile with a simulation
+   index bypasses the camera distance check except on a client (mode 4). The reference to the local
+   matches the original's code. */
 // @retail 0xfd7d0
 void projectile_select_collision_effects(long object_index, long *effect0, long *effect1, long *effect2, point3f const *point,
 	byte const *effects, long index, c_surface_material_index element_index, long *sound0, long *sound1, long *sound2)
@@ -939,11 +936,9 @@ void projectile_select_collision_effects(long object_index, long *effect0, long 
 		*sound2 = NONE;
 }
 
-/* Sticks a projectile to a node of the object it hit, or to the world when object_index is NONE. location is
-   really the s_location of the hit. When a definition lets its projectiles combine, the timers of those
-   already stuck to the object start over, and with enough of them (+0xe6 of the definition) the new one gets
-   flag bit 7. An actor that is hit is told, and the timer for attached projectiles starts: the one at +0x150
-   of the definition for a grenade planted from a seat, else the one at +0xd8 if the definition uses it. */
+/* Sticks the projectile to an object node or to the world if object_index is NONE. The location
+   argument points to the hit's s_location. Notifies the unit's actor when AI is active and sends
+   the attachment event. */
 // @retail 0xfd560
 void projectile_attach_at_impact(long projectile_index, long object_index, short node_index, point3f const *point,
 	vector3f const *location)
@@ -953,6 +948,8 @@ void projectile_attach_at_impact(long projectile_index, long object_index, short
 
 	if (object_index != NONE && TEST_FIELD_BIT(definition->flag_bits.combines_attached_projectiles))
 	{
+		/* Reset timers on matching, uncombined children until the limit at +0xe6 is reached.
+		   Reaching a nonzero limit sets bit 7 on the incoming projectile. */
 		short attached_count = 0;
 
 		for (long child_index = *(long *)((byte *)PROJECTILE_GET(object_index) + 0x10); child_index != NONE; )
@@ -996,6 +993,8 @@ void projectile_attach_at_impact(long projectile_index, long object_index, short
 		}
 	}
 
+	/* A seat grenade uses +0x150, otherwise the optional attachment timer uses +0xd8.
+	   Only a duration of at least one tick replaces the lifetime step. */
 	real seconds = 0.0f;
 
 	if (TEST_FIELD_BIT(projectile->flags.is_seat_grenade))
@@ -1012,12 +1011,9 @@ void projectile_attach_at_impact(long projectile_index, long object_index, short
 
 real vector3f_normalize_get_length(vector3f *v);
 
-/* Aims a falling projectile along an arc, high or low, at the given or the forced speed. minimum_speed
-   receives the slowest speed that reaches the target at all. When the speed used is too slow for that, the
-   result is false and the arc of the slowest speed is given instead. time_scale (0 to 1) lets the projectile
-   fly more slowly than speed: it is the wanted flight time as a part of that of the slowest arc. Without
-   gravity it aims in a straight line. All results but the direction are optional. The order and the repeated
-   terms are there to match the original's code. */
+/* Solves the high or low arc. If no arc works at the chosen speed, returns false with the minimum-speed
+   arc. Only direction is required. Falls back to straight aim without positive gravity or for a target
+   directly below. The repeated terms and their order match the original's code. */
 // @retail 0xfa1a0
 bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f const *origin, point3f const *target,
 	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction,
@@ -1054,6 +1050,8 @@ bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f cons
 		if (minimum_speed)
 			*minimum_speed = minimum_speed_value;
 
+		/* A forced speed takes priority. Otherwise a positive time_scale can reduce the speed
+		   using a fraction of the minimum-speed arc's flight time, capped at that full time. */
 		if (forced_speed)
 		{
 			chosen_speed = *forced_speed;
@@ -1139,9 +1137,9 @@ bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f cons
 	return projectile_aim_straight(speed, origin, target, direction, distance, speed_out, time_out);
 }
 
-/* Aims a projectile of a definition at a target: along an arc if it falls and in a straight line otherwise,
-   which linear reports. The speed is the launch speed unless one is given. unknown2 to unknown5 are the
-   minimum_speed, time_scale, forced_speed and high_arc of projectile_solve_ballistic_arc. */
+/* Uses the supplied speed or the difficulty-adjusted launch speed. The linear output is false when
+   the ballistic solver is called, even if it falls back to straight aim. Arguments unknown2 through
+   unknown5 pass its minimum_speed, time_scale, forced_speed and high_arc respectively. */
 // @retail 0xfa6a0
 bool projectile_solve_launch_trajectory(long definition_index, real const *speed_override, point3f const *origin, point3f const *target,
 	real *unknown2, real const *unknown3, real const *unknown4, bool unknown5, vector3f *direction, real *speed_out,
@@ -1214,9 +1212,8 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 real vector3f_normalize_get_length(vector3f *v);
 extern vector3f *g_real_math_left3d;
 
-/* Tells whether a projectile's path to a point hits anything. For a projectile with a radius (+0xc8 of the
-   definition) that a player fired, the lines at that distance on its left and right are tested too, with
-   other flags. */
+/* Tests the center line first. If it misses and a player fired the projectile with a radius of at least
+   0.0001 (+0xc8), tests parallel lines one radius to either side with different flags, stopping at a hit. */
 // @retail 0xfc030
 bool projectile_path_has_collision(long projectile_index, point3f const *point, s_collision_test_result *collision)
 {
@@ -1344,9 +1341,8 @@ void projectile_play_material_effects(long effects_index, point3f const *point, 
 	}
 }
 
-/* Plays the effects and sounds of a projectile that hit an object, attached to the object's node if attached
-   is set. index is the material. With alternate, only the definition's own effect at +0xec is played, if it
-   has one. */
+/* Plays impact effects and sounds for material index. The attached flag binds the effects to an object
+   node. If alternate is set and the effect at +0xec exists, it replaces all other effects and sounds. */
 // @retail 0xfd0e0
 void projectile_play_impact_effects(long definition_index, real scale_a, real scale_b, vector3f const *direction,
 	point3f const *point, vector3f const *normal, word index, bool attached, long object_index,
@@ -1458,12 +1454,8 @@ PRIVATE inline long projectile_object_root(long object_index)
 	return root;
 }
 
-/* Sets up a new projectile: no target, a lifetime drawn from the definition's range, its contrail, its launch
-   velocity and spin, and whether it starts under water. data is the placement of the object, with the
-   position at +0x1c, the player at +0x5c and the owner object at +0x60. A projectile that is fired by a biped
-   with stable support takes over whether, and by which platform, the biped is carried. The local weapon_index
-   is not a weapon but the object the biped stands on, and the test repeats biped_has_stable_support. Always
-   returns true. */
+/* Initializes the target, timers, contrail slot, launch velocity, spin and underwater state. The placement
+   data gives the position at +0x1c, player at +0x5c and owner object at +0x60. Always returns true. */
 // @retail 0xf8200
 bool __stdcall projectile_initialize(long projectile_index, byte const *data, long unused)
 {
@@ -1558,6 +1550,8 @@ bool __stdcall projectile_initialize(long projectile_index, byte const *data, lo
 
 	long owner_index = *(long const *)(data + 0x60);
 
+	/* A projectile inherits the platform state of a stably supported biped at the root of the owner
+	   chain. The test repeats biped_has_stable_support. Here weapon_index is the support object. */
 	if (owner_index != NONE)
 	{
 		long root = projectile_object_root(owner_index);
@@ -1597,7 +1591,8 @@ struct s_projectile_aim_angles
 static __forceinline void projectile_aim_direction_from_angles(vector3f *out, s_projectile_aim_angles const *angles)
 {
 #if GAME_BUILD
-	double cosine_pitch = cos(angles->pitch); /* not rounded to a real, as in the original's arithmetic */
+	/* The PC build keeps double precision until each product is complete to match the original. */
+	double cosine_pitch = cos(angles->pitch);
 	out->i = (real)(cos(angles->yaw) * cosine_pitch);
 	out->j = (real)(sin(angles->yaw) * cosine_pitch);
 #else
@@ -1613,10 +1608,9 @@ static inline real projectile_pin_real(real value, real minimum, real maximum)
 	return value < minimum ? minimum : (value > maximum ? maximum : value);
 }
 
-/* Gets the point that a guided projectile steers for. It is the target's point, moved ahead by the target's
-   velocity as far as the definition's lead (+0x198) says, for at most 2 seconds and 2 units. With spiral
-   guidance the point circles around that, and otherwise it wanders by up to 0.8 units, less when the target
-   is closer than 10 units and not at all within 2, unless the definition forbids it. */
+/* Leads the target along its velocity using the factor at +0x198, at most 2 seconds and 2 units.
+   The aim point spirals around that point or, if allowed, wanders by up to 0.8 units. Wander decreases
+   within 10 units of the predicted point and stops within 2 units. */
 // @retail 0xf87f0
 void projectile_compute_guidance_point(long projectile_index, point3f *aim_point)
 {
@@ -1750,16 +1744,12 @@ void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, s
 	vector3f const *unknown14);
 long __stdcall damage_apply_in_radius(s_damage_event *data, long ignore_object_index);
 
-/* the directions in which a detonation looks for a surface: only down */
+/* Detonations probe only downward for a surface. */
 vector3f const g_projectile_detonation_probe_table[1] = { { 0.0f, 0.0f, -1.0f } };
 
-/* Detonates a projectile, once: its sound, the last points of its contrail, the damage to what it is attached
-   to and around it, and its effects. When more projectiles that combine are stuck to a living biped than the
-   definition's limit (+0xe6), as many as the limit go off as one, with stronger damage and effects of their
-   own (the local attached), and the others get random timers. This does not happen on a player in a campaign.
-   A detonation in the air is an airburst, one with a surface within the definition's distance below it
-   (+0x134) is not and also plays the effects of the surface's material. A network client (mode 4) does no
-   damage. contrail_time is the part of the tick that was left when the projectile stopped. */
+/* Detonates once, playing sound and effects and applying direct and area damage except on clients
+   (mode 4), which skip damage. When updating the contrail, subtracts contrail_time, the seconds
+   remaining in the tick, from the tick duration. */
 // @retail 0xfc330
 void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_contrail, real contrail_time)
 {
@@ -1794,6 +1784,9 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_c
 			}
 		}
 
+		/* Above the nonzero limit at +0xe6, the last matching children up to that limit combine
+		   on a living biped, except a campaign player. The others get randomized timer fractions.
+		   The local attached selects separate damage and effects for the combined explosion. */
 		if (*(parent + 0xaa) == 0 && *(short *)(definition_bytes + 0xe6) && (short)stuck_count > *(short *)(definition_bytes + 0xe6) &&
 			!(*(long *)(parent + 0x13c) != NONE && g_current_game_options->state == 1))
 		{
@@ -1907,6 +1900,8 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_c
 	real probe_length = *(real *)(definition_bytes + 0x134);
 	dword effect_flags = 0;
 
+	/* Only a missed downward probe (+0x134) gives an airburst. With no probe length, a parent or
+	   resting physics, keep the previous material. Material effects play at most once. */
 	if (probe_length == 0.0f || *(long *)((byte *)projectile + 0x14) != NONE || (projectile->motion_state_flags & 1))
 	{
 		airburst = false;
@@ -2033,7 +2028,7 @@ void __stdcall object_request_deletion(long object_index);
 void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_collision_test_result const *collision,
 	point3f *end_point, vector3f *displacement, long collision_count);
 
-/* Whether a projectile may detonate: it has no arming time, or that time has passed. */
+/* An arming step of zero allows immediate detonation at the end of a tick. */
 PRIVATE inline bool projectile_armed(s_projectile const *projectile)
 {
 	return projectile->arming_step == 0.0f || !(1.0f > projectile->arming_fraction);
@@ -2049,12 +2044,9 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 	return result;
 }
 
-/* Moves a projectile through a tick. Its timers advance, guidance turns it toward its target, and its speed
-   curve and gravity change its velocity. Then it flies along a line until it hits something, and goes on with
-   the rest of the tick; at the tenth hit it detonates. At the end it is oriented, and detonated or deleted if
-   that was asked for, though not detonated before it is armed. A projectile that ends on a network client is
-   only hidden (object flag bit 0), because the host deletes it. One that is no tracer loses its contrail
-   here. */
+/* Advances the timers and flies through the tick, adjusting velocity for guidance, acceleration
+   and gravity. Each hit leaves the unused time for another step. Detonation waits for arming.
+   Client copies are hidden (object flag bit 0) until the host deletes them. */
 // @retail 0xf8eb0
 void projectile_advance_flight(long projectile_index, vector3f *displacement)
 {
@@ -2064,6 +2056,7 @@ void projectile_advance_flight(long projectile_index, vector3f *displacement)
 	bool sound_started = false;
 	short collision_count = 0;
 
+	/* Only tracers keep their contrails. */
 	if (!bit_vector_test((dword const *)&projectile->flags, 1))
 	{
 		long contrail_index = projectile_get_contrail(projectile_index);
@@ -2232,6 +2225,7 @@ void projectile_advance_flight(long projectile_index, vector3f *displacement)
 
 			bool hit = false;
 
+			/* A further step after ten hits requests detonation instead of tracing another line. */
 			if (collision_count != 10)
 			{
 				if (projectile->action != 2)
@@ -2359,7 +2353,7 @@ void projectile_advance_flight(long projectile_index, vector3f *displacement)
 
 			projectile_trigger_explosion(projectile_index, untouched, remaining);
 		}
-		// fall through
+		// Fall through to remove the projectile after detonation.
 	case 2:
 		if (simulation_object_is_client_copy(projectile_index))
 		{
@@ -2413,13 +2407,9 @@ PRIVATE inline long projectile_sound_start(s_sound_position const *position, rea
 	return sound_play_request(&request, tag_index);
 }
 
-/* Handles a projectile's hit: damages the object it hit, picks the response of the material (see
-   s_projectile_material_response) and changes the velocity and the end of the path to match, plays the
-   effects and sounds, and asks for the projectile's end if it detonates or vanishes. A projectile that passes
-   through the surface of water changes between air and water, one that passes through an object goes on
-   without hitting it again, and on anything else it bursts, or sticks if it has a timer. One that is slower
-   than 0.3 on a floor comes to rest. A network client (mode 4) shows a hit on a shield but does no damage,
-   and leaves it to the host to show the effects of projectiles that detonate or stick. */
+/* Applies impact damage and uses s_projectile_material_response to choose motion, effects and sounds.
+   A client (mode 4) can use the shield material without applying damage. For network copies that stick
+   or detonate, the client waits for the host's impact event. */
 // @retail 0xfaa60
 void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_collision_test_result const *collision,
 	point3f *end_point, vector3f *displacement, long collision_count)
@@ -2602,6 +2592,8 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 
 	*end_point = collision->point;
 
+	/* Passing through water changes the damage range. Passing through an object ignores it until
+	   the next hit. Other surfaces turn penetration into attachment with a fuse or detonation without one. */
 	if (response_type == 2)
 	{
 		if (collision->type == 2)
@@ -2667,6 +2659,8 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 
 	if (response_type != 3 && speed_squared < definition->projectile.minimum_speed * definition->projectile.minimum_speed)
 		projectile_request_end_action(projectile_index, 1);
+	/* Below 0.3 units per second the projectile can stop on an upward-facing surface of the
+	   world or its own platform. */
 	if (speed_squared < 0.09f)
 	{
 		bit_vector_set(&projectile->projectile.flags, 4, true);

@@ -81,10 +81,9 @@ long path_collect_placed_objects(s_path_object_counts *counts, long *objects, lo
 	return counts->first_count + counts->second_count + extra_count;
 }
 
-// Returns the next weapon type of the graph that suits the iterator's mode, weapon class and weapon type,
-// or null after the last. It starts with the exact names and goes on to "any" in their place: bit 0 of step
-// stands for the weapon type, bit 1 for the class and bit 2 for the mode. The found values are the names
-// that were used.
+// Tries exact names first. Bits 0, 1 and 2 of step substitute "any" for weapon type, class and mode.
+// Returns NULL after the last match. Keep the output names between calls because cached mode and
+// class entries skip the corresponding name lookups.
 // @retail 0x2963f0
 s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *iterator, long *found_mode,
 	long *found_weapon_class, long *found_weapon_type)
@@ -183,9 +182,9 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 
 extern void *g_ai_assault_state;
 
-/* The assault that all eligible actors share. phase is 0 while they wait and 1 during the assault.
-   unseen_ticks counts the time without a target in sight. indices holds up to three actors that are to call
-   out and counts the ticks until each does. */
+/* Eligible actors share phase 0 while waiting and phase 1 during the assault.
+   unseen_ticks counts ticks without a target in sight. indices holds up to three speakers,
+   and counts holds each speaker's delay in ticks. */
 struct s_ai_assault_state
 {
 	short phase;
@@ -289,8 +288,8 @@ void reference_list_update_payload(s_record_pool *pool, long *head, long key, lo
 	}
 }
 
-/* The assault's settings. time_limits are seconds: how long the target may be out of sight before it is
-   seen again (0) and at all (1) without ending the assault, and how long the assault may last (2). */
+/* The time_limits entries are in seconds. Entry 0 limits time out of sight when a target comes
+   back into view. Entry 1 limits time out of sight on any tick. Entry 2 limits assault duration. */
 struct s_ai_assault_settings
 {
 	byte field_0[0x120];
@@ -308,9 +307,9 @@ struct s_ai_assault_globals_view
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra);
 void ai_assault_schedule_dialogue(bool prefer_selected);
 
-// Runs the assault for a tick. Three casualties start it, when no 10 seconds pass between them; a time
-// limit ends it. Either way actors call out, and each speaker gets its line when its delay is over: 0x11
-// for the start and 0x10 for the end.
+// Three counted casualties start an assault. The count expires after more than 10 seconds without
+// another casualty. A time limit ends the assault. Each transition schedules callouts, with line
+// 0x11 requested during the assault and 0x10 while waiting.
 // @retail 0x2959c0
 void ai_assault_update()
 {
@@ -403,7 +402,6 @@ void reference_list_unlink_first_match(s_record_pool *pool, long *head, long key
 	}
 }
 
-// Reports whether any reference in the list has the requested key.
 // @retail 0x296370
 bool reference_list_has_key(long *head, s_record_pool *pool, long key)
 {
@@ -505,9 +503,9 @@ __forceinline short ai_assault_find_score(real const *scores, real value)
 	return NONE;
 }
 
-// Picks up to three actors to call out and gives each a random delay of 0.2 to 1.5 seconds. Eligible actors
-// with a target within 25 are rated, nearer ones higher. With prefer_selected set, those whose target's
-// state is not 1 or 2 come first.
+// Picks up to three active, eligible speakers with units and delays their calls by 0.2 to 1.5 seconds.
+// Targets closer than 25 score 25 minus their distance. With prefer_selected set, target states
+// outside 1 and 2 earn 24 extra points.
 // @retail 0x295bd0
 void ai_assault_schedule_dialogue(bool prefer_selected)
 {
@@ -630,9 +628,9 @@ struct s_scenery_placement;
 short __fastcall scenery_get_pathfinding_policy(long definition_index, s_scenery_placement *placement);
 inline void object_refresh_cluster_record(long object_index);
 
-// Ties scenery and machines to the pathfinding data of a structure bsp. The pathfinding policy of an object
-// decides: under policy 1 it gets its index there and flag 0x400000 if it has one, and under all but policy
-// 2 flag 0x800000, which keeps it from being an obstacle.
+// Binds placed scenery and machines to the BSP. Policy 1 sets 0x400000 for a valid owner index.
+// Policies 0, 1 and 3 set 0x800000 to skip the obstacle unless 0x400000 restricts the sphere test
+// instead. Rebinding clears 0x400000 but leaves any existing 0x800000 set.
 // @retail 0x295e60
 void path_bind_objects_to_bsp(short bsp_index)
 {

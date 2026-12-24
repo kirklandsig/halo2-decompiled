@@ -15,8 +15,8 @@ struct s_biped_death_spawn_header
 point3f *object_get_world_position(long object_index, point3f *result);
 long actor_spawn_on_unit_death(point3f const *point, long unit_index, long character_index, short mode);
 
-// Spawns the character that the definition names (+0x30c), if bit 8 of the definition's flags (+0x1f0) is
-// set. The count (+0x310) is used only for a swarm character: it is the number of creatures.
+// Bit 8 at +0x1f0 enables spawning the character named at +0x30c. For a swarm, +0x310 gives the
+// creature count. actor_spawn_on_unit_death uses three creatures if the count is zero or negative.
 // @retail 0xe6460
 void __stdcall biped_spawn_characters_on_death(long object_index)
 {

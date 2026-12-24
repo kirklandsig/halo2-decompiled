@@ -274,8 +274,8 @@ public:
 	void havok_world_split_disconnected_islands();
 };
 
-// As each active island finishes collision detection, its listeners receive the island and step
-// timing. The world processes pending merges and removals before it notifies the world listeners.
+// The world's island listeners receive each active island and its step timing after collision detection.
+// The world processes pending merges and removals before it sends the final post-collision event.
 // @retail 0x30fcb0
 void c_havok_world_stepper::havok_world_detect_collisions(s_havok_step_timing const *description_)
 {

@@ -23,7 +23,7 @@ struct s_online_mutelist_globals
 
 s_online_mutelist_globals g_online_mutelist_globals;
 
-// Forgets a controller's mute list and the task indices, without closing the tasks.
+// Forgets this controller's list and read task index, plus the shared startup index. No tasks close.
 // @retail 0x58a50
 void online_mutelist_reset(long controller_index)
 {
@@ -63,7 +63,8 @@ void online_mutelist_startup(long controller_index)
 	}
 }
 
-// Drops a controller's mute list, and the service's own task when no list is being read any more.
+// Clears the cached list only if the controller has a stored read task index. Closes the shared startup
+// task when no type 12 task remains on any controller.
 // @retail 0x58b00
 void online_mutelist_dispose(long controller_index)
 {
@@ -83,7 +84,7 @@ void online_mutelist_dispose(long controller_index)
 	}
 }
 
-// Starts a task (type 12) that reads a controller's mute list, unless its last one still exists. Task flag 8
+// Starts a task (type 12) that reads a controller's mute list, unless its last one still exists. Flag bit 3
 // makes the task close itself soon after it finishes. As in online_mutelist_startup, a failure leaves the new
 // task allocated.
 // @retail 0x58b70

@@ -57,10 +57,9 @@ struct s_tag_candidates
     long tags[4];
 };
 
-/* Creates a new weapon and attaches it to an object, marker to marker. The kind of weapon is chosen from
-   those of the first local player with a living unit. If there are none, it comes from the two weapons of
-   the scenario's first starting profile, and if those are missing too, from the weapons in the object's own
-   definition, but only if the object is a biped. */
+/* Attaches a new weapon by its marker. The first active local player with a living unit supplies
+   candidates from the current, next and unused weapons. If none qualify, the two slots in the first
+   starting profile supply candidates, then the object's own weapons if it is a biped. */
 // @retail 0x13c250
 void __stdcall object_attach_player_weapon(long object_index, long object_marker_name, long weapon_marker_name)
 {
@@ -138,9 +137,8 @@ void __stdcall object_attach_player_weapon(long object_index, long object_marker
                 }
             }
         }
-        /* The choice goes by the state name in the weapon's tag (+0x288), a string handle that also selects
-           the unit's animations. 0x5000720 is taken at once; otherwise the lowest rank wins, and among equal
-           ranks the first. */
+        /* The weapon tag's animation_weapon_class at offset 0x288 determines the rank.
+           Class 0x5000720 wins immediately. Otherwise the first weapon with the lowest rank wins. */
         long chosen_tag = NONE;
         long best = NONE;
         long best_rank = 0x7fffffff;

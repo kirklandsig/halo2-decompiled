@@ -33,7 +33,7 @@ struct s_havok_rotation_matrix
 	void havok_rotation_multiply(hkRotation const *, hkRotation const *);
 };
 
-// a body with a pointer to its motion, which has the body's transform in the world at +0x80
+// The body's motion stores its world transform at offset 0x80.
 struct s_havok_constraint_body_view
 {
 	unsigned char unknown00[0x3c];

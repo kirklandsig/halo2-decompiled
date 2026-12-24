@@ -1,12 +1,11 @@
 // @flags /O2 /GL-
-// Moving a rigid body to a pose by setting the velocities that bring it there in one step. The rotation
-// helpers stay in havok_quaternion_rotation.cpp to match the original's code. Havok is a third-party physics
-// library.
+// Havok moves a rigid body towards a target pose by setting its velocities for one step.
+// The rotation helpers stay in havok_quaternion_rotation.cpp to match the original's code.
 #include <xmmintrin.h>
 #include <math.h>
 #include "havok_components.h"
 
-// a vector of four copies of a float
+// Copies the same number into all four components.
 inline __m128 havok_vector_from_one_number(float value)
 {
 	__m128 const single = _mm_set_ss(value);
@@ -28,7 +27,7 @@ struct s_havok_quaternion_rotated_vector
 	void havok_quaternion_rotate_vector(s_havok_quaternion const &rotation, s_havok_quaternion_rotated_vector const &vector);
 };
 
-// a rotation as a quaternion with the scalar part last; set makes it from a rotation matrix
+// The set method converts a rotation matrix to a quaternion with the scalar part last.
 class c_component_rotation
 {
 public:
@@ -36,14 +35,13 @@ public:
 	void set(hkRotation const &rotation);
 };
 
-// a quaternion as havok_quaternion_normalize sees it, which normalizes it in place
+// havok_quaternion_normalize normalizes the quaternion in place.
 struct s_havok_rotation_quaternion
 {
 	__m128 field_0;
 	void havok_quaternion_normalize();
 };
 
-// a body's motion as havok_body_set_velocities_to_reach sees it
 class c_havok_motion_velocity_control
 {
 public:
@@ -67,21 +65,21 @@ public:
 	virtual void slot_17() {}
 	virtual void slot_18() {}
 	virtual void slot_19() {}
-	// set the linear and the angular velocity
+	// These slots set linear and angular velocity, respectively.
 	virtual void slot_20(__m128 const *velocity) {}
 	virtual void slot_21(__m128 const *velocity) {}
 
-	// The virtual table pointer takes 16 bytes, because the class holds vectors.
+	// Padding after the virtual table pointer brings the first field to offset 0x10.
 	char unknown10[0x20 - 0x10];
-	// the centre of mass, in the body's own space
+	// The local centre of mass is relative to the body's origin.
 	s_havok_quaternion_rotated_vector local_center_of_mass;
 	s_havok_quaternion rotation;
 	char unknown40[0x70 - 0x40];
-	// the centre of mass, in the world
+	// This is the current centre of mass in world coordinates.
 	__m128 world_center_of_mass;
 };
 
-// the angle whose cosine is given, clamped to 0 or pi outside -1 to 1
+// Returns the angle in radians, clamping the result to 0 or pi for cosines outside [-1, 1].
 static inline float havok_angle_from_cosine(float cosine)
 {
 	if (fabs(cosine) >= 1.0f)
@@ -95,9 +93,9 @@ static inline float havok_angle_from_cosine(float cosine)
 	return (float)acos(cosine);
 }
 
-// Sets the velocities that bring the body to the position and the rotation in one step of 1 / frequency
-// seconds. A turn of less than 0.001 radians is left out: the angular velocity is then zero. A body asleep
-// in an island is woken before each velocity is set.
+// Sets the velocities that bring the body to the target pose in 1 / frequency seconds.
+// Turns below 0.001 radians give zero angular velocity. Before setting each velocity, the body
+// requests activation if its island is asleep.
 // @retail 0x2db880
 void __cdecl havok_body_set_velocities_to_reach(hkVector4 const *position, c_component_rotation const *rotation, real frequency, hkRigidBody *body)
 {
@@ -106,7 +104,7 @@ void __cdecl havok_body_set_velocities_to_reach(hkVector4 const *position, c_com
 	{
 		s_havok_quaternion_rotated_vector center;
 		center.havok_quaternion_rotate_vector(*(s_havok_quaternion const *)rotation, motion->local_center_of_mass);
-		// the target centre of mass in the world, then its offset from the present one times the frequency
+		// Rotation can move the centre of mass even when the body's origin stays put.
 		center.v = _mm_add_ps(center.v, position->m_quad);
 		linear = _mm_sub_ps(center.v, motion->world_center_of_mass);
 		linear = _mm_mul_ps(havok_vector_from_one_number(frequency), linear);

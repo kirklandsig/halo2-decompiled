@@ -23,6 +23,8 @@ struct s_network_configuration_levels
 	long values[17];
 };
 
+/* Event senders read the timeout at offset 4 in each 0x14-byte entry.
+   A positive fixed priority overrides the priority range based on distance. */
 struct s_network_configuration_entry_d20
 {
 	real fixed_priority;
@@ -32,37 +34,39 @@ struct s_network_configuration_entry_d20
 	real maximum_priority;
 };
 
-/* The event handler receives the 32 bits of maximum_distance at offset 8 as an integer argument. */
 enum e_simulation_event
 {
-	_simulation_event_damage_aftermath,  /* an object took damage */
-	_simulation_event_section_damage,  /* a damage region was destroyed */
-	_simulation_event_surface_damage,  /* a breakable surface was damaged */
-	_simulation_event_projectile_attached,  /* a projectile sticks to something */
-	_simulation_event_projectile_effect,  /* a projectile shows an effect */
-	_simulation_event_projectile_impact,  /* a projectile hit the world */
-	_simulation_event_projectile_object_impact,  /* a projectile hit an object */
-	_simulation_event_game_engine,  /* an event of the game rules */
-	_simulation_event_vehicle_board,  /* a unit boards a vehicle */
-	_simulation_event_pickup,  /* a pickup, or a blocked teleporter */
-	_simulation_event_weapon_effect,  /* a weapon shows an effect */
-	_simulation_event_vehicle_exit,  /* a unit leaves its seat */
-	_simulation_event_weapon_fire,  /* a weapon was fired */
-	_simulation_event_weapon_reload,  /* a weapon is reloaded */
-	_simulation_event_grenade_start,  /* a grenade throw begins */
-	_simulation_event_melee_start,  /* a melee attack begins */
-	_simulation_event_weapon_pickup,  /* a client asks to pick up a weapon */
-	_simulation_event_weapon_put_away,  /* a client asks to put away a weapon */
-	_simulation_event_weapon_drop,  /* a client asks to drop a weapon */
-	_simulation_event_vehicle_flip,  /* a client asks to turn a vehicle over */
-	_simulation_event_vehicle_trick,  /* a vehicle does a trick */
-	_simulation_event_device_touch,  /* a client asks to use a device */
-	_simulation_event_grenade_release,  /* the player of a client lets go of a grenade */
-	_simulation_event_melee_damage,  /* the player of a client hit something with a melee attack */
-	_simulation_event_vehicle_entry,  /* a client asks to enter a vehicle seat */
-	_simulation_event_player_boot,  /* a player is to be removed from the game */
+	_simulation_event_damage_aftermath,
+	_simulation_event_section_damage,  /* A damage stage is destroyed or its delay begins. */
+	_simulation_event_surface_damage,  /* A breakable surface takes damage. */
+	_simulation_event_projectile_attached,  /* A projectile sticks to an object or the world. */
+	_simulation_event_projectile_effect,  /* The host sends detonation effects. */
+	_simulation_event_projectile_impact,  /* A projectile hits the world. */
+	_simulation_event_projectile_object_impact,  /* A projectile hits an object. */
+	_simulation_event_game_engine,  /* The host sends a game rules event. */
+	_simulation_event_vehicle_board,  /* A unit boards a vehicle. */
+	_simulation_event_pickup,  /* This also reports a blocked teleporter exit. */
+	_simulation_event_weapon_effect,  /* The Assault bomb detonates or returns. */
+	_simulation_event_vehicle_exit,  /* A client requests an exit or the host reports one. */
+	_simulation_event_weapon_fire,
+	_simulation_event_weapon_reload,
+	_simulation_event_grenade_start,
+	_simulation_event_melee_start,
+	_simulation_event_weapon_pickup,  /* A client asks to pick up a weapon. */
+	_simulation_event_weapon_put_away,  /* A client asks to put away a weapon. */
+	_simulation_event_weapon_drop,  /* A client asks to drop a weapon. */
+	_simulation_event_vehicle_flip,  /* A client asks to turn a vehicle over. */
+	_simulation_event_vehicle_trick,  /* The driver performs a roll or loop. */
+	_simulation_event_device_touch,  /* A client asks to use a device. */
+	_simulation_event_grenade_release,  /* A client reports the throw origin and direction. */
+	_simulation_event_melee_damage,  /* A client reports a melee hit. */
+	_simulation_event_vehicle_entry,  /* A client asks to enter a vehicle seat. */
+	_simulation_event_player_boot,  /* A player asks the host to remove a betrayer. */
 	number_of_simulation_events,
-};struct s_simulation_event_configuration
+};
+
+/* The event handler receives the 32 bits of maximum_distance at offset 8 as an integer argument. */
+struct s_simulation_event_configuration
 {
 	real fixed_priority;
 	long unknown04;
@@ -74,6 +78,7 @@ enum e_simulation_event
 typedef char assert_network_event_record_size[(sizeof(s_network_configuration_entry_d20) == 0x14 &&
 	sizeof(s_simulation_event_configuration) == 0x14) ? 1 : -1];
 
+// Each entity type has its own creation priority, distance limit and update priorities.
 struct s_network_configuration_entry_f28
 {
 	real fixed_creation_priority;
@@ -193,7 +198,6 @@ struct s_network_configuration
 	long match_listing_update_time;
 	long probe_reply_update_time;
 	long match_reply_bandwidth;
-	/* Gives the seconds for which the last control state received for a player or actor stays in use */
 	long party_reply_bandwidth;
 	long gameplay_reply_bandwidth;
 	real first_zoom_facing_cosine;
@@ -204,17 +208,14 @@ struct s_network_configuration
 	real realcbc;
 	real slow_update_relevance;
 	long minimum_control_update_time;
-	/* Gives the fixed priority, timeout, maximum distance and priority range of each simulation event type */
 	long maximum_control_update_time;
 	real realccc;
 	real full_relevance_cosine;
 	real minimum_facing_cosine;
 	real nearby_relevance_radius;
-	/* Gives the creation priority, maximum distance and update priorities of each entity type */
 	long quality_level_count;
 	// The connection rating compares each measurement with its best and worst values in this order.
 	union
-	/* Gives the milliseconds after which a waiting event without priority or timeout is made to expire */
 	{
 		struct
 		{
@@ -230,6 +231,7 @@ struct s_network_configuration
 		long quality_ranges[4][2];
 	};
 	long results_update_time;
+	// The last control state received for a player or actor expires after this many seconds.
 	real control_expiry_time;
 	long maximum_join_buffer_count;
 	long simulation_join_time;
@@ -248,6 +250,7 @@ struct s_network_configuration
 		s_network_configuration_entry_f28 simulation_entity_settings[17];
 		s_creation_weight creation_weights[17];
 	};
+	// After this many milliseconds, a pending event with no timeout expires if its priority is nonpositive.
 	long irrelevant_event_expiry_time;
 	real motion_only_priority;
 	long control_staleness_time;
@@ -478,9 +481,6 @@ struct s_online_file
 extern s_network_configuration g_network_configuration;
 
 extern s_online_file g_network_configuration_online_file;
-
-/* Event senders read the timeout at offset 4 in each 0x14-byte entry. */
-
 
 void network_configuration_initialize();
 void network_configuration_set_defaults();

@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* The shut down step of the looping sounds that objects, effects, impacts and scripts play. */
+/* Shutdown clears the pointer to the looping sound pool shared by objects, effects, impacts and scripts. */
 
 #include "base_definitions.h"
 #include "globals.h"

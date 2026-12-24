@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-// What the ai does when an object is deleted: everything that refers to the object lets go of it.
+// Removes AI references to deleted objects while the AI is active.
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_actor_traversal.h"
@@ -19,7 +19,7 @@ struct s_ai_cleanup_unit
  long squad_index;
 };
 
-// the list of units in g_ai_shared_state
+// The unit list in g_ai_shared_state fills a vacated slot with its last entry.
 struct s_ai_unit_list
 {
  byte field_0[0x342];
@@ -27,7 +27,7 @@ struct s_ai_unit_list
  long unit_indices[1];
 };
 
-// a tracking record (g_prop_trackings), with the vehicle that the tracked unit is in
+// Each record in g_prop_trackings keeps the tracked unit's vehicle and its role in that vehicle.
 struct s_ai_tracked_vehicle
 {
  byte field_0[0x40];
@@ -51,9 +51,8 @@ void swarm_spawn_slots_clear_object(long key);
 void ai_players_unit_deleted(long unit_index);
 extern s_record_pool *g_prop_trackings;
 
-// Clears a deleted object from clumps, actors, squads, tracking records, dynamic firing points, swarms and
-// players. The type of the object decides which of them can refer to it: 0 is a biped, 1 a vehicle, 5 a
-// projectile, 12 a creature. Projectiles matter only once a clump has made a prop of them.
+// Bipeds (0), vehicles (1), creatures (12) and objects marked as props need clump and dialogue cleanup.
+// Only unmarked projectiles (5) skip actor and swarm notifications. Every deletion checks seat reservations.
 // @retail 0x1c9f30
 void __stdcall ai_on_object_deleted(long object_index)
 {
@@ -105,6 +104,7 @@ void __stdcall ai_on_object_deleted(long object_index)
     creature_controller_on_object_deleted(object_index);
    vocalization_on_object_deleted(object_index);
   }
+  // Types 0, 1, 6, 7 and 11 can also have pathfinding or dynamic firing point references.
   if (type_bit & 0x8c3)
   {
    path_on_machine_deleted(object_index);

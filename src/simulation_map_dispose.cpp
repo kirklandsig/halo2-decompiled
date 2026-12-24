@@ -10,10 +10,9 @@ extern bool g_main_map_restart_in_progress;
 void game_results_finish_incomplete(void);
 void __stdcall simulation_world_dispose(c_simulation_world_state *world);
 
-// Detaches the watcher, which follows the machines and players of the session, from its network observer,
-// the session and the world, disposes of the world and closes the game results. A restart of the same map
-// (g_main_map_restart_in_progress) leaves all of it alone. The watcher is read from its global twice to
-// match the original's code.
+// A map restart keeps the watcher, world and results intact. Otherwise the watcher disconnects from
+// the network observer, session and world before the world is disposed of and incomplete results are closed.
+// Reading the watcher twice matches the original's code.
 // @retail 0x67f60
 void simulation_leave_map(void)
 {
@@ -23,7 +22,7 @@ void simulation_leave_map(void)
 		byte **link = (byte **)((s_simulation_world_owner *)g_simulation_session_tracker)->observer;
 		if (*link)
 		{
-			// the observer's pointer back to the watcher
+			// Clear the observer's pointer back to the watcher.
 			*(long *)(*link + 0x80) = 0;
 			*link = 0;
 		}

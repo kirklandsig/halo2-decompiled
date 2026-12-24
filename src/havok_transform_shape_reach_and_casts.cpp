@@ -94,8 +94,8 @@ c_child_transform::c_child_transform(c_havok_reference_counted *child_)
 	child->reference_count++;
 }
 
-// Query the child along the inverse-rotated direction. Transform the resulting point back
-// and project it onto the original direction so the reach includes the child's offset.
+// The child's reach scales the inverse-rotated direction to give a point in child coordinates.
+// After transforming the point back, the dot product with a unit direction includes the child's offset.
 // @retail 0x2de8e0
 float c_child_transform::havok_transform_shape_get_reach(__m128 const &direction) const
 {

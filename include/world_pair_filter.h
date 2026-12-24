@@ -8,7 +8,7 @@
 struct s_havok_pair_filter_result;
 struct s_havok_pair_filter_collidable;
 
-// Tells whether either body of a pair is immovable. The world holds a reference to it in pair_filter.
+// Tests whether either body is stationary or keyframed. The world holds a reference to it in pair_filter.
 class c_havok_world_pair_filter : public c_havok_reference_base
 {
 public:

@@ -425,11 +425,9 @@ static __inline real norm2_(vector3f *v)
 	return m;
 }
 
-// Steers an actor on foot. input is the vector to its path point. type_out is the axis along which the unit
-// walks, relative to its facing: 0 ahead, 1 backward, 2 to the right, 3 to the left. movement_out is the
-// throttle along the facing and to its left. turning tells that the actor turns on the spot before it walks,
-// reached that it is within its arrival radius of the point (0.05 units at least) or has made the jump or
-// climb there.
+// Steers toward the path point given by the offset input. The walking axis in type_out is 0 forward,
+// 1 backward, 2 right or 3 left. The throttle in movement_out uses forward and left as positive axes.
+// When steering, turning tells whether the actor must turn in place before walking.
 // @retail 0x1f6090
 void __stdcall actor_update_biped_movement(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
@@ -465,6 +463,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		radius = 0.2f;
 	}
 
+	/* Except on vertical climbs, reached first tests horizontal distance against the arrival radius
+	   (at least 0.05 units, or 0.2 without movement settings). Path actions can change it below. */
 	if (actor->control.path.has_valid_path && actor->control.path.route_status == 1)
 	{
 		entry = (s_actor_path_entry *)&actor->control.path.steps.path_entries[actor->control.path.steps.path_index];
@@ -477,7 +477,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		*reached = false;
 	}
 
-	/* In aggressive pursuit the unit plays the flinch (request 0x33) once, with a line of dialogue. */
+	/* In aggressive pursuit the actor tries the flinch once (request 0x33) and asks for dialogue on success. */
 	if (actor->requests.kick.is_pursuing_aggressively && !actor->requests.kick.has_resolved_flinch && !movement_actor_unit_busy(actor) &&
 		!actor->input.unit.is_airborne && !actor->requests.kick.is_flying)
 	{
@@ -567,9 +567,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		}
 	}
 
-	/* The animation mode. If the unit cannot play mode 0x4000089 without a weapon, it is given the one that
-	   the character's retreat settings name (+0x48). If that fails or the unit already holds it, the mode is
-	   0x6000086. */
+	/* On foot, if mode 0x4000089 lacks an animation for the current weapon, try to replace the weapon
+	   with the one in the retreat settings (+0x48). Fall back to mode 0x6000086 if no weapon changes. */
 	long mode = actor_choose_animation_mode(actor_index);
 	if (mode == 0x4000089)
 	{
@@ -854,7 +853,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 			}
 		}
 
-		/* The throttle, which goes down within the braking distance. */
+		/* Slow down within braking distance unless passing through. Half throttle overrides braking. */
 		real stopping;
 		real round_trip;
 		actor_estimate_braking_travel(actor_index, &stopping, &round_trip);
@@ -915,7 +914,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 	*movement_out = throttle;
 	bool handled = actor_approach_perch(actor_index, facing_out, type_out);
 
-	/* The jump or climb that the current path entry asks for. */
+	/* Entering the destination sector counts as reaching a jump point. For a ledge, accepting the
+	   climb or jump request already counts as reaching it. */
 	s_movement_actor *current = (s_movement_actor *)actor_get(actor_index);
 	if (current->control.path.has_valid_path && current->control.path.route_status == 1 && !movement_actor_unit_busy(actor) &&
 		!handled && entry->type != NONE)
@@ -1059,7 +1059,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		}
 	}
 
-	/* The object in the way. */
+	/* For a type 1 obstacle, aim twice as far ahead as its center projects along the path.
+	   A type 4 leap aims at a marker on the object instead. */
 	if (block && actor->control.target.object_index != NONE)
 	{
 		point3f target;
@@ -1147,8 +1148,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		}
 	}
 
-	/* On the last stretch an alert actor whose character has flag 8 tries to jump toward the point, every
-	   three seconds at most, as long as it is more than 2 units away. */
+	/* With movement flag 8 and alert state 3 or higher, the actor can jump toward the last point
+	   from over 2 units away. More than three seconds must pass between these attempts. */
 	if (actor->control.movement.state.is_moving && last && actor->control.target.object_index == NONE && !actor->orders.jump.pending &&
 		block && TEST_FIELD_BIT(block->flags & 8) && actor->state.alert_state >= 3 && distance > 2.0f &&
 		g_game_time_globals->game_time - actor->output.last_jump_attempt_time > g_game_time_globals->ticks_per_second * 3)

@@ -55,8 +55,9 @@ PRIVATE __forceinline s_swarm_collection_record *swarm_datum_walk_next(s_swarm_d
 	return swarm;
 }
 
-// Deletes, in one call, every swarm without an actor and every swarm whose actor has been deactivated (+0x10
-// is the time of that, NONE before), together with the actor. Returns the number of creatures that go.
+// In one pass, removes swarms without actors and those whose actors no longer receive updates and
+// have a recorded deactivation time (offset 0x10, initially NONE). It removes those actors too.
+// Returns the sum of the selected swarms' creature counts, even if it exceeds maximum.
 // @retail 0x1c8560
 long __stdcall garbage_delete_swarms(long level, void *buffer, long size, bool *again, void *unused, long maximum)
 {

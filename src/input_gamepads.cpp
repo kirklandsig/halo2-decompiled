@@ -298,7 +298,7 @@ bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter)
 	return (g_input_globals.memory_units & mask) ? true : false;
 }
 
-// A signed-in player's vibration preference can silence both motors before the next update.
+// If a signed-in player disables vibration, the next rumble request uses zero for both motors.
 // @retail 0x124a40
 void input_set_gamepad_rumble(short gamepad_index, word left, word right)
 {

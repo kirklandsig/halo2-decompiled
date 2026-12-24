@@ -1,16 +1,15 @@
 // @flags /O2 /Gr /arch:SSE
-/* The decoders of the animation codecs that keep a value for each frame, and the blending decoders of the
-   byte keyframe codecs (animation_keyframe_decoders.cpp has the rest). Each reads the rotation, translation
-   or scale of one channel (g_animation_rotation_channel_index and its like) from
-   g_sampling_settings.codec_data and writes it to *g_animation_decode_output. A codec samples either one
-   frame (frame_index) or blends toward next_frame_index by frame_fraction. */
+/* These decoders read one rotation, translation or scale channel from g_sampling_settings.codec_data
+   into *g_animation_decode_output. Static channels ignore the frame. Other channels use frame_index
+   and may blend toward next_frame_index by frame_fraction. Byte keyframe decoders blend between
+   surrounding keys instead. The other keyframe decoders are in animation_keyframe_decoders.cpp. */
 #include "base_definitions.h"
 #include <xmmintrin.h>
 #include "globals.h"
 #include "animation_node_decoders.h"
 #include "animation_channel_decoders.h"
 
-/* _uncompressed_static_data_codec: one quantized rotation for each node, whatever the frame */
+/* Each static rotation channel holds a single quantized quaternion, which is normalized on load. */
 // @retail 0x28c470
 void animation_codec_static_rotation_sample()
 {
@@ -28,7 +27,6 @@ PRIVATE __forceinline void animation_static_translation_copy(long node_index, s_
 	output->vector = *(vector3f *)((byte *)data + offset);
 }
 
-/* _uncompressed_static_data_codec: one translation for each node */
 // @retail 0x28c4e0
 void animation_codec_static_translation_sample()
 {
@@ -36,7 +34,6 @@ void animation_codec_static_translation_sample()
 	animation_static_translation_copy(g_animation_translation_channel_index, (s_animation_frame_table *)g_sampling_settings.codec_data, destination);
 }
 
-/* _uncompressed_static_data_codec: one scale for each node */
 // @retail 0x28c510
 void animation_codec_static_scale_sample()
 {
@@ -258,7 +255,8 @@ PRIVATE __forceinline void animation_vector_interpolate_toward(vector3f const *n
 	result->k = (target.k - result->k) * t + result->k;
 }
 
-/* Byte keyframe codecs: the same for the node's translation. */
+/* Finds the translation key at or before the frame and blends toward the next key by the fraction
+   of the interval elapsed. The last key holds its value. */
 // @retail 0x28cb70
 void animation_codec_byte_keyframe_translation_interpolate()
 {
@@ -310,8 +308,8 @@ void animation_codec_byte_keyframe_translation_interpolate()
 	}
 }
 
-/* Byte keyframe codecs: the same for the node's scale. weight is not used: animation_scale_interpolate
-   computes it again. */
+/* Blends between scale keys using the elapsed fraction of their frame interval, or holds the last
+   scale. The local weight is unused because animation_scale_interpolate computes it again. */
 // @retail 0x28ccc0
 void animation_codec_byte_keyframe_scale_interpolate()
 {

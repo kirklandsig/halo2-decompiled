@@ -14,6 +14,7 @@ public:
 };
 
 // The transposed rotation takes the negated translation back into local space.
+// The input must be separate from the result because the transpose still reads the original columns.
 // @retail 0x2da3f0
 void hkTransform::transform_set_to_inverse(hkTransform const &t)
 {

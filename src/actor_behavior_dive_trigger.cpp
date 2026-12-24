@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* The trigger that makes an actor on foot dive out of the way of a hazard: a dangerous unit, a projectile, a
-   moving vehicle or a wreck about to explode. */
+   moving vehicle or a driverless vehicle with pending damage. */
 
 #include "base_definitions.h"
 #include "ai_actor.h"
@@ -21,17 +21,12 @@ struct s_character_dive_settings
     real retreat_chance;
 };
 
-// Dives when the hazard's path over the next 1.5 seconds hits the actor and there is little time left. Hazard
-// type 1 is a unit, 2 a projectile, 3 a moving vehicle, 4 a wreck about to explode. A dive is urgent when the
-// actor is within the hazard's radius and it goes off in under 0.66 seconds (1 second for a unit), or when a
-// vehicle is less than 1 second away. Otherwise only a dive that clears the hazard's path is made, when a
-// projectile or wreck is less than 0.25 seconds away or the actor is within the radius of a unit. A dive
-// makes the actor call out (line 0x24) and may start the retreat group (0x38). The volatile result and the
-// first value of is_in_path, which actor_check_threat_path replaces, are written this way to match the
-// original's code.
+// Tries a dive on foot if the unattached hazard threatens the actor over the next 1.5 seconds and
+// the hazard permits a dive. A successful request prompts a call (line 0x24) and may start retreat (0x38).
 // @retail 0x1a8c30
 short __stdcall actor_behavior_dive_trigger(long actor_index, s_slot *slot)
 {
+    // The volatile result and the overwritten first value of is_in_path match the original's code.
     volatile short result = g_actor_behavior_result_none;
     s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
     if (actor->hazard_type == 0 ||
@@ -51,6 +46,9 @@ short __stdcall actor_behavior_dive_trigger(long actor_index, s_slot *slot)
     actor_check_threat_path(actor_index, 0.0f, NULL, &is_in_path, NULL);
     if (is_in_path)
     {
+        // A moving vehicle (3) is urgent under one second from impact. Other hazards must already
+        // reach the actor and have a known timer below one second for a unit (1), or below 0.66 seconds
+        // for a projectile (2) or a driverless vehicle with pending damage (4).
         bool is_urgent = false;
         real seconds_to_impact = ray_get_sphere_entry(&actor->hazard_position, &hazard_path, &actor->position, actor->hazard_radius);
         if (seconds_to_impact < 3.402823466e38f)
@@ -84,6 +82,9 @@ short __stdcall actor_behavior_dive_trigger(long actor_index, s_slot *slot)
         bool clears_path = actor_choose_dive_side(actor_index, (short *)&dive_side, &dive_distance, &dive_heading, &is_over_drop);
         if ((short)dive_side != NONE && *(bool *)((byte *)actor + 0x35c) && actor->vehicle_index == NONE)
         {
+            // Without urgency, a unit must already be in reach and types 2 and 4 must be under 0.25
+            // seconds from impact. The dive must clear the path or beat the other available side.
+            // The drop test cannot help here because actor_choose_dive_side allows no drop.
             bool is_worthwhile = false;
             switch (actor->hazard_type)
             {

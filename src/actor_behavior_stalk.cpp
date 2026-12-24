@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // @flags /O2 /arch:SSE /Gr
-/* The stalk behavior (type 0x12): an actor sneaks up on a target that pays no attention to it, with the
+/* The stalk behavior (type 0x12): an actor sneaks up on a target that pays little attention to it, with the
    members of its clump some way behind, and attacks at close range. They act as a joint
    (ai_joint_behaviors.cpp). */
 
@@ -75,10 +75,9 @@ bool actor_has_joint_invitation(long actor_index, short type);
 long actor_resolve_object_prop(long object_index, long actor_index, bool create);
 bool prop_is_marked_unreachable(long prop_index);
 
-// Gives the priority of the first invitation about the actor's target, or about another object that the actor
-// knows when its alert state is below 4; other invitations are declined. Without an invitation, a target in
-// plain sight gives 3 to a member of a clump. The result is 0 unless the target is 1.6 to 15 units away,
-// slower than 1, not flying, within reach and pays little attention to the actor (below 0.31).
+// Declines invitations until one matches the current target or, below alert state 4, another known
+// object. Uses that invitation's priority. Without invitations, a clump member gets priority 3 for a
+// target in plain sight.
 // @retail 0x1b7e40
 short __stdcall actor_behavior_stalk_priority(long actor_index)
 {
@@ -124,6 +123,9 @@ short __stdcall actor_behavior_stalk_priority(long actor_index)
 		if (target->visibility >= 2)
 			priority = 3;
 	}
+	// A nonflying target must be more than 1.6 and at most 15 units away, with speed below 1 and
+	// attention below 0.31. Reachability is checked on the actor's current target even if the
+	// invitation names a different object.
 	if (priority > 0)
 	{
 		s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)target);
@@ -139,9 +141,9 @@ short __stdcall actor_behavior_stalk_priority(long actor_index)
 	return priority;
 }
 
-// Hands over to the melee behavior (0x10) within 0.8 of the target. Otherwise goes on while there is time
-// left and the target is still the same, at most 15 units away, slower than 1 and pays little attention
-// (below 0.31). The needless test of node is written this way to match the original's code.
+// While time remains and the target is unchanged, switches to melee (0x10) at less than 0.8 units.
+// From 0.8 units, continues up to 15 units if speed is below 1 and attention below 0.31.
+// The redundant test of node matches the original's code.
 // @retail 0x1b81c0
 short __stdcall actor_behavior_stalk_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -212,7 +214,7 @@ PRIVATE __forceinline s_actor_view *actor_stalk_next_member(long *index, long *c
     return actor;
 }
 
-// Invites the other members of the actor's clump to the stalk and returns how many were asked.
+// Returns the number of other clump members added as candidates for a stalking invitation.
 // @retail 0x1b83b0
 short __stdcall actor_behavior_stalk_invite(long actor_index, long leader_index, s_slot *slot, s_invite_data *data)
 {

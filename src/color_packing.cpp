@@ -5,7 +5,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-// Packs an alpha, red, green and blue color. A component out of range spills into the other channels.
+// The rounded components are combined without masks. Out-of-range RGB values can set bits in higher bytes.
 // @retail 0x131e50
 dword __cdecl pack_color4f(const color4f *color)
 {
@@ -77,7 +77,7 @@ dword __cdecl pack_color3f(const color3f *color)
 	return pixel;
 }
 
-// Packs an alpha and a color that are given apart.
+// Only the low eight bits of each rounded component, including the separate alpha, reach the pixel.
 // @retail 0x131f40
 dword __cdecl pack_alpha_and_color3f(real alpha, const color3f *color)
 {

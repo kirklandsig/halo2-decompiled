@@ -10,7 +10,7 @@
 
 extern dword g_geometry_cache_memory;
 
-/* a node's matrix as the vertex shaders read it: three rows of four, with the position in the last column */
+/* Vertex shaders read three rows of four numbers per node, with the position in the last column. */
 struct s_node_matrix
 {
 	real rows[3][4];
@@ -30,8 +30,8 @@ struct s_render_model_matrix_view
 	long node_count;
 };
 
-/* the finished set: first the base matrices, then those of the regions. region_matrix_ranges holds for each
-   region the first matrix and the number of matrices; field_2 is the number of regions. */
+/* The base matrices precede the copies for individual regions. Each entry in region_matrix_ranges
+   gives the first matrix index and the count for one region. The region count is in field_2. */
 struct s_render_model_matrix_set
 {
 	short base_matrix_count;
@@ -43,10 +43,9 @@ struct s_render_model_matrix_set
 long render_model_build_vertex_matrices(long model_index, s_node_matrix *matrices, transform4x3f const *nodes);
 transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_index, byte const *region_sections, transform4x3f const *nodes);
 
-/* Fills the matrix set. The base matrices are those of the nodes and of the blended nodes, each a mix of up
-   to four nodes, or only the first node's for a model with flag 4. A section that lists its own nodes gets
-   copies of their matrices; any other uses the base matrices, at most 40 when it does not say how many. Kept
-   apart from render_model_build_matrix_set to match the original's code. */
+/* Blends up to four nodes per matrix. Flag 4 keeps only the first node as a base matrix, but sections
+   with a node map can still copy any matrix from the full set. Other sections use the base matrices.
+   This helper stays separate from render_model_build_matrix_set to match the original's code. */
 PRIVATE __forceinline void node_matrices_build(long model_index, transform4x3f const *nodes, byte const *region_sections, s_render_model_matrix_set *matrix_set,
 	s_render_model_matrix_view *model, long blend_group_index)
 {
@@ -111,6 +110,7 @@ PRIVATE __forceinline void node_matrices_build(long model_index, transform4x3f c
 			{
 				matrix_set->region_matrix_ranges[region_index][0] = 0;
 				matrix_set->region_matrix_ranges[region_index][1] = section[0x24];
+				/* Without an explicit count, use the first 40 nodes or all nodes if fewer. */
 				if (!matrix_set->region_matrix_ranges[region_index][1])
 					matrix_set->region_matrix_ranges[region_index][1] = (short)(model->node_count < 40 ? model->node_count : 40);
 			}

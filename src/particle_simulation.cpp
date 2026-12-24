@@ -17,8 +17,9 @@ struct s_particle_emitter_chain_entry
     byte field_c[0x40];
 };
 
-/* A particle (0x40 bytes). flags: bit 0 is dead, bit 1 touches a surface, bit 3 is at rest, bit 4 touches a
-   floor. rotation_phase is in turns, rotation_rate in turns per second. */
+/* Each particle occupies 0x40 bytes. Bit 0 marks it for removal and bit 1 suppresses repeat impact
+   effects. Bit 3 marks rest. Bit 4 allows a rest test when the hit normal's upward component exceeds 0.8.
+   rotation_phase is in turns and rotation_rate is in turns per second. */
 struct s_particle_simulation_state
 {
     short field_0;
@@ -65,7 +66,7 @@ struct s_particle_position_bounds
     real maximum_z;
 };
 
-/* The interface of a particle tag. particle_is_rest_fatal tells whether its particles die when they come to rest. */
+/* particle_is_rest_fatal controls whether a resting particle dies on its next update. */
 class c_particle_rest_policy
 {
 public:
@@ -193,7 +194,7 @@ void particle_emitter_update_particles(s_particle_emitter_chain_entry *emitter,
         }
         if (motion_rules && emitter->first_particle_index != NONE)
             particle_apply_motion_rules((s_particle_motion_rules *)motion_rules, emitter->first_particle_index, system, location, dt);
-        /* stops_on_first_expiry: the first particle to expire stops the whole system */
+        /* stops_on_first_expiry disables simulation after this emitter finishes an update with an expiry. */
         if (((byte const *)definition)[0x16] & 1 && has_expired_particle)
             system->simulates_particles = false;
     }
@@ -244,9 +245,9 @@ public:
     void particle_location_update_particles(s_particle_system_datum *system, real dt, byte *location);
 };
 
-// Updates the particles of all emitters at a location and the location's bounding sphere (center at +0x20,
-// radius at +0x2c). Particles that were last seen more than one frame ago (+0x30) are removed unless the
-// definition keeps them offscreen.
+// Bounds include the location and surviving particles before motion rules run. The sphere at +0x20
+// adds the largest particle size times the largest emitter scale to its radius at +0x2c. Unless the
+// system persists offscreen, a location last visible (+0x30) over a frame ago loses all its particles.
 // @retail 0x248750
 void c_particle_location_updater::particle_location_update_particles(s_particle_system_datum *system, real dt, byte *location)
 {

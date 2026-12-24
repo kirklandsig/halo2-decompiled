@@ -22,7 +22,7 @@ struct s_havok_query_box_transform
 };
 
 // The limits give the low and high coordinates along each local axis in x, y, z order.
-// If the component has a query volume, setting its world bounds also refreshes its overlaps.
+// Setting the query volume's bounds also refreshes its overlaps if the volume belongs to a world.
 // @retail 0x1cfb90
 void havok_component_update_query_bounds(s_havok_component *component, transform4x3f const *transform, void const *limits)
 {

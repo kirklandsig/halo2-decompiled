@@ -82,8 +82,8 @@ struct s_contact_body_view
 	hkEntity *entity;
 };
 
-/* True when the shape points at a material with a contact_exclusion_code. The contact callbacks pass over
-   such shapes. */
+/* Returns true for a material pointer with a contact_exclusion_code other than 0xff. Position tests
+   skip these shapes. Structure shapes and values from 0 through 16 have no material pointer. */
 static __forceinline bool contact_shape_has_material(s_contact_body_view const *body)
 {
 	if (body->get_shape()->type() == 0x18)

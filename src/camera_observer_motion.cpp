@@ -125,8 +125,9 @@ void camera_observer_step_acceleration(long player_index)
 	}
 }
 
-// Computes the velocity of each camera channel at the end of the time step. A channel that arrives gets the
-// velocity of its last step, or none if the command sets it at once.
+// Stores the derivative with respect to time left, so its sign is opposite to velocity. When time runs
+// out, command bit 0 selects the last step's velocity, zeroed by channel bit 1 or command bit 3.
+// With command bit 0 clear, the previous velocity stays in effect after the blend.
 // @retail 0x1703f0
 void camera_observer_step_velocity(long player_index)
 {
@@ -266,9 +267,9 @@ PRIVATE inline bool camera_axis_error_is_small(real value)
 	return real_is_finite(value) && fabs(value) < 0.001f;
 }
 
-/* Moves the player's channels on by the time step: to the target when the time is up, along the curve before
-   that. Then makes the forward and up vectors at current[10] and current[13] an orthonormal pair again if
-   they have drifted. */
+/* Advances each channel along its curve. When time runs out, command bit 0 makes the channel take
+   its target value. Otherwise it continues at its stored velocity. The last step corrects drift in
+   the forward and up vectors at current[10] and current[13]. */
 // @retail 0x170630
 void camera_observer_step_state(long player_index)
 {
@@ -400,8 +401,8 @@ struct s_checked_camera_command
 	real duration; /* the transition time */
 };
 
-// Tells whether every part of a camera command is within its limits. A command without bit 0 of the flags
-// sets no view and always passes.
+// Checks the axes, position, offset, velocity, distance, field of view and transition time.
+// A null command fails. A command with flag bit 0 clear bypasses the checks.
 // @retail 0x1724a0
 bool camera_command_is_valid(s_checked_camera_command const *placement)
 {
@@ -538,8 +539,9 @@ static inline long local_player_next(long index)
 	return result;
 }
 
-// Tells whether any local camera is within a radius of a point. With mode 1 a zoomed in camera counts as
-// nearer, by the ratio of its field of view to the default one.
+// Tests whether any local camera is strictly inside the radius. Mode 1 scales the distance by the
+// ratio of the current field of view to the default, so a zoomed-in camera counts as nearer.
+// A structure must be loaded when there are local players.
 // @retail 0x172750
 bool camera_observer_is_near_point(long mode, point3f const *point, real radius)
 {
@@ -789,8 +791,9 @@ void visibility_find_potential_clusters(long cluster_index, s_visible_cluster_co
 	}
 }
 
-// Adds a cluster to the result with a view volume for each of its windows that was not merged into another,
-// from entry_index on along its list. Returns false if there is no room.
+// Starting at entry_index, reserves a volume for each unmerged window. A failed frustum build uses
+// a slot but does not count toward the cluster's volumes. Returns false if either table fills up
+// before the list is complete.
 // @retail 0x172ee0
 bool visibility_windows_add_cluster(long *cluster_map, s_pool_lists const *lists, s_pool *pool, byte const *cameras,
 	long group, s_visible_cluster_collection *collection, long entry_index, long cluster_index)
@@ -862,7 +865,7 @@ PRIVATE __forceinline long visibility_cluster_get_first_window(s_pool_lists cons
 	return NONE;
 }
 
-// Adds every cluster that a camera reached, with its view volumes, to the result.
+// Adds each reached cluster once, at the head of its window list. Stops when the result runs out of room.
 // @retail 0x1730a0
 void visibility_windows_add_all_clusters(s_pool_lists const *lists, s_pool *pool, long *cluster_map,
 	byte const *cameras, long group, s_visible_cluster_collection *collection)
@@ -1090,9 +1093,9 @@ bool portal_contains_view_origin(s_portal_view_context const *context, s_portal_
 	return polygon2d_is_point_inside(points, (short)polygon->count, &point, 0.0001f) != false;
 }
 
-/* Tells how the view's origin sees a portal of which state points are left after clipping: 0 not at all, 1
-   from behind its plane, 2 from in front, 3 from within 1/64 of the plane or with only one or two points
-   left. *inside is set when the origin is that close and lies in the portal. */
+/* With at least three clipped points (state), returns 1 behind the plane or 2 in front. One or two
+   points or a distance of at most 1/64 give 3. With no points, returns 0 unless *inside is true,
+   meaning the origin is within 1/64 of the plane and projects inside the portal. */
 // @retail 0x173890
 long portal_get_view_side(s_portal_view_context const *context, s_portal_polygon_view const *polygon, long state, bool *inside)
 {
@@ -1199,9 +1202,9 @@ struct s_portal_point_pool
 	point2f points[5120];
 };
 
-// Returns a portal as the camera sees it, computed once for each view, or 0 if the points have no room. A
-// portal that the camera stands in covers the whole screen; one seen edge on becomes its bounds, widened by
-// 1/256. A portal beyond the camera's greatest depth, if it has one, is not seen (state 0).
+// Caches each portal projection per view. Returns null if fewer than 64 point slots remain for a new
+// projection. In state 3 the portal covers the screen if the origin is inside, or uses its bounds
+// expanded by 1/256 on each side. A depth limit can hide the portal by setting state 0.
 // @retail 0x173520
 s_portal_projection *portal_get_projection(long polygon_index, s_portal_projection_cache *cache)
 {
@@ -1325,10 +1328,9 @@ struct s_visibility_window_pool_view
 
 #define VISIBILITY_WINDOW_POINT_STORAGE(pool) (&((s_visibility_window_pool_view *)(pool))->storage)
 
-// Passes the view windows in the queue on through the open portals of their clusters until none is left. A
-// portal is used only from the side of the window's cluster and once along each path. Bits 1 and 4 of its
-// flags block the view from behind and from in front. If a table is full the search goes on, but the result
-// is false.
+// Extends each window through open portals at most once per portal along each path. Bits 1 and 4
+// block views from behind (state 1) and in front (state 2) respectively. State 3 allows either side.
+// If storage runs out, the search continues with the remaining windows and returns false.
 // @retail 0x172840
 bool __stdcall visibility_flood_through_portals(long key, s_pool *pool, s_short_list_table *lists,
 	s_ring_buffer *queue, s_portal_projection_cache *cache)
@@ -1489,8 +1491,8 @@ struct s_collision_test_result;
 bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
     long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
 
-// Tests a line for obstructions and gives the fraction of it that is clear; false if nothing is hit. narrow
-// leaves fog planes out of the test, for a camera that is inside the fog.
+// Writes the clear fraction on a hit and returns false on a miss. The narrow test skips fog planes
+// when the starting point is inside fog.
 // @retail 0x171d00
 bool camera_trace_obstruction(point3f const *start, point3f const *end, real *fraction, bool narrow)
 {
@@ -1527,10 +1529,8 @@ struct s_camera_fog_plane_view
 	byte field_14[4];
 };
 
-/* Shortens the follow camera's distance when something stands between the point and the camera. Lines go from
-   the point to the camera's place and to four places around it, 0.174 of the distance away. If one of these
-   is blocked nearer than the centre, ten bisection steps look for the edge of the obstacle between the two,
-   and the distance is scaled by a mix of both clear fractions. offset lengthens only the traced lines.
+/* Shortens the follow distance using traces to the centre and four points 0.174 times the distance
+   from it. The offset extends the traces without increasing the follow distance.
    The order of the parameters and the extra parentheses match the original's code. */
 // @retail 0x171830
 void camera_shorten_distance_for_walls(point3f const *point, real *distance, vector3f const *forward, vector3f const *up, real offset)
@@ -1611,6 +1611,8 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 		}
 	}
 	real fraction;
+	/* If an outer trace has a smaller clear fraction than the centre, ten bisections estimate
+	   the obstacle's edge. Its position sets the blend between the two original fractions. */
 	if (best_offset)
 	{
 		real lower = 0.0f;
@@ -1787,7 +1789,7 @@ void __stdcall camera_observer_build_view(long user_index)
 		if (cluster_index >= 0 && cluster_index < *(long *)((byte *)g_loaded_level_section + 0x9c))
 			cluster_predict_adjacent_resources(cluster_index);
 	}
-	/* Never true, as g_camera_height_adjustment_guard holds the lowest float; the original has the test too. */
+	/* The initial guard value is the lowest float, so the original height test fails at that value. */
 	if ((real)fabs(g_camera_height_adjustment_guard) < 0.05f)
 		state->view.position.z -= 3.4028235e38f;
 }

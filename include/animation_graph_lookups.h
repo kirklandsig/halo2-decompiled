@@ -19,7 +19,6 @@ struct c_animation_in_graph
 
 	c_animation_in_graph() : graph_index(NONE), index(NONE) {}
 	bool operator==(c_animation_in_graph const &other) const { return graph_index == other.graph_index && index == other.index; }
-	/* whether the id names an animation */
 	bool valid() const { return index != NONE; }
 };
 
@@ -34,7 +33,7 @@ struct s_animation_event
 };
 
 /* The sizes in bytes of the parts of an animation's data (0x10 bytes). The static data comes first, then the
-   animated data, the static node flags, the animated node flags and the movement data. */
+   animated data, the static node flags, the animated node flags, movement data and position keys. */
 struct s_animation_data_sizes
 {
 	char static_node_flags_size;
@@ -139,7 +138,7 @@ struct s_graph_node
 	byte unknown0c[0x14];
 };
 
-/* the data of an animation as animation_sample_clip_nodes takes it */
+/* This describes the clip data passed to animation_sample_clip_nodes. */
 struct s_animation_data
 {
 	byte *data;
@@ -172,9 +171,9 @@ struct s_graph_block
 	void *elements;
 };
 
-/* A transition from one animation of a weapon type to the animation of another mode and set (0x14 bytes).
-   event_kind is 0 for a transition that may start at any time, 1 to 4 for one that starts at a frame event of
-   type 5 to 8. */
+/* A transition to another mode and set (0x14 bytes). An event_kind of 0 needs no frame event.
+   Kinds 1 through 4 correspond to event types 5 through 8. The animation state can select the
+   transition on the event frame or either of the two preceding frames. */
 struct s_graph_variant
 {
 	byte unknown00[4];
@@ -284,9 +283,9 @@ struct s_graph_pair_iterator
 	long weapon_class;
 };
 
-/* The graph tag. Its animations are found by mode, weapon class, weapon type and the name of the animation
-   (its set). Any of the first three falls back to the name "any" (0x30000d9). The found_ outputs may be null;
-   they receive the names the animation was found under. */
+/* The graph tag groups animations by mode, weapon class and weapon type. Each name can fall back
+   to "any" (0x30000d9). Within a weapon type, set names a base animation, an overlay or a list of
+   animations. On success the optional outputs give the mode, class and type that matched. */
 struct s_graph_tag
 {
 	/* the transition from the animation called name to mode c and set d; g is its event_kind. a and b must
@@ -348,7 +347,7 @@ inline s_animation *graph_animation_get(s_graph_tag *graph, long index)
 }
 
 /* The graph at an index of the inheritance list, or null. The index must not be NONE, which is not caught.
-   animation_graph_lookup_parent is the same as a normal function. */
+   animation_graph_lookup_parent calls this helper. */
 inline s_graph_tag *graph_inherited_get(s_graph_tag *graph, long graph_index)
 {
 	s_graph_tag *result = NULL;
@@ -365,8 +364,8 @@ inline s_graph_tag *graph_inherited_get(s_graph_tag *graph, long graph_index)
 	return result;
 }
 
-/* The frame of an animation's first event of a type, or NONE. animation_find_event_frame is the same as a
-   normal function. */
+/* The frame of an animation's first event of a type, or NONE. animation_find_event_frame does the same
+   search out of line. */
 inline short animation_event_frame_get(s_animation const *animation, long type)
 {
 	long i;
@@ -463,12 +462,13 @@ struct s_graph_weapon_type_iterator
 	s_graph_mode_entry *class_entry;
 };
 
-/* returns the next weapon type that exists, or null, and the names it was found under */
+/* Returns the next matching weapon type or null. Keep the three output names between calls because
+   the iterator skips writing names for mode and class entries it has cached. */
 s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *iterator, long *found_mode,
 	long *found_weapon_class, long *found_weapon_type);
 
 /* The animations of exactly this mode, weapon class and weapon type, or null.
-   animation_graph_find_weapon_type is the same as a normal function. */
+   animation_graph_find_weapon_type calls this helper. */
 inline void *graph_weapon_type_get(s_graph_tag *graph, long mode, long weapon_class, long weapon_type)
 {
 	void *result = NULL;

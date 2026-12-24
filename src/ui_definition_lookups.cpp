@@ -9,15 +9,15 @@
 
 void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
-/* a subtitle type and the handle of its string in the subtitles' string list */
+/* Each subtitle type maps to a handle in the subtitle string list. */
 struct s_subtitle_string
 {
 	long type;
 	long string_handle;
 };
 
-/* Copies the text of a subtitle type, 0 to 22, into the buffer. The buffer stays as it is for any other type
-   and when the string list is missing. */
+/* Copies subtitle types 0 through 22 into a buffer of 256 UTF-16 code units. Other types, missing UI
+   globals, a missing string list or an unloaded language table leave the buffer unchanged. */
 // @retail 0x1496f6
 void ui_definition_get_subtitle_text(long subtitle_type, word *buffer)
 {

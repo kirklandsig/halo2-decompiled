@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Applies the damage, breakable surface, melee and pickup events that a machine receives in a network game.
-   The other functions of these event classes are in simulation_unit_events.cpp. The code that calls them
-   ignores their result. */
+   The other event methods are in simulation_unit_events.cpp. The dispatcher ignores the return value
+   of v11, so even a successful hit or pickup can return false. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -144,10 +144,9 @@ void __stdcall unit_apply_melee_damage(long unit_index, long definition_index, s
 bool breakable_surface_has_slot(long owner_index, long entry_index, long slot);
 extern short g_surface_material_none;
 
-/* Does the damage of the melee attack that a client reports for the unit of one of its players. The
-   entities are the attacker and the object that was hit, if any. A breakable surface that does not exist
-   counts as no hit, an unknown material as none, and an unknown kind of damage (0x2a and up in the low six
-   bits) as kind 0. Only a biped whose body is not depleted can attack. */
+/* Applies a client's melee hit only if the attacker is a biped with body vitality left and the hit
+   names an object or a valid breakable surface. Invalid surfaces and materials are cleared. Damage kinds
+   of 0x2a or more in the low six bits become 0 without changing the two modifier bits. */
 // @retail 0x9f880
 bool c_unit_melee_damage_event_definition::v11(long entity_count, long const *entities, long data_size, void const *event_data)
 {
@@ -247,9 +246,9 @@ struct s_damage_aftermath_payload
     byte damage_kind;
 };
 
-/* Does what follows the damage that an object took on the host. The salt and the team of the attacking
-   player are looked up here, as the event only has the player's slot. A biped that was hit on a lethal
-   region is given to biped_on_death, with the node that was hit and the direction of the damage. */
+/* Rebuilds the host's damage report using the local player record for the attacker's salt and team.
+   A hit on a lethal region of a biped passes the hit node and direction to biped_on_death.
+   Returns true if the target exists, even if the damage tag is invalid. */
 // @retail 0x9c610
 bool c_damage_aftermath_event_definition::v11(long entity_count, long const *entities, long data_size, void const *event_data)
 {
@@ -322,10 +321,9 @@ void player_request_camouflage_flash(long player_index);
 void player_request_healing_flash(long player_index);
 void teleporter_display_blocked_message(long player_index);
 
-/* Shows a local player the message of a pickup by the player's unit and plays its sound. The event data
-   starts with the kind: 0 a weapon, 1 ammunition, 2 a grenade, 3 equipment that acts at once, which also
-   makes the screen flash, and 4 no item but a teleporter whose exit is blocked. The tag of the item is at
-   +4 and the number of rounds at +8. */
+/* Shows a local player a weapon (0), ammunition (1), grenade (2) or powerup (3) pickup, or a blocked
+   teleporter message (4). The item tag is at +4 and the round count at +8. Only shield overcharge,
+   healing and camouflage request a screen flash. */
 // @retail 0x9ffa0
 bool c_unit_pickup_event_definition::v11(long entity_count, long const *entities, long data_size, void const *event_data)
 {
@@ -335,6 +333,7 @@ bool c_unit_pickup_event_definition::v11(long entity_count, long const *entities
         byte *unit = (byte *)object_try_get(unit_index, 3);
         if (unit && *(long *)(unit + 0x13c) != NONE)
         {
+            /* The repeated lookup matches the original's code. */
             unit = (byte *)object_try_get(unit_index, 3);
             long player_index = NONE;
             if (unit)
@@ -350,6 +349,7 @@ bool c_unit_pickup_event_definition::v11(long entity_count, long const *entities
                     case 0:
                         hud_message_show_item_pickup(*(long const *)(event + 4), local_index);
                         break;
+                    /* Grenades, ammunition and powerups play pickup sounds here. */
                     case 2:
                         hud_message_item_announce_single(*(long const *)(event + 4), local_index);
                         equipment_play_tag_pickup_sound(*(long const *)(event + 4));

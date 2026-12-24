@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The physics settings of the world: gravity, the densities of water and air, the velocity of the medium and
-   the time of the ground adhesion. They are kept in the game state and get their default values for each
-   map. */
+/* The game state stores gravity, water and air densities, the velocity of the surrounding medium
+   and the tick when ground adhesion resumes. Each map starts with the default values. */
 
 #include "base_definitions.h"
 #include "game_state_memory.h"

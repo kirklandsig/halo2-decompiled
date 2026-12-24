@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Box query volumes track overlaps as their corners move. Applying a description ignores small
-// changes in the bounds, while setting the corners directly always refreshes overlaps.
+// Applying a description ignores small changes in the bounds. Setting the corners directly
+// skips that test. Only box volumes in a world update their overlaps.
 
 #include "placed_query_shape.h"
 
@@ -15,7 +15,7 @@ inline bool havok_volume_corner_is_close(__m128 const &a, __m128 const &b, float
 		_mm_and_ps(_mm_sub_ps(a, b), *(__m128 const *)havok_vector_absolute_mask))) & 7) == 0;
 }
 
-// The game and Havok use separate views of the same box volume.
+// Both classes write the same box bounds, either from a description or from two corners.
 class c_havok_box_volume_writer : public c_havok_box_query_volume
 {
 public:

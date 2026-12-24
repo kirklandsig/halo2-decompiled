@@ -70,14 +70,17 @@ struct s_unit_entity_state
    v4 the number of update flags; v5 the update flags that may go with a creation;
    v6 whether it is created for a machine without observers; v7 whether the entity has a live object;
    v8 whether it can be created for the given observers now;
-   v9 the bits a creation takes; v10 a text about a creation; v11 the fewest bits an update takes;
-   v12 and v13 write and read the creation data; v14 and v15 write and read an update;
-   v16 whether two states are equal at the precision they are sent with (it clears what it compared);
+   v9 and v11 estimate the bits for creation and the smallest update. v10 describes creation relevance.
+   v12 and v13 write and read the creation data. v14 and v15 write and read an update.
+   v16 compares selected fields at network precision and clears them in both states. For players it checks
+   only speed. For breakable surfaces it always returns true.
    v18 fills the creation data from the game; v19 makes the first state from the creation data;
    v20 brings the state up to date with the game and gives the flags of what changed;
    v21 passes on the entity's new identifier; v22 creates the thing in the game from received data;
-   v23 applies a received update; v24 removes it from the game; v25 whether the entity is valid.
-   In the player and breakable surface classes v26 is a text about an update. In the unit type
+   v23 applies a received update and v24 removes the entity from the game.
+   v25 calls v32 for an existing unit, records the identifier for a surface group in slots 0 to 7,
+   and simply returns true for a player.
+   For players and surface groups v26 describes update relevance and period. In the unit type
    v26 fills the creation data, v27 collects the changes, v28 answers v6 (no if the unit's body is depleted),
    v29 creates the unit, v31 applies an update, and v32 forgets the player, actor, vehicle and seat last
    received. */

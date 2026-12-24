@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Chooses among the permutations (variations) of a sound's pitch range, and keeps which ones were played. A
-   sound whose class has uses_separate_history set keeps that in g_sound_permutation_history
-   (sound_permutations.cpp); all others keep it in the pitch range and in the bits of the sound globals. */
+/* Chooses variations of a sound within a pitch range. Classes with uses_separate_history store
+   their choices in g_sound_permutation_history (sound_permutations.cpp). Other classes keep the last
+   and pending choices in the pitch range and the mask of used choices in the sound globals. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -23,11 +23,9 @@ struct s_set_ref
 	short base;
 };
 
-// Chooses at random among the permutations whose bit in used_mask is clear, and sets the bit. Once all are
-// used it starts over, without the previous one. chance is the probability that a pick is passed over,
-// though it counts as used; after two picks for each permutation the last pick stands. mirror turns a
-// chance of a half or more around, so that rare permutations become common. all_used, if given, tells
-// whether all are used now.
+// Each random pick of an unused permutation marks it used, even if chance rejects it. With mirror,
+// skip chances of at least 0.5 become 1 minus the chance, making rare choices more likely.
+// If supplied, all_used records whether any pick filled the mask, even if a later pick resets it.
 // @retail 0x219110
 short sound_choose_unused_permutation(
 	s_set_ref *ref,
@@ -55,6 +53,7 @@ short sound_choose_unused_permutation(
 	{
 		index = random_index(seed, count);
 
+		// At the first reset, keep the previous choice marked if there is another choice.
 		if (!(~*used_mask & ((1 << set->count) - 1)))
 		{
 			*used_mask = 0;
@@ -86,6 +85,7 @@ short sound_choose_unused_permutation(
 		{
 			break;
 		}
+		// Accept the last pick after twice as many rejections as there are permutations.
 		if (++tries == limit)
 		{
 			break;
@@ -138,7 +138,7 @@ struct s_animation_tag_data
 
 struct s_animation_ref;
 
-/* A pitch range of a sound. a is the permutation played last and b the pending one, both NONE if there is
+/* A pitch range of a sound. a is the last choice and b the pending one, both NONE if there is
    none. c is the first bit of the range in g_sound_permutation_history, or 0xffff. */
 struct s_animation_state
 {
@@ -166,7 +166,7 @@ PRIVATE s_animation_entry *get_animation_entry(s_animation_ref *ref)
 	return &g_tag_instances[header->datum_index & 0xffff].data->entries[ref->index];
 }
 
-// Records the permutation played last, unless the sound class keeps a separate history.
+// Records the last choice, unless the sound class keeps a separate history.
 // @retail 0x2192b0
 void s_animation_state::sound_set_previous_permutation(s_animation_ref *ref, byte value)
 {
@@ -186,7 +186,7 @@ void s_animation_state::sound_set_pending_permutation(s_animation_ref *ref, shor
 	}
 }
 
-// The permutation played last, or NONE when the sound class keeps a separate history.
+// The last choice, or NONE when the sound class keeps a separate history.
 // @retail 0x219370
 short sound_get_previous_permutation(s_animation_state *state, s_animation_ref *ref)
 {
@@ -247,8 +247,8 @@ byte *sound_definition_get_platform_playback(s_object_ref *ref)
 	return g_sound_globals_definition->class_definitions + ref->index * 0x34;
 }
 
-/* A pitch range of a sound. bit_offset is where its used permutations start in the bits of the sound globals,
-   always at a whole byte, and bit_count is the number of its permutations. */
+/* The mask starts at the byte containing bit_offset. Both accessors ignore the low three bits of
+   the offset and copy whole bytes for bit_count permutations. */
 struct s_packed_value
 {
 	byte unknown00[6];

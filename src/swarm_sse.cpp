@@ -34,8 +34,8 @@ PRIVATE __forceinline s_handler_object_view *swarm_creature_iterator_advance(s_a
 	return object;
 }
 
-/* Updates the swarm of an actor: forgets the number of lost creatures two seconds after the last loss, then
-   steers each creature, adds its wandering and hands the result to its object, in three passes over the swarm. */
+/* Clears the loss count once more than two seconds have passed since the last loss.
+   Three passes steer all creatures, add wander, then apply the resulting orientations. */
 // @retail 0x28f700
 void __stdcall swarm_update(long actor_index)
 {
@@ -69,9 +69,9 @@ void clump_enroll_member(long clump_index, long actor_index);
 bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long type, long prop_ref_argument,
 	long reference_actor_index, long reference_index);
 
-/* Lets a creature take over the dead biped (object type 0) that it rides. The biped gets an actor on the
-   creature's side, which joins the clump of the creature's actor and learns of that actor's target. The
-   creature leaves its swarm and the world. */
+/* Revives the dead biped (type 0) the creature rides and tries to give it an actor in the same squad.
+   The new actor joins the swarm leader's clump if present and then learns of its target if known.
+   The swarm loses the creature even if actor creation fails. */
 // @retail 0x28fe50
 void __stdcall swarm_creature_convert_parent_unit(long object_index)
 {

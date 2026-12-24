@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // The simulation sends an actor's controls in the same format as a player's. The actor supplies
-// its aim and movement while its unit supplies the current weapons and trigger states.
+// its aim, movement and zoom. The unit supplies trigger states and the fallback weapon slots.
 
 #include "base_definitions.h"
 #include "globals.h"

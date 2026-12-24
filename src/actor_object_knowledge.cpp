@@ -20,7 +20,7 @@ void actor_announce_heard_prop(long prop_ref_index, long actor_index, bool notic
 void prop_sample_object_motion(long object_index, s_object_motion_view *result);
 real vector3f_normalize_get_length(vector3f *v);
 
-/* the tracking view of a prop reference, or NULL if it has none */
+/* Returns NULL if the reference has no tracking record. */
 PRIVATE __forceinline s_prop_tracking_view *prop_ref_tracking_view(s_prop_datum *datum)
 {
 	s_prop_tracking_view *result = NULL;
@@ -42,17 +42,14 @@ PRIVATE __forceinline real point_distance_squared(point3f const *a, point3f cons
 	return offset.i * offset.i + offset.j * offset.j + offset.k * offset.k;
 }
 
-// Updates what an actor knows about an object unless it perceives the object now (states 1 and 2). The
-// knowledge comes from another actor's prop reference (reference_index) if that is newer, else from the
-// object itself. Type 2 means that the actor heard the object. A tracked object is remembered for 30
-// seconds, and the search for it starts anew when it is farther from the remembered position than 1.5, plus
-// half of what its distance exceeds 10. Returns false only when the actor can't keep a prop for the object.
-// reference_actor_index is not used.
+// Outside states 1 and 2, copy a newer shared observation or sample the object if no reference
+// was supplied. Type 2 announces a sound. Only failure to obtain a prop reference returns false.
+// reference_actor_index is unused. Tracked props get a new target score even in states 1 and 2.
 // @retail 0x25d020
 bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long type, long prop_ref_argument,
 	long reference_actor_index, long reference_index)
 {
-	/* the volatile reference matches the original's code */
+	/* The volatile reference matches the original's code. */
 	long volatile &prop_ref_index = prop_ref_argument;
 	bool result = false;
 	s_prop_datum *reference = NULL;
@@ -113,12 +110,16 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 			}
 			if (view)
 			{
+				/* Refresh the memory for 30 seconds. */
 				view->memory_remaining_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 30.f);
 				real radius;
 				if (datum->distance < 10.f)
 					radius = 1.5f;
 				else
 					radius = (datum->distance - 10.f) * 0.5 + 1.5;
+				/* For an existing track, restart the search if there is no remembered
+                   position or the object has moved more than 1.5 plus half the distance
+                   beyond 10 from the actor. */
 				if (!noticed)
 				{
 					if (!view->has_remembered_position || point_distance_squared(&state->position, &view->remembered_position) > radius * radius)

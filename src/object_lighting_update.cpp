@@ -19,12 +19,9 @@ s_object *object_try_get(long object_index, dword mask);
 void vector3d_approach_direction_and_length(vector3f *current, vector3f const *target, real step);
 void packed_color_approach(dword *current, dword const *target, real step);
 
-/* Refreshes one object's cached lighting. A new sample is taken every 4 to 61 frames, more often at a higher
-   priority, and only when the object has moved at least 0.05 units since the last one. The current light then
-   moves toward the sample, faster for a faster object and not at all below a speed of 0.15, or is replaced by
-   it when the record is new or the object was not drawn in the last frame. A finished record is left alone
-   while the object's physics is at rest.
-   The sample flag is set in both arms of the rebuild test to match the original's code. */
+/* Higher priority shortens the minimum sampling interval from 61 frames to 4. A valid sample is
+   reused until the object moves at least 0.05 units. An initialized, valid cache needs no update
+   while the object's physics is at rest. */
 // @retail 0x3dfe0
 void object_render_state_update_lighting(long cache_index, long object_index, real priority)
 {
@@ -37,6 +34,7 @@ void object_render_state_update_lighting(long cache_index, long object_index, re
     bool force = !cache->initialized || !cache->valid;
     if (elapsed < 0) elapsed = 1;
     bool sample;
+    // Both branches set the sample flag to match the original's code.
     if (force)
     {
         sample = true;
@@ -74,6 +72,8 @@ void object_render_state_update_lighting(long cache_index, long object_index, re
         }
     }
     if (!cache->valid) return;
+    // Use the target immediately for new records, after a missed update or when blending is disabled.
+    // Otherwise the blend starts above a speed of 0.15 and increases with speed.
     if (cache->initialized && g_object_lighting_blend_enabled && !update)
     {
         s_effect_color_query *current = &cache->current;
@@ -83,6 +83,7 @@ void object_render_state_update_lighting(long cache_index, long object_index, re
         real blend = (magnitude3d(&velocity) - 0.15000000596046448f) * 0.03350083902478218f;
         if (blend < 0.0f) blend = 0.0f;
         else if (blend > 1.0f) blend = 1.0f;
+        // The repeated blend test matches the original's code.
         if (blend > 0.0f ||
             (distance3d(&cache->position, (point3f *)(object + 0x30)) > 0.05000000074505806f && blend > 0.0f) ||
             object_try_get(object_index, 0x80))

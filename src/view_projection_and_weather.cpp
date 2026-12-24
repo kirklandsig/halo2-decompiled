@@ -63,7 +63,7 @@ struct s_view_camera_fields
 	bool is_cropped;
 };
 
-/* a number of columns and rows of the split screen grid */
+/* Width counts columns and height counts rows in the split screen grid. */
 struct s_view_grid_size
 {
 	short width, height;
@@ -74,10 +74,9 @@ real g_view_default_horizontal_fov;
 // Copied when the program starts. Written this way to match the original's code.
 static bool const initialize_default_view_angle = (g_view_default_horizontal_fov = g_view_fallback_horizontal_fov, true);
 
-/* The same camera with its two rectangles in pixels: top to right is drawn into, and the field of view spans
-   the one from outer_top to outer_right. crop zooms in on a part of the view: crop_scale is the size of the
-   part and center_x and center_y its middle, from -1 to 1. offset shifts the view by pixels of a 640 by 480
-   screen. */
+/* The inner rectangle is the viewport in pixels. The outer rectangle sets the center and vertical span.
+   A crop selects a fraction (crop_scale) of the viewport around center_x and center_y, each from -1 to 1.
+   Without a crop, offset shifts the view in pixels of a 640 by 480 screen. */
 struct s_render_camera_viewport
 {
 	byte unknown00[0x30];
@@ -97,10 +96,9 @@ struct s_viewport_bounds
 	short top, left, bottom, right;
 };
 
-// Computes the clip rectangle of a view, with its zoom crop or its pixel offset: left, right, bottom and top,
-// which are -1 and 1 at the edges of the rectangle that the field of view spans. A cropped or shifted view,
-// and any view in the scenario of the main menu (type 2), gets the detail override. The result is always
-// true.
+// Returns true and writes left, right, bottom and top in clip space. The outer height spans -1 to 1
+// vertically. The viewport aspect sets the horizontal scale. Cropped and offset views and all views
+// in the main menu scenario (type 2) use the detail override.
 // @retail 0x2f970
 bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *out)
 {
@@ -140,10 +138,9 @@ bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *o
     return true;
 }
 
-// Fills a render camera from a camera placement, or with a default one at the origin when there is none.
-// first is the number of grid cells the view covers and second the size of the grid. The factor turns the
-// horizontal field of view roughly into the vertical one: 0.5 for a view that is twice as wide for its height
-// as the screen, 0.8 for one half as wide and 0.785 for all others.
+// Builds a camera from a placement, defaulting to the origin if none is supplied. first gives the cells
+// covered and second the grid size. To approximate vertical field of view, multiply horizontal angle and
+// scale by 0.5 for twice the screen aspect ratio, 0.8 for half or 0.785 otherwise.
 // @retail 0x2f800
 void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement const *source, s_view_grid_size const *first, s_view_grid_size const *second)
 {
@@ -261,7 +258,7 @@ inline long real_ceiled_to_long(real value)
 	return result + increment;
 }
 
-/* A closed volume: the part of a sphere that lies behind all of its planes. */
+/* The planes cut a volume out of the interior of a sphere. */
 struct s_sphere_plane_volume
 {
 	point3f center;
@@ -565,9 +562,9 @@ void havok_scratch_pool_initialize(void);
 extern byte *g_visibility_query_buffer;
 extern bool g_visibility_query_buffer_borrowed;
 
-// Requests the resources of every cluster that a full screen camera at the given matrix would see, less a
-// margin of 48 pixels. The search works in the shared visibility buffer, where the scratch pool of the
-// physics may lie; that pool is closed for the time and opened again afterward.
+// Requests resources for clusters visible from the given camera. Insetting the outer rectangle by 48
+// pixels on each edge expands the search beyond the 640 by 480 viewport. The search temporarily closes
+// the physics scratch pool if it occupies the shared visibility buffer.
 // @retail 0x3f660
 void camera_request_visible_resources(transform4x3f const *matrix)
 {
@@ -794,10 +791,8 @@ PRIVATE __forceinline void vector4f_set(real *vector, real i, real j, real k, re
     vector[3] = l;
 }
 
-// Moves the four sheets of the layered fog with the camera and the wind and sets their pictures, weights and
-// texture coordinates for the full screen passes. A sheet that passes the camera starts again as the farthest
-// one, or the other way round, at a random offset. The state is chosen before g_layered_fog_view_index is set
-// for this view, so on a split screen it is the state of the view drawn before; the original does so.
+// Moves four fog sheets and sets their animation, weights and texture coordinates for full screen passes.
+// The original uses the previous fog view index for the sheets and the current index for the wind.
 // @retail 0x27aa0 standard
 void layered_fog_update(void)
 {
@@ -864,6 +859,7 @@ void layered_fog_update(void)
     *ring -= (long)crossing;
     while (*ring < 0) *ring += 4;
     while (*ring >= 4) *ring -= 4;
+    /* A sheet wraps between the near and far bounds. Only one offset resets even on a larger jump. */
     if (crossing < 0.0f)
     {
         long wrapped = (*ring + 3) % 4;
@@ -975,13 +971,12 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
     return result;
 }
 
-/* the volumes of the level that no weather particle may enter */
+/* Particles inside these level volumes are retired during movement. */
 struct s_volume_list { long count; s_sphere_plane_volume *volumes; };
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-/* Moves a point by a transform; the same as transform4x3f_apply_point, which the original has in line
-   here. */
+/* The original uses the calculation from transform4x3f_apply_point inline here. */
 static inline void transform_point(transform4x3f const *matrix, point3f const *point, point3f *out)
 {
     real x = point->x;
@@ -998,11 +993,9 @@ static inline void transform_point(transform4x3f const *matrix, point3f const *p
     out->z = matrix->forward.k * x + matrix->left.k * y + matrix->up.k * z + matrix->position.z;
 }
 
-// Moves the weather particles of the current view and starts new ones. The particles stay in a box ahead of
-// the camera: one that leaves it on one side comes back on the other. Those too near to the camera or in a
-// closed volume go out of use. The 1 to 4 players share the particles evenly, and g_weather_fade_current
-// limits how many of a player's share are used. Particles within 0.2 units of the camera grow transparent.
-// remaining is the distance to the weather, -1 inside of it; the farther it is, the fainter these are.
+// Moves particles in a box ahead of the camera and wraps them at its edges. Particles inside the camera
+// exclusion radius or a nearby exclusion volume go out of use. New particles start around the camera
+// at age zero and become visible once their age is positive.
 // @retail 0x38450
 bool __stdcall weather_particles_update(byte *state, byte const *definition, real remaining)
 {
@@ -1011,6 +1004,8 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
     real fade = 1.0f;
     point3f camera = g_frame_storage.camera.position;
     long nearby_count = 0;
+    /* remaining is -1 for weather in the camera cluster. Positive portal distances reduce the opacity
+       applied to unwrapped point particles within 0.2 units of the camera. */
     if (remaining > 0.0f)
     {
         if (*(real *)(definition + 0xac) > 0.0f)
@@ -1022,6 +1017,8 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
     {
         s_weather_particle_block *records = *(s_weather_particle_block **)(state + 0x68);
         short players = *(short *)((byte *)g_local_player_assignments + 8);
+        /* The 1 to 4 players share the particles evenly. g_weather_fade_current scales the active
+           limit. Existing particles can exceed it by one, and new ones do not count until next update. */
         long count = records->count / PIN(players, 1, 4);
         long start = g_frame_storage.index * count;
         long limit = (long)(count * g_weather_fade_current);

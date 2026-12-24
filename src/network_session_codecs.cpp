@@ -39,7 +39,7 @@ static __inline dword byte_swap_long(dword v)
 }
 
 // Each call retries a pending or unsuccessful lookup. Once the console has an address,
-// g_transport_title_address_resolved keeps later calls from repeating the lookup.
+// is_title_address_resolved keeps later calls from repeating the lookup.
 // @retail 0x7a9b0
 bool transport_title_address_update(void)
 {
@@ -1129,8 +1129,8 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 						out->total_counts[j]++;
 					}
 				}
-				// The original tests the array address. The division always runs,
-				// even for a party with no rated players.
+				// The original tests the array address instead of this party's count.
+				// A party with only guests therefore divides by zero.
 				if (!out->rated_counts)
 					out->averages[j] = NONE;
 				else

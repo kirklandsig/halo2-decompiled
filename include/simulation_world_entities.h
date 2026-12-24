@@ -1,6 +1,5 @@
-/* The entities of the simulation world, the things that a distributed game keeps alike on all machines. This
-   is what the code that goes from an entity to its object needs of them: the database with its 1024 entities
-   and the registry of their definitions. */
+/* A distributed game uses the entity database to find the game object for an entity.
+   The database has 1024 slots. The registry supplies the definition for each entity type. */
 
 #ifndef SIMULATION_WORLD_ENTITIES_H
 #define SIMULATION_WORLD_ENTITIES_H
@@ -9,7 +8,7 @@
 #include "globals.h"
 #include "simulation_objects.h"
 
-/* the address of the registry (s_entity_definitions): a count, then one definition for each entity type */
+/* The registry starts with a count followed by one definition pointer per entity type. */
 extern long g_simulation_definition_registry;
 
 struct s_entity_definitions
@@ -18,7 +17,7 @@ struct s_entity_definitions
 	c_object_type_definition *definitions[1];
 };
 
-/* An entity in the database (0x20 bytes). The low 10 bits of the identifier are its place in the table;
+/* Each entry takes 0x20 bytes. The low 10 bits of the identifier select the slot in the table.
    object_index is its object in the game, or NONE. */
 struct s_simulation_entity
 {

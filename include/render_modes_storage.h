@@ -6,9 +6,10 @@
 
 #include "base_definitions.h"
 
-/* target is the render target; NONE stands for the main target, and in mode 10 for a shadow map. With
-   clear_flags of 0 nothing is cleared. cull_mode is the mode that render_state_set_stipple_mode gets, and
-   group is the render queue the pass draws from. Nothing reads field_14 and unknown20. */
+/* A target of NONE selects the main target except in mode 10, which selects a shadow map.
+   Zero clear_flags skip clearing except in mode 10, which clears according to the shadow map.
+   The group selects the render queue. The cull_mode field supplies render_state_set_stipple_mode.
+   The pass setup leaves field_14 and unknown20 unused. */
 struct s_render_mode_pass
 {
     long target;

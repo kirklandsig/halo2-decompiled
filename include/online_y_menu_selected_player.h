@@ -30,8 +30,8 @@ public:
 	bool has_built_actions;
 };
 
-/* Opens the screen that shows a message the selected player sent; value is the kind of message, one of the
-   modes above. */
+/* Opens the message screen for the selected player. The value tells it which list the player came
+   from, using the selection modes above. */
 c_ui_screen *xbox_live_message_display_screen_open(long user_flags, long value);
 
 #endif

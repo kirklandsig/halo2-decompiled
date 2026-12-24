@@ -39,8 +39,8 @@ long unit_inventory_weapon_index(long unit_index, short weapon_index)
 	return result;
 }
 
-/* the weapon fields read here: bit 1 is set while the weapon is overheated, bit 2 when the end of the
-   overheating already shows */
+/* Bit 1 marks an overheated weapon. Bit 2 is set when the estimated cooling time is short enough
+   to start the recovery animation. */
 struct s_weapon_flags_view
 {
 	byte unknown000[0x16c];

@@ -28,8 +28,8 @@ struct s_first_person_user_head
 void first_person_weapon_set_active(long user_index, long equipped_slot_index, bool active);
 void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_index);
 
-/* Shows the first person view of another unit, or of none for NONE, and sets both weapon slots up for it.
-   character_index is the player representation from first_person_character_from_player. */
+/* Changing units rebuilds both weapon slots. NONE clears the unit. A change to character_index alone
+   has no effect, even if first_person_character_from_player now gives a different representation. */
 // @retail 0x1682bf
 inline void first_person_user_set_unit(long unit_index, long user_index, long character_index)
 {
@@ -53,7 +53,6 @@ inline void first_person_user_set_unit(long unit_index, long user_index, long ch
 	}
 }
 
-// Leaves a user's first person view without a unit.
 // @retail 0x1682af
 void first_person_user_clear_unit(long user_index)
 {

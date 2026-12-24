@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The records of the decals: making them, keeping them in lists by layer and cluster, fading them, and
-   deleting them. The vertices of a decal are a block of the decal vertex cache, which deletes the oldest
-   decals when it needs room; some decals are marked to be kept from that. */
+   deleting them. The vertices of a decal are a block of the decal vertex cache, which can evict old blocks to
+   make room. Permanent and cache-protected decals keep their blocks. */
 
 #include "handles_storage.h"
 
@@ -355,9 +355,9 @@ PRIVATE __forceinline s_decal_datum *decal_iterator_next(s_record_pool_iterator 
 	return datum;
 }
 
-// Unmarks kept decal groups at random until at most 128 kept decals are left. In each pass a group has a
-// chance of 41 percent, or is always unmarked when it is in no cluster. Gives up and returns false after 100
-// passes.
+// Tries up to 100 passes to reduce the protected count to 128 or less. Each protected, nonpermanent
+// group has about a 41 percent chance per pass of losing protection, or 100 percent if its first decal
+// has no cluster. Returns false if the count is still too high.
 // @retail 0x17ce60
 bool decals_reduce_kept_count(void)
 {
@@ -408,10 +408,9 @@ bool decals_reduce_kept_count(void)
 	return false;
 }
 
-// Creates a decal for a block of the vertex cache (definition_index) and links it into its cluster.
-// decal_type is its layer. first_index is NONE for the first of a group, and one in ten of those is marked to
-// be kept. When more than 256 are kept, some are unmarked first; if that fails, there is no decal and the
-// result is NONE.
+// Links a decal in layer decal_type to its cluster and vertex cache block (definition_index). New groups
+// (first_index == NONE) have about a 10 percent chance of protection unless permanent. Above 256 protected
+// records, creation fails with NONE if the count cannot be reduced to 128 or less.
 // @retail 0x17cfa0
 long decal_create(long definition_index, long first_index, short cluster_index, short decal_type, bool permanent)
 {
@@ -529,7 +528,8 @@ bool decal_update_lifetime(long decal_index)
 	return result;
 }
 
-// Ages the first decal of a group and gives its opacity to the other members.
+// Updates the first decal. If the group survives, its copies receive the first decal's opacity from
+// before this update, so their fade lags by one update.
 // @retail 0x17cc60
 void decal_group_update_fade(long decal_index)
 {
@@ -601,7 +601,7 @@ void decals_delete_all_temporary(void)
 	}
 }
 
-// Deletes the permanent decal groups of a cluster, or of the unassigned list when given -1.
+// Deletes permanent groups whose first decal is in this cluster, or in the unassigned list for -1.
 // @retail 0x17d710
 void decals_delete_permanent_in_cluster(short cluster_index)
 {

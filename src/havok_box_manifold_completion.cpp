@@ -1,10 +1,11 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): decides whether the manifold of a pair of boxes needs more contacts.
-// It counts how many contacts touch each of the twelve edges of both boxes.
+// It counts contacts on each edge of both boxes, stopping at two per edge.
 
-// The key of a contact. For a corner on a face, kind is the face's axis (0 to 2 on the first box, 3 to 5 on
-// the second) and key the other box's corner in bits 4 to 6. For two edges, kind is the first box's edge and
-// key the second's, each with its axis in bits 0 to 3 and a corner in bits 4 to 6.
+// For a face contact, kind gives the axis (0 to 2 on the first box, 3 to 5 on the second).
+// Bits 4 to 6 of key give the other box's corner and bit 11 records the sign along the face axis.
+// For two edges, kind has bit 14 set. Both kind and key encode an axis in bits 0 to 3 and a corner
+// in bits 4 to 6, for the first and second box respectively.
 struct s_havok_box_feature_contact
 {
 	unsigned short kind;
@@ -12,7 +13,6 @@ struct s_havok_box_feature_contact
 	unsigned short id;
 };
 
-// A flag passed by value.
 class c_havok_box_completion_flag
 {
 public:
@@ -49,8 +49,8 @@ inline void havok_box_increment_edge_count(long *counters, int edge)
 	}
 }
 
-// Counts a contact for the edges that meet at a corner, but not for the one along `axis`, the axis of the
-// face the corner is on.
+// Counts the two edges at the corner perpendicular to the selected axis of the corner's own box.
+// The edge parallel to that axis does not count.
 // @retail 0x3056a0
 static void __cdecl havok_box_count_corner_edges(int corner, long *counters, int axis)
 {
@@ -106,9 +106,9 @@ inline int havok_box_manifold_face_axis(long flags)
 	return (bits & 2) ? 1 : 2;
 }
 
-// Marks a manifold of at least three contacts complete if four are on faces or no edge is touched just once.
-// first_flags and second_flags are the masks (0x10, 0x20 or 0x40) of the axis on which each box's face meets
-// the other box.
+// Leaves the flag alone below three contacts. Otherwise the manifold is complete if at least four
+// contacts are on faces or no edge is counted exactly once. For each box, first_flags or second_flags
+// selects the axis closest to the contact normal (0x10 for x, 0x20 for y, 0x40 for z).
 // @retail 0x305790
 void c_havok_box_manifold_completion::havok_box_check_manifold_completion(c_havok_box_coverage_manifold *manifold, long first_flags, long second_flags)
 {

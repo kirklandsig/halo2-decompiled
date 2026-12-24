@@ -343,8 +343,8 @@ void __stdcall game_state_allocator_after_load(dword flags)
 
 void sound_system_pause_or_resume(long value);
 
-// Stops the sounds after a load and starts the sound clock again. With flag 0x20 some go on: those of class
-// 0x20, those of class 0x26 if flag 0x40 is set too, and those in states 1 to 4 whose class has 1 at +0x4c.
+// Resets the sound clock and stops playback unless flag 0x20 allows it to continue. That flag keeps class
+// 0x20 and, with flag 0x40, class 0x26. Other classes need a 1 at offset 0x4c and playback state 1 to 4.
 // @retail 0x1264c0
 void __stdcall sounds_after_load(dword flags)
 {
@@ -458,8 +458,8 @@ void __stdcall movie_stop_before_load(dword flags)
 	}
 }
 
-// Stores the loaded structure bsp and the cluster of each local player's camera before a save. After a load a
-// player that has no unit asks for the textures and geometry around that cluster.
+// Saves the structure BSP and local camera clusters unless flag 0x10 is set. In the same BSP, a player
+// who has spawned but has no unit can request resources around the saved cluster.
 // @retail 0x16eff0
 void __stdcall local_cameras_store_clusters(dword flags)
 {
@@ -486,8 +486,8 @@ void __stdcall local_cameras_store_clusters(dword flags)
 	}
 }
 
-// Resets the camera of each local player after a load. The next camera update then asks for the textures and
-// geometry of all that can be seen from the new place, not only of what is near.
+// Resets each local camera. Outside a cutscene, the next camera update requests resources for visible
+// clusters instead of just adjacent ones.
 // @retail 0x16f090
 void __stdcall local_cameras_after_load(dword flags)
 {
@@ -496,7 +496,8 @@ void __stdcall local_cameras_after_load(dword flags)
 		camera_observer_reset(&g_camera_observer_cameras[i]);
 }
 
-// Has the first frames after a load wait for textures and geometry, except in network games.
+// Outside network modes, requests three frames of priority for textures and geometry, with a wait on
+// the last frame. Multiplayer ignores the request.
 // @retail 0x16f0c0
 void __stdcall resource_loading_wait_after_load(dword flags)
 {
@@ -588,11 +589,9 @@ void __stdcall object_looping_sounds_before_load(dword flags)
 	}
 }
 
-// Sorts out the looping sounds of the loaded state. Those that were ending are freed. An active one with a
-// detached track goes on with flag 0x40. Any other active one is freed if bit 6 of its flags or bit 1 of the
-// flags of its tag is set, and else becomes the active one of its tag again. Then the rate limits of all
-// sounds and the slots of the sounds that play once are cleared, and the sound effect tracks start again.
-// With flag 0x20 the sound environments are updated once, unless a script has asked to skip that.
+// Frees ending loops and leaves active loops with detached tracks alone if flag 0x40 is set.
+// For other active loops, instance bit 6 or tag bit 1 frees the loop. Otherwise the tag regains its
+// active instance.
 // @retail 0x188ac0
 void __stdcall object_looping_sounds_after_load(dword flags)
 {
@@ -627,7 +626,7 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 		datum = data_datum_index(g_object_looping_sounds, data_find_index(g_object_looping_sounds, datum == NONE ? 0 : (datum & 0xffff) + 1));
 	}
 
-	/* 'snd!', the sound tags; byte 0xc of one is the index of its rate limit, or 0xff */
+	/* Clears rate limits referenced by sound tags. Byte 0xc holds the index or 0xff for none. */
 	iterator.index = 0;
 	iterator.signature = 0x736e6421;
 	while ((tag_datum = cache_list_find_next(&iterator)) != NONE)
@@ -647,10 +646,12 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 		}
 	}
 
+	/* Restores gains and effect tracks and clears the slots for sounds that play once. */
 	globals = g_object_looping_sound_globals;
 	sound_driver_set_volumes((s_sound_driver_volumes const *)globals->gains);
 	memset(globals->slots, 0xff, 0x100);
 	sound_effect_tracks_restore();
+	/* Flag 0x20 requests one environment update unless a script suppresses it. */
 	if ((flags & 0x20) && !g_object_looping_sound_globals->skip_environment_refresh)
 		sound_listener_update_environments(3.4028235e38f);
 	g_object_looping_sound_globals->skip_environment_refresh = 0;

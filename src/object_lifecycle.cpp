@@ -278,8 +278,8 @@ static __forceinline s_object_visibility_header_ab *visibility_header_step(s_rec
     return result;
 }
 
-// Runs the update after the physics step on every object that asked for it in this tick, then fires the
-// waiting shots. Objects that carry others go first and have their motion recorded.
+// Runs requested post-physics updates except those deferred by header flag 8. Carriers go first
+// so their motion is recorded before their riders update. Pending shots fire after both passes.
 // @retail 0xb7060
 void objects_update_after_physics()
 {
@@ -353,7 +353,8 @@ void objects_run_tick_updates()
     ((byte *)g_object_globals)[3] = 0;
 }
 
-// Runs the updates put off during the tick, frees the objects marked for deletion and collects garbage.
+// Runs deferred updates for active, awake objects that are not marked for deletion. Pending shots
+// fire before marked objects and their children are freed. Garbage collection comes last.
 // @retail 0xb7150
 void objects_finish_tick()
 {
@@ -397,8 +398,8 @@ bool simulation_object_is_client_copy(long object_index);
 void havok_component_contacts_mark1(long component_index);
 void havok_component_contacts_mark2(long component_index);
 
-// Activates the objects in the active clusters and deactivates those outside them, or deletes them when they
-// are marked for that. A client leaves its copies of the host's objects as they are.
+// Activates registered objects in active clusters, including client copies. Outside those clusters,
+// active objects are deactivated or marked for deletion unless they are client copies.
 // @retail 0xb6df0
 void __stdcall objects_update_active_clusters(dword const *previous, dword const *current, long count)
 {

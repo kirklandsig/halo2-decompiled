@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* The defaults of a game variant, and the check that keeps every setting of a variant from a file or from
-   the network within its range. */
+/* Supplies game variant defaults and checks variants from saved files and network sessions.
+   A failed check resets the entire variant to Slayer defaults. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -53,9 +53,9 @@ static __forceinline void king_settings_verify(s_game_variant_king_settings *set
 	pin_value(&settings->mode_parameter, 0, maximum);
 }
 
-/* Clamps every setting of a variant into its range. Capture the flag and assault must have teams and
-   juggernaut must not. A variant that needed any change is replaced whole by the slayer defaults, and the
-   result is false. */
+/* Checks the name terminator, flags and setting ranges. Capture the Flag and Assault require teams,
+   and Juggernaut forbids them. If any check changes even one byte, the function replaces the whole
+   variant with Slayer defaults and returns false. */
 // @retail 0x19d650
 bool game_variant_validate_or_reset(s_game_variant *variant)
 {
@@ -127,7 +127,7 @@ bool game_variant_validate_or_reset(s_game_variant *variant)
 			pin_value(&variant->territories.capture_time, 1, 0x7fff);
 			break;
 		default:
-			/* Types 5 and 6 are not valid; the change makes the comparison below fail. */
+			/* Types 5 and 6 are invalid. Changing the type makes the comparison below fail. */
 			variant->engine_type = 10;
 			break;
 		}
@@ -140,7 +140,7 @@ bool game_variant_validate_or_reset(s_game_variant *variant)
 	return valid;
 }
 
-/* Tells whether every setting of a variant is in range, without changing the variant. */
+/* Checks a copy so that a failed check leaves the caller's variant intact. */
 // @retail 0x19d620
 bool game_variant_is_valid(s_game_variant *variant)
 {

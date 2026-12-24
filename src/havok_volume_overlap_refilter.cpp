@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // A change to the world's collision filter can affect a query volume even when nothing moves.
-// The broad phase finds bodies whose bounds overlap the volume. The volume removes bodies
-// the filter rejects and adds those it accepts.
+// The broad phase finds bodies whose bounds overlap the volume. The volume removes rejected
+// bodies and asks its listeners whether to admit those that pass the filter.
 #include "havok_stack_arrays.h"
 #include "havok_growable_array.h"
 
@@ -135,7 +135,6 @@ public:
 	void havok_world_refilter_volume_overlaps(c_havok_overlap_query_volume *object, s_havok_overlap_notify_flag notify);
 };
 
-// The filter can change the pair array, so the caller reads the current handle again after the call.
 // The volatile access keeps the handle reads separate to match the original's code.
 static inline s_havok_broadphase_overlap_entry *read_overlap_handle(long const &value)
 {

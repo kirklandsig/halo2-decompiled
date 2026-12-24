@@ -1,4 +1,4 @@
-/* What an actor may path through (src/actor_path_settings.cpp). */
+/* These settings tell the path search which surfaces and obstacles an actor can cross. */
 
 #ifndef ACTOR_PATH_SETTINGS_H
 #define ACTOR_PATH_SETTINGS_H

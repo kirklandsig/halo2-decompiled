@@ -1,13 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-// The contact listener of the level's fixed body. It deals with the surfaces of the structure BSP that move
-// what lies on them.
+// The level's fixed body listens for contacts with moving surfaces of the structure BSP.
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
 
-// The shape of one collision surface (c_vertex_shape, shape type 0x18). Other shapes have the same functions
-// up to the type. surface_flags are the flags of the surface; surface_kind is 1 for a surface of the
-// structure BSP itself and 0 for one of an instance or a collision model.
+// Shape type 0x18 identifies a collision polygon (c_vertex_shape). All shapes share the type query slot.
+// Only polygons of the structure BSP itself have surface_kind 1. Instance and collision model polygons use 0.
 class c_havok_bsp_triangle_view
 {
 public:
@@ -75,9 +73,9 @@ __forceinline hkEntity *s_havok_bsp_collision_body::havok_bsp_get_root_entity()
 	return body->owner_kind == 1 ? body->entity : NULL;
 }
 
-// When a body touches a surface of the structure BSP with flag 0x20, whose material moves what lies on it,
-// gives the contact a velocity of zero. A component with bit 18 of its flags set ignores surface velocities
-// and is left out. Byte 0x48 of an entity is its material kind, normally 1.
+// A structure surface with flag 0x20 requests a velocity modifier when both rigid bodies have material
+// kind 1 at byte 0x48 and the other component has bit 18 clear. The solver reads the surface velocity
+// from body A's property 0x2003 and ignores the zero vector passed here.
 // @retail 0x278370
 void c_havok_bsp_contact_listener::havok_bsp_on_contact(s_havok_bsp_contact_event *event)
 {

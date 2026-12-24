@@ -1,4 +1,5 @@
-/* The caller and the job thread share this record to track a save operation and request cancellation. */
+/* The caller and the job thread share this record to track a save operation.
+   Only signed auxiliary reads check for cancellation. */
 
 #ifndef SAVED_GAME_FILE_TASKS_H
 #define SAVED_GAME_FILE_TASKS_H

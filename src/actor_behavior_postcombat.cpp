@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* What actors do after a fight. The postcombat group (type 0x62) and the allies group that follows it (0x63)
    choose among visits to the body of an enemy (0x65) or an ally (0x64), regrouping with a clump member (0x66)
-   and holding position. Two triggers start an inspection (0x1c) and a grenade throw (0x1f). */
+   and holding position. Triggers 0x1c and 0x1f request an inspection and try to plan a grenade throw. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -206,7 +206,8 @@ short __stdcall actor_behavior_enemy_body_evaluate(long actor_index, s_slot *slo
 	return result;
 }
 
-// Keeps the actor looking at the body. Within 1.5 units it raises its weapon, fires and calls out once.
+// Keeps the actor looking at the body. Within 1.5 units it requests a raised weapon and gunfire each
+// update, but requests the callout only once.
 // The slot parameter is volatile to match the original's code.
 // @retail 0x1b3880
 void __stdcall actor_behavior_enemy_body_control(long actor_index, s_slot *volatile slot)
@@ -328,8 +329,8 @@ bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot)
     return result;
 }
 
-// Chooses a child behavior by priority. When the clump is no longer in its postcombat state (1), the group
-// ends as soon as the actor has nothing to do but hold its position (type 5).
+// Chooses a child by priority. If the clump is outside its postcombat state (1) and the current child
+// is absent or holding position (type 5), the group ends regardless of the new choice.
 // @retail 0x1b3e20
 short __stdcall actor_behavior_postcombat_choose(long actor_index, short level, t_slot_choice_argument active)
 {
@@ -370,7 +371,7 @@ bool __stdcall actor_behavior_regroup_start(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Ends when the partner disappears or the actor arrives, calling out to the partner on arrival.
+// Ends if the search is complete without a partner or the actor arrives. On arrival it greets its partner.
 // @retail 0x1b3f60
 short __stdcall actor_behavior_regroup_evaluate(long actor_index, s_slot *slot, bool active)
 {

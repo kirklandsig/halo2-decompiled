@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
 /* Scripts control a door's automatic responses through two flags that disable them.
-   Each change wakes the machine and its parents so the next tick can apply the setting. */
+   If the machine is asleep, either setter wakes it and its parents for updates. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -16,7 +16,7 @@ struct s_object;
 s_object *object_try_get(long object_index, dword type_mask);
 void object_wake_with_parents(long object_index);
 
-// Clearing bit 0 lets nearby units trigger the door.
+// Clearing bit 0 lets nearby units trigger the door. The door checks for them every fourth tick on the host.
 // @retail 0x107590
 void machine_door_set_automatic_opening(long device_index, bool flag)
 {

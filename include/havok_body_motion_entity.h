@@ -18,21 +18,21 @@ public:
 	void *world;
 	void *shape;
 	long unknown10;
-	// the motion from its offset 0x60 on, which holds the transform that collision queries use
+	// Collision queries use the block at motion offset 0x60, which includes the transform at 0x80.
 	char *collision_motion;
 	char unknown18[0x3c - 0x18];
 	union { c_havok_body_motion *part; c_havok_body_motion_type *active_motion_object; };
-	// set for a fixed body (motion kind 7)
+	// This flag marks a fixed body (motion kind 7).
 	bool kind_7;
 	char unknown41[3];
-	// the simulation island that the body is in, if any
+	// A null pointer means the body belongs to no simulation island.
 	void *group;
 	char unknown48[4];
 	long friction;
 	long restitution;
 	char unknown54[0xa0 - 0x54];
 
-	// wakes the body when it is asleep in an island
+	// Requests activation if the body belongs to an inactive island.
 	void havok_body_activate_if_inactive();
 };
 

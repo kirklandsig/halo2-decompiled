@@ -11,7 +11,7 @@ struct s_entry;
 struct s_relevance_observers;
 
 /* What the size and the priority of an entity's update depend on: the parts of the state that wait to be
-   sent, the time of the last update and the observers on the other machine. */
+   sent, the time of the last send in milliseconds and the observers on the other machine. */
 struct s_update_state
 {
 	dword flags;
@@ -20,8 +20,8 @@ struct s_update_state
 };
 
 /* The observers on the other machine, as far as this code reads them. none is true while the view of that
-   machine is not synchronized. Then only creations are sent, and only of types whose definition agrees
-   (v6). */
+   machine is not synchronized. Updates then have zero priority, and creations require approval from
+   the entity definition (v6). */
 struct s_update_observers
 {
 	byte unknown00[4];
@@ -70,10 +70,9 @@ public:
 	virtual bool is_valid(void *entry) { return false; }
 };
 
-/* An entry of the table (0x20 bytes). The identifier is NONE in a free one. has_game_entity tells whether
-   the entity stands for something in the game now. pending_event_count counts the events still to be sent
-   that need the entity. dirty_fields has a bit for each part of the state that changed. data is the
-   creation data. */
+/* Each entry takes 0x20 bytes. A free slot has identifier NONE. The has_game_entity flag says whether
+   the entity exists in the game. Only queued events that delay deletion contribute to pending_event_count.
+   The bits in dirty_fields select fields to compare with the game. The data pointer holds creation data. */
 struct s_entry
 {
 	dword identifier;
@@ -96,9 +95,10 @@ struct s_update_source
 };
 
 /* The table of 1024 entities. The replication code calls the virtual functions through c_handle_owner
-   (replication_entity_channel.h). v9 writes a text about a creation, v15 takes the entity out of the game,
-   slot16 hears of a newer entity that replaces an old one, and v17 frees the entry. initialized is set when
-   the table is set up, and busy while all entries are emptied. */
+   (replication_entity_channel.h). Here v9 describes a creation, v15 removes the entity from the game,
+   slot16 ignores replacement notifications and v17 frees the entry. These slots correspond to v4,
+   v10, v11 and v12 in c_handle_owner. The first reset sets up empty slots before initialized is set.
+   The busy flag is set during each reset. */
 struct c_entry_table
 {
 	virtual bool write_creation(dword identifier, dword flags, long a, s_bitstream *stream, long b, dword *written_mask);

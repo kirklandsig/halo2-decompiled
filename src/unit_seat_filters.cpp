@@ -27,13 +27,13 @@ struct s_seat_definition_type_view
 	short type;
 };
 
-// Finds the first free seat of an object, or of a unit riding it, that has a type which mode accepts: 0 all
-// types but 3 and 4, 1 type 1, 2 type 2, 3 type 5, 4 type 3, 5 type 4. Returns the index of the seat or NONE,
-// and in *selected_object the object it belongs to. *occupied_count, if given, is raised by the number of
-// taken seats. The addresses of the parameters are taken to match the original's code.
+// Searches up to 64 seats on the unit and its variant children. Mode 0 excludes types 0, 3 and 4.
+// Modes 1 through 5 require types 1, 2, 5, 3 and 4 respectively. Other modes find nothing.
+// Returns the first free seat index or NONE. If supplied, selected_object gets the owner on success.
 // @retail 0x200ee0
 short squad_find_available_seat(long object_index, short mode, long *selected_object, short *occupied_count)
 {
+	// These addresses are taken to match the original's code.
 	(void)&mode;
 	(void)&selected_object;
 	(void)&occupied_count;
@@ -48,6 +48,7 @@ short squad_find_available_seat(long object_index, short mode, long *selected_ob
 		word seat_index = seat->seat_index;
 		if (unit_seat_find_seated_child(unit_index, (short)seat_index) != NONE)
 		{
+			// Count all occupied seats, even those of other types or after the first match.
 			if (occupied_count)
 				(*occupied_count)++;
 		}
@@ -95,13 +96,13 @@ short squad_find_available_seat(long object_index, short mode, long *selected_ob
 	return selected_seat;
 }
 
-// Goes through a squad's vehicles, a chain from object_index, for those of the given entry of the scenario's
-// vehicle list, and takes the one with the fewest taken seats that still has a seat for mode. Returns the
-// object that this seat belongs to, or NONE. Modes 3 and 6 never find one. The addresses of the parameters
-// are taken to match the original's code.
+// Searches the squad's vehicle chain for the requested definition and a free seat for mode.
+// The fewest occupied seats wins, with ties going to the first vehicle. Returns the seat owner or NONE.
+// Modes 3 and 6 skip the search. Mode 7 also returns NONE because typeless seats are skipped.
 // @retail 0x201010
 long squad_choose_vehicle_for_seat(long object_index, short type_index, short mode, short *seat_index)
 {
+	// These addresses are taken to match the original's code.
 	(void)&type_index;
 	(void)&mode;
 	(void)&seat_index;
@@ -173,9 +174,9 @@ bool unit_seat_is_allowed(long filter_range, long object_index, long seat_index)
 	return result;
 }
 
-// Lists the seats of a unit and of the units riding it that the seat filter allows, and returns their number.
-// seat_type: 0 all but the driver's, 1 those that control a weapon, 2 neither of these, 3 the driver's,
-// others any. occupancy: 1 taken seats, 2 free ones, others both.
+// Returns the number of allowed seats copied from up to 64 seats on the unit and its variant children.
+// seat_type 0 excludes steering seats, 1 requires weapon control, 2 excludes both and 3 requires steering.
+// occupancy 1 requires a rider and 2 requires an empty seat. Other values leave each test unrestricted.
 // @retail 0x2116f0
 long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_type, long occupancy, s_object_seat *results, long maximum_count)
 {
@@ -238,8 +239,8 @@ long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_t
 
 bool swarm_creature_get_pending_velocity(long object_index, point3f *position);
 
-// Takes the launch velocity that a swarm has waiting for its creature; false if there is none or if the
-// creature is not controlled by a swarm (control type 0 at +0x134). position receives the velocity.
+// For control type 0 at +0x134, copies the swarm's pending launch velocity to position and clears
+// the pending flag. Returns false for other control types or if no velocity is waiting.
 // @retail 0x211680
 bool creature_get_pending_launch_velocity(long object_index, point3f *position)
 {

@@ -15,11 +15,8 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
 // Written this way to match the original's code.
 #pragma inline_depth(0)
 
-// Computes a function of an object definition and returns whether it is on; the value is 0 when it is off,
-// and limited to 0 to 1. The input value goes through the curve. A periodic curve (type 3) runs with the game
-// time instead, and the input scales it. Function flags: 1 inverts the input; 2 takes on and off from the
-// input, not from a result above 0; 4 is always on; 8 shifts a periodic curve by up to a second, fixed for
-// each object. A value that a script blends for the input's name is returned as it is.
+// Returns whether the function is on. The output is zero when off and clamped to [0, 1] when on.
+// A script blend for the input name bypasses the curve, enable tests and clamp and returns true.
 // @retail 0xba8c0
 bool object_function_evaluate(s_object_function_ab const *function, long object_index, real *out)
 {
@@ -36,6 +33,8 @@ bool object_function_evaluate(s_object_function_ab const *function, long object_
             return true;
     }
     object_dispatch_query_function_value(object_index, function->input_name, &value, &enabled);
+    // For nonperiodic curves, mask 1 inverts the input. Mask 2 requires the input to be on.
+    // Otherwise a positive curve result turns the function on.
     if ((enabled || implicit_enable) && !periodic)
     {
         if (function->flags & 1)
@@ -46,6 +45,9 @@ bool object_function_evaluate(s_object_function_ab const *function, long object_
     }
     else if (periodic)
     {
+        // A periodic curve (type 3) uses game time in seconds and multiplies the input by the
+        // result, keeping the input's on/off state. Mask 8 adds a fixed offset of up to one second
+        // for each object.
         real time = g_game_time_globals->game_time * g_game_time_globals->rate;
         if (function->flags & 8)
         {
@@ -63,6 +65,7 @@ bool object_function_evaluate(s_object_function_ab const *function, long object_
     }
     if (enabled && function->threshold > 0.0f)
         enabled = value > function->threshold;
+    // Mask 4 overrides the input, scale and threshold tests. The named gate still applies.
     if (function->flags & 4)
         enabled = true;
     if (function->enable_name && enabled)

@@ -9,7 +9,7 @@ struct s_havok_shape_ray;
 struct s_havok_ray_context;
 class c_collision_instance_query;
 
-// The second virtual method supplies the error stream. Flushing it ends the report.
+// The walk reports unknown commands on the first standard output and flushes it before stopping.
 class c_havok_output_stream_source
 {
 public:
@@ -121,7 +121,7 @@ public:
 	virtual c_havok_raycast_leaf *leaf_at_key(long key, void *buffer) = 0;
 };
 
-// The callback receives the leaf key and the placement from the caller's ray context.
+// The leaf receives its key from the tree and the placement from the caller's ray context.
 struct s_havok_ray_leaf_context
 {
 	c_havok_raycast_leaf *leaf;
@@ -136,7 +136,7 @@ __forceinline __m128 havok_tree_ray_walk_splat(float value)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// These operations update all four components in place.
+// Subtraction and scaling update all four components in place.
 struct s_havok_ray_vector
 {
 	__m128 value;
@@ -685,7 +685,8 @@ s_havok_tree_cast_answer c_havok_tree_ray_cast::havok_tree_cast_ray(void const *
 	return result;
 }
 
-// Use the callback's initial cutoff and read it again after each leaf reports hits.
+// The walk reads the callback's cutoff at the start and after each leaf test, even on a miss.
+// It starts with the full segment and applies the cutoff when continuing into the far child.
 // @retail 0x301800
 void c_havok_tree_ray_cast::havok_tree_collect_ray_hits(void const *shape_, void const *tree_, s_havok_shape_ray const *ray_, s_havok_ray_context *output_, c_collision_instance_query *callback_)
 {

@@ -256,8 +256,9 @@ __forceinline real havok_clamp_ray_coordinate(real coordinate, real const *lower
     return *lower > coordinate ? *lower : (coordinate > *upper ? *upper : coordinate);
 }
 
-/* Clamps both endpoints to the world bounds. The returned fraction measures progress
-   along the resulting segment. The world member function matches the original's code. */
+/* Clamps both endpoints to the world bounds. The hit fraction measures progress along the clamped
+   segment, but the normal must face against the original direction.
+   This is a world member function to match the original's code. */
 // @retail 0x182800
 bool c_bounded_query_world::havok_bounded_ray_find_nearest(s_vehicle_ray *ray_data, long excluded_component)
 {
@@ -521,7 +522,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 	s_batch_contact_pair pair = batch_contact_pair_new(component, first->shape);
 	if (pair.shape->type() != 4) return;
 	if (component_index != NONE && component_index == pair.component) return;
-	// A numbered hit can select a group of eight sphere results through the parent shape.
+	// When the second shape is numbered, the first shape's type 9 parent selects a group of eight results.
 	long key = first->key;
 	if (first->parent && contact_body_shape_get(first->parent) && contact_body_shape_get(first->parent)->type() == 9 &&
 		contact_shape_is_numbered(second->shape))
@@ -577,7 +578,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 					valid = false;
 				break;
 			}
-			/* Only structure surfaces and instanced surfaces reach this query. */
+			/* The query assumes a nonzero surface code describes a structure or an instance. */
 			default:
 				__assume(0);
 			}
@@ -595,6 +596,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 			other_index = havok_entity_property_2002_get(entity);
 		}
 	}
+	// A rejected candidate can still change the material, surface velocity or plane normal.
 	// An accepted contact replaces the plane normal with the contact normal.
 	if (valid && contact->normal.k > scale)
 	{

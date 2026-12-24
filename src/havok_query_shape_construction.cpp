@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
 // A placed query shape starts with the shape, filter and transform from its description.
-// Its bounds stay unset until they are computed for the world.
+// Both corners of its bounds start at the origin with 1e30 in the fourth lane.
 
 #include "placed_query_shape.h"
 #include "havok_components.h"

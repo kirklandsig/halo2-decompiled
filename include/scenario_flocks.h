@@ -15,7 +15,7 @@ struct s_flock_member
 	long next_object_index;
 };
 
-/* A controller type of 1 at offset 0x134 identifies a creature. */
+/* Flock creatures use controller type 1 at offset 0x134 to indicate a membership record. */
 struct s_flock_object
 {
 	byte unknown000[0x134];

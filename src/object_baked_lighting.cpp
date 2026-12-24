@@ -79,7 +79,6 @@ void object_match_baked_lighting(long object_index)
 	}
 }
 
-// Sets or clears one bit of a 32-bit flags word.
 // @retail 0xbfe20
 inline void dword_flag_set(dword *flags, long bit, bool value)
 {
@@ -89,7 +88,6 @@ inline void dword_flag_set(dword *flags, long bit, bool value)
 		*flags &= ~(1 << bit);
 }
 
-// Sets or clears one bit of a 16-bit flags word.
 // @retail 0xbfe40
 void word_flag_set(word *flags, long bit, bool value)
 {
@@ -103,7 +101,6 @@ void word_flag_set(word *flags, long bit, bool value)
 /* The original never inlines this bit test. */
 __declspec(noinline) bool bit_vector_has_bit(const dword *flags, long bit);
 
-// Checks whether one bit of a bit vector is set.
 // @retail 0xbfe60
 inline bool bit_vector_has_bit(const dword *flags, long bit)
 {
@@ -128,7 +125,7 @@ inline void s_bit_vector::invert_all_bits()
 	bits[7] &= 0xff;
 }
 
-/* Clears every bit from count on. */
+/* Keeps the first count bits and clears the rest. The last word access requires a count from 1 to 256. */
 // @retail 0xbfed0
 inline void s_bit_vector::clear_bits_from(long count)
 {
@@ -157,7 +154,8 @@ bool s_bit_vector::is_empty() const
 	return result;
 }
 
-// Returns the difference of two angles, wrapped to half a turn either way.
+// Adjusts a minus b by at most one turn. For angles within one turn of each other, the result
+// lies between minus and plus half a turn, with either exact half turn returned as positive.
 // @retail 0xbff60
 inline real angle_subtract_wrapped(real a, real b)
 {
@@ -235,8 +233,8 @@ struct s_render_blocks_ab
     long section_group_count;
 };
 
-// Gets the render model of an object and the animation tag of its model, and returns whether the render model
-// has the extra geometry and the section groups that a lightmap lookup needs.
+// Writes both tag indices only if the render model and animation tag exist. Even then, a lightmap
+// lookup requires both extra geometry and section groups, so the function can still return false.
 // @retail 0xbf9a0
 bool object_get_lightmap_models(long object_index, long *render_index, long *animation_index)
 {

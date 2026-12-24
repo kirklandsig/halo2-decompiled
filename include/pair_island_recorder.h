@@ -40,8 +40,8 @@ struct s_havok_recorded_island_array
 	}
 };
 
-// The recorder's data: the collidable of the entity that is added or removed, and the list of islands, which
-// starts in the four places of storage and needs an allocation only beyond them.
+// The recorder tracks the body being added or removed. It stores the first four island pointers
+// here and allocates a larger array if needed.
 class __declspec(novtable) c_havok_island_recorder_storage : public c_havok_broadphase_pair_listener
 {
 public:
@@ -64,7 +64,7 @@ public:
 		body = body_;
 	}
 	// slot_1 is called for each pair that is added and slot_2 for each pair that is removed. Both skip a pair
-	// whose other entity is fixed too, because it has no island to tell.
+	// whose other entity is also fixed. Fixed entities share the fixed island.
 	virtual void slot_1(void const *pair);
 	virtual void slot_2(void const *pair);
 

@@ -20,8 +20,8 @@ struct s_unit_request
 			short animation_variant;
 			bool has_melee_facing;
 		} melee_animation;
-		/* types 0x17 and 0x18: animation_variant puts the animation at its end at once. Types 8, 9, 0x12
-		   and 0x13 take a flag in the same place. */
+		/* For types 0x17 and 0x18, animation_variant finishes matching animations on the unit and
+		   its children at once. Types 8, 9 and 0x12 also read a flag here. Type 0x13 ignores it. */
 		struct
 		{
 			bool animation_variant;
@@ -32,20 +32,21 @@ struct s_unit_request
 		{
 			bool animation_variant;
 		} dismount;
-		/* type 0x20; true when the unit is also to die, by the same bit that hs_unit_request_kill sets */
+		/* For type 0x20, true requests death after animated ejection via the bit hs_unit_request_kill
+		   sets. A nonzero byte at +5 ends the ejection immediately without saving this flag. */
 		struct
 		{
 			bool animation_variant;
 		} vehicle_ejection;
-		/* type 0x35; the vector is the direction the unit turns to */
+		/* Type 0x35 turns the unit toward the horizontal part of vector if has_vector is set. */
 		struct
 		{
 			bool has_vector;
 			byte unknown5[3];
 			vector3f vector;
 		} weapon_deployment;
-		/* type 0x19; mode is the blend time: 1 for 0.1 seconds, 2 for 0.2, else none. target is the
-		   horizontal direction the unit turns to. */
+		/* For type 0x19, mode 1 blends for 0.1 seconds and 2 for 0.2. Other modes skip the blend.
+		   An unparented unit turns toward the horizontal direction in target if has_impulse_facing is set. */
 		struct
 		{
 			byte mode;
@@ -55,8 +56,8 @@ struct s_unit_request
 			byte unknownd[3];
 			long target[2];
 		} animation_impulse;
-		/* types 0x24 and 0x25; cover_mode 1 to 3 picks the pose, and 0 takes the one that follows from the
-		   unit's present animation */
+		/* For types 0x24 and 0x25, cover_mode 1 to 3 selects a pose. Mode 0 derives it from the
+		   current animation, as do requests to take cover in pose 7 or peek in pose 6. */
 		struct
 		{
 			point3f point;

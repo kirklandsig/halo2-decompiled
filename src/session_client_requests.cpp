@@ -59,7 +59,7 @@ static inline long network_session_time_since(long time)
 }
 
 /* An unavailable host refuses the whole queue. Otherwise the host first checks requests
-   from players already on the roster. Mode 0 keeps new reservations waiting, mode 1
+   that do not ask for reservations. Mode 0 keeps new reservations waiting, mode 1
    rejects them and mode 2 fills the remaining slots in score order. */
 // @retail 0x6d4c0
 void __stdcall session_client_update_requests(void *object)
@@ -202,7 +202,7 @@ void __stdcall session_client_update_requests(void *object)
   if (session_summary_add_machine(&current, (s_session_id *)(data + 0x15c), (XUID *)(data + 0x18c),
    *(long *)(data + 0x18), (XUID *)(data + 0x1c), (long *)(data + 0x11c), (long *)(data + 0xdc)))
   {
-   /* The host publishes the roster before it tries to admit the machine. */
+   /* The host tries to admit the machine even if publishing the updated roster fails. */
    network_session_host_set_summary(client->session, &current);
    network_session_reply_join_request(client->session, (long)best->sender_address, (s_session_join_request *)(data + 0x18), 0);
   }

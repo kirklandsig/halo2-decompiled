@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Once integration and cleanup finish, the world sends the step timing to its simulation
-// listeners in reverse order. A separate listener gets the last call.
+// listeners in reverse order. If a separate listener is set, it gets the last call.
 
 struct s_havok_post_simulation_event;
 

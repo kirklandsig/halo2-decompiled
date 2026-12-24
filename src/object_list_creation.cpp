@@ -28,7 +28,7 @@ extern s_record_pool *g_object_list_references;
 
 void object_lists_garbage_collect(void);
 
-// Creates an empty list. When there is no room it frees the lists that no script uses and tries once more.
+// Creates an empty list. When there is no room it frees lists held by no script variable and tries once more.
 // @retail 0x1ded60
 long object_list_create(void)
 {

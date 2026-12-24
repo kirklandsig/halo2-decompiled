@@ -41,15 +41,18 @@ struct s_firing_position_geometry
 };
 
 /* A firing position that a search considers (0x78 bytes).
-   type is how well the target can be seen from it: 0 clear, 1 partly, 2 blocked within 1 unit of the
-   position, 3 blocked less than 4 units before the target, 4 blocked elsewhere or out of sight.
+   For target visibility, type 0 means clear and 1 means partial. On a blocked line at least 1 unit long,
+   a hit less than 1 unit from the source gives 2. Otherwise a hit less than 4 units from the target
+   gives 3 in retreat and cover tests. Other blocked lines and invisible clusters give 4.
+   When the actor is searching in type 5 without following a leader, it rates the view from the actor
+   to the candidate instead.
    approach_length is the length of the actor's way there, target_path_distance that of the way from the
    target, and path_clearance how near the actor's way comes to the target or to what it has to avoid. All
    are the largest real until they are measured.
    target_path_direction is the direction in which the way from the target starts, direct_target_direction
    that of the straight line from the target.
-   A candidate that breaks a rule is flagged. It then counts as not valid unless the search allows flagged
-   ones, which come after all others.
+   A candidate that breaks a rule is flagged. Unless the search allows it, this invalidates the candidate.
+   Among valid candidates, the search tests unflagged ones first.
    cover_side is 0 for no cover, else the side of the corner. cover_point and cover_normal are relative to the
    object that the position is on, if any. */
 struct s_firing_position_candidate
@@ -88,17 +91,18 @@ struct s_firing_position_candidate
 	vector3f cover_normal;
 };
 
-/* A search for a firing position; another view of the bytes of s_firing_position_request.
-   type is what the actor wants: 0 to fight, 1 to retreat, 2 to take cover, 3 to inspect a place, 4 a position
-   in its squad's area, 5 to search or to follow a leader, 7 to move to another place and 8 to go back to its
-   duties after a search. The rules in firing_position_scoring.cpp have a bit for each type.
-   range08 and range18 are the smallest and greatest length of the way there, range0c and range10 the smallest
-   and the preferred distance to the target. They share their bytes with the fields for searching.
+/* A firing position search uses the same bytes as s_firing_position_request.
+   The scoring rules use one bit per search type. Types 0 to 3 are combat, retreat, cover and inspection.
+   Type 4 seeks a position in the squad's area, 5 searches or follows a leader, 6 avoids a hazard,
+   7 repositions the actor and 8 finds a position after a search.
+   range08 and range18 set the minimum and upper distances for travel scoring. The actual travel limit
+   defaults to range18. range0c and range10 set the minimum and preferred distances to the target.
+   These fields share storage with the search settings.
    spheres are places to keep away from.
-   lines are lines of fire: type 0 of other actors, 1 of players on the actor's side. firing_line_count counts
-   both. Type 2 is a line to stay away from, but firing_position_search_prepare never adds one.
-   remaining_score_bonus is the most that the final rules can still add to a score. With can_stop the search
-   ends when no candidate that is left can win any more. */
+   firing_line_count counts lines of fire from other actors in the group (type 0) and nonhostile players
+   (type 1). Type 2 is a line to stay away from, but firing_position_search_prepare never adds one.
+   When can_stop is true, remaining_score_bonus bounds what the final rules can add. The search stops
+   when the next candidate cannot beat the best score even with that bonus. */
 struct s_firing_position_search_context
 {
 	byte type;

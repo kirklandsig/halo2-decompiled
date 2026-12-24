@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// A new Havok rigid body starts at rest at the origin with unit mass, identity rotation and inertia,
-// and its center of mass at the local origin.
+// The default Havok rigid body description puts the body at rest at the origin with unit mass,
+// identity rotation and inertia, and its center of mass at the local origin.
 #include "havok_motion_description.h"
 
 inline void havok_body_set_identity_rotation(__m128 &rotation)
@@ -24,6 +24,8 @@ struct s_havok_body_description : s_havok_body_motion_description
 	s_havok_body_description();
 };
 
+// Motion kind 1 lets the inertia matrix determine the motion model.
+// Deactivator type 2 gives the body its own motion deactivator.
 // @retail 0x311340
 s_havok_body_description::s_havok_body_description()
 {
@@ -35,7 +37,7 @@ s_havok_body_description::s_havok_body_description()
 	inertial_mass = 1.0f;
 	local_center_of_mass = _mm_setzero_ps();
 	linear_damping = 0;
-	// The description copies these floating-point values as whole words.
+	// These integer fields store the bit patterns of the floating-point defaults.
 	*(float *)&angular_damping = 0.05f;
 	*(float *)&friction = 0.5f;
 	*(float *)&restitution = 0.4f;

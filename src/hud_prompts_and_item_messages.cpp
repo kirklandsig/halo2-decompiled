@@ -26,8 +26,8 @@ struct s_weapon_rounds_status_view
 	short charge;
 };
 
-// Full heat counts as depletion. A weapon with a nonzero magazine capacity also counts
-// as depleted when both the magazine and the reserve are empty.
+// Full heat counts as depletion. Only the first magazine matters for ammunition.
+// It must have nonzero capacity and no rounds loaded or in reserve to count as depleted.
 // @retail 0x1916dc
 bool weapon_status_is_depleted(s_weapon_rounds_status_view const *state)
 {
@@ -247,8 +247,8 @@ void hud_update_action_prompt(long user_index)
         }
         return;
     }
-    // The prompt key combines the object index with an offset for the action. Changing the
-    // action on the same object restarts the flash in hud_prompt_set_text.
+    // The prompt key combines the object index with an offset for the action. A new key
+    // restarts the flash in hud_prompt_set_text. All three seat actions share one offset.
     switch (candidate->priority)
     {
     // An overturned vehicle offers a chance to flip it.

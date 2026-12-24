@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* Turns a unit that a swarm creature has taken over into a new actor on the creature's side. */
+/* Revives a unit taken over by a swarm creature and assigns it a new actor. */
 
 #include "base_definitions.h"
 #include "ai_actor.h"
@@ -21,7 +21,7 @@ long __stdcall actor_initialize_unit_controller(long entry_index, long squad_ind
 
 void actor_initialize_unit_loadout(long primary_tag, long character_index, long unit_index, long secondary_tag, short grenade_type);
 
-/* sends the unit a type 0x31 request carrying a duration and a value */
+/* For request 0x31, duration is in ticks and value selects the marker and animation. */
 PRIVATE inline bool unit_send_request_31(long unit_index, short duration, short value)
 {
 	s_unit_request request;
@@ -31,10 +31,9 @@ PRIVATE inline bool unit_send_request_31(long unit_index, short duration, short 
 	return unit_request_dispatch(unit_index, &request);
 }
 
-// Revives the unit and makes an actor for it. The unit keeps its own character if it has one and its team
-// is the given one or an ally of it; otherwise its definition names the character. The new actor starts
-// with request 0x31 for three seconds and with line 0x15. Without a squad it is activated at once. Returns
-// the actor, or NONE.
+// Revives the unit and returns its new actor index or NONE. A unit on the given team or an allied team
+// keeps its character if it has one. Otherwise the unit definition supplies it. An actor without a squad
+// gets an activation request. If the unit accepts the three-second animation, it requests fallback line 0x15.
 // @retail 0x1e0dc0
 long actor_initialize_parent(short team, long unit_index, short request_value, short squad_index)
 {

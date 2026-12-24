@@ -31,15 +31,14 @@ struct s_clump_7f_view
 	long time;
 };
 
-/* The joint's flag that the second actor has gestured; s_actor_joint_state has a long in its place. */
+/* The first byte of the joint target's prop_index records whether the gesture request succeeded. */
 struct s_joint_7f_view
 {
 	byte unknown00[0x88];
 	bool started;
 };
 
-/* The state of the retreat behavior (type 0x3a) as the evaluation fills it in: the least time to retreat, in
-   ticks, and the actor to retreat from. */
+/* The request for retreat (type 0x3a) names the actor to flee and sets the timer in ticks. */
 struct s_slot_3a_request
 {
 	s_slot_header header;
@@ -94,7 +93,8 @@ PRIVATE __forceinline s_clump_7f_view *clump_get_joint_view(long clump_index)
 	return (s_clump_7f_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_actor_clump));
 }
 
-// Rates the behavior: 3 for the first actor once in 30 seconds per clump, and for the second when invited.
+// Class 2 gets priority 3 if the clump has no recorded start or end time or more than 30 seconds
+// have passed since that time. Other classes get priority 3 on invitation.
 // @retail 0x257630
 short __stdcall actor_behavior_provoke_ally_priority(long actor_index)
 {
@@ -122,7 +122,8 @@ short __stdcall actor_behavior_provoke_ally_priority(long actor_index)
 
 bool actor_request_animation(long actor_index, long animation, long const *target);
 
-// Has the second actor gesture once it faces the first, which then retreats from it for at least 3 seconds.
+// Once the second actor faces the first and its gesture request succeeds, the first actor requests
+// a retreat with a three-second timer. The retreat can still end early if no position is found.
 // @retail 0x2576c0
 short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *slot, s_slot *next)
 {
@@ -324,7 +325,7 @@ bool __stdcall actor_behavior_provoke_ally_update_joint(long actor_index, s_slot
 	return result;
 }
 
-// Makes the actor look at its partner.
+// Aims along the direction from the actor's head to its partner's head.
 // @retail 0x257b60
 void __stdcall actor_behavior_provoke_ally_face_partner(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

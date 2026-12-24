@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the manifold of a pair of boxes, a list of up to eight contacts: how
-// it starts out empty and how a contact is taken out.
+// The contact manifold stores up to eight contacts for a pair of boxes. Removing a contact
+// leaves the others packed together so the next search can reuse the last slot.
 
-// The key of a contact: the two box features that touch, and the contact's id.
+// Each entry identifies the two features that touch and stores the contact ID.
 struct s_havok_box_manifold_entry
 {
 	unsigned short first;
@@ -25,8 +25,8 @@ public:
 	c_havok_box_contact_manifold();
 };
 
-// Removes a contact by moving the last one into its place. The manifold may need more contacts after that, so
-// the flag is cleared. The two bodies, a and b, are not used.
+// Moves the last entry into the gap and clears the completion flag so the pair can gain contacts.
+// The caller adjusts face_contact_count when removing a face contact. The body arguments are unused.
 // @retail 0x308180
 void c_havok_box_contact_manifold::remove(int index, long a, long b)
 {

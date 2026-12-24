@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // The broad phase finds new overlaps when an entity enters the world.
 // A movable entity sends all new pairs to its island. A fixed entity can overlap several islands,
-// so a temporary callback records which islands need to process pending pairs.
+// so a temporary callback queues each pair on the other body's island. It skips fixed partners.
 
 #include "placed_query_shape.h"
 #include "pair_island_recorder.h"

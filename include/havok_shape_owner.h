@@ -1,5 +1,5 @@
-// A world object keeps a reference to its collision shape together with
-// the broad-phase information and properties used in collision queries.
+// A world object stores broad-phase information and key-value properties.
+// If it has a collision shape, it holds a reference to that shape.
 
 #ifndef HAVOK_SHAPE_OWNER_H
 #define HAVOK_SHAPE_OWNER_H
@@ -71,7 +71,7 @@ struct s_havok_world_collidable
 class c_havok_world_shape_owner : public c_reference_object
 {
 public:
-	// The constructor retains the shape and reads the broad-phase type as a signed byte.
+	// The constructor retains the shape if present and reads the broad-phase type as a signed byte.
 	// It then calls havok_world_object_apply_properties for the remaining settings.
 	c_havok_world_shape_owner(s_havok_world_object_description const *description);
 

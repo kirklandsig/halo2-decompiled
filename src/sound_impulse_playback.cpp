@@ -30,14 +30,14 @@ long sound_platform_playback_from_label(long label);
 long sound_play_request(s_sound_request const *request, long tag_index);
 long sound_play_from_object(long object_index, long tag_index, long audible, s_sound_marker const *marker, s_sound_source_callbacks const *source, real scale, long platform_playback, char const *variant);
 
-/* Plays a sound in the slot of its tag. A sound without an object whose class does not position it plays
-   everywhere alike; any other plays at the head marker of the object, 0x4000095, if there is an object. scale
-   is limited to 0 to 1. label names the platform playback to use, or is NONE. If duration_address is not 0,
-   the length of the sound in seconds is written there, or 0 if it does not start. */
+/* Plays the slot's permutation with scale limited to 0 through 1. An object supplies the head marker
+   0x4000095. Without an object, only a class requesting listener-relative sound uses the marker path.
+   label selects platform playback or is NONE. A nonzero duration_address receives seconds or 0 on failure. */
 // @retail 0x189cd0
 void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_index, real scale, long a, long b, long label, long duration_address)
 {
-	/* a and b are not used. Their addresses are taken to match the original's code. */
+	/* The script supplies gains in decibels as a and b. Their values are ignored.
+       Their addresses are taken to match the original's code. */
 	long const *a_reference = &a;
 	long const *b_reference = &b;
 	real *duration = (real *)duration_address;

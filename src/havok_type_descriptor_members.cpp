@@ -1,7 +1,8 @@
 // @flags /O2 /GL-
 // Havok numbers a type's items and members separately. Each list starts with inherited entries
 // in order from the root down and ends with the entries declared by this type.
-// Both counts include all ancestors, and callers must keep indices within those counts.
+// The stored counts cover only this type. The count methods include all ancestors.
+// Callers must keep indices within those totals.
 #include "havok_type_descriptor.h"
 
 // @retail 0x2d95e0

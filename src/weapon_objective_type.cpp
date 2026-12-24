@@ -21,7 +21,7 @@ struct s_typed_definition
 	short type;
 };
 
-// Gets the multiplayer objective type of the weapon: 0 for a plain weapon, 1 for a flag.
+// Type 0 is a plain weapon, 1 is a flag or Assault bomb, and 2 is a ball.
 // @retail 0x101280
 short weapon_get_special_kind(long object_index)
 {

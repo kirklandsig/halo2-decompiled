@@ -16,7 +16,7 @@
 #include "box_shape.h"
 #include <new>
 
-// The destructors of the shapes below never run, because the shapes lie in tag data.
+// The six shapes stored in tag data below must never be destroyed individually.
 
 // @retail 0x1ea960 deleting
 c_physics_model_sphere_set::~c_physics_model_sphere_set()
@@ -205,7 +205,7 @@ struct c_material_shape
  virtual void v9() {}
  virtual void v10() {}
 #if GAME_BUILD
- /* what these two slots of the shapes with children take (c_havok_shape_collection) */
+ /* The PC declarations pass the buffer directly to get_child, as in c_havok_shape_collection. */
  virtual long first_key() { return NONE; }
  virtual void v12() {}
  virtual c_material_shape *get_child(long key, void *buffer) { return NULL; }
@@ -219,10 +219,8 @@ struct c_material_shape
 struct s_globals_element;
 s_globals_element *global_material_get_by_key(long key);
 
-// Returns the global material key of a rigid body of a physics model and writes the short at +6 of its
-// shape's tag element to material_index. Of a collection of shapes only the first counts, and trees (kind
-// 0x13), pairs (0x11) and placed shapes (0x15) are looked through. The model's material has two keys: the
-// second is used if it names a global material, else the first. Returns 0 for a shape without a material.
+// Returns the body's global material key, or zero if the material index at +4 is NONE. The second key
+// takes precedence if it names a global material. material_index receives the separate short at +6.
 // @retail 0x1eb020
 long physics_model_get_body_material(long tag_index, long body_index, short *material_index)
 {
@@ -232,14 +230,16 @@ long physics_model_get_body_material(long tag_index, long body_index, short *mat
  c_material_shape *shape = *(c_material_shape **)(body + 0x38);
  byte *volatile definition_home = definition;
  long result = 0;
+ // Unwrap a tree (0x13), take the first child of a collection, then look through a pair (0x11)
+ // and a placed shape (0x15) in that order.
  if (shape->kind() == 0x13) shape = shape->child;
  long kind = shape->kind();
  bool collection_kind = kind == 2 || (kind > 9 && kind <= 11);
  if (collection_kind)
  {
 #if GAME_BUILD
-  /* the console's code pushes the buffer ahead of the first call, which takes nothing, and the second finds it there as
-     its own second argument. Another compiler may lay its stack otherwise */
+  /* On the console the buffer stays on the stack across first_key for get_child to use.
+     The PC build passes it explicitly because the stack layout can differ. */
   shape = shape->get_child(shape->first_key(), buffer);
 #else
   shape = shape->get_child(shape->first_key(buffer));
@@ -288,10 +288,9 @@ void c_shape_contact_listener::added(s_contact_body const *a, s_contact_body con
 struct s_shape_block_table;
 void *physics_model_resolve_shape_key(short type, s_shape_block_table *table, short index);
 
-/* Constructs the shapes of a physics model in place: spheres and boxes, each with a shape that places it,
-   sphere sets, capsules, triangles, convex hulls, lists of shapes, trees over the lists, and phantoms. Each
-   shape gets its tag element and the shapes it refers to, whose keys in the tag are replaced by pointers.
-   With restore set the shapes are only constructed again and keep the fields they hold. */
+/* Builds collision shapes in tag memory and replaces body and child keys with shape pointers.
+   With restore set, constructors run again without resolving keys. They can still reset fields,
+   including the phantom listener's material index, which becomes zero. */
 // @retail 0x1ea9c0
 void physics_model_construct_shapes(long tag_index, bool restore)
 {
@@ -307,6 +306,8 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 			*(void **)(body + 0x38) = physics_model_resolve_shape_key(key.type, table, key.index);
 		}
 	}
+	// Spheres and boxes have separate transforms. Sphere sets, capsules, triangles and convex hulls
+	// each occupy a single shape in their tag element.
 	for (long i = 0; i < *(long *)(definition + 0x48); i++)
 	{
 		s_pair_element *pair = (s_pair_element *)(*(byte **)(definition + 0x4c) + i * 0x80);
@@ -360,6 +361,8 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 		else
 			new (entry + 0x20) c_physics_model_triangle(entry);
 	}
+	// Hulls with room for up to three groups of four vertices store them inline.
+	// Only larger hulls consume the shared vertex array. All hulls use the shared plane array.
 	long vertex_offset = 0;
 	long plane_offset = 0;
 	for (long i = 0; i < *(long *)(definition + 0x70); i++)

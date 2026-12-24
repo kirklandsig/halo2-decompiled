@@ -1,13 +1,12 @@
 #ifndef HAVOK_COMPONENT_QUERY_VOLUMES_H
 #define HAVOK_COMPONENT_QUERY_VOLUMES_H
-// Query volumes: a shape or a box in the physics world that keeps a list of the bodies near it. A vehicle can
-// have one of each, and some queries make one for a moment. Here are their descriptions, the objects that
-// receive what a query finds, and the calls that add a volume to the world and take it out.
+// Query volumes keep track of nearby bodies. A vehicle can have both a box and a shaped volume.
+// Temporary volumes test whether a body has room to move. Callbacks receive the query hits.
 #include "base_definitions.h"
 #include "havok_components.h"
 #include "havok_reference.h"
 
-// The physics memory allocator, with its function that allocates a block of a size with a tag.
+// The allocator takes the block size and a tag that identifies its use.
 class c_contact_query_allocator
 {
 public:
@@ -26,8 +25,8 @@ PRIVATE __forceinline void *contact_query_allocate(long size)
  return block;
 }
 
-// Describes a box volume. filter is the collision layer in the low half and the object's index plus 1 in the
-// high half. The allocator's function that is named allocate and takes three values gives memory back.
+// For vehicle boxes, filter holds the collision layer in the low 16 bits and the object slot plus one
+// in the high 16 bits. The three-argument form of allocate releases the property storage.
 struct c_contact_query_bounds_info
 {
  long filter;
@@ -44,7 +43,7 @@ struct c_contact_query_bounds_info
  }
 };
 
-// Describes a volume of any shape at a place in the world; filter is as above.
+// The transform places the shape in the world. The filter uses the same packing as the box.
 struct c_contact_query_transform_info
 {
  long filter;
@@ -62,7 +61,7 @@ struct c_contact_query_transform_info
 };
 struct s_contact_body_view;
 
-// The box volume, with the bodies found in it.
+// The box keeps a list of nearby bodies.
 class c_contact_query_bounds_volume
 {
 public:
@@ -100,7 +99,7 @@ public:
  long unknown08;
 };
 
-// A volume seen through its virtual functions; query tests the bodies near it.
+// The query tests nearby bodies and reports hits to the callback.
 class c_contact_query_dispatch
 {
 public:
@@ -119,7 +118,6 @@ public:
  virtual void query(c_contact_callback *callback) = 0;
 };
 
-// The physics world, for adding and removing volumes.
 class c_contact_query_world
 {
 public:

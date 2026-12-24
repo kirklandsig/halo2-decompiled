@@ -435,7 +435,7 @@ bool http_upload_read_next(s_upload_ab *upload, byte *buffer, long maximum, long
 short transport_endpoint_send(s_transport_endpoint *endpoint, void const *buffer, short length);
 
 /* A short send leaves the position at the first unsent byte. If the send would block (-2),
-   the loop exits with result still false so the next update retries the whole buffer.
+   the sender restores the buffer's starting position and returns true so the next update retries it.
    Only a complete request moves the connection on to the response. */
 // @retail 0xb6000
 bool s_http_connection_ab::send()

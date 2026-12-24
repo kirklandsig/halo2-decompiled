@@ -26,7 +26,8 @@ struct s_obj
 	long bounds_radius;
 };
 
-/* The object headers, 12 bytes each, seen from the object's address, which is the last thing in a header. */
+/* Each object header ends with an object pointer at byte 8. The array starts there and advances
+   12 bytes per header, so the two words after each pointer belong to the next header. */
 struct s_obj_element
 {
 	s_obj *obj;

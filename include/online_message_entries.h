@@ -38,7 +38,8 @@ struct s_entry
 	long unknown4;
 	long unknown8;
 	char name[0x10];
-	/* bits 0 to 8 are the service's, bit 9 is set for any of its top eight, bits 10 to 16 give the type */
+	/* Bits 0 to 8 copy the service flags. Bit 9 means at least one of bits 24 to 31 was set.
+	   Types 2 through 7 set bits 10 through 15 respectively. Type 1 sets bit 16. */
 	union
 	{
 		dword flags;
@@ -72,7 +73,7 @@ struct s_state_block
 	byte unknownE[0x1fe];
 	long voice_recording;  /* the address of the recording, which the message does not own */
 	long voice_size;  /* in bytes */
-	byte voice_duration[4];
+	byte voice_duration[4];  /* The duration is in milliseconds. */
 	long send_task_index;
 	long outgoing_message;  /* the service's handle of the message, 0 when there is none */
 };

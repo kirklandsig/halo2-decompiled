@@ -48,10 +48,9 @@ struct s_decal_bitmap_group
 	s_decal_bitmap_size *bitmaps;
 };
 
-// Gets the part of the bitmap that a sprite frame shows and the rectangle it covers around the decal's
-// center. The size is scale / pixels_per_unit for each pixel of the bitmap. With flag 0x100 of the definition
-// the height is also multiplied by the frame's width over its height and by the bitmap's height over its
-// width. Returns false when the decal has no such frame.
+// Returns the frame's bitmap bounds and its rectangle around the decal center at scale / pixels_per_unit
+// per pixel. Flag 0x100 scales the height by the frame's normalized width over height times the bitmap's
+// height over width. Indices must be nonnegative. A missing bitmap group or an index past the end fails.
 // @retail 0x17cb00
 bool decal_compute_frame_rectangles(s_decal_sprite_definition const *definition, short sequence_index, short frame_index,
 	real scale, box2f *texture_bounds, box2f *position_bounds)

@@ -146,7 +146,7 @@ void c_havok_boundary_world_view::havok_world_add_destruction_listener(void *des
 	pointers.append(destruction_listener);
 }
 
-// The first call creates a listener that rejects contacts below the separation threshold.
+// The first call creates a listener that flags new contacts below the separation threshold for rejection.
 // The option controls registration only. Further calls have no effect until the test is disabled.
 // @retail 0x30cb70
 void c_havok_world::havok_world_enable_contact_threshold(s_havok_world_option registration)

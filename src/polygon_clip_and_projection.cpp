@@ -39,7 +39,7 @@ PRIVATE __forceinline void point3f_offset_along_vector(point3f *result, point3f 
 	result->z = scale + point->z;
 }
 
-/* The point where the edge from p0 to p1 crosses a plane that lies d0 from p0 and d1 from p1. */
+/* Finds the crossing from the signed distances d0 and d1 of the endpoints to the cutting plane. */
 PRIVATE inline void plane_edge_crossing(point3f const *p0, point3f const *p1, real d0, real d1, point3f *result)
 {
 	vector3f delta;
@@ -49,8 +49,8 @@ PRIVATE inline void plane_edge_crossing(point3f const *p0, point3f const *p1, re
 }
 
 /* Clips a polygon against a plane and returns the number of points written, at most maximum_count.
-   keep_inside chooses the side the normal points to, else the other side stays. The cut lies the tolerance
-   away from the plane, into the kept side, and a point is added where an edge crosses it. */
+   With keep_inside, vertices stay at signed distances greater than or equal to tolerance. Otherwise
+   they stay at distances strictly below -tolerance. Each crossing adds a point on the cut. */
 // @retail 0x11fc80
 long polygon_clip_to_plane(
 	plane3f const *plane,
@@ -108,11 +108,9 @@ static inline real distance_squared(point3f const *a, point3f const *b)
 	return dz * dz + dy * dy + dx * dx;
 }
 
-/* Bends the chain of root, middle and end node so that the end reaches the target: moves the middle node
-   within the plane the chain already bends in, turns the forward axis of the root and of the middle node to
-   the next node, and copies the target into the end node. A target farther away than 0.98 of the length of
-   both bones is pulled in to that distance, also in the caller's copy. Nothing happens when a bone or the
-   way to the target has almost no length. */
+/* Bends both bones in the plane through the root, the old middle joint and the target. The end takes
+   the target transform. The caller's target is pulled in to at most 98% of the combined bone length.
+   Nothing changes if either bone or the root-to-target distance has squared length at most 0.0001. */
 // @retail 0x120220
 void two_bone_chain_reach_target(
 	transform4x3f *target,

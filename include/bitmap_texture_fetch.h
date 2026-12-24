@@ -1,5 +1,5 @@
-/* Asks the texture cache for the texture of a bitmap ahead of its use, so that it is loaded by the time it is
-   drawn. bitmap_predict_texture is the function; bitmap_predict_inline does the same in place. */
+/* Requests textures before drawing. bitmap_predict_texture requests full size at raised priority and
+   returns the texture pointer. bitmap_predict_inline takes the caller's flags and ignores the result. */
 
 #ifndef BITMAP_TEXTURE_FETCH_H
 #define BITMAP_TEXTURE_FETCH_H
@@ -27,8 +27,9 @@ struct s_bitmap_predict_view
 
 extern long g_texture_cache_frame_index;
 
-/* The first gives a texture that is in memory or NULL, the second loads it if it must. The flags: 1 waits for
-   the load, 2 requests it, 4 wants the full size, 8 raises the priority of the request and 16 lowers it. */
+/* The first looks up a resident texture or returns NULL. The second can request a load and return a
+   fallback while it waits. Flag 1 asks to wait, 2 requests a load, 4 asks for full size, 8 raises the
+   priority of the request and 16 lowers it. */
 D3DTexture *texture_cache_bitmap_get_texture(s_bitmap_data *bitmap, dword flags, real bias);
 D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flags, real bias);
 

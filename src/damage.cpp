@@ -1,7 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* How objects take damage: single hits and blasts, the factors of armor, shields and bodies and how they
-   recharge, the regions of a model that break in stages, and what follows a hit: effects, impulses, deaths,
-   damage to riders and pieces that come off. */
+/* This file follows damage from a hit or blast through armor, shields and body vitality.
+   It also covers recharge, damage to riders, death effects and how model regions break apart. */
 
 #include "base_definitions.h"
 #include "player_queries.h"
@@ -25,7 +24,6 @@
 
 typedef long string_handle;
 
-/* a tag block: a count and the elements' address */
 template <typename t_element>
 struct s_tag_block_of
 {
@@ -52,10 +50,10 @@ struct s_damage_table
 	s_tag_block_of<s_damage_group> damage_groups;
 };
 
-/* The damage flags of an object. kill_requested and its two variants (without a reaction, without a score)
-   make object_advance_timers kill the object. shield_double_charged is set while the shield charges to three
-   times its normal strength. defers_vehicle_death holds back the death of a vehicle that someone rides in,
-   and last_rider_died brings it about. cannot_die leaves the body at least 0.0001. */
+/* object_advance_timers clears all three kill requests and applies them outside client mode.
+   shield_double_charged marks a shield charging to triple strength. defers_vehicle_death delays death
+   while riders remain. last_rider_died triggers it on a later tick. In damage_apply_to_body, cannot_die
+   keeps body vitality at or above 0.0001. */
 struct s_damage_object_flags
 {
 	word unknown0 : 1;
@@ -89,11 +87,10 @@ enum e_damage_object_flag
 	_damage_object_flag_unknown13_bit = 13
 };
 
-/* The fields of an object that the damage code reads; those from actor_index on belong to units only.
-   body_vitality and shield_vitality are shares of the maximum; an overcharged shield goes up to 3. The
-   recent_ and lingering_ fields hold the damage taken lately, up to 1, until it fades. The stun ticks hold
-   back the recharge; a shield stun of 0x7fff does not run out. Bits 0 to 3 of combat_restrictions[1] are set
-   when regions are destroyed. */
+/* Only units have the fields from actor_index onward. Body and shield vitality are fractions of their
+   maxima. An overcharged shield can reach 3. Recent and lingering damage normally peak at 1 and fade.
+   Stun delays recharge. A shield stun of 0x7fff never counts down. Destruction stages can set bits 0 to 3
+   of combat_restrictions[1]. */
 struct s_damage_object
 {
 	long tag_index;
@@ -169,7 +166,7 @@ struct s_damage_object_header
 
 #define DAMAGE_OBJECT(index) (((s_damage_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 
-/* who is responsible for damage */
+/* Damage credit follows the responsible player, object and team. */
 struct s_damage_owner
 {
 	long player_index;
@@ -178,17 +175,18 @@ struct s_damage_owner
 	short unknown0a;
 };
 
-/* One hit or one blast (0x88 bytes). damage_event_initialize sets the defaults, the caller fills in the rest.
-   flags: 0x1 a blast, 0x4 kills outright, 0x8 an actor's damage scale applies, 0x10 the victim shows no
-   reaction, 0x20 the shield is left out, 0x40 has hit a creature under hit rule 0x1000, 0x80 the death is not
-   scored and a vehicle is not told of it, 0x100 from a collision, 0x200 passed on by a vehicle to its riders,
-   0x1000 from a projectile on the object it is attached to, 0x2000 outside the radius or the cone.
-   attack_category: the kind of damage in the low 6 bits, and above them 0x40 for a hit on a lethal region and
-   0x80 for a kill from behind or a projectile attached to the victim.
-   position is the center of a blast and origin the point the damage comes from. scale goes from the lowest
-   damage at 0 to the full damage at 1, damage_multiplier is a factor on the result, and feedback_scale is for
-   the effect on the victim's screen. in_unknown_radius is set within shield_bypass_radius, where the shield
-   does not protect the body. remaining_vitality is what the hit left of the shield or the body. */
+/* One hit or blast occupies 0x88 bytes. damage_event_initialize supplies defaults.
+   Event flags 0x1 and 0x4 mark a blast and a request to kill outright. Flag 0x8 enables actor scaling,
+   0x10 suppresses the reaction and 0x20 skips shield damage. Flag 0x40 records a creature hit under
+   rule 0x1000. Flag 0x80 suppresses scoring and skips parent notification for an outright kill.
+   Flag 0x100 marks a collision, 0x200 damage passed to riders, 0x1000 a projectile hitting its host
+   and 0x2000 a target outside the radius or cone.
+   The low six bits of attack_category give the damage kind. Bit 0x40 marks a lethal region hit and
+   0x80 marks a hit from behind or an attached projectile.
+   A blast searches around position and measures distance from origin. The scale interpolates from the
+   minimum at 0 to the rolled amount at 1. damage_multiplier scales that result. feedback_scale controls
+   screen effects. Inside shield_bypass_radius, in_unknown_radius lets damage reach the body through
+   the shield. remaining_vitality records the shield or body fraction left after a hit. */
 struct s_damage_event
 {
 	long definition_index;
@@ -216,11 +214,11 @@ struct s_damage_event
 	byte unknown69[3];
 	vector3f cone_direction;
 	real remaining_vitality;
-	c_surface_material_index material_index; /* a type that starts as NONE, to match the original's code */
+	c_surface_material_index material_index; /* This type starts at NONE to match the original. */
 	short shot_identifier;
 	byte unknown80[4];
 #if GAME_BUILD
-	/* A byte in the PC version: it must be copied whole, and of a bool only the lowest bit may be copied. */
+	/* The PC version uses a byte so copies preserve all eight bits of the category and its flags. */
 	byte attack_category;
 #else
 	bool attack_category;
@@ -263,9 +261,9 @@ struct s_damage_region_accumulator
 	dword flags;
 };
 
-/* The damage tag from +0x10 on. side_effect 2 kills from behind; 3 empties the shield within
-   shield_bypass_radius. For category 1 the difficulty does not change the victim's vitality. flags are the
-   hit_rules of s_damage_definition. */
+/* The damage tag starts this block at +0x10. Side effect 2 can kill an enemy biped from behind.
+   Side effect 3 drains shields within shield_bypass_radius. Category 1 skips difficulty scaling of
+   body and shield capacity. The flags here are the hit_rules of s_damage_definition. */
 struct s_damage_effect_definition
 {
 	short side_effect;
@@ -276,7 +274,6 @@ struct s_damage_effect_definition
 	string_handle damage_group_b;
 };
 
-/* the damage tag with that part in its place */
 struct s_damage_effect_tag
 {
 	byte unknown00[0x10];
@@ -290,13 +287,13 @@ struct s_damage_effect_tag
    breaks and 4 loosens the whole group. If constraint_name is the name of a single constraint, 1 and 2 break
    it and 3 and 4 loosen it.
    flags: 0x1 depletes the body unless someone rides in the object, 0x2 to 0x10 set combat restrictions, 0x20
-   and 0x40 disable the first or second barrel of the weapon, 0x80 deletes the object, 0x100 and 0x200 damage
+   and 0x40 disable the first or second barrel of the weapon, 0x80 requests deletion, 0x100 and 0x200 damage
    the first or second barrel, 0x400 to 0x8000 set bits 0 to 5 of a vehicle's word at +0x352, 0x10000 depletes
    the body unless, in a campaign, a player rides in the object, 0x20000 sets off an item or a projectile,
    0x80000 depletes the attached objects of the model variant, 0x100000 plays the effects at the marker's
-   place and not attached to it, 0x200000 needs a damage of at most body_threshold, where other stages need
-   more than that, 0x400000 sets flag 0x400 of the accumulator, 0x800000 needs that flag and 0x1000000 needs
-   it clear. */
+   position without attaching them. For normal hits, 0x200000 requires damage at most body_threshold.
+   Other stages require more. Flag 0x400000 sets accumulator flag 0x400, 0x800000 requires that flag
+   and 0x1000000 requires it clear. */
 struct s_damage_info_permutation
 {
 	short unknown00;
@@ -366,8 +363,8 @@ struct s_object_region_state
    constraints see damage_propagate_to_riders and damage_select_constraint_group.
    flags: 0x1 and 0x2 the shield and the body also take damage done to objects it carries, 0x8 a blast also
    hits the attached objects, 0x10 and 0x40 damage to this object does not reach the body or the shield of its
-   carriers, 0x20 the body is hurt only by damage with hit rule 0x20, 0x80 the body is never depleted, 0x100
-   damage by an attached projectile reaches the riders. */
+   carriers. Flag 0x20 requires hit rule 0x20 for body damage. Flag 0x80 blocks outright kills and keeps
+   vitality at or above 0.0001 in damage_apply_to_body. Flag 0x100 lets attached projectiles hit riders. */
 struct s_damage_info
 {
 	dword flags;
@@ -399,7 +396,7 @@ struct s_damage_info
 	byte *constraints;
 };
 
-/* a walk over the units attached to a unit (unit_rider_iterator_begin); child_short is the child's seat */
+/* unit_rider_iterator_begin starts a walk over attached units. child_short holds the seat index. */
 struct s_object_child_iterator
 {
 	long root;
@@ -426,7 +423,7 @@ struct s_damage_object_datum
 	s_damage_object *object;
 };
 
-/* the flags of an object's tag; can_be_instant_killed is for damage_can_instant_kill_creature */
+/* damage_can_instant_kill_creature checks bit 1 of the tag flags for creatures. */
 struct s_damage_object_definition
 {
 	byte unknown00[0xbc];
@@ -437,13 +434,14 @@ struct s_damage_object_definition
 	} flags;
 };
 
-/* The damage tag with the fields for blasts. Distances are in world units, angles in radians. player_radius
-   reaches beyond maximum_radius, for the effect on a player's screen only.
-   area_flags: 0x1 the damage does not fall off with the distance, 0x2 only units of players are hit.
-   hit_rules: 0x1 not the owner, 0x2 kills by a hit on a lethal region, 0x8 only enemies of the owner, 0x20
-   gets through damage info flag 0x20, 0x40 no body damage, 0x200 no shield damage, 0x400 ends rule 0x1000
-   after the first creature, 0x1000 only certain creatures, 0x2000 riders take the damage left by a vehicle in
-   full, 0x8000 no units of players in a campaign. */
+/* Blast distances use world units and angles use radians. A positive player_radius sets the range
+   of screen feedback and can extend the search. In area_flags, 0x1 preserves the incoming scale
+   and 0x2 selects only player units.
+   In hit_rules, 0x1 excludes the owner, 0x2 enables lethal region hits and 0x8 excludes nonhostile units.
+   Rule 0x20 gets through damage info flag 0x20. Rules 0x40 and 0x200 skip body and shield damage.
+   Rule 0x1000 restricts blasts to eligible creatures. With 0x400, a recorded creature hit blocks further
+   hits on the same event copy. Rule 0x2000 skips the direct rider multiplier. Rule 0x8000 excludes
+   campaign player units from the ordinary blast test. */
 struct s_damage_definition
 {
 	real minimum_radius;
@@ -467,7 +465,7 @@ struct s_damage_definition
 	real shield_bypass_radius;
 };
 
-/* a player's record in g_player_records, 0x21c bytes in all */
+/* Each record in g_player_records occupies 0x21c bytes. */
 struct s_damage_player
 {
 	byte unknown00[0x2c];
@@ -503,8 +501,8 @@ void unit_rider_iterator_begin(s_object_child_iterator *iterator, long object_in
 void object_wake_with_parents(long object_index);
 void __stdcall object_request_deletion(long a);
 void object_refresh_cluster_record(long object_index);
-/* damage_apply_constraint_changes must be declared before damage_apply_default_kill: only then do
-   havok_evict_object, havok_memory_relieve_pressure and havok_enforce_entity_limit match the original. */
+/* This declaration order keeps havok_evict_object, havok_memory_relieve_pressure and
+   havok_enforce_entity_limit consistent with the original's code. */
 void __stdcall damage_apply_constraint_changes(long object_index, short section_mask_a, short section_mask_b);
 void damage_apply_default_kill(long object_index, s_damage_owner const *owner, bool a, bool b, bool c);
 void __stdcall damage_destroy_region(s_damage_info *info, long object_index, s_damage_owner const *owner, long region_index,
@@ -768,10 +766,9 @@ void object_mark_shield_depleted(long object_index)
 	}
 }
 
-/* Kills an object: marks its body and its shield as depleted, destroys the regions that go with the body, and
-   kills the bipeds that sit in a vehicle. With notify_parent, a vehicle that waits for its riders dies once
-   no other one sits in it. unknown is flag 0x400 of the accumulator, which selects stages of the regions. A
-   network client only sets the marks. */
+/* Marks body and shield depleted. Outside client mode, this destroys flagged regions and kills seated
+   bipeds in a dying vehicle. The unknown argument sets accumulator flag 0x400 for stage selection.
+   With notify_parent, the last rider's death can trigger the parent vehicle's deferred death. */
 // @retail 0xd6800 standard
 void __stdcall object_mark_body_depleted(long object_index, s_damage_owner const *owner, bool notify_parent, bool unknown)
 {
@@ -882,8 +879,8 @@ void __stdcall damage_destroy_object(long object_index)
 	object_request_deletion(object_index);
 }
 
-/* Tests area_flags 0x2 and the hit rules on the owner, on enemies and on players: whether a blast may damage
-   an object. The rules on enemies and players are for units only. */
+/* With area_flags bit 1 set, only player units qualify and the hit rules below are skipped.
+   Otherwise the owner rule applies to all objects, and the enemy and campaign player rules to units. */
 // @retail 0xd72e0
 bool damage_can_affect_object(long object_index, s_damage_event const *data)
 {
@@ -967,10 +964,9 @@ long damage_get_target_player(long object_index)
 	return result;
 }
 
-/* Applies hit rule 0x1000. *instant_kill holds whether the damage affects the object; under this rule that
-   stays true only for a creature whose tag allows it and that is not the owner. Such a creature is spared too
-   with a chance of half of value 8 of the difficulty table. Returns true for a creature that is hit under
-   this rule. */
+/* Under hit rule 0x1000, only eligible creatures other than the owner can keep *instant_kill set.
+   Rule 0x400 excludes further creatures once this event records a hit. Half of campaign modifier 8
+   gives the chance to spare a creature. Returns true only for a creature selected under rule 0x1000. */
 // @retail 0xd73c0
 bool damage_can_instant_kill_creature(long object_index, s_damage_event const *data, bool *instant_kill)
 {
@@ -1022,10 +1018,9 @@ static inline real damage_distance_squared3d(point3f const *a, point3f const *b)
 	return dz * dz + dy * dy + dx * dx;
 }
 
-/* Applies a blast to the objects it reaches, at most 64, and to the breakable surfaces. Players beyond the
-   radius but within player_radius are added for the effect on their screens. Each object gets its own copy of
-   the event. Returns the last player's unit that it was applied to, else the first unit, else the last
-   object. */
+/* Searches for up to 64 targets, including players in the wider feedback radius. Each gets a copy of
+   the event. Outside client mode the blast also hits breakable surfaces. Returns the last player unit
+   tested, otherwise the first unit, the last object or NONE, even if cover blocked the blast. */
 // @retail 0xd6c80
 long __stdcall damage_apply_in_radius(s_damage_event *data, long ignore_object_index)
 {
@@ -1113,10 +1108,9 @@ long __stdcall damage_apply_in_radius(s_damage_event *data, long ignore_object_i
 	return first_object_index != NONE ? first_object_index : last_object_index;
 }
 
-/* Applies a blast to one object: finds the direction and the distance to its surface and the falloff by the
-   radius and the cone, and damages it if nothing stands in the way. With damage info flag 0x8 the attached
-   objects follow; for them child is set, which leaves out the test for cover and goes on to the next sibling.
-   On a network client the only result is the camera effect for a player's own unit. */
+/* Scales a blast by distance to the surface and angle within the cone, then checks for cover.
+   Damage info flag 0x8 passes the same event to attached objects. Child calls skip cover and visit
+   siblings. In client mode only the camera effect for player units runs. */
 // @retail 0xd74e0
 void __stdcall damage_apply_area_to_object(s_damage_event *data, long object_index, bool child)
 {
@@ -1165,7 +1159,7 @@ void __stdcall damage_apply_area_to_object(s_damage_event *data, long object_ind
 			real dx = origin->x - surface_point.x;
 			real dy = origin->y - surface_point.y;
 			real dz = origin->z - surface_point.z;
-			// Within 0.05 units of the surface its normal is used in place of the direction to it.
+			// Within 0.05 units, subtract the surface normal from the center direction without normalizing again.
 			if (0.05f * 0.05f > dz * dz + dy * dy + dx * dx)
 			{
 				surface_normal.i = 0.0f - surface_normal.i;
@@ -1318,10 +1312,9 @@ short *object_lookup_model_material(long object_index, long region_index, short 
 	return material;
 }
 
-/* Sets the bits of all constraints of a group, except those in mask, which are broken or loosened already.
-   owner is the damage info and target the stage of a region that names the group. The constraints of the
-   damage info are 0x14 bytes each: the name at +4, the group at +8, the weight at +0xc, and at +0x10 and
-   +0x12 the kind and the index of the constraint in the physics model. */
+/* Selects every constraint in the named group except those in mask. The stage at target names the group.
+   Each 0x14-byte constraint in the damage info at owner has a name at +4, group at +8, weight at +0xc,
+   and physics constraint type and index at +0x10 and +0x12. */
 // @retail 0xdaa50
 void damage_select_constraint_group(byte const *owner, byte const *target, word mask, word *bits)
 {
@@ -1334,12 +1327,8 @@ void damage_select_constraint_group(byte const *owner, byte const *target, word 
 	}
 }
 
-/* Lets the recent damage (recent_a) and the lingering damage (recent_b) of a shield or a body fade to zero.
-   timer counts the ticks since the last damage, up to 127, and is NONE when nothing is left to fade.
-   field_4_2 is not the damage info but the vitality settings of an actor's character, or null. They hold, in
-   seconds, the delay and the fade time of the recent damage at +0x30 and +0x34 and those of the lingering
-   damage at +0x38 and +0x3c; without them these are 0, 2, 2 and 2. reset clears the recent damage at once.
-   Returns whether the timer was running. */
+/* Fades recent damage recent_a and lingering damage recent_b. The timer counts to 127 ticks or holds
+   NONE when idle. Returns true if the timer ran. While active, reset clears recent_a immediately. */
 // @retail 0xd8b50
 bool damage_decay_recent_amounts(bool reset, real *recent_a, real *recent_b, char *timer, byte const *field_4_2)
 {
@@ -1347,6 +1336,7 @@ bool damage_decay_recent_amounts(bool reset, real *recent_a, real *recent_b, cha
 
 	if (*timer != NONE)
 	{
+		// The actor's vitality settings in field_4_2 give delay and fade times in seconds for each amount.
 		real delay_a = 0.0f;
 		real decay_a = 2.0f;
 		real delay_b = 2.0f;
@@ -1565,10 +1555,9 @@ bool __stdcall damage_object_has_riders(long object_index, bool players_only, bo
 	return result;
 }
 
-/* Returns the damage that reaches an object's body: the damage in the accumulator, which is passed as
-   resistance, times the factors of the damage table for the material that was hit. It is 0 for an
-   invulnerable object, and under damage info flag 0x20 unless the damage has hit rule 0x20. source is the
-   damage tag from +0x10 on. */
+/* Applies the hit material's armor factors to the damage in the accumulator passed as resistance.
+   Invulnerability blocks body damage. Damage info flag 0x20 requires hit rule 0x20 to get through.
+   The source pointer starts at +0x10 in the damage tag. */
 // @retail 0xd9020
 real damage_apply_body_resistance(long object_index, byte const *resistance, byte const *source, s_damage_event const *data)
 {
@@ -1590,9 +1579,9 @@ real damage_apply_body_resistance(long object_index, byte const *resistance, byt
 	return result;
 }
 
-/* Destroys a damage region at once: every stage with a threshold of 0 whose conditions, tested as for a
-   damage of 1, and whose skip chance allow it. A stage with a delay only starts its effect here and is left
-   to object_advance_timers; a different one that was pending is destroyed first. */
+/* Tests remaining zero-threshold stages with damage 1. Equality with body_threshold passes either test.
+   A delayed stage runs in object_advance_timers. Scheduling it first completes a different pending stage.
+   The region ends at damage level 255 even if no stage qualifies. */
 // @retail 0xdae60
 void __stdcall damage_destroy_region(s_damage_info *info, long object_index, s_damage_owner const *owner, long region_index,
 	s_damage_region_accumulator *accumulator)
@@ -1681,7 +1670,7 @@ struct s_globals_element;
 s_globals_element *global_material_get_by_index(c_surface_material_index index);
 long character_vitality_settings_get(long index);
 
-/* rounds to the nearest whole number, as the original's code does it */
+/* Rounds to the nearest integer to match the original's code. */
 static __forceinline long damage_real_to_long(real value)
 {
 	long result;
@@ -1694,10 +1683,9 @@ static __forceinline long damage_real_to_long(real value)
 	return result;
 }
 
-/* Takes damage off an object's shield and leaves the rest for the body in the accumulator. Within the shield
-   bypass radius the body gets the full amount as well. A shield that is being overcharged stops everything,
-   and that of an invulnerable object loses nothing. A strong hit, or any on an empty shield, holds the
-   recharge back for the stun time of the damage info or of the actor's character. */
+/* Charging to triple strength blocks the hit. Otherwise a vulnerable shield passes overflow to the body.
+   Inside the bypass radius the body keeps the full hit as well as any overflow. Strong hits, damage
+   through an empty shield and side effect 3 inside that radius can delay recharge. */
 // @retail 0xd9110
 void damage_apply_to_shield(long object_index, s_damage_effect_definition const *definition, s_damage_event *data,
 	s_damage_region_accumulator *accumulator)
@@ -1773,6 +1761,7 @@ void damage_apply_to_shield(long object_index, s_damage_effect_definition const 
 				object->shield_vitality == 0.0f && body_damage > 0.0001f ||
 				definition->side_effect == 3 && data->in_unknown_radius)
 			{
+				// Actor vitality settings can override the model's shield stun time.
 				real stun_time = info->shield_stun_time;
 
 				if ((1 << object->type) & 3)
@@ -1800,11 +1789,9 @@ void damage_apply_to_shield(long object_index, s_damage_effect_definition const 
 	accumulator->damage = body_damage;
 }
 
-/* Adds damage, as a share of the region's vitality, to the damage level of a region. The level covers the
-   span from the last threshold passed to the next one. When it is full it starts again at 0, and all stages
-   at the next threshold are destroyed or, with a delay, left to object_advance_timers. A stage that its
-   conditions or its skip chance rule out is only marked as destroyed. The last stage may have to wait for the
-   riders to leave. */
+/* Damage fills the gap between successive vitality thresholds. At 255 the level resets and only stages
+   at the next threshold are considered. Skipped or blocked stages count as destroyed. A final stage
+   held back only by riders stays available for another hit. Delayed stages run in object_advance_timers. */
 // @retail 0xdaaa0
 void damage_advance_region_level(s_damage_info *info, long object_index, s_damage_owner const *owner, long region_index,
 	real damage, s_damage_region_accumulator *accumulator)
@@ -1983,17 +1970,14 @@ real damage_route_hit_to_region(s_damage_info *info, void const *region_entry, l
 	return damage;
 }
 
-/* whether a region exists and a hit on it can kill outright */
 static inline bool damage_region_is_lethal(s_damage_info const *info, long region_index)
 {
 	return region_index >= 0 && region_index < info->region_count && (info->regions[region_index].flags & 0x80);
 }
 
-/* Takes damage off an object's body, after the armor and the region that was hit, and depletes the body when
-   nothing is left of it. A hit on a lethal region kills outright if the damage tag allows it, but never a
-   player in a campaign. A vehicle that someone rides in does not die yet. A strong hit holds back the
-   recharge of the body, and a blast that kills a biped or does more than 10 damage plays the effect of its
-   tag. */
+/* Applies armor and region damage before subtracting body vitality. Lethal hits on flagged regions
+   can bypass normal damage, except on campaign player bipeds. Riders can delay death. A hit above the
+   stun threshold delays recharge. */
 // @retail 0xd8cb0
 void damage_apply_to_body(long object_index, s_damage_effect_definition const *definition, s_damage_event *data,
 	s_damage_region_accumulator *accumulator)
@@ -2087,6 +2071,7 @@ void damage_apply_to_body(long object_index, s_damage_effect_definition const *d
 
 	if ((data->flag_bytes[0] & 1) && object->type == 0)
 	{
+		// A blast triggers the biped effect on depletion, an outright kill or over 10 damage to a live body.
 		long effect_index = ((s_biped_definition const *)g_tag_instances[object->tag_index & 0xffff].bytes)->biped.area_damage_effect.tag_index;
 
 		if (effect_index != NONE &&
@@ -2133,8 +2118,8 @@ void damage_start_permutation_effect(long object_index, long marker_name, long e
 	}
 }
 
-/* Sets off the blast of a stage of a region at its marker, if the object has it. unknown is the kind of
-   damage. */
+/* The unknown argument supplies the damage kind for a blast at the marker.
+   A missing marker cancels the blast unless marker_name is zero or NONE. */
 // @retail 0xd9e70
 void damage_apply_area_at_marker(long object_index, s_damage_owner const *owner, long definition_index, long marker_name,
 	byte unknown)
@@ -2159,8 +2144,8 @@ void damage_apply_area_at_marker(long object_index, s_damage_owner const *owner,
 	}
 }
 
-/* Destroys the attached objects that a model variant puts at the marker of a name
-   (object_create_variant_objects). The objects listed for that name in all variants of the model count. */
+/* Searches all model variants for attachments at the named marker. For each matching tag, destroys
+   every variant child with that tag, even if object_create_variant_objects put it at another marker. */
 // @retail 0xd9ff0
 void damage_destroy_permutation_children(long object_index, string_handle name)
 {
@@ -2205,7 +2190,7 @@ void damage_destroy_permutation_children(long object_index, string_handle name)
 	}
 }
 
-/* a walk over the units attached directly to an object, with their seats */
+/* This iterator visits directly attached units and gives the seat of each one. */
 struct s_unit_child_iterator
 {
 	long object_index;
@@ -2232,7 +2217,6 @@ void player_request_history_record(s_time_entry *entries, short a, byte b);
 struct s_player_request_globals;
 extern s_player_request_globals *g_player_request_globals;
 
-/* a handler of unit events */
 struct s_unit_event_handler
 {
 	bool (__stdcall *handle)(long unit_index, void *event);
@@ -2243,10 +2227,9 @@ extern s_unit_request_definition g_unit_request_vehicle_exit_immediate;
 
 s_unit_event_handler *g_unit_request_exit_immediate_slot = (s_unit_event_handler *)&g_unit_request_vehicle_exit_immediate;
 
-/* Destroys one stage of a region: marks it, changes the damage state of the model, starts the effect and the
-   blast, and does what the flags of the stage say (s_damage_info_permutation). A unit in the seat named by
-   the stage has to leave it. The constraints to break or loosen and the deletion of the object are only noted
-   in the accumulator, and the caller carries them out. */
+/* Marks the stage destroyed, changes the model and applies its effects and flags (s_damage_info_permutation).
+   The occupant of the named seat receives an exit request. Constraint changes go in the accumulator.
+   Flag 0x80 requests deletion outside client mode and hides the object on clients. */
 // @retail 0xda110
 void __stdcall damage_destroy_region_permutation(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -2283,7 +2266,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 
 					bool seat_ejects = bit_vector_test((dword *)seat, 19);
 
-					// The unit in a seat that is bound to this part of the model comes into view.
+					// Seat flag 19 reveals the occupant when this part reaches damage state 3 or higher.
 					if (seat_ejects && *(long *)(seat + 0xac) == permutation->affected_part_index)
 						object_hide_or_show(iterator.unit_index, false);
 				}
@@ -2554,11 +2537,9 @@ PRIVATE inline bool damage_teams_hostile(short team_a, short team_b)
 	return result;
 }
 
-/* Returns the damage of an event to an object before shield and armor: a random amount between the bounds of
-   the damage tag, brought toward the tag's lowest damage by scale and multiplied by the factors of the event,
-   of the actor that does it and, in multiplayer, of the two players. In a campaign the damage by enemies of
-   team 1, the player's, has a factor for the difficulty, and *friendly is set for it; a unit with state flag
-   31 is hurt only by units of team 1. definition is the damage tag from +0x10 on. */
+/* Interpolates between minimum and randomly rolled damage, then applies event, actor and game modifiers.
+   In campaign, *friendly marks damage from a team hostile to team 1 that receives the difficulty factor.
+   The definition pointer starts at +0x10 in the damage tag. */
 // @retail 0xd9b60
 real damage_calculate_base_amount(s_damage_event *data, byte const *definition, long object_index, bool *friendly)
 {
@@ -2582,6 +2563,7 @@ real damage_calculate_base_amount(s_damage_event *data, byte const *definition, 
 				owner = (byte *)DAMAGE_OBJECT(*(long *)(owner + 0x24c));
 			if (*(long *)(owner + 0x12c) != NONE)
 				ai_scale_outgoing_damage(*(long *)(owner + 0x12c), &damage, (s_ai_scale_source const *)data);
+			// In campaign, unit flag 31 blocks damage from unit owners outside team 1.
 			if (g_current_game_options->state == 1)
 			{
 				s_damage_object *object = DAMAGE_OBJECT(object_index);
@@ -2617,7 +2599,7 @@ real damage_calculate_base_amount(s_damage_event *data, byte const *definition, 
 }
 
 /* What an object is told about the damage it took; the clients of a network game get it too.
-   flags: 0x1 the body is depleted, 0x2 the shield is depleted, 0x4 a blast, 0x8 the damage was more than 0,
+   flags: 0x1 the body is depleted, 0x2 the shield is depleted, 0x4 a blast, 0x8 positive base damage,
    0x10 the owner is no enemy, 0x20 no reaction, 0x40 killed outright, 0x80 a hit on a lethal region, 0x100
    the object was hit itself, 0x200 outside the radius or the cone of the blast, 0x400 the object is to be
    deleted, 0x800 the death is not scored. */
@@ -2754,10 +2736,9 @@ void simulation_event_send_damage_aftermath(long object_index, s_damage_report c
 
 #include "hud_messages.h"
 
-/* Does what follows damage: adds to the recent damage, pushes the object, scores a death, lets a unit react
-   and sends the report to the clients. When the damage kills, damage kind 0x14 heats the weapon of the
-   attacker, and in a campaign with g_campaign_modifiers_active[8] a melee kill (kind 3) adds a full shield to
-   a player's, up to three times the normal strength. */
+/* Records recent damage, applies impulses, scores deaths, triggers unit reactions and sends the report.
+   With an equipped weapon, a kill of kind 0x14 adds heat. In campaign with g_campaign_modifiers_active[8],
+   an armed player's melee kill (kind 3) adds one full shield, capped at triple strength. */
 // @retail 0xd9640
 void damage_apply_aftermath(s_damage_report const *report, long object_index)
 {
@@ -2917,11 +2898,9 @@ enum
 	k_maximum_damage_markers = 32
 };
 
-/* Spreads a blast or a collision over the regions of an object by the damage markers of its model. A marker
-   counts when the damage comes from within its cone and the radius; each gets a share by its distance. An
-   entry (0x1c bytes) has the marker's name, a distance to subtract at +4, the angle of the cone at +8 and the
-   region at +0xc. The attached objects of the model variant follow in the same way. damage is only passed on
-   to them. */
+/* Splits a fresh damage roll among markers in range whose cones contain the origin, weighted by distance
+   falloff. Each 0x1c-byte entry gives a name, distance deduction at +4, angle at +8 and region at +0xc.
+   The damage argument only passes through recursive calls for vulnerable variant children. */
 // @retail 0xd82e0
 void __stdcall damage_distribute_across_markers(s_damage_event *data, real damage, long object_index, s_damage_region_accumulator *accumulator)
 {
@@ -3053,11 +3032,9 @@ enum
 	k_maximum_damage_parents = 16
 };
 
-/* Applies damage to an object. The objects that carry it come first, from the topmost down, and each leaves
-   less for the next; a blast, a kill and damage passed on by a vehicle leave them out. For each object the
-   shield takes its part, then the body with its regions, and the aftermath follows. A vehicle that is hit
-   passes the damage on to its riders. node_index and region_entry_index are the node and the part of the
-   model that was hit, or NONE. */
+/* Direct hits visit carriers from the root down, passing on the remaining damage. Blasts, explicit kill
+   requests and hits passed to riders skip carriers. Each object gets its own damage report.
+   The hit node and model entry indices refer to the original target and may be NONE. */
 // @retail 0xd7b80
 void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
@@ -3264,9 +3241,9 @@ void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, s
 	}
 }
 
-/* Passes damage to a vehicle on to its riders and to the vehicles attached to it. The seats of the damage
-   info are 0x14 bytes each: the seat's name, the factor for a rider that is hit directly at +4, a radius at
-   +8, and the factors for a rider within that radius of the damage at +0xc and for one beyond it at +0x10. */
+/* Scales a copy of the vehicle hit for each eligible rider. Each 0x14-byte seat entry gives the name,
+   direct hit factor at +4, radius at +8, inner factor at +0xc and outer factor at +0x10 (also at equality).
+   Attached vehicles inherit the event copy as left by the last rider. */
 // @retail 0xdb210
 void __stdcall damage_propagate_to_riders(s_damage_event const *data, long vehicle_index)
 {
@@ -3450,9 +3427,9 @@ void damage_apply_to_named_region(long object_index, string_handle region_name, 
 bool unit_is_playing_death_animation(long unit_index);
 void camera_start_fall_observer(long unit_index);
 
-/* Kills an object that the host of a network game reports as dead, with the default damage of the game
-   globals and the largest amount there is. The player of a biped that falls to its death goes on watching it.
-   The order of the statements matches the original's code. */
+/* Replays a death reported by the host using the default kill tag. The report counts a full body
+   and shield of damage. A fast fall can start the player's fall camera. An existing death animation
+   suppresses the new reaction. The statement order matches the original's code. */
 // @retail 0xdc0a0
 void damage_force_object_death(long object_index)
 {
@@ -3519,8 +3496,9 @@ long object_get_root(long object_index);
 
 #include "collision_test_points.h"
 
-/* Whether something stands between the origin of a blast and a point on an object. For a unit the test is
-   made from four points beside the origin, ray_spread away from it, and all four must be blocked. */
+/* Tests cover between the blast origin and the target point. For units with ray_spread above 0.0001,
+   all four rays must be blocked. Each starts up to ray_spread units to one side of the origin, stopping
+   at intervening geometry. Other cases use one ray from the origin. */
 // @retail 0xd6f90
 bool damage_path_is_blocked(long object_index, point3f const *point, s_damage_event const *data)
 {
@@ -3675,9 +3653,8 @@ void object_restore_damage_state(long object_index)
 	}
 }
 
-/* Called for a unit that has left a vehicle. When no biped is left in the vehicle, its deferred death is
-   called off and its body goes up to at least 0.25. The damage levels that are cleared are those of the unit,
-   not of the vehicle. */
+/* When a living unit leaves and no biped remains, cancel the vehicle's deferred death and raise its
+   body vitality to at least 0.25. Only the departing unit's region damage levels are cleared. */
 // @retail 0xdb670
 void damage_on_vehicle_exit(long object_index, long vehicle_index)
 {
@@ -3750,13 +3727,9 @@ real game_engine_get_maximum_shield(long player_index, long mode);
 void new_hud_lower_shown_shield(long player_index, real amount);
 bool game_is_distributed_client();
 
-/* Updates an object's damage for one tick and returns whether anything is still changing. It brings on
-   delayed stages of regions, carries out requested deaths, recharges the shield and the body once their stun
-   is over, and lets the damage levels of the regions and the recent damage fall. An overcharge adds the
-   normal strength of the shield each second, up to three times that; in multiplayer the part above the
-   player's maximum drains at 2 in 90 seconds. In a campaign with g_campaign_modifiers_active[8] a player's
-   shield does not recharge by itself. bounds is the vitality settings of the actor's character, or null, and
-   goes before the damage info. */
+/* Advances delayed stages, kill requests, recharge and damage decay by one tick. Returns whether
+   updates should continue. The actor's vitality settings in bounds override the corresponding model
+   settings. Campaign modifier g_campaign_modifiers_active[8] keeps normal player shield recharge stunned. */
 // @retail 0xd5de0
 bool object_advance_timers(long object_index)
 {
@@ -3841,6 +3814,7 @@ bool object_advance_timers(long object_index)
 
 		if (!TEST_FIELD_BIT(object->damage_flags.body_depleted) && object->maximum_shield_vitality > 0.0f)
 		{
+			// Overcharge adds one full shield per second up to three. Multiplayer drains two in 90 seconds.
 			if (TEST_FIELD_BIT(object->damage_flags.shield_double_charged))
 			{
 				object->shield_vitality += 2.0f / (g_game_time_globals->ticks_per_second * 2.0f);
@@ -4189,8 +4163,8 @@ dword damage_get_connected_nodes(long object_index, long node_index)
 	return node_mask;
 }
 
-/* Returns the model region that stays with the object when it breaks apart: that of the first node among the
-   rigid bodies in the object's physics component. Without any it is 0x7fffffff. */
+/* Chooses the model region of the lowest numbered physics node among the component's rigid bodies.
+   This region stays with the object. Returns 0x7fffffff if no node is visited, or NONE for no mapping. */
 // @retail 0xdbb40
 long damage_find_physics_root_node(long object_index)
 {
@@ -4247,7 +4221,7 @@ long damage_find_physics_root_node(long object_index)
 
 struct s_havok_component;
 
-/* the matrices and velocities of the nodes that a physics component moves; valid has a bit for each node */
+/* Each bit in valid identifies a node with a saved transform and velocities. */
 struct s_havok_node_states
 {
 	dword valid[2];
@@ -4286,10 +4260,9 @@ struct s_damage_object_creation
 	long cluster_and_bsp_indices;
 };
 
-/* Marks constraints of an object as broken (section_mask_a) or loosened (section_mask_b) and rebuilds its
-   physics. When some break, the model regions that nothing joins to the root any more leave the object, and
-   each group that still holds together becomes a new object of the kind that the object's tag names for this.
-   The new objects take over the place and the motion. The volatile read matches the original's code. */
+/* Applies section_mask_a to break constraints and section_mask_b to loosen them, then rebuilds physics.
+   Breaking constraints removes regions disconnected from the root. With a crate tag, each detached group
+   can become an object with the original position and motion. The volatile read matches the original. */
 // @retail 0xdbc80
 void __stdcall damage_apply_constraint_changes(long object_index, short section_mask_a, short section_mask_b)
 {

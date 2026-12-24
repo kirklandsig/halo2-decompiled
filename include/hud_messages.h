@@ -5,7 +5,7 @@
 
 #include "globals.h"
 
-/* Showing a message also enables the corresponding campaign modifier. */
+/* The first request enables the modifier even if there is no text to display. */
 extern bool g_campaign_modifiers_active[16];
 
 /* Only indices 0 through 14 can be active. Outside the campaign the query always returns false. */

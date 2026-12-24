@@ -16,7 +16,8 @@ public:
 	short reference_count;
 };
 
-/* This tests whether the address falls inside the loaded cache file. */
+/* The test covers the loaded map's tag data and includes the address just past its end.
+   With no map loaded, only the base address passes. */
 bool __cdecl havok_object_is_cache_resident(long value);
 
 /* The last release deletes an ordinary object but restores a cached object to one reference. */

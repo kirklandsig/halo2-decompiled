@@ -104,8 +104,8 @@ char const *g_sound_driver_category_labels_table[k_sound_class_count] =
 	"test", "multilingual_test"
 };
 
-// Creates a looping mono buffer of 1000 silent 8 bit samples, one second long, that plays into mix bin 14 at
-// the lowest volume. The numbers 1 and 0 come in as arguments to match the original's code.
+// Starts a one-second mono loop of 1000 zero bytes at minimum volume on mix bin 14. Each sample is
+// eight bits. The numbers 1 and 0 come in as arguments to match the original's code.
 PRIVATE __forceinline void sound_driver_create_silent_loop(long one, long zero, LPDIRECTSOUNDBUFFER *buffer_reference)
 {
 	s_wave_format format;
@@ -165,10 +165,9 @@ void sound_driver_create_impulse_buffer(
     sound_driver_create_silent_loop(1, 0, buffer_reference);
 }
 
-/* Sends the mix bins to a stream. list holds the bins the stream has now, or is NULL. If it names the same
-   bins in the same order, only the volumes are sent, and nothing if they are equal too. The test of a bin
-   that appears twice reads values by the position in the list, although it is filled by the number of the
-   bin; the original does the same. */
+/* If the bins match the current list in order, the stream normally gets only volumes, and nothing if
+   those match too. A changed duplicate can force a full update. As in the original, the duplicate test
+   reads by list position even though the first volume was stored by bin number. */
 // @retail 0x2215d0
 void s_mixbin_settings::set_on_stream(
 	s_mixbin_list *list,
@@ -335,14 +334,12 @@ void sound_class_fades_begin_map(void)
 	}
 }
 
-// Marks the sound class fades inactive when the map ends.
 // @retail 0x2218e0
 void sound_class_fades_end_map(void)
 {
 	g_sound_class_fades_active = false;
 }
 
-// Clears the pointer to the sound class fade table.
 // @retail 0x2218f0
 void sound_class_fades_dispose(void)
 {
@@ -381,9 +378,9 @@ void sound_class_fades_update(
 	}
 }
 
-// Fades all sound classes whose names contain the text to a level over a time in seconds, at once for 0. The
-// level is in decibels, as the bits of a real, and is limited to -64 to 0. An empty text means every class
-// that has a name.
+// Fades named classes containing the search text. Empty text matches every named class. The target
+// is a real passed as bits and clamped to -64 through 0 decibels. Zero seconds applies it immediately.
+// Negative times are stored as zero but leave the current level alone until the next positive update.
 // @retail 0x221980
 void __stdcall sound_classes_fade_by_name(
 	char const *name,
@@ -495,9 +492,9 @@ bool sound_driver_voice_create_buffer(
 	return result;
 }
 
-/* Adds a voice after the standard ones: a submix buffer that reads input_mixbin and, if bit 0 of flags is
-   set, a 3D buffer that reads it too, which plays at once if bit 1 is set. The result is the index of the
-   voice, or NONE if all 64 are taken or the 3D buffer cannot be made. */
+/* Adds a submix for input_mixbin after the standard voices. Bit 0 requests a 3D buffer on the same bin
+   and bit 1 starts that buffer immediately. Returns the index or NONE if all 64 slots are taken or the
+   requested 3D buffer fails. Failure to create the submix alone still consumes a slot. */
 // @retail 0x220b90
 short sound_driver_voice_new(
 	dword flags,
@@ -665,9 +662,9 @@ void sound_driver_voice_environment_set(
 	IDirectSoundBuffer_SetFilter(voice->buffer, &filter);
 }
 
-/* What the game asks of a voice in each update. Bit 0 of the flags is set while the listener is under water.
-   The value in obstruction goes to the occlusion of the voice and the value in occlusion to its obstruction.
-   The rates are the largest changes in one update, or 0 for no limit. */
+/* Bit 0 says the listener is in its cluster's zone. The value in obstruction goes to the occlusion
+   of the voice and the value in occlusion to its obstruction. Positive rates limit the change per
+   update. Zero or negative rates leave it unlimited. */
 struct s_sound_driver_voice_parameters
 {
 	byte flags;
@@ -680,8 +677,8 @@ struct s_sound_driver_voice_parameters
 	real obstruction_rate;
 };
 
-/* The flags of a voice, as sound_driver_voice_update writes them. Bit 1, which it sets directly, says that
-   the buffer has the position and levels stored in the voice. */
+/* Bit 0 remembers the listener's zone flag. Bit 1 marks the voice as updated. Clearing it forces
+   the next update to send both position and levels, as on the first update or after a volume change. */
 struct s_sound_voice_listener_flags
 {
 	byte was_submerged : 1;
@@ -694,9 +691,9 @@ static __forceinline real sound_voice_limit_occlusion_change(real delta, real ra
 	return PIN(delta, -rate, rate);
 }
 
-// Moves a voice and brings its obstruction and occlusion to the wanted values, step by step within the rates.
-// They jump there at once on the first update, after the volumes have changed or when the listener has gone
-// into or out of water. Moves below 0.05 world units and changes below 0.001 are not sent.
+// Normally a move of 0.05 world units on any axis updates position. A change of 0.001 or more in either
+// obstruction or occlusion updates both within their rates. A change in decibels alone does nothing.
+// Forced updates and changes in the listener's zone flag bypass the rates and refresh the environment.
 // @retail 0x220e00
 void sound_driver_voice_update(
 	long voice_index,

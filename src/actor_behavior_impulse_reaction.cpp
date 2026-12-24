@@ -60,7 +60,6 @@ bool __stdcall actor_behavior_impulse_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Subtracts one tick from the remaining impulse reaction time.
 // @retail 0x1b7850
 void __stdcall actor_behavior_impulse_tick(long actor_index, s_slot *slot)
 {
@@ -69,7 +68,8 @@ void __stdcall actor_behavior_impulse_tick(long actor_index, s_slot *slot)
 	state->ticks--;
 }
 
-// Requests the reaction pose, prevents firing and moves the actor along the impulse if it points ahead.
+// Requests the reaction pose and prevents firing. The actor moves along the impulse only if its
+// direction has a dot product greater than 0.1 with the actor's forward vector.
 // @retail 0x1b7860
 void __stdcall actor_behavior_impulse_shake_set_pose(long actor_index, s_slot *slot)
 {

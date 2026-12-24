@@ -10,10 +10,9 @@
 real vector3f_normalize_get_length(vector3f *v);
 real vector3f_normalize_or_default(vector3f *v, vector3f const *fallback);
 
-// Snaps direction, where the unit wants to face, to an axis of reference, its movement: 0 along it, 1
-// against it, 2 to its left, 3 to its right. fallback is the unit's present forward vector. Without movement
-// the axis is 0 and the result is direction itself, made level if not three_dimensional. result and
-// axis_index may be NULL.
+// Snaps direction to a movement axis of reference (0 forward, 1 back, 2 left, 3 right).
+// Without usable movement, axis 0 keeps direction in 3D. In planar mode it uses the normalized
+// horizontal direction or the current facing (fallback) if that fails. Either output may be null.
 // @retail 0xe64e0
 void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *direction, vector3f const *fallback,
 	bool three_dimensional, vector3f *result, short *axis_index)
@@ -29,7 +28,8 @@ void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *directi
 			axes[0] = *fallback;
 			valid = false;
 		}
-		/* In three dimensions there is no sideways axis: axes 2 and 3 are zero vectors. */
+		/* In three dimensions both sideways axes are zero, so a sideways choice returns axis 2
+		   and a zero vector. */
 		axes[2] = *g_real_math_zero_vector3d;
 	}
 	else
@@ -87,9 +87,9 @@ void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *directi
 			perpendicular_dot = direction->i * axes[2].i + direction->j * axes[2].j;
 		}
 
-		/* The facing is sideways only if direction is nearly at right angles to the movement and not close to
-		   straight up or down. The limit is wider while the unit itself is more than 60 degrees off the line
-		   of the movement. */
+		/* A sideways choice requires nearly perpendicular aim away from the vertical.
+		   The range widens when the current facing is more than 60 degrees from
+		   both forward and backward along the movement axis. */
 		real up_dot = dot3f(g_real_math_up3d, direction);
 		real threshold = 0.3f;
 

@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): tells the listeners of the broad phase which pairs of objects have
-// begun or stopped overlapping, and puts the lists of such pairs in the order that this needs.
+// Sorts broad phase pairs so the dispatcher can skip matching additions and removals and notify
+// listeners when objects start or stop overlapping.
 #include "havok_broadphase_pairs.h"
 
 // Asks the filter whether the pair may be added. An endpoint lies 0x10 into its collidable, which the filter

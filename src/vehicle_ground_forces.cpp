@@ -25,9 +25,9 @@
 #define ABSOLUTE(n) ((n) >= 0.0f ? (n) : 0.0f - (n))
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
-/* A hover point of the vehicle's definition. Its lift is full while the ground is less than radius below it
-   and fades to nothing over the next height units. The lift also depends on how upright the vehicle stands:
-   it is whole when the up component of its up axis is slope_full and gone at slope_none. */
+/* Compression is full within radius and falls to zero over the next height units. Its square scales
+   the gravity term. The vertical component of the vehicle's up axis scales the damped lift between
+   slope_none and slope_full. */
 struct s_hover_point_definition
 {
 	long name;
@@ -49,8 +49,8 @@ struct s_friction_point_flags
 	dword unknown : 30;
 };
 
-/* A friction point of the vehicle's definition. The contact slides when it moves over the ground faster than
-   sliding_speed. The brake fields take the place of the common ones while its brake is on. */
+/* Sliding starts when slip exceeds sliding_speed. Braking or locking counts all motion along the
+   surface as slip for this test. Only braking selects the brake threshold and friction values. */
 struct s_friction_point_definition
 {
 	long name;
@@ -120,8 +120,8 @@ struct s_hover_point
 };
 typedef char assert_hover_point_size[(sizeof(s_hover_point) == 0xa8) ? 1 : -1];
 
-/* A contact of the physics state. speed is the speed at which the engine turns a powered contact, or the
-   speed at which another one rolls. slip is the speed at which it moves over the ground beyond that. */
+/* speed is the signed rolling speed, supplied by the drive for powered contacts and measured along
+   the ground for others. slip is the speed relative to the surface after subtracting rolling. */
 struct s_friction_point
 {
 	s_physics_point base;
@@ -165,7 +165,6 @@ struct s_vehicle_physics_state
 	s_friction_point contacts[16];
 };
 
-/* the vehicle object as this file reads it */
 struct s_hover_object
 {
 	byte unknown00[0x70];
@@ -196,7 +195,7 @@ struct s_impact
 };
 typedef char assert_impact_size[(sizeof(s_impact) == 0xa0) ? 1 : -1];
 
-/* the bounded part of the physics world that a component casts its rays in */
+/* The component casts its rays within this part of the physics world. */
 class c_bounded_query_world
 {
 public:
@@ -231,37 +230,30 @@ inline s_impact *impact_get(long impact_index)
 	return &((s_impact *)g_impacts->data)[impact_index & 0xffff];
 }
 
-/* Limits a value to a range. PIN does the same; which of the two a place uses matches the original's code. */
+/* The choice between this helper and PIN matches the original's code. */
 static inline real real_pin(real value, real minimum, real maximum)
 {
 	return value < minimum ? minimum : value > maximum ? maximum : value;
 }
 
-/* the dot product a . b, summed (k + j) + i */
+/* The order of products and sums in these vector helpers matches the original's code. */
 static inline real dot3f_kj_i(vector3f const *a, vector3f const *b)
 {
 	return (a->k * b->k + a->j * b->j) + a->i * b->i;
 }
 
-/* The helpers from here on do the same as the shared ones in real_math_types.h, normalize3d.h,
-   vector_products.h and vector_split.h. Only the order of their products and sums differs, to match the
-   original's code. */
-
-/* the dot product a . b, summed (j + k) + i */
 static inline real contact_dot(vector3f const *a, vector3f const *b)
 {
 	real result = a->j * b->j + a->k * b->k;
 	return result + a->i * b->i;
 }
 
-/* the dot product a . b, summed (i + k) + j */
 static inline real contact_dot_ikj(vector3f const *a, vector3f const *b)
 {
 	real sum = a->i * b->i;
 	return sum + a->k * b->k + a->j * b->j;
 }
 
-/* the dot product a . b, with the j and k part from dot_product2d */
 static inline real contact_dot_split(vector3f const *a, vector3f const *b)
 {
 	real result = dot_product2d((vector2f const *)&b->j, (vector2f const *)&a->j);
@@ -269,7 +261,7 @@ static inline real contact_dot_split(vector3f const *a, vector3f const *b)
 	return result;
 }
 
-/* v scaled by s into result (v and result may be the same vector) */
+/* The result may overwrite v. */
 static __inline vector3f *contact_scale(vector3f const *v, real s, vector3f *result)
 {
 	real ai = v->i;
@@ -284,7 +276,6 @@ static __inline vector3f *contact_scale(vector3f const *v, real s, vector3f *res
 	return result;
 }
 
-/* the vector from p0 to p1 */
 static inline void contact_offset(point3f const *p0, point3f const *p1, vector3f *out)
 {
 	real i = p1->x - p0->x;
@@ -295,7 +286,7 @@ static inline void contact_offset(point3f const *p0, point3f const *p1, vector3f
 	out->k = k;
 }
 
-/* the cross product a x b; result may be either input */
+/* The cross product may overwrite either input. */
 static inline void contact_cross(vector3f const *a, vector3f const *b, vector3f *result)
 {
 	real k = a->i * b->j - a->j * b->i;
@@ -305,13 +296,13 @@ static inline void contact_cross(vector3f const *a, vector3f const *b, vector3f 
 	vector3f_assign(result, i, j, k);
 }
 
-/* the sum a + b; result may be either input */
+/* The sum may overwrite either input. */
 static inline void contact_add(vector3f const *a, vector3f const *b, vector3f *result)
 {
 	vector3f_add_scaled(a, b, 1.0f, result);
 }
 
-/* splits a vector into the part along the unit normal and the rest */
+/* Splits the vector into components parallel and perpendicular to the unit normal. */
 static inline void contact_split(vector3f const *vector, vector3f const *normal, vector3f *rest, vector3f *along)
 {
 	real distance = contact_dot_ikj(vector, normal);
@@ -324,7 +315,8 @@ static inline void contact_split(vector3f const *vector, vector3f const *normal,
 static __inline real contact_normalize(vector3f *v)
 {
 #if GAME_BUILD
-	real m = (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k); /* contact_dot would round the sum on the PC */
+	/* On the PC, calling contact_dot would round the sum before the square root. */
+	real m = (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k);
 #else
 	real m = (real)sqrt(contact_dot(v, v));
 #endif
@@ -335,7 +327,7 @@ static __inline real contact_normalize(vector3f *v)
 	return m;
 }
 
-/* the same with another order of the sum */
+/* The sum uses a different order to match the original's code. */
 static inline real contact_normalize_direction(vector3f *v)
 {
 	real m = (real)sqrt(v->j * v->j + (v->i * v->i + v->k * v->k));
@@ -369,9 +361,9 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 		contact_cross(&angular_velocity, &point->base.offset, &point->base.velocity);
 		contact_add(&linear_velocity, &point->base.velocity, &point->base.velocity);
 
-		/* The lift at this point. The stronger of the sideways input and the steering angle, less a dead zone
-		   of 0.1, makes the points on one side reach further down than those on the other, which banks the
-		   vehicle. The block around this matches the original's code. */
+		/* Banking changes the reach of the hover points on opposite sides. Use whichever has the
+		   larger effect at this point, sideways input or squared steering input, with a 0.1 dead zone.
+		   The extra block matches the original's code. */
 		{
 			real radius = point_definition->radius;
 			real side = point->side;
@@ -404,6 +396,8 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 						real tilt;
 						real slope = point->base.matrix.up.k;
 
+						/* Thresholds less than 0.001 apart switch lift on only above slope_none.
+						   The repeated test matches the original's code. */
 						if (((full - none) >= 0.0f ? (full - none) : -(full - none)) < 0.001f ||
 							((none - full) >= 0.0f ? (none - full) : -(none - full)) < 0.001f)
 						{
@@ -512,7 +506,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 					}
 				}
 
-				/* the forward axis of the contact along the ground */
+				/* Project the contact's forward axis onto the ground to find its rolling direction. */
 				vector3f forward;
 				vector3f projected_forward;
 				contact_scale(&contact->normal, contact_dot_split(&contact->normal, &contact->base.matrix.forward), &projected_forward);
@@ -545,8 +539,8 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 
 					contact->slip = speed;
 
-					/* A contact that brakes or is locked does not roll, so its whole motion over the ground
-					   counts as sliding speed. */
+					/* Braking and locking use the full tangential velocity for friction. Impact effects
+					   still use the slip calculated after subtracting rolling motion. */
 					bool stopping = contact->braking || contact->locked;
 					real sliding_friction = contact->braking ? contact_definition->brake_sliding_friction : definition->ground_sliding_friction;
 					real sliding_speed = contact->braking ? contact_definition->brake_sliding_speed : contact_definition->sliding_speed;
@@ -584,8 +578,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 					impact_data_set(&data, false, object->component_index, 0, contact_definition->material, NONE, NONE,
 						contact->material, &position, &contact->normal, i, NULL);
 
-					/* one impact for the contact itself, and one for the sound that all contacts with the
-					   same materials share */
+					/* Each point has its own impact. Points with the same materials share a sound. */
 					vehicle_update_contact_impact(&state->object_index, &data, &direction, strength, contact->braking || contact->locked);
 					data.is_shared_sound = true;
 					long impact_index = vehicle_update_contact_impact(&state->object_index, &data, &direction, strength, contact->braking || contact->locked);
@@ -608,7 +601,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 			else
 			{
 				vehicle_release_contact_impacts(&state->object_index, i, false);
-				/* does nothing, because preserve is true; it matches the original's code */
+				/* With preserve true this call does nothing. It matches the original's code. */
 				vehicle_release_contact_impacts(&state->object_index, i, true);
 			}
 			contact_add(&contact->base.force, &contact->support, &contact->base.force);
@@ -617,8 +610,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 			contact_add(linear, &contact->base.force, linear);
 			contact_add(angular, &contact->base.torque, angular);
 
-			/* the friction along the forward axis of a powered contact acts back on the engine, through
-			   wheel_speed */
+			/* Forward friction reduces wheel_speed and backward friction increases it. */
 			if (powered && contact->touching)
 			{
 				vector3f side;
@@ -636,7 +628,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 		else
 		{
 			vehicle_release_contact_impacts(&state->object_index, i, false);
-			/* does nothing, because preserve is true; it matches the original's code */
+			/* With preserve true this call does nothing. It matches the original's code. */
 			vehicle_release_contact_impacts(&state->object_index, i, true);
 		}
 	}

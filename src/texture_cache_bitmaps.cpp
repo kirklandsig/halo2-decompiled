@@ -16,9 +16,9 @@
 #include <string.h>
 #include "texture_cache_allocation_retry.h"
 
-/* A bitmap of a bitmap tag (0x74 bytes). The flags: 0x10 linear, 0x80 waits for its level even if it has a
-   texture in the shared pixel data, 0x200 loaded by this cache, 0x400 has a request in
-   g_texture_cache_requests. */
+/* Each bitmap occupies 0x74 bytes. Flag 0x10 selects linear storage and 0x200 marks a cache-managed
+   bitmap. Flag 0x400 marks a pending prediction. With 0x80, a shared texture alone does not cancel a
+   requested wait for a level. */
 struct s_bitmap_data
 {
 	byte unknown00[0xa];
@@ -35,7 +35,7 @@ struct s_bitmap_data
 	long level_addresses[4];
 	D3DTexture *texture; /* the full size, valid up to last_valid_frame if the cache loads the bitmap */
 	long base_address;
-	real minimum_scale; /* from this scale on the texture in the shared pixel data is enough */
+	real minimum_scale; /* The fetch path prefers shared pixels at or above this input bias. */
 	/* The texture in the shared pixel data. The tag holds a description of it, an offset into the data, a
 	   format and a size, and the header of the texture is built over that. */
 	long hardware_common;
@@ -168,9 +168,9 @@ void texture_cache_initialize_for_new_map(void)
 	record_pool_release_all(g_texture_cache_requests);
 }
 
-/* Raises the level bias, so that smaller levels are loaded, when at least 85% of the memory is in use or a
-   level found no room, and lowers it when at most 70% is in use. It stays from 0 to 2. Memory counts as in
-   use if it is busy or was used within the last 5 frames. */
+/* Dynamic scaling raises the bias toward smaller levels after a failed load or at 85% usage and above.
+   Otherwise it lowers the bias at 70% or less. The bias stays between 0 and 2. Busy blocks and blocks
+   last used at most five frames ago count toward usage. */
 // @retail 0x12c2e0
 void texture_cache_update_scale(void)
 {
@@ -477,8 +477,8 @@ void texture_cache_bitmap_unload(s_bitmap_data *bitmap)
 }
 
 /* Lends out size bytes of the cache's memory and returns the address, which is a multiple of 4 KB, or 0.
-   Blocks used within the last frame make no room for it. The memory becomes ordinary cached memory until it
-   is taken back. update and release are callbacks, or 0 for none. */
+   Blocks used this frame or the previous frame cannot be evicted. The loan uses ordinary cached memory.
+   A borrower without a release callback must return the block before texture_cache_empty_everything. */
 // @retail 0x12d2f0
 long __stdcall texture_cache_borrow_memory(long size, long user_data, long update, long release)
 {
@@ -517,7 +517,8 @@ double timing_ticks_to_seconds(__int64 ticks);
 
 void texture_cache_update_frame(void);
 
-/* Makes the borrowers give back their blocks, frees all levels and drops the requests. */
+/* Each release callback must remove its block from the list. Once the list is empty, the cache frees
+   the levels and drops pending requests. */
 // @retail 0x12d0a0
 void texture_cache_empty_everything(void)
 {
@@ -583,8 +584,8 @@ struct s_bitmap_group_view
 	long bitmap_count;
 };
 
-/* Reads the shared pixel data of the map into physical memory and waits for it. The size is rounded up to a
-   multiple of 512 bytes. The walk over the bitmap tags does nothing. It matches the original's code. */
+/* Reads the shared pixel data of the map into physical memory and waits for it. The allocation rounds up
+   to 4096 bytes and the read to 512 bytes. The empty bitmap walk matches the original's code. */
 // @retail 0x12c640
 void texture_cache_load_shared_data(void)
 {
@@ -700,10 +701,9 @@ D3DTexture *texture_cache_bitmap_get_shared_texture(s_bitmap_data *bitmap)
 /* set while a list of friends or clan members exists during a game (online_y_menu_lists.cpp) */
 bool g_texture_cache_shared_data_preferred;
 
-/* Returns the texture to draw a bitmap with, or NULL if it is not in memory, without loading anything. The
-   scale chooses the level: 0 is the full size, 1 half and 2 a quarter. It is the given bias plus the biases
-   of the bitmap and the cache, or 0 with flag 4. The full size stays valid for two more frames, and while it
-   does it is returned at any scale. */
+/* Looks up a texture without reading pixels. Dynamic scaling adds bitmap and cache biases to the input
+   bias. Flag 4 forces scale zero. Scales 1 and 2 select half and quarter size. A full-size hit takes
+   precedence at any scale for two more frames. */
 // @retail 0x12ccf0
 D3DTexture *texture_cache_bitmap_get_texture(s_bitmap_data *bitmap, dword flags, real bias)
 {
@@ -738,6 +738,7 @@ D3DTexture *texture_cache_bitmap_get_texture(s_bitmap_data *bitmap, dword flags,
 			result = texture_cache_bitmap_get_shared_texture(bitmap);
 		}
 	}
+	/* Without a shared texture preference, reaching minimum_scale skips the level lookup. */
 	else if (bitmap->minimum_scale > scale)
 	{
 		level = 0;
@@ -801,9 +802,9 @@ long texture_cache_bitmap_level(s_bitmap_data const *bitmap, real scale)
 	return result;
 }
 
-/* Borrows memory from the cache, and tries again if there is none. Type 0 does not wait. Type 1 updates the
-   cache up to 30 times and waits up to 0.1 seconds, and type 2 up to 90 times and one second. Nothing reads
-   attempts, which is kept to match the original's code. */
+/* Type 0 tries once. Types 1 and 2 update the cache on the first 30 or 90 failures respectively.
+   Only then do retries check elapsed time against 0.1 or 1 second. The unused attempts variable
+   matches the original's code. */
 // @retail 0x12d400
 long texture_cache_borrow_memory_with_timeout(long type, long size, long user_data, long update, long release)
 {
@@ -862,7 +863,7 @@ long texture_cache_borrow_memory_with_timeout(long type, long size, long user_da
 	return result;
 }
 
-/* Takes back the memory at an address that texture_cache_borrow_memory returned. */
+/* Restores write combining and removes the loan from the list before freeing its cache block. */
 // @retail 0x12d520
 void texture_cache_take_back_block(long address)
 {
@@ -911,8 +912,8 @@ struct s_bitmap_texture_view
 	dword level_addresses[3];
 };
 
-// Builds the texture header of a bitmap level from the format, the size and the address of the pixels. Each
-// level halves the size. A linear bitmap has one mipmap, and its header holds the size and row length.
+// Builds the texture header for a level and points it at the cached pixels. Each step halves the
+// dimensions except for linear bitmaps, which keep their original dimensions and row length.
 // @retail 0x12d6d0
 void __stdcall texture_cache_level_build_texture(s_bitmap_texture_view const *bitmap, long level, D3DTexture *texture)
 {
@@ -950,9 +951,9 @@ void __stdcall texture_cache_level_build_texture(s_bitmap_texture_view const *bi
 	D3DTexture_Register(texture, (void *)bitmap->level_addresses[level]);
 }
 
-// Makes room for a level of a bitmap and starts reading it, or returns false if there is no room. A load that
-// is awaited or urgent keeps only the blocks used within the last 2 frames, any other those of the last 5. An
-// awaited load that is not urgent gets the highest priority, 7. The read size is a multiple of 512 bytes.
+// Reserves space for a level and queues a read rounded up to 512 bytes. Returns false if no space fits.
+// Awaited or urgent loads protect blocks up to two frames old, other loads up to five. Busy blocks stay
+// protected in either case. Awaited loads get priority 7 unless urgent.
 // @retail 0x12d5a0
 bool texture_cache_level_begin_load(s_bitmap_data *bitmap_data, long level, bool wait, bool urgent, long priority)
 {
@@ -993,10 +994,9 @@ bool texture_cache_level_begin_load(s_bitmap_data *bitmap_data, long level, bool
 bool async_task_set_priority(long job, long priority);
 void sound_system_update_while_waiting(void);
 
-// Returns the texture of a bitmap level, or NULL if it is not loaded. request starts the read if needed and
-// wait waits for it, which sets waited. Loads with a priority of 2 or less are not started while more than 25
-// tasks are queued or when the frame has started ten already, unless they are awaited. failed is set if there
-// is no room.
+// Without a request, only checks for a resident level. Requests at priority 2 or below also take this
+// path after ten loads this frame or when tasks_added exceeds 25, unless asked to wait. Sets waited
+// only on an actual wait and failed only if the allocation fails.
 // @retail 0x12c990
 D3DTexture *texture_cache_level_fetch_texture(s_bitmap_data *bitmap, long level, bool request, bool wait, bool urgent, long priority, bool *waited, bool *failed)
 {
@@ -1045,8 +1045,8 @@ D3DTexture *texture_cache_level_fetch_texture(s_bitmap_data *bitmap, long level,
 	return result;
 }
 
-// Loads all levels of a bitmap, waits for them and keeps them in the cache until the map closes. Returns
-// false if one of them found no room.
+// Waits for available levels and pins them until the map closes. Skips reduced levels of 1 KB or less.
+// Returns false if any allocation fails, leaving successful allocations pinned.
 // @retail 0x12cb80
 bool texture_cache_bitmap_load_and_pin(s_bitmap_data *bitmap)
 {
@@ -1074,8 +1074,8 @@ bool texture_cache_bitmap_load_and_pin(s_bitmap_data *bitmap)
 #include <xmmintrin.h>
 D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flags, real bias);
 
-// Starts loading the bitmaps of up to five requests, unless more than 25 tasks are queued. A bitmap whose
-// texture stays valid after this frame needs no load.
+// Consumes up to five predictions when tasks_added is at most 25. Drops each request even if the
+// texture is already available or the load cannot start.
 // @retail 0x12c450
 void texture_cache_load_predicted_bitmaps(void)
 {
@@ -1131,11 +1131,9 @@ static inline s_physical_block *texture_cache_block_try_get(s_physical_object *m
 	return block;
 }
 
-// Returns the best texture at hand for a bitmap and loads the level that the scale asks for. The flags: 1
-// waits for the load, 2 requests it, 4 wants the full size and nothing else, 8 raises the priority and 16
-// lowers it. The scale is the same as in texture_cache_bitmap_get_texture. If the level is not loaded, the
-// result is another loaded level, else the texture in the shared pixel data, else NULL, or a placeholder if
-// the caller wanted to wait. A bias of minimum_scale or more gives the shared texture at once.
+// Flag 2 requests a read and flag 1 asks to wait for it. Flag 4 restricts lookup to full size.
+// Otherwise a miss uses the last resident level found, then shared pixels, then a default texture
+// if still waiting or NULL. Flags 8 and 16 raise and lower normal read priority respectively.
 // @retail 0x12ce00
 D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flags, real bias)
 {
@@ -1162,8 +1160,9 @@ D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flag
     if (!unscaled)
     {
         result = texture_cache_bitmap_get_shared_texture(bitmap);
-        /* For a few frames after resource_loading_start_requested_waits, all bitmaps (mode 0) or those with
-           cache_format 3 (mode 1) are loaded as urgent. The last of these frames waits for them. */
+        /* For three frames after resource_loading_start_requested_waits starts a texture wait, mode 0
+           marks all scaled requests urgent and mode 1 selects cache_format 3. Only the last frame
+           asks to wait for these reads. */
         if (g_texture_cache_wait_frame_count > 0)
         {
             long mode = g_texture_cache_wait_mode;
@@ -1178,6 +1177,7 @@ D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flag
         else if (result && !(bitmap->flags & 0x80))
             wait = false;
     }
+    /* The shared texture cutoff uses the caller's bias before the bitmap and cache adjustments. */
     if (((g_texture_cache_shared_data_preferred && texture_cache_format_scalable(bitmap->cache_format)) ||
         bias >= bitmap->minimum_scale) && result)
         return result;

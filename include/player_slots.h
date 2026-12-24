@@ -1,6 +1,5 @@
-/* The four local player slots (g_player_slots, 0xc70 bytes each), one per controller: the profile and the
-   online user a slot is signed in with, its network session user, and the clan of its online user. The
-   functions are in src/player_slots.cpp. */
+/* Each of the four controllers has a 0xc70-byte slot in g_player_slots. It holds the signed-in
+   profile, the network session user and any online account and clan details. */
 
 #ifndef PLAYER_SLOTS_H
 #define PLAYER_SLOTS_H
@@ -15,19 +14,17 @@
 
 #define k_player_slot_count 4
 
-/* the slot after this one: 0 after NONE, NONE after the last
-   (player_slot_iterator.cpp) */
+/* Iteration starts at slot 0 after NONE and returns NONE after the last slot. */
 long player_slot_iterate_next(long index);
 
-/* the profile a slot is signed in with (0x1e0 bytes): the s_player_profile_settings of screen_widgets.h,
-   as raw dwords because it is only copied and compared here */
+/* The slot stores the 0x1e0 bytes of s_player_profile_settings as raw words for copying and comparison. */
 struct s_player_profile
 {
 	dword data[0x78];
 };
 typedef char assert_player_profile_size[(sizeof(s_player_profile) == 0x1e0) ? 1 : -1];
 
-/* the clan of the slot's online user (0x6a2 bytes at +0x4e0); xuid is the clan's id, 0 without a clan */
+/* The clan record occupies 0x6a2 bytes at offset 0x4e0. A zero xuid means no clan. */
 #pragma pack(push, 2)
 struct s_player_identity
 {
@@ -37,16 +34,15 @@ struct s_player_identity
 #pragma pack(pop)
 typedef char assert_player_identity_size[(sizeof(s_player_identity) == 0x6a2) ? 1 : -1];
 
-/* the flags at +0 of a slot (the bits of s_player_slot_view::flags) */
+/* These masks select bits in s_player_slot_view::flags at offset zero. */
 enum e_player_slot_flags
 {
-	/* the slot holds a profile */
+	/* The slot holds a profile. */
 	_player_slot_flag_signed_in = 0x10,
-	/* the profile changed during a game and is not saved yet */
+	/* The profile changed during a game and has yet to be saved. */
 	_player_slot_flag_profile_unsaved = 0x40
 };
 
-/* a slot of g_player_slots */
 struct s_player_slot_view
 {
 	s_player_slot_view();
@@ -62,20 +58,20 @@ struct s_player_slot_view
 			dword profile_unsaved : 1;
 		};
 	};
-	/* the network session user the slot added (NONE for none) */
+	/* The index is NONE until the slot adds a network session user. */
 	long session_user_index;
-	/* the user id the session user was added with */
+	/* The session user can switch from a local ID to an online ID. */
 	XUID xuid;
 	byte unknown14[4];
 	s_player_profile profile;
 	union
 	{
-		/* the file index of the saved profile, or NONE */
+		/* NONE means the profile has no file index. */
 		long profile_index;
 		struct
 		{
 			dword : 21;
-			/* the profile lives in memory instead of on a device (saved_game_storage.h) */
+			/* Bit 21 marks a built-in profile held in memory when the index is valid. */
 			dword profile_index_flag : 1;
 		};
 	};
@@ -85,9 +81,9 @@ struct s_player_slot_view
 	byte unknown46c[0x470 - 0x46c];
 	XONLINE_USER user;
 	s_player_identity identity;
-	/* the online user's membership in the clan */
+	/* This record holds the user's membership details for the clan above. */
 	s_player_slot_blockb82 online_status;
-	/* the online tasks that look up the clan and then its members (NONE when idle) */
+	/* The first task looks up the clan and the second looks up its members. Each is NONE when idle. */
 	long live_task;
 	long live_task2;
 	byte unknownc1c[0xc70 - 0xc1c];

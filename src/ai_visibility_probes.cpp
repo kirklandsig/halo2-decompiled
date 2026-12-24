@@ -25,13 +25,9 @@ real vector3f_normalize_get_length(vector3f *v);
 real magnitude3d(vector3f const *v);
 extern vector3f *g_real_math_down3d;
 
-// Rates the line from a source point to a target: 0 clear, 1 partly clear, 2 blocked within 1 world unit of
-// the source, 3 blocked less than 4 before the target, 4 blocked elsewhere or in a cluster that cannot be
-// seen. A blocked line shorter than 1 is a 4 too. With probe_mode 1 the lines from 0.25 to the left and right
-// of the source are tested as well, with 2 those to 0.1 left of, right of and below the target if the middle
-// one is clear. A result unlike that of the middle line makes it a 1. accepts_any_hit stops at the first hit
-// found, not the nearest one, so that there is no 3. Without it, blocker_index gets the object that blocks
-// the line less than 4 before the target.
+// Returns 0 for clear sight, 1 when probes disagree, or 4 when the clusters cannot see each other.
+// Blocked lines shorter than 1 world unit give 4. On the rest, hits less than 1 unit from the
+// source give 2, then hits less than 4 from the target give 3 in nearest-hit mode. Other hits give 4.
 // @retail 0x1c8df0
 short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *source, point3f const *target, short target_cluster,
  long ignore_object_index, long probe_mode, bool ignores_breakable_surfaces, bool ignores_vehicles, bool accepts_any_hit, long *blocker_index)
@@ -50,6 +46,7 @@ short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *sourc
  {
   s_collision_test_result collision;
   collision.hit_material_index = NONE;
+  // accepts_any_hit stops at the first hit instead of finding the nearest one.
   long trace_flags = accepts_any_hit ? 0x15808c2f : 0x5808c2f;
   if (ignores_breakable_surfaces)
    trace_flags |= 0x8000000;
@@ -76,6 +73,7 @@ short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *sourc
    side.k = 0.0f;
    if (vector3f_normalize_get_length(&side) == 0.0f)
     side = *g_real_math_forward3d;
+   // Side probes stop at the first hit. Mode 1 offsets the source by 0.25 units to either side.
    trace_flags |= 0x10000000;
    bool hit;
    if ((short)probe_mode == 1)
@@ -111,6 +109,7 @@ short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *sourc
    {
     point3f left_point;
     point3f right_point;
+    // Other nonzero modes trace back to the source from 0.1 units beside or below the target.
     point3f lower_point;
     left_point.x = target->x + side.i * 0.1f;
     left_point.y = target->y + side.j * 0.1f;
@@ -158,6 +157,8 @@ short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *sourc
   }
  }
 finish:
+ // Only nearest-hit mode reports a blocker. The last saved hit fraction scales the original
+ // line length, so the 4-unit test measures from the source for a reversed probe.
  if (blocker_index && !accepts_any_hit && category >= 1)
  {
   vector3f line;

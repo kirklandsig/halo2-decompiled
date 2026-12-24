@@ -11,7 +11,6 @@
 #include "animation_playback_sampling.h"
 #include <stddef.h>
 
-/* a unit, with the fields that the animation queries read */
 struct s_animated_unit
 {
 	long definition_index;
@@ -34,9 +33,9 @@ struct s_animated_unit_header
 	s_animated_unit *unit;
 };
 
-/* The layer that a playing sound drives. While it is faded in, the first frame of triggered_animation and up
-   to twelve frames of periodic_animation are added to the pose. While it is not, one frame of
-   periodic_animation shows for a moment each time the control's countdown runs out. */
+/* A sound adds the first frame of triggered_animation and up to twelve frames of periodic_animation
+   to the pose. At zero weight, countdown values 6 through 1 briefly show frame 17 of periodic_animation
+   if it exists. */
 struct s_unit_animation_periodic_layer
 {
 	c_animation_in_graph triggered_animation;
@@ -45,7 +44,7 @@ struct s_unit_animation_periodic_layer
 	byte unknown0c[4];
 	real weight;
 	byte unknown14[0x20 - 0x14];
-	signed char blend_weights[12]; /* the weights of the twelve frames, 128 for 1 */
+	signed char blend_weights[12]; /* Each signed weight is in units of 1/128. */
 };
 typedef char assert_unit_animation_periodic_layer_size[(sizeof(s_unit_animation_periodic_layer) == 0x2c) ? 1 : -1];
 
@@ -67,14 +66,13 @@ enum
 	k_unit_animation_blend_channel_count = 13
 };
 
-/* the animation control, with the fields that the animation queries use */
 struct s_unit_animation_control
 {
 	word : 7;
 	word is_playing_hit_reaction : 1;
 	word : 8;
-	byte countdown; /* ticks until the periodic animation shows again */
-	char stance_request_delay; /* calls until unit_animation_mode_from_stance gives a new mode */
+	byte countdown; /* Values 6 through 1 mark the periodic frame's display window. */
+	char stance_request_delay; /* This counts requests that still return the current mode. */
 	byte unknown04[0x30 - 4];
 	s_unit_animation_periodic_layer periodic_layer;
 	s_unit_animation_channel_blend channel_blend;

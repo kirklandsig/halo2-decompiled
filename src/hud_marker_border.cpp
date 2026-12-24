@@ -8,8 +8,8 @@
 #include "view_context_storage.h"
 
 // The b1 flag requests a border and b0 keeps it from fading. Only onscreen markers get a border.
-// The pointer height supplies the vertical offset. Each icon gets 32 scaled pixels of width,
-// but the border stays two pixels thick.
+// The pointer height supplies the vertical offset. The icon area is 32 scaled pixels wide for
+// one icon and 64 for more. One pixel of padding separates it from the two-pixel border.
 // @retail 0x24f0fc
 void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placement const *placement, real offset, long count)
 {

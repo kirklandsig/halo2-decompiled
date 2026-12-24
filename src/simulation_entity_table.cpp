@@ -65,14 +65,12 @@ void entry_table_flush_updates(c_entry_table *table)
 	}
 }
 
-// Always answers no.
 // @retail 0x843e0
 bool c_lifecycle_watcher::slot2(long a, long b)
 {
 	return false;
 }
 
-// Asks the definition of an entity whether the entity is valid.
 // @retail 0x8ad30
 bool c_entry_table::is_entity_valid(dword identifier)
 {
@@ -366,9 +364,9 @@ PRIVATE __forceinline void entity_received_block_free(s_allocator_globals *sourc
  globals->count--;
 }
 
-// Reads the creation of an entity. Gives its type, the parts of the state that came with it, and two new
-// blocks, the creation data and the full state. Returns 0, 2 if there is no memory, or 3 if the data is not
-// valid. result also takes the mask of the parts that were read, to match the original's code.
+// Reads the creation of an entity. Gives its type, the parts of the state that came with it, and two block
+// records for creation data (possibly null) and full state. Returns 0 on success, 2 on allocation
+// failure or 3 for invalid data. Reusing result for the mask matches the original's code.
 // @retail 0x8a6f0
 long c_entry_table::read_creation(long a, long *handler_index_out, dword *mask_out, long b, long *count, s_update_block *blocks, s_bitstream *stream)
 {
@@ -439,8 +437,9 @@ void c_entry_table::create(dword identifier, long handler_index, long a, long co
 	entry->has_game_entity = handler->v22(entry, entry->data_size, entry->data, a, entry->state_size, entry->state) != false;
 }
 
-// Gets the priority of sending the creation of an entity, and its size in bits. Both are 0 if the entity is
-// not to be created on the other machine now.
+// Returns zero priority and size if the definition rules out creation for this view.
+// Otherwise the bit estimate includes any initial update and the bit that signals its presence
+// when the type allows such updates.
 // @retail 0x8a460
 void c_entry_table::creation_relevance(dword identifier, dword flags, s_update_observers const *observers, real *relevance, long *bits)
 {
@@ -605,8 +604,8 @@ void c_entry_table::update_relevance(dword identifier, dword flags, long time, s
 	}
 }
 
-// Gets the priority of sending an entity's deletion: 0, so that it waits, while events that need the entity
-// are still to be sent.
+// Deletion has priority 0.85 unless a queued event holds the entity. Such events keep the priority
+// at zero until they leave the queue.
 // @retail 0x8aca0
 void c_entry_table::deletion_relevance(dword identifier, long a, real *relevance)
 {
@@ -659,7 +658,8 @@ void c_entry_table::reset_entries()
 	busy = false;
 }
 
-// Fills the creation data and state of a new entity from the game and marks all of it to be sent.
+// Builds the initial state from the creation data and marks every field for comparison with the game.
+// entry_table_flush_updates queues only the changes reported by the entity definition.
 // @retail 0x8a400
 void c_entry_table::capture_from_game(dword identifier)
 {
@@ -675,7 +675,6 @@ long replication_table_allocate(s_handle_peers *peers);
 long replication_table_create(s_handle_peers *peers, long index);
 bool replication_table_create_chain(s_handle_peers *peers, long count, long *handles);
 
-/* Frees a block. */
 static __forceinline void discard_block(s_allocator_globals *source_globals, void *block)
 {
 	long info;
@@ -731,7 +730,8 @@ done:
 	return result;
 }
 
-/* Creates a chain of up to four entities of the given types. Creates all of them or none. */
+/* Fills up to four entries only after the whole chain has handles. On failure the data and state
+   blocks are freed, but replication_table_create_chain leaves any slots it already reserved in use. */
 // @retail 0x8a210
 bool entity_table_new_entities(long *identifiers, c_entry_table *table, long count, long const *handler_indices)
 {

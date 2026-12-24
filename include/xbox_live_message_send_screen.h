@@ -1,5 +1,5 @@
-/* The screen that writes an Xbox Live message, with a text and an optional voice recording, and sends it, and
-   the list of its three actions (xbox_live_message_send_screen.cpp). */
+/* The Xbox Live message screen lets players send requests, invitations and plain messages.
+   The list offers text editing and voice recording when the player has voice permission. */
 
 #ifndef XBOX_LIVE_MESSAGE_SEND_SCREEN_H
 #define XBOX_LIVE_MESSAGE_SEND_SCREEN_H
@@ -10,8 +10,7 @@
 #include "screen_widgets.h"
 #include "online_message_entries.h"
 
-/* the player the online screens act on, as window_manager_get_target_player returns it: a user (type 1) or a
-   friend (type 2) */
+/* window_manager_get_target_player supplies a user (type 1) or a friend (type 2) as the recipient. */
 struct s_message_send_selection
 {
 	long type;
@@ -24,7 +23,7 @@ struct s_message_send_selection
 };
 typedef char assert_message_send_selection_size[(sizeof(s_message_send_selection) == 0x78) ? 1 : -1];
 
-/* the fields of the voice recording screen (voice_message_record_screen_load) that say where it records */
+/* These fields tell the screen from voice_message_record_screen_load where to store the recording. */
 struct s_voice_record_screen_view
 {
 	byte unknown000[0x61c];
@@ -35,7 +34,6 @@ struct s_voice_record_screen_view
 };
 typedef char assert_voice_record_screen_view_size[(sizeof(s_voice_record_screen_view) == 0x62c) ? 1 : -1];
 
-/* the list's three items */
 enum e_message_send_item
 {
 	_message_send_item_send = 0,
@@ -43,18 +41,18 @@ enum e_message_send_item
 	_message_send_item_record_voice = 2
 };
 
-/* the list of the actions: send, edit the text, record a voice message (virtual table at 0x45c068) */
+/* The action list has its virtual table at 0x45c068. */
 class c_xbox_live_message_send_list : public c_ui_item_list
 {
 public:
 	c_xbox_live_message_send_list(word user_flags);
 	virtual ~c_xbox_live_message_send_list();
 
-	/* makes the message block */
+	/* Allocates and initializes the outgoing message. */
 	virtual void v1();
-	/* the original shares the code of c_legalese_acceptance_list here (user_interface_list_methods.cpp) */
+	/* The original shares this method with c_legalese_acceptance_list. */
 	virtual void *get_item_data() { return items; }
-	/* the original shares the code of c_squad_privacy_setting_list here */
+	/* The original shares this method with c_squad_privacy_setting_list. */
 	virtual long get_item_count() { return 3; }
 	virtual void v20(c_ui_widget *widget, long index);
 
@@ -64,38 +62,39 @@ public:
 	void set_default_text();
 
 	c_ui_list_entry items[3];
-	/* the kind of message: 1 friend request, 2 clan invitation, 3 game invitation, 4 plain message; a plain
-	   message is not sent without a text or a voice recording */
+	/* Types 1 to 4 are friend requests, clan invitations, game invitations and plain messages.
+	   Only plain messages require text or a valid recording. */
 	long type;
 	s_state_block *block;
 	word text[0x100];
-	/* the players to send to, if the opener sets them (the clan and friends options lists do); otherwise the
-	   message goes to the selected player */
+	/* The clan and friends options lists supply recipients here. Without a list, the sender uses
+	   the selected player unless sending to a typed gamertag. */
 	XUID const *recipients;
 	long recipient_count;
 	long task_index;
-	/* send to the gamertag of the selected player (window_manager_get_target_gamertag) */
+	/* When set, the typed name from window_manager_get_target_gamertag takes priority. */
 	bool to_gamertag;
 	byte unknown41d[3];
 	c_list_item_handler handler;
 };
 
-/* the screen (virtual table at 0x45bff8) */
+/* The message screen has its virtual table at 0x45bff8. */
 class c_xbox_live_message_send_screen : public c_screen_with_menu
 {
 public:
 	c_xbox_live_message_send_screen(long a, long b, word user_flags);
 
-	/* shows the title, the text and the voice recording's length, and closes the screen after sending */
+	/* Updates the title, text and recording length. After a send attempt it waits for any active task. */
 	virtual void v3();
-	/* ignores input once the message is sent */
+	/* Ignores input once the player commits to sending. */
 	virtual bool v10(s_widget_event *event);
 	virtual screen_load_proc get_load_proc();
 
 	c_xbox_live_message_send_list list;
+	/* This flag can be set even if no send task starts. */
 	bool sent;
 	byte unknowna4d[3];
-	/* who opened it, for the title: 1 the friends options list, 2 the clan options list, 0 anything else */
+	/* Title variants use 1 for friends options, 2 for clan options and 0 for other callers. */
 	long opener;
 };
 typedef char assert_message_send_screen_list[(offsetof(c_xbox_live_message_send_screen, list) + offsetof(c_xbox_live_message_send_list, recipients) == 0xa24) ? 1 : -1];

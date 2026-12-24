@@ -86,7 +86,8 @@ c_widget_group *screen_add_widget_group(c_ui_screen *screen, long index, s_widge
 }
 
 /* A pane change leaves the buttons, lists, title and subtitle in place. The screen detaches the other
-   children of type 6 or higher and frees only those allocated on the heap. */
+   children of type 6 or higher, including images and models from the shared widget set.
+   It frees only those allocated on the heap. */
 // @retail 0x22fba9
 void screen_remove_pane_widgets(c_ui_screen *screen)
 {
@@ -237,7 +238,8 @@ void screen_add_widget_set(c_ui_screen *screen, short set_index)
 }
 
 /* The layout supplies a list or buttons, with the button count in the type field. A rebuild can
-   attach both. It stops at the first missing button and trims the list to the defined row count. */
+   attach both. The first missing button ends only the button loop. The rebuild also removes
+   any list rows beyond the defined count. */
 // @retail 0x22f6ca
 void screen_build_current_pane(c_ui_screen *screen, s_screen_layout *layout, bool rebuild)
 {

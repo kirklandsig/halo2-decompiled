@@ -182,7 +182,7 @@ bool s_network_observer::connection_v05(long connection_index,
 		if (can_send && bits_per_second >= 0)
 		{
 			packet_bytes = (elapsed_vblanks * bits_per_second / refresh_rate) / 8;
-			// Each packet needs 45 bytes of overhead and room for at least 48 bytes of payload.
+			// The budget must cover 45 bytes of overhead and at least 48 bytes of payload.
 			payload_bytes = packet_bytes - 45;
 			if (payload_bytes < 48)
 				can_send = false;
@@ -208,8 +208,8 @@ bool s_network_observer::connection_v05(long connection_index,
 				{
 					long burst_remaining = burst_limit - pending_bytes;
 					long headroom = burst_remaining - 45;
-					// The remaining bytes must cover the average size of
-					// an unacknowledged packet.
+					// The remaining budget must cover the average size of a pending packet.
+					// Packets acknowledged ahead of a gap still count until the gap closes.
 					if (burst_remaining < pending_bytes / pending_messages)
 						send = false;
 					else if (headroom < 48)
@@ -226,7 +226,7 @@ bool s_network_observer::connection_v05(long connection_index,
 				if (has_voice)
 				{
 					real voice_share = 1.0f;
-					// Ordinary data limits the share available to voice.
+					// With a byte budget, ordinary data limits the share available to voice.
 					// The default shares are 25% for an active owner, 50% for an
 					// inactive owner and 75% for a connection without a callback.
 					if (ordinary)
@@ -253,6 +253,7 @@ bool s_network_observer::connection_v05(long connection_index,
 				long stream_bytes;
 				if (payload_bytes >= 0)
 				{
+					// The stream keeps at least 48 bytes even if voice uses the whole payload budget.
 					stream_bytes = payload_bytes - voice_bytes;
 					if (stream_bytes <= 48)
 						stream_bytes = 48;

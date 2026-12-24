@@ -8,8 +8,8 @@
 #include "new_hud_functions.h"
 #include <stddef.h>
 
-/* What the hud is being drawn with. The code that draws a part of the hud sets color and the values before
-   it. user_values is the opacity of each local player's hud (new_hud_set_opacity). */
+/* Each HUD element supplies its own draw inputs, including color and marker opacity.
+   new_hud_set_opacity stores each local user's HUD opacity in user_values. */
 struct s_shader_player_values
 {
 	byte unknown00[0x18];
@@ -34,9 +34,9 @@ bool new_hud_is_alternate_style(long local_player_index);
 bool player_get_function_value(long player_index, long name, real *value);
 bool player_appearance_get_function_value(long name, s_player_appearance const *appearance, real *value);
 
-/* Gives the value of a hud function, by the string id of its name: one of the draw inputs, or a value from
-   the appearance of the player whose colors the hud uses. An unknown name gives 1. context is not used, and
-   quantity is kept in 64ths. */
+/* The name's string ID selects the local user's HUD style, a draw input, a quantity in 64ths
+   or a player appearance value. With no player index, the HUD uses its stored appearance.
+   Unknown names return 1. The context parameter is unused. */
 // @retail 0x22ace7
 real __stdcall new_hud_function_evaluate(long context, long name)
 {
@@ -91,7 +91,7 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 	return result;
 }
 
-/* the function context that the hud's shaders are drawn with; evaluate gives them the value of a name */
+/* HUD shaders call evaluate to look up a value by name. */
 struct s_interface_function_context
 {
 	long index;

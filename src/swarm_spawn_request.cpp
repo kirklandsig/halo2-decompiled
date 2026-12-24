@@ -30,8 +30,8 @@ __forceinline short swarm_find_free_spawn_slot()
 	return NONE;
 }
 
-// Spawns creatures for an effect at a node of the object that it plays on, with the first free slot. If all
-// slots are in use, nothing is spawned.
+// Uses the first free slot to spawn a swarm at an object node or, without an object, in world space.
+// Drops the request if all five slots are in use.
 // @retail 0x290250
 void __stdcall swarm_request_effect_spawn(long character_index, long delay_ticks, long source_object_index, long node_index,
 	real minimum_speed, real maximum_speed, transform4x3f const *matrix)

@@ -26,7 +26,7 @@ short dialogue_sound_get_duration_ticks(long definition_index, s_sound_permutati
 long unit_dialogue_get_name(long unit_index);
 bool vocalization_queue_insert(s_node_owner *owner, long node_index);
 
-/* Rounds to the nearest whole number. */
+/* Converts to whole ticks using the current floating-point rounding mode. */
 PRIVATE __forceinline long vocalization_round_ticks(real value)
 {
     long result;
@@ -41,15 +41,13 @@ PRIVATE __forceinline long vocalization_round_ticks(real value)
 /* The record of a line (0x54 bytes), by offset: 0x2 the line type, 0x4 the speaker, 0x8 the sound tag, 0xc
    the side, 0xe the line replies to one of its own side, 0x10 the start time that was asked for and 0x14 the
    one that the queue gives it, 0x18 the ticks until the listeners are told, 0x1a the ticks after the sound,
-   0x1c the length with these, 0x1e the ticks it may start late, 0x20 the chosen permutation, 0x22 the
+   0x1c the sound length plus the delay at 0x1a, 0x1e the allowed delay, 0x20 the permutation, 0x22 the
    priority, 0x24 the context, 0x40 it has started, 0x41 the listeners were told, 0x44 the line it replies to,
    0x48 marked for release, 0x4c the name of the speaker's dialogue tag and 0x50 the next record of the
    queue. */
 
-// Chooses a permutation of the sound, computes the times of the line and queues it. Returns the index of the
-// record, or NONE. After the last unused permutation the sound gets a cooldown; if the history then lists
-// unused ones again, a line with a priority below 10 is dropped and the history cleared. A reply to the other
-// side may start no more than a quarter of a second late.
+// Chooses a sound permutation and returns the queued record index or NONE. The requested start includes
+// the line's delay. A reply to the other side may start up to a quarter of a second after that time.
 // @retail 0x20f2d0
 long vocalization_create_queued_record(short type, long sound_tag_index, long speaker_index, long start_time, long parent_index, s_vocalization_context const *context)
 {
@@ -89,6 +87,8 @@ long vocalization_create_queued_record(short type, long sound_tag_index, long sp
         *(short *)(record + 0x22) = *(short *)(definition + 0xa);
         s_sound_permutation_reference *permutation = (s_sound_permutation_reference *)(record + 0x20);
         sound_choose_permutation(sound_tag_index, permutation, &all_used);
+        // After the last permutation, convert the cooldown from minutes to seconds. If the history shows
+        // unused permutations, a priority below 10 clears the history and drops the line.
         if (all_used)
         {
             dword used_mask = 0;

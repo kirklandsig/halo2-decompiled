@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* What the multiplayer game engines do unless they have a rule of their own (c_game_engine), the points for
    kills (c_kill_scoring_engine) and most rules of the ball game (c_ball_possession_engine), with the
-   markers of its balls. engine_peer.h tells what each virtual function is for: v22 to v50 are p0 to p28
-   there, and v0 to v20 are p30 to p50. */
+   markers of its balls. In engine_peer.h, v22 through v50 occupy slots 0 through 28.
+   Methods v0 through v20 occupy slots 30 through 50. */
 
 #include <string.h>
 #include <math.h>
@@ -499,7 +499,7 @@ void c_game_engine::v12(byte mask, dword *changed, s_engine_settings *settings)
 	}
 }
 
-// Takes over the parts of the match state that arrived from the machine in charge; mask is as in v12. Bit 4
+// Applies the match state received from the host. The mask values are the same as in v12. Mask 0x04
 // starts the countdown to the end of the game, whatever is_game_finished says.
 // @retail 0x24e490
 bool c_game_engine::v13(byte mask, s_engine_settings *settings)
@@ -632,10 +632,9 @@ bool c_kill_scoring_engine::v4(long a)
 	return result;
 }
 
-// Scores a kill. A kill gives one point and the death of a teammate at the player's hands takes one off. The
-// bits of engine_flags add rules: 1 gives a point more for weapon kinds 0 to 14 and another for killing the
-// leading opponent, 2 takes a point off for a suicide, 4 takes one off for any death. Nothing is scored in
-// mode 4, on a machine that is not in charge.
+// Outside mode 4, a kill earns a point and a betrayal costs one unless victim flag 0x2 is set.
+// In engine_flags, mask 2 penalizes suicide under the same condition and mask 4 penalizes every death.
+// Mask 1 adds a point for awards 0 to 14 (passed as weapon) and one for killing a leader, including ties.
 // @retail 0x2bc000
 void c_kill_scoring_engine::v0(long killer, long victim, bool suicide_or_betrayal, long weapon)
 {
@@ -731,8 +730,8 @@ real c_ball_possession_engine::v41(long a)
 	return result;
 }
 
-// Unit b picked up ball a: the first point for holding it comes after one second, and event 4 (subtype 2)
-// tells it to the players.
+// Picking up ball a starts a one-second timer for the first point. If unit b has a player,
+// event type 4, subtype 2 announces the pickup.
 // @retail 0x2bc420
 void c_ball_possession_engine::v45(long a, long b)
 {
@@ -760,7 +759,8 @@ void c_ball_possession_engine::v45(long a, long b)
 	}
 }
 
-// Unit b dropped ball a: stops the timer for the points and sends event 4 (subtype 3).
+// If unit b has a player, event type 4, subtype 3 announces the drop. The scoring timer for ball a
+// stops even if there is no unit or player.
 // @retail 0x2bc4f0
 void c_ball_possession_engine::v46(long a, long b)
 {

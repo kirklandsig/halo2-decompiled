@@ -1,4 +1,4 @@
-// The registered solver workspace owns a 16 KiB buffer aligned to a 16-byte boundary.
+// The fixed solver workspace owns a 16 KiB buffer aligned to a 16-byte boundary.
 #include "havok_solver_workspace.h"
 
 struct s_havok_fixed_solver_workspace : s_havok_solver_workspace

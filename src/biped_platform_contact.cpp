@@ -10,9 +10,9 @@ struct s_biped_platform_header
     byte *unit;
 };
 
-// +0x3e4 is the object that carries the biped, and +0x3e8 takes over its index when a contact update reports
-// the same object. The support is stable when +0x3e8 is set and either still equals +0x3e4 or a moving
-// platform carries the biped (bits 1 and 2 of the word at +0xc0).
+// A matching contact copies the support index at +0x3e4 to +0x3e8 (called weapon_index here).
+// That saved index must be present. It must still match unless a platform carried the biped last tick
+// (bit 1 at +0xc0) or carries it now (bit 2).
 // @retail 0xe58e0
 bool biped_has_stable_support(long unit_index)
 {

@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the size and cast queries of the contact listener, a shape without any
-// extent of its own that only reports contacts.
+// A phantom's contact listener reports overlaps. It has no extent of its own and ignores ray casts.
 #include "shape_contact_listener.h"
 #include "shape_bounds_projection.h"
 #include "pair_agent_base.h"

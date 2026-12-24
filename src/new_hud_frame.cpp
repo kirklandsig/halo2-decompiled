@@ -82,9 +82,9 @@ void game_engine_render_overlay(void);
 void render_mode_end(void);
 
 #pragma inline_depth(0)
-/* Draws the hud of the current view. While the images of the new status are still loading, the last status
-   that was drawn completely is shown instead. The motion sensor is hidden while the player zooms.
-   Written this way to match the original's code, with "standard" as the kind of its entry. */
+/* While textures or text are loading, the HUD draws the last fully loaded status for this player.
+   The current zoom step still determines whether to hide the motion sensor.
+   Written this way to match the original's code. */
 // @retail 0x13954b standard
 void new_hud_render_current_view(void)
 {

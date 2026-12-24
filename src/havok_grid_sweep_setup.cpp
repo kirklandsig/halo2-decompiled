@@ -1,10 +1,10 @@
 // @flags /O2 /GL-
 // A box sweep starts at the root of the collision grid with the full path available.
-// The same file handles contact cleanup after collision tests.
+// Clearing a contact manifold returns its saved contact IDs to their owner.
 #include "havok_contact_manifold.h"
 #include "single_contact_pair.h"
 
-// The fourth component of the origin holds the cell size.
+// The fourth component of the origin gives the number of fixed-point units per world unit.
 struct s_havok_sweep_grid
 {
 	__m128 origin;
@@ -46,7 +46,8 @@ struct s_havok_grid_sweep_segment
 	__m128 end;
 };
 
-// The traversal uses direction for axis reach and length for diagonal reach.
+// The traversal uses direction for splits along one or two axes. For three-axis splits,
+// length starts at three times the sum of the unscaled half extents.
 struct s_havok_grid_sweep_state
 {
 	__m128 offset;
@@ -93,7 +94,7 @@ public:
 	void havok_grid_sweep_box(s_havok_grid_sweep_input const *input_, long hit_collector, long initial_contact_collector);
 };
 
-// Convert the endpoints and box half extents to grid coordinates using the cell size divided by 65536.
+// The root uses one coordinate unit per 65536 fixed-point units for both endpoints and half extents.
 // The optional second collector receives the closest points at the start of the path.
 // @retail 0x3028c0
 void c_havok_grid_sweep_walker::havok_grid_sweep_box(s_havok_grid_sweep_input const *input_, long hit_collector, long initial_contact_collector)

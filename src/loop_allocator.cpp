@@ -137,6 +137,7 @@ inline s_loop_block *loop_block_insert(s_loop_allocator *loop, byte *address, lo
 	return block;
 }
 
+// The requested size includes the headers. Free space before the last block cannot help here.
 // @retail 0x18e560
 s_loop_block *loop_allocate_at_end(s_loop_allocator *loop, long size, char const *file, long line)
 {
@@ -160,6 +161,7 @@ s_loop_block *loop_allocate_at_end(s_loop_allocator *loop, long size, char const
 	return result;
 }
 
+// The free space at the front ends before the first block's optional debug header.
 // @retail 0x18e600
 s_loop_block *loop_allocate_at_start(s_loop_allocator *loop, long size, char const *file, long line)
 {
@@ -287,8 +289,9 @@ void loop_free(s_loop_allocator *loop, void **pointer)
 	}
 }
 
-// Resize in place if the next block leaves enough room. If a move is necessary,
-// the original block stays intact until the replacement succeeds.
+// The in-place size check starts at the regular header, even when the size includes a debug
+// header. For the last block this leaves an extra debug header's worth of space at the end.
+// If a move is necessary, the original block stays intact until the replacement succeeds.
 // @retail 0x18e340
 bool loop_reallocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line)
 {

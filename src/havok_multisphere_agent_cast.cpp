@@ -1,4 +1,4 @@
-// A multisphere cast moves each sphere along the same path from its own world centre.
+// A multisphere cast moves the selected spheres along the same path from their own world centres.
 // @flags /O2 /GL- /GX
 #include "havok_multisphere_query.h"
 
@@ -8,7 +8,8 @@ long c_havok_sphere_shape::type()
 	return 4;
 }
 
-// The cast visits spheres in reverse order and uses the first entry's agent for every sphere.
+// The cast uses the first entry's agent for every test. It counts down from entry_count - 1
+// to zero, using the counter as both sphere index and child key even if setup skipped a sphere.
 // @retail 0x2e8240
 void c_havok_multisphere_agent::havok_multisphere_agent_linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector)
 {

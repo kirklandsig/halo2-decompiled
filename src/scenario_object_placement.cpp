@@ -211,7 +211,8 @@ s_scenario_object_placement *scenario_lookup_spawn_record(long type, long index)
 	return result;
 }
 
-/* An unnamed object can persist if its type supports damage or if it is scenery with a damage model. */
+/* Bipeds, vehicles, weapons, equipment, garbage, machines, controls, crates and creatures can persist
+   by type alone. Unnamed scenery needs a model with damage data. */
 // @retail 0xd5990 standard
 bool object_placement_can_persist(long type, long tag_index)
 {
@@ -233,6 +234,7 @@ bool object_placement_can_persist(long type, long tag_index)
 	return result;
 }
 
+/* The placement type selects the palette. Return NULL if the type, palette or entry is missing. */
 // @retail 0xd58a0
 s_scenario_palette_entry *scenario_get_placement_palette_entry(s_scenario_object_placement const *datum, void *scenario)
 {
@@ -259,8 +261,8 @@ s_scenario_palette_entry *scenario_get_placement_palette_entry(s_scenario_object
 	return result;
 }
 
-/* Policy 0 allows transitions between BSPs, 1 restricts the object to its origin BSP and 2 uses the
-   placement's BSP mask. */
+/* Translate the scenario policy into the object's policy. Scenario policy 0 depends on source and type.
+   A return value of 0 allows transitions, 1 limits the object to its origin BSP and 2 uses the BSP mask. */
 // @retail 0xd5a70
 long object_placement_get_bsp_policy(s_scenario_object_placement const *datum)
 {
@@ -292,8 +294,8 @@ long object_placement_get_bsp_policy(s_scenario_object_placement const *datum)
 	return result;
 }
 
-/* Named and persistent objects can spawn at map load even when their origin BSP is elsewhere. Placement
-   flag bit 0 blocks automatic creation. */
+/* Map load includes named objects, persistent objects and any placement whose resolved policy is
+   other than 1. Placement flag bit 0 blocks automatic creation. */
 // @retail 0xd59f0
 bool object_placement_is_map_spawn(s_scenario_object_placement const *datum)
 {
@@ -318,7 +320,7 @@ bool object_placement_is_map_spawn(s_scenario_object_placement const *datum)
 	return creatable && (persistent || global);
 }
 
-/* Forcing creation bypasses the automatic placement flag. An explicit BSP mask still applies. */
+/* Creation on demand bypasses the automatic placement flag. An explicit BSP mask still applies. */
 // @retail 0xd5910
 bool object_placement_can_spawn_here(s_scenario_object_placement const *datum, bool force)
 {
@@ -341,7 +343,7 @@ bool object_placement_can_spawn_here(s_scenario_object_placement const *datum, b
 	return result;
 }
 
-/* References are sorted by BSP pair so two binary searches can isolate the matching range. */
+/* Two binary searches use the BSP pair as a key to select a range of trigger volume references. */
 struct s_scenario_cluster_reference
 {
 	long key;
@@ -358,6 +360,7 @@ bool __stdcall cluster_reference_less_than_key(s_scenario_cluster_reference cons
 	return reference->key < key;
 }
 
+/* Despite the reversed arguments, both comparisons test whether the stored key is smaller. */
 // @retail 0xd5370
 bool __stdcall cluster_reference_key_less_than(long key, s_scenario_cluster_reference const *reference)
 {
@@ -389,6 +392,8 @@ s_scenario_cluster_reference *cluster_reference_lower_bound(s_scenario_cluster_r
 	return first;
 }
 
+/* This search advances past keys greater than or equal to the requested key. Its result can
+   include other BSP pairs in the range or leave the range empty. */
 // @retail 0xd5b10
 s_scenario_cluster_reference *cluster_reference_upper_bound(s_scenario_cluster_reference *first,
 	s_scenario_cluster_reference *last, long const *key,
@@ -414,8 +419,8 @@ s_scenario_cluster_reference *cluster_reference_upper_bound(s_scenario_cluster_r
 	return first;
 }
 
-/* The object's bounds center must lie in a trigger volume listed for this BSP pair. A pair with no
-   valid references allows passage anywhere. */
+/* The object's bounds center must lie in one of the trigger volumes in the selected range.
+   If the range has no volume index other than NONE, the object can cross anywhere. */
 // @retail 0xd5390
 bool object_can_use_bsp_transition(long object_index, long key)
 {
@@ -480,6 +485,8 @@ bool object_placement_can_cross_bsp(short previous_bsp_index, short bsp_index, l
 	return result;
 }
 
+/* The object's policy selects the transition test. Only the origin and mask tests use the
+   scenario placement, which can be absent for objects from other sources. */
 // @retail 0xd54e0
 bool object_placement_can_stay(long object_index, s_scenario_object_placement const *datum, short bsp_index, short previous_bsp_index)
 {
@@ -739,6 +746,7 @@ struct s_scenario_object_bits
 	}
 };
 
+/* This repeats object_placement_can_spawn_here for the pass that fills missing BSP placements. */
 PRIVATE __forceinline bool object_placement_is_bsp_eligible(s_scenario_object_placement const *datum, bool force)
 {
 	bool creatable = !(datum->flags & 1);
@@ -841,7 +849,7 @@ void object_placement_spawn_missing_bsp_objects()
 	}
 }
 
-// Reports placement progress and creates objects for the loaded BSP when the game state allows it.
+// Skip placement only when both cutscene flags at offsets 5 and 7 are set.
 // @retail 0xd4e30
 void object_placement_on_bsp_load(void)
 {

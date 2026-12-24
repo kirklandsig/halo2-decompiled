@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // The list agent passes each collision query to the child agents in list order.
-// Each child inherits the parent's placement and carries its key, index and a link to the parent.
+// Each child inherits the parent's placement and links back to the parent.
+// The key field holds the child shape pointer. The index identifies the child in the list.
 
 #include <stddef.h>
 

@@ -36,7 +36,8 @@ struct s_location_record_view
 	byte marker_types[0x40];
 };
 
-/* The fields of an actor for its set. update_count is the number of ticks without a usable set. */
+/* The actor tracks its chosen object separately from the set it currently uses.
+   The attachment test resets update_count on success, even if the actor then fails to get a set. */
 struct s_location_record_actor_view
 {
 	byte unknown000[0x3f4];
@@ -50,8 +51,7 @@ void path_find_root_ground_point(long object_index, long *location_index, s_loca
 void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
 void actor_release_position_claims(long actor_index, bool conditional);
 
-// Takes an actor off its set, with its claims on dynamic firing points, and frees the set after its last
-// user.
+// Releases the actor's current firing position and clears its dynamic references. The last user frees the set.
 // @retail 0x26dc20
 void dynamic_firing_points_detach_actor(long actor_index)
 {
@@ -135,9 +135,9 @@ PRIVATE inline real record_dot3f(vector3f const *a, vector3f const *b)
 	return a->i * b->i + a->j * b->j + a->k * b->k;
 }
 
-// Tells whether the owner is still where it was when the set was made. The test runs at most once a tick.
-// The owner may have moved by 0.05 units for a cover set and by 0.2 for the rings. For a cover set it may
-// also have tilted by no more than about 26 degrees and turned by no more than about 8.
+// Checks the owner's ground point at most once per tick. It must still have a sector and be within
+// 0.05 units of the original point for cover or 0.2 for rings. For cover, the up and forward axes
+// must also stay within about 26 and 8 degrees of their original directions, respectively.
 // @retail 0x26dc90
 bool dynamic_firing_set_is_valid(long record_index)
 {
@@ -185,9 +185,9 @@ struct s_record_motion_view
 real vector3f_normalize_get_length(vector3f *vector);
 bool path_find_reachable_sector(point3f const *origin, point3f const *target, long sector_index, long *output_sector);
 
-// Gets the point where an actor stands at a cover marker, if it can be reached from the owner. The point is
-// 0.15 units from the marker along its up axis, and 0.25 to one side for type 1 or to the other for type 2.
-// reported_point may be null; it gets the point in the world.
+// Finds a reachable cover point at the marker's height. Add 0.15 times the horizontal part of its up axis.
+// Modes 1 and 2 also move 0.25 units left or right along the flattened marker axis. Mode 3 stays centered.
+// On success, reported_point receives the world position if supplied.
 // @retail 0x26e180
 bool dynamic_firing_points_project_marker(long record_index, s_record_motion_view const *motion, short mode, point3f *reported_point,
 	s_path_node_position *output, long *output_sector)
@@ -273,7 +273,6 @@ long dynamic_firing_points_find(long owner, short type)
 	return result;
 }
 
-// Makes the actor a user of a set, unless it is one already.
 // @retail 0x26dbd0
 void dynamic_firing_points_attach_actor(long record_index, long actor_index)
 {
@@ -486,10 +485,9 @@ struct s_record_collision_view
 	byte field_26[0x5c - 0x26];
 };
 
-// Makes a set of up to 16 points in two rings of eight around an object, at 1.2 and 2.2 times its radius. The
-// second ring is turned by 22.5 degrees. Points with something in the way or without a cluster are left out;
-// when no BSP leaf is found, the cluster that the slot already holds decides. The order of the locals and the
-// unused saved_pathfinding are there to match the original's code.
+// Traces eight spokes at 1.2 times the object's radius and eight more at 2.2 times, rotated 22.5 degrees.
+// Skips blocked traces and points without a cluster. If no BSP leaf is found, the slot keeps its old cluster.
+// The local order and unused saved_pathfinding match the original's code.
 // @retail 0x26d570
 long dynamic_firing_points_generate_rings(long object_index)
 {
@@ -565,10 +563,9 @@ long dynamic_firing_points_generate_rings(long object_index)
 	return result;
 }
 
-// Keeps an actor on a set for the object it was given, each tick. If the actor has none, it gets the rings
-// of that object, and its wait for another squad (+0x2c, actor_update_squad_reassignment) grows by 8
-// seconds. The actor gives the object up when it is in a vehicle (+0x26c), or after five seconds without a
-// usable set, which also ends the wait.
+// An actor in a vehicle (+0x26c) drops the owner. Otherwise, attaching to its rings adds eight seconds
+// to the wait for actor_update_squad_reassignment (+0x2c). A failed update detaches the actor.
+// After over five seconds of failed attachment tests, the actor drops the owner and clears the wait.
 // @retail 0x26dde0
 void __stdcall dynamic_firing_points_update_actor(long actor_index)
 {

@@ -176,9 +176,9 @@ PRIVATE inline s_decibels gain_to_decibels(real gain)
 	return decibels_pin(decibels);
 }
 
-/* Brings a channel up to date with what the game asks: its gain, its levels and its pitch. They go to the
-   stream, or to the buffers of its voice if that is not one of the standard voices, and only where they have
-   changed by a tenth of a decibel or more (1.5 steps for the pitch). keep_pitch leaves the pitch alone. */
+/* Updates stream gain, routing and pitch. Extra voices take gain through their input mix bin.
+   Unless initialization forces an update, gain changes need at least 0.1 dB and pitch changes at least
+   1.5 device steps. The keep_pitch flag skips pitch updates even during initialization. */
 // @retail 0x21fa80
 void sound_driver_channel_update(long channel_index, s_looping_channel_properties const *properties,
 	s_looping_effect_playback const *effects, bool keep_pitch)
@@ -226,6 +226,8 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 		channel->gain = gain;
 	}
 
+	/* A change in source mixing also rebuilds the sends. The left and right gains are compared
+	   with zero because the channel keeps no previous values for them. */
 	if (force || source_mixed != TEST_FIELD_BIT(channel->source_mixed) ||
 		(!source_mixed && !((decibels_distance(channel->level.value, properties->level.value) < 0.1f) &&
 			(decibels_distance(channel->level_offset.value, properties->level_offset.value) < 0.1f) &&
@@ -248,6 +250,7 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 			channel_flags &= ~0x20;
 		((byte *)channel)[3] = channel_flags;
 
+		/* With separate speaker gains, the overall level comes from the sum of their linear powers. */
 		if (field_bit_test(properties->flags, 5))
 		{
 			memcpy(parameters.speaker_gains, properties->speaker_gains, sizeof(parameters.speaker_gains));

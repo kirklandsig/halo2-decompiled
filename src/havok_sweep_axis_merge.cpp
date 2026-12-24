@@ -60,7 +60,7 @@ struct s_havok_box_renumbering
 };
 
 void __cdecl havok_array_set_capacity(void *array, long capacity, long element_size);
-// The sort takes its ordering argument by value.
+
 struct s_havok_slot_order
 {
 };
@@ -79,7 +79,7 @@ public:
 };
 
 // Copy the old run aside so the merge can overwrite it. Leave the leading sentinel
-// and any entries before the first new endpoint in place.
+// and any entries before the first new endpoint in place. New endpoints come first on ties.
 // @retail 0x2e2190
 void c_havok_sweep_axis_editor::havok_sweep_axis_merge_runs(char *objects, long first_count, long second_count, long axis)
 {

@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The behavior of an actor that drives a swarm (type 0x72) and the four that it chooses from: attack the
-   target (0x73), keep a distance from it (0x74), send a creature to take over the body of a fallen ally
-   (0x75), and scatter after losses (0x76). They only give the swarm an order; swarm_creature_update_steering
-   carries it out for each creature. */
+/* The swarm actor (0x72) can order an attack (0x73), hold distance (0x74) or scatter after losses
+   (0x76). Claiming a fallen ally's body (0x75) assigns one creature directly. The function
+   swarm_creature_update_steering gives that assignment priority over the swarm's orders. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -153,8 +152,8 @@ void __stdcall actor_behavior_swarm_scatter_stop(long actor_index, s_slot *slot)
 
 // The limits on inlining match the original's code.
 #pragma inline_depth(0)
-// Goes on until every creature is farther from the target than three quarters of the character's range, and
-// for the character's duration after that. Ends at once without a target.
+// The timer starts once every creature is at least three quarters of the scatter range from the target.
+// Scattering then lasts for the configured duration. Losing the target, swarm or settings ends it at once.
 // @retail 0x256300
 short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -352,7 +351,6 @@ void __stdcall actor_behavior_swarm_hold_distance_update_movement(long actor_ind
 	actor->swarm_order_type = 3;
 }
 
-// Chooses the best of the behaviors that a swarm can have.
 // @retail 0x256af0
 short __stdcall actor_behavior_swarm_choose(long actor_index, short level, t_slot_choice_argument active)
 {
@@ -466,9 +464,9 @@ struct s_node_view;
 void actor_prop_iterator_begin(long actor_index, s_iterator *iterator);
 s_node_view *actor_advance_contact_walk(s_iterator *iterator);
 
-// Finds the usable body nearest to the actor that no one has claimed and that has a marker pointing up, and
-// sends the free creature nearest to it there. It does so only while no more than 13 actors are active. The
-// behavior itself never runs: the result always says that it is done.
+// With AI active and at most 13 active actors, chooses the unclaimed usable body whose upward marker
+// is closest to the actor. It assigns the free creature nearest the body's origin and returns done
+// immediately, leaving the creature to approach the marker.
 // @retail 0x256810
 short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot *slot)
 {

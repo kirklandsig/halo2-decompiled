@@ -12,7 +12,6 @@ struct s_havok_hull_vertex_layout;
 struct s_havok_first_shape_vertex;
 struct s_havok_hull_coordinate_rows;
 
-// whether a ray hits the hull
 class c_havok_hull_ray_result
 {
 public:

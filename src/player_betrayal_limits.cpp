@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Two counts that this console keeps in its saved preferences and lowers over time: the betrayal score
-   (decaying_level), raised when a local player kills a teammate or helps to, and the number of betrayers
-   its players have booted (decaying_count). Too high a score marks the player's slot, and too many boots
-   take away the right to boot. The limits and times come from the network configuration. */
+/* Local players share a betrayal score (decaying_level) and a boot count (decaying_count) in saved
+   preferences. Kills and assists trigger a score check for the player's slot. Too many boot requests
+   take away the right to boot. The network configuration sets the limits and decay times. */
 
 #include "base_definitions.h"
 #include "network_configuration_records.h"
@@ -11,8 +10,8 @@
 #include <xtl.h>
 #include <string.h>
 
-/* When the score and the boot count last changed, and when both were last checked, in milliseconds. All
-   players share it. */
+/* These shared timers record when each decay interval began and when both counts were last checked,
+   in milliseconds. An assist restarts the score timer even if the score stays the same. */
 struct s_player_betrayal_timers
 {
 	dword level_time;
@@ -21,14 +20,14 @@ struct s_player_betrayal_timers
 	dword update_time;
 };
 
-/* the gamepad of a player in g_player_records, or NONE */
+/* A player in g_player_records has a gamepad index of NONE if there is no local gamepad. */
 struct s_player_gamepad_view
 {
 	byte unknown00[0x24];
 	long gamepad_index;
 };
 
-/* a slot of g_player_slots; level_reached is set while the betrayal score is at the threshold or above */
+/* The score is shared, but each slot in g_player_slots has its own threshold flag. */
 struct s_player_betrayal_slot
 {
 	byte unknown000[0x46c];
@@ -141,9 +140,8 @@ void player_betrayal_record_kill(
 	}
 }
 
-// Adds the weight of a betrayal assist to the score and checks the threshold in the same way. The sum is
-// cut to a whole number, so the default weight of 0.5 adds nothing and only restarts the time until the
-// score falls.
+// The score is truncated before and after adding the assist weight. The default weight of 0.5
+// adds no points, but the assist still restarts the decay timer and checks the slot threshold.
 // @retail 0x225910
 void player_betrayal_record_assist(
 	long player_index)

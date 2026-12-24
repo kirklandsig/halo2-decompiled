@@ -13,7 +13,7 @@ public:
 };
 
 // A positive trace gives the scalar part first. Otherwise the largest diagonal entry gives
-// the largest vector component, which keeps the divisor away from zero.
+// the vector component with the largest magnitude, which keeps the divisor away from zero.
 // @retail 0x2da2d0
 void c_component_rotation::set(hkRotation const &rotation)
 {

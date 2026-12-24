@@ -1,7 +1,6 @@
-/* The allocator behind the game's caches (src/physical_memory.cpp): it cuts a range of pages into blocks, and
-   frees the blocks that were not used for the longest time to make room for new ones. The animation,
-   geometry, texture and sound caches each own one, as do the vertex shaders, the decal vertices and the font
-   pixels. It only keeps track of the pages; the memory itself belongs to the owner. */
+/* The cache allocator in src/physical_memory.cpp tracks blocks of consecutive pages. It can evict old
+   blocks to make room for new ones. The animation, geometry, texture, sound, vertex shader, decal vertex
+   and font pixel caches each have an allocator and supply their own memory. */
 
 #ifndef PHYSICAL_MEMORY_H
 #define PHYSICAL_MEMORY_H
@@ -30,11 +29,10 @@ typedef byte (__stdcall *physical_block_state_proc)(long block_index);
 
 class c_data_allocator;
 
-/* The allocator. The data array of its blocks follows it in memory.
-   state: how two places for a new block are compared (physical_memory_allocator_reserve), 0 to 2.
-   page_shift: the size of a page as a power of two.
-   time: the clock, which advances once a frame.
-   limits: for each minimum age, the smallest number of pages that could not be found in this frame. */
+/* The block data array follows the allocator in memory. The page size in bytes is 2 to the power page_shift.
+   In physical_memory_allocator_reserve, state 0 favors older ranges, 1 weighs age against size and
+   other values favor fewer pages per tick of age. The clock advances each frame. For each age from
+   0 to 7, limits records the smallest failed page count this frame. Age 0 bypasses the limit. */
 struct s_physical_object
 {
 	void set_page_count(long pages);
@@ -67,16 +65,18 @@ inline s_physical_object *physical_memory_new(const char *name, long page_count,
 	return physical;
 }
 
-/* the pages of the blocks that are busy or were used within the last age ticks of the clock */
+/* Counts pages in busy blocks and blocks whose age in ticks is at most age. */
 long physical_memory_used_pages(s_physical_object *physical, long age);
 
-/* gets a block for size bytes, or NONE; blocks used within the last type ticks of the clock stay */
+/* Reserves enough pages for size bytes and returns the block handle or NONE. Busy blocks and blocks
+   at most type ticks old stay in place. */
 long __stdcall physical_memory_allocator_reserve(s_physical_object *physical, long size, long type);
 
-/* restarts the clock when it has reached its end, and keeps the ages of the blocks */
+/* Advances the clock past its maximum by resetting it to 257. Block ages advance one tick and
+   are capped at 257 ticks. */
 void physical_memory_reset_time(s_physical_object *physical);
 
-/* frees every block */
+/* Frees even busy blocks. */
 void physical_memory_flush(s_physical_object *physical);
 
 /* starts a new frame: the clock advances and the limits are lifted */

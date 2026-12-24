@@ -178,16 +178,15 @@ __forceinline long portal_path_scaled_gain(long curve, s_decibels gain, real sca
 	return portal_path_curve_gain(curve, s_decibels(0xc2800000ul), gain, scale);
 }
 
-/* Silent at the range and full at no distance, along the smooth step. */
+/* Gain falls smoothly from full at zero distance to silence at the edge of the range. */
 __forceinline long portal_path_gain(real distance, real range)
 {
 	return portal_path_scaled_gain(3, s_decibels(0ul), portal_path_fraction(range, 0.0f, distance, false));
 }
 
-// Lists the ambient loops in range by distance, with the nearest portal that leads to each. The loop of the
-// point's own cluster has distance 0 and gets the nearest portal out of it. Portals with flag 8 or 0x20 are
-// ignored. The gains, portals, clusters and count are optional; without a count, the places of loops that
-// are out of range are filled with NONE and silence.
+// Lists loops by shortest path, adding cluster travel to portal distance. The local loop has distance
+// zero and uses the nearest exit to a different sound. Portal flags 8 and 0x20 exclude a path.
+// The gains, portals, clusters and count are optional. Without count, unused slots get NONE and silence.
 // @retail 0x18d730
 void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)

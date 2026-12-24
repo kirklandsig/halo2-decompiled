@@ -54,7 +54,7 @@ s_cache_file *cache_file_from_type(long type)
 	return result;
 }
 
-/* the slots from first to last have files of size bytes */
+/* The slot range includes both endpoints. The size limit is in bytes. */
 struct s_cache_file_limits
 {
 	long first;
@@ -89,7 +89,7 @@ static __forceinline s_cache_file_limits const *cache_file_limits_find(long inde
 	return result;
 }
 
-// Returns the size of the file of a slot, or 0.
+// Returns the slot capacity in bytes, or zero for an unknown slot.
 __forceinline long cache_file_size_limit(long index)
 {
 	long result = 0;
@@ -159,6 +159,7 @@ bool cache_file_header_read(long index)
 	cache_file_path_from_slot(index, path, sizeof(path));
 	s_cache_header *header = cache_file_get_header(file);
 	async_read_queue_task(*(s_file_handle *)&file->handle, header, 0x800, 0, 0, 6, (dword *)&bytes_read, &done);
+	/* The repeated completion test matches the original code. */
 	if (!done)
 	{
 		while (!done)
@@ -188,9 +189,9 @@ __forceinline FILETIME cache_file_current_time(void)
 
 __declspec(noinline) bool cache_file_slot_precedes(long first_index, long second_index);
 
-// Tells whether the second slot is a better choice to overwrite than the first. It is if its map was used
-// longer ago, if its file is larger, or if its time lies in the future. A first slot with a time in the
-// future stays the choice. An index of NONE is no slot, and any slot is better than that.
+// Prefers the second slot for replacement if it has an older timestamp, a higher size limit or a future
+// timestamp. A future timestamp on the first slot overrides all three tests. A first index of NONE
+// always returns true, even when both indices are NONE.
 // @retail 0x214ac0
 bool cache_file_slot_precedes(long first_index, long second_index)
 {

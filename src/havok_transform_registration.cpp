@@ -27,7 +27,8 @@ void __cdecl havok_transform_query_penetrations(void const *a, void const *b, vo
 void __cdecl havok_transform_query_closest_points(void const *a, void const *b, void const *input, void *collector);
 void __cdecl havok_transform_query_linear_cast(s_havok_transform_query_side const *description, c_havok_typed_shape_view **other, s_havok_transform_cast_table **dispatcher, long collector, long second_collector);
 
-// Kind 21 selects the transform shape. The wildcard -1 matches every shape kind.
+// Kind 21 selects the transform shape. The wildcard -1 matches kinds 1 through 31.
+// The second registration gives two transform shapes the ordinary handlers.
 // @retail 0x2ed700
 void __cdecl havok_transform_agent_register(s_havok_collision_dispatcher *table)
 {

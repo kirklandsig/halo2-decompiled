@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* The rules that keep a dead player from respawning: no lives left, as many living players as the options
-   allow (living_player_limit), or a team that would outnumber the smallest one. */
+/* A dead player may be out of lives or have to wait for a place under the living player limit.
+   Team balancing can impose a second limit based on the smallest team. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -63,9 +63,9 @@ bool player_is_out_of_lives(long player_index)
 	return result;
 }
 
-// Tells whether a dead player must wait because the living players and those who died earlier fill all the
-// places that living_player_limit allows. In a team game only the player's own team counts. Of two players
-// who died at the same time the one with the lower number goes first.
+// Living players take places under living_player_limit first. Dead players with lives left take the
+// remaining places in order of death, with lower player indices first on ties. In a team game only
+// teammates compete for these places. Returns true if the player must wait.
 // @retail 0x15d770
 bool player_respawn_is_queued(long player_index)
 {
@@ -133,9 +133,9 @@ struct s_respawn_options
 
 bool game_engine_team_has_players(long team);
 
-// Tells whether a dead player must wait to keep the teams even, if the options ask for it. A team may have as
-// many living players as the smallest team has players still in play, but at least two. Those of the team who
-// died earlier go first.
+// With team balancing on, count living players and those able to respawn under living_player_limit.
+// The smallest count among teams with players sets the cap, with a minimum of two. On larger teams,
+// living players and then teammates with lives left in death order take priority, even those queued.
 // @retail 0x15d920
 bool player_respawn_is_balance_limited(long player_index)
 {

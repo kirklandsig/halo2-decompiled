@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The steering of actors that drive a vehicle which turns in circles. It takes the best clear arc, forward
-   or in reverse, on the turning circles to the left and right. In the actor, +0x654 holds the turn (valid
-   when +0x678 is set), +0x668 the heading on the last tick, +0x670 and +0x674 the throttle of this tick and
-   of the last. */
+/* Drivers choose between forward and reverse arcs on the left and right turning circles.
+   The actor stores the turn at +0x654 while +0x678 is set and the last heading at +0x668.
+   Offsets +0x670 and +0x674 hold the current and previous nonnegative throttle before output limits. */
 
 #include "base_definitions.h"
 #include "normalize3d.h"
@@ -14,7 +13,7 @@
 #include "path_obstacles_and_smoothing.h"
 #include <math.h>
 
-/* the part of the character's settings for its vehicle that shapes the turning circles */
+/* These character settings determine the turning radius and when to use a quarter turn. */
 struct s_actor_vehicle_turn_settings
 {
 	byte field_0[0x20];
@@ -22,9 +21,9 @@ struct s_actor_vehicle_turn_settings
 	real minimum_tangent_distance;
 };
 
-/* An arc on the left or right turning circle. arc_angle is in radians, negative in reverse.
-   ends_moving_away says that the vehicle leaves the arc moving away from the waypoint. exit_direction is
-   the facing at the end. */
+/* arc_angle is in radians and is negative in reverse. exit_direction is the facing at the end.
+   For tangent turns, ends_moving_away compares the final travel direction with the direction
+   to the waypoint from the start of the turn. Quarter turns always leave it false. */
 struct s_actor_vehicle_turn
 {
 	byte uses_left_circle;
@@ -38,9 +37,9 @@ struct s_actor_vehicle_turn
 	byte field_1a[0xe];
 };
 
-// Rates a turn from 10 downward. Long arcs lose, and so do turns in reverse or away from the waypoint, the
-// more the faster the vehicle moves forward and the farther the waypoint is. An exit direction that agrees
-// with the next path segment keeps the rating, one against it halves it.
+// Scores start at 10 and fall as the absolute turn angle grows. Reverse turns and turns away from
+// the waypoint lose more as forward speed and the distance from the circle center to the waypoint grow.
+// Facing along the next path segment preserves the score. Facing against it halves the score.
 // @retail 0x298c30
 void actor_vehicle_score_turn(long object_index, s_actor_vehicle_turn_settings const *settings, real center_distance,
 	real forward_speed, s_actor_vehicle_turn *turn, point2f const *next_direction)
@@ -71,7 +70,7 @@ void actor_vehicle_score_turn(long object_index, s_actor_vehicle_turn_settings c
 		turn->score = rating;
 }
 
-/* the turns that actor_vehicle_generate_turns found last: up to four for each of the two circles */
+/* actor_vehicle_generate_turns stores up to four turns for each of the two circles. */
 s_actor_vehicle_turn g_actor_vehicle_turn_candidates[8];
 short g_actor_vehicle_turn_candidate_count;
 
@@ -90,7 +89,7 @@ real arccosine_clamped(real cosine);
 __forceinline void point2f_offset_along_vector(point2f const *point, real distance, point2f const *direction, point2f *result);
 inline void point2f_set(point2f *point, real x, real y);
 
-/* the planar distance between two points. The mix of precisions is there to match the original's code. */
+/* The distance calculation mixes precisions to match the original's code. */
 static __forceinline real point2d_distance(point2f const *a, point2f const *b)
 {
 	double dx = (double)a->x - b->x;
@@ -99,7 +98,7 @@ static __forceinline real point2d_distance(point2f const *a, point2f const *b)
 	return (real)w;
 }
 
-/* a planar rotation by a given sine and cosine */
+/* Rotates a planar vector using the supplied sine and cosine. */
 static __forceinline void rot2d_sc(point2f const *in, real s, real c, point2f *out)
 {
 	point2f_set(out, c * in->x - s * in->y, in->y * c + in->x * s);
@@ -242,13 +241,13 @@ struct s_vehicle_turn_obstacle
 	real radius;
 };
 
-/* the obstacles near the vehicle; the same layout as s_obstacle_list */
+/* The nearby obstacles have the same layout as s_obstacle_list. */
 struct s_vehicle_turn_obstacles
 {
 	short field_0;
 	short entry_count;
 	byte field_4[8];
-	s_vehicle_turn_obstacle obstacles[64]; // obstacle_list_add stops at 64
+	s_vehicle_turn_obstacle obstacles[64]; // obstacle_list_add stops at 64.
 };
 
 short path_get_sector_node_index(long sector_index);
@@ -262,7 +261,8 @@ __forceinline s_pathfinding_data *pathfinding_get_active_table()
 	return pathfinding;
 }
 
-// Gives the unit direction from one point to another and returns their distance, or 0 when they coincide.
+// Returns the distance and writes the unit direction. Below 0.0001 it returns zero and leaves
+// the unscaled displacement in direction.
 __forceinline real point3f_direction_and_distance(point3f const *from, point3f const *to, vector3f *direction)
 {
 	direction->i = to->x - from->x;
@@ -305,10 +305,9 @@ __forceinline void point2f_offset_along_vector(point2f const *point, real distan
 	result->y = distance * direction->y + point->y;
 }
 
-// Follows a turn in steps of 45 degrees and returns whether it is clear; always so without a known sector.
-// One blocked side of the vehicle costs a fifth of the score. A blocked middle, or two blocked sides, cut
-// the arc short and lower the score to match. The deepest overlap with an obstacle lowers it too, but
-// bipeds of hostile teams do not count as obstacles.
+// Traces up to 45 degrees per step. Without a known sector the turn counts as clear.
+// Each blocked side costs a fifth of the score. A blocked center or two blocked sides stop the trace
+// at that step and scale the score by the fraction of steps completed before it.
 // @retail 0x299460
 bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s_actor_vehicle_turn_settings const *settings,
 	point3f const *position, vector3f const *facing, vector3f const *left,
@@ -432,6 +431,8 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 			left_point = next_left_point;
 			right_point = next_right_point;
 		}
+		// The deepest overlap blocks an otherwise clear turn and reduces its score.
+		// Bipeds controlled by hostile actors are skipped.
 		if (is_clear && obstacle_list)
 		{
 			short worst_index = NONE;
@@ -546,10 +547,9 @@ __forceinline void vector3f_normalize_horizontal(vector3f *vector)
 	}
 }
 
-// Steers a vehicle along a turn. While the actor cannot update its path, the last turn goes on until the
-// vehicle nearly faces its exit direction or is past it. Otherwise it takes the best clear candidate; the
-// one of the last tick gets a quarter more score, and one that is not clear may still win with its lowered
-// score. Without any turn the vehicle stops and reports that it is blocked.
+// When path updates are disabled, keep the turn until the vehicle nearly faces or passes its exit.
+// A new selection gives the previous candidate index a 25 percent bonus. A blocked turn can win
+// if it still ranks first after a penalty. If no score is positive, report the path as blocked.
 // @retail 0x29a190
 void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f const *waypoint_offset, vector3f *facing_out,
 	short *movement_axis_out, real *throttle_out, bool *is_blocked_out, bool *reached_waypoint, short pass)

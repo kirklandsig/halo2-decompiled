@@ -5,7 +5,7 @@
 #include "base_definitions.h"
 #include "online_y_menu.h"
 
-// a player of the cache; flag 1 says that the player has changes to be written
+// Flag 1 marks a cached player with changes to write.
 struct s_player_configuration_cache_entry
 {
 	s_recent_player player;
@@ -21,7 +21,7 @@ struct s_player_configuration_cache_entry
 	};
 };
 
-// one statistic of a player: type 4 is the name and type 1 a number
+// Type 4 carries the player's name and type 1 carries a number.
 struct s_cache_property
 {
 	long unknown00;
@@ -30,7 +30,6 @@ struct s_cache_property
 	long unknown0c;
 };
 
-// the statistics of one player
 struct s_cache_property_record
 {
 	byte identity[12];
@@ -41,9 +40,9 @@ struct s_cache_property_record
 
 long __stdcall player_configuration_cache_find(const void *identity, long *position);
 
-// Clears the changed mark of every cached player whose statistics were written. A record counts only if it
-// has the form that player_configuration_cache_build_write_requests gives it: type 0x61 with a name and
-// three numbers.
+// After a successful write, clear the changed flag for cached players whose records match the format
+// from player_configuration_cache_build_write_requests. Type 0x61 requires a name and three numbers.
+// Only the property types are checked, so changes made during the write also lose their flag.
 // @retail 0x80d70
 void player_configuration_cache_finish_write(s_cache_property_record *records, long count)
 {

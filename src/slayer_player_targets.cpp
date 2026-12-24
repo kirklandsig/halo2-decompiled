@@ -28,9 +28,8 @@ struct s_slayer_state
 
 s_slayer_state *g_slayer_game_state;
 
-/* the engine object */
 c_kill_scoring_engine g_kill_scoring_engine_object;
-/* the pointer to the engine that is copied into g_game_engine_table at start-up (globals.cpp) */
+/* At startup, globals.cpp copies this pointer into g_game_engine_table. */
 c_game_engine *g_kill_scoring_mode_engine = &g_kill_scoring_engine_object;
 
 static inline s_slayer_player_view *player_get_2bbf(long player_index)
@@ -38,7 +37,7 @@ static inline s_slayer_player_view *player_get_2bbf(long player_index)
 	return (s_slayer_player_view *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_slayer_player_view));
 }
 
-// Sets up the engine for a map: clears its state in the match.
+// Clears the Slayer state for the new map.
 // @retail 0x2bbf50
 bool c_kill_scoring_engine::v23()
 {

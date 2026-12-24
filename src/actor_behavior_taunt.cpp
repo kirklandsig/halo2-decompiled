@@ -16,8 +16,8 @@ struct s_slot_79_state
 	byte unknown0e[0x40 - 0xe];
 };
 
-/* The taunt settings of a character, as character_taunt_settings_get returns them: the damage it takes and
-   the seconds a taunt lasts. Zero stands for the default. */
+/* The character's taunt settings give the damage threshold and duration in seconds.
+   Nonpositive values select the defaults. */
 struct s_character_79_view
 {
 	byte unknown0[4];
@@ -25,7 +25,6 @@ struct s_character_79_view
 	real duration;
 };
 
-/* the field of an actor that the taunt uses */
 struct s_actor_79_view
 {
 	byte unknown000[0x318];
@@ -61,9 +60,9 @@ void *actor_get_character_weapon_settings(long actor_index, long key);
 short actor_behavior_find_level(long owner_index, short type);
 bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy_radius, real friendly_radius, short *count_out);
 
-// Picks one of three weapon slots for the unit, by the target's distance and strength, unless the actor is in
-// combat state 2. A slot counts when the unit has its marker and the character has settings for its weapon.
-// For slot 2 the weapon in slot 1 is looked up, as in the original.
+// Unless firing_state is 2, the actor chooses among three slots by target strength and distance.
+// Each needs a marker and weapon settings. Slots 1 and 2 use different markers but both look up
+// the weapon in slot 1, as in the original.
 // @retail 0x257320
 short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *slot)
 {
@@ -110,7 +109,7 @@ short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *s
 			if (second_settings)
 			{
 				short enemy_count = 0;
-				/* more than three enemies close to the target and no ally near it */
+				/* Prefer slot 1 for four or more enemies within 2.5 units and no ally within 3. */
 				if (actor_is_blast_area_safe(actor_index, target_position, 2.5f, 3.f, &enemy_count) && enemy_count > 3)
 					chosen_slot = 1;
 			}
@@ -119,7 +118,7 @@ short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *s
 		{
 			goto done;
 		}
-		/* the weapon slots that the unit is to change to, primary and secondary */
+		/* Request the chosen primary slot and no secondary weapon. */
 		unit[0x216] = (byte)chosen_slot;
 		unit[0x217] = 0xff;
 	}
@@ -127,8 +126,8 @@ done:
 	return g_actor_behavior_choose_weapon_done;
 }
 
-// Priority 3 when the unit is free to act and the damage since the last taunt is over the character's limit,
-// 0.35 by default.
+// A grounded unit free to act gets priority 3 if it has taunt settings and the damage since
+// its last taunt exceeds the threshold (default 0.35).
 // @retail 0x257160
 short __stdcall actor_behavior_taunt_priority(long actor_index)
 {
@@ -179,8 +178,8 @@ bool __stdcall actor_behavior_taunt_start(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Has the unit play its melee flurry (request 0x34) again and again until the time is up. One in progress is
-// played to its end.
+// Repeats the melee flurry (request 0x34) until time runs out and lets the last flurry finish.
+// The timer advances only when the unit reports its current animation.
 // @retail 0x257290
 short __stdcall actor_behavior_taunt_evaluate(long actor_index, s_slot *slot, bool active)
 {

@@ -49,9 +49,9 @@ struct s_ai_projectile_event_search
  long current_time;
 };
 
-// Positive noise types trigger reports for impacts (2) and explosions (3). Callers pass 1 for unused.
-// Events of the same kind less than one unit apart share a record. For the first second, repeats
-// only update the average position. Later repeats alert actors again. Records expire after four seconds.
+// Callers pass 1 for unused. Positive noise types enter the history as impacts (2) or explosions (3).
+// Repeats of the same kind less than one unit away are averaged through the first second. Later repeats
+// replace the position and dispatch again. The original sound type and four-second expiry stay fixed.
 // @retail 0x1ca690
 void __stdcall ai_report_projectile_event(long projectile_index, void const *event_position, short event_kind, short noise_type, long unused)
 {

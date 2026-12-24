@@ -28,10 +28,9 @@ bool actor_retreat_position_is_exposed(long actor_index, s_follow_search_state *
 void actor_find_retreat_position(long actor_index, s_follow_search_state *state);
 
 #pragma inline_depth(0)
-// Runs the retreat. The actor needs a new position when it has none, when it lost its claim on it, when the
-// threat can see it, or when it has arrived and is still in danger or its forced time is not over. An actor
-// that arrives in safety stays there. Returns 1 to go on, or 0 when nothing threatens the actor or no
-// position was found. The plain pool lookup, the jumps and the pragma match the original's code.
+// A missing destination or claim, or arriving while retreat is still required, calls for a new position.
+// Path updates stop at safety and skip exposure checks during forced retreat. Returns 1 to continue or
+// 0 if neither threat remains or the search fails. The lookup, jumps and pragma match the original's code.
 // @retail 0x1aff10
 long __stdcall actor_behavior_retreat_move(long actor_index, s_slot *slot)
 {

@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Spawns the swarm that an effect asks for: works out its place, creates and activates its actor, notes the
-   request in a slot of g_swarm_spawn_slots and launches the first creature. */
+/* Sets up a swarm for an effect, requests activation of its actor and records the source and
+   launch settings in g_swarm_spawn_slots. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -12,9 +12,9 @@
 struct s_actor_position_state;
 struct s_squad_starting_location;
 
-/* The placement that swarm_build_spawn_placement constructs and fills (there s_actor_position_state, 0x64
-   bytes). With spawn_flags 2, swarm_spawn_creature throws each creature in a random direction; with 4, it
-   faces the way that the placement gives. */
+/* swarm_build_spawn_placement fills this 0x64-byte record as an s_actor_position_state.
+   With spawn_flags set to 2, swarm_spawn_creature throws each creature in a random direction.
+   With 4, the creature faces the direction given by the placement. */
 struct s_swarm_effect_placement
 {
 	long flags;
@@ -97,9 +97,9 @@ static __forceinline real random_real_range(dword *seed, real lower, real upper)
 	return lower + (upper - lower) * random;
 }
 
-// Creates a swarm at the effect's place, fills the slot and launches the first creature at a random speed
-// between the two given. The swarm has three creatures, thrown in random directions, if the delay is at most
-// one tick, and otherwise a single one.
+// A delay of at most one tick requests three creatures thrown in random directions.
+// Longer delays request one facing along the effect's forward axis. In either case the first
+// creature in the list gets a new forward velocity at a random speed within the given limits.
 // @retail 0x2902b0
 void __stdcall swarm_initialize_spawn_slot(long character_index, long delay_ticks, long source_object_index, long node_index,
 	real minimum_speed, real maximum_speed, transform4x3f const *matrix, short slot_index)

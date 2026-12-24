@@ -1,14 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
 /* The message of the day: it is downloaded at logon, unpacked, and kept in n:\message_of_the_day.dat, from
    where the menus read it. The file holds the message (0x200 bytes) and then a list of up to 32 lines, both
-   only in the language of the console. */
+   in the game language. */
 
 #include "base_definitions.h"
 #include "files.h"
 #include <string.h>
 #include "pending_messages.h"
 
-/* the request that downloads the message of the day; bit 1 of its flags says that there is a message */
+/* Bit 1 of the request flags lets the menus try the saved file even if the download failed. */
 struct s_message_of_the_day_definition;
 extern s_message_of_the_day_definition g_message_of_the_day_definition;
 s_pending_message_header g_online_daily_message_request =
@@ -42,8 +42,7 @@ void message_of_the_day_get_file(s_file_path_record *file)
 	file_ref_set_name(file, g_message_of_the_day_filename);
 }
 
-// Tells whether the request for the message has ended since the logon. This is true after a failed download
-// too: then the file from an earlier download is used.
+// Checks whether the request allows reading the message. The file itself may still be missing.
 // @retail 0x8ca50
 bool message_of_the_day_available(void)
 {
@@ -54,9 +53,8 @@ bool message_of_the_day_available(void)
 
 #include "language.h"
 
-// Writes the message and the list of lines in the language of the console to the file. messages has places
-// for the message in nine languages (0x200 bytes each) and then for the list in nine languages (0x4004 bytes
-// each). A file that could not be written in full is deleted.
+// Saves the text in the game language, using the console setting if the language is unset. The messages
+// (nine of 0x200 bytes each) precede the nine lists (0x4004 bytes each). A failed write deletes the file.
 // @retail 0x8c900
 bool __stdcall message_of_the_day_save(const byte *messages)
 {
@@ -120,7 +118,9 @@ static __forceinline bool message_of_the_day_seek(s_file_path_record *file, dwor
  return file_ref_seek(file, position, silent);
 }
 #pragma inline_depth(8)
-// Reads the message from its file (any mode but 1), or a line picked at random from the list (mode 1).
+
+// Mode 1 picks a random line. It rejects counts above 32 but still reads the first slot for a count of zero.
+// All other modes read the message at the start of the file.
 // @retail 0x8ca70
 bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 {
@@ -195,8 +195,8 @@ struct s_message_of_the_day_definition
  } handlers[2];
 };
 
-/* Called when the download failed. The answer yes means that it is not tried again and that the message
-   counts as there, so that the file from an earlier download is used. */
+/* Accepts the saved file as a fallback after a failed or rejected download. Returning true suppresses
+   the retry at this stage. An incomplete transfer may already have queued another attempt. */
 static bool __stdcall message_of_the_day_skip_retry(const byte *request)
 {
  return true;
@@ -213,8 +213,8 @@ s_message_of_the_day_definition g_message_of_the_day_definition =
 };
 
 // Unpacks the downloaded message and saves it to the file. The packed data follows a header of 16 bytes and
-// must unpack to 0x25224 bytes: the message and the list in nine languages. The local kind is the result of
-// the request, 1 for success.
+// must report an unpacked size of 0x25224 bytes for all nine languages. Here kind holds the request result
+// (1 for success), distinct from the request kind at offset 8.
 // @retail 0x8c790
 bool __stdcall message_of_the_day_received(const byte *request)
 {

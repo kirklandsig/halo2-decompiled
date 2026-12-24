@@ -1,5 +1,5 @@
-/* Signing a local player slot in and out, with a player profile and with an online user
-   (player_slot_sign_in.cpp). */
+/* Each controller keeps a profile and an optional online user for sign-in.
+   The slot tracks the pending sign-in or sign-out until the online task finishes. */
 #ifndef PLAYER_SLOT_SIGN_IN_H
 #define PLAYER_SLOT_SIGN_IN_H
 
@@ -8,10 +8,11 @@
 #include "screen_widgets.h"
 #include "globals.h"
 
-/* Is called with the player slot and whether it has signed in. */
+/* The callback receives the slot index. The signed_in argument is true for an immediate local
+   sign-in or sign-out and false even when an online task succeeds. */
 typedef void (__stdcall *player_sign_in_callback)(long player, bool signed_in);
 
-/* The profile and online user a player slot signs in with (0x264 bytes, at +0x208 of the slot). */
+/* The sign-in data occupies 0x264 bytes at offset 0x208 in the slot. */
 struct s_player_slot_profile
 {
 	s_player_slot_profile();
@@ -34,11 +35,11 @@ struct s_player_slot_profile
 	XONLINE_USER user;
 	dword value258;
 	player_sign_in_callback callback;
-	/* the online task that is running: 1 signs in, 2 signs out */
+	/* Task 1 signs in and task 2 signs out. Zero means idle. */
 	long task_type;
 };
 
-/* The fields of a player slot that signing in uses. */
+/* Bit 4 marks a signed-in profile and bit 5 marks an online user. */
 struct s_player_slot_sign_in_view
 {
 	dword flags0 : 4;
@@ -50,7 +51,7 @@ struct s_player_slot_sign_in_view
 	byte unknown46c[0xc70 - 0x46c];
 };
 
-/* The session user of a player slot, NONE when no player has the slot. */
+/* The session user index is NONE when the slot has no session user. */
 struct s_player_slot_view_04
 {
 	byte unknown00[4];
@@ -58,13 +59,12 @@ struct s_player_slot_view_04
 	byte unknown08[0xc70 - 8];
 };
 
-/* Returns the sign-in profile of a player slot. */
 inline s_player_slot_profile *player_slot_profile_get(long player)
 {
 	return &((s_player_slot_sign_in_view *)g_player_slots)[player].profile;
 }
 
-/* Returns the controller after a controller, or NONE after the last and for NONE. */
+/* Returns the next controller index, or NONE for any input outside 0 through 2. */
 inline long next_controller_index(long index)
 {
 	long next = NONE;

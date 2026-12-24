@@ -9,7 +9,7 @@
 #include "pending_messages.h"
 #include "online_tasks.h"
 
-/* the same as crc32_begin, which the original has inline here */
+/* The original inlines crc32_begin here. */
 static inline void crc_new_inlined(dword *crc_reference)
 {
 	*crc_reference = 0xffffffff;
@@ -58,8 +58,9 @@ void pending_messages_reset(void)
 	} while (i < 32);
 }
 
-// Queues a message to be sent and returns its index. For requests of kinds 1 and 2 the first four bytes of
-// the data become a checksum of the whole data, these bytes included. There is no check for a full queue.
+// Queues an upload and returns its index. For kinds 1 and 2 the checksum covers the entire buffer
+// with the first four bytes set to 0xff. The checksum then replaces those bytes. The caller must
+// leave room in both the table and the queue.
 // @retail 0x8e500
 long pending_message_add(long size, s_pending_message_header *header, void *data)
 {
@@ -139,10 +140,9 @@ PRIVATE __forceinline void pending_message_free_payload(long offset)
 }
 #pragma optimize("", on)
 
-// Ends a pending message with a result (the numbers stand at s_pending_message_header): closes its task,
-// tells its request and takes it off the queues, where the messages behind it move up. A request of kind 4
-// also gives back its memory, unless it was queued again. The table is read as an array of longs to match the
-// original's code.
+// Closes the task, reports the result to the request and removes the message from both queues.
+// Kind 4 returns its borrowed memory unless the request has another pending message.
+// Reading the table as an array of longs matches the original's code.
 // @retail 0x8e0f0
 void __stdcall pending_message_finish(long index, long result)
 {
@@ -186,8 +186,9 @@ struct s_pending_payload_header;
 long pending_message_request_validate(s_pending_message_header *request, const s_pending_payload_header *payload, dword size);
 long online_storage_get_download_sizes(long task_index, dword *size, dword *transferred);
 
-// Ends the message of a finished online task. status is 0 for success or an error from 1 to 6. A download to
-// memory (task type 0x2a) must also fit the buffer, be complete and pass pending_message_request_validate.
+// Finds the message by task index. Status 0 means success, 1 to 6 map to results 2 to 7, and other
+// statuses give result 2. A download to memory (task type 0x2a) must also fit the buffer, be complete
+// and pass pending_message_request_validate.
 // @retail 0x8e5e0
 void pending_message_transfer_finished(long status, long task_index)
 {

@@ -7,7 +7,7 @@
 #include "base_definitions.h"
 #include "job_queue.h"
 
-/* how many pixels the second character moves when it follows the first */
+/* The offset moves the second character by this many pixels when it follows the first. */
 struct s_kerning_pair
 {
 	byte first_character;
@@ -43,12 +43,11 @@ struct s_font_cache_entry
 	long task;
 };
 
-/* the font file of each font that the font table names, or -2 where it names none; a file that is named twice
-   is loaded once */
+/* Each table slot holds a file index or -2 for an unused slot. Identical names share a file index. */
 extern long g_font_index_table[11];
 
-/* Gets the header of a font file and waits for it if it is still being read. NULL for an index out of range
-   or a font that was not loaded. */
+/* Gets the header for a file index, waiting if needed. Returns NULL for an out-of-range index or an
+   entry with neither pending nor done set. A completed task can still have failed to open the file. */
 s_font_header *font_get(long font_index);
 
 #include "font_loading_storage.h"

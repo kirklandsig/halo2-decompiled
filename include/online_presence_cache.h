@@ -8,14 +8,14 @@
 #include <xtl.h>
 #include <xonline.h>
 
-/* a user and the id and name of the user's clan (both empty without one) */
+/* An empty name and zero clan id can mean either no clan or a failed lookup. */
 struct s_presence_name_cache_entry
 {
 	XUID user;
 	XUID team;
 	wchar_t name[16];
 	dword time;  /* when the clan was looked up, in milliseconds */
-	long state;  /* 0 free, 1 waits to be looked up, 2 being looked up, 3 known */
+	long state;  /* States 0 to 3 mean free, queued, in progress and complete. */
 };
 
 struct s_presence_name_cache

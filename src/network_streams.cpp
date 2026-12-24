@@ -530,8 +530,9 @@ void c_network_reliable_stream::advance_acknowledgements()
 	}
 }
 
-// The connection reserves space in bits for the sequence and acknowledgement fields.
-// Up to eight gaps before the newest packet fit in a single byte.
+// The connection uses this bit count to reserve space for the packet header.
+// A window of up to nine packets needs at most eight bits to mark gaps before the newest packet.
+// The actual header length varies with the gap format and includes an eight-bit acknowledgement number.
 // @retail 0x95df0
 long c_network_reliable_stream::v3(long a, long b)
 {
@@ -611,6 +612,8 @@ long c_network_reliable_stream::read_acknowledgement(long *message_sequence, lon
 	return 0;
 }
 
+// Leave skipped packets unmarked so the next acknowledgement reports them as missing.
+// A packet that arrives out of order fills its own gap.
 // @retail 0x96860
 void c_network_reliable_stream::mark_received(long sequence)
 {
@@ -854,7 +857,8 @@ bool c_network_reliable_stream::get_next_send(long *type, long *sequence, long *
 }
 
 /* The connection gets event 1 for delivery in order or 3 for loss. While a packet is pending,
-   a later delivery can be reported early as event 4. It then produces event 2 on its turn. */
+   a later delivery can be reported early as event 4. It then produces event 2 on its turn.
+   The scan for early deliveries skips the newest packet. */
 // @retail 0x965e0
 long c_network_reliable_stream::get_next_event(long *sequence, long *size, long *time)
 {
@@ -946,7 +950,8 @@ static __forceinline bool reliable_stream_can_retire_oldest(c_network_reliable_s
 	return result;
 }
 
-// A packet marked lost stays in the window for a late acknowledgement until its retention time expires.
+// A lost packet can retire on a late acknowledgement or once its age reaches the current timeout
+// plus the extra retention time.
 // Forced retirement skips the wait but still requires the connection to have processed the packet.
 // @retail 0x96ce0
 bool __stdcall reliable_stream_retire_oldest(c_network_reliable_stream *stream, bool force, long *type, long *sequence)
@@ -1037,6 +1042,8 @@ static inline void stream_begin_payload(s_bitstream *stream)
 	}
 }
 
+// Start a zeroed message buffer so unused bits in the final byte are zero for the checksum.
+// The mode checks after setting write mode match the original's code.
 static __forceinline void stream_begin_writing(s_bitstream *stream, void *buffer, long capacity)
 {
 	stream->data = (byte *)buffer;

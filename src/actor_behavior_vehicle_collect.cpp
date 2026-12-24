@@ -1,12 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
-/* Part of the behavior with which a driver fetches an ally on foot (type 0x59, the rest is in
-   actor_behavior_vehicle_crew.cpp): the test that ends the drive and starts the entry into the vehicle. */
+/* A driver fetching an ally on foot (type 0x59) stops near the ally and starts the
+   vehicle entry behavior for the driver's own vehicle. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_actor.h"
 
-/* what the behavior keeps in its slot */
+/* The driver checks the distance to the chosen ally only after starting the approach. */
 struct s_slot_59_view
 {
 	s_slot_header header;
@@ -48,8 +48,9 @@ short __stdcall actor_behavior_vehicle_collect_priority(long actor_index);
 bool __stdcall actor_hold_position(long actor_index);
 short __stdcall actor_behavior_vehicle_collect_evaluate(long actor_index, s_slot *slot, s_slot *next);
 
-// Within twice the settings' radius of the ally, stops and starts the behavior for entering a vehicle (type
-// 0x4c) with the actor's own vehicle. Ends when there is no ally or no more need for one.
+// Ends the pickup if the ally is missing or a gunner is no longer needed. Once the approach starts,
+// missing vehicle settings also end it. At less than twice the configured radius, the driver stops
+// and requests vehicle entry (0x4c) without specifying a seat.
 // @retail 0x1bc850
 short __stdcall actor_behavior_vehicle_collect_evaluate(long actor_index, s_slot *slot, s_slot *next)
 {

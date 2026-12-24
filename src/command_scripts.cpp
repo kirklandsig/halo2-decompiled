@@ -27,8 +27,8 @@ static __forceinline long real_to_long(real value);
      7       jump at the angle primary_argument, in degrees, with the speed secondary_argument
      8       jump with the forward speed primary_argument and the upward speed secondary_argument
      9       play the recorded animation reference
-     10      play one of the animations listed in command_script_start_order, chosen by selector
-     11      wait on the animation of the unit
+     10      request an animation by selector (0 to 8 select a name, 9 and 10 select NONE)
+     11      wait while dialogue priority is 14 (command_script_start_order skips this order)
      12      wait until the alert state is above 1 (selector 0) or at least 7 (1), or for wait flag 8 (2)
      13      kill the unit, silently if selector is 1
      14      run the behavior selector
@@ -39,7 +39,7 @@ static __forceinline long real_to_long(real value);
      19      as 1, but the script goes on while the actor moves
      20      follow an object or a player
      21      deploy a weapon at a point
-     22      hand the thread to another participant of the joint script; the thread runs on at once
+     22      select a joint script role and resume immediately if the same actor still leads
      23      end the script */
 struct s_cs_order
 {
@@ -55,7 +55,7 @@ struct s_cs_order
 /* An element of g_command_scripts. The first fields of the order also have names of their own here. state: 0
    the order is being carried out, 1 the thread is to run, 2 the script is finished, 3 the order was
    suspended and starts again, 4 there is no thread. A target of type 1 is an object, one of type 2 a script
-   point. The script ends when the alert state reaches alert_limit, unless that is 10. */
+   point. An alert_limit below 10 ends the script when the alert state reaches it. */
 struct s_cs_datum
 {
 	short salt;
@@ -510,9 +510,9 @@ long command_script_enqueue(long actor_index, short script_index, long thread_in
 	return cs_index;
 }
 
-// Starts one script on up to ten actors, first in the queue of each. The first actor that gets its script
-// leads. An actor that gets none becomes NONE in actor_indices. False only when there is no room for the
-// joint script: a new one has leader 0, so the test at the end never fails.
+// Pushes a shared script onto up to ten actors' queues. The first successful push chooses the leader.
+// Failed pushes set the corresponding actor_indices entries to NONE. Even if all pushes fail, leader
+// stays zero and the call succeeds. It returns false if the joint record or thread is unavailable.
 // @retail 0x2580c0
 bool joint_command_script_start(short squad_index, short script_index, long *actor_indices, short count)
 {
@@ -812,9 +812,9 @@ short hs_thread_run_if_due(long thread_index);
 /* The barriers in command_script_run_thread match the original's code. */
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
-// Runs the thread of a script for its actor, and again after each order 22, which changes the leader.
-// Returns 0 when the script has ended, 1 when it has given an order, 2 when it waits (a script that does not
-// lead always does) and 3 when it has no thread.
+// Runs the thread again after order 22 only if this actor still leads the joint script.
+// Returns 0 when the script ends, 1 for a new order, 2 while waiting (including joint followers)
+// and 3 if the script has no thread.
 // @retail 0x258880
 short command_script_run_thread(long actor_index, long cs_index)
 {
@@ -910,9 +910,9 @@ inline s_actor_cs_update_view *actor_cs_update_get(long actor_index)
 	return (s_actor_cs_update_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_cs_update_view));
 }
 
-/* Updates the actor's queue once a tick: removes scripts that have ended, and runs the first one until it
-   gives an order that starts or waits. A script that does not allow targeting makes the actor drop its
-   target, and one that waits without allowing movement stops it. */
+/* Removes finished scripts and runs the first queued script until it starts an order or waits.
+   Disabling targeting clears combat focus. A waiting script that disallows movement requests a stop
+   unless the actor is continuing a previous move. */
 // @retail 0x258660
 void command_script_update_queue(long actor_index)
 {
@@ -1026,10 +1026,9 @@ void command_script_update_queue(long actor_index)
 long g_command_script_behavior_result;
 long g_command_script_behavior_parameters;
 
-/* Goes on with a script: updates its order and, whenever that is done, runs the thread for the next one.
-   Returns 0 while the script goes on, 1 when it has ended and 2 when it has no thread. *result becomes 2,
-   the idle behavior, while the script waits, or the behavior that the order starts, whose parameters go to
-   the address unknown. */
+/* Updates orders until one needs more time (return 0), the script ends (1) or it has no thread (2).
+   A waiting thread sets *result to 2 for idle. An order that starts a behavior writes its type to
+   *result and uses unknown as the address of its parameters. */
 // @retail 0x258a00
 short command_script_step_behavior(long actor_index, long unknown, long cs_index, short *result)
 {
@@ -1348,7 +1347,8 @@ bool command_script_set_move_goal(long actor_index, long cs_index)
 	return result;
 }
 
-// Clears the look, aim and follow targets of the actor's scripts that are the object, which is being deleted.
+// Removes references to the deleted object from every queued script. Losing a follow target also
+// disables looking and aiming even if those targets refer to something else.
 // @retail 0x25aa10
 void command_script_forget_object(long actor_index, long object_index)
 {
@@ -1376,7 +1376,8 @@ void command_script_forget_object(long actor_index, long object_index)
 	}
 }
 
-// Gets the crouch speed that the script of the actor sets. False, and value unchanged, when it sets none.
+// Reads a positive crouch speed from the first script in state 0 or 1 for a non-swarm actor.
+// Otherwise returns false and leaves value unchanged.
 // @retail 0x25aad0
 bool command_script_get_crouch_speed(long actor_index, real *value)
 {
@@ -1436,9 +1437,9 @@ struct s_slot_82;
 void actor_deployment_set_script_point(s_slot_82 *state, long reference);
 extern vector2f *g_real_math_unit_i2d;
 
-/* What order 20 uses of s_cs_datum. The actor stops within stop_radius. It follows as long as the target is
-   within acquisition_radius of follow_origin, the place where the actor began; once it has reached the
-   target, that place is where it did, and follow_radius counts. All three are squared. */
+/* Order 20 stops the actor inside the stop radius and records its position on first arrival.
+   New path goals require the target to be within the acquisition radius of the start, then within
+   the follow radius of that first arrival position. All three distances are stored squared. */
 struct s_command_script_follow_view
 {
 	byte field_0[0xb4];
@@ -2009,7 +2010,8 @@ void actor_behavior_tick_requests(long actor_index)
 	while (--requests_left);
 }
 
-/* As swarm_creature_iterator_next. Written out here to match the original's code. */
+/* Follows the same creature links as swarm_creature_iterator_next. Written this way to match the
+   original's code. */
 __forceinline s_handler_object_view *cs_creature_iterator_next(s_ai_object_iterator *iterator)
 {
 	s_handler_object_view *object = NULL;
@@ -2041,9 +2043,9 @@ __forceinline s_handler_object_view *cs_creature_iterator_next(s_ai_object_itera
 	return object;
 }
 
-/* Calls a step of the order for the actor or, for a swarm, for each of its creatures. The result of a swarm
-   is 0 until at least 80% of the creatures have answered 1 (done, counted in failed) or 2 (cannot start,
-   counted in succeeded), then the more frequent of the two, and 1 when they are equal. */
+/* Runs one step per unit or swarm creature. A swarm without a perception record returns 2.
+   Otherwise it returns 0 until at least 80% return 1 (counted in failed) or 2 (counted in succeeded).
+   The more common result wins, with 1 for a tie or no participants. */
 // @retail 0x258b60
 short command_script_visit_participants(long actor_index, cs_iterate_proc proc, long cs_index)
 {
@@ -2156,10 +2158,9 @@ static inline real distance_squared(point3f const *a, point3f const *b)
 	return dz * dz + dy * dy + dx * dx;
 }
 
-// Goes on with the order for one participant and returns 1 when it is done, else 0. Until then it counts the
-// timers down and gives the actor its movement, animation or jump. stand means that the actor keeps running
-// forward around a jump of order 7: a third of a second before one from a standstill, and half a second
-// after it.
+// Returns 1 when the order finishes. Otherwise it updates timers and controls and returns 0.
+// For jump order 7, stand requests forward movement during the run-up (0.33 seconds unless already
+// running forward) and for up to 0.5 seconds after the jump request, ending early once airborne.
 // @retail 0x259430
 short __stdcall command_script_update_order(long actor_index, long object_index, s_cs_state *state, long cs_index)
 {

@@ -41,9 +41,9 @@ void online_match_properties_from_attributes(s_long7 *properties, const __int64 
 	properties->v[6] = (long)attributes[6];
 }
 
-/* Fills the twelve parameters of a search and returns their number: the playlist, the party's average level,
-   the lowest and highest level, and eight flags for party sizes of 1 to 7 and of 8 or more. Only the flag of
-   the party's own size is set. A parameter that does not limit the search gets the null type. */
+/* Returns 12 parameters for the playlist, average party level, optional level bounds and eight party
+   sizes (1 through 7 and 8 or more). Only a positive count with has_count set selects a size flag.
+   Unused bounds and size flags get the null type. */
 // @retail 0xb4a90
 long online_match_search_build_parameters(s_entry_pair *parameters, const s_range_input *input)
 {
@@ -78,7 +78,7 @@ long online_match_search_build_parameters(s_entry_pair *parameters, const s_rang
 	}
 	parameters[3].changed = 0;
 	i = 1;
-	/* Parameters 4 to 10, through a pointer to their value. Written this way to match the original's code. */
+	/* The loop addresses parameters 4 to 10 through their values to match the original's code. */
 	long *value = (long *)&parameters[4].value;
 	do
 	{

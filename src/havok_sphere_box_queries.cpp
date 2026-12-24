@@ -39,8 +39,9 @@ public:
 	virtual void add_contact(s_havok_sphere_box_hit const *contact) {}
 };
 
-// Both closest-point queries use the nearest point on the box within the tolerance.
-// For a centre inside the box, the nearest face supplies the normal.
+// Outside the box, both queries report a contact if the separation is at most the tolerance.
+// When the sphere centre is inside or on the box, the nearest face supplies the normal
+// and the queries skip the tolerance test.
 __forceinline void havok_sphere_box_report_contact(void const *a, void const *b, void const *input, void *collector)
 {
 	havok_timer_try_append("TtSphereBox");

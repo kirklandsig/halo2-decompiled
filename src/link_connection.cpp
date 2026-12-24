@@ -230,7 +230,8 @@ long link_connection_get_reliable_pending(s_link_connection *connection)
 	return result;
 }
 
-/* The observer slows down as the number of free slots in the 128-packet send window falls. */
+/* The observer limits the send rate as the 128-packet window fills. This count measures
+   space from the highest acknowledged sequence, even if earlier packets are still pending. */
 // @retail 0x89030
 long link_connection_get_reliable_window(s_link_connection *connection)
 {
@@ -854,8 +855,9 @@ static __forceinline void packet_stream_write_value(s_bitstream *stream, dword v
 	bitstream_write_number(stream, value, bits);
 }
 
-/* Each client reserves bits before writing. The three output sizes are in bytes and cover
-   the whole packet including overhead, the aligned payload and the extra data. */
+/* Each client reserves bits before writing. The outputs give the estimated wire size including
+   overhead, the aligned payload size and the extra data size in bytes. A failed send can still
+   return nonzero sizes because the link reports the size of the packet it built. */
 // @retail 0x88980
 void link_connection_send_packet(bool reliable, s_link_connection *connection, s_bitstream *stream, bool pad,
 	long extra_size, const void *extra, long *packet_size, long *stream_size, long *sent_extra_size)

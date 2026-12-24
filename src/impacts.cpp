@@ -541,8 +541,9 @@ void impact_set_contact_from_component(
 		impact->motion_direction = object->forward;
 }
 
-// Shared vehicle sounds match on the material pair alone. Other impacts also need the same
-// pair of components, friction point index and shape type. The shape index is ignored.
+// Both contacts must agree on whether they share a sound. For shared sounds only the material
+// pair must also match. Other impacts also need the same component pair, friction point index
+// and shape type. The shape index is ignored.
 // @retail 0x227640
 bool impacts_match(
 	long impact_component_a,
@@ -997,8 +998,9 @@ static inline real squared_length_kij(vector3f const *v)
 	return sum;
 }
 
-// A strong impulse takes precedence over sliding and rolling. A shared vehicle sound
-// uses the more common motion among matching friction points and averages its level.
+// A hit takes precedence if the impulse and either linear or angular speed exceed their thresholds.
+// A shared vehicle sound averages the level of the more common motion among friction points
+// with the same materials in the same order.
 // @retail 0x228f30
 void impact_type_update(
 	long impact_index,
@@ -1165,6 +1167,8 @@ void impact_type_update(
 			velocity.k -= velocity_b.k;
 		}
 		speed = (real)sqrt(length_sq3f(&velocity));
+		// Braking or locking rules out type 2, which uses relative body speed.
+		// Type 3 can still play if tangential speed exceeds 0.05.
 		if (speed > 0.05f && !impact->is_braking_or_locked &&
 			(impact->tangential_speed < 0.001f || speed / impact->tangential_speed > speed_ratio))
 		{
@@ -1183,7 +1187,7 @@ void impact_type_update(
 	}
 	if (impact->type == 0)
 	{
-		// The first tick records the peak. The next tick or the end of contact can play it.
+		// The first tick records the peak. The next update or the last release can queue it.
 		if (!impact->impulse_ticks)
 		{
 			impact->peak_impulse_strength = 0.0f;
@@ -1553,6 +1557,8 @@ PRIVATE __forceinline real impact_level_get(s_impact const *impact, char type)
 	return level;
 }
 
+/* A single marker places the effect at the contact without attaching it to an object.
+   Both effect scales start at the same strength. */
 PRIVATE inline void impact_effect_data_new(s_effect_new_data *data, long definition_index, s_impact_effect_location const *location, real scale)
 {
 	memset(data, 0, sizeof(*data));
@@ -1728,8 +1734,8 @@ void impact_update_sounds_and_effects(
 			impact_sounds_stop(impact, true, true);
 			impact->playback_mode = NONE;
 		}
-		// A loop needs three ticks of continuous motion. A change waits until the old mode
-		// is over 0.5 seconds old and the new mode has been pending for over 0.3 seconds.
+		// A loop needs three ticks of continuous motion and over 0.5 seconds on the active timer.
+		// Only replacing an existing sound or effect requires over 0.3 seconds on the pending timer.
 		else if (impact_type_is_continuous(type) && impact->continuous_ticks > 2)
 		{
 			char previous_type = impact->playback_mode;
@@ -1885,6 +1891,7 @@ void impact_update_sounds_and_effects(
 			effect_sustain_with_motion(impulse_effect_b, &velocity, PIN(impact->pending_impulse_strength, 0.0f, 1.0f), level, &matrix, &size.x);
 		}
 	}
+	// A hit blocked by the current playback mode or timer is discarded at the end of this update.
 	impact->has_pending_impulse = false;
 }
 
@@ -2190,7 +2197,8 @@ static __forceinline bool impact_component_iterator_next(s_impact_component_iter
 	return component != NULL;
 }
 
-// The scan resumes across updates and processes up to 33 components per call.
+// The initial iterator call advances past one component or restarts the scan at the end.
+// The loop then checks up to 33 components for contacts without impacts.
 // A matching impact on the other body prevents a second one for the same contact.
 // @retail 0x226ce0
 void impacts_assign_component_contacts(void)
@@ -2257,8 +2265,9 @@ void impacts_assign_component_contacts(void)
 	} while (count <= 0x20);
 }
 
-// Impacts less than two world units apart can exchange matching contacts. An impact without
-// a sound or effect cannot take contacts from one that is playing. Both survivors are refreshed.
+// An impact can take matching contacts from another impact less than two world units away.
+// Only an impact with a sound or effect can take contacts from one that is playing.
+// The donor is updated if it retains contacts. The recipient is updated after all transfers.
 // @retail 0x226f80
 void impacts_merge_nearby(void)
 {
@@ -2334,7 +2343,7 @@ void impacts_merge_nearby(void)
 	}
 }
 
-// Lower priority values come first. When the pool fills, havok_component_impact_make_room
+// Lower priority values come first. If only the global pool is full, havok_component_impact_make_room
 // considers the last entry for removal.
 // @retail 0x227280
 void impacts_sort_by_priority(void)

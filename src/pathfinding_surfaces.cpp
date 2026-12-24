@@ -12,7 +12,7 @@
 #include "normalize3d.h"
 #include "vector_products.h"
 
-void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine); /* src/biped_lunge_and_ragdoll.cpp */
+void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine);
 void axes_from_forward_and_up(vector3f const *in, vector3f const *up, vector3f *forward, vector3f *left, vector3f *out);
 
 /* the movement input of a flying character (s_biped_physics_output in character_motion_and_contacts.cpp), as
@@ -36,8 +36,8 @@ struct s_motion_adjustment_result
 	vector3f velocity;
 };
 
-// Turns the wanted velocity of a flying character into world space and moves the current velocity toward it,
-// by at most the acceleration in rate. Also counts down the ticks of a flight recovery.
+// Scales the requested flight velocity and converts it to world space. The velocity changes by at most
+// the acceleration times the tick duration. Each call also counts down one tick of flight recovery.
 // @retail 0x1fa810
 void __stdcall character_physics_compute_flight_velocity(long *ticks, s_motion_adjustment_result *out, s_motion_adjustment const *state)
 {
@@ -234,9 +234,8 @@ bool pathfinding_sector_has_broken_surface(s_pathfinding_data const *pathfinding
 	return result;
 }
 
-// Gets the next edge of a sector and sets its direction and start vertex: first the edges that entries of
-// type 0 in the surface chain name, then those of the ring around the sector. Returns null at the end, and
-// also after 2000 steps.
+// Visits the edges in type 0 surface records before walking the sector's edge ring. The iterator gives
+// the direction and the vertex reached along each edge. Returns null at the end or after 2000 steps.
 // @retail 0x1fa720
 s_pathfinding_edge *pathfinding_edge_iterator_next(s_edge_iterator *iterator)
 {
@@ -385,15 +384,14 @@ short vector3f_get_dominant_axis(vector3f const *v);
 real *point3f_project_along_axis(real const *point, short axis, byte side, real *out);
 short path_get_object_owner_index(long object_index);
 
-// Finds the sector at a collision hit, or NONE. The sectors of an object or a structure instance
-// (structure_index) follow the order of its collision surfaces, so the surface index is added to the first
-// sector. On the structure itself, the tree of the surface is searched for the point, projected along the
-// main axis of the surface's plane. The references to node_index and to the tree root are there to match the
-// original's code.
+// Finds the sector at a collision hit, or NONE. For an object part (node_index) or structure instance
+// (structure_index), the surface index is an offset from its first sector. For the structure itself,
+// the point projects along the plane's dominant axis for a search in the surface's 2D tree.
 // @retail 0x1fa3a0
 long pathfinding_find_contact_sector(long structure_index, long surface_index, long object_index,
     long node_index, point3f const *point)
 {
+    /* The references to node_index and the tree root match the original's code. */
     long const *node_reference = &node_index;
     long result = NONE;
     long type = object_index != NONE ? 4 : (structure_index != NONE ? 3 : 1);
@@ -487,19 +485,16 @@ real vector3f_normalize_get_length(vector3f *v);
 void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate,
     vector3f *velocity, real const *limits, real max_speed, real acceleration);
 
-/* Steers a flying biped or creature: turns its forward direction toward the wanted facing, and moves its bank
-   angle (turn, positive to the right) toward the one that fits its turn and sidestep. A character that is
-   nearly still, has no control input and faces within threshold (a cosine) keeps its direction. Always
-   returns true. settings_pointer is an s_biped_movement_flying, read as reals: 0 is the bank angle, 1 and 2
-   the seconds to apply and to end a bank, 3 the pitch ratio, 8 and 9 the largest angular velocity and
-   acceleration; without an acceleration the turn is immediate. The local left points to the right. The bank
-   to the right is limited to 1.5 times the bank angle, the one to the left is not. The order of the operands
-   matches the original's code. */
+/* Turns a flying biped or creature toward the requested facing, adjusted for vertical input.
+   At near rest with negligible input, it keeps its heading if the facing dot product exceeds threshold.
+   The bank angle in turn follows the turn and sidestep. Positive angles bank right. Always returns true. */
 // @retail 0x1faf80
 bool character_physics_steer_flight(long object_index, void const *settings_pointer, vector3f *facing, vector3f const *control,
     real threshold, real *turn)
 {
     s_slot_object_view *object = object_get(object_index);
+    /* The indices into s_biped_movement_flying give the bank angle (0), apply and decay times in
+       seconds (1 and 2), pitch ratio (3), and maximum angular speed and acceleration (8 and 9). */
     real const *settings = (real const *)settings_pointer;
     vector3f desired;
     real speed_squared = object->velocity.i * object->velocity.i + object->velocity.j * object->velocity.j +
@@ -523,6 +518,7 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
     }
     vector3f const *up = (vector3f const *)((byte *)object + 0x7c);
     vector3f *forward = &object->forward;
+    /* Despite its name, left points right. The operand order matches the original's code. */
     vector3f left;
     left.i = forward->j * up->k - *(real const *)((byte *)object + 0x80) * forward->k;
     left.j = up->i * forward->k - up->k * forward->i;
@@ -530,6 +526,7 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
     real value = (facing->k * left.k + facing->j * left.j + facing->i * left.i) * 3.3333332538604736f;
     value *= control->i;
     value -= control->j;
+    /* Only the right bank target is capped at 1.5 times the configured angle. */
     if (value > 1.5f)
         value = 1.5f;
     real target = settings[0] * value;
@@ -548,6 +545,7 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
         target = (target - *turn) / duration + *turn;
     *turn = target;
     real limits[4] = { -3.1415927410125732f, 3.1415927410125732f, -1.5707963705062866f, 1.5707963705062866f };
+    /* Zero angular acceleration makes the turn immediate. */
     if (settings[9] == 0.0f)
         *forward = desired;
     else
@@ -555,10 +553,9 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
     return true;
 }
 
-// Orients a flying character. During a flight recovery (ticks, an s_character_flight_recovery) its up
-// direction turns toward the world's up, and the recovery ends early when there is nothing left to turn.
-// Otherwise the up direction follows from the forward direction and the bank angle. state is the movement
-// input: 0x8 is the movement definition, 0x28 the bank angle, 0xf4 the forward and 0x100 the up direction.
+// During recovery, ticks points to an s_character_flight_recovery. The flyer turns upright and ends
+// recovery when the rotation for this tick is zero. Otherwise the bank angle determines its up direction.
+// The movement input stores the definition pointer at 0x8, bank at 0x28, forward at 0xf4 and up at 0x100.
 // @retail 0x1faa20
 void character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const *state, long *ticks)
 {

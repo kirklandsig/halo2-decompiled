@@ -165,7 +165,7 @@ public:
 };
 
 /* Only sessions that supply an ID through network_session_get_key can match.
-   After this lookup network_session_manager_update checks the round state again. */
+   If the active round loses its session, network_session_manager_update flags it to end early. */
 // @retail 0x75800
 c_network_game_session *network_session_manager_find_session(s_network_session_list *manager, const s_session_id *session_id)
 {
@@ -751,6 +751,7 @@ static __forceinline void connect_refusal_close_connection(s_connection_refusal 
 	}
 }
 
+// Reasons 3, 4 and 7 let the handshake continue. The other refusals close the connection with reason 5.
 static __forceinline void link_connection_close_when_refused(s_link_connection *connection, long reason)
 {
 	switch (reason)
@@ -771,6 +772,7 @@ static __forceinline void link_connection_close_when_refused(s_link_connection *
 	}
 }
 
+// An established connection ignores refusals even when the sequence number matches.
 // @retail 0x94ae0
 void network_message_handle_connect_refuse(long connection_index, const s_connection_refusal *message)
 {
@@ -787,8 +789,8 @@ void network_message_handle_connect_refuse(long connection_index, const s_connec
 	}
 }
 
-// A new remote sequence restarts the handshake at the same address. Close reason 6 suppresses
-// the notice that would otherwise tell the peer to close the connection.
+// In state 4 or later, a changed remote sequence restarts the handshake at the same address.
+// Close reason 6 suppresses the close notice for an established connection.
 // @retail 0x94b40
 void network_message_handle_connect_establish(long connection_index, const s_connection_identifier_pair *message)
 {

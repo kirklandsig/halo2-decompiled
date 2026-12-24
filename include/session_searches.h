@@ -59,7 +59,7 @@ struct s_online_match_session_info
 class c_helper_a
 {
 public:
-	/* v0 and v1 set up and release the listing. v2 keeps it in sync with the session.
+	/* v0 sets up the listing. v1 closes creation and update tasks. v2 keeps the listing in sync.
 	   v3 fills the advertised properties and v4 gives the update interval in milliseconds.
 	   v5 writes a probe reply, v6 gives its bandwidth and v7 decides whether to advertise. */
 	virtual void v0(long a, long b);

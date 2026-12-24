@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// The game uses the shape kind to decide which shapes support direct convex collision tests.
+// When building a swept shape, the game uses the shape kind to decide whether to sweep a child
+// directly or descend into its tree. Contact tests also use this check before reading material data.
 
 #include "base_definitions.h"
 

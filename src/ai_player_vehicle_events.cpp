@@ -1,6 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// What the ai follows of the players and their vehicles each tick: the seats it keeps free for them, and
-// lines for a landing after a long jump or a vehicle that has turned over.
+// Updates player seat reservations and requests dialogue when a driver's vehicle lands or tips over.
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
@@ -21,11 +20,9 @@ PRIVATE inline real ai_point_distance(point3f const *first_point, point3f const 
  return (real)sqrt(distance_squared);
 }
 
-// The reservation of the seat that a player has left runs out only while the player is 3 units or more away
-// from the vehicle. For a player who drives, requests line 0x55 when the vehicle lands upright after more
-// than a second in the air, and line 0x57 once when it is upside down. ai_player + 0x18 keeps the vehicle's
-// ticks in the air from the last update. It is read as a signed byte, so after more than 127 ticks in the
-// air the landing goes unnoticed. ai_player + 0x19 tells that line 0x57 was requested.
+// The seat timer counts down only when the player's center is at least 3 units beyond the vehicle's
+// bounding sphere. Drivers can trigger line 0x55 on contact within 45 degrees of upright after more
+// than a second airborne, or line 0x57 while inverted.
 // @retail 0x1c81c0
 void ai_players_update_vehicles()
 {
@@ -63,6 +60,8 @@ void ai_players_update_vehicles()
      object_get_facing_in_world(vehicle_index, &forward, &up);
      if (*(long *)(vehicle + 0x248) == *(long *)(player + 0x2c))
      {
+      // The previous airborne count at offset 0x18 is read as signed, so 128 to 255 ticks miss the landing.
+      // A successful request sets the byte at 0x19 to block retries until the unit is seen outside a vehicle.
       if (vehicle[0x34f] > 0 && (signed char)((byte *)ai_player)[0x18] > g_game_time_globals->ticks_per_second && up.k > 0.7071067690849304f)
        vocalization_request(0x55, *(long *)(player + 0x2c), NONE, NONE, NONE, NULL);
       else if (up.k < 0.0f && !((byte *)ai_player)[0x19])

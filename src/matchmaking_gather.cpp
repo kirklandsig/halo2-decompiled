@@ -172,7 +172,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 			}
 			else
 			{
-				/* Client mode 2 admits queued players. Mode 1 rejects pending requests. */
+				/* Client mode 2 lets the host consider queued join requests. Mode 1 rejects them. */
 				if (!client->mode && (elapsed > g_network_configuration.admission_wait_time * 1000 ||
 					client->request_count > g_network_configuration.pending_request_count))
 					client->mode = 2;
@@ -229,6 +229,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 
 				if (!ready)
 				{
+					/* If the match loses readiness after receiving a round ID, the host starts over. */
 					if (session_state_is_live(other) && other->has_round_id)
 						leave = true;
 				}

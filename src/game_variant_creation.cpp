@@ -24,8 +24,8 @@ long game_variant_create_saved_file(long saved_type, long controller_index, byte
     if (file_index != NONE)
     {
         s_game_variant variant;
-        /* From the type of the file (e_saved_game_type) to the type of the defaults, which has other numbers:
-           slayer, king of the hill, oddball, juggernaut, capture the flag, assault and territories. */
+        /* Convert the saved file type (e_saved_game_type) to the index used by variant_defaults_initialize.
+           For example, King of the Hill is file type 2 but uses defaults index 3. */
         switch (saved_type)
         {
         case 1:

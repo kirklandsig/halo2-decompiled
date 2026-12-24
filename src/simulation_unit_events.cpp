@@ -183,9 +183,9 @@ void c_unit_type::v10(s_creation_request *request, long parameter, long size, ch
 	string_format_bounded(buffer, size, "unit creation: relevance=%5.3f", relevance);
 }
 
-// The fewest bits an update takes is the size of its smallest part with the presence bits of all 24 parts.
-// The last two tests use 0x16 and 0x17 as masks, although the grenades and the camouflage have the bits 22
-// and 23 (0x400000 and 0x800000). This is kept from the original.
+// Estimates the smallest update by adding 14 unit presence bits to the shared object estimate, then
+// taking the smaller sizes for selected groups. With no shared fields selected the result stays at 14.
+// The original tests masks 0x16 and 0x17 for grenades and camouflage instead of bits 22 and 23.
 // @retail 0x9df10
 void c_unit_type::v11(long a, long b, long c)
 {
@@ -427,7 +427,7 @@ void c_game_engine_player_entity_definition::v21(s_entity_slot *entity)
 	}
 }
 
-// Enters the received entity as that of its player.
+// Replaces the entity identifier in the player slot supplied by the sender.
 // @retail 0x9aeb0
 bool c_game_engine_player_entity_definition::v22(s_entity_slot *entity, long b, short *slot, long d, long e, long f)
 {
@@ -577,7 +577,7 @@ bool c_breakable_surface_group_entity_definition::v24(s_entity_slot *entity)
 	return true;
 }
 
-// Enters the entity as that of its group.
+// Records the entity identifier only for group numbers 0 through 7.
 // @retail 0x9d1c0
 bool c_breakable_surface_group_entity_definition::v25(s_entity_slot *entity)
 {
@@ -725,7 +725,7 @@ struct s_typed_object_header
 
 bool unit_request_by_type(long unit_index, long type);
 
-// Request 0x1d makes the unit leave only if it still occupies the specified seat.
+// Sends exit request 0x1d only if the unit still occupies the specified seat. It ignores the result.
 // In the event type masks, 1 selects bipeds, 2 selects vehicles and 3 selects both.
 // @retail 0x9ee20
 bool c_unit_exit_vehicle_event_definition::v11(long a, long const *entities, long c, void const *data)
@@ -778,7 +778,7 @@ static __forceinline void long_clamp_into(long &result, long value, long minimum
 		result = value;
 }
 
-// Trick 1 rolls the vehicle left, 2 rolls it right and 3 makes it loop.
+// The event accepts tricks 0 through 3. Trick 1 rolls the vehicle left, 2 rolls it right and 3 makes it loop.
 // @retail 0x9fdb0
 bool c_vehicle_trick_event_definition::v11(long a, long const *entities, long c, void const *data)
 {
@@ -895,7 +895,7 @@ struct s_unit_flip_request
 	byte unknown08[0x20 - 8];
 };
 
-/* A grenade release sends only the direction of the velocity. */
+/* A grenade release includes the grenade type, position and direction of travel but omits speed. */
 struct s_unit_grenade_release_event_data
 {
 	short type;
@@ -911,7 +911,7 @@ static inline void unit_set_grenade_type(long unit_index, short grenade_type)
 	unit->grenade_type = (byte)grenade_type;
 }
 
-// Puts a unit on foot into the seat that the event names, if both are alive and the seat takes the unit.
+// Requests entry if the unit has no parent, both objects are alive and the seat accepts the unit.
 // @retail 0x9ec50
 bool c_unit_enter_vehicle_event_definition::v11(long a, long const *entities, long c, void const *data)
 {
@@ -948,8 +948,9 @@ bool c_unit_enter_vehicle_event_definition::v11(long a, long const *entities, lo
 	return result;
 }
 
-// Lets a unit board a vehicle. If it is not in the boarding seat yet, it leaves its own seat at once (request
-// 0x1e), as does anyone in the boarding seat, and enters it. Request 0x1f then starts the boarding itself.
+// Boarding starts from the seat named by the event. If needed, request 0x1e clears the unit's old seat
+// and, on a live vehicle, removes any other occupant before entry. Only a unit now in the named seat
+// gets boarding request 0x1f. The result says whether that request was sent.
 // @retail 0x9efa0
 bool c_unit_board_vehicle_event_definition::v11(long a, long const *entities, long c, void const *data)
 {
@@ -1173,7 +1174,7 @@ void c_breakable_surface_damage_event_definition::v6(void *a, long b, long *size
 	*size = 0xa0;
 }
 
-// The relevance of a broken surface is always 0.
+// A surface damage event always has zero relevance.
 // @retail 0xa51e0
 real c_breakable_surface_damage_event_definition::v7(long a, long b, long c)
 {
@@ -1717,7 +1718,7 @@ struct s_unit_pickup_event_data
 /* In a melee hit, object_name identifies the damage definition. The fields damage_type, material and
    response identify the breakable surface, its instance and its collision surface. All three are NONE
    without a surface. The location field gives the material number, scale gives the strength from 0 to 1
-   and region gives the kind of damage. */
+   and region holds the damage kind in its low six bits and the modifier in its high two bits. */
 struct s_unit_melee_damage_event_data
 {
 	long object_name;
@@ -1741,6 +1742,8 @@ void c_unit_pickup_event_definition::v9(long a, void const *data, s_bitstream *s
 		bitstream_write_buffer(stream, event->extra, 16);
 }
 
+// A hit on a breakable surface always includes the collision surface index. Only a hit on an
+// instance also needs the instance index.
 // @retail 0x9f5c0
 void c_unit_melee_damage_event_definition::v9(long a, void const *data, s_bitstream *stream)
 {
@@ -1786,7 +1789,8 @@ struct s_surface_damage_event_data
 	long object_name;
 };
 
-// Writes the event. The pointer to a pointer matches the original's code.
+// Adding one reserves zero for NONE in each surface index. The pointer to a pointer matches the
+// original's code.
 // @retail 0x9ca90
 void c_breakable_surface_damage_event_definition::v9(long a, void const *data, s_bitstream *stream)
 {
@@ -1840,7 +1844,7 @@ static inline long event_scenario_object_name(long index)
 	return result;
 }
 
-// Reads the event. Damage without a direction gets the direction up.
+// Uses the up vector when the sender omits the direction.
 // @retail 0x9cbc0
 bool c_breakable_surface_damage_event_definition::v10(long a, void *data, s_bitstream *stream)
 {
@@ -1906,7 +1910,7 @@ struct s_damage_aftermath_event_data
 	byte damage_kind_and_modifier;
 };
 
-// Writes the event. The scales go from 0 to 2 in 5 bits, the body damage from 0 to 9 in 7 bits and the shield
+// The scales go from 0 to 2 in 5 bits, the body damage from 0 to 9 in 7 bits and the shield
 // damage from 0 to 3 in 6 bits.
 // @retail 0x9bf30
 void c_damage_aftermath_event_definition::v9(long a, void const *data, s_bitstream *stream)
@@ -1996,6 +2000,8 @@ bool c_unit_pickup_event_definition::v10(long a, void *data, s_bitstream *stream
 	return true;
 }
 
+// With no breakable surface, all three surface indices become NONE. A hit on the structure itself
+// leaves only the instance index at NONE. The repeated read matches the original's code.
 // @retail 0x9f780
 bool c_unit_melee_damage_event_definition::v10(long a, void *data, s_bitstream *stream)
 {

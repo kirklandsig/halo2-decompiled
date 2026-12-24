@@ -34,9 +34,9 @@ struct s_collision_bsp_surface_view
 // Written this way to match the original's code.
 #pragma inline_depth(0)
 
-// Adds one surface to the collection as a prism that rises by thickness from the surface's plane. matrix
-// places the BSP in the world, or is null if it is there already. bsp_position is the packed key of the BSP
-// in its collision model, or NONE. There is room for 8 vertices.
+// Builds a prism from up to 8 vertices. A non-null matrix places the face in world space. The prism
+// extends along the face normal by thickness. Downward-facing faces move down by any positive height.
+// bsp_position is the packed key of the BSP in its collision model, or NONE.
 // @retail 0x245850
 void collision_bsp_build_face_prism(long surface_index, s_collision_bsp_geometry const *source,
 	transform4x3f const *matrix, real height, real thickness,
@@ -96,10 +96,9 @@ struct s_collision_bsp_feature_hits
 	long corners[256];
 };
 
-// Adds the shapes of every vertex, edge and surface that a sphere touches. height and thickness are the
-// length and the radius of the upright capsule that is to be tested; the shapes grow by them, so that a test
-// of the center of its lower end is enough. object_index and position (the packed key of the BSP in its
-// collision model) are kept in each shape; both are NONE for the level.
+// Expands the sphere hits so the game can test just the center of an upright capsule's lower end.
+// height separates the end centers and thickness is the radius. The edge builder skips flat and hollow
+// joins. Each shape stores object_index and the packed BSP position, both NONE for level geometry.
 // @retail 0x245aa0
 void collision_bsp_expand_sphere_hits(s_collision_bsp_feature_hits const *hits, s_collision_bsp_geometry const *source,
 	transform4x3f const *matrix, real height, real thickness,

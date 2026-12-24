@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
 /* These messages keep the session roster in sync. Peers report their machine and local players,
-   and the host sends membership changes to the session. Each decoder returns whether the message
-   passes its checks. */
+   and the host sends membership changes to the session. */
 
 #include "base_definitions.h"
 #include "bitstream.h"

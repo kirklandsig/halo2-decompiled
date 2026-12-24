@@ -1,16 +1,14 @@
 // @flags /O2 /Gr
-/* How the messages between the simulations of two machines are written to a bitstream and read back: the
-   ones that set up a view of the other machine, those of a synchronous game, the game results and a test
-   message. The register functions add them to the table of message types. An encoder and its decoder take
-   the same fields in the same order; a decoder returns whether the message is valid.
-   c_session_message_dispatcher passes the received messages on. */
+/* These codecs write and read messages for establishing a view, running a synchronous game,
+   reporting game results and testing the connection. The registration functions add message types
+   to the table. c_session_message_dispatcher forwards received messages except the test message. */
 
 #include "base_definitions.h"
 #include "bitstream.h"
 #include "network_message_types.h"
 #include <stddef.h>
 
-/* mode is the state of the sender's view, 0 to 5, and value the number of its establishment, or NONE */
+/* mode gives the state of the sender's view (0 to 5). value is its establishment number or NONE. */
 struct s_view_establishment_message
 {
 	long mode;
@@ -50,9 +48,9 @@ struct s_synchronous_join_message
 };
 typedef char assert_synchronous_join_message_size[(sizeof(s_synchronous_join_message) == 4) ? 1 : -1];
 
-/* A piece of the game state for a client that joins, the only message of a variable size. value is the place
-   of the piece in the whole, and size its length in bytes, at most 8191. A piece without data ends the
-   transfer; then value is the size of the whole. */
+/* Each piece of the compressed game state starts at byte offset value. The 13-bit size allows up to
+   8191 bytes, though simulation_view_queue_game_state sends at most 1024 per piece. A zero size ends
+   the transfer and value then gives the total compressed size. */
 struct s_synchronous_gamestate_message
 {
 	long value;
@@ -61,15 +59,14 @@ struct s_synchronous_gamestate_message
 };
 typedef char assert_synchronous_gamestate_message_data[(offsetof(s_synchronous_gamestate_message, data) == 8) ? 1 : -1];
 
-/* one simulation update of the host; simulation_update_encoding.cpp knows what is in it */
+/* simulation_update_encoding.cpp defines how the host sends one tick of the simulation. */
 struct s_synchronous_update_message
 {
 	byte unknown00[0x4048];
 };
 typedef char assert_synchronous_update_message_size[(sizeof(s_synchronous_update_message) == 0x4048) ? 1 : -1];
 
-/* a change of the game results; words has the number of the view's establishment and the number of the
-   change */
+/* The two words identify the view's establishment and the change to the game results. */
 struct s_game_results_message
 {
 	dword words[2];
@@ -158,7 +155,8 @@ bool __stdcall message_synchronous_update_decode(s_bitstream *stream, long size,
 	return false;
 }
 
-// Tells whether two updates act for the same players, with actions that are about the same.
+// Requires matching player masks. For each matching action before the first mismatch, the comparison
+// copies angles, movement, trigger pressures and targeting scores from a to b. It ignores buttons.
 // @retail 0xb2770
 bool __stdcall message_synchronous_update_compare(long size, s_synchronous_update_message *a, s_synchronous_update_message *b)
 {
@@ -180,6 +178,7 @@ void __stdcall message_synchronous_actions_encode(s_bitstream *stream, long size
 	}
 }
 
+// Zero represents NONE for the last received update. A failed action stops decoding later players.
 // @retail 0xb2860
 bool __stdcall message_synchronous_actions_decode(s_bitstream *stream, long size, s_synchronous_actions_message *message)
 {
@@ -198,7 +197,8 @@ bool __stdcall message_synchronous_actions_decode(s_bitstream *stream, long size
 	return false;
 }
 
-// Tells whether two messages act for the same players, with actions that are about the same.
+// Compares only the local player masks and the action fields checked by player_action_copy_if_close.
+// With equal masks, each action within tolerance copies its compared values from a to b until one fails.
 // @retail 0xb2920
 bool __stdcall message_synchronous_actions_compare(long size, s_synchronous_actions_message *a, s_synchronous_actions_message *b)
 {

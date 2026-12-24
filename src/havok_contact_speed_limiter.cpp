@@ -49,7 +49,7 @@ public:
 	virtual void havok_contact_slow_swept_bodies(void *contact) {}
 	// havok_world_notify_contact_removed passes one event argument to this empty callback.
 	virtual void slot_1(void *) {}
-	// Both empty slots share the implementation of callback_ignore_argument.
+	// The listener also ignores the event from havok_world_notify_contacts_processed.
 	virtual void slot_2(void *) {}
 };
 

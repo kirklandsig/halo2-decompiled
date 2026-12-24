@@ -7,7 +7,6 @@
 #include "screen_widgets.h"
 #include "loop_allocator.h"
 
-/* gives the data pools of the user interface their memory from the heap */
 class c_user_interface_allocator : public c_data_allocator
 {
 public:

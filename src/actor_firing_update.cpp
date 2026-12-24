@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* One tick of an actor's shooting: its target, the state of its burst, its aim, and the triggers that
    actor_apply_unit_controls hands to the unit. The states are 0 idle, 1 the wait before the first burst, 2
-   a burst, 3 the wait between bursts, and 4, in which the actor fires without a target until its timer
-   ends. */
+      a burst, 3 the wait between bursts, and 4 timed primary fire that needs no target. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -134,7 +133,6 @@ static inline s_actor_combat_view *actor_combat_get(long actor_index)
 	return (s_actor_combat_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_combat_view));
 }
 
-/* The unit as this update reads it. */
 struct s_combat_unit_view
 {
 	long tag_index;
@@ -197,14 +195,12 @@ struct s_combat_grenade_entry
 	short grenade_type;
 };
 
-/* a barrel of the weapon definition */
 struct s_combat_barrel
 {
 	byte unknown00[0x90];
 	long projectile_definition_index;
 };
 
-/* the weapon definition's barrels */
 struct s_combat_weapon_data
 {
 	byte unknown000[0x2d0];
@@ -212,7 +208,6 @@ struct s_combat_weapon_data
 	s_combat_barrel *barrels;
 };
 
-/* The projectile definition as this update reads it. */
 struct s_combat_projectile_definition
 {
 	byte unknown00[0xd0];
@@ -288,9 +283,9 @@ short __stdcall ai_rate_line_of_sight(short origin_cluster_index, point3f const 
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= (1 << (bit))) : ((flags) &= ~(1 << (bit))))
 
-// Runs one tick of the actor's shooting: counts its timers down, picks and rates its target, decides
-// whether it may fire, moves the state of the burst, blends the firing pattern, aims, and sets the
-// triggers. The target does not change during a burst.
+// A pending grenade attempt takes priority over gunfire. During a burst the actor skips target
+// selection, but seat and unit flags or a failed aim calculation can still clear the target.
+// A blocked firing line extends the burst by one tick.
 // @retail 0x1fc7e0
 void __stdcall actor_update_weapon_fire(long actor_index)
 {
@@ -464,7 +459,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 			if (actor->target_type > 0)
 			{
-				/* without a tracking view the line of sight is rated three times a second */
+				/* Without a tracking view, the actor checks sight about three times a second. */
 				long interval = real_to_long((real)g_game_time_globals->ticks_per_second * 0.33f);
 
 				if (actor->target_type == 1)
@@ -530,8 +525,8 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 						fire = true;
 						actor->has_valid_fire_target = true;
-						/* the weapon must point within 14 degrees of the target, or up to 45 at close range
-						   */
+						/* To start a burst, aim must be within about 14 degrees of the target.
+						   The limit widens to 45 degrees as the distance falls from 1.5 to zero. */
 						if (1.5f > actor->target_distance)
 							tolerance = actor->target_distance * 0.17526217f + 0.70710677f;
 						else
@@ -561,7 +556,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 			if (barrel->projectile_definition_index != NONE)
 			{
-				/* no shot when the projectile would endanger a friend at the target */
+				/* The safety check adds one unit to the first barrel's projectile hazard radius. */
 				real radius = ((s_combat_projectile_definition *)g_tag_instances[barrel->projectile_definition_index & 0xffff].bytes)->hazard_radius;
 
 				if (radius > 0.0f && actor_has_friend_near_point(actor_index, &aim_position, 0.0f, radius + 1.0f, NULL))
@@ -705,7 +700,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			distance_squared = to_aim.i * to_aim.i + to_aim.j * to_aim.j + to_aim.k * to_aim.k;
 			if (settings->minimum_range * settings->minimum_range > distance_squared)
 			{
-				/* an aim point nearer than the minimum range is moved out to it */
+				/* A closer aim point moves out to minimum range unless it coincides with the origin. */
 				vector3f push;
 
 				vector3d_from_points3d(&origin, &actor->aim_point, &push);
@@ -749,7 +744,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		{
 			real rate = values.firing_rate;
 
-			/* a campaign modifier doubles the firing rate of the enemies of team 1 */
+			/* Campaign modifier 13 doubles the primary fire rate for enemies of team 1. */
 			if (g_current_game_options->state == 1 && g_campaign_modifiers_active[13] && team_is_enemy(1, actor->team))
 				rate = values.firing_rate * 2.0f;
 			if (actor->special_pending)
@@ -783,7 +778,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			triggered = true;
 			primary = 1.0f;
 		}
-		/* bits 16 and 17 are the two triggers of the weapon, 21 and 22 those of the off-hand weapon */
+		/* Bits 16 and 17 control the weapon's triggers. Bits 21 and 22 mirror them for the off-hand weapon. */
 		SET_FLAG(actor->unit_commands, 16, triggered);
 		actor->first_scale = primary;
 		SET_FLAG(actor->unit_commands, 17, secondary);

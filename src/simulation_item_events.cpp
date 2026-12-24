@@ -33,7 +33,7 @@ c_device_type g_simulation_entity_device;
 c_game_engine_event g_simulation_event_game_engine;
 c_game_engine_request_boot_player_event g_simulation_event_boot_player_request;
 
-/* the data of an object, as bytes */
+/* The low 16 bits of an object index select its header. */
 #define OBJECT_FROM_INDEX(index) \
 	((byte *)((s_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 
@@ -75,7 +75,7 @@ struct s_projectile_state
 	byte has_speed_override;
 };
 
-/* the creation data of an item, a weapon or a device (0x10 bytes) */
+/* Items, weapons and devices share 0x10 bytes of creation data. */
 struct s_simple_state
 {
 	long placement_index;
@@ -93,7 +93,7 @@ static void simple_state_clear(s_simple_state *state)
 	memset(state, 0, sizeof(s_simple_state));
 }
 
-/* the object fields that go into this creation data */
+/* These fields supply the creation data in s_simple_state. */
 struct s_simple_object
 {
 	long definition_index;
@@ -105,7 +105,7 @@ struct s_simple_object
 	byte map_item_index;
 };
 
-/* the end of a projectile's creation data again; identifier is the simulation entity of its target */
+/* In this view of s_projectile_state, identifier names the target entity. */
 struct s_projectile_entity_info
 {
 	byte unknown00[0x10];
@@ -114,7 +114,7 @@ struct s_projectile_entity_info
 	long target_node_index;
 };
 
-/* the simulation entity of a projectile, with its creation data */
+/* The projectile entity points to its creation data through info. */
 struct s_projectile_entity
 {
 	long field0;
@@ -125,7 +125,7 @@ struct s_projectile_entity
 	s_projectile_entity_info *info;
 };
 
-/* the same entity, as c_projectile_type::v9 reads it */
+/* Only the creation data pointer is needed to estimate the size in c_projectile_type::v9. */
 struct s_projectile_creation
 {
 	byte unknown00[0x14];
@@ -133,7 +133,7 @@ struct s_projectile_creation
 };
 
 /* The data of a game engine event, the same as s_event in game_engine_events.h: the type comes first,
-   recipient_player_index is the only player to be told, and display_count is the count in the message. */
+   recipient_player_index selects one player or NONE for all, and display_count appears in the message. */
 struct s_event_data
 {
 	byte unknown00[4];
@@ -146,21 +146,21 @@ struct s_event_data
 	long display_count;
 };
 
-/* a game engine event that waits to be sent */
+/* A queued game engine event points to its payload at offset 0x18. */
 struct s_event_holder
 {
 	byte unknown00[0x18];
 	s_event_data *data;
 };
 
-/* the recipient of an event; mask has a bit for each player */
+/* The recipient mask has a bit for each player. */
 struct s_event_mask
 {
 	byte unknown00[8];
 	dword mask;
 };
 
-/* the two flags of a weapon fire event that decide its size */
+/* These two flags determine the size estimate for a weapon fire event. */
 struct s_boot_event_data
 {
 	byte unknown00[0xc];
@@ -175,7 +175,7 @@ struct s_boot_event_holder
 	s_boot_event_data *data;
 };
 
-/* the flags of a projectile effect event */
+/* The size estimate needs only the low byte of the projectile effect flags. */
 struct s_flag_event_data
 {
 	byte unknown00[0x1c];
@@ -308,7 +308,8 @@ void c_projectile_type::v26(long index, long b, s_entity_state *state)
 	s->has_speed_override = (definition->flight_flags >> 8) & 1;
 }
 
-// Has the projectile deleted at the end of the tick, and does not keep its object.
+// Raises the pending end action to at least 2 (delete). Returning false lets the caller request
+// deletion of the object as well.
 // @retail 0xa0dd0
 bool c_projectile_type::v30(long index)
 {
@@ -399,7 +400,7 @@ long c_projectile_effect_event::v2()
 	return 0x30;
 }
 
-// Flag 4 adds the material and the normal. The count is lower than what v9 writes.
+// Flag 4 adds the material and the normal. The estimate is 62 or 91 bits, but v9 writes 66 or 99.
 // @retail 0xa15e0
 void c_projectile_effect_event::v6(void *a, long b, long *size)
 {
@@ -743,8 +744,8 @@ void c_device_type::v11(long a, long b, long c)
 	*(long *)c = result;
 }
 
-// The same as for an item, with 3 more bits. The result is at most 18 when the multiplayer state (0x800)
-// waits to be sent, 19 with the team (0x1000) and 40 with the ammunition (0x2000).
+// Adds 3 bits to the item estimate. Pending changes cap the result at 18 bits for the multiplayer
+// flags (0x800), 19 for the objective slot (0x1000) and 40 for ammunition and heat (0x2000).
 // @retail 0xa23f0
 void c_weapon_type::v11(long a, long b, long c)
 {
@@ -767,8 +768,8 @@ void simulation_write_position(s_bitstream *stream, real const *position, long b
 void simulation_read_position(s_bitstream *stream, real *position, long bits);
 void scenario_object_name_encode(long object_name, s_bitstream *stream);
 
-/* The effect of a flag that is captured or reset. kind is 0 or 1, one of two effects of the multiplayer
-   globals. */
+/* For an Assault bomb, kind selects the detonation effect (0) or return effect (1) from the
+   multiplayer globals. */
 struct s_weapon_effect_payload
 {
 	dword kind;
@@ -840,7 +841,7 @@ struct s_weapon_drop_payload
 	long object_name;
 };
 
-/* the sorted list of the definitions that the scenario uses, so that a place in it can be sent instead */
+/* The sender uses an index into the sorted scenario definitions to identify a weapon or projectile. */
 struct s_z_event_scenario_view
 {
 	byte unknown000[0x3d8];
@@ -1080,7 +1081,7 @@ static inline byte *event_used_datum_at(s_record_pool *data, long index)
  return result;
 }
 
-// Removes the first player from the game, if both players are still there.
+// Removes the first player from the game, if both player slots are occupied.
 // @retail 0xa5850
 bool c_game_engine_request_boot_player_event::v11(long a, long const *entities, long c, void const *data)
 {
@@ -1189,7 +1190,7 @@ real c_projectile_impact_event::v7(long a, long b, long c)
  return simulation_position_get_relevance((s_relevance_observers const *)b, (point3f const *)(payload + 0x18), *(real *)&c);
 }
 
-/* what a unit aims at: two aiming strengths, the simulation entity, and the part of it or NONE */
+/* The aim target includes two strengths, an entity identifier and a marker index or NONE. */
 struct s_z_blend_state
 {
  real first;
@@ -1221,6 +1222,8 @@ void simulation_write_aim_target(s_z_blend_state const *state, s_bitstream *stre
 bool simulation_read_aim_target(s_bitstream *stream, s_z_blend_state *state);
 void simulation_write_entity_identifier(long identifier, s_bitstream *stream);
 
+// A slot of NONE identifies a shot from the weapon itself. The node and relative position describe
+// an immediate attachment. The weapon can also have a lock target separate from the unit's aim.
 // @retail 0xa28e0
 void c_weapon_fire_event::v9(long a, void const *data, s_bitstream *stream)
 {
@@ -1244,6 +1247,8 @@ void c_weapon_fire_event::v9(long a, void const *data, s_bitstream *stream)
  }
 }
 
+// Accepts slots 0 to 3 or NONE and checks the barrel and aim target. For a lock target, the
+// identifier stores the index in bits 0 to 9 and the salt in bits 28 to 31.
 // @retail 0xa2a80
 bool c_weapon_fire_event::v10(long a, void *data, s_bitstream *stream)
 {
@@ -1286,7 +1291,7 @@ void projectile_play_impact_effects(long definition_index, real scale_a, real sc
 void projectile_attach_at_impact(long projectile_index, long object_index, short node_index,
     point3f const *point, vector3f const *forward);
 
-/* an entry of the object table */
+/* The event checks the object type before reading the data through this header. */
 struct s_z_event_header
 {
     word identifier;
@@ -1297,8 +1302,8 @@ struct s_z_event_header
 
 struct s_z_event_unit_bits { byte unknown000[0x10a]; byte flags; };
 
-// Makes a unit reload the weapons in both hands (requests 0 and 10), unless it is dead, and sends the reload
-// on to the other machines.
+// Requests a reload for both hands of a living unit (requests 0 and 10). It calls the sender even
+// if a request fails. The host or the controlling client can forward the event.
 // @retail 0xa2e90
 bool c_weapon_reload_event::v11(long a, long const *entities, long c, void const *data)
 {
@@ -1355,8 +1360,8 @@ bool c_device_touch_event::v11(long a, long const *entities, long c, void const 
     return false;
 }
 
-// Sticks a projectile (object type 5) to the second entity, or to the world when there is none, unless it is
-// attached to something already. An event with a node but no object, or the reverse, is ignored.
+// Attaches an unparented projectile (type 5) to the second entity or to the world if it has no object.
+// The node flag must agree with the presence of a node index. This test does not check the target.
 // @retail 0xa1520
 bool c_projectile_attached_event::v11(long a, long const *entities, long c, void const *data)
 {
@@ -1455,7 +1460,7 @@ point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *p
 long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
 extern vector3f *g_real_math_up3d;
 extern vector3f *g_real_math_down3d;
-/* what a unit aims at, first as the unit keeps it, then as it is sent; not used in this file */
+/* The unit stores an object index for its aim target. The event carries an entity identifier instead. */
 struct s_object_relevance_source
 {
     long object_index, identifier;
@@ -1469,9 +1474,9 @@ struct s_object_relevance_result
 };
 void simulation_aim_target_to_object(s_object_relevance_result const *source, s_object_relevance_source *result);
 
-// Makes a living unit pick up a weapon. The weapon must not be carried already or ignore the unit (+0x14c),
-// the unit must hold the same weapons as when the event was sent (+0x210), and
-// unit_get_weapon_pickup_options must still allow the way that was asked for.
+// Requests a pickup for a living unit if the weapon is uncarried and does not ignore the unit (+0x14c).
+// The weapon set revision and both hand slots (+0x210) must match the event, and
+// unit_get_weapon_pickup_options must still allow the requested mode.
 // @retail 0xa3420
 bool c_weapon_pickup_event::v11(long a, long const *entities, long c, void const *data)
 {

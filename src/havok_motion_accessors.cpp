@@ -54,7 +54,7 @@ void c_motion_dispatch::set_mass(float value)
 	havok_motion_set_inverse_mass(inverse);
 }
 
-// The solver sees the prescribed velocities, zero inverse mass and inertia, and identity axes.
+// The solver sees the prescribed velocities, zero inverse mass, zero inverse inertia and identity axes.
 // @retail 0x319430
 void *c_havok_keyframed_motion::write_state(s_havok_motion_step const *, __m128 const *, s_havok_motion_output *out)
 {
@@ -75,6 +75,7 @@ void *c_havok_keyframed_motion::write_state(s_havok_motion_step const *, __m128 
 }
 
 // Moving the local centre preserves the inverse mass and the current sweep fraction.
+// It also adds one million to the angular sweep distance stored with the previous centre.
 // @retail 0x319750
 void c_motion_dispatch::set_local_centre(__m128 const *value)
 {
@@ -88,7 +89,8 @@ void c_motion_dispatch::set_local_centre(__m128 const *value)
 	world_centre_and_fraction.m128_f32[3] = last;
 }
 
-// Moving the body directly resets both ends of the sweep to the new centre.
+// Moving the body directly resets both ends of the sweep to the new centre and clears the fraction.
+// The angular sweep distance starts at the transformed centre's fourth component plus one million.
 // @retail 0x3197a0
 void c_motion_dispatch::store_position(__m128 const *value)
 {

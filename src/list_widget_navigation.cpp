@@ -471,8 +471,8 @@ void c_ui_item_list::assign_items(long datum)
 	}
 }
 
-/* For an off-screen record, the list counts occupied slots to find the row to focus.
-   If that count exceeds the number of rows, the last row takes focus. */
+/* If the record is off screen and there are more records than rows, its position in
+   pool order determines the row to focus. Positions beyond the last row use that row. */
 // @retail 0x24c515
 void c_ui_item_list::select_datum(long datum)
 {
@@ -562,8 +562,9 @@ struct s_widget_group_definition;
 void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition *group, s_widget_point *point);
 void widget_get_child_bounds(c_ui_widget *widget, s_widget_bounds *bounds);
 
-/* If the focused item leaves, the next item takes focus. With no next item, the previous
-   one takes focus. An empty list takes focus itself. */
+/* Removing a row resets the remaining rows to the first records in the pool.
+   The focus test runs after removal, so a detached list entry has no screen and fails the test.
+   This skips the transfer of focus to the next row, the previous row or the list itself. */
 // @retail 0x24c102
 void list_remove_item(c_ui_item_list *list, c_ui_widget *item)
 {
@@ -592,7 +593,8 @@ void list_remove_item(c_ui_item_list *list, c_ui_widget *item)
 }
 
 /* The list stacks rows using the height of each row's children. The low flag bit allows
-   focus to wrap. With remove_extra set, the list drops widgets beyond the defined row count. */
+   focus to wrap. With remove_extra set, the list drops widgets beyond the defined row count
+   or all widgets if there is no definition. */
 // @retail 0x24bc12
 void list_layout_items(c_ui_item_list *list, bool remove_extra)
 {
@@ -664,6 +666,7 @@ bool c_ui_item_list::v21(c_ui_widget *item)
 	return get_focused_item() == item;
 }
 
+/* With no focused row, every child counts as preceding the focus. */
 // @retail 0x24c40b
 bool list_item_is_before_focus(c_ui_item_list *list, c_ui_widget *item)
 {
@@ -693,7 +696,8 @@ bool list_item_is_before_focus(c_ui_item_list *list, c_ui_widget *item)
 struct s_item_list;
 void delegate_broadcast_argument(s_item_list *list, long a);
 
-/* Focus handlers receive the address of the item's datum index. Empty rows send no notification. */
+/* Focus handlers receive a pointer to a temporary copy of the item's datum index.
+   Empty rows send no notification. */
 // @retail 0x24c610
 void list_notify_focus(void *item, c_widget *widget)
 {

@@ -223,6 +223,7 @@ void __stdcall saved_game_add_builtin_variant(s_game_variant const *variant)
 	s_game_variant const *const *variant_reference = &variant;
 	if (g_saved_game_storage_cache && ((s_cached_location_table *)g_saved_game_storage_cache)->count != 0x65)
 	{
+		// The union is written this way to match the original's code.
 		union
 		{
 			s_cached_location_entry entry;
@@ -255,6 +256,7 @@ bool __stdcall saved_game_compare_file_indices(long first, long second, void con
 }
 
 // Lists files of a type on the hard disk and controller memory units, optionally including built-ins.
+// NONE and 0xff skip memory units. The caller supplies the capacity and gets back the number listed.
 // @retail 0x215900
 void __stdcall saved_game_list_by_type(long controller, long type, word *capacity, long *indices, bool include_cached)
 {
@@ -342,7 +344,8 @@ bool game_variant_load(long file_index, s_game_variant *variant)
 	return result;
 }
 
-// Finds a variant by name without regard to case, optionally loading it, or uses defaults for an empty name.
+// Searches disk and built-in variants by name without regard to case and optionally loads the match.
+// An empty name succeeds only if the caller supplies a variant to fill with defaults.
 // @retail 0x212c20
 bool __stdcall game_variant_find_by_name(word const *name, s_game_variant *variant, long *file_index)
 {

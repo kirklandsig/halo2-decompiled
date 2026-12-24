@@ -9,7 +9,7 @@
 #include "simulation_view_records.h"
 
 /* The simulation world and its entity table, as far as this file uses them. An entry has the state of an
-   entity for all machines: 1 in use, 2 marked for deletion, 4 created by this machine, 8 the first of a
+   entity for all machines: 1 in use, 2 marked for deletion, 4 owned by this machine, 8 the first of a
    chain, 0x10 a later one of a chain. */
 struct s_world_entry
 {
@@ -61,10 +61,9 @@ bool entity_table_new_entities(long *identifiers, c_entry_table *table, long cou
 void replication_table_update(s_handle_peers *peers, long handle);
 void replication_table_update_chain(s_handle_peers *peers, long handle);
 
-// Creates an entity of the given type for an object, if this machine is the host of a distributed game.
-// Returns its identifier, or NONE. For a group of breakable surfaces object_index is the number of the
-// group, and for the globals of a game engine it is NONE. The world's state is tested twice to match the
-// original's code.
+// On the distributed host, creates an entity and returns its identifier or NONE on failure.
+// object_index is the group number for breakable surfaces and NONE for game engine globals.
+// The two tests of the world's state match the original's code.
 // @retail 0xb57d0
 long simulation_entity_new(long handler_index, long object_index)
 {
@@ -84,8 +83,8 @@ long simulation_entity_new(long handler_index, long object_index)
 	return result;
 }
 
-// Creates a chain of entities for up to four joined objects, if this machine is the host of a distributed
-// game. Creates all of them or none.
+// On the distributed host, links up to four joined objects to a chain of entities.
+// No object gets an entity unless the whole chain succeeds.
 // @retail 0xb5830
 bool simulation_entities_new(long *identifiers, long count, long const *handler_indices, long const *object_indices)
 {
@@ -108,10 +107,9 @@ bool simulation_entities_new(long *identifiers, long count, long const *handler_
 	return result;
 }
 
-/* Ends an entity and separates it from its object. If this machine created the entity, the other machines
-   delete it too, with the whole chain if it is the first of one; for a later one of a chain nothing is
-   sent. object_index is the object of the entity. It is not used, and is there to match the original's
-   code. */
+/* Detaches the entity from its object. For a locally owned entity, requests deletion of the whole
+   chain at its head or of a single unchained entity. Later chain members send no request of their own.
+   The unused object_index parameter matches the original's code. */
 // @retail 0xb5920
 void simulation_entity_delete(long identifier, long object_index)
 {
@@ -167,8 +165,8 @@ struct s_object_header
 	s_object *object;
 };
 
-// Marks parts of an entity's state as changed, one bit of the mask for each, so that the host sends them to
-// the other machines. index is the identifier of the entity.
+// On the host, marks fields of a locally owned entity for comparison with the game at the next flush.
+// index is the entity identifier. Each bit in mask selects one field.
 // @retail 0xb58c0
 void simulation_entity_mark_changed(long index, dword mask)
 {
@@ -258,10 +256,9 @@ struct s_entity_model_ab
     byte *entries;
 };
 
-// Gets the entity type for the definition of an object, or NONE if such objects are not shared over the
-// network. flag is false for an object that belongs to another one: a vehicle then is a turret (15, not 12)
-// and a weapon has no entity. Scenery (kind 6) only has an entity if its model has damage regions or
-// joints.
+// Returns the network entity type or NONE. For attached variant objects, flag is false, so vehicles
+// become turrets (15 instead of 12) and weapons have no entity. Scenery (kind 6) needs a model with
+// damage regions or joints.
 // @retail 0xb5990
 long simulation_entity_type_from_definition(long tag_index, bool flag)
 {
@@ -305,9 +302,9 @@ long simulation_watcher_find_machine(s_simulation_world_owner const *watcher, s_
 void simulation_event_send_to_machines(s_event_distribution *distribution, long type, long entity_count,
     long const *entities, dword machine_mask, long size, void const *data, long timeout);
 
-// Sends an event about up to two objects to the other machines, except the machine of one player (NONE for
-// no exception). object_indices is the address of the objects. If the first object has no entity, nothing
-// is sent. Only the host leaves out a player's machine.
+// Only the host excludes a player's machine. If player_index is NONE or the lookup fails, all
+// established views are eligible. For up to two objects in the array at object_indices, the host uses
+// owned entities and a client uses received ones. If the first lookup fails, nothing is sent.
 // @retail 0xb5a70
 void __stdcall simulation_event_send_excluding_player(long player_index, long type, long count, long object_indices,
     long size, void const *data, long timeout)
@@ -344,8 +341,8 @@ void __stdcall simulation_event_send_excluding_player(long player_index, long ty
     }
 }
 
-// Sends an event about up to two objects from the host to the machine of one player. object_indices is the
-// address of the objects. If the first object has no entity, nothing is sent.
+// Sends an event about up to two objects from the host to the machine of one player. object_indices points
+// to an array of object indices. If the host does not own the first entity, nothing is sent.
 // @retail 0xb5ba0
 void __stdcall simulation_event_send_to_player(long player_index, long type, long count, long object_indices,
     long size, void const *data, long timeout)

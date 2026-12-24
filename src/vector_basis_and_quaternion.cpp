@@ -18,9 +18,9 @@ vector3f *g_real_math_down3d = (vector3f *)&g_matrix4x3_negative_identity.up;
 real vector3f_normalize_get_length(vector3f *v);
 vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
 
-// Builds three perpendicular unit axes from a forward vector and a rough up vector; out gets the exact up
-// axis. A forward vector without length becomes the world's forward. If up has no length or lies along
-// forward, the world's up takes its place, or the world's forward when the forward vector is vertical.
+// Builds perpendicular unit axes and writes the corrected up axis to out. Forward defaults to world
+// forward if shorter than 0.0001. If the cross product is too short, retries with world up,
+// or with world forward when each forward component is within 0.0001 of world up or down.
 // @retail 0x11d180
 void axes_from_forward_and_up(
 	vector3f const *in,
@@ -48,9 +48,9 @@ void axes_from_forward_and_up(
 	vector3f_normalize_get_length(out);
 }
 
-// Limits the unit direction a to a cone around the unit direction b. If a lies outside, out gets the
-// direction on the edge of the cone nearest to it and the result is true. sine and cosine are those of the
-// angle between the cone's axis and its edge.
+// Returns true if a lies outside the cone about b and moves it to the nearest edge in out. Both inputs
+// are unit vectors. The sine and cosine describe the cone half-angle. If the cross product is shorter
+// than 0.0001, an arbitrary perpendicular to b supplies the rotation axis instead.
 // @retail 0x11d3b0
 bool vector3f_limit_to_cone(
 	vector3f const *a,
@@ -87,7 +87,7 @@ bool vector3f_limit_to_cone(
 }
 
 // Splits the vector a into its part along the unit direction b (projection) and the rest (rejection). Either
-// output may be null.
+// output may be null. To get the rejection, keep the projection separate from a.
 // @retail 0x11d580
 void vector3f_split_along_direction(
 	vector3f const *a,
@@ -132,8 +132,8 @@ void quaternion_make_unit(quaternionf *q)
 	}
 }
 
-// Builds the quaternion that turns the unit vector a into the unit vector b. For opposite vectors it is half
-// a turn about some perpendicular of a, and that axis is not scaled to length 1.
+// Builds the quaternion that turns unit vector a into unit vector b. If sqrt(2 * (1 + dot3f(a, b))) is
+// below 0.001, the result represents a half turn about an unnormalized perpendicular to a.
 // @retail 0x11d6a0
 void quaternion_from_two_directions(
 	quaternionf *out,
@@ -164,7 +164,8 @@ void quaternion_from_two_directions(
 }
 
 // Turns a quaternion into an axis and an angle of at most half a turn, in radians. For a larger angle it
-// gives the shorter turn about the opposite axis.
+// gives the shorter turn about the opposite axis. A vector part shorter than 0.0001 stays unscaled
+// and counts as zero when computing the angle.
 // @retail 0x11d790
 void quaternion_get_angle_and_axis(
 	quaternionf const *q,

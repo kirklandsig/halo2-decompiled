@@ -33,8 +33,8 @@ struct s_object_blocks_header_ab
 
 void __stdcall object_region_change_damage_state(long object_index, long region_index, long state, bool flag);
 
-// Puts every region of an object into the damage state given for it. A region never goes back to a lower
-// state. The volatile pointer is there to match the original's code.
+// Requests a damage state for each region. Lower states and requests with no matching choice are ignored.
+// The volatile pointer is there to match the original's code.
 // @retail 0xbf890
 void object_set_region_states(long object_index, byte const *states)
 {
@@ -76,7 +76,7 @@ static __forceinline s_object_blocks_ab *object_blocks_get_ab(long object_index)
 }
 
 /* What an object keeps of the last change of one of its regions. A region takes 10 bytes in an object: the
-   permutation it shows, a second copy of that and this record. */
+   current permutation, the one saved when permutations were chosen and this record. */
 struct s_region_change_ab
 {
     char variant;
@@ -134,8 +134,8 @@ struct s_region_permutation_choice;
 bool object_change_region_permutations(long object_index, long model_index, long variant,
     long region_index, long state, bool force, long a, short b, char *regions, s_region_permutation_choice *changes);
 
-// Puts one region of an object, or every region for NONE, into a damage state and updates its effects and
-// physics. A region goes back to a lower state only with force.
+// Requests a damage state for one region or, for NONE, all regions. A change needs a matching variant
+// choice and a lower state also needs force. Effects and physics are updated even if no choice matches.
 // @retail 0xba6f0
 void __stdcall object_region_change_damage_state(long object_index, long region_index, long state, bool force)
 {
@@ -172,9 +172,9 @@ void object_set_variant(long object_index, string_handle name)
 	object->variant = (char)model_find_variant(definition->model_index, resolved);
 }
 
-// Finds the three arrays an object keeps of its regions: the permutations shown (states), a second copy of
-// them (a), and the 8-byte records of the last changes (b). Each of the three may be null. The order of the
-// parameters matches the original's code.
+// Returns the region count and three optional arrays. states holds current permutations, a holds the
+// permutations saved by object_choose_permutations and b holds 8-byte change records. The parameter
+// order matches the original's code.
 // @retail 0xba690
 void object_get_region_arrays(long object_index, long *state_count, byte **states, long *a, long *b)
 {
@@ -193,8 +193,8 @@ void object_get_region_arrays(long object_index, long *state_count, byte **state
 void render_model_choose_permutations(long render_model_index, long variant_index,
     char *permutation_indices, s_region_permutation_choice *region_choices, dword fixed_region_mask);
 
-// Picks a permutation for each region of a new object and tells its effects and physics. A region whose bit
-// is set in fixed_region_mask gets none.
+// Picks and saves each region's permutation and updates effects and physics. With a model, regions marked
+// in fixed_region_mask get NONE. Without a model, every region gets permutation zero.
 // @retail 0xba590
 void __stdcall object_choose_permutations(long object_index, dword fixed_region_mask)
 {
@@ -271,7 +271,8 @@ s_object *object_try_get(long object_index, dword type_mask)
 	return result;
 }
 
-// Does the same as object_try_get. The extra test for a negative index is never true.
+// Works like object_try_get. Masking the index to 16 bits makes the extra index >= 0 test always true.
+// Written this way to match the original's code.
 // @retail 0xbae20
 s_object *object_try_get_bounded(long object_index, dword type_mask)
 {
@@ -308,7 +309,7 @@ void object_iterator_new(s_object_table_cursor *iterator, dword type_mask, byte 
 	iterator->object_index = NONE;
 }
 
-// Returns the next object of a walk over all objects, or NULL at the end.
+// Returns the next object matching the iterator's types and required flags, or NULL at the end.
 // @retail 0xbaeb0
 s_object *object_advance_walk(s_object_table_cursor *iterator)
 {
@@ -527,9 +528,8 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
 
 bool object_function_evaluate(s_object_function_ab const *function, long object_index, real *out);
 
-// Sets or clears state flag bit_index of one region of an object, or of every region for NONE, as the
-// region's bit in bit_mask says, and picks its permutation again. The volatile read matches the original's
-// code.
+// Requests a new permutation for one region or, for NONE, all regions. Each region's bit in bit_mask
+// gives the requested value of state flag bit_index. The volatile read matches the original's code.
 // @retail 0xba7f0
 void __stdcall object_set_region_state_flag(long object_index, long region_index, long bit_index, long bit_mask)
 {

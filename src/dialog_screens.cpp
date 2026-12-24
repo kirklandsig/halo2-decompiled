@@ -1,7 +1,7 @@
 // @flags /O1 /Gr
 /* The dialogs that report an error or ask a question. Each shows the title and message of its definition: one
-   has an "ok" button, the other a list of two choices, "ok" and "cancel" or the definition's own. The answer
-   goes to a callback of the code that opened the dialog. */
+   has an "ok" button, the other a list of two choices, "ok" and "cancel" or the definition's own. Each choice
+   can have its own callback. */
 
 #include "base_definitions.h"
 #include "screen_widgets.h"
@@ -12,7 +12,6 @@ void game_variant_commit_changes();
 long ui_definition_get_screen_tag(long screen_id);
 void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
-/* the list of the two choices */
 class c_dialog_choice_list : public c_ui_item_list
 {
 public:
@@ -30,7 +29,6 @@ public:
 	c_list_item_handler handler;
 };
 
-/* the "ok" dialog */
 class c_dialog_ok_screen : public c_dialog_screen
 {
 public:
@@ -47,7 +45,6 @@ public:
 	dialog_choice_callback chosen;
 };
 
-/* the ok/cancel dialog */
 class c_dialog_choice_screen : public c_dialog_screen
 {
 public:
@@ -151,7 +148,8 @@ c_dialog_screen::c_dialog_screen(long screen_id, long a, long b, word user_flags
 	choices = 0;
 }
 
-/* updates the dialog: shows the title and message, and closes it when its callback says so */
+/* Updates the title and message. If the callback requests closure, starts the closing animation
+   unless animation flag 1 is set. */
 // @retail 0x19b682
 void c_dialog_screen::v3()
 {
@@ -167,7 +165,7 @@ void c_dialog_screen::v3()
 		start_animation(3);
 }
 
-/* takes the buttons 1, 3 and 13 (B, Y and back), so that they do nothing else */
+/* Consumes buttons 1, 3 and 13 (B, Y and Back) unless the derived screen has already used them. */
 // @retail 0x19b70b
 bool c_dialog_screen::v10(s_widget_event *event)
 {
@@ -246,7 +244,7 @@ c_dialog_ok_screen::c_dialog_ok_screen(long a, long b, word user_flags) :
 // @retail 0x19b895 deleting c_dialog_ok_screen
 // @retail 0x19b8d0 destructor c_dialog_ok_screen
 
-/* builds the dialog around its button */
+/* Adds the OK button, connects it to the choice callback and gives it focus. */
 // @retail 0x19b8f9
 void c_dialog_ok_screen::v18(void *parameters)
 {

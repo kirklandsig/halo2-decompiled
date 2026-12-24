@@ -1,6 +1,6 @@
 /* Gives the loaded structure bsp's table of placed objects, the small repeated models and quads that are
-   drawn in batches. At +0x14 it has the geometry blocks (0x2c bytes each), at +0x1c the records of the
-   batches (24 bytes) and at +0x24 the records' ranges for each node of the octree (24 bytes). */
+   drawn in batches. Pointers at +0x14, +0x1c and +0x24 lead to geometry blocks (0x2c bytes each),
+   batch records (24 bytes) and octree nodes (24 bytes). Each node holds child indices and a batch range. */
 #ifndef PLACEMENT_TABLE_H
 #define PLACEMENT_TABLE_H
 

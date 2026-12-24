@@ -77,8 +77,8 @@ public:
 	void havok_world_refresh_collision_pairs();
 };
 
-// Removing and reinserting each body in the broad phase ends its old pairs and tests new ones.
-// The world marks each affected island for a connectivity check, even if the island is asleep.
+// The world removes and reinserts bodies from active and inactive islands in the broad phase to
+// rebuild their pairs. It marks those islands for a connectivity check and skips the fixed island.
 // @retail 0x30f710
 void c_havok_world_pair_refresher::havok_world_refresh_collision_pairs()
 {

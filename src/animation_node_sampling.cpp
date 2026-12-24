@@ -54,8 +54,9 @@ extern char const g_animation_codec_animated_uncompressed_name[] = "_uncompresse
 extern char const g_animation_codec_static_uncompressed_name[] = "_uncompressed_static_data_codec";
 extern char const g_animation_codec_no_compression_name[] = "_no_compression_codec";
 
-/* The codecs, indexed by the first byte of an animation's static or animated data. The first set of decoders
-   samples one frame, the second interpolates between two. */
+/* The first byte of each static or animated data block selects its codec. The first set of decoders
+   samples one frame. The second requests interpolation, but the uncompressed codecs use the same
+   single-frame decoders for both sets. */
 s_animation_codec const g_animation_codec_table[9] =
 {
 	{ g_animation_codec_no_compression_name, 1, 0, { { NULL, NULL, NULL }, { NULL, NULL, NULL } }, animation_codec_noop },
@@ -93,7 +94,7 @@ dword g_animation_corrected_rotation_nodes[8];
 dword g_animation_corrected_translation_nodes[8];
 dword g_animation_corrected_scale_nodes[8];
 
-/* the result of node_masks_combine, until its next call */
+/* node_masks_combine overwrites this buffer only when given two distinct, non-NULL masks. */
 dword g_animation_combined_node_mask[8];
 
 void animation_dispatch_node_sampler(void);
@@ -118,9 +119,9 @@ PRIVATE inline void node_mask_clear(dword *mask)
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
-// Samples an animation at a frame position onto the transforms by weight; 0.0001 or less does nothing.
-// interpolate mixes the frames on either side of the position. blend also samples blend_frame and mixes it
-// in by blend_weight. node_mask names the nodes to write, NULL all of them.
+// Applies the animation to nodes selected by node_mask (NULL allows all). Weights at or below 0.0001
+// do nothing. interpolate requests interpolation within each sample. blend requests a second sample at
+// blend_frame to mix in by blend_weight, subject to the limits under "Two frames" below.
 // @retail 0x2798a0
 void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight, s_graph_tag *graph, s_animation *animation,
 	long node_count, s_graph_inheritance *inheritance, dword const *node_mask, real_quaternion_transform *transforms,
@@ -475,7 +476,7 @@ void quaternion_transform_invert(real_quaternion_transform const *in, real_quate
 
 // For each node the animation places in object space, computes the correction that makes its children follow
 // that placement instead of the node's present transform, and marks which parts of the children take it.
-// Returns whether any child does.
+// Returns true if any child is in range, even if all three correction flags are clear.
 // @retail 0x27a100
 bool __stdcall animation_prepare_parent_corrections(s_graph_tag *graph, s_animation *animation, s_graph_inheritance *inheritance,
 	long node_count, real_quaternion_transform *transforms)
@@ -1089,11 +1090,12 @@ void animation_dispatch_node_sampler(void)
    1 (inherited) maps nodes through the graph inheritance.
    2 (restricted) does too, and takes translation and scale from the root node only.
 
-   Two frames: a second frame is decoded and the first is moved toward it by blend_fraction. This works for
-   methods 1 to 3, which decode into the buffers below. For method 0 the original has no code after that step
-   (the __assume(0) below). For method 4 the correction goes to the second frame's buffer, so the destination
-   keeps the first frame uncorrected, and with node kind 0 the nodes after the first one decoded are written
-   behind the first frame's buffer instead of to the destination. */
+   Two frames. Here interpolate means blend_frames. Methods 1 to 3 decode two samples into the buffers
+   below and move the first toward the second by blend_fraction. Methods 0 and 4 decode directly into
+   the destination, so the first buffer lacks the first sample when component_interpolate reads it.
+   Method 0 treats the path after interpolation as unreachable (__assume(0)). Method 4 corrects the
+   second buffer and leaves the destination uncorrected. For node kind 0 the output pointer then advances
+   past the first buffer, so later nodes in that pass write beyond it. */
 
 /* the decoded values of the second frame, and of the first one unless the method decodes into the
    destination */
@@ -1182,13 +1184,11 @@ __forceinline void quaternion_multiply(quaternionf const *a, quaternionf const *
 	}
 }
 
-/* the value a fraction of the way from a to b */
 __forceinline real interpolate_real(real a, real b, real fraction)
 {
 	return (b - a) * fraction + a;
 }
 
-/* move a translation or a scale toward the source's by fraction */
 __forceinline void orientation_vector_blend(s_animation_output *destination, s_animation_output const *source,
 	real const &fraction)
 {
@@ -1203,7 +1203,8 @@ __forceinline void orientation_scale_blend(s_animation_output *destination, s_an
 	destination->scale = (source->scale - destination->scale) * fraction + destination->scale;
 }
 
-/* the destination node of an animation's node, or false when it has none */
+/* Writes the destination index for a source node. Inherited nodes need a mapping flag and an index
+   in range or the sampler skips them. */
 __forceinline bool node_destination_get(s_graph_inheritance const *inheritance, long node_kind, long node_index, long *destination_index)
 {
 	if (node_kind == 0)
@@ -1248,7 +1249,7 @@ __forceinline void component_decompress(long component)
 	}
 }
 
-/* moves the first frame's decoded value toward the second frame's by blend_fraction */
+/* Blends the two sample buffers by blend_fraction and stores the result in the first buffer. */
 __forceinline void component_interpolate(long component)
 {
 	if (component == 0)
@@ -1277,7 +1278,8 @@ __forceinline void root_offset_scale(long node_kind, long component, long node_i
 	}
 }
 
-/* applies the decoded value to the destination; node_index is the destination node */
+/* Blends or overlays the first sample buffer onto the destination. Method 4 corrects the current
+   decoder output using the destination node's flags and parent transform. */
 __forceinline void component_apply(long blend_method, long component, s_animation_output *destination, long node_index)
 {
 	if (blend_method == 1)
@@ -1316,8 +1318,8 @@ __forceinline void component_apply(long blend_method, long component, s_animatio
 	{
 		if (component == 0)
 		{
-			/* moves the decoded rotation toward the identity on its own side (w of 1 or -1), without
-			   normalizing it */
+			/* Blend from the identity toward the decoded rotation without normalizing the result.
+			   The identity's w is 1 or -1 to match the sign of the decoded w. */
 			real one = 1.0f;
 			real fraction = g_sampling_settings.blend_weight;
 
@@ -1356,7 +1358,7 @@ __forceinline void component_apply(long blend_method, long component, s_animatio
 			{
 				s_animation_output *current = g_animation_decode_output;
 
-				/* the original adds all three offsets to i */
+				/* The original adds all three offsets to i and leaves j and k unchanged. */
 				current->vector.i = g_animation_parent_corrections[node_index].position.x + current->vector.i;
 				current->vector.i = g_animation_parent_corrections[node_index].position.y + current->vector.i;
 				current->vector.i = g_animation_parent_corrections[node_index].position.z + current->vector.i;
@@ -1491,9 +1493,8 @@ __forceinline void compute_component_orientations(long blend_method, long node_k
 	}
 }
 
-/* The three passes of a sampler. The other compute_orientations_* functions and
-   animation_sample_transform_channels do the same work; they differ only in the variables the passes share,
-   to match the original's code. */
+/* Samples rotation, translation and scale in separate passes. The other samplers vary which locals
+   the passes share and where they apply each component to match the original's code. */
 __forceinline void compute_orientations(long blend_method, long node_kind, bool destination_mask, bool interpolate)
 {
 	long node_index;
@@ -1552,8 +1553,8 @@ __forceinline void animation_apply_decoded_component(long blend_method, long com
 	{
 		if (component == 0)
 		{
-			/* moves the decoded rotation toward the identity on its own side (w of 1 or -1), without
-			   normalizing it */
+			/* Blend from the identity toward the decoded rotation without normalizing the result.
+			   The identity's w is 1 or -1 to match the sign of the decoded w. */
 			real one = 1.0f;
 			real fraction = g_sampling_settings.blend_weight;
 
@@ -1592,7 +1593,7 @@ __forceinline void animation_apply_decoded_component(long blend_method, long com
 			{
 				s_animation_output *current = g_animation_decode_output;
 
-				/* the original adds all three offsets to i */
+				/* The original adds all three offsets to i and leaves j and k unchanged. */
 				current->vector.i = g_animation_parent_corrections[node_index].position.x + current->vector.i;
 				current->vector.i = g_animation_parent_corrections[node_index].position.y + current->vector.i;
 				current->vector.i = g_animation_parent_corrections[node_index].position.z + current->vector.i;

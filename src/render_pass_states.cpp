@@ -48,7 +48,7 @@ void sorted_records_draw_begin(void)
 }
 
 // The operation, the destination factor and the source factor of each blend mode, in the numbers of the
-// graphics device. Modes 10 and 11 have none.
+// graphics device. Modes 10 and 11 store 0xffffffff in all three tables. Only mode 10 skips the lookup.
 dword const g_render_blend_operation_table[12] = {32774,32774,32774,32774,32779,32775,32776,32774,32774,32774,0xffffffff,0xffffffff};
 dword const g_render_blend_destination_factor_table[12] = {771,0,768,1,1,1,1,771,32770,32769,0xffffffff,0xffffffff};
 dword const g_render_blend_source_factor_table[12] = {770,774,774,1,1,1,1,1,32769,32770,0xffffffff,0xffffffff};
@@ -205,10 +205,8 @@ struct s_cutscene_globals;
 extern s_cutscene_globals *g_cutscene_globals;
 real g_material_detail_scales[7];
 
-// Sets the factors that turn the size of a thing on the screen into a part of the view's height, one for each
-// detail level of a material; material_choose_detail_pass compares the result with the limits of the
-// material's passes. At levels 1, 2 and 5 the size does not count. At level 6 it counts double while a
-// cutscene plays.
+// Converts screen size to a fraction of view height for material_choose_detail_pass. Levels 1 and 2
+// give zero and level 5 skips the comparison. Level 6 doubles the fraction during a cutscene.
 // @retail 0x1beb0
 void material_detail_update_scales(void)
 {
@@ -263,8 +261,9 @@ extern byte *g_render_globals_definition;
 bool texture_stage_try_typed_bitmap(short stage, long tag, long fallback, short fallback_index, short index);
 bool texture_stage_try_tag_bitmap(long tag, short stage, short index);
 
-/* Sets the bitmap of a texture stage from a tag, or the default bitmap for NONE, and then the sampler states.
-   Returns true, and leaves the sampler states alone, while the bitmap is not loaded. */
+/* Requests a type 0 bitmap from the tag, using a fallback for an empty tag or a different type.
+   NONE selects the default tag directly. A pending request returns true and leaves the sampler
+   states alone. Otherwise the sampler flags take effect. */
 // @retail 0x47fd0
 bool texture_stage_set_bitmap(long tag, short stage, short index, byte flags)
 {

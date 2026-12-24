@@ -6,7 +6,7 @@
 
 class c_havok_overlap_removal_listener;
 
-// whether the leaving body was in the list, passed by value
+// Listeners receive a copy of the membership flag from before removal.
 struct s_havok_overlap_membership_flag
 {
 	bool value;
@@ -21,7 +21,7 @@ struct s_havok_overlap_membership_flag
 	}
 };
 
-// the box volume seen as its listeners and its list of bodies, here called values
+// The volume stores its overlap listeners separately from its body list, values.
 class c_havok_volume_overlap_list
 {
 public:
@@ -49,8 +49,8 @@ public:
 	}
 };
 
-// Tells the listeners, even when the body is not in the list, and then fills the body's place with the last
-// entry.
+// Notifies listeners even if the body is absent. If present, only the first match is removed,
+// and the last entry takes its place.
 // @retail 0x30b0a0
 void c_havok_volume_overlap_list::havok_bounds_volume_remove_body(long value)
 {

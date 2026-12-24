@@ -12,7 +12,7 @@
 #include "language.h"
 #include <string.h>
 
-/* the bytes of the four title slots (s_cutscene_overlay_view below), set to NONE as a whole */
+/* Clearing these four words sets both fields of every title slot in s_cutscene_overlay_view to NONE. */
 struct s_unknown_ids
 {
 	long values[4];
@@ -63,7 +63,7 @@ void cutscene_state_reset(void)
 	}
 }
 
-// Marks that no cutscene is playing, at the end of a map. Outside the campaign it also hides the letterbox.
+// Marks the cutscene as stopped at map end. Outside the campaign it also clears the letterbox request.
 // @retail 0x13bfc0
 void cutscene_state_stop(void)
 {
@@ -246,7 +246,7 @@ void cutscene_subtitle_show(long string_handle, real seconds)
 extern byte g_video_widescreen_enabled;
 
 // Returns the part of the screen's height that each letterbox bar covers, at most one eighth. On a widescreen
-// display there are no bars, except on the main menu (state 3).
+// display the bars appear only while the main menu is running (state 3).
 static __forceinline real cutscene_letterbox_get_fraction(void)
 {
 	real result = 0.0f;

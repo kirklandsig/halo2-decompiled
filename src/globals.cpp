@@ -140,7 +140,8 @@ s_palette_source_globals *g_scenario;
 s_match_globals *g_loaded_level_section;
 s_range g_render_clip_distances;
 s_camera_observer_state_view g_camera_observer_cameras[4];
-/* The game results are one object, and the names of its parts are macros (game_results_object.h). */
+/* The PC version clears and fills the results as one block. The matching build keeps player records
+   separate to match the original's code for game_results_rearrange_players. */
 s_game_results g_game_results;
 #if !GAME_BUILD // in the PC version this is a field of g_game_results (game_results_object.h)
 s_input_device_globals g_game_results_player_records;

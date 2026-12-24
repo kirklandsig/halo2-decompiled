@@ -6,8 +6,7 @@
 #include <stddef.h>
 #include "base_definitions.h"
 
-/* The parts of an object read here. The node is the one of the parent that the object is attached to; the
-   position of an attached object is relative to that node. */
+/* The child's position is relative to the parent node selected by attached_node_index. */
 struct s_object_attachment_view
 {
 	byte unknown00[0xc];
@@ -24,9 +23,9 @@ struct s_object_attachment_view
 		struct
 		{
 			word : 5;
-			word physics_flag : 1; /* a change needs the physics component rebuilt */
+			word physics_flag : 1; /* Changing this bit triggers a physics rebuild. */
 		};
-		struct /* the same bit, read as a byte */
+		struct /* This view reads the same bit as a byte. */
 		{
 			byte : 5;
 			byte physics_flag_byte : 1;
@@ -39,7 +38,7 @@ typedef char assert_object_attachment_view_parent_node[(offsetof(s_object_attach
 typedef char assert_object_attachment_view_position[(offsetof(s_object_attachment_view, position) == 0x64) ? 1 : -1];
 typedef char assert_object_attachment_view_flags[(offsetof(s_object_attachment_view, flags) == 0xc0) ? 1 : -1];
 
-/* an element of the object headers (g_object_headers) */
+/* Each entry in g_object_headers points to its object. */
 struct s_object_attachment_header
 {
 	byte unknown00[8];

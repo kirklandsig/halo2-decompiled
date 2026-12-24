@@ -75,10 +75,9 @@ struct s_havok_sweep_builder
  c_extent_shape *havok_shape_build_swept_tree(c_extent_shape *shape, void *owner_body, real width_fraction);
 };
 
-// Builds the swept form of a shape. A list becomes a new list of swept children, a child placed by a
-// transform (kind 0x15) keeps its transform, and a bounding volume shape (kind 0x11) is taken over as it is.
-// The speed threshold is the speed that covers half of width_fraction of the greatest width, plus the contact
-// margin, in one tick.
+// Rebuilds lists with swept children, preserving transforms (kind 0x15) and reusing bounding volumes
+// (kind 0x11). The threshold speed covers half the upper width limit scaled by width_fraction,
+// plus the contact margin, in one tick.
 // @retail 0x1d7400
 c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_shape *shape, void *owner_body, real width_fraction)
 {

@@ -1,6 +1,6 @@
 // @flags /O1 /Oi /arch:SSE /Gr /GL-
-/* Tests of which controllers the focused widget of a window channel takes input from. They have a file and
-   flags of their own because the original passes their arguments in the standard way for methods. */
+/* The focused widget's user mask tells the window which controllers it accepts and which it requires.
+   These methods are compiled separately to match the original's calling convention. */
 
 #include "base_definitions.h"
 #include "window_channels.h"

@@ -13,9 +13,9 @@ static inline s_sound_permutation_set *sound_permutation_set_get(s_sound_promoti
 	return &((s_sound_globals_promotion_view *)g_sound_globals_definition)->sets[sound->permutation_base + set_index];
 }
 
-// The weight of the unit's animation, from 0 to 1, at a sample of the curve. The curve has 30 samples for
-// each second (sound_animation_follow_time); past its end the last one counts. 0 if the permutation has no
-// curve.
+// Returns a unit animation weight from 0 to 1 at 30 samples per second (sound_animation_follow_time).
+// The sample index is narrowed to a signed short and clamped to the curve's endpoints.
+// An out-of-range permutation or an empty curve gives zero.
 // @retail 0x218e50
 real sound_permutation_sample_weight(long tag_index, short set_index, short permutation_index, long sample_index)
 {

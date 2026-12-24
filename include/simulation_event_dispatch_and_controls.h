@@ -12,9 +12,10 @@
 #include "globals.h"
 #include "bitstream.h"
 
-/* What a channel read from a packet for one entity, event or control. index is the index of a control and
-   NONE for an event, definition_index the type of an event. event_references starts with the two entities
-   of an event. data holds count entries of s_replication_payload_item. */
+/* Each block holds one entity operation, event or control. For entities, definition_index is the
+   operation and index is the first handle. For events they are the event type and NONE, and
+   event_references starts with up to two handles. Controls use index for the unit's control slot.
+   In all three cases data holds count entries of s_replication_payload_item. */
 struct s_replication_receive_block
 {
 	long definition_index;
@@ -42,12 +43,12 @@ struct s_replication_payload_item
 
 struct s_replication_event_node;
 
-/* A channel of the packet client: v0 whether it has anything to send; v1 lists what it has to send, with a
-   priority and a size in bits for each; v2 the number of bits that end its part of a packet; v3 writes one
-   of the listed items, or nothing if fewer than reserved_bits would be left; v4 ends its part of a packet;
-   v5 reads its part of a packet into blocks (0, 2 for no memory, 3 for data that is not valid); v6 applies
-   a block; v7 is told that a packet arrived; v8 the same, or that the packet was lost. A packet is known by
-   its key, the sequence number. */
+/* A packet channel reports pending work (v0), lists items with priorities and bit estimates (v1)
+   and reserves space for its terminator (v2). v3 writes an item if it leaves reserved_bits free.
+   v4 ends the channel's part of the packet. v5 reads blocks, returning 0 on success, 2 for allocation
+   failure or an update without a matching handle in state 3, and 3 for invalid data or a failed
+   update read. v6 applies a block. v7 reports delivery and v8 reports delivery or loss.
+   The packet key is its sequence number. */
 class c_view_replicator
 {
 public:
@@ -148,7 +149,8 @@ struct s_replication_entity_state_slot
 	byte unknown0a[10];
 };
 
-/* flags: 1 in use, 2 marked for deletion, 4 created by this machine, 8 and 0x10 part of a chain. */
+/* Flag values 1, 2 and 4 mark a slot in use, pending deletion and local ownership.
+   The chain head has flag 8 and later members have flag 0x10. */
 struct s_replication_entity_flag_entry
 {
 	byte flags;
@@ -225,8 +227,9 @@ struct s_simulation_event_definitions
 	c_simulation_event_definition *handlers[1];
 };
 
-/* An entry of the entity table (s_entry). counter counts the events still to be sent that need the entity;
-   the entity is not deleted on the other machines before it is 0. */
+/* The counter here is pending_event_count in s_entry. It counts references from queued events
+   whose definition allows delivery during deletion (v4). These events delay sending the deletion
+   until they leave the queue. */
 struct s_simulation_event_entity
 {
 	long handle;
@@ -241,16 +244,15 @@ struct s_simulation_event_entity_table
 	s_simulation_event_entity data[0x400];
 };
 
-// Gets the entry of an entity, or null if the entity does not exist any more.
+// Callers skip NONE. The full handle must match, including the salt.
 inline s_simulation_event_entity *simulation_event_entity_try_get(s_simulation_event_entity_table *datums, long handle)
 {
 	return datums->data[handle & 0x3ff].handle == handle ? &datums->data[handle & 0x3ff] : 0;
 }
 
-/* Passes each event on to the definition of its type: v0 reads the data of an event into a new block; v1
-   applies a received event and frees its data; v2 writes the data of an event; v3 is told that nobody waits
-   for an event any more; v4 gives the priority and size of sending an event; v5 writes a text about an
-   event. */
+/* The dispatcher uses each event's definition to read its data (v0), apply it and free its data (v1)
+   or write it (v2). When an event leaves the queue, v3 releases any holds on its entities.
+   v4 estimates priority and size for a recipient. v5 formats a description of the event. */
 class c_simulation_event_dispatcher
 {
 public:
@@ -266,9 +268,6 @@ public:
 	s_simulation_event_entity_table *datums;
 };
 
-/* The time in seconds after which a stored control or action is no longer applied. */
-
-
 /* The network time in milliseconds. It stands still while a frame sends its packets. */
 inline long time_now()
 {
@@ -281,9 +280,9 @@ void *network_heap_allocate(long size);
 
 struct s_replication_event_candidate;
 
-/* An event in the queue. definition_index is the type of the event, time when it was queued and timeout the
-   milliseconds after which it is dropped, or NONE. active_mask has the views that still have to get it, and
-   done_mask those to which it is on its way in a packet. */
+/* Each queued event stores its type in definition_index and its start time in time. For each view,
+   timeout limits the age in milliseconds before sending. Even with NONE, an irrelevant event can expire.
+   The active_mask bits mark views awaiting delivery. The done_mask bits mark packets in flight by view. */
 struct s_replication_event_node
 {
 	long has_started;
@@ -382,10 +381,10 @@ public:
 
 struct s_request;
 
-/* The own client of a link connection, which adds one bit to each packet (s_link_connection). It has the
-   functions of c_connection_client in link_connection.cpp: v2 whether it has data to send, v3 the bits it
-   reserves in a packet, v4 and v5 write and read its part, v6 and v7 are told that a packet arrived or was
-   lost. v6 and v7 are never called on the own client, which only takes part in packets. */
+/* The connection's built-in client adds one bit to each packet. Its slots match c_connection_client
+   in link_connection.cpp. v2 reports pending data, v3 reserves bits, and v4 and v5 write and read
+   the packet. The connection registers this client only for packets, so it skips the delivery and
+   loss callbacks (v6 and v7). */
 class c_link_connection_own_client
 {
 public:
@@ -401,9 +400,9 @@ public:
 
 class c_replication_relevance_source;
 
-/* The packet client of a view. It shares the space of a packet among its three channels: it sorts what they
-   offer by priority and lets them write it from the most important down. source rates the items for the
-   observers of the other machine. */
+/* The packet client sorts candidates from all three channels by priority. It considers up to 256,
+   skipping items whose estimated size exceeds the remaining space. The relevance source supplies
+   observers for the other machine and rates controlled units. */
 class c_replication_packet_client : public c_link_connection_own_client
 {
 public:
@@ -428,7 +427,7 @@ struct s_relevance_vector
 	real v[3];
 };
 
-/* A player on the other machine: the entity of the unit, where the unit is and where it aims. */
+/* An observer uses the player's unit or, if absent, the fallback object for position and aim. */
 struct s_replication_observer
 {
 	long player_index;
@@ -490,8 +489,8 @@ struct s_replication_relevance_view
 
 class c_replication_relevance_source;
 
-/* The up to four players of the other machine. flag is true while the view is not synchronized, and value
-   has the mask of the players that the view carries. */
+/* Views of kind 2 or 4 collect up to four players. flag marks an unsynchronized view and value
+   holds its player mask. Other views have no observers, a clear flag and a mask of NONE. */
 struct s_replication_observer_set
 {
 	c_replication_relevance_source *owner;

@@ -1,4 +1,5 @@
-/* The width and height in pixels of the bitmap on each of the four texture stages (src/render_device.cpp). */
+/* The renderer records the pixel dimensions of the last bitmap or render target selected for each
+   of the four texture stages in src/render_device.cpp. */
 
 #ifndef TEXTURE_STAGE_DIMENSIONS_H
 #define TEXTURE_STAGE_DIMENSIONS_H

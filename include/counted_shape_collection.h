@@ -8,14 +8,14 @@
 struct c_vertex_shape;
 struct transform4x3f;
 
-/* a surface of the collision BSP */
+/* Each entry holds the flags of one collision BSP surface. */
 struct s_count_entry
 {
 	dword unknown0;
 	dword flags;
 };
 
-/* the collision BSP, with the number of its surfaces */
+/* The collision BSP stores its surface count and the address of the surface array together. */
 struct s_count_owner
 {
 	byte unknown00[0x28];

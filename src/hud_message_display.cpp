@@ -215,8 +215,8 @@ void hud_timer_start(short a, short b)
 	g_hud_state->timer_corner = (value < 0) ? 0 : (value > 4) ? 4 : value;
 }
 
-// While paused, timer_ticks holds the time left. Resuming adds back the elapsed ticks
-// so the countdown can keep its original start time.
+// Pausing subtracts elapsed ticks from timer_ticks. Resuming adds them back to keep the
+// original start time. Each call adjusts a positive count even if the pause flag is unchanged.
 // @retail 0x24c93f
 void hud_timer_set_paused(bool flag)
 {
@@ -415,6 +415,7 @@ void hud_set_timed_event_text(long player_index, word const *text, long value)
 		s_hud_player *player = hud_player_get(player_index);
 
 		unicode_string_copy(player->status_message, text, 0x3f);
+		// The volatile writes match the original's code.
 		s_hud_player volatile *event_state = player;
 		event_state->time_450 = g_game_time_globals->game_time;
 		event_state->is_event_active = true;
@@ -453,7 +454,8 @@ void __fastcall hud_messages_clear_all(void)
 	}
 }
 
-// The shared countdown advances once per local player whose HUD can update.
+// Each of the four slots that passes the HUD checks uses one tick of the shared timed message.
+// Even a slot without a player can pass these checks.
 // Queued messages expire by game time once their display and fade intervals have both passed.
 // @retail 0x24cdd8
 void hud_messages_update(long player_index)
@@ -663,6 +665,7 @@ void hud_draw_player_messages(long local_player_index)
 			text_set_style(font, NONE, 0, 0, &color, &field_24);
 			text_set_color_unlimited(&color);
 
+			// Timed and tutorial messages reserve space here. Only the prompt supplies text to draw.
 			if (scripted_message && !player->prompt_override)
 			{
 				unicode_string_copy(text, player->text, 0x100);

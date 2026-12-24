@@ -10,12 +10,12 @@ real vector3f_normalize_get_length(vector3f *v);
 bool actor_can_evade_along_direction(long actor_index, point2f const *direction, real distance,
     real vertical_distance, bool *vertical_out, s_path_trace_result *trace);
 
+/* Inlining is off and the sum of squares spans the store to has_direct_movement to match the
+   original's code. */
 #pragma inline_depth(0)
-/* Drives and aims away from the hazard. A hazard faster than 1.5 is evaded across its path, to the side where
-   the actor will be in half a second, or to the other side if a trace finds that way blocked; from a slower
-   one the actor drives straight away. It boosts when it already faces that way (a cosine above 0.8) and fires
-   if its target's threat level is 6 or more. Inlining is off, and the squares are summed in two steps around
-   the store of has_direct_movement, to match the original's code. */
+/* Steers and aims away from the hazard using the actor's predicted position half a second ahead.
+   Above hazard speed 1.5, steer across its path and reverse direction if the trace fails.
+   Request boost for alignment above 0.8 and fire for a target threat level of at least 6. */
 // @retail 0x1a9760
 void __stdcall actor_behavior_driver_evasion_control(long actor_index, s_slot *slot)
 {
@@ -71,6 +71,7 @@ void __stdcall actor_behavior_driver_evasion_control(long actor_index, s_slot *s
         if (vector3f_normalize_get_length(&direction) == 0.0f)
             direction = *g_real_math_forward3d;
         evade_distance += actor->hazard_radius;
+        /* The trace distance keeps its sign with a minimum magnitude of 1.5. Zero becomes -1.5. */
         if (evade_distance > 0.0f)
         {
             if (!(evade_distance > 1.5f))

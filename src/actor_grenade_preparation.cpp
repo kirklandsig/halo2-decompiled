@@ -1,6 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* The last step in planning a grenade throw: the trajectory. actor_update_weapon_fire then carries the
-   throw out. */
+/* A clear grenade trajectory gives actor_update_weapon_fire one second to request the throw. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -13,9 +12,9 @@ bool actor_solve_grenade_trajectory(short type, point3f const *origin, real spee
 bool ai_projectile_path_is_clear(long actor_index, point3f const *origin, vector3f const *velocity,
     real flight_time, real gravity, long ignored_object_index, bool is_in_vehicle);
 
-// Works out a throw from where the actor looks out to the target point. When the way is clear, saves the
-// throw and its target and gives the actor one second to carry it out. The target's vehicle does not count
-// as an obstacle.
+// The throw starts at the actor's eye position. The collision test covers the first 90 percent of
+// The throw starts at the actor's look position. The collision test covers the first 90 percent of
+// On success the actor keeps the target, launch direction and speed for the attempt.
 // @retail 0x1ffa30
 bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *target_point, long actor_index, long prop_index, long target_vehicle, bool tracks_target)
 {

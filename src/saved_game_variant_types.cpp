@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-// The settings menu numbers its seven presets from zero. The corresponding file types
+// Variant presets use engine indices 0 through 6. The corresponding file types
 // skip profiles, Race and Headhunter and follow a different order on disk.
 
 #include "base_definitions.h"

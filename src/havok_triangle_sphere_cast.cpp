@@ -20,8 +20,8 @@ void __cdecl havok_triangle_sphere_closest_points(void const *a, void const *b, 
 }
 
 // Moving the sphere in the opposite direction gives the same relative motion as sweeping the triangle.
-// Both collectors use the original direction to adjust hit positions. The optional second collector
-// receives contacts already within tolerance at the start.
+// The main collector adds the triangle's displacement times the hit fraction to the hit position.
+// The optional collector takes only the closest start hit below tolerance and scales by signed separation.
 // @retail 0x2f1950
 void __cdecl havok_triangle_sphere_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {

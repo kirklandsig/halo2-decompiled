@@ -5,8 +5,8 @@
 
 bool __cdecl havok_object_is_cache_resident(long value);
 
-// Writes out what is left in the buffer, drops the reference to the stream and frees the buffer if it is the
-// writer's own. A stream that came with the cache file is never deleted.
+// Tries to flush once before releasing the stream and freeing any buffer the writer owns.
+// Any unwritten bytes in that buffer are lost. A stream in the cache file keeps its last reference.
 // @retail 0x2d9e40
 c_havok_buffered_writer::~c_havok_buffered_writer()
 {

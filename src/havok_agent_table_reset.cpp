@@ -4,7 +4,6 @@
 
 #include "havok_dispatcher_views.h"
 
-// The default handlers do nothing.
 static void __cdecl default_handler_a(void)
 {
 }
@@ -17,9 +16,8 @@ static void __cdecl default_handler_c(void)
 {
 }
 
-// Every pair of shape types gets the dispatcher's default function for creating an agent and three handlers
-// that do nothing. The weight is the level of the pair's registration; 100 is above any real level, so the
-// first agent registered for a pair never counts as replacing a more specialized one.
+// Each pair gets the default agent creation function and three handlers that do nothing.
+// A weight of 100 lets the first registration replace these defaults without an override warning.
 // @retail 0x2e5990
 void s_havok_agent_reset_view::reset()
 {

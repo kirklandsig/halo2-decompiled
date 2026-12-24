@@ -39,10 +39,9 @@ struct s_partition_location
 short structure_clusters_from_bit_vector(dword const *bits, short *count, short maximum_count, short *clusters);
 short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters);
 
-// Links a thing and the clusters it touches, in both directions. The clusters come from the mask of bits or,
-// if it is NULL, are those that a sphere at the point reaches from the cluster of the location; with a radius
-// of 0 it is that cluster alone. A copy of the payload goes with each cluster's link. overflow tells that
-// there are more than 256 clusters, of which the rest is left out.
+// Use the cluster mask if supplied. Otherwise follow portals touched by the sphere from the
+// location's cluster, using only that cluster for a nonpositive radius. A missing start gives no links.
+// Only the first 256 clusters are used. overflow reports truncation, regardless of pool space.
 // @retail 0x1cac60
 void cluster_partition_add(dword const *bits, s_cluster_partition *partition, long data_index,
 	long *first_cluster_reference, point3f const *point, real radius, s_partition_location const *location,
@@ -89,6 +88,8 @@ void cluster_partition_add(dword const *bits, s_cluster_partition *partition, lo
 	*overflow = total > count;
 	if (count > 0)
 	{
+	/* Each direction gets a separate allocation, so one link can succeed without the other.
+	   Only the cluster's link to the item carries a copy of the optional payload. */
 	short *current = clusters;
 	long remaining = (word)count;
 	do

@@ -96,7 +96,8 @@ struct s_havok_inline_body_list : s_havok_action_body_list
 	}
 };
 
-// An action follows the first listed body whose island is still in the world.
+// An action follows the first listed body with an island index other than -1.
+// If all indices are -1, the last listed body supplies the island.
 class c_havok_island_action
 {
 public:
@@ -345,7 +346,7 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 					}
 				}
 
-				// The original indices remain valid until all groups have copied their bodies.
+				// The groups still refer to slots in the original array. Only now can it shrink.
 				int k = 0;
 				if (0 < island->bodies.size)
 				{
@@ -388,7 +389,8 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 						island->actions.remove_at(a);
 					}
 				}
-				// Constraints and links use the second body if the first island has left the world.
+				// Constraints and links follow the second body if the first island has index -1.
+				// The fixed island uses this index.
 				for (int c = havok_island_list_size(island->joins) - 1; c >= 0; c--)
 				{
 					c_havok_split_island *owner = havok_constraint_first_body(island->joins[c])->island;

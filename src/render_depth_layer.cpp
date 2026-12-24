@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Sets up the depth range that a view is drawn in. A view with depth of field is drawn in two layers, first
-   the part beyond the split distance and then the part before it; any other view is drawn in one. */
+   the part beyond the split distance and then the part before it. Other views use one layer. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -10,7 +10,7 @@
 
 struct s_cache_record;
 
-/* the queue of transparent items that are sorted before they are drawn */
+/* The queue holds transparent items for sorting before they are drawn. */
 struct s_cache_record_state
 {
     long count;
@@ -34,10 +34,9 @@ void device_state_write_cached(D3DRENDERSTATETYPE state, dword value);
 // Set to 0 at the start of each layer and read nowhere.
 real g_4b893c;
 
-// Starts a layer of the view: sets its depth range and empties the transparent queue. Mode 0 is the whole range,
-// mode 1 the part beyond the given distance and mode 2 the part before it. Mode 2 clears render target 18
-// and draws into it. Depths are fractions of the far clip distance, scaled to 16777215, the largest value of a
-// 24-bit depth buffer. The result is always true.
+// Starts a layer with an empty transparent queue and always returns true. Mode 0 uses the full depth range.
+// Mode 1 keeps the far side of the split. Mode 2 keeps the near side and selects and clears target 18.
+// Depths are fractions of the far clip distance scaled and clamped to the 24-bit range of 0 to 16777215.
 // @retail 0x13450
 bool depth_range_apply_parameters(s_render_depth_layer const *parameters)
 {

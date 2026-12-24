@@ -158,8 +158,8 @@ bool actor_is_aiming_at_target(long actor_index)
 	return result;
 }
 
-// Tells whether the actor looks at its target. In looking mode 0 the gaze follows the aim, which counts only
-// at alert state 3 or more.
+// Mode 0 counts as looking at the target only at alert state 3 or higher and while aiming at it.
+// Mode 1 never counts. Mode 2 checks the requested target or prop.
 // @retail 0x298bc0
 bool actor_is_looking_at_target(long actor_index)
 {
@@ -503,9 +503,9 @@ struct s_collision_trace_buffer
 	s_collision_test_result result;
 };
 
-// Tries up to ten random directions within the yaw and pitch bounds around forward. It takes the first whose
-// ray of 3 world units is clear, else the one that gets farthest. With test_collision off all ten are still
-// drawn, but the result is false and direction is not written.
+// Tries up to ten random directions within the yaw and pitch bounds. Takes the first clear 3-unit ray
+// or the one with the longest positive clear stretch. If none advances, or collision testing is off,
+// all ten are drawn and the function returns false without writing a direction.
 // @retail 0x296e60
 PRIVATE bool actor_sample_clear_direction(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)
@@ -613,7 +613,7 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 		if (!actor->movement_aiming)
 			goto done;
 		*direction = actor->waypoint_delta;
-		/* within 1 of a waypoint it turns to the next leg of the path */
+		/* On foot in activity state 4, aim along the next leg within one unit of the waypoint. */
 		if (actor_is_following_path(actor_index) && actor->object_index == NONE &&
 			actor->activity_state == 4 && actor->route.index < actor->route.count - 1 &&
 			magnitude3d(&actor->waypoint_delta) < 1.f)
@@ -796,8 +796,8 @@ void actor_update_movement_aim(long actor_index)
 real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
 real arccosine_clamped(real cosine);
 
-// Tells whether a request stays within the character's yaw and pitch limits, with 0.01 radians to spare. A
-// request that gives no direction is accepted, and so is every request while unrestricted_looking is set.
+// Allows yaw and pitch to exceed the character's limits by up to 0.01 radians. Skips the test when
+// unrestricted_looking is set, settings or a direction are missing, or either horizontal vector vanishes.
 // @retail 0x297a50
 PRIVATE bool actor_is_within_look_limits(long actor_index, bool aiming, s_actor_direction_specification *specification)
 {
@@ -840,9 +840,9 @@ static bool const initialize_actor_look_limits =
 	 g_actor_idle_look_yaw_range = 0.17453292f,
 	 g_actor_idle_look_pitch_range = 0.08726646f, true);
 
-// Picks a clear random direction for an idle aim or look: within the character's aim limits around the
-// facing, or near the current aim or idle aim. A look_range_state above 1 narrows the limits to 60 percent.
-// If none is clear it gives the forward vector and returns false.
+// Samples around the facing, current aim or idle aim. A look_range_state above 1 scales the character
+// limits and the bounds around the idle aim to 60 percent. The range around the current aim is unchanged.
+// A partly clear ray can suffice. On failure the actor faces forward and the function returns false.
 // @retail 0x297660
 PRIVATE bool actor_choose_idle_direction(long actor_index, bool use_aiming_direction, bool use_character_bounds,
 	s_actor_direction_specification *specification)
@@ -1091,9 +1091,9 @@ struct s_actor_looking_turn_request
 	vector3f forward;
 };
 
-// Chooses the actor's aim and gaze for this tick and writes them to the output for its unit. The aim comes
-// from the cover pose, the shots being fired, an override or the aiming mode, in this order. An aim outside
-// the limits makes a unit that peeks from cover leave its pose; any other then keeps reference_vector.
+// Chooses aim and gaze for the unit. Cover, firing, an eligible override and the aiming mode take
+// precedence in that order. An out-of-cone aim normally falls back to reference_vector. While peeking,
+// the actor keeps a requested aim in modes 2 to 4 and can ask to leave the pose instead.
 // @retail 0x298370
 void actor_update_looking(long actor_index)
 {
@@ -1194,7 +1194,7 @@ void actor_update_looking(long actor_index)
 		{
 			unit_index = actor->unit_index;
 			if (!unit_animation_blocks_new_action(unit_index))
-				unit_request_by_type(actor->unit_index, 0x27); // leaves the pose
+				unit_request_by_type(actor->unit_index, 0x27);
 			actor->aiming_direction = direction;
 			actor->aiming = true;
 		}
@@ -1294,7 +1294,7 @@ void actor_update_looking(long actor_index)
 				default:
 					goto turn_done;
 				}
-				/* an aim more than 20 degrees to the other side changes the side of the perch pose */
+				/* Aiming over 20 degrees to the other side triggers a request to switch perch sides. */
 				point2f aiming = *(point2f const *)&actor->aiming_direction;
 				point2f forward = *(point2f const *)&actor->forward;
 				if (normalize2d(&aiming) > 0.f && normalize2d(&forward) > 0.f)

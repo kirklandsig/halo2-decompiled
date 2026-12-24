@@ -11,8 +11,8 @@
 
 real vector3f_normalize_get_length(vector3f *v);
 
-// With wrapping enabled, movement follows the shorter path across the interval.
-// The result is true when the step snaps to the target and brings the velocity to zero.
+// With wrapping enabled, the shorter distance around the interval sets the desired velocity.
+// A snap returns true, clamps the target to the interval and sets velocity to zero.
 // @retail 0x11eed0
 bool real_approach_with_acceleration(
 	real *position,
@@ -44,7 +44,8 @@ bool real_approach_with_acceleration(
 			distance = half * 2.f + distance;
 	}
 
-	// Allow for one step of acceleration on either side of the predicted position.
+	// The smaller of the speed and acceleration limits on displacement sets the snap distance
+	// on either side of the position predicted at the current velocity.
 	real acceleration_margin = time_step * time_step * acceleration_limit;
 	limit = time_step * speed_limit;
 	if (!(acceleration_margin > limit))
@@ -215,7 +216,7 @@ byte real_pack_byte_rounded_down(real lo, real hi, real value)
 	return 0;
 }
 
-// The quantizer clamps each component to its own range and rounds to the nearest step.
+// Each component is clamped to its own range. The current rounding mode selects the integer step.
 // @retail 0x11f4f0
 void real3_quantize_in_bounds(
 	real const *in,

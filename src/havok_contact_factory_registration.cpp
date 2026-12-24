@@ -43,7 +43,6 @@ inline void havok_contact_factory_release(c_havok_referenced_object *object)
 	}
 }
 
-// The world, as far as this file needs it.
 class c_havok_pair_factory_setup
 {
 public:
@@ -53,9 +52,9 @@ public:
 	void havok_world_register_contact_factories();
 };
 
-// Response type 1 pushes the bodies apart, type 2 only reports contacts, and type 3 does nothing. Each type
-// fills its whole row and column, so the later one wins: a pair gets what the higher of its two types asks
-// for. The table keeps references of its own to the factories.
+// Type 1 pushes bodies apart, type 2 only reports contacts, and type 3 ignores them.
+// Each factory fills its row and column, so the last type registered for a pair wins.
+// The table keeps its own references to the factories.
 // @retail 0x30c770
 void c_havok_pair_factory_setup::havok_world_register_contact_factories()
 {

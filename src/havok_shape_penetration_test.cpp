@@ -23,9 +23,9 @@ public:
 	long havok_convex_query_penetration(long penetration);
 };
 
-// The search writes the direction, point and distance to penetration. Status 0 also covers
-// an empty first step. Status 1 means the hull ran out of room, and 2 means the simplex
-// could not grow or the hull failed repeatedly.
+// The search writes the direction, point and distance to penetration. Status 0 means success,
+// including an early return when the first pair of support points is at most 0.001 units apart.
+// Status 1 means the hull ran out of room. Status 2 means simplex growth stalled or the hull failed 20 times.
 // @retail 0x30a6b0
 long __cdecl havok_shapes_compute_penetration(long first_shape, long second_shape, s_havok_penetration_transform const *transform, long initial_simplex, long point_differences, long penetration)
 {

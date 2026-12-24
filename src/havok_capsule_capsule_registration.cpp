@@ -9,8 +9,8 @@ void __cdecl havok_capsule_capsule_penetrations(void const *a, void const *b, vo
 void __cdecl havok_capsule_capsule_closest_points(void const *a, void const *b, void const *input, void *collector);
 void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
-// Shape type 7 is the capsule. The handlers create the agent of the pair and look for penetrations, for
-// closest points and for hits along a path, in that order.
+// Shape type 7 denotes a capsule. The four slots select agent creation, overlap testing,
+// closest points and casting along a path, respectively.
 // @retail 0x2f42b0
 void __cdecl havok_capsule_capsule_agent_register(s_havok_collision_dispatcher *table)
 {

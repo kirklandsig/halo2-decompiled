@@ -28,8 +28,8 @@ enum e_object_kind
 };
 
 /* An object type definition. There is one for each concrete type and one for each base type ("object",
-   "unit", "item", "device"). Each event function may be NULL; it is called, with the object index first, for
-   every definition in the type's hierarchy. */
+   "unit", "item", "device"). Event callbacks take the object index first. Dispatch skips NULL callbacks
+   and visits base types first. Queries stop at the first answer and creation stops on failure. */
 struct s_object_type_definition
 {
 	char const *name;                     /* "object", "unit", "biped", ... */
@@ -39,8 +39,8 @@ struct s_object_type_definition
 	long unknown0c;
 	byte unknown10[0x2c - 0x10];
 
-	/* creates the object from its placement; false undoes the creation. failed points to a flag that is set
-	   when memory runs out */
+	/* A false result tells the caller to undo creation. The failed argument points to a flag
+	   that can report a memory shortage. */
 	bool (__stdcall *create)(long object_index, long placement, long failed);
 	/* places the object from its scenario datum */
 	void (__stdcall *place)(long object_index, long scenario_datum);
@@ -60,7 +60,7 @@ struct s_object_type_definition
 	/* the object gained or lost its simulation entity */
 	void (__stdcall *attach_simulation_entity)(long object_index);
 	void (__stdcall *detach_simulation_entity)(long object_index);
-	/* another object or a player is being deleted */
+	/* An object or player is being removed. */
 	void (__stdcall *on_object_removed)(long object_index, long deleted_object_index);
 	void (__stdcall *on_player_removed)(long object_index, long player_index);
 	byte unknown60[4];
@@ -133,7 +133,6 @@ typedef char assert_object_header_datum_size[(sizeof(s_object_header_datum) == 0
 
 // The low half of the index selects the header that points to the object.
 #define OBJECT_DATUM_GET(object_index) (((s_object_header_datum *)g_object_headers->data)[(object_index) & 0xffff].object)
-// Gets the definition of this object's type.
 #define OBJECT_TYPE_DEFINITION_FOR(object_index) (g_object_type_definition_table[OBJECT_DATUM_GET(object_index)->type])
 
 #endif

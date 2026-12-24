@@ -52,8 +52,8 @@ static inline s_controller_voice_view *controller_voice_view_get(long controller
 	return &((s_controller_voice_view *)g_player_slots)[controller_index];
 }
 
-// Gives the controller the default voice setting after a failed request, and announces the change. Returns
-// true: no new try is needed.
+// Restores the default voice setting after failure and sends a session record only if the setting
+// changes. Returning true tells the request code that the fallback succeeded.
 // @retail 0x8c5b0
 bool __stdcall bungienet_user_voice_reset(s_bungienet_user_request *request)
 {
@@ -69,7 +69,7 @@ bool __stdcall bungienet_user_voice_reset(s_bungienet_user_request *request)
 	return true;
 }
 
-/* tells whether the downloaded settings are there */
+/* The availability flag can also mark default data after a failed download. */
 static inline bool bungienet_block_available(void)
 {
 	if (g_bungienet_user_settings_request.kind != 0 && (g_bungienet_user_settings_request.flags & 2))
@@ -109,8 +109,8 @@ bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 	return true;
 }
 
-/* the definition of the file; the first handler is called after a failure, the second when a download has
-   ended */
+/* The second handler applies the download result, including errors. On failure the request code
+   then calls the first handler to supply the default. */
 struct s_user_settings_definition
 {
  long kind;

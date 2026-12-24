@@ -9,8 +9,8 @@ struct s_object;
 s_object *object_try_get(long object_index, dword type_mask);
 void __stdcall ai_event_on_unit_contact(long object_index, long actor_index);
 
-// Makes the actor of a biped and the actor of the unit it stands on notice each other. The driver (+0x248)
-// stands in for a vehicle that has one. +0x12c is the actor of a unit.
+// Report contact to each unit that has an actor (+0x12c). Each actor can look at the other unit
+// if it has a prop reference for it. The driver (+0x248) stands in for a vehicle that has one.
 // @retail 0x1c9c00
 void ai_on_unit_contact(long object_index, long biped_index)
 {

@@ -13,7 +13,6 @@ s_havok_shape_vertex_layout c_box_shape::get_descriptor() const
 	return s_havok_box_vertex_layout(8, 0x10, true);
 }
 
-// whether a cast hit
 struct s_havok_box_cast_result
 {
 	char value;
@@ -24,7 +23,7 @@ struct s_havok_box_cast_result
 struct s_havok_box_cast_segment;
 struct s_havok_box_ray_hit;
 
-// the box shape as the cast in src/havok_box_raycast.cpp sees it
+// The ray test reads the box's half extents at the same offset as in c_box_shape.
 class c_havok_box_ray_query
 {
 public:

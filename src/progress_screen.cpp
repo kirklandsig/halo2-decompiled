@@ -56,7 +56,7 @@ void __stdcall progress_screen_show(long a, long user_flags, long string_handle,
 	screen->configure(string_handle, (progress_screen_poll)progress, (progress_screen_cleanup)b, list);
 }
 
-// A fraction of -1 means that the task has not reported one yet; the bar is hidden then.
+// The initial fraction of -1 hides the bar until the task reports a nonnegative fraction.
 // @retail 0x2acaf3
 c_progress_screen::c_progress_screen(long a, long b, word user_flags) :
 	c_ui_screen(0xee, a, b, user_flags),
@@ -96,8 +96,8 @@ inline bool progress_fraction_visible(real const *fraction)
 	return false;
 }
 
-// Updates the screen: polls the task until it is done, then runs the cleanup callback once and starts the
-// closing animation (type 3). The text and the bar follow what the task reported last.
+// Polls until the task finishes, then calls cleanup once if supplied and starts the closing animation
+// (type 3) unless animation flag 1 is set. The text and bar follow what the task reported last.
 // @retail 0x2acbc7
 void c_progress_screen::v3()
 {

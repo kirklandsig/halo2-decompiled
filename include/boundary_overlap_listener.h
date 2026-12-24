@@ -1,5 +1,5 @@
-// The listener that notices when a body leaves the physics world. It is told of overlaps with the volumes
-// around the world, marks the body's component as outside the world and asks for its object to be deleted.
+// When a body overlaps a boundary volume, the listener marks its component as outside the physics world.
+// It requests deletion of the owning object unless the object is a client copy.
 // Havok is a third-party physics library.
 #ifndef BOUNDARY_OVERLAP_LISTENER_H
 #define BOUNDARY_OVERLAP_LISTENER_H
@@ -26,7 +26,7 @@ class c_havok_overlap_callbacks
 {
 public:
 	virtual void havok_boundary_on_overlap(s_havok_boundary_overlap_event *event) = 0;
-	// called when an overlap ends; the listener below takes the mark of being outside away again
+	// When the overlap ends, the listener clears the outside flag on the component.
 	virtual void slot2(s_havok_overlap_removal_event *event) = 0;
 };
 

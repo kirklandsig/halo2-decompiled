@@ -10,7 +10,7 @@
 struct s_havok_solver_input;
 struct s_havok_solver_output;
 
-// what the descriptions of all constraints begin with
+// Constraint descriptions start with the two bodies and the priority.
 struct s_havok_constraint_description
 {
 	s_havok_constraint_description();
@@ -25,7 +25,7 @@ struct s_havok_rigid_constraint_description : s_havok_constraint_description
 	s_havok_rigid_constraint_description();
 };
 
-// the space that a constraint needs in the solver's buffers
+// The solver uses these sizes to reserve space for the constraint.
 struct s_havok_constraint_info
 {
 	long maximum;
@@ -54,9 +54,8 @@ struct s_havok_constraint_interface
 typedef c_havok_named_reference c_havok_constraint_reference;
 void __cdecl havok_constraint_free_storage(void *object);
 
-// The base of all constraints. v3 gives the record of the constraint's type, runtime the results that the
-// solver writes, valid checks the settings, info reports the space that build then fills with rows for the
-// solver.
+// For joints, v3 returns the type record and runtime points to the solver results. Contacts return
+// null from both. The solver uses info to reserve space for the rows that build writes.
 class c_havok_constraint : public c_havok_constraint_reference, public s_havok_constraint_interface
 {
 public:

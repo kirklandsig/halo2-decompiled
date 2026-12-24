@@ -4,7 +4,7 @@
 #include "base_definitions.h"
 #include "slot_handler.h"
 
-/* whether the actor's unit plays an animation that blocks new actions; false for an actor without a unit */
+/* An actor without a unit has no animation blocking new actions. */
 // @retail 0x1f50e0
 bool actor_has_uninterruptible_animation(long actor_index)
 {

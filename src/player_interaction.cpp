@@ -139,9 +139,9 @@ struct s_interaction_biped_view
 	short team;
 };
 
-// Takes an enemy in reach as the melee target (the third field of best), or offers an ally who can trade
-// weapons as a candidate. The pointers to parameters, here and in the functions below, are written this way
-// to match the original's code.
+// Compares an enemy with the current melee target, whose index follows the candidate pointed to by best.
+// An ally who can trade weapons competes for the interaction instead. The pointers to parameters here
+// and below are written this way to match the original's code.
 // @retail 0x1515e0
 void player_interaction_consider_biped(long object_index, long player_index, s_target_candidate *best)
 {
@@ -182,8 +182,8 @@ static inline long game_seconds_to_ticks_round(real seconds)
 	return real_to_long(g_game_time_globals->ticks_per_second * seconds);
 }
 
-// Applies equipment that acts at once: shield, health or a timed effect; then reports and deletes it. Kind 1
-// does nothing else. The equipment stays if its effect could not be given.
+// Only available power-ups with a positive duration in ticks can be used. Kind 1 is reported and
+// consumed without an effect. Other kinds stay in place if the shield, health or timed effect fails.
 // @retail 0x151ea0
 void player_activate_powerup(long player_index, long object_index)
 {
@@ -452,8 +452,9 @@ struct s_tail_unit_state
 	short charge_percent;
 };
 
-// Records a weapon with its rounds and its remaining charge in percent, so that weapon_create_from_loadout
-// can make it again. Its kind is the damage kind of its first barrel, or else of its melee attack.
+// Saves the first magazine's rounds and the percentage of charge left, rounded from (1 - heat) * 100.
+// The first barrel's projectile supplies the damage kind, or the barrel does if it has only a damage
+// effect. A missing or zero kind falls back to melee damage for weapon_create_from_loadout.
 // @retail 0x152580
 void weapon_save_loadout_state(long unit_index, s_tail_unit_state *state)
 {
@@ -521,8 +522,8 @@ void vector3f_get_level_forward_and_left(vector3f const *forward, vector3f const
 	horizontal_left_set(axes->forward.i, axes->forward.j, &axes->left);
 }
 
-// Makes the players forget an object that is being deleted: as their unit, their previous unit, the last
-// target they shot at and what they aim at. One of the callbacks in g_object_deletion_callback_table.
+// For a deleted biped or vehicle, clears player references to it as a current unit, previous unit or
+// last shot target. For any object, clears local aim at it. Listed in g_object_deletion_callback_table.
 // @retail 0x152cf0
 void __stdcall players_on_object_deleted(long object_index)
 {
@@ -560,7 +561,8 @@ short __stdcall unit_find_next_weapon_slot(long unit_index, long state_name, sho
 long unit_find_unused_weapon(long unit_index);
 bool unit_is_dual_wielding(long unit_index);
 
-// Tells whether a touched weapon is taken without asking, as the player has no second weapon to ready.
+// Allows automatic pickup if no weapon can be readied in the main hand. Outside multiplayer, it also
+// allows pickup if the unit has no spare weapon and is not wielding two weapons.
 // @retail 0x150dd0
 bool player_can_auto_pick_up_weapon(long player_index)
 {
@@ -628,7 +630,7 @@ void unit_get_eye_position(long unit_index, point3f *position);
 bool control_is_usable_from_direction(long control_index, vector3f const *direction);
 bool device_can_be_operated(long device_index);
 
-// Offers a device control as a target if the player looks at it from a usable side and it has power.
+// Offers a control if the player's gaze intersects it from a usable side and the device can be operated.
 // @retail 0x1516c0
 void player_interaction_consider_control(long object_index, long player_index, s_target_candidate *best)
 {
@@ -752,7 +754,7 @@ void player_control_set_unit(long user_index, long unit_index);
 void first_person_user_set_unit(long unit_index, long user_index, long character_index);
 void game_engine_on_player_left(long player_index);
 
-// Takes a player out of the game: frees its unit, user and controller and records the time it left.
+// Detaches the player from the unit, releases the user and controller slots and records the departure time.
 // @retail 0x152df0
 void player_leave_game(long player_index)
 {
@@ -847,6 +849,8 @@ short __stdcall unit_get_enterable_seat(long unit_index, long object_index, long
 
 void player_interaction_consider_vehicle(long object_index, long player_index, s_target_candidate *best);
 
+// Charging a weapon or having player flag 0x800 blocks seat entry here. An overturned vehicle instead
+// offers a flip within 0.2 units beyond the combined radii if it has no parent and is not flipping.
 static __forceinline void player_object_target_candidate_evaluate(long object_index, long player_index, s_target_candidate *best)
 {
 	long const *player_reference = &player_index;
@@ -936,10 +940,9 @@ struct s_tail_transfer_traits
 	byte grenades[2];
 };
 
-// Saves what each player carries in the game options for the next level: the main weapon, a spare one, the
-// one in the other hand, and the grenades. In a seat it is the two weapons readied last. A player without a
-// unit gets an empty loadout. The first entry of the scenario chooses which of a player's two loadouts to
-// fill.
+// The first scenario entry selects which loadout to update for the next level. Save the main, spare
+// and off-hand weapons and grenades. Seated players keep only the two most recently readied weapons
+// and their grenades. Clear the selected loadout for players without a unit.
 // @retail 0x152660
 void players_save_loadouts(s_tail_transfer_options *options)
 {
@@ -1048,8 +1051,9 @@ static __forceinline dword player_weapon_flags(s_tag_instance *tags, long weapon
 long unit_inventory_weapon_index(long unit_index, short weapon_index);
 bool weapon_can_dual_wield(long weapon_index);
 
-// Rules out pickup options for a player who rides, holds a weapon that must stay or has two already. Weapon
-// flag bit 3 marks a weapon that cannot be put away, bit 4 one that does not count as one of the two.
+// Riding blocks both hands. A held weapon with flag bit 3 blocks its hand. The two-weapon limit
+// excludes weapons with bit 4 set. If the new weapon supports dual wielding, the limit also excludes
+// the off-hand weapon when it is both held and selected for that hand.
 // @retail 0x1509e0
 void player_restrict_weapon_pickup_options(long player_index, long weapon_index, bool *modes)
 {
@@ -1246,6 +1250,7 @@ bool player_interaction_pick_up_weapon(long player_index, bool primary, s_target
 				else if (modes[3]) mode = 6;
 				else goto done;
 			}
+			/* The pragmas keep this call separate to match the original's code. */
 #pragma inline_depth(0)
 			if (game_is_distributed_client())
 #pragma inline_depth()
@@ -1268,7 +1273,8 @@ void device_touched_by_unit(long device_index, long unit_index);
 bool ai_unit_is_friendly_player(long unit_index, long actor_index, bool notify);
 void player_hint_on_device_use(long player_index);
 
-// Uses the target control, enters the target seat or trades weapons with the target ally.
+// Requests control use, seat entry or a weapon trade. A blocked seat also returns true if a blocker
+// is identified, even though the player does not enter. Distributed clients skip trades.
 // @retail 0x151c90
 bool player_interaction_use_target(long player_index, s_target_candidate *candidate)
 {
@@ -1357,9 +1363,9 @@ void __stdcall first_person_weapon_rebuild(long user_index, long hand);
 void __stdcall player_set_local_user(long player_index, long user_index);
 void __stdcall player_update_controller_binding(long player_index, long controller_index);
 
-// Gives the players of a loaded game to the users, controllers and machine that play it now. Players are
-// matched with the options in four passes: by identity, by controller, any local player, then anyone. Local
-// players left over get a free controller and user, their old ones if possible.
+// Matches loaded players to active options. Local players get first choice by identity, then by
+// controller, then in any order. Any player can take a remaining option. Unmatched local players
+// prefer their old user and controller slots, with connected controllers taking precedence.
 // @retail 0x152f80
 void __stdcall players_rebind_to_controllers(void *address, void *option_data)
 {
@@ -1547,7 +1553,9 @@ long cache_list_find_next(s_tag_iterator *iterator);
 void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
 long __stdcall object_new_from_placement(void *creation);
 
-// Creates the weapon of a loadout entry with its rounds and charge; returns -1 and notes it on failure.
+// Uses the first weapon tag whose first barrel or melee damage matches the saved kind, then restores
+// rounds and charge. An empty slot (kind zero) returns NONE without setting failed. A missing tag or
+// failed creation sets failed and returns NONE.
 // @retail 0x152a50
 long weapon_create_from_loadout(s_saved_weapon_state const *state, long owner_index, bool *failed)
 {
@@ -1607,7 +1615,8 @@ void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *directi
 
 struct s_level_movement { real i; real j; };
 
-// Turns the facing of a walking player along or across its movement and expresses the movement in it.
+// Snaps a walking player's facing along or across the movement direction. Recomputes the horizontal
+// input to keep the same world direction and limits its length to one. The output always has zero lift.
 // @retail 0x150400
 void player_align_facing_to_movement(long player_index, vector3f const *forward, vector3f const *movement,
     vector3f *new_forward, vector3f *new_movement)
@@ -1642,7 +1651,7 @@ void player_align_facing_to_movement(long player_index, vector3f const *forward,
         if (square > 1.0f)
         {
 #if GAME_BUILD
-            /* the PC version keeps the precision of the original's float unit */
+            /* The PC version keeps the scale in double precision to match the original calculation. */
             double inverse = 1.0 / sqrt(square);
 #else
             real inverse = 1.0f / (real)sqrt(square);
@@ -1662,7 +1671,8 @@ void player_align_facing_to_movement(long player_index, vector3f const *forward,
 void __stdcall unit_strip_weapons(long unit_index);
 bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode);
 
-// Replaces the weapons and grenades of the unit by those of a loadout; false if any could not be given.
+// An invalid loadout leaves the unit unchanged and returns false. Otherwise replace its weapons and
+// grenades. If a weapon cannot be created or given, the unit keeps the rest and the call returns false.
 // @retail 0x152bf0
 bool unit_apply_loadout(byte const *loadout, long unit_index)
 {
@@ -1682,6 +1692,7 @@ bool unit_apply_loadout(byte const *loadout, long unit_index)
         }
         for (long i = 0; i < 2; ++i)
         {
+            /* The extra write matches the original's code. */
             unit[0x23e + i] = 0;
             unit[0x23e + i] = loadout[0x1a + i];
         }
@@ -1706,7 +1717,7 @@ void player_apply_action_to_unit(long player_index, long unit_index, byte const 
     long unit = player->unit_index;
     long current_unit = player->unit_index;
 #if GAME_BUILD
-    /* the PC version keeps the precision of the original's float unit */
+    /* The PC version keeps the cosine in double precision to match the original calculation. */
     double cos_second_angle = cos(*(real const *)(input + 8));
 #else
     real cos_second_angle = (real)cos(*(real const *)(input + 8));
@@ -1749,6 +1760,7 @@ short __stdcall objects_search_by_radius(long, dword, void const *, point3f cons
 void __stdcall player_find_interaction_target(long player_index, void *output)
 {
     s_tail_player *player = tail_player_get(player_index);
+    /* Both clears match the original's code. */
     memset(output, 0, 12);
     memset(output, 0, 8);
     *(long *)((byte *)output + 4) = NONE;
@@ -1874,7 +1886,8 @@ void __stdcall player_touch_item(long player_index, long object_index)
 }
 
 
-// Finds the items close to the player, also those attached to crates and machines, and touches each.
+// Checks up to 16 nearby objects for weapons and equipment to touch. Children of crates and machines
+// share that limit with the initial search results.
 // @retail 0x1508e0
 void __stdcall player_touch_nearby_items(long player_index)
 {

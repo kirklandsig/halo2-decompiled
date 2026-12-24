@@ -45,7 +45,7 @@ struct s_request
 };
 
 /* Reads up to 256 blocks across all channels before applying any of them.
-   Type 4 and read errors skip application. All paths release the temporary payloads. */
+   Stream mode 4 and read errors skip application. All paths release the temporary payloads. */
 // @retail 0x97d80
 long c_replication_packet_client::v5(dword *source, s_request *request)
 {
@@ -155,6 +155,7 @@ void replication_entity_channel_initialize(s_handle_peers *t, long a, c_replicat
 
 // Treats outstanding packets as lost and drops this channel's claim on each deleted entity.
 // The last channel waiting for a deletion releases the handle.
+// The reset leaves both deletion counters as they stand after packet loss.
 // @retail 0x97fe0
 void c_replication_entity_channel::release_all_entities()
 {

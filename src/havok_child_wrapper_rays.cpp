@@ -8,8 +8,7 @@ typedef s_shape_query_body s_2fc080_input;
 
 class c_havok_wrapped_ray_target;
 
-// The side of a query that stands for the child: the child's shape, the key and the placement of the
-// wrapper's side, and that side as its parent.
+// The child inherits the wrapper's key and placement. Its parent points back to the wrapper's query body.
 class c_havok_wrapper_ray_body
 {
 public:

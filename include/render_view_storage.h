@@ -9,12 +9,11 @@
 #include "projection_storage.h"
 #include "view_context_storage.h"
 
-/* is_interface_scene is set while a scene is drawn inside the interface. uses_detail_override makes
-   materials and textures use more detail; it is set for zoomed views, among others.
-   flags describe the light while is_rendering_light is set. Bit 0: it shines in all directions. Bit 1: it
-   has a second color. Bit 2: it casts a shadow. Bit 3: the edge of the shadow is filtered. Bit 4 without
-   bit 5: it stands for the shadow of a single object and uses the small shadow map. Bit 6: the shadow map
-   covers only a marked object. */
+/* is_interface_scene marks a scene drawn inside the interface. Cropped views, offset views and
+   interface scenes set uses_detail_override to favor more detailed materials and textures.
+   While is_rendering_light is set, bits 0 through 3 of flags indicate an omnidirectional light,
+   a second color, a shadow and shadow filtering, respectively. Bit 4 without bit 5 selects the
+   small shadow map for a single object. Bit 6 fits the map to a sphere around an object marker. */
 struct s_render_view_storage
 {
     s_camera_storage camera;

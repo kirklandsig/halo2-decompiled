@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* Adds entries to the list of visible geometry (g_material_records_storage.visible_geometry_entries), from which the renderer draws.
+/* Builds the renderer's list of visible geometry in g_material_records_storage.visible_geometry_entries.
    An entry is a cluster or a geometry instance of the level, or a section of an object's model. */
 
 #include "cluster_mask_storage.h"
@@ -32,15 +32,9 @@ void *visible_geometry_get_section_info(short index, bool instance);
 long visible_geometry_get_lightmap_kind(long object_tag, long tag, long index);
 __declspec(noinline) void *visible_geometry_get_section_data(short index, bool instance, bool load);
 
-// Adds an entry and returns its index, or NONE when the list has its 850 entries or the geometry is not
-// loaded. geometry is the section or cluster, tag the render model, or NONE for the level, key the handle of
-// the matrices, category the number of nodes, material the region of the model and object its cached state.
-// mask is the cluster mask of the item, or for a cluster its place in the query, and mode the opacity.
-// object_index is a material that replaces those of the model, not an object. intensity is the size on the
-// screen in pixels, of which a quarter is kept as the weight. group is the depth group for see-through
-// drawing, or NONE; its bounds on the screen are those of the sphere, or without limit (outside) or empty
-// (whole). first_opacity is the strength of a camouflage pass (first_component) and second_opacity that of an
-// overlay.
+// Returns the entry index or NONE if geometry is NONE, section data is unavailable or all 850 slots are full.
+// For a model, geometry selects a section of tag, key selects its matrices and category gives the node count.
+// material selects the model region and object points to its cached state. Level geometry uses NONE for tag.
 // @retail 0x2cbf0
 short visible_geometry_add(long geometry, dword flags,
     long tag, dword key, long category, short instance, long material, byte *object, short mask, byte mode,
@@ -67,6 +61,8 @@ short visible_geometry_add(long geometry, dword flags,
             (((((instance & 0x7ff) << 9) | (geometry & 0x1ff)) << 5) | (group & 0x1f)) << 4 |
             (material & 0xf);
         entry->draw_context[11] = (entry->draw_context[11] & 0xf0) | (level & 15);
+        // A depth group orders transparent draws. Group 31 means no group. Only a material override sets
+        // the bounds, normally the projected sphere. outside makes them unbounded and whole makes them empty.
         long group_index = (entry->flags >> 4) & 31;
         if (group_index != 31)
         {
@@ -98,7 +94,9 @@ short visible_geometry_add(long geometry, dword flags,
             else
                 render_sphere_get_screen_bounds(position, (s_view const *)&g_render_view_storage.camera.position, &g_render_view_storage.projection.camera, radius, (box2f *)group_entry->projected_rectangle);
         }
+        // mask indexes the cluster mask or, for a cluster, its place in the query. mode holds opacity.
         *(short *)(entry->draw_context + 8) = mask;
+        // object_index names a replacement material. Only the first 192 overrides fit.
         g_material_records_storage.positions.weights_and_materials[850 + index] = 0xff;
         if (object_index != NONE && g_material_records_storage.positions.count < 192)
         {
@@ -106,6 +104,7 @@ short visible_geometry_add(long geometry, dword flags,
             ((long *)(g_material_records_storage.positions.weights_and_materials + 1700))[g_material_records_storage.positions.count] = object_index;
             ++g_material_records_storage.positions.count;
         }
+        // The weight is a quarter of the projected diameter in pixels, clamped to a byte.
         real scaled = intensity * 0.25f;
         long value;
         // The mix of floor_to_long_inline and real_floored_to_long matches the original's code.
@@ -114,6 +113,7 @@ short visible_geometry_add(long geometry, dword flags,
         else value = real_floored_to_long(scaled);
         g_material_records_storage.positions.weights_and_materials[index] = (byte)value;
         byte *target = *(byte **)entry->draw_context;
+        // first_component selects camouflage strength (first_opacity) or overlay strength (second_opacity).
         if (target && object_index != NONE)
         {
             if (first_component)

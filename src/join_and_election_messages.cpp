@@ -181,6 +181,8 @@ void __stdcall message_join_request_encode(s_bitstream *stream, long size, s_mes
 	}
 }
 
+// For join type 2, an absent identifier clears xnaddr. Other join types leave it untouched.
+// The decoder checks for overflow and a negative player count after reading the request.
 // @retail 0x000acfa0
 bool __stdcall message_join_request_decode(s_bitstream *stream, long size, s_message_join_request *message)
 {
@@ -423,7 +425,8 @@ void __stdcall time_synchronize_encode(s_bitstream *stream, long unknown, s_time
 }
 
 // The receiver supplies its own arrival time. The fourth timestamp lets the peer estimate
-// the clock offset from both directions of the exchange.
+// the clock offset from both directions of the exchange. The decoder checks for overflow
+// after reading the message type and does not check again after reading the timestamps.
 // @retail 0xad9e0
 bool __stdcall time_synchronize_decode(s_bitstream *stream, long unknown, s_time_synchronize_message *message)
 {

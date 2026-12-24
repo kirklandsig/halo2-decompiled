@@ -155,7 +155,7 @@ __forceinline void variant_string_get(long tag_index, long string_handle, word *
 		list->languages[g_game_language].count, string_handle, buffer);
 }
 
-/* All nine language slots get the same name and description in the current language.
+/* With a UI string list, all nine slots receive the name and description in the current language.
    The upper rating limit starts five levels above the player's level. The gap grows in steps
    to ten levels, with a ceiling of 127. */
 // @retail 0x1936e0

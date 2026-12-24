@@ -109,8 +109,8 @@ inline void actor_set_boost(long actor_index, bool value)
 void actor_end_prop_searches(long actor_index);
 void actor_forget_remembered_props(long actor_index);
 
-// Sets an alert state from 0 to 3 and starts its time over; higher ones are ignored. At 0 and 1 the actor
-// forgets the props it only remembers, at 2 it ends the searches for them.
+// Resets the alert timer and sets the state unless mode exceeds 3. At 0 or 1 the actor forgets props
+// it only remembers. At 2 it ends the searches for them.
 // @retail 0x1e4500
 void actor_set_alert_state(long actor_index, short mode)
 {
@@ -155,8 +155,8 @@ bool actor_request_grenade_throw(long actor_index)
 	return result;
 }
 
-// Clears the reference to a removed actor, whose actor index object_index is, and tells each running
-// behavior. Only the first four levels get their slot.
+// object_index is the removed actor's index. Clears the support ally if it matches and notifies each
+// running behavior. Only the first four levels get their slot.
 // @retail 0x1e1740
 void actor_on_actor_removed(long actor_index, long object_index)
 {
@@ -338,9 +338,9 @@ struct s_actor_options
  short mode;
 };
 
-// Applies the squad's order, or clears the previous one if options is null. Flag bit 6 turns on camouflage,
-// bit 7 close approach, and bit 8 keeps the actor out of vehicles: it leaves the one it is in unless it
-// runs a command script. The actor also gives up its firing position and its dynamic firing points.
+// The actor gives up its firing position and dynamic firing points. Order bits 6, 7 and 8 request
+// camouflage, close approach and vehicle avoidance. With bit 8 the actor asks to exit unless running
+// a command script. Null options clear all three settings and leave the alert state alone.
 // @retail 0x1e4570
 void actor_apply_squad_orders(long actor_index, const s_actor_options *options)
 {

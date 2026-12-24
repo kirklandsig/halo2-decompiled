@@ -4,9 +4,9 @@
 #ifndef FIRING_POSITION_OWNERSHIP_H
 #define FIRING_POSITION_OWNERSHIP_H
 
-/* A firing position of the scenario or of a dynamic set (0x20 bytes). flags: 8 cluster_index is not known and
-   has to be looked up, 0x10 at an edge that can give cover, 0x20 a perch, 0x40 an actor can stand
-   there (a position with neither is in the air), 0x80 it faces straight up. */
+/* A scenario or dynamic firing position occupies 0x20 bytes. Flag 8 calls for a cluster lookup and
+   0x10 marks potential edge cover. Flag 0x20 marks a perch and 0x40 allows standing. With neither,
+   the position is in the air. Flag 0x80 makes it face straight up. */
 struct s_firing_position_definition_view
 {
 	byte unknown00[0xe];
@@ -17,15 +17,17 @@ struct s_firing_position_definition_view
 };
 
 s_firing_position_definition_view *firing_position_resolve_reference(s_reference reference);
-/* where a flying actor arrives at a position, and the way it faces there (firing_position_arrival.cpp) */
+
+/* A flying actor faces horizontally on a perch and uses the world up vector for a landing. */
 bool firing_position_get_perch_target(s_reference reference, point3f *point, vector3f *vector);
 bool firing_position_get_landing_target(s_reference reference, point3f *point, vector3f *facing);
 
-/* Makes the actor claim a position and remember the one it gives up. Returns the one it has claimed
-   afterwards. other_actor_index is the present owner or NONE. unknown2 says that scratch holds a path search
-   already made for the actor, and unknown3 makes it set out at once. */
+/* Returns the actor's claim after the change. Switching to a different position records the old one
+   in the history. other_actor_index identifies the owner to stop, or NONE. With unknown3 the actor
+   sets a movement goal, using the path search in scratch if unknown2 is set. */
 s_reference actor_adopt_firing_position(long actor_index, s_reference reference, long other_actor_index, byte *scratch, bool unknown2, bool unknown3);
-/* Adds a position to the four that the actor remembers, unless it is among them. */
+
+/* Adds a new position to the four remembered ones. Passing false also clears an existing entry's mark. */
 void actor_remember_firing_position(long actor_index, s_reference reference, bool unknown);
 
 #endif

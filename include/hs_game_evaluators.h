@@ -16,11 +16,12 @@ void hs_thread_return_value(long thread_index, long value);
    returns the frame's argument array. */
 long *__stdcall hs_evaluate_frame_collect_parameters(long thread_index, short parameter_count, short const *parameter_types, bool initialize);
 
-/* Omitted sound gains default to zero decibels. The constant stays outside link-time code generation. */
+/* Omitted sound gains default to zero decibels. */
 extern long const g_sound_source_default_gain;
 
-/* The index is a type mask. NONE selects all types. Deletion skips child objects and objects
-   tied to players. If bit 1 selects vehicles, the game first requests that riders exit. */
+/* The index is a type mask. Both zero and NONE select all types. If the vehicle bit (0x2) is set,
+   the game first asks each player unit with a parent to exit. Deletion skips child objects and
+   objects tied to players. */
 void __stdcall hs_objects_delete_by_type(long index);
 void game_engine_remove_abandoned_objects(void);
 long game_engine_get_objective_list(void);
@@ -60,7 +61,7 @@ long __stdcall object_create_by_scenario_name(short name_index, bool flag);
 void __stdcall object_region_change_damage_state(long object_index, long region_index, long state, bool flag);
 
 /* The request covers the object and its children and skips bitmaps when value is true.
-   The result tells the script whether all requested resources are loaded. */
+   Otherwise the readiness check includes lightmaps but does not wait for ordinary textures. */
 bool __stdcall object_request_resources(long object_index, bool value);
 
 /* The names select the region and permutation, in that order. A zero region name selects all

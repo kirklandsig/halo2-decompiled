@@ -24,13 +24,13 @@
 #include "online_task_screen.h"
 #include "player_slot_sign_in.h"
 
-/* the clan of the user (see s_friend_request_data) */
+/* This holds the user's clan record (see s_friend_request_data). */
 struct s_friend_request
 {
 	byte data[0x6a2];
 };
 
-/* the id of a user's clan, all zeros if it is not known */
+/* An unknown clan has an all-zero ID. */
 struct s_friend_details
 {
 	dword unknown0;
@@ -38,9 +38,9 @@ struct s_friend_details
 	dword unknown8;
 };
 
-/* A friend of the friends list. The last entry of the list is empty, with the id 0. status_flags are the
-   flags of online_friend_state_get_flags, and 0x400 and 0x800 for a clan invitation received and sent. name
-   is what the menu shows: the gamertag, with the clan's name or the clan rank if that is known. */
+/* Both lists end with an empty entry whose ID is zero. The menu shows the gamertag and may add a clan
+   name or rank. status_flags combines the flags from online_friend_state_get_flags and online presence.
+   Flag 0x400 marks an incoming clan invitation and 0x800 an outgoing one. */
 struct s_friend
 {
 	byte unknown00[2];
@@ -89,7 +89,7 @@ struct s_friend_player : s_friend
 	dword flagsa8;
 };
 
-/* a clan member as the online service reports it; state is the rank */
+/* The online service reports the clan member's rank in state. */
 #pragma pack(push, 1)
 struct s_online_player
 {
@@ -116,7 +116,7 @@ struct s_online_player
 };
 #pragma pack(pop)
 
-/* a place in the sorted order of the clan members: the datum index of the member that is there */
+/* Each reference holds the datum index of a clan list entry so the menu can sort the references. */
 struct s_friend_player_reference
 {
 	byte unknown0[4];
@@ -233,7 +233,8 @@ void __stdcall online_task_screen_end_clan_change(c_online_task_screen *screen)
 	player_slot_send_session_record(screen->get_controller_index());
 }
 
-// Closes the wait screen after a clan rank change or answer, and clears the lists' copy of the user's clan.
+// Clears the cached clan record after a rank change, a member removal or a declined or blocked invitation.
+// The cache is cleared even if the task fails.
 // @retail 0x1a2d2f
 void __stdcall online_task_screen_end_clan_edit(c_online_task_screen *screen)
 {
@@ -307,7 +308,8 @@ c_online_task_screen::c_online_task_screen(long a, long b, word user_flags) :
 
 // @retail 0x1a2e63 deleting c_online_task_screen
 
-// Closes the task. Task type 1 is the sign in: its slot is told that the wait is over.
+// Closes the task. If still logged on with a type 1 task, the controller slot treats a pending sign-in
+// as failed or completes a pending sign-out.
 // @retail 0x1a2e7f
 c_online_task_screen::~c_online_task_screen()
 {
@@ -401,7 +403,7 @@ void c_online_task_screen::set_description_from_block(long block_index, long ind
 
 /* ---- the friends list ---- */
 
-// Tells whether the friends have been listed; the task may still run and bring later changes.
+// Returns true when the friends task has results, even if it is still running.
 // @retail 0x1a3230
 bool friends_list_task_running()
 {
@@ -417,14 +419,14 @@ bool friends_list_task_running()
 	return result;
 }
 
-// Tells whether the clan members have been listed; also true when the user has no clan.
+// The list counts as ready whenever there is no cached clan record.
 // @retail 0x1a325a
 bool clan_members_list_is_ready()
 {
 	return g_online_player_data.friend_request.valid ? g_online_player_data.friend_request.is_clan_list_ready : true;
 }
 
-// Copies the clan of the user, or zeros if the user has none; returns whether there is one.
+// Copies the cached clan record if valid. Otherwise it clears the output and returns false.
 // @retail 0x1a3269
 bool friend_request_get(s_friend_request *request)
 {
@@ -462,7 +464,7 @@ bool friends_list_contains(XUID const *xuid)
 	return result;
 }
 
-// Tells whether the clan members list has a user.
+// This lookup includes clan invitation senders as well as members.
 // @retail 0x1a32fc
 bool players_list_contains(XUID const *xuid)
 {
@@ -682,7 +684,7 @@ bool friend_name_get(XUID const *xuid, word *name)
 	return result;
 }
 
-/* copies at most count - 1 characters and terminates the copy */
+/* The terminated copy holds at most count - 1 characters. */
 static inline char *string_copy(char *destination, char const *source, long count)
 {
 	strncpy(destination, source, count);
@@ -1036,7 +1038,7 @@ static inline char const *online_friend_get_gamertag(XONLINE_FRIEND const *frien
 }
 
 /* Rebuilds the friends list, with its empty last entry, from the latest results of the friends task. Asks for
-   the presence again when the number of friends has changed. */
+   presence again only if the new count is nonzero and differs from the previous count. */
 // @retail 0x1a3728
 void friends_list_update()
 {
@@ -1203,10 +1205,9 @@ static inline s_friend_player *clan_member_reference_get_player(void const *refe
 		(((s_friend_player_reference const *)reference)->player_index & 0xffff) * sizeof(s_friend_player));
 }
 
-/* The order of the clan members list: true if a goes after b. The senders of clan invitations (flag 0x400)
-   come first and players the user invited (0x800) last. Between them come those who are online, then those
-   who sent a game invite (0xc0), then those with flag 0x200, a message. Equals go by gamertag. The number in
-   a local's name is its bit in the flags. */
+/* Returns true if a goes after b. Clan invitation senders (0x400) come first and invitees (0x800) last.
+   For other players, online status takes priority, then a game invitation from the player (0xc0), then
+   a waiting message (0x200). Gamertags break ties in all three groups. */
 // @retail 0x1a391f
 bool __stdcall clan_member_compare(void const *a, void const *b, void const *context)
 {
@@ -1214,7 +1215,8 @@ bool __stdcall clan_member_compare(void const *a, void const *b, void const *con
 	s_friend_player *player_b = clan_member_reference_get_player(b);
 	bool result = false;
 	dword flags_a = player_a->status_flags;
-	bool a9 = (bool)((flags_a >> 9) & 1);
+	bool a_has_message = (bool)((flags_a >> 9) & 1);
+	/* The numbers in b9, b11, b10 and b0 are bit positions in the second player's flags. */
 	dword flags_b = player_b->status_flags;
 	bool b9 = (bool)((flags_b >> 9) & 1);
 	bool a_c0 = false;
@@ -1226,34 +1228,34 @@ bool __stdcall clan_member_compare(void const *a, void const *b, void const *con
 	if (flags_b & 0xc0)
 		b_c0 = true;
 
-	bool a11 = (bool)((flags_a >> 11) & 1);
+	bool user_invited_a = (bool)((flags_a >> 11) & 1);
 	bool b11 = (bool)((flags_b >> 11) & 1);
-	bool a10 = (bool)((flags_a >> 10) & 1);
+	bool a_invited_user = (bool)((flags_a >> 10) & 1);
 	bool b10 = (bool)((flags_b >> 10) & 1);
-	bool a0 = (bool)(player_a->online_status & 1);
+	bool a_online = (bool)(player_a->online_status & 1);
 	bool b0 = (bool)(player_b->online_status & 1);
 
-	if (a10 || b10)
+	if (a_invited_user || b10)
 	{
-		if (b10 && !a10)
+		if (b10 && !a_invited_user)
 		{
 			result = true;
 			goto done;
 		}
-		if (a10 && !b10)
+		if (a_invited_user && !b10)
 		{
 			result = false;
 			goto done;
 		}
 	}
-	else if (a11 || b11)
+	else if (user_invited_a || b11)
 	{
-		if (a11 && !b11)
+		if (user_invited_a && !b11)
 		{
 			result = true;
 			goto done;
 		}
-		if (b11 && !a11)
+		if (b11 && !user_invited_a)
 		{
 			result = false;
 			goto done;
@@ -1261,12 +1263,12 @@ bool __stdcall clan_member_compare(void const *a, void const *b, void const *con
 	}
 	else
 	{
-		if (b0 && !a0)
+		if (b0 && !a_online)
 		{
 			result = true;
 			goto done;
 		}
-		if (a0 && !b0)
+		if (a_online && !b0)
 		{
 			result = false;
 			goto done;
@@ -1281,12 +1283,12 @@ bool __stdcall clan_member_compare(void const *a, void const *b, void const *con
 			result = false;
 			goto done;
 		}
-		if (b9 && !a9)
+		if (b9 && !a_has_message)
 		{
 			result = true;
 			goto done;
 		}
-		if (a9 && !b9)
+		if (a_has_message && !b9)
 		{
 			result = false;
 			goto done;
@@ -1336,9 +1338,9 @@ long network_clock_elapsed(long time);
 void online_team_members_enumerate_get_results(long task_index, DWORD *count, XUID *members);
 void online_team_member_get_details(long task_index, XUID const *user_id, XONLINE_TEAM_MEMBER *member);
 
-/* Refills the clan members list from its task and from the user's clan invitations; the user is left out.
-   Without a running task it starts one when the user has got a clan, or when clan_member_refresh_time of the
-   network configuration, in seconds, has passed since the last one. */
+/* Lists other clan members and invitation senders. Once the slot's tasks finish, a missing clan record
+   prompts a lookup. Without a clan, only senders appear. With a cached clan, the next lookup waits until
+   more than clan_member_refresh_time seconds have passed since the last enumeration started. */
 // @retail 0x1a3af1
 void clan_members_update()
 {
@@ -1459,9 +1461,9 @@ void clan_members_update()
 
 void online_presence_get_latest(long task_index, DWORD group_id, DWORD count, XONLINE_PRESENCE *presences);
 
-/* Copies the results of the presence task into the two lists. A user on both lists gets the flags of both.
-   While a friend request (0x30) or a clan invitation (0xc00) is open, the flags for online, voice, playing
-   and joinable (0xf) are hidden, unless the user is on the other list too. */
+/* Shared entries use the friend's session, title, state data and flags plus clan flag bits 5 and 8 to 31.
+   For a user on only one list, a friend request (0x30) on the friends list or a clan invitation (0xc00)
+   on the clan list hides online, voice, playing and joinable status (0xf) when presence data arrives. */
 // @retail 0x1a3dfe
 void friends_lists_update_presence()
 {

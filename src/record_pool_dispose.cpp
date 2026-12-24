@@ -1,12 +1,10 @@
 // @flags /O2 /Gr
-/* Frees a record pool. The function is not in record_pool.cpp because it is compiled with other settings, to
-   match the original's code. */
+/* Clears a record pool's header and returns the block to its allocator if it has one. */
 
 #include "base_definitions.h"
 #include "data_array.h"
 #include <string.h>
 
-// Clears the header of a pool and gives its memory back to the allocator it came from.
 // @retail 0x16b5d0
 void data_dispose(s_record_pool *data)
 {

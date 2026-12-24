@@ -12,7 +12,6 @@
 short player_slot_count_active(void);
 c_ui_screen *__stdcall mp_controller_settings_screen_load(s_screen_parameters *parameters);
 
-/* the pause list's items, in order */
 enum e_pause_game_item
 {
 	_pause_game_item_resume,
@@ -86,7 +85,8 @@ void pause_game_list_choose_quit(c_ui_widget *screen, s_controller_reference **c
 	screen->start_animation(3);
 }
 
-/* acts on the chosen item; resume only closes the screen */
+/* The low 16 bits select the item. Resume only closes the screen. Any unrecognized item opens
+   the quit dialog. */
 // @retail 0x231fe3
 void c_pause_game_list::handle_item(s_controller_reference **controller, long *item)
 {

@@ -6,7 +6,7 @@
 
 #include "havok_buffered_reader.h"
 
-// a yes-or-no result; a record and not a plain bool to match the original's code
+// The source returns its status in a struct to match the original's code.
 struct s_havok_reader_state_flag
 {
 	bool value;
@@ -17,7 +17,7 @@ struct s_havok_reader_state_flag
 	}
 };
 
-// The source. slot_1 tells whether it can still be read, and read returns the number of bytes that it read.
+// slot_1 reports whether the source is readable. The read method returns the number of bytes read.
 class c_havok_readable_source
 {
 public:
@@ -26,7 +26,7 @@ public:
 	virtual int read(void *buffer, int count) { return 0; }
 };
 
-// a c_havok_buffered_reader with its source as seen above
+// This view of c_havok_buffered_reader exposes the source methods used during refill.
 class c_havok_buffered_reader_view
 {
 public:
@@ -42,9 +42,9 @@ public:
 	int havok_buffered_reader_refill();
 };
 
-// Fills the buffer again after its bytes have been read. Returns nonzero if nothing more could be read. The
-// bytes since the mark are kept: they are moved to the front of the buffer, so that they end on a multiple of
-// 512 bytes, and the source fills the space behind them. A mark that lies too far back is dropped.
+// Returns 1 if the source reports failure or a read returns no bytes. A full buffer needs no read.
+// A mark beyond its limit is dropped. For a valid mark above zero, the bytes from the mark to position
+// move so that the next read starts at a multiple of 512 bytes. A mark at zero leaves the buffer in place.
 // @retail 0x2d9850
 int c_havok_buffered_reader_view::havok_buffered_reader_refill()
 {
@@ -95,7 +95,7 @@ inline int c_havok_buffered_reader::havok_buffered_reader_refill()
 	return ((c_havok_buffered_reader_view *)this)->havok_buffered_reader_refill();
 }
 
-// Returns the number of bytes copied, which is less than count only if the source has run out.
+// Returns the number of bytes copied so far if a refill fails.
 // @retail 0x2d9940
 int c_havok_buffered_reader::read(void *destination, int count)
 {
@@ -119,9 +119,9 @@ int c_havok_buffered_reader::read(void *destination, int count)
 	return count;
 }
 
-// Returns the number of bytes skipped, which is less than count only if the source has run out. Unlike read,
-// it does not move position to the end before it fills the buffer again, so a mark that is set then no longer
-// leads back to the right bytes.
+// Counts the remaining buffered bytes as skipped before a refill, but leaves position unchanged.
+// A failed refill can therefore count bytes that are still readable. With a mark, a refill can
+// also omit skipped bytes from the data saved for rewind.
 // @retail 0x2d99d0
 long c_havok_buffered_reader::skip(long count)
 {

@@ -11,7 +11,8 @@
 inline long count_bits(dword value);
 
 // The handoff passes the member count as player_count to select the bandwidth cap.
-// Bandwidth and average round-trip time must give the first member a lead of more than 0.3 points.
+// The score combines capped bandwidth with the trimmed mean round-trip time.
+// The first member needs a lead of more than 0.3 points.
 static __forceinline bool session_member_score_order(const s_session_member *first, const s_session_member *second, long player_count)
  {
   long first_latency = *(const long *)(first->properties.member_latency + 8);
@@ -30,7 +31,7 @@ static __forceinline bool session_member_score_order(const s_session_member *fir
   return score > 0.3f;
  }
 
-// The member that reaches more machines wins. Ties favor fewer local players.
+// The member with more bits set in its reachability mask wins. Ties favor fewer local players.
 // The bandwidth and latency score matters only when both counts match.
 // @retail 0x619b0
 bool network_session_member_is_better_host(const s_session_member *members, long first_index, long second_index, long player_count)

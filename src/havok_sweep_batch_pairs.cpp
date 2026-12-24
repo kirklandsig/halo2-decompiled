@@ -101,7 +101,7 @@ void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoin
 		}
 		s_havok_sweep_overlap_pair pair;
 		pair.first = (long *)box.owner;
-		// An earlier batch box has already reported its overlap with this box, so its bit is clear.
+		// Earlier batch boxes have already tested this box, so their copies have bit 1 clear.
 		long const open_count = open.size;
 		for (long i = 0; i < open_count; i++)
 		{

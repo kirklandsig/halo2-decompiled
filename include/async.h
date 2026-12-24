@@ -1,6 +1,5 @@
-/* The asynchronous task queue (src/async.cpp) and the file operations that run on it
-   (src/async_file_tasks.cpp). Common parameters: a task with a higher priority runs first, category is a
-   number that async_category_has_tasks looks for, and done turns true when the task has finished. */
+/* The asynchronous queue runs higher priorities first. Use async_category_has_tasks to check for work
+   in a category. The worker sets done only when the callback returns 1, even if a file operation failed. */
 #ifndef ASYNC_H
 #define ASYNC_H
 
@@ -8,8 +7,8 @@
 #include <xtl.h>
 #include "job_queue.h"
 
-/* the queue: the task nodes, their free and work lists, the mutexes that guard the lists, and the worker
-   thread, which waits on the semaphore; its count is the number of tasks to run */
+/* Each list has its own mutex. The worker takes one semaphore count per callback and restores it
+   if the task needs another turn. */
 struct s_async_globals
 {
 	HANDLE thread;
@@ -23,8 +22,8 @@ struct s_async_globals
 	long tasks_added;
 };
 
-/* The scratch buffer of the worker thread. owner is the task that last claimed it, buffer the one in use: the
-   storage, or a supplied one, which external tells. */
+/* The worker uses storage unless a separate buffer is supplied. When a task claims the buffer,
+   owner records the task and external says whether the buffer differs from storage. */
 struct s_thread_stack
 {
 	byte storage[0x8000];
@@ -37,7 +36,7 @@ struct s_thread_stack
 extern s_async_globals async_globals;
 extern s_thread_stack g_async_scratch_buffer;
 
-/* the file and offset of the last read passed in the work list, so that reads are ordered by position */
+/* Read ordering uses the file and offset of the last read compared during insertion. */
 struct s_async_insert_state
 {
 	dword file;
@@ -61,12 +60,12 @@ long async_task_submit(long priority, s_async_task *task, long category, async_w
 void async_wait_until_done(bool volatile *done, bool idle);
 unsigned long __stdcall async_thread_proc(void *parameter);
 
-/* the file operations; those that queue a task return its number */
+/* The nonblocking file operations return a task number. */
 long async_open_queue_task(char const *path, dword access_flags, long disposition, dword file_flags, long category, long priority, s_file_handle *file, bool volatile *done);
 bool async_copy_file(s_file_handle source, s_file_handle destination, long category);
 long async_read_queue_task(s_file_handle file, void *buffer, dword size, dword offset, long category, long priority, dword *bytes_read, bool volatile *done);
-/* The options of a write. Bit 0: flush the file once the data is written. It is a structure to match the
-   original's code. */
+
+/* Bit 0 requests a flush when the write task ends. The structure matches the original's code. */
 struct s_file_write_flags
 {
 	dword bits;

@@ -182,6 +182,7 @@ inline s_saved_game_file *saved_game_file_task_get_file(s_saved_game_file_task *
 }
 
 // Returns zero while the copy is pending. Once it succeeds, the same job writes the new save data.
+// A copy error ends the job with state zero even though the success flag stays false.
 // @retail 0x2acde0
 PRIVATE long __stdcall saved_game_file_copy_work(s_async_task *task, void *parameters_view, long parameters_size)
 {
@@ -325,6 +326,7 @@ bool saved_game_file_copy_create(s_saved_game_file *file)
 	return result;
 }
 
+// Reads up to 128 KiB of the auxiliary file. A short read leaves the offset unchanged.
 // @retail 0x2ad380
 bool file_copy_read_chunk(s_saved_game_file *copy)
 {
@@ -345,6 +347,7 @@ bool file_copy_read_chunk(s_saved_game_file *copy)
 	return result;
 }
 
+// Writes the buffered chunk to the new save directory. A short write leaves the offset unchanged.
 // @retail 0x2ad400
 bool file_copy_write_chunk(s_saved_game_file *copy)
 {
@@ -415,8 +418,8 @@ done:
 	return result;
 }
 
-// On success, deletes the old save and updates the catalog. On failure, deletes the new save.
-// Both paths release the file lock.
+// A successful copy deletes the old save and updates the catalog before the main data is written.
+// A failed copy attempts to delete the new save. Both paths release the file lock.
 // @retail 0x2ad480
 void saved_game_file_copy_finish(s_saved_game_file *file, bool succeeded)
 {
@@ -613,7 +616,7 @@ __forceinline dword job_thread_buffer_size()
 }
 
 /* Reads the header and body, then checks the signature. With no destination for the body,
-   the task still reads it in chunks through the job thread's buffer to verify the whole file. */
+   the task still reads it in chunks through the job thread's buffer to check both parts. */
 // @retail 0x2ad7c0
 PRIVATE long __stdcall signed_file_read_work(s_async_task *task, void *parameters_view, long parameters_size)
 {
@@ -714,6 +717,7 @@ PRIVATE long __stdcall signed_file_read_work(s_async_task *task, void *parameter
 	return 1;
 }
 
+// Queues a signed read. A null body pointer lets the caller keep just the verified header.
 // @retail 0x2ada70
 bool signed_file_read_begin(const char *path, void *header, dword header_size, void *body, dword body_size, bool non_roamable, s_saved_game_file_task *task)
 {
@@ -911,6 +915,7 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 	return result;
 }
 
+// A null header requests space for the file. In that case the job ignores the supplied body.
 // @retail 0x2adec0
 bool signed_file_write_begin(const char *path, void *header, dword header_size, void *body, dword body_size, bool non_roamable, s_saved_game_file_task *task)
 {

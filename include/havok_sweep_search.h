@@ -121,7 +121,8 @@ __forceinline void havok_sweep_find_overlap_pairs(c_havok_axis_sweep *sweep, s_h
 		s_havok_sweep_endpoint *endpoint = sweep->axes[0].data + 1;
 		if (sweep->cells_used)
 		{
-			// Start with the preceding cell and exclude boxes that begin inside it.
+			// Reconstruct the overlaps at the preceding cell's lower endpoint.
+			// The scan will pick up boxes that start inside the cell when it reaches them.
 			int const low_x = box.low[0];
 			int const slot = low_x >> (16 - sweep->cell_shift);
 			if (slot > 0)
@@ -165,7 +166,8 @@ __forceinline void havok_sweep_find_overlap_pairs(c_havok_axis_sweep *sweep, s_h
 		}
 	}
 
-	// Use the insertion positions on y and z to test overlap without inserting the query box.
+	// On y and z, use the first slot at or above the lower bound and the last slot below
+	// the upper bound. This lets the sweep test overlap without inserting the query box.
 	s_havok_sweep_box range;
 	{
 		s_havok_sweep_axis &axis = sweep->axes[1];

@@ -1,12 +1,11 @@
 // @flags /O2 /GL- /GX
 // The island's narrow phase searches for a time when two moving bodies have contacts that
-// meet the separation tolerance. It samples the pair again each time it moves either body.
+// meet the separation tolerance. It samples the pair at each trial time.
 #include <math.h>
 #include "havok_referenced_objects.h"
 #include "havok_timer_marks.h"
 
 // Motion times are fractions of a step. The second argument to move_to_time is the step length in seconds.
-// Both arguments are floats, which use separate registers from integers on ARM64.
 class c_havok_contact_search_motion
 {
 public:
@@ -175,8 +174,8 @@ static float __cdecl havok_contacts_minimum_distance(s_havok_contact_search_outp
 }
 
 // If the bodies have reached different times, first rewind the later body and search the gap if needed.
-// Each trial halves the step until it reaches the world's minimum. If the last trial still fails,
-// the search marks the pair with -3 and collects contacts again with a tolerance of -1000.
+// The search halves the step until it finds acceptable contacts or the step reaches or falls below
+// the minimum. Only a final classification of 0 marks the pair with -3 and retries at tolerance -1000.
 // @retail 0x316460
 void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact_search_input *input, s_havok_timed_collision_pair *pair, s_havok_contact_search_output *output, float tolerance)
 {
@@ -339,7 +338,7 @@ void c_havok_island_narrow_phase::havok_narrow_phase_search_pairs(void const *in
 	{
 		s_havok_contact_search_output output;
 		s_havok_stack_contact_array results(0x40);
-		// Allocation can run a callback that changes the pair list. Read the count only after it returns.
+		// The count and pair list are read after allocation to match the original's code.
 		int const count = pair_count;
 		s_havok_timed_collision_pair *pair = pairs;
 		output.contacts = (s_havok_contact_sample_list *)&results;
@@ -355,7 +354,7 @@ void c_havok_island_narrow_phase::havok_narrow_phase_search_pairs(void const *in
 					world->state->mode = 2;
 					world->state->tolerance = step_time;
 					{
-						// The argument order matches the original code.
+						// The second body is read first to match the original's code.
 						void *body_b = (char *)pair->second - 0x10;
 						void *body_a = (char *)pair->first - 0x10;
 						s_havok_contact_search_input *query = (s_havok_contact_search_input *)input;

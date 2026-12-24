@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
-/* The animation cache: it loads the resources of the animation graphs into blocks of its own memory when an
-   animation needs them, or ahead of that when they are requested, and frees the blocks that have not been
-   used for the longest time. */
+/* The animation cache loads animation graph resources on demand or ahead of time. When space runs low,
+   the allocator favors spans of pages whose most recently used block is older. */
 
 #include <xtl.h>
 #include "base_definitions.h"
@@ -13,7 +12,7 @@
 #include "globals.h"
 #include "async.h"
 
-/* by request priority: 0 needed now, 1 urgent, 2 predicted */
+/* Priority 0 is needed now, 1 is urgent and 2 is predicted. */
 const s_animation_cache_priority g_animation_cache_priorities[3] =
 {
 	{ 8, 0, 0 },
@@ -21,15 +20,13 @@ const s_animation_cache_priority g_animation_cache_priorities[3] =
 	{ 2, 20, 50 },
 };
 
-/* the allocator of the cache's blocks, and the memory that they lie in */
 s_physical_object *g_animation_cache_physical_memory;
 dword g_animation_cache_memory;
 long g_animation_cache_memory_size;
 long g_animation_cache_page_count;
 
-/* the loads, one for each block, at the block's index */
+/* Each load uses the index of its block. */
 s_record_pool *g_animation_cache_loads;
-/* the requests that wait to be loaded */
 s_record_pool *g_animation_cache_requests;
 /* The system time in milliseconds from which a full request array is noted again, 30 seconds after the last
    time. Nothing else comes of it. */
@@ -114,8 +111,8 @@ long animation_cache_find_request(s_cache_resource *resource)
 	return result;
 }
 
-/* Asks for a resource ahead of its use: adds a request for it, or marks its block as used recently if it is
-   loaded already. A request is lost when the array is full. */
+/* Queues an advance request if space permits. A duplicate keeps its original priority. If the resource
+   already has a block, the request limits its age even while the read is still in progress. */
 // @retail 0x1236f0
 void animation_cache_request_resource(s_cache_resource *resource, bool urgent)
 {
@@ -292,9 +289,9 @@ void animation_cache_update(void)
 	}
 }
 
-/* Gets a block for a resource, or NONE. With flush set, when there is no room, it moves the clock on up to
-   three ticks, so that blocks used in this tick may be freed too, and also gives up blocks that are still
-   loading. */
+/* Returns a block index or NONE. If flush is set and space runs out, each of up to three retries
+   advances the clock so blocks used this tick can be freed. Blocks still loading are eligible too,
+   but animation_cache_block_delete waits for their reads before releasing them. */
 // @retail 0x1234a0
 long animation_cache_allocate_block(s_cache_resource *resource, long allocation_limit, bool flush)
 {
@@ -456,7 +453,7 @@ long animation_cache_count_pending_loads(void)
 	return count;
 }
 
-/* moves the iterator to the next element and returns it, or NULL at the end */
+/* Advances to the next occupied slot and reconstructs its handle from the salt and index. */
 static __forceinline byte *request_datum_iterator_next(s_data_datum_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
@@ -479,9 +476,9 @@ static __forceinline byte *request_datum_iterator_next(s_data_datum_iterator *it
 	return result;
 }
 
-/* Starts loads for the waiting requests, the urgent ones first, as long as fewer than 8 loads are under way.
-   It does nothing while more than 25 other tasks wait to be done in the background. A request without room
-   for its block stays. */
+/* Skips the queue when async_globals.tasks_added exceeds 25. Urgent requests get the first pass.
+   Each request removed counts toward the limit of eight along with unfinished loads, even if its
+   resource already has a block. Requests that cannot get a block stay in the queue. */
 // @retail 0x1239d0
 void animation_cache_process_requests(void)
 {

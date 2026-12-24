@@ -70,7 +70,7 @@ real vector3f_angle_between(
 	return result;
 }
 
-// Returns the angle between two unit vectors, and exactly 0 when they are equal.
+// Returns the angle between two unit vectors, and exactly 0 when their bits match.
 // @retail 0x11cf50
 real unit_vector3f_angle_between(vector3f const *a, vector3f const *b)
 {
@@ -88,7 +88,7 @@ real unit_vector3f_angle_between(vector3f const *a, vector3f const *b)
 
 // Gives some vector perpendicular to the one given, not normalized. The component with the smallest
 // absolute value becomes 0 and the other two change places, one with its sign turned, so the result is not
-// zero unless v is.
+// zero unless v is. The output must be separate from the input.
 // @retail 0x11d000
 vector3f *vector3f_get_any_perpendicular(
 	vector3f const *v,
@@ -118,8 +118,8 @@ vector3f *vector3f_get_any_perpendicular(
 	return out;
 }
 
-// Gives the up vector that goes with a unit forward vector and is as near to vertical as possible. For a
-// vertical forward vector it is a horizontal one.
+// For a unit forward vector, returns the perpendicular closest to world up. If the horizontal component
+// has length below 0.0001, uses world forward crossed with the input instead.
 // @retail 0x11d090
 vector3f *vector3f_get_up_for_forward(
 	vector3f const *v,

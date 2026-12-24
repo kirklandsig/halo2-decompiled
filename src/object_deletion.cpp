@@ -50,9 +50,9 @@ static inline void object_identifier_clear(s_object_hide_identifier *identifier)
 	identifier->unique_id = -1;
 }
 
-// Marks an object to be deleted, which also hides it. Its lights leave the map, it leaves the garbage list
-// and the list of carrying objects, and its scenario name, identifier, map item, network entity and blended
-// values are released.
+// Marks the object for deletion and hides it. Only a visible object whose root is in the clusters
+// needs its lights unlinked here. It leaves the garbage and carrier lists and releases its scenario
+// name, identifier, map item, network entity and blended values.
 // @retail 0xb8540
 void __stdcall object_request_deletion(long object_index)
 {

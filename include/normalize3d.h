@@ -19,7 +19,8 @@ static __inline vector3f *vector3f_scale(vector3f const *v, real s, vector3f *re
 static __inline real normalize3d(vector3f *v)
 {
 #if GAME_BUILD
-	real m = (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k); /* on the PC, dot3f would round the sum first */
+	/* On the PC, dot3f would round the sum before the square root. */
+	real m = (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k);
 #else
 	real m = (real)sqrt(dot3f(v, v));
 #endif

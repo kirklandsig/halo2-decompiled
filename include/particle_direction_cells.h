@@ -9,7 +9,7 @@
 
 /* One wind source. strength_fraction goes from 0 to 1 and the two variations from -1 to 1; each takes a
    small random step at each update. interpolation is the strength between the minimum and maximum of the
-   source's tag, and direction is already multiplied by it. */
+   source's tag. The direction vector includes both this strength and the source's scale. */
 struct s_cell
 {
 	byte active;

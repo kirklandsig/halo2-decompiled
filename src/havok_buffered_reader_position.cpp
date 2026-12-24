@@ -15,8 +15,8 @@ c_havok_reader_mark_support c_havok_buffered_reader::mark_supported()
 	return c_havok_reader_mark_support(capacity != 0);
 }
 
-// Marks the current position, to go back to it after up to value bytes. Returns nonzero if that is more than
-// the buffer holds; the mark is set all the same.
+// Marks the current position. A refill checks the limit in bytes, but rewind_mark only checks for a mark.
+// A limit above capacity returns 1 and still sets the mark.
 // @retail 0x2d9a80
 long c_havok_buffered_reader::set_mark(long value)
 {
@@ -39,8 +39,8 @@ s_havok_stream_status c_havok_buffered_reader::seek_supported()
 	return s_havok_stream_status(source && source->seek_supported().value);
 }
 
-// Empties the buffer, drops the mark and moves the source. The offset is passed on as it is, so an offset
-// from the current position counts from where the source is, behind the bytes that were in the buffer.
+// Clears the buffer and mark even if the seek fails. A relative seek starts at the source position,
+// which is ahead of the reader by the number of unread bytes in the buffer.
 // @retail 0x2d9b00
 long c_havok_buffered_reader::seek(long offset, long origin)
 {

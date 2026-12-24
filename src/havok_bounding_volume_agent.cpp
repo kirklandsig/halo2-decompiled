@@ -1,8 +1,8 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): collision between a shape inside a bounding volume and another shape.
-// The bounding volume is tested first, and the shape inside only when the volume is hit. An agent makes the
-// child agent for the shape inside when it is first needed and drops it when the volume is no longer hit. The
-// swapped queries take the bounded shape as the second body.
+// Penetration queries test only the bounding volume. Collision steps, closest-point queries and casts
+// test the shape inside only if the volume is hit. These operations create the inner agent as needed
+// and release it on a miss. The swapped queries take the bounded shape as the second body.
 #include "havok_bounding_volume_agents.h"
 
 // The first body with the bounding volume as its shape, and then, after set_shape, with the shape inside. The
@@ -67,7 +67,6 @@ c_havok_bounding_volume_agent::c_havok_bounding_volume_agent(s_havok_child_query
 	child_agent = 0;
 }
 
-// Creates the agent for a shape inside a bounding volume against another shape.
 // @retail 0x2e6e30
 c_havok_bounding_volume_agent *__cdecl havok_bounding_volume_agent_create(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager)
 {
@@ -263,7 +262,7 @@ void c_havok_bounding_volume_agent::is_symmetric(bool *result)
 	*result = false;
 }
 
-// Tests for overlap with a shape inside a bounding volume as the second shape and restores the pair order.
+// Tests only the second body's bounding volume and reports overlaps in the original pair order.
 // @retail 0x2e7850
 void __cdecl havok_bounding_volume_query_penetrations_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, c_havok_collision_body_pair_collector *collector)
 {

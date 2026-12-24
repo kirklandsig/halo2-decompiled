@@ -1,7 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* The queue of the events that a distributed network game sends to its other machines, and the control of
-   players: how a player's action is stored and how the controls of players and actors reach the views of
-   the other machines. */
+/* The event queue tracks which machines still need each event in a distributed game. The controller
+   stores player actions and the host distributes player and actor controls to clients. */
 
 #include "base_definitions.h"
 #include "data_array.h"
@@ -11,9 +10,9 @@
 #include "network_message_types.h"
 #include <string.h>
 
-/* A player of the world (s_simulation_world_player). control_mode is 0 for a local player, but 1 on a
-   client of a distributed game; 3 for a remote player of a synchronous game; and in a distributed game 4
-   for a remote player on the host and 5 on a client. */
+/* This is the controller view of s_simulation_world_player. Local players use control_mode 0 except
+   on distributed clients, where they use 1. Remote players use 3 in synchronous games, 4 on a
+   distributed host and 5 on a distributed client. */
 struct s_simulation_controller
 {
 	long player_index;
@@ -334,8 +333,9 @@ struct s_object_relevance_result
  long identifier;
 };
 
-/* A control (0x34 bytes): what the player or the actor of a unit does, in the form in which it is sent.
-   active has the triggers of both weapons that are held or charging. relevance is the aim target. */
+/* This 0x34-byte control describes a player's or actor's input. active marks charging or fully charged
+   triggers and held fire requests for barrels that fire locally without an event. relevance holds the
+   aim target and consumed records dry fire for each hand. */
 struct s_weapon_activity_result
 {
  byte unknown00[0x18];
@@ -428,9 +428,9 @@ struct s_player_object_motion
 bool simulation_player_get_motion(long player_index, s_player_object_motion *result);
 void bitstream_begin_reading(s_bitstream *stream);
 
-// Stores a new action of a player. A client of a distributed game (control modes 1 and 2) also sends it to
-// the authority, in mode 1 with the motion of the player's unit. Elsewhere the action is written and read
-// back, so that it is rounded in the same way as one that was sent.
+// Modes 1 and 2 store the original action and queue its controls if an authority view exists.
+// Mode 1 also queues the unit's motion when available. Other modes encode and decode the action
+// locally so it has the same precision as an action received over the network.
 // @retail 0x847d0
 void simulation_controller_set_action(s_simulation_controller *controller, s_player_action *input)
 {

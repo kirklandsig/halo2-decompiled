@@ -84,7 +84,7 @@ long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
 // Written this way to match the original's code.
 #pragma inline_depth(0)
 
-// Starts an effect at the particle. Both of the effect's scales come from the particle's speed.
+// Starts an effect at the supplied impact or, without one, at the particle. Its speed sets both scales.
 // @retail 0x246fa0
 void particle_spawn_effect(s_particle_velocity_view const *particle, s_particle_impact const *impact, long tag_index)
 {
@@ -125,8 +125,8 @@ public:
 void material_effects_play(long tag_index, long object_index, long index, long variant, c_surface_material_index material,
 	point3f const *point, vector3f const *forward, long effect_value, s_location const *location, real scale);
 
-// Plays the effects and sounds that a material response tag holds for a particle that hits the impact's
-// surface material. Does nothing without an impact. The 10 selects the kind of response.
+// Response 10 uses the supplied surface material and the particle's speed. The location lookup uses
+// the particle's position even when the impact point differs. Without an impact no response plays.
 // @retail 0x247070
 void particle_play_material_effects(s_particle_velocity_view const *particle, s_particle_impact const *impact, long definition_index, long tag_index)
 {

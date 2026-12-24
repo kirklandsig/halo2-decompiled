@@ -63,10 +63,9 @@ static inline long player_marker_get_font_height(long font)
 	return result;
 }
 
-// Fills a marker list for hud_marker_draw_list with the marker of a player; false if there is none to show.
-// A living player gets it at the head, white while speaking, else in the color of its marker state. After a
-// death it stays where the player died and fills up as its time runs out. The main color depends on the type
-// of the player who looks at it.
+// Builds a marker for hud_marker_draw_list. The viewer's type sets the head marker's primary color.
+// Speaking in game chat overrides the marker state's secondary color with white. Without a unit,
+// the marker needs a valid death position and nonzero respawn time. It fills in red as time runs out.
 // @retail 0x162550
 bool player_marker_build(long player_index, s_marker_list *list)
 {

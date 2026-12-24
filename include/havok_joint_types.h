@@ -1,5 +1,5 @@
 // Component snapshots describe springs, ball and socket joints and sliders.
-// The motion deactivator tracks how far a body moves and turns between sleep tests.
+// Each sleep test measures motion from its own reference pose and updates that pose only on failure.
 
 #ifndef HAVOK_JOINT_TYPES_H
 #define HAVOK_JOINT_TYPES_H
@@ -28,8 +28,8 @@ struct c_component_joint_snapshot_5 : s_havok_rigid_constraint_description
 	c_component_joint_snapshot_5();
 };
 
-// Each joint stores one result per solver row. The ball and socket validity check shares the
-// always-true implementation of havok_pair_agent_is_symmetric.
+// Each joint reserves one result per solver row. The ball and socket joint always passes its
+// validity check, regardless of the pivot positions.
 class c_havok_ball_socket : public havok_rigid_constraint
 {
 public:
@@ -102,7 +102,7 @@ class c_havok_deactivation_shape;
 // The counted base handles name lookup and cleanup in the shared registry.
 typedef c_havok_named_reference c_havok_deactivator_base;
 
-// The virtual table has five registry entries followed by two sleep tests and the kind.
+// The two sleep tests and the kind follow the five virtual functions of the reference object.
 // The vectors require 16-byte alignment. With eight more bytes in c_havok_object_deactivator,
 // havok_component_add_to_world allocates 0x70 bytes for the complete object.
 class c_havok_motion_deactivator : public c_havok_deactivator_base

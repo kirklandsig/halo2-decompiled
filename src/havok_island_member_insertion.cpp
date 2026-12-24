@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Adding bodies, constraints and actions to a simulation island updates their ownership and
-// the island's solver storage totals. The island also queues pairs for the next broad phase.
+// The island takes ownership of bodies, constraints and actions. Only bodies and constraints
+// contribute to its solver storage totals. The island also queues pairs for the next broad phase.
 #include "havok_growable_array.h"
 
 struct s_havok_pending_island_pair

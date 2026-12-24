@@ -1,5 +1,5 @@
-/* The clumps, groups of actors that share their props, with those props and their actors as the clump code
-   reads them (ai_clumps.cpp), and the iterator of the walks in ai_clump_iterators.cpp. */
+/* Actors in a clump share a list of props, the objects they know about. Each actor also has
+   its own reference to each prop so it can track what it has noticed. */
 
 #ifndef AI_CLUMPS_H
 #define AI_CLUMPS_H
@@ -23,7 +23,7 @@ struct s_clump
 	byte unknown40[0x10];
 };
 
-/* a prop that the actors of a clump know (g_props) */
+/* In this view of g_props, type holds the object index and first_node starts the list of actor references. */
 struct s_clump_prop
 {
 	byte unknown0[8];
@@ -36,7 +36,7 @@ struct s_clump_prop
 	byte unknown35[0xc4 - 0x35];
 };
 
-/* one actor's reference to a prop (g_prop_references) */
+/* Here next links entries in g_prop_references for the same prop across actors. */
 struct s_clump_node
 {
 	byte unknown00[4];
@@ -51,7 +51,7 @@ struct s_clump_node
 };
 typedef char assert_clump_node_tracking_index[((long)&((s_clump_node *)0)->tracking_index == 0x14) ? 1 : -1];
 
-/* a walk over the actors of a clump or the props of an actor (ai_clump_iterators.cpp) */
+/* The same iterator visits a clump's actors, a clump's props or the references of an actor or prop. */
 struct s_iterator
 {
 	long index;
@@ -62,7 +62,7 @@ long clump_find_object_prop(long clump_index, long prop_index);
 void clump_actor_iterator_begin(long clump_index, s_iterator *iterator);
 bool clump_can_announce_search(long prop_index, long actor_index, long clump_index);
 
-/* an actor (g_actors) as the clump code reads it */
+/* In this view of g_actors, count is the actor's threat level and node_index is its target reference. */
 struct s_clump_object
 {
 	byte unknown0[0x80];

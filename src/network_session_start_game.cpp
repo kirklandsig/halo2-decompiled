@@ -82,7 +82,7 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
         can_start = false;
     if (machines && players)
     {
-        // The placement of the mask and member index declarations matches the original's code.
+        // The placement of the mask and player index declarations matches the original's code.
         dword active_mask = 0;
         long player_index = 0;
         do

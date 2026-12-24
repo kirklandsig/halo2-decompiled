@@ -31,7 +31,6 @@ struct s_havok_model_build_context
  transform4x3f *field_50;
 };
 
-// A rigid body of the physics model.
 struct s_havok_model_body_definition
 {
  short node_index;
@@ -49,7 +48,7 @@ struct s_havok_model_body_tables
  byte *nodes;
 };
 
-// The model's bodies of each node; the last group has the bodies without a node.
+// The last group holds bodies without a node. Each other group belongs to one node.
 struct s_havok_node_body_groups
 {
  long field_0;
@@ -64,18 +63,15 @@ void __cdecl havok_array_set_capacity(void *array, long capacity, long element_s
 void havok_component_rigid_body_add(hkRigidBody *body, s_havok_component *component, byte const *body_indices, long body_count, bool records_impacts);
 void havok_component_select_main_body(s_havok_component *component, s_physics_model_owner *owner);
 
-/* lists the model's bodies by node, only those of the object's active region permutations */
+/* Lists bodies by node for the object's active region permutations only. */
 static inline void havok_component_list_active_sections(s_section_lists *lists, long object_index)
 {
  physics_model_build_node_section_lists(lists, object_index, false);
 }
 
-// Builds the bodies and joints of a component from the physics model and returns the highest level of the
-// bodies. First come the bodies without a node, then those of each node that no earlier body included. The
-// bodies' motion kinds are 2 to 5 for movable ones, 6 for keyframed and 7 for fixed. All are fixed if
-// all_fixed is set, or if the object is outside the active set and is no machine (object type 7). With
-// all_keyframed only the bodies whose node has flag 1 keep their own kind. uses_sweep gives the movable
-// bodies swept shapes.
+// Builds bodies and joints and returns the highest body level, or zero if the model is unavailable.
+// Bodies without a node come first. Each remaining group starts at a node no earlier group visited.
+// uses_sweep requests swept shapes for movable bodies when swept collision is enabled.
 // @retail 0x1d5940
 long __stdcall havok_component_build_from_model(s_havok_component *component, bool all_fixed, bool all_keyframed, bool uses_sweep)
 {
@@ -87,6 +83,7 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
  s_havok_model_body_result built_bodies[32];
  s_havok_node_body_groups body_groups;
  byte *object_header = (byte *)g_object_headers->data + (component->object_index & 0xffff) * 12;
+ // Outside the active set, only machines (type 7) can keep nonfixed bodies.
  if (!(object_header[2] & 1) && !((1 << object_header[3]) & 0x80))
   all_fixed = true;
  if (object_model_bind_transforms((s_physics_node_matrices *)&context, component->object_index))
@@ -98,6 +95,8 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
   {
    s_havok_model_body_definition *definition = &tables->rigid_bodies[definition_index];
    long motion_kind;
+   // Kinds 2 through 5 move freely, 6 is keyframed and 7 is fixed. all_fixed takes precedence.
+   // all_keyframed leaves fixed bodies and bodies whose node has bit 0 set unchanged.
    switch (definition->simulation_mode)
    {
    case 0: motion_kind = 2; break;
@@ -151,9 +150,9 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
 
 void __stdcall havok_component_build_constraints(s_havok_component *component, s_physics_model_owner *owner);
 
-/* Picks the main body: a body without a node, or else the one with the lowest node, and keeps that node in
-   main_body_node_index. A lone body without a node sets the flag 0x200 (is_single_root_body). Then it builds
-   the joints. */
+/* Uses the first model body in each group to pick the main body. A group without a node wins,
+   otherwise the lowest node index wins. A lone body without a node sets is_single_root_body
+   (0x200). The joints are built after the choice. */
 // @retail 0x1d6ad0
 void havok_component_select_main_body(s_havok_component *component, s_physics_model_owner *model_owner)
 {

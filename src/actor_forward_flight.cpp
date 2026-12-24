@@ -53,7 +53,7 @@ PRIVATE inline real dot_product2d_components(vector2f const *a, real bi, real bj
 }
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
 
-// Without a waypoint or after reaching it, the vehicle aims straight ahead before avoiding obstacles.
+// When idle or at a waypoint, the vehicle replaces path_offset with a point two units straight ahead.
 // It turns harder for nearby points off to the side and adjusts throttle to the path speed.
 // Pass 0 saves the previous tick's turn angles and throttle for smoothing across all passes.
 // @retail 0x29ab90

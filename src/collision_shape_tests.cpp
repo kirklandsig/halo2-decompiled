@@ -70,8 +70,8 @@ PRIVATE void prism_project(real const *q, short axis, byte side, point2f *out)
 	out->y = q[g_projection_axis_order_table[side + axis * 2][1]];
 }
 
-// Tells whether a point is inside the cylinder. distance is the depth under the curved side, and plane
-// touches the side at the nearest place. For a point on the axis that is taken to be straight up.
+// Includes the flat ends but excludes the curved side. On a hit, distance measures depth below the
+// curved side and plane is tangent to it. On the axis the fallback normal points straight up.
 // @retail 0x245bd0
 bool collision_point_is_in_cylinder(
 	point3f const *point,
@@ -300,8 +300,8 @@ PRIVATE inline real shape_dot_reverse(vector3f const *a, vector3f const *b)
 	return a->k * b->k + a->j * b->j + a->i * b->i;
 }
 
-/* Finds where a line first meets a sphere. t is the fraction of direction, 0 if the line starts inside, and
-   plane touches the sphere at that place. */
+/* Finds the first hit as a fraction t of direction. A start inside the sphere gives t = 0 and a tangent
+   plane facing from the center toward the start. At the center the normal points straight up. */
 // @retail 0x2461a0
 bool collision_trace_sphere(
 	s_sphere const *sphere,
@@ -332,7 +332,7 @@ bool collision_trace_sphere(
 			real discriminant = b * b - a * c;
 			if (discriminant >= 0.f)
 			{
-				/* As in the original, the root is compared before it is rounded and divided after. */
+				/* The order of the comparison and division matches the original's code. */
 				real root = b - sqrt(discriminant);
 				if (a >= root)
 				{
@@ -360,9 +360,9 @@ bool collision_trace_sphere(
 	return result;
 }
 
-// Finds where a line first enters the cylinder. t is the fraction of direction, 0 if the line starts inside,
-// and plane touches the curved side there, even if the line enters through an end. A line parallel to the
-// axis never hits.
+// Finds the first hit as a fraction t of direction, zero for a start inside. Parallel lines miss.
+// Even for entry through an end, the plane uses the radial direction and the cylinder radius.
+// On the axis the fallback normal points along positive x.
 // @retail 0x246360
 bool collision_trace_cylinder(
 	vector3f const *direction,
@@ -585,8 +585,8 @@ struct s_ray_shape_result
 	plane3f plane;
 };
 
-// Finds the nearest shape on a line. Only a hit whose plane faces against the line counts, so a line that
-// leaves a shape does not hit it. Without a hit, the result holds the end of the line and the time 1.
+// Finds the nearest hit for which the dot product of direction and the returned normal is below -0.0001.
+// This also applies to hits at time zero. A miss gives the end of the line and time 1.
 // @retail 0x2469b0
 bool collision_trace_shapes(s_shapes const *shapes, point3f const *start,
 	vector3f const *direction, s_ray_shape_result *result)

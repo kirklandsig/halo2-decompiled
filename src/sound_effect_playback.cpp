@@ -15,7 +15,6 @@
 extern long const g_sound_effect_mode_state_table[] = { 0, 1, 2 };
 extern long const g_sound_effect_repeat_state_table[] = { 0, 1, 2, 2 };
 
-/* what a sound effect plays */
 struct s_sound_effect_definition
 {
 	byte unknown00[8];
@@ -23,10 +22,9 @@ struct s_sound_effect_definition
 	struct s_sound_effect_entry *entries;
 };
 
-/* A sound (group 'snd!') or a looping sound ('lsnd') with its gain in decibels.
-   Flags of a sound: 1 not at the start, 2 at the end.
-   Flags of a looping sound: 8 always the alternate version, 0x10 the alternate version if the effect's sound
-   was interrupted, 0x20 follow the looping sound that the effect belongs to. */
+/* Each entry gives a gain in decibels. For 'snd!', flag 1 skips the start and flag 2 plays at the end.
+   For 'lsnd', flag 8 selects the alternate version and 0x10 selects it on an interrupted stop. With 0x20,
+   a type 2 effect takes both playback state and alternate selection from its object's loop instead. */
 struct s_sound_effect_entry
 {
 	dword group;
@@ -201,7 +199,7 @@ static inline long sound_effect_new(s_sound_effect_definition *definition)
 	return effect_index;
 }
 
-/* starts a sound without an effect */
+/* Starts a sound without an effect only if it passes the audibility and rate checks. */
 static inline long sound_start(s_sound_play_state *state, long tag_index)
 {
 	long result = NONE;
@@ -252,9 +250,9 @@ bool sound_effect_get_definition(long tag_index, long platform_playback, s_sound
 	return result;
 }
 
-// Puts an effect between a sound that is about to start and its source. The source goes into the marker and
-// g_sound_effect_source_callback_table takes its place. The effect uses the controller of the sound; a sound
-// without one gets a new controller, whose owner is the index of the effect with bit 0x4000.
+// Saves the original source in the marker when present and installs g_sound_effect_source_callback_table.
+// The effect references the existing controller or looks one up by effect_index with bit 0x4000 set,
+// creating it if necessary.
 // @retail 0x21dc60
 void sound_effect_attach(long effect_index, s_sound_play_state *state)
 {
@@ -428,8 +426,8 @@ void sound_effect_stop(long effect_index)
 	effect->is_pending_deletion = true;
 }
 
-// Asks the source of the effect's sound for its location, as long as it has one, and tells whether the
-// entries should go on. When the source lets go of the sound, the effect goes on without it.
+// Standalone effects update until stopped. Type 2 never updates here. For an attached sound, the
+// original source can refuse an update. Once it lets go, later updates skip the source.
 // @retail 0x21d5a0
 bool sound_effect_can_update(long effect_index)
 {
@@ -464,7 +462,7 @@ bool sound_effect_can_update(long effect_index)
 	return result;
 }
 
-// Runs once in a frame: deletes the effects that were stopped and continues the others.
+// Deletes effects marked for removal and continues the others if sound_effect_can_update allows it.
 // @retail 0x21d390
 void sound_effects_update(void)
 {
@@ -562,8 +560,8 @@ static inline s_sound_effect_marker const *sound_effect_marker(void const *marke
 	return (s_sound_effect_marker const *)marker;
 }
 
-// The source of the sounds that an effect plays at its start: they stay with the effect, keep their last
-// place once it is stopped, and lose their source when it is deleted.
+// Sounds started with the effect follow its location until it stops. The callback returns false
+// as soon as the effect is missing or marked for deletion.
 // @retail 0x21d970
 bool __stdcall sound_effect_only_update(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location)
 {
@@ -575,8 +573,8 @@ bool __stdcall sound_effect_only_update(long object_index, long tag_index, s_sou
 	return result;
 }
 
-// The source of a sound with an effect. This and the next five functions are the entries of
-// g_sound_effect_source_callback_table; most of them pass the call on to the source the sound had before.
+// This and the next five functions supply callbacks for g_sound_effect_source_callback_table.
+// The effect supplies the location and forwards most other requests to the original source.
 // @retail 0x21d9f0
 bool __stdcall sound_effect_source_update(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location)
 {
@@ -591,6 +589,7 @@ bool __stdcall sound_effect_source_update(long object_index, long tag_index, s_s
 	return result;
 }
 
+// The argument a is the playing sound's index.
 // @retail 0x21da30
 void __stdcall sound_effect_source_proc1(long object_index, long tag_index, long a, long marker)
 {

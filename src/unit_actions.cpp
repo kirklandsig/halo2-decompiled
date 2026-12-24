@@ -36,9 +36,9 @@
 /* what a unit keeps for its actions; times are in ticks */
 struct s_unit_actions
 {
-	long flags; /* 1 the vehicle exit is hurried, 2 the ejection pushes the unit */
+	long flags; /* 1 the vehicle exit is hurried, 2 wakes the rider and sets vitality bit 5 */
 	dword active[2]; /* a bit for each request type under way */
-	byte grenade_state; /* 0 no throw, 1 the grenade is not in the hand yet, 2 it is in the hand, 3 it is gone */
+	byte grenade_state; /* 0 idle, 1 waiting for grenade, 2 in hand, 3 released or unavailable */
 	bool grenade_cancelled;
 	char grenade_throw_count;
 	char grenade_throw_maximum; /* when the grenade leaves the hand */
@@ -61,7 +61,7 @@ struct s_unit_actions
 	short surprise_ticks; /* until a squad member comes out of the vehicle */
 	short surprise_value; /* the squad */
 	short surprise_type; /* the squad's placement */
-	short flinch_ticks; /* until the unit loses its weapon */
+	short flinch_ticks; /* until the flinch checks for weapon loss */
 	bool weapon_planted;
 };
 
@@ -625,7 +625,8 @@ bool __stdcall unit_action_weapon_reload_update(long unit_index, long type)
 	return result;
 }
 
-// Ends the reloads of the weapon in that hand. One past half of its time still loads its rounds.
+// Stops all reloads in that hand. A single-stage reload past halfway to its load event still adds rounds.
+// The same test passes if both load timers are NONE.
 // @retail 0xe73c0
 void __stdcall unit_action_weapon_reload_interrupted(long unit_index, long type)
 {
@@ -765,8 +766,8 @@ void __stdcall object_link_to_parent_node(long parent_index, long object_index, 
 vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
 real vector3f_normalize_get_length(vector3f *v);
 
-/* Puts the grenade that a unit is about to throw into its hand and takes it from the unit's count. The units
-   of actors do not pay for it, nor does a cancelled throw. Without a grenade the throw is over at once. */
+/* Creates a grenade in the unit's hand. Units with actors and cancelled throws spend no grenades. If
+   creation fails, the animated throw waits for its animation to end. */
 // @retail 0xe7730
 void __stdcall unit_action_create_held_grenade(long unit_index)
 {
@@ -859,10 +860,9 @@ PRIVATE __forceinline byte *unit_action_seat_get(s_unit_action_unit *unit)
 	return *(byte **)(parent_definition + 0x1cc) + unit->seat_index * 0xb0;
 }
 
-/* Throws the grenade in a unit's hand, or attaches it to the marker of a boarding seat (seat flag 11). A
-   client of a network game asks the host to throw and deletes its own; a cancelled throw only deletes it.
-   spread is for an actor's throw broken off early: part of its speed gives way to a random 0.6 to 1.4 along
-   the aim. */
+/* Releases the grenade or attaches it to a boarding seat's marker (seat flag 11). A local unit on a client
+   requests release from the host even for a cancelled throw, then deletes its copy. Elsewhere a cancelled
+   throw just discards the grenade. */
 // @retail 0xe7900
 void __stdcall unit_action_release_grenade(long unit_index, bool spread, point3f const *origin_override,
 	vector3f const *direction_override)
@@ -967,6 +967,8 @@ void __stdcall unit_action_release_grenade(long unit_index, bool spread, point3f
 				vector3f_scale(&direction, unit_tag->unit.grenade_velocity, &velocity);
 			}
 
+			/* An early interruption blends the throw with a speed of 0.6 to 1.4 along the aim.
+			   The closer the throw is to release, the more of its intended velocity it keeps. */
 			if (spread && actions->grenade_throw_maximum > 0)
 			{
 				real ratio = (real)actions->grenade_throw_count / (real)actions->grenade_throw_maximum;
@@ -1024,8 +1026,8 @@ void __stdcall unit_action_release_grenade(long unit_index, bool spread, point3f
 	actions->grenade_state = 3;
 }
 
-/* The request to throw a grenade (type 22). cancel only shows the throw; immediate throws from origin along
-   direction, without an animation. */
+/* A grenade request (type 22) can cancel release after showing the throw. An immediate request skips the
+   animation, ignores cancel and supplies the origin and direction for a player's throw. */
 struct s_unit_request_throw_grenade
 {
 	long type;
@@ -1058,10 +1060,9 @@ PRIVATE inline s_unit_action_grenade *unit_action_grenade_get(s_unit_action_unit
 		&(*(s_unit_action_grenade **)(globals + 0x104))[unit->current_grenade_index] : NULL;
 }
 
-/* Starts to throw a grenade (type 22) and drops the weapon in the second hand for it. Refused to all units
-   but bipeds, if the unit's weapon or seat does not allow it and, unless the throw is immediate, while an
-   animation or another throw blocks it or a ride shakes the unit too hard (state flag 25). An immediate throw
-   is over at once and returns false. */
+/* Only bipeds with grenades can throw. A weapon can block the throw. Boarding seats need a valid marker.
+   Immediate throws bypass animation, ride (state flag 25) and active throw checks and return false even on
+   release. Both paths request a drop of the second weapon. */
 // @retail 0xe7fb0
 bool __stdcall unit_grenade_begin_throw(long unit_index, s_unit_request *request)
 {
@@ -1183,8 +1184,8 @@ bool __stdcall weapon_begin_stow(long weapon_index, bool immediate);
 void __stdcall weapon_clear_triggers_and_magazines(long weapon_index);
 void item_put_in_inventory(long weapon_index);
 
-/* Runs a grenade throw: the grenade comes into the hand at the second tick and leaves it at the event of the
-   animation, and the action ends with the animation. */
+/* Creates the grenade on tick two and releases it on the first later tick at or past the animation event,
+   or on tick three if there is no event. The action waits for the throw animation to end. */
 // @retail 0xe8380
 bool __stdcall unit_action_throw_grenade_update(long unit_index, long type)
 {
@@ -1245,9 +1246,9 @@ void unit_action_stow_weapon(long unit_index, bool primary)
 	}
 }
 
-/* Puts the weapon in a hand away and returns whether the hand is free. It is not while the animation for it
-   runs, unless immediate is set. A weapon that refuses to be put away, or a unit without the animation, does
-   without it. silent leaves out the first person animation. */
+/* Returns false while waiting for the holster animation. Otherwise the weapon goes into inventory even if
+   it cannot start that animation. Silent mode skips the first person holster request, and with immediate
+   set as well it skips the unit's holster animation too. */
 // @retail 0xe8510
 bool unit_action_holster_weapon(long unit_index, bool immediate, bool silent, bool primary)
 {
@@ -1742,8 +1743,9 @@ PRIVATE inline bool unit_action_channel_valid(c_animation_channel const *channel
 	return channel->graph_tag_index != NONE && channel->animation_id.index != NONE;
 }
 
-/* Plays an animation on a unit and on the units of its model variant. With the byte at +4 of the request set
-   they go to its end at once; with the one at +5 set the unit's channels are paused, else they run. */
+/* Plays the animation down the tree of variant units. If request byte +4 is 1, matching animations finish
+   on the unit and its direct children. Otherwise byte +5 pauses the unit's playing channels if 1, or
+   resumes channel 2 if valid and channels 0 and 1 only if channel 2 is invalid. */
 PRIVATE __forceinline bool unit_action_pause(long unit_index, s_unit_request *request, long name)
 {
 	bool result = false;
@@ -1910,9 +1912,9 @@ struct s_unit_request_melee
 long unit_animation_get_name(long object_index);
 bool biped_is_airborne(long object_index);
 
-/* Starts a melee attack of an actor (type 26). In the air it is 0xe000038, or 0xa000040 after a prepared jump
-   (0xd00003f), else the one for the melee type. The blow falls at the event of the animation, in
-   unit_action_on_animation_event. */
+/* Starts an actor's melee attack (type 26). A prepared jump (0xd00003f) selects 0xa000040. Otherwise an
+   airborne biped or a unit playing 0x800001e uses 0xe000038. Other attacks use the requested melee type.
+   The blow falls in unit_action_on_animation_event. */
 // @retail 0xe9830
 bool __stdcall unit_action_melee(long unit_index, s_unit_request *request)
 {
@@ -2029,11 +2031,9 @@ __forceinline char unit_action_round(real value)
 	return (char)unit_action_round_long(value);
 }
 
-/* Starts a player's melee attack, or the one that follows the attack under way. mode 1 is a normal attack, 2
-   a lunge at the target, and 0 only goes on from the last attack. The lunges are 0xa0005bb and, in the air,
-   0x130005bc; they have no blow of their own and lead to a strike after two seconds at most. Frames count at
-   30 per second. The damage scale is about half for a unit that runs forward at more than 0.9 of the speed at
-   +0x2c of the player globals, and full for one that has been in the air for more than 15 ticks. */
+/* Starts or continues a melee attack. Mode 1 requests a normal strike, 2 a lunge and 0 a follow-up. Lunges
+   (0xa0005bb on the ground, 0x130005bc in the air) do no damage themselves. They lead to a strike within
+   two seconds. Strike timing uses 30 frames per second and prefers the first person clip. */
 // @retail 0xe9a20
 bool __stdcall unit_action_start_melee_strike(long unit_index, long mode, long target_index, byte flags)
 {
@@ -2211,6 +2211,8 @@ bool __stdcall unit_action_start_melee_strike(long unit_index, long mode, long t
 			actions->active[0] |= 0x8000000;
 			actions->melee_name = name;
 			actions->melee_flags = flags;
+			/* Forward speed above 90 percent of the player speed at +0x2c gives about half scale.
+			   More than 15 airborne ticks override that with full scale for a biped. */
 			actions->melee_damage_scale = 0;
 			actions->melee_counter = 0;
 
@@ -2241,10 +2243,9 @@ struct s_unit_request_melee_attack
 void __stdcall simulation_event_send_melee_start(long unit_index, long target_index, long mode);
 void __stdcall unit_strike_melee(long unit_index, long name, byte flags, real scale);
 
-/* Starts a player's melee attack (type 27) once any earlier one has passed its end frame, and drops the
-   weapon in the second hand for it. Refused during a grenade throw, while a ride shakes the unit too hard
-   (state flag 25), for a weapon whose definition has flag 9, and while the weapon is in state 1 or 2 at
-   +0x20c. */
+/* Allows another player melee attack (type 27) from the secondary event onward, or only after the attack
+   ends if it has no such event. A grenade throw, ride acceleration (state flag 25), weapon flag 9 or weapon
+   state 1 or 2 at +0x20c blocks it. The unit drops its second weapon before striking. */
 // @retail 0xe9ed0
 bool __stdcall unit_action_melee_attack(long unit_index, s_unit_request *request)
 {
@@ -2361,11 +2362,9 @@ void ai_player_vehicle_entered(long player_index, long vehicle_index);
 void player_control_point_view(long player_index, vector3f const *forward);
 long unit_seat_find_seated_child(long unit_index, short seat_index);
 
-/* Attaches a unit to the marker of a vehicle's seat and starts its entry animation. The body stays where it
-   is and moves over with the animation. keep_animation goes without one, and animation_reset then tells that
-   the unit sits there already. The second weapon is dropped; the first is put away, or dropped if that is not
-   allowed, when the unit cannot use it in the seat. force makes no test of the seat and throws out whoever
-   sits there; the result is then whether that worked. */
+/* Attaches an unparented unit to the seat marker and preserves its initial body position for entry.
+   keep_animation skips the entry animation. Without one, animation_reset reports that seating is complete.
+   force bypasses the seat check and returns any other occupant's ejection result. */
 // @retail 0xea1f0
 bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_index, bool keep_animation, long type,
 	bool *animation_reset, bool force)
@@ -2433,6 +2432,8 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 
 			if (!is_vehicle)
 			{
+				/* Drop the second weapon and stow an unusable first weapon. A weapon that cannot be
+				   stowed is dropped unless the game allows the carrier to use vehicles. */
 				unit_request_by_type(unit_index, 0x13);
 
 				long weapon_index = unit_action_hand_weapon_get(UNIT_ACTION_UNIT_GET(unit_index), 0);
@@ -2527,8 +2528,8 @@ void object_get_region_arrays(long object_index, long *state_count, unsigned cha
 void __stdcall vehicle_seat_request_closing(long vehicle_index, long seat_index, bool a, bool b);
 void biped_apply_vehicle_seat_impulse(long unit_index, long a);
 
-/* Runs when a unit has taken its seat: closes the vehicle and hides the unit if the seat asks for it, always
-   (seat flag 0) or by the state of the vehicle's region at +0xac of the seat (flag 19). */
+/* Requests closure after seating. Seat flag 0 hides the rider. Flag 19 with a region index at +0xac
+   overrides that choice and hides the rider only for a valid region with a state below 3. */
 // @retail 0xea6b0
 void __stdcall unit_action_finalize_seat_occupancy(long unit_index, long type)
 {
@@ -2555,7 +2556,7 @@ void __stdcall unit_action_finalize_seat_occupancy(long unit_index, long type)
 	}
 }
 
-/* Pushes the vehicle down with the weight of a biped that gets in, for the first 0.2 seconds. */
+/* For the first 0.2 seconds of entry, a biped pushes down on a vehicle attached to another object. */
 // @retail 0xea7c0
 bool __stdcall unit_action_vehicle_entry_update(long unit_index, long type)
 {
@@ -2804,8 +2805,8 @@ bool __stdcall unit_action_vehicle_exit_immediate(long unit_index, s_unit_reques
 	return true;
 }
 
-/* Starts the exit animation again if another one has replaced it, and pushes the vehicle down for the first
-   0.2 seconds as a biped gets out. */
+/* Restarts a replaced exit animation. For the first 0.2 seconds a biped pushes down on a vehicle attached
+   to another object. */
 // @retail 0xeaeb0
 bool __stdcall unit_action_vehicle_exit_update(long unit_index, long type)
 {
@@ -2985,8 +2986,8 @@ void __stdcall unit_action_complete_boarding_transfer(long unit_index, long type
 	}
 }
 
-/* Pushes the vehicle down for the first 0.2 seconds, and throws the occupant out once the event of the
-   boarding animation has passed. */
+/* For the first 0.2 seconds a boarding biped pushes down on a vehicle attached to another object. Requests
+   ejection from the primary event frame onward, or immediately if there is no such event. */
 // @retail 0xeb340
 bool __stdcall unit_action_vehicle_board_update(long unit_index, long type)
 {
@@ -3003,8 +3004,9 @@ bool __stdcall unit_action_vehicle_board_update(long unit_index, long type)
 	return true;
 }
 
-/* Throws a unit out of its seat (type 32). The byte at +4 of the request asks for the push of
-   unit_action_exit_with_velocity; the one at +5 throws it out at once, even if an ejection runs already. */
+/* Ejects a rider (type 32). An animated ejection saves request byte +4 as the push flag for
+   unit_action_exit_with_velocity. Byte +5 forces immediate ejection even during another ejection and uses
+   the stored push flag without updating it. */
 // @retail 0xeb3c0
 bool __stdcall unit_action_vehicle_ejection(long unit_index, s_unit_request *request)
 {
@@ -3047,8 +3049,8 @@ done:
 
 void player_block_vehicle_entry(long player_index);
 
-// Ends an ejection: the unit leaves the seat with the push asked for, and the next landing of a biped is a
-// hard one. A player cannot enter a vehicle again for two seconds.
+// Ejects the rider with the stored push flag and forces a hard landing for a biped.
+// Outside game mode 4, a player cannot enter a vehicle again for two seconds.
 // @retail 0xeb520
 void __stdcall unit_action_finish_forced_dismount(long unit_index, long type)
 {
@@ -3889,8 +3891,9 @@ void __stdcall unit_action_enable_hover_after_takeoff(long unit_index, long type
 	unit[0x34f] = 0;
 }
 
-/* Lands a flying unit (type 47) at the point at +4 and with the facing at +0x10 of the request. A biped
-   without the landing animation goes back to walking at once and drops all its actions. */
+/* Lands a flying unit (type 47) at the point at +4 with the facing at +0x10. If the landing animation does
+   not start, a biped tries to switch to idle. Only a successful switch clears its actions and restores
+   walking physics on this path. */
 // @retail 0xecb80
 bool __stdcall unit_action_land(long unit_index, s_unit_request *request)
 {
@@ -4079,11 +4082,9 @@ PRIVATE __forceinline point3f *unit_action_point_to_world(transform4x3f const *m
 	return out;
 }
 
-/* Holds a unit in one of two animations for a time (type 49); actor_initialize_parent asks this of a unit it
-   has revived. The request has the ticks at +4 (two seconds if not above 0), and at +6 which marker and
-   animation to use. The unit turns against the up axis of the marker, and its root node is corrected so that
-   the body does not move. If it is attached to another object, forward and up are used without being set, as
-   in the original. */
+/* Holds a unit in one of two animations for a time (type 49). actor_initialize_parent requests this after
+   revival. Offset +6 selects the marker and animation. The duration at +4 defaults to two seconds for
+   nonpositive tick counts. The root correction keeps the body in place as the unit turns. */
 // @retail 0xecff0
 bool __stdcall unit_action_ledge_hoist(long unit_index, s_unit_request *request)
 {
@@ -4137,6 +4138,8 @@ bool __stdcall unit_action_ledge_hoist(long unit_index, s_unit_request *request)
 		quaternionf inverse_rotation;
 		quaternionf orientation;
 
+		/* The unit turns against the marker's up axis. For an attached unit the original uses
+		   forward and up here without setting them. */
 		unit_action_frame_build(&frame, &object_matrix.position, &forward, &up);
 		real scale = object_matrix.scale;
 		real x = ((point3f *)(seat_transform + 0x10))->x;
@@ -4167,7 +4170,8 @@ bool __stdcall unit_action_ledge_hoist(long unit_index, s_unit_request *request)
 	return result;
 }
 
-/* Waits until the time is up, then plays 0xf00003a, whose end finishes the move, and ends the action. */
+/* Counts down while either hold animation plays. At zero, starts 0xf00003a and ends the action. Replacing
+   the hold animation early ends the action without that transition. */
 // @retail 0xed560
 bool __stdcall unit_action_ledge_hoist_update(long unit_index, long type)
 {
@@ -4265,8 +4269,8 @@ bool __stdcall unit_action_squad_spawn_update(long unit_index, long type)
 	return result;
 }
 
-/* Starts a flinch that costs the unit its weapon (type 51). The weapon goes at the event of the animation, or
-   after a third of its length if it has none. */
+/* Schedules a weapon check for the flinch event (type 51), or one third of the way through the animation if
+   it has no event. If neither animation starts, the check runs on the next update. */
 // @retail 0xed800
 bool __stdcall unit_action_start_flinch(long unit_index, s_unit_request *request)
 {
@@ -4296,8 +4300,8 @@ bool __stdcall unit_action_start_flinch(long unit_index, s_unit_request *request
 
 void *actor_get_character_melee_settings(long actor_index);
 
-/* When the time of the flinch is up, gives the unit the weapon that the character's melee settings name
-   (+0x3c) or, if there is none, drops the one in its hand. A melee weapon is kept. */
+/* Leaves an empty hand or melee weapon alone. Otherwise tries to create the replacement in the actor's
+   melee settings at +0x3c. If none is specified or creation fails, the unit drops its primary weapon. */
 // @retail 0xed910
 bool __stdcall unit_action_resolve_weapon_loss(long unit_index, long type)
 {
@@ -4373,10 +4377,9 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 void actor_behavior_record_deployed_weapon(long actor_index, long value);
 extern vector3f *g_real_math_forward3d;
 
-/* Replaces the weapon in a unit's hand by its deployed form, the object at +0x2f4 of the weapon's definition.
-   It stands on the ground below the weapon's marker or, without a marker or without ground within 0.8 below
-   it, at the height of the unit. For an actor's unit its behavior learns of the new object, and the carried
-   weapon is deleted. */
+/* Drops the carried weapon and creates its deployed form (definition offset +0x2f4). A probe from 0.2 above
+   the marker to 0.8 below finds the ground. Without a hit or marker, placement uses the unit's height. Only
+   a successful deployment for an actor records the new object and deletes the old weapon. */
 // @retail 0xeda70
 void __stdcall unit_action_place_deployed_weapon(long unit_index)
 {
@@ -4564,8 +4567,9 @@ void __stdcall biped_begin_animated_pose(long unit_index, point3f const *point);
 void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward,
 	vector3f const *up);
 
-/* The inline forms of transform4x3f_apply_point and matrix4x3_unapply_point: a point moved from a matrix's
-   frame into the world, and back into the frame (0 for a matrix without scale). */
+/* These inline forms of transform4x3f_apply_point and matrix4x3_unapply_point convert between local and
+   world coordinates. At zero scale the forward transform returns the frame origin and the inverse returns
+   the zero point. */
 PRIVATE __forceinline point3f *unit_action_transform_point(transform4x3f const *matrix, point3f const *point, point3f *out)
 {
 	real x = point->x;
@@ -4613,10 +4617,9 @@ PRIVATE __forceinline point3f *unit_action_untransform_point(transform4x3f const
 	return out;
 }
 
-/* Puts a unit into a pose at a point: plays action_name in the mode state_name, or the idle action of that
-   mode if it lacks the other, and notes the pose mode. A biped gets physics mode 4, and its root node is
-   corrected so that the body moves over from where it was. Any other unit leaves the physics world and is put
-   there at once. */
+/* Starts action_name in mode state_name, falling back to idle in that mode. A biped enters physics mode 4
+   with its root adjusted to preserve the body's starting pose. Other units move directly to the point and
+   leave the physics world if present. */
 // @retail 0xee090
 bool __stdcall unit_action_start_positioned_pose(long unit_index, long state_name, long mode, long action_name, point3f const *point,
 	vector3f const *facing)
@@ -4677,8 +4680,9 @@ bool __stdcall unit_action_start_positioned_pose(long unit_index, long state_nam
 	return result;
 }
 
-/* Stands a unit up where its root node is, facing the way that node faces, with its root node back in the
-   default orientation of the render model. Then plays the given mode and action, unless one is NONE. */
+/* Places the unit upright at the root node's horizontal position and subtracts the default root height. The
+   model's inverse root transform gives the facing. Unless either name is NONE, starts the requested
+   animation before restoring the default root position and orientation. */
 // @retail 0xee460
 bool __stdcall unit_action_align_to_root(long unit_index, long state_name, long action_name)
 {

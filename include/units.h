@@ -4,7 +4,6 @@
 #ifndef UNITS_H
 #define UNITS_H
 
-/* the flags of a seat of a unit's tag */
 struct s_seat_definition_flags
 {
 	dword unknown0 : 2;
@@ -16,20 +15,21 @@ struct s_seat_definition_flags
 	dword unknown13 : 19;
 };
 
-/* a seat of a unit's tag (0xb0 bytes) */
+/* Each seat occupies 0xb0 bytes in the unit tag. */
 struct s_unit_seat_definition
 {
 	s_seat_definition_flags flags;
 	long label;
 	byte unknown08[0x44 - 0x8];
-	/* how fast the rider's stick turns the view, in degrees per second. The speed of the unit that the seat
-	   belongs to blends each from the lower to the upper value. When both values of an axis are 0, the
-	   player's own setting counts. */
+	/* These rates are in degrees per second at full stick deflection. The seated unit's parent
+	   supplies the speed used to blend each pair. The player's setting applies on an axis unless
+	   at least one rate on that axis is positive. */
 	real blend_yaw_lower;
 	real blend_yaw_upper;
 	real blend_pitch_lower;
 	real blend_pitch_upper;
-	/* the speeds between which the blend runs, and the power its fraction is raised to (0 for none) */
+	/* The blend fraction runs from 0 to 1 between these speeds. A nonzero blend_power raises
+	   the fraction to that power. */
 	real blend_speed_lower;
 	real blend_speed_upper;
 	real blend_power;
@@ -37,7 +37,7 @@ struct s_unit_seat_definition
 };
 typedef char assert_unit_seat_definition_size[(sizeof(s_unit_seat_definition) == 0xb0) ? 1 : -1];
 
-/* an entry of the list that unit_collect_seats makes: an object, one of its seats and its definition */
+/* Each entry from unit_collect_seats identifies the object that owns the seat. */
 struct s_object_seat
 {
 	long object_index;
@@ -49,9 +49,11 @@ struct s_object_seat
 /* Adds the seats of an object to the list, and those of the units attached to it as parts of its variant.
    count is the number of entries in the list before and after. */
 void __stdcall unit_collect_seats(long object_index, s_object_seat *seats, short *count, short maximum_count);
-/* whether the object has this seat and the unit has the animations for it */
+
+/* The seat must exist. Only vehicles can skip the check for a matching animation mode. */
 bool unit_is_seat_compatible(long unit_index, long object_index, short seat_index);
-/* the unit that sits in the seat, or NONE */
+
+/* Returns the seated unit's index or NONE if the seat is empty. */
 long unit_seat_find_seated_child(long unit_index, short seat_index);
 
 #endif

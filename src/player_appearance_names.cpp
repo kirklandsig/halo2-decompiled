@@ -1,11 +1,11 @@
 // @flags /O1 /Oi /Gr
 /* The names, as string ids, of the choices for a player's appearance that the profile screens list: the
-   player colors, the emblems, and the emblem foregrounds and backgrounds. An index out of range gives NONE.
+   player colors, the emblems, and the emblem foregrounds and backgrounds. An index that fails the range test gives NONE.
    The range tests on the bytes are written the way they are to match the original's code. */
 
 #include "base_definitions.h"
 
-/* the index of a player color, 0 to 17, or NONE */
+/* Player colors run from 0 to 17, with NONE for no color. */
 struct s_player_color
 {
 	char index;

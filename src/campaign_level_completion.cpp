@@ -52,9 +52,9 @@ void __stdcall main_menu_request(long reason);
 
 /* The pragma keeps the calls below as calls, as in the original. */
 #pragma inline_depth(0)
-// Uploads the result of the level if the player is logged on to the online service (status 1), then goes on
-// to the next map of the campaign with the same players, what they carry and new random numbers. A network
-// session takes the change over if there is one. Without a next map the main menu opens with reason 7.
+// Starts a result upload at logon status 1. For the next map, saves the players and their loadouts
+// and sets a new random seed. Requests a local map change if session selection returns false.
+// If the next map cannot be found, requests the main menu with reason 7.
 // @retail 0x18e960
 void campaign_advance_to_next_map(void)
 {

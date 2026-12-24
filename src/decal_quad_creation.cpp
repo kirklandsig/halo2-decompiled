@@ -32,7 +32,7 @@ struct s_decal_projected_polygons
     short face_count;
 };
 
-/* The cache stores u, v and luminance in one word packed by vector3d_pack. */
+/* The cache stores u, v and luminance in 32 bits packed by vector3d_pack. */
 struct s_decal_quad_vertex
 {
     point3f position;
@@ -86,6 +86,8 @@ __forceinline real decal_random_fraction(void)
     g_random_seeds->seed = g_random_seeds->seed * 0x19660d + 0x3c6ef35f;
     return (real)(g_random_seeds->seed >> 16) * 1.5259021893143654e-05f;
 }
+
+// Transforms a point in place from the instance's local coordinates to world space.
 __forceinline void decal_transform_point(transform4x3f const *transform, point3f *point)
 {
     real scaled_x = point->x;

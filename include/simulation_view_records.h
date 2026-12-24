@@ -1,6 +1,6 @@
-/* The simulation world (g_simulation_shared_game), which keeps the machines of a game in step: its views
-   onto the other machines, the players and actors it tracks and the tick updates it queues. Also the
-   watcher, which knows the machines and players of the game, and the entities that the world replicates. */
+/* The simulation world (g_simulation_shared_game) keeps the machines of a game in step. It tracks views
+   of remote machines, players, actors and queued tick updates. The watcher follows session membership.
+   Distributed worlds also track which entities each machine knows about. */
 
 #ifndef SIMULATION_VIEW_RECORDS_H
 #define SIMULATION_VIEW_RECORDS_H
@@ -8,21 +8,21 @@
 #include "base_definitions.h"
 #include "input_record.h"
 
-/* a machine's 6-byte address, compared with memcmp */
+/* Machines are identified by comparing all six address bytes with memcmp. */
 struct s_machine_address
 {
 	byte bytes[6];
 };
 
-/* a player's 12-byte key */
+/* A 12-byte key identifies a player across slot changes. */
 typedef dword t_player_key[3];
 
 class c_simulation_world_state;
 class c_simulation_view;
 struct s_network_observer;
 
-/* The game results as last sent to the machine of a view, or received from it (0x4cd0 bytes). The authority
-   sends what changed since then (active); a client takes the changes in (is_receiving_results). */
+/* This 0x4cd0-byte record holds the last game results sent or received for the view. The authority
+   sends changes while active is set. A client accepts changes while is_receiving_results is set. */
 struct s_simulation_view_baseline
 {
 	c_simulation_view *view;
@@ -35,12 +35,11 @@ struct s_simulation_view_baseline
 	long time;
 };
 
-/* the replication data of a view, which only distributed games have; these are the fields that the view code
-   uses */
+/* Only distributed games allocate replication data for each view. */
 struct s_simulation_view_data
 {
 	byte unknown00[0x30];
-	byte handles[8];	/* the start of a c_replication_entity_channel (replication_entity_channel.h) */
+	byte handles[8];	/* The c_replication_entity_channel in replication_entity_channel.h starts here. */
 	byte is_entity_channel_initialized;
 	bool can_send_entities;
 	bool has_entity_allocation_error;
@@ -50,10 +49,10 @@ struct s_simulation_view_data
 	s_simulation_view_baseline baseline;
 };
 
-/* A view of the world onto one remote machine. Types 1 and 3 face the authority, types 2 and 4 a client; 1
-   and 2 are for synchronous games, 3 and 4 for distributed ones. The two ends go through the same states, 0
-   to 5, each with an id: the view is established from state 2 on and synchronized at state 5. failure_reason
-   is 0 while the view works. On a type 2 view, buffer holds the join data that is sent to the client. */
+/* Types 1 and 3 face the authority, types 2 and 4 a client. Types 1 and 2 are synchronous, 3 and 4
+   distributed. On a connected view the state IDs must match and both ends must reach state 2 for
+   establishment and state 5 for synchronization. A zero failure_reason indicates no failure.
+   On a type 2 view, buffer holds the join data sent to the client. */
 class c_simulation_view
 {
 public:
@@ -120,13 +119,13 @@ public:
 	}
 };
 
-/* the action of a player in a tick (0x5c bytes, s_player_action) */
+/* Each tick stores a player's action as the 0x5c bytes of an s_player_action. */
 struct s_simulation_player_state
 {
 	dword data[0x17];
 };
 
-/* a player the world tracks (0x88 bytes); state is the last action, of the time state_time */
+/* Each 0x88-byte player record holds the last action and its game time in state_time. */
 struct s_simulation_world_player
 {
 	long player_index;
@@ -142,7 +141,7 @@ struct s_simulation_world_player
 	s_simulation_player_state state;
 };
 
-/* an actor the world tracks (0x90 bytes); state is its last control state, of the time time */
+/* Each 0x90-byte actor record holds the last control state and its game time. */
 struct s_simulation_world_actor
 {
 	long actor_index;
@@ -167,13 +166,13 @@ struct s_simulation_block
 	s_simulation_block *next;
 };
 
-/* a player of a collection (0xb4 bytes); configuration holds the properties of the player */
+/* Each 0xb4-byte collection entry stores the player's properties in configuration. */
 struct s_simulation_owner_player
 {
 	dword key[3];
 	bool has_left_game;
 	byte unknown0d[3];
-	long time;			/* the game time when the player left, or NONE */
+	long time;			/* This is the game time when the player left, or NONE. */
 	s_machine_address machine;
 	byte unknown1a[2];
 	long controller_index;
@@ -181,16 +180,15 @@ struct s_simulation_owner_player
 	dword configuration[0x24];
 };
 
-/* the players a watcher knows of, with a bit in the mask for each one in use
-   (simulation_player_updates.cpp) */
+/* The watcher marks occupied slots in player_mask. See simulation_player_updates.cpp. */
 struct s_simulation_player_collection
 {
 	dword player_mask;
 	s_simulation_owner_player players[16];
 };
 
-/* A change to a player collection (0xc8 bytes): a player left (type 0), two players swapped slots (1), a
-   player was removed (2), was added or updated (3), or got new properties (4). */
+/* Each 0xc8-byte update records a departure (type 0), slot swap (1), removal (2), addition or
+   update (3), or change of properties (4). */
 struct s_simulation_player_update
 {
 	long player_index;
@@ -249,7 +247,7 @@ void simulation_view_baseline_update(s_simulation_view_baseline *baseline);
 void __stdcall simulation_view_buffer_disposed(byte *buffer, c_simulation_view *view);
 void simulation_world_disconnect(c_simulation_world_state *world);
 
-/* a replicated entity (0x20 bytes); type is the index of the definition that handles it */
+/* In each 0x20-byte entity record, type indexes the table of entity definitions. */
 struct s_simulation_entity
 {
 	long handle;
@@ -275,7 +273,7 @@ struct s_simulation_entity_definitions
 	c_simulation_entity_definition *definitions[1];
 };
 
-/* the entities the world replicates (0x400 of them) */
+/* The world has room for 0x400 replicated entities. */
 struct s_simulation_entity_database
 {
 	byte unknown00[0x10];
@@ -283,8 +281,8 @@ struct s_simulation_entity_database
 	s_simulation_entity entities[0x400];
 };
 
-/* What a distributed world shares with the other machines: which of them knows which entity (s_handle_peers
-   in replication_entity_channel.h), the senders of the events, and the entities. */
+/* A distributed world tracks event senders and replicated entities. The peers table records which
+   machines know each entity (see s_handle_peers in replication_entity_channel.h). */
 struct s_simulation_distribution
 {
 	byte peers[0x2048];
@@ -338,7 +336,7 @@ public:
 	void clear_actors(void);
 };
 
-/* the world's record of a player, if it has one */
+/* Only the low 16 bits select the player slot. The lookup does not check the salt. */
 static __forceinline s_simulation_world_player *world_player_get(c_simulation_world_state *world, long player_index)
 {
 	s_simulation_world_player *result = NULL;
@@ -352,8 +350,8 @@ static __forceinline s_simulation_world_player *world_player_get(c_simulation_wo
 	return result;
 }
 
-/* Whether a client is taking in the join data of the authority; buffer_size counts the bytes so far and is
-   NONE otherwise. Only state 3 can pass the test. The repeated tests match the original's code. */
+/* Only a synchronous client (state 3) can receive join data here. While receiving, buffer_size counts
+   bytes received so far and is NONE otherwise. The repeated tests match the original's code. */
 inline bool world_receiving_join_data(c_simulation_world_state *world)
 {
 	bool result = false;

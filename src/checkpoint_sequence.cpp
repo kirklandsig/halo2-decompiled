@@ -147,8 +147,8 @@ void checkpoint_restore_player_vitality(void)
 	}
 }
 
-// Tells whether the game may be saved now. If an object is the reason that it may not, blocking_object_index
-// gets that object.
+// Tests whether a checkpoint is safe. When a check identifies an object blocking the save,
+// blocking_object_index records it. Checks such as the cooldown leave the index at NONE.
 // @retail 0x226190
 bool checkpoint_can_save(void)
 {
@@ -192,10 +192,9 @@ bool checkpoint_can_save(void)
 	return result;
 }
 
-// Runs the sequence for one tick. Stage 0 is idle. Stage 1 waits for a safe moment and gives up after 8
-// seconds, and stage 2 waits without a limit; a moment is safe when three checks in a row, a third of a
-// second apart, let the game be saved. Stage 3 saves at once. Stage 4 does so even during a cutscene, while
-// the other stages wait for its end. A stage of 3 or 4 is dropped if the game is being reverted.
+// Stage 0 is idle. Stages 1 and 2 require three consecutive safe checks. Stage 1 times out after
+// eight seconds of game time. Stage 2 has no timeout. Stages 3 and 4 request a save immediately
+// unless reverting. Only stage 4 runs during a cutscene.
 // @retail 0x226050
 void checkpoint_sequence_update(void)
 {
@@ -203,6 +202,7 @@ void checkpoint_sequence_update(void)
 
 	if (state && state->active)
 	{
+		/* A cutscene save skips both player healing and the update of the cooldown time. */
 		if (g_checkpoint_sequence_globals.stage == 4)
 		{
 			if (g_current_game_options->is_reverting)
@@ -249,6 +249,7 @@ void checkpoint_sequence_update(void)
 				{
 					g_checkpoint_sequence_globals.safe_check_count = 0;
 				}
+				/* Skip about a third of a second of ticks, then check on the following tick. */
 				g_checkpoint_sequence_globals.retry_delay_ticks = real_to_long(game_time->ticks_per_second * 0.33f);
 			}
 		}

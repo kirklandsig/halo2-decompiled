@@ -90,14 +90,13 @@ byte object_shadows_are_enabled(void)
 	return true;
 }
 
-// Returns the allocator the physics library takes its memory from.
 // @retail 0x46220
 c_allocator *havok_get_memory_allocator(void)
 {
 	return g_havok_memory_allocator;
 }
 
-// Counts first-person models separately. Other objects draw once if their model has geometry.
+// Returns the cached first-person model count, or checks for a render model on the object.
 // @retail 0x3d3e0
 short object_get_render_model_count(long object_index, bool cached)
 {
@@ -193,7 +192,7 @@ struct s_parent_render_object
 	byte attached;
 };
 
-// Adds the object carrying the light as a lit object and, when allowed, as a shadow caster.
+// Follows attachments up to the object to light. The alternate flag also marks it as a shadow caster.
 // @retail 0x31c20
 void visibility_object_lists_add_light_carrier(s_bit_vector_pool *data, bool alternate, long object_index)
 {
@@ -317,7 +316,9 @@ void cluster_predict_visible_resources(long cluster_index)
 	}
 }
 
-// Requests the cluster and potentially visible neighbors of clusters seen this frame.
+// Requests resources for the given cluster and for unseen neighbors potentially visible from it.
+// Each search starts at a seen cluster. After a request, the loop uses the new neighbor's links
+// but keeps the running link index and compares endpoints with the starting cluster.
 // @retail 0x3f500
 void cluster_predict_adjacent_resources(long cluster_index)
 {
@@ -352,7 +353,7 @@ void cluster_predict_adjacent_resources(long cluster_index)
 struct s_object;
 s_object *object_try_get(long object_index, dword type_mask);
 
-// Selects baked lighting for a cluster, individual vertices or a moving object, or disables it.
+// Selects baked lighting for a cluster, individual vertices or an object, or disables it.
 // @retail 0x2d000
 long visible_geometry_get_lightmap_kind(long object_index, long tag, long instance)
 {
@@ -451,7 +452,7 @@ long g_decal_current_layer;
 void texture_stage_bind_typed_bitmap(short stage, long fallback, long tag, short fallback_index, short index, real priority);
 void texture_stages_apply(void);
 
-// Draws the decals of one layer that lie in a cluster, each only once per view.
+// Draws one layer of decals in a cluster. The view stamp limits each decal group to one draw per view.
 // @retail 0x44040
 void __stdcall decals_draw_cluster(long cell, short mask)
 {
@@ -477,6 +478,7 @@ void __stdcall decals_draw_cluster(long cell, short mask)
                 {
                     *(dword *)g_decal_current_color = *(dword *)(entry + 0x24);
                     g_decal_color_pending = false;
+                    // Written this way to match the original's code.
                     #pragma inline_depth(0)
                     D3DDevice_SetVertexData4ub(10, g_decal_current_color[2], g_decal_current_color[1], g_decal_current_color[0], g_decal_current_color[3]);
                     #pragma inline_depth()
@@ -569,7 +571,7 @@ struct s_inactive_object_header
     byte *object;
 };
 
-// Tells whether the object is carried by the player through whose eyes the current view is drawn.
+// Checks whether the root object belongs to the local player in first-person view.
 // @retail 0x3e9c0
 bool object_is_in_first_person_view(long object_index)
 {
@@ -623,7 +625,8 @@ bool light_allowed_in_view_mode(long index)
     return result;
 }
 
-// Fills in one value for each region from the object's model variant, or zeros without a variant.
+// Mode 1 copies a value for each model region, using zero for missing entries.
+// Other modes and objects without a variant get all zeros.
 // @retail 0x4c0d0
 void object_get_variant_region_values(long object_index, byte *output, long mode)
 {
@@ -658,7 +661,8 @@ extern s_fade_record *g_weather_fade_record;
 void render_queues_initialize(void);
 void shader_inputs_build_change_masks(void);
 
-// Initializes frame counters, view positions, draw lists and object render states.
+// Resets frame counters and each view's last cluster and leaf.
+// Initializes draw lists and object render states.
 // @retail 0x2b4a0
 void render_globals_setup(void)
 {
@@ -774,7 +778,7 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
     s_render_part_context const *context, long material_override, bool force,
     dword and_mask, dword or_mask);
 
-// Marks the subparts found by the visibility queries as visible in the entry's mask.
+// Marks visible subparts. Only the first list can use pairs of indices to specify inclusive ranges.
 // @retail 0x458d0
 void visible_geometry_mark_subparts(short index, bool ranges, s_geometry_visibility_list const *first, s_geometry_visibility_list const *second)
 {
@@ -816,7 +820,7 @@ PRIVATE __forceinline void mark_visible_part(byte *geometry, long index, dword *
 		mask[bit >> 5] |= 1 << (bit & 31);
 }
 
-// Marks all subparts of the parts found by the visibility queries as visible in the entry's mask.
+// Marks all subparts of each visible part. Only the first list can specify inclusive ranges.
 // @retail 0x45a80
 void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility_list const *first, s_geometry_visibility_list const *second)
 {
@@ -886,7 +890,8 @@ void __stdcall placement_octree_find_visible(byte const *tree, point3f const *ce
 long camera_get_view_type(long index);
 void visible_clusters_mark_seen(void);
 
-// Finds everything visible in the current view, including the viewer's unit and the placed objects.
+// Includes the viewer's unit in the first-person camera query and records the clusters seen.
+// Placed objects have a separate visibility test when enabled.
 // @retail 0x2b990
 void render_view_build_visibility(long local_player_index)
 {
@@ -903,7 +908,8 @@ void render_view_build_visibility(long local_player_index)
 		placement_octree_find_visible(tree, &g_render_view_storage.camera.position);
 }
 
-// Gives the tag, node matrices and node count of one model of the object, in first person or outside of it.
+// Returns the model tag and node matrices. First-person models use at most 64 nodes.
+// For other models the tag's node count replaces the count calculated from the object's storage.
 // @retail 0x3d4f0
 void object_get_render_model(bool cached, short cache_index, long *flags,
 	long *source_object, long *tag, transform4x3f **transforms, dword *count, long object_index)
@@ -940,7 +946,7 @@ void object_get_render_model(bool cached, short cache_index, long *flags,
 	}
 }
 
-// A part is visible if any subpart is marked or the entry has no visibility mask.
+// With render flag 0x40, a part needs at least one marked subpart. Otherwise it is always visible.
 // @retail 0x460d0
 bool visible_geometry_part_is_visible(dword const *mask, short index, long part_index)
 {
@@ -1011,7 +1017,9 @@ struct s_render_model_regions_view
     s_render_model_section_geometry_view *sections;
 };
 
-// Chooses a section per region, falling back to the last detail level shown while sections load.
+// Tries the previous permutation at the same detail level if a requested section is unavailable.
+// If the previous section is also unavailable, the call fails. Without a previous permutation,
+// the region is omitted instead.
 // @retail 0x4c2b0
 bool render_model_choose_loaded_sections(long tag, byte const *wanted, signed char *current, long level,
     bool request, signed char *sections, bool *fallback)
@@ -1073,7 +1081,8 @@ struct s_light_shape_ab;
 bool light_is_bright_enough(long index);
 bool light_prepare_for_render(long light_index, s_light_shape_ab *shape, bool respect_engine);
 
-// Tells whether the light must be drawn in the current view, and gives its shape.
+// Checks brightness and view restrictions before preparing the light's shape.
+// A light with flag 0x400 can only draw in frame mode 2.
 // @retail 0x31590
 bool light_should_draw(long index, s_light_shape_ab *shape)
 {
@@ -1095,6 +1104,7 @@ bool light_should_draw(long index, s_light_shape_ab *shape)
         else
             visible = enabled;
         *result_reference &= visible;
+        // Written this way to match the original's code.
         *result_reference &= true;
         *result_reference &= *(short *)((byte *)entry + 0x48) != NONE ||
             ((*(dword *)definition & 0x20) && (*(dword *)definition & 0x40000));

@@ -67,9 +67,9 @@ struct s_sound_effect_view
 	s_sound_effect_template *effect_template;
 };
 
-// Finds the mix bin and the curve for a sound played with the given settings; a curve in the template comes
-// before the one of the definition. Without an impulse, mixbin and identifier are NONE and data is NULL. The
-// caller sets the index of the impulse buffer.
+// Uses the first template and the first entry of its definition. The first function of the first
+// override replaces the default curve if present. Without an entry, mixbin and identifier are NONE
+// and data is NULL. The caller supplies the buffer index.
 // @retail 0x222930
 void sound_effect_get_impulse_parameters(long tag_index, long handle, s_looping_impulse_parameters *parameters)
 {
@@ -78,7 +78,7 @@ void sound_effect_get_impulse_parameters(long tag_index, long handle, s_looping_
 	parameters->identifier = NONE;
 
 	s_sound_effect_view *effect = (s_sound_effect_view *)sound_get_platform_playback(tag_index, handle);
-	/* true if there is at least one template; written this way to match the original's code */
+	/* The test for at least one template is written this way to match the original's code. */
 	if (effect && PIN(0, 0, effect->count - 1) == 0)
 	{
 		s_sound_effect_template *effect_template = effect->effect_template;

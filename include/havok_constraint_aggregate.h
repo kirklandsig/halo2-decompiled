@@ -1,8 +1,8 @@
 #ifndef HAVOK_CONSTRAINT_AGGREGATE_H
 #define HAVOK_CONSTRAINT_AGGREGATE_H
-// Havok (third-party physics library): the contact constraint of two bodies with its points and their
-// properties, the owner of a constraint, which keeps count of the solver space that it needs, and an empty
-// settings base.
+// A Havok contact constraint stores the points where two bodies touch and the properties of each point.
+// Its owner tracks how much solver space those contacts need. The empty base for sleep settings also
+// lives here.
 #include "havok_growable_array.h"
 #include <xmmintrin.h>
 #include "havok_bsp_surface_keys.h"
@@ -19,14 +19,15 @@ extern s_havok_constraint_class g_havok_constraint_type;
 
 // Does nothing and returns the object. Several constructors call it.
 void *__fastcall havok_noop_constructor(void *object);
-// The empty base of the settings of the deactivators, which put bodies to sleep.
+
+// Deactivators use settings derived from this empty base to decide when bodies can sleep.
 struct s_havok_constraint_aggregate
 {
 	s_havok_constraint_aggregate();
 };
 
-// The space that a constraint needs in the solver's buffers, in bytes, and the number of its results. The
-// same layout as s_havok_constraint_info.
+// The first three fields measure solver storage in bytes. The last counts results. In the layout of
+// s_havok_constraint_info, term_bytes occupies the op_bytes slot and op_bytes occupies the result_bytes slot.
 struct s_havok_constraint_sizes
 {
 	long total;
@@ -35,7 +36,7 @@ struct s_havok_constraint_sizes
 	long results;
 };
 
-// The place of each contact point in the point array, by the id of the point; 0xff marks a free id.
+// Each contact id maps to a point index. An entry containing 0xff marks a free id.
 struct s_havok_contact_id_array
 {
 	unsigned char *data;
@@ -45,8 +46,7 @@ struct s_havok_contact_id_array
 };
 struct s_havok_contact_constraint_prefix;
 
-// What owns a constraint. It is told when a constraint, or one more part of it, comes or goes, and how much
-// space that takes.
+// The owner adjusts the solver's storage requirements as constraints or individual points come and go.
 struct s_havok_constraint_owner
 {
 	virtual void slot0(void *) = 0;
@@ -75,7 +75,7 @@ struct s_havok_contact_solver_data
 	unsigned char unknown_04[0x3c];
 };
 
-// a contact constraint, c_havok_contact_constraint, by its data alone
+// This view exposes the data of c_havok_contact_constraint without its virtual functions.
 struct s_havok_contact_constraint_prefix
 {
 	char unknown_00[0xc];

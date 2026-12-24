@@ -146,7 +146,7 @@ struct s_loading_map_view
 };
 
 // Returns the path of the map that follows the current one in the campaign, or NULL. If the options do not
-// give the campaign, it is looked up by the name of the map.
+// give the campaign, both IDs come from the map filename. The repeated lookup matches the original's code.
 // @retail 0x163610
 char *campaign_get_next_map_path()
 {
@@ -281,7 +281,7 @@ struct s_bounds3d
 	real x0, x1, y0, y1, z0, z1;
 };
 
-/* the empty bounds (src/camera_observer_motion.cpp) from which the search for the extent of points starts */
+/* The visibility search expands these initially empty bounds to include each point. */
 extern s_bounds3d g_math_empty_bounds;
 s_bounds3d *g_real_math_empty_bounds3d = &g_math_empty_bounds;
 
@@ -301,9 +301,9 @@ static void transform_point(const transform4x3f *matrix, const point3f *point, p
 	out->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
 }
 
-// Finds the rectangle and the depth range a sphere covers in a view; false if it lies wholly behind the eye.
-// The rectangle is measured at a depth of 1, and a side that reaches 90 degrees from the view direction is
-// -10000 or 10000. The depths are negative and stay a little in front of the eye.
+// Projects a sphere at unit depth unless it lies wholly behind the eye. A silhouette angle past either
+// 90-degree limit gives a bound of -10000 or 10000. Both bounds apply if the projected circle covers the
+// eye in that axis's plane. The depth range uses camera z, capped at -1.52588e-5.
 // @retail 0x1650a0
 bool view_project_sphere(const s_view *view, const point3f *point, s_bounds3d *bounds, real radius)
 {
@@ -395,8 +395,8 @@ real vector3f_normalize_get_length(vector3f *vector);
 
 bool g_frustum_plane_error_warn_once = true;
 
-/* Moves a plane by a transform. The next two functions do the same and add up in another order, to match the
-   original's code. */
+/* All three plane transforms use the same formula. The order of additions for the top and bottom planes
+   differs from that for the sides to match the original's code. */
 PRIVATE inline void plane_transform_by_matrix(transform4x3f const *matrix, s_plane const *source, s_plane *plane)
 {
 	matrix_transform_vector(matrix, &source->normal, &plane->normal);
@@ -427,7 +427,7 @@ PRIVATE inline void plane_transform_by_reference(transform4x3f const *matrix, s_
 	plane->d = distance;
 }
 
-/* used for the top and bottom planes */
+/* This version transforms the top and bottom planes. */
 PRIVATE inline void plane_transform_vertical(transform4x3f const *matrix, s_plane const *source, s_plane *plane)
 {
 	matrix_transform_vector(matrix, &source->normal, &plane->normal);
@@ -538,7 +538,7 @@ bool frustum_build_from_camera(s_frustum_camera_view const *camera, long identif
 	return valid;
 }
 
-/* the rectangle and the margin of a frustum, to which another one is clipped */
+/* The rectangle limits the projected bounds. The margin moves the near clipping plane. */
 struct s_projection_clip_bounds
 {
 	byte unknown00[0x10];
@@ -546,8 +546,7 @@ struct s_projection_clip_bounds
 	real margin;
 };
 
-/* the part of a view that a frustum covers: its rectangle and depths, and on request the hull of its
-   outline */
+/* The optional hull uses the projected points before the rectangle limits the bounds. */
 struct s_projected_frustum
 {
 	s_bounds3d bounds;
@@ -568,7 +567,7 @@ struct s_structure_planes_view
 	s_structure_plane_block_view *block;
 };
 
-/* how far along the ray the plane lies, in units of the direction (0 when they are parallel) */
+/* Returns the signed distance in units of the ray direction, or zero for a parallel ray. */
 PRIVATE inline real ray_get_plane_distance(point3f const *origin, vector3f const *direction,
 	s_plane const *plane)
 {
@@ -590,9 +589,9 @@ void plane_flip(plane3f const *plane, plane3f *out);
 void vector3f_negate(vector3f const *vector, vector3f *result);
 long polygon2d_build_xy_hull(long count, point3f const *points, point2f *hull);
 
-// Projects the edges of a frustum onto another view and clips the bounds; false if nothing is left of them.
-// The frustum is a pyramid with 8 edges. If it goes through a portal, only the part beyond the portal's plane
-// counts, which has 12 edges.
+// Projects eight pyramid edges, or twelve edges from the portal plane to the far corners for a portal.
+// At least two segments must survive clipping and their projected bounds must overlap or touch the clip
+// rectangle. Only the x and y bounds are trimmed to that rectangle.
 // @retail 0x1648d0
 bool frustum_project_onto_view(s_view_frustum const *source, s_view *view,
 	s_projection_clip_bounds const *clip, s_projected_frustum *result, bool make_hull)
@@ -659,9 +658,9 @@ bool frustum_project_onto_view(s_view_frustum const *source, s_view *view,
 	return success;
 }
 
-/* Clips line segments, each a pair of points, to the near plane (use_plane0) and the far plane (use_plane1)
-   of a view, projects what is left and finds its bounds. Returns false if nothing is left. There may be at
-   most 32 points. The projected points and their number are only stored if there is a place for them. */
+/* Clips up to 16 endpoint pairs and bounds their projections. use_plane0 enables near clipping. use_plane1
+   enables far clipping only if the view has a far clip or clips segments at depth. The projected points
+   and count are optional outputs. Returns false if no segment survives. */
 // @retail 0x1652e0
 bool view_clip_and_project_segments(s_view *view, real margin, const point3f *points, long point_count, point3f *projected_points, short *projected_count, s_bounds3d *bounds, bool use_plane0, bool use_plane1)
 {

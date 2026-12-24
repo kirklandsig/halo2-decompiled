@@ -20,8 +20,8 @@ struct s_combat_prop_view
 	short state;
 };
 
-// The test for special attack type 2: the actor shoots at nothing, its prop has a level of 4 or more, and
-// low_threat_ticks has reached 2.5 seconds.
+// Type 2 requires no current firing target, a tracked threat level of at least 4 and at least
+// 2.5 seconds on low_threat_ticks.
 PRIVATE __forceinline bool actor_can_use_delayed_special(s_actor_moving *actor)
 {
     bool result = false;
@@ -32,8 +32,8 @@ PRIVATE __forceinline bool actor_can_use_delayed_special(s_actor_moving *actor)
     return result;
 }
 
-// Tests whether a special attack may be tried. Type 1 needs a prop as the firing target with a level of 6 or
-// more, type 3 the same from a mounted weapon, and type 2 a quiet moment (actor_can_use_delayed_special).
+// Types 1 and 3 require a prop as the firing target and a threat level of at least 6 for the actor's
+// tracked prop. Type 3 also requires a gunner. Type 2 uses actor_can_use_delayed_special.
 // @retail 0x1fdbf0
 bool actor_can_attempt_special_fire(long actor_index, short type)
 {
@@ -71,7 +71,6 @@ bool actor_is_firing_at_target(long actor_index)
 	return result;
 }
 
-/* the weapon object the actor holds */
 long actor_find_active_weapon(long actor_index);
 
 struct s_equipped_weapon_tag;
@@ -102,9 +101,9 @@ struct s_combat_delay
 
 real game_lookup_difficulty_modifier(short column, short row);
 
-// Starts the wait before the first burst: a random time from the weapon settings, times row 13 of the
-// difficulty table. An actor that is ordered to fire, or whose target has perception state 3 or more, does
-// not wait; the result is then false.
+// Scales a random first-burst delay by difficulty row 13. Forced fire or a target prop in perception
+// state 3 or higher skips the wait and returns false. Missing delay settings alone give zero ticks
+// but still return true.
 // @retail 0x1fee20
 bool actor_start_initial_fire_delay(long actor_index, s_combat_delay const *delay)
 {
@@ -330,10 +329,9 @@ bool actor_try_set_grenade_target(s_path_node_position const *target, long actor
 real vector3f_normalize_get_length(vector3f *v);
 vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
 
-// Gives the direction of the next shot of a burst: the ballistic launch direction when there is one, with
-// its speed, else straight at the aim point. The shot stays within 30 degrees of where the weapon points.
-// Also gives the spread and the target object (NONE without a perceived target). In firing state 4 the
-// function succeeds but leaves the direction, the speed and the spread alone.
+// State 2 aims along the ballistic trajectory or directly at the aim point, within 30 degrees of the
+// weapon's aim. It reports spread and target object (NONE if unperceived), and speed only for ballistic
+// shots. State 4 also succeeds but sets only the optional object output to NONE.
 // @retail 0x1fddd0
 bool actor_get_shot_aim(long actor_index, point3f const *origin, vector3f *direction,
     real *out_speed, real *out_spread, long *out_object)
@@ -419,8 +417,9 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
     long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
 extern vector3f *g_real_math_up3d;
 
-// Moves the aim point by the distance in a random horizontal direction and stops 0.1 short of an obstacle.
-// The result is 1.5 units higher than the point given, unless something is in the way above it.
+// Picks a point 1.5 units higher and a random horizontal direction for the given distance. If the rise
+// is blocked, the trace starts at the original height but still aims at the raised destination. A hit
+// shortens horizontal travel by 0.1 units from the hit and keeps the trace's starting height.
 // @retail 0x1fe410
 void actor_scatter_aim_point(point3f *point, real distance)
 {

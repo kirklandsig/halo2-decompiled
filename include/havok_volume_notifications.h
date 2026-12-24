@@ -1,5 +1,5 @@
-// The broad phase reports the start and end of each overlap to every query volume (type 2) in the pair.
-// When two volumes overlap, each receives a callback with the other body.
+// Each query volume (type 2) in a pair receives the other body in its overlap callbacks.
+// The broad phase filters new pairs but reports removals without checking the filter.
 #ifndef HAVOK_VOLUME_NOTIFICATIONS_H
 #define HAVOK_VOLUME_NOTIFICATIONS_H
 #include "pair_island_recorder.h"

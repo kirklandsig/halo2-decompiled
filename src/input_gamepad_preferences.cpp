@@ -56,8 +56,9 @@ dword g_input_gamepad_first_change_time;
 
 void bink_playback_end(void);
 
-/* A gamepad change can end a movie once two seconds have passed since either the start of the
-   grace period or the first insertion. Either movie flag 0x100 or 0x400 prevents this. */
+/* input_gamepad_state_initialize enables this movie check. A gamepad change can end a movie
+   once two seconds have passed since either the start of the grace period or the first insertion.
+   Either movie flag 0x100 or 0x400 prevents this. */
 // @retail 0x2184a0
 void input_on_gamepad_change(dword device_changes)
 {

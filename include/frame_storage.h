@@ -99,12 +99,12 @@ struct s_frame_storage
             real layers_fraction, first_layer_priority;
 
             byte unknown26c[4];
-            /* the flash over the picture: how it is blended, 0 for no flash, and its strength and color */
+            /* The flash has a blend mode, strength and color. Mode 0 disables it. */
             long flash_blend_mode;
             real flash_amount;
             color4f flash_color;
             byte unknown288[8];
-            /* the exposure of the view, or NULL */
+            /* The view can have no exposure state, in which case this pointer is NULL. */
             s_exposure_state *state;
             byte unknown294[4];
         };

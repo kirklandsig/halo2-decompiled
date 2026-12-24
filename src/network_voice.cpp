@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The voice chat: the voice engine and its callbacks, voice mail, who can talk to whom, the packets that
-   carry voice between the machines of a session, and how each arriving voice is played: on a headset, on the
-   speakers or from the position of the talker. */
+/* Voice chat and voice mail share the voice engine. Chat routes packets between machines in a session
+   and plays each talker through headsets or speakers. Nearby voices can sound as if they come from
+   the talker's position. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -29,10 +29,9 @@ s_voice_globals g_voice_globals;
 
 XHV_PROCESSING_MODE g_voice_processing_mode_table[4];
 
-/* the voice masks of the player setting: the own voice, or a disguised one */
+/* Players can use their own voice or disguise it. */
 const XHV_VOICE_MASK g_voice_port_mask_table[2] = { XHV_VOICE_MASK_NONE, XHV_VOICE_MASK_ANONYMOUS };
 
-/* src/network_session_leader_query.cpp */
 bool network_session_manager_get_party(c_network_game_session **session);
 bool network_session_manager_get_match(c_network_game_session **session);
 
@@ -41,8 +40,8 @@ static inline bool voice_available(void)
 	return *(volatile bool *)&g_voice_globals.initialized && *(volatile bool *)&g_voice_xhv.initialized;
 }
 
-/* the player part of a session's membership: how many players, a bit for each player that exists, and their
-   records. The membership begins at membership_version of c_network_game_session. */
+/* Session membership starts at membership_version in c_network_game_session. Its player list
+   includes a count, a bit for each occupied slot and the player records. */
 struct s_voice_session_players
 {
 	long player_count;
@@ -50,8 +49,8 @@ struct s_voice_session_players
 	s_network_session_player players[16];
 };
 
-/* the players of a membership, NULL without one. The callers test the membership themselves; the test here is
-   written this way to match the original's code. */
+/* Returns the player list or NULL. The callers already check for membership.
+   The repeated check matches the original's code. */
 static inline s_voice_session_players *voice_membership_get_players(void *membership)
 {
 	if (membership)
@@ -59,8 +58,7 @@ static inline s_voice_session_players *voice_membership_get_players(void *member
 	return NULL;
 }
 
-/* the player records voice_get_players found, NULL when it found none. Written this way to match the
-   original's code. */
+/* Returns the player records or NULL. Written this way to match the original's code. */
 static inline s_network_session_player *voice_player_records(void *players)
 {
 	if (players)
@@ -68,7 +66,7 @@ static inline s_network_session_player *voice_player_records(void *players)
 	return NULL;
 }
 
-/* the voice mode, 0 while voice is unavailable */
+/* Returns zero when voice is unavailable. */
 static inline long voice_get_mode(void)
 {
 	long result = 0;
@@ -77,7 +75,7 @@ static inline long voice_get_mode(void)
 	return result;
 }
 
-/* the controller port after a port: NONE starts at 0, and the last port gives NONE */
+/* Passing NONE starts at port 0. The last port returns NONE. */
 static inline long voice_port_next(long port)
 {
 	long next;
@@ -110,7 +108,7 @@ static inline long voice_port_next_index(long port)
 	return next;
 }
 
-/* the user id the engine knows a remote talker by: the index of the session player */
+/* The voice engine identifies a remote talker by the session player index. */
 static inline XUID voice_xuid(long id)
 {
 	XUID xuid;
@@ -150,8 +148,8 @@ void voice_xhv_reset_port_modes(c_voice_xhv *xhv)
 	}
 }
 
-// Fills in the settings the voice engine is created with; false while the effects image is not loaded. Only
-// the full voice chat reserves remote talkers.
+// Returns false if the effects image is missing. Full chat reserves 15 remote talkers and five
+// compressed buffers. Voice mail alone reserves neither.
 // @retail 0x55780
 bool voice_xhv_get_runtime_parameters(XHV_RUNTIME_PARAMS *parameters, c_voice_xhv *xhv)
 {
@@ -183,6 +181,7 @@ bool voice_xhv_get_runtime_parameters(XHV_RUNTIME_PARAMS *parameters, c_voice_xh
 }
 
 // Creates the voice engine, enables its processing modes and registers the four local ports.
+// Once the runtime parameters are available, even a failed creation returns true.
 // @retail 0x55810
 bool voice_xhv_create(c_voice_xhv *xhv)
 {
@@ -246,7 +245,7 @@ void voice_xhv_initialize(c_voice_xhv *xhv, long mode)
 	}
 }
 
-// Removes all remote talkers from the engine; it can hold no more than 30.
+// Removes registered remote talkers when chat processing is enabled.
 // @retail 0x552a0
 void voice_xhv_unregister_remote_talkers(c_voice_xhv *xhv)
 {
@@ -265,6 +264,7 @@ void voice_xhv_unregister_remote_talkers(c_voice_xhv *xhv)
 	}
 }
 
+// Unregisters local and remote talkers before releasing the engine.
 // @retail 0x550b0
 void voice_xhv_dispose(c_voice_xhv *xhv)
 {
@@ -285,6 +285,7 @@ void voice_xhv_dispose(c_voice_xhv *xhv)
 	xhv->initialized = false;
 }
 
+// Looks up the session player among registered remote talkers only when chat is enabled.
 // @retail 0x55130
 bool voice_xhv_has_remote_talker(c_voice_xhv *xhv, long id)
 {
@@ -378,8 +379,8 @@ void voice_xhv_play_voice_mail(DWORD port, c_voice_xhv *controller, const long *
 	}
 }
 
-// Starts recording a voice mail into a buffer. The size and duration are written when VoiceMailDataReady is
-// called.
+// Clears the buffer and starts recording in voice mail mode if a headset is present.
+// The recording callback writes the final size and duration through the supplied pointers.
 // @retail 0x55520
 void voice_xhv_record_voice_mail(DWORD port, c_voice_xhv *xhv, DWORD maximum_time, BYTE *buffer, DWORD buffer_size, DWORD *size, DWORD *duration)
 {
@@ -444,14 +445,12 @@ HRESULT c_voice_xhv::VoiceMailStopped(DWORD port)
 	return S_OK;
 }
 
-/* not used by the game */
 // @retail 0x55630
 HRESULT c_voice_xhv::SpeechRecognized(DWORD port, XHV_SR_ITEM *items, DWORD item_count)
 {
 	return E_NOTIMPL;
 }
 
-/* not used by the game */
 // @retail 0x55620
 HRESULT c_voice_xhv::MicrophoneRawDataReady(DWORD port, DWORD size, VOID *data, BOOL *voice_detected)
 {
@@ -533,8 +532,8 @@ bool voice_data_is_wave(const long *data, long size)
 	return result;
 }
 
-// Turns floating point exceptions off for a call into the voice engine. voice_fpu_leave clears the exceptions
-// noted meanwhile and sets the modes of the game again.
+// Masks floating point exceptions for the voice engine. voice_fpu_leave clears pending exceptions
+// and resets the floating point control word. It leaves the vector exception masks set.
 // @retail 0x53f50
 void voice_fpu_enter(void)
 {
@@ -592,7 +591,7 @@ void voice_apply_player_voice_mask(long voice_mask, long controller_index)
 		voice_xhv_set_voice_mask(&g_voice_xhv, controller_index, &g_voice_port_mask_table[voice_mask]);
 }
 
-// Tells if a player has muted another; both are indices of session players.
+// Tests whether the session player indexed by port has muted the player indexed by bit.
 // @retail 0x53850
 bool voice_test_unknownF0(long port, long bit)
 {
@@ -724,7 +723,6 @@ bool voice_port_flag0_only(long port)
 	return result;
 }
 
-/* src/party_and_match_sessions.cpp */
 bool network_session_manager_get_session(c_network_game_session **session);
 
 // Finds out which session voice uses: none (0), the party (1) or the match (2).
@@ -831,17 +829,15 @@ void *voice_get_players(void)
 
 /* ---- the memory of the voice engine ---- */
 
-/* src/loop_allocator.cpp */
 bool loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
 void loop_free(s_loop_allocator *loop, void **pointer);
 
 #include "texture_cache_memory_source.h"
 
-/* where the memory of the menu pool comes from */
 c_memory_source *g_voice_menu_pool_memory_source = (c_memory_source *)&g_texture_cache_memory_source;
 
-// Allocates memory from the menu pool while there is one, otherwise from the voice pool. A size of zero gives
-// 0x200 bytes. The attributes are not used.
+// Uses the menu pool when use_pool2 is set and the regular voice pool otherwise.
+// A request for zero bytes allocates 0x200 bytes. The attributes are ignored.
 // @retail 0x53290
 void *voice_allocate(long size, long attributes)
 {
@@ -905,8 +901,8 @@ PRIVATE __forceinline s_loop_allocator *voice_pool_allocate(c_memory_source *sou
 	return pool;
 }
 
-// Creates the pool and the engine that the online menu needs for voice mail when the full voice chat is not
-// used.
+// In voice mail mode the online menu allocates its own pool and calls voice_start_engine
+// if the allocation succeeds.
 // @retail 0x53420
 void voice_initialize_menu_pool(void)
 {
@@ -931,6 +927,7 @@ PRIVATE __forceinline void voice_menu_pool_release(s_loop_allocator *pool)
  memory_source->release(pool);
 }
 
+// Stops the voice mail engine before returning the menu pool to its memory source.
 // @retail 0x534a0
 void voice_dispose_menu_pool(void)
 {
@@ -976,7 +973,6 @@ void voice_reset_talkers(void)
 	memset(g_voice_globals.player_port_flags, 0, 0x20);
 }
 
-/* src/player_slot_state.cpp */
 bool player_slot_can_use_voice(long index);
 
 // Tells if the user of a controller can talk: a headset is plugged in, voice is not off and the online
@@ -997,8 +993,8 @@ bool voice_port_can_talk(long port)
 	return present && not_muted && allowed;
 }
 
-// Plays a voice mail for a controller unless its voice is off. It is forced onto the port when the player's
-// setting is the speakers or the user cannot talk.
+// Skips playback when voice is off. Selecting speakers or being unable to talk bypasses the
+// headset requirement for voice mail.
 // @retail 0x538e0
 void voice_play_voice_mail(long port, const long *data, long size)
 {
@@ -1022,7 +1018,7 @@ void voice_record_voice_mail(long port, DWORD maximum_time, DWORD buffer_size, B
 
 /* ---- the players of the voice session ---- */
 
-/* the member that relays voice, or NONE */
+/* Returns the relay member index or NONE if no relay is selected. Unavailable voice returns zero. */
 static inline long voice_get_unknown00(void)
 {
 	long result = 0;
@@ -1116,7 +1112,7 @@ bool voice_unknown00_valid(void)
 }
 
 // Gets how many members this machine may send voice to directly in the current voice mode. The network
-// observer sets the two limits from the measured bandwidth.
+// observer sets the two limits from the estimated bandwidth.
 // @retail 0x54cc0
 long voice_get_mode_value(void)
 {
@@ -1190,8 +1186,8 @@ char *voice_append(char *buffer, const char *format, ...)
 	return buffer;
 }
 
-// Gives a received voice packet to the engine. When that fails, a description of the packet and the port
-// modes is put together, but nothing reads it.
+// Submits received voice data to the engine. On failure the game computes a packet checksum
+// and formats the port modes as text, then discards both results.
 // @retail 0x553b0
 void voice_xhv_submit_packet(c_voice_xhv *xhv, long id, void *data, long size)
 {
@@ -1233,7 +1229,7 @@ void voice_submit_incoming_packet(long id, void *data, long size)
 	}
 }
 
-/* a mask for each session player, such as the players its voice goes to (g_voice_recipient_mask_table) */
+/* Each player has a mask. In g_voice_recipient_mask_table its bits identify potential listeners. */
 struct s_voice_player_values
 {
 	bool enabled;
@@ -1241,7 +1237,7 @@ struct s_voice_player_values
 	long values[16];
 };
 
-// Gets the mask of a session player on this machine; zero for the others.
+// Returns the player's mask, or zero for a remote player or a disabled table.
 // @retail 0x55960
 long voice_player_values_get(s_voice_player_values *values, long index)
 {
@@ -1253,9 +1249,9 @@ long voice_player_values_get(s_voice_player_values *values, long index)
 
 /* ---- the voice channels (g_voice_channels) ---- */
 
-/* the voice of one session player that waits to be sent: `index` is the player, `data` holds up to 16
-   entries (s_voice_packet), `player_mask` has a bit for each member an entry waits for, and `values` counts
-   the entries of each member */
+/* Each channel queues one session player's voice. The data array has space for 16 entries,
+   but the queue resets before a 16th entry is added. The player_mask bits identify destination
+   machines, and values counts the entries waiting for each machine. */
 struct s_voice_channel
 {
 	bool active;
@@ -1275,7 +1271,6 @@ struct s_voice_channels
 	s_voice_channel channels[16];
 };
 
-/* whether voice waits in a channel for a member */
 static inline bool voice_channel_has_player(const s_voice_channel *channel, long player)
 {
 	bool result = false;
@@ -1334,8 +1329,8 @@ bool voice_channels_have_player(s_voice_channels *channels, long player)
 	return result;
 }
 
-/* the bytes a channel needs to send a member's voice: 2, and 11 for each entry, or 13 with the mask of the
-   members to pass it on to. False when nothing waits for the member. */
+/* Counts two header bytes and 11 bytes per entry for the destination member. A relay mask adds
+   two bytes per entry. Returns false when nothing is queued for this member. */
 static inline bool voice_channel_get_bandwidth(const s_voice_channel *channel, long player, bool include_mask,
 	long *bandwidth)
 {
@@ -1377,7 +1372,7 @@ long voice_channels_get_bandwidth(s_voice_channels *channels, long player)
 	return total;
 }
 
-/* a voice channel as the packet writer reads it, with its entries of 0x12 bytes each */
+/* The packet writer views each queued voice entry as 0x12 bytes. */
 #pragma pack(push, 2)
 struct s_voice_entry
 {
@@ -1412,11 +1407,9 @@ void voice_queue_compact(s_voice_queue *queue, word mask)
 	queue->count = kept;
 }
 
-// Writes the entries of a channel that wait for a member. `output` gets the channel's index and the number
-// of entries; `cursor` gets for each entry a byte that is 1 for radio talk, the mask of members to pass it
-// on to if asked for, and ten bytes of voice. Entries that no member waits for any more are dropped. Returns
-// the bytes written with the header, 0 without room for an entry, or NONE when the channel has nothing for
-// the member. The order of the statements is written this way to match the original's code.
+// Writes the channel index and count to output and the member's entries at cursor.
+// Returns bytes including the header, zero if inactive or short of space, or NONE for an invalid
+// member or one with no pending entries in an active channel.
 // @retail 0x55c40
 long voice_channel_write_entries(s_voice_queue *queue, byte *cursor, long player, byte *output, long capacity, bool include_mask)
 {
@@ -1451,6 +1444,8 @@ long voice_channel_write_entries(s_voice_queue *queue, byte *cursor, long player
 						{
 							if (capacity < entry_size)
 								break;
+							/* The radio flag precedes ten voice bytes. Relay entries put a destination mask
+							   between them, defaulting to the relay itself. */
 							if (include_mask)
 							{
 								*cursor = entry[4];
@@ -1474,6 +1469,7 @@ long voice_channel_write_entries(s_voice_queue *queue, byte *cursor, long player
 							capacity -= entry_size;
 						}
 					}
+					/* Drop fully sent entries. The order matches the original's code. */
 					result = written * entry_size + 2;
 					output[1] = (byte)written;
 					output[0] = queue->player_mask[4];
@@ -1489,8 +1485,8 @@ long voice_channel_write_entries(s_voice_queue *queue, byte *cursor, long player
 	return result;
 }
 
-// Writes a voice packet for one member from all channels that hold data for it, and returns its size. The
-// first byte has bit 0 set when the member has to pass the voice on, the second is the number of channels.
+// Packs as many queued entries as fit for one member and returns the byte count. Bit 0 of the first
+// byte marks packets for the relay, even if only the relay listens. The second byte counts channels.
 // @retail 0x56380
 long voice_channels_write_packet(byte *output, s_voice_channels *channels, long player, long capacity)
 {
@@ -1538,7 +1534,6 @@ long voice_channels_write_packet(byte *output, s_voice_channels *channels, long 
 
 s_voice_player_values g_voice_recipient_mask_table;
 s_voice_channels g_voice_channels;
-/* who can hear whom, and how (s_voice_routing in globals.h) */
 s_voice_routing g_voice_routing;
 
 long voice_player_settings_get_active_value(s_voice_player_settings *settings, long player);
@@ -1546,7 +1541,7 @@ dword voice_player_settings_get_passive_value(s_voice_player_settings *settings,
 
 static __forceinline bool voice_player_has_muted(long player, long other);
 
-/* the voice modes: active in a running game (1), passive outside a game (2 and 3) */
+/* Active mode (1) uses game rules. Passive modes allow everyone (2) or only teammates (3). */
 static inline bool voice_mode_is_active(void)
 {
 	bool result = false;
@@ -1565,7 +1560,8 @@ static inline bool voice_mode_is_passive(void)
 
 static inline dword voice_get_player_mask_inlined(void);
 
-// Finds the remote players each talking local player is sent to, leaving out muted and voiceless ones.
+// Builds a recipient mask for each local player who can talk. Either player's mute blocks delivery.
+// Remote listeners need voice enabled and permitted, but can listen without a microphone.
 // @retail 0x55990
 void voice_player_values_update(s_voice_player_values *values)
 {
@@ -1666,15 +1662,16 @@ void voice_reset_globals(void)
 	g_voice_globals.initialized = true;
 }
 
-/* where a voice entry goes: the members it is sent to, and the ones the relay member passes it on to */
+/* The first mask selects direct destinations. The second tells the relay which members should
+   receive the entry, possibly including the relay itself. */
 struct s_voice_packet_header
 {
 	word player_mask;
 	word unknown02;
 };
 
-/* an entry of a voice channel; `flag` is set for radio talk and `player_mask` has the members it still waits
-   for */
+/* Each entry holds ten bytes of voice. The flag marks radio talk. The player_mask bits track
+   which direct destinations still need this entry. */
 #pragma pack(push, 2)
 struct s_voice_packet
 {
@@ -1716,7 +1713,7 @@ void voice_channel_add_packet(s_voice_channel *channel, const s_voice_packet_hea
 	}
 }
 
-// Adds ten bytes of voice to the channel of a player; other sizes are ignored.
+// Adds ten bytes of voice to a player's channel. Other sizes are ignored.
 // @retail 0x56130
 void voice_channels_add_packet(s_voice_channels *channels, long channel_index, const s_voice_packet_header *header, const void *data, long size, const bool *flag)
 {
@@ -1724,8 +1721,8 @@ void voice_channels_add_packet(s_voice_channels *channels, long channel_index, c
 		voice_channel_add_packet(&channels->channels[channel_index], header, data, 10, flag);
 }
 
-/* voice_get_players, voice_get_player_mask and voice_has_remote_talker again, for the callers that have them
-   inline. Written this way to match the original's code. */
+/* These inline versions of voice_get_players, voice_get_player_mask and voice_has_remote_talker
+   match the original's code. */
 static inline s_network_session_player *voice_get_players_inlined(void)
 {
 	byte *membership = NULL;
@@ -1757,7 +1754,7 @@ static inline bool voice_has_remote_talker_inlined(long id)
 	return result;
 }
 
-// Gets the mask of the other members that some players play on.
+// Converts a player mask to a mask of the remote machines those players use.
 // @retail 0x56990
 dword voice_get_members_of_players(dword players_wanted)
 {
@@ -1780,7 +1777,7 @@ dword voice_get_members_of_players(dword players_wanted)
 	return members;
 }
 
-/* the members voice is sent to directly, and those the relay member has to pass it on to */
+/* Direct destinations receive the packet. The relay reads deferred_members to decide who hears it. */
 struct s_voice_route
 {
 	word members;
@@ -1790,7 +1787,7 @@ struct s_voice_route
 void __stdcall voice_routing_build_route(s_voice_routing *routing, dword members, s_voice_route *route);
 
 
-// Works out how voice reaches the members that some players play on.
+// Finds direct and relayed destinations for the selected players on other machines.
 // @retail 0x56590
 void voice_routing_get_route(s_voice_routing *routing, dword players, s_voice_route *route)
 {
@@ -1957,7 +1954,7 @@ void __stdcall voice_send_local_chat_data(DWORD port, VOID *data, DWORD size)
 	}
 }
 
-/* the member part of a session's membership */
+/* The member list describes the machines in a session. */
 struct s_voice_membership
 {
 	long value4c;
@@ -1966,10 +1963,9 @@ struct s_voice_membership
 	s_session_member members[16];
 };
 
-/* src/network_session_host_and_peers.cpp */
 long network_session_find_member(c_network_game_session *session, const s_session_member_identity *identity);
 
-// Returns a mask of the voice session's members that are also in the other session.
+// When voice uses the match, returns a mask of match members who also belong to the party.
 // @retail 0x53c70
 dword voice_get_shared_session_members(void)
 {
@@ -1995,7 +1991,6 @@ dword voice_get_shared_session_members(void)
 	return mask;
 }
 
-/* src/session_local_users.cpp */
 byte *network_session_interface_get_data_4db0(void);
 
 // Tells if the session's game variant is juggernaut.
@@ -2021,10 +2016,9 @@ bool voice_game_has_sides(void)
 	return false;
 }
 
-/* src/simulation_world_and_updates.cpp */
 bool simulation_world_player_is_confirmed(c_simulation_world_state *world, long player_index);
 
-// Tells if a player exists in the world of a running game and all clients have confirmed the player.
+// Checks whether the running simulation has a confirmed record for this player.
 // @retail 0x54df0
 bool voice_player_is_in_world(long player_index)
 {
@@ -2056,7 +2050,8 @@ byte *voice_get_world_player(long player_index)
 	return result;
 }
 
-// Tells if a player has a unit, has not spawned yet, or died no more than a second ago.
+// Voice treats a player in the world as alive if they have a unit or no previous unit.
+// After death, the previous unit keeps the player in live chat for up to one second.
 // @retail 0x589e0
 bool voice_player_is_alive(long player_index)
 {
@@ -2112,13 +2107,12 @@ long voice_player_settings_get_active_value(s_voice_player_settings *settings, l
 	return result;
 }
 
-/* src/game_loop_status.cpp, src/simulation_world_and_updates.cpp */
 bool game_loop_running();
 bool simulation_is_running(void);
 
-// Chooses the voice mode from the session's state: active in a running game (states 3 and 8), passive in the
-// other states with a session. In a match the teams are kept apart outside the game if the variant has
-// teams.
+// States 3 and 8 use active chat only while both the game loop and simulation run.
+// State 7 and inactive state 8 use team chat if the variant enables teams. Other passive
+// states allow everyone to talk together. Unrecognized states disable chat.
 // @retail 0x544e0
 void voice_update_mode(void)
 {
@@ -2191,7 +2185,7 @@ long voice_players_share_team(long other, long player)
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
-// Returns the players someone talks to outside a running game: all of them, or the own team in team voice.
+// Passive chat includes all session players in mode 2 and only other assigned teammates in mode 3.
 // @retail 0x56c60
 dword voice_player_settings_get_passive_value(s_voice_player_settings *settings, long player)
 {
@@ -2261,7 +2255,8 @@ bool voice_players_on_same_side(long player, long other)
 	return result;
 }
 
-// Returns the distance between the units of two players, or -1 when either has none.
+// Measures from the listener's current or previous unit to the talker's current unit.
+// Returns -1 if either position is unavailable.
 // @retail 0x57a80
 real voice_get_player_distance(long player, long other)
 {
@@ -2312,9 +2307,9 @@ static __forceinline long voice_session_get_relay_member(c_network_game_session 
 }
 #pragma inline_depth(255)
 
-// Has the host choose the member that relays voice, and the others take over the choice. The best is the
-// member with the most upload among those that reach every member and have enough bandwidth. Without one the
-// host relays voice itself outside a game, and nobody does in a game.
+// The host picks the other eligible member with the highest upload rate. Candidates must reach
+// every member and meet both bandwidth limits. If none qualify, the host relays only in passive
+// mode. Other machines use the host's choice.
 // @retail 0x53e30
 void voice_choose_relay_member(void)
 {
@@ -2551,7 +2546,7 @@ void voice_talker_set_headset_listeners(s_voice_player_settings *settings, dword
 	}
 }
 
-/* the unit of a player, or the last one of a dead player, or NONE */
+/* Uses the player's previous unit for proximity when there is no current unit. */
 static __forceinline long voice_proximity_object(long player_index)
 {
 	long object_index = NONE;
@@ -2569,8 +2564,9 @@ static __forceinline long voice_proximity_object(long player_index)
 	return object_index;
 }
 
-// Finds the players near each local player: within the range of the motion sensor (8 without hud settings)
-// and 1.5 more. The two position calls are not expanded, to match the original's code.
+// Finds remote players within the motion sensor range plus 1.5 units of each local player.
+// The base range defaults to 8 without HUD settings. The two position calls stay out of line
+// to match the original's code.
 // @retail 0x57080
 void __stdcall voice_player_settings_update_proximity(s_voice_player_values *values)
 {
@@ -2625,7 +2621,6 @@ void __stdcall voice_player_settings_update_proximity(s_voice_player_values *val
 	}
 }
 
-/* whether a mask has a member */
 static __forceinline bool voice_route_take_members(dword members, long member_index)
 {
 	dword tested_members = members;
@@ -2633,7 +2628,8 @@ static __forceinline bool voice_route_take_members(dword members, long member_in
 	return (bool)(tested_members & member_bit);
 }
 
-// Moves allowed members into a route while there is room, keeping the last place for the relay member.
+// Takes eligible members in index order. When preserving a relay slot, skips the relay and leaves
+// the last slot free unless a single direct delivery would finish the route.
 // @retail 0x56790
 void voice_route_take_members(dword *remaining, long *capacity, dword allowed, word *selected,
 	bool preserve_one, long excluded, bool *blocked)
@@ -2667,10 +2663,9 @@ long __stdcall voice_write_packet(long player, byte *output, long capacity)
  return result;
 }
 
-// Fills a route with the members that voice is sent to directly and those the relay member passes it on to.
-// In a match the members of the own party come first. When not all can be reached and there is a relay
-// member, the last place is the relay's. A routing restriction of 1 or 2 sends everything through the relay
-// member; with 2 and no relay to use, voice goes to one member at most.
+// Direct routes favor party members in a match. A reachable relay takes the last slot if needed.
+// Restrictions 1 and 2 send everything through that relay. Without one, restriction 2 allows
+// at most one direct destination.
 // @retail 0x565c0
 void __stdcall voice_routing_build_route(s_voice_routing *routing, dword remaining, s_voice_route *output)
 {
@@ -2796,7 +2791,8 @@ struct s_online_mutelist_globals
 extern s_online_mutelist_globals g_online_mutelist_globals;
 void voice_update_local_properties(long controller_index);
 
-// Updates a local player's port mode, talking flags and mute list, and publishes them to the session.
+// Updates the local port mode and checks the online mute list for remote players.
+// The session receives the player's voice flags and mute mask.
 // @retail 0x541a0
 void __stdcall voice_update_local_talker(long player)
 {
@@ -2951,7 +2947,7 @@ void voice_talker_set_speaker_mix(long talker, long mode, c_voice_observer *obse
 		g_voice_xhv.engine->SetPlaybackPriority(voice_xuid(talker), 4, (XHV_PLAYBACK_PRIORITY)0);
 }
 
-/* how one local player hears a talker, and the distance to the talker when it is heard from its position */
+/* Each choice records a listener's output mode and, for positional sound, the talker's distance. */
 struct s_voice_route_choice
 {
 	long player;
@@ -3145,8 +3141,8 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
  return count;
 }
 
-// Reads a channel's entries from a voice packet, plays them here, and adds those that have to be relayed to
-// the channel again. Returns the bytes read, or NONE when the packet is damaged.
+// Plays entries addressed to this machine for registered talkers. The relay queues copies for
+// the remaining destinations. Returns the bytes consumed or NONE if an entry fails validation.
 // @retail 0x55e10
 long __stdcall voice_channel_read_entries(s_voice_channel *channel, byte *data, long size, bool relay)
 {
@@ -3206,7 +3202,8 @@ long __stdcall voice_channel_read_entries(s_voice_channel *channel, byte *data, 
 	return consumed;
 }
 
-// Checks a received voice packet and hands each channel its entries.
+// Only the selected relay accepts packets with destination masks. The reader expects 1 to 15
+// channels with 1 to 15 entries each and reads each header before checking the entry sizes.
 // @retail 0x564c0
 void voice_channels_read_packet(s_voice_channels *channels, byte *data, long size)
 {

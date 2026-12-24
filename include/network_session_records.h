@@ -83,8 +83,9 @@ struct s_session_parameters
 	long downstream_bandwidth;
 	long estimated_bandwidth;
 	long address_translation_mode;
-	/* The reachability mask precedes three round-trip times in milliseconds.
-	   They give the minimum, average and maximum across the other machines. */
+	/* The mask includes this machine and each peer with a probe result. The next three values
+	   give the minimum, trimmed mean and maximum of the peers' median round-trip times.
+	   Each median is clamped to 50 through 2000 milliseconds. */
 	byte member_latency[16];
 	long hopper_map_status[16];
 	long online_round_status;

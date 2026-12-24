@@ -1,8 +1,7 @@
-/* The actor (an element of g_actors, 0x888 bytes) as the code that moves it along its path sees it, and
-   the functions that follow and plan that path. s_actor_view (slot_handler.h) describes the same bytes.
-   The two differ at two places: path[3] here reaches over s_actor_view's blocking_object_index to
-   saved_link_count, and firing_state here lies inside its weapon_status_flags. */
-
+/* Path planning and following use this view of each 0x888-byte actor in g_actors.
+   Each path node starts 12 bytes into the corresponding path_entries element in s_actor_view.
+   The trailing bytes of path[3] overlap blocking_object_index through saved_link_count.
+   firing_state occupies the upper half of weapon_status_flags. */
 #ifndef ACTOR_PATH_MOVEMENT_H
 #define ACTOR_PATH_MOVEMENT_H
 
@@ -12,7 +11,7 @@
 #include "path_point_positions.h"
 #include "path.h"
 
-/* a point of the actor's path; there are four, 0x1c bytes each */
+/* The path holds up to four points spaced 0x1c bytes apart. */
 struct s_actor_path_point
 {
 	s_path_node_position node;
@@ -139,7 +138,7 @@ inline s_actor_moving *actor_moving_get(long actor_index)
 	return (s_actor_moving *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_moving));
 }
 
-/* an element of g_object_headers, which leads to the object */
+/* Each entry in g_object_headers points to the object. */
 struct s_moving_object_header
 {
 	short salt;
@@ -161,7 +160,7 @@ inline s_moving_object *moving_object_get(long object_index)
 	return (s_moving_object *)((s_moving_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-/* the radius within which the actor counts as arrived (actor_lifecycle.cpp) */
+/* The arrival radius can be overridden for a particular goal. */
 real actor_get_arrival_radius(long actor_index);
 
 /* actor_path_following.cpp */

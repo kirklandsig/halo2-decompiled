@@ -24,7 +24,7 @@ bool __stdcall actor_behavior_avoid_threat_move(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_driver_evasion_control(long actor_index, s_slot *slot);
 real vector3f_normalize_get_length(vector3f *v);
 real point_to_segment_distance_squared(point3f const *b, point3f const *a, vector3f const *d);
-real segment_to_segment_distance_squared(point3f const *a0, vector3f const *a, point3f const *b0, vector3f const *b);
+real segment_to_segment_distance_squared(point3f const *first_start, vector3f const *a, point3f const *b0, vector3f const *b);
 
 /* The length of a vector. The pragma and the copies are written this way to match the original's code. */
 #pragma optimize("g", off)
@@ -37,10 +37,9 @@ PRIVATE __forceinline real vector3f_length(vector3f const *vector)
 }
 #pragma optimize("", on)
 
-// Tests whether the hazard's path over the next 1.5 seconds comes within its radius of the actor (near_actor,
-// with distance added to the radius), of the end of the actor's path (near_point) or of the next stretch of
-// its way (near_segment, tested only while the actor moves and the other two are clear). A hazard that moves
-// away is no danger. Any of the three results may be NULL.
+// Tests the hazard's next 1.5 seconds against the actor and its destination. Only the actor gets the
+// extra clearance in distance. Without a valid path, near_point repeats near_actor. Any output may be NULL.
+// An outward velocity component above 0.1 clears all three results.
 // @retail 0x1a8fa0
 void actor_check_threat_path(long actor_index, real distance, bool *near_point, bool *near_actor, bool *near_segment)
 {
@@ -89,6 +88,7 @@ void actor_check_threat_path(long actor_index, real distance, bool *near_point, 
 			path_point_get_world_position(&actor->path_destination, &other);
 			real reach = actor->hazard_radius;
 			point = point_to_segment_distance_squared(&other, start, &line) < reach * reach;
+			// While moving, test the path direction scaled by three only if both endpoints are clear.
 			if (near_segment && actor->is_moving && !within && !point)
 			{
 				vector3f segment_vector;
@@ -127,9 +127,9 @@ short __stdcall actor_behavior_rally_choose(long actor_index, short level, t_slo
 	return result;
 }
 
-// Returns priority three when the actor or its way lies in the path of a nearby hazard, else one while the
-// hazard is near. A claimed firing position in the hazard's path goes into the actor's list of recent
-// positions.
+// Outside aggressive pursuit, a nearby unattached hazard with prop state at least 1 gives priority one.
+// Danger to the actor or the tested path segment raises it to three. Danger to the destination alone
+// leaves priority at one but records the claimed firing position, as does danger to the segment.
 // @retail 0x1a92b0
 short __stdcall actor_behavior_avoid_threat_priority(long actor_index)
 {
@@ -277,8 +277,8 @@ bool __stdcall actor_behavior_driver_evasion_start(long actor_index, s_slot *slo
 	return true;
 }
 
-// Ends evasion when the hazard is gone, or switches to moving the vehicle to a new position (0x54) after more
-// than a second clear of its path.
+// Ends evasion if the hazard disappears. After more than a second with neither the driver nor the
+// tested segment at risk, switches to repositioning (0x54). Destination danger alone does not reset time.
 // @retail 0x1a96b0
 short __stdcall actor_behavior_driver_evasion_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -384,8 +384,9 @@ bool actor_can_play_animation(long actor_index, long name);
 bool actor_request_animation(long actor_index, long animation, long const *target);
 bool actor_has_uninterruptible_animation(long actor_index);
 
-// Tries a left or right evade animation across the line to a target in front of the actor (cosine above 0.4),
-// when the way to that side is clear.
+// Tries a clear side perpendicular to the target direction. The forward dot product must exceed 0.4.
+// The horizontal test skips that limit if the target has no horizontal direction, in which case the
+// actor uses its own heading.
 // @retail 0x1ae820
 bool actor_try_evade_sideways(long actor_index)
 {
@@ -452,9 +453,9 @@ struct s_character_evade_settings
 void *actor_get_character_evasion_settings(long actor_index);
 real ai_probability_per_tick(real fraction);
 
-// Evades to the side by chance when the target is near or the actor is under pressure, neither firing line
-// flag is set and the cooldown has passed. An evade clears the pressure and makes the actor call out (line
-// 0x25). The trigger never starts another behavior.
+// With a visible target and both firing line flags clear, rolls for a sideways evade after cooldown if
+// the target is near or pressure exceeds a positive threshold. Success clears pressure and requests
+// line 0x25. The trigger never starts another behavior.
 // @retail 0x1aea20
 short __stdcall actor_behavior_evade_trigger(long actor_index, s_slot *slot)
 {
@@ -520,10 +521,9 @@ s_actor_dive_animation g_actor_dive_animation_table[] =
 };
 
 #pragma inline_depth(0)
-// Dives to a side of the heading if the way is clear: side 0 is left of it, 1 right, 2 along it, 3 away from
-// it and 4 whichever side is free. Of the animations the unit can play, the one whose axis fits the direction
-// best is chosen, and the actor is turned to fit it. Side 3 uses the heading itself, not its opposite, as in
-// the original.
+// Tests left (0), right (1), forward (2), back (3) or either side (4) for clearance. Among playable
+// animations, chooses the highest sum of alignment and score bias above -0.5 and requests its facing.
+// Side 3 tests backward clearance but uses the forward heading for scoring, as in the original.
 // @retail 0x1a8a10
 bool actor_try_dive_animation(long actor_index, point2f const *heading, short side, real distance, real vertical_distance)
 {

@@ -206,7 +206,7 @@ void particle_initialize_from_shape(real const *values, s_particle_spawn_state *
 		}
 		break;
 	}
-	case 7: // from anywhere in the effect's spawn area, at the angle from forward to a random side
+	case 7: // The angle from forward is fixed. The azimuth and the point in the spawn area are random.
 	{
 		point2f const *extents = particle_spawn_extents(system);
 		seed = &g_random_seeds->seed;

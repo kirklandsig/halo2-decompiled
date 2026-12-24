@@ -5,8 +5,7 @@
 #include "base_definitions.h"
 #include "physical_memory.h"
 
-/* s_block_candidate of physical_memory.cpp, as read here: the allocator's clock when the blocks in the place
-   were last used, and its pages */
+/* This view of s_block_candidate reads the most recent use of any block in the span and its page count. */
 struct s_physical_block_view
 {
 	byte unknown00[4];
@@ -15,9 +14,9 @@ struct s_physical_block_view
 	long pages;
 };
 
-/* Whether place a is a better choice than place b: the one whose last use is more than 150 ticks older, else
-   the smaller one. Ages above 300 ticks count as 300. The pragmas keep the function out of line, to match the
-   original's code. */
+/* Caps each age at 300 ticks. If the ages differ by more than 150 ticks, the older span wins.
+   Otherwise a wins only if it has fewer pages. The pragmas keep this function out of line to match
+   the original's code. */
 #pragma auto_inline(off)
 // @retail 0x13d320
 bool physical_memory_candidate_is_better(s_physical_object const *physical, s_physical_block_view const *a, s_physical_block_view const *b)

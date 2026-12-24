@@ -16,7 +16,7 @@ struct s_hill_state;
 struct s_hill_polygon;
 extern s_hill_state *g_hill_game_state;
 
-/* Each 0x21c-byte player record counts consecutive ticks in the hill. */
+/* Each 0x21c-byte player record holds a hill timer. Team scoring can reset it to one tick. */
 struct s_hill_player_view
 {
 	short identifier;
@@ -209,7 +209,8 @@ void c_hill_game_engine::v36(long local_player)
 	}
 }
 
-// Counts uninterrupted ticks in the hill. Clients (mode 4) get the occupant mask from the host.
+// The timer advances inside the hill and resets to zero outside it or when the game ends.
+// Clients (mode 4) keep it at zero and get the occupant mask from the host.
 // @retail 0x2bd2c0
 void c_hill_game_engine::v37(long player_index)
 {

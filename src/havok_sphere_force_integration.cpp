@@ -22,7 +22,7 @@ inline __m128 havok_sphere_force_cross(__m128 const &a, __m128 const &b)
 		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xd2), _mm_shuffle_ps(b, b, 0xc9)));
 }
 
-// A force away from the centre also produces a torque about the centre.
+// A force produces torque only if its line of action misses the centre of mass.
 // @retail 0x319c20
 void c_havok_sphere_motion::push_at(const __m128 &force, const __m128 &point)
 {

@@ -9,7 +9,8 @@ class c_havok_pair_support_shape;
 struct c_query_transform;
 struct s_havok_convex_search_state;
 
-// The fourth lane of the closest point holds the distance.
+// The first three lanes hold the unit normal. The fourth holds the signed distance before
+// subtracting either shape's radius.
 struct s_havok_convex_search_result
 {
 	__m128 point;
@@ -23,7 +24,7 @@ public:
 	// The instruction at 0x30348e stores a full vector at offsets 0x160 through 0x16f.
 	char unknownd[0x170 - 0xd];
 
-	// Overlap tests report the pair on a nonzero status. Contact queries use the point only on zero.
+	// Overlap tests report the pair on a nonzero status. Contact queries use the result only on zero.
 	int havok_convex_find_closest_features(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform, s_havok_convex_search_state *state, s_havok_convex_search_result *closest);
 	int havok_convex_find_penetration_features(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform, s_havok_convex_search_state *state);
 };

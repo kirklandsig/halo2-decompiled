@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* The decoders of the uncompressed animation codec (g_animation_codec_table): the rotation, translation and
-   scale of a node at the current frame. They do not interpolate between frames. */
+/* These decoders read a node's rotation, translation and scale from uncompressed tracks at the current
+   frame. Both sampler sets for the animated uncompressed codec in g_animation_codec_table use these same
+   decoders, so even a request for interpolation returns a single frame. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -19,7 +20,6 @@ struct s_animation_data
 	byte rotations[1];
 };
 
-// Copies the current frame's rotation of the selected track to the decoded transform.
 // @retail 0x2c4d60
 void animation_codec_uncompressed_rotation_sample()
 {
@@ -29,7 +29,6 @@ void animation_codec_uncompressed_rotation_sample()
 	g_animation_decode_output->rotation = quaternions[g_sampling_settings.frame_index];
 }
 
-// Copies the current frame's translation of the selected track to the decoded transform.
 // @retail 0x2c4da0
 void animation_codec_uncompressed_translation_sample()
 {
@@ -39,7 +38,6 @@ void animation_codec_uncompressed_translation_sample()
 	g_animation_decode_output->vector = *vectors;
 }
 
-// Copies the current frame's scale of the selected track to the decoded transform.
 // @retail 0x2c4de0
 void animation_codec_uncompressed_scale_sample()
 {

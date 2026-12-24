@@ -133,7 +133,6 @@ struct s_bsp_leaf_planes
  s_bsp_plane_reference *plane_references;
 };
 
-/* whether the plane's normal points to the positive side of the axis */
 PRIVATE inline bool plane3f_axis_positive(plane3f const *plane, short axis)
 {
  return ((real const *)plane)[axis] > 0.0f;
@@ -142,8 +141,8 @@ PRIVATE inline bool plane3f_axis_positive(plane3f const *plane, short axis)
 struct s_collision_bsp2d_tree;
 long collision_bsp2d_find_surface(s_collision_bsp2d_tree *tree, long index, point2f const *point);
 
-// Finds the surface of a leaf at the point where a segment crosses a plane, or -1. fraction gives that point.
-// With must_be_inside the point is also tested against the outline of the surface, which has to be intact.
+// Finds the leaf surface at the plane crossing given by fraction, or returns -1. Only must_be_inside
+// requires the crossing to lie within the outline and checks the intact bits covered by a supplied mask.
 // @retail 0x1dea00
 long collision_bsp_find_leaf_surface(s_bsp3d const *bsp, long leaf_index, point3f const *origin,
  vector3f const *direction, short breakable_surface_count, dword const *intact_surface_mask, long crossed_plane_index, real fraction, bool must_be_inside)
@@ -225,16 +224,15 @@ struct s_bsp_trace_context
  long crossing_plane_index;
 };
 
+/* The operands and terms of the dot product are in this order to match the original's code. */
 PRIVATE __forceinline real vector3f_dot_product(vector3f const *a, vector3f const *b)
 {
  return a->k * b->k + a->j * b->j + a->i * b->i;
 }
 
-// Follows the part of a segment between two fractions through a node, the near side first, and stops at the
-// first surface it hits. The flags choose what counts: bit 0 surfaces where the segment goes out of the
-// leaves, bit 1 those where it comes into them, bit 2 leaves out surfaces between two leaves with flag bit 0,
-// bit 3 surfaces with flag bit 1, and bit 4 breakable ones. The leaves on the way are listed; beyond 256 the
-// last is replaced. The operands of the inline dot product are in this order to match the original's code.
+// Traces the segment near side first until a hit. Bits 0 and 1 test exits from and entries into leaf space.
+// Bit 2 skips crossings between two leaves with flag bit 0. Bit 3 skips surfaces with flag bit 1.
+// Bit 4 skips breakable surfaces.
 // @retail 0x1de6d0
 bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *context, long node_index, real start_fraction, real end_fraction)
 {
@@ -302,6 +300,7 @@ bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *context, long node_
    }
   }
  }
+ // After 256 leaves, each new leaf replaces the last one in the list.
  if (current_leaf_index != NONE)
  {
   if (context->hit_output->leaf_count < 256)
@@ -395,7 +394,7 @@ PRIVATE inline real point3f_distance_squared(point3f const *first_point, point3f
  return distance_squared;
 }
 
-/* leaves out one axis of a point (src/polygon_clip_and_projection.cpp) */
+/* The projection drops the coordinate along axis and uses side to order the other two. */
 real *point3f_project_along_axis(real const *point, short axis, byte side, real *out);
 
 // Adds a surface to the hits, with its edges and vertices, as far as the sphere touches them. If it touches
@@ -502,9 +501,9 @@ void __stdcall collision_bsp_walk_projected_sphere(s_bsp_sphere_query *query, lo
 struct s_slot_entry_list;
 struct s_collision_bsp_test_vector_result;
 
-// Traces a segment up to a fraction of its length, at most 1, and gives the first hit and the leaves it
-// passes. The flags are those of collision_bsp_trace_node. Without a hit the result's fraction is
-// maximum_fraction itself.
+// Traces up to maximum_fraction clamped to [0, 1] and records the first hit and the leaves passed.
+// On a miss the returned fraction keeps values above 1 but replaces negative values with 0.
+// The flags are those of collision_bsp_trace_node.
 // @retail 0x1de630
 bool collision_bsp_trace_segment(dword test_flags, s_slot_entry_list *bsp, s_collision_bsp_test_vector_result *result,
  real maximum_fraction, long breakable_count, byte const *intact_surface_mask, point3f const *segment_start, vector3f const *segment_offset)
@@ -528,7 +527,7 @@ bool collision_bsp_trace_segment(dword test_flags, s_slot_entry_list *bsp, s_col
  return collision_bsp_trace_node(&context, 0, 0.0f, end_fraction);
 }
 
-/* whether the sphere cuts the plane and the way to the current leaf went to the given side of it */
+/* Checks both the plane cut by the sphere and the side taken on the way to this leaf. */
 PRIVATE __forceinline bool collision_bsp_query_has_plane(s_bsp_sphere_query const *query, long packed_plane_index)
 {
  for (short i = 0; i < query->straddled_plane_count; ++i)

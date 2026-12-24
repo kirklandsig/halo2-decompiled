@@ -25,7 +25,7 @@ void new_hud_get_widget_bitmap(long local_player_index, s_new_hud_bitmap_widget 
 // @retail 0x22af8d
 bool new_hud_bitmap_is_ready(long index, byte const *unused, s_new_hud_bitmap_widget const *widget)
 {
-	// Written this way to match the original's code: the reference keeps the unused parameter on the stack.
+	// Written this way to match the original's code.
 	byte const *const *unused_reference = &unused;
 	(void)*unused_reference;
 	bool result = true;

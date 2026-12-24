@@ -73,9 +73,9 @@ __forceinline __m128 havok_box_edge_inverse_sqrt(__m128 const &value)
 	return _mm_shuffle_ps(refined, refined, 0);
 }
 
-// The query of a pair of boxes: their half extents, the distance within which they count as touching
-// (tolerance), the least length the cross product of two edges must have for them not to count as parallel
-// (minimum_length), and the second box's transform in the first box's frame.
+// The query holds both boxes' half extents and the second box's transform in the first box's frame.
+// The contact distance must be at most tolerance. To reject nearly parallel edges, minimum_length
+// sets a lower bound on the length of the cross product of half the first edge with the full second edge.
 class c_havok_box_contact_generator
 {
 public:
@@ -92,11 +92,9 @@ public:
 	s_havok_box_feature_result havok_box_find_edge_contact(s_havok_box_contact_candidate *feature);
 };
 
-// Finds the contact of the two edges that kind and second_edge_key name. There is none when the closest
-// points are not strictly inside both edges, the edges are parallel, or the distance is above the tolerance;
-// the distance is negative where the boxes overlap. The normal written points from the second box toward the
-// first, and second_point is left as it was. The keys must name the corner at the positive end of the first
-// box's edge and the one at the negative end of the second's.
+// The keys start the first edge at its positive end and the second at its negative end. Each closest
+// point must lie more than g_havok_box_edge_epsilon of the edge length from either end. On success
+// the normal points from the second box toward the first and second_point stays untouched.
 // @retail 0x306f80
 s_havok_box_feature_result c_havok_box_contact_generator::havok_box_find_edge_contact(s_havok_box_contact_candidate *feature)
 {
@@ -141,6 +139,7 @@ s_havok_box_feature_result c_havok_box_contact_generator::havok_box_find_edge_co
 						{
 							unit = _mm_xor_ps(unit, *(__m128 const *)g_havok_vector_sign_mask);
 						}
+						// The signed distance is negative for penetration.
 						__m128 const distance = havok_box_edge_dot3(unit, between);
 						if (!(havok_box_edge_first_component(distance) > tolerance))
 						{

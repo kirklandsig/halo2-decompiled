@@ -99,8 +99,8 @@ __forceinline long real_truncate(real x)
 #endif
 
 /* Scales a vector to unit length and returns its old length. A vector shorter than 0.0001 stays as it is and
-   gives 0. This is vector3f_normalize_get_length (render_light_setup.cpp) for the places where the original
-   expands it. */
+   gives 0. This inline form of vector3f_normalize_get_length in render_light_setup.cpp adds the squares
+   in a different order to match the original's code. */
 static inline real normalize_inline(vector3f *v)
 {
 	real m = (real)sqrt(v->j * v->j + (v->i * v->i + v->k * v->k));
@@ -129,7 +129,7 @@ extern transform4x3f const g_matrix4x3_negative_identity;
 /* For each axis and side (axis * 2 + 1 for the positive side): the two coordinates that a projection along
    the axis keeps, in order, and then the axis (polygon_clip_and_projection.cpp). */
 extern short const g_projection_axis_order_table[6][3];
-/* The order that undoes the one of g_projection_axis_order_table (vocalization_selection.cpp). */
+/* This table in vocalization_selection.cpp reverses the coordinate order changes above. */
 extern short const g_projection_inverse_axis_table[6][3];
 
 static inline real dot3f(vector3f const *a, vector3f const *b)

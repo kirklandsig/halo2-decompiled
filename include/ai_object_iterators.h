@@ -24,7 +24,7 @@ inline s_perception_datum *perception_get(long index)
 	return (s_perception_datum *)(g_swarms->data + (index & 0xffff) * sizeof(s_perception_datum));
 }
 
-/* the object fields that the users of this file read */
+/* The object links lead to siblings and children. The swarm link is in the object's AI data. */
 struct s_handler_object_view
 {
 	byte unknown000[0xc];
@@ -45,7 +45,7 @@ inline s_handler_object_view *handler_object_get(long object_index)
 	return (s_handler_object_view *)object_get(object_index);
 }
 
-/* the actor's field with the index of its swarm */
+/* For a swarm controller, perception_index selects the swarm in g_swarms. */
 struct s_handler_actor_view
 {
 	byte unknown000[0x1c];
@@ -58,8 +58,8 @@ inline long actor_perception_index(long actor_index)
 	return ((s_handler_actor_view *)actor_get(actor_index))->perception_index;
 }
 
-/* A walk over the creatures of a swarm. next_index starts with the first creature; after each step, index is
-   the creature that swarm_creature_iterator_next has returned. */
+/* Start next_index at the first creature. Each successful call to swarm_creature_iterator_next leaves
+   the returned creature's object index in index and advances next_index along the swarm's chain. */
 struct s_ai_object_iterator
 {
 	long next_index;

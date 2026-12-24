@@ -1,6 +1,5 @@
 // @flags /O2 /Gr
-/* The start of movie playback, one of the callbacks that g_game_subsystem_callback_table runs when the game
-   starts. */
+/* The startup entry in g_game_subsystem_callback_table prepares movie playback to use game memory. */
 
 #include "base_definitions.h"
 #include "globals.h"

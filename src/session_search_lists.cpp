@@ -117,7 +117,7 @@ bool online_search_start(void *entries, long count)
 	return g_online_search_globals.active;
 }
 
-// The browser repeats its broadcast after 1.5 seconds and drops hosts silent for over 2 seconds.
+// The browser broadcasts again after more than 1.5 seconds and drops hosts silent for over 2 seconds.
 // @retail 0xb2ea0
 void system_link_search_update(void)
 {
@@ -278,6 +278,8 @@ long qos_target_status(long handle, long index);
 bool session_description_decode_buffer(long size, byte const *data, void *description);
 bool qos_is_complete(long handle);
 
+// The low 16 bits select a probe slot. The salt in the high bits rejects a handle for an earlier
+// lookup that used the same slot.
 PRIVATE __forceinline s_qos_handle *search_qos_handle(long handle)
 {
 	s_qos_handle *result = NULL;
@@ -379,7 +381,7 @@ void online_search_update(void)
 						entry->qos.data = NULL;
 					}
 				}
-				// A disabled target counts as a reply without measurements.
+				// A disabled target counts as a reply and leaves any earlier measurements intact.
 				else if (status == 4)
 					entry->reply_received = true;
 			}

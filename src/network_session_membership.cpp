@@ -337,7 +337,7 @@ long __stdcall session_summary_find_player(void *p, long a)
 	return result;
 }
 
-// The highest player level on a machine sets a lower bound for its other players in matchmaking.
+// Matchmaking uses the highest level on this machine to calculate the lowest compatible level.
 // @retail 0x631f0
 long session_summary_get_machine_highest_value(s_session_summary *summary, long machine_index)
 {
@@ -416,7 +416,7 @@ void network_session_remove_player_and_update(c_network_game_session *session, l
 }
 
 // State 5 is normal hosting. A peer taking over as host starts with fresh limits
-// and asks every member with a channel to confirm the current mode.
+// and waits for every member with a channel to confirm the current mode.
 // @retail 0x61390
 void network_session_enter_state_5(c_network_game_session *session)
 {
@@ -589,8 +589,8 @@ static inline bool session_peer_map_is_connected(s_session_peer_map *map, const 
 	return result;
 }
 
-// A true result restarts the election's stability timer. Adding a new connection reports
-// success even when the machine list is full and cannot record it.
+// Peers use changes in agreement on the proposed host to restart the election's stability timer.
+// Adding a new connection reports success even when the machine list is full and cannot record it.
 // @retail 0x62ca0
 bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_member_header *member, bool connected)
 {

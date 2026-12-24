@@ -3,7 +3,6 @@
    walks through the downloaded content on the hard disk. */
 
 #include "base_definitions.h"
- // the whole game has g_window_manager.music_and_content_status[4] as a field of the window manager
 #include "window_channels.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -90,10 +89,6 @@ struct s_content_item
 	wchar_t display_name[MAX_CONTENT_DISPLAY_NAME];
 };
 
-/* set when the search for content fails for any reason but that there is none or no more; the main menu then
-   shows an error */
-
-
 // @retail 0x8d550
 void content_item_from_find_data(const XCONTENT_FIND_DATA *data, s_content_item *item)
 {
@@ -104,7 +99,9 @@ void content_item_from_find_data(const XCONTENT_FIND_DATA *data, s_content_item 
 	display_name[MAX_CONTENT_DISPLAY_NAME - 1] = 0;
 }
 
-// Finds the first content package and a handle to go on with; false and no handle when there is none.
+// Finds the first content package and returns a handle through find_handle. An empty search returns false.
+// Both search functions set g_window_manager.music_and_content_status[4] on errors other than an empty
+// search or the end of the list, so the main menu can show an error.
 // @retail 0x8d5a0
 bool content_find_first(s_content_item *item, HANDLE *find_handle)
 {
@@ -124,7 +121,7 @@ bool content_find_first(s_content_item *item, HANDLE *find_handle)
 	return true;
 }
 
-// Finds the next content package. When there is none it closes the handle and returns false.
+// Closes the handle and returns false on error or at the end of the list.
 // @retail 0x8d620
 bool content_find_next(HANDLE find_handle, s_content_item *item)
 {

@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The effects that change what a player sees: the fade of the whole screen to or from a color, the flash of
    color, the kick and the shake of the camera with damage, and the shake that scripts start, with their
-   rumble. The type s_game_speed and the s_speed types hold these effects, not a speed. */
+   rumble. The global s_game_speed holds one s_speed_slot per local player. */
 
 #include "projection_storage.h"
 
@@ -81,7 +81,7 @@ static __forceinline bool local_player_present(long index)
 	return result;
 }
 
-// Runs the effects for one tick. The damage indicators of each local player go dark in a quarter of a second,
+// Runs the effects for one tick. The damage indicators of each local player fade in about a quarter second,
 // and players who are not there lose their effects. damage_direction_intensity is a byte that can wrap around
 // below zero, as in the original.
 // @retail 0x153950
@@ -201,7 +201,6 @@ void camera_effects_initialize(void)
 	}
 }
 
-// Ends the screen flash of a local player.
 // @retail 0x153b80
 void camera_effects_clear_flash(long index)
 {
@@ -285,7 +284,8 @@ void screen_fade_from_color(real x, short seconds, real y, real z)
 	g_screen_fade_uses_scenario_color = false;
 }
 
-// Fades to a color and stays there. The parameters are those of screen_fade_from_color.
+// Fades to a color and stays there. The duration in thirtieths of a second comes before the RGB values.
+// A map that still uses the scenario color keeps that color until screen_fade_from_color clears the flag.
 // @retail 0x1542a0
 void screen_fade_to_color(short seconds, real x, real y, real z)
 {
@@ -375,8 +375,8 @@ void screen_fade_evaluate(long index, s_speed_result *result)
 	}
 }
 
-// Turns the matrix by an angle about a random axis and moves it by a distance in a random direction. An angle
-// or a distance of zero leaves that part of the matrix as it is.
+// A nonzero angle sets a rotation about a random axis, resets scale to one and clears the position.
+// A nonzero distance then sets the position along a random unit vector, even if the angle is zero.
 // @retail 0x1544e0
 void camera_shake_randomize_transform(transform4x3f *matrix, real distance, real angle)
 {
@@ -452,9 +452,9 @@ void camera_effects_request_flash(s_speed_request *request, s_speed_slot *slot, 
 	slot->flags |= 1;
 }
 
-// Starts a kick of the camera along a direction in the world, seen level and from where the player looks,
-// with a random offset to the side. A kick that still runs is replaced by a stronger or longer one. The first
-// test compares seconds with ticks, as in the original.
+// Uses the horizontal angle from the player's facing to the hit direction and adds a random perpendicular
+// offset. Higher priority wins, as does a longer duration at equal priority. The first test also accepts
+// any duration in seconds greater than the remaining tick count, as in the original.
 // @retail 0x154df0
 void camera_effects_request_kick(long index, s_speed_bounds *bounds, s_speed_slot *slot, vector3f *direction, real priority)
 {
@@ -501,7 +501,8 @@ void camera_effects_request_kick(long index, s_speed_bounds *bounds, s_speed_slo
 	}
 }
 
-// Starts a shake of the camera, unless the one that runs has as much time left and is as strong.
+// Replaces the shake if the new one lasts longer than the time left or has higher priority.
+// The duration test repeats to match the original's code.
 // @retail 0x155240
 void camera_effects_request_shake(s_speed_values *values, s_speed_slot *slot, real priority)
 {
@@ -557,9 +558,9 @@ struct s_player_view_axes
 	vector3f up;
 };
 
-// Lets a local player feel damage. The flash takes its color and times from here, not from the tag: blue with
-// shields, red without. If directional is set, it also lights the indicators that point to the object at the
-// second long of owner, or only the one below for flag 0x100 of the tag.
+// The first response matching the shields supplies rumble and sound. Flash color and timing are set
+// here, with a blue flash for shields and red otherwise. Directional hits use the object in the second
+// long of owner. Flag 0x100 lights only the lower indicator when that index is present.
 // @retail 0x153d10
 void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *owner, void *direction, long unused, real scale, real priority, bool directional)
 {
@@ -721,7 +722,7 @@ static inline void point3f_set_coordinates(point3f *point, real x, real y, real 
 	point->x = x;
 }
 
-/* makes a matrix that turns by an angle about an axis of length 1, without moving */
+/* Builds a rotation about a unit axis with no translation. */
 static __forceinline void matrix4x3_from_axis_angle(transform4x3f *matrix, vector3f const *axis, real angle)
 {
     real s = (real)sin(angle);
@@ -749,7 +750,6 @@ static __forceinline void matrix4x3_from_axis_angle(transform4x3f *matrix, vecto
     matrix->position.x = 0.0f;
 }
 
-/* the 16 bits of a word as separate flags */
 struct s_flag_word_bits
 {
 	word bit0 : 1;
@@ -771,7 +771,7 @@ struct s_flag_word_bits
 };
 
 // Moves the camera of a local player by its effects. While a script shakes the camera, the player's kick and
-// shake are left out. An effect that is new this tick has its full strength. The script's strengths for x and
+// shake are left out. New kicks and shakes use a multiplier of one. The script's strengths for x and
 // y change places, as in the original.
 // @retail 0x1546f0
 void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matrix)

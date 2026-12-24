@@ -153,7 +153,8 @@ bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index,
 			real maximum_angle = settings->maximum_turn_angle > 0.0f ? settings->maximum_turn_angle * 0.01745329238474369f : 1.5707963705062866f;
 			if (g_real_math_highest_float > nearest_distance)
 			{
-				/* As clearance shrinks, the speed scale falls from 1 toward 0.3 and urgency rises toward 1. */
+				/* At a tenth of the look-ahead distance, speed scales to 0.37 and urgency reaches 0.9.
+				   Closer hits skip this calculation and leave speed at 1 and urgency at 0. */
 				real ratio = nearest_distance / lookahead;
 				*speed_scale_out = (1.0f / lookahead) * nearest_distance * 0.7f + 0.3f;
 				real clamped = actor_flight_clamp_value(ratio, 0.0f, 1.0f);

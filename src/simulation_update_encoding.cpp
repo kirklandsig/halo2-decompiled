@@ -1,13 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* How the update of a tick and its parts travel between the machines of a synchronous network game: the
-   actions of the players and the changes to the list of players are packed into as few bits as they need,
-   read back and checked. Two actions can also be compared at the precision they are sent with. */
+/* Machines in a synchronous game exchange tick updates with player actions and changes to the lists of
+   machines and players. This code packs and checks the updates and compares actions at the precision
+   used to send them. */
 
 #include "base_definitions.h"
 #include <math.h>
 #include "network_message_types.h"
 
-/* the values of a player action that are sent with less precision, and so are compared here */
+/* These action fields lose precision in transit, so the comparison allows for rounding. */
 struct s_simulation_quantized_state
 {
 	long unknown00;
@@ -65,8 +65,9 @@ bool player_action_copy_if_close(s_player_action *new_action, s_player_action *a
 byte player_properties_decode(s_bitstream *stream, void *destination);
 void player_properties_encode(s_bitstream *stream, const void *source);
 
-// Writes a player update to a bit stream: slot, key, type and what the type needs. Types 3 (updated) and 4
-// carry the player's properties, type 1 (two players swap slots) the other player.
+// Every update identifies the player by slot and key. A swap (type 1) identifies both players.
+// Types 3 and 4 carry properties. Type 3 also identifies the machine and controllers for a player
+// still in the game.
 // @retail 0x87930
 void simulation_player_update_encode(s_bitstream *stream, const s_simulation_player_update *update)
 {
@@ -141,11 +142,10 @@ done:
 
 #include "globals.h"
 
-/* A player action (s_player_action), as it is packed. first and second are the trigger pressures of the two
-   weapons. index is the number of the weapon choice, weapon and grenade are the weapon slots for the two
-   hands, slot is the next grenade type and seat the zoom level; -1 means no change in all five. target_type
-   is the kind of thing that the player aims at, 0 for none, and target its index; some kinds also have a
-   slot or a byte. The aim fields are the object and marker that the targeting scores are for. */
+/* In this view of s_player_action, first and second are trigger pressures. The weapon choice (index),
+   hand slots (weapon and grenade), grenade type (slot) and zoom (seat) use -1 for no change.
+   A nonzero target_type identifies the interaction target kind and target gives its index. Types 4 to 6
+   add a five-bit slot and types 1 and 7 add four bits. The aim fields link scores to an object and marker. */
 struct s_action_codec_view
 {
  dword control;
@@ -173,7 +173,7 @@ struct s_action_codec_view
 void player_action_initialize(s_player_action *action);
 bool player_action_input_has_valid_values(const s_player_action *action);
 
-/* the real that a quantized value stands for; 0 to maximum are spread evenly from low to high */
+/* Codes from 0 to maximum are spaced evenly from low to high. Larger codes also decode to high. */
 static __forceinline real action_decode_real(long value, long maximum, real low, real high)
 {
  real result;
@@ -261,7 +261,7 @@ static __forceinline long action_round(real value)
  return result;
 }
 
-/* the same as stream_write_checked; a separate function matches the original's code */
+/* This separate copy of stream_write_checked matches the original's code. */
 static __forceinline void stream_write_range_checked(s_bitstream *stream, dword value, long bits)
 {
  if (bits < 32 && value >= (dword)(1 << bits))
@@ -332,7 +332,7 @@ void player_action_encode(s_bitstream *stream, s_player_action *action)
 }
 
 
-/* the machines in the game: a bit for each, and their addresses */
+/* Each set bit marks a machine whose address belongs in the list. */
 struct s_simulation_machine_list
 {
  dword mask;
@@ -341,14 +341,13 @@ struct s_simulation_machine_list
 void simulation_write_machines(s_bitstream *stream, const s_simulation_machine_list *machines);
 bool simulation_read_machines(s_bitstream *stream, s_simulation_machine_list *machines);
 
-// Writes the update of a tick (0x4048 bytes) to a bit stream. The offsets of its parts are:
-//   0       its number
-//   8       a mask of the players with an action, then the 16 actions
-//   0xdd0   whether the machines changed, then the machines
-//   0xe38   the number of player updates, sent in 5 bits, then the updates
-//   0x403c  whether clients are to run the callbacks of a save
-//   0x4040  the game time, then the random seed
-// The control states of the actors, between the actions and the machines, are not sent.
+/* In the tick buffer, the tick number starts at 0 and the player mask at 8 precedes 16 action slots.
+   Machine changes start at 0xdd0 and player updates at 0xe38. The save callback flag at 0x403c tells
+   clients to run the callbacks. Game time and the random seed follow at 0x4040 and 0x4044. */
+
+// Sends only the actions selected by the player mask and includes the machine list only on change.
+// The player update count takes five bits despite space for 64 entries. The running flag and actor
+// controls stay local. See simulation_world_and_updates.cpp for the 0x4048-byte tick layout.
 // @retail 0x87d00
 void simulation_update_encode(s_bitstream *stream, void *message)
 {

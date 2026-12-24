@@ -185,11 +185,9 @@ void unit_dialogue_choose_definition(long unit_index, long name)
         the sound
    0x54 the sound that plays */
 
-// Tells whether a line of this priority may start now, which it may over a line of lower priority. 13 and 14
-// also replace a line of their own priority. 12, the cries of pain, replaces lines of 10 and 11 only once
-// their listeners have been told. 15, the cries of death, are the only lines that a dead unit can start.
-// *tag_index may hold the sound; if it is NONE the sound of the entry is looked up, and a line without one is
-// refused. *previous receives the value at 0x44 of the state.
+// A supplied sound bypasses lookup. Otherwise a specified entry must have a sound, even if on cooldown.
+// With no entry, no sound is required. Optional outputs return the sound in *tag_index and the value
+// at speech offset 0x44 in *previous. Only death cries (priority 15) can start on a dead unit.
 // @retail 0x114520
 bool unit_dialogue_can_start(long unit_index, short entry_index, short priority, long *previous, long *tag_index)
 {
@@ -207,6 +205,8 @@ bool unit_dialogue_can_start(long unit_index, short entry_index, short priority,
 	}
 	if (!TEST_FIELD_BIT(unit->frozen) || priority == 15)
 	{
+		// Higher priority wins. Priorities 13 and 14 also win ties. Pain cries (12) can interrupt
+		// priorities 10 and 11 only after listeners have been notified.
 		short current = *(short *)(state + 0xc);
 		if (!current)
 			result = true;
@@ -241,7 +241,7 @@ done:
 void vocalization_on_dialogue_stop(long object_index, long sound_index);
 short dialogue_sound_get_duration_ticks(long definition_index, s_sound_permutation_reference const *reference, short type);
 
-// Ends the line that the unit is saying and gives up its record in the queue of spoken lines, if it has one.
+// Marks the unit silent and tells the vocalization queue about the interruption if the line has a record.
 // @retail 0x114e80
 void unit_dialogue_stop(long unit_index)
 {

@@ -67,12 +67,9 @@ bool pathfinding_get_edge_normal(s_pathfinding_data const *pathfinding, long edg
 
 #include "firing_position_scoring.h"
 
-// Looks for a corner to take cover at: an end of the edge that is marked as usable (bit 0x10 of the flags for
-// the first vertex, 0x20 for the second) and within 0.4 units of the point on the edge nearest to the
-// position. direction is in world space and optional. With it, the edge must not face against it, and only
-// the end that it leans toward counts. point, normal and side are optional too. point gets the corner, or
-// the nearest point when there is none. side gets 0 for no corner, 1 for the first vertex and 2 for the
-// second. Without direction it is 2 for a corner at the first vertex as well, as in the original.
+// Looks for a marked corner less than 0.4 units along the edge from the nearest point to the position.
+// An optional world direction must not oppose the edge normal. It selects the first end only when
+// directed toward that end, otherwise the second. The optional point and normal use the edge's coordinates.
 // @retail 0x29d7b0
 bool firing_position_find_cover_corner(long index, s_pathfinding_data *pathfinding, s_firing_position_source_record *definition,
 	vector3f const *direction, point3f *point, vector3f *normal, char *side)
@@ -135,6 +132,8 @@ bool firing_position_find_cover_corner(long index, s_pathfinding_data *pathfindi
 						check_start = true;
 						check_end = true;
 					}
+					// Edge flags 0x10 and 0x20 mark the first and second ends. With no match the point
+					// stays at the projection and the optional side stays zero.
 					if (check_start && 0.4f > position && (((byte *)edge)[5] & 0x10))
 					{
 						result = true;
@@ -149,6 +148,7 @@ bool firing_position_find_cover_corner(long index, s_pathfinding_data *pathfindi
 							result = true;
 							position = length;
 						}
+						// Without a direction even a match at the first end changes side from 1 to 2.
 						if (result && side)
 							*side = 2;
 					}

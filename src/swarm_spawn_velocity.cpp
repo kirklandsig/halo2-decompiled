@@ -8,7 +8,6 @@
 struct s_swarm_spawn_slot;
 extern s_swarm_spawn_slot *g_swarm_spawn_slots;
 
-// The two speeds of a spawn slot.
 struct s_swarm_spawn_speed_range
 {
 	byte field_0[0x40];

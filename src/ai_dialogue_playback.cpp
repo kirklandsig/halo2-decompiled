@@ -92,10 +92,9 @@ inline void dialogue_name_override(long *name, long value)
 
 #define TAG_GET_291EA0(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
 
-// Has an actor speak a line, in the variant that belongs to the dialogue definition of its unit, and
-// returns whether there was one. script_index names the command script that waits for the sound; with NONE
-// the actor waits itself. duration gets the seconds it lasts. The playback label comes from the variant,
-// else from the unit, the line or the globals, in this order.
+// Returns true if the first variant matching the unit's dialogue definition has a sound.
+// The command script waits for the line. With script_index NONE the actor holds fire for that long.
+// duration receives seconds. Playback labels take precedence in order of variant, unit, line and globals.
 // @retail 0x291ea0
 bool ai_dialogue_play_actor_line(long line_name, long actor_index, long script_index, real *duration)
 {
@@ -153,6 +152,7 @@ bool ai_dialogue_play_actor_line(long line_name, long actor_index, long script_i
 							{
 								if (variant->sound_index == NONE)
 									break;
+								/* Written this way to match the original's code. */
 								dialogue_name_override(&name, variant->name);
 								dialogue_name_override(&name, variant->name);
 

@@ -17,7 +17,7 @@
 #include <math.h>
 #include <xtl.h>
 
-// A vertex has no velocity: it is the way from previous to position.
+// The change from previous to position supplies the vertex motion for the next step.
 struct s_surface_vertex { point3f position, previous; vector3f normal; };
 struct s_surface_attachment { short vertex, marker, unknown4; };
 // A cloth. origin and speed are those of its object in the last update, pinned has a bit for each vertex that
@@ -108,8 +108,7 @@ void cloth_move_vertices(long);
 void __stdcall cloth_reset_to_rest_shape(long);
 void cloth_delete_if_owner_dead(long);
 
-// Moves every cloth on by a step, without regard to the elapsed time, and deletes those of objects that have
-// long been dead.
+// Advances each cloth by one step regardless of elapsed time, then checks whether to delete it.
 // @retail 0x1168a0
 void __stdcall cloths_update(real elapsed)
 {
@@ -152,7 +151,8 @@ long __stdcall cloth_new(long tag_index, long object_index)
 	return result;
 }
 
-// Deletes a cloth when its object is dead and has not moved in the physics for ten seconds.
+// Deletes the cloth of a dead object if its header is active and its last physics activity
+// was more than ten seconds ago.
 // @retail 0x117080
 void cloth_delete_if_owner_dead(long index)
 {
@@ -189,9 +189,9 @@ bool cloth_is_visible(long index)
 	return result;
 }
 
-// Pairs the markers of the object, at most six and sorted along an axis, with vertices spread evenly over the
-// first column of the cloth. False if the object has no such marker. The original gives only the first four
-// markers their own index, so a fifth or sixth one is taken for the first.
+// Sorts up to six markers along one axis and pairs them with vertices in the first column.
+// Returns false if there are no markers. The original stores marker index zero for the fifth
+// and sixth markers in the original order, so both follow the first marker.
 // @retail 0x1171a0
 bool cloth_choose_attachments(long index)
 {
@@ -258,7 +258,7 @@ bool cloth_place_on_object(long object_index, long index)
 }
 
 // Computes the normal of each vertex of a cloth from the triangles around it. The normals of the last tick
-// are not cleared first, so they still count a little.
+// are not cleared first, so each contributes alongside the new unit normals.
 // @retail 0x117510
 void cloth_update_normals(long index)
 {
@@ -276,7 +276,7 @@ void cloth_update_normals(long index)
 		vector3d_from_points3d(&a->position, &b->position, &v);
 		vector3d_from_points3d(&a->position, &c->position, &u);
 		cross3f(&v, &u, &normal);
-		real length = normalize3d(&normal);   // not used, but needed to match the original's code
+		real length = normalize3d(&normal);   // Written this way to match the original's code.
 		vector3f_add(&a->normal, &normal, &a->normal);
 		vector3f_add(&b->normal, &normal, &b->normal);
 		vector3f_add(&c->normal, &normal, &c->normal);
@@ -285,10 +285,9 @@ void cloth_update_normals(long index)
 		if (normalize3d(&record->vertices[i].normal) == 0.0f) record->vertices[i].normal = *g_real_math_forward3d;
 }
 
-// Pulls the linked vertices of a cloth toward their rest distance, in 1 to 15 passes, more at a higher speed
-// of the object. Both vertices of a link move, or twice as far the one that is not pinned. The length comes
-// from halving the bits of its square, a rough square root. A correction of more than 2 units means that the
-// cloth is out of control: it goes back to its rest shape and the pass does not count.
+// Restores link lengths in 1 to 15 passes, with more passes at higher speeds. A free endpoint
+// moves twice as far if its partner is pinned. Each correction over 2 units before doubling
+// resets the cloth to its rest shape and adds another pass.
 // @retail 0x117790
 void __stdcall cloth_solve_links(long index)
 {
@@ -312,6 +311,7 @@ void __stdcall cloth_solve_links(long index)
 			vector3d_from_points3d(a, b, &delta);
 			real delta_i = delta.i, delta_j = delta.j;
 			real squared = dot3f(&delta, &delta);
+			// Shifting the bits and adjusting the exponent approximates the square root.
 			long bits = (*(long *)&squared >> 1) + 0x1fc00000;
 			real length = *(real *)&bits;
 			if (length < 0.0001f) length = 0.0001f;
@@ -396,10 +396,9 @@ void vector3f_limit_steepness(vector3f const *input, vector3f *output, real angl
 vector3f *random_unit_vector(dword *seed, vector3f *result);
 long game_time_clock_tick_count(void);
 
-// Gives the wind on a cloth. All cloths share its direction, which turns about a random axis by up to 0.15
-// radians once a frame and stays at least 20 degrees away from straight up and down, and its strength, which
-// waves slowly with the time. The definition scales the result.
-// The turn is written out here in a strange order to match the original's code.
+// All cloths share a wind direction that turns by up to 0.15 radians about a random axis once per
+// render frame. Each turn keeps it at least 20 degrees from vertical. Each call adjusts the shared
+// strength with a time wave and scales the result for this cloth.
 // @retail 0x117dd0
 void cloth_get_wind(long index, vector3f *wind)
 {
@@ -416,6 +415,7 @@ void cloth_get_wind(long index, vector3f *wind)
 	{
 		vector3f axis;
 		vector3f const *unit = random_unit_vector(&g_random_seeds->seed, &axis);
+		// The order of the rotation terms matches the original's code.
 		real cross_i = g_cloth_wind_direction.j * unit->k - g_cloth_wind_direction.k * unit->j;
 		real dot = dot3f(&g_cloth_wind_direction, &axis);
 		real cross_j = g_cloth_wind_direction.k * axis.i;
@@ -593,7 +593,6 @@ void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long var
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, old_cull);
 }
 
-// Draws each transparent layer of the material of a cloth.
 // @retail 0x117060
 void __stdcall cloth_draw_transparent_layers(void *submission)
 {

@@ -307,7 +307,7 @@ PRIVATE __forceinline byte *transition_statistics(s_mp_globals *globals)
 
 // Halving each rank drops its tie bit and leaves the number of players or teams ahead.
 // Players who left keep their scores but get no credit for completion (3) or a win (4).
-// A tie for first counts as a win unless everyone ties.
+// A tie for first counts as a win unless everyone ties. A lone free-for-all player counts as a winner.
 // @retail 0x15c6f0
 void game_engine_record_final_scores()
 {

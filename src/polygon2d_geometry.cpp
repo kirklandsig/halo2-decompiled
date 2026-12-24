@@ -23,8 +23,8 @@ struct plane2f
 	real d;
 };
 
-/* Writes the point where the edge crosses the line. Returns false, with nothing written, when the edge runs
-   almost along the line or the output is full. */
+/* Writes the intersection unless the edge's projection onto the normal has magnitude at most 0.0001
+   or the output is full. In either case it returns false without writing. */
 PRIVATE __forceinline bool polygon2d_write_clip_intersection(plane2f const *plane,
 	point2f const *first, point2f const *second, long count, short capacity, point2f *output)
 {
@@ -43,9 +43,9 @@ PRIVATE __forceinline bool polygon2d_write_clip_intersection(plane2f const *plan
 	return false;
 }
 
-/* Clips the polygon against the line, keeping the side the normal points to and the points within epsilon of
-   the line, and returns the new count. The output may be the input array, which then holds at most 128
-   points. Points that do not fit in the output are left out without notice. */
+/* Clips up to 128 points in place or into another array. With no point below -epsilon, it copies all
+   points regardless of capacity. Otherwise it returns 0 unless some distance exceeds epsilon.
+   In a split polygon it keeps the positive side and the epsilon band, writing at most capacity points. */
 // @retail 0x23a430
 short polygon2d_clip_to_line(short count, point2f const *points, plane2f const *plane,
 	real epsilon, short capacity, point2f *output)
@@ -144,7 +144,8 @@ real g_polygon2d_full_turn_radians = g_real_math_two_pi;
 long polygon2d_build_convex_hull(long count, point2f const *points, point2f *hull);
 short polygon2d_get_convex_hull_indices(short count, point2f const *points, short *indices);
 
-/* Returns 0 when all points are the same, 1 when they are on a line, 2 otherwise, and NONE for no points. */
+/* Returns NONE for no points, 0 for a single location, 1 for a line and 2 otherwise.
+   Distances below 0.0001 count as zero, first from the initial point and then from the line. */
 // @retail 0x239b80
 short polygon2d_get_affine_dimension(short count, point2f const *points)
 {
@@ -243,11 +244,9 @@ long polygon2d_build_convex_hull(long count, point2f const *points, point2f *hul
 	return hull_count;
 }
 
-/* Writes the indices of the corners of the convex hull, counterclockwise from the lowest point (the
-   leftmost of several), and returns their number, or 0 when the points lie on one line. From each corner it
-   goes to the point that needs the smallest left turn, the farther one of two in the same direction. When
-   it has taken as many steps as there are points without coming back to the start, it keeps the part
-   between two visits to the same point. */
+/* Walks counterclockwise from the lowest point, favoring the leftmost within tolerance. Collinear
+   points give a count of zero. Each step considers points more than 1/4096 unit away and takes the
+   smallest left turn. Ties favor the start point, then the farther point. */
 // @retail 0x239e50
 short polygon2d_get_convex_hull_indices(short count, point2f const *points, short *indices)
 {
@@ -317,6 +316,7 @@ short polygon2d_get_convex_hull_indices(short count, point2f const *points, shor
 			}
 			else
 			{
+				// If the walk runs out of steps, keep the loop between the first repeated pair of indices.
 				for (short i = 0; i < hull_count; i++)
 				{
 					short j;
@@ -403,15 +403,9 @@ bool polygon2d_is_point_inside(point2f const *points, short count, point2f const
 	return result;
 }
 
-/* Clips the polygon against the line, keeping the side the normal points to, and returns the new count. The
-   output may be the input array, which then holds at most 512 points. A point is added where an edge
-   crosses the line, and a point within epsilon of the first or of the previous output point is dropped. The
-   result is 0 when nothing lies clearly on the kept side or fewer than three points remain, and the
-   unchanged input when nothing lies clearly on the other side. When the output is full, it gets the input
-   back and the result is NONE.
-   point_mask, when given, has a bit for each input point and comes back with a bit for each output point:
-   an input point keeps its bit, a crossing point always has it set. clipped, when given, tells whether an
-   edge crossed the line. */
+/* Clips a nonempty polygon to the side the normal points to. In place, the input limit is 512 points.
+   Retained vertices carry their point_mask bits forward. Intersections set their bits and set clipped.
+   Each new point is dropped if it matches the first or previous output point within epsilon. */
 // @retail 0x23a6f0
 short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)
@@ -485,6 +479,9 @@ short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f cons
 		previous = current;
 		previous_inside = inside;
 	}
+	// Overflow restores the input and returns NONE. Otherwise no distance above epsilon means no polygon.
+	// With a positive distance above epsilon and none below -epsilon, the original count and points
+	// override the three-point minimum. Neither copy restores the mask or checks capacity.
 	if (result != NONE)
 	{
 		if (result < 3)
@@ -504,8 +501,8 @@ short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f cons
 	return result;
 }
 
-// Clips the polygon against every edge of the convex polygon clip and returns the new count; an edge without
-// length is skipped. polygon2d_clip_to_line never returns NONE, so this function does not either.
+// Clips against each edge of the convex polygon, skipping edges shorter than 0.0001. Each call to
+// polygon2d_clip_to_line takes at most 128 input points and never returns NONE.
 // @retail 0x23a2b0
 short polygon2d_clip_to_polygon(short count, point2f const *points, short clip_count,
     point2f const *clip, short capacity, point2f *output, real epsilon)

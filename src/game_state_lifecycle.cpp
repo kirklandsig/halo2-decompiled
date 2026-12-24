@@ -59,9 +59,9 @@ void game_state_bsp_begin(void)
 	ARENA->loaded_level_part = g_scenario_loaded_structure;
 }
 
-/* Called when the countdown to a revert starts. Counts the reverts made within 8 seconds of game time after
-   the last save, as long as there is an older save. At the fifth, the older save takes the place of the
-   last one. A revert after a longer time, or without an older save, sets the count back to 0. */
+/* Counts revert countdowns that start less than 8 seconds of game time after the last save while both
+   saves are available. The fifth selects the older save. Starting a countdown at 8 seconds or later or
+   without both saves resets the count. */
 // @retail 0x123ed0
 void game_state_rollback_done(void)
 {

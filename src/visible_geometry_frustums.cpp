@@ -15,11 +15,9 @@ struct s_visibility_bound_record
     byte padding[3];
 };
 
-// Marks the parts of an entry that lie in the view volumes of one found cluster (section_index). Geometry
-// with a tree of its parts is searched through the tree. An instance in the camera's view uses a second,
-// coarser tree if there is one, which holds whole parts instead of subparts; the list of indices is then more
-// than twice as long as the number of subparts. Geometry without a tree belongs to an object, and the sphere
-// of each part is tested where the object's nodes have moved it.
+// Marks subparts visible through any view volume of the cluster at section_index.
+// In the camera pass an instance uses a second tree of whole parts if the index list has more than
+// two entries per subpart. A hit then marks every subpart of that part.
 // @retail 0x44e90
 void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short section_index)
 {
@@ -92,6 +90,8 @@ void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short sec
     }
     else
     {
+        // Without a tree, move each unmarked subpart's sphere center with its model node.
+        // The radius stays unchanged even when the node scales the center.
         transform4x3f transforms[255];
         byte *tag = g_tag_instances[entry->tag & 0xffff].bytes;
         dword *visible_bits = *(dword **)(entry->draw_context + 4);

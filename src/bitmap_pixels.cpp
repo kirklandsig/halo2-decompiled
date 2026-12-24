@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Works with the pixels of bitmaps in memory: the sizes of formats and mipmap levels, the address of a pixel,
-   reading a pixel of any format as a 32 bit color, and bitmaps that are allocated while the game runs. */
+   reading a pixel as a 32-bit color or a palette index, and allocating bitmaps at run time. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -109,7 +109,6 @@ long bitmap_level_count_pixels(s_bitmap_element const *bitmap, short mipmap_inde
 	return pixels;
 }
 
-// Computes the number of bytes that all mipmap levels of a bitmap take.
 // @retail 0x136490
 long bitmap_count_bytes_all_levels(s_bitmap_element const *bitmap)
 {
@@ -122,7 +121,7 @@ long bitmap_count_bytes_all_levels(s_bitmap_element const *bitmap)
 	return bits * pixels / 8;
 }
 
-// Computes the number of bytes in one row of pixels of a mipmap level.
+// For compressed bitmaps the row size averages the bytes of a block over its four rows.
 // @retail 0x1365a0
 long bitmap_get_row_size(s_bitmap_element const *bitmap, short mipmap_index)
 {
@@ -168,7 +167,6 @@ long bitmap_compute_mipmap_size(short width, short height, short mipmap_index, s
 
 __declspec(noinline) long bitmap_compute_total_size(short width, short height, short depth, short format, short alignment, long mipmap_count);
 
-// Computes the bytes of all mipmap levels of a bitmap with the given size, format and row alignment.
 // @retail 0x1366d0
 long bitmap_compute_total_size(short width, short height, short depth, short format, short alignment, long mipmap_count)
 {
@@ -180,7 +178,8 @@ long bitmap_compute_total_size(short width, short height, short depth, short for
 	return total;
 }
 
-// Allocates a flat bitmap of the given size and format, with memory for its pixels unless flag 0x800 is set.
+// Allocates a flat bitmap. If flag 0x800 is set or pixel allocation fails, the bitmap still comes back
+// with a null base_address.
 // @retail 0x1358e0
 s_bitmap_element *bitmap_allocate_at_run_time(short width, short height, short mipmap_count, short format, word flags)
 {
@@ -337,8 +336,8 @@ static __forceinline real bitmap_display_component(real value)
 	return value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value;
 }
 
-// Reads a pixel of an uncompressed format as 8 bits each of alpha, red, green and blue. Gives 0 for the
-// compressed formats (14 to 16) and for numbers that no format has.
+// Returns an uncompressed pixel as 8 bits each of alpha, red, green and blue. Format 18 returns the
+// palette index instead. Compressed formats (14 to 16) and unknown formats give 0.
 // @retail 0x135ca0
 dword bitmap_decode_pixel(void const *pixels, short format, long index)
 {
@@ -456,9 +455,9 @@ void DecodeBlockRGBA_interpolated__single_pixel(S3TCBlockRGBA_interpolated const
 void bitmap_get_swizzled_offsets(short width, short x, short y, short height, dword *out);
 bool g_bitmap_pixel_read_out_of_bounds;
 
-// Reads the color of a pixel of the mipmap level at pixels, which may be compressed, swizzled or linear. base
-// and size are the memory of the whole bitmap. A compressed block outside of it sets
-// g_bitmap_pixel_read_out_of_bounds, and the first pixel of the bitmap is read instead.
+// Reads a color or palette index from a compressed, swizzled or linear mipmap level at pixels. Only the
+// start of a compressed block is checked against the bitmap memory given by base and size. If it falls
+// outside, the read sets g_bitmap_pixel_read_out_of_bounds and uses the first pixel at base.
 // @retail 0x136140
 dword __fastcall bitmap_read_pixel(void const *base, long size, void const *pixels, short x, word unsigned_y, word unsigned_width, short height, short format, word flags)
 {
@@ -510,9 +509,9 @@ __forceinline long bitmap_round(real value)
 	return result;
 }
 
-// Gets the color of the nearest pixel at texture coordinates that wrap. A detail of 1 reads the full size
-// level and lower values read smaller ones. Of a volume only the first slice is read, of a cube map only the
-// first face. Gives opaque white when the pixels are not in memory.
+// Samples the nearest pixel at wrapping texture coordinates on the first slice or face. Detail from 1 to 0
+// selects levels from full size to the smallest by rounding to the nearest level. Format 18 gives a palette
+// index. Missing pixels give opaque white.
 // @retail 0x1362b0
 dword bitmap_sample_color(s_bitmap_element const *bitmap, point2f const *uv, real detail)
 {

@@ -25,7 +25,7 @@ public:
 	virtual screen_load_proc get_load_proc();
 
 	/* Modes 0 and 1 start campaign and split-screen sessions. Modes 2 and 3 open the system link
-	   squad browser and the Xbox Live menu. Mode 4 joins a game by invitation. */
+	   squad browser and the Xbox Live menu. Mode 4 requires an online login to join by invitation. */
 	long mode;
 };
 
@@ -282,7 +282,8 @@ bool __stdcall signin_screen_back_confirmed(long controller)
 	return true;
 }
 
-/* A or Start opens the profile list. An invitation or an active online connection selects online sign-in.
+/* A or Start requests the profile list. An invitation or an existing login selects online sign-in.
+   If online play is required and the network is down, a dialog takes the place of the list.
    B or Back asks to return to Press Start only if nobody has signed in. */
 // @retail 0x252a67
 bool signin_screen_join_pressed(c_4way_signin_screen *screen, s_widget_event *event)
@@ -318,7 +319,8 @@ c_ui_screen *__stdcall network_squad_browser_screen_load_system_link(s_screen_pa
 
 
 /* A or Start continues to the selected game or menu. B or Back leaves the screen for the last player.
-   With several players signed in, a player can sign out only after their guests leave. */
+   With several players signed in, a player can sign out only after their guests leave.
+   Invitation mode skips the sign-out confirmation dialog. */
 // @retail 0x25286d
 bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event *event)
 {

@@ -64,6 +64,7 @@ void c_havok_transform_agent::cleanup()
 	((c_havok_single_child_owner *)this)->havok_transform_agent_cleanup();
 }
 
+// The symmetry test shares the stream writer's query method, which always returns false through result.
 void c_havok_transform_agent::is_symmetric(bool *result)
 {
 	((c_havok_stream_writer *)this)->c_havok_stream_writer::query(result);

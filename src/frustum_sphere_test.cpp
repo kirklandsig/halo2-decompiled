@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The test whether a sphere lies outside, across or inside a view frustum, by the bounds and the six planes
-   of the frustum. */
+/* The visibility search uses the bounds and six planes of a view frustum to rule out spheres and
+   the sides and far plane to test containment. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -24,8 +24,9 @@ struct s_sphere_frustum
 	plane3f planes[6];
 };
 
-// Returns 0 for a sphere outside the frustum, 2 for one that is fully inside and 1 otherwise. A sphere that
-// crosses the near plane may still count as fully inside.
+// Returns 0 if the bounds or any plane exclude the sphere. Otherwise, 2 means the sphere lies strictly
+// inside the four sides and the far plane, even if it crosses the near plane. A result of 1 means
+// possible contact, including tangency to a side or the far plane.
 // @retail 0x181800
 long frustum_classify_sphere(s_sphere_frustum const *frustum, point3f const *center, real radius)
 {

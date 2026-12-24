@@ -245,7 +245,7 @@ __forceinline __m128 havok_triangle_distance_inverse_sqrt(__m128 const &value)
 
 // A projection within the face tolerance gives the perpendicular distance and returns 0.
 // Otherwise the nearest point on the candidate edges gives the distance and the query returns 1.
-// In both cases the normal faces the query point.
+// The normal faces the query point. At zero face distance the cross product keeps its sign.
 // @retail 0x308d90
 int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const *corners, float const *terms, s_havok_point_triangle_distance *out)
 {

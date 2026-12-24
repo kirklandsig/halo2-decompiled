@@ -15,8 +15,6 @@
 #include "globals.h"
 #include "player_slot_sign_in.h"
 
-/* ---- globals ---- */
-
 #if !GAME_BUILD // in the PC version, fields of the window manager (globals.h)
 char g_window_manager_shell_mode;
 extern dword g_window_manager_time_ms;
@@ -24,8 +22,6 @@ real g_window_manager_near_depth;
 real g_window_manager_reference_depth;
 real g_window_manager_far_depth;
 #endif
-
-/* ---- externals ---- */
 
 bool online_is_logged_on();
 long window_manager_focused_screen_id(void);
@@ -45,12 +41,12 @@ void window_channel_load_menu_background(c_window_channel *channel);
 bool window_channel_can_accept_input(c_window_channel *channel);
 void window_channel_draw_screen(c_ui_screen *screen, long window);
 
-/* rounds to the nearest whole number */
+/* This rounds to the nearest whole number. */
 #define REAL_TO_LONG(x, result) __asm { fld x } __asm { fistp result }
 
 /* ---- the base channel ---- */
 
-// Starts with the shared index 4; window_manager_initialize gives each window its own.
+// Each window starts at the shared index 4 until window_manager_initialize assigns its index.
 // @retail 0x234e43
 c_window_channel::c_window_channel() :
 	controller_slot_index(4),
@@ -77,6 +73,7 @@ void c_window_channel::reset()
 	dispose();
 }
 
+// Releases all three screens, including any waiting to open or still closing.
 // @retail 0x234e81
 void c_window_channel::dispose()
 {
@@ -146,9 +143,9 @@ void c_window_channel::update()
 		previous->v3();
 }
 
-// Draws the screens. While a screen has another window in use behind it, what is behind is first tinted and
-// blurred, as strongly as the screen has faded in. During a game (shell modes 0 and 1) nothing is blurred,
-// and the current screen tints the view even without another window, except for screen 0xd4.
+// Adds the fades of screens that pass screen_higher_channel_window_in_use and caps the tint and blur at
+// full strength. In game modes 0 and 1 there is no blur. If no screen passes the test in those modes,
+// the current screen still tints the view unless its ID is 0xd4.
 // @retail 0x234f8c
 void c_window_channel::render(long window)
 {
@@ -209,7 +206,7 @@ void c_window_channel::render(long window)
 	}
 	else
 	{
-		/* without the interface globals, a very dark blue at up to three quarters of full strength */
+		/* Without the interface globals, the tint is dark blue at up to 75 percent opacity. */
 		long alpha;
 		real value = (real)(fade * 191.25);
 		REAL_TO_LONG(value, alpha);
@@ -244,7 +241,7 @@ void c_window_channel::set_next(c_ui_screen *screen, s_screen_parameters *new_re
 	(s_screen_parameters &)request = *new_request;
 }
 
-// Goes back: closes the current screen, which must exist, unless it is closing already.
+// Going back requires a current screen and starts its closing animation unless it is already closing.
 // @retail 0x2351d4
 void c_window_channel::v7()
 {
@@ -301,7 +298,7 @@ void c_window_channel::v10()
 
 /* ---- helpers the window manager calls ---- */
 
-/* the widget or its nearest ancestor that takes the user's input, or null */
+/* Returns the first widget that accepts this user's input, starting at the widget and moving up. */
 static __forceinline c_ui_widget *widget_parent_for_user(c_ui_widget *screen, long user)
 {
 	long users = 1 << user;
@@ -384,7 +381,7 @@ void window_channel_close_current_screen(c_window_channel *channel)
 
 /* ---- the main menu's background ---- */
 
-// Starts without a state; a change between states takes 250 milliseconds.
+// A change between background states takes 250 milliseconds.
 // @retail 0x234c64
 c_menu_background_channel::c_menu_background_channel()
 {
@@ -416,10 +413,9 @@ void c_menu_background_channel::dispose()
 	state = NONE;
 }
 
-// Fades the background with the screen that has the focus in the shared menu window. The state is 0 for none
-// or the start prompt (9), 1 for the main menu (6), 2 for level select (11), settings (19), sign-in (30) and
-// the Xbox Live menu (186), and 3 for all others. The background is hidden (scale 0) in states 0 and 1 and
-// shown (scale 1) in 2 and 3. It fades in on the way up to state 2 and fades out on the way down to state 1.
+// The focused shared menu sets the background state. No focus or Start (9) gives 0, and Main Menu (6)
+// gives 1. Level Select (11), Settings (19), sign-in (30) and Xbox Live (186) give 2. All others give 3.
+// It fades in from 0 or 1 to 2 and out from 2 or 3 to 1. State 0 hides it and 3 shows it immediately.
 // @retail 0x234ccd
 void c_menu_background_channel::update()
 {
@@ -578,7 +574,7 @@ void window_channel_push_request(c_screen_history_channel *channel, s_screen_par
 	}
 }
 
-// Frees the screens and the history. After v9 the history is kept, once.
+// Frees the screens and clears the history unless v9 called for the history to survive this disposal.
 // @retail 0x23548f
 void c_screen_history_channel::dispose()
 {
@@ -683,6 +679,7 @@ void c_screen_history_channel::v9()
 
 /* ---- the window in front, for dialogs such as the one to reconnect a controller ---- */
 
+// The same eight bytes are cleared twice to match the original's code.
 // @retail 0x235795
 c_priority_dialog_channel::c_priority_dialog_channel()
 {
@@ -697,8 +694,6 @@ void c_priority_dialog_channel::update()
 		memset(&m38, 0, 8);
 	c_window_channel::update();
 }
-
-/* ---- the online prompt and notices ---- */
 
 /* Gets the fade of the main menu's background as a widget animation: its two keyframes, their time together
    in milliseconds (value) and a count whose sign is the direction to play them in. NONE gets no keyframes. */
@@ -727,6 +722,8 @@ void *c_menu_background_channel::get_transition(short index, long *value, short 
 c_dialog_window_channel::c_dialog_window_channel()
 {
 }
+
+/* ---- the online prompt and notices ---- */
 
 // @retail 0x2357d9
 c_online_notification_channel::c_online_notification_channel()
@@ -760,7 +757,7 @@ void window_channel_clear_notifications(c_online_notification_channel *channel)
 	}
 }
 
-/* the slot after this one, or NONE after the last */
+/* Returns NONE after the last controller slot. */
 static inline long channel_slot_next(long index)
 {
 	long result = NONE;
@@ -770,7 +767,7 @@ static inline long channel_slot_next(long index)
 	return result;
 }
 
-/* the sender's name of a message entry ("" for none) */
+/* A missing message gives an empty sender name. */
 inline char const *message_entry_get_name(s_entry const *entry)
 {
 	char const *name = "";
@@ -820,8 +817,8 @@ void window_channel_show_notification(c_online_notification_channel *channel, lo
 	}
 }
 
-/* Keeps the notification screen up while any slot's time lasts, then closes it. With no screen up, opens it
-   on the first slot whose time has started. */
+/* Opens the first slot with a nonzero deadline, without checking for expiry until the next update.
+   The same message stays on screen until all slots' deadlines have passed. */
 // @retail 0x235abc
 void window_channel_update_notification(c_online_notification_channel *channel)
 {
@@ -920,8 +917,8 @@ struct s_player_slot_messages_changed_view
 	byte unknown46e[0xc70 - 0x46e];
 };
 
-/* Once a second, takes a waiting notice for each user of the online service and keeps the message that was
-   sent last. Once a user has no more notices waiting, that message shows for five seconds. */
+/* Polls at most once a second and keeps each online user's newest message by send time.
+   When a poll finds no more notices for that user, it starts a five-second timer if none is running. */
 // @retail 0x2359ce
 void window_channel_poll_notifications(c_online_notification_channel *channel)
 {
@@ -1033,8 +1030,8 @@ int __cdecl screen_compare_widget_depth(void const *a, void const *b)
 	return result;
 }
 
-// Draws the screen's visible widgets back to front, leaving out those outside the window manager's depth
-// range. The screen's v22 runs before the widgets are drawn and its v23 after them.
+// Skips drawing during a screen transition. Otherwise draws visible widgets within the window manager's
+// depth range back to front. The screen's v22 runs before the widgets are drawn and its v23 after them.
 // @retail 0x2353a5
 void window_channel_draw_screen(c_ui_screen *screen, long window)
 {

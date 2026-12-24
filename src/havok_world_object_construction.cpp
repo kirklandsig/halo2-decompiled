@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // A new object starts outside the physics world with its broad phase type set.
-// It retains its collision shape, if supplied, until destruction.
+// It retains its collision shape, if supplied, until the shape is replaced or the object is destroyed.
 #include "havok_world_object.h"
 
 // The owner pointer lets collision callbacks find the world object from its collidable body.

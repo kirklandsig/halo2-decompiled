@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* Creates the textures and palettes of the graphics device, and holds the palettes of the current lightmap.
-   It also releases the small render targets and placeholder textures that src/render_device.cpp creates. */
+   It also releases the small render targets and fallback textures that src/render_device.cpp creates. */
 
 #include "surface_resource_pairs.h"
 #include "palette_cache_storage.h"
@@ -102,7 +102,7 @@ struct s_palette_tag_data
 	s_palette_group *groups;
 };
 
-/* the element of the scenario for a structure bsp, with the index of its lightmap tag */
+/* Each structure BSP in the scenario gives the index of its lightmap tag here. */
 struct s_palette_source
 {
 	byte unknown00[0x1c];
@@ -277,7 +277,7 @@ void lightmap_palette_select(long stage, long index)
 	}
 }
 
-// Returns a color of a lightmap palette, or a fixed color if there is no such palette.
+// Uses the low byte of entry to pick a color. An invalid palette index returns 0xff4060.
 // @retail 0x15cd0
 dword lightmap_palette_get_color(long index, dword entry)
 {

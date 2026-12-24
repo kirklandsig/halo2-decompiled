@@ -116,7 +116,8 @@ extern short g_havok_default_material_index;
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 // A swept shape uses its child for the material lookup. Shape data takes priority over entity data.
-// Values from 1 through 16 in the shape's user data are numbers and cannot supply a material pointer.
+// Structure shapes require a valid surface material index. On other shapes, user data values
+// from 1 through 16 are numbers and cannot supply a material pointer.
 // @retail 0x182b90
 void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 	real *friction, real *restitution, short *material)

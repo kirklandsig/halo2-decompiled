@@ -19,7 +19,7 @@ struct s_online_round_state
 	/* set while a round runs when it has to end early: online_round_update then reports a registered round
 	   without results */
 	bool should_end_early;
-	/* passed with the report (online_round_report's last argument), which then holds no statistics */
+	/* When true, the last argument to online_round_report suppresses all statistics. */
 	bool should_skip_statistics;
 	/* the key the round is registered with; reporting and extending the round pass it again */
 	s_session_id round_key;
@@ -27,7 +27,8 @@ struct s_online_round_state
 	s_session_id session_id;
 	/* the pending register or report task */
 	long task;
-	/* when the round was registered or last extended */
+	/* Registration starts the timer in milliseconds. Each completed extension attempt resets it,
+	   even when the service is unavailable. */
 	long extend_time;
 	/* the pending extend task */
 	long extend_task;

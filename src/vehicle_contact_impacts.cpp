@@ -21,11 +21,9 @@ long impact_new(s_impact_data const *data, long type);
 void impact_set_contact(s_impact *impact, s_impact_data const *data, vector3f const *vector, real unknown44, bool unknownf);
 void vehicle_release_contact_impacts(long const *object_index, long type, bool preserve);
 
-// Finds the impact of a friction point (its index is data->type) or makes a new one; returns its index, or
-// -1 if there is no room. Before a new one is made, the point's earlier impacts each lose a reference,
-// unless data asks for a shared sound. An impact without a shared sound gets the contact's place and
-// motion: vector is the direction of the slip, scale its speed above the point's sliding speed, flag
-// whether it brakes or is locked.
+// Returns an existing or new impact index, or NONE if there is no room. data->type is the point index.
+// Shared sounds match by material pair across points. The caller updates their motion.
+// Otherwise vector gives slip direction, scale gives excess slip speed and flag marks braking or locking.
 // @retail 0x2078f0
 long vehicle_update_contact_impact(long const *object_index, s_impact_data const *data, vector3f const *vector, real scale, bool flag)
 {
@@ -41,6 +39,7 @@ long vehicle_update_contact_impact(long const *object_index, s_impact_data const
 	if (index == NONE)
 	{
 		real strength = impact_distance_squared_to_nearest_player(&data->position, 1);
+		// Unless the sound is shared, release a reference to earlier impacts for this point.
 		vehicle_release_contact_impacts(object_index, data->type, data->is_shared_sound);
 		if (!havok_component_impact_make_room(NONE, component, strength))
 			goto done;

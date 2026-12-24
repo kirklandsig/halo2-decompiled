@@ -97,7 +97,7 @@ byte sound_get_packed_cluster_audibility(short cluster_a, short cluster_b, s_str
 	return 0;
 }
 
-/* tells whether two clusters are cut off from each other, so that no sound carries between them */
+/* Tests the pair's bit in the audibility table or bit 7 of its packed byte when the table is absent. */
 // @retail 0x249c20
 bool sound_cluster_pair_is_blocked(s_structure_bsp_view *bsp, long cluster_a, long cluster_b)
 {
@@ -167,9 +167,9 @@ void sound_cluster_get_door_mask(s_structure_bsp_view *bsp, dword *bits, long in
 	}
 }
 
-/* Returns how far sound travels between two clusters: 0 within one cluster, 256 at the most, which callers
-   take as out of hearing. In the table 0 stands for 0, 255 for 256, and the values between are spread over
-   the level's own range of distances. The test is repeated to match the original's code. */
+/* Returns 0 within a cluster. Between clusters, table values 1 through 254 span the level's distance
+   range. Values 0 and 255 give 0 and 256 world units respectively. Sound source updates treat 256 as
+   out of hearing. The repeated cluster test matches the original's code. */
 // @retail 0x249d60
 real sound_cluster_pair_distance(s_structure_bsp_view *bsp, long cluster_a, long cluster_b)
 {

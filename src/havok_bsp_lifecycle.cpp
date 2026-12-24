@@ -58,9 +58,9 @@ void havok_world_dispose();
 void havok_recover_pending_islands();
 void havok_components_dispose();
 
-// Creates the listeners and the world, empties the pools of impacts and components, and adds the body of the
-// level and those of the objects. Until the world exists, Havok's memory comes from the start-up buffer
-// (g_havok_memory_phase 1), after that from the main pools (2).
+// Clears the impact and component pools, creates the listeners and world, and adds the level and objects.
+// Allocation starts in the startup buffer (g_havok_memory_phase 1). After world creation it switches to
+// the main pools (phase 2) unless g_havok_memory_mode_locked is set.
 // @retail 0x1c2690
 void havok_start_structure_simulation()
 {
@@ -91,9 +91,8 @@ void havok_start_structure_simulation()
  g_impact_component_iterator.iterator.datum_index = NONE;
 }
 
-// Removes the bodies of the objects and of the level, destroys the world and the listeners and shuts Havok
-// down. g_havok_cleanup_in_progress is set meanwhile, so that nothing else starts to free physics memory. For
-// the same reason havok_recover_pending_islands does nothing when it is called here.
+// Removes the object and level bodies, destroys the world and listeners, and shuts Havok down.
+// While g_havok_cleanup_in_progress is set, havok_recover_pending_islands skips recovery.
 // @retail 0x1c27a0
 void havok_stop_structure_simulation()
 {

@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Two helpers for the movement of a biped: one marks it as airborne at the start of a jump or a throw, the
-   other moves it by an offset while an animation controls its position. */
+/* Marks a biped airborne for jumps, strong damage impulses and vehicle exits. Also applies movement
+   offsets when an animation controls the biped's position. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -22,7 +22,7 @@ long biped_get_default_physics_mode(long object_index);
 void biped_set_flying_physics(long object_index);
 void biped_set_death_physics(long object_index);
 
-/* rounds to an integer in the processor's current rounding mode */
+/* Rounds to an integer in the processor's current rounding mode. */
 __forceinline long e57e0_round(real value)
 {
 	long result;
@@ -62,7 +62,7 @@ void biped_apply_animation_offset(long object_index, vector3f const *offset, boo
 			point3f const *position = (point3f const *)(biped + 0x64);
 			point3f point;
 
-			/* x is read in another way than y and z to match the original's code */
+			/* The different read of x matches the original's code. */
 			point.x = *(real const *)(biped + 0x64) + offset->i;
 			point.y = position->y + offset->j;
 			point.z = position->z + offset->k;

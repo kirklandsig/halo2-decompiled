@@ -32,7 +32,7 @@ struct s_session_search_result
 	bool qos_valid;            /* The online probe returned measurements. */
 	byte unknown46[2];
 	long qos_status;           /* The search reads results only when the probe status changes. */
-	s_qos_result qos;          /* The data points into the probe reply and carries the description. */
+	s_qos_result qos;          /* The search clears the reply pointer after trying to decode the description. */
 	/* A changed system link reply or a successful online decode sets this flag. */
 	bool description_changed;
 	byte unknown6d[3];

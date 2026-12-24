@@ -1,5 +1,5 @@
-/* The map cache compares names by their lowercase .map paths. Paths starting with t:\ or w:\ keep
-   their folders. All other names resolve to files in d:\maps. */
+/* The map cache compares lowercase .map paths. Only a literal t:\ or w:\ prefix keeps the folders.
+   Other names resolve to files in d:\maps. After any leading dots, the first dot ends the name. */
 
 #ifndef MAP_FILE_PATH_H
 #define MAP_FILE_PATH_H

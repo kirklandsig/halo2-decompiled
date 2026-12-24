@@ -11,7 +11,6 @@ struct s_1870a0
     byte field_0[0x24];
 };
 
-/* the simulation's world; it is not running while its state is 0 */
 struct s_player_control_world_view
 {
     byte field_0[8];
@@ -21,8 +20,9 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 void simulation_world_submit_local_actions(c_simulation_world_state *world, s_player_action *actions, dword mask);
 long player_get_index(long local_player_index);
 
-// Builds an action for each local player and submits them with a mask of the users that have one. While the
-// simulation is halted they are built but not submitted. The first time is real, the second is game time.
+// Each mask bit marks a user with an action. Actions are still built when the simulation is halted
+// or the world state is zero, but neither case allows submission. frame_seconds measures real time
+// and elapsed_seconds measures game time.
 // @retail 0x1870a0
 void __stdcall player_control_submit_local_actions(real frame_seconds, real elapsed_seconds)
 {

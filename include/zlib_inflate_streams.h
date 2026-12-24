@@ -62,7 +62,7 @@ struct s_inflate_state
 			dword computed; /* from the output */
 			dword expected; /* from the input */
 		} check;
-		dword marker; /* set on an error: 5 for a bad header or checksum, otherwise 0 */
+		dword marker; /* A bad header or checksum sets 5. Bad block data or a missing dictionary sets 0. */
 	} sub;
 	long raw;
 	dword window_log;
@@ -91,8 +91,8 @@ struct s_inflate_stream
 typedef char assert_inflate_stream_size[(sizeof(s_inflate_stream) == 0x38) ? 1 : -1];
 typedef char assert_inflate_state_size[(sizeof(s_inflate_state) == 0x18) ? 1 : -1];
 
-/* The modes of an inflate stream, in the order it goes through them. The number at the end of a dictionary or
-   check mode is the count of checksum bytes still to read; the highest byte comes first. */
+/* Raw streams start at _inflate_block_data and skip the final checksum. In dictionary and check modes
+   the suffix counts checksum bytes left to read, most significant byte first. */
 enum
 {
 	_inflate_method = 0,

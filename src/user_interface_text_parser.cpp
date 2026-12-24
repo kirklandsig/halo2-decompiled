@@ -1,8 +1,8 @@
 // @flags /O1 /Oi /arch:SSE /Gr
+/* Expands special characters in screen text. The private use range (0xe000 to 0xf8ff) includes glyphs
+   such as controller buttons and codes for values such as the map name, game type, gamertag and time.
+   Emoticons in a text become glyphs too. */
 #include "view_context_storage.h"
-/* Fills in the special characters of the texts on the screen. A character of the private use area (0xe000 to
-   0xf8ff) is either a glyph, such as a controller button, or stands for a value: the map's name, the game
-   type, a player's gamertag, the time and so on. Emoticons in a text become glyphs too. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -95,7 +95,7 @@ void title_name_get(wchar_t *name, long name_length, dword title_id);
 struct s_new_hud_visibility_view;
 extern s_new_hud_visibility_view *g_new_hud_state;
 
-/* the parts of the hud's game state that the texts of the hud read */
+/* These fields supply values for HUD text. */
 struct s_game_engine_globals_view
 {
 	byte unknown000[0x1b0];
@@ -105,10 +105,10 @@ struct s_game_engine_globals_view
 	void *scoreboard;
 };
 
-/* The settings of a controller (0x1c bytes). buttons has the physical button of each action, in the order of
-   the button_ entries in the table below: 0 to 3 are A, B, X and Y, 4 black, 5 white, 6 and 7 the left and
-   right trigger, 8 to 11 the directional pad, 12 start, 13 back, and 14 and 15 a press of the left and right
-   stick. */
+/* Each controller has 0x1c bytes of settings. The 16 entries in buttons follow the actions from jump
+   through cancel in the table below. Values 0 to 3 mean A, B, X and Y, 4 and 5 black and white, 6 and 7
+   the left and right triggers, 8 to 11 the directional pad, 12 and 13 start and back, and 14 and 15
+   presses of the left and right sticks. */
 struct s_button_layout
 {
 	byte unknown00[8];
@@ -117,10 +117,10 @@ struct s_button_layout
 	byte unknown1a[2];
 };
 
-/* starts with the settings of the four controllers */
+/* The first four records hold the controller settings. */
 extern byte g_input_gamepad_globals[];
 
-/* a player (0x21c bytes) */
+/* Each 0x21c-byte player record identifies the input user whose controller settings apply. */
 struct s_player_view
 {
 	byte unknown000[0x24];
@@ -154,7 +154,7 @@ extern dword g_window_manager_time_ms;
    the character itself, so that one procedure can serve several of them. */
 typedef void (__stdcall *text_parse_proc)(long string_handle, word *buffer);
 
-/* a special character: its name, its code and the procedure that writes its text (none for a glyph) */
+/* Each entry pairs a name and character code with a procedure that supplies text. Glyphs need none. */
 struct s_text_parse_entry
 {
 	const wchar_t *name;
@@ -162,14 +162,13 @@ struct s_text_parse_entry
 	text_parse_proc proc;
 };
 
-/* an emoticon and its glyph */
 struct s_emoticon
 {
 	const wchar_t *text;
 	long character;
 };
 
-/* the variant of the session or, without one, the variant being edited */
+/* Falls back to the variant being edited when the session has none. */
 static inline s_game_variant *get_game_variant()
 {
 	s_game_variant *variant = (s_game_variant *)network_session_interface_get_data_4db0();
@@ -185,8 +184,6 @@ static inline void parse_copy(word *buffer, const wchar_t *string)
 {
 	name_buffer_set((s_name_buffer *)buffer, string);
 }
-
-/* ---- the texts of the special characters ---- */
 
 /* Turns the private use characters among the first count characters of a string into boxes. */
 // @retail 0x22d28d
@@ -388,13 +385,13 @@ void __stdcall parse_teams_enabled(long string_handle, word *volatile buffer)
 	}
 }
 
-/* the vehicle set and the build number show nothing */
+/* The vehicle set and build number leave the replacement empty. */
 // @retail 0x22d82c
 void __stdcall parse_nothing(long string_handle, word *buffer)
 {
 }
 
-/* This always shows one and the same text, which is also the name of the second difficulty. */
+/* The weapon set always uses the same text as the second difficulty. */
 // @retail 0x22d67c
 void __stdcall parse_weapon_set(long string_handle, word *buffer)
 {
@@ -436,7 +433,7 @@ void __stdcall parse_player_profile_name(long string_handle, word *buffer)
 	parse_copy(buffer, (wchar_t *)&profile.data[2]);
 }
 
-/* The gamertag of one of the four local players. */
+/* Codes 0xe429 through 0xe42c select the four local gamertags. Other codes also select player four. */
 // @retail 0x22d6ee
 void __stdcall parse_player_gamertag(long string_handle, word *buffer)
 {
@@ -495,7 +492,7 @@ void __stdcall parse_matchmaking_countdown(long string_handle, word *buffer)
 	}
 }
 
-/* A glyph while there is downloadable content that nobody has looked at, otherwise nothing. */
+/* Shows the new content glyph while there are unseen downloads. */
 // @retail 0x22d7a1
 void __stdcall parse_new_content(long string_handle, word *buffer)
 {
@@ -523,7 +520,7 @@ void __stdcall parse_map_load_percent(long string_handle, word *buffer)
 	unicode_string_format(buffer, (const word *)L"%d", (long)(progress * 100.0f));
 }
 
-/* The name of the player who holds up the lobby's countdown. */
+/* Shows the last player to delay the countdown if the party still has that player's details. */
 // @retail 0x22d80b
 void __stdcall parse_name_of_last_person_to_delay_countdown(long string_handle, word *buffer)
 {
@@ -719,7 +716,7 @@ void __stdcall parse_hud_betraying_player(long string_handle, word *buffer)
 	}
 }
 
-/* The own score, the rival's score, the variant's name or the clock, as the hud shows them. */
+/* Shows the player's score, the rival's score, the variant name or the clock as on the HUD. */
 // @retail 0x22da65
 void __stdcall parse_hud_scoreboard(long string_handle, word *buffer)
 {
@@ -754,8 +751,8 @@ void __stdcall parse_target_player_gamertag(long string_handle, word *buffer)
 	}
 }
 
-/* The number of players in the party or in the match, whichever is larger. There is one text for each number
-   from 0 to 16. The count does not go back to 0: the text shown last stays instead. */
+/* Shows the larger of the party and match counts, capped at 16. A nonpositive count leaves the
+   last positive count on screen, or 0 if there has been none. */
 // @retail 0x22dad1
 void __stdcall parse_game_player_count(long string_handle, word *buffer)
 {
@@ -890,7 +887,7 @@ void __stdcall parse_blocks(long string_handle, word *buffer)
 	unicode_string_format(buffer, (const word *)L"%d", blocks);
 }
 
-/* The left or right stick in motion: three glyphs take turns, each for a third of half a second. */
+/* Each stick cycles through three glyphs every 500 milliseconds, changing at 166 and 333 milliseconds. */
 // @retail 0x22e1ed
 void __stdcall parse_animating_thumbstick(long string_handle, word *buffer)
 {
@@ -1162,7 +1159,7 @@ void __stdcall parse_stick(long string_handle, word *buffer)
 }
 
 #pragma pack(push, 4)
-/* the target player, as the window manager keeps it (0x78 bytes); type is 1 for a player, 2 for a friend */
+/* The window manager stores a 0x78-byte target record. Type 1 selects a player and 2 a friend. */
 struct s_target_player
 {
 	long type;
@@ -1170,7 +1167,7 @@ struct s_target_player
 	byte unknown0c[0x78 - 0xc];
 };
 
-/* the clan of the target player (0x6a2 bytes); xuid is 0 when there is none */
+/* The target player's 0x6a2-byte clan record has a zero xuid when there is no clan. */
 #pragma pack(push, 2)
 struct s_player_identity_view
 {
@@ -1180,7 +1177,7 @@ struct s_player_identity_view
 };
 #pragma pack(pop)
 
-/* a player's membership of a clan (0x92 bytes); level is the player's rank, 0 to 3 */
+/* The first 0x92 bytes hold the player's clan membership. The rank ranges from 0 to 3. */
 struct s_clan_view
 {
 	unsigned __int64 clan_id;
@@ -1190,7 +1187,7 @@ struct s_clan_view
 };
 #pragma pack(pop)
 
-/* The name of the target player's clan. */
+/* Shows the stored clan name only if both the selected player or friend and the clan have IDs. */
 // @retail 0x22dfa9
 void __stdcall parse_target_player_clan_name(long string_handle, word *buffer)
 {
@@ -1221,7 +1218,7 @@ selected:
 	}
 }
 
-/* The name of the title that the target player is playing. */
+/* Looks up the game title for a selected player or friend with a nonzero ID and title ID. */
 // @retail 0x22e001
 void __stdcall parse_target_player_game_title_name(long string_handle, word *buffer)
 {
@@ -1353,9 +1350,7 @@ void __stdcall parse_year(long string_handle, word *buffer)
 	unicode_string_format(buffer, (const word *)L"%d", (*(SYSTEMTIME *)g_window_manager.message_local_time).wYear);
 }
 
-/* ---- the tables ---- */
-
-/* the emoticons and their glyphs, some of which are the game's own (0xe000 to 0xe004) */
+/* Emoticons use ordinary symbols and the game's glyphs 0xe000, 0xe001, 0xe002 and 0xe004. */
 const s_emoticon g_parse_emoticon_table[] =
 {
 	{ L":)", 0x263b },
@@ -1510,7 +1505,7 @@ extern wchar_t const g_parse_new_content_token[] = L"new-content";
 extern wchar_t const g_parse_map_load_percent_token[] = L"map_load_percent";
 extern wchar_t const g_parse_dual_fire_binding_token[] = L"button_dual_fire";
 
-/* all special characters; one without a procedure is a glyph and stays in the text */
+/* Characters without a substitution procedure stay in the text as glyphs. */
 s_text_parse_entry g_ui_text_substitutions_table[] =
 {
 	{ g_parse_ampersand_name, 0x26, 0 },
@@ -1646,9 +1641,9 @@ s_text_parse_entry g_ui_text_substitutions_table[] =
 	{ g_parse_dual_fire_binding_token, 0xe45e, parse_button }
 };
 
-/* Replaces the special characters and emoticons of a string by their texts. A text is left out if the string
-   would reach maximum_length with it. After a replacement the search goes on at the text's second character,
-   so what was put in is searched too. After an empty text it passes over one character of the string. */
+/* Expands special characters and converts emoticons to glyphs in place. If the new length would reach
+   or exceed maximum_length, the original text stays. The scan always advances one character, so it
+   checks inserted text after its first character and skips the next character after an empty replacement. */
 // @retail 0x22d2ee
 void parse_text_substitutions(word *string, long maximum_length)
 {
@@ -1713,7 +1708,7 @@ replace:
 	}
 }
 
-/* Fills in a string of at most 255 characters, in place. */
+/* Expands the first 255 characters in place. The destination needs room for 256 including the zero. */
 // @retail 0x22d2b7
 void parse_text(word *string)
 {

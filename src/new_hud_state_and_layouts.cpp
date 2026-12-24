@@ -46,7 +46,6 @@ struct s_new_hud_drawn_status
 
 s_new_hud_drawn_status g_new_hud_drawn_statuses[4];
 
-// Stores the opacity of the HUD of a local player.
 // @retail 0x139296
 void new_hud_set_opacity(long user_index, real value)
 {
@@ -95,7 +94,6 @@ void new_hud_clear_drawn_status(long index)
 	g_new_hud_drawn_statuses[index].indices[6] = NONE;
 }
 
-// Clears the HUD status last drawn for all four local players.
 // @retail 0x13ac30
 void new_hud_clear_all_drawn_statuses(void)
 {
@@ -158,9 +156,9 @@ bool game_engine_player_has_shields(long player_index);
 void new_hud_apply_sound_flags(long local_player_index, dword state, s_interface_sound_block const *block,
 	long *sounds, word *playing);
 
-// Plays or stops the sounds for the shield and for target locks. The state bits are 1 recharging, 2 falling,
-// 4 below a quarter, 8 empty, 0x100 locking on and 0x200 locked on. The dead and cutscenes get no sounds, and
-// in multiplayer a shield that is still full or above does not count as falling.
+// Shield and lock sounds require a living player with shields and a known shield level outside cutscenes.
+// Bits 1, 2, 4 and 8 mean recharging, falling, above zero but below a quarter, and empty. Multiplayer
+// ignores falls to full or higher. Bits 0x100 and 0x200 mean acquiring and holding a target lock.
 // @retail 0x13a720
 void new_hud_update_warning_sounds(long user_index, s_hud_shield_status_view const *status)
 {
@@ -248,8 +246,9 @@ s_object *object_try_get(long object_index, dword type_mask);
 bool weapon_charged_shot_can_track(s_entry_pair *pair);
 bool game_is_team_hostile(short team_a, short team_b);
 
-// Fills in the target flags of a HUD status from what the unit aims at: 1 for a friendly unit, 4 and 0x10
-// from the flags of the target marker, and 8 for a target the charged shot of a held weapon can track.
+// Bit 1 marks a nonhostile unit. At an aim value of at least 1, marker bits 4 and 8 set 0x10 and 4
+// respectively. At that same threshold, bit 8 marks a trackable target if either weapon with a HUD
+// layout is charging.
 // @retail 0x13b164
 void new_hud_status_set_target_flags(long object_index, s_hud_target_status_view *status)
 {
@@ -305,8 +304,9 @@ struct s_hud_weapon_item_view
 	real target_fraction;
 };
 
-// Gets the four input values that a HUD widget names. Selectors 0 to 3 are constants, the time in seconds and
-// the opacity; 16 to 24 describe the unit, 48 to 57 the weapon, and 64 to 67 the score display.
+// Each widget selects four inputs. Selectors 0 to 3 give zero, one, game time in seconds and HUD opacity.
+// Selectors 16 to 22 and 24 describe the unit, 48 to 57 the weapon and 64 to 67 the score display.
+// Other selectors and missing weapons give zero.
 // @retail 0x13ad48
 void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *values, byte const *status, s_hud_weapon_item_view const *item)
 {
@@ -487,7 +487,7 @@ struct s_new_hud_player
 	s_player_appearance appearance;
 };
 
-// Stores the player whose colors the HUD uses and sets those colors.
+// Selecting NONE clears the player index but keeps the stored appearance and colors.
 // @retail 0x1392c5
 void new_hud_set_colored_player(long player_index)
 {
@@ -523,8 +523,8 @@ struct s_new_hud_globals_view
 	bool is_visible;
 };
 
-// Gets a text of the score display in the HUD status being drawn, by string handle: the own score, the
-// score of the rival, the name of the game variant or the clock. Empty when no status is being drawn.
+// Reads the local or rival score, variant name or clock from the status being loaded or drawn.
+// A missing status or unknown string handle gives an empty string.
 // @retail 0x13934d
 void new_hud_get_score_text(long string_handle, s_name_buffer *buffer)
 {
@@ -623,8 +623,8 @@ struct s_interface_pulse
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-// Gets how much of a warning icon is left while it fades out over 0.66 seconds, from 1 down to 0. The value
-// with rising false falls in the first half of that time, the one with rising true in the second half.
+// With no fade timer both values are 1. During the 0.66-second fade, opacity (rising false) drops
+// from 1 to 0 in the first half. The space in the row (rising true) closes in the second half.
 // @retail 0x200891
 real new_hud_icon_pulse_fraction(s_interface_pulse const *pulse, bool rising)
 {
@@ -639,7 +639,7 @@ real new_hud_icon_pulse_fraction(s_interface_pulse const *pulse, bool rising)
 	return PIN((fraction - 0.5f) * 2.0, 0.0f, 1.0f);
 }
 
-// Gets the width a warning icon takes in its row: 1, closing to 0 in the second half of the fade out.
+// When enabled, the icon's space shrinks in the second half of its fade. Otherwise it stays full.
 // @retail 0x2008fc
 real new_hud_icon_pulse_scale(s_interface_pulse const *pulse, bool enabled)
 {
@@ -657,8 +657,9 @@ PRIVATE __forceinline s_new_hud_user *pulse_user(long index)
 	return &((s_new_hud_globals *)g_new_hud_state)->users[index];
 }
 
-// Counts down the nine warning icons of a local player. Each flash lasts 0.5 seconds; after the last one the
-// icon fades out over 0.66 seconds. An icon started again while it fades comes back at twice that speed.
+// Counts down nine warning icons per player. The first flash can sync with another icon. Further flashes
+// last 0.5 seconds each. After the last flash the icon fades over 0.66 seconds. Restarting it during
+// the fade reverses the countdown at twice the speed.
 // @retail 0x2003dc
 void new_hud_warning_icons_update(long user_index)
 {
@@ -821,7 +822,7 @@ struct s_ammunition_definition
 	real minimum_charge;
 };
 
-/* the used part of a battery as a percentage */
+/* The percentage of battery used is truncated to a whole number. */
 static __forceinline long weapon_charge_to_percent(s_ammunition_state const *state)
 {
     return real_truncate(state->charge * 100.0f);
@@ -868,8 +869,9 @@ struct s_ammunition_warning_state
 
 void new_hud_flash_warning_icon(long user_index, long icon_index, long flash_count, long cancelled_icon);
 
-// Shows the ammunition warning of a weapon: three flashes when it starts, then one every five seconds and one
-// at each pull of the primary trigger.
+// Low loaded rounds or a low battery start three flashes. A warning repeats once every five seconds.
+// While the primary trigger is pressed, low or empty reserves or a low or empty battery can request
+// another flash and reset the timer. The reload icon has no such repeat.
 // @retail 0x13aa27
 void new_hud_update_ammunition_warning(long user_index, byte const *weapon_status, byte *warning_state, long layout_index, byte const *status)
 {
@@ -946,7 +948,7 @@ void new_hud_update_ammunition_warning(long user_index, byte const *weapon_statu
 
 void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
-/* Copies one of the HUD's message strings into a buffer of 0x100 characters. */
+/* Copies a localized HUD message into a buffer of 256 UTF-16 code units. */
 // @retail 0x13925f
 void hud_get_message_text(long string_handle, word *buffer)
 {
@@ -1016,7 +1018,8 @@ struct s_hud_weapon_record
 	point3f target_position;
 };
 
-// Fills in one weapon of a HUD status from the state of the weapon, and gets the tag of its HUD layout.
+// Copies the first magazine, trigger and lock state into the HUD and returns the layout tag through
+// definition_out. In this record, heat holds the fraction of battery used and value holds weapon heat.
 // @retail 0x13afa9
 void new_hud_status_set_weapon(long object_index, long *definition_out, s_hud_weapon_record *record)
 {
@@ -1143,7 +1146,8 @@ bool new_hud_layout_is_loaded(long layout_index, long user_index, byte const *st
 	return success;
 }
 
-// Draws the widgets of a HUD layout whose conditions hold.
+// Draws overlays first, then bitmaps, then text. Each visible widget gets four inputs from the same
+// status and weapon used to test its conditions.
 // @retail 0x13a532
 void new_hud_layout_draw(long layout_index, long user_index, byte const *status, long weapon_type)
 {
@@ -1313,9 +1317,9 @@ __forceinline long local_player_find_unit(long local_player_index)
     return unit_index;
 }
 
-// Updates the warnings, sounds, shown shield level and score lead of the HUD of a local player. When the
-// shield falls, the old level stays shown for half a second. The value for the lead takes half a second to go
-// from 0 to 1 or back.
+// Updates warnings and sounds for one player. A drop holds the old shield level for half a second
+// from the start of the drop. Further losses during that interval do not restart the timer.
+// The score lead indicator takes half a second to move between 0 and 1.
 // @retail 0x13a838
 void __stdcall new_hud_update_local_player(long user_index)
 {
@@ -1387,7 +1391,7 @@ void __stdcall new_hud_update_local_player(long user_index)
         new_hud_update_ammunition_warning(user_index, status + 0xc0, user_state + 0x20, layout_index, status);
 }
 
-// Updates the fade and the HUD of each local player and stops the sounds of unused ones.
+// Updates the shared fade and each active HUD, then clears warning flags and stops loops for unused slots.
 // @retail 0x1391ed
 void new_hud_update(void)
 {

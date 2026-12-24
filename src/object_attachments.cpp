@@ -67,8 +67,8 @@ void object_physics_flag_set(long object_index, bool enable)
 	}
 }
 
-/* Returns the first child attached to the node of the object's marker and less than one world unit away from
-   the marker, or NONE (script function 75). */
+/* Script function 75 returns the first child on the marker's node less than one unit from the marker
+   in node coordinates, or NONE. A missing marker still tests the origin of node zero. */
 // @retail 0x10ae60
 long object_find_child_at_marker(long object_index, long marker_name)
 {

@@ -16,7 +16,8 @@ void __stdcall biped_exit_ragdoll(long biped_object_index, bool place);
 void __stdcall havok_object_rebuild_component(long object_index, dword flags);
 
 // A fallen biped in physics mode 3 leaves ragdoll mode without a placement request.
-// Exiting ragdoll can replace the component, so the check for bit 17 uses the current component index.
+// Exiting ragdoll can replace the component, so the object reads its component index afterwards.
+// If bit 17 is set on the current component, the game rebuilds it.
 // @retail 0x1c38a0
 void __stdcall havok_object_on_deactivation(long object_index)
 {

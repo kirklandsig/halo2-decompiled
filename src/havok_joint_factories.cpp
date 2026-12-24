@@ -2,7 +2,8 @@
 // These factories build ball and socket joints, springs and sliders from component snapshots.
 #include "havok_joint_types.h"
 
-// Opaque registration records have a 0x28-byte stride in this type group.
+// Each registration record occupies 0x28 bytes. The motion deactivator's record lies between
+// the ball and socket record and the spring record.
 struct s_havok_joint_factory_descriptor { unsigned char opaque[0x28]; };
 s_havok_joint_factory_descriptor g_havok_ball_socket_type, g_havok_spring_type, g_havok_prismatic_type;
 

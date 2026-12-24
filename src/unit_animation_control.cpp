@@ -19,7 +19,6 @@
 #include "object_tag_definitions.h"
 #include "reciprocal_normalize.h"
 
-/* a unit, with the fields that the animation code reads */
 struct s_unit_animation_object
 {
 	long definition_index;
@@ -142,8 +141,7 @@ bool g_unit_eye_tracking_enabled = true;
 
 bool unit_animation_is_seat_entry(long object_index);
 
-// Tells whether the base animation may repeat at its end. The sets listed here, and getting into a seat, are
-// actions that lead back to the rest animation instead.
+// Seat entry and the listed sets cannot repeat. Without a requested next set the unit returns to rest.
 // @retail 0x111010
 bool unit_animation_state_can_repeat(long unit_index)
 {
@@ -177,7 +175,6 @@ bool unit_animation_state_can_repeat(long unit_index)
 
 real sound_permutation_reference_duration(long definition_index, s_sound_permutation_reference const *reference);
 
-/* rounds a time in seconds to ticks */
 PRIVATE __forceinline short dialogue_seconds_to_ticks(real seconds)
 {
 	long ticks;
@@ -522,7 +519,7 @@ bool unit_animation_allows_gunner(long unit_index)
 	return result;
 }
 
-// Moves the five layer fades of the unit on by a tick and tells whether any is still running.
+// Advances the five layer fades by one tick. A fade counts as active on its last tick.
 // @retail 0x113910
 bool unit_animation_layer_weights_advance(long unit_index)
 {
@@ -793,8 +790,8 @@ void unit_animation_refresh_channels(long unit_index)
 	state->channel_refresh(&control->channel_bc, 0x400054b, control->weapon_type);
 }
 
-// Returns the seconds that a change of the base animation blends over, never less than the given minimum. It
-// is 0.267, or half of that to three sets if neither the mode (changed) nor the weapon (other) changes.
+// The base animation normally blends over 0.267 seconds. The three landing sets take half that time
+// unless the mode (changed) or weapon (other) changes. The result is at least minimum seconds.
 // @retail 0x1137b0
 real unit_animation_get_blend_time(bool other, real minimum, bool changed, long set, long current_set)
 {
@@ -867,11 +864,9 @@ void unit_animation_restore_model_graph(long unit_index)
 	}
 }
 
-// Changes the mode, weapon and set of the unit's base animation and looks its overlays up again. blend is
-// the least time of the blend in seconds; force blends even if nothing changes. flags are those of
-// s_animation_state::animation_set. The same set goes on at the fraction it had reached, and a mirrored one
-// at 1 minus that. Units of players get no transitions unless g_unit_player_animation_transitions_enabled is
-// set.
+// Passes flags to s_animation_state::animation_set. The same set keeps its progress and a mirrored
+// set starts at one minus that fraction. A mode or set change refreshes overlays and requests at least
+// blend seconds of blending if allowed. force requests both updates even without a change.
 // @retail 0x10f430
 bool __stdcall unit_animation_base_change(long unit_index, long mode, long weapon_class, long weapon_type, long set, real blend,
 	bool force, long flags)
@@ -890,6 +885,7 @@ bool __stdcall unit_animation_base_change(long unit_index, long mode, long weapo
 		else if (current_set == mirrored_name_get(set))
 			flags |= 0x40;
 	}
+	// Player units skip transitions unless g_unit_player_animation_transitions_enabled is set.
 	if (unit->player_index != NONE && !g_unit_player_animation_transitions_enabled)
 		flags |= 0x200;
 	if (mode == 0x7000101 && set == 0x7000101)
@@ -921,7 +917,8 @@ bool __stdcall unit_animation_base_change(long unit_index, long mode, long weapo
 	return result;
 }
 
-// Stops the overlay or base animation with the given name and tells whether it was playing.
+// Stops the first matching action overlay or requests the default set if the base animation matches.
+// Returns whether a name matched, even if the change to the default set fails.
 // @retail 0x1140b0
 bool unit_animation_stop_name(long unit_index, long name)
 {
@@ -955,10 +952,9 @@ bool unit_animation_stop_name(long unit_index, long name)
 /* Written this way to match the original's code. */
 __declspec(noinline) bool __stdcall unit_animation_play_name(long unit_index, long name, real blend, c_animation_channel **output, long mode);
 
-// Plays a named animation as an overlay if the graph has one, or else as the base animation. mode is the
-// weapon it is for: 0 the unit's present one, 1 and 3 the one in the other hand, 2 the first of two; 3 plays
-// on the second overlay channel. output, which may be null, gets the channel. Returns false if there is
-// none.
+// Tries an overlay first, then keeps or starts the named base animation. On success, output can receive
+// the channel. Overlay mode 0 uses the current weapon, 2 the first of two, and 1 and 3 the other weapon.
+// Only mode 3 uses the second overlay channel.
 // @retail 0x113e90
 bool __stdcall unit_animation_play_name(long unit_index, long name, real blend, c_animation_channel **output, long mode)
 {
@@ -1032,9 +1028,8 @@ long unit_animation_get_name(long unit_index)
 	return result;
 }
 
-// Switches the unit's animations to a weapon in its first hand (flag set), or to one it takes in its other
-// hand, or with the type 0x7000001 to one weapon again. Animations of a dead unit do not change, which
-// counts as success.
+// With flag set, changes the first weapon. Otherwise the unit takes a second weapon or drops it if
+// weapon_type is 0x7000001. A unit with animation_frozen set reports success without changing weapons.
 // @retail 0x10fd40
 bool unit_animation_set_weapon(long unit_index, long weapon_type, long weapon_class, bool flag)
 {
@@ -1094,9 +1089,9 @@ bool unit_animation_set_weapon(long unit_index, long weapon_type, long weapon_cl
 	return result;
 }
 
-// Plays a named animation of any graph on the unit as a script asks for it, as its base animation or as an
-// overlay, whichever the animation is made for. flag repeats it. Unless global_flag is set, the unit returns
-// to its own animations at the end; with it, it stays on the last frame.
+// Plays a scripted animation from the requested graph as a base animation or overlay. flag makes it
+// loop. For a nonlooping base animation, global_flag holds the last pose instead of releasing the unit
+// when the animation ends.
 // @retail 0x1101e0
 bool unit_animation_play_from_graph(long animation_graph_index, long unit_index, long animation_name, bool flag, bool global_flag)
 {
@@ -1233,8 +1228,8 @@ bool unit_animation_can_hold_parent(long unit_index)
 	return result;
 }
 
-// Tells whether the unit's animations let its limbs be pulled to the weapon it holds. Only the action
-// overlays listed first allow it, and all sets of the base animation but the second list.
+// The first list permits a weapon grip and the second rules it out. Seat entry or a disabled grip
+// layer also prevents the unit from reaching for the weapon.
 // @retail 0x1112f0
 bool unit_animation_can_hold_weapon(long unit_index)
 {
@@ -1275,10 +1270,9 @@ bool unit_animation_can_hold_weapon(long unit_index)
 bool unit_animation_is_changing_seat(long unit_index);
 long unit_inventory_weapon_index(long unit_index, short weapon_index);
 
-// Tells whether the unit's base animation or action overlay must go on before a new action may start. A
-// player's unit gets free earlier: from the first list of sets when the animation reaches its frame event 4,
-// and from the second list once the state timers of the weapons in its hands (at 0x17c) have run out. The
-// two copies of g_object_headers match the original's code.
+// Checks whether a new action must wait. Listed overlays override the base and seat checks. For players,
+// the first group in each switch unlocks on base event 4. The second requires a first weapon and no
+// positive state timer (0x17c) on either weapon.
 // @retail 0x110ab0
 bool __stdcall unit_animation_blocks_new_action(long unit_index)
 {
@@ -1293,6 +1287,7 @@ bool __stdcall unit_animation_blocks_new_action(long unit_index)
 	bool interruptible = false;
 	if (controlling != NONE)
 	{
+		// The two reads of g_object_headers match the original's code.
 		s_record_pool *first_objects = g_object_headers;
 		long first = unit_action_pool_hand_weapon_get(first_objects, unit_index, 0);
 		if (first != NONE)
@@ -1401,13 +1396,13 @@ bool __stdcall unit_animation_blocks_new_action(long unit_index)
 	return result;
 }
 
-// Tells whether the base animation may change to the requested set now, by the present set and the action
-// overlay. A player's unit gets free earlier, as in unit_animation_blocks_new_action. allow lets a unit in
-// one of five sets, among them those of a vehicle that opens or closes, go back to the rest animation
-// (0x400000c). The two copies of g_object_headers and the cleared value match the original's code.
+// Checks the requested set against the base animation, then lets listed overlays override the result.
+// Players can interrupt on the relevant channel's event 4 or when weapon timers expire, depending on
+// the set. For five sets including opening and closing, allow controls the return to rest (0x400000c).
 // @retail 0x1103a0
 bool __stdcall unit_animation_can_change_to(long unit_index, long requested, bool allow)
 {
+	// The two reads of g_object_headers and the cleared byte match the original's code.
 	s_record_pool *first_objects = g_object_headers;
 	s_record_pool *second_objects = g_object_headers;
 	s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
@@ -1649,11 +1644,9 @@ PRIVATE __forceinline void vector_to_unit_space(transform4x3f const *matrix, vec
 	result->k += x * matrix->up.i;
 }
 
-// Lays the overlays of the unit over the pose of its base animation, in this order: the actions of both
-// hands, a flinch or the default overlay, the poses for two weapons, an overlay for the sound the unit makes
-// (its weight is at 0x208; only for a graph without the animations of the sound layer), three for the
-// acceleration of a ride (at 0x288), aiming, looking and the grips. A seat may have its own weight for
-// flinches (at 0x1c). Looking is measured from the direction of aiming.
+// Adds both action channels, a flinch or default overlay, dual weapon poses, sound, ride acceleration,
+// aim, look and grips to the base pose, in that order. A positive seat weight at 0x1c scales flinches.
+// The look angles are relative to the aim angles.
 // @retail 0x112070
 void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -1688,6 +1681,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 	if (!bit_vector_test(&definition->unit.flags, 11) && state->has_graph())
 	{
 		flags = 0;
+		// The sound weight at 0x208 drives a fallback overlay when the periodic animation is absent.
 		if (*(real *)((byte *)unit + 0x208) > 0.0f &&
 			!UNIT_ANIMATION_CONTROL(UNIT_ANIMATION_OBJECT(unit_index))->periodic_animation.valid())
 		{
@@ -1704,6 +1698,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 					c_animation_in_graph id = control->overlays[i];
 					if (id.valid())
 					{
+						// Acceleration from -1 to 1 selects the overlay position.
 						real ratio = *(real *)((byte *)unit + 0x288 + i * 4) * 0.5f;
 						ratio += 0.5f;
 						if (ratio < 0.0f) ratio = 0.0f;
@@ -1945,11 +1940,9 @@ bool unit_dialogue_request_entry(short entry_index, short fallback_index, long u
 real random_draw_fraction(dword *seed);
 void unit_get_flinch_severity(long unit_index, long *result, real a, real b);
 
-// Makes a unit cry out when it is hurt or, with hard, killed. b and c are the recent body and shield
-// damage, a is bit 6 of the damage report's flags, and definition_index is the damage definition. The numbers
-// given to selection are fallback entries of the dialogue. Light hits make a unit cry at most every half
-// second, and only in 4 of 10 cases while it speaks. After a third cry or a severe one it is quiet for two
-// seconds.
+// Selects a fallback cry for injury or death (hard). The argument a is damage report flag bit 6,
+// b and c are recent body and shield damage, and definition_index identifies the damage definition.
+// A severe cry blocks further injury cries for two seconds.
 // @retail 0x1147e0
 bool unit_dialogue_react_to_damage(long unit_index, bool a, real b, real c, long definition_index, bool hard)
 {
@@ -2012,6 +2005,7 @@ bool unit_dialogue_react_to_damage(long unit_index, bool a, real b, real c, long
 		}
 		else
 		{
+			// Ordinary cries wait half a second, or two after the third. During speech only 40% pass.
 			if (*(short *)(state + 0x40) || *(short *)(state + 0x3e) >= 3)
 				goto finish;
 			if (*(short *)(state + 0xc) && !(random_draw_fraction(&g_random_seeds->deterministic_seed) < 0.4f))
@@ -2144,10 +2138,9 @@ long sound_play_on_marker(long object_index, long marker_name, s_sound_label_pla
 void __stdcall vocalization_notify_listeners(short type, long record_index, long speaker_index, void *source);
 void vocalization_queue_remove_record(long object_index, long record_index);
 
-// Moves the unit's spoken line on by a tick. The line starts its sound on the first tick; listeners are told
-// after its notification delay (at 0x4e); it is over when the sound (0x4c) and the pause after it (0x50)
-// are. Also counts down the timers of unit_dialogue_react_to_damage and lets the weight of the overlay for
-// the sound the unit makes (at 0x208) fall by 0.1.
+// Starts a pending sound on the first tick and notifies listeners after the delay or at line end,
+// whichever comes first. The line ends after the sound and its pause. Each tick advances the cry
+// timers and moves the sound overlay weight at 0x208 toward zero by at most 0.1.
 // @retail 0x114c60
 void unit_dialogue_spoken_line_advance(long unit_index)
 {
@@ -2276,10 +2269,9 @@ static inline bool animation_channel_running(c_animation_channel const *channel)
     return (channel->flags & 1) && !(channel->status_flags & 9);
 }
 
-// Moves the unit's base animation and overlays on by a tick, changes the base animation if asked to, and
-// picks what follows when an animation ends. names is the request: the mode, the set, a byte that lets the
-// set replace one that it otherwise could not, and a byte that tells whether the unit crouches. Channel flag
-// 0x4000 marks a scripted animation. Returns true while something still moves.
+// Advances the unit's animations and fades and selects what plays next. names holds the requested mode
+// and set, then bytes for permission to return to rest and for crouching. Channel flag 0x4000 marks
+// scripted playback. Returns true if any fade, channel or layer reports activity.
 // @retail 0x111650
 bool __stdcall unit_animation_advance_channels(long unit_index, long *names)
 {
@@ -2545,6 +2537,7 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *names)
             if (second_overlay->status_flags & 0xe)
             {
                 unit_action_on_animation_end(unit_index, second_name, NULL, NULL);
+                // The first overlay also decides whether to keep the second one.
                 if (second_overlay->set_id == second_name && !unit_animation_overlay_holds_end(unit_index))
                 {
                     second_overlay->clear();
@@ -2591,11 +2584,9 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
     return elapsed;
 }
 
-// Plays the unit's flinch or death from a hit. side, from 0 to 3, comes from unit_play_damage_reaction, and
-// value picks one of the animations for it. flag tells whether such an animation plays, side_out and
-// value_out which one. A hard flinch becomes a light one on the third channel if the base animation cannot
-// change, or in a seat or in the air. A light flinch is skipped until the last one has played for the time
-// in the unit's definition.
+// Plays a flinch or death. unit_play_damage_reaction supplies side (0 to 3) and value for the variant.
+// A base change alone can succeed. Only an indexed animation sets flag and supplies side_out and
+// value_out. A light flinch waits until the previous flinch on the third channel passes its time limit.
 // @retail 0x10ff40
 bool unit_animation_play_hit_reaction(long unit_index, long type, short side, short value,
     bool *flag, short *side_out, short *value_out)
@@ -2616,6 +2607,7 @@ bool unit_animation_play_hit_reaction(long unit_index, long type, short side, sh
     if (set != NONE)
     {
         overlay = NULL;
+        // A hard flinch past its interrupt time bypasses the seat, pose, airborne and set checks.
         if (type < 3 &&
             (state->current_set != 0x600008c || !(channel_elapsed_seconds(&state->channels[0]) > definition->unit.hard_ping_interrupt_time)))
         {
@@ -2636,6 +2628,7 @@ bool unit_animation_play_hit_reaction(long unit_index, long type, short side, sh
             if (!state->channel_play_indexed(channel, animation, side, value, 0, 0))
                 force_overlay = true;
         }
+        // A blocked or missing hard flinch falls back to a light one on the third channel.
         if (force_overlay)
         {
             if (animation == 0x600008c)

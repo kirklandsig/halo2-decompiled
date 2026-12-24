@@ -7,8 +7,9 @@
 c_physical_memory_source g_ui_physical_memory_source;
 s_loop_allocator *g_ui_heap;
 
-// Creates the pool when the game enters a memory stage (game_memory_select_stage). It has 1 MiB in stage 1,
-// 384 KiB in the online campaign stages 2 and 3, and 96 KiB in the offline campaign stages 4 and 5.
+// game_memory_switch_stage creates the pool for the stage chosen by game_memory_select_stage.
+// Stage 1 gets 1 MiB, online campaign stages 2 and 3 get 384 KiB, and offline stages 4 and 5 get 96 KiB.
+// The pool reuses gaps without moving allocated blocks.
 // @retail 0x1a474c
 void __stdcall user_interface_memory_pool_create(long stage)
 {
@@ -33,7 +34,6 @@ void __stdcall user_interface_memory_pool_create(long stage)
 	}
 }
 
-// Releases the user interface memory pool, if there is one.
 // @retail 0x1a479a
 void user_interface_memory_pool_release(void)
 {

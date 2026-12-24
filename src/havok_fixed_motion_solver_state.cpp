@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Fixed bodies supply zero velocities and inertia to the physics solver.
+// Fixed bodies supply zero velocities and inverse inertia to the physics solver.
 // Keyframed bodies can copy the sweep of another motion while keeping zero inverse mass.
 #include "havok_motion_accessors.h"
 
@@ -19,7 +19,8 @@ __forceinline void c_havok_keyframed_motion::inertia(__m128 *rows) const
 	_mm_store_ps((float *)&rows[2], zero);
 }
 
-// Kind 2 marks a fixed body. Clearing the third row first matches the original code.
+// Fixed and keyframed bodies both use solver kind 2. A fixed body clears all seven rows.
+// Clearing the third row first matches the original code.
 // @retail 0x31a770
 void *c_havok_fixed_motion::write_state(s_havok_motion_step const *, __m128 const *, s_havok_motion_output *out)
 {

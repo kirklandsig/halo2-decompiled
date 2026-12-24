@@ -55,8 +55,8 @@ inline void command_script_set_aim(bool enable, short type, long index)
 	}
 }
 
-// Makes the actor follow, look at and aim at an object, while the script goes on once the object is within
-// b. a, b and c are the distances that command_script_approach_object describes. The volatile writes match
+// Looks and aims at the object and resumes the script once the object is closer than b. NONE selects
+// the nearest player. The distances match command_script_approach_object. The volatile writes match
 // the original's code.
 // @retail 0x276c00
 void command_script_start_object_follow(long object_index, real a, real b, real c)
@@ -164,7 +164,8 @@ void command_script_target_player(bool enable)
 	}
 }
 
-/* As command_script_target_player, for the aim alone. */
+/* Sets only the script's aim target, which controls where the actor looks. Disabling the command or
+   finding no player clears that target. */
 // @retail 0x2770c0
 void command_script_aim_at_player(bool enable)
 {
@@ -198,9 +199,9 @@ void command_script_target_object(bool enable, long object_index)
 	}
 }
 
-// Orders a move of distance b along the heading a. c is the angle between the move and the direction that
-// the actor faces: up to 45 it faces forward (0), from 135 on backward (3), else to one side (1) or the
-// other (2). Both angles are in degrees.
+// Moves distance b along heading a. Both a and c are in degrees. For bipeds, |c| up to 45 faces forward
+// (0) and |c| of 135 or more faces right (3). Between those limits, positive c faces backward (1) and
+// negative c faces left (2).
 // @retail 0x277120
 void command_script_move_by_heading(real a, real b, real c)
 {
@@ -223,7 +224,8 @@ void command_script_move_by_heading(real a, real b, real c)
 	}
 }
 
-// Toggles scripted firing and sets the look target to the specified object when firing is enabled.
+// Enabling fire with an object sets it as the script's look target for firing and clears the aim target.
+// Disabling fire or passing NONE leaves both targets unchanged.
 // @retail 0x2771d0
 void command_script_fire_at_object(bool enable, long object_index)
 {
@@ -255,7 +257,8 @@ void command_script_wait_seconds(real seconds)
 	}
 }
 
-// Toggles scripted firing and sets the look target to the specified point when firing is enabled.
+// Enabling fire with a point sets it as the script's look target for firing and clears the aim target.
+// Disabling fire or passing NONE leaves both targets unchanged.
 // @retail 0x277210
 void command_script_fire_at_point(bool enable, long point_index)
 {
@@ -274,7 +277,7 @@ void command_script_fire_at_point(bool enable, long point_index)
 	}
 }
 
-/* the names (string handles) of the animation modes that command_script_set_animation_mode offers */
+/* These string handles name the animation modes offered by command_script_set_animation_mode. */
 long g_command_script_animation_mode_table[7] = { 0x06000085, 0x06000084, 0x06000086, 0x04000089, 0x07000039, 0x070000c9, 0x0700002c };
 
 // Selects one of seven animation modes by index or clears the override for an invalid index.
@@ -292,8 +295,8 @@ void command_script_set_animation_mode(short index)
 	}
 }
 
-// Orders a formation: value is one of six layouts, index_a the ai index of the group, and index_b and
-// index_c are the script points that it moves from and to. The actor crouches from then on.
+// Selects one of six formations for the group index_a and sets the script's crouch flag.
+// The formation runs from script point index_b to script point index_c.
 // @retail 0x277620
 void command_script_set_formation(short value, long index_a, long index_b, long index_c)
 {
@@ -338,9 +341,9 @@ struct s_vehicle_speed_object_header
 
 void object_set_velocity_along_axes(long object_index, real forward_speed, real left_speed, real up_speed);
 
-/* Sends the vehicle that the current actor drives forward at a speed, which the script then keeps. The
-   throttle that the steering remembers (modes 3 and 5) becomes full forward or back, or none at a speed
-   below 1.5. */
+/* Sets the vehicle's velocity along its forward axis and saves the signed speed as the script override.
+   Steering modes 3 and 5 remember full forward or reverse throttle, or zero for speeds below 1.5 in
+   either direction. */
 // @retail 0x277680
 void __stdcall command_script_set_vehicle_speed(real value)
 {

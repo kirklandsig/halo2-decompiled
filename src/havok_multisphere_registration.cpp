@@ -7,7 +7,8 @@
 #include "havok_agent_queries.h"
 #include "breakable_surface_destruction.h"
 
-// Type 9 selects a multisphere. The wildcard -1 accepts any shape on the other side.
+// Type 9 selects a multisphere. The wildcard -1 covers types 1 through 31 on the other side.
+// The second registration gives two multispheres the ordinary handlers in place of the swapped ones.
 // @retail 0x2e9030
 void __cdecl havok_multisphere_agent_register(s_havok_collision_dispatcher *table)
 {
@@ -26,7 +27,8 @@ void __cdecl havok_multisphere_agent_register(s_havok_collision_dispatcher *tabl
 
 extern bool g_havok_tree_agent_reuse_enabled;
 
-// Tree agents can reuse their children when the bounds change only slightly.
+// Tree agents can skip the overlap search when both corners of the bounds stay within
+// half the query tolerance of their cached positions on each axis.
 // @retail 0x2e90a0
 void __cdecl havok_set_tree_agent_reuse(s_havok_tree_reuse_flag reuse)
 {

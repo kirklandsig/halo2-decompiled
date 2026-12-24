@@ -68,8 +68,8 @@ void map_name_from_path(char const *path, char *name)
 	}
 }
 
-// Writes the path of the map file that a name stands for. A path on drive t or w keeps its folder; of any
-// other only the file name counts, and the map is in the maps folder of the disc.
+// Only absolute paths starting with a lowercase t or w drive letter keep their folders. Other names
+// use the last backslash-separated component in the disc's maps folder.
 // @retail 0x214db0
 void s_map_name::map_file_path_get(char *path) const
 {
@@ -313,7 +313,8 @@ long cache_copy_priority(char const *map_name)
 	return result;
 }
 
-// Tells where a map is, as a _map_location value.
+// A cached map takes precedence over the failure count, then active and queued requests are checked.
+// The final comparison yields 1 for _map_location_queued or 0 for _map_location_none.
 // @retail 0x213f10
 long map_location_get(char const *map_name)
 {
@@ -369,9 +370,9 @@ void cache_copy_hurry(void)
 	}
 }
 
-// Asks for a map to be copied. It takes the waiting place unless a request of higher priority has it. A
-// waiting map of at least the same priority stops the copy in progress. Returns false when the request is
-// refused or the map has failed too often.
+// Accepts cached maps and updates the priority of existing requests. A new request loses to a higher
+// priority waiting request or fails after three recorded failures. A waiting request with at least the
+// current priority stops the active copy before cleanup.
 // @retail 0x213d20
 bool map_copy_request(char const *map_name, long priority)
 {

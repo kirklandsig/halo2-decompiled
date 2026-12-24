@@ -1,5 +1,5 @@
-// Havok (third-party physics library): a growing array of the contacts that the convex welder collects, with
-// room for four of them in place.
+// The Havok convex welder keeps one entry per part it tests, even when it finds no contact.
+// The first four entries fit inside the array object.
 #ifndef WELDED_CONTACT_ENTRIES_H
 #define WELDED_CONTACT_ENTRIES_H
 
@@ -27,8 +27,8 @@ public:
 	s_havok_weld_entry_block *havok_weld_entry_append();
 };
 
-// The array with its entries held in place while there are four or fewer. The storage is raw, so the entries
-// are not constructed. The top bit of the capacity marks storage that the array must not free.
+// The four slots start as raw storage. Each append constructs one entry.
+// The top bit of the capacity marks storage that the array must not free.
 struct s_havok_inline_weld_array : c_havok_weld_entry_array
 {
 	__declspec(align(16)) float storage[4 * 0x80 / sizeof(float)];

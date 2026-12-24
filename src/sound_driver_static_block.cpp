@@ -1,7 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* The block of 0xcc bytes that allocator 0x82 hands out (XMemAlloc in xmemalloc_overrides.cpp). It comes from
-   the static memory pool when the sound driver starts and goes whole to the one object of type 1 that asks
-   for memory. */
+/* The sound driver reserves one 0xcc-byte block from the static memory pool at startup.
+   Every type 1 request to allocator 0x82 in xmemalloc_overrides.cpp gets this same block. */
 
 #include "pool_storage.h"
 #include "base_definitions.h"

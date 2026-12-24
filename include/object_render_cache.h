@@ -31,7 +31,7 @@ inline byte *cache_record_get(long cache_index)
     return record;
 }
 
-/* Returns the detail level an object was last drawn at in this view, -1 outside the players' views. */
+/* Returns the last detail level for this view, or -1 for a new record or a nonplayer view. */
 inline signed char cached_level_get(long object_index)
 {
     signed char level = -1;

@@ -9,8 +9,8 @@
 void __stdcall firing_position_search_prepare(long actor_index, s_firing_position_request const *request);
 s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_firing_position_request const *request, s_firing_position_candidate_view *entries, short count, s_firing_position_candidate_view *reported_entry, long *reported_owner, byte *scratch, bool *unknown3);
 
-// Picks a firing position for the actor from up to 512 candidates, or g_firing_position_none. A swarm actor
-// never gets one. A searching actor keeps to the search areas from here on.
+// Picks from up to 512 candidates or returns g_firing_position_none. Swarm actors skip the search.
+// Searching actors enable search areas after preparation and before candidate collection.
 // @retail 0x2605d0
 s_reference actor_find_firing_position(long actor_index, s_firing_position_request const *request, s_firing_position_candidate_view *reported_entry, long *reported_owner, byte *scratch, bool *unknown3)
 {

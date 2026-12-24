@@ -1,12 +1,11 @@
 #ifndef RENDER_STATE_CACHE_H
 #define RENDER_STATE_CACHE_H
 
+/* The renderer caches graphics device settings by state number. The cache tracks writes through
+   device_state_write_cached and explicit updates. Direct device writes can bypass it. */
+
 #include "base_definitions.h"
 
-/* The value last set for each render state of the graphics device, by the number of the state.
-   device_state_write_cached stores a value here before it sets it. The original has the 20 states below as
-   entries of this table, and so has the PC version. The build that is compared with the original keeps
-   them as variables of their own, because other data would move otherwise. */
 extern dword g_render_state_cache[0xa6];
 
 enum e_render_state

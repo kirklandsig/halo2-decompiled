@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* Walks over the actors of a clump and over the props of an actor, and the tests whether an object stands
-   on the ground, so that its place in the pathfinding data can be found. */
+/* Iterators visit the actors in a clump and each actor's prop references. The ground checks tell
+   pathfinding when it can update an object's location or use its root object's ground contact. */
 
 #include "base_definitions.h"
 #include "ai_clumps.h"
@@ -13,7 +13,7 @@ struct s_clump_view
 	byte unknown1c[0x34];
 };
 
-/* an actor (g_actors) as the walks read it: its first prop reference and the next actor of its clump */
+/* Each actor in g_actors links to its first prop reference and the next actor in its clump. */
 struct s_clump_object_view
 {
 	byte unknown0[0x58];
@@ -23,7 +23,7 @@ struct s_clump_object_view
 	byte unknown84[0x804];
 };
 
-/* a prop reference (g_prop_references) of an actor */
+/* This link follows the actor's list of references in g_prop_references. */
 struct s_node_view
 {
 	byte unknown0[0x2c];
@@ -70,7 +70,6 @@ struct s_game_object_header
 
 #define OBJECT(index) (((s_game_object_header *)(g_object_headers->data) + ((index) & 0xffff))->object)
 
-// Starts a walk over the actors of a clump.
 // @retail 0x26bda0
 void clump_actor_iterator_begin(long clump_index, s_iterator *iterator)
 {
@@ -169,9 +168,8 @@ bool path_can_update_root_location(long object_index)
 	}
 }
 
-// Tells whether the ground below the object at the top of the hierarchy is known: a biped has a ground
-// surface or looked for one this tick, a creature is not airborne in physics mode 1. Other objects never
-// qualify.
+// A root biped qualifies if it has a ground surface or checked for one this tick.
+// A root creature qualifies unless it is airborne in physics mode 1. Other roots never qualify.
 // @retail 0x26bf10
 bool path_can_use_ground_contact(long object_index)
 {

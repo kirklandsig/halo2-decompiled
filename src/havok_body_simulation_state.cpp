@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Telling whether a rigid body is awake. Havok is a third-party physics library.
 
-// Havok's truth value, one byte that is returned through a hidden pointer
+// The caller supplies storage for the one-byte result through a hidden pointer.
 class hkBool
 {
 public:
@@ -10,7 +10,7 @@ public:
 	char m_bool;
 };
 
-// a simulation island, whose bodies wake and sleep together
+// All bodies in a simulation island wake and sleep together.
 struct s_havok_body_island_activity
 {
 	char unknown0[0x29];

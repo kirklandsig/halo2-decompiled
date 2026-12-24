@@ -48,9 +48,9 @@ public:
 	s_havok_normal_refresh_result havok_box_is_normal_stale(s_havok_box_normal_cache *entry);
 };
 
-// Returns true when the normal saved in the second box's frame, turned back into the first box's frame, is
-// more than about 11 degrees (0.98 is the cosine) from the original, or when there are fewer than two
-// contacts. A normal that is not saved yet is saved first.
+// With fewer than two contacts, invalidates the saved normal and returns true. Otherwise saves
+// the normal in the second box's frame if needed, then rotates it back into the first box's frame.
+// A dot product below 0.98 means the normal has drifted by more than about 11 degrees.
 // @retail 0x305a60
 s_havok_normal_refresh_result c_havok_box_normal_test::havok_box_is_normal_stale(s_havok_box_normal_cache *entry)
 {

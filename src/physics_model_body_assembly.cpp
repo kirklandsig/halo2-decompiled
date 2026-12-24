@@ -103,9 +103,9 @@ void __stdcall physics_model_build_link_mask(s_havok_component *component, s_phy
 	}
 }
 
-/* The collision layer of one of the object's rigid bodies, by object type (0 biped, 1 vehicle, 7 machine,
-   11 crate; no other type may be passed). kind is the body's motion: 6 is keyframed, 7 is fixed. level is the
-   highest level (+0x1e) among the bodies of the group and matters only for crates. */
+/* Fixed bodies (kind 7) use layer 12 for vehicles and 1 for all other objects. Other motion kinds
+   support bipeds (0), vehicles (1), machines (7) and crates (11). Kind 6 is keyframed.
+   Only crates use level, the highest value at +0x1e among the group's bodies. */
 // @retail 0x1d69d0
 long havok_component_select_collision_layer(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
@@ -142,7 +142,7 @@ long havok_component_select_collision_layer(s_havok_component *component, long k
 			result = 12;
 		break;
 	case 0:
-		/* a biped whose body is depleted has its own layer; the object is looked up again to match the original */
+		/* A depleted biped has its own layer. The repeated lookup matches the original's code. */
 		result = TEST_FIELD_BIT(((s_object_view *)havok_object_get(component->object_index))->is_body_depleted) ? 11 : 9;
 		break;
 	case 7:
@@ -236,19 +236,16 @@ static __forceinline bool entry_section_open(s_havok_component *component, s_phy
     return false;
 }
 
-// Collects the bodies of a node and, through the links that still hold, those of the nodes joined to it, and
-// marks the visited nodes. A current node of NONE means the bodies without a node. Bodies that have a
-// replacement are swapped for it unless the component's flag 0x2000 is set; flag 0x80000 then records that a
-// replacement exists and 0x100000 that one is in use. Links to a node whose first body is keyframed (kind 6)
-// are not followed, and a link without constraints does not join a fixed body (kind 7). active is set when a
-// holding link leads to no node, which makes the whole body fixed. context and other_context are only passed
-// on, and parent is not read.
+// Collects bodies along masked links and marks visited nodes. NONE selects bodies without a node.
+// A link to NONE with an intact constraint sets active so the caller fixes the whole group.
+// The walk passes context and other_context through unchanged and ignores parent.
 // @retail 0x1d6630
 void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_model_owner *owner, char const *kinds,
     dword const *entry_mask, s_physics_body_groups *groups, void *context, long parent, long current,
     char *output, long *output_count, void *other_context, dword *visited, bool *active)
 {
     s_havok_component *component = this;
+    // Flag 0x2000 disables replacement. Flags 0x80000 and 0x100000 record availability and use respectively.
     bool replace = !(bool)((component->flags >> 13) & 1);
     if ((current == NONE ? groups->groups[256].count : groups->groups[current].count) > 0)
     {
@@ -296,8 +293,11 @@ void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_mod
                 first_body = groups->groups[next].bodies[0];
             else
                 first_body = NONE;
+            // The first body determines whether the destination node is keyframed (kind 6).
             if (first_body != NONE && (kinds[first_body] == 6 || (visited[next >> 5] & (1 << (next & 31)))))
                 continue;
+            // A constrained link also needs a constraint that is neither loosened nor broken.
+            // It need not be the flagged constraint that put the link in the mask.
             bool open = true;
             if (next == NONE)
                 open = entry_section_open(component, entry);
@@ -308,6 +308,7 @@ void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_mod
                     long this_body = (current == NONE ? groups->groups[256].bodies[0] : groups->groups[current].bodies[0]);
                     char next_body = groups->groups[next].bodies[0];
                     __assume(this_body != NONE);
+                    // An unconstrained link cannot join groups if either first body is fixed (kind 7).
                     open = kinds[this_body] != 7 && kinds[next_body] != 7;
                 }
                 else
@@ -430,12 +431,9 @@ PRIVATE __forceinline void physics_mass_copy(byte const *body, s_physics_mass_ar
     array->data[i].mass.inertia = *(hkRotation const *)(body + 0x50);
 }
 
-// Builds the shape and mass of the body that the group of a node and everything linked to it form. Returns
-// null when the group has no bodies. A single body lends its own shape; several get a list of their shapes,
-// each moved from its own node into the frame of the first body's node when the nodes differ.
-// The trees over shape lists (shape type 0x13) are kept only for keyframed and fixed bodies (kinds 6 and 7).
-// maximum receives the highest level (+0x1e) of the bodies, mixed whether any of them lacks flag 4, and
-// special is set when one of them has bit 0 of +0x8e.
+// Returns NULL for an empty group or the original shape for a single body. For several bodies,
+// builds a shape list and combines mass and inertia in the frame of the first body's node.
+// maximum receives the highest level at +0x1e. Bit 0 at +0x8e sets special to signal a phantom.
 // @retail 0x1d5ec0
 c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_component *component,
     s_physics_model_owner *owner, char const *kinds, char *output, long *output_count,
@@ -454,6 +452,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
     if (count > 0)
     {
         long first_index = output[0];
+        // When building a list, keep shape trees (0x13) only if the first body is fixed or keyframed.
         bool preserve_wrapper = kinds[first_index] == 7 || kinds[first_index] == 6;
         c_havok_reference_counted *result;
         long flagged;
@@ -554,6 +553,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
             if (!(array.capacity & 0x80000000))
                 ((c_physics_allocation_view *)g_havok_memory_allocator)->release(array.data, (array.capacity & 0x7fffffff) * 0x90, 0x12);
         }
+        // The group can record impacts if any body lacks flag 4.
         *mixed = flagged != *output_count;
         return result;
     }

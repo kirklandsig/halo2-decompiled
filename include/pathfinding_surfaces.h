@@ -8,9 +8,9 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-/* A node, that is a sector (8 bytes). Bits of flags: 0 it can be walked on; 1 it rests on a breakable
-   surface; 4 to 9 the direction that is up on it (+z, -z, +y, -y, +x, -x); 12 a path does not go straight
-   from one sector with this bit to another. first_surface is NONE when it has no surface record. */
+/* Each 8-byte node represents a sector. Bit 0 marks walkable sectors and bit 1 calls for a broken
+   surface check. Bits 4 to 9 select the up direction (+z, -z, +y, -y, +x, -x). A path cannot go directly
+   between two sectors with bit 12 set. Without a surface record, first_surface is NONE. */
 struct s_pathfinding_node
 {
 	word flags;
@@ -66,7 +66,7 @@ struct s_pathfinding_data
 	s_pathfinding_surface *surfaces;
 };
 
-/* the same data with only what the edge iterator needs */
+/* The edge iterator reads only the edge and surface tables from s_pathfinding_data. */
 struct s_pathfinding_edges_view
 {
 	byte unknown00[0xc];

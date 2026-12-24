@@ -2130,7 +2130,6 @@ address,name,description
 004858b8,g_render_main_target_index,"Holds the index of the render target the scene is drawn to: 0, or the depth layer's or reflection's own."
 004858bc,g_light_pass_active,"Is true from when a light is made current until its passes, or its shadow, are finished."
 004858c4,g_reset_storage,
-0048597c,g_light_projection_constants,"Holds the light's origin, texture projection, falloff and colors as nine vertex shader constants."
 00485a46,g_object_shadows_rendering,Is true while the shadows of the objects in the view are drawn.
 00485a58,g_shader_input_context,"Points to the function values and lighting of the object whose shader inputs are read, or null."
 00485a5c,g_render_model_transform_table,"Points to the node transforms of the model being drawn, with the range each section uses."
@@ -2226,7 +2225,6 @@ address,name,description
 004c56c0,g_cluster_mask_storage,
 004c5700,g_placement_visible_cells,Lists up to 256 octree cells in view whose placed models are drawn.
 004c62f8,g_first_person_light_cache,"Holds the first-person geometry that each of eight lights falls on, then the entries of the view."
-004c6700,g_first_person_light_entries,Is the list of first-person geometry on which the first remembered light falls.
 004c8780,g_decal_color_pending,Is set when the vertex color must be sent again before the next decal is drawn.
 004c8784,g_decal_current_color,"Holds the vertex color last sent for decals, to skip sending it again."
 004c8788,g_decal_current_bitmap_index,Holds which image of the bitmap was last bound for decals.
@@ -2252,7 +2250,6 @@ address,name,description
 004cf784,g_simulation_definition_registry,Points to the registry of the entity and event definitions.
 004cf78c,g_online_tasks,Holds the pool of the 24 online tasks.
 004cf790,g_transport_and_bandwidth_globals,"Holds the title address, the key registry, the QoS attempts and the bandwidth estimate."
-004cf791,g_transport_title_address_resolved,Tells that the query for the title address has finished and need not be repeated.
 004cf970,g_recent_players_file,Holds the cache of recently met players exactly as it is stored in its file.
 004d87c4,g_network_memory_size,Holds the total bytes of the memory blocks allocated for the network.
 004d87c8,g_network_memory_start,Holds the lowest address of the memory blocks allocated for the network.
@@ -2756,7 +2753,6 @@ address,name,description
 0054d5b4,g_window_manager_far_depth,Sets the far limit for drawing widgets relative to the reference depth.
 0054d5b8,g_window_manager_time_ms,"Tracks elapsed interface time in milliseconds for animations, deadlines and idle checks."
 0054e420,g_clan_invite_sender,"Holds the sender identity used to accept, decline or block the selected clan invitation."
-0054e5d0,g_profile_edit_state,"Keeps the player, profile index and working settings until the edit is saved or canceled."
 0054e7ce,g_online_message_local_time,Holds the local send date and time shown for the selected message.
 0054e854,g_camera_default_fov,Supplies the default 70-degree field of view in radians for camera setup and projection.
 0054e858,g_camera_minimum_fov,Sets the lower field of view limit to one degree in radians.

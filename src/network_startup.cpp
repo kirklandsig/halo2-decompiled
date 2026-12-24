@@ -173,7 +173,8 @@ void network_create_subsystems(void)
 		bool sessions_ready = observer_ready && network_session_list_initialize(g_network_session_list);
 		g_session_channel_session_list = g_network_session_list;
 		((s_network_dispatch_context *)g_session_message_dispatcher)->sessions = g_network_session_list;
-		// The slots hold the current party, the party being joined and the match, in that order.
+		// The slots start as the current party, the party being joined and the match, in that order.
+		// When the new party is ready, the session owner swaps the first two pointers.
 		if (sessions_ready &&
 			network_session_initialize(g_network_game_sessions, 0, g_network_channel_monitor, g_network_session_list->sessions, 1, 0, g_network_out_of_band_sender) &&
 			network_session_initialize(g_network_game_sessions + 1, 1, g_network_channel_monitor, g_network_session_list->sessions, 1, 1, g_network_out_of_band_sender) &&

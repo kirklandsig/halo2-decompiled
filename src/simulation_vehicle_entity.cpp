@@ -10,15 +10,13 @@
 
 c_vehicle_type g_simulation_entity_vehicle;
 
-/* the object of an index, as bytes */
 #define OBJECT_FROM_INDEX(index) \
 	((byte *)((s_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 
-/* the definition of a tag index, as bytes */
 #define TAG_DATA_FROM_INDEX(index) \
 	(g_tag_instances[(index) & 0xffff].bytes)
 
-/* the data an object is placed with; model_variant_id is the name of the variant of its model */
+/* In the placement data, model_variant_id names the variant of the object's model. */
 struct s_object_data_view
 {
 	byte unknown00[0xc];
@@ -43,7 +41,7 @@ const char *c_vehicle_type::v1()
 	return "vehicle";
 }
 
-// The number of bits that a creation takes.
+// The creation size includes the 32 bits for the model variant.
 // @retail 0xa0880
 void c_object_type_definition::v9(long a, long b, long *result)
 {
@@ -91,7 +89,7 @@ void c_object_type_definition::v26(long object_index, long unused, s_entity_stat
 }
 
 // Creates the object that another machine announced and puts its physics to rest. An object that has a
-// placement in the scenario is made from that instead. Returns the object or NONE.
+// placement in the scenario is made from that instead. Returns the object index or NONE.
 // @retail 0xa07f0
 long c_object_type_definition::v29(long a, s_entity_info *info, long *c, long d, long e)
 {
@@ -113,7 +111,7 @@ long c_object_type_definition::v29(long a, s_entity_info *info, long *c, long d,
 	return index;
 }
 
-// Writes the creation data: the part that all objects share and the name of the model variant (32 bits).
+// The 32-bit model variant name follows the shared creation data.
 // @retail 0xa0900
 void c_object_type_definition::v12(long a, s_entity_info *info, long c, s_bitstream *stream)
 {
@@ -135,7 +133,7 @@ bool c_object_type_definition::v13(long a, s_entity_info *info, s_bitstream *str
     return false;
 }
 
-// Writes a text about a creation. The relevance is -1 if the vehicle's kind has a fixed weight instead.
+// The creation report shows -1 for relevance when the vehicle type has a positive fixed weight.
 // @retail 0xa09f0
 void c_vehicle_type::v10(s_creation_request *request, long parameter, long size, char *buffer)
 {

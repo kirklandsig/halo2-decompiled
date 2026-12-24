@@ -9,9 +9,9 @@
 #include "simulation_objects.h"
 #include "event_definitions.h"
 
-/* Methods that are not explained there: v30 is asked before the object of a removed entity is deleted, and
-   yes keeps the object; v33 is passed on to the function that writes the common part of an update; v34 and
-   v35 read and store the smoothed motion that is kept with the state, and v34 answers no if there is none. */
+/* When an entity is removed, v30 returns true to keep its object. A true result from v33 asks the update
+   writer to keep the decoded position inside the world even after creation. v34 reads the smoothed motion
+   kept with the state and returns false if unavailable. v35 stores it. */
 
 /* an item: the common state of an object, and whether it is at rest (vtable at 0x451f68). The other three
    types keep many of its methods. */
@@ -66,8 +66,8 @@ public:
     virtual bool v13(long a, s_entity_info *info, s_bitstream *stream);
 };
 
-/* a weapon: an item with its multiplayer state and team, its ammunition and its heat
-   (entries 36 to 71 of the original's table at 0x4524d8) */
+/* A weapon adds multiplayer flags, an objective slot, ammunition counts and heat to the item state
+   (entries 36 to 71 of the original's table at 0x4524d8). */
 class c_weapon_type : public c_item_type
 {
 public:
@@ -89,7 +89,7 @@ public:
 	virtual void v11(long a, long b, long c);
 };
 
-/* a device: its position and the position of its device group, both 0 to 1, take the place of the item's
+/* a device: its position and the target of its position group, both 0 to 1, take the place of the item's
    rest flag. It keeps no smoothed motion (vtable at 0x452848). */
 class c_device_type : public c_item_type
 {

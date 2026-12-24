@@ -45,15 +45,15 @@ struct s_deflate_stream
 };
 typedef char assert_deflate_stream_size[(sizeof(s_deflate_stream) == 0x38) ? 1 : -1];
 
-/* zlib_deflate_stream_initialize sets a stream up, and zlib_deflate_stream_compress packs its input; flush 4 finishes the stream, and the
-   result is 1 when all of it is written. */
+/* With flush 4, zlib_deflate_stream_compress tries to finish the stream and returns 1 when all
+   output has been written. */
 long __stdcall zlib_deflate_stream_initialize(s_deflate_stream *stream, long level, long method, long window_bits, long memory_level,
 	long strategy, char const *version, long stream_size);
 long __stdcall zlib_deflate_stream_compress(s_deflate_stream *stream, long flush);
 long zlib_deflate_stream_free(s_deflate_stream *stream);
 
 /* Packs source_size bytes of source into destination at the given level. destination_size holds the room on
-   entry and the packed size on return. Returns 0 on success, or -5 when the room is too small. */
+   entry and the packed size on success. Returns 0 on success, or -5 when the room is too small. */
 // @retail 0x2cb510
 long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, byte const *source, long source_size,
 	long level, block_allocate allocate, block_free release, void *opaque)
@@ -82,7 +82,8 @@ long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, byte 
 	return error;
 }
 
-/* Frees a deflate stream's state. Returns -2 for an invalid stream and -3 for one that was not finished. */
+/* Returns -2 for a missing stream, missing state or unknown status. Otherwise frees the state and
+   returns -3 if compression was in progress or 0 if the stream was new or finished. */
 // @retail 0x2cbbf0
 long zlib_deflate_stream_free(s_deflate_stream *stream)
 {

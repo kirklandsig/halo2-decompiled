@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* The level lists use separate pools of campaign and multiplayer handles.
-   Before it builds the lists, the game reads patch.lvl from each content directory
+   Before it builds the lists for the main menu, the game reads patch.lvl from each content directory
    to add or replace multiplayer maps in the catalog. */
 
 #include "base_definitions.h"
@@ -118,7 +118,7 @@ s_file_path_record *file_ref_create(s_file_path_record *file, bool replace, cons
 bool file_ref_exists(s_file_path_record *file);
 
 // A valid package of kind 1 replaces the entry with the same map ID or takes a free slot.
-// The slot keeps its tag references even when the package replaces the text, rules and preview.
+// The slot keeps its tag references. If the bitmap lock fails, the old preview stays and the patch succeeds.
 // @retail 0x19be00
 bool __stdcall level_apply_map_package(s_content_item *item, s_map_package *package)
 {

@@ -49,8 +49,9 @@ static __forceinline void replication_node_get_priority(c_replication_event_chan
     queue->manager->v4(node, observers, priority, size);
 }
 
-// Skips events already in flight and removes expired events for this player.
-// An event with no timeout can still expire if it remains irrelevant for too long.
+// Skips events already in flight and removes expired events for this machine.
+// If an event with no timeout has reached the age limit and its priority is nonpositive,
+// the shared timeout becomes zero so the next check expires it.
 // @retail 0x970b0
 long c_replication_event_channel::v1(long observers, long max_count, void *entries)
 {
@@ -315,7 +316,7 @@ PRIVATE __forceinline void replication_packet_events_free(s_replication_packet_e
 	globals->count--;
 }
 
-// Requeues lost events for this player. Delivery releases an event once no other player needs it.
+// Requeues lost events for this machine. Delivery releases an event once no other machine needs it.
 // @retail 0x976f0
 void c_replication_event_channel::settle_packet_events(long key, bool flag)
 {
@@ -437,7 +438,7 @@ void c_replication_relevance_source::v1(long control_index, long observers, real
 		simulation_object_get_update_interval(handle, (s_relevance_observers const *)observers, relevance, update_interval);
 }
 
-// Checks whether an entity that this machine created is marked for deletion.
+// Checks whether a locally owned entity is marked for deletion.
 // @retail 0x979f0
 bool replication_entity_is_being_deleted(s_event_relevance_source *world, long handle)
 {
@@ -470,6 +471,7 @@ bool c_replication_packet_client::v2(bool *is_reliable)
 	return result;
 }
 
+// Reserves space for all channel terminators even when no updates fit.
 // @retail 0x97a70
 long c_replication_packet_client::v3(long capacity, long available)
 {

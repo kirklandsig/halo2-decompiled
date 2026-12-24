@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* The copy of a map from the disc into a cache file on the hard disk, as a chain of steps. Each step starts
-   one file operation, and the next one runs when it has finished. */
+/* Copies a map from disc to a cache file on the hard disk. When a step queues a file operation,
+   the caller waits for it to finish before advancing the copy. */
 
 #include "base_definitions.h"
 #include "async.h"
@@ -42,8 +42,9 @@ void __stdcall cache_copy_record_use(char const *map_name);
    the data piece by piece, 13 to 16 write the real header, and 17 to 19 close the map and clean up. The
    header is written last, so the file of an unfinished copy has no valid header. */
 
-// Runs one step of the copy. A step that fails counts against the map and goes to 17. Step 19 then asks for
-// the map again unless it has failed three times.
+// Returns false on failure, records it against the map and jumps to cleanup at step 17. Step 19 then
+// requests another copy unless three failures are recorded. Waiting for a slot (7) or a buffer (11)
+// repeats the same step without counting a failure.
 // @retail 0x2141f0
 bool cache_copy_advance(void)
 {

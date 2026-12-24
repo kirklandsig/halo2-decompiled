@@ -9,7 +9,7 @@
 #include "timing_counters_and_fixups.h"
 #include "window_channels.h"
 
-/* the time of the user interface in milliseconds */
+/* The interface clock counts milliseconds. */
 #define user_interface_time() ((dword)g_window_manager.m20)
 
 long ui_definition_get_screen_tag(long screen_id);
@@ -39,7 +39,7 @@ enum
 	_voice_record_state_playing
 };
 
-/* the controller after this one, or NONE after the last */
+/* Returns the next controller index or NONE after the last. */
 static __forceinline long controller_next(long controller)
 {
 	long next = NONE;
@@ -53,7 +53,7 @@ static __forceinline long controller_next(long controller)
 
 class __single_inheritance c_voice_message_record_screen;
 
-/* calls a method of the screen when its button is pressed */
+/* Calls a screen method when the player presses its button. */
 class c_voice_message_record_handler : public c_list_item_delegate
 {
 public:
@@ -73,13 +73,12 @@ public:
 	method_t method;
 };
 
-/* a button of the screen; the focus moves over the hidden ones */
+/* Focus skips hidden buttons. */
 class c_voice_message_record_button : public c_menu_push_button
 {
 public:
 	c_voice_message_record_button(short valuef8, word user_flags);
 
-	/* move the focus to the next (or previous) shown button, wrapping round */
 	virtual void v8();
 	virtual void v9();
 };
@@ -90,13 +89,12 @@ public:
 	c_voice_message_record_screen(long a, long b, word user_flags);
 	~c_voice_message_record_screen();
 
-	/* closes the screen and gives the controller port its voice mode back */
+	/* Restores the controller port mode when the screen closes. */
 	virtual void v2();
-	/* notices a recording or a playback that has ended */
+	/* Detects the end of recording or playback. */
 	virtual void v3();
-	/* leaves when the player goes back, which stops what is under way */
+	/* Going back discards the message, even after recording finishes. */
 	virtual bool v10(s_widget_event *event);
-	/* builds the screen around its buttons */
 	virtual void v18(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
@@ -117,16 +115,16 @@ public:
 	void handle_stop_playing(s_controller_reference **controller, long *item);
 	void handle_done(s_controller_reference **controller, long *item);
 
-	/* a _voice_record_state; the two times are when the recording or playback started and ended */
+	/* The times track the most recent recording or playback in milliseconds. */
 	long state;
 	dword start_time;
 	dword stop_time;
-	/* where the message goes: the buffer, its size, and the size and time that were recorded */
+	/* The caller supplies the buffer and receives the recorded size and duration. */
 	byte *buffer;
 	dword buffer_size;
 	dword *size;
 	dword *duration;
-	/* the voice mode of the port before the screen opened */
+	/* The screen saves the previous voice mode for its port. */
 	long port_mode;
 	c_voice_message_record_button record_button;
 	c_voice_message_record_button stop_button;
@@ -138,7 +136,7 @@ public:
 	c_voice_message_record_handler play_handler;
 	c_voice_message_record_handler stop_playing_handler;
 	c_voice_message_record_handler done_handler;
-	/* for each controller, whether it is recording */
+	/* Each flag tracks a recording to stop if the screen is destroyed. */
 	bool recording[4];
 };
 
@@ -190,7 +188,6 @@ screen_load_proc c_voice_message_record_screen::get_load_proc()
 	return voice_message_record_screen_load;
 }
 
-// Creates the screen and puts it into its window.
 // @retail 0x2c9012
 c_ui_screen *__stdcall voice_message_record_screen_load(s_screen_parameters *parameters)
 {
@@ -201,6 +198,7 @@ c_ui_screen *__stdcall voice_message_record_screen_load(s_screen_parameters *par
 	return screen;
 }
 
+// Binds the five button handlers. The sender supplies the recording buffer after loading the screen.
 // @retail 0x2c9054
 c_voice_message_record_screen::c_voice_message_record_screen(long a, long b, word user_flags) :
 	c_ui_screen(0x24, a, b, user_flags),
@@ -228,7 +226,7 @@ c_voice_message_record_screen::c_voice_message_record_screen(long a, long b, wor
 
 // @retail 0x2c918f deleting
 
-/* stops the recordings that are still under way */
+/* Stops any recording still in progress. */
 // @retail 0x2c91ad
 c_voice_message_record_screen::~c_voice_message_record_screen()
 {
@@ -309,7 +307,7 @@ void c_voice_message_record_screen::v3()
 	c_ui_widget::v3();
 }
 
-/* sets the text that says what the screen is doing */
+/* Selects the status text for the current recording or playback state. */
 // @retail 0x2c9438
 void c_voice_message_record_screen::update_title()
 {
@@ -340,7 +338,8 @@ void c_voice_message_record_screen::update_title()
 	}
 }
 
-/* sets the bar that shows how much of the 15 seconds the message takes */
+/* The bar shows elapsed recording or playback time against the 15-second limit. When either stops,
+   the bar keeps its last elapsed time, even if playback stopped early. */
 // @retail 0x2c9482
 void c_voice_message_record_screen::update_progress()
 {
@@ -374,7 +373,7 @@ void c_voice_message_record_screen::update_progress()
 	}
 }
 
-// An event of type 5 is a button press; button 1 is B and 13 is Back.
+// For button presses (type 5), B (1) and Back (13) discard the recording and close the screen.
 // @retail 0x2c9501
 bool c_voice_message_record_screen::v10(s_widget_event *event)
 {
@@ -397,7 +396,7 @@ bool c_voice_message_record_screen::v10(s_widget_event *event)
 	return result;
 }
 
-/* starts a recording into the message's buffer, unless there is one already */
+/* Only an empty message can start recording. The engine has up to 15 seconds to fill the buffer. */
 // @retail 0x2c9532
 bool c_voice_message_record_screen::record(s_controller_reference *controller)
 {
@@ -421,7 +420,7 @@ bool c_voice_message_record_screen::record(s_controller_reference *controller)
 	return true;
 }
 
-/* stops a controller's recording and waits until the voice engine has finished it */
+/* Requests a stop and runs voice updates while the port still reports active voice mail. */
 // @retail 0x2c95ac
 void c_voice_message_record_screen::stop_recording(long controller_index)
 {
@@ -481,7 +480,7 @@ bool c_voice_message_record_screen::stop_playing(s_controller_reference *control
 	return true;
 }
 
-/* stops what is under way and clears the recording */
+/* Stops recording or playback and clears the entire message buffer, size and duration. */
 // @retail 0x2c96ab
 bool c_voice_message_record_screen::reset(s_controller_reference *controller)
 {
@@ -521,7 +520,7 @@ bool c_voice_message_record_screen::leave(s_controller_reference *controller)
 }
 
 /* Shows the buttons that the state allows and moves the focus off those that it hides. During a playback the
-   focus is not moved off the hidden stop button; the original shows the record button a second time there. */
+   focus is not moved off the hidden stop button. The original shows the record button a second time there. */
 // @retail 0x2c974c
 void c_voice_message_record_screen::update_buttons()
 {
@@ -573,7 +572,7 @@ void c_voice_message_record_screen::update_buttons()
 	}
 }
 
-/* the record button: starts, stops, or replaces the recording */
+/* Record replaces an existing message, stops a recording in progress and does nothing during playback. */
 // @retail 0x2c983f
 void c_voice_message_record_screen::handle_record(s_controller_reference **controller, long *item)
 {
@@ -606,7 +605,7 @@ void c_voice_message_record_screen::handle_stop(s_controller_reference **control
 	}
 }
 
-/* does the same as handle_stop, with which it shares its code in the original */
+/* Both stop buttons share the code of handle_stop in the original. */
 void c_voice_message_record_screen::handle_stop_playing(s_controller_reference **controller, long *item)
 {
 	switch (state)
@@ -634,7 +633,7 @@ void c_voice_message_record_screen::handle_play(s_controller_reference **control
 	}
 }
 
-/* the last button: leaves and keeps a finished recording, or stops what is under way and stays */
+/* Done stops recording or playback on the first press. When idle it exits and keeps any finished message. */
 // @retail 0x2c98e1
 void c_voice_message_record_screen::handle_done(s_controller_reference **controller, long *item)
 {

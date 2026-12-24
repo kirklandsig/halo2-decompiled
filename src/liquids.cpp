@@ -68,7 +68,7 @@ long __stdcall liquid_create_or_retarget(long tag_index, long object_index);
 void __stdcall liquids_update(real step);
 
 /* Entry 2 of g_object_widget_type_table holds these seven callbacks in order,
-   immediately after the 'tdtl' tag and a zero word. */
+   immediately after the 'tdtl' tag and a 32-bit zero. */
 struct s_liquid_callbacks
 {
     void (*initialize)();
@@ -98,7 +98,8 @@ byte *liquid_get_arc_noise(long index, long element_index)
 	return result;
 }
 
-// The collision test uses this index to ignore the source object. A missing liquid gives NONE.
+// The collision test uses this index to ignore the source object. An inactive pool or
+// a liquid index of NONE gives NONE. The lookup does not check whether the slot is occupied.
 // @retail 0xc4250
 long liquid_get_object(long index)
 {

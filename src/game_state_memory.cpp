@@ -124,10 +124,9 @@ void game_state_release_storage(void)
 	}
 }
 
-// Saves the game state as a checkpoint in the other of the two slots, so that the last checkpoint stays to
-// fall back on: the memory goes to the slot's file, and a copy of its header stays in memory. The first four
-// module callbacks make the game ready for a save and the fifth puts the physics back. At the end the frame
-// clock is moved on, so that the time the save took does not count as game time.
+// Writes to the other slot so the current checkpoint remains available. Each header stays in memory.
+// The first four callbacks prepare the save and the fifth restores physics. Resetting the frame clock
+// excludes the time spent here from the next frame.
 // @retail 0x123e20
 void game_state_write_next_copy(void)
 {
@@ -186,8 +185,7 @@ static inline void file_ref_set_name(s_file_path_record *reference, char const *
 	reference->flags |= 1;
 }
 
-// Gets the file of a core. A name that starts with a drive letter is a full path; any other is in d:\core.
-// Both get the extension .bin.
+// Appends .bin to the name. Only a drive letter followed by a colon and a backslash bypasses d:\core.
 // @retail 0x124490
 void game_state_core_get_file(char const *name, s_file_path_record *reference)
 {
@@ -207,8 +205,8 @@ void game_state_core_get_file(char const *name, s_file_path_record *reference)
 }
 
 // Tells whether this build can load a saved state. The version, the checksum of the block sizes and the
-// address must be the same, as the state holds pointers into itself. The map name must be a path, and the
-// session options must be valid.
+// address must be the same, as the state holds pointers into itself. The map name must contain a backslash,
+// and the session options must be valid.
 // @retail 0x124520
 bool game_state_header_fits_build(s_arena_header const *header)
 {
@@ -228,8 +226,8 @@ bool game_state_header_fits_build(s_arena_header const *header)
 	return result;
 }
 
-// Tells whether a saved state (header) can be loaded by this build and belongs to the same game as the other:
-// the same map, session options and structure bsp.
+// Checks the build only for header. Both headers must agree on the map name and identifier, the structure
+// BSP and the session settings compared by session_options_match.
 // @retail 0x124590
 bool game_state_headers_match(s_arena_header const *header, s_arena_header const *other)
 {
@@ -271,8 +269,8 @@ void game_state_modules_call_before_load(dword flags);
 void game_state_modules_call_after_load(dword flags);
 
 // Goes back to the last checkpoint, or asks for the level to start again when there is none that fits the
-// running game. Bit 0 of revert_flags keeps some of the sounds that play, bit 1 the cinematic music; they
-// become the flags 0x20 and 0x40 of the module callbacks.
+// running game. Bit 0 of revert_flags keeps selected sounds (callback flag 0x20). Bit 1 adds cinematic
+// music (0x40). Keeping class 0x26 playback requires both bits.
 // @retail 0x123f60
 void game_state_restore_last_save(dword revert_flags)
 {
@@ -303,7 +301,7 @@ void game_state_restore_last_save(dword revert_flags)
 					if (keeps_cinematic_music) callback_flags |= 0x40;
 					else callback_flags &= ~0x40;
 					game_state_modules_call_before_load(callback_flags);
-					/* a read that did not bring the expected header is repeated without a limit */
+					/* Only the header comparison ends the loop. The read result is ignored. */
 					for (;;)
 					{
 						game_state_cache_read(game_state_globals.slot);
@@ -323,8 +321,8 @@ void network_session_manager_reset(void);
 bool game_state_profile_read_header(long profile_index, void *header, long header_size, long total_size);
 void game_state_profile_read(long profile_index, void *state, long size);
 
-// Goes on with the campaign saved in a profile, if it fits the running game, and saves it at once as a
-// checkpoint. The flags 0xc tell the module callbacks that the state comes from a file.
+// If the profile header fits the running game, reads the state and saves a checkpoint even if the full
+// read fails. Flags 0xc switch to local play and rebind players to the current controllers and profiles.
 // @retail 0x1240b0
 void game_state_load_from_profile(long profile_index)
 {
@@ -351,8 +349,8 @@ void game_state_load_from_profile(long profile_index)
 bool __stdcall main_change_map(s_session_options const *requested_options);
 void __stdcall main_menu_request(long reason);
 
-// Loads the game state from a core file. If the core belongs to another game than the running one, that game
-// is started first; when it does not start, or the core does not fit it, the main menu opens.
+// Starts the core's game if necessary. Only that path requests the main menu if startup, the BSP change
+// or the header comparison fails. Once the headers match, the load callbacks run even if the full read fails.
 // @retail 0x124380
 void game_state_restore_from_core_file(char const *name)
 {
@@ -395,9 +393,9 @@ void player_slot_mark_campaign_saved(long index);
 bool __stdcall saved_game_auxiliary_write_begin(long file_index, void const *header, long header_size, void const *body, long body_size, s_saved_game_read *task);
 bool game_state_profile_write(long profile_index, void const *state, long header_size, long total_size);
 
-// In a campaign that is not cooperative, goes back to the last checkpoint and saves that state to the profile
-// of the only signed in player. The write runs in the background, from a copy in memory borrowed from the
-// texture cache, and task gets its result. Without that memory the function waits for the write.
+// In a solo campaign, tries to restore the checkpoint and saves the resulting state to the player's profile
+// even if the restore requests a map restart. The background write uses a copy in borrowed texture memory.
+// Without that memory the call waits for the write and updates task only on success.
 // @retail 0x1241b0
 void game_state_save_to_profile(s_saved_game_read *task)
 {

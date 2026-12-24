@@ -1045,8 +1045,8 @@ vector3f g_random_unit_vector_table[1026] =
 };
 
 // Makes the two seeds in the game state. deterministic_seed always starts with the same number, as the
-// machines of a network game must draw the same numbers from it at every tick. seed starts with a number that
-// differs each time.
+// machines of a network game must draw the same numbers from it at every tick. The other seed mixes the
+// time, the system tick count and a random number.
 // @retail 0x146240
 void random_initialize(void)
 {
@@ -1060,7 +1060,7 @@ void random_initialize(void)
 	g_random_seeds->seed = seed ^ time_seed;
 }
 
-// Makes a seed that differs each time, from the time, the system's tick count and a random number.
+// Makes a seed from the time, the system's tick count and a random number.
 // @retail 0x1462b0
 dword random_seed_generate(void)
 {
@@ -1095,8 +1095,9 @@ PRIVATE inline void vector3d_apply_axis_rotation(vector3f *v, vector3f const *ax
 	v->k = v->k * cosine + projection * axis->k - cross_k * sine;
 }
 
-// Turns forward by a random angle between min_angle and max_angle, in radians, to a random side. The result
-// may be the same vector as forward.
+// Turns forward by a random angle between min_angle and max_angle, in radians, to a random side.
+// If the cross product cannot be normalized, the result stays unchanged from forward and no angle is drawn.
+// The result may share storage with forward.
 // @retail 0x146320
 void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result)
 {
@@ -1164,7 +1165,6 @@ real game_time_get_seconds(void)
 	return 0.0f;
 }
 
-// Returns the current game time in ticks.
 // @retail 0x146650
 long game_time_clock_tick_count(void)
 {
@@ -1226,10 +1226,9 @@ static __forceinline long real_to_long(real value);
 long simulation_get_available_ticks(bool *synchronous);
 PRIVATE void game_time_set_speed_internal(real speed);
 
-// Turns the real time of a frame, in seconds, into the ticks to run now and the game time they stand for. It
-// first moves a timed change of the speed on. The part of a tick that is left over waits for the next frame.
-// A frame runs at most 2 ticks, or up to 10 at a higher speed, except in a cutscene or when the ticks come
-// from another machine; time beyond a limit is lost. Both results may be NULL.
+// Advances timed speed changes even while paused. Returns scaled frame seconds and whole ticks due.
+// Normally the fractional tick carries over. When a cap cuts the count or the entire network queue runs,
+// elapsed covers just the ticks run and the fraction is discarded. Either output may be NULL.
 // @retail 0x146660
 void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 {
@@ -1274,6 +1273,7 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 			{
 				networked = true;
 			}
+			/* Cutscenes still obey the five-second local limit or the network's tick allowance. */
 			if (!networked)
 			{
 				maximum_ticks = globals->ticks_per_second * 5;
@@ -1283,6 +1283,7 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 				maximum_ticks = simulation_get_available_ticks(&synchronous);
 				globals = g_game_time_globals;
 			}
+			/* Ordinary frames also have a cap of 2 ticks, rising with speed to at most 10. */
 			if (!synchronous && !unlimited)
 			{
 				real scale = globals->scale < 1.0f ? 1.0f : (globals->scale > 5.0f ? 5.0f : globals->scale);

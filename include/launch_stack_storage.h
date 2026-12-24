@@ -12,9 +12,9 @@ struct s_physical_memory_globals
 	long heap_depth;
 	long base_address;
 	long memory_limit;
-	/* Gives the lowest free address of each stage of physical memory */
+	/* Each stage allocates upward from its lowest free address. */
 	long stage_bottoms[5];
-	/* Gives the address each stage of physical memory allocates down from */
+	/* Each stage also allocates downward from this upper bound. */
 	long stage_tops[5];
 };
 

@@ -82,9 +82,9 @@ void render_draw_interface_only(void)
 	render_interface_frame((byte const *)&g_render_interface_only_view);
 }
 
-// Chooses a screen layout, prepares the view of each local player and draws them, with a view for the
-// interface as the last one. There are one to four player views, and only one in a cutscene. Layout 0 is a
-// single view, 1 the split screen and 2 the split screen on a wide screen.
+// Prepares one to four player views followed by the interface view. A cutscene uses one player view.
+// Layout 0 is a single view. Split screen uses layout 1, or layout 2 on a widescreen display unless
+// the main menu is active (state 3).
 // @retail 0x2234e0 standard
 void render_draw_game_views(void)
 {

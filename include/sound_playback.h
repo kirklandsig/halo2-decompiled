@@ -20,8 +20,8 @@ struct s_sound_effect_marker
 	s_sound_effect_link link;
 };
 
-/* The flags of s_sound_play_state, which tell which of its optional fields are set. Value8e is
-   voice_effect_index and value90 is mixbin. */
+/* These flags identify the optional fields supplied in s_sound_play_state. The masks 0x40 and
+   0x200 select voice_effect_index and mixbin respectively. */
 enum
 {
 	_sound_play_state_has_flags_bit = 0x2,
@@ -77,9 +77,9 @@ struct s_sound_playback_flags
 	word unknown04 : 10;
 };
 
-/* A sound that plays or waits to play, an entry of g_sound_sources. Its flags are those above, and bit 9 is
-   set once its voice has started. gain is in decibels and pitch in cents; the times are in milliseconds.
-   fade_curve is 0 for a fade that is linear in the gain and 1 for one along a square root. */
+/* Each entry in g_sound_sources holds a playing or pending sound. Bit 9 marks a started voice.
+   Gain is in decibels, pitch in cents and time in milliseconds. Fades interpolate between linear
+   gains before converting back to decibels. fade_curve selects linear (0) or square-root (1) timing. */
 struct s_sound_playback
 {
 	word identifier;

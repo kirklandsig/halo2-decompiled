@@ -19,7 +19,7 @@
 extern s_physical_object *g_geometry_cache_physical_memory;
 extern dword g_geometry_cache_memory;
 
-/* The fixup group gives the offset of its data pointer from the start of the group. */
+/* The group gives the byte offset of its root s_fixup_pointer from the start of the group. */
 union u_fixup_address
 {
 	s_fixup_group *group;
@@ -182,6 +182,7 @@ bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
 			{
 				if (priority > cache_block->priority)
 				{
+					/* The job jumps to priority 7, but the cache records the requested priority. */
 					async_task_set_priority(cache_block->job, 7);
 					cache_block->priority = (byte)priority;
 				}
@@ -271,7 +272,7 @@ long g_geometry_cache_last_recovery_time;
 void __stdcall geometry_cache_block_on_freed(long block_index);
 bool __stdcall geometry_cache_block_busy(long block_index);
 
-/* Geometry blocks always use state 0, so the allocator prefers older blocks. */
+/* This callback returns 0 for every block. The allocator uses its own state to choose pages. */
 static byte __stdcall geometry_cache_block_state(long block_index)
 {
 	return 0;
@@ -342,6 +343,7 @@ void geometry_cache_dispose_from_old_map(void)
 	}
 }
 
+// Only unfinished reads count toward the prediction limit. Requests still on the list do not.
 // @retail 0x12dba0
 long geometry_cache_count_loading_blocks(void)
 {
@@ -366,8 +368,9 @@ long geometry_cache_count_loading_blocks(void)
 	return count;
 }
 
-/* The cache skips predictions when more than 25 tasks are queued. Each request leaves the list
-   and counts toward the limit of 5 concurrent reads even if the optional load fails. */
+/* The cache skips predictions when the task counter exceeds 25. It starts with the number of
+   unfinished reads and stops at 5. Each request it tries leaves the list and counts even if
+   the block is already loaded or the optional load fails. */
 // @retail 0x12dc10
 void geometry_cache_load_predicted_blocks(void)
 {
@@ -459,7 +462,8 @@ void geometry_cache_free_all_blocks(void)
 	}
 }
 
-/* Frees the loaded blocks of one tag and takes its waiting blocks off the request list. */
+/* Unloads one tag's cached blocks, including reads in progress. The second pass removes remaining
+   requests for the tag without clearing bit 2 on those blocks. */
 // @retail 0x12e150
 void geometry_cache_unload_tag_blocks(long tag_index)
 {
@@ -531,8 +535,9 @@ static inline u_fixup_address geometry_cache_fixups(s_cache_block const *entry)
 	return entry->fixups;
 }
 
-// Waits for reads and graphics work to finish before unlinking a block. A block used this frame
-// must first be dated one frame earlier or the busy check will never clear.
+// Before unlinking, the cache waits for the read and checks graphics work only for linked blocks
+// under 5 frames old. A block used this frame must first be dated one frame earlier or the busy
+// check will never clear.
 // @retail 0x12e290
 void __stdcall geometry_cache_block_on_freed(long block_index)
 {

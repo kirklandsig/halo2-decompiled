@@ -38,8 +38,8 @@ long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, byte 
 
 #include "texture_cache_allocation_retry.h"
 
-// Borrows memory from the texture cache for the packing. It updates the cache between the first 90 attempts
-// and then keeps trying until one second has passed since the start.
+// Borrows memory from the texture cache for the packing. It updates the cache after each of the first 90
+// failures. Only later failures check the one-second timeout measured from the start.
 static __forceinline s_loop_allocator *compression_pool_allocate(long size)
 {
     s_loop_allocator *result = NULL;

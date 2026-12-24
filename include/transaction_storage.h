@@ -1,4 +1,4 @@
-/* An upload over HTTP: the data to send, the text that goes around it and how far it has been sent. */
+/* An HTTP upload keeps the data source, the surrounding text and the next position to read. */
 #ifndef TRANSACTION_STORAGE_H
 #define TRANSACTION_STORAGE_H
 
@@ -8,8 +8,9 @@
 struct s_upload_file_ab;
 
 /* kind is 1 for data in memory and 2 for data from a file; an upload of any other kind has nothing to send.
-   The request goes out as header, part, data and ending, which http_upload_build_headers writes. position
-   counts the bytes sent. path is the path on the server, extra_headers more lines for the header. */
+   http_upload_build_headers builds the text around the data. http_upload_read_next copies the header,
+   part, data and ending in order. position counts bytes requested so far, even on a failed file read.
+   path is the path on the server and extra_headers supplies additional header lines. */
 struct s_upload_ab
 {
     long kind;

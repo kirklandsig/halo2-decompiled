@@ -48,12 +48,11 @@ void particle_on_death(s_particle_system_datum *system, s_particle_velocity_view
 	--emitter->particle_count;
 }
 
-/* the collision BSP the shapes are built for */
 typedef s_count_owner s_havok_bsp_shape_source;
 
 /* The three shapes that collision_bsp_construct_shapes builds: the collection of the BSP's surfaces, the
    search tree over that collection, and a wrapper around the tree. Each starts with a reference count of
-   0x80. */
+   0x80. Constructing the wrapper raises the tree's count to 0x81. */
 typedef c_count_interface c_object_246c60_a;
 
 typedef c_physics_model_shape_tree c_object_246c60_b;

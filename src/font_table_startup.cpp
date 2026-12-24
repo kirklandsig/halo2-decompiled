@@ -26,8 +26,7 @@ extern s_font_directories const g_font_disc_and_cache_directories = { "d:\\maps\
 
 char const *g_font_cache_directory = g_font_disc_and_cache_directories.cache;
 char const *g_font_disc_directory = g_font_disc_and_cache_directories.disc;
-/* the language of the font table: NONE until font_table_get_name has looked for the table, 0 for the one
-   without a language */
+/* The table language is NONE until font_table_get_name checks the disc. Zero selects the default table. */
 long g_font_active_locale = NONE;
 
 bool fonts_copy_to_utility_drive(void);
@@ -62,10 +61,9 @@ static inline char *string_next_token(char *string, char const *delimiters, char
 	return token;
 }
 
-/* Copies the fonts, reads the font table and loads the header of each font file that it names. A file that is
-   named twice is loaded once. If the copy fails, the disc error is shown and the map unload is requested that
-   main_request_map_change makes. Nothing checks that the table names at most 10 different files, which is all
-   that g_font_loading_storage has room for. */
+/* Reads up to 11 font names and loads identical names once. The ten-file limit of g_font_loading_storage
+   is unchecked. A copy failure flags a disc error and requests the same unload as main_request_map_change
+   with NULL. Loading still proceeds from the utility drive. */
 // @retail 0x121fc0
 void fonts_initialize(void)
 {

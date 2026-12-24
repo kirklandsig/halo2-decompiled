@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Positions in the messages of the simulation, each axis as a number of the given bits that is spread over
-   the bounds of the world, or over -10 to 10 for a relative position. The list of the machines in a game is
-   written and read here too. */
+/* Simulation messages encode each coordinate with a fixed number of bits. World positions use the
+   level bounds and relative positions use -10 to 10 on each axis. The machine list uses a 16-bit mask
+   followed by one six-byte address per set bit. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -38,7 +38,7 @@ static inline long world_leaf(real const *point)
 /* the range of a relative position on each axis */
 const real_bounds g_simulation_relative_position_bounds_table[3] = { { -10.0f, 10.0f }, { -10.0f, 10.0f }, { -10.0f, 10.0f } };
 
-/* the steps tried, at most one unit on each axis, when a quantized position is outside the world */
+/* Each offset moves at most one quantization step per axis. The search tries straight up first. */
 long g_simulation_position_nudge_table[14][3] =
 {
 	{ 0, 0, 1 },
@@ -69,8 +69,9 @@ static __forceinline bool quantized_step(long *candidate, long const *quantized,
 	return true;
 }
 
-/* Writes a position in the world. The loss of precision can put a point near a wall outside the world. With
-   keep_inside, the first neighbour in g_simulation_position_nudge_table that is inside is written instead. */
+/* With keep_inside, rounding an interior point outside the world triggers a search for the first
+   interior neighbour in g_simulation_position_nudge_table. If none fits, the original rounded
+   position is sent. Points already outside the world skip the search. */
 // @retail 0x86d20
 void simulation_write_position(s_bitstream *stream, real const *position, long bits, bool keep_inside)
 {
@@ -104,7 +105,6 @@ void simulation_write_position(s_bitstream *stream, real const *position, long b
 		bitstream_write_number(stream, quantized[i], bits);
 }
 
-/* Reads a position in the world. */
 // @retail 0x86e40
 void simulation_read_position(s_bitstream *stream, real *position, long bits)
 {
@@ -139,7 +139,6 @@ void simulation_write_relative_position(s_bitstream *stream, long bits, real con
 		bitstream_write_number(stream, quantized[i], bits);
 }
 
-/* Reads a position that simulation_write_relative_position wrote. */
 // @retail 0x86f50
 void simulation_read_relative_position(s_bitstream *stream, long bits, real *position)
 {
@@ -168,7 +167,7 @@ void simulation_write_machines(s_bitstream *stream, s_simulation_machine_list co
 	}
 }
 
-/* Reads the machines of a game; false when the stream ran out. */
+/* Clears the addresses of absent machines and returns false if the stream runs out. */
 // @retail 0x87c80
 bool simulation_read_machines(s_bitstream *stream, s_simulation_machine_list *machines)
 {

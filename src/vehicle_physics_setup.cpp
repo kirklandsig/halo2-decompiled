@@ -24,7 +24,7 @@ struct s_vehicle_hover_point_setup
     byte field_90[0x18];
 };
 
-/* a friction point of the physics state, such as a wheel */
+/* Each friction point, such as a wheel, has its own brake and damage state. */
 struct s_vehicle_contact_setup
 {
     transform4x3f matrix;
@@ -44,8 +44,8 @@ struct s_vehicle_contact_marker_flags
     dword : 26;
 };
 
-/* A hover point or a friction point of the vehicle's definition. Only a friction point uses more than the
-   name. damage_state_threshold is the state of its region from which on the contact is destroyed. */
+/* Both kinds of point use the marker name. For a destructible friction point, damage_state_threshold
+   is the first damage state of its region that disables the contact. */
 struct s_vehicle_physics_marker
 {
     long marker_name;
@@ -89,7 +89,7 @@ void havok_component_transform_set(s_havok_component *component, transform4x3f c
 void havok_component_update_query_bounds(s_havok_component *component, transform4x3f const *transform, void const *limits);
 void object_get_region_arrays(long object_index, long *state_count, byte **states, long *a, long *b);
 
-/* the vector in the axes of the matrix, divided by the scale of the matrix */
+/* Expresses the vector in local axes and removes the scale of the matrix. */
 PRIVATE inline vector3f *vehicle_vector_to_local(transform4x3f const *matrix,
     vector3f const *vector, vector3f *result)
 {
@@ -109,10 +109,9 @@ PRIVATE inline vector3f *vehicle_vector_to_local(transform4x3f const *matrix,
     return result;
 }
 
-// Fills the state from the vehicle's rigid body, controls and markers. Also moves the rigid body to the place
-// of the object and updates the bounds for the queries of the ground. Returns false for a vehicle without a
-// rigid body or with bit 0 of the definition's flags set. The drive functions of vehicles.cpp set the
-// steering angle and the speeds of the contacts later.
+// Returns false if the vehicle lacks a physics component or rigid body, or definition bit 0 is set.
+// Otherwise it reads the controls and markers, aligns the body with the object and updates any query box.
+// The drive functions in vehicles.cpp set the steering angle and contact speeds later.
 // @retail 0x205be0
 bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *state, long vehicle_index)
 {

@@ -72,7 +72,8 @@ bool saved_game_file_read_blocking(long file_index, void *buffer, long size)
 	return result;
 }
 
-// Built-in reads finish immediately. Disk reads require a recognized language in the cached location.
+// With the cache present, built-in reads finish immediately. Disk reads require a recognized
+// language in the cached or retained location.
 // @retail 0x2162b0
 bool saved_game_file_read_async(long file_index, void *buffer, long size, s_saved_game_file_task *task)
 {

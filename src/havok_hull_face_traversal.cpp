@@ -74,9 +74,9 @@ void s_havok_penetration_hull_face::havok_hull_compute_face_plane()
 	distance = d;
 }
 
-// Cross an edge when the origin projects outside it. For a positive starting distance, skip
-// neighbors below 90 percent of that distance. Stop at a face marked 3 on a previous visit
-// or when no edge qualifies.
+// Skip the entry edge and cross only if the origin projects outside an edge by enough
+// to give a side value below -0.0001. For a positive starting distance, skip neighbors below
+// 90 percent of that distance. Stop on revisiting a face marked 3 or when no edge qualifies.
 // @retail 0x30aac0
 s_havok_penetration_hull_face *c_havok_penetration_hull::havok_hull_walk_to_projection(s_havok_penetration_hull_face *start)
 {

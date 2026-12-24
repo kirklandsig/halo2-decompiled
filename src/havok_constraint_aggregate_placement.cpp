@@ -4,7 +4,8 @@
 #include "havok_constraint_aggregate.h"
 #include <new>
 
-// Builds the settings in the given storage, which may be null. src/havok_class_descriptors.cpp registers it.
+// The shared deactivator registers this callback in src/havok_class_descriptors.cpp to construct
+// its settings in caller-supplied storage.
 // @retail 0x31c4b0
 void __cdecl havok_construct_constraint_aggregate(void *storage)
 {

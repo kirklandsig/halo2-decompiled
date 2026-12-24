@@ -19,7 +19,7 @@ long map_location_get(char const *map_name);
 extern bool g_network_subsystems_running;
 bool network_session_manager_get_any_session(c_network_game_session **session);
 
-/* the place in the session's channel monitor where the watcher makes itself known */
+/* The watcher registers here in the session channel monitor. */
 struct s_watcher_session_link
 {
 	byte unknown00[0x80];
@@ -28,7 +28,7 @@ struct s_watcher_session_link
 	long uses_local_transport;
 };
 
-/* the machines that the game options name, for a game without a session */
+/* Game options supply the machine addresses when there is no session. */
 struct s_watcher_machine_options
 {
 	byte unknown00[0x270];
@@ -38,7 +38,7 @@ struct s_watcher_machine_options
 	s_machine_address local;
 };
 
-/* the members of a session, from its membership_version on; host holds that version and not a member */
+/* This starts at membership_version in the session. The host field holds that version. */
 struct s_watcher_membership
 {
 	long host;
@@ -128,9 +128,9 @@ void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher)
 	}
 }
 
-// Returns the stage of joining as a number that session_join_get_progress turns into a text: 1 a local game,
-// 2 a map that is not ready yet, 3 a running world, 0 none of all. The others tell what the world or, when
-// that says nothing, the session is doing.
+// Returns the stage that session_join_get_progress uses to choose a message. Stage 1 means a local game,
+// 2 means the map is not ready and 3 means the world is running. If the world gives no stage, the watcher
+// checks the session during lifecycle states 3 and 8. It returns 0 if no stage applies.
 // @retail 0x83db0
 long simulation_watcher_get_connection_stage(s_simulation_world_owner *watcher)
 {
@@ -197,9 +197,9 @@ done:
 	return result;
 }
 
-// Gets the machines and players of the watcher when they changed since the last call, or at any time with
-// force set. unknown1c gets the mask of the machines and state their addresses. in_game_mask leaves out the
-// players who have left the game.
+// Copies the machine and player lists when an acknowledgment is pending or force is set, then clears
+// the pending flag. The machine mask goes to unknown1c and the addresses go to state. The in_game_mask
+// excludes players who have left.
 // @retail 0x83a40
 bool simulation_watcher_get_players(s_simulation_world_owner *watcher, long *unknown1c, dword *player_mask, dword *in_game_mask, dword *state, t_player_key *keys, bool force)
 {
@@ -236,7 +236,7 @@ long simulation_watcher_find_machine(const s_simulation_world_owner *watcher, co
 	return result;
 }
 
-/* a player of the session's game (0x13c bytes) */
+/* Each session player occupies 0x13c bytes. The watcher uses the assigned configuration. */
 struct s_simulation_session_player
 {
 	dword key[3];
@@ -248,8 +248,8 @@ struct s_simulation_session_player
 	byte unknown138[0x13c - 0x138];
 };
 
-/* Tells whether the session has another player in a slot than the watcher, or none, or the same player on
-   another machine or controller. A new configuration does not count. */
+/* Reports a change if the session slot is empty or the key, machine address, controller index or
+   gamepad index differs. A new configuration does not count. */
 // @retail 0x83c20
 bool simulation_player_changed(const s_machine_address *machines, dword player_mask, const s_simulation_session_player *players, long player_index, const s_simulation_owner_player *player)
 {
@@ -268,10 +268,9 @@ bool simulation_player_changed(const s_machine_address *machines, dword player_m
 	return result;
 }
 
-/* Finds out how to clear slot player_index for the player with a key. slot gets the slot to swap it with, or
-   NONE: the one where this player was before leaving, or, if the wanted slot keeps another player who has
-   left, a free one or else that of the player who left first. occupied tells whether what is then in the
-   wanted slot has to be removed. */
+/* A returning player can reclaim a saved record by swapping its slot into player_index. Otherwise,
+   move a departed occupant to a free slot or swap with the earliest departure if all slots are full.
+   A slot of NONE skips the swap. If occupied is true, remove the occupant after any swap. */
 // @retail 0x83c90
 void simulation_player_collection_find_slot(const s_simulation_player_collection *collection, long player_index, const t_player_key *key, long *slot, bool *occupied)
 {
@@ -390,11 +389,9 @@ bool simulation_watcher_player_valid(long player_index, const s_simulation_world
 	return result;
 }
 
-/* src/simulation_player_updates.cpp */
 void simulation_player_collection_clear(s_simulation_player_collection *collection);
 void simulation_player_collection_build(s_simulation_player_collection *collection);
 
-/* src/simulation_world_and_updates.cpp */
 void simulation_world_unconfirm_players(c_simulation_world_state *world);
 
 /* Starts the watcher over, without machines and players. */
@@ -414,8 +411,8 @@ void simulation_watcher_reset(s_simulation_world_owner *watcher)
 	watcher->needs_player_acknowledgment = true;
 }
 
-/* the game's machines (g_local_player_assignments), as the watcher copies them; count is the mask of those
-   present, and machines holds their addresses */
+/* In g_local_player_assignments, count holds the mask of machines present and machines holds
+   their addresses. */
 struct s_watcher_machines
 {
 	byte unknown00[0x2c];
@@ -423,6 +420,7 @@ struct s_watcher_machines
 	dword machines[0x18];
 };
 
+/* The inlining setting matches the original's code. */
 /* Builds the watcher's players again from those of the game. On a host all players must then be confirmed
    again. */
 #pragma auto_inline(off)
@@ -463,9 +461,8 @@ void simulation_watcher_mark_player(s_simulation_world_owner *watcher, long play
 
 #define SESSION_STATE_IS_LIVE(state) ((state) > 2 && (state) <= 8)
 
-/* Tells whether the watcher has news for the world: its machines changed, or the members of the session did
-   since it last looked. A client that only runs the host's ticks (world state 3) gets the news in them
-   instead. */
+/* Reports pending machine changes or a new membership change count in a live session of type 4.
+   A synchronous client (world state 3) always returns false. */
 // @retail 0x835c0
 bool simulation_watcher_changed(s_simulation_world_owner *watcher)
 {
@@ -541,8 +538,9 @@ struct s_view_iterator
 };
 bool world_next_view(c_simulation_world_state *world, s_view_iterator *iterator, c_simulation_view **out);
 
-// On a client: disconnects when the view of the host is missing or failed, and creates a new one. The mask 10
-// stands for the view types 1 and 3. False if the world has given up (connection state 1).
+// A client disconnects if the host view is missing or has failed. Mask 10 selects view types 1 and 3.
+// Connection state 1 returns false. Otherwise the watcher tries to open a missing view and returns
+// true even if the channel is not ready.
 // @retail 0x84560
 bool simulation_watcher_update_authority_view(s_simulation_world_owner *watcher)
 {
@@ -638,9 +636,9 @@ static __forceinline void watcher_player_add(s_simulation_world_owner *watcher, 
 	simulation_player_collection_apply_update(&watcher->players, update);
 }
 
-// Lists the players that left, joined or changed in the session since the last look, and carries the updates
-// out on the watcher's own players. A player whose controller is taken by another one waits. Those without a
-// gamepad are left out.
+// Records departures before applying configuration changes and adding players to the watcher.
+// Skips a new player with no gamepad or whose controller or gamepad index is already in use
+// on the same machine.
 // @retail 0x83610
 void __stdcall simulation_watcher_collect_player_updates(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {
@@ -765,9 +763,9 @@ extern s_flagged *g_simulation_views;
 extern s_flagged *g_simulation_distributed_views;
 void simulation_view_close_channel(c_simulation_view *view);
 
-// On the host: releases failed views and creates one for each other member that has none. The parameter
-// current_member is not read; its place is used for the current view to match the original's code. False if
-// the world has given up (connection state 1).
+// The host releases failed views and tries to open missing views for other members. Only connection
+// state 1 returns false. The current view pointer reuses the space for the unused current_member
+// argument to match the original's code.
 // @retail 0x843f0
 bool __stdcall simulation_watcher_update_client_views(s_simulation_world_owner *watcher, long current_member)
 {
@@ -829,10 +827,9 @@ static __forceinline long watcher_find_current_machine(dword mask, const s_machi
 }
 void texture_cache_take_back_block(long address);
 
-// Takes a new list of session members: releases the views of machines that left, marks their players as
-// changed on a host, and stores the machines. False if the local machine is not in the list. update is the
-// change count of the membership and host its version. The offset 0x14 of the world is the local member
-// index.
+// For a new change count (update), rejects a list missing the local machine. If accepted, updates
+// view indices, releases departed machines' views and invalidates their confirmed players on the host.
+// The host argument holds the membership version. World offset 0x14 holds the local member index.
 // @retail 0x83f00
 bool __stdcall simulation_watcher_apply_membership(s_simulation_world_owner *watcher, long update, long count, long host, const s_session_member *members)
 {
@@ -928,8 +925,9 @@ bool simulation_world_become_authority(c_simulation_world_state *world);
 void simulation_world_suspend_authority(c_simulation_world_state *world);
 void simulation_world_suspend_client(c_simulation_world_state *world);
 
-// Brings the role of the world, its machines and its views in line with the session, and disconnects the
-// world while the session is not running. False when that fails or there is no session to follow.
+// Matches the world role, machines and views to the live session. A local game needs no session.
+// A missing or inactive session fails the update. An active session that is not yet live disconnects
+// the world but still returns true.
 // @retail 0x83220
 bool simulation_watcher_update(s_simulation_world_owner *watcher)
 {

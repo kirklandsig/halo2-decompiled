@@ -32,10 +32,9 @@ void c_havok_contact_factory_table::set_all(c_havok_referenced_object *object, l
 
 char const *__cdecl havok_shape_type_get_name(long type);
 
-// Installs handlers for a pair of shape types, and before that for every type that is handled as one of the
-// two. The type -1 stands for the types 1 to 31. The pair that was registered goes along unchanged as the
-// last two types and is what the records keep. The warning about replacing more special handlers is written
-// into a buffer but not shown, and the handlers are replaced all the same.
+// Installs handlers for dependent types first, then for this pair. Each substitution and each wildcard
+// (-1 for types 1 through 31) adds one level. Records retain the originally registered types.
+// With checks enabled, a higher level writes a warning to a local buffer. Replacement still proceeds.
 // @retail 0x2e5a90
 void s_havok_collision_dispatcher::havok_agent_table_install_pair(s_havok_agent_callbacks const *handlers, long first_type, long second_type,
 	long first_type_again, long second_type_again, long level)
@@ -95,8 +94,8 @@ void s_havok_collision_dispatcher::havok_agent_table_install_pair(s_havok_agent_
 	}
 }
 
-// Adds the mask of one shape type to another and to every type that is handled as that one. depth only counts
-// the steps.
+// Merges the source mask into the target and passes the combined mask to each type that uses the target
+// as an alternate. The recursion counts steps in depth but never tests it.
 // @retail 0x2e5ce0
 void c_havok_contact_factory_table::havok_agent_table_merge_masks(long target, long source, long depth)
 {

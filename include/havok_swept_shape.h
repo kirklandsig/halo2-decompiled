@@ -132,6 +132,9 @@ public:
 		return dot + radius;
 	}
 	virtual s_havok_swept_ray_result cast_ray(long a, long b);
+
+	// The collector supplies the initial hit fraction. On a hit, the body supplies the shape key
+	// and the rotation that converts the returned vector to world space.
 	virtual void collect_hit(void const *query, s_havok_sweep_ray_body const *body, c_havok_sweep_hit_collector *collector) const
 	{
 		s_havok_swept_ray_hit hit;

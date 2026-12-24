@@ -47,7 +47,7 @@ typedef char assert_type_5cfb45_size[(sizeof(s_actor_object_observation) == 0x6c
 
 /* How an actor sees a prop that it tracks: sight ratings and times, the target score, and after the prop is
    lost the remembered position and the progress of the search. visibility is the rating of the line of sight,
-   from 0 (clear) to 4 (blocked), and the _time fields are game times in ticks, NONE for never. */
+   with 0 clear, 1 partly clear and 2 through 4 blocked. Times are in game ticks, with NONE for never. */
 struct s_prop_tracking_view
 {
 	short unknown00;
@@ -132,8 +132,8 @@ typedef char assert_type_76cf92_team[((long)&((s_ai_prop *)0)->team == 0x20) ? 1
 typedef char assert_type_76cf92_size[(sizeof(s_ai_prop) == 0xc4) ? 1 : -1];
 
 /* A prop_ref. Its state is 0 while the actor has not noticed the prop, 1 while it perceives it, 2 for a
-   moment after it lost it, 3 while it remembers it and 4 while it is finding it again. notice_progress rises
-   to 1 before the prop is noticed. The detection levels go from 0 (not at all) to 3. */
+   moment after it lost it, 3 while it remembers it and 4 while it is finding it again. Detection normally
+   builds notice_progress to 1, but shared awareness can skip the wait. Detection levels run from 0 to 3. */
 struct s_prop_datum
 {
 	short salt;
@@ -171,8 +171,8 @@ struct s_prop_tracking
 	s_prop_tracking_view view;
 };
 
-/* A prop type, indexed by s_prop_datum::type. sight_priority_increment is what each tick adds to the priority
-   of a prop's next sight check, and a tracking_mode of 2 marks the types that need a tracking. */
+/* A prop type, indexed by s_prop_datum::type. sight_priority_increment is the priority gained on ticks
+   without a full sight check. A tracking_mode of 2 marks the types that need a tracking. */
 struct s_prop_type_entry
 {
 	short id;

@@ -135,8 +135,9 @@ s_lighting_record *object_lighting_for_drawing(long object_index, real priority)
     return &g_object_lighting_uncached_record;
 }
 
-// Returns the index of the object's cached render state, taking over the longest unused one if none is free.
-// A new state starts with no lighting and with the object's present region states for each of the four views.
+// Reuses the object's render state or takes a free slot. If the cache is full, it replaces the
+// record with the greatest age in frames, counting negative ages as 1000. New states mark lighting
+// invalid and copy the current region states for each of the four views.
 // @retail 0x3ddd0
 long __stdcall object_cached_state_acquire(long object_index)
 {

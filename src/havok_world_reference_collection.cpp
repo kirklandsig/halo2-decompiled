@@ -121,8 +121,9 @@ struct s_havok_world_reference_source
 	long phantom_count;
 };
 
-// The first fixed body anchors constraints to the world. If it has no shape, the list drops it
-// and fills the gap from the end before appending bodies from active and inactive islands.
+// The world creates a fixed body to anchor constraints. The fixed island must have at least one body.
+// If the first body has no shape, the list drops it and fills the gap from the end before appending
+// bodies from active and inactive islands.
 // @retail 0x30ced0
 static void __cdecl havok_world_collect_bodies(s_havok_world_reference_source const *owner, s_havok_object_pointer_array *out)
 {

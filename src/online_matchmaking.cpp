@@ -12,7 +12,7 @@
 long online_match_search_build_parameters(s_entry_pair *out, const s_range_input *in);
 long online_match_session_build_attributes(long count, s_property_entry *out, const s_property_input *in);
 
-/* The variant file table refers to these filenames in this order. */
+/* The playlist cache and download share a filename. The descriptions use a separate path. */
 extern char const g_matchmaking_hopper_cache_filename[] = "multiplayer_hopper.dat";
 extern char const g_matchmaking_hopper_descriptions_path_literal[] = "multiplayer\\matchmaking_hopper_descriptions";
 extern wchar_t const g_matchmaking_hopper_download_filename[] = L"multiplayer_hopper.dat";
@@ -59,8 +59,9 @@ struct s_online_match_result
 	s_long7 properties;
 };
 
-// Copies the sessions that a finished search found: ids, address, open slots and properties. capacity holds
-// the room in output and comes back as the number written; sessions without seven attributes are left out.
+// Examines at most the first *capacity search results. Only sessions with exactly seven attributes
+// that parse successfully count toward the returned *capacity. A rejected result can leave its key,
+// ID, host address and slot counts in the first unused output slot.
 // @retail 0x8fb30
 void online_match_search_get_results(long task_index, s_online_match_result *output, word *capacity)
 {

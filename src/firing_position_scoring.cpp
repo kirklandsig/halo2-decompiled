@@ -28,8 +28,8 @@ struct firing_position_pre_evaluator
 	firing_position_pre_evaluate_proc proc;
 };
 
-/* A rule for one candidate; it returns whether the candidate is still valid. Called without a candidate, it
-   adds the most it can give to remaining_score_bonus and returns whether the search may stop early. */
+/* Each rule returns whether the candidate remains valid. Without a candidate it adds its maximum bonus
+   to remaining_score_bonus or returns false to prevent an early stop. */
 struct firing_position_post_evaluator
 {
 	short flags;
@@ -81,7 +81,7 @@ void *actor_get_current_weapon_settings(long actor_index);
 short ai_rate_firing_line_proximity(point3f const *point, vector3f const *direction, point3f const *position, real *distance, vector3f *unknown);
 void actor_follow_squared_distances(long actor_index, long object_index, real *distance_squared, real *maximum_distance_squared);
 
-/* A squad in g_squads. zone_index is the number of its orders. */
+/* In g_squads, zone_index selects the squad's orders in the scenario. */
 struct s_squad_firing_view
 {
 	byte unknown00[0x2a];
@@ -131,7 +131,7 @@ struct s_character_cover_view
 
 extern s_record_pool *g_squads;
 
-/* An edge of the pathfinding data (s_pathfinding_edge). Bit 8 of its flags: it can give cover. */
+/* Mask 0x08 in the second byte of flags_and_surface_index marks an edge that can give cover. */
 struct s_pathfinding_face_view
 {
 	byte unknown0[5];
@@ -192,14 +192,9 @@ bool __stdcall firing_position_is_same_key(long a, long b)
 	return a == b;
 }
 
-// The rules for every type of search. Flags positions that the actor remembers, that lie in the hazard's
-// path, or whose way crosses that path in its first 3 units. A position near the path but clear of it gets
-// up to 20; one farther off gets nothing. For a hazard that stands still the plain distance is compared with
-// squared radii, as in the original. Up to 10 are for keeping out of the spheres, and 4 each for preferred
-// flags and for areas preferred on foot. When the search favors forward movement, up to 10 (or
-// forward_score_weight) are for a position within 30 units straight ahead, and one within 8 units that is
-// more than 45 degrees off is flagged if the actor's speed is above 2.5 or requires_forward_approach is set.
-// The preferred position gets 10.
+// Flags remembered positions. Hazard checks also flag unsafe approaches. Avoiding the spheres earns
+// up to 10 points. Preferred flags and areas favored on foot can each add 4, and the preferred position
+// adds 10. Searches that favor forward movement also score the direction of approach.
 // @retail 0x25dd50
 void __stdcall firing_position_apply_common_scores(
 	long actor_index,
@@ -237,6 +232,8 @@ void __stdcall firing_position_apply_common_scores(
 			vector3d_from_points3d(&actor->hazard_position, &actor->predicted_hazard_position, &segment);
 			vector3d_from_points3d(&actor->hazard_midpoint, &position->position, &offset);
 			reach = actor->hazard_bounds_radius + 2.5f;
+			// Only points inside this bound earn a clearance bonus. It rises to 20 at 2.5 units
+			// outside the hazard radius. Points inside the hazard are flagged.
 			if (length_sq3f(&offset) < reach * reach)
 			{
 				real distance;
@@ -250,6 +247,7 @@ void __stdcall firing_position_apply_common_scores(
 					vector3f delta;
 
 					vector3d_from_points3d(&position->position, &actor->hazard_position, &delta);
+					// The original compares plain distance with squared radii for a stationary hazard.
 					distance = (real)sqrt(length_sq3f(&delta));
 				}
 
@@ -274,6 +272,7 @@ void __stdcall firing_position_apply_common_scores(
 				position->score += bonus;
 			}
 
+			// If the actor is nearby but clear, flag an initial 3-unit move into the hazard's path.
 			reach = actor->hazard_bounds_radius + 3.f;
 			if (reach * reach > actor->hazard_midpoint_distance_squared && actor->hazard_distance > actor->hazard_radius)
 			{
@@ -337,6 +336,7 @@ void __stdcall firing_position_apply_common_scores(
 
 		if (position->is_valid)
 		{
+			// Every usage flag must be preferred. A position with no flags also qualifies.
 			if (context->scores_position_flags &&
 				(context->preferred_flags & position->definition->usage_flags) == position->definition->usage_flags)
 			{
@@ -376,6 +376,9 @@ void __stdcall firing_position_apply_common_scores(
 
 				vector3d_from_points3d(&origin, &position->position, &delta);
 				distance_squared = delta.j * delta.j + delta.k * delta.k + delta.i * delta.i;
+				// Within 30 units, straight ahead earns the full forward_score_weight or 10 by default.
+				// Within 8 units, a turn over 45 degrees is flagged if the unit or vehicle moves faster
+				// than 2.5 units per second or the search requires a forward approach.
 				if (!(fabs(distance_squared) < 0.0001f) && 900.f > distance_squared)
 				{
 					real cosine = dot3f(&delta, &object->forward) / (real)sqrt(distance_squared);
@@ -424,8 +427,8 @@ void __stdcall firing_position_apply_common_scores(
 	}
 }
 
-/* Gives the cover of a position of a dynamic set, relative to the object that the position is on. False when
-   the marker's normal is more than 45 degrees off the direction away from the target. */
+/* A dynamic position needs a marker whose normal points less than 45 degrees away from the direction
+   from the target to the position. Converts the marker to the position's local coordinates. */
 static __forceinline bool firing_position_cover_side(s_firing_position_search_context *context, s_firing_position_candidate *position,
 	point3f *point, vector3f *normal, char *side)
 {
@@ -456,9 +459,9 @@ static __forceinline bool firing_position_cover_side(s_firing_position_search_co
 	}
 }
 
-// Gives 4 for a usable corner between the position and the target, at most 0.35 units away, and records it.
-// For types 0 and 3 the point moves to where the actor leans out: 0.15 units back from the corner and 0.25
-// past it. What can be seen is then tested from there.
+// Adds 4 for a usable cover marker or corner. For scenario positions the 0.35-unit trace toward the
+// target must hit a cover edge. In combat and inspection with a target, the visibility test then uses
+// a point 0.15 units back from the corner and 0.25 units past it. Dynamic markers leave the point alone.
 // @retail 0x25e430
 void __stdcall firing_position_score_cover_edges(
 	long actor_index,
@@ -556,8 +559,9 @@ void __stdcall firing_position_score_cover_edges(
 	}
 }
 
-// Gives 20 to a position within the preferred distance of the place to inspect, falling to 0 over the next 20
-// units. Nothing for one that is, or whose way comes, nearer than the minimum distance.
+// Both the path distance from the inspection point and the approach clearance must meet the minimum.
+// Awards 20 within the preferred path distance, falling to zero over the next 20 units. A nonpositive
+// preference gives the full bonus at any qualifying distance.
 // @retail 0x25e780
 void __stdcall firing_position_score_inspection_range(
 	long actor_index,
@@ -594,11 +598,9 @@ void __stdcall firing_position_score_inspection_range(
 	}
 }
 
-// Flags positions in areas already searched; those of dynamic sets always count as such. Gives 5, or 1 when
-// following a leader, for a short way, falling to 0 over the second half of the travel range. With a target,
-// up to 5 are for being within 20 units of it, and a position beyond that is flagged unless the actor follows
-// a leader. Up to 21 each are for lying in the preferred direction from the target, by path and in a straight
-// line. A position on the other side is flagged.
+// When checking visited areas, treats dynamic positions as already visited and flags them too.
+// A short approach earns 5 points, or 1 when following a leader, falling to zero over the second
+// half of the travel range. A target also brings distance and direction tests.
 // @retail 0x25e800
 void __stdcall firing_position_score_search_area(
 	long actor_index,
@@ -686,6 +688,7 @@ void __stdcall firing_position_score_search_area(
 
 			if (context->has_point)
 			{
+				// Proximity earns up to 5. At 20 units or more only followers escape a flag.
 				if (20.f > position->target_path_distance)
 				{
 					position->score = (20.f - position->target_path_distance) * 0.25f + position->score;
@@ -700,6 +703,8 @@ void __stdcall firing_position_score_search_area(
 					}
 				}
 
+				// Each enabled direction earns 15 times the dot product times the square root of 2.
+				// A negative dot product flags the position instead.
 				if (use_facing)
 				{
 					real dot = dot3f(&position->target_path_direction, &context->preferred_direction);
@@ -762,8 +767,8 @@ PRIVATE __forceinline double vector3d_dot_product_double(vector3f const *first, 
 	return product;
 }
 
-// Multiplies the score by how well the direction from the target to the position lies along the preferred
-// one, either way: 1 for along it, 0 for across it.
+// Weights the score by alignment of the initial path from the target with the preferred direction.
+// Either parallel direction keeps the full score. A perpendicular path reduces it to zero.
 // @retail 0x25eb00
 void __stdcall firing_position_weight_alignment(
 	long actor_index,
@@ -798,8 +803,8 @@ static inline real firing_position_travel_bonus(s_firing_position_search_context
 	return value;
 }
 
-// Adds firing_position_travel_bonus, and up to 10 for the distance to the target: 0 at the smallest distance
-// that the search allows, 10 from the preferred one on.
+// Adds firing_position_travel_bonus and up to 10 for straight-line distance to the target.
+// The distance bonus rises from zero at the minimum to 10 at the preferred distance.
 // @retail 0x25eb70
 void __stdcall firing_position_score_reposition_distance(
 	long actor_index,
@@ -912,8 +917,8 @@ void __stdcall firing_position_score_target_proximity(
 	}
 }
 
-// Gives up to 8 for a way that stays clear of the threat: the full 8 when it never comes nearer than 0.8 of
-// the present distance. A position whose way comes nearer than half of that is flagged.
+// Flags approaches that pass closer than 40 percent of the current distance to the threat.
+// Clearance earns the full 8 points at 80 percent of that distance or when no clearance was measured.
 // @retail 0x25edd0
 void __stdcall firing_position_score_threat_clearance(
 	long actor_index,
@@ -954,11 +959,9 @@ void __stdcall firing_position_score_threat_clearance(
 	}
 }
 
-/* Scores by the actor's weapon. In a vehicle without settings of its own it takes, among the weapons of the
-   riders, the one with the shortest range. Gives 10 up to 0.8 of the firing range and less beyond, up to 10
-   for lying 2 units or more inside the range that the weapon is best at, and 20 for being on the same moving
-   object as the target, or on none when the target is on none. Up to 6 are for keeping 3.5 units away from
-   lines of type 2. */
+/* Uses the actor's weapon settings or, in a vehicle without those settings, the rider weapon with the
+   shortest maximum firing range. Awards 10 through 80 percent of that range and less beyond it, plus
+   up to 10 for being at least 2 units inside the preferred range. */
 // @retail 0x25eea0
 void __stdcall firing_position_score_weapon_range(
 	long actor_index,
@@ -1075,6 +1078,7 @@ void __stdcall firing_position_score_weapon_range(
 				position->score += bonus;
 			}
 
+			// Matching path node bindings earn 20 points, including when both are NONE.
 			if (position->definition->output_index == context->target_output_index)
 			{
 				position->score += 20.f;
@@ -1113,6 +1117,8 @@ void __stdcall firing_position_score_weapon_range(
 				}
 			}
 
+			// Only forward projections onto type 2 lines count. At 3.5 units the bonus jumps from
+			// a quarter of the distance to 6, also awarded when no projection qualifies.
 			real bonus = 6.f;
 
 			if (12.25f > nearest)
@@ -1124,13 +1130,9 @@ void __stdcall firing_position_score_weapon_range(
 	}
 }
 
-/* Scores by the way there and by the others in the squad. Gives up to 12 for a short way, but down to 4 when
-   the target is out of the weapon's range. In a squad that follows its leader, 12 are for being near the
-   leader, falling to 0 at the distance where it counts as left behind; beyond that it is 12 again, as in the
-   original. Up to 10 are for keeping out of the lines of fire (players' lines count more than those of
-   actors) and up to 6 for not standing behind one of those allies as seen from the target. A character that
-   stays near allies gets up to 10 for being within 3 units of one, down to 0 at 15, unless the leader has
-   been scored. */
+/* Skips searches that favor forward movement. A short approach earns up to 12 points, with the
+   maximum dropping as low as 4 beyond weapon range. Also scores spacing from the leader and allies
+   and how well the position avoids lines of fire. */
 // @retail 0x25f290
 void __stdcall firing_position_score_squad_spacing(
 	long actor_index,
@@ -1221,6 +1223,8 @@ void __stdcall firing_position_score_squad_spacing(
 
 					vector3d_from_points3d(&origin, &geometry->position, &delta);
 					distance = magnitude3d(&delta);
+					// The leader bonus falls from 12 toward zero between the two follow distances.
+					// At the outer distance it jumps back to 12, as in the original.
 					if (!(inner > distance) && outer > distance)
 					{
 						bonus = (1.f - (distance - inner) / (outer - inner)) * 12.f;
@@ -1277,6 +1281,8 @@ void __stdcall firing_position_score_squad_spacing(
 						}
 					}
 
+					// Only a clear firing line gets a second test for standing behind the ally
+					// as seen from the target.
 					if (result == 0 && context->uses_direct_target_direction)
 					{
 						result = ai_rate_firing_line_proximity(&context->lines[j].point, &geometry->direct_target_direction, &geometry->position, NULL, 0);
@@ -1288,9 +1294,13 @@ void __stdcall firing_position_score_squad_spacing(
 				}
 			}
 
+			// Avoiding players' lines takes priority over actors' lines for the first 10 points.
+			// The second test is worth up to 6 more.
 			positions[i].score += behind_cover >= 2 ? 0.f : behind_cover >= 1 ? 1.5f : exposed >= 2 ? 4.f : exposed >= 1 ? 6.5f : 10.f;
 			positions[i].score += moving >= 2 ? 0.f : moving >= 1 ? 3.f : 6.f;
 
+			// Without a leader bonus, characters that stay near allies earn 10 within 3 horizontal
+			// units of the nearest firing line origin, falling to zero at 15.
 			if (!scored)
 			{
 				long tag_index = actor->character_index;
@@ -1365,10 +1375,9 @@ bool __stdcall firing_position_score_access(long actor_index, s_firing_position_
 	return result;
 }
 
-// Works against points that the actor sees clearly already and that are less than 6 units of way off. All
-// others get 30, and 15 more when the search allows visible points; when it does not, those in view are
-// flagged. The time in view and the count x can have only two values each here, so the bonuses are all or
-// nothing. Does nothing when following a leader, and never lets the search stop early.
+// Unless following a leader, the search favors points outside clear view or at least 6 units away by
+// path. They earn 30 points plus 15 if visible points are allowed. If visible points are forbidden,
+// clear points closer than 6 units are flagged. Even followers cannot stop the search early.
 // @retail 0x25fc30
 bool __stdcall firing_position_score_search_visibility(
 	long unused,
@@ -1386,6 +1395,8 @@ bool __stdcall firing_position_score_search_visibility(
 			s_game_time_globals *globals = g_game_time_globals;
 			bool flag = true;
 
+			// The original uses only the current tick or NONE for start and 7 or 0 for x.
+			// The time and count bonuses therefore give either zero or their full 10 and 20.
 			if (position->type == 0 && position->approach_length < 6.f)
 			{
 				start = time;
@@ -1527,8 +1538,7 @@ bool __stdcall firing_position_score_concealment(
 	return position->is_valid;
 }
 
-// Gives 10 for a clear view of the target, 2 for a partial one and 2 for a line that is blocked away from
-// both ends.
+// Gives 10 for a clear view and 2 for a partial view or visibility type 4, including invisible clusters.
 // @retail 0x25fe50
 bool __stdcall firing_position_score_reposition_visibility(
 	long unused,
@@ -1779,8 +1789,7 @@ short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *sourc
 	long ignore_object_index, long probe_mode, bool ignores_breakable_surfaces, bool ignores_vehicles, bool accepts_any_hit, long *blocker_index);
 real normalize2d(point2f *v);
 
-/* The whole result that collision_trace_line fills. s_collision_test_result is shorter. t is how far along
-   the line the hit is, from 0 to 1. */
+/* In the result of collision_trace_line, t is the fraction of the line traversed before the hit. */
 struct s_firing_position_sight_hit
 {
 	long type;
@@ -1832,10 +1841,9 @@ static __forceinline short target_sight_type(point3f const *origin, short origin
 	return type;
 }
 
-// Sets the candidate's type, which says how well the target can be seen from it. In a search (type 5) it is
-// how well the actor sees the candidate from where it is now, or 4 when the way there is 6 units or more.
-// The line starts at the eye of a unit that stands there, or crouches there to retreat or take cover, or at
-// the point that the weapon settings give. With flag 2 of these settings the unit always crouches.
+// Rates the view from the candidate to the target. When type 5 is not following a leader, it looks
+// from the actor to the candidate's predicted standing aim point. It assigns 4 without a trace if the
+// approach is at least 6 units long.
 // @retail 0x25f7b0
 void __stdcall firing_position_classify_visibility(long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *candidate)
 {
@@ -1867,6 +1875,8 @@ void __stdcall firing_position_classify_visibility(long actor_index, s_firing_po
 		vector3f const *facing;
 		vector3f target_direction;
 		long aim_mode;
+		// Retreat and cover use crouching aim height. Other tests use the weapon offset if available,
+		// otherwise standing height. Weapon flag 0x02 overrides all three choices with crouching height.
 		if (search_type == 1 || search_type == 2)
 		{
 			aim_mode = 2;

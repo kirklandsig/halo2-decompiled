@@ -38,8 +38,7 @@ public:
 	void set_frame_last();
 	void set_frame_position(real frame);
 	void update_events();
-	/* render_model, unused6 and unused7 are not read, though the objects look their render model up for this
-	   call alone */
+	/* Object callers look up the render model, but sample ignores render_model, unused6 and unused7. */
 	void sample(void const *render_model, real weight, dword const *node_mask, long node_count,
 		real_quaternion_transform *transforms, long unused6, long unused7);
 	void set_frame_ratio(real ratio);
@@ -67,13 +66,16 @@ public:
 	   3 a transition, 4 a suspension animation, 5 a function animation, or NONE */
 	short source_kind;
 	byte delay_ticks; /* the ticks left before the animation starts */
-	/* 1 paused, 2 the next tick reaches the end, 4 looped in the last update, 8 ended */
+	/* Mask 1 pauses playback. Mask 2 signals the end on the next tick or a call to set_frame_last.
+	   Mask 4 records a loop on the last advance and mask 8 marks the end. */
 	byte status_flags;
-	/* 1 playing, 2 looping, 4 calls set_frame_position(0) at the start, 8 sets rate 1 at the start and
-	   with a new variant, 0x10 picks a variant at the start, 0x20 picks one at each loop to frame 0,
-	   0x40 interpolates between frames, 0x80, 0x100 and 0x200 leave out the frame, sound and effect
-	   events, 0x400 samples only the right arm, 0x800 only the left arm, 0x1000 and 0x2000 allow the
-	   sounds and effects whose entries have flag 4 and flag 2, 0x8000 delays the start by two ticks */
+	/* Flag 1 enables playback and 2 enables looping. At startup, 4 calls set_frame_position(0)
+	   and 8 sets the rate to 1. Flag 0x10 picks a variant at startup and 0x20 picks one on each
+	   loop to frame 0, resetting the rate to 1 if flag 8 is set. Flag 0x40 requests interpolation.
+	   Flags 0x80, 0x100 and 0x200 suppress frame, sound and effect events
+	   respectively. The left arm mask (0x800) takes precedence over the right arm mask (0x400).
+	   Sound and effect entries with flag 4 require 0x1000 and those with flag 2 require 0x2000.
+	   Flag 0x8000 delays the start by two ticks. */
 	union
 	{
 		word flags;
@@ -90,7 +92,8 @@ public:
 	real frame_position;
 };
 
-/* moves a channel to a frame and hands the events it passes to the callback */
+/* Reports events from the lower frame up to but excluding the higher frame in either direction.
+   On reaching the end, it checks again from the old position, so callbacks can repeat. */
 void __stdcall c_animation_channel_advance(c_animation_channel *channel, real frame, s_animation_state *state,
 	animation_event_callback callback, long user);
 

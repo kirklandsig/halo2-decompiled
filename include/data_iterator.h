@@ -7,7 +7,6 @@
 
 #include "data_array.h"
 
-/* makes the record at an index the current one */
 static inline void data_datum_iterator_set_current(s_data_datum_iterator *iterator, s_record_pool *data, long index)
 {
 	iterator->datum = data->data + data->size * index;
@@ -15,7 +14,7 @@ static inline void data_datum_iterator_set_current(s_data_datum_iterator *iterat
 	iterator->datum_index = (*(short *)iterator->datum << 16) | index;
 }
 
-/* steps to the next record in use, with the search for it written out too; false after the last one */
+/* Searches the bitmap inline and clears the record pointer when no more records are in use. */
 static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
@@ -38,7 +37,7 @@ static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *itera
 	return datum != 0;
 }
 
-/* the same step with a call for the search */
+/* This version calls record_pool_get_next_used_index to search the bitmap. */
 static inline bool data_datum_iterator_next_called(s_data_datum_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;

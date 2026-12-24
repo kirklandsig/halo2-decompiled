@@ -13,14 +13,13 @@
 
 real animation_channel_get_duration(c_animation_channel const *channel);
 
-/* whether a channel has an animation of a graph */
 PRIVATE __forceinline bool channel_valid(c_animation_channel const *channel)
 {
 	return channel->graph_tag_index != NONE && channel->animation_id.index != NONE;
 }
 
-/* Tells whether the layer that sounds drive has something to show: it is faded in, or its countdown has six
-   ticks or fewer left, in which its periodic animation shows for a moment. */
+/* Requires a periodic animation and either a sound layer weight of at least 0.0001 or a countdown
+   of 1 to 6 ticks. At zero weight those ticks show frame 17 if it exists. */
 // @retail 0x10db60
 bool unit_animation_periodic_layer_active(long unit_index)
 {
@@ -184,10 +183,9 @@ void unit_animation_channel_blend_reset(long unit_index)
 
 bool unit_animation_get_current_names(long object_index, long *first, long *second);
 
-/* Returns the mode that goes with the unit's stance name, or 0x7000101 (no change) for any other name.
-   alternate, set while a biped crouches, replaces 0x6000085 and 0x6000086 by 0x6000087. If the mode is not
-   the one playing, the unit keeps the playing one for four calls, in which the resources of the new one are
-   requested; the first change after a reset is not held back. no_request gives the new mode at once. */
+/* Unknown stances keep the mode (0x7000101). For crouching bipeds, alternate maps 0x6000085 and
+   0x6000086 to 0x6000087. The first change after reset is immediate. The next four calls requesting
+   a different mode preload it and keep the current one. Mode 0x50000cb and no_request bypass the delay. */
 // @retail 0x10eef0
 long unit_animation_mode_from_stance(long unit_index, bool alternate, bool no_request)
 {
@@ -373,15 +371,14 @@ void animation_measure_travel_distances(s_graph_tag *graph, c_animation_in_graph
 
 bool unit_animation_get_timing(long unit_index, long mode, long set, short *event_ticks, real *distance, short *duration_ticks, real *event_distance);
 
-/* Gets how long the animation for a mode and set takes, or the overlay of the set if there is no such
-   animation. event_ticks gets the ticks to its primary event, NONE without one, and duration_ticks its
-   length. distance gets the distance it travels up to the event and event_distance the whole one, not what
-   their names say. Fails for a unit that was only just created. The original reads the unit even for the
-   index NONE. */
+/* Tries an overlay if the base lookup fails. On success, event_ticks gives ticks to the primary event
+   (NONE if absent) and duration_ticks gives total ticks. The optional outputs distance and event_distance
+   give travel through the event and total travel, respectively. */
 // @retail 0x10fa80
 bool unit_animation_get_timing(long unit_index, long mode, long set, short *event_ticks, real *distance, short *duration_ticks, real *event_distance)
 {
 	bool result = false;
+	// New units must finish their awake countdown. The original still reads the unit for index NONE.
 	if (unit_index == NONE || ANIMATED_UNIT_GET(unit_index)->awake_countdown <= 0)
 	{
 		s_animated_unit *unit = ANIMATED_UNIT_GET(unit_index);

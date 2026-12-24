@@ -17,7 +17,7 @@
 #include <xtl.h>
 #include <string.h>
 
-/* the hash table of fixed_hash_table.cpp */
+/* These structures describe the hash table in fixed_hash_table.cpp. */
 struct hash_node
 {
 	void *key;
@@ -98,7 +98,7 @@ static __forceinline void async_wait(bool volatile *done)
 	}
 }
 
-/* record_pool_activate, written out here as the original inlines it */
+/* This inline form of record_pool_activate matches the original's code. */
 static inline void data_make_valid_inlined(s_record_pool *data)
 {
 	data->valid = true;
@@ -117,8 +117,7 @@ static inline bool hash_table_find_data(hash_table *table, void *key, void *data
 	return false;
 }
 
-/* How to look a character up. wait: do not return before the reads are done. create: add the character to the
-   cache if it is not there. */
+/* The wait flag makes the caller wait for reads. The create flag allows a cache miss to add a character. */
 struct s_font_cache_flags
 {
 	dword wait : 1;
@@ -192,8 +191,8 @@ void font_cache_update(void)
 	}
 }
 
-// Finds or adds a character and moves its loading on, with the wait flag until its header is there.
-// font_index is an entry of g_font_index_table. Returns NONE as long as the header is not loaded.
+// Looks up a character by font table slot and character code. The create flag allows a new entry.
+// With wait set, loading continues until the header is ready. Otherwise an unfinished read returns NONE.
 // @retail 0x1407d0
 long font_cache_get_character(long font_index, long character, s_font_cache_flags flags)
 {
@@ -334,8 +333,8 @@ void font_cache_dispose(void)
 	}
 }
 
-// Finds a character in the cache, or returns NONE. Here and in font_cache_new_character font_index is a font
-// file, not an entry of g_font_index_table.
+// Returns the cached character index or NONE. Here and in font_cache_new_character, font_index is
+// the file index stored in g_font_index_table, so table slots sharing a file share cached characters.
 // @retail 0x140b20
 PRIVATE long font_cache_find_character(long font_index, long character)
 {
@@ -413,7 +412,7 @@ PRIVATE long font_cache_new_character(long font_index, long character)
 	return datum_index;
 }
 
-// Takes a character and its pixels out of the cache and off the font bitmap.
+// Releases the character and its pixels and unlinks its slot in the font bitmap.
 // @retail 0x140cd0
 PRIVATE void font_cache_delete_character(long datum_index)
 {
@@ -608,8 +607,8 @@ void font_cache_pixels_initialize(void)
 
 	s_physical_object *physical = font_pixels_memory_create(g_memory_virtual_allocator);
 	g_font_cache_pixel_allocator = physical;
-	// In state 2 the allocator frees the pages with the highest age for their number. Written this way to
-	// match the original's code.
+	// State 2 favors the greatest age per page, measured since the most recent use in each span.
+	// Written this way to match the original's code.
 	(*(s_physical_object *const *)&g_font_cache_pixel_allocator)->state = 2;
 
 	data_make_valid_inlined(g_font_cache_pixel_records);
@@ -757,8 +756,8 @@ PRIVATE long font_cache_read(long font_index, void *buffer, long size, dword off
 	return async_read_queue_task(file, buffer, size, offset, 7, read_priority, bytes_read, done);
 }
 
-// Returns whether a character is loaded with its pixels. If it is not, it is added to the predictions, which
-// font_cache_update loads.
+// Returns true if the header and pixels are ready. Otherwise it requests a retry by font_cache_update
+// unless the character is already listed or the prediction pool is full.
 // @retail 0x1414d0
 bool font_cache_predict_character(s_font_prediction_argument font_index, s_font_prediction_argument character)
 {

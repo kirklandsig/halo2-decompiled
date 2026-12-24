@@ -22,10 +22,9 @@ struct s_swarm_attachment_marker
 struct s_swarm_attachment_object { byte field_0[0x134]; long controller_type; byte field_138[2]; short ai_offset; };
 struct s_swarm_pending_animation { byte field_0[0xa4]; bool has_pending_animation; byte field_a5[3]; long animation_name; long animation_mode; };
 
-// Puts a creature on a marker of a body, with its up vector along the marker's forward vector and facing the
-// way it came as far as that allows, attaches it to the marker's node and asks for an animation.
-// Without header flag 0x20, which marks an object as attached in this tick, the creature is still updated in
-// the tick. Always returns true.
+// Attaches the creature at the marker's node. The marker's forward vector becomes up, and the creature
+// faces along the approach projected onto the perpendicular plane. If that fails, only position is set.
+// Requests an animation for a swarm creature and always returns true.
 // @retail 0x28f0e0
 bool swarm_creature_attach_to_body(long creature_index, s_swarm_attachment_marker const *marker, vector3f const *approach_direction, long body_index)
 {
@@ -47,6 +46,7 @@ bool swarm_creature_attach_to_body(long creature_index, s_swarm_attachment_marke
 attach:
     object_link_to_parent_node(body_index, creature_index, (short)(marker->node_index));
     s_object_header_view *header = &((s_object_header_view *)g_object_headers->data)[creature_index & 0xffff];
+    // Clear the newly attached flag so the creature can still update this tick.
     header->flags &= ~0x20;
     if (creature->controller_type == 0)
     {

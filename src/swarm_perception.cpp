@@ -1,6 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// How one creature stands for a whole swarm: the one from whose place the swarm's actor perceives, and the
-// one that another actor tracks.
+// Selects a creature to represent a swarm when sampling motion or tracking a target.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -97,8 +96,9 @@ __forceinline real swarm_target_distance_squared(point3f const *observer_positio
 	return distance_squared;
 }
 
-// Chooses the creature of a swarm that an observer tracks: the nearest one, where a creature that rides a
-// parent counts as 1.5 times as far away as it is, and otherwise the one tracked so far as 0.6 times as far.
+// Returns the nearest creature after weighting distances, or NONE for an empty swarm.
+// Attached creatures count as 1.5 times as far away. Only an unattached creature gets the
+// 0.6 distance multiplier for being the current target.
 // @retail 0x28fb50
 long swarm_choose_tracked_creature(long swarm_handle, s_swarm_observer_context const *observer, long tracked_index)
 {

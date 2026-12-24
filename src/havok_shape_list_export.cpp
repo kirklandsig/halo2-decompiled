@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // The export callback saves the list's user value and splits child shapes and collision filters
-// into separate arrays. Each filter keeps the index of its child.
+// into separate arrays. A child and its filter occupy the same index in their respective arrays.
 
 #include "physics_shape_list.h"
 

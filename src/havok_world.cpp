@@ -158,9 +158,9 @@ struct s_velocity_object_header
 	s_havok_object *object;
 };
 
-// Vehicles take velocity changes on the main body only. Other objects use every movable body.
-// A null pointer leaves that velocity alone. A forced change also applies to a sleeping component
-// and wakes it if it belongs to the world.
+// Vehicles use only the main body. All objects skip fixed and keyframed bodies.
+// A null pointer leaves that velocity alone. A rotation lock blocks angular changes.
+// A forced change also applies to a sleeping component and wakes it if it belongs to the world.
 // @retail 0x1c4b00
 void havok_object_set_velocity(long object_index, void *linear, void *angular, bool force)
 {
@@ -1369,8 +1369,8 @@ PRIVATE inline void contact_motion_vector(vector3f *out, hkVector4 const *value)
  contact_vector_set(out, (*value)(0), (*value)(1), (*value)(2));
 }
 
-// A hit on an attached object acts on the root. The two acceleration settings can scale the hit.
-// A node on the root can select one body. Otherwise all movable bodies receive the changes.
+// Both the hit object and its root need components. A node on the root can select one body.
+// Otherwise the loop visits every body. It skips fixed and keyframed bodies in either case.
 // Only a hit that reaches the main body returns true and supplies the owner and both velocities.
 // @retail 0x1c4c50
 bool __stdcall havok_object_apply_impulse(long object_index, long node_index, point3f const *point,
@@ -1399,6 +1399,8 @@ bool __stdcall havok_object_apply_impulse(long object_index, long node_index, po
    s_havok_component *component = havok_component_get(root->havok_component_index);
    if (root_index != object_index)
    {
+    // For an attached object, both changes use the root's acceleration scale divided by the
+    // object's scale. A scale of 0.001 or less on the object leaves the changes alone.
     s_object_definition const *definition = (s_object_definition const *)g_tag_instances[*(long *)object & 0xffff].bytes;
     if (definition->acceleration_scale > 0.001f)
     {
@@ -1450,7 +1452,7 @@ selected:
      }
      else if (change_a)
       component->rigid_body_linear_velocity_change(index, &changes.a);
-     // The second change adds a linear impulse only when the body can rotate.
+     // A rotation lock makes the first change purely linear and suppresses the second impulse.
      if (change_b && !TEST_FIELD_BIT(component->is_rotation_locked))
       component->rigid_body_linear_velocity_add(index, &changes.b);
      if (havok_component_main_rigid_body_index_get(component) == index)

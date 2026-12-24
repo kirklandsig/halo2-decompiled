@@ -8,10 +8,11 @@
 #include "globals.h"
 #include "data_array.h"
 
-/* An event has a cause and an effect, each a player and a team, or NONE. The types are 0 for all game types,
-   2 Slayer, 3 Capture the Flag, 4 Oddball, 6 King of the Hill, 8 Juggernaut, 9 Territories and 10 Assault;
-   subtype is the number of the event within its type. a is the only player to be told, or NONE for all
-   players, f a count that goes into the message, and g the number of a territory. */
+/* An event has a cause and an effect, each a player and a team, or NONE. Type 0 covers general events and
+   type 1 includes multiple kills and streaks. The other types are 2 for Slayer, 3 for Capture the Flag,
+   4 for Oddball, 6 for King of the Hill, 8 for Juggernaut, 9 for Territories and 10 for Assault.
+   subtype identifies the event within its type. Field a selects one recipient or NONE for all players.
+   Field f supplies the count for plural messages and g identifies a territory. */
 struct s_event
 {
 	long type;

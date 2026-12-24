@@ -8,14 +8,7 @@
 #include "slot_handler.h"
 #include <stddef.h>
 
-/* second names of five handlers in g_actor_behavior_handler_table (slot_handler.h) */
-
-
-/* second names of the child tables of the default and wait handlers */
-
-
-/* behavior type 4: the actor runs its command script (s_actor_view's
-   command_script_index) */
+/* In behavior 4 the actor runs the script named by its command_script_index. */
 struct s_command_script_behavior_state
 {
 	s_slot_header header;
@@ -39,7 +32,7 @@ struct s_actor_behavior_3a_data
 typedef char assert_behavior_3a_state_size[(sizeof(s_actor_behavior_3a_data) == 0x40) ? 1 : -1];
 typedef char assert_behavior_3a_state_reference[(offsetof(s_actor_behavior_3a_data, reference) == 0x10) ? 1 : -1];
 
-/* behavior type 0x64: the actor walks to a point beside a fallen ally, then faces its prop */
+/* In behavior 0x64 the actor faces the fallen ally once it is within 2 units of the destination. */
 struct s_actor_behavior_64_data
 {
 	s_slot_header header;
@@ -86,7 +79,7 @@ struct s_actor_behavior_15_data
 	s_slot_header header;
 	long prop_index;        /* the actor's target when the behavior took it */
 	bool repositioned;      /* it searched for a new position */
-	bool settled;           /* within 1.25 of the target after a search */
+	bool settled;           /* Stays set once a search is followed by a target distance below 1.25. */
 	byte unknown12[0x40 - 0x12];
 };
 typedef char assert_behavior_15_state_size[(sizeof(s_actor_behavior_15_data) == 0x40) ? 1 : -1];
@@ -113,7 +106,8 @@ struct s_character_wait_range
 	real upper;
 };
 
-/* the actor's movement command: the 0x40 bytes of s_actor_view from goal_type on */
+/* These fields cover 0x40 bytes starting at goal_type in s_actor_view. The path_index field
+   shares storage with goal_sector_index, and mode_changed shares storage with can_pass_through. */
 struct s_actor_move_command
 {
 	short mode;             /* 2: move to destination */

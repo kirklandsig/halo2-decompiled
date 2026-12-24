@@ -1,4 +1,4 @@
-/* The basic types and macros that every source file uses. */
+/* These types and macros give game code common names for data sizes, missing values and flag tests. */
 
 #ifndef BASE_DEFINITIONS_H
 #define BASE_DEFINITIONS_H
@@ -8,7 +8,7 @@ typedef unsigned short word;
 typedef unsigned long dword;
 typedef float real;
 
-/* no index, no tag, no name */
+/* A missing index, tag or name has this value. */
 #define NONE -1
 
 #ifndef NULL

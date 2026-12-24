@@ -63,8 +63,8 @@ bool __stdcall network_session_join(c_network_game_session *session, long networ
 	long player_count, const dword *identities, const long *levels, const long *ratings,
 	bool reserve, long timeout, const s_session_id *party_id, const void *details);
 
-// The host waits for the previous match to close before it asks the best candidate to reserve places.
-// An empty search or a timeout sends the party back to the choice between hosting and joining.
+// Once the previous match closes, the host asks the first qualifying session to reserve places.
+// A timeout or a finished search with no selection sends the party back to the choice of hosting or joining.
 // @retail 0x70ea0
 bool matchmaking_update_search(c_session_state_matchmaking *state)
 {
@@ -131,6 +131,7 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 					state->mode = 8;
 				result = true;
 			}
+			// State 1 keeps searching. State 0 ends the search. Other states abort matchmaking.
 			else if (*(long *)((byte *)state + 0x984) != 1)
 			{
 				if (*(long *)((byte *)state + 0x984) == 0)
@@ -152,7 +153,7 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 				network_session_set_mode(session, 6);
 				result = true;
 			}
-			// Each search step widens the range of player levels that can match.
+			// The step tracks how far the search has widened the range of player levels.
 			long step, step_limit, matches, public_players;
 			session_search_get_progress((s_session_search *)&state->is_search_active,
 				&step, &step_limit, &matches, &public_players);

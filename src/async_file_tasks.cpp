@@ -11,7 +11,7 @@
 
 char *string_append_suffix(char *string, const char *suffix);
 
-/* the most bytes that one step of a task reads or writes */
+/* These limits apply to each step of a positioned read, write or copy. */
 dword g_async_file_max_read_bytes = 0x40000;
 dword g_async_file_max_write_bytes = 0x40000;
 
@@ -59,7 +59,7 @@ DWORD file_seek_from_start(HANDLE file, long offset)
 	return SetFilePointer(file, offset, &high, FILE_BEGIN);
 }
 
-// Opens or creates the task's file, making the missing directories of its path first if asked.
+// If the first open fails and create_path is set, tries to create the directories and opens the file again.
 // @retail 0x1a08f0
 long __stdcall async_open_task_run(s_async_task *task)
 {
@@ -92,11 +92,8 @@ long __stdcall async_open_task_run(s_async_task *task)
 
 long async_open_queue_task(char const *path, dword access_flags, long disposition, dword file_flags, long category, long priority, s_file_handle *file, bool volatile *done);
 
-/* Queues a task that opens or creates a file. The task keeps the path's address, so the string must last
-   until it is done. access_flags: bit 0 read, bit 1 write; a file not opened for writing can be read by
-   others too. disposition: 0 open an existing file, 1 create it or replace the old one, 2 create it only
-   if it does not exist, 3 open or create it, 4 the same and make the missing directories of its path, 5
-   open and empty it. file_flags: bit 0 no buffering, bit 1 random access, bit 2 reading from start to end. */
+/* The path must remain valid until completion. Access bits 0 and 1 request read and write access.
+   Without write access, other readers can share the file. */
 // @retail 0x1a0b40
 long async_open_queue_task(
 	char const *path,
@@ -117,6 +114,9 @@ long async_open_queue_task(
 
 	memset(&task, 0, sizeof(task));
 
+	/* Modes 0 through 2 open an existing file, replace or create a file, or require a new file.
+	   Modes 3 and 4 open or create it. Mode 4 also retries after creating directories.
+	   Mode 5 empties an existing file. */
 	switch (disposition)
 	{
 	case 0:
@@ -149,6 +149,8 @@ long async_open_queue_task(
 	else
 		share_mode = FILE_SHARE_READ;
 
+	/* Bit 0 disables buffering. Bit 1 requests random access and takes precedence over bit 2,
+	   which requests sequential access. */
 	if (file_flags & 1)
 		flags = FILE_FLAG_NO_BUFFERING;
 	if (file_flags & 2)
@@ -166,8 +168,8 @@ long async_open_queue_task(
 	return async_task_submit(priority, &task, category, async_open_task_run, done);
 }
 
-/* One step of a file copy: first the size and position of the source, then the position of the
-   destination, then reads and writes of 64 KB in turn until a read comes back short. */
+/* Seeks both files to the start in separate steps, recording the source size. Alternates 64 KB reads
+   and writes, including a final write of the bytes from a short read. The destination is not truncated. */
 // @retail 0x1a0c90
 long __stdcall async_copy_file_callback(s_async_task *task)
 {
@@ -262,7 +264,7 @@ bool async_copy_file(s_file_handle source, s_file_handle destination, long categ
 }
 #pragma inline_depth(255)
 
-// Reads the next part of a file for a read task; done when all is read or the file ends early.
+// Reports cumulative bytes after each read. A failed seek or short read also ends the task.
 // @retail 0x1a0e70
 long __stdcall async_read_task_step(s_async_task *task)
 {
@@ -285,7 +287,7 @@ long __stdcall async_read_task_step(s_async_task *task)
 	return 0;
 }
 
-// Queues a task that reads a number of bytes from a position in a file.
+// The caller supplies the buffer and can track progress through bytes_read until done is set.
 // @retail 0x1a0f10
 long async_read_queue_task(
 	s_file_handle file,
@@ -367,8 +369,8 @@ long async_write_queue_task(
 	return async_task_submit(priority, &task, category, async_write_task_step, done);
 }
 
-/* One step of a copy between two files: a read into the buffer, or the write of what was read. Ends when
-   all is copied or when a read or write comes back short. */
+/* Alternates reads and writes. A short read ends the copy without writing that part of the buffer.
+   A short write counts the bytes written and ends the copy. */
 // @retail 0x1a1100
 long __stdcall async_copy_position_callback(s_async_task *task)
 {
@@ -516,7 +518,7 @@ long __stdcall async_read_entire_file_callback(s_async_task *task)
 	return finished || !success;
 }
 
-// Queues a task that opens a file by its path, reads it into a buffer and closes it again.
+// The path and buffer must remain valid until completion. The size output gives the full file size.
 // @retail 0x1a1480
 long async_load_whole_queue_task(
 	char const *path,
@@ -553,7 +555,6 @@ long __stdcall async_close_file_callback(s_async_task *task)
 	return 1;
 }
 
-// Queues a task that closes a file.
 // @retail 0x1a1550
 long async_close_queue_task(s_file_handle file, long category, long priority, bool volatile *done)
 {
@@ -572,7 +573,7 @@ long __stdcall async_get_file_size_callback(s_async_task *task)
 	return 1;
 }
 
-// Queues a task that finds the size of a file.
+// Clears the size before queuing the request. The worker stores the file size or the error value.
 // @retail 0x1a15f0
 long async_size_queue_task(s_file_handle file, long category, long priority, dword *size, bool volatile *done)
 {
@@ -614,9 +615,9 @@ void async_flush_file_blocking(s_file_handle file, long category)
 	async_wait_until_done(&done, false);
 }
 
-/* Tells whether a task goes before another one in the work list. The higher priority goes first, then
-   reads go before other tasks. Two reads are ordered by file and offset, counted from the last read passed
-   in the list and wrapping around, so that the reads go on in one direction. state remembers that read. */
+/* Higher priority wins. At equal priority, positioned reads precede other tasks. The first such read
+   compared stays ahead of a new read. Later comparisons use unsigned differences in file handle and
+   then offset from the last read compared, so both differences wrap around. */
 // @retail 0x1a1720
 bool async_task_should_run_before(
 	s_async_insert_state *state,

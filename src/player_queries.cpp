@@ -46,7 +46,8 @@ bool player_iterator_next(long *iterator_)
 	return iterator->player != 0;
 }
 
-/* Steps to the next player who has a unit. Returns false when there are no more. */
+/* Steps to the next player who has a unit, even if the player has left the game.
+   Returns false when there are no more. */
 // @retail 0x19f300
 bool player_iterator_next_with_unit(long *iterator_)
 {

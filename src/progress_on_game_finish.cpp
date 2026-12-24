@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* What happens when a game ends: a campaign saves the players' progress and goes on to the next map, a
-   multiplayer game starts its finish countdown. game_finish stands apart from the rest of the game loop in
-   game_loop.cpp to match the original's code. */
+/* At the end of a campaign map, the game requests a profile save and advances the campaign.
+   A multiplayer game starts its finish countdown instead. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -20,7 +19,7 @@ static __forceinline bool game_loop_state_is(long state)
 	return g_current_game_options->state == state;
 }
 
-/* The player slot after this one (0 to 3), or NONE after the last. */
+/* Returns the next player slot in the range 0 to 3, or NONE after the last. */
 static __forceinline long game_finish_progress_kind_next(long kind)
 {
 	long next = NONE;
@@ -29,9 +28,9 @@ static __forceinline long game_finish_progress_kind_next(long kind)
 	return next;
 }
 
-/* Finishes the running game. In a campaign the profile in each of the four player slots (the local called
-   kind) records the map just played (position_b) for the current difficulty, and the next map or, after the
-   last, the main menu is requested. */
+/* For a running campaign with a map ID (position_b), checks all four slots (kind) and updates each
+   profile only if the map advances its record for this difficulty. Requests the next map or the main
+   menu if no next map is available. */
 // @retail 0x1388e0
 void game_finish(void)
 {
@@ -40,6 +39,7 @@ void game_finish(void)
 	{
 		if (options->state == _game_state_campaign)
 		{
+			/* The campaign test repeats to match the original's code. */
 			if (game_loop_state_is(_game_state_campaign) && options->position_b != NONE)
 			{
 				long kind = 0;

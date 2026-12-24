@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
-/* The decoder of recorded animations in the older format, versions 1 to 3. A recording starts with the
-   control state of the unit and goes on with events that change single fields of it.
-   recorded_animation_legacy_fields.cpp has the readers of the single fields. */
+/* Decodes recorded animations in versions 1 to 3. Timed events update the unit's initial controls.
+   A single turn can change facing, aim and look together. recorded_animation_legacy_fields.cpp
+   reads the event data. */
 
 #include "base_definitions.h"
 #include "unit_recording_playback.h"
@@ -63,8 +63,8 @@ legacy_event_handler const g_recorded_animation_legacy_handlers_table[24] =
     (legacy_event_handler)recorded_animation_on_shared_angles
 };
 
-// Reads the control state with which a recording starts. The older format keeps no angles from event to
-// event, so controller is not used.
+// Reads the initial controls using the separate control layout version. Legacy turns specify
+// absolute directions, so the decoder needs no running angles in controller.
 // @retail 0x29f3e0
 void __stdcall recorded_animation_read_legacy_state(s_recorded_animation_directions *controller,
     playback_unit_control_view *control, byte const **cursor, byte version)
@@ -72,9 +72,9 @@ void __stdcall recorded_animation_read_legacy_state(s_recorded_animation_directi
     recorded_animation_read_unit_control(control, cursor, version);
 }
 
-// Applies the events that are due and takes their delays off the remaining ticks. An event without a handler
-// is skipped. Returns false when the end of the recording is reached, which is on the exact tick of the end
-// marker.
+// Applies due events and subtracts their delays from the remaining ticks. Events without a handler
+// consume only their header. The cursor stays on the end marker. The result is false only
+// when the remaining ticks equal the marker's delay. A larger value returns true.
 // @retail 0x29f400
 bool __stdcall recorded_animation_apply_legacy_events(s_recorded_animation_directions *controller,
     playback_unit_control_view *control, long *remaining_ticks, byte const **cursor)

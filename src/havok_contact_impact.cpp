@@ -59,12 +59,9 @@ static __forceinline void havok_vector_distance3(hkVector4 const &a, hkVector4 c
     _mm_store_ss(length, sum);
 }
 
-/* Tells whether the contact is an impact for the moving entity, and if so records the speed above `reduction`
-   in its component. The speed is the entity's own, or the relative one if that is lower and the opposing body
-   is not fixed (motion kind 7). It must be greater than `limit`. For a biped (object type 0 at +0xaa) whose
-   ragdoll_mode (+0x34b) is 0, the approach speed must be greater too, unless the contact is not face on. The
-   original looks up the moving entity's component a second time where the opposing one seems meant. So a
-   biped with the byte +0x3dd set never has an impact with a body that belongs to any component. */
+/* The speed must exceed limit. For a nonfixed opponent, the lower of absolute and relative
+   speed counts. For fixed motion (kind 7), only absolute speed counts. On success the component's
+   impact recorder receives that speed minus reduction. */
 // @retail 0x279410
 bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pair, hkEntity *moving,
     hkEntity *opposing, real limit, real reduction, real approach)
@@ -78,6 +75,8 @@ bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pai
     }
     s_havok_component *part = havok_component_get(slot);
     byte *entity = (byte *)havok_object_get(part->object_index);
+    // When the opponent has a component, the original looks up the moving component again.
+    // The biped test below therefore checks the same object twice.
     s_havok_component *other_part = opposite_slot != NONE ? havok_component_get(slot) : NULL;
     byte *second_entity = other_part ? (byte *)havok_object_get(other_part->object_index) : NULL;
 
@@ -94,6 +93,7 @@ bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pai
     }
 
     byte *current = NULL;
+    // A biped (type 0 at +0xaa) with the byte at +0x3dd set skips impacts against any component.
     if (entity[0xaa] == 0)
     {
         current = (byte *)havok_object_get(part->object_index);
@@ -101,6 +101,8 @@ bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pai
             return false;
     }
     bool result;
+    // For a biped with ragdoll_mode (+0x34b) zero, a face-on contact also requires
+    // the approach speed to exceed the limit.
     if (current && !current[0x34b])
     {
         real projected = approach;

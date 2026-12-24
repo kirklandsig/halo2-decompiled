@@ -18,9 +18,9 @@ enum
 	k_sound_driver_reverb_count = 2
 };
 
-/* A voice of the sound driver: the 3d buffer that places a sound in the world and, for the voices behind the
-   standard ones, a submix buffer that reads the same mix bin. Bit 0 of the flags is set while the listener is
-   under water, bit 1 while the buffer has the position and levels stored here. */
+/* A standard voice uses a 3D buffer to place a sound in the world. Extra voices use a submix buffer
+   and may also have a 3D buffer reading the same mix bin. Bit 0 records whether the listener was
+   underwater at the last update. Bit 1 marks the stored position and levels as valid. */
 struct s_sound_driver_voice
 {
 	dword input_mixbin;

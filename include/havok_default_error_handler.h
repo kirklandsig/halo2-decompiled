@@ -118,7 +118,8 @@ public:
 
 	s_havok_boolean_flag is_silenced(char const *file, long line, long id);
 
-	// The handler formats the report and passes it to the function for its level.
+	// Levels 0 through 3 pass the formatted report to functions that discard it.
+	// The fallback for unknown levels receives no text.
 	void show(long level, char const *title, long id, char const *message, char const *file, long line, s_havok_boolean_flag flag);
 };
 

@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
-/* The bit stream that network messages are packed into: reading and writing numbers, flags and buffers, going
-   back to a saved position, and packing directions, orientations, reals on a logarithmic scale and strings.
-   The functions that expand the small helpers in place are in bitstream_vectors.cpp. */
+/* Packs network messages into a bit stream and reads them back. Saved positions let the caller undo
+   writes. The vector codecs in bitstream_vectors.cpp use the direction and logarithmic scale routines
+   here to pack orientations and lengths. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -90,7 +90,8 @@ PRIVATE __forceinline void vector_basis_cross(vector3f const *v, vector3f const 
 }
 
 // Builds two unit vectors that are perpendicular to a direction and to each other. The world's forward or
-// left axis, whichever is less parallel to the direction, decides how they are turned.
+// left axis, whichever is less parallel to the direction, decides how they are turned. The return value
+// is the length of the second cross product before normalization.
 // @retail 0x194870
 real vector3f_build_perpendicular_axes(vector3f const *v, vector3f *a, vector3f *b)
 {
@@ -113,7 +114,8 @@ real direction_get_roll_angle(vector3f const *v, vector3f const *w)
 	return (real)atan2(b.i * w->i + b.k * w->k + b.j * w->j, a.i * w->i + a.j * w->j + a.k * w->k);
 }
 
-// Gets the up vector that has the given angle around a direction. This reverses direction_get_roll_angle.
+// Rotates the first perpendicular axis by angle radians around a unit axis to undo direction_get_roll_angle.
+// Returns the length of the result before normalization.
 // @retail 0x194a10
 real direction_roll_to_up_vector(vector3f const *axis, real angle, vector3f *out)
 {
@@ -226,8 +228,8 @@ bool logarithmic_reals_match(real value_a, real value_b, real lo, real hi, long 
 	return result;
 }
 
-// Tells whether two pairs of forward and up vectors are about the same once written to a stream. The angles
-// of the up vectors may differ by less than one step of 1/254 of a turn, also across the end of the turn.
+// The forward directions must pass quantized_equal. Both up angles are measured around the first forward
+// direction and must differ by less than 1/254 of a turn, allowing for wraparound.
 // @retail 0x195560
 bool forward_and_up_match(vector3f const *up_a, vector3f const *a, vector3f const *up_b, vector3f const *b)
 {
@@ -292,7 +294,8 @@ void bitstream_write_buffer(s_bitstream *stream, void const *source, long bits)
 }
 
 // Writes a number in the given number of bits, as far as there is room. The position moves on by all of them.
-// The bits are added to what the buffer holds, so it must start out as zeros.
+// The first word is updated with bitwise OR, so unwritten bits must be zero. The mask is applied twice
+// to match the original's code.
 // @retail 0x195720
 void bitstream_write_number(s_bitstream *stream, dword value, long count)
 {
@@ -334,7 +337,7 @@ bool bitstream_read_flag(s_bitstream *stream)
 }
 
 // Reads the given number of bits into a buffer, as far as there is data. The unused bits of the last byte
-// become 0, and the bytes after it are kept.
+// become 0, and the bytes after it are kept. The position advances by the full requested count.
 // @retail 0x195820
 void bitstream_read_buffer(s_bitstream *stream, void *destination, long bits)
 {

@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The assignment of players to teams in matchmaking. Players, each with a weight, are grouped into parties.
-   The parties are dealt to the team with the fewest players, the largest first, and then pairs of parties are
-   swapped between teams for as long as that makes the teams more even. */
+   The largest parties go first, each to the team with the fewest players. Optional swaps reduce the
+   difference in team sizes or, if that stays the same, improve the balance of weights. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -27,7 +27,7 @@ struct s_balance_player
 };
 
 /* A group of players that stay together, in order of falling weight. total is the sum of the weights. A party
-   is flagged when its size lies within the limits given to balance_teams. */
+   is flagged when flag_parties is enabled and its size is between flag_minimum and flag_maximum inclusive. */
 struct s_balance_party
 {
 	bool flagged;
@@ -389,7 +389,7 @@ bool balance_teams_greedy(s_balance_problem *problem, long team_count, s_balance
 		s_balance_party party;
 		remaining.remove_largest_party(&party);
 		long target = solution->smallest_team();
-		_ReadWriteBarrier(); /* this matches the original's code */
+		_ReadWriteBarrier(); /* This matches the original's code. */
 		problem->solution.teams[target].add_party(&party);
 	}
 	long largest = solution->teams[0].players.count;
@@ -462,7 +462,7 @@ bool s_balance_optimizer::improve()
 	return improved;
 }
 
-// Improves a solution swap by swap until none helps. Returns false if it was already the best.
+// Repeats the best available single swap until none helps. Returns true if any swap improved the solution.
 // @retail 0x91b90
 bool s_balance_optimizer::optimize(s_balance_solution const *solution)
 {
@@ -503,10 +503,9 @@ static __forceinline void balance_team_add_party(s_balance_team *team, s_balance
         team->flagged_count++;
 }
 
-// Divides the players into teams and writes the team of each to team_indices. With use_parties, players with
-// the same party index stay together, otherwise each player is a party. flag_parties flags the parties of
-// flag_minimum to flag_maximum players. optimize improves the first result by swapping parties. Returns false
-// if a team would get more than maximum_team_size players.
+// With use_parties, players sharing a party index stay together. Otherwise each player forms a party.
+// Returns false without writing team_indices if the initial assignment exceeds maximum_team_size.
+// On success, writes each player's team after any optional swaps.
 // @retail 0x91fc0
 bool balance_teams(long team_count, long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum,
 	bool use_parties, long player_count, long const *party_indices, long const *weights, bool optimize, long *team_indices)
@@ -558,8 +557,8 @@ bool balance_teams(long team_count, long maximum_team_size, bool flag_parties, l
 	return result;
 }
 
-/* Tells whether the players fit into the teams, and sets imbalance to the difference between the largest and
-   the smallest team. The weights of the players do not count. */
+/* Tests the initial assignment with zero weights and no swaps. Only on success does imbalance
+   receive the difference in player counts between the largest and smallest teams. */
 // @retail 0x91e30
 bool balance_teams_by_count(long team_count, long maximum_team_size, bool flag_parties, long flag_minimum,
 	long flag_maximum, bool use_parties, long player_count, long const *party_indices, long *imbalance)
@@ -587,8 +586,8 @@ bool balance_teams_by_count(long team_count, long maximum_team_size, bool flag_p
 	return result;
 }
 
-/* Tells whether the teams would stay within the given imbalance if extra_count more players joined as one new
-   party. The places that are still open after that are taken off the imbalance first. */
+/* Tests whether the extra players fit as one new party, or individually if use_parties is false.
+   Each remaining open slot offsets one player of imbalance before the maximum_imbalance test. */
 // @retail 0x91f00
 bool balance_teams_can_add(long extra_count, long team_count, long maximum_team_size, bool flag_parties,
 	long flag_minimum, long flag_maximum, bool use_parties, long maximum_imbalance, long player_count,

@@ -1,5 +1,5 @@
 // @flags /O2 /GL- /GX
-// When an entity leaves its simulation island, the world can take over its connections to fixed bodies.
+// When a body becomes fixed, the world takes over eligible connections from its simulation island.
 // A locked world queues the removal and keeps the entity alive until it can detach it.
 #include "havok_growable_array.h"
 #include "havok_stack_arrays.h"

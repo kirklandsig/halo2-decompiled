@@ -8,10 +8,9 @@
 void ai_order_start_script(short order_index, long ai_index);
 
 #pragma inline_depth(0)
-// Gives an order of the scenario to a group, or none with NONE, and starts the order's script. is_own_order
-// tells an order of the group itself from one that it takes from its parent. The start time is kept, and a
-// change of orders that was waiting is dropped. The squads and groups below do not get the order here. The
-// reference to is_own_order is there to match the original's code.
+// Sets this group's order without passing it to descendants. is_own_order distinguishes a direct order
+// from an inherited one. Records the start time, cancels any pending change and starts the script unless
+// NONE clears the order. The reference to is_own_order matches the original's code.
 // @retail 0x202e30
 void squad_group_set_orders(short order_index, long group_index, byte is_own_order)
 {

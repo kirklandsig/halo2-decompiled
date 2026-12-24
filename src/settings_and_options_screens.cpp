@@ -1157,7 +1157,7 @@ screen_load_proc c_thumbstick_settings_screen::get_load_proc()
 
 long input_get_gamepad_type(short gamepad_index);
 
-// A change of controller switches the diagram and keeps the focused thumbstick layout.
+// A change in gamepad type switches the diagram and keeps the focused thumbstick layout.
 // The four diagrams for a standard gamepad start at pane 4. The others start at pane 0.
 // @retail 0x2c6170
 void c_thumbstick_settings_screen::v3()
@@ -1327,7 +1327,7 @@ public:
 	long gamepad_type;
 };
 
-// A change of gamepad switches the button diagram while keeping the selected layout.
+// A change in gamepad type switches the button diagram while keeping the selected layout.
 // The standard gamepad uses panes 4 through 7.
 // @retail 0x2c65bf
 void c_button_settings_screen::v3()
@@ -2370,7 +2370,7 @@ c_multiple_choice_list::c_multiple_choice_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-// A true result from the callback starts the transition to the next screen.
+// A true result from the callback starts the dialog's closing animation.
 // @retail 0x2b8d07
 void c_multiple_choice_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -3205,7 +3205,7 @@ void __stdcall saved_game_delete_and_reindex(long index);
 
 long g_playlist_unreadable_file_index;
 
-// The confirmation uses the stored file index, which it clears after deleting the unreadable playlist.
+// Confirmation requests deletion using the stored file index, then clears it even if deletion fails.
 // @retail 0x2b2310
 bool __stdcall dialog_callback_delete_unreadable_playlist(long controller_index)
 {
@@ -3215,7 +3215,8 @@ bool __stdcall dialog_callback_delete_unreadable_playlist(long controller_index)
 }
 
 /* The leader can reuse the current session for matchmaking. Other players leave and try to host.
-   A successful choice records the playlist in both the global preferences and the player's profile. */
+   The global preference changes only if the session accepts the playlist. A signed-in player's
+   profile records the choice even if the session rejects it. */
 // @retail 0x2b2181
 void playlist_list_choose_playlist(c_playlist_saved_game_file_list *list, long controller_index, long index)
 {
@@ -3268,8 +3269,8 @@ c_playlist_listing_screen::c_playlist_listing_screen(long a, long b, word user_f
 
 bool game_variant_get_description(long index, word *description);
 
-/* The preview looks up the focused variant's name and description independently.
-   A failed lookup leaves the corresponding text unchanged. */
+/* The preview uses the focused row's index as a variant index without checking the row type.
+   It looks up the name and description independently. A failed lookup leaves that text unchanged. */
 // @retail 0x2b225a
 void c_playlist_listing_screen::v3()
 {
@@ -3446,7 +3447,7 @@ void c_y_menu_player_selected_list::v20(c_ui_widget *item, long unused)
 bool online_is_logged_on();
 bool session_lobby_set_privacy(long privacy);
 
-// Only players signed in to the online service see privacy option 1.
+// Privacy option 1 appears only while the game is connected to the online service.
 // @retail 0x2b51ee
 c_squad_privacy_setting_list::c_squad_privacy_setting_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -3820,6 +3821,7 @@ c_mp_controller_settings_game_list::c_mp_controller_settings_game_list(word user
 	delegate_register(&item_handlers, &handler);
 }
 
+// The pause menu labels the six controller settings in the order used to open their screens.
 // @retail 0x2b49e6
 void c_mp_controller_settings_game_list::v20(c_ui_widget *item, long unused)
 {
@@ -3854,6 +3856,7 @@ c_handicap_settings_edit_list::c_handicap_settings_edit_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
+// The row index selects the label for the handicap value sent to the session.
 // @retail 0x2b4bf0
 void c_handicap_settings_edit_list::v20(c_ui_widget *item, long unused)
 {
@@ -3988,6 +3991,7 @@ c_variant_editing_options_list::c_variant_editing_options_list(word user_flags) 
 	delegate_register(&item_handlers, &handler);
 }
 
+// The six category labels stay the same even when the game type changes which settings they open.
 // @retail 0x2b7581
 void c_variant_editing_options_list::v20(c_ui_widget *item, long unused)
 {
@@ -4140,6 +4144,7 @@ c_player_profile_edit_list::c_player_profile_edit_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
+// The profile editor uses the row index to label each of its six settings screens.
 // @retail 0x2b7990
 void c_player_profile_edit_list::v20(c_ui_widget *item, long unused)
 {
@@ -4252,6 +4257,7 @@ c_friends_options_list::c_friends_options_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
+// The option number keeps each label with its action when the menu omits game invitations.
 // @retail 0x2b2ad9
 void c_friends_options_list::v20(c_ui_widget *item, long unused)
 {
@@ -4826,6 +4832,7 @@ c_mp_change_teams_list::c_mp_change_teams_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
+// Each row uses its team number for the label, with a separate label for no team (-1).
 // @retail 0x2b4dcd
 void c_mp_change_teams_list::v20(c_ui_widget *item, long unused)
 {
@@ -5037,7 +5044,7 @@ static inline _XUID const *player_selection_get_xuid(s_player_selection *selecti
 	return result;
 }
 
-/* The mute list takes a 16-byte record. The menu copies the first 12 bytes and leaves the rest zero. */
+/* The menu copies 12 bytes from the selected record into a 16-byte buffer and zeros the rest. */
 struct s_player_xuid_16
 {
 	unsigned __int64 id;
@@ -5127,6 +5134,7 @@ void y_menu_player_remove_from_clan(s_controller_reference **controller)
 	dialog_choice_show(3, 0x2f, 4, 1 << (*controller)->controller_index, dialog_callback_remove_clan_member, 0, 0);
 }
 
+// The menu mutes the selected user or friend on the controller that chose the action.
 // @retail 0x2b5fcb
 void __stdcall y_menu_player_mute(s_controller_reference **controller, bool *close)
 {
@@ -5429,13 +5437,13 @@ void model_widget_play_animation(c_ui_model_view *widget, long mode)
                         unit_animation_set_mode(object_index, 0.0f, 2, mode, 0x7000101);
                 }
             }
-            /* The animation calls can change the widget's definition. */
+            /* Written this way to match the original's code. */
             definition = (s_model_widget_names_view *)widget->definition;
         }
     }
 }
 
-// Each named biped takes the new tint as both its base and current color for this slot.
+// Each named biped that has this color slot takes the new tint as both its base and current color.
 // @retail 0x2b0f76
 void model_widget_set_tint_color(c_ui_model_view *widget, long index, point3f const *point)
 {
@@ -5830,7 +5838,7 @@ void campaign_start_selected_map();
 void __stdcall campaign_loading_update_progress(char const *map_name);
 extern real g_campaign_loading_bar_fraction;
 
-// The campaign waits for the map to open, the music to stop and the loading bar to fill.
+// The campaign waits for an open map, a full bar and the end of the silence interval after the music.
 // A load failure or a dialog on channel 0, 1 or 3 makes the screen request a return just once.
 // @retail 0x2c542b
 void c_campaign_options_screen::v3()
@@ -5859,7 +5867,8 @@ void c_campaign_options_screen::v3()
                 if (map_name)
                     progress = map_location_progress_get(map_name);
             }
-            // State 2 means the map is open. This screen treats state 3 and a missing map as load failures.
+            // State 2 means the map is open. State 3 means the map was copied.
+            // The screen treats state 3 and a missing campaign entry as load failures.
             switch (progress)
             {
             case 2:
@@ -5966,7 +5975,8 @@ extern dword g_window_manager_time_ms;
 #endif
 
 // The bar's width follows a fill fraction from 0 to 1. Other images cycle through the frames
-// in their bitmap tag. Rates below 0.001 frames per second stop the animation.
+// in their bitmap tag. Frame timing stops below 0.001 frames per second or above 1000,
+// where the frame duration rounds down to zero milliseconds.
 // @retail 0x2b0328
 void c_ui_image::v3()
 {

@@ -95,6 +95,7 @@ void ai_player_add(long player_index)
 	}
 }
 
+// Enables AI, grenades and vocalizations and rebuilds the AI player records for the new map.
 // @retail 0x1c8010
 void ai_globals_initialize_for_new_map(void)
 {
@@ -152,6 +153,7 @@ s_ai_player *ai_player_get(long player_index)
 	return player;
 }
 
+// Cancels the seat reservation of each player whose unit was deleted.
 // @retail 0x1c8390
 void ai_players_unit_deleted(long unit_index)
 {
@@ -242,8 +244,8 @@ bool ai_unit_is_friendly_player(long unit_index, long actor_index, bool notify)
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
-// Finds who is behind damage from a unit: with a set its gunner, else its driver, else the unit itself.
-// Returns -1 when the object is no unit.
+// Credits damage to the gunner if a is set and a gunner is present. Otherwise it credits the driver
+// or, without a driver, the unit itself. Returns -1 if the object is missing or is not a unit.
 // @retail 0x1c9580
 long ai_resolve_damage_source(long object_index, bool a)
 {
@@ -409,7 +411,7 @@ struct s_ai_scale_source
 	byte flags;
 };
 
-// Multiplies the damage that an actor does by its outgoing_damage_scale. Returns whether it did.
+// Applies a positive outgoing_damage_scale only when the source has flag 8. Returns whether it applied.
 // @retail 0x1c8440
 bool ai_scale_outgoing_damage(long actor_index, real *value, s_ai_scale_source const *source)
 {
@@ -537,8 +539,8 @@ struct s_ai_rider_actor
 long object_get_root(long object_index);
 bool unit_request_by_type(long unit_index, long type);
 
-/* When the player rides a vehicle or biped, makes the riders get off (request 0x1e) whose actors do not
-   belong to the structure bsp value. */
+/* If the player is seated on a vehicle or biped, requests that riders whose actors belong to
+   a BSP other than the one specified by value dismount (request 0x1e). */
 // @retail 0x1c7e70
 void ai_dismount_other_bsp_riders(long player_index, short value)
 {
@@ -812,9 +814,9 @@ PRIVATE __forceinline s_ai_importance_squad *ai_importance_squad_iterator_next(s
 	return squad;
 }
 
-// Lists what the garbage collection may remove (garbage_remove_next_ai_entry): the actors without a squad
-// and the squads with units that are asleep but have been active before, at most 256. The longest inactive
-// come first.
+// Lists up to 256 sleeping unassigned actors and inactive squads with units for garbage_remove_next_ai_entry.
+// Only entries with a recorded time qualify. The oldest times come first, using the last sleep time
+// for actors and the last wake time for squads.
 // @retail 0x1c8700
 void __stdcall ai_importance_list_build(long unused, s_ai_importance_list *list, long unused2)
 {
@@ -981,7 +983,7 @@ long character_general_settings_get(long index);
 void __stdcall swarm_request_effect_spawn(long tag_index, long ticks, long object_index, long node_index, real lower, real upper,
 	transform4x3f const *matrix);
 
-/* Passes the wish of an effect to spawn creatures on, if the character tag_index is one for swarms. */
+/* Forwards an effect's request to spawn creatures if the AI is active and tag_index defines a swarm. */
 // @retail 0x1ca290
 void ai_spawn_swarm_from_effect(long tag_index, long ticks, long object_index, long node_index, real lower, real upper, transform4x3f const *matrix)
 {
@@ -1014,10 +1016,8 @@ static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *itera
 	return datum != 0;
 }
 
-// Finds an awake enemy that threatens a player, or returns -1. That is one within 4 of the player, one
-// within 12 that saw the player a few seconds ago, or one whose target is the player and stands within 15
-// or, if that is more, its weapon's range plus 5. A unit with is_close_range_threat counts only within 4.
-// With unknown set, an enemy beyond 15 counts only while it attacks the player.
+// Returns the first awake actor that threatens a player, or -1. The initial filters use the stored
+// prop distance. The threat tests then use the player's current world position.
 // @retail 0x1ca2d0
 long ai_find_actor_threatening_player(bool unknown)
 {
@@ -1052,6 +1052,9 @@ long ai_find_actor_threatening_player(bool unknown)
 		{
 			ignore = true;
 		}
+		// A unit with is_close_range_threat counts only at a stored distance of 4 or less.
+		// For respawn checks (unknown set), beyond 15 the actor must target this player
+		// and have a nonzero firing_state.
 		if (!actor->is_swarm &&
 			TEST_FIELD_BIT(((s_ai_conversation_unit_definition *)g_tag_instances[ai_conversation_object_get(actor->unit_index)->definition_index & 0xffff].bytes)->is_close_range_threat) &&
 			node->distance > 4.0f)
@@ -1071,6 +1074,8 @@ long ai_find_actor_threatening_player(bool unknown)
 		distance = (real)sqrt((position.z - actor->position.z) * (position.z - actor->position.z) +
 			(position.y - actor->position.y) * (position.y - actor->position.y) +
 			(position.x - actor->position.x) * (position.x - actor->position.x));
+		// Outside states 1 and 2, a sighting less than 3 seconds ago counts at distances below 12.
+		// Below 4, any state counts. The remaining tests require the player to be the current target.
 		if (view && !(node->state >= 1 && node->state <= 2) && view->time != NONE &&
 			game_time - view->time < ai_seconds_to_ticks(3.0f) && 12.0f > distance)
 		{
@@ -1084,6 +1089,8 @@ long ai_find_actor_threatening_player(bool unknown)
 		{
 			continue;
 		}
+		// States 1 and 2 use a range of 15, extended to the weapon range plus 5 if flag 4 allows it.
+		// States 3 and above use a distance below 12 and a time difference under 5 seconds.
 		range = 15.0f;
 		{
 			long weapon_index = actor_find_active_weapon(actor_index);
@@ -1119,7 +1126,7 @@ long ai_find_actor_threatening_player(bool unknown)
 	return NONE;
 }
 
-// Tells whether an enemy stands against a checkpoint and gives its unit.
+// If an enemy blocks a checkpoint, writes its unit index and returns true.
 // @retail 0x1ca630
 bool ai_has_checkpoint_threat(long *unit_index)
 {
@@ -1144,8 +1151,7 @@ bool ai_is_respawn_blocked(void)
 void actor_on_projectile_impact(long object_index, long target_index);
 
 #pragma optimize("gy", off)
-// Tells the ai that a projectile has hit target_index, so that the actor who fired it knows of shots that
-// miss.
+// Lets the firing actor track shots that fall short of its target.
 // @retail 0x1ca9f0
 void __stdcall ai_on_projectile_impact(long object_index, long target_index)
 {
@@ -1234,10 +1240,9 @@ PRIVATE __forceinline s_prop_node_view *actor_next_prop(s_actor_prop_iterator *i
 
 long actor_resolve_object_prop(long object_index, long actor_index, bool create);
 
-// Collects the bodies that the actor's shots must not hit, and returns their number: the bipeds of its
-// clump that are on foot, the bipeds on foot among its props in state 1 that are not hostile, and, unless
-// its team is hostile to team 1, the players' bipeds that are not in its own vehicle. The players are added
-// without regard to maximum_count.
+// Counts and records other bipeds on foot in the actor's clump and nonhostile state 1 props on foot
+// that are bipeds with body vitality left. Unless team 1 is an enemy, it also adds player bipeds
+// outside the actor's vehicle, even beyond maximum_count.
 // @retail 0x1c89b0
 short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximum_count, s_ai_capsule_view *capsules)
 {
@@ -1584,8 +1589,8 @@ bool ai_firing_line_is_clear(long actor_index, long excluded_object, point3f con
 bool game_has_team_alliance(short team_a, short team_b);
 real __stdcall actor_score_target(long actor_index, long prop_index);
 
-/* Brings what the active actors know about their props up to date with the teams: each prop gets the team
-   of its object, is tested again for hostile and allied, and is rated again as a target. */
+/* Updates team, hostility and alliance for each prop known to an active actor.
+   Only props with a tracking view get a new target score. */
 // @retail 0x1c9a00
 void ai_refresh_prop_teams(void)
 {

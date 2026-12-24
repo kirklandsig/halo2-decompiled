@@ -109,14 +109,16 @@ void light_shadow_set_constants(byte const *matrix, byte const *state, byte cons
     g_shadow_map_vertex_constants[33] = 1.0f;
     g_shadow_map_vertex_constants[34] = 0.0f;
     g_shadow_map_vertex_constants[35] = 0.0f;
-    /* Modes 1 and 2 scale the border by the fraction of the maximum width in use. */
+    /* Modes 1 and 2 scale the border by the computed width divided by the width budget.
+       A wide beam can exceed that width while staying within the pixel budget. */
     if (mode > 0)
         border = (0.75f * (real)width) / maximum;
     g_shadow_map_vertex_constants[12] = border + 0.5f;
     g_shadow_map_vertex_constants[13] = 0.5f - border;
     g_shadow_map_vertex_constants[15] = 0.0f;
     /* The first plane faces back toward the light from 0.01 units in front of it.
-       The second maps the interval between the near and far distances to the range 0 to 1. */
+       The second maps the definition's near and far distances to 0 and 1. If the far distance
+       is no greater than the near distance, the scale defaults to 1000. */
     vector3f const &direction = *(vector3f const *)(matrix + 0x28);
     point3f const &origin = *(point3f const *)matrix;
     plane3f *plane = (plane3f *)&g_shadow_map_vertex_constants[16];

@@ -321,8 +321,8 @@ void device_play_effect(long object_index, long tag_index)
 	}
 }
 
-// Sets the value, within 0 to 1, that the devices of a group move toward, unless the group may change only
-// once and has; true if it changed.
+// Returns true if the group accepts a new target between 0 and 1. A single-change group can do so once
+// per reset. Power changes play effects and position changes mark the device for synchronization.
 // @retail 0x1071e0
 bool __stdcall device_group_request_value(long group_index, real value)
 {
@@ -456,7 +456,8 @@ void device_group_set_single_change(long group_index, bool flag)
 	}
 }
 
-// Tells whether a device has full power and is not locked by a group that has made its one change.
+// Operation requires a power group target of 1, even if the device is still powering up. Device flag 2,
+// a missing position group or a position group that has used its one change prevents operation.
 // @retail 0x107870
 bool device_can_be_operated(long device_index)
 {
@@ -585,8 +586,9 @@ void __stdcall device_adjust_node_orientations(long device_index, dword const *n
 	}
 }
 
-/* The scenario placement of a device. The two group indices have each other's names, as in s_device. flags: 1
-   it starts open, 2 it starts without power, 4 it may change only once, 0x10 it cannot be operated. */
+/* The group indices have each other's names, as in s_device. For private groups, flag 1 starts the
+   device open, 2 starts it without power and 4 allows one position change. Flag 8 sets device flag 1
+   and 0x10 prevents operation regardless of group ownership. */
 struct s_device_placement
 {
 	byte unknown00[0x34];
@@ -663,11 +665,8 @@ struct s_device_machine_view
 
 #define DEVICE_PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-// Gives the value, 0 to 1, of a function that effects and sounds of the device follow; active is whether it
-// is above 0. The names: 0x8000080 the position, 0x1200055f how fast it changes, as part of the full speed,
-// 0x5000081 the power, 0xf00055e how fast that changes, 0x5000561 how much of the delay before opening is
-// over, 0x40005ab 1 while the position is at most 0.9, 0x6000560 1 while the device cannot be used, for want
-// of power or because it is locked. Returns false for any other name.
+// Supplies effects and sounds with a value clamped to 0 through 1. A positive value sets active.
+// Unknown names return false and leave both outputs alone.
 // @retail 0x106d70
 bool __stdcall device_export_function(long device_index, long name, real *value, bool *active)
 {
@@ -678,16 +677,21 @@ bool __stdcall device_export_function(long device_index, long name, real *value,
 
 	switch (name)
 	{
+	// This is the fraction of the opening delay that has elapsed.
 	case 0x5000561:
 		if (definition->delay_time > 0.0f)
 			function_value = device_tick_length() / definition->delay_time * (real)device->delay_ticks;
 		break;
+	// This is the current power level.
 	case 0x5000081:
 		function_value = device->position;
 		break;
+	// This stays on through position 0.9.
 	case 0x40005ab:
 		function_value = (real)(device->power <= 0.9f);
 		break;
+	// Zero power sets this signal. For machines with a position group, any flag in 0xd or a spent
+	// single change also sets it. Full opening or machine flag 0x10 overrides all of these and clears it.
 	case 0x6000560:
 		if (device->position == 0.0f)
 			function_value = 1.0f;
@@ -714,9 +718,11 @@ bool __stdcall device_export_function(long device_index, long name, real *value,
 			}
 		}
 		break;
+	// This is the current position.
 	case 0x8000080:
 		function_value = device->power;
 		break;
+	// This measures the rate of power change relative to the speed in the tag.
 	case 0xf00055e:
 		if (device->position_velocity != 0.0f)
 		{
@@ -725,6 +731,7 @@ bool __stdcall device_export_function(long device_index, long name, real *value,
 				function_value = (real)fabs(device->position_velocity) / definition->position_speed;
 		}
 		break;
+	// Position speed is relative to the scripted cruise speed during a script or the tag speed otherwise.
 	case 0x1200055f:
 		if (device->power_velocity != 0.0f)
 		{
@@ -1049,10 +1056,9 @@ PRIVATE inline real device_translation_distance_squared(point3f const *a, point3
 	return difference.k * difference.k + difference.j * difference.j + difference.i * difference.i;
 }
 
-// Puts a named animation on the position channel for a script to run, or the default one if there is none;
-// true if the named one was found. A device that is not attached to another object is first moved to where
-// the old animation has taken it, so that the new one goes on from there, and the new motion gets a velocity
-// from the old one's speed. seconds is how long the poses are blended.
+// Returns true if the named position animation starts, falling back to the default on failure.
+// The seconds parameter sets the pose blend time. An unattached device moves to the old scripted pose
+// before switching animations. Even attached devices can carry speed over to the new animation.
 // @retail 0x107ed0
 bool __stdcall device_change_position_animation(long device_index, long name, real seconds)
 {
@@ -1172,6 +1178,7 @@ bool __stdcall device_change_position_animation(long device_index, long name, re
 								state->animation_matrix_get(animation, duration, render_model, &start);
 								real distance_squared = device_translation_distance_squared(&start.position, &original.position);
 								if (distance_squared > 0.0f)
+									// Scale the old speed by the distance between the new endpoints.
 									device->position_motion.velocity = (real)sqrt(distance_squared) * speed;
 							}
 						}
@@ -1264,8 +1271,9 @@ struct s_index_pair
 };
 bool animation_channel_has_animation(s_index_pair const *pair);
 
-// Moves a device's position and power toward their groups or along scripted motions; true if active. How fast
-// the position changes depends on the power, and a closed device first waits for the delay time of its tag.
+// Returns true while the device needs updates. Group motion uses power to set position speed and
+// acceleration and waits out the opening delay at position zero. A position script suspends both group
+// updates. A power script advances its animation without changing the device's power level.
 // @retail 0x106790
 bool __stdcall device_advance_tick(long device_index)
 {
@@ -1321,6 +1329,7 @@ bool __stdcall device_advance_tick(long device_index)
 			}
 			else
 			{
+				// Compare velocities before and after the step to detect starts and reversals.
 				real local_c01284_2 = device->power_velocity;
 				real previous = device->power;
 				if (fabs(local_c01284_2) > speed)

@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* Hands the models of an object that are ready to draw to the visible geometry list, one entry per region. */
+/* Submits the selected model sections to the visible geometry list, one region at a time. */
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
@@ -62,10 +62,9 @@ short visible_geometry_add(long geometry_index, dword flags,
 	bool is_unbounded, bool has_empty_bounds, bool is_camouflage_pass, real camouflage_strength, real overlay_opacity,
 	real group_depth, word sort_bias, point3f const *bounds_center, real bounds_radius);
 
-// Adds the section chosen for each region of the prepared models of an object to the visible geometry list.
-// With first_object_only it leaves out models that belong to another object than the first model does. A
-// weapon whose definition has a nonzero short at 0x290 is drawn without a group of type 1: it is submitted
-// from a copy of the request that has no depth group, no replacement material and no camouflage.
+// With first_object_only, only models belonging to the first model's object are submitted. For a weapon
+// with a nonzero special kind at definition offset 0x290, a type 1 depth group is removed from a copy
+// of the request along with the material override and camouflage pass.
 // @retail 0x133f70
 void object_render_request_submit(s_object_render_request const *record, bool first_object_only)
 {

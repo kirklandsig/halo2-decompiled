@@ -1,5 +1,5 @@
 // The Havok world groups bodies into simulation islands and holds the collision and solver settings
-// for each step. While the world is locked, it queues changes to the islands and their bodies.
+// for each step. While the world is locked, it queues requests to remove bodies and constraints.
 
 #ifndef HAVOK_WORLD_H
 #define HAVOK_WORLD_H
@@ -130,7 +130,7 @@ public:
 	s_havok_pointers array_6c;
 	s_havok_pointers array_78;
 	s_havok_pointers array_84;
-	// The world reports collision results here after it processes pending merges and removals.
+	// After pending merges and removals, post-collision listeners receive the world and step timing.
 	s_havok_pointers array_90;
 	// The next two lists receive island events after integration and collision detection, respectively.
 	s_havok_pointers array_9c;

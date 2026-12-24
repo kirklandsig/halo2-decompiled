@@ -9,7 +9,7 @@
 #include "data_array.h"
 #include "screen_widgets.h"
 
-/* a player's identifier in the game results */
+/* Game results identify each player with three words of 32 bits each. */
 struct s_id_triplet
 {
 	dword a;
@@ -17,8 +17,7 @@ struct s_id_triplet
 	dword c;
 };
 
-/* what a screen is loaded with: s_screen_parameters (screen_widgets.h) as screen_parameters_initialize takes
-   it */
+/* screen_parameters_initialize treats this request as the s_screen_parameters in screen_widgets.h. */
 struct s_message
 {
 	byte unknown00[0xc];
@@ -41,14 +40,14 @@ struct s_event
 
 };
 
-/* a widget's text, as far as its first two virtual functions (c_ui_text_base, screen_widgets.h) */
+/* These slots match the first two virtual functions of c_ui_text_base in screen_widgets.h. */
 struct s_text_interface
 {
 	virtual void v0() {}
 	virtual void set_text(word *text) {}
 };
 
-/* a widget seen only as the owner of a text: virtual function 15 returns the text */
+/* Slot 15 returns the widget's text buffer. */
 struct c_widget_text_provider
 {
 	virtual void v0() {}
@@ -69,8 +68,7 @@ struct c_widget_text_provider
 	virtual s_text_interface *widget_get_text_buffer() { return 0; }
 };
 
-/* a list seen only as the owner of its items: virtual functions 18 and 19, as c_ui_item_list::v17 calls
-   them */
+/* c_ui_item_list::v17 uses slots 18 and 19 to get the array of rows and its length. */
 struct c_list_view
 {
 	virtual void s0() {}
@@ -95,29 +93,28 @@ struct c_list_view
 	virtual long get_count() { return 0; }
 };
 
-/* The list widget c_ui_item_list with its virtual functions in another order: vN here is virtual function N +
-   16 of the list for N up to 7, and N - 8 above that. The numbers in the comments below are the list's own. A
-   function that the list or the base widget defines is only passed on to it here. The two classes are kept
-   apart because function 22 (v6 here) has another meaning in some lists, and several functions take other
-   types. */
+/* The comments use the slot numbers of c_ui_item_list (screen_widgets.h) and its subclasses.
+   Here v0 through v7 correspond to slots 16 through 23, the destructor to slot 0 and v9 through v23
+   to slots 1 through 15. Some signatures differ, and slot 22 (v6 here) varies by list. The explicit
+   calls below forward to the corresponding list or base widget methods. */
 class c_widget
 {
 public:
-	/* function 16, whether the widget is to be drawn (ui_widgets.cpp) */
+	/* Slot 16 checks whether the widget can be drawn (ui_widgets.cpp). */
 	virtual bool v0() { return ((c_ui_widget *)(void *)this)->c_ui_widget::v16(); }
-	/* function 17, which makes the items the list's children (ui_list_navigation.cpp) */
+	/* Slot 17 attaches the items as children (ui_list_navigation.cpp). */
 	virtual void v1() { ((c_ui_item_list *)(void *)this)->c_ui_item_list::v17(); }
-	/* functions 18 and 19, the list's items and their number (get_item_data and get_item_count); each list
-	   has its own (user_interface_list_methods.cpp) */
+	/* Slots 18 and 19 correspond to get_item_data and get_item_count. Lists can share implementations
+	   in user_interface_list_methods.cpp. */
 	virtual void *v2() { return items; }
 	virtual long v3() { return 0x10; }
-	/* functions 20 to 22; the lists of postgame_statistics.cpp use them to fill in a row */
+	/* The lists in postgame_statistics.cpp use slots 20 to 22 to update rows, test focus and fill rows. */
 	virtual void v4(s_event *event, long unused) {}
 	virtual bool v5(s_event *event) { return false; }
 	virtual void v6(c_widget *window, long row) {}
 	virtual void v7(c_widget *child) {}
 	virtual ~c_widget() {}
-	/* functions 1, 2 and 3: assign IDs, release the records, update (ui_list_navigation.cpp) */
+	/* Slots 1, 2 and 3 assign IDs, release records and update the list (ui_list_navigation.cpp). */
 	virtual void v9() { ((c_ui_item_list *)(void *)this)->c_ui_item_list::v1(); }
 	virtual void v10() { ((c_ui_item_list *)(void *)this)->c_ui_item_list::v2(); }
 	virtual void v11() { ((c_ui_item_list *)(void *)this)->c_ui_item_list::v3(); }
@@ -127,7 +124,7 @@ public:
 	virtual void v15(c_widget *widget) {}
 	virtual void v16() {}
 	virtual void v17() {}
-	/* function 10, which handles an input event (ui_list_navigation.cpp) */
+	/* Slot 10 passes input to the list (ui_list_navigation.cpp). */
 	virtual bool v18(s_event *event) { return ((c_ui_item_list *)(void *)this)->c_ui_item_list::v10((s_widget_event *)event); }
 	virtual long v19() { return 0; }
 	virtual long v20() { return 0; }
@@ -141,7 +138,7 @@ public:
 	void widget_set_focus(bool focus) { ((c_ui_widget *)(void *)this)->function_22ecb4_2(focus); }
 	bool widget_is_in_focus_chain() { return ((c_ui_widget *)(void *)this)->is_in_window(); }
 	c_widget *widget_get_screen() { return (c_widget *)((c_ui_widget *)(void *)this)->get_screen(); }
-	/* whether a window in front of the one with this widget is in use (ui_list_navigation.cpp) */
+	/* A window in front can block list activation (ui_list_navigation.cpp). */
 	bool widget_has_overlying_window();
 	__forceinline c_widget *next_wrapped() { return (c_widget *)((c_ui_widget *)(void *)this)->next_wrapped(); }
 	__forceinline c_widget *previous_wrapped() { return (c_widget *)((c_ui_widget *)(void *)this)->previous_wrapped(); }
@@ -150,9 +147,9 @@ public:
 	void widget_assign_tree_ids() { ((c_ui_widget *)(void *)this)->c_ui_widget::v1(); }
 	void widget_set_animation(s_event *event) { ((c_ui_widget *)(void *)this)->set_animation((s_ui_transition_state *)event); }
 	bool widget_forward_event(s_event *event) { return ((c_ui_widget *)(void *)this)->c_ui_widget::v10((s_widget_event *)event); }
-	/* whether an item is the list's focused one; the event stands for the item */
+	/* The event points to the item whose focus is being tested. */
 	bool list_has_selected_item(s_event *event) { return ((c_ui_item_list *)(void *)this)->c_ui_item_list::v21((c_ui_widget *)event); }
-	/* a screen's own function: copies a string of its definition's string list */
+	/* The screen definition supplies the string list for this lookup. */
 	void screen_get_string(long id, word *buffer);
 	c_widget_text_provider *widget_find_child(long type, long index, long flag) { return (c_widget_text_provider *)((c_ui_widget *)(void *)this)->find_child(type, (short)index, flag != 0); }
 	void widget_get_bounds(short *bounds) { ((c_ui_widget *)(void *)this)->get_bounds((s_widget_bounds *)bounds); }
@@ -185,7 +182,7 @@ public:
 	long m8a8;
 };
 
-/* the buffer must hold 256 characters */
+/* The buffer must hold 256 characters. */
 word *unicode_string_format(word *buffer, const word *format, ...);
 void list_assign_initial_records(c_widget *widget);
 void list_notify_focus(void *item, c_widget *widget);
@@ -193,10 +190,10 @@ bool list_has_items_above(c_widget *widget);
 bool list_has_items_below(c_widget *widget);
 inline c_widget *list_find_selected_row(c_widget *widget) { return (c_widget *)((c_ui_item_list *)(void *)widget)->get_focused_item(); }
 void delegate_broadcast_widget_activation(void *list, s_event **event, long *key);
-/* a negative direction moves up, any other one down */
+/* A negative direction moves up. Zero or a positive direction moves down. */
 void list_move_selection(c_widget *widget, char direction);
 
-/* the part of an image of a bitmap tag that drawing a sprite reads */
+/* Sprite drawing uses the image dimensions in pixels. */
 struct s_sprite_element
 {
 	byte unknown00[4];
@@ -204,7 +201,7 @@ struct s_sprite_element
 	short height;
 };
 
-/* the first two images of a bitmap tag (0x74 bytes each): a list's arrows for more records above and below */
+/* The first two images (0x74 bytes each) are the up and down arrows, in that order. */
 struct s_sprite
 {
 	s_sprite_element main;
@@ -212,7 +209,7 @@ struct s_sprite
 	s_sprite_element second;
 };
 
-/* a bitmap tag, as far as its images */
+/* The bitmap tag points to the array of images. */
 struct s_sprite_tag
 {
 	byte unknown00[0x48];
@@ -230,8 +227,8 @@ struct s_sprite_placement
 	short second_x;
 	short second_y;
 	byte unknown14[4];
-	/* 16 bytes each (s_list_item_animation, ui_widgets.cpp): 0 for the focused item, 1 for an item that loses
-	   the focus, 2 for the other items */
+	/* Each s_list_item_animation takes 16 bytes (ui_widgets.cpp). Index 0 marks focus, 1 marks
+	   loss of focus and 2 applies to the other items. */
 	byte *item_animations;
 };
 
@@ -243,7 +240,7 @@ struct s_float_rect
 	real y1;
 };
 
-/* a widget's bounds: top, left, bottom and right */
+/* The fields follow s_widget_bounds in the order top, left, bottom and right. */
 struct s_bounds
 {
 	short a;
@@ -270,10 +267,10 @@ struct short_rectangle2d;
 s_float_rect *ui_project_rectangle(s_float_rect *rect, real depth, short_rectangle2d const *bounds);
 void ui_draw_sprite(s_sprite_element *element, s_float_rect *from, s_float_rect *to, dword color, long a, long b);
 
-/* copies a string of the user interface globals' string list (ui_drawing_and_resources.cpp) */
+/* The UI globals supply the string list for this lookup (ui_drawing_and_resources.cpp). */
 void ui_definition_get_string(long string_handle, word *buffer);
 
-/* a buffer that strings of the user interface globals' string list load into */
+/* The buffer holds one localized UI string, including its terminator. */
 struct s_global_string_buffer
 {
 	word text[256];

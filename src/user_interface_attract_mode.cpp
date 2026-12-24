@@ -30,9 +30,9 @@ dword main_menu_music_silence_time(void);
 bool g_attract_mode_music_allowed = true;
 dword g_attract_mode_delay = 75000;
 
-/* Tells whether to start the attract movie: the main menu (screen 6) or the Press Start screen (9) has the
-   focus, and the delay has passed since the last input or the last start of the idle time. Nothing starts
-   while a map is copied, a party session exists or another movie is open. State 3 is the main menu. */
+/* In the main menu (state 3), screen 6 (main menu) or 9 (Press Start) must have focus.
+   The delay runs from the later of the last input and the last idle timer reset. Map copying
+   and open movies block playback. A party session blocks it until this machine starts leaving. */
 // @retail 0x223976
 bool attract_movie_due(void)
 {

@@ -15,7 +15,7 @@ void havok_transform_from_matrix(s_havok_transform *result, transform4x3f const 
 bool vehicle_is_disabled_by_damage(long object_index);
 bool vehicle_get_contact_query_bounds(s_havok_component *component, void const *definition_physics, void *buffer);
 
-// The list of a vehicle's sphere sets, one for each friction point; slot10 gives their number.
+// Each set holds up to eight friction point spheres. slot10 returns the number of sets.
 class c_havok_vehicle_shape_list
 {
 public:
@@ -34,12 +34,9 @@ public:
 
 __declspec(noinline) void havok_component_build_vehicle_bodies(s_havok_component *component);
 
-// Builds the bodies of a vehicle, all fixed if the vehicle has fixed motion (bit 2 of its byte at +0x348).
-// With a main body it also gets up to two query volumes on collision layer 0xc: one of the shape of its
-// friction points, a single sphere set without the list around it, and one of the box in its physics
-// definition (+0x2ac). A vehicle that damage has disabled gets the box only if bit 1 of the flags of the
-// definition's shape block (+0x3c) is set. The member rigid_body of the component holds the first volume and
-// not a body.
+// Bit 2 at +0x348 forces fixed motion. A vehicle with a main body can have two query volumes on
+// collision layer 0xc. The component's rigid_body stores the friction point volume and
+// query_bounds_volume stores the box from the physics definition at +0x2ac.
 // @retail 0x1d56f0
 void havok_component_build_vehicle_bodies(s_havok_component *component)
 {
@@ -61,6 +58,7 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
                 byte *shape = *(byte **)(physics + 0x50);
                 if (*(long *)(shape + 0x38) > 0)
                 {
+                    // A single sphere set serves as the shape without its enclosing list.
                     if (((c_havok_vehicle_shape_list *)shape)->slot10() <= 1)
                         shape += 0x60;
                     if (shape)
@@ -79,6 +77,7 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
                     skip = (bool)((*(dword *)(*(byte **)(physics + 0x50) + 0x3c) >> 1) & 1);
                 }
             }
+            // Bit 0 at +0x3c marks a box. Bit 1 allows its use even when damage disables the vehicle.
             if (skip || !vehicle_is_disabled_by_damage(component->object_index))
             {
                 real bounds[6];
@@ -95,17 +94,15 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
     }
 }
 
-/* Moves a body up by step_count steps, or down if step_count is negative, as far as there is room. The shape
-   is tested first at the full distance and then one step closer each time, but not at the body's own height.
-   At the first place where it touches nothing the body is put there, settled_steps receives the number of
-   tests made, with the sign of step_count, and the result is true. Otherwise the body stays where it is.
-   Floating point exceptions are masked during the tests. It is a member function to match the original's
-   code. */
+/* Tests vertical offsets from step_count * step_height back toward zero, excluding zero.
+   Moves the body to the first clear position and returns true. On success settled_steps counts
+   the tests made, with the sign of step_count. On failure the body stays in place. */
 // @retail 0x1d5120
 bool s_havok_component::havok_component_adjust_body_height(long rigid_body_index, long collision_layer, long shape_address,
  real step_height, long step_count, long *settled_steps)
 {
  bool is_adjusted = false;
+ // Floating point exceptions are masked during the tests.
  _control87(0x9001f, 0x8001f);
  _mm_setcsr(_mm_getcsr() | 0x1f80);
  hkTransform pose;

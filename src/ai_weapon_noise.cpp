@@ -31,8 +31,8 @@ PRIVATE __forceinline s_ai_noise_source *ai_noise_source_get(long object_index)
 }
 
 // Sends out the noise of a shot by a unit, with the priority as the kind of stimulus and the loudness as the
-// type of sound. For a second after a noise only one of higher priority counts. The noise of a vehicle comes
-// from each biped attached to it.
+// type of sound. Through the tick exactly one second after a report, only a higher priority gets through.
+// Each attached biped reports the vehicle's noise, but the vehicle keeps the time and priority.
 // @retail 0x1ca130
 void ai_report_weapon_noise(long unit_index, long priority, long loudness)
 {
@@ -45,6 +45,7 @@ void ai_report_weapon_noise(long unit_index, long priority, long loudness)
   {
    real repeat_delay = (real)g_game_time_globals->ticks_per_second;
    long repeat_delay_ticks;
+   // Written this way to match the original's code.
    __asm { fld repeat_delay }
    __asm { fistp repeat_delay_ticks }
    if (current_time <= source->last_noise_time + repeat_delay_ticks)

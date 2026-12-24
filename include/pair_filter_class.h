@@ -1,6 +1,5 @@
 // Havok (third-party physics library): the collision filter that decides by groups which bodies, shape
-// parts and rays may meet, and the four interfaces the engine asks it through. havok_mask_filter.cpp has
-// its functions.
+// parts and rays may meet. The four interfaces share the key comparison below.
 
 #ifndef PAIR_FILTER_CLASS_H
 #define PAIR_FILTER_CLASS_H
@@ -87,7 +86,7 @@ public:
 		object->flags = (unsigned short)size;
 		return object;
 	}
-	// both sets are masks of groups: each group of one set may then meet each group of the other
+	// Enables every pair across the two group masks in both directions.
 	void havok_mask_filter_enable_groups(long group_mask, long other_group_mask);
 	void havok_mask_filter_disable_pair(long group, long other_group);
 	virtual void *v3() { return &g_havok_mask_filter_type; }
@@ -95,7 +94,7 @@ public:
 	virtual hkBool havok_filter_test_ray_child(void const *, void const *, long);
 	virtual hkBool havok_mask_filter_test_ray(void const *, void const *);
 	virtual hkBool havok_mask_filter_test_child(s_havok_shape_kind_flags const *const *, s_havok_filtered_shape_chain const *, long, c_havok_filtered_collection const *, long);
-	// two keys whose upper 16 bits are equal and not 0 never meet; the table decides for all others
+	// Matching nonzero upper halves rule out a collision. The table decides all other cases.
 	__forceinline hkBool test(long a, long b) const
 	{
 		hkBool result;

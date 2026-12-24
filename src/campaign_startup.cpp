@@ -27,8 +27,9 @@ void player_slots_set_campaign_level(long map_id);
 long player_slot_get_single_profile(void);
 void game_state_load_from_profile(long profile_index);
 
-// Notes the level in the players' profiles. If a resume was requested and the game is not cooperative, loads
-// the campaign saved in the profile of the only signed in player.
+// For start kind 1, records a non-NONE map in preferences and indexed profiles. A resume request
+// outside cooperative play tries to load the sole signed-in player's save. The loader receives
+// NONE if there is no single signed-in slot.
 // @retail 0x18f0a0
 void __stdcall campaign_on_map_started(s_campaign_start_options_view const *options)
 {

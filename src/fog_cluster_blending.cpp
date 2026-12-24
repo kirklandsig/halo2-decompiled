@@ -133,7 +133,7 @@ static __forceinline void fog_accumulator_add_average(s_fog_accumulator *sum, s_
 	sum->remaining *= 1.0f - blend_weight;
 }
 
-// alpha is the gamma; 0 means that none is set and counts as 1.
+// A gamma of 0 in alpha counts as 1.
 static __forceinline void screen_gamma_accumulator_add(s_screen_gamma_accumulator *sum, real r, real g, real b, real alpha, real blend_weight)
 {
 	blend_weight = blend_weight < 0.0f ? 0.0f : (blend_weight > 1.0f ? 1.0f : blend_weight);
@@ -145,7 +145,7 @@ static __forceinline void screen_gamma_accumulator_add(s_screen_gamma_accumulato
 	sum->remaining_weight *= 1.0f - blend_weight;
 }
 
-// a fog entry of the scenario, or NULL if the index is out of range
+// Returns NULL if the scenario is missing or the fog index is out of range.
 static inline s_fog_entry *entry_at_index(s_scenario_fog_entries_view *table, long index)
 {
 	s_fog_entry *entry = NULL;
@@ -154,17 +154,15 @@ static inline s_fog_entry *entry_at_index(s_scenario_fog_entries_view *table, lo
 	return entry;
 }
 
-// Blends the fog of the clusters near a point by their distance into the fog state of a view. The weight of a
-// cluster falls from 1 at the viewer to 0 at the blend distance of its fog, which is at most 10 units. A
-// cluster without fog adds to the weights only and so thins the fog of the others. The tag of the fog sheets
-// is that of the viewer's own cluster if it has sheets, otherwise that of the cluster with the most weight.
-// The flags are those of the viewer's own cluster. Only skies have a third layer, and only fog entries a mix
-// for the plane fog. In the sum of the sheets a cluster without fog counts twice, as in the original.
+// Blends nearby clusters into the view. Each fog's weight falls from 1 at zero distance to 0
+// at its blend distance, capped at 10 units. Only skies supply the third layer. Only scenario
+// fog entries supply the plane blend, and only the viewer's own entry supplies flags.
 // @retail 0x12efb0
 void fog_state_blend_clusters(long view_cluster_index, point3f const *view_position, vector3f const *view_direction, s_fog_cluster_blend_result *result)
 {
 	s_fog_cluster_distance clusters[512];
 	s_fog_entry ramped_entries[24];
+	// The viewer's own sheets win ties. Otherwise the greatest weight selects the sheet tag.
 	long chosen_sheets_tag = NONE;
 	real chosen_sheets_weight = 0.0f;
 	long cluster_count = scenario_fog_clusters_find(view_cluster_index, view_position, clusters);
@@ -207,8 +205,8 @@ void fog_state_blend_clusters(long view_cluster_index, point3f const *view_posit
 				fog_entry = entry_at_index((s_scenario_fog_entries_view *)g_scenario, slot_index);
 			if (fog_entry)
 			{
-				/* The entry as reals: 1 the first layer, 4 the blend distance, 9 the second layer, 17 the mix
-				   for the plane fog, 0x22 the sheets, 0x38 the gamma. */
+				/* In units of one real, the layers start at 1 and 9, the blend distance is at 4,
+				   the plane mix starts at 17, the sheets at 0x22 and the gamma settings at 0x38. */
 				real const *fog_values = (real const *)fog_entry;
 				real fog_blend_distance = fog_values[4] > 0.0f ? (fog_values[4] < 10.0f ? fog_values[4] : 10.0f) : g_fog_default_blend_distance;
 				real fog_weight = fog_weight_pin(1.0f - cluster->distance / fog_blend_distance);
@@ -283,6 +281,8 @@ void fog_state_blend_clusters(long view_cluster_index, point3f const *view_posit
 		else
 		{
 no_fog:
+			// Clear clusters add weight without fog, diluting the layers. They count twice for
+			// sheets because the missing sheets also contribute weight below.
 			real clear_weight = 1.0f - cluster->distance / g_fog_default_blend_distance;
 			if (clear_weight < 0.0f) clear_weight = 0.0f;
 			first_sum.weight += clear_weight;

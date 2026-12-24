@@ -196,6 +196,7 @@ bool c_session_state_pre_game::update()
 	return result;
 }
 
+// Returning to the lobby clears the local countdown timer and leaves any remaining match.
 // @retail 0x6e310
 void c_session_state_pre_game::enter(long a, long b, long c)
 {
@@ -243,6 +244,7 @@ bool c_session_state_start_game::update()
 	return result;
 }
 
+// In party mode 2 the host prepares a fresh game ID and seed before the roster is built.
 // @retail 0x6e5d0
 void c_session_state_start_game::enter(long a, long b, long c)
 {
@@ -327,6 +329,7 @@ return_update_result:
 	return result;
 }
 
+// A successful launch saves the game ID. On failure the host returns to the lobby and peers leave.
 // @retail 0x6eb90
 void c_session_state_in_game::enter(long a, long b, long c)
 {
@@ -712,8 +715,9 @@ bool c_session_client::session_client_player_may_join(long a)
 struct s_session_join_request;
 bool network_session_reply_join_request(c_network_game_session *session, long address, const s_session_join_request *request, long reason);
 
-// The client queues valid requests for the host. It ignores repeats and parties already on the roster.
-// A new party that includes a listed player gets the same refusal as an invalid request.
+// The client ignores valid requests from machines already in the queue. For reservations only,
+// it also ignores parties already on the roster and refuses new parties with any listed player.
+// A player conflict, an invalid request or a failure to queue the request gets refusal code 3.
 // @retail 0x6dae0
 void c_session_client::session_client_receive_join_request(long a, s_session_remote *remote)
 {
@@ -1204,8 +1208,9 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 }
 #pragma function(_ReadWriteBarrier)
 
-// The menus use 1 for searching, 2 for gathering players and 3 for joining.
-// Stage 4 starts when the match has a round ID, even if some machines are still registering.
+// The manager reports 1 for searching, 2 for gathering players and 3 for joining.
+// In party modes 11 through 13 a live match with a round ID reports 4 even during registration.
+// session_matchmaking_get_stage maps these four values to menu stages 3 through 6.
 // @retail 0x70570
 long matchmaking_get_stage(c_session_state_matchmaking *state)
 {
@@ -1237,7 +1242,7 @@ long matchmaking_get_stage(c_session_state_matchmaking *state)
 	return result;
 }
 
-// The party enters start-match unless the match is already over, in which case it enters post-match.
+// For a live match that is not leaving, modes 2 through 4 request start-match and 5 requests post-match.
 // Both transitions count as successful matchmaking and return true.
 // @retail 0x71f80
 bool matchmaking_enter_started_match(c_session_state_matchmaking *state)
@@ -1738,7 +1743,7 @@ long network_clock_elapsed(long time);
 bool network_session_host_become_leader(c_network_game_session *session);
 
 // The ten-second countdown restarts if the roster or host is no longer ready.
-// The host rounds the displayed seconds up so zero appears only when play can start.
+// The host rounds the displayed seconds up. At zero it starts play only if mode is still 3.
 // @retail 0x72700
 bool c_session_state_start_match::update()
 {
@@ -1802,8 +1807,9 @@ bool c_session_state_start_match::update()
 long network_session_check_hopper_eligibility(c_network_game_session *session, long variant_index);
 bool network_session_members_ready(c_network_game_session *session, dword *unready_mask);
 
-// At zero the host checks the party's eligibility for the selected matchmaking hopper.
-// For a regular game it adds a second to the countdown until every machine has the map ready.
+// At zero, lobby modes above 1 stop the countdown. Only network type 2 then checks hopper
+// eligibility and starts matchmaking if the party qualifies. In other lobby modes the host
+// restarts the countdown at one second until every machine has the map ready.
 // @retail 0x6e410
 bool c_session_state_pre_game::start_when_countdown_ends()
 {

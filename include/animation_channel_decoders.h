@@ -19,9 +19,9 @@ struct s_quantized_quaternion
 };
 typedef char assert_quantized_quaternion_size[(sizeof(s_quantized_quaternion) == 0x8) ? 1 : -1];
 
-/* The data of the codecs that keep a value for each frame (_uncompressed_static_data_codec,
-   _8byte_quantized_rotation_only_codec and _blend_screen_codec). The values of one node follow each other,
-   and the stride is the number of bytes that a node takes. */
+/* _uncompressed_static_data_codec stores one value per channel for the whole animation.
+   _8byte_quantized_rotation_only_codec and _blend_screen_codec store one value per frame.
+   Each stride gives the size in bytes of one channel's sequence of values. */
 struct s_animation_frame_table
 {
 	byte codec;
@@ -61,8 +61,8 @@ typedef char assert_keyframe_table_rotation_keys[(offsetof(s_animation_keyframe_
 typedef char assert_keyframe_table_scale_keys[(offsetof(s_animation_keyframe_table, scale_keys_offset) == 0x28) ? 1 : -1];
 typedef char assert_keyframe_table_rotation_runs[(offsetof(s_animation_keyframe_table, rotation_runs) == 0x30) ? 1 : -1];
 
-/* a key run: the number of keys in the low 12 bits, and above them the index of the first key and frame
-   number */
+/* The low 12 bits of a run give the key count. The upper bits give the starting index in both
+   the key array and the frame number array. */
 enum
 {
 	k_animation_key_run_count_bits = 12,

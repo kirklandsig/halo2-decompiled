@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// A force applied away from the centre of mass also produces torque. During a sweep, the body uses
+// A force produces torque when its line of action misses the centre of mass. During a sweep, the body uses
 // its saved velocities to reconstruct the pose at a requested fraction of the step.
 #include "havok_diagonal_motion.h"
 #include "havok_motion_force_view.h"

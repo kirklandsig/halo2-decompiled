@@ -35,8 +35,8 @@ struct s_game_time_globals
 
 extern s_game_time_globals *g_game_time_globals;
 
-/* The pool of object headers, 12 bytes each, with the pointer to the object at offset 8. Each source file
-   reads them through its own s_object_header. */
+/* Object headers are 12 bytes each, with the object pointer at offset 8.
+   Several files define their own views of s_object_header. */
 extern s_record_pool *g_object_headers;
 
 /* the word of flags at offset 0x10a of an object */
@@ -152,9 +152,9 @@ struct s_game_options_view
 	long finish_ticks_left;
 	long active_ragdoll_count;
 	byte unknown1134[4];
-	/* One bit for each cluster of the map, kept by game_clusters_update (game_loop.cpp): the clusters that
-	   any player sees, those that the local players see, and the active ones. Active are the first, the
-	   clusters with actors in them, and those seen from the cluster that the game focuses on. */
+	/* game_clusters_update keeps one bit per cluster for visibility to any player and to local players.
+	   Both masks use the camera in the main menu and can include the scripted camera's view.
+	   Active clusters include the first mask, clusters with actors and those visible from the focus. */
 	dword visible_clusters[16];
 	dword locally_visible_clusters[16];
 	dword active_clusters[16];
@@ -510,9 +510,9 @@ struct s_table_b;
 
 struct s_damage_table;
 
-/* The globals tag of the loaded map, with the settings that all scenarios share. index is the tag of the
-   multiplayer globals. header_alt is used only while header is set, a while a_valid is and b while b_valid
-   is. */
+/* The map's globals tag holds settings shared by all scenarios. index identifies the multiplayer globals.
+   Readers check header before using header_alt for sound settings. The level catalog checks a_valid
+   before using a and b_valid before using b. */
 struct s_tag_header_globals
 {
 	byte unknown00[0xc0];
@@ -638,18 +638,15 @@ struct s_slot_table_globals
 	long active_slot_count;
 	byte entry_slots[0x100];
 	byte owner_entry_slots[0x400][8];
-	/* Holds the simulation entity of each of the eight groups of breakable surfaces, or -1 */
 	long slot_identifiers[8];
-	/* Holds the instance and surface that each of the 256 network slots stands for */
 	s_slot_pair slot_pairs[0x100];
 };
 
 extern s_slot_table_globals g_breakable_surface_slot_tables;
 
-/* the allocator that Havok uses for everything */
+/* Havok uses this allocator for shapes, bodies and other physics data. */
 extern c_allocator *g_havok_memory_allocator;
 
-/* zero */
 extern real g_math_real_zero;
 
 extern s_record_pool *g_actors;
@@ -756,9 +753,9 @@ struct s_camera_observer_state_view
 
 extern s_camera_observer_state_view g_camera_observer_cameras[4];
 
-/* The records of the 16 players in the game results. Despite their names, the s_input types hold results
-   and not input. s_input_device_view shows a record from offset 4 on and so ends 4 bytes into the next one;
-   input_device() gets it. */
+/* These types with the s_input prefix hold game results for 16 players. In game_results_object.h,
+   input_device() returns an s_input_device_view starting four bytes into a player record.
+   The view extends four bytes past the end of that record. */
 struct s_input_vector
 {
 	dword v[4];
@@ -806,9 +803,9 @@ struct s_input_counters
 		s_input_counter all[0x2020];
 		struct
 		{
-			s_input_counter groups[16][0x1b5];   /* for each player; the medals from 0x2d on, the kinds of damage from 0x4e on, eight for each */
-			s_input_counter pairs[16][16][2];    /* for each pair of players, such as kills of one by the other */
-			s_input_counter counters[16][0x2d];  /* for each team */
+			s_input_counter groups[16][0x1b5];
+			s_input_counter pairs[16][16][2];
+			s_input_counter counters[16][0x2d];
 		};
 	};
 };
@@ -821,21 +818,15 @@ struct s_input_device_globals
 };
 typedef char assert_input_device_globals_size[(sizeof(s_input_device_globals) == 0xa74) ? 1 : -1];
 
-/* g_game_results_player_records and input_device() are in include/game_results_object.h */
-
-/* the creation priority, the maximum distance and the update priorities of each simulation entity type */
-
-
-/* The preferences and the mapped buttons and sticks of the four gamepads. input_gamepad_state_initialize
-   clears all of it, notes at g_input_gamepad_globals which gamepads are connected, and then sets
-   g_input_gamepad_globals[0x1b8]. */
+/* input_gamepad_state_initialize clears the four gamepads' settings and applies their defaults.
+   It records which gamepads are connected at offsets 0x1b4 through 0x1b7 and sets byte 0x1b8. */
 extern byte g_input_gamepad_globals[0x1bc];
 #if GAME_BUILD
 /* In the PC version this time is a part of the record, because input_gamepad_state_initialize clears both
    at once. The matching build keeps it apart, as the original's code for player_control_read_gamepad needs
    it so. */
 #define g_input_gamepad_change_grace_start_time (*(dword *)(g_input_gamepad_globals + 0x1b0))
-/* Ten fields of the window manager (window_channels.h) that the game also reads and writes by their own
+/* Five fields of the window manager (window_channels.h) that the game also reads and writes by their own
    addresses. In the PC version they lead into the manager, because separate globals would be second copies
    that it never sees. The matching build keeps them apart, because joining them moves the manager's data
    and changes code. */
@@ -858,7 +849,8 @@ struct s_permutation_set
 	short count;
 };
 
-/* a permutation of a sound; chance is a probability from 0 to 65535 (sound_choose_unused_permutation) */
+/* sound_choose_unused_permutation divides chance by 65535 to get the probability of skipping this
+   permutation. In mirror mode it replaces probabilities of at least 0.5 with their complements. */
 struct s_permutation_chance
 {
 	byte unknown00[2];
@@ -1056,8 +1048,9 @@ struct s_ai_globals
 
 extern s_ai_globals *g_ai_shared_state;
 
-/* What the AI keeps of each player: the unit, the seat of a vehicle that stays reserved for the player for
-   ten seconds after leaving it, and the ticks left of that time. */
+/* unit_index identifies the vehicle whose seat the AI reserves for the player. The timer starts at
+   ten seconds when the player exits or five when an actor yields the seat. It counts down only
+   while the player is away from the vehicle. */
 struct s_ai_player
 {
 	long player_index;
@@ -1125,7 +1118,7 @@ struct s_network_session_state_view;
 
 /* The effects that change what a player sees and feels: the fade of the screen, the flash of color, the
    kick and the shake of the camera, and the rumble (camera_effects.cpp, gamepad_rumble.cpp). s_game_speed
-   and the s_speed types hold these effects and not a speed. */
+   and the types with the s_speed prefix store these effects. */
 struct s_speed_shake
 {
 	real scale;
@@ -1354,15 +1347,13 @@ struct s_peer_list_globals
 	short presence_minutes;
 	short unknown16;
 	dword presence_start_time;
-	/* Is set when the player chose to leave the game, so that no lost session dialog is shown */
+	/* Choosing to leave suppresses the lost session dialog until the lobby state is cleared. */
 	bool leave_was_chosen;
 	bool session_booted; /* set when a session is left that had been booted (session_states.cpp) */
 	byte unknown1e[0x20 - 0x1e];
 };
 
 extern s_peer_list_globals g_session_lobby_state;
-/* whether the player chose to leave the game; it is cleared with the rest of the lobby's state */
-
 
 /* opaque white */
 extern color4f const *g_color_argb_white;

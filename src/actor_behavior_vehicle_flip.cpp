@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* The behavior in which actors turn an overturned vehicle upright (0x5d). One actor or three, depending on
-   the vehicle, walk to places on one side of it and face it; when all stand ready, the vehicle flips over. */
+   the vehicle, stand on one side and face the push direction. When all are ready, they request a flip. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -73,10 +73,9 @@ struct s_trace_path_globals
 	s_pathfinding_data *first;
 };
 
-// Finds a walkable point in a direction from the vehicle, 0.8 times the distance that the character's entry
-// for the vehicle gives. With check_sides there must also be room for a place 0.5 units to each side of the
-// point, along the vehicle's forward axis. selected picks the point to return: 0 the middle one, 1 or 2 a
-// side one.
+// Traces a walkable path out from the vehicle for 80% of the distance in the character's vehicle entry.
+// With check_sides, both points 0.5 units along the forward axis from the center must also be reachable.
+// selected returns the center (0), or with check_sides the forward (1) or rear (2) point.
 // @retail 0x1bd400
 bool vehicle_flip_trace_position(long object_index, long actor_index, s_path_node_position const *point,
 	long node_index, vector3f const *direction, short selected, bool check_sides,
@@ -145,7 +144,8 @@ bool object_is_nearly_still(long object_index)
 	return result;
 }
 
-/* The part of s_slot_5d that starts at flags. has_push_position is flag 0x10. */
+/* The part of s_slot_5d that starts at flags. has_push_position is flag 0x10.
+   The union matches the original's code. */
 struct s_vehicle_flip_place
 {
     union
@@ -251,9 +251,9 @@ short __stdcall actor_behavior_vehicle_flip_priority(long actor_index)
 	return result;
 }
 
-// Accepts an invitation for the given vehicle, or for any if none is given, or else starts a joint. A vehicle
-// whose class is above 0 needs three actors, any other one. Only an actor with a target joins. Returns the
-// index of the joint state, or NONE.
+// Only an actor with a target can join. Without a specified vehicle it can accept any invitation but
+// cannot start a group. A positive vehicle class requires three actors. Other classes require one.
+// Returns the joint index or NONE.
 // @retail 0x1bd890
 long __stdcall actor_behavior_vehicle_flip_join(long actor_index, s_slot *slot)
 {
@@ -345,9 +345,9 @@ struct s_vehicle_flip_effort
 	short next_id;
 };
 
-// Brings the actor to its place and counts it as ready once it faces the push direction (a cosine above
-// 0.95). When all members are ready, the vehicle gets the request to flip (0x21). While the vehicle moves
-// nobody is ready, and the places are chosen anew. index is the address of the joint state.
+// Counts an actor as ready once in place with a forward dot product above 0.95 along the push direction.
+// All participants must be ready to request a flip (0x21). At vehicle speeds of 0.2 or more the actor
+// gives up its position and readiness until the vehicle slows. index points to the joint state.
 // @retail 0x1bdad0
 bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, long index)
 {
@@ -453,8 +453,8 @@ done:
 	return result;
 }
 
-// Sets the aim. While invitations are open the actor aims at its target, and fires from alert state 7 on. On
-// its way it looks at the vehicle, and in its place it faces the push direction.
+// Sets the aim. While invitations are open the actor aims at its target and requests fire at alert state 7 or
+// higher. On its way it looks at the vehicle, and in its place it faces the push direction.
 // @retail 0x1bdd70
 void __stdcall actor_behavior_vehicle_flip_control(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

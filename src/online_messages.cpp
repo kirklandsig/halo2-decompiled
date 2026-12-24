@@ -38,8 +38,8 @@ void __stdcall online_messages_enumerate(DWORD controller_index, s_entry *entrie
 	}
 }
 
-// Tells whether the user has a message of the wanted sort from the sender. Friend requests count only for
-// kind 1 and clan invitations only for kind 2; for kinds 3 and 4 only game invitations count.
+// Kind 1 accepts any message from the sender except a clan invitation. Kind 2 accepts any except
+// a friend request. Kinds 3 and 4 both require a game invitation.
 // @retail 0x8e7e0
 bool online_messages_find_from(const XUID *sender, DWORD controller_index, long kind)
 {
@@ -118,7 +118,7 @@ long online_message_details(DWORD controller_index, const s_entry *entry)
 	return task_index;
 }
 
-// Reads one property of a message from its finished details task; online_message_property_get_tag lists the
+// Reads one property of a message from its finished details task; online_message_get_details_tag lists the
 // properties. If buffer is too small, too_small is set and required_size receives the size needed.
 // @retail 0x8e9e0
 bool online_message_details_get_property(long task_index, long property, void *buffer, DWORD size, bool *too_small, DWORD *required_size)
@@ -145,7 +145,7 @@ bool online_message_details_get_property(long task_index, long property, void *b
 }
 
 // Starts downloading a property that is stored apart from the message, such as its voice recording, once the
-// details task has finished. Returns the task (type 39), or NONE.
+// details task succeeds. Returns the task (type 39), or NONE.
 // @retail 0x8eab0
 long online_message_download_attachment(long details_task_index, long property, void *buffer, DWORD size)
 {
@@ -198,8 +198,8 @@ bool online_message_download_get_results(long task_index, DWORD *received_size, 
 	return false;
 }
 
-// Drops what a message holds: its send task, the service's message, the text and the reference to the voice
-// recording. The block itself stays allocated.
+// Closes the send task and deactivates the block without freeing it. Clears the text and voice reference
+// but keeps the message handle if the service fails to destroy it.
 // @retail 0x8eee0
 void online_message_block_reset(s_state_block *block)
 {
@@ -225,8 +225,8 @@ void online_message_block_set_text(s_state_block *block, const wchar_t *text)
 	block_text[255] = 0;
 }
 
-// Attaches a voice recording: value210 is its size in bytes, value214 its address and value20c its duration.
-// Recordings of 0x499a bytes or more are ignored.
+// Attaches a voice recording: value210 is its size in bytes, value214 its address and value20c
+// its duration in milliseconds. Recordings of 0x499a bytes or more are ignored.
 // @retail 0x8ef60
 void online_message_block_set_values(s_state_block *block, long value210, long value214, long value20c)
 {
@@ -394,7 +394,7 @@ s_long_pair *network_session_interface_get_data_4999(void);
 
 HRESULT online_task_continue(s_online_operation_record *task);
 
-/* the dialog that explains an error of the online service */
+/* Maps an online result to the string ID for the error dialog. */
 dword online_result_get_error_string(dword key);
 
 bool player_slot_get_identity(long index, s_player_identity *identity);
@@ -578,8 +578,9 @@ PRIVATE __forceinline s_long_pair *online_message_get_current_session_id(void)
  return session_id;
 }
 
-// Sets the properties of a created message: the text and its language, the voice recording, and the session
-// id of a game invitation or the clan name of a clan invitation. Without the last two such a message fails.
+// Adds any text and its language, plus any voice recording, format and duration. A game invitation
+// fails without a session listing ID. A clan invitation fails if the sender's clan identity cannot
+// be read to supply the clan name.
 // @retail 0x8f170
 void online_message_block_set_properties(s_state_block *block, long controller_index)
 {
@@ -770,9 +771,9 @@ HRESULT online_message_block_send_message(long controller_index, s_state_block *
 	return result;
 }
 
-/* The online task screen calls this while a message is being sent. Once the task has ended, it frees the
-   block and shows an error if the task failed, except for error 0x90. After a clan invitation it also forgets
-   the clan details in g_online_player_data. */
+/* The task screen frees the block when the send ends and clears the cached clan details in
+   g_online_player_data after a clan invitation. A failure opens a dialog unless the error maps to
+   string ID 0x90. */
 // @retail 0x8f960
 void __stdcall online_message_block_send_finished(c_online_task_screen *screen)
 {
@@ -839,8 +840,8 @@ void online_message_block_send(s_state_block *block, long controller_index, cons
 	}
 }
 
-/* Sends a friend request or a clan invitation to a gamertag. Returns the task, or NONE; then the block is
-   freed at once. */
+/* Sends a friend request or clan invitation to a gamertag. Returns the task index and leaves the block
+   for the task screen to free. If no task starts, frees the block immediately and returns NONE. */
 // @retail 0x8ef90
 long online_message_send_to_gamertag(s_state_block *block, long controller_index, const char *gamertag)
 {
@@ -858,8 +859,8 @@ long online_message_send_to_gamertag(s_state_block *block, long controller_index
 	return task_index;
 }
 
-/* Sends the block to users; a plain message is only sent if it has a text or a voice recording. Returns the
-   task, or NONE; then the block is freed. */
+/* A plain message needs text or a voice recording. Returns the task index and leaves the block for
+   the task screen to free. If no task starts, frees the block immediately and returns NONE. */
 // @retail 0x8eff0
 long online_message_send_to_users(s_state_block *block, long controller_index, const XUID *recipients, long recipient_count)
 {

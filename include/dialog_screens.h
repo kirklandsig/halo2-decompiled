@@ -25,7 +25,7 @@ struct s_dialog_definition
 	byte unknown1e[2];
 };
 
-/* called at each update of an open dialog, with the dialog id; true closes it */
+/* Each update passes the screen and dialog ID. Returning true requests the closing animation. */
 typedef bool (__stdcall *dialog_closed_callback)(c_ui_screen *screen, long dialog_id);
 
 /* called when the player chooses, with the player's controller; true closes the dialog */
@@ -38,10 +38,10 @@ public:
 	c_dialog_screen(long screen_id, long a, long b, word user_flags);
 
 	virtual void v3();
-	/* takes the buttons B, Y and back, so that they do nothing else */
+	/* Consumes B, Y and Back. The two-choice dialog intercepts B and Back first to select choice two. */
 	virtual bool v10(s_widget_event *event);
 
-	/* builds the screen; each dialog puts its own button or list in */
+	/* Each dialog builds its button or list before assigning new IDs to the widget tree. */
 	virtual void v18(void *parameters) { c_ui_widget::v1(); }
 	virtual screen_load_proc get_load_proc() = 0;
 
@@ -58,7 +58,7 @@ public:
 };
 
 /* Opens the "ok" dialog. a and b are the window channel and the window, and user_flags has a bit for each
-   controller that can answer. With no callback for the choice, any answer closes the dialog. */
+   controller that can answer. Without a choice callback, pressing OK closes the dialog. */
 void dialog_ok_show(long a, long dialog_id, long b, short user_flags, dialog_choice_callback chosen, dialog_closed_callback closed);
 
 /* opens the ok/cancel dialog; the second function gives it a callback for the first choice only */

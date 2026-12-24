@@ -14,8 +14,8 @@ public:
 
 	c_havok_allocated_capsule(s_havok_rounded_primitive_settings const &info);
 #if GAME_BUILD
-	/* The physics calls a shape through its table of 16 virtual functions, so the PC version declares them
-	   here. havok_allocated_capsule.cpp defines them. */
+	/* The PC version declares these 15 methods so they and the virtual destructor occupy the 16 slots
+	   used by the physics code. havok_allocated_capsule.cpp defines the remaining method bodies. */
 	virtual unsigned int v1(char *buffer, unsigned int size);
 	virtual void v2(char const *name);
 	virtual void *v3();

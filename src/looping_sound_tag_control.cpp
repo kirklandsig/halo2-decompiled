@@ -61,8 +61,9 @@ void looping_sound_set_active_instance(long tag_index, long looping_sound_index)
 	}
 }
 
-// Mode 0 uses the track's normal ending, 1 requests the configured fade and 2 requests a
-// 0.01-second fade. The second lookup clears any second active mark without stopping that loop.
+// Mode 0 leaves the fade flags unchanged. Mode 1 requests the configured fade, which takes
+// precedence over the 0.01-second fade requested by mode 2. With neither flag the track ends
+// normally. The second lookup clears any second active mark without stopping that loop.
 // @retail 0x18d2e0
 void looping_sound_stop_with_mode(long tag_index, long mode)
 {

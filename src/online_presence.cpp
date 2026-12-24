@@ -12,7 +12,7 @@
 #include <wchar.h>
 #include "online_presence_cache.h"
 
-/* the time in milliseconds by which cache entries grow old */
+/* Cache entries age in milliseconds on the network clock, which can be held fixed. */
 static inline dword presence_cache_time(void)
 {
 	return g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
@@ -23,8 +23,8 @@ void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *de
 long online_teams_enumerate(long controller_index, XUID const *xuid);
 long player_slot_find_signed_in(long mode);
 
-// Stores the clan that the running task found for a user, then starts a task for the next user that waits for
-// one. A user without a clan, and a failed task, leave an empty name and an id of 0 in the entry.
+// Reads the first clan as soon as the task is running or has succeeded, then tries the next queued user.
+// A failed task or an empty list leaves a cached answer with an empty name and a clan id of zero.
 // @retail 0x8bf70
 void presence_name_cache_update(s_presence_name_cache *cache)
 {
@@ -97,9 +97,9 @@ void presence_name_cache_update(s_presence_name_cache *cache)
 	}
 }
 
-// Finds the clan name and id of a user in the cache. If they are missing or too old, it returns false and
-// marks an entry (for a new user the oldest one) for presence_name_cache_update to look up. With allow_stale
-// an answer of any age is good, and nothing is looked up.
+// Returns true for a cached answer, even one with no clan. With allow_stale, any age is valid and no
+// lookup is queued. Otherwise an expired answer is queued for refresh, and a new user takes the oldest
+// free or completed entry if one is available. Queued and pending lookups return false.
 // @retail 0x8c150
 bool __stdcall presence_name_cache_find_team(void *cache, long allow_stale, unsigned __int64 *user_id,
 	void *name, unsigned __int64 *team_id)
@@ -147,10 +147,9 @@ bool __stdcall presence_name_cache_find_team(void *cache, long allow_stale, unsi
 	return result;
 }
 
-/* Turns a user's presence state into the game's friend flags: 1 online, 2 has voice, 4 playing, 8 can be
-   joined, 0x10 sent a friend request, 0x80 sent a game invitation (0x40 as well if it is for this title),
-   0x200 sent a custom message, 0x400 sent a clan invitation, 0x1000 sent a competition reminder, 0x2000 a
-   competition request. */
+/* Friend flags 1, 2, 4 and 8 mean online, voice, playing and joinable. Incoming friend requests use
+   0x10 and game invitations use 0x80, plus 0x40 if connected and the sender is online in this title.
+   Custom messages use 0x200, clan invitations 0x400, competition reminders 0x1000 and requests 0x2000. */
 // @retail 0x8c280
 dword online_presence_get_flags(DWORD state, DWORD title_id)
 {
@@ -219,7 +218,7 @@ long online_presence_task_new(DWORD controller_index)
 	return task_index;
 }
 
-/* The lookup of online_task_try_get without its test for NONE. Written so to match the original's code. */
+/* The caller checks for NONE before the pool lookup to match the original's code. */
 PRIVATE __forceinline s_online_operation_record *online_task_get_from_pool(long task_index, s_record_pool *pool)
 {
  s_online_operation_record *task = 0;
@@ -254,8 +253,8 @@ void online_presence_submit(long task_index)
 		XOnlinePresenceSubmit((XONLINETASK_HANDLE)task->handle);
 }
 
-// Reads the presence of a group of watched users. Their state is turned into the game's friend flags; without
-// a result all entries are zero.
+// Clears the group buffer before reading it. A successful read replaces each user's state with the
+// game's friend flags.
 // @retail 0x8c470
 void online_presence_get_latest(long task_index, DWORD group_id, DWORD count, XONLINE_PRESENCE *presences)
 {
@@ -273,7 +272,6 @@ void online_presence_get_latest(long task_index, DWORD group_id, DWORD count, XO
 	}
 }
 
-// Tells whether a title id stands for this game.
 // @retail 0x8c540
 bool online_title_is_this_title(DWORD title_id)
 {

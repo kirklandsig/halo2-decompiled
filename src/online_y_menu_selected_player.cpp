@@ -1,7 +1,6 @@
 // @flags /O1 /Oi /Gr
-/* The screen of what can be done to the player who is selected in the online Y menu. It shows the actions
-   and what the player does at the moment: online or not, in which game, and the score and players of that
-   game. */
+/* The online Y menu shows actions for the selected player. For online friends and clan members it can
+   also show their current game, the players in it and the score. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -55,7 +54,8 @@ static inline XUID *selection_get_xuid(s_name_request *selection)
 
 void __stdcall window_manager_set_target_player(s_name_request *request, long mode);
 
-/* The flags friends_lists_get_user reports, in the bits of online_friend_state_get_flags. */
+/* friends_lists_get_user combines the friend flags from online_friend_state_get_flags with clan
+   invitation flags in bits 10 and 11. */
 struct s_friend_user_flags
 {
 	dword online : 1;
@@ -72,9 +72,9 @@ void friends_lists_get_user(XUID const *xuid, bool *on_friends_list, bool *is_pl
 
 struct s_friend_session_status;
 
-/* The screen of the selected player (vtable 0x45bbd0). friend_game_details holds the decoded description of
-   the friend's session (s_session_description). mode is the list the player was selected in: 0 any, 1 the
-   friends, 2 the clan members, 3 the recent players, 4 the postgame statistics. */
+/* friend_game_details holds the decoded session description (s_session_description). The mode records
+   where the player was selected. Mode 0 is the default, 1 is friends, 2 is clan members, 3 is recent
+   players and 4 is postgame statistics. */
 class c_y_menu_player_selected_screen : public c_screen_with_menu
 {
 public:
@@ -158,9 +158,8 @@ c_y_menu_player_selected_screen::~c_y_menu_player_selected_screen()
 	}
 }
 
-/* Looks the selected player up in the friends and clan members lists. is_confirmed_contact is set for a
-   friend or clan member with no request or invitation still open, can_show_presence when that player is
-   also online. */
+/* Either a friendship with no pending request or clan membership with no pending invitation confirms
+   the contact. The screen can show the player's activity only if that contact is also online. */
 // @retail 0x2b6208
 void c_y_menu_player_selected_screen::update_selection()
 {
@@ -247,7 +246,6 @@ static __forceinline long user_flags_get_controller(word user_flags)
 	return controller_index;
 }
 
-/* Creates the screen in a mode. */
 // @retail 0x2b71a6
 c_ui_screen *y_menu_player_load_mode(s_screen_parameters *parameters, long mode)
 {
@@ -358,8 +356,8 @@ c_ui_screen *__stdcall y_menu_select_postgame_player(s_screen_parameters *parame
 	return y_menu_load_with_messages(parameters, 4);
 }
 
-/* Fills the second text for a player whose presence cannot be shown: the one the lists show for a player
-   who is not online for a friend or clan member, and another one for anyone else. */
+/* When presence is unavailable, show the offline label for confirmed contacts and a separate
+   message for everyone else. */
 // @retail 0x2b6e21
 void c_y_menu_player_selected_screen::update_join_text()
 {
@@ -379,8 +377,8 @@ void c_y_menu_player_selected_screen::update_join_text()
 	}
 }
 
-/* How long a friend has been doing what the presence says, at the offsets of s_friend_session_status. Both
-   times are in minutes, and only one of them is set. */
+/* These fields match the time fields in s_friend_session_status. Despite their names, both hold
+   minutes. At most one is nonzero. */
 struct s_time_left
 {
 	byte unknown00[0xc];
@@ -390,8 +388,8 @@ struct s_time_left
 
 word *unicode_string_format(word *buffer, const word *format, ...);
 
-/* Formats the time with the screen's string for it and tells whether there was one. The times are in
-   minutes, so minutes holds the hours here and seconds the minutes that are left over. */
+/* Formats a positive duration as hours and minutes. The local minutes holds hours and seconds holds
+   the remaining minutes. Returns false if neither duration is positive. */
 // @retail 0x2b6db1
 bool y_menu_format_time_left(s_time_left *time, c_widget *screen, word *result_string)
 {
@@ -463,8 +461,9 @@ void y_menu_show_friend_title(XONLINE_FRIEND const *friend_, c_widget *screen)
 
 word *unicode_string_append(word *destination, word const *source, long maximum_count);
 
-/* What a friend in this game does (online_friend_get_presence_status). state is 0 without a lobby, else the
-   lobby's privacy setting plus one; the times are in minutes. */
+/* online_friend_get_presence_status fills this layout. The type identifies the activity, including
+   1 for menus and 5 for campaign. The state holds the lobby privacy setting plus one, or zero when
+   unavailable. Both time fields use minutes. */
 struct s_friend_session_status
 {
     long type;
@@ -551,7 +550,7 @@ void c_y_menu_player_selected_screen::v3()
 				screen->qos_handle = qos_lookup(1, 1, 0x10000, &target);
 			}
 		}
-			/* fall through: the task is done */
+			/* Fall through to close the completed task. */
 		default:
 			online_task_close(screen->task_index);
 			screen->task_index = NONE;
@@ -739,16 +738,15 @@ s_entry_c *level_find_multiplayer_map(long key);
 wchar_t *localized_name_get(s_localized_name *definition);
 wchar_t *localized_short_name_get(s_localized_short_name *definition);
 
-/* Shows a text in the next free detail row. */
 PRIVATE __forceinline void show_friend_detail(c_label_widget_base **widgets, unsigned &row, word *text)
 {
     widgets[row]->is_visible = true;
     widgets[row++]->widget_get_text_buffer()->set_text(text);
 }
 
-/* Fills the eight detail rows for a friend who plays this game. For a friend in the user's own session or
-   party one text says so. Otherwise the rows come from the description of the friend's session, which is
-   looked up again after a minute, or from update_friend_status while there is none. */
+/* Shows a single status for a player in the user's party or session. For others, fills up to eight
+   rows from the session description or falls back to presence when the description or state is missing.
+   A lookup can start when the friend has a session and the last refresh is over a minute old. */
 // @retail 0x2b65b8
 void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const *friend_, s_friend_session_status *session)
 {
@@ -779,6 +777,7 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
     }
     if (task_index == NONE && qos_handle == NONE && g_window_manager_time_ms - session_refresh_time > 60000 && in_session == true)
         task_index = online_match_session_find((XNKID const *)((byte const *)friend_ + 0x28));
+    /* Here joinable means the player is on the party leader's machine. */
     if (joinable)
     {
         text[0]->is_visible = true;
@@ -818,8 +817,9 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
                 last_scroll_time = now;
                 first_player_index = (first_player_index + 1) % count;
             }
-            /* total is the number of open places if the friend's session is public, or private and the
-               friend has invited the user (flag7); else it is the number of places taken. */
+            /* States 1 through 4 and 9 show open slots for public sessions or private sessions with
+               an invitation from the friend (flag7). Otherwise they count occupied slots. Campaign
+               states 2 and 3 show a label instead of a count. */
             if (state == 1)
             {
                 short total;
@@ -945,6 +945,7 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
             }
             if (!campaign && (*(short *)(details + 0xa62) == 3 || *(short *)(details + 0xa62) == 8))
             {
+                /* The round clock counts seconds played in mode 1 and seconds left in mode 2. */
                 long timer = *(long *)(details + 0xa78);
                 if (timer == 2)
                 {
@@ -962,9 +963,9 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
                     unicode_string_format(message.text, format.text, minutes, seconds);
                     show_friend_detail(text, row, message.text);
                 }
-                /* Finds the friend among the players, to show the friend's score and the best other score.
-                   The loop compares the first player's id every time, as the original does, so it finds
-                   only that player. */
+                /* The original compares only the first player's ID on every pass. Only that player
+                   gets a score comparison. The opposing player or team score starts at zero and
+                   increases only for a higher score. */
                 long selected = NONE;
                 for (long i = 0; i < *(short *)(details + 0xa80); i++)
                 {

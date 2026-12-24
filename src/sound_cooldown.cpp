@@ -23,9 +23,9 @@ extern byte *g_sound_permutation_history;
 #define TIMER_BIT_SET(vector, bit, value) ((value) ? (((dword *)(vector))[(bit) >> 5] |= (1 << ((bit) & 31))) : (((dword *)(vector))[(bit) >> 5] &= ~(1 << ((bit) & 31))))
 
 #pragma inline_depth(0)
-/* Sets the timer of a sound. In spite of its name, ticks is a time in seconds: up to 1800 are stored in 31
-   steps, and sound_update_cooldowns takes off a step every 56.25 seconds. Only a sound with a single pitch
-   range has a timer; for others the result is false. */
+/* Returns false unless the sound has one pitch range and a separate permutation history. The ticks
+   argument is in seconds. The game clamps it to 0 through 1800 and rounds down to 0 through 31 steps.
+   In campaign, sound_update_cooldowns removes one step every 56.25 seconds for classes using the timer. */
 // @retail 0x20b450
 bool sound_set_cooldown(long definition_index, real ticks)
 {

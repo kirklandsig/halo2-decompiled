@@ -27,7 +27,7 @@ void swarm_iterator_new(s_swarm_iterator *iterator)
 	}
 }
 
-/* Gives a new creature's swarm data its first values. */
+/* Starts with no actor, swarm or target and no wander direction yet. */
 // @retail 0x28da50
 void swarm_creature_initialize(s_object_ai_data *creature)
 {
@@ -124,7 +124,7 @@ void swarm_set_team(long swarm_handle, short team)
 	}
 }
 
-/* Makes each creature of a swarm forget a prop_ref, given by prop_index. */
+/* Clears matching references to a prop in both the creature's target and its body claim. */
 // @retail 0x28fd90
 void swarm_forget_prop(long swarm_handle, long prop_index)
 {

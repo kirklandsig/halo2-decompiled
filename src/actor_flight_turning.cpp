@@ -44,11 +44,9 @@ PRIVATE __forceinline real actor_flight_normalize_heading(vector3f *heading, rea
     return 0.0f;
 }
 
-// Turns the current facing toward the desired direction. The yaw and the pitch of one step stay within
-// max_turn_angle (90 degrees when the settings give none). Their change since the last step stays within
-// max_turn_change, times turn_scale while the turn grows. When either direction is vertical, the result is
-// the actor's own facing. The actor's bytes 0x658 and 0x660 hold the last yaw and pitch, 0x65c and 0x664
-// the new ones.
+// Each step limits yaw and pitch to max_turn_angle (default 90 degrees), then limits their change
+// to max_turn_change (default 360 degrees). turn_scale scales that change limit when starting or
+// increasing a turn. If either heading has no usable horizontal component, the actor keeps its facing.
 // @retail 0x29b2e0
 void actor_flight_turn_toward(long actor_index, long object_index, vector3f const *current_facing,
     vector3f const *desired_direction, real turn_scale, vector3f *facing_out)
@@ -63,6 +61,7 @@ void actor_flight_turn_toward(long actor_index, long object_index, vector3f cons
     vector3f level_facing = *current_facing;
     level_facing.k = 0.0f;
     if (normalize3d(&level_facing) == 0.0f) level_facing = *current_facing;
+    /* The previous yaw and pitch are at 0x658 and 0x660. This step writes radians at 0x65c and 0x664. */
     real yaw;
     real pitch;
     if (desired_length > 0.0f && normalize2d_fast(&planar_facing) != 0.0f)
@@ -99,7 +98,7 @@ void actor_flight_turn_toward(long actor_index, long object_index, vector3f cons
         else
             pitch_delta = CLAMP_TO_RANGE(pitch_delta, -pitch_limit, pitch_limit);
         pitch = (real)(pitch_delta + *(real *)((byte *)actor + 0x660));
-        /* The result is built in the local of the desired direction, to match the original's code. */
+        /* Reusing facing for the result matches the original's code. */
         facing = *current_facing;
         real sine = (real)sin(yaw);
         real cosine = (real)cos(yaw);

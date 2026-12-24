@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the closest points of two capsules, with and without an agent, and
-// whether two capsules overlap. Both compare the distance between the two segments with the sum of the radii.
-// Each query leaves a mark at its start and its end in the timing stream.
+// Havok compares the distance between the two finite segments with the sum of their radii. The closest points
+// query includes gaps up to the tolerance. The overlap query excludes even exact tangency.
+// Each query records start and end times when the timing buffer has room.
 
 #include "havok_timer_marks.h"
 #include <math.h>
@@ -9,14 +9,13 @@
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
-// three axes and a position
 struct c_query_transform
 {
 	__m128 axes[3];
 	__m128 position;
 };
 
-// a point of a body's own space placed in the world, as c_transformed_point::transform does it
+// Transforms a point from body space to world space as c_transformed_point::transform does.
 inline __m128 havok_capsule_capsule_place_point(c_query_transform const *m, __m128 const *point)
 {
 	__m128 p = *point;
@@ -26,7 +25,6 @@ inline __m128 havok_capsule_capsule_place_point(c_query_transform const *m, __m1
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-// where a body sits: two vectors, then its transform
 struct s_havok_capsule_capsule_placement
 {
 	__m128 field_0;
@@ -34,7 +32,6 @@ struct s_havok_capsule_capsule_placement
 	c_query_transform transform;
 };
 
-// a capsule: its radius and the two ends of its segment
 struct s_havok_capsule_capsule_shape
 {
 	void const *table;
@@ -44,7 +41,7 @@ struct s_havok_capsule_capsule_shape
 	__m128 ends[2];
 };
 
-// one side of a query: a shape, the key of the part concerned, where it sits, and the side it is a part of
+// The key identifies the part of the parent body involved in the query.
 struct s_havok_capsule_capsule_body
 {
 	s_havok_capsule_capsule_shape const *shape;
@@ -53,7 +50,6 @@ struct s_havok_capsule_capsule_body
 	s_havok_capsule_capsule_body const *parent;
 };
 
-// takes the pairs a query finds
 class c_havok_capsule_capsule_overlap_collector
 {
 public:
@@ -61,8 +57,8 @@ public:
 	virtual void add_pair(void const *a, void const *b) {}
 };
 
-// what havok_segments_find_closest_points gives: the closest point on the first segment, the offset to it
-// from the closest point on the second, and the square of that offset's length
+// The offset runs from the closest point on the second segment to the closest point on the first.
+// The result stores the first point and the squared length of the offset.
 struct s_havok_segment_closest_points
 {
 	__m128 first_point;
@@ -73,8 +69,7 @@ struct s_havok_segment_closest_points
 // Returns 0 when both closest points lie inside their segments, else bits for the ends they were held to.
 int __cdecl havok_segments_find_closest_points(__m128 const *first_start, __m128 const *first_direction, __m128 const *second_start, __m128 const *second_direction, s_havok_segment_closest_points *result);
 
-// a contact passed to the collector: its point, with the separation in the fourth term, its normal, and the
-// two sides
+// The fourth component of the contact point holds the separation, negative for overlap.
 struct s_havok_capsule_capsule_contact
 {
 	__m128 point;
@@ -83,7 +78,6 @@ struct s_havok_capsule_capsule_contact
 	void const *b;
 };
 
-// takes the contacts a query finds
 class c_havok_capsule_capsule_collector
 {
 public:
@@ -91,7 +85,7 @@ public:
 	virtual void add_contact(s_havok_capsule_capsule_contact const *contact) {}
 };
 
-// what a query asks: how far away a contact still counts
+// The tolerance is the largest gap the closest points query accepts.
 struct s_havok_capsule_capsule_input
 {
 	long field_0;
@@ -99,7 +93,7 @@ struct s_havok_capsule_capsule_input
 	float tolerance;
 };
 
-// the cross product of two vectors' first three terms
+// The cross product uses x, y and z.
 inline __m128 havok_capsule_capsule_cross(__m128 a, __m128 b)
 {
 	__m128 b_yzx = _mm_shuffle_ps(b, b, 0xc9);
@@ -110,13 +104,13 @@ inline __m128 havok_capsule_capsule_cross(__m128 a, __m128 b)
 	return _mm_sub_ps(_mm_mul_ps(a_yzx, b_zxy), second);
 }
 
-// the sum of a vector's first three terms, in the first
+// The first component receives the sum of x, y and z.
 inline __m128 havok_capsule_capsule_sum_xyz(__m128 const &v)
 {
 	return _mm_add_ss(_mm_shuffle_ps(v, v, 0xaa), _mm_add_ss(_mm_shuffle_ps(v, v, 0x55), v));
 }
 
-// the sum of the products of two vectors' first three terms
+// The dot product ignores the fourth component.
 inline float havok_capsule_capsule_dot(__m128 const &a, __m128 const &b)
 {
 	float result;
@@ -124,17 +118,15 @@ inline float havok_capsule_capsule_dot(__m128 const &a, __m128 const &b)
 	return result;
 }
 
-// a vector of four copies of a float
 inline __m128 havok_capsule_capsule_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// Passes the contact of two capsules to the collector when the gap between them is within the tolerance. Its
-// point lies on the surface of the second capsule, and its normal points from the second to the first. The
-// normal is at right angles to both segments when the closest points lie inside them, else it runs along the
-// offset between those points. Where neither gives a direction, it is at right angles to the first segment.
+// Reports a contact within tolerance on the second capsule, normally pointing toward the first.
+// For an endpoint contact the normal follows the offset. For two interior points it follows the
+// cross product. If the chosen direction is unusable, the fallback is perpendicular to the first axis.
 __forceinline void havok_capsule_capsule_report_contact(void const *a, void const *b, void const *input, void *collector)
 {
 	havok_timer_try_append("TtCapsCaps");
@@ -277,7 +269,7 @@ void __cdecl havok_capsule_capsule_closest_points(void const *a, void const *b, 
 	havok_capsule_capsule_report_contact(a, b, input, collector);
 }
 
-// the ends of both segments, placed in the world; the order of the two matches the original's code
+// The second capsule's world positions come first to match the original's code.
 struct s_havok_capsule_capsule_world_ends
 {
 	__m128 side_b[2];

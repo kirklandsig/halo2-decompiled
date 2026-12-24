@@ -13,8 +13,8 @@ bool vehicle_can_relocate_with_player(long unit_index);
 bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool detach);
 bool trigger_volume_contains_object(long object_index, long trigger_volume_index);
 
-// Moves the biped of a player near a target object, or just above a position. It leaves its vehicle at once
-// if it is in one. Returns whether there was a place for it.
+// Requests an immediate exit if the biped has a parent. Tries to place the biped around the target's
+// root object or just above the supplied position. Returns false if there is no biped or placement fails.
 // @retail 0x14e970
 bool player_teleport_biped(long player_index, long target_index, point3f const *position)
 {
@@ -35,9 +35,9 @@ bool player_teleport_biped(long player_index, long target_index, point3f const *
 	return result;
 }
 
-// Brings a player to the target after a BSP switch: with the vehicle to the alternate position if there is
-// one and the vehicle allows it, otherwise on foot. If there is no place, a respawn without delay or checks
-// is asked for.
+// After a BSP switch, leaves riders on the target's root object in place. Other riders try the alternate
+// position with an eligible vehicle or request an exit. If placement on foot fails, requests an immediate
+// respawn that bypasses the usual delay and safety checks.
 // @retail 0x14e0f0
 void __stdcall player_relocate_on_bsp_switch(long player_index, long target_index, point3f const *position,
 	point3f const *alternate)
@@ -115,8 +115,8 @@ static inline byte *attachment_object(long index)
     return *(byte **)(g_object_headers->data + (index & 0xffff) * 12 + 8);
 }
 
-// Takes the unit away from a player for whom there was no place, hides it and reserves it for the next spawn.
-// With a target, the target becomes the player's previous unit.
+// Hides and detaches a unit after a failed move. The next spawn can reuse it from the shared reserve.
+// The player's previous unit becomes the target if supplied, or the hidden unit otherwise.
 // @retail 0x14ee20
 void player_reserve_unit_for_respawn(long player_index, long target_index)
 {
@@ -125,7 +125,6 @@ void player_reserve_unit_for_respawn(long player_index, long target_index)
     if (unit_index != NONE)
     {
         byte *unit = attachment_object(unit_index);
-        /* the unit becomes the player's previous one before the player loses it */
         byte *record = g_player_records->data + (player_index & 0xffff) * 0x21c;
         *(long *)(record + 0x30) = *(long *)(record + 0x2c);
         player_set_unit(player_index, NONE);
@@ -161,12 +160,9 @@ static inline void transform_offset_point(transform4x3f const *frame, real scale
     point->z = frame->up.k * z + frame->left.k * y + frame->forward.k * x + frame->position.z;
 }
 
-/* Puts the unit of a player, or the vehicle it is in, at a free place. If the target rides on another object,
-   the places are the nine offsets around that object and up to eight random ones near each, first ignoring
-   the object and then not. Otherwise the place is at or near the position. A place inside a BSP switch volume
-   does not count. On success the unit stands still, faces like the target and takes over the motion of the
-   platform the target is on; otherwise it is reserved for the next spawn. With detach set, the player gets
-   flag bit 13, which starts an effect at the unit in players_late_update. */
+/* Moves the player's root object near the target or supplied position. A move into a switch volume for
+   the current BSP counts as failure. Failure reserves the unit for respawn. On success, detach sets player
+   flag bit 13 so players_late_update can start an effect at the unit. */
 // @retail 0x14e200
 bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool detach)
 {
@@ -203,6 +199,8 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
         vector3f_normalize_get_length(&direction);
         transform4x3f frame;
         matrix4x3_from_position_and_axes(&frame, (point3f *)(target + 0x30), &direction, g_real_math_up3d);
+        /* Try nine offsets around the target's root, each with up to eight random alternatives.
+           The first pass ignores the root for collisions. The second includes it. */
         long pass = target_root == NONE ? 1 : 0;
         while (!result && pass < 2)
         {
@@ -251,6 +249,7 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
     }
     if (result)
     {
+        /* Clear the unit's velocity and reset the local motion sensor. */
         *(vector3f *)(unit + 0x88) = *g_real_math_zero_vector3d;
         if (*(short *)(player + 0x28) != NONE)
         {
@@ -269,6 +268,7 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
         }
         if (target_index != NONE)
         {
+            /* Match the facing of the target's root. Two bipeds can also share platform motion. */
             byte *target = attachment_object(target_index);
             vector3f direction = *(vector3f *)(target + 0x70);
             *(vector3f *)(unit + 0x150) = direction;

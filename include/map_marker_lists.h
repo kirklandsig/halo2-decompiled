@@ -50,7 +50,8 @@ extern color4f g_hud_marker_style_colors[2];
 /* The local player viewing the marker determines which of the two colors to use. */
 __declspec(noinline) s_color_bits *player_get_marker_color(long player_index);
 
-/* A player without a unit still gets a marker until the death timer expires. */
+/* A player without a unit gets a death marker if the death position is valid and the duration
+   is nonzero. The remaining ticks determine how much of the marker is filled. */
 bool player_marker_build(long player_index, s_marker_list *list);
 
 void __stdcall hud_marker_draw_list(s_marker_list *list);

@@ -1,11 +1,11 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The comparison of two directions at about the precision of their packed form. */
+/* Compares directions after packing them, allowing an angular difference of about 13 degrees. */
 
 #include "base_definitions.h"
 #include "bitstream_vectors.h"
 
-/* True if both unit vectors pack to the same index, or if the vectors that the two indices stand for are less
-   than the square root of 0.05 apart, which is an angle of about 13 degrees. */
+/* Equal indices always match. Otherwise the squared distance between the unpacked unit vectors
+   must be strictly less than 0.05. */
 // @retail 0x24f7b0
 bool vector3f::quantized_equal(vector3f const *other) const
 {

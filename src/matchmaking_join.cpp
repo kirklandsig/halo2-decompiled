@@ -97,8 +97,8 @@ void matchmaking_follow_leader(c_session_state *context)
 
 // The inline depth and the unused state copy match the original's code.
 #pragma inline_depth(0)
-// The party host must also host the match to start it. Other machines keep following the leader
-// until the match starts.
+// The party host must also host the match to start it. Otherwise it ends matchmaking with mode 14.
+// Other party members keep following the leader until the match starts.
 // @retail 0x71d70
 bool __stdcall matchmaking_update_match_start(c_session_state_matchmaking *context)
 {
@@ -129,7 +129,7 @@ bool __stdcall matchmaking_update_match_start(c_session_state_matchmaking *conte
 #pragma inline_depth(255)
 
 // The host waits for every party player to appear in the match roster. If the match disappears or
-// the transfer times out, the search skips that session on the next attempt.
+// the transfer times out, the host marks it as seen in any active search and resumes searching.
 // @retail 0x712d0
 bool matchmaking_update_party_transfer(c_session_state_matchmaking *context)
 {

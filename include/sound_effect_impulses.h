@@ -8,9 +8,9 @@
 
 struct s_tag_data;
 
-/* What an impulse plays: index is the impulse buffer, 0 or 1. The impulse is not played unless mixbin is from
-   0 to 31. data points to the curve, a tag function; data_size is not read. identifier is the address of the
-   curve too; the buffer is filled again only when it changes. */
+/* The index selects buffer 0 or 1. The driver accepts mixbin values from 0 to 31 but both buffers
+   feed bin 14. The data pointer and identifier both refer to the curve's tag data. The driver refills
+   the buffer only when the identifier changes. It ignores data_size, which holds the address field. */
 struct s_looping_impulse_parameters
 {
 	short index;

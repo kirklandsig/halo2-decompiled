@@ -159,7 +159,8 @@ void fixed_memory_get_statistics_16(c_havok_fixed_memory *memory, s_fixed_memory
 	}
 }
 
-/* Reserve space for another entry before trying the first suitable gap, then the unused tail.
+/* After reserving another entry, the allocator requires at least one free byte after the last block.
+   Only then does it search for a gap before trying the unused tail.
    Entries stay in block order when read backwards from the end of the buffer. */
 // @retail 0x22c0d0
 void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long memory_class)

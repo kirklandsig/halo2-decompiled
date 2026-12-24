@@ -34,8 +34,9 @@ void machine_portals_initialize_for_bsp(void)
 	machine_portals_apply_initial_flags();
 }
 
-/* a queued line (g_vocalization_records, 0x54 bytes). type is the line and time the tick at which it starts;
-   forced is set once the line has started; parent is the record of the line that it replies to. */
+/* Each line in g_vocalization_records takes 0x54 bytes. The type identifies the line and time gives its
+   scheduled start tick. The queue sets forced when it starts the line. The parent identifies the line
+   being answered. */
 struct s_audio_priority_record
 {
 	short salt;
@@ -53,7 +54,7 @@ struct s_audio_priority_record
 	long parent;
 };
 
-/* a line of the dialogue tag (0x60 bytes) */
+/* Each line definition in the dialogue tag takes 0x60 bytes. */
 struct s_audio_priority_definition
 {
 	byte unknown00[0x1a];
@@ -117,7 +118,7 @@ struct s_audio_object_state
 	byte unused1 : 5;
 };
 
-/* the same flag as part of a word; it is set for a dead unit */
+/* The same flag is read as part of a word. It is set for a dead unit. */
 struct s_vocalization_unit_flags
 {
 	byte unknown000[0x10a];
@@ -126,10 +127,9 @@ struct s_vocalization_unit_flags
 	word unused1 : 13;
 };
 
-// Tells whether a queued line may still start. It may not when dialogue is off, when it has waited longer
-// than it may, when the speaker is dead, too alert for the line or created less than 3 seconds ago, or, for
-// some event types, when its target is gone or dead. For a rejected line, expired tells whether the line
-// carries a message that the listeners must still get.
+// Checks that dialogue is enabled, the line is still timely and the speaker is alive. If the speaker has an
+// actor, it must be at least 3 seconds old and within the alert limit. Some events also need a live target
+// if one was specified. On rejection, expired reports whether a message still needs to reach listeners.
 // @retail 0x20f960
 long vocalization_can_play_queued_line(long index, s_audio_priority_table *table, bool *expired)
 {
@@ -205,8 +205,8 @@ long vocalization_can_play_queued_line(long index, s_audio_priority_table *table
 	return result;
 }
 
-// Returns 0.5 if the unit also speaks the last line in its side's queue that starts before the new one would,
-// otherwise 1, so that units take turns.
+// Returns 0.5 if the unit also speaks the last line in its side's queue that starts at or before the new
+// line's scheduled time, otherwise 1, so that units take turns.
 // @retail 0x20f1a0
 real vocalization_get_repeat_weight(long object_index, short type)
 {
@@ -376,7 +376,7 @@ struct s_node_owner
 	short count;
 };
 
-/* the dialogue state of a unit, which names the line that the unit is saying */
+/* The unit keeps the record index of the line it is saying. */
 struct s_node_link
 {
 	byte unknown00[0x1c];
@@ -434,16 +434,15 @@ void vocalization_queue_release_marked(s_node_owner *owner)
 
 void vocalization_mark_chain_for_release(long node_index);
 
-// The least time between the starts of two lines, 0.2 seconds, in ticks.
+// Lines following an insertion are spaced at least 0.2 seconds apart, in ticks.
 PRIVATE inline long audio_queue_delay(void)
 {
 	return real_to_long((real)g_game_time_globals->ticks_per_second * 0.2f);
 }
 
-// Puts a line into the queue by its start time and moves the lines behind it back where they would overlap.
-// Lines that would start later than they allow are refused or removed, and so are replies to a line of their
-// own side that would no longer follow it directly. After a player's death the queue takes only lines by or
-// about the unit in filter. Returns whether the line was put in.
+// Inserts a line by start time and delays later lines as needed. Rejects or drops lines that would start too
+// late. A new reply on the same side must immediately follow its parent. When the game reverts
+// after a player's death, the queue accepts only lines by or about that unit. Returns true on insertion.
 // @retail 0x20f6a0
 bool vocalization_queue_insert(s_node_owner *owner, long node_index)
 {
@@ -452,6 +451,7 @@ bool vocalization_queue_insert(s_node_owner *owner, long node_index)
 	long filter = *(long *)((byte *)owner + 0x7d8);
 	if (filter == NONE || *(long *)(record + 4) == filter || *(long *)(record + 0x28) == filter)
 	{
+		// The first displaced line still uses its old predecessor for the reply check.
 		long previous = NONE;
 		long next = NONE;
 		for (long index = owner->first; index != NONE; )
@@ -509,14 +509,14 @@ bool vocalization_queue_insert(s_node_owner *owner, long node_index)
 	return result;
 }
 
-/* the pathfinding data of the loaded BSP (g_loaded_level_section), as far as objects have a part in it */
+/* Each sector in the loaded BSP uses bit 2 to indicate that it belongs to an object. */
 struct s_flags8
 {
 	byte flags;
 	byte unknown01[7];
 };
 
-/* the sectors from lower to upper, which belong to the object node with index value */
+/* Sectors from lower through upper belong to the object node indexed by value. */
 struct s_pair_range
 {
 	dword unknown00;
@@ -526,7 +526,7 @@ struct s_pair_range
 	short unknown0e;
 };
 
-/* The binding of one node: value is its index in g_path_node_bindings. The axis and side choose the order of
+/* The field value indexes g_path_node_bindings. The axis and side choose the order of
    the coordinates, as in g_projection_axis_order_table. */
 struct s_pair_item
 {
@@ -535,7 +535,7 @@ struct s_pair_item
 	byte projection_side;
 };
 
-/* the pathfinding of one placed object: its sectors, from lower to upper, and its nodes */
+/* Each placed object lists its sectors from lower through upper and the nodes they move with. */
 struct s_pair_entry
 {
 	dword has_node_bindings : 1;
@@ -574,7 +574,7 @@ struct s_object_with_pair
 	short machine_pathfinding_index;
 };
 
-/* An entry of g_path_node_bindings, which has 100: the object and node (index) that path points move with. */
+/* Each of the 100 entries in g_path_node_bindings identifies the object and node that path points follow. */
 struct s_output_entry
 {
 	long object_index;
@@ -640,8 +640,8 @@ bool path_bind_object_nodes(s_pair_table *table, long object_index)
 	return false;
 }
 
-// Returns the index in g_path_node_bindings of an object's node, or -1 if the node has none. Only the low
-// byte of a, the node index, is used.
+// Returns the index in g_path_node_bindings of an object's node, or -1 if the node has none. Unless a is
+// NONE, its low byte selects the node.
 // @retail 0x210310
 short path_get_object_node_index(long object_index, long a)
 {
@@ -738,7 +738,7 @@ inline short path_get_sector_node_index(long index)
 	return result;
 }
 
-/* the inverse of g_projection_axis_order_table: for each axis and side, where each coordinate goes back to */
+/* This table reverses the coordinate permutations in g_projection_axis_order_table. */
 extern short const g_projection_inverse_axis_table[6][3] =
 {
 	{ 2, 1, 0 }, { 2, 0, 1 }, { 0, 2, 1 },
@@ -840,7 +840,7 @@ point3f *path_point_get_world_position(s_path_node_position const *point, point3
 	return out;
 }
 
-/* a portal of the BSP; bit 3 of flags means that it starts closed */
+/* Bit 3 of the BSP portal flags means that the portal starts closed. */
 struct s_match_node
 {
 	byte unknown00[0x18];
@@ -878,7 +878,7 @@ struct s_object_with_values
 	short portal_reference_count;
 };
 
-// Takes away the portals of every machine.
+// Clears the portal references on every machine without changing which portals are open.
 // @retail 0x210e80
 void machine_portals_clear_references(void)
 {
@@ -899,7 +899,7 @@ void machine_portals_clear_references(void)
 	}
 }
 
-/* what identifies a placed object; index is its place in the scenario */
+/* The placement key stores the originating BSP in index. */
 struct s_object_mapping_key
 {
 	long identifier;
@@ -908,7 +908,7 @@ struct s_object_mapping_key
 	byte source;
 };
 
-/* the portals that one placed machine controls */
+/* Each placed machine controls a range of portal references. */
 struct s_object_mapping_entry
 {
 	s_object_mapping_key key;
@@ -938,7 +938,7 @@ struct s_mapped_object_view
 };
 
 // Gives each machine the portals that the BSP lists for it. Identifier, type and source must match, and for
-// source 0 also the placement index.
+// source 0 the originating BSP must match too.
 // @retail 0x210f00
 void machine_portals_assign_references(void)
 {
@@ -976,7 +976,7 @@ void machine_portals_assign_references(void)
 	}
 }
 
-/* a wind source of the level; tag_index is its wind tag or NONE */
+/* A level wind source is inactive when tag_index is NONE. */
 struct s_cell_source
 {
 	byte unknown00[0x50];
@@ -1004,7 +1004,7 @@ struct s_cell_globals
 
 void particle_direction_sample_noise(vector3f *out, real const *position, real scale, real time);
 
-/* the part of the same tag that shapes the noise */
+/* These fields of the wind tag control noise and damping. */
 struct s_cell_effect_tag
 {
 	real unknown00[4];
@@ -1065,7 +1065,6 @@ bool particle_direction_sample_location(byte const *location, real const *positi
 	return false;
 }
 
-// A step of 0.01 up or down at random.
 static inline real random_step(void)
 {
 	return random_index(&g_random_seeds->seed, 2) ? 0.01f : -0.01f;
@@ -1132,10 +1131,9 @@ void particle_direction_cells_update(void)
 	g_particle_direction_cells.cell_field.cell_count = (short)globals->count;
 }
 
-/* Fills the noise table, which has three bands of eight rows with eight samples each. Sample 0 of a row is a
-   random direction. Samples 1 to 7 lie on a cubic curve through sample 0 of the row before, the row itself
-   and the two rows after it, wrapping round within the band, so that the noise runs smoothly from row to row.
-   The row numbers go through a reference to match the original's code. */
+/* Each of three noise bands has eight rows of eight samples. Sample 0 is a random direction. Samples 1 to 7
+   follow a cubic curve through the first samples of the previous, current and next two rows, wrapping
+   within the band. */
 // @retail 0x211cc0
 void particle_direction_initialize_noise(void)
 {
@@ -1181,6 +1179,7 @@ void particle_direction_initialize_noise(void)
 				real previous = (real)(k - 1);
 				long row = b * 8;
 				long knot;
+				/* The row numbers go through a reference to match the original's code. */
 				long &knot_row = knot;
 
 				knot_row = w3;
@@ -1209,7 +1208,7 @@ void particle_direction_initialize_noise(void)
 					real first_difference = p1->n[i];
 					real first_value = p0->n[i];
 
-					/* turn the four samples into forward differences */
+					/* Convert the four samples to forward differences. */
 					third_difference -= second_difference;
 					second_difference -= first_difference;
 					first_difference -= first_value;
@@ -1234,7 +1233,7 @@ void particle_direction_initialize_noise(void)
 
 /* Adds up one vector from each band of the noise table and scales the sum by a third of scale. The tick, the
    band's frequency, time and one coordinate of the position choose the vector. Adding 2 to the power of 23
-   to a real leaves its rounded value in the low bits, which are used as the index. */
+   to the absolute value puts the low six bits of the rounded sample number in the index for that band. */
 // @retail 0x211fd0
 void particle_direction_sample_noise(vector3f *out, real const *position, real scale, real time)
 {
@@ -1590,7 +1589,7 @@ point3f *object_get_world_position(long object_index, point3f *result);
 real vector3f_normalize_get_length(vector3f *vector);
 long actor_resolve_object_prop(long object_index, long actor_index, bool create);
 
-/* moves the iterator to the next player and returns it, or NULL after the last */
+/* Returns the next player or NULL after the last. */
 static __forceinline byte *vocalization_next_player(s_data_datum_iterator *iterator)
 {
     s_record_pool *data = iterator->data;
@@ -1618,9 +1617,9 @@ static inline real vocalization_clamp_weight_factor(real value, real lower, real
     return value < lower ? lower : value > upper ? upper : value;
 }
 
-// Rates how well the players will hear this unit speak and keeps the best result on the actor until it is
-// cleared. The result is 0 when the unit is more than 8 units from every player, otherwise 0.7 to 1: more for
-// a unit that is close, in front of the player and aware of the player. Without players it is 1.
+// Caches the best weight across player units on the actor. A player within 8 units gives 0.7 to 1, favoring
+// nearby speakers in front of the player. Low visibility of the player reduces the bonus. More distant
+// players give 0. The result is 1 without player units and 0 without a speaker actor.
 // @retail 0x20e190
 real vocalization_get_player_weight(long object_index)
 {
@@ -1691,7 +1690,7 @@ real vocalization_get_player_weight(long object_index)
     return result;
 }
 
-/* the animations that go with a line, by the animation number of its definition; 0 is none */
+/* The animation number in a line definition selects a gesture. Zero means no gesture. */
 extern long const g_vocalization_animation_table[12] =
 {
     0, 0x0900077e, 0x05000768, 0x0e00002a, 0x0d00002b, 0x05000769,
@@ -1709,10 +1708,9 @@ PRIVATE inline long audio_response_ticks(real seconds)
     return real_to_long(g_game_time_globals->ticks_per_second * seconds);
 }
 
-// Makes the speaker act out a line that starts: it looks at the target until a second after the line, stands
-// still for the time that the line asks for, as the target does, and makes the gesture of the line. target
-// points to the context of the line, whose second long is the target object. A gesture that points at someone
-// waits until the speaker has turned to the target; without a target it is made at once.
+// Requests a look at target[1] for the queued duration plus 1 second, or 1.5 seconds without a record.
+// The line can pause the speaker and target separately. Directed gestures wait for the speaker to face
+// the target, with a 2-second look request. Without a target the gesture is requested immediately.
 // @retail 0x20d220
 void vocalization_on_playback_start(long record_index, long object_index, short type, long const *target)
 {
@@ -1809,7 +1807,7 @@ struct s_squad_definition_entry;
 struct s_squad_definition_view;
 s_squad_definition_entry *squad_get_order_definition(s_squad_definition_view const *squad);
 
-// Tells whether the unit's actor perceives the object now or lost it only a moment ago.
+// Only perception states 1 and 2 count as knowing the object for dialogue.
 PRIVATE __forceinline bool audio_target_is_known(byte *unit, long object_index)
 {
     if (object_index != NONE)
@@ -1837,20 +1835,9 @@ PRIVATE __forceinline bool audio_target_is_current(byte *actor, long object_inde
     return false;
 }
 
-// Tells whether a unit can speak the line that a rule asks for, and gives the line type, sound and weight.
-// target_index is the unit that the event is about, source_index the other object in it, and previous_index
-// the line that is replied to; a unit with the same voice as the speaker of that line cannot reply. While a
-// line type is in its cooldown or has no sound for the unit, the parent type is tried with 0.8 of the
-// weight. Players never speak here. The chance to stay silent is at +0x48 of the line, or at +0x44 if a
-// player is part of the event.
-//
-// Offsets in the rule: +2 line type, +0xa conditions, +0x18 least threat, +0x1a character variant, +0x3c
-// the alert states and seats in which the speaker may be. The conditions are 1 the speaker knows of the
-// target, 2 it knows of the source, 4 it is a friend of the players or has others in its clump, 8 its
-// target is the target, 0x10 its target is the source, 0x20 the source is a player (friends of the players
-// need not meet this), 0x40 it is searching, 0x80 bit 4 of its squad's order is set, 0x100 the source is a
-// player of the kind (+0x88) that goes with its team, any player for team 1. The threat is compared without
-// a check that the speaker has an actor.
+// Rates a nonplayer speaker for this rule. A reply cannot use the previous speaker's voice. If a sound is
+// missing or on cooldown, each parent type retains 80 percent of the weight. A zero weight and NONE sound
+// indicate failure even when the returned line type is valid.
 // @retail 0x20d8c0
 short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *table, byte const *request,
     long object_index, long target_index, long previous_index, long *tag_index, real *weight)
@@ -1858,6 +1845,7 @@ short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *t
     byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
     byte *actor = NULL;
     byte *source = NULL;
+    // The rule gives the line type at +2 and the allowed alert states and seats at +0x3c.
     short type = *(short const *)(request + 2);
     bool eligible = true;
     real scale = 1.0f;
@@ -1915,6 +1903,8 @@ short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *t
             }
             if (eligible)
             {
+                // Flags 1 and 2 at +0xa require the actor to know the target or source unit respectively.
+                // Self checks pass. Flag 4 requires a nonenemy of team 1 or a clump with peers.
                 if ((request[0xa] & 1) && object_index != target_index && actor &&
                     !audio_target_is_known(object, target_index))
                 {
@@ -1951,6 +1941,8 @@ short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *t
             if (eligible)
             {
                 word flags = *(word const *)(request + 0xa);
+                // Flags 8 and 0x10 require the actor to target the event target or source unit respectively.
+                // Flag 0x20 requires a player source only for speakers hostile to team 1.
                 if ((flags & 8) && actor)
                 {
                     if (!audio_target_is_current(actor, target_index))
@@ -1978,6 +1970,7 @@ short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *t
             if (eligible)
             {
                 word flags = *(word const *)(request + 0xa);
+                // Flag 0x40 requires a search behavior and 0x80 requires bit 4 of the squad order.
                 if (flags & 0x40)
                 {
                     if (actor)
@@ -2002,6 +1995,8 @@ short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *t
                     else
                         eligible = false;
                 }
+                // Flag 0x100 requires a player source. Team 1 accepts any player. Among nonenemies of team 1,
+                // team 2 accepts player kind 0 at +0x88 and teams 3 and 7 accept kind 1.
                 if (eligible && (flags & 0x100))
                 {
                     eligible = false;
@@ -2024,6 +2019,7 @@ short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *t
             }
             if (eligible)
             {
+                // The minimum threat at +0x18 assumes an actor exists. The variant at +0x1a can be optional.
                 if (*(short const *)(request + 0x18) > 0 &&
                     ai_get_threat_threshold(*(short const *)(request + 0x18)) > *(real *)(actor + 0x3d8))
                 {
@@ -2062,6 +2058,7 @@ short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *t
                     type = NONE;
                 else
                 {
+                    // Silence uses +0x48, or +0x44 if either participant is a player.
                     real probability = *(real *)(definition + 0x48);
                     if ((target && *(long *)(target + 0x13c) != NONE) ||
                         (source && *(long *)(source + 0x13c) != NONE))
@@ -2102,10 +2099,9 @@ short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *t
 
 #include "ai_script_commands.h"
 
-// This function and the five after it each search one set of units for the one that is best suited to speak
-// the line of a rule. The score is the weight of the line times vocalization_get_player_weight, and these
-// two come back in weight and distance_weight. The result is the unit, or -1 when nobody can speak. This
-// one searches a squad or group.
+// Searches a squad or group for the highest positive score and returns its unit or NONE. All six speaker
+// searches return the line weight and vocalization_get_player_weight in weight and distance_weight.
+// Their product ranks speakers, with an extra proximity bonus in the nearby search.
 // @retail 0x20e460
 long vocalization_choose_group_speaker(long ai_index, s_audio_priority_table *table, byte const *request,
     long previous_index, long *tag_index, short *type, real *weight, real *distance_weight)
@@ -2220,7 +2216,7 @@ long vocalization_choose_clump_speaker(s_audio_priority_table *table, byte const
 #include "ai_actor_traversal.h"
 bool game_is_team_hostile(short team_a, short team_b);
 
-// Chooses the best speaker among all actors whose team is hostile to that of the group's first actor.
+// Chooses the best speaker among active actors the group's first actor considers hostile.
 // @retail 0x20e580
 long vocalization_choose_enemy_speaker(long ai_index, s_audio_priority_table *table, byte const *request,
     long previous_index, long *tag_index, short *type, real *weight, real *distance_weight)
@@ -2370,7 +2366,7 @@ long vocalization_choose_joint_speaker(long target_index, s_audio_priority_table
         if (actor_index != NONE)
         {
             s_slot_owner_entry *owner = (s_slot_owner_entry *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_slot_owner_entry));
-            /* the deepest running behavior that is a joint one */
+            /* Use the deepest joint behavior on the stack. */
             short slot = NONE;
             for (short i = owner->current; i >= 0; i--)
             {
@@ -2455,10 +2451,9 @@ void actor_radius_iterator_initialize(s_actor_point_request *request, short mode
 s_actor_moving *actor_find_next_nearby(s_actor_point_request *request);
 point3f *object_get_world_position(long object_index, point3f *result);
 
-// Chooses the best speaker among the actors within 8 units of the target, on its side or against it. A
-// close one scores up to half as much again. require_related limits them to actors of the type that leads
-// the target's type, same_type to actors of the target's own type. Without a target the group ai_index is
-// searched instead, or the enemies of that group.
+// Searches hostile or nonhostile clumps for actors less than 8 units from the target, excluding both event
+// participants. Proximity adds up to 50 percent for ranking only. If the target has an actor, require_related
+// selects its leader type and same_type its own type. Without a target, search the group or its enemies.
 // @retail 0x20e720
 long vocalization_choose_nearby_speaker(bool same_team, long ai_index, s_audio_priority_table *table, byte const *request,
     long target_index, long source_index, long previous_index, bool require_related, bool same_type,
@@ -2547,8 +2542,7 @@ long vocalization_choose_nearby_speaker(bool same_team, long ai_index, s_audio_p
 
 bool __stdcall vocalization_is_object_match(short condition, long object_index, real *weight);
 
-/* a line that may be spoken: its type, the speaker, whom it is about, the sound and the weight in the random
-   choice */
+/* Each candidate pairs a line and speaker with the subject, sound and weight for the random choice. */
 struct s_audio_selection
 {
     short type;
@@ -2566,15 +2560,9 @@ static inline real vocalization_distance_squared(point3f const *a, point3f const
 	return length_sq3f(&v);
 }
 
-// Tests one rule of an event and, if it fits, chooses a speaker and adds the line to the results. Conditions
-// that a rule leaves open lower the weight, so that more specific rules are preferred.
-// category is the relation that vocalization_collect_event_candidates found, other_category the detail of the
-// event, and first_state and second_state the actor types of target and source.
-//
-// Offsets in the rule (0x40 bytes): +8 who speaks, +0xc whom the line is about (0 target, 1 source), +0x14
-// relation, +0x16 detail, +0x20 and +0x22 actor types of target and source plus one, +0x24 and +0x26
-// conditions on source and target, +0x28 and +0x30 their object types, +0x2c the distance. Zero leaves a
-// condition open.
+// Adds a candidate if a rule matches and a speaker scores above zero. General rules can lose weight when
+// the event gives more detail. category is the team relation and other_category is the event detail.
+// first_state and second_state are the target and source actor types respectively.
 // @retail 0x20c440
 void vocalization_evaluate_rule(s_audio_priority_table *table, byte const *request, long target_index,
     long source, long previous_index, long ai_index, short category, short first_state,
@@ -2600,6 +2588,8 @@ void vocalization_evaluate_rule(s_audio_priority_table *table, byte const *reque
         definition = (byte *)&table->entries[entry];
         base_weight = *(real *)(definition + 0x34);
         eligible = true;
+        // In each 0x40-byte rule, +0x14 and +0x16 select relation and detail. The actor types at +0x20
+        // and +0x22 are stored plus one. Zero leaves any of these conditions open.
         short required = *(short const *)(request + 0x14);
         if (!required)
         {
@@ -2635,6 +2625,7 @@ void vocalization_evaluate_rule(s_audio_priority_table *table, byte const *reque
                     eligible = false;
             }
         }
+        // The source and target tests at +0x24 and +0x26 precede their object types at +0x28 and +0x30.
         if (eligible)
             eligible = vocalization_is_object_match(*(short const *)(request + 0x24), source, &scale);
     }
@@ -2654,8 +2645,9 @@ void vocalization_evaluate_rule(s_audio_priority_table *table, byte const *reque
             object_get_world_position(target_index, &target_position);
             object_get_world_position(source, &source_position);
             real squared = vocalization_distance_squared(&target_position, &source_position);
-            // 1 to 5: within 1, 2.5, 5 and 10 units, and farther away. 6 and 7: within 3 units, before and
-            // behind the target. 8 and 9: the source is more than 1 unit above or below the target.
+            // Tests 1 through 5 split distance into bands ending at 1, 2.5, 5 and 10 units, then beyond.
+            // Tests 6 and 7 require a distance under 3 units and a source in front or behind, respectively.
+            // Tests 8 and 9 require it more than 1 unit above or below the target.
             switch (*(short const *)(request + 0x2c))
             {
             case 1: eligible = squared <= 1.0f; break;
@@ -2698,9 +2690,10 @@ void vocalization_evaluate_rule(s_audio_priority_table *table, byte const *reque
         case 1: response_target = source; break;
         default: response_target = NONE; break;
         }
-        // 0 the target, 1 the source, 2 a nearby ally, 4 a nearby enemy, 5 someone in the target's vehicle,
-        // 6 a partner in a joint behavior, 7 the group, 8 a nearby leader, 9 a leader in the joint
-        // behavior, 10 the target's clump, 11 a nearby ally of the target's type.
+        // The subject at +0xc can differ from the speaker at +8. Modes 0 and 1 use the target and source.
+        // Modes 2 and 4 seek a nearby nonenemy or enemy. Mode 5 searches the vehicle, 6 the joint behavior,
+        // 7 the group and 10 the clump. Modes 8 and 9 seek a leader type nearby or in the joint behavior.
+        // Mode 11 seeks a nearby nonenemy of the target's type.
         switch (*(short const *)(request + 8))
         {
         case 0:
@@ -2872,7 +2865,7 @@ void vocalization_on_dialogue_stop(long speaker_index, long record_index)
 
 void unit_dialogue_start(long unit_index, void const *request);
 
-/* what unit_dialogue_start takes: the line, its sound, its record in the queue and its context */
+/* The request links the sound and event details to the queue record for unit_dialogue_start. */
 struct s_unit_dialogue_queued_request
 {
     short priority;
@@ -2886,9 +2879,9 @@ struct s_unit_dialogue_queued_request
     byte event_details[0x1c];
 };
 
-// Starts the lines whose time has come in the queues of both sides and removes those that may not start any
-// more, with their replies. A line that the unit cannot say yet, because it is saying one that is as
-// important, stays in the queue. Priorities 13 and 14 also interrupt a line of the same priority.
+// Starts lines on both sides once their scheduled tick has passed. Removes invalid lines with their replies.
+// A line waits unless it outranks the current line or ties it at priority 13 or 14. Priority 12 also waits
+// for listener notification before interrupting priority 10 or 11.
 // @retail 0x20fb30
 void vocalization_queues_update(void)
 {

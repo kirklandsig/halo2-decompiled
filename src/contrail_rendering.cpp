@@ -19,10 +19,9 @@
 #include "vector_products.h"
 #include "normalize3d.h"
 
-// Computes the shader constants of a light: its origin, the projection of its texture, its depth falloff and
-// its colors. source is the shape of the light and camera its placement. The colors are halved until they
-// fit below 1, at most twice; *mode is the number of halvings. old20 and old30 get the rows of the texture
-// projection before the light's texture offset is added.
+// Builds the light's projection and falloff from its shape and placement. old20 and old30 receive the
+// texture rows before the offset. The largest scaled color component sets *mode to the number of halvings
+// before clamping to [0, 1]. Values in (1, 2] get one halving and values above 2 get two.
 // @retail 0x497a0
 void light_build_projection_constants(
 	s_view_source *source,
@@ -128,7 +127,7 @@ void light_build_projection_constants(
 	}
 
 #if GAME_BUILD
-	switch (flags->projection_mode == 1 ? 1 : 2) /* as above */
+	switch (flags->projection_mode == 1 ? 1 : 2) /* Mode 0 also uses case 2 here. */
 #else
 	switch (flags->projection_mode)
 #endif
@@ -247,7 +246,7 @@ real contrail_point_get_angle_fade(point3f const *position, vector3f const *norm
 extern s_record_pool *g_contrail_points;
 bool object_get_tint_color(long object_index, long index, point3f *out);
 
-/* a contrail (s_contrail_datum in contrail_points.cpp) as the drawing reads it */
+/* The renderer reads these fields of s_contrail_datum from contrail_points.cpp. */
 struct s_ribbon_source
 {
     byte unknown00[8];
@@ -262,9 +261,9 @@ struct s_ribbon_source
     long point_index[4];
 };
 
-/* A state of the points: the width of the ribbon and the range of its color. In flags 0x10 lets the point's
-   scale multiply the width, and 0x20 choose the color between lower and upper; without it the color is
-   upper. */
+/* Flag 0x10 scales the width by the point's scale. Flag 0x20 uses that scale to blend from lower
+   to upper, otherwise the color is upper. During a transition the current state's 0x20 controls both
+   colors, while each state uses its own width flag. */
 struct s_ribbon_state
 {
     byte unknown00[0x18];
@@ -273,9 +272,9 @@ struct s_ribbon_state
     dword flags;
 };
 
-/* The contrail tag. In render_flags 1 and 2 keep the newest and the oldest end of the ribbon from fading
-   out, and 0x80 keeps the tint of the object away. In scale_flags 0x40 and 0x80 let the contrail's scale
-   multiply u_step and v_width. */
+/* By default the oldest point is transparent, as is the newest when there are more than two points.
+   In render_flags, 1 preserves the newest point's alpha, 2 preserves the oldest's and 0x80 skips object
+   tinting. In scale_flags, 0x40 and 0x80 let the contrail's scale multiply u_step and v_width. */
 struct s_ribbon_definition
 {
     word render_flags, scale_flags;
@@ -288,7 +287,7 @@ struct s_ribbon_definition
     s_ribbon_state *states;
 };
 
-/* a point of a contrail (s_contrail_point_datum in contrail_points.cpp) */
+/* This view of s_contrail_point_datum uses state_time as the blend between states. */
 struct s_ribbon_point
 {
     short salt;
@@ -301,7 +300,7 @@ struct s_ribbon_point
     long next;
 };
 
-/* what contrail_fill_vertices is given: one ribbon; normal tells whether its fade needs the normals */
+/* For each ribbon, normal tells contrail_fill_vertices whether angle fading needs vertex normals. */
 struct s_ribbon_input
 {
     s_ribbon_source *source;
@@ -320,7 +319,7 @@ struct s_ribbon_vertex
     dword color;
 };
 
-/* as pack_color4f */
+/* Packs the color like pack_color4f, with alpha in the high byte and no clamping. */
 PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 {
     long b, g, r, a;
@@ -357,10 +356,9 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
     return pixel;
 }
 
-// Fills two vertices for each point of a ribbon, one on each edge; contrail_queue_ribbon queues it as the
-// callback for the vertices. The ribbon stands upright in mode 0, lies flat in modes 1 and 2, and turns to
-// the camera in mode 4; no other mode is drawn. The unusual order of the steps and the vector for two
-// texture values match the original's code.
+// contrail_queue_ribbon registers this callback to build both edges of the ribbon. Mode 0 is upright,
+// modes 1 and 2 are flat and mode 4 faces the camera. Other modes return false.
+// The order of operations and the vector for the two texture values match the original's code.
 // @retail 0x42cf0
 bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
 {

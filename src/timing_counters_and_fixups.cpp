@@ -81,7 +81,7 @@ __int64 timing_counter_peek(timing_counter *c)
 	return total;
 }
 
-// Expands a packed RGB565 color into three eight-bit channels by repeating the high bits. Alpha is not set.
+// Expands a packed RGB565 color into three eight-bit channels by repeating the high bits. Alpha is undefined.
 // @retail 0x223e70
 void s3tc_expand_rgb565(const word *rgb, S3TC_COLOR *out)
 {
@@ -109,8 +109,8 @@ PRIVATE inline s_fixup_element *fixup_entry_target(s_fixup_entry *entry, byte *b
 	return (s_fixup_element *)(*(byte **)(base8 + entry->target_offset + 4) + (entry->target_index << 5));
 }
 
-// Fixes up a block that was just loaded at base: stores the pointer to its data and points every place its
-// entries name at their resources. The data starts behind a header of 8 bytes.
+// Links the group to the data after the eight-byte header at base and resolves resource offsets.
+// Types 0 and 1 set counts and pointers. All other types build the same inline header as type 2.
 // @retail 0x223c70
 void fixup_group_apply(s_fixup_group *group, byte *base)
 {

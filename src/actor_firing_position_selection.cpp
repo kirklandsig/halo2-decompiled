@@ -15,15 +15,13 @@ void *actor_get_character_crouch_settings(long actor_index);
 bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f const *target_position, s_object_marker *markers, short *marker_indices);
 bool actor_set_cover_pose_goal(s_actor_cover_pose const *candidate, long actor_index, s_reference reference, s_actor_cover_marker const *markers,
     bool alternate, s_path_node_position *pose_point_out, vector3f *facing_out, signed char *pose_type_out, bool *available_out);
-/* gives reals, passed as longs */
+/* The two outputs carry the bit patterns of real distances. */
 bool actor_lookup_engagement_limits(long actor_index, long *minimum_range, long *maximum_range);
 void prop_mark_unreachable(long prop_index, long actor_index, bool is_unreachable);
 
-// Searches for a firing position and sends the actor there. A position with cover is taken in a cover pose;
-// if its pose has no path the actor gets no position at all. Notes whether the position is inside the
-// minimum range of the weapon, and marks the target as unreachable when neither the actor nor the position
-// is within the weapon's range of it. False when the search fails for an actor that has reached a position
-// before.
+// Tries a cover pose when available, otherwise adopts the position directly. If a pose fits but has
+// no path, the candidate is discarded. Only an empty search after the actor has reached a firing
+// position returns false. An earlier miss sets has_failed_search for the behavior to act on.
 // @retail 0x1af160
 bool actor_choose_firing_position(long actor_index, s_actor_firing_position_state *state)
 {
@@ -102,6 +100,7 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
             actor->can_pass_through = true;
             real minimum_range;
             long maximum_range;
+            /* Check minimum range from the position definition, even when a cover pose shifts the goal. */
             if (actor_lookup_engagement_limits(actor_index, (long *)&minimum_range, &maximum_range) &&
                 minimum_range > path_point_world_distance((s_path_node_position const *)position_definition, &target_state->position))
                 state->is_inside_minimum_range = true;
@@ -113,6 +112,8 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
             byte *weapon_settings = (byte *)actor_get_character_weapon_settings(actor_index, ai_object_get(weapon_index)->definition_index);
             if (weapon_settings)
             {
+                /* The target is reachable if the actor or a retained candidate is closer than the
+                   weapon distance at offset 0xc. */
                 if (*(real *)(weapon_settings + 0xc) > prop->distance)
                     is_unreachable = false;
                 else if (!REFERENCE_EQUAL(chosen_position, g_firing_position_none))

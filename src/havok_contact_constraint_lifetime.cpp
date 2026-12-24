@@ -18,10 +18,9 @@ static __forceinline void initialize_contact_array(s_havok_growable_array *array
 	array->capacity_and_flags = capacity | 0x80000000;
 }
 
-// Starts without bodies or points. The first eight words of solver_data are zero, and the last four set here
-// are the starting direction of friction (tangent_a of s_havok_contact_friction_state): 1, 2, 3 and 3, each
-// divided by the square root of 14. The four inline properties are cleared one by one to match the original's
-// code.
+// The constraint starts without bodies or points. The first eight words of solver_data are zero.
+// The next four set tangent_a in s_havok_contact_friction_state to (1, 2, 3, 3) divided by the
+// square root of 14.
 // @retail 0x31c000
 c_havok_default_contact_constraint::c_havok_default_contact_constraint()
 {
@@ -40,6 +39,7 @@ c_havok_default_contact_constraint::c_havok_default_contact_constraint()
 	state[10] = 0x3f4d41b3;
 	state[11] = 0x3f4d41b3;
 	initialize_contact_array((s_havok_growable_array *)&properties, inline_properties, 4);
+	// Only impulse and bias are cleared, one property at a time to match the original's code.
 	s_havok_contact_property *p = inline_properties;
 	p->impulse = 0; p->bias = 0; ++p;
 	p->impulse = 0; p->bias = 0; ++p;

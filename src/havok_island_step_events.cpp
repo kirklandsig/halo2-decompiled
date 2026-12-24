@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // The world notifies separate listener lists after integration and collision detection. Each pass
-// visits listeners in reverse order and then closes gaps left by listeners that removed themselves.
+// visits listeners in reverse order and then closes gaps left by removed listeners.
 
 class c_havok_island_step_observer
 {
@@ -23,6 +23,7 @@ struct s_havok_island_event_world
 	s_havok_island_observer_list post_collision_listeners;
 };
 
+// Listeners receive the island and the step timing even when the island goes to sleep instead of moving.
 // @retail 0x318830
 void __cdecl havok_island_notify_post_integration(s_havok_island_event_world *world, void *first, void *second)
 {
@@ -48,6 +49,7 @@ void __cdecl havok_island_notify_post_integration(s_havok_island_event_world *wo
 	}
 }
 
+// Each listener receives the island just checked for collisions and the timing of the simulation step.
 // @retail 0x3188c0
 void __cdecl havok_island_notify_post_collision(s_havok_island_event_world *world, void *first, void *second)
 {

@@ -53,7 +53,6 @@ struct s_havok_sort_entry
 	unsigned short value;
 };
 
-// The sort passes its empty ordering object by value.
 struct s_havok_slot_order
 {
 };

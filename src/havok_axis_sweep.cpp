@@ -133,7 +133,8 @@ c_havok_axis_sweep::c_havok_axis_sweep(long bounds_minimum, long bounds_maximum,
 	c_havok_axis_sweep *sweep = (c_havok_axis_sweep *)this;
 	s_havok_sweep_axis *axis = sweep->axes;
 	sweep->elements.ensure_capacity(0x100);
-	// With no offset and a scale of 1, find by halving where the upper corner of a box passes from 11 to 12.
+	// Find where the upper endpoint jumps from 11 to 13. Its low bit is always set.
+	// The difference between the input at that threshold and 12 gives the rounding bias for casts.
 	{
 		sweep->lower_offset = _mm_setzero_ps();
 		sweep->upper_offset = _mm_setzero_ps();
@@ -223,7 +224,6 @@ c_havok_axis_sweep::c_havok_axis_sweep(long bounds_minimum, long bounds_maximum,
 	havok_sweep_axis_append_endpoint(&sweep->axes[2], end);
 }
 
-// The three virtual functions below pass on to the classes that do the work.
 void c_havok_axis_sweep::insert_boxes(s_havok_sweep_owner_array const *owners, s_havok_aabbs const *bounds, s_havok_pairs *pairs)
 {
 	((c_havok_sweep_batches *)this)->havok_sweep_add_box_batch(owners, bounds, pairs);

@@ -62,8 +62,6 @@ c_ui_screen *__stdcall clan_options_screen_load(s_screen_parameters *parameters)
 c_ui_screen *__stdcall friends_options_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall online_y_menu_open(s_screen_parameters *parameters);
 
-/* ---- the tabs ---- */
-
 /* The tabs use the same screen definition as the menu, 0x1a while g_window_manager_shell_mode is 2 and else
    0x1c. */
 // @retail 0x23148e abstract
@@ -357,9 +355,6 @@ bool c_y_menu_recent_players_screen::v10(s_widget_event *event)
 	return c_ui_screen::v10(event);
 }
 
-/* ---- the menu ---- */
-
-/* The load procedure of the online Y menu. */
 // @retail 0x231995
 c_ui_screen *__stdcall online_y_menu_open(s_screen_parameters *parameters)
 {
@@ -373,8 +368,7 @@ c_ui_screen *__stdcall online_y_menu_open(s_screen_parameters *parameters)
 	return screen;
 }
 
-/* Creates the menu and the memory pool for voice mail, which is only needed while voice chat is not used in
-   full. */
+/* In voice mail mode the menu supplies its own voice pool until the screen is destroyed. */
 // @retail 0x2319d6
 c_online_y_menu_screen::c_online_y_menu_screen(long a, long b, word user_flags) :
 	c_ui_screen(g_window_manager_shell_mode == 2 ? 0x1a : 0x1c, a, b, user_flags),
@@ -411,7 +405,6 @@ void c_online_y_menu_screen::v2()
 	friends_list_reset(true);
 }
 
-/* Passes the call on to the three tabs. */
 // @retail 0x231ac4
 void c_online_y_menu_screen::v17()
 {
@@ -443,9 +436,9 @@ void online_y_menu_delete_strangers_messages(s_entry *messages, long count, c_on
 	}
 }
 
-/* Reads the lists and the messages again, sets the icon of the tab that shows (frame 0 the friends, 1 the
-   clan members, 2 the recent players), and once both lists are ready deletes the messages of strangers, one
-   time. */
+/* Refreshes the lists and messages. The tab icon uses frame 0 for friends, 1 for clan members and
+   2 for recent players. Once both lists are ready, the menu makes one pass to delete plain messages
+   from strangers. A user without a clan needs only the friends list. */
 // @retail 0x231cea
 void c_online_y_menu_screen::v3()
 {
@@ -490,8 +483,8 @@ done:
 	c_ui_widget::v3();
 }
 
-/* Opens the menu for the first controller in the user flags: gives it to the tabs and their lists, lays the
-   tabs out, names the user to the window manager and reads the user's messages. */
+/* Uses the first controller in the user flags, defaulting to controller 0. Sets up all three tabs
+   for that user, reads their messages and gives the friends list initial focus. */
 // @retail 0x231ae9
 void c_online_y_menu_screen::v18(void *parameters)
 {
@@ -545,8 +538,7 @@ void c_online_y_menu_screen::v18(void *parameters)
 		list->controller_index = controller;
 		list->user_flags = (word)(one << list->controller_index);
 	}
-	/* Written this way to match the original's code: the value goes into the parameter's place and is not
-	   used. */
+	/* The unused store to parameters matches the original's code. */
 	*(void *volatile *)&parameters = (void *)ui_definition_get_screen_tag(screen_id);
 	{
 		s_screen_layout layout =

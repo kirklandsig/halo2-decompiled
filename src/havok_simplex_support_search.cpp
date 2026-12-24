@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// The closest-point search builds a simplex from differences between support points on two shapes.
+// The penetration search builds a simplex from differences between support points on two shapes.
 // It starts with the offset between the shapes and searches along new directions as the simplex grows.
 #include <math.h>
 #include <xmmintrin.h>
@@ -69,7 +69,7 @@ struct s_havok_projected_support_point
 	float distance;
 };
 
-// The first step sets the weight to 0.5 when their support points nearly coincide.
+// The first step sets the weight to 0.5 when the two support points nearly coincide.
 struct s_havok_penetration_result
 {
 	__m128 direction;

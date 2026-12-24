@@ -6,8 +6,8 @@
 #include "base_definitions.h"
 #include <string.h>
 
-/* How the bytes of a type are swapped: the name of the type, its size and its swap codes. The reader in this
-   file copies the bytes as they are and does not use it. */
+/* The swap codes describe how to change the byte order of a value of this type. The reader in this
+   file copies the bytes as they are and ignores the codes. */
 struct s_byte_swap_definition
 {
 	char const *name;
@@ -17,8 +17,8 @@ struct s_byte_swap_definition
 	long unknown10;
 };
 
-/* One field of the recorded control: its size in the recording and its offset in the control. A field with the
-   offset NONE is in the recording but is not copied; the size NONE ends a list. */
+/* The size counts bytes in the recording and the offset gives the destination in the control.
+   An offset of NONE skips the recorded bytes. A size of NONE ends the list. */
 struct s_recorded_field
 {
 	s_byte_swap_definition *definition;
@@ -42,8 +42,9 @@ extern char const g_byte_swap_real_vector3d_name[] = "real_vector3d";
 long g_recorded_animation_swap_codes_vector3d_table[3] = { -4, -4, -4 };
 s_byte_swap_definition g_recorded_animation_swap_def_vector3d = { g_byte_swap_real_vector3d_name, 12, g_recorded_animation_swap_codes_vector3d_table, 'bysw', 0 };
 
-/* Version 1: stance, aiming mode, control flags, weapon set, primary and secondary weapon slot, two unused
-   bytes, movement, and the facing, aiming and looking vectors. */
+/* Version 1 stores the stance, aiming mode, control flags, weapon set and both weapon slots.
+   After two unused bytes come two movement components and the facing, aiming and looking vectors.
+   Vertical movement stays zero. */
 s_recorded_field g_recorded_animation_control_v1_fields_table[12] =
 {
 	{ &g_recorded_animation_swap_def_byte, 4, 0 },
@@ -81,10 +82,10 @@ s_recorded_field g_recorded_animation_version_4_fields[2] =
 	{ 0, NONE, NONE },
 };
 
-/* the lists by version, version 1 first */
+/* Each list adds fields to the previous version, starting with version 1 at index 0. */
 s_recorded_field *g_recorded_animation_version_fields_table[4] = { g_recorded_animation_control_v1_fields_table, g_recorded_animation_control_v2_fields_table, g_recorded_animation_version_3_fields, g_recorded_animation_version_4_fields };
 
-/* the unit control that the reader fills (0x7c bytes) */
+/* Only the zoom level needs a nonzero default in the 0x7c-byte control. */
 struct playback_unit_control_view
 {
 	byte unknown00[0xc];

@@ -1,5 +1,5 @@
-/* For the screens that edit a game variant. The variant being edited, g_window_manager.edited_variant, and the
-   index of its file, g_window_manager.edited_variant_file_index, are fields of g_window_manager (window_channels.h). */
+/* The variant editor uses g_window_manager.edited_variant as its working copy and
+   g_window_manager.edited_variant_file_index to identify the saved file (window_channels.h). */
 
 #ifndef GAME_VARIANT_EDIT_H
 #define GAME_VARIANT_EDIT_H

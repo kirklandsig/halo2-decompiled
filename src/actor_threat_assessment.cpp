@@ -29,7 +29,7 @@ long actor_resolve_object_prop(long object_index, long actor_index, bool create)
 void creature_get_head_position(long object_index, point3f *point);
 real vocalization_get_player_weight(long object_index);
 
-/* where an object is and how it moves; point is the place at which others look */
+/* Other actors look at point, which can differ from the object center. */
 struct s_object_motion_view
 {
 	point3f point;
@@ -66,10 +66,9 @@ void prop_sample_object_motion(long object_index, s_object_motion_view *result)
 		result->point = result->center;
 }
 
-// Has the actor call out its target (line 0xb7) once per target. The target must have dealt damage of 2 or
-// more, each hit counted as 1 at most, must have been seen first more than eight seconds ago and must be
-// below threat level 9. The actor must know of at least two enemies, and vocalization_get_player_weight
-// must rate its unit above zero.
+// Requests line 0xb7 once per hostile prop when it is the target, has dealt at least 2 damage (at most
+// 1 per hit) and rates below threat level 9. The actor needs two known enemies and a positive result from
+// vocalization_get_player_weight for its unit.
 // @retail 0x266540
 void actor_call_out_attacker(long actor_index)
 {
@@ -86,6 +85,7 @@ void actor_call_out_attacker(long actor_index)
 			if (!prop->was_attacker_announced && prop->is_hostile && *(real *)((byte *)prop + 0x2c) >= 2.0f)
 			{
 				s_prop_tracking_view *view = prop_view_get_from_node(node);
+				// Ticks since first sight must exceed eight times the seconds per tick in the original.
 				if (view->first_seen_time != NONE && *(short *)view < 9 &&
 					(real)(g_game_time_globals->game_time - view->first_seen_time) > g_game_time_globals->rate * 8.0f &&
 					vocalization_get_player_weight(object_index) > 0.0f)
@@ -104,10 +104,9 @@ void *actor_get_character_melee_settings(long actor_index);
 void *actor_get_current_weapon_settings(long actor_index);
 long vehicle_find_player_rider(long object_index, long *rider_index);
 
-// Scores an enemy as a target. The score adds up its distance against the range of the actor's weapon, what
-// the actor knows of it, its strength advantage, a bonus for the current target and, for an actor in a
-// vehicle with a friendly player, how directly that player faces it. Zero for a prop that is no enemy,
-// is not noticed or has been dead for five seconds.
+// Scores noticed, hostile props of type 1 or 6 by distance, weapon range, awareness and strength advantage.
+// Ignored props, type 15 objects and props dead for at least five seconds score zero. Priority, current
+// focus and a friendly player rider's facing can add bonuses.
 // @retail 0x265d30
 real __stdcall actor_score_target(long actor_index, long prop_index)
 {
@@ -217,7 +216,7 @@ real __stdcall actor_score_target(long actor_index, long prop_index)
 void *actor_get_character_situation_entry(long actor_index);
 bool location_is_hard_to_see_in(s_location const *location);
 
-/* where an actor perceives from */
+/* The listener uses this position, facing and cluster to judge a sound. */
 struct s_perception_origin_view
 {
 	point3f point;
@@ -226,11 +225,9 @@ struct s_perception_origin_view
 	s_location location;
 };
 
-// Rates how well the actor hears a sound: 0 not at all, 2, or 3 for the sound types 3 and 4. The hearing
-// range of the character is full for sound type 2; type 3 carries 0.7 of it, type 1 0.45 and type 4 0.2. It
-// shrinks further for a sound from behind, for an actor that is not alert, in places that are hard to see
-// in and without a line of sight (mode neither 0 nor 1). The way through the clusters counts a third longer
-// than it is.
+// Returns 0 for an inaudible sound, 3 for an audible type of 3 or higher and 2 for other audible sounds.
+// Type 0 is silent. Types 1 through 4 use 45%, 100%, 70% and 20% of hearing range, respectively.
+// Sounds behind the actor, activity modes 1 and 3, poor visibility and modes other than 0 or 1 cut range.
 // @retail 0x263ed0
 short actor_rate_audibility(long actor_index, s_perception_origin_view const *origin, point3f const *point,
 	s_location const *location, short type, short mode)
@@ -269,6 +266,7 @@ short actor_rate_audibility(long actor_index, s_perception_origin_view const *or
 			s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
 			if (!sound_cluster_pair_is_blocked(bsp, cluster_b, cluster_a))
 			{
+				// The path through clusters counts a third extra and never less than direct distance.
 				real distance = sound_cluster_pair_distance(bsp, cluster_b, cluster_a) * 1.3333333730697632f;
 				real direct_distance = (real)sqrt(distance_squared);
 				distance = distance > direct_distance ? distance : direct_distance;
@@ -390,13 +388,9 @@ short __stdcall unit_get_seat_list(long object_index, s_object_seat *seats, shor
 bool line_plane_intersection_parameter(point3f const *point, vector3f const *direction, plane3f const *plane, real *distance);
 real vector3f_normalize_get_length(vector3f *vector);
 
-// Rates how well the actor sees a point: 0 not at all, 1 barely, 2 well, 3 well and closer than 6 units.
-// mode is the rating of the line of sight: only 0 allows a good sight, 1 allows a bare one and the others
-// none. With an endpoint, the point first moves toward it up to the level of the eyes. Posture 0 cuts the
-// range to 0.3 and 1 to 0.7, unless bit 0 of the settings is set. A swarm, or any actor without use_facing,
-// sees equally far in all directions. An actor in a vehicle also sees what the players in it look at.
-// out_of_range is only ever set to true. The occupant is read straight from the object pool to match the
-// original's code.
+// Rates sight from 0 (unseen) to 1 (barely visible), 2 (clear) or 3 (clear and closer than 6 units).
+// Mode 0 allows all ratings, mode 1 allows at most 1 and other modes give 0. Only a failed distance
+// test against the base or posture-adjusted range sets out_of_range. The caller must clear it.
 // @retail 0x263810
 short actor_rate_visual_detection(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range)
 {
@@ -412,6 +406,7 @@ short actor_rate_visual_detection(point3f const *origin, long actor_index, point
 			delta.i = point->x - origin->x;
 			delta.j = point->y - origin->y;
 			delta.k = point->z - origin->z;
+			// For a non-swarm actor, move along the segment as far as eye level or the endpoint.
 			if (endpoint && !actor->is_swarm)
 			{
 				vector3f motion;
@@ -440,6 +435,7 @@ short actor_rate_visual_detection(point3f const *origin, long actor_index, point
 			if (range * range > distance_squared)
 			{
 				real scale = 1.0f;
+				// Postures 0 and 1 cut range to 30% and 70% unless settings bit 0 is set.
 				if (!(settings->flags & 1))
 				{
 					switch (posture)
@@ -452,6 +448,7 @@ short actor_rate_visual_detection(point3f const *origin, long actor_index, point
 				if (scaled_range * scaled_range > distance_squared)
 				{
 					real secondary, primary;
+					// Swarms and actors that ignore facing see equally far in all directions.
 					if (!actor->is_swarm && use_facing)
 					{
 						actor_get_directional_sight_ranges(actor_index, &delta, (vector3f *)((byte *)actor + 0x2a8),
@@ -460,6 +457,7 @@ short actor_rate_visual_detection(point3f const *origin, long actor_index, point
 						long object_index = *(long *)((byte *)actor + 0x26c);
 						if (object_index != NONE)
 						{
+							// Each player in the vehicle can extend sight along their own line of view.
 							s_object_seat seats[64];
 							short count = unit_get_seat_list(object_index, seats, 64);
 							for (short i = 0; i < count; ++i)
@@ -468,6 +466,7 @@ short actor_rate_visual_detection(point3f const *origin, long actor_index, point
 								long occupant = unit_seat_find_seated_child(seat->object_index, seat->seat_index);
 								if (occupant != NONE)
 								{
+									// The direct lookup matches the original's code.
 									s_slot_object_view *object = (s_slot_object_view *)((s_object_header_view *)g_object_headers->data)[occupant & 0xffff].object;
 									if (object->player_index != NONE)
 									{
@@ -513,11 +512,11 @@ short actor_rate_visual_detection(point3f const *origin, long actor_index, point
 	return result;
 }
 
-/* the alert state that each threat level asks for */
+/* Each threat level requests an alert state. */
 short const g_actor_threat_alert_table[13] = { 1, 1, 2, 3, 4, 6, 7, 8, 8, 9, 9, 9, 9 };
-/* the lowest alert state for each state of the clump */
+/* The clump state sets a lower bound on alertness. */
 short g_actor_clump_minimum_alertness_table[4] = { 0, 0, 2, 3 };
-/* the alert state that an actor does not fall below once it has reached it, by its variant's setting */
+/* The variant can keep alertness from dropping below this level once reached. */
 short g_actor_variant_minimum_alertness_table[3] = { 1, 2, 3 };
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -525,11 +524,9 @@ short g_actor_variant_minimum_alertness_table[3] = { 1, 2, 3 };
 void *actor_get_character_variant(long actor_index);
 bool actor_behavior_queue_request(long index, short a, short b, long unknown, short c, short d, short e);
 
-// Sets the alert state. A command script can fix it. Otherwise it follows the greatest threat, but not
-// below what the clump, a hazard, the squad's order or the variant demands. Without a threat it falls to 3
-// and at once on to 2 (the original's time limit for that is 0, and the case goes on into the next one on
-// purpose), and after 15 seconds to 1. An actor that rises from below 2 to 3 or more may wait for a moment
-// first (behavior 7).
+// A command script can fix alertness. Otherwise the greatest threat, clump and hazards set the minimum.
+// Below 3, a squad order can raise it. If the order does not, the variant can preserve a level already
+// reached. A jump from below 2 to at least 3 requests behavior 7 and changes alertness immediately.
 // @retail 0x2662f0
 void actor_update_alert_state(long actor_index)
 {
@@ -596,6 +593,7 @@ void actor_update_alert_state(long actor_index)
 			desired = actor->alert_state;
 			switch (actor->alert_state)
 			{
+			// The original allows an immediate drop to 2 and tests the same timer for 15 seconds.
 			case 3:
 				if (timer * g_game_time_globals->rate >= 0.0f)
 					desired = 2;
@@ -688,10 +686,9 @@ void actor_change_combat_focus(long prop_index, long actor_index)
 	}
 }
 
-// Sets and returns the threat level of a prop: 0 none, 1 dead, 2 searched for in vain, 3 not at its last
-// known position, 4 remembered, 5 lost less than a second ago, 6 perceived, 7 seen within 12 units, 8 seen
-// facing the actor, 9 also fired lately, 10 also aims close to the actor, 11 seen within 1 unit, 12 has
-// just hit the actor.
+// For types 1 and 6, levels 0 to 5 mean unnoticed, dead, search complete, last position checked,
+// remembered or seen less than a second ago with a previous level of at least 5. Level 6 means perceived
+// or just lost. A recent attack on the actor takes precedence over sight and gives level 12.
 // @retail 0x267180
 short prop_update_threat_level(s_prop_datum *node)
 {
@@ -714,6 +711,8 @@ short prop_update_threat_level(s_prop_datum *node)
 		result = 12;
 	else if (state >= 1 && state <= 2)
 	{
+		// A visible prop closer than one unit rates 11. Otherwise it rates 7 within 12 units,
+		// overridden by 8 if facing the actor, 9 if also firing recently and 10 if also aiming closely.
 		result = 6;
 		if (node->visual_detection_level >= 1)
 		{
@@ -805,7 +804,7 @@ void actor_clear_recent_attacker_flags(long actor_index)
 	}
 }
 
-/* the ai settings in the globals: what counts as a strong character and as a powerful weapon */
+/* Global AI settings define the thresholds for strong characters and powerful weapons. */
 struct s_prop_thresholds
 {
 	byte unknown000[0x158];
@@ -905,10 +904,9 @@ void prop_update_strength_advantage(long actor_index, s_prop_datum *node, s_ai_p
 		view->strength_advantage = value;
 }
 
-// Rates how close position is to the line of fire from point: 2 within 0.6 units to the side and a height
-// of -0.5 to 0.9, 1 within 1.1 units and -0.8 to 1.2, else 0. Only positions within 30 degrees of the line
-// count. distance receives the horizontal distance from point, unknown the way from position to the line;
-// both are optional. The volatile read matches the original's code.
+// Within 30 horizontal degrees of the firing direction, rates the offset from the line. A horizontal
+// gap below 0.6 units and height between -0.5 and 0.9 give 2. A gap below 1.1 and height between -0.8
+// and 1.2 give at least 1. All bounds are strict. Other positions score 0.
 // @retail 0x267a80
 short ai_rate_firing_line_proximity(point3f const *point, vector3f const *direction, point3f const *position, real *distance, vector3f *unknown)
 {
@@ -918,6 +916,7 @@ short ai_rate_firing_line_proximity(point3f const *point, vector3f const *direct
 		*distance = 0.0f;
 	if (offset)
 		*offset = *g_real_math_zero_vector3d;
+	// Optional outputs give horizontal distance from point and, inside the cone, offset toward the line.
 	point2f planar = *(point2f const *)direction;
 	real magnitude = (real)sqrt(planar.x * planar.x + planar.y * planar.y);
 	if (fabs(magnitude) < 0.0001f)
@@ -926,6 +925,7 @@ short ai_rate_firing_line_proximity(point3f const *point, vector3f const *direct
 	{
 		real scale = 1.0f / magnitude;
 		planar.x *= scale;
+		// The volatile read matches the original's code.
 		planar.y = ((point2f volatile *)&planar)->y * scale;
 	}
 	if (magnitude > 0.0f)
@@ -1053,7 +1053,7 @@ bool actor_has_high_base_strength(long actor_index)
 	return result;
 }
 
-/* the weapons that a unit carries and which of them it holds */
+/* The selected slot identifies the weapon the unit holds. */
 struct s_equipped_object_view
 {
 	long tag_index;
@@ -1108,14 +1108,9 @@ void actor_remember_firing_position(long actor_index, s_reference reference, boo
 
 long game_time_clock_tick_count(void);
 
-// Updates the felt threat and the dangers from friendly fire. The felt threat of the target (+0x3d4) comes
-// from the globals by threat level, and at level 12 by how much the actor was hurt; smoothed_threat follows
-// it with a half-life of 0.25 seconds upward and 1 second downward. An alert actor on foot on the players'
-// side then checks the lines of fire of the friends it knows, unless a script, a pursuit, a retreat or a
-// melee attack keeps it busy. The flags are: +0x3dc in a player's line, +0x3dd walking into a player's
-// line, +0x3de in any friend's line, +0x3df a friend in the actor's own line. They are cleared 1.5 seconds
-// after the last contact with a player's line, +0x3dd already after 1 second. An actor that walks into a
-// player's line gives up its position and stops. At the end the alert state sets the activity mode.
+// Uses the highest threat among known props to set felt threat (+0x3d4), factoring in damage at level 12.
+// smoothed_threat follows with half-lives of about 0.25 seconds rising and 1 second falling.
+// Checks friendly fire and sets activity mode from alertness.
 // @retail 0x267c50
 void actor_assess_friendly_fire_risk(long actor_index)
 {
@@ -1155,6 +1150,8 @@ void actor_assess_friendly_fire_risk(long actor_index)
 	real difference = *(real *)(data + 0x3d4) - *(real *)(data + 0x3d8);
 	real blend = 1.0f - decay;
 	*(real *)(data + 0x3d8) += difference * blend;
+	// Actors friendly to team 1 scan on foot unless pursuing aggressively, running a command script,
+	// retreating or making a melee attack.
 	if (actor->team != NONE && !team_is_enemy(actor->team, 1) &&
 		*(long *)(data + 0x26c) == NONE && !*(bool *)(data + 0x225) && actor->first_command_script_index == NONE &&
 		actor_behavior_find_level(actor_index, 0x38) == NONE && actor_behavior_find_level(actor_index, 0x10) == NONE &&
@@ -1168,6 +1165,8 @@ void actor_assess_friendly_fire_risk(long actor_index)
 			s_prop_tracking_view *view = prop_view_get_by_index(*(long *)(data + 0x338));
 			if (view) target_direction = *(vector3f *)((byte *)view + 0x2c);
 		}
+		// Flags record a player's line of fire (+0x3dc), movement into it (+0x3dd), any friendly
+		// line (+0x3de) and a friend in the way of a target above threat level 6 (+0x3df).
 		if (actor->alert_state > 5)
 		{
 			s_iterator iterator;
@@ -1235,6 +1234,7 @@ void actor_assess_friendly_fire_risk(long actor_index)
 				}
 			}
 		}
+		// Movement into player fire cancels the movement goal and holds the warning for one second.
 		if (moving_toward)
 		{
 			actor_remember_firing_position(actor_index, *(s_reference *)(data + 0x418), true);
@@ -1245,6 +1245,7 @@ void actor_assess_friendly_fire_risk(long actor_index)
 			--*(short *)(data + 0x3e2);
 		else
 			*(bool *)(data + 0x3dd) = false;
+		// Only player fire lines extend the shared 1.5-second timer, even for the other flags.
 		if (nearby_player || moving_toward)
 			*(short *)(data + 0x3e0) = (short)real_to_long((real)g_game_time_globals->ticks_per_second * 1.5f);
 		else if (*(short *)(data + 0x3e0) > 0)
@@ -1390,7 +1391,7 @@ void prop_ref_tick_timers(s_prop_datum *node)
 	}
 }
 
-/* the list of region damage of an object, as object_has_pending_region_damage reads it */
+/* The object stores damage responses in a list of eight-byte entries. */
 struct s_prop_object_links_view
 {
 	byte unknown00[0x10a];
@@ -1499,8 +1500,9 @@ struct s_prop_rate_definition
 	real durations[3];
 };
 
-// Returns what a tick adds to the progress of noticing a prop, which is complete at 1. Allies, projectiles,
-// empty vehicles and enemies in vehicles are noticed at once. type is the level of perception, from 0 to 3.
+// Returns the increase in notice progress per tick. The actor notices the prop at 1.
+// With situation settings, allies, projectiles, vehicle props (type 4), props of type 8 and enemies riding
+// in vehicles need just one tick. For other tracked types, perception level (type) runs from 0 to 3.
 // @retail 0x2683f0
 real actor_get_prop_notice_increment(long actor_index, long node_index, short type)
 {
@@ -1620,12 +1622,9 @@ static inline bool project_movement(vector3f *velocity, vector3f const *directio
 	return true;
 }
 
-// Judges the situation: rates all props the actor knows, counts enemies and nearby allies, picks the target
-// with the highest score and updates the alert state. Two things about friendly players follow. The actor
-// remarks on it (lines 0xa8 and 0xa9) when a player who is not shooting keeps staring at it. In a vehicle
-// of type 0, 1 or 4 it also watches for a player on foot within 15 units who faces it and is near or comes
-// closer. That player loses its attention after four seconds without interest, or at once during the first
-// two.
+// Counts enemies and nearby allies, records the greatest threat and picks the highest positive target
+// score independently. Updates alertness, reacts to players staring and checks whether a player on foot
+// is approaching the actor's vehicle.
 // @retail 0x266640
 void actor_assess_combat_situation(long actor_index)
 {
@@ -1693,6 +1692,8 @@ void actor_assess_combat_situation(long actor_index)
 	actor_call_out_attacker(actor_index);
 	*(bool *)(data + 0x340) = false;
 	actor_update_alert_state(actor_index);
+	// Below alert state 8, a stare triggers lines 0xa8 and 0xa9 after 3 and 15 seconds by default.
+	// A shot within the last three seconds resets the stare timer.
 	if (*(bool *)(data + 0x30c) && *(short *)(data + 0x310) >= 0 &&
 		*(short *)(data + 0x310) < 2 && actor->alert_state < 8)
 	{
@@ -1734,6 +1735,8 @@ void actor_assess_combat_situation(long actor_index)
 		reset_choice(actor);
 		return;
 	}
+	// In vehicles of type 0, 1 or 4, watch one player within 15 units. Beyond 3.5 units the player
+	// must initially approach as well as face the actor. Within one unit, facing is optional.
 	s_data_datum_iterator players;
 	players.data = g_player_records;
 	players.index = NONE;
@@ -1797,6 +1800,9 @@ void actor_assess_combat_situation(long actor_index)
 						if (approach > 0.5f) score += 1.0f;
 					}
 				}
+				// Losing interest ends attention immediately below two seconds of accumulated attention.
+				// Otherwise the loss counter must exceed four seconds. Moving away doubles its rate,
+				// and facing the actor at close range doubles the rate of attention gain.
 				if (score > 0.0f)
 				{
 					if (other_slot_chosen(actor, player_slot)) continue;

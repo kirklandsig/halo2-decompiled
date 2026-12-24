@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The compact form of player input and motion in network messages: facing, movement, buttons, aim target,
-   position and velocities, each in as few bits as it needs. Also here are the writing of an object
-   definition as its number in the scenario's list, and the pull that steers an object towards the place the
-   host reports. */
+/* Network messages pack player controls, aim targets and motion into a bit stream. Object definitions
+   travel as indices into the scenario's list. The steering code adjusts an object's velocities to bring
+   it closer to the reported position and orientation. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -10,7 +9,7 @@
 
 typedef long (__stdcall *t_bsearch_compare_function)(const void *, const void *, const void *);
 long binary_search_elements(const void *key, const void *base, long count, long element_size, t_bsearch_compare_function compare, const void *context);
-/* the comparison of two longs (map_tags_and_load_progress.cpp) */
+/* The search compares definitions by their numeric indices. */
 long __stdcall cache_tag_group_compare(void const *a, void const *b, void const *context);
 
 /* The scenario's sorted list of the definitions that messages can name. */
@@ -21,8 +20,8 @@ struct s_object_name_scenario_view
 	long *object_names;
 };
 
-// Writes a definition as its place in the scenario's list, in 9 bits; 0 stands for none or one not in the
-// list.
+// Writes the definition's index in the scenario's sorted list plus one in 9 bits.
+// Zero means the definition is absent or missing from the list.
 // @retail 0xaa8e0
 void scenario_object_name_encode(long object_name, s_bitstream *stream)
 {
@@ -95,7 +94,9 @@ PRIVATE inline real z_read_blend_fraction(s_bitstream *stream)
  return result;
 }
 
-// Reads what a player aims at from a bit stream; false if a target was sent without a valid entity.
+// An absent target leaves both strengths at zero and the entity and marker at NONE.
+// For a present target the reader checks only for NONE. The 10 index bits and 4 salt bits
+// cannot form that all-ones value.
 // @retail 0xab700
 bool simulation_read_aim_target(s_bitstream *stream, s_z_blend_state *state)
 {
@@ -197,10 +198,9 @@ void simulation_write_player_motion(s_bitstream *stream, s_z_transform_state con
  bitstream_write_direction_and_length(stream, &velocity, 0.03f, 30.0f, 8);
 }
 
-/* The input of a player. angles are the facing, 0 to 2 pi around and -pi to pi up and down; movement is the
-   throttle, -1 to 1 on two axes; flags uses its low four bits. weapon_set_identifier is read and written as
-   one short. first and second are the weapon slots chosen for the two hands and third is the grenade, -1 for
-   none. */
+/* Facing angles span 0 to 2 pi horizontally and -pi to pi vertically. Each throttle axis spans -1 to 1.
+   The stream carries four flag bits and encodes the two bytes of weapon_set_identifier as one 5-bit value.
+   The weapon set, both hand slots and the grenade choice use zero on the stream for -1 in memory. */
 struct s_z_input_state
 {
  real angles[2];
@@ -235,7 +235,8 @@ PRIVATE inline real z_read_input_real(s_bitstream *stream, long bits, long maxim
  return result;
 }
 
-// Reads a player's facing, movement, buttons, weapon choices and aim target; false if they are not valid.
+// Reads the controls and optional aim target. The input check rejects invalid facing, movement,
+// flags or slot choices, including the same weapon slot selected for both hands.
 // @retail 0xab2f0
 bool simulation_read_player_control(s_bitstream *stream, s_z_input_packet *state)
 {
@@ -325,8 +326,9 @@ PRIVATE inline void z_limit_correction(vector3f *value, real maximum)
  }
 }
 
-// Adds a pull towards the wanted position and axes to the given linear and angular velocity. The pull is 0.9
-// of the distance, at most 0.05, and 5 times the angle, at most 1.
+// Adds velocity corrections from the transform that takes the current placement to the desired one.
+// The linear correction is 0.9 times its translation, capped at 0.05. The angular correction is
+// 5 times its rotation angle along the rotation axis, capped at length 1.
 // @retail 0xaaca0
 void object_steer_towards_placement(long index, point3f const *position, vector3f const *forward, vector3f const *up,
  vector3f const *linear_velocity, vector3f const *angular_velocity,

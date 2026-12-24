@@ -11,7 +11,7 @@ struct c_havok_shape_user_value
 	void havok_shape_set_user_value(long const *value);
 };
 
-// the description of a capsule; the bits of the radius are copied as a whole number
+// The radius field preserves the bits of the floating-point radius when copied to each end point.
 struct s_havok_capsule_input
 {
 	long user_value;

@@ -1,12 +1,12 @@
 // @flags /O2 /Gr
-/* Which geometry parts have no lightmap, and which bitmap a geometry material uses. The sampling of surface
-   lighting (surface_lighting_sample_triangle) reads both. */
+/* surface_lighting_sample_triangle uses these helpers to decide when to skip the lightmap
+   and to find the material's base bitmap. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "geometry_materials.h"
 
-/* False only for the part types 4 and 5. Written this way to match the original's code. */
+/* Written this way to match the original's code. */
 static inline bool geometry_part_type_is_not_4_or_5(long type)
 {
 	switch (type)
@@ -22,8 +22,9 @@ static inline bool geometry_part_type_is_not_4_or_5(long type)
 	return true;
 }
 
-/* Tells whether a geometry part is of type 4 or 5. Lighting samples of such a part give a fixed gray instead
-   of its lightmap. The type is the first word of a 0x48-byte part. */
+/* For types 4 and 5, surface_lighting_sample_triangle skips the lightmap and returns success.
+   It writes a fixed gray only when the caller requests a value. The type is the first word
+   of a 0x48-byte part. */
 // @retail 0x13d9f0
 bool geometry_part_skips_lightmap(long type)
 {

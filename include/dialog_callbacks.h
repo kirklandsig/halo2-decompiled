@@ -1,6 +1,6 @@
-/* The callbacks of the choice dialogs that leave the game: for a page of the console's dashboard, for the
-   main menu, or for the sign in screen of up to four players (src/dialog_callbacks.cpp). Each takes the
-   controller that chose and returns true, which closes the dialog. */
+/* Choice dialogs can send the player to the dashboard, the main menu or the sign-in screen for up to
+   four players. Each choice callback receives the controller index. Dashboard launches never return.
+   The other callbacks return true to close the dialog. */
 
 #ifndef DIALOG_CALLBACKS_H
 #define DIALOG_CALLBACKS_H

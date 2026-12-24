@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): the contacts, the closest point and the overlap of a capsule and a
-// triangle, which has two sides and a radius of its own. The queries of the agent use the triangle's measures
-// that it keeps, the free functions work them out on each call. Each query leaves a mark at its start and its
-// end in the timing stream.
+// triangle, which has two sides and a radius of its own. The agent stores the triangle's measures.
+// The free functions compute them on each call. Each query marks its start and end when the timing
+// buffer has room.
 #include "havok_agent_queries.h"
 #include "havok_timer_marks.h"
 #include "havok_growable_array.h"
@@ -23,7 +23,7 @@ struct s_havok_capsule_triangle_frame
 	__m128 position;
 };
 
-// a point given in a frame's own terms, taken out of the frame
+// Converts a local point to the coordinate system in which the frame is defined.
 inline __m128 havok_capsule_triangle_place_point(s_havok_capsule_triangle_frame const *m, __m128 const *point)
 {
 	__m128 p = *point;
@@ -153,7 +153,7 @@ inline __m128 havok_capsule_triangle_splat(float value)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// a vector scaled to unit length
+// Scales all four components using the length of the first three.
 inline __m128 havok_capsule_triangle_normalized(__m128 const &v)
 {
 	__m128 const sum = havok_capsule_triangle_sum_xyz(_mm_mul_ps(v, v));
@@ -221,11 +221,9 @@ typedef void *(__fastcall *constructor_proc)(void *);
 void __stdcall vector_constructor_iterator(void *array, unsigned size, int count, constructor_proc constructor);
 void *__fastcall havok_noop_constructor(void *object);
 
-// Finds the contacts of a capsule, side a, and a triangle, side b. A contact's point lies on the surface of
-// the triangle, its radius included, and its normal points from the triangle to the capsule. The separation
-// is negative when the two overlap. Without a contact it is the largest float, or the tolerance itself, so
-// callers compare it with the tolerance. There are up to two contacts, one for each end of the capsule. With
-// edges_as_segments there are up to three when both ends lie outside the same edge.
+// Finds up to two contacts between capsule a and triangle b. Each point includes the triangle's radius.
+// The normal points out from the triangle and negative separation means overlap.
+// With edges_as_segments, there can be three contacts when both ends lie outside the same edge.
 __forceinline void havok_capsule_triangle_find_contacts(void const *a, void const *b, void const *input, s_havok_triangle_plane_weights const *weights, int edges_as_segments, s_havok_capsule_triangle_candidate *contacts)
 {
 	s_havok_capsule_triangle_shape const *capsule = ((s_havok_capsule_triangle_body const *)a)->shape;
@@ -274,6 +272,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *a, void cons
 	}
 	float const radius = capsule->radius + triangle->radius;
 	float const reach = radius + ((s_havok_capsule_triangle_input const *)input)->tolerance;
+	// Unused slots keep the largest float or the tolerance itself. Callers test for strictly less.
 	contacts[0].point(3) = 3.402823466e+38f;
 	contacts[1].point(3) = 3.402823466e+38f;
 	contacts[2].point(3) = 3.402823466e+38f;
@@ -367,9 +366,9 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *a, void cons
 		}
 	}
 
-	// An end over the triangle gives a contact with its face, and any other end one with the closest of the
-	// edges it lies outside of. When both ends lie outside the same edge, the closest edge gives the only
-	// contact.
+	// Normally each end gives a face contact or a search along the capsule axis for the nearest eligible
+	// edge. If both ends lie outside the same edge, the update tests each such edge as a rounded segment.
+	// Closest point and overlap queries keep one result among edges with at least one end outside.
 	{
 		direction = _mm_sub_ps(ends[1], ends[0]);
 		int end = 0;
@@ -457,11 +456,10 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *a, void cons
 						}
 						end = 1;
 					}
-					// The normal is at right angles to both segments when neither is held to an end, else it
-					// follows the offset. Segments that touch (the limit is the square of 2 to the power of
-					// -23) have no offset. The edge's direction out of the triangle stands in for it and
-					// decides which way the normal points. It is the normal itself when the two segments are
-					// parallel.
+					// Interior points use the cross product. A clamped point uses the offset unless its
+					// length is at most 2^-23. In that case the outward edge normal replaces the offset
+					// in the distance and sign tests. It also supplies the normal if the cross product
+					// is that small.
 					__m128 across;
 					if (clamped == 0)
 					{

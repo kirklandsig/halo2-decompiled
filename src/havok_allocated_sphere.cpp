@@ -6,7 +6,7 @@
 #include "physics_part_tables.h"
 #include "havok_sphere_cast.h"
 
-/* the same struct as in havok_sphere_vertices.cpp */
+/* The descriptor matches the definition in havok_sphere_vertices.cpp. */
 struct s_havok_sphere_vertex_layout
 {
 	long kind;
@@ -29,9 +29,9 @@ public:
 
 	c_havok_allocated_sphere(s_havok_rounded_primitive_settings const &info);
 #if GAME_BUILD
-	/* The physics calls a shape through its table of 16 virtual functions, so the PC version declares them
-	   all: the destructor and the fifteen of c_part_a, the sphere inside tag data. Each one passes the sphere
-	   on to c_part_a's function, which works because the two classes have the same layout. */
+	/* The PC version supplies all 16 virtual functions expected by the physics code. The sphere has
+	   its own destructor. The other 15 calls use c_part_a, the sphere in tag data, and its bases
+	   because the two spheres have the same layout. */
 	/* Bit 0x8000 of memory_size says that the sphere was given a name. The name is given up here, and the
 	   bit is cleared so that the block is released with its true size. */
 	virtual ~c_havok_allocated_sphere()

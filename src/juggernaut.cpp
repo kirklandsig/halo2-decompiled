@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* In Juggernaut, a player takes the role by killing a juggernaut and scores points by
-   killing other players while holding it. The host chooses a replacement at random
+   killing players without the role. The host chooses a replacement at random
    when the role falls vacant. Clients (mode 4) receive the player mask from the host. */
 
 #include "base_definitions.h"
@@ -379,7 +379,7 @@ bool c_juggernaut_engine::v49(short team_a, short team_b)
 	return result;
 }
 
-// Killing a juggernaut transfers the role. Killing as a juggernaut scores one point.
+// Killing a juggernaut transfers the role. A juggernaut earns one point for killing a non-juggernaut.
 // Variant bit 3 costs the killer one point if neither player is a juggernaut.
 // A juggernaut's suicide triggers an immediate draw that excludes the victim.
 // @retail 0x1922a0
@@ -430,7 +430,7 @@ void c_juggernaut_engine::v0(long killer, long victim, bool, long)
 	}
 }
 
-// Bonus types 1, 2 and 3 grant camouflage, increased damage and damage resistance.
+// Types 1, 2 and 3 check the variant settings for camouflage, increased damage and damage resistance.
 // Players without the role use the shared rules.
 // @retail 0x1926c0
 bool c_juggernaut_engine::v5(long player_index, long type)

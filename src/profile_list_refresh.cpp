@@ -7,7 +7,8 @@
 
 void profile_list_rebuild(void *p);
 
-/* Rebuilds the list and focuses the same place in it as before, or the nearest one that is left. */
+/* Keeps the row number even if a different profile now occupies it. A missing focus becomes 0xffff
+   after masking, so it selects the last row of a nonempty list. An empty list gives NONE. */
 // @retail 0x24a150
 void profile_list_refresh_keep_focus(void *p)
 {

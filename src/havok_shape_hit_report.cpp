@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// A shape reports a ray hit in world space along with the key of the body it hit.
+// The ray collector receives the surface normal in world space and the body's shape key.
 
 #include <xmmintrin.h>
 
@@ -52,8 +52,8 @@ public:
 	void havok_shape_report_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const;
 };
 
-// The collector's early exit fraction limits the cast. A hit uses the body's rotation alone
-// to bring the result into world space.
+// The collector's early exit fraction limits the cast. On a hit, find_point writes the normal
+// into hit.point, so only the body's rotation applies.
 // @retail 0x2df110
 void c_havok_castable_shape::havok_shape_report_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const
 {

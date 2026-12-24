@@ -15,7 +15,7 @@ long g_render_player_view_count;
 point3f *g_color_rgb_black = (point3f *)&g_color_opaque_black.red;
 point3f *g_color_rgb_green = (point3f *)&g_color_opaque_green.red;
 
-// Allocates the timed effect state in the game state, clears it and sets its scales to 1.
+// Allocates the timed effect state in the game state, clears it and sets the channel scales and gamma to 1.
 // @retail 0x1fbb0
 void timed_effect_initialize(void)
 {
@@ -131,9 +131,9 @@ PRIVATE inline void timed_effect_point_fallback(point3f *point)
         *point = *g_color_rgb_green;
 }
 
-// Works out every effect for the time of the frame and returns the state, or the argument if the effects
-// are off. With more than one player view the single view strength is always 0. The depth blur is switched
-// off and cleared once both of its targets are 0 and their times have passed.
+// Updates fades, blur and colors for this frame and returns the state, or the argument if effects are off.
+// Multiple player views suppress the single view effect. Blur clears when no initial or target strength
+// is positive, or when both transitions have ended with zero targets.
 // @retail 0x1fd20
 s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
 {
@@ -213,6 +213,7 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
             globals->far_blur_end_time = 0.0f;
         }
 
+        // A zero-length color transition keeps the initial values.
         real fraction4 = 0.0f;
         if (globals->color_transition_end_time != globals->color_transition_start_time)
             fraction4 = (real)PIN((g_frame_parameters.time - globals->color_transition_start_time) / (globals->color_transition_end_time - globals->color_transition_start_time), 0.0, 1.0);

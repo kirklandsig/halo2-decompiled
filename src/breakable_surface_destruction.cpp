@@ -94,7 +94,6 @@ struct s_breakable_surface_bounds
 	byte field_8[0x20 - 8];
 };
 
-/* a block of s_breakable_surface_bounds elements */
 struct s_breakable_surface_bounds_block
 {
 	long count;
@@ -112,9 +111,9 @@ void voice_fpu_leave(void);
 long breakable_surface_is_intact(long index, long bit);
 void breakable_surface_try_shatter(long index, long bit, s_damage_event *input_data, long surface_index);
 
-// Tries to break every intact breakable surface within the maximum radius of a damage event's origin. The
-// first byte of g_breakable_surface_state turns breakable surfaces on; damage whose tag has a damage of 0
-// breaks nothing.
+// Tests intact surfaces returned by the sphere query at the damage origin. Negative radii count as zero.
+// The first byte of g_breakable_surface_state enables breaking. The query is skipped if both damage
+// limits are zero.
 // @retail 0x184250
 void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 {
@@ -263,9 +262,9 @@ void simulation_event_send_surface_damage(long first, long second, long third, b
 void breakable_surface_mark_changed(long first, long second);
 void havok_wake_objects_in_bounds(real const *bounds);
 
-// Breaks an intact breakable surface with a chance of damage over resistance. index is the instanced
-// geometry, or NONE for the structure itself. A surface that breaks loses its bit, plays its effects, is
-// reported to the other machines and wakes the objects at its place.
+// For positive resistance, the usual break chance is scaled damage times the armor multiplier divided by
+// resistance. Pass the geometry instance or NONE for the structure. A break clears the bit, plays effects
+// and wakes objects in the matching bounds if found. The host also reports the break to other machines.
 // @retail 0x184060
 void breakable_surface_try_shatter(long index, long bit, s_damage_event *input_data, long surface_index)
 {
@@ -289,7 +288,7 @@ void breakable_surface_try_shatter(long index, long bit, s_damage_event *input_d
 	real probability = damage_get_armor_multiplier(definition->group0, definition->group1, material->group0, material->group1);
 	probability *= scale;
 	probability /= *resistance;
-	/* Damage with the flag 0x100 breaks any surface with a resistance of up to 10, and none above it. */
+	/* Flag 0x100 replaces the random test with a resistance limit of 10 inclusive. */
 	if (TEST_FIELD_BIT((input->flags >> 8) & 1) ? 10.0f >= *resistance : probability >= random_draw_fraction((dword *)g_random_seeds))
 	{
 		dword *bits = (dword *)breakable_surface_intact_mask(index);

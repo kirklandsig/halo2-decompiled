@@ -1,7 +1,6 @@
-/* What the behaviors of actors are made of: the handlers, records of callbacks by which actor_behavior.cpp
-   and aim_assist_and_behavior_choice.cpp run each behavior type, and the views of actors, props, objects and
-   joints that the behavior files share. Each handler stands in the file of its behavior. All callbacks take
-   the actor index first and are __stdcall, since they are called through the handlers. */
+/* Each actor behavior has a handler with callbacks that actor_behavior.cpp and
+   aim_assist_and_behavior_choice.cpp use to choose and run it. The callbacks take the actor index first
+   and use __stdcall. The behaviors share the views of actors, props, objects and joints defined here. */
 
 #ifndef SLOT_HANDLER_H
 #define SLOT_HANDLER_H
@@ -35,8 +34,9 @@ typedef void (__stdcall *t_slot_notify)(long actor_index, s_slot *slot, bool act
 typedef void (__stdcall *t_slot_release)(long actor_index, s_slot *slot, long index);
 struct s_slot_target_list;
 typedef void (__stdcall *t_slot_list)(long actor_index, s_slot *slot, s_slot_target_list *list);
-/* the last argument of a choose callback, in which the caller passes the address of the new slot's data */
-#if GAME_BUILD // some evaluators take the slot's address here, and a bool would pass one byte of it
+/* The caller passes the new slot's address as the last argument of a choose callback.
+   On PC a bool would preserve only one byte of the address that some evaluators need. */
+#if GAME_BUILD
 typedef long t_slot_choice_argument;
 #else
 typedef bool t_slot_choice_argument;
@@ -160,10 +160,10 @@ struct s_tag_element
 
 s_tag_element *actor_get_character_vehicle_entry(long owner_index, long key);
 
-/* A child of a group, with the layout of s_action_node (aim_assist_and_behavior_choice.h). One with flags set
-   may take over from a child that runs. unknown4 is the timer that holds the child back (an index into times
-   of s_actor_view, -2 to allow it only in the tick in which the group starts, or NONE), and unknown8 is how
-   many seconds must have passed on that timer. */
+/* A child of a group has the layout of s_action_node (aim_assist_and_behavior_choice.h). A nonzero low
+   byte of flags lets it interrupt a running child. For a timer index from 0 to 13 in unknown4, the child
+   can run if the timer in s_actor_view::times is unset or more than unknown8 seconds have passed.
+   NONE skips the timer check and -2 allows only the tick when the group starts. */
 struct s_slot_child
 {
 	short type;
@@ -600,13 +600,11 @@ struct s_actor_clump
 	byte unknown28[0x50 - 0x28];
 };
 
-/* the joint with this index */
 inline s_actor_joint_state *element_502424_get(long index)
 {
 	return (s_actor_joint_state *)(g_joint_states->data + (index & 0xffff) * sizeof(s_actor_joint_state));
 }
 
-/* the clump with this index */
 inline s_actor_clump *element_502420_get(long index)
 {
 	return (s_actor_clump *)(g_clumps->data + (index & 0xffff) * sizeof(s_actor_clump));
@@ -866,7 +864,7 @@ struct s_actor_view
 	byte path_destination_sector_index[0x524 - 0x520];
 	real path_destination_gap;
 	byte path_start[0x539 - 0x528];
-	char path_count;	/* how many of path_entries are in use */
+	char path_count;
 	char path_index;
 	byte unknown53b;
 	s_actor_point_entry path_entries[4];
@@ -951,7 +949,7 @@ struct s_actor_view
 /* whether two references are the same (compared as one dword) */
 #define REFERENCE_EQUAL(a, b) (*(long *)&(a) == *(long *)&(b))
 
-/* the ai's two scratch buffers (ai.cpp); get returns NULL when both are in use */
+/* ai_scratch_buffer_get returns NULL when both scratch buffers in ai.cpp are in use. */
 byte *ai_scratch_buffer_get(void);
 void ai_scratch_buffer_release(byte *address);
 
@@ -1004,8 +1002,6 @@ inline void actor_reset_state(long actor_index)
 	movement_actor->goal_type = 0;
 	movement_actor->route_status = 0;
 }
-
-/* functions of other files that the behaviors call */
 
 long unit_seat_find_seated_child(long unit_index, short seat_index);
 bool __stdcall unit_animation_blocks_new_action(long unit_index);

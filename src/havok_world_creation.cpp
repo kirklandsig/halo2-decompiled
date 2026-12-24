@@ -178,7 +178,8 @@ void havok_world_create()
  else
   ((c_havok_world *)g_physics_simulation_world)->havok_world_disable_contact_threshold();
  // NONE sets all 32 group bits. Each exclusion disables collisions in both directions.
- // Crates use groups 3 to 5 according to body level. Creatures normally use group 15.
+ // Movable crates normally use group 4 for levels up to 1, 3 for levels 2 to 4 and 5 for higher levels.
+ // Fixed crates normally use group 1. Creatures normally use group 15.
  filter->havok_mask_filter_enable_groups(NONE, NONE);
  filter->havok_mask_filter_disable_pair(4, 15);
  filter->havok_mask_filter_disable_pair(4, 9);

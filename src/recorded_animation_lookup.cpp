@@ -4,14 +4,14 @@
 
 #include "base_definitions.h"
 
-/* one recorded animation of the scenario (0x34 bytes); only its name is read here */
+/* Each scenario recording occupies 0x34 bytes. Only its name is read here. */
 struct s_named_entry
 {
 	char name[0x20];
 	byte unknown20[0x34 - 0x20];
 };
 
-/* the scenario, of which this file reads only the block of recorded animations at +0x110 */
+/* The recorded animation block starts at offset 0x110 in the scenario. */
 struct s_named_entry_owner
 {
 	byte unknown000[0x110];

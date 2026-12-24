@@ -9,8 +9,8 @@
 #include "physics_globals.h"
 #include "physics_point_motion.h"
 
-/* The point's physics definition, as read here. flags: 2 collides with the level, 4 with fog planes, 8 and
-   0x10 are passed to the wind sampling (particle_direction_sample_cell), 0x20 takes away gravity. */
+/* Flag 2 tests the level and its geometry instances. Flag 4 tests fog planes. Flags 8 and 0x10
+   become bits 0 and 1 for particle_direction_sample_cell. Flag 0x20 disables gravity and buoyancy. */
 struct s_point_mover_settings
 {
 	dword flags;
@@ -30,7 +30,8 @@ struct s_collision_location
 	short bsp_index;
 };
 
-/* the result of collision_trace_line; type is 1 for the level's surface and 2 for a fog plane */
+/* For these traces, type 1 hits the level, 2 a fog plane and 3 a geometry instance.
+   A hit on an instance causes a bounce but sets no hit bit in the result of physics_move_point. */
 struct s_collision_test_result
 {
 	long type;
@@ -53,10 +54,9 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 	long ignore_object_index, long ignore_unit_index, s_collision_test_result *collision);
 void location_find_for_position(s_location *location, point3f const *point);
 
-// Moves a point under buoyancy, wind drag and applied force, with up to three bounces. The mass and drag
-// grow with the radius. Without flag 1 the point is always in air, because
-// particle_direction_sample_location always answers false. physics_point_motion.h describes the parameters
-// and the result.
+// Mass scales with the cube of the radius and the drag coefficient with its square. Without flag 1,
+// the point is always in air because particle_direction_sample_location always returns false.
+// physics_point_motion.h describes the parameters and the result.
 // @retail 0x211060
 long physics_move_point(dword flags, void const *mover_settings, s_location *location, long cell_slot,
 	point3f *position, vector3f *velocity, vector3f const *force, vector3f *normal, short *material_type, real radius,

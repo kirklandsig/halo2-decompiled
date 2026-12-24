@@ -4,7 +4,7 @@
 // given.
 #include <xmmintrin.h>
 
-// a point found between two shapes; the fourth term of position is the distance
+// The fourth component of position holds the signed separation between the shapes.
 struct s_havok_closest_hit
 {
 	__m128 position;
@@ -21,7 +21,7 @@ public:
  float early_out;
 };
 
-// has_hit is false until the first hit is kept in hit
+// The caller clears has_hit and sets the initial early_out limit before the query.
 class c_havok_closest_hit_collector : public c_havok_hit_collector_base
 {
 public:

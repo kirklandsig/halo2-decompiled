@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The point a unit sees from: its eyes, the camera marker of its seat or its head marker. Also the center of
-   an object's physics body, and the test for a biped that a fast melee lunge has crouched. */
+/* Finds a unit's viewpoint and the center of mass of an object's root. A biped's eye height
+   follows its crouch except during a fast melee lunge that forces it to crouch. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -49,7 +49,7 @@ struct s_unit_eye_object_header
 	s_unit_eye_object *object;
 };
 
-/* a seat of a unit's tag (0xb0 bytes) */
+/* Each 0xb0-byte seat record names the seat marker and the camera marker separately. */
 struct s_unit_eye_seat
 {
 	byte unknown00[8];
@@ -70,7 +70,7 @@ struct s_unit_eye_definition
 	real crouching_height;
 };
 
-/* an entry of g_havok_components (0xa0 bytes) */
+/* Each entry in g_havok_components occupies 0xa0 bytes. */
 struct s_unit_eye_attachment
 {
 	byte unknown00[0x18];
@@ -102,7 +102,7 @@ vector3f *vector3f_get_up_for_forward(vector3f const *v, vector3f *out);
 real vector3f_normalize_get_length(vector3f *v);
 void biped_camera_apply_pitch_offset(long unit_index, point3f *origin, vector3f *forward, vector3f *up);
 
-// Whether a biped is in a fast melee lunge (physics mode 6) that has crouched it.
+// Tests for a fast melee lunge (physics mode 6) that has crouched the biped.
 // @retail 0xe0dc0
 bool biped_is_grabbing(long unit_index)
 {
@@ -116,7 +116,7 @@ bool biped_is_grabbing(long unit_index)
 	return result;
 }
 
-/* the index of the component's main body, or NONE if it is out of range */
+/* Returns the component's main body index, or NONE if it is out of range. */
 static __forceinline short havok_component_primary_body_index(s_unit_eye_attachment const *attachment)
 {
 	if (attachment->index >= 0 && attachment->index < attachment->element_count)
@@ -124,7 +124,7 @@ static __forceinline short havok_component_primary_body_index(s_unit_eye_attachm
 	return NONE;
 }
 
-/* the topmost parent of an object, which is the object itself if it has no parent */
+/* Finds the topmost parent or returns the object itself if it has no parent. */
 static __forceinline long object_find_root_index(long object_index)
 {
 	long root_index = NONE;
@@ -168,8 +168,8 @@ point3f *object_get_center_of_mass(long object_index, point3f *result)
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
-// Finds the point a unit sees from. For a living biped without a parent these are its eyes, for any other
-// unit without a parent a marker on it, and for a unit with a parent the camera marker of its seat.
+// A living biped without a parent uses its eyes. Other units without parents use a seat or head
+// marker. A unit with a parent starts at the parent's center of mass and may use a seat camera marker.
 // @retail 0xcafc0
 void unit_get_eye_position(long unit_index, point3f *position)
 {
@@ -186,7 +186,7 @@ void unit_get_eye_position(long unit_index, point3f *position)
 		vector3f offset;
 		s_collision_test_result collision;
 
-		/* The camera height follows the crouch, but a lunge that crouches the biped counts as standing. */
+		/* A fast lunge that crouches the biped keeps the camera at standing height. */
 		object_get_world_position(unit_index, position);
 		crouch = biped_is_grabbing(unit_index) ? 0.0f : unit->crouch;
 		real standing_height = (1.0f - crouch) * unit_tag->standing_height;
@@ -202,9 +202,8 @@ void unit_get_eye_position(long unit_index, point3f *position)
 			vector3f_get_up_for_forward(&forward, &up);
 			biped_camera_apply_pitch_offset(unit_index, &origin, &forward, &up);
 		}
-		/* origin is now the place for the eye that biped_camera_apply_pitch_offset gives. The eye goes
-		   there, or to 0.05 units in front of what is in the way. The test starts up to 0.25 units behind
-		   the raised eye. */
+		/* Trace back up to 0.25 units from the raised eye, then one unit toward the pitch-adjusted
+		   origin. Keep the eye at least 0.05 units short of any obstruction along that line. */
 		offset.i = origin.x - position->x;
 		offset.j = origin.y - position->y;
 		offset.k = origin.z - position->z;
@@ -247,7 +246,7 @@ void unit_get_eye_position(long unit_index, point3f *position)
 	{
 		s_object_marker marker;
 
-		/* the marker of the gunner's seat, else the head marker */
+		/* Use the gunner's seat marker if the gunner has a seat, otherwise use the head marker. */
 		if (unit->gunner_index != NONE)
 		{
 			s_unit_eye_object *seated = objects[unit->gunner_index & 0xffff].object;
@@ -264,8 +263,8 @@ void unit_get_eye_position(long unit_index, point3f *position)
 	}
 	else
 	{
-		/* The center of the parent is used if the unit has no seat, or if the parent is a vehicle and the
-		   seat names no camera marker. */
+		/* Use the parent's center if the unit has no seat or if its vehicle seat names
+		   no camera marker. */
 		object_get_center_of_mass(unit->parent_index, position);
 		if (unit->seat_index != NONE)
 		{

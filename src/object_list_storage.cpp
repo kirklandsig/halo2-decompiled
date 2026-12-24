@@ -1,12 +1,12 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Storage of the object lists that scripts work with: their pools, walking, counting and removing entries and
-   freeing unused lists; also the sphere around a set of points. */
+/* Script object lists share a pool of links to objects. This file also computes a bounding sphere
+   for a set of points. */
 #include "base_definitions.h"
 #include <xmmintrin.h>
 #include <math.h>
 #include "globals.h"
 
-/* a reference of g_object_list_references; value is the object index */
+/* Each link in g_object_list_references holds an object index in value. */
 struct s_linked_datum
 {
 	byte unknown00[4];
@@ -16,6 +16,7 @@ struct s_linked_datum
 
 s_record_pool *g_object_list_references;
 
+// Advances the link index and prefetches the next link while returning the current object index.
 PRIVATE __forceinline long object_list_next_inlined(long *index)
 {
 	long result;
@@ -98,7 +99,7 @@ short object_list_get_survivor_count(long list_index)
 	return (short)count;
 }
 
-/* users is the number of script variables that hold the list */
+/* The users field counts script variables that hold the list. */
 struct s_mutable_object_list
 {
  word salt;
@@ -147,7 +148,7 @@ void object_lists_garbage_collect(void)
   s_mutable_object_list *list = &((s_mutable_object_list *)lists->data)[index & 0xffff];
   if (list->users == 0 && index != NONE)
   {
-   // The call stays a call, to match the original's code.
+   // Inlining is disabled here to match the original's code.
    #pragma inline_depth(0)
    reference_list_free(g_object_list_references, list->first);
    #pragma inline_depth()

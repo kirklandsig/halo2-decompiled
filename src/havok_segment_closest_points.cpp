@@ -13,7 +13,7 @@ struct s_havok_segment_closest_points
 };
 
 // The return bits mark clamped endpoints. Values 1 and 2 mark the first segment's end and start,
-// and 4 and 8 mark the second segment's end and start. Zero means both points lie inside the segments.
+// and 4 and 8 mark the second segment's end and start. Zero means neither fraction was clamped.
 // @retail 0x308590
 int __cdecl havok_segments_find_closest_points(__m128 const *first_start, __m128 const *first_direction, __m128 const *second_start, __m128 const *second_direction, s_havok_segment_closest_points *result)
 {
@@ -48,6 +48,8 @@ int __cdecl havok_segments_find_closest_points(__m128 const *first_start, __m128
 	kept numerator = (kept)second_length_squared * first_along - (kept)second_along * directions;
 	int flags;
 	kept first_fraction;
+	// A zero determinant selects the first segment's end. For nearly parallel directions,
+	// the same endpoint replaces an interior fraction to avoid dividing by a tiny determinant.
 	if (numerator * determinant >= (kept)determinant * determinant)
 	{
 		first_fraction = 1.0f;

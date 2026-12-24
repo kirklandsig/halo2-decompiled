@@ -7,7 +7,7 @@
 #include "real_math_types.h"
 #include <xmmintrin.h>
 
-/* a node of a render model (0x60 bytes); inverse is the inverse of its matrix in the default pose */
+/* Each node takes 0x60 bytes. Its inverse matrix undoes the default pose. */
 struct s_render_model_node
 {
 	byte unknown00[0x28];
@@ -15,8 +15,8 @@ struct s_render_model_node
 	byte unknown5c[4];
 };
 
-/* a section, the geometry that one permutation of a region shows (0x5c bytes); node_count is how many
-   matrices of its own it needs */
+/* Each 0x5c-byte section holds geometry for a region's permutation. Its node_count counts extra
+   matrices for that section. */
 struct s_render_model_permutation
 {
 	byte unknown00[0x25];
@@ -24,7 +24,7 @@ struct s_render_model_permutation
 	byte unknown26[0x36];
 };
 
-/* what a detail level uses (12 bytes); node_count is its number of blended matrices */
+/* Each detail level takes 12 bytes. Its node_count counts blended matrices. */
 struct s_render_model_lod
 {
 	byte unknown00[4];
@@ -47,7 +47,7 @@ struct s_render_model_view
 	s_render_model_node *nodes;
 };
 
-/* a node's matrix as the vertex shaders read it: three rows of four, with the position in the last column */
+/* Vertex shaders read three rows of four numbers per node, with the position in the last column. */
 struct s_node_matrix
 {
 	real rows[3][4];
@@ -55,9 +55,9 @@ struct s_node_matrix
 
 int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 
-// Counts the matrices needed to draw a render model at a detail level: one for a model with flag 4, otherwise
-// one for each node and blended node, and those of the sections. permutations holds the section drawn for
-// each region, 0xff for none.
+// Counts one base matrix for a model with flag 4, otherwise one per node and blended node at this
+// detail level. In both cases, each selected section adds its own count. The permutations array
+// gives the section for each region, or 0xff for none.
 // @retail 0x137650
 long render_model_count_matrices(long model_index, long lod, byte const *permutations)
 {

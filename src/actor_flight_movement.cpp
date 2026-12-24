@@ -14,7 +14,7 @@
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-/* Forward flight limits climbs and dives to 30 degrees. */
+/* Forward flight limits the desired pitch to 30 degrees when the heading has a horizontal part. */
 real g_actor_flight_max_pitch_sine = 0.5f;
 
 /* The character supplies these flight settings for each vehicle. */
@@ -78,7 +78,7 @@ static bool vectors_closely_aligned(vector3f const *velocity, vector3f const *di
 }
 
 // The actor flies forward in mode 2 and hovers in mode 3 when it cannot turn toward the waypoint.
-// It stops at the waypoint. This pass tests mode 1 but never selects it.
+// Reaching a waypoint sets throttle to zero for this pass. The code tests mode 1 but never selects it.
 // Actor bytes 0x654 and 0x655 record whether the actor is hovering and stopped, respectively.
 // @retail 0x29bab0
 void __stdcall actor_update_flight_movement(long actor_index, long object_index, vector3f const *path_offset,
@@ -144,7 +144,7 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 			/* A hovering actor must face within about 8 degrees of the waypoint to resume forward flight.
 			   Otherwise the point must be ahead or beyond the turn center. Inside the turning circle,
 			   only an actor already flying forward may continue, and only if it can pass through.
-			   A stop requires at least half the approach radius of room. */
+			      For a waypoint that requires a stop, forward flight needs at least half the approach radius. */
 			if (*(bool *)((byte *)actor + 0x654))
 			{
 				can_turn = !(planar_forward.i * planar_direction.i + planar_forward.j * planar_direction.j < 0.99) &&
@@ -204,8 +204,8 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 					steering_mode = 2;
 					if (!actor->can_pass_through && definition->approach_radius > planar_distance)
 					{
-						/* Here desired_facing scales vertical movement so the actor levels out
-						   over the outer half of the approach radius. */
+						/* Over the outer half of the approach radius, desired_facing levels the
+						   requested heading as vertical throttle takes over. */
 						real desired_facing = 1.0f - MIN(1.0f, (definition->approach_radius - planar_distance) / (definition->approach_radius - half_range));
 						facing.k *= desired_facing;
 					}
@@ -340,7 +340,7 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 			actor->flight_steering_mode = steering_mode;
 		}
 	}
-	/* At the point before a perch, is_final_perch_approach sends the next route to the perch. */
+	/* Reaching any nonfinal waypoint for a perch sets is_final_perch_approach for the next route. */
 	if (*reached_waypoint && !is_last_waypoint && actor->goal_type == 6)
 		*(bool *)((byte *)actor + 0x4bc) = true;
 	*(vector3f *)((byte *)actor + 0x66c) = throttle;

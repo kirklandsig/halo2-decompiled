@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The multiplayer teleporters. Each of the 16 keys that has both an entrance marker (type 7) and an exit
-   marker (type 8) makes a teleporter. In every tick it moves the nearest player at the entrance to the exit,
-   and then rests for its recharge time. If something stands in the exit, the player gets a message. */
+   marker (type 8) makes a teleporter. When ready, it checks the nearest player on foot at the entrance.
+   A blocked exit triggers a message. A successful trip starts the recharge timer. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -79,7 +79,7 @@ void teleporters_initialize()
 bool player_iterator_next_with_unit(long *iterator);
 real distance_sq3f(point3f const *a, point3f const *b);
 
-/* the square of the distance from an entrance at which it works, half a world unit */
+/* The entrance radius is half a world unit. Distance tests use its square. */
 real const g_teleporter_entrance_radius_squared = 0.25f;
 
 /* Flags the players who stand near the entrance and do not ride in or on another object. A teleporter that
@@ -172,9 +172,9 @@ real vector3f_normalize_get_length(vector3f *vector);
 void player_control_point_view(long player_index, vector3f const *forward);
 void simulation_event_send_teleporter_blocked(long unit_index);
 
-/* Moves the nearest player at the entrance to the exit and turns the player by the angle between the two
-   markers. A player who went through before must first have been away from all entrances. While the exit is
-   blocked, the player gets a message at once and then every 4 seconds. A resting teleporter counts down. */
+/* Only the nearest player on foot can go through, even if that player is still barred from another trip.
+   The turn follows the difference in marker angles. A blocked exit triggers a message on the first tick,
+   then skips four seconds of blocked ticks before the next message, even if the nearest player changes. */
 // @retail 0x19cf20
 void __stdcall teleporter_update(s_teleporter *teleporter)
 {
@@ -256,8 +256,8 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 		teleporter->recharge_ticks--;
 }
 
-/* Runs the teleporters for a tick. Before that it finds out which players stand near an entrance, so that
-   those who do not may use a teleporter again. */
+/* A player can teleport again after a tick without a mark from any ready entrance. Check all entrances
+   before moving anyone so a player cannot travel twice in the same tick. */
 // @retail 0x19cd10
 void teleporters_update(void)
 {

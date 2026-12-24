@@ -39,8 +39,9 @@ struct s_request_transition
 /* A local player's state in g_player_request_globals (0x1b0 bytes). The functions below also read it by
    offset: +0x80 the active hint, +0x88 the player's action of this tick (its buttons, then yaw and pitch,
    the interaction bits at +0xa4), +0x140 the kind of the interaction target, +0x144 its object, +0x148 how
-   often the player let go of the interaction button at it, +0x14c the hands it offers, +0x1a0 whether the
-   start values of the active hint are stored, +0x1a4 those values (angles or a position). */
+   often the player releases the interaction button there, +0x14c the target's hand flags or seat.
+   The byte at +0x1a0 marks the data at +0x1a4 as initialized for the active hint. That data holds
+   starting angles, a starting position or the count of consecutive zoom ticks. */
 struct s_local_player_state_view
 {
 	s_request_transition transitions[32];
@@ -173,14 +174,9 @@ s_damage_object *attached_unit_iterator_next(s_unit_child_iterator *iterator);
 #define request_weapon(player, slot, headers) \
  unit_inventory_weapon_index((player)->unit_index, *(signed char *)(request_unit((player)->unit_index, (headers)) + 0x212 + (slot)))
 
-// Tells whether a hint fits what a local player is doing now. A hint whose definition has bit 0 at +0x10 set
-// is not for multiplayer games. The hints, by number:
-// 0 and 31 the light or camouflage button, 1 crouch (all three asked for by scripts); 2 look to both sides;
-// 4 leave a passenger seat when nobody drives; 5 use a device; 6 enter a vehicle; 7 pick up a weapon, 8 a
-// second one; 9 fire the second weapon; 10 look and 11 drive in a vehicle; 12 look and 13 walk on foot;
-// 14 stop zooming; 15 kill with a weapon, 17 with a grenade, 18 with a melee attack; 16 zoom; 20 board an
-// enemy vehicle; 21 and 22 let the shield recharge; 23 reload; 24 to 29 the controls of a vehicle type;
-// 30 talk to the team. Hints 3 and 19 are never shown.
+// Tests whether the hint applies to the local player's unit. Bit 0 at +0x10 in the hint definition
+// excludes multiplayer. Scripts request hints 0 and 31 for the light or camouflage button and 1 for
+// crouching. Hints 3 and 19 never start.
 // @retail 0x1e7ab0
 bool player_hint_can_start(long local_index, long type)
 {
@@ -199,7 +195,8 @@ bool player_hint_can_start(long local_index, long type)
    byte *unit = request_unit(unit_index, g_object_headers->data);
    switch (type)
    {
-   /* a hint that measures a change stores its start values anew when it becomes active (byte +0x1a0) */
+   /* Hints 10 and 11 cover looking and driving in a vehicle, 12 and 13 looking and walking on foot.
+      When one of these hints qualifies and is not current, its first goal test needs a new baseline. */
    case 10:
     if (!cutscene_is_playing() && *(short *)(unit + 0x1fc) != NONE && *(long *)(unit + 0x14) != NONE && player_is_driving_vehicle_type(unit_index, NONE, true))
     { result = true; if (*(long *)(data + 0x80) != 10) data[0x1a0] = false; }
@@ -216,9 +213,11 @@ bool player_hint_can_start(long local_index, long type)
     if (!cutscene_is_playing() && *(long *)(unit + 0x14) == NONE)
     { result = true; if (*(long *)(data + 0x80) != 13) data[0x1a0] = false; }
     break;
+   /* Prompt the player to stop zooming only while the zoom hint (16) has no progress. */
    case 14:
     if (player_hint_get_progress(local_index, 16) == 0 && unit_current_magnification_step(unit_index) != NONE) result = true;
     break;
+   /* Looking to both sides follows the basic on-foot look hint. */
    case 2:
     if (!cutscene_is_playing() && player_hint_is_complete(local_index, 12) && *(long *)(unit + 0x14) == NONE)
     { result = true; if (*(long *)(data + 0x80) != 2) data[0x1a0] = false; }
@@ -251,6 +250,8 @@ bool player_hint_can_start(long local_index, long type)
      }
     }
     break;
+   /* The weapon kill hint (15) precedes the melee kill hint (18). A recent grenade pickup
+      enables the grenade kill hint (17) outside a seat. */
    case 15:
     if (request_weapon(player, false, g_object_headers->data) != NONE && !motion_sensor_enemy_nearby(local_index)) result = true;
     break;
@@ -261,6 +262,7 @@ bool player_hint_can_start(long local_index, long type)
    case 1: result = ((state->pending_hint_flags >> 1) & 1) != 0; break;
    case 31: result = ((state->pending_hint_flags >> 2) & 1) != 0; break;
    case 17: if (state->grenade_pickup_ticks > 0 && *(short *)(unit + 0x1fc) == NONE) result = true; break;
+   /* The team chat hint needs a recent talker and a port that can transmit. */
    case 30:
     if (g_current_game_options->state == 2 && game_engine_is_team_game() && voice_get_recent_talker(local_index) != NONE)
     {
@@ -274,6 +276,8 @@ bool player_hint_can_start(long local_index, long type)
      weapon_get_next_zoom_level(request_weapon(player, false, g_object_headers->data), 0) != NONE)
     { result = true; if (*(long *)(data + 0x80) != 16) data[0x1a0] = false; }
     break;
+   /* Hint 20 prompts boarding an enemy vehicle. Hint 23 prompts a reload at half a magazine
+      or less with spare ammunition. Hint 9 prompts firing the second weapon. */
    case 20:
     if (motion_sensor_enemy_vehicle_ahead(local_index) && *(short *)(unit + 0x1fc) == NONE) result = true;
     break;
@@ -290,12 +294,14 @@ bool player_hint_can_start(long local_index, long type)
    case 9:
     if (request_weapon(player, true, g_object_headers->data) != NONE && weapon_has_ammunition(request_weapon(player, true, g_object_headers->data))) result = true;
     break;
+   /* Hints 24 through 29 teach controls specific to each vehicle type. */
    case 25:
    case 28: if (player_is_driving_vehicle_type(unit_index, 3, false)) result = true; break;
    case 24: if (player_is_driving_vehicle_type(unit_index, 1, false)) result = true; break;
    case 26:
    case 27:
    case 29: if (player_is_driving_vehicle_type(unit_index, 4, false)) result = true; break;
+   /* Both shield recharge hints can start below a quarter shield. Hint 21 also requires bit 9. */
    case 22:
     if (*(real *)(unit + 0xf0) < 0.25f || (*(long *)(data + 0x80) == 22 && player_hint_is_complete(local_index, 21))) result = true;
     break;
@@ -303,8 +309,8 @@ bool player_hint_can_start(long local_index, long type)
     if ((bool)(((dword)*(word *)(unit + 0x10a) >> 9) & 1))
      if (*(real *)(unit + 0xf0) < 0.25f || *(long *)(data + 0x80) == 21) result = true;
     break;
-   /* 5 to 8: the player let go of the interaction button at the target three times without result, or for a
-      second weapon, changed weapons three times in short order */
+   /* Using a device (5), entering a vehicle (6) and picking up a weapon (7) require at least three
+      releases at the same target. Taking a second weapon (8) requires three recent switch requests. */
    case 5:
     if (*(word *)(data + 0x140) == 3 && *(word *)(data + 0x148) >= 3) result = true;
     break;
@@ -330,8 +336,8 @@ bool player_hint_can_start(long local_index, long type)
  return result;
 }
 
-// Tells whether a local player has done what a hint asks for (see player_hint_can_start for the hints). A
-// kill or a script's request counts for one hint only: the test clears it.
+// Tests the player's action or recent events against the hint goal. A successful kill test clears its timer.
+// A successful test for hint 0, 1 or 31 clears only that hint's pending script request.
 // @retail 0x1e83c0
 bool player_hint_has_met_goal(long local_index, long type)
 {
@@ -440,7 +446,8 @@ bool player_hint_has_met_goal(long local_index, long type)
      }
     }
     break;
-   /* 4, 6 and 20: the unit left (0x1d), entered (0x1c) or boarded (0x1f) a vehicle within the last second */
+   /* Hints 4, 6 and 20 count requests to leave (0x1d), enter (0x1c) or board (0x1f) a vehicle
+      less than a second ago, regardless of the result. */
    case 4: if (player_request_is_recent(state->requests, 0x1d, g_game_time_globals->ticks_per_second)) result = true; break;
    case 15: if (state->weapon_kill_ticks > 0) { result = true; state->weapon_kill_ticks = 0; } break;
    case 18: if (state->melee_kill_ticks > 0) { result = true; state->melee_kill_ticks = 0; } break;

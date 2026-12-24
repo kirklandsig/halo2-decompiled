@@ -15,7 +15,6 @@ c_havok_sphere_pair_agent *__cdecl havok_sphere_sphere_agent_create(long first_s
 	return new c_havok_sphere_pair_agent(value);
 }
 
-// The first axis of the identity transform supplies the normal when the centres coincide.
 extern __declspec(align(16)) const float g_havok_identity_transform[16];
 
 inline __m128 havok_sphere_pair_splat(float value)
@@ -68,6 +67,8 @@ public:
 	virtual void add_contact(s_havok_sphere_contact_point const *contact) {}
 };
 
+// Comparing squared distances skips the square root for pairs outside the tolerance.
+// The first axis of the identity transform supplies the normal when the centres coincide.
 static __forceinline bool __cdecl havok_sphere_sphere_get_contact(s_havok_sphere_contact_body const *a, s_havok_sphere_contact_body const *b, s_havok_sphere_contact_input const *input, s_havok_sphere_contact_point &contact)
 {
 	s_havok_sphere_contact_shape const *sphere_a = a->shape;

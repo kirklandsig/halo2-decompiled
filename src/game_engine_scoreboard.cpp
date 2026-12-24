@@ -105,8 +105,8 @@ struct s_game_variant_type_view
 	long type;
 };
 
-// Returns the kind of session, for the lobby and matchmaking, that a game type is played in: 2 for the types
-// that the switch lists, 1 for 5, 6 and all others.
+// The lobby and matchmaking use session kind 2 for game types 1 through 4 and 7 through 9.
+// All other types use kind 1.
 // @retail 0x161c90
 long game_variant_get_session_kind(s_game_variant_type_view const *p)
 {
@@ -216,8 +216,8 @@ real assault_bomb_get_arming_progress(long object_index)
 	return 0.0f;
 }
 
-// Tells whether the view of a local user is held black until the geometry of the level is loaded. The
-// messages on the HUD do not age during that time.
+// Checks whether a local user's view is held black while level geometry loads. The hold times out
+// after about three seconds. Each draw during the hold adds a tick to each HUD message timestamp.
 // @retail 0x163040
 bool game_engine_is_blackout_held(long index)
 {
@@ -230,7 +230,6 @@ bool game_engine_is_blackout_held(long index)
 	return result;
 }
 
-// Sets all sixteen values of an array.
 // @retail 0x1630b0
 void array_fill_sixteen_longs(long *values, long value)
 {
@@ -309,9 +308,9 @@ static inline s_game_engine_respawn_player *game_engine_player_get(long player_i
 	return (s_game_engine_respawn_player *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
 }
 
-/* What is shown for a player: the mark where the player died, for timer ticks, and the activity on the
-   player's marker. The activities are 1 for shots, 3 for hits, 4 and 5 for two of the player's buttons, and 0
-   for none. next_state waits until state_ticks have passed. */
+/* The death marker stays at position for timer ticks while timer_active is set. Activity on the
+   player's marker is 0 for none, 1 for shots, 3 for hits, 4 for button mask 0x100 and 5 for 0x80.
+   The queued activity in next_state waits for state_ticks to reach zero. */
 struct s_game_engine_player_info
 {
 	bool active;
@@ -325,8 +324,8 @@ struct s_game_engine_player_info
 	byte unknown17;
 };
 
-// Runs the timers of a player's marks for a tick. A waiting activity then shows for half a second, and the
-// clients are told of the change (mode 4 is a client). The death mark goes when its time is up.
+// All machines count down the death marker. Only the host or local game advances marker activity.
+// When the current activity expires, the next one lasts half a second. Changes go to clients (mode 4).
 // @retail 0x162a30
 void player_marker_update(long player_index)
 {
@@ -400,8 +399,9 @@ void game_engine_record_betrayer(long player_index, long spectated_player_index)
 
 byte *record_pool_lookup(s_record_pool *data, long datum_index);
 
-// Tells whether a dead player is asked about a betrayal, and by whom it was. The prompt stays for ten seconds
-// and is only for betrayers on other machines who are still in the game. Flag 0x1000 means that it is up.
+// Returns the betrayer's index through spectated_player_index for ten seconds while the victim is dead
+// and the betrayer is active, still in the game and on another machine. Flag 0x1000 records that the
+// timer started. It stays set after timeout until one of those conditions fails.
 // @retail 0x162c50
 bool game_engine_has_betrayal_prompt(long player_index, long *spectated_player_index)
 {
@@ -451,8 +451,8 @@ struct s_game_engine_player_iterator
 
 bool player_iterator_next(long *iterator);
 
-// Returns the player whom a local user has heard talk for the shortest time, but for at least four ticks in a
-// row, or -1.
+// Returns the player with the shortest uninterrupted run of audible speech for this local user.
+// Only runs of 4 through 32766 ticks qualify. Returns NONE if no player qualifies.
 // @retail 0x162fd0
 long voice_get_recent_talker(long index)
 {
@@ -498,8 +498,7 @@ static inline long voice_next_local_user(long user_index)
 	return result;
 }
 
-/* Whether a listener hears a talker through the speakers or the headset. The local called muted has the
-   talkers of the speakers. */
+/* Either audio route counts. Despite its name, muted holds the mask of talkers on the speakers. */
 static inline bool voice_listener_has_talker_route(long listener_index, long talker_index)
 {
 	dword muted = 0;
@@ -601,9 +600,9 @@ bool g_game_engine_clock_change_announced;
 #include "game_engine_events.h"
 #include "data_array.h"
 
-// Returns the ticks left in the round, which the game type may change, for example to add extra time. With
-// flag the extra time runs, and the first change is announced (event 0x25); a client (mode 4) announces
-// nothing.
+// Returns the ticks left after the game type adjusts the round clock for extra time. With flag set,
+// the first adjustment triggers event 0x25 outside client mode (4). An unadjusted result with flag
+// set allows the next adjustment to trigger another announcement.
 // @retail 0x162470
 long game_engine_round_ticks_remaining(bool flag)
 {
@@ -650,8 +649,9 @@ struct s_game_engine_unit_view
 	vector3f velocity;
 };
 
-// Tells whether a player less than 10 units away moves toward an object, faster than 1.5 and no more than 15
-// degrees off. Heights do not count. Abandoned items are not deleted while this is so.
+// Checks for a player less than 10 units away moving faster than 1.5 units per second at less than 15 degrees
+// from the direction to the object. Height is ignored. This can delay removal of abandoned items,
+// but an ordinary weapon without ammunition gets no such protection.
 // @retail 0x161cd0
 bool object_has_approaching_player(long object_index)
 {
@@ -743,9 +743,9 @@ void player_name_update_target_fade(long player_index)
 	}
 }
 
-// Shows an activity on a player's marker for half a second and tells the clients. One that comes while
-// another shows has to wait, and takes the place of one that waits already, which then shows at once unless
-// the marker shows a hit (3). The activity 0 clears both.
+// Outside client mode, show one activity for half a second and queue one more. A third distinct
+// activity replaces the queued one, which starts immediately unless a hit (3) is showing. Repeating
+// the current activity refreshes it unless a hit waits. Zero clears both. Clients receive changes.
 // @retail 0x1628f0
 void player_marker_set_activity(long player_index, char state)
 {
@@ -814,8 +814,8 @@ struct s_simulation_watcher_session_view
 	c_network_game_session *session;
 };
 
-// Removes the machine of a player from the session and tells everyone (event 0x26). The victim of a betrayal
-// can ask for this.
+// A betrayal victim can request a boot. Announce it with event 0x26 before looking up the player's
+// machine. Only the session host can carry out the boot.
 // @retail 0x162d00
 void game_engine_boot_player(long player_index)
 {
@@ -855,7 +855,8 @@ struct s_scenario_kill_planes_view
 
 void item_get_carried_position(long item_index, point3f *position);
 
-/* Tells whether an item fell below the first kill plane of the scenario. A height of 0 means no plane. */
+/* Tests the item's carried position against the first kill plane. A zero height disables the test.
+   The item index check rejects zero, not NONE. */
 // @retail 0x162b90
 bool item_is_below_kill_plane(long item_index)
 {
@@ -906,10 +907,9 @@ struct s_scoreboard_game_options
 	long mode;
 };
 
-/* Lays out a team's row, 0x14 high and 0x105 wide, at a position (x, then y). The place is 0x19 wide, the
-   rounds won (score) 0x32, the score (seconds) 0x36, and the name gets the rest. The background has the
-   team's color at a quarter of the opacity, and the text a lighter one. dim darkens the text, for a team that
-   has no players left. */
+/* A team row is 0x105 wide by 0x14 high at (x, y). Place takes 0x19, rounds won (score) take 0x32,
+   points or time (seconds) take 0x36 and the name fills the rest. The team color gives the background
+   at quarter opacity and a lighter text color. dim darkens the text for teams with no players left. */
 // @retail 0x1600f0
 void game_engine_score_row_build(short const *position, s_score_row_columns const *columns, color3f const *color, real alpha,
 	word const *name, long place, long score, long seconds, bool dim, s_game_engine_score_row *row)
@@ -1035,10 +1035,9 @@ struct s_game_engine_globals_connections_view
 	s_player_connection_statistics connections[16];
 };
 
-/* Lays out a player's row at a position (x, then y): as for a team, but with an icon 0x14 wide after the
-   place and the connection, 7 wide, at the end. The first character of the icon's text is a number: 0 for the
-   player's icon, 1 for a dead player (show_icon) while a round runs, 2 for none; that of the connection is
-   its quality. hide_place leaves only the name and the connection. */
+/* A player row adds a 0x14-wide icon after the place and an optional 7-wide connection indicator.
+   The first text character stores the connection quality or icon choice (0 for player, 1 for dead
+   during a round, 2 for none). hide_place leaves the name and any available connection indicator. */
 // @retail 0x1603f0
 void game_engine_player_row_build(short const *position, real alpha, long player_index, word const *name, long place,
 	long score, long seconds, bool hide_connection, bool show_icon, bool hide_place, color3f const *color, bool dim,
@@ -1263,10 +1262,9 @@ PRIVATE __forceinline void score_panel_set_score_columns(s_game_engine_scoreboar
 	}
 }
 
-/* Lays out the scoreboard for a local player, centered from left to right. alpha is how far it has opened, 0
-   to 1; the rows fade in from top to bottom. A scoreboard that is higher than the view can be scrolled. Once
-   the end of the game has begun, the rows show the totals of all rounds, before that the score of this round.
-   A row is dim if the player has left, is out of lives, has no team or lacks bit 0 of the flags. */
+/* Centers the scoreboard horizontally and limits scrolling to the rows beyond the view. As alpha
+   rises from 0 to 1, rows fade in from top to bottom. The finish countdown switches the display from
+   this round's scores to totals across rounds. */
 // @retail 0x1608e0
 void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_scoreboard *panel, real alpha)
 {
@@ -1426,6 +1424,7 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		player_get_appearance_colors(game_engine_is_team_game() ? team : NONE, team == NONE, (s_player_appearance *)(player + 0x84), colors);
 		color3f color = colors[0];
 		word flags = *(word *)(player + 2);
+		/* Dim players who left, lack bit 0, are out of lives or have no team. */
 		if ((flags & 2) || !(flags & 1) || player_is_out_of_lives(row_player) || team == NONE)
 			dim = true;
 		row_position.y += 0x14;
@@ -1478,8 +1477,9 @@ PRIVATE __forceinline void scoreboard_draw_cell_text(byte const *widget, long va
     }
 }
 
-// Lays out and draws the scoreboard of a player: the icons first, then all backgrounds, the bars of the
-// connections and the border around the player's own row, and last the texts, in font 6 with a black shadow.
+// Draws icons first, then header and team backgrounds. Each player row gets its backgrounds and
+// connection bars, with a border around the local player's row. Text comes last in font 6 with a
+// black shadow if the shadow color is available.
 // @retail 0x161420
 void game_engine_scoreboard_draw(long player_index, real alpha)
 {

@@ -15,8 +15,8 @@
 #include "session_channel_observer.h"
 #include "network_session_records.h"
 
-/* The measured connection of a player: the delay, the packet rate in tenths, the received rate in tenths of
-   1024 units, and the loss in percent. */
+/* The four values are round-trip delay in milliseconds, packet rate in tenths of a packet per second,
+   received rate in tenths of a kibibit per second (1024 bits per second), and packet loss in percent. */
 struct s_player_connection_statistics
 {
 	byte unknown00[8];
@@ -172,7 +172,7 @@ struct s_world_player_input
 	byte unknown2a[0x21c - 0x2a];
 };
 
-// Both initializers stay calls here, as in the original's code.
+// Both calls stay out of line here, as in the original's code.
 #pragma inline_depth(0)
 // Sets up the world record of a player. Its control mode tells where the player's actions come from: 0 for
 // this machine, 1 for this machine as a distributed client, which sends them on, 3 for a remote player of a
@@ -201,8 +201,8 @@ void simulation_world_add_player(c_simulation_world_state *world, long player_in
 }
 #pragma inline_depth()
 
-// Gives a unit an actor slot of the world, the first free one if index is -1. Returns the slot, or -1 if all
-// 16 are taken.
+// Assigns a unit to the specified actor slot, even if occupied. An index of -1 selects the first free
+// slot and returns -1 if all 16 are taken.
 // @retail 0x6a690
 long simulation_world_add_actor(long index, c_simulation_world_state *world, long value)
 {
@@ -310,7 +310,7 @@ bool simulation_is_running(void)
 	return result;
 }
 
-// Tells whether there is a world that has not been halted but is not running yet.
+// A world that has not halted counts as waiting in every connection state except running (4).
 // @retail 0x68290
 bool simulation_is_waiting_to_run(void)
 {
@@ -339,7 +339,7 @@ void simulation_world_set_actor_control(c_simulation_world_state *world, long ac
 	}
 }
 
-// Empties the world record of a player and takes the player out of the masks of all client views.
+// Frees the player slot and removes its bit from the player mask of each established client view.
 // @retail 0x69580
 void simulation_world_remove_player(c_simulation_world_state *world, long player_index)
 {
@@ -361,7 +361,7 @@ void simulation_world_remove_player(c_simulation_world_state *world, long player
 	}
 }
 
-// Marks every player as not confirmed by the clients any more.
+// Clears confirmation for every occupied player slot.
 // @retail 0x69610
 void simulation_world_unconfirm_players(c_simulation_world_state *world)
 {
@@ -373,7 +373,7 @@ void simulation_world_unconfirm_players(c_simulation_world_state *world)
 	}
 }
 
-// Tells whether the world has the player and all clients have confirmed it.
+// Clients count players as confirmed from the start. The authority checks the watcher and client views.
 // @retail 0x696d0
 bool simulation_world_player_is_confirmed(c_simulation_world_state *world, long player_index)
 {
@@ -384,7 +384,7 @@ bool simulation_world_player_is_confirmed(c_simulation_world_state *world, long 
 	return result;
 }
 
-// Gets the mask of the players that all clients have confirmed.
+// Each set bit identifies an occupied player slot marked as confirmed.
 // @retail 0x696f0
 dword simulation_world_get_confirmed_players(c_simulation_world_state *world)
 {
@@ -398,8 +398,8 @@ dword simulation_world_get_confirmed_players(c_simulation_world_state *world)
 	return mask;
 }
 
-// Gets the mask of the players of the world that every established client view carries. Here a view of type 2
-// counts from state 5 on, and one of type 4 from state 3 on.
+// Keeps only players present in every client view that has reached the required state.
+// Synchronous views count from state 5 and distributed views from state 3.
 // @retail 0x6a480
 dword simulation_world_get_shared_players(c_simulation_world_state *world)
 {
@@ -423,7 +423,6 @@ dword simulation_world_get_shared_players(c_simulation_world_state *world)
 	return mask;
 }
 
-// Empties the world records of all players.
 // @retail 0x6a600
 void c_simulation_world_state::clear_players(void)
 {
@@ -440,7 +439,6 @@ void c_simulation_world_state::clear_players(void)
 	}
 }
 
-// Empties the actor slots of the world.
 // @retail 0x6a6f0
 void c_simulation_world_state::clear_actors(void)
 {
@@ -486,13 +484,11 @@ bool world_buffer_append(c_simulation_world_state *world, long size, const void 
 	return result;
 }
 
-/* borrows memory from the texture cache (texture_cache_bitmaps.cpp) */
 long texture_cache_borrow_memory_with_timeout(long type, long size, long user_data, long update, long release);
 void main_request_map_unload(void);
 void game_state_modules_call_before_load(dword flags);
 void game_state_modules_call_after_load(dword flags);
 
-/* decompresses the join data into the game state */
 bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination, long *decompressed_size);
 
 #include "texture_cache_allocation_retry.h"
@@ -638,7 +634,7 @@ c_simulation_view *simulation_world_find_view_by_address(c_simulation_world_stat
 	return 0;
 }
 
-// Finds the view that uses the given channel, or null.
+// Looks up a view by its link connection index. The observer channel has a separate index.
 // @retail 0x6adc0
 c_simulation_view *simulation_world_find_view_by_channel(c_simulation_world_state *world, long value)
 {
@@ -658,8 +654,8 @@ c_simulation_view *simulation_world_find_view_by_channel(c_simulation_world_stat
 	return result;
 }
 
-// Tells whether the machine at an address is ready to play: this machine is, once the world is in use, and
-// another one when its view is synchronized. Without a simulation every machine is ready.
+// Without a simulation every machine is ready. An active world counts its own machine as ready and
+// requires a synchronized client view for any other machine.
 // @retail 0x686e0
 bool simulation_machine_is_ready(const s_machine_address *address)
 {
@@ -689,8 +685,8 @@ bool simulation_machine_is_ready(const s_machine_address *address)
 	return result;
 }
 
-// Confirms the players whose key matches the watcher's list, who are still in the game and whom the views of
-// all established clients carry.
+// Confirms a player only if the watcher has the same key in that slot, the player is still in the game,
+// the slot is valid and every client view counted by simulation_world_get_shared_players has the player.
 // @retail 0x6a2e0
 void simulation_world_confirm_players(c_simulation_world_state *world)
 {
@@ -755,7 +751,7 @@ void simulation_world_start_running(c_simulation_world_state *world)
 	}
 }
 
-/* the machines of the game (g_local_player_assignments): a mask of those present and their addresses */
+/* g_local_player_assignments holds the addresses of the machines and a mask of those present. */
 struct s_machine_table
 {
 	byte unknown00[0x2c];
@@ -763,7 +759,7 @@ struct s_machine_table
 	s_machine_address machines[16];
 };
 
-/* a player (g_player_records, 0x21c bytes): its machine and its controller there */
+/* Each 0x21c-byte record in g_player_records identifies the player's machine and controller. */
 struct s_player_datum
 {
 	byte unknown00[0x1a];
@@ -810,7 +806,8 @@ s_replication_world_player *__stdcall simulation_world_find_player_by_controller
 	return result;
 }
 
-// Stores the actions a remote machine sent for the players at its controllers, with the game time.
+// Stores the current game time and the actions sent for each selected controller on a remote machine.
+// Only remote players in a synchronous game use this path.
 // @retail 0x6a7f0
 void simulation_world_store_remote_actions(c_simulation_world_state *world, s_replication_machine_address *key, dword controller_mask, const s_simulation_player_state *states)
 {
@@ -828,14 +825,13 @@ void simulation_world_store_remote_actions(c_simulation_world_state *world, s_re
 	}
 }
 
-// Tells whether the simulation has been halted.
 // @retail 0x682c0
 bool simulation_is_halted()
 {
 	return g_simulation_initialized && g_simulation_halted;
 }
 
-/* the simulation watcher (g_simulation_session_tracker) as simulation_take_machine_change sees it */
+/* These fields of g_simulation_session_tracker track changes to the machines in the game. */
 struct s_simulation_watcher
 {
 	byte unknown00[0x1c];
@@ -853,7 +849,8 @@ struct s_simulation_watcher_state
 
 void simulation_watcher_update_machines(s_simulation_world_owner *watcher);
 
-// Gets the machine mask and addresses if they changed since the last call, and clears the change mark.
+// Copies a pending change to the machine mask and addresses, marks players on missing machines as
+// having left and clears the change flag.
 // @retail 0x68350
 void simulation_take_machine_change(bool *valid, s_simulation_watcher_state *state)
 {
@@ -869,7 +866,6 @@ void simulation_take_machine_change(bool *valid, s_simulation_watcher_state *sta
 	}
 }
 
-/* gives memory back to the texture cache */
 void texture_cache_take_back_block(long a);
 
 // Gives the join buffer back. A buffer_size of -1 means that no join data is being received.
@@ -953,7 +949,7 @@ void world_enter_substate_3(c_simulation_world_state *world, long value)
 	world->joining_machine_mask = value;
 }
 
-/* whether the world is joining, running or being suspended */
+/* Joining, running and both stages of suspension count as active. */
 static inline bool world_substate_active(long substate)
 {
 	return substate >= 4 && substate <= 6 || substate == 3;
@@ -1056,8 +1052,8 @@ void __stdcall simulation_world_dispose_views(c_simulation_world_state *world)
  }
 }
 
-/* the message that tells the authority the players a client knows of (type 0x26): their mask, the mask of
-   those still in the game, and their keys */
+/* Message 0x26 tells the authority which players the client knows, which are still in the game
+   and what keys identify them. */
 struct s_simulation_player_keys_message
 {
 	dword player_mask;
@@ -1080,9 +1076,8 @@ void simulation_world_send_player_acknowledge(c_simulation_world_state *world, b
 	}
 }
 
-// Called when a view becomes established or stops being so. An established view of the authority is sent the
-// players of this client. If it is not the first one since the map began, the authority was joined anew and
-// the game restarts.
+// When the view of the authority becomes established, the client sends its player list.
+// Establishing the view again requests a game restart.
 // @retail 0x6b090
 void simulation_world_view_established(c_simulation_world_state *world, c_simulation_view *view, bool established)
 {
@@ -1098,7 +1093,7 @@ void simulation_world_view_established(c_simulation_world_state *world, c_simula
 	}
 }
 
-// Frees all views and, if the world was joining or running, puts it in its disconnected state.
+// Frees all views and moves a joining, running or suspended world to the disconnected state.
 // @retail 0x6b040
 void simulation_world_disconnect(c_simulation_world_state *world)
 {
@@ -1111,8 +1106,8 @@ void simulation_world_disconnect(c_simulation_world_state *world)
 	}
 }
 
-// Starts to run once the view of the authority is synchronized; disconnects if there is no such view or if
-// that takes longer than simulation_join_time.
+// Starts running when the authority view synchronizes. Disconnects if the view is missing or is still
+// unsynchronized when simulation_join_time expires.
 // @retail 0x69f10
 void simulation_world_client_update_joining(c_simulation_world_state *world)
 {
@@ -1162,7 +1157,7 @@ void simulation_world_client_check_give_up(c_simulation_world_state *world)
 	}
 }
 
-// Disconnects the world if its view of the authority is gone or no longer established.
+// Disconnects if the authority view is missing. Only a joining client can keep an unestablished view.
 // @retail 0x69fe0
 void simulation_world_client_check_connection(c_simulation_world_state *world)
 {
@@ -1172,7 +1167,6 @@ void simulation_world_client_check_connection(c_simulation_world_state *world)
 	simulation_world_disconnect(world);
 }
 
-/* the game's main update */
 void game_loop_tick(void);
 
 long g_simulation_halt_time;
@@ -1338,16 +1332,16 @@ bool simulation_world_player_valid(long player_index, c_simulation_world_state *
 	return result;
 }
 
-/* the establishment message (type 0x25; simulation_remote_machine_view.cpp) */
+/* Message 0x25 carries the view state and the id for this handshake. */
 struct s_simulation_view_establishment
 {
 	long state;
 	long id;
 };
 
-/* An inline copy of c_simulation_view::set_state, for simulation_world_restart_view_joins. States 0 and 1
-   have no id, state 2 takes a new one, and each later state must follow the one before it with the same id.
-   Any other change fails the view. */
+/* This inline copy of c_simulation_view::set_state lets a view restart at state 2 with any nonnegative
+   id, including its current one. States 0 and 1 have no id. Later states must advance one step at a time
+   with the same id or the view fails. */
 static inline void view_set_state(c_simulation_view *view, long new_state, long id)
 {
 	bool valid;
@@ -1381,7 +1375,7 @@ static inline void view_set_state(c_simulation_view *view, long new_state, long 
 	}
 }
 
-// Puts all views past state 2 back to it with the id they have, so that they have to join again.
+// Restarts joins for views past state 2 that have not failed. Each returns to state 2 with its current id.
 // @retail 0x69dd0
 void simulation_world_restart_view_joins(c_simulation_world_state *world)
 {
@@ -1396,10 +1390,9 @@ void simulation_world_restart_view_joins(c_simulation_world_state *world)
 	}
 }
 
-// Queues an update that a synchronous client received. An old update is ignored. One that skips a number or
-// comes while the join data is still arriving, or while the client neither runs nor catches up, means that
-// the client is out of sync. While it catches up, the queued ticks run at once. Without memory for the update
-// the simulation is halted.
+// Any update during join data reception marks the client out of sync. Otherwise old updates are ignored,
+// and a gap or a new update outside running or catch-up marks it out of sync. Catch-up runs queued ticks
+// immediately. Allocation failure requests a halt.
 // @retail 0x698e0
 bool simulation_world_queue_block(c_simulation_world_state *world, const s_simulation_block_data *data)
 {
@@ -1497,9 +1490,9 @@ void __stdcall simulation_world_create_view(short type, const s_machine_address 
 long simulation_watcher_find_machine(const s_simulation_world_owner *watcher, const s_machine_address *address);
 long samples_trimmed_mean(const long *samples, long count);
 
-// Measures the connection of a player again and returns whether it changed. Only the authority can measure: a
-// player of another machine by the view of it, a player of its own by the trimmed mean of all views. What
-// cannot be measured is 0.
+// Returns whether the statistics changed. The authority uses the remote player's view or, for a local
+// player, the trimmed mean of successful measurements. Missing readings are zero. Without an initialized
+// simulation the entry stays unchanged.
 // @retail 0x688c0
 bool simulation_update_player_connection_statistics(long player_index, s_player_connection_statistics *entry)
 {
@@ -1654,7 +1647,7 @@ void simulation_world_submit_local_actions(c_simulation_world_state *world, s_pl
 
 bool simulation_view_start_sending_state(c_simulation_view *view);
 
-/* whether a client view of this type is sent the game state from a buffer (2) or only entities (4) */
+/* Synchronous clients (2) use a join buffer. Distributed clients (4) receive entities instead. */
 static __forceinline bool view_needs_join_buffer(short type)
 {
  bool result;
@@ -1667,7 +1660,7 @@ static __forceinline bool view_needs_join_buffer(short type)
  return result;
 }
 
-/* whether the view already carries every confirmed player of the world */
+/* A view may have extra players as long as it has every confirmed player. */
 static __forceinline bool view_has_world_players(c_simulation_world_state *world, c_simulation_view *view)
 {
  dword current = view->player_mask;
@@ -1675,15 +1668,15 @@ static __forceinline bool view_has_world_players(c_simulation_world_state *world
  return (current & players) == players;
 }
 
-/* lets the entity channel of a view send; before that it reports no entities to send */
+/* The entity channel reports no entities to send until this flag is set. */
 static __forceinline void handle_table_enable(c_replication_entity_channel *table)
 {
  table->can_send = true;
 }
 
-// Takes the join of a client view one step on. Returns 0 while it goes on, 1 when all has been delivered and
-// 3 when it failed. At game time 0 the game state is not sent. Only maximum_join_buffer_count views are sent
-// the state at a time, and after a failure it waits to try again.
+// Returns 0 while joining, 1 after delivery and confirmation of all required players, or 3 when a send
+// fails at the attempt limit. Synchronous joins skip the state transfer at game time 0. Otherwise
+// maximum_join_buffer_count limits concurrent transfers and state_send_retry_time delays retries.
 // @retail 0x6a040
 long simulation_world_advance_view_join(c_simulation_world_state *world, c_simulation_view *view)
 {
@@ -1780,7 +1773,8 @@ long simulation_world_advance_view_join(c_simulation_world_state *world, c_simul
 }
 
 
-// Takes the handshake or join of every client view that is not yet in the running game one step on.
+// Advances the handshake or join for each unsynchronized client that has neither failed nor reached
+// state 5.
 // @retail 0x69d50
 void simulation_world_authority_update_late_joins(c_simulation_world_state *world)
 {
@@ -1799,8 +1793,8 @@ void simulation_world_authority_update_late_joins(c_simulation_world_state *worl
  }
 }
 
-// Takes the joins of the machines waited for one step on, and starts to run when all have ended, well or
-// not, or when simulation_join_time is over.
+// Waits for remote machines still present from the initial mask or until simulation_join_time expires.
+// A join that returns 3 counts as complete on this pass. A missing or previously failed view does not.
 // @retail 0x69c80
 void simulation_world_authority_update_joining(c_simulation_world_state *world)
 {
@@ -1831,7 +1825,7 @@ void simulation_world_authority_update_joining(c_simulation_world_state *world)
 
 void simulation_view_send_update(c_simulation_view *view, void *block);
 
-// Sends a tick update to every synchronous client view.
+// Each synchronous client view sends the update in state 5 or queues it if it holds a join buffer.
 // @retail 0x69880
 void simulation_world_send_update_to_views(c_simulation_world_state *world, void *block)
 {
@@ -1843,7 +1837,8 @@ void simulation_world_send_update_to_views(c_simulation_world_state *world, void
   simulation_view_send_update(view, block);
 }
 
-// Runs the step that fits the state of the world, as authority or client, and updates the view baselines.
+// The authority advances joins and confirms players. Clients check the connection and acknowledge
+// players. Both update the baselines of all remaining views.
 // @retail 0x68f30
 void simulation_world_update(c_simulation_world_state *world)
 {
@@ -1912,7 +1907,8 @@ struct s_world_disposal_state
  void *definitions;
 };
 
-// Disconnects the world, frees its views, players, actors and entities, and marks it unused.
+// Disconnects the world, releases its views and clears the player and actor slots. Distributed games
+// also reset the entity table and detach the event and entity records before the world becomes unused.
 // @retail 0x68e20
 void __stdcall simulation_world_dispose(c_simulation_world_state *world)
 {
@@ -1967,10 +1963,9 @@ void game_results_finish_incomplete(void);
 void simulation_world_initialize(s_simulation_world_owner *owner, void *definitions,
  s_simulation_distribution *distribution, c_simulation_world_state *world);
 
-// Turns the world of an authority into that of a client, because another machine hosts now: the world is set
-// up again for the client mode, 2 or 4, and keeps its watcher, distribution and address. Always returns true.
-// The only caller, simulation_watcher_update, never calls it for a local world or a client. The switch is
-// written this way to match the original's code.
+// simulation_watcher_update calls this only when an authority loses host status. It switches to client
+// mode 2 or 4, keeps the watcher, distribution and local address, and always returns true.
+// The switch is written this way to match the original's code.
 // @retail 0x6ae20
 bool simulation_world_become_client(c_simulation_world_state *world)
 {
@@ -2097,9 +2092,9 @@ bool game_finish_countdown_done(void);
 bool game_mode_uses_network(void);
 void __stdcall main_menu_request(long value);
 
-// Updates the simulation each frame: halts or restarts it if that was asked for, updates the watcher and the
-// world, and halts a client that is out of sync. A game that does not use the network goes back to the main
-// menu when the countdown to its end has run out.
+// Applies halt and restart requests before updating the watcher and world. A failed watcher update or
+// an out-of-sync client halts the simulation. When the finish countdown ends, a machine that decides
+// outcomes in an offline game requests the main menu.
 // @retail 0x680f0
 void simulation_update(void)
 {
@@ -2190,8 +2185,8 @@ bool __stdcall simulation_controller_get_action(s_simulation_controller *control
 bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *actor, long *index, s_unit_control_input *state);
 c_simulation_view *simulation_world_find_view_by_address(c_simulation_world_state *world, const s_machine_address *address);
 
-/* the first part of a tick update: the actions of the players and the control states of the actors, each with
-   a mask of those that are set */
+/* The first part of a tick update holds player actions and actor controls. Each mask marks the slots
+   that have input for this tick. */
 struct s_simulation_tick_controls
 {
  dword unknown00[2];
@@ -2255,10 +2250,10 @@ void __stdcall simulation_world_collect_controls(c_simulation_world_state *world
 
 void __stdcall simulation_watcher_collect_player_updates(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates);
 
-/* The layout of a tick update (0x4048 bytes):
+/* A tick update occupies 0x4048 bytes. The offsets below are relative to the start of the update.
      0x0000  its number
      0x0004  whether the simulation is running
-     0x0008  the player and actor controls (s_simulation_tick_controls), filled in only while it is running
+     0x0008  the player and actor masks and controls, filled in only while running
      0x0dd0  whether the machines changed, then their mask and addresses
      0x0e38  the number of player updates, then up to 64 of them (s_simulation_player_update)
      0x403c  whether the clients are to run the callbacks of a save
@@ -2294,8 +2289,8 @@ void simulation_world_fill_tick_update(c_simulation_world_state *world, s_simula
 		simulation_world_update_queue_pop(world, block);
 }
 
-// Gets the update of the next tick. A client is out of sync when the number, game time or random seed of the
-// update differ from its own.
+// Checks the next update against the client's expected sequence number, game time and random seed.
+// A mismatch marks the client out of sync. The repeated client test matches the original's code.
 // @retail 0x682e0
 void simulation_get_next_tick_update(s_simulation_block_data *block)
 {
@@ -2325,8 +2320,8 @@ bool __stdcall simulation_player_set_configuration(const s_simulation_player_upd
 
 // The functions called here stay calls, as in the original's code.
 #pragma inline_depth(0)
-// Applies a tick update to the game: the controls of the actors, the machines, and the players that leave,
-// swap slots, are removed, join or change. A player update that cannot be applied halts the simulation.
+// Applies actor controls, machine changes and player updates in order. A failed player update requests
+// a halt and skips the remaining players. Clients still run the save callbacks if requested.
 // @retail 0x683a0
 void __stdcall simulation_apply_tick_update(byte *block)
 {
@@ -2384,7 +2379,8 @@ void __stdcall simulation_apply_tick_update(byte *block)
 
 bool simulation_watcher_changed(s_simulation_world_owner *watcher);
 
-// Makes, applies and sends an update when the watcher has changes. It is for frames in which no ticks run.
+// Applies pending machine and player changes while the normal tick loop is stopped. The authority
+// distributes the update to clients.
 // @retail 0x681e0
 void simulation_flush_watcher_changes(void)
 {

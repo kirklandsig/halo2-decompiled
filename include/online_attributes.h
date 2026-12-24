@@ -21,8 +21,8 @@ struct s_entry_pair
 };
 typedef char assert_entry_pair_size[(sizeof(s_entry_pair) == 0x10) ? 1 : -1];
 
-/* What a search looks for: two values that are always given, and an optional minimum, maximum and count. The
-   count becomes one of eight flags, for 1 to 7 and for 8 or more. */
+/* A search always gives the playlist and the party's average level. It can also limit the lowest and
+   highest levels and specify party size. Sizes 1 to 7 each have a flag and larger parties share one. */
 struct s_range_input
 {
 	long x;
@@ -44,8 +44,8 @@ struct s_property_entry
 };
 typedef char assert_property_entry_size[(sizeof(s_property_entry) == 0x10) ? 1 : -1];
 
-/* The properties of a session that others can search for. Beside flags as a whole, each of its first seven
-   bits is sent as an attribute of its own, and one more says whether any higher bit is set. */
+/* The flags mask says which party sizes fit in the session. The service gets both the full mask and
+   eight separate attributes to match the search, one per low bit through bit 6 and one for any higher bit. */
 struct s_property_input
 {
 	long v0;

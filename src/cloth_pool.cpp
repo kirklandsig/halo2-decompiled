@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* The pool of the cloths that hang from objects (g_cloths). g_object_widget_type_table calls these
-   functions. */
+/* The object widget system uses g_object_widget_type_table to manage up to eight cloths
+   attached to objects and to look up their drawing materials. */
 
 #include <string.h>
 #include "base_definitions.h"
@@ -72,5 +72,4 @@ long __stdcall cloth_new(long tag_index, long object_index);
 void __stdcall cloth_draw_pass(long, long, long, long, long, long, void *);
 void __stdcall cloth_draw_transparent_layers(void *submission);
 
-/* an empty callback that nothing uses */
 PRIVATE void __stdcall surface_callback_empty(long, long) {}

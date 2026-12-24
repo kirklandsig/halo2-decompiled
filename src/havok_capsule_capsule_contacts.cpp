@@ -17,7 +17,7 @@ class c_havok_capsule_capsule_agent : public c_havok_tree_agent_base
 public:
 	REFERENCED_NEW_2D88A0(0x1a)
 
-	// the ids of the contacts, 0xffff for none
+	// Each unused contact slot has ID 0xffff.
 	unsigned short indices[3];
 
 	c_havok_capsule_capsule_agent(long value_) : c_havok_tree_agent_base(value_)
@@ -42,8 +42,8 @@ public:
 #endif
 };
 
-// Creates the agent of two capsules with its three contact ids unset. value is the contact manager of the
-// pair; the two sides and the query's input are not used.
+// The value argument supplies the contact manager. Creation leaves all three IDs unset and
+// ignores both bodies and the query input.
 // @retail 0x2f28b0
 c_havok_capsule_capsule_agent *__cdecl havok_capsule_capsule_agent_create(long first_side, long second_side, long input, long value)
 {
@@ -52,14 +52,13 @@ c_havok_capsule_capsule_agent *__cdecl havok_capsule_capsule_agent_create(long f
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
-// three axes and a position
 struct s_havok_capsule_segment_frame
 {
 	__m128 axes[3];
 	__m128 position;
 };
 
-// a point of a body's own space placed in the world by the body's frame
+// Transforms a point from body space to world space.
 inline __m128 havok_capsule_segment_place_point(s_havok_capsule_segment_frame const *m, __m128 const *point)
 {
 	__m128 p = *point;
@@ -70,7 +69,6 @@ inline __m128 havok_capsule_segment_place_point(s_havok_capsule_segment_frame co
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-// where a body sits: two vectors, then its frame
 struct s_havok_capsule_segment_placement
 {
 	__m128 field_0;
@@ -78,7 +76,6 @@ struct s_havok_capsule_segment_placement
 	s_havok_capsule_segment_frame frame;
 };
 
-// a capsule: its radius and the two ends of its segment
 struct s_havok_capsule_segment_shape
 {
 	void const *table;
@@ -88,7 +85,7 @@ struct s_havok_capsule_segment_shape
 	__m128 ends[2];
 };
 
-// one side of a query: a capsule, the key of the part concerned, and where it sits
+// The key identifies the part of the body involved in the query.
 struct s_havok_capsule_segment_body
 {
 	s_havok_capsule_segment_shape const *shape;
@@ -106,7 +103,6 @@ struct s_havok_capsule_segment_contact
 	__m128 field_20;
 };
 
-// what a query asks: how far away a contact still counts
 struct s_havok_capsule_capsule_update_input
 {
 	long field_0;
@@ -114,7 +110,7 @@ struct s_havok_capsule_capsule_update_input
 	float tolerance;
 };
 
-// a contact kept: its point, with the separation in the fourth term, its normal, and its id
+// The fourth component of the saved point holds the separation.
 struct s_havok_capsule_capsule_kept_contact
 {
 	__m128 point;
@@ -129,7 +125,7 @@ struct s_havok_capsule_capsule_results
 	s_havok_capsule_capsule_kept_contacts *contacts;
 };
 
-// the contact manager of the pair, which hands the contacts' ids out and takes them back
+// The pair's contact manager assigns IDs and takes them back when contacts expire.
 class c_havok_capsule_capsule_contact_owner
 {
 public:
@@ -138,14 +134,14 @@ public:
 	virtual void release_id(unsigned short id) {}
 };
 
-// the sum of a vector's first three terms, in the first
+// The first component receives the sum of x, y and z.
 inline __m128 havok_capsule_segment_sum_xyz(__m128 const &v)
 {
 	__m128 const *terms = &v;
 	return _mm_add_ss(_mm_shuffle_ps(*terms, *terms, 0xaa), _mm_add_ss(_mm_shuffle_ps(*terms, *terms, 0x55), *terms));
 }
 
-// the sum of the products of two vectors' first three terms
+// The dot product ignores the fourth component.
 inline float havok_capsule_segment_dot(__m128 const &a, __m128 const &b)
 {
 	float result;
@@ -153,14 +149,12 @@ inline float havok_capsule_segment_dot(__m128 const &a, __m128 const &b)
 	return result;
 }
 
-// a vector of four copies of a float
 inline __m128 havok_capsule_segment_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// a vector scaled by a float
 inline __m128 havok_capsule_segment_scale(float scale, __m128 const &v)
 {
 	return _mm_mul_ps(havok_capsule_segment_splat(scale), v);
@@ -177,12 +171,9 @@ __forceinline void havok_capsule_segment_normalize(__m128 &vector)
 	vector = _mm_mul_ps(_mm_shuffle_ps(scale, scale, 0), normal);
 }
 
-// Finds the contacts of a capsule and a segment of the given radius. The closest points of the two segments
-// give the first one. When the segments are close to parallel, their starts and their ends give up to two
-// more. A contact's point lies on the surface around the segment, and its normal points from the segment to
-// the capsule. The bits of clamped tell which ends the closest points were held to: 1 the capsule's end, 2
-// its start, 4 the segment's end, 8 its start. The capsule's ends are exchanged first when the two directions
-// are opposed.
+// The closest points on the two segments give the first contact. Nearly parallel segments can give
+// two more contacts near their ends. The normal usually points from the supplied segment toward
+// the capsule, placing the contact on the surface around the supplied segment.
 __forceinline void havok_capsule_segment_find_contacts(s_havok_capsule_segment_body const *body, __m128 const *segment, float radius, s_havok_capsule_segment_contact *points)
 {
 	s_havok_capsule_segment_shape const *capsule = body->shape;
@@ -203,6 +194,7 @@ __forceinline void havok_capsule_segment_find_contacts(s_havok_capsule_segment_b
 	__m128 other_direction = _mm_sub_ps(segment[1], other_start);
 	float along = havok_capsule_segment_dot(direction, other_direction);
 	float cosine = along;
+	// Reverse the capsule axis if necessary so the two starts correspond.
 	if (along < 0.0f)
 	{
 		cosine = -along;
@@ -222,6 +214,8 @@ __forceinline void havok_capsule_segment_find_contacts(s_havok_capsule_segment_b
 	float const determinant = (float)fabs(product - cosine_squared);
 	float numerator = other_length_squared * offset_along - offset_along_other * cosine;
 	float fraction;
+	// Mask values 1 and 2 mark the capsule's end and start after any reversal.
+	// Mask values 4 and 8 mark the supplied segment's end and start.
 	int clamped;
 	if (numerator * determinant >= determinant * determinant)
 	{
@@ -285,7 +279,7 @@ found:
 	{
 		float const distance = (float)sqrt(distance_squared);
 		points->normal = between;
-		// The segments meet: the normal is at right angles to the capsule's segment.
+		// When the points nearly coincide, choose a normal perpendicular to the capsule axis.
 		if (distance_squared < 1.192092896e-07f)
 		{
 			float minimum = fabsf(direction.m128_f32[0]);
@@ -422,9 +416,8 @@ typedef void *(__fastcall *constructor_proc)(void *);
 void __stdcall vector_constructor_iterator(void *array, unsigned size, int count, constructor_proc constructor);
 void *__fastcall havok_noop_constructor(void *object);
 
-// Finds the contacts of the two capsules and adds those within the tolerance to the results. Each of the
-// three keeps the id that the contact manager gave it as long as it is found, and gives the id back after
-// that. A contact for which the manager has no id is left out.
+// Each slot keeps its ID while its separation stays strictly below the tolerance and releases it
+// otherwise. Only contacts with an ID from the contact manager enter the results.
 // @retail 0x2f3030
 void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(s_havok_capsule_segment_body const *a, s_havok_capsule_segment_body const *b, s_havok_capsule_capsule_update_input const *input, s_havok_capsule_capsule_results *results)
 {

@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Script globals share a pool of eight-byte slots. The first 1,053 mirror engine values.
+/* Script globals share a pool of eight-byte slots. The first 1,053 are reserved for external globals.
    The scenario's globals occupy the slots that follow. */
 
 #include "base_definitions.h"

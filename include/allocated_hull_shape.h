@@ -10,7 +10,7 @@
 
 void __cdecl havok_shape_block_free(void *block);
 
-// the lowest and the highest corner of the box around the points
+// The two corners give the minimum and maximum coordinates of the hull points.
 struct s_havok_hull_bounds
 {
 	__m128 lower;
@@ -38,7 +38,7 @@ struct s_havok_hull_bounds_vector
 	}
 };
 
-// four points: their x, their y and their z
+// Each vector holds one coordinate for all four points in the block.
 struct s_havok_hull_point_block
 {
 	__m128 x;
@@ -59,7 +59,6 @@ struct s_havok_hull_vertex_array
 	s_havok_hull_vertex_array() : data(storage), size(0), capacity_and_flags(3 | 0x80000000) {}
 	~s_havok_hull_vertex_array();
 
-	// stores the coordinates of point i in its block
 	void set_point(unsigned int i, float const *point)
 	{
 		data[i >> 2].x.m128_f32[i & 3] = point[0];
@@ -68,14 +67,13 @@ struct s_havok_hull_vertex_array
 	}
 };
 
-// planes given by their address and count
 struct s_havok_hull_plane_view
 {
 	__m128 const *planes;
 	long count;
 };
 
-// the hull's own planes; the top bit of the capacity is as in s_havok_hull_vertex_array
+// The hull owns a copy of the planes. The capacity uses the same top bit as s_havok_hull_vertex_array.
 struct s_havok_hull_plane_array
 {
 	__m128 *data;
@@ -85,7 +83,7 @@ struct s_havok_hull_plane_array
 	s_havok_hull_plane_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
 	~s_havok_hull_plane_array();
 
-	// copies the planes, into new storage for exactly that many when there is not enough room
+	// If the planes do not fit, the new allocation holds exactly the source count.
 	__forceinline void assign(s_havok_hull_plane_view const &source)
 	{
 		long const &count = source.count;
@@ -165,7 +163,7 @@ typedef char assert_allocated_hull_size[(sizeof(c_shape_arrays) == 0xe0) ? 1 : -
 
 typedef char assert_hull_block_stride[sizeof(s_havok_hull_point_block) == 48 ? 1 : -1];
 
-// the inline destructors of the two arrays
+// Both array destructors are defined inline.
 #include "../src/havok_hull_block_release.cpp"
 #include "../src/havok_hull_plane_storage_release.cpp"
 

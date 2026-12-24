@@ -1183,10 +1183,9 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
     data[0x1bc] = 0;
 }
 
-/* Opens the files of the six cache slots when the game starts, and deletes any files of the slots 6 to 19. A
-   file of the wrong size is resized and gets an empty header, and the first such file also has the files of
-   all slots after it deleted. The header in memory is cleared for each slot whose map is not valid. The
-   campaign shared map in slot 1 must also have the same identifier as the map file it is a copy of. */
+/* Opens six cache slots and deletes slots 6 through 19. The first size mismatch also deletes all later
+   slots before resizing begins. Invalid maps lose their in-memory headers. Slot 1 must match the
+   campaign shared map's identifier on disk. */
 // @retail 0x213970
 void cache_files_open_slots(void)
 {
@@ -1225,6 +1224,7 @@ void cache_files_open_slots(void)
                 if (resized)
                 {
                     dword bytes_written;
+                    /* Only the four strings are initialized before the whole header is written. */
                     s_cache_header empty_header;
                     cache_header_initialize_strings(&empty_header);
                     function_1a1050_no_flush(*handle, &empty_header, 0x800, 0, 0, 6, &bytes_written, &done);
@@ -1297,9 +1297,8 @@ void xbox_open_system_menu(long page, dword context, dword parameter1, dword par
 #pragma inline_depth(0)
 #pragma optimize("s", on)
 #pragma optimize("y", off)
-// While the error is active, unpacks the image for the console's language if it is not in memory, and opens
-// the dashboard when button 0 or 12 is down on any gamepad. The borrowing of memory is repeated until it
-// succeeds.
+// Saves the language on the first active update. If the image is missing, retries the memory request
+// until it succeeds, then unpacks the image. Button 0 or 12 on any gamepad opens the dashboard.
 // @retail 0x2133a1
 void disc_error_update(void)
 {

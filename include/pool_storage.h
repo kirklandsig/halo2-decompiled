@@ -16,9 +16,9 @@ struct s_pool_storage
     } flags;
     /* the address of the block, which has 0x23000 bytes */
     dword base;
-    /* the bytes in use: the next piece starts at base + size */
+    /* The next allocation starts at base + size before alignment. */
     long size;
-    /* a checksum over the sizes of the pieces, in the order they were cut */
+    /* The checksum includes each allocation's size and padding in allocation order. */
     dword checksum;
 };
 

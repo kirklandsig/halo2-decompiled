@@ -49,7 +49,7 @@ struct s_function_data
 	long size;
 	s_function_header *header;
 
-	/* the larger end of the function's output range */
+	/* A numeric curve can store its larger endpoint in minimum. Color curves always return 1 here. */
 	real get_range_maximum()
 	{
 		real minimum = (header->type == 0) ? header->minimum : 0.0f;

@@ -175,7 +175,7 @@ inline long async_task_submit(long priority, s_async_task *task, long category, 
 	return async_task_queue(node);
 }
 
-// Counts the tasks in the work list.
+// The count includes a running task because it stays on the list until its callback finishes.
 // @retail 0x120bf0
 inline long async_count_pending_tasks(void)
 {

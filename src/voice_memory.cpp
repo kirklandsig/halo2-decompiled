@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* The memory of the voice chat: its pool in physical memory and the voice engine, set up anew for each stage
-   of the game. */
+/* Selects the voice mode when the game changes memory stages. Full voice chat reserves a pool in physical
+   memory and starts the voice engine if needed. */
 
 #include "base_definitions.h"
 #include "loop_allocator.h"
@@ -10,7 +10,7 @@
 
 c_physical_memory_source g_voice_physical_memory_source;
 
-// Takes the memory from the current stage; it is given back when the stage ends.
+// Takes the memory from the current stage. It is given back when the stage ends.
 // @retail 0x531b0
 void *c_physical_memory_source::allocate(long size)
 {
@@ -80,7 +80,7 @@ void __stdcall voice_memory_initialize(long stage)
 	}
 }
 
-// Clears the pool's header and gives its memory back to where it came from.
+// Clears the pool header. The physical memory source leaves the pages allocated until the stage ends.
 PRIVATE __forceinline void voice_pool_release(s_loop_allocator *pool)
 {
  c_memory_source *memory_source = pool->source;
@@ -88,7 +88,7 @@ PRIVATE __forceinline void voice_pool_release(s_loop_allocator *pool)
  memory_source->release(pool);
 }
 
-// Disposes the voice engine and releases the voice pool.
+// Only stages with a voice pool shut down the engine here.
 // @retail 0x533e0
 void voice_memory_dispose(void)
 {

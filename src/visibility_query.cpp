@@ -77,8 +77,8 @@ struct s_visibility_sphere_view
 short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters);
 #include "array_sort.h"
 
-// Fills the cluster list of a query with the clusters that its sphere reaches from its own cluster, and sorts
-// it. With a radius of 0 that is only its own cluster. Clusters found this way have no view volumes.
+// Finds reachable clusters and builds a lookup sorted by cluster index. A nonpositive radius
+// keeps just the starting cluster. Only the first view's volume count is cleared for each entry.
 // @retail 0x132d60
 void visibility_find_clusters_in_sphere(s_visibility_sphere_view *data)
 {
@@ -118,9 +118,9 @@ void visibility_find_clusters_in_sphere(s_visibility_sphere_view *data)
 	sorter.sort_4byte(data->context->order, data->context->count, visibility_cluster_sort_compare, data->context);
 }
 
-/* A list of found items; the functions that are missing here are in frustum_projection.cpp. longs_a holds the
-   index of the item, shorts_b its flags (visibility_pack_entry_flags) and shorts_d the index of its cluster
-   mask, or NONE for an item that needs none. longs_c is always 0. One place of the list always stays free. */
+/* Each entry has an item index in longs_a, flags from visibility_pack_entry_flags in shorts_b and a
+   cluster mask index or NONE in shorts_d. These queries store zero in longs_c and leave one slot free.
+   frustum_projection.cpp defines the constructor and list operations. */
 class c_entry_list
 {
 public:
@@ -148,7 +148,7 @@ public:
 	short *shorts_d;
 };
 
-/* the size in bytes of the record of an overlap between two view volumes */
+/* Each record describes an overlap between two view volumes. Its size is in bytes. */
 #define k_bit_vector_pool_record_size 0x9c
 
 struct s_frustum_set_view;
@@ -170,8 +170,8 @@ struct s_visible_light_view
 	byte unknown4a[0x110 - 0x4a];
 };
 
-// Adds a light to the query, if it is bright enough, not met yet in this query and in reach. section_index is
-// the place of its cluster among the found ones, and visible skips the test of its sphere.
+// Adds a bright enough light once per query. section_index identifies its cluster in the results.
+// visible skips the sphere test. Flag 0x80 keeps lights even when the sphere test fails.
 // @retail 0x132a30
 void visibility_add_light(s_bit_vector_pool *data, long index, long section_index, bool visible)
 {
@@ -207,9 +207,9 @@ PRIVATE __forceinline real point_get_distance_in_doubles(point3f const *first_po
 	return sqrt(delta_z * delta_z + delta_y * delta_y + delta_x * delta_x);
 }
 
-// Tells whether the sphere of an item is in reach of the query. contained says that it lies in reach as a
-// whole; for the camera, spheres with a radius of up to 2.5 pass as contained, which saves the test of their
-// parts. first and second are false when there is a filter and its list does not have the item.
+// Tests whether the sphere is in reach. A camera frustum treats a passing sphere of radius at most 2.5
+// as contained so its parts need no further tests. For a passing sphere with an active filter list,
+// first and second both report list membership. Otherwise both stay true.
 // @retail 0x132e60
 bool visibility_sphere_check_against_query(s_bit_vector_pool *data, point3f const *center, real radius,
 	c_entry_list *list, long index, short section, bool visible, bool *contained, bool *first, bool *second)
@@ -255,9 +255,9 @@ struct s_visibility_view_volume
 
 void location_find_for_position(s_location *location, point3f const *point);
 
-// Stores the cameras, sphere, plane and filter of a query and returns how it finds its clusters (query_type).
-// The camera with flag 0x80 goes by the visibility bits of the level. A query with a radius below 3 uses its
-// sphere, unless flag 0x100 is set.
+// Sets up the query and returns the cluster search method. Camera flag 0x80 selects level visibility
+// bits (2). Otherwise a query with views uses portals (0) if the radius is at least 3 or flag 0x100 is
+// set. All other queries use the sphere (1).
 // @retail 0x132b80
 long visibility_query_begin(s_bit_vector_pool *data, long mode, s_visibility_view_volume const *frusta,
 	long cluster, long count, dword flags, void *filter, point3f const *center, real radius,
@@ -309,8 +309,8 @@ long visibility_query_begin(s_bit_vector_pool *data, long mode, s_visibility_vie
 	return data->query_type;
 }
 
-/* Takes the memory for a number of bits from the query. When too little is left, the result is the start of
-   that memory, which is then shared. It is NULL only for no bits. */
+/* A nonpositive bit count returns NULL. If the request would fill or exceed the 512 words in the pool,
+   the result points to the start of the pool and can overlap earlier allocations. */
 // @retail 0x1332b0
 dword *visibility_allocate_bit_vector(long bit_count, s_bit_vector_pool *data)
 {
@@ -391,7 +391,7 @@ inline real real_from_half_float(word value)
 	return result.decoded_number;
 }
 
-// Allocates the four item lists and the records of a query by the given sizes.
+// Allocates the query lists and overlap records. A zero size omits the light list or the records.
 // @retail 0x134980
 void visibility_query_allocate(s_bit_vector_pool *data, s_bit_vector_pool_sizes const *sizes, void *context)
 {
@@ -558,8 +558,8 @@ real cosine_transition_evaluate(real x)
 	return 0.0f > transition_cosine(x) ? 0.0f : (transition_cosine(x) > 1.0f ? 1.0f : transition_cosine(x));
 }
 
-/* Tells which sides of the query's plane a sphere touches. It is both when the sphere crosses the plane or
-   the query has none. */
+/* Tells which sides of the query's plane a sphere touches. Both sides count if the sphere touches or crosses
+   the plane or the query has none. */
 // @retail 0x132fd0
 void visibility_get_plane_sides(s_bit_vector_pool const *data, point3f const *center, bool *behind, bool *in_front, real radius)
 {
@@ -641,9 +641,9 @@ struct s_visibility_object_header
 	s_visibility_object *object;
 };
 
-// Adds an object in reach to the query, or marks one more cluster for an object that is already in it. flag_a
-// says that the cluster has the view's planar fog, and flag_b that the object belongs to the sky and needs no
-// test. An object with flag 0x10000 casts no shadow. Only objects with lightmap models get a cluster mask.
+// Adds an object or updates its flags and mask. A mask requires lightmap models and a clear containment bit.
+// flag_a marks the view's planar fog and flag_b marks sky objects, which skip the frustum test.
+// In light and shadow queries object flag 0x10000 clears the shadow flag.
 // @retail 0x133050
 void visibility_add_object(s_bit_vector_pool *data, long object_index, short section, bool flag_a, bool flag_b)
 {
@@ -767,8 +767,8 @@ short visible_geometry_add(long geometry, dword flags,
     bool outside, bool whole, bool first_component, real first_opacity, real second_opacity,
     real depth, word level, point3f const *position, real radius);
 
-// Adds each found cluster to the visible geometry list with its size on the screen in pixels, taken from the
-// sphere around its box. A cluster nearer than 0.1 units counts as 0.1 units away.
+// Estimates each cluster's pixel diameter from the sphere around its box. The calculation uses the
+// absolute depth of the center in camera space, with a minimum of 0.1 units.
 // @retail 0x133390
 void visibility_submit_clusters(s_bit_vector_pool const *data)
 {
@@ -803,9 +803,8 @@ void visibility_submit_clusters(s_bit_vector_pool const *data)
 	}
 }
 
-// Adds each found instance to the visible geometry list. It fades out as its size on the screen falls from 32
-// to 25 pixels, where instances with a radius below 0.13 count as 1.75 times as large. One that is gone gets
-// the flag 1 in the list.
+// Instances fade out as their projected diameter falls from 32 to 25 pixels. Those with a radius below
+// 0.13 count as 1.75 times as large. Zero byte opacity sets bit 0 in the query list and skips submission.
 // @retail 0x133520
 void __stdcall visibility_submit_instances(s_bit_vector_pool *data)
 {
@@ -867,7 +866,6 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 	return false;
 }
 
-/* the instance list of the query's filter, or NULL without a filter */
 static inline c_entry_list *visibility_filter_instance_list(s_bit_vector_pool const *data)
 {
 	if (!data->filter)
@@ -875,9 +873,8 @@ static inline c_entry_list *visibility_filter_instance_list(s_bit_vector_pool co
 	return *(c_entry_list **)((byte *)data->filter + 0x18);
 }
 
-// Adds the found clusters, and the instances in them that are in reach, to the lists of a query. With a
-// filter, a cluster that has surfaces but is not in the filter's list is left out together with its
-// instances.
+// Marks each found cluster before filtering. Only clusters with surfaces enter the list. If the filter
+// excludes such a cluster, its instances are skipped too. Flag 0x20 skips the entire pass.
 // @retail 0x134390
 void __stdcall visibility_gather_clusters_and_instances(s_bit_vector_pool *data)
 {
@@ -990,7 +987,8 @@ struct s_visibility_link
 	long object_index;
 	long next;
 };
-/* Returns the object or light of a link and moves on to the next link; NONE at the end of the chain. */
+
+/* Returns the current object or light and advances the link. An empty chain returns NONE. */
 __forceinline long visibility_next(s_record_pool *pool, long *next)
 {
 	long result;
@@ -1008,9 +1006,9 @@ __forceinline long visibility_next(s_record_pool *pool, long *next)
 	return result;
 }
 
-// Goes through the objects and lights of each found cluster and adds those in reach to the query. The camera
-// also gets the lights of the player's first person view that lie in no cluster. The objects in the cluster
-// of the view's sky belong to the sky and are always added.
+// Collects objects and lights from the found clusters. The camera also checks up to four first person
+// lights to find those outside all clusters. When object collection is enabled, objects from the sky cluster
+// bypass the frustum test.
 // @retail 0x132220
 void __stdcall visibility_gather_objects_and_lights(s_bit_vector_pool *data)
 {
@@ -1170,10 +1168,9 @@ struct s_visible_cluster_collection;
 void __stdcall visibility_find_clusters_through_portals(long camera_count, byte *cameras, long cluster_index, s_visible_cluster_collection *collection);
 void visibility_find_potential_clusters(long cluster_index, s_visible_cluster_collection *collection, byte const *camera);
 
-// Runs a visibility query and makes it the one whose results the renderer collects. mode is 0 for the camera,
-// 1 for a light and 2 for the shadow of an object; the last two share a query. frusta holds count cameras,
-// center and radius are the sphere of the query, and cluster is where it starts, or NONE to find it from the
-// center. flags are the query_flags of s_bit_vector_pool.
+// Runs the renderer's query for a camera (mode 0), light (1) or object shadow (2). Lights and shadows
+// share a query. Portal and sphere searches look up a missing cluster from center. The visibility bit
+// search uses cluster directly, so NONE gives no clusters.
 // @retail 0x1320f0
 s_bit_vector_pool *visibility_query_run(long mode, long flags, byte const *frusta, long count,
 	byte const *center, real radius, void *filter, bool use_plane, real plane_offset, long cluster)

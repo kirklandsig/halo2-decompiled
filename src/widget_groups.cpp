@@ -45,10 +45,9 @@ struct s_bitmap_group_view
 	s_bitmap_element *bitmaps;
 };
 
-// Makes a widget that shows a bitmap or, when the definition says so, a plain progress bar. A bar starts with
-// no width. A bitmap takes its size from the tag's first image, even if the definition picks another one; y
-// grows upward, so the bottom is the top less the height. The jumps, the small structs and the volatile are
-// written this way to match the original's code.
+// A progress bar starts with zero width and uses the definition's height directly as its bottom edge.
+// A bitmap uses the first image's size even if another image is selected. Its bottom is below its top
+// by the image height because y increases upward. The jumps, small structs and volatile match the original.
 // @retail 0x2b01eb
 c_ui_image::c_ui_image(s_bitmap_block *definition) :
 	c_ui_widget(8, 0),
@@ -115,7 +114,6 @@ bounds_done:
 	layer = definition->layer;
 }
 
-// Makes a widget that shows a model, with the bounds that its definition gives.
 // @retail 0x2b0b5e
 c_ui_model_view::c_ui_model_view(s_model_block *definition) :
 	c_ui_widget(7, 0),
@@ -259,10 +257,9 @@ void emblem_widget_set_appearance(s_picture_widget_view *widget, short b, short 
 hsv3f *red_green_blue_to_hue(color3f const *rgb, hsv3f *hsv);
 color3f *hue_to_red_green_blue(hsv3f const *hsv, color3f *rgb);
 
-/* Shows an item in the children of its group widget. Emblems take the item's appearance. Bitmaps and texts
-   are known by the string ID of their role: 0x1400069a is the icon in the player's or team's color,
-   0x0900069c the icon of the item's range, 0x0e00069b what only a placeholder item shows, and 0x0b000698 the
-   item's text. A child whose part of the item is missing is hidden. */
+/* The item's appearance supplies the emblem. String IDs select the roles of bitmaps and text.
+   The color icon uses 0x1400069a, the range icon uses 0x0900069c and the item's text uses 0x0b000698.
+   For both text and bitmaps, 0x0e00069b makes visibility follow widget_item_shows_placeholder. */
 // @retail 0x2afeae
 void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 {
@@ -361,6 +358,7 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 							widget->is_visible = false;
 							break;
 						}
+						/* Try the screen string first, then inline text, then the stored pointer. */
 						if (text_id != NONE)
 							((c_label_widget_base *)widget)->widget_text_set_from_screen(text_id);
 						else if (text)
@@ -368,7 +366,7 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 						else
 							widget->widget_get_text_buffer()->set_text((word *)text_address);
 
-						/* an item without a color gives its text a pale shade of the player's or team's */
+						/* Without an explicit text color, only the hue comes from the first color. */
 						color3f color;
 						if (TEST_FIELD_BIT(item->has_color))
 							color = item->color;
@@ -393,9 +391,9 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 	}
 }
 
-/* Creates the widgets of a group's definition as children of the widget, moved to the point. Bitmaps and
-   emblems are also moved up by their height. The moved bounds of a grid's groups are worked out but not
-   stored, as in the original; those groups place themselves. */
+/* Positions the group's children relative to the given point. Bitmaps and emblems also move up by
+   their height. Nested groups place themselves. The extra height adjustment for them affects only
+   a local copy of their bounds, as in the original. */
 // @retail 0x2bacbc
 void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition *group, s_widget_point *point)
 {

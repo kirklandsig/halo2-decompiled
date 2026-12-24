@@ -43,8 +43,8 @@ void c_havok_placed_query_shape::havok_query_shape_get_description(s_havok_place
 	description->transform.translation = transform.translation;
 }
 
-// The game calls this through the rigid body interface for a placed query shape.
-// Use the world's collision tolerance when finding overlaps at the new pose.
+// Here the rigid body pointer refers to a placed query shape. The shape must belong to a world
+// because the new bounds include that world's collision tolerance.
 // @retail 0x3126f0
 void hkRigidBody::pose_write(hkTransform const &transform)
 {

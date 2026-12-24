@@ -16,7 +16,7 @@ void __cdecl havok_memory_copy_bytes(void *destination, void const *source, long
 // Capacity counts elements and element_size counts bytes.
 void __cdecl havok_array_set_capacity(void *array, long capacity, long element_size);
 
-// Doubling an empty buffer with zero capacity makes room for one element.
+// The new capacity is twice the current element count, or one if the array is empty.
 void __cdecl havok_array_double_capacity(void *array, long element_size);
 
 // Macros keep the typed operations inline to match the original code.

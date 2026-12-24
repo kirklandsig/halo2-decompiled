@@ -15,22 +15,21 @@ enum e_file_reference_flags
 	_file_reference_flag_is_file = 1 << 0 /* clear for a directory */
 };
 
-/* The flags of file_ref_open. Only the last one set of the four from temporary to sequential_scan has an
-   effect. */
+/* Of bits 5 through 8, file_ref_open uses only the highest set bit. */
 enum e_file_open_flags
 {
 	_file_open_flag_read = 1 << 0,
 	_file_open_flag_write = 1 << 1,
 	_file_open_flag_append = 1 << 2, /* starts at the end of the file */
 	_file_open_flag_share_read = 1 << 3, /* lets others read while it is open for writing */
-	_file_open_flag_silent = 1 << 4, /* a failure leaves the system's last error as it is */
+	_file_open_flag_silent = 1 << 4, /* Skips clearing the system error on failure. */
 	_file_open_flag_temporary = 1 << 5,
 	_file_open_flag_delete_on_close = 1 << 6,
 	_file_open_flag_random_access = 1 << 7,
 	_file_open_flag_sequential_scan = 1 << 8
 };
 
-/* why file_ref_open failed */
+/* These codes describe failures to open the file. A failed append seek leaves the code at zero. */
 enum e_file_open_error
 {
 	_file_open_error_none = 0,

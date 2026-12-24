@@ -17,8 +17,8 @@ inline real magnitude2d(vector2f const *v)
 	return (real)sqrt(v->i * v->i + v->j * v->j);
 }
 
-/* makes the vector unit length and returns the length it had; a vector shorter than 0.0001 stays as it is
-   and gives 0 */
+/* Returns the original length and scales the vector to unit length. A vector shorter than 0.0001
+   stays unchanged and returns 0. */
 inline real normalize2d_fast(vector2f *v)
 {
 	real magnitude = magnitude2d(v);
