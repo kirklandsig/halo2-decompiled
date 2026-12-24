@@ -8536,7 +8536,7 @@ static int port_vk_shapes_give(int index)
    processor does so in every thread that makes pipelines) */
 static void port_vk_memory_back(void)
 {
-#if !defined(_WIN32)
+#if !defined(_WIN32) && !defined(PORT_APP)
 	extern int malloc_trim(size_t);
 	if (port_vk_processor)
 		malloc_trim(0);

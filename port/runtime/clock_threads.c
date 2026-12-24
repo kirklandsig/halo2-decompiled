@@ -403,6 +403,9 @@ static void *port_thread_start(void *argument)
 	   is reported (host_faults.h; nothing to do on Windows, where the host
 	   layer's thread start keeps the start-up's room) */
 	port_host_fault_stack();
+#ifdef PORT_APP
+	PORT_APP_WORD(thread->parameter);
+#endif
 	thread->routine(thread->parameter);
 	pthread_mutex_lock(&thread->lock);
 	thread->finished = 1;

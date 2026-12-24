@@ -14,7 +14,8 @@
    What stays high is what the C library keeps for itself (stdin, a text of strerror, a struct of localtime): the port
    must not hand such an address to the game.
 
-   For tests: a stack is not given back when its thread ends. */
+   The standalone programs keep finished stacks. The app uses the heap here
+   under private names and gives stacks back in app_threads.c. */
 
 #define _GNU_SOURCE
 #include <errno.h>
@@ -25,11 +26,25 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
+#ifdef PORT_APP
+#include "app_internal.h"
+#define HEAP port_app_heap
+#define STACKS PORT_STACK_BASE
+#else
 #define HEAP 0x20000000u
 #define STACKS 0x40000000u
 #define STACKS_END 0x50000000u
+#endif
 #define GRAIN 0x100000u /* the heap grows by this much */
 
+#ifdef PORT_APP
+/* The app holds both ranges before the first allocation. A heap that
+   grows into its next megabyte cannot displace a neighbour. */
+static void *port_low_map(uintptr_t at, size_t size)
+{
+	return mprotect((void *)at, size, PROT_READ | PROT_WRITE) ? NULL : (void *)at;
+}
+#else
 static void *port_low_map(uintptr_t at, size_t size)
 {
 	void *memory = mmap((void *)at, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
@@ -41,9 +56,11 @@ static void *port_low_map(uintptr_t at, size_t size)
 	return memory == MAP_FAILED ? NULL : memory;
 }
 
+#endif
+
 /* The loader must supply the heap from process start. Otherwise a
    strdup or fopen inside libc could give the game a high address. */
-#ifndef PORT_LOW_IMAGE
+#if !defined(PORT_LOW_IMAGE) || defined(PORT_APP)
 /* ---- the heap: blocks of a power of 2, each size with a list of those given back ---- */
 
 struct port_low_block
@@ -53,7 +70,17 @@ struct port_low_block
 };
 
 static char port_low_busy;
+#ifdef PORT_APP
+uintptr_t port_app_heap;
+static uintptr_t port_low_at, port_low_end;
+
+void port_app_heap_start(uintptr_t base)
+{
+	port_app_heap = port_low_at = port_low_end = base;
+}
+#else
 static uintptr_t port_low_at = HEAP, port_low_end = HEAP;
+#endif
 static struct port_low_block *port_low_spare[32];
 
 static void port_low_lock(void)
@@ -199,6 +226,7 @@ void port_pages_unlock(void)
 	pthread_mutex_unlock(&port_pages_mutex);
 }
 
+#ifndef PORT_APP
 /* ---- the stacks ---- */
 
 #ifdef PORT_LOW_LINK
@@ -311,4 +339,5 @@ int main(int count, char **words)
 	pthread_join(thread, NULL);
 	return port_low_status;
 }
+#endif
 #endif

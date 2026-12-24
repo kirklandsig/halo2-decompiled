@@ -204,27 +204,16 @@ of their own), and everything that takes more than one thread.
 
 ## 64-bit ARM with addresses of 4 bytes
 
-The game's records and its map files hold addresses of 4 bytes, so its code has to keep
-them whatever the processor. That does not need a 32-bit processor: an address below 4 GB
-fits in 4 bytes, and a 64-bit register takes it with zeros above. So the game's objects
-are 64-bit code that keeps 4 bytes for an address wherever it lies in memory. The port's
-C code that deals with the system stays ordinary 64-bit C and hands the game
-addresses from below 4 GB only. The Apple Silicon port by alosec works the same way.
+The game keeps four-byte addresses in its records and maps. It runs as 64-bit
+code with everything it can point to below 4 GB. As in alosec's Apple Silicon
+port, the C that talks to the system still uses native addresses.
 
-### Which way makes the objects
-
-| Way | Result |
-| --- | --- |
-| clang's own target of this kind, `arm64_32-apple-watchos` | the right code in another system's object format (Mach-O). `lld` for Linux: "unknown file type"; `llvm-objcopy` does not turn it into ELF. And it has the host's class layout, not Microsoft's |
-| clang for Linux with the environment `_ilp32` | clang does not know it: pointers of 8 bytes, and then an error over the layout. The code writer behind it does know it |
-| that code writer (`llc`), straight to an object | an object of the 32-bit kind (ELFCLASS32), which `lld` does not link with 64-bit ones |
-| **the same, to assembly text, and clang's assembler for 64-bit Linux** | ordinary 64-bit objects. An address in data is `.word NAME`, for which a 64-bit object has a relocation too; the linker refuses one that does not fit |
-
-The last is what `probe.py --target arm64-32 --objects` does. Its first step is the 32-bit
-build's: clang's intermediate form for a Windows program on ARM, where every size and
-offset is Microsoft's. `arm64.py` turns that into the new processor's (its head says how)
-and changes what the two do in different ways. All 1,833 game files compile, in about a
-minute on six processors. The code is a tenth larger than for 32-bit ARM.
+`probe.py --target arm64-32 --objects` starts with clang's intermediate form for
+Windows on ARM to keep Microsoft's layout. `arm64.py` adapts it for AArch64.
+The ILP32 code writer in `llc` produces assembly and clang's 64-bit Linux
+assembler makes ordinary ELF64 objects. Going straight to objects gives ELF32,
+which the linker cannot mix with ELF64. In data a `.word NAME` relocation
+makes the linker check that an address fits.
 
 ### How the two kinds of code call each other
 
@@ -234,7 +223,7 @@ optimiser.
 | What goes over | How |
 | --- | --- |
 | whole numbers, 64-bit numbers, floats, `bool`, `short` | as between two C functions: eight registers for numbers, eight for floats, then the stack. The side that receives a narrow one widens it itself |
-| an address | as a number with zeros above. It has to lie below 4 GB: there is no check, and a higher one loses its upper half when the game stores it |
+| an address | zero above bit 31. The app checks native pointer returns and stores before the game takes the low word |
 | a function's address, either way | the same; both sides' code lies in the low image, placed there by Linux or by `loader.c` |
 | a record of up to four floats, by value or returned | as between two C functions |
 | another record by value | its words, 4 bytes each, one after another: the C side has to take them so |
@@ -271,12 +260,12 @@ field written through an output argument, the first word of a sound stream and
 each entry of its table. The host widens these words on reading them. A host-only
 record keeps its native pointers. The operating system sees its ordinary records
 and calls. File handles index the runtime's table. A C stream is opaque and its
-address must fit in a game word. The port checks this on open and widens signed
-file offsets on seek. A game argument list goes to the port's formatter.
+address must fit in a game word. The programs check this on open. The app uses a low handle.
+Both widen signed file offsets on seek. A game argument list goes to the port's formatter.
 
 The link keeps the system's constructors separate. It puts the game's list in
 `game_starts`, changes the game's entry name and starts it on a low stack after
-running that list. The heap grows from 0x20000000 towards 0x40000000. Stacks start
+running that list. In the two programs the heap grows from 0x20000000 towards 0x40000000. Stacks start
 there and end before 0x50000000. The thread wrapper sets the stack before calling
 the system library. A game callback needs both low code and a stack like this.
 New anonymous allocations try below 2 GB first, then between 0x84000000 and
@@ -351,18 +340,53 @@ This exercises the alignment of the two graphics views too. On a 16 KB kernel
 the last 4 KB of the game's range share a page with the picture and cannot
 be protected separately. A real kernel of that kind remains to be tried.
 
-### How far the 64-bit program comes
+### A library loaded by a running app on 64-bit Linux
 
-All 1,833 files of the game and 97 port files including the two checks compile.
-The link also builds 74 replacement units, the low memory code and the sound
-call counter. It joins 34 names with none missing. As on 32-bit ARM, the two
-unused compression stream calls have stand-ins that stop the program if called.
+Use the PC folder from above. Omit `--pc TAG` for the default PC folder
+`build/port/link`. The test also needs the plain `arm64` link.
 
-The small mixed program passes at both optimisation levels. The runtime and
-C library pass 1,683 checks together. The room and close hooks, library, software
-drawing, sound and offline fixtures pass, and the native online
-test its 378 checks. Both starts show the same disc
-error picture on an empty drive, also when the low image has to move.
+    python3 port/compat/not_x86/link_arm.py --arm64 --app --pc TAG
+    python3 port/compat/not_x86/family_test.py --app
+
+Add `--keep-game arm64` to reuse the plain link's game objects. Load
+`build/port/arm64-app/libgame.so` with `dlopen` and `RTLD_NOW | RTLD_LOCAL`.
+`app.h` declares all six exports. Serialize the four control calls. They
+return zero on success and -1 on failure. Status and text can be read at any time.
+
+* `port_start(pairs, count)` copies an array of `struct port_setting_pair`,
+  each a name and a value as C strings, then starts a monitor thread.
+  Give the usual settings such as `HALO2_PORT_ROOT` and `HALO2_PORT_DRIVE_D`
+  here. The game's environment is private. Success means the start was accepted.
+* `port_status()` returns a `struct port_progress` by value. Its state is
+  `PORT_IDLE`, `PORT_STARTING`, `PORT_RUNNING`, `PORT_PAUSED`, `PORT_STOPPING`
+  or `PORT_ENDED`. Read `result` at the end. It counts frames, elapsed nanoseconds
+  excluding pauses, live low stacks and owned mappings apart from the image.
+* `port_pause()` waits for a frame boundary, drawing and sound writes to finish
+  and the game clock to stop. `port_resume()` waits for it to run again.
+* `port_stop()` wakes a paused game and joins the monitor. Call it even after
+  the game ends by itself, before another start or `dlclose`. Each start gets
+  a fresh image. Shutdown is cooperative. A stuck frame can hold up a caller.
+* `port_last(buffer, size)` copies the tail of the game's diagnostics, including
+  a terminating zero if size permits. Use 4096 bytes to get all that is kept.
+
+Only calls inside the embedded link get private allocation and thread functions.
+The app holds space for the heap and stacks together, moving both if necessary.
+It joins even detached threads before reusing their stacks. A driver callback
+borrows a low stack on its own thread through `port_app_callback`. The process
+keeps its signal handlers. A high address at a game handoff ends that run with
+status 125 and names the place. A busy fixed graphics range fails the start.
+
+The test's ordinary PIE (`app_test.c`) holds pages in the way before loading.
+See `build/port/arm64-app/tests` for logs and the plain, 4 KB and 16 KB pictures.
+The test compares all bytes and checks pause, restart and the host after stop.
+The driver takes the library path then one `NAME=value` argument per setting.
+With data, add `TEST_FRAMES=N` to pause after N frames instead of waiting for
+the missing menu. Use the headless settings above.
+
+### How far the 64-bit programs come
+
+Both standalone links reach the disc error picture. The same two unused
+compression stream calls as on 32-bit ARM still stop the game if called.
 
 `family_test.py qos` takes the native probe checks through the host's packet
 code without sockets. It tries both a host that allows port 1002 and one
@@ -382,13 +406,10 @@ picture and no sound. The scene looks as on a PC; no frame was compared yet.
    part of the PC suites. They omit generated x86 instructions and real device
    output. On 32-bit ARM two checks of `arm_test.py memory` fail, since the emulator
    gives memory just freed to somebody else.
-2. Give back stacks after thread exit, keep future heap and stack growth clear
-   of other mappings, and check callbacks from threads started inside libraries.
-   The test allocator has fixed limits. A high pointer stored without checking
-   would lose its upper half.
-3. Exercise a window, audio, graphics hardware and the memory ordering on a real
-   processor. Only the software loops have been exercised for the picture.
-4. Build the outer part as an Android app library and the host files against
-   Bionic. Supply low copies and handles without replacing the app's allocator.
-   Check thread starts, signals and executable mappings on phones with both
-   page sizes. Bring in the app's folders, window, input, sound and lifetime.
+2. The standalone programs still keep finished stacks. Check the app's limits
+   and the availability of its fixed graphics ranges on real devices.
+3. Exercise a window, audio, graphics hardware and memory ordering on a real
+   processor. Try the library with a player's data and compare with the programs.
+4. Build both parts against Bionic. Check the loader and executable mappings
+   on phones with both page sizes. Bring in the app's folders, window, input,
+   sound and lifetime.
