@@ -138,7 +138,8 @@ struct sound_bus {
     int pending, ordered, consumed, tail, room_apart;
 };
 
-/* A voice's gliding gains (routing.c), kept by a buffer and by a stream:
+/* A voice's gliding gains (routing.c), kept by a buffer, a stream and a
+   talker:
    for each path of each of its routes (the route's own: its speakers or a
    bus; and a route to the rooms' bin has one for each room) the gain it is
    going to (TO), the gain it set out from when that last moved (FROM),
@@ -246,6 +247,9 @@ unsigned sound_mix_span(const struct sound_format *format, struct sound_player *
 void sound_route(struct sound_mix *mix, const struct voice_settings *voice, unsigned channels,
                  LPDIRECTSOUNDBUFFER source, LPDIRECTSOUNDBUFFER output,
                  const struct sound_pair *samples, unsigned frames);
+void sound_glide_joins(struct sound_glide *glide, unsigned route, DWORD bin);
+void sound_talker_route(struct sound_mix *mix, const struct voice_settings *voice, struct sound_glide *glide,
+                        const struct sound_pair *samples, unsigned frames);
 void sound_stream_route(LPDIRECTSOUNDSTREAM stream, struct sound_mix *mix, const struct sound_pair *samples,
                         unsigned frames);
 void sound_room_levels(struct source_settings *source);

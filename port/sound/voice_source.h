@@ -29,7 +29,8 @@ struct sound_mix;
 
 /* The talker's bins on the speakers, as the game gives them for the
    engine's port 4 (copied as a game voice's are: at most 8 pairs). NULL:
-   bins 0 and 1, front left and right, at full volume (the start). */
+   bins 0 and 1, front left and right, at full volume (the start). While
+   the talker plays, its levels glide to the new list's. */
 void SOUND_VOICE_CALL sound_voice_route(unsigned talker, const struct port_dsmixbins *bins);
 
 /* Port 4's playback priority: on (priority 0) plays the talker, off
@@ -39,11 +40,12 @@ void SOUND_VOICE_CALL sound_voice_route(unsigned talker, const struct port_dsmix
 void SOUND_VOICE_CALL sound_voice_enable(unsigned talker, int on);
 
 /* Adds decoded samples to the talker's queue (1 s at most: the oldest
-   give way). A talker starts to play when it holds 60 ms, or when it holds
-   less and nothing more has come for 60 ms (the end of a talk); when its
-   queue runs dry it plays nothing and waits for that again, so a late
-   frame never stretches the sound. Samples fed at a moment play after the
-   sound the device has rendered up to that moment. */
+   give way). A talker starts to play when it holds 120 ms, or when its
+   first sample has waited that long. When its queue runs dry it plays
+   nothing and waits again: for 60 ms when that was in the middle of a word,
+   and then a little longer before the next talk. A game's talker that has held more than it needs for six seconds
+   leaves as much out of its pauses (voice_source.c). Samples fed at a moment
+   play after the sound the device has rendered up to that moment. */
 void SOUND_VOICE_CALL sound_voice_feed(unsigned talker, const int16_t *samples, unsigned count);
 
 /* The samples the talker holds and has not played. */
