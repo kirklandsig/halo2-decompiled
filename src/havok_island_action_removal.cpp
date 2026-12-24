@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): takes an entry off an object's list,
-// clears the entry's owner field and marks the list changed.
+// Removing an action preserves the order of the island's remaining actions, clears the action's
+// owner and marks the island as changed.
 
 struct s_havok_detachable_island_action
 {
@@ -47,7 +47,7 @@ public:
 	void havok_island_remove_action(s_havok_detachable_island_action *entry);
 };
 
-// Takes an action off the list of its island, clears its owner and marks the island changed.
+// The action must belong to this island because the search result goes straight to erase_slot.
 // @retail 0x3169c0
 void c_havok_island_action_remover::havok_island_remove_action(s_havok_detachable_island_action *entry)
 {

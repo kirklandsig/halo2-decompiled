@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): whether a body is active: false when
-// it is in no group, else the group's flag at +0x29.
+// Telling whether a rigid body is awake. Havok is a third-party physics library.
 
+// Havok's truth value, one byte that is returned through a hidden pointer
 class hkBool
 {
 public:
@@ -10,6 +10,7 @@ public:
 	char m_bool;
 };
 
+// a simulation island, whose bodies wake and sleep together
 struct s_havok_body_island_activity
 {
 	char unknown0[0x29];
@@ -25,6 +26,7 @@ public:
 	hkBool body_is_simulating(void) const;
 };
 
+// The island knows whether its bodies are awake. A body in no island counts as asleep.
 // @retail 0x30bc40
 hkBool hkRigidBody::body_is_simulating(void) const
 {

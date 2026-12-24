@@ -1,18 +1,14 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a convex shape bounded by planes and
-// spanned by vertices stored four to a block: a ray clipped against its
-// planes, and its vertices copied out one to a vector with the shape's
-// radius as fourth term.
+// Ray casts use the planes of a convex hull. Vertex queries unpack the same hull's points
+// from blocks of four into individual vectors.
 #include "convex_hull_shape.h"
 
-// a segment from one point to another
 struct s_havok_hull_ray
 {
 	__m128 from;
 	__m128 to;
 };
 
-// what a cast fills in: the normal, the key and the fraction along the ray
 struct s_havok_hull_ray_hit
 {
 	__m128 normal;
@@ -20,7 +16,6 @@ struct s_havok_hull_ray_hit
 	float fraction;
 };
 
-// four vertices: their x, y and z terms
 struct s_havok_hull_vertex_group
 {
 	float x[4];
@@ -44,7 +39,7 @@ public:
 	__m128 *havok_hull_get_vertices(__m128 *out) const;
 };
 
-// a point's signed distance from a plane (normal and offset)
+// The fourth component of the plane supplies the offset for the signed distance.
 inline float havok_hull_plane_distance(__m128 const &plane, __m128 const &offset, __m128 const &point)
 {
 	__m128 const product = _mm_mul_ps(plane, point);
@@ -53,8 +48,8 @@ inline float havok_hull_plane_distance(__m128 const &plane, __m128 const &offset
 	return result;
 }
 
-// the ray clipped against every plane: where it enters the last plane it
-// crosses inward, unless it leaves first or starts behind none of them
+// The incoming hit fraction limits the segment. The last inward crossing gives the entry normal
+// and fraction if it comes no later than the first exit. A ray starting strictly inside misses.
 // @retail 0x2fd5c0
 c_havok_hull_ray_result c_havok_hull_geometry_view::havok_hull_cast_ray(s_havok_hull_ray const *ray, s_havok_hull_ray_hit *hit) const
 {
@@ -107,7 +102,6 @@ c_havok_hull_ray_result c_havok_hull_geometry_view::havok_hull_cast_ray(s_havok_
 	return true;
 }
 
-// a vector set from four floats
 inline void havok_hull_set_vertex(__m128 &vector, float x, float y, float z, float w)
 {
 	float *terms = (float *)&vector;
@@ -117,7 +111,6 @@ inline void havok_hull_set_vertex(__m128 &vector, float x, float y, float z, flo
 	terms[3] = w;
 }
 
-// a vector a copy is stored in
 struct s_havok_expanded_hull_vertex
 {
 	__m128 value;
@@ -128,7 +121,7 @@ struct s_havok_expanded_hull_vertex
 	}
 };
 
-// Writes each hull vertex as a vector with the shape radius in its fourth component.
+// Each output vector carries the hull radius in its fourth component. The last block may be partial.
 // @retail 0x2fd730
 __m128 *c_havok_hull_geometry_view::havok_hull_get_vertices(__m128 *out) const
 {

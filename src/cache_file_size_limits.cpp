@@ -1,9 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* CACHE_FILE_SIZE_LIMITS.CPP: the largest cache file of each map type, which the
-   check of a cache file's header uses (map_tags_and_load_progress.cpp). */
+/* The largest size of a map file for each type of map. The check of a map's header uses it
+   (cache_header_verify). */
 
 #include "base_definitions.h"
 
+// Returns the largest size in bytes. The types are 0 campaign, 1 multiplayer, 2 main menu, 3 shared and
+// 4 campaign shared.
 // @retail 0x214ed0
 long cache_file_get_maximum_size(long type)
 {

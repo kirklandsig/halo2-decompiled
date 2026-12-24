@@ -1,12 +1,13 @@
 // @flags /O2 /Gr
-/* GAME_BSP_BEGIN.CPP: clears three 0x40-byte blocks of the game globals,
-   stores the current index, then runs every subsystem's +0x10 callback */
+/* The start of play in a structure bsp, one of the parts that a map is loaded in: tells every subsystem of
+   the game that a new one is in place. game_bsp_end.cpp holds the counterpart. */
 
 #include "game_subsystem_callbacks.h"
 #include "globals.h"
 #include <string.h>
 
-// Clears the cluster masks and calls the new structure bsp function of every subsystem.
+// Clears the three cluster masks of the game options (visible, locally visible and active), notes the loaded
+// structure bsp as the current one and calls the bsp_begin function of every subsystem, first to last.
 // @retail 0x137d40
 void game_bsp_begin()
 {

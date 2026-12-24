@@ -1,7 +1,7 @@
+// A Havok type descriptor links an object's creation record to the callbacks that read and write it.
+// Each descriptor is reference counted and points to its parent for inherited fields.
 #ifndef HAVOK_TYPE_DESCRIPTOR_H
 #define HAVOK_TYPE_DESCRIPTOR_H
-// Havok (third-party physics library): a reference-counted object holding
-// eight values, built from a structure or from eight arguments.
 #include "havok_shared_deactivator.h"
 
 struct s_havok_type_descriptor_block;
@@ -9,6 +9,7 @@ void __cdecl havok_type_descriptor_free_block(s_havok_type_descriptor_block *blo
 
 typedef void (__cdecl *descriptor_callback)();
 
+// These eight fields describe a type without the reference count or allocation size of a live descriptor.
 struct s_havok_type_descriptor_settings
 {
 	long type_name;
@@ -24,7 +25,7 @@ struct s_havok_type_descriptor_settings
 struct s_havok_descriptor_own_type;
 struct s_havok_type_member;
 
-// Both constructors install the ten-slot descriptor table at 0x411e40.
+// Both constructors install the same ten-slot virtual table at 0x411e40.
 class c_havok_type_descriptor : public c_havok_typed_reference_base
 {
 public:
@@ -43,6 +44,7 @@ public:
 	unsigned int havok_type_descriptor_copy_name(char *buffer, unsigned int size) const;
 	s_havok_descriptor_own_type *havok_type_descriptor_get_own_type();
 
+	// The unions let lookups use the pointers and counts stored in the record's 32-bit fields.
 	union { long type_name; char const *text; };
 	union { long parent_type; c_havok_type_descriptor *parent; };
 	descriptor_callback const *callbacks;
@@ -56,6 +58,7 @@ public:
 	c_havok_type_descriptor(long a, long b, descriptor_callback const *c, long d, long e, long f, long g, long h);
 };
 
+// A member's offset counts bytes from the start of the description record.
 struct s_havok_type_member
 {
 	char const *name;

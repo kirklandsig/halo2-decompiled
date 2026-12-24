@@ -1,3 +1,7 @@
+// @flags /O2 /arch:SSE /Gr
+/* The way a firing position faces, and the corner of a pathfinding edge near it that an actor can use as
+   cover. */
+
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
@@ -5,9 +9,8 @@
 #include "firing_position_ownership.h"
 #include "pathfinding_surfaces.h"
 #include <math.h>
-// @flags /O2 /arch:SSE /Gr
 
-real vector3f_normalize_get_length(vector3f *arg_0);
+real vector3f_normalize_get_length(vector3f *vector);
 
 struct s_firing_position_orientation
 {
@@ -19,51 +22,57 @@ struct s_firing_position_orientation
 	real pitch;
 };
 
-// Converts the stored yaw and pitch to a world direction or returns world up when flagged.
+// Turns the stored yaw and pitch into a world direction. A position with flag 0x80 faces straight up. The
+// angles are relative to the object that the position is on, if any.
 // @retail 0x29d6c0
-bool firing_position_get_world_facing(vector3f *arg_0, s_reference arg_1)
+bool firing_position_get_world_facing(vector3f *vector, s_reference reference)
 {
-	s_firing_position_orientation *local_0 = (s_firing_position_orientation *)firing_position_resolve_reference(arg_1);
-	if (local_0->flags & 0x80)
+	s_firing_position_orientation *orientation = (s_firing_position_orientation *)firing_position_resolve_reference(reference);
+	if (orientation->flags & 0x80)
 	{
-		*arg_0 = *g_real_math_up3d;
+		*vector = *g_real_math_up3d;
 		return true;
 	}
-	vector3f local_1;
-	real local_2 = (real)cos(local_0->pitch);
-	local_1.i = (real)cos(local_0->yaw) * local_2;
-	local_1.j = (real)sin(local_0->yaw) * local_2;
-	local_1.k = (real)sin(local_0->pitch);
-	return path_node_vector_to_world(local_0->output_index, &local_1, arg_0);
+	vector3f local_direction;
+	real pitch_cosine = (real)cos(orientation->pitch);
+	local_direction.i = (real)cos(orientation->yaw) * pitch_cosine;
+	local_direction.j = (real)sin(orientation->yaw) * pitch_cosine;
+	local_direction.k = (real)sin(orientation->pitch);
+	return path_node_vector_to_world(orientation->output_index, &local_direction, vector);
 }
 
-PRIVATE __forceinline s_pathfinding_edge const *pathfinding_get_edge(s_pathfinding_data const *arg_0, long arg_1)
+PRIVATE __forceinline s_pathfinding_edge const *pathfinding_get_edge(s_pathfinding_data const *pathfinding, long edge_index)
 {
-	return &arg_0->edges[arg_1];
+	return &pathfinding->edges[edge_index];
 }
 
-/* parameter order (pathfinding, index, normal) is retail's: firing_position_find_cover_corner sets up the
-   normal (EAX) first and the pathfinding data (EDX) last, last to first in the declared order */
+// Gives the level normal of an edge, of length 1: its direction from the first vertex to the second, turned a
+// quarter turn clockwise as seen from above. False when the edge has no length on the ground plane.
 // @retail 0x29d740
-bool pathfinding_get_edge_normal(s_pathfinding_data const *arg_0, long arg_1, vector3f *arg_2)
+bool pathfinding_get_edge_normal(s_pathfinding_data const *pathfinding, long edge_index, vector3f *normal)
 {
-	bool local_5 = false;
-	s_pathfinding_edge const *local_0 = pathfinding_get_edge(arg_0, arg_1);
-	point3f const *local_2 = &arg_0->vertices[local_0->vertices[1]];
-	point3f const *local_1 = &arg_0->vertices[local_0->vertices[0]];
-	real local_3 = local_2->x - local_1->x;
-	real local_4 = local_2->y - local_1->y;
-	arg_2->i = local_4;
-	arg_2->j = 0.0f - local_3;
-	arg_2->k = 0.0f;
-	if (vector3f_normalize_get_length(arg_2) > 0.0f)
-		local_5 = true;
-	return local_5;
+	bool result = false;
+	s_pathfinding_edge const *edge = pathfinding_get_edge(pathfinding, edge_index);
+	point3f const *end = &pathfinding->vertices[edge->vertices[1]];
+	point3f const *start = &pathfinding->vertices[edge->vertices[0]];
+	real delta_x = end->x - start->x;
+	real delta_y = end->y - start->y;
+	normal->i = delta_y;
+	normal->j = 0.0f - delta_x;
+	normal->k = 0.0f;
+	if (vector3f_normalize_get_length(normal) > 0.0f)
+		result = true;
+	return result;
 }
 
 #include "firing_position_scoring.h"
 
-// Projects a firing position onto an edge and reports a nearby usable corner, its side and the edge normal.
+// Looks for a corner to take cover at: an end of the edge that is marked as usable (bit 0x10 of the flags for
+// the first vertex, 0x20 for the second) and within 0.4 units of the point on the edge nearest to the
+// position. direction is in world space and optional. With it, the edge must not face against it, and only
+// the end that it leans toward counts. point, normal and side are optional too. point gets the corner, or
+// the nearest point when there is none. side gets 0 for no corner, 1 for the first vertex and 2 for the
+// second. Without direction it is 2 for a corner at the first vertex as well, as in the original.
 // @retail 0x29d7b0
 bool firing_position_find_cover_corner(long index, s_pathfinding_data *pathfinding, s_firing_position_source_record *definition,
 	vector3f const *direction, point3f *point, vector3f *normal, char *side)

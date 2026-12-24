@@ -1,11 +1,9 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a description that adds a byte and a
-// word; and an entity's being destroyed or removed, sent to everything that
-// listens to it.
+// These routines set the default material kind and contact delay for an entity description
+// and deliver removal and destruction events to the objects attached to an entity.
 #include "havok_world_object_descriptions.h"
 #include "havok_entity_lifetime_events.h"
 
-// Extends the world object description with a material kind and a contact notification delay.
 // @retail 0x315be0
 s_havok_entity_description::s_havok_entity_description()
 {
@@ -13,7 +11,8 @@ s_havok_entity_description::s_havok_entity_description()
 	contact_delay_ticks = -1;
 }
 
-// Tells listeners, constraints and actions that the entity is being destroyed.
+// Destruction reaches listeners in reverse order, then constraints and actions in forward order.
+// Cleared entries stay in the arrays until compaction.
 // @retail 0x315c00
 void __cdecl havok_entity_notify_destroyed(c_havok_entity_listener_view *entity)
 {
@@ -43,7 +42,7 @@ void __cdecl havok_entity_notify_destroyed(c_havok_entity_listener_view *entity)
 	}
 }
 
-// Tells listeners, constraints and actions that the entity is leaving its world.
+// Removal from the world follows the same order as destruction but uses a separate callback.
 // @retail 0x315c90
 void __cdecl havok_entity_notify_removed(c_havok_entity_listener_view *entity)
 {

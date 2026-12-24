@@ -1,11 +1,12 @@
 // @flags /O2 /Gr
-/* UNITS.CPP: the seats of units */
+/* Lists the seats of units, finds who sits in one, and makes units active or inactive. Object types 0 and 1,
+   bipeds and vehicles, are units. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "units.h"
 
-/* where a block of an object's data lives, relative to the object */
+/* where a block of an object's data is: its size and its offset from the start of the object */
 struct s_object_header_block_reference
 {
 	short size;
@@ -67,7 +68,8 @@ struct s_unit_definition
 
 bool animation_can_request_mode(void *data, long label);
 
-// Checks the seat index and requires its animation mode unless the rider is a vehicle.
+// Tells whether a unit can take a seat of an object. The object must have the seat, and the unit's animations
+// must have the mode that the seat's label names. A vehicle (type 1) that takes a seat needs no such mode.
 // @retail 0xc8200
 bool unit_is_seat_compatible(long unit_index, long object_index, short seat_index)
 {
@@ -95,7 +97,9 @@ bool unit_is_seat_compatible(long unit_index, long object_index, short seat_inde
 	return result;
 }
 
-// Lists seats on the object and its attached units up to the supplied limit.
+// Adds the seats of an object to a list that already has count entries, until it has maximum_count. A dead
+// unit's seats are left out. Then it does the same for the units attached to the object as parts of its
+// variant.
 // @retail 0xc8a40
 void __stdcall unit_collect_seats(long object_index, s_object_seat *seats, short *count, short maximum_count)
 {
@@ -138,7 +142,7 @@ void __stdcall unit_collect_seats(long object_index, s_object_seat *seats, short
 	}
 }
 
-// Finds the child unit in the specified seat or returns -1 if it is empty.
+// Finds the unit that sits in a seat of another unit, or returns NONE if the seat is empty.
 // @retail 0xc8f60
 long unit_seat_find_seated_child(long unit_index, short seat_index)
 {
@@ -160,7 +164,7 @@ long unit_seat_find_seated_child(long unit_index, short seat_index)
 void item_update_held_by_player(long item_index);
 void __stdcall vehicle_update_driver_and_gunner(long vehicle_index);
 
-/* whether the unit's object flag 0 is set */
+/* Flag 0 of a unit tells that it is active (see unit_set_active). */
 // @retail 0xcbf40
 bool unit_is_active(long unit_index)
 {
@@ -175,17 +179,9 @@ inline void unit_flags_set(dword *flags, long bit, bool value)
 		*flags &= ~FLAG(bit);
 }
 
-/* the standard marker (docs/DECOMPILING.md): (1) with it this body matches
-   byte for byte; without it LTCG passes the unit in ebx and the bool in a
-   register. (2) retail holds no reference to 0xcbf60's address, and all its
-   callers (simulation_unit_begin_actor, simulation_unit_release_actor_slot, simulation_unit_assign_actor_slot,
-   player_set_unit twice, actor_take_control, actor_unlink_from_unit, actor_release_and_unlink,
-   actor_neutralize_unit_controls, actor_apply_unit_controls, recorded_animation_start,
-   recorded_animation_update) are LTCG code that pushes both arguments. (3) tried: modifying the parameter, the
-   SET_FLAG macro, a conditional-assignment helper and a returning helper; all keep the register convention. */
-/* sets the unit's object flags 0 and 1: always while anything at 0x12c,
-   0x130 or 0x13c is set, never while flag10a_2 is set; then updates the
-   unit's weapons and the unit (vehicle_update_driver_and_gunner) */
+/* Makes a unit active or inactive in its flags 0 and 1. A unit with an actor, an actor slot or a player is
+   always active, and a dead one never is. Then it updates which of the unit's weapons count as held by a
+   player, and the unit's driver and gunner. */
 // @retail 0xcbf60 standard
 void __stdcall unit_set_active(long unit_index, bool active)
 {

@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a shape's closest point to a query,
-// turned into world space by the body's rotation and handed to a collector
-// when the shape finds one.
+// A shape reports a ray hit in world space along with the key of the body it hit.
+
 #include <xmmintrin.h>
 
 struct s_havok_shape_cast_answer
@@ -53,7 +52,8 @@ public:
 	void havok_shape_report_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const;
 };
 
-// Casts a ray against a shape and gives a hit to the collector, turned into world space.
+// The collector's early exit fraction limits the cast. A hit uses the body's rotation alone
+// to bring the result into world space.
 // @retail 0x2df110
 void c_havok_castable_shape::havok_shape_report_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const
 {

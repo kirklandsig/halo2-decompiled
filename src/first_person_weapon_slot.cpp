@@ -1,9 +1,10 @@
 // @flags /O1 /Gr
-/* FIRST_PERSON_WEAPON_SLOT.CPP */
+/* The first person state of the local users, and the search for a weapon in one user's two slots. */
 
 #include "base_definitions.h"
 #include "first_person_storage.h"
 
+/* the slots of s_first_person_user (first_person_users.cpp); key is the weapon object */
 struct s_first_person_slot_view
 {
 	long key;
@@ -20,7 +21,6 @@ struct s_first_person_slots_view
 typedef char assert_first_person_group_size[(sizeof(s_first_person_slots_view) == 0x20cc) ? 1 : -1];
 
 void *g_first_person_users;
-/* This lookup indexes the allocation as 0x20cc-byte groups. */
 
 // Returns which of a user's two first person weapons is the given weapon object, or -1.
 // @retail 0x16658d

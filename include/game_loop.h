@@ -1,5 +1,5 @@
-/* GAME_LOOP.H: the views of shared data that the game's update, its options
-   queries, its countdowns and its cluster masks (src/game_loop.cpp) read */
+/* Views of shared data for the update of the game (src/game_loop.cpp): the options of the running game, the
+   players, the scenario, the clusters of the map and the input of a tick. */
 
 #ifndef GAME_LOOP_H
 #define GAME_LOOP_H
@@ -9,8 +9,7 @@
 #include "object_queries.h"
 #include <stddef.h>
 
-/* g_current_game_options->state, as these functions test it. The state is the main menu
-   when the window manager's main menu code checks it (147f6d) */
+/* The kind of game that runs (g_current_game_options->state). The main menu is a game too. */
 enum e_game_loop_state
 {
 	_game_state_campaign = 1,
@@ -18,14 +17,14 @@ enum e_game_loop_state
 	_game_loop_state_main_menu = 3
 };
 
-/* the difficulty in a campaign, 0 otherwise */
+/* The difficulty in a campaign, from 0 for easy to 3 for legendary; 0 in other games. */
 __forceinline short game_options_difficulty(s_game_options_view const *options)
 {
 	return options->state == _game_state_campaign ? options->difficulty : 0;
 }
 
-/* the kinds of thing the game focuses on (g_current_game_options->value11fa); the scripts
-   set _game_focus_object with an object index (hs_game_evaluators) */
+/* What scripts ask the game to keep active besides the surroundings of the players
+   (g_current_game_options->focus_type): the clusters seen from an object or from a chosen cluster. */
 enum e_game_focus
 {
 	_game_focus_none = 0,
@@ -33,13 +32,13 @@ enum e_game_focus
 	_game_focus_cluster
 };
 
-/* the countdowns, in seconds (times the ticks per second) */
+/* The length of the countdowns, and how long before the end of the second one the sounds fade out. */
 #define k_game_revert_countdown_seconds 5.0f
 #define k_game_finish_countdown_seconds 7.0f
 #define k_game_finish_sound_fade_seconds 2.0f
 
-/* the per tick timer at g_camera_scripting_globals (camera_lifecycle.cpp, 0x78 bytes), as the
-   tick reads it */
+/* The part of the scripted camera's state (g_camera_scripting_globals) that each tick moves on: the seconds
+   since the field of view began to change, and the ticks left of the camera's movement. */
 struct s_game_loop_tick_timer
 {
 	byte unknown00[4];
@@ -51,9 +50,9 @@ typedef char assert_game_loop_tick_timer_elapsed[(offsetof(s_game_loop_tick_time
 typedef char assert_game_loop_tick_timer_ticks[(offsetof(s_game_loop_tick_timer, ticks_left) == 0x14) ? 1 : -1];
 typedef char assert_game_loop_tick_timer_size[(sizeof(s_game_loop_tick_timer) == 0x18) ? 1 : -1];
 
-/* the structure bsp (g_loaded_level_section) as the cluster masks read it: for each of
-   its cluster_count clusters, a row of (cluster_count + 31) / 32 dwords
-   holding the clusters it sees */
+/* The loaded part of the map (g_loaded_level_section), as the cluster masks read it. cluster_visibility has
+   a row of (cluster_count + 31) / 32 dwords for each cluster, with a bit for each cluster that can be seen
+   from it. */
 struct s_game_cluster_bsp
 {
 	byte unknown00[0x58];
@@ -64,8 +63,8 @@ struct s_game_cluster_bsp
 typedef char assert_game_cluster_bsp_visibility[(offsetof(s_game_cluster_bsp, cluster_visibility) == 0x58) ? 1 : -1];
 typedef char assert_game_cluster_bsp_size[(sizeof(s_game_cluster_bsp) == 0xa0) ? 1 : -1];
 
-/* the players globals (g_local_player_assignments) as the revert countdown reads them: two
-   requests to run it, then the player index of each local player at +0xc */
+/* The start of g_local_player_assignments, as the revert countdown reads it. players_update_dead_flags sets
+   the first flag while all players are dead and the second while any is. */
 struct s_game_players_view
 {
 	byte unknown00[4];
@@ -78,8 +77,8 @@ typedef char assert_game_players_view_requested[(offsetof(s_game_players_view, r
 typedef char assert_game_players_view_indices[(offsetof(s_game_players_view, local_player_indices) == 0xc) ? 1 : -1];
 typedef char assert_game_players_view_size[(sizeof(s_game_players_view) == 0x1c) ? 1 : -1];
 
-/* a local player's view state (g_camera_observer_cameras[i].state): its position, then where
-   it is */
+/* The start of the camera of a local player (the state in g_camera_observer_cameras): where it is on the
+   map. */
 struct s_game_local_player_location
 {
 	point3f position;
@@ -87,7 +86,7 @@ struct s_game_local_player_location
 };
 typedef char assert_game_local_player_location_cluster[(offsetof(s_game_local_player_location, location.cluster_index) == 0x10) ? 1 : -1];
 
-/* one of the scenario's points (0x40 bytes) */
+/* A camera point of the scenario. */
 struct s_scenario_point
 {
 	byte unknown00[0x28];
@@ -96,7 +95,7 @@ struct s_scenario_point
 };
 typedef char assert_scenario_point_size[(sizeof(s_scenario_point) == 0x40) ? 1 : -1];
 
-/* the scenario (g_scenario) as the focus reads it */
+/* The scenario (g_scenario), as the focus reads it. */
 struct s_scenario_points_view
 {
 	byte unknown00[0x1ec];
@@ -104,7 +103,7 @@ struct s_scenario_points_view
 };
 typedef char assert_scenario_points_view_points[(offsetof(s_scenario_points_view, points) == 0x1ec) ? 1 : -1];
 
-/* an object, as far as its location: the flag at +5 says it has one */
+/* An object up to its location, which is valid only with has_location. */
 struct s_object_location_view
 {
 	byte unknown00[4];
@@ -116,7 +115,7 @@ struct s_object_location_view
 };
 typedef char assert_object_location_view_location[(offsetof(s_object_location_view, location) == 0x28) ? 1 : -1];
 
-/* an object header (g_object_headers's 12 byte elements) */
+/* An element of g_object_headers. */
 struct s_object_header_location_view
 {
 	byte unknown00[8];
@@ -124,9 +123,9 @@ struct s_object_header_location_view
 };
 typedef char assert_object_header_location_view_size[(sizeof(s_object_header_location_view) == 0xc) ? 1 : -1];
 
-/* one tick's input block (s_simulation_block_data) as the random seed stir
-   reads it: a mask of the controllers present, then each controller's state
-   (0x5c bytes) starting with its stick */
+/* The input of a tick (s_simulation_block_data), as game_random_seed_stir reads it. controller_mask has a
+   bit for each player with input. x and y are the yaw and pitch that the player faces, from the 0x5c bytes
+   of the player's action. */
 struct s_game_input_view
 {
 	byte unknown00[8];

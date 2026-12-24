@@ -1,3 +1,6 @@
+// Two views of s_havok_collision_dispatcher share the same storage. One resets handlers and
+// priorities for shape pairs. The other manages contact factories and alternate type masks.
+
 #ifndef HAVOK_DISPATCHER_VIEWS_H
 #define HAVOK_DISPATCHER_VIEWS_H
 #include "havok_agent_table.h"
@@ -25,8 +28,6 @@ struct s_havok_agent_reset_view
     void reset();
 };
 
-// The same dispatcher as s_havok_collision_dispatcher, viewed through its reference table and
-// alternate-type masks. These declarations are shared with the callers.
 class c_havok_contact_factory_table
 {
 public:

@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* ACTOR_DRIVER_PURSUIT_AND_RAMMING.CPP: the slot handlers of types 0x53 and 0x52
-   (0x47db48..0x47dbe8) */
+/* How a driver attacks with its vehicle. The charge (behavior 0x52) closes on the target while the driver
+   keeps aiming at it; the ram (0x53) then runs along a fixed heading with boost and ends with a short
+   recovery. In a handler's mask, bits 0 to 9 stand for the alert states and bits 10 to 12 for an actor on
+   foot, driving or riding along. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -9,7 +11,8 @@
 #include "path_sector_traces.h"
 #include "real_math_types.h"
 
-/* the state of a slot of type 0x53 */
+/* The state of a ram: the ticks left to drive, the heading, and in timer the ticks of recovery left, or NONE
+   while it still drives. */
 struct s_slot_53
 {
 	s_slot_header header;
@@ -70,7 +73,7 @@ bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot);
 bool prop_is_marked_unreachable(long prop_index);
 real random_draw_fraction(dword *seed);
 
-/* the tag element (actor_get_character_vehicle_entry) as handler 0x52 reads it */
+/* The character's settings for its vehicle (actor_get_character_vehicle_entry) as the charge reads them. */
 struct s_tag_element_52
 {
 	byte unknown00[0x14];
@@ -84,7 +87,7 @@ struct s_tag_element_52
 	real charge_continuation_range;
 };
 
-/* an element of g_props (0xc4 bytes) */
+/* An element of g_props. */
 struct s_vehicle_charge_prop
 {
 	byte unknown00[0x25];
@@ -95,9 +98,10 @@ struct s_vehicle_charge_prop
 #define object_definition_244(object_index) \
 	((s_definition_244 *)g_tag_instances[ai_object_get(object_index)->definition_index & 0xffff].bytes)
 
-/* ---- slot type 0x53 ---- */
+/* ---- the ram, behavior 0x53 ---- */
 
-// Rates a ram when the target is on foot or its vehicle class is no higher than that of the attacker.
+// Rates a ram at 3 when the target has perception state 1 or 2 and is on foot or in a vehicle of a class no
+// higher than the actor's own, else at 0. A flying actor never rams.
 // @retail 0x1ab3d0
 short __stdcall actor_behavior_vehicle_ram_priority(long actor_index)
 {
@@ -120,21 +124,23 @@ short __stdcall actor_behavior_vehicle_ram_priority(long actor_index)
 	return result;
 }
 
-PRIVATE __forceinline vector3f *actor_target_lead_vector(vector3f const *arg_0, real arg_1,
-    point3f const *arg_2, point3f const *arg_3, vector3f *arg_4)
+// Gives the vector from the actor to where the target will be after lead_seconds.
+PRIVATE __forceinline vector3f *actor_target_lead_vector(vector3f const *target_velocity, real lead_seconds,
+    point3f const *target_position, point3f const *actor_position, vector3f *direction_out)
 {
-    point3f local_0;
-    local_0.x = arg_0->i * arg_1 + arg_2->x;
-    local_0.y = arg_0->j * arg_1 + arg_2->y;
-    local_0.z = arg_0->k * arg_1 + arg_2->z;
-    scaled_difference3f(arg_3->n, local_0.n, 1.0f, arg_4->n);
-    return arg_4;
+    point3f lead_position;
+    lead_position.x = target_velocity->i * lead_seconds + target_position->x;
+    lead_position.y = target_velocity->j * lead_seconds + target_position->y;
+    lead_position.z = target_velocity->k * lead_seconds + target_position->z;
+    scaled_difference3f(actor_position->n, lead_position.n, 1.0f, direction_out->n);
+    return direction_out;
 }
 
 static __forceinline long real_to_long(real value);
 
-// aims the slot's direction at the prop's position half a second ahead (at the prop itself when that point lies
-// behind the actor's facing); true, with a fresh tick count, when the direction is long enough
+// Sets the heading of the ram, kept level: toward where the target will be in half a second, or toward the
+// target itself when that point lies behind the actor. The run lasts ram_time, or 2.5 seconds when the
+// settings give none. Fails when the heading is too short to use.
 // @retail 0x1ab4b0
 bool __stdcall actor_behavior_vehicle_ram_start(long actor_index, s_slot *slot)
 {
@@ -175,7 +181,8 @@ bool __stdcall actor_behavior_vehicle_ram_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Delays the end of the ram for a recovery period after the run expires or the driver loses the target.
+// Ends the run when its ticks are used up or the target is lost, then waits for ram_recovery_time (2 seconds
+// without vehicle settings) before the behavior finishes.
 // @retail 0x1ab690
 short __stdcall actor_behavior_vehicle_ram_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -206,7 +213,7 @@ short __stdcall actor_behavior_vehicle_ram_evaluate(long actor_index, s_slot *sl
 	return result;
 }
 
-// Drives along the chosen heading with boost for the remaining ticks, then stops and looks ahead.
+// Drives along the heading with boost while the run lasts, then stops and looks straight ahead.
 // @retail 0x1ab880
 void __stdcall actor_behavior_vehicle_ram_control(long actor_index, s_slot *slot)
 {
@@ -233,9 +240,10 @@ void __stdcall actor_behavior_vehicle_ram_control(long actor_index, s_slot *slot
 	}
 }
 
-/* ---- slot type 0x52 ---- */
+/* ---- the charge, behavior 0x52 ---- */
 
-// Counts down the delay on a special weapon attack and starts the charge only if the driver has a target.
+// Starts the charge if the driver has a target. After a special attack of type 3 the weapon has to wait for
+// three charges before the next one (remaining_charge_count); each start counts one off.
 // @retail 0x1abcf0
 bool __stdcall actor_behavior_vehicle_charge_start(long actor_index, s_slot *slot)
 {
@@ -254,14 +262,14 @@ bool __stdcall actor_behavior_vehicle_charge_start(long actor_index, s_slot *slo
 	return result;
 }
 
-// Records the end of the charge to space out further attempts.
+// Records when the charge ended; the next one has to wait for charge_cooldown_time from then.
 // @retail 0x1abd70
 void __stdcall actor_behavior_vehicle_charge_stop(long actor_index, s_slot *slot)
 {
 	actor_get(actor_index)->last_vehicle_charge_time = g_game_time_globals->game_time;
 }
 
-// Drives toward the target and stops the pursuit if the approach fails.
+// Requests a path to the target, and stops the vehicle when there is none. False without a target or a path.
 // @retail 0x1abfa0
 bool __stdcall actor_behavior_vehicle_charge_move(long actor_index, s_slot *slot)
 {
@@ -281,7 +289,7 @@ bool __stdcall actor_behavior_vehicle_charge_move(long actor_index, s_slot *slot
 	return result;
 }
 
-// Faces the target and sets the firing control according to the current weapon.
+// Faces the target and fires, unless the current weapon can be fired only while standing still.
 // @retail 0x1ac010
 void __stdcall actor_behavior_vehicle_driver_aim_during_pursuit(long actor_index, s_slot *slot)
 {
@@ -300,7 +308,10 @@ void __stdcall actor_behavior_vehicle_driver_aim_during_pursuit(long actor_index
 	}
 }
 
-// Checks whether the driver faces the target closely enough for the remaining approach distance.
+// Tells whether the driver faces the target well enough to keep closing. Once the distance, less value (the
+// distance gained at the closing speed), is below the alignment range (15 when the settings give none), the
+// target must lie within 60 degrees of the facing. Despite its name, strict makes the test easier: it takes
+// both the range and the cosine at 0.8 of that. A target without a tracking view fails.
 // @retail 0x1ab950
 bool actor_vehicle_has_charge_angle(long actor_index, long prop_index, s_tag_element_52 *element, real value, bool strict)
 {
@@ -328,7 +339,9 @@ bool actor_vehicle_has_charge_angle(long actor_index, long prop_index, s_tag_ele
 	return result;
 }
 
-// Tests the gap after subtracting object radii and the distance gained at the relative closing speed.
+// Tells whether a gap is left between the vehicle and the target after both radii and the distance gained
+// at the closing speed are taken off. That distance is the closing speed times closing_speed_scale (1 when
+// the settings give none); out receives it and may be NULL.
 // @retail 0x1aba50
 bool actor_vehicle_has_closing_room(long actor_index, long prop_index, real *out)
 {
@@ -362,7 +375,9 @@ bool actor_vehicle_has_closing_room(long actor_index, long prop_index, real *out
 	return result;
 }
 
-// Gives a charge priority when the angle, distance, closing speed and time since the last charge allow it.
+// Rates a charge at 4 when the angle, the distance, the closing speed and the time since the last charge
+// allow it, else at 0. A target marked as unreachable is not charged, nor a flying one by a driver on the
+// ground.
 // @retail 0x1abbc0
 short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
 {
@@ -395,7 +410,9 @@ short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
 	return result;
 }
 
-// Continues closing on the target or chooses between ramming and repositioning once close enough.
+// Keeps closing on the target. Once it is too close to go on, the next behavior is the ram (0x53), if that is
+// enabled and has a priority, or else moving the vehicle to a new position (0x54). Against a player who is on
+// foot the ram is a matter of chance, given by row 0x1f of the difficulty table.
 // @retail 0x1abda0
 short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -443,6 +460,7 @@ short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot 
 	}
 	return result;
 }
+
 struct s_pathfinding_structure_53
 {
 	byte unknown00[0xc4];
@@ -453,7 +471,8 @@ struct s_pathfinding_structure_53
 real actor_get_arrival_radius(long actor_index);
 void actor_update_path_location(long actor_index);
 
-// Traces the path ahead and cuts the ramming run short if a blocking edge is too close or impassable.
+// Looks 3.5 units ahead along the facing and ends the run when an edge with flag 0x400 blocks the way, or one
+// with flag 0x200 that is nearer than the arrival radius.
 // @retail 0x1ab770
 bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 {
@@ -489,9 +508,9 @@ bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 
 /* ---- the handlers ---- */
 
+/* The ram is open to drivers in alert states 1 to 9. The mask is copied into the handler at start-up. */
 long g_actor_behavior_vehicle_ram_mask = 0xbfe;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_ram_mask
 s_slot_handler_2 g_actor_behavior_vehicle_ram =
 {
 	{
@@ -503,9 +522,9 @@ s_slot_handler_2 g_actor_behavior_vehicle_ram =
 };
 static c_slot_mask_initializer actor_vehicle_ram_initialize_mask(g_actor_behavior_vehicle_ram.head.mask, g_actor_behavior_vehicle_ram_mask);
 
+/* The charge is open to drivers in alert states 6 to 9. */
 long g_actor_behavior_vehicle_charge_mask = 0xbc0;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_charge_mask
 s_slot_handler_2 g_ai_driver_pursuit_slot =
 {
 	{

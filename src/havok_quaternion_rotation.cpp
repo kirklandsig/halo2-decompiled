@@ -1,13 +1,12 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): rotations held as four floats (an
-// axis part and a scalar part): a product of two, a normalized copy with a
-// non-negative scalar part, and a vector rotated by one.
+// Havok uses quaternions to find the rotation between two orientations, extract its axis
+// and rotate vectors.
+
 #include <xmmintrin.h>
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 #define havok_quaternion_sign_mask g_havok_vector_sign_mask
 
-// a vector of four copies of a float
 inline __m128 havok_vector_from_one_number(float value)
 {
 	__m128 const single = _mm_set_ss(value);
@@ -29,8 +28,8 @@ struct s_havok_quaternion_rotated_vector
 	void havok_quaternion_rotate_vector(s_havok_quaternion const &rotation, s_havok_quaternion_rotated_vector const &vector);
 };
 
-// the axis part: b's cross a, less a's scalar times b, plus b's scalar times
-// a; the scalar part: the four-term dot product of a and b
+// For unit quaternions, a times the conjugate of b rotates from b to a.
+// Its scalar part is the four-component dot product of a and b.
 // @retail 0x2db630
 void s_havok_quaternion::havok_quaternion_get_difference(s_havok_quaternion const &a, s_havok_quaternion const &b)
 {
@@ -47,8 +46,8 @@ void s_havok_quaternion::havok_quaternion_get_difference(s_havok_quaternion cons
 	v.m128_f32[3] = scalar;
 }
 
-// out: this rotation scaled by the inverse length of its axis part, negated
-// when the scalar part is negative
+// Scale all four components by the inverse length of the vector part alone.
+// A negative scalar reverses the sign of all four so the axis follows the shorter rotation.
 // @retail 0x2db6f0
 void s_havok_quaternion::havok_quaternion_get_axis(s_havok_quaternion &out) const
 {
@@ -66,16 +65,16 @@ void s_havok_quaternion::havok_quaternion_get_axis(s_havok_quaternion &out) cons
 	}
 }
 
-// the vector rotated: (2w^2 - 1) v + 2 (q . v) q + 2 w (q x v), for the axis
-// part q and scalar part w
+// For vector part q and scalar part w, the rotated vector is
+// (2w^2 - 1) v + 2 (q . v) q + 2 w (q x v).
 // @retail 0x2db7a0
 void s_havok_quaternion_rotated_vector::havok_quaternion_rotate_vector(s_havok_quaternion const &rotation, s_havok_quaternion_rotated_vector const &vector)
 {
 	__m128 const b = vector.v;
 	float const w = rotation.v.m128_f32[3];
 #if GAME_BUILD
-	/* retail works this factor out on its float unit and rounds it once, when it is stored (port/README.md, "Host
-	   differences") */
+	/* The PC version evaluates the factor in double precision to match the original rounding
+	   to float only after the subtraction. */
 	v = _mm_mul_ps(havok_vector_from_one_number((float)((double)w * w * 2.0 - 1.0)), b);
 #else
 	v = _mm_mul_ps(havok_vector_from_one_number(w * w * 2.0f - 1.0f), b);

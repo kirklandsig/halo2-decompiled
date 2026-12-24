@@ -1,4 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
+/* Finds the ambient loops and sound environments that reach a listener from the clusters around it: which
+   ones are in range, through which cluster portal each comes, and how loud it is. */
+
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "bit_vector.h"
@@ -17,6 +20,7 @@ struct s_portal_path_portal
 	byte unknown1c[8];
 };
 
+/* A cluster's ambient loop and environment (or NONE), and the lists of portals that lead to others. */
 struct s_portal_path_cluster
 {
 	byte unknown00[0x72];
@@ -28,6 +32,7 @@ struct s_portal_path_cluster
 	byte unknown7c[0xb0 - 0x7c];
 };
 
+/* An entry's low 15 bits are the portal; its top bit says which cluster of the portal it leads to. */
 struct s_portal_path_list
 {
 	long unknown00;
@@ -82,9 +87,10 @@ static inline real portal_path_pin(real value)
 	return 0.0f > value ? 0.0f : (value > 1.0f ? 1.0f : value);
 }
 
-/* The gain of a sound along a portal path. Retail expands its gain functions at both uses below; the helpers here
-   follow the out-of-line copies: sound_decibels_to_gain (linear gain), real_inverse_lerp_clamped (fraction),
-   sound_interpolate_gain (curve) and sound_gain_from_silence (scale). */
+/* The gain of a sound along a portal path, from the helpers below. They do the same as
+   sound_decibels_to_gain (linear gain), real_inverse_lerp_clamped (fraction), sound_interpolate_gain (curve)
+   and sound_gain_from_silence (scale), and are forced inline to match the original's code. Gains are in
+   decibels from -64 (silence, 0xc2800000 as real bits) to 0. */
 __forceinline s_decibels portal_path_decibels_pin(s_decibels decibels)
 {
 	s_decibels result;
@@ -117,6 +123,7 @@ __forceinline real portal_path_fraction(real a, real b, real c, bool flag)
 	return portal_path_pin(t);
 }
 
+/* The curves: 0 linear in decibels, 1 linear in gain, 2 a square root in gain, 3 a smooth step in gain. */
 __forceinline long portal_path_curve_gain(long curve, s_decibels lower, s_decibels upper, real t)
 {
 	long result = *(long *)&upper;
@@ -171,13 +178,16 @@ __forceinline long portal_path_scaled_gain(long curve, s_decibels gain, real sca
 	return portal_path_curve_gain(curve, s_decibels(0xc2800000ul), gain, scale);
 }
 
-/* silent at the range, full at no distance */
+/* Silent at the range and full at no distance, along the smooth step. */
 __forceinline long portal_path_gain(real distance, real range)
 {
 	return portal_path_scaled_gain(3, s_decibels(0ul), portal_path_fraction(range, 0.0f, distance, false));
 }
 
-// Finds the nearest path to each ambient loop in range and lists them by distance with optional gains.
+// Lists the ambient loops in range by distance, with the nearest portal that leads to each. The loop of the
+// point's own cluster has distance 0 and gets the nearest portal out of it. Portals with flag 8 or 0x20 are
+// ignored. The gains, portals, clusters and count are optional; without a count, the places of loops that
+// are out of range are filled with NONE and silence.
 // @retail 0x18d730
 void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
@@ -281,7 +291,8 @@ void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long clus
 	}
 }
 
-// Finds up to two environments in range by portal distance and optionally returns their gains and clusters.
+// Does for the sound environments what sound_portal_find_ambient_paths does for the ambient loops, but lists
+// only the nearest two.
 // @retail 0x18dc90
 void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)

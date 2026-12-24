@@ -1,10 +1,16 @@
+// @flags /O2 /Ob1 /arch:SSE /Gr
+/* The standings of a multiplayer game: the order of the players and teams, their ranks, and the events that
+   tell who takes, loses or ties for the lead. Players and teams are compared by lists of criteria, one
+   after the other, until one tells them apart. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "game_engine_events.h"
 #include <string.h>
 
-// @flags /O2 /Ob1 /arch:SSE /Gr
-
+/* The scores of the match. In a player's values, 2 is the score of the round, 3 the score of the rounds
+   before, 4 the kills, 5 the deaths, 8 the assists and 9 the rounds won. In a team's values the same are 0,
+   1, 2, 3, 6 and 7. */
 struct s_score_player_entry
 {
 	short values[14];
@@ -22,6 +28,8 @@ struct s_score_table
 	s_score_team_entry teams[8];
 };
 
+/* The players and teams, each in the order of their standing, with their ranks. A rank is twice the number
+   of those ahead, plus 1 for a tie. */
 struct s_score_display
 {
 	long players[16];
@@ -32,6 +40,7 @@ struct s_score_display
 	short team_count;
 };
 
+/* What the sorter hands on to the comparisons. */
 struct s_score_sort_context
 {
 	const byte *criteria;
@@ -43,7 +52,7 @@ bool game_engine_team_has_players(long team);
 bool player_is_out_of_lives(long player_index);
 bool game_engine_is_team_game();
 
-/* whether the current game engine plays in teams */
+/* Whether the game has teams. */
 PRIVATE inline bool score_has_teams(void)
 {
 	bool result = false;
@@ -52,7 +61,10 @@ PRIVATE inline bool score_has_teams(void)
 	return result;
 }
 
-// Compares two teams by one criterion such as participation, elimination, score or team index.
+// Compares two teams by one criterion. The result is above 0 if the second is ahead, below 0 if the first
+// is. Ahead are, by criterion: 10 a team with players, 11 one that is not eliminated, 12 more rounds won,
+// 13 the higher score of the round, 14 the higher score of all rounds, 15 more kills, 16 fewer deaths, 17
+// more assists, and with fallback 18 the lower team index, which gives tied teams a fixed order.
 // @retail 0x23f990
 long game_engine_compare_team_criterion(long first, long second, char criterion, bool fallback)
 {
@@ -99,7 +111,7 @@ long game_engine_compare_team_criterion(long first, long second, char criterion,
 	return result;
 }
 
-// Applies ranking criteria in sequence until one separates the teams or returns zero for a tie.
+// Compares two teams by a list of criteria that ends with 0xff. Returns 0 for a tie.
 // @retail 0x23fba0
 long game_engine_compare_teams(const byte *criteria, long first, long second, bool fallback)
 {
@@ -113,7 +125,7 @@ long game_engine_compare_teams(const byte *criteria, long first, long second, bo
 	return result;
 }
 
-// Tells the sorter whether the first team belongs after the second under the supplied ranking rules.
+// Tells the sorter whether the first team belongs after the second.
 // @retail 0x23fc10
 bool __stdcall scoreboard_team_is_after(word first, word second, const void *context)
 {
@@ -121,6 +133,7 @@ bool __stdcall scoreboard_team_is_after(word first, word second, const void *con
 	return game_engine_compare_teams(sort->criteria, (short)first, (short)second, sort->fallback) > 0;
 }
 
+/* A player of g_player_records. Bit 0 of flags is set for an active player, bit 1 for one who has left. */
 struct s_score_player_view
 {
 	word identifier;
@@ -130,6 +143,7 @@ struct s_score_player_view
 	byte unknownc1[0x21c - 0xc1];
 };
 
+/* Puts a player who has left behind one who has not. */
 PRIVATE inline long score_inactive_player_order(const s_score_player_view *first, const s_score_player_view *second)
 {
 	return (long)!((dword)second->flags >> 1 & 1) - (long)!((dword)first->flags >> 1 & 1);
@@ -140,7 +154,10 @@ PRIVATE inline s_score_player_view *score_player_at(long identifier)
 	return (s_score_player_view *)g_player_records->data + (identifier & 0xffff);
 }
 
-// Compares two players by one criterion using player status, individual statistics or their teams.
+// Compares two players by one criterion, with a result as for teams. Ahead are, by criterion: 0 a player
+// who has not left (only in a game without teams), 1 an active player, 2 one who is not out of lives, 3 one
+// who has a team, 4 more rounds won, 5 the higher score of the round, 6 the higher score of all rounds, 7
+// more kills, 8 fewer deaths, 9 more assists. The criteria from 10 on compare their teams.
 // @retail 0x23f760
 long __stdcall game_engine_compare_player_criterion(long first, long second, char criterion, bool fallback)
 {
@@ -199,7 +216,7 @@ long __stdcall game_engine_compare_player_criterion(long first, long second, cha
 	return result;
 }
 
-// Applies ranking criteria in sequence until one separates the players or returns zero for a tie.
+// Compares two players by a list of criteria that ends with 0xff. Returns 0 for a tie.
 // @retail 0x23fb60
 long game_engine_compare_players(const byte *criteria, long first, long second, bool fallback)
 {
@@ -213,7 +230,7 @@ long game_engine_compare_players(const byte *criteria, long first, long second, 
 	return result;
 }
 
-// Tells the sorter whether the first player belongs after the second under the supplied ranking rules.
+// Tells the sorter whether the first player belongs after the second.
 // @retail 0x23fbe0
 bool __stdcall scoreboard_player_is_after(long first, long second, const void *context)
 {
@@ -221,11 +238,15 @@ bool __stdcall scoreboard_player_is_after(long first, long second, const void *c
 	return game_engine_compare_players(sort->criteria, first, second, sort->fallback) > 0;
 }
 
+/* The lists of criteria: for the whole game, for the whole game with ties broken by kills, deaths and
+   assists, for the current round, and an empty one that makes all equal. */
 PRIVATE const byte g_game_engine_final_criteria_table[] = {0, 2, 3, 10, 12, 14, 18, 4, 6, 0xff};
 PRIVATE const byte g_game_engine_tiebreaker_criteria_table[] = {0, 2, 3, 10, 12, 14, 15, 16, 17, 18, 4, 6, 7, 8, 9, 0xff};
 PRIVATE const byte g_game_engine_round_ranking_criteria[] = {0, 2, 3, 10, 13, 18, 5, 0xff};
 PRIVATE const byte g_game_engine_empty_ranking_criteria[] = {0xff};
 
+/* The criteria for a mode: 0 ranks by the current round, 1 by the whole game. Bit 4 of the options at 0x184
+   asks for ties to be broken. */
 PRIVATE inline const byte *score_criteria(long mode)
 {
 	const byte *criteria;
@@ -247,7 +268,7 @@ PRIVATE inline const byte *score_criteria(long mode)
 	return criteria;
 }
 
-// Compares a team with every other team slot and returns twice the number ahead plus one for a tie.
+// Returns the rank of a team among all eight: twice the number of teams ahead, plus 1 for a tie.
 // @retail 0x23f360
 long game_engine_get_team_rank(long team, long mode)
 {
@@ -270,7 +291,8 @@ long game_engine_get_team_rank(long team, long mode)
 	return (tied > 0) + 2 * better;
 }
 
-// Counts teams ahead in the sorted display and returns twice that count plus one for a tie.
+// Returns the rank of a team among those in the display. They are sorted, so the first one behind ends the
+// count.
 // @retail 0x23fd10
 long scoreboard_get_team_rank(long mode, long team, const s_score_display *display)
 {
@@ -294,7 +316,7 @@ long scoreboard_get_team_rank(long mode, long team, const s_score_display *displ
 	return (tied > 0) + 2 * better;
 }
 
-// Counts players ahead in the sorted display and returns twice that count plus one for a tie.
+// Returns the rank of a player among those in the display, in the same way.
 // @retail 0x23fc40
 long scoreboard_get_player_rank(long mode, long player, const s_score_display *display)
 {
@@ -326,6 +348,7 @@ long scoreboard_get_player_rank(long mode, long player, const s_score_display *d
 	return (tied > 0) + 2 * better;
 }
 
+/* The first used place in the pool from index on, or NONE. */
 PRIVATE inline long score_next_player(s_record_pool *data, long index)
 {
 	if (index >= 0)
@@ -339,7 +362,8 @@ PRIVATE inline long score_next_player(s_record_pool *data, long index)
 	return NONE;
 }
 
-/* the next used player entry after the cursor, with its datum index */
+/* Moves the cursor to the next player and returns the record, or null after the last. datum gets the player
+   index. */
 PRIVATE __forceinline byte *score_next_entry(s_record_pool *data, long *cursor, long *datum)
 {
 	long i = score_next_player(data, *cursor + 1);
@@ -351,7 +375,8 @@ PRIVATE __forceinline byte *score_next_entry(s_record_pool *data, long *cursor, 
 	return entry;
 }
 
-// Returns twice the number of better players plus one for a tie, skipping players on the excluded team.
+// Returns the rank of a player among all: twice the number of players ahead, plus 1 for a tie. Players on the
+// excluded team do not count; with NONE that is those without a team.
 // @retail 0x23f260
 long game_engine_get_player_rank(long player, long excluded_team, long mode)
 {
@@ -378,6 +403,7 @@ long game_engine_get_player_rank(long player, long excluded_team, long mode)
 
 #include "array_sort.h"
 
+/* Whether a team has had a player in this match, also if all of them have left. */
 PRIVATE inline bool score_team_present(long team)
 {
 	bool result = false;
@@ -386,7 +412,9 @@ PRIVATE inline bool score_team_present(long team)
 	return result;
 }
 
-// Sorts players and active teams by the selected criteria and records each rank with its tie flag.
+// Fills the display with all players and, in a game with teams, all teams that have had players, sorted and
+// with their ranks. For mode see score_criteria. fallback only affects the order, not the ranks. The loop
+// over the teams in steps of four is written this way to match the original's code.
 // @retail 0x23f3e0
 void game_engine_build_standings(s_score_display *display, long mode, bool fallback)
 {
@@ -429,6 +457,7 @@ void game_engine_build_standings(s_score_display *display, long mode, bool fallb
 	}
 }
 
+/* The rank of a team in the display, or NONE if it is not there. */
 PRIVATE inline char score_team_rank(const s_score_display *display, short identifier)
 {
 	long rank = NONE;
@@ -443,6 +472,7 @@ PRIVATE inline char score_team_rank(const s_score_display *display, short identi
 	return (char)rank;
 }
 
+/* The rank of a player in the display, or NONE if the player is not there. */
 PRIVATE inline char score_player_rank(const s_score_display *display, long identifier)
 {
 	long rank = NONE;
@@ -457,7 +487,9 @@ PRIVATE inline char score_player_rank(const s_score_display *display, long ident
 	return (char)rank;
 }
 
-// Compares old and new ranks and sends events for players or teams gaining, losing or tying for the lead.
+// Compares two standings and sends an event for each player or team whose place at the top changed. The
+// subtypes are 25 for taking the lead alone, 27 for losing it and 29 for a new tie, plus 1 each for a team.
+// The games with a ball, a hill or territories (3, 4 and 8) do not announce a tie.
 // @retail 0x23fdd0
 void __stdcall game_engine_send_lead_events(const s_score_display *previous, const s_score_display *current)
 {
@@ -536,7 +568,9 @@ void __stdcall game_engine_send_lead_events(const s_score_display *previous, con
 	}
 }
 
-// Rebuilds round standings when marked for update, reports changes in the lead and saves the new standings.
+// While a round is played, makes new standings if a score has changed (bit 5 of the first flags of the
+// match), sends the events for a new leader and keeps the standings at 0x74 of the match for the next
+// comparison.
 // @retail 0x23f6e0
 void game_engine_refresh_round_leaders()
 {

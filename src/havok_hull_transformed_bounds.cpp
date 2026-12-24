@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the bounds of a box under a transform,
-// grown by the box's radius and a tolerance (through the game's havok_box_compute_bounds).
+// The hull uses its local bounding box to compute transformed bounds. The hull radius and
+// the collision tolerance both expand the resulting box.
 #include "convex_hull_shape.h"
 
 void __cdecl havok_box_compute_bounds(const __m128 *matrix, const __m128 *extent,

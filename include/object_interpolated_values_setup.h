@@ -1,11 +1,12 @@
-/* OBJECT_INTERPOLATED_VALUES_SETUP.H: the globals of entry 29 (g_object_interpolated_values, defined in
-   object_interpolated_values_setup.cpp) */
+/* The table of the 32 object function values that scripts blend, as its setup sees it. */
 
 #ifndef OBJECT_INTERPOLATED_VALUES_SETUP_H
 #define OBJECT_INTERPOLATED_VALUES_SETUP_H
 
 #include "base_definitions.h"
 
+/* The entries come first (s_interpolated_values in object_interpolated_values.cpp); values holds the object
+   of each entry, NONE for a free one. flag is set while a map is loaded. */
 struct s_object_interpolated_value_globals
 {
 	byte unknown000[0x280];

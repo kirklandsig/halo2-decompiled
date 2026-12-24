@@ -1,15 +1,18 @@
+/* The definitions of the global state that many source files share (globals.h), and of constants that
+   several of them use: colors, unit vectors and transforms, angles, and the paths of maps. */
 #include "transport_and_player_cache.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "input_record.h"
 
-/* Read-only paths used by the network and map loaders. */
+/* The file name of the network configuration, and the paths of maps that the game keeps on the utility
+   drive. */
 extern wchar_t const g_network_configuration_filename[] = L"network_configuration.dat";
 extern char const g_map_introduction_path_literal[] = "scenarios\\solo\\00a_introduction\\00a_introduction";
 extern char const g_map_campaign_shared_path_literal[] = "scenarios\\shared\\shared\\single_player_shared";
 extern char const g_map_shared_path_literal[] = "scenarios\\shared\\shared\\shared";
 
-/* Floating-point constants copied into writable globals at startup. */
+/* Constants that other files copy into globals of their own when the game starts. */
 extern real const g_real_math_two_pi = 6.28318548f;
 extern real const g_4408a4 = 0.075f;
 extern real const g_real_math_lowest_float = -3.402823466e+38f;
@@ -36,6 +39,7 @@ s_record_pool *g_object_headers;
 s_game_options_view *g_current_game_options;
 s_hud_globals_definition *g_hud_tag_settings;
 s_tag_instance *g_tag_instances;
+/* colors as alpha, red, green and blue */
 color4f const g_color_opaque_white = { 1.0f, 1.0f, 1.0f, 1.0f };
 color4f const g_color_opaque_gray = { 1.0f, 0.5f, 0.5f, 0.5f };
 color4f const g_color_opaque_black = { 1.0f, 0.0f, 0.0f, 0.0f };
@@ -81,10 +85,7 @@ extern s_crate_type_definition_view g_object_type_crate;
 extern s_sound_emitter_type_definition g_object_type_sound_scenery;
 struct s_creature_type_definition_view;
 extern s_creature_type_definition_view g_object_type_creature;
-/* the object types' definitions; retail's table has 13 entries (g_object_deletion_callback_table
-   follows it); entry 10 (g_object_type_sound_scenery) is g_object_type_sound_scenery
-   (src/sound_emitter.cpp), and entry 12 is the creature definition
-   (src/creature_object_type.cpp) */
+/* The definition of each object type. The position in the table is the number of the type. */
 s_object_type_definition *g_object_type_definition_table[13] =
 {
 	(s_object_type_definition *)&g_object_type_biped,
@@ -109,7 +110,8 @@ c_data_allocator *g_memory_noop_allocator = (c_data_allocator *)&g_null_memory_a
 s_record_pool *g_online_tasks;
 s_record_pool *g_player_records;
 s_mp_globals *g_multiplayer_match_state;
-/* the engines, by engine index: start-up (0x378500) copies them from the engines' pointers */
+/* The multiplayer game engines by engine index, copied from their pointers when the game starts. Capture
+   the flag (1) and assault (9) share an engine, and the indices 0, 5, 6 and 10 have none. */
 class c_game_engine;
 extern c_game_engine *g_game_engine_ctf_assault, *g_kill_scoring_mode_engine, *g_ball_possession_mode_engine, *g_game_engine_hill, *g_juggernaut_game_engine, *g_territories_mode_engine;
 c_engine_peer *g_game_engine_table[11];
@@ -138,10 +140,9 @@ s_palette_source_globals *g_scenario;
 s_match_globals *g_loaded_level_section;
 s_range g_render_clip_distances;
 s_camera_observer_state_view g_camera_observer_cameras[4];
-/* the game results object as one global; the names of its pieces are macros (include/game_results_object.h); g_game_results_player_records is
-   its `input` field in the game build and its own symbol in the check build */
+/* The game results are one object, and the names of its parts are macros (game_results_object.h). */
 s_game_results g_game_results;
-#if !GAME_BUILD // a field of the game's results in the whole game (game_results_object.h)
+#if !GAME_BUILD // in the PC version this is a field of g_game_results (game_results_object.h)
 s_input_device_globals g_game_results_player_records;
 #endif
 s_sound_globals *g_sound_globals_definition;
@@ -192,6 +193,6 @@ long g_game_language = NONE;
 s_record_pool *g_prop_references;
 s_record_pool *g_props;
 
-#if GAME_BUILD // the matching build has this constant in src/stubs/, which the PC build leaves out
+#if GAME_BUILD // the matching build has this constant in a file that the PC version leaves out
 extern long const g_sound_source_default_gain = 0;
 #endif

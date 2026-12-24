@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* PLAYER_CONTROL_ALLOCATION.CPP: a lifecycle callback (entry 20, initialize) */
+/* The state of the local players' controls and the callback that reserves its memory when the game starts. */
 
 #include "base_definitions.h"
 #include "game_state_memory.h"
@@ -7,7 +7,8 @@
 
 s_player_control_globals_view *g_player_control_globals;
 
-// Allocates local player control state and marks it uninitialized until a map loads.
+// Reserves the control state in the game state's memory and marks it unused until player_control_reset_users
+// sets it up for a map.
 // @retail 0x185ab0
 void player_control_allocate_globals(void)
 {

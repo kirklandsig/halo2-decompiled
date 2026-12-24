@@ -1,10 +1,8 @@
+// @flags /O2 /Gr
+/* Tells whether a weapon is a multiplayer objective, such as a flag, from its definition. */
+
 #include "base_definitions.h"
 #include "globals.h"
-
-// @flags /O2 /Gr
-
-/* An object's type, read from its definition (the word at +0x290 of the
-   definition tag). */
 
 struct s_typed_object
 {

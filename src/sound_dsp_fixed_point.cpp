@@ -1,7 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* SOUND_DSP_FIXED_POINT.CPP: a real in [-1, 1] to the DSP's 24 bit fixed point.
-   Part of the sound transmission file (src/sound_transmission_and_effects.cpp); retail calls
-   it out of line from 0x2222c0, which this file's /Ob1 reproduces. */
+/* Converts numbers to the signed 24 bit fixed-point fractions that the effects of the sound processor take as
+   parameters. */
 
 #include "base_definitions.h"
 
@@ -11,46 +10,48 @@ const real g_sound_dsp_fixed24_negative_scale = -8388608.0f;
 const real g_sound_dsp_fixed24_positive_scale = 8388607.0f;
 
 #if GAME_BUILD
-/* a compiler that does not take a result an assembly block leaves on the
-   float unit's stack reads other registers and leaves the value there; the
-   product of two reals is exact in a double, so these give the same numbers */
-PRIVATE __forceinline double sound_dsp_scale_negative_fraction(real arg_0)
+/* The original's functions below are assembly that leaves the result on the stack of the float unit, which
+   not every compiler accepts. The PC version multiplies in C++. The product of two reals is exact in a
+   double, so the numbers are the same. */
+PRIVATE __forceinline double sound_dsp_scale_negative_fraction(real fraction)
 {
-	return (double)arg_0 * g_sound_dsp_fixed24_negative_scale;
+	return (double)fraction * g_sound_dsp_fixed24_negative_scale;
 }
 
-PRIVATE __forceinline double sound_dsp_scale_positive_fraction(real arg_0)
+PRIVATE __forceinline double sound_dsp_scale_positive_fraction(real fraction)
 {
-	return (double)arg_0 * g_sound_dsp_fixed24_positive_scale;
+	return (double)fraction * g_sound_dsp_fixed24_positive_scale;
 }
 #else
-PRIVATE __forceinline double sound_dsp_scale_negative_fraction(real arg_0)
+PRIVATE __forceinline double sound_dsp_scale_negative_fraction(real fraction)
 {
 	__asm
 	{
-		fld arg_0
+		fld fraction
 		fmul g_sound_dsp_fixed24_negative_scale
 	}
 }
 
-PRIVATE __forceinline double sound_dsp_scale_positive_fraction(real arg_0)
+PRIVATE __forceinline double sound_dsp_scale_positive_fraction(real fraction)
 {
 	__asm
 	{
-		fld arg_0
+		fld fraction
 		fmul g_sound_dsp_fixed24_positive_scale
 	}
 }
 #endif
 
-// Clamps a value between -1 and 1 and encodes it as a signed 24-bit fixed-point fraction.
+// Limits a value to -1 to 1 and encodes it in the low 24 bits: 1 is 0x7fffff and -1 is 0x800000. A negative
+// value too small for one step gives 0x1000000, as in the original. The jump into the first branch matches
+// the original's code.
 // @retail 0x2221d0
 long sound_dsp_encode_fixed24(real value)
 {
 	if (value < -1.0f)
 	{
 		value = -1.0f;
-local_0:
+encode_negative:
 		return 0x1000000 - (long)sound_dsp_scale_negative_fraction(value);
 	}
 	if (value > 1.0f)
@@ -62,5 +63,5 @@ local_0:
 	{
 		return (long)sound_dsp_scale_positive_fraction(value);
 	}
-	goto local_0;
+	goto encode_negative;
 }

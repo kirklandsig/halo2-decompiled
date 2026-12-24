@@ -1,9 +1,7 @@
 // @flags /O1 /Gr
-/* DIALOG_SCREENS.CPP: the error dialogs. The base dialog screen (vtable
-   0x454640) shows a definition's title and message; the "ok" dialog (vtable
-   0x4545d0) has a button, the ok/cancel dialog (vtable 0x454560) an "error
-   ok/cancel list" of its two choices (vtable 0x454508). Each calls back the
-   code that opened it when the player chooses. */
+/* The dialogs that report an error or ask a question. Each shows the title and message of its definition: one
+   has an "ok" button, the other a list of two choices, "ok" and "cancel" or the definition's own. The answer
+   goes to a callback of the code that opened the dialog. */
 
 #include "base_definitions.h"
 #include "screen_widgets.h"
@@ -14,13 +12,12 @@ void game_variant_commit_changes();
 long ui_definition_get_screen_tag(long screen_id);
 void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
-/* the "error ok/cancel list" (vtable 0x454508) */
+/* the list of the two choices */
 class c_dialog_choice_list : public c_ui_item_list
 {
 public:
 	c_dialog_choice_list(word user_flags);
 
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void v20(c_ui_widget *item, long unused);
@@ -33,7 +30,7 @@ public:
 	c_list_item_handler handler;
 };
 
-/* the "ok" dialog (vtable 0x4545d0) */
+/* the "ok" dialog */
 class c_dialog_ok_screen : public c_dialog_screen
 {
 public:
@@ -45,13 +42,12 @@ public:
 
 	void handle_button(s_controller_reference **controller, long *item);
 
-	/* the button widget at +0xe1c (screen_widgets.h) */
 	c_menu_push_button button;
 	c_list_item_handler handler;
 	dialog_choice_callback chosen;
 };
 
-/* the ok/cancel dialog (vtable 0x454560) */
+/* the ok/cancel dialog */
 class c_dialog_choice_screen : public c_dialog_screen
 {
 public:
@@ -86,7 +82,8 @@ screen_load_proc c_dialog_choice_screen::get_load_proc()
 	return dialog_choice_screen_load;
 }
 
-/* opens the "ok" dialog */
+/* Opens the "ok" dialog. a and b are the window channel and the window, and user_flags has a bit for each
+   controller that can answer. */
 // @retail 0x19b527
 void dialog_ok_show(long a, long dialog_id, long b, short user_flags, dialog_choice_callback chosen, dialog_closed_callback closed)
 {
@@ -108,14 +105,15 @@ void dialog_ok_show(long a, long dialog_id, long b, short user_flags, dialog_cho
 	}
 }
 
-/* opens the ok/cancel dialog without choice callbacks */
+/* opens the ok/cancel dialog with a callback for the first choice only */
 // @retail 0x19b590
 void dialog_choice_show_default(long a, long b, short user_flags, dialog_choice_callback first_chosen, long dialog_id)
 {
 	dialog_choice_show(a, dialog_id, b, user_flags, first_chosen, 0, 0);
 }
 
-/* opens the ok/cancel dialog */
+/* Opens the ok/cancel dialog. A choice without a callback just closes it. The volatile casts match the
+   original's code. */
 // @retail 0x19b5af
 void dialog_choice_show(long a, long dialog_id, long b, short user_flags, dialog_choice_callback first_chosen, dialog_choice_callback second_chosen, dialog_closed_callback closed)
 {
@@ -153,8 +151,7 @@ c_dialog_screen::c_dialog_screen(long screen_id, long a, long b, word user_flags
 	choices = 0;
 }
 
-/* shows the title and message, and closes the dialog when its callback says
-   so */
+/* updates the dialog: shows the title and message, and closes it when its callback says so */
 // @retail 0x19b682
 void c_dialog_screen::v3()
 {
@@ -170,6 +167,7 @@ void c_dialog_screen::v3()
 		start_animation(3);
 }
 
+/* takes the buttons 1, 3 and 13 (B, Y and back), so that they do nothing else */
 // @retail 0x19b70b
 bool c_dialog_screen::v10(s_widget_event *event)
 {
@@ -189,8 +187,8 @@ bool c_dialog_screen::v10(s_widget_event *event)
 	return result;
 }
 
-/* reads the dialog's strings from its definition. Retail still passes the
-   unused flag on the stack: taking its address keeps it there */
+/* Reads the dialog's strings from its definition, from its string list or else from that of the screen. The
+   reference to the unused flag matches the original's code. */
 // @retail 0x19b72a
 void c_dialog_screen::set_dialog(long dialog_id, bool unused)
 {
@@ -275,7 +273,7 @@ void c_dialog_ok_screen::v18(void *parameters)
 	c_ui_widget::v1();
 }
 
-/* closes the dialog when the callback says so */
+/* closes the dialog, unless there is a callback and it returns false */
 // @retail 0x19b97a
 void c_dialog_ok_screen::handle_button(s_controller_reference **controller, long *item)
 {
@@ -314,7 +312,7 @@ c_dialog_choice_list::c_dialog_choice_list(word user_flags) :
 // @retail 0x19ba48 deleting c_dialog_choice_list
 // @retail 0x19ba66 destructor c_dialog_choice_list
 
-/* shows the choice's text: the dialog's, or "ok" or "cancel" */
+/* shows the text of a choice: the dialog's own, or else "ok" for the first and "cancel" for the second */
 // @retail 0x19ba9c
 void c_dialog_choice_list::v20(c_ui_widget *item, long unused)
 {
@@ -344,7 +342,7 @@ void c_dialog_choice_list::v20(c_ui_widget *item, long unused)
 	}
 }
 
-/* closes the dialog when the choice's callback says so */
+/* closes the dialog, unless the choice has a callback and it returns false */
 // @retail 0x19bb1e
 void c_dialog_choice_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -392,7 +390,7 @@ c_dialog_choice_screen::c_dialog_choice_screen(long a, long b, word user_flags) 
 // @retail 0x19bbd9 deleting c_dialog_choice_screen
 // @retail 0x19bbf7 destructor c_dialog_choice_screen
 
-/* builds the dialog, its list making its one pane */
+/* builds the dialog around its list */
 // @retail 0x19bc0c
 void c_dialog_choice_screen::v18(void *parameters)
 {
@@ -410,7 +408,7 @@ void c_dialog_choice_screen::v18(void *parameters)
 	c_ui_widget::v1();
 }
 
-/* focuses the dialog's default choice */
+/* gives the focus to the choice that the definition names */
 // @retail 0x19bc60
 void c_dialog_choice_screen::v19()
 {
@@ -424,7 +422,7 @@ void c_dialog_choice_screen::v19()
 	c_ui_screen::v19();
 }
 
-/* B or back chooses the second choice */
+/* a press of B or back (button 1 or 13) takes the second choice */
 // @retail 0x19bc8e
 bool c_dialog_choice_screen::v10(s_widget_event *event)
 {

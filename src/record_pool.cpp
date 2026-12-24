@@ -1,8 +1,13 @@
 // @flags /O2 /Ob1 /Gr
+/* The record pool: a fixed number of records of one size, which are allocated and freed one at a time. A
+   record starts with its salt, which is 0 while it is free. A datum index holds the salt in the upper half and
+   the record's index in the lower, so an old datum index does not find a new record in the same place. */
 #include "base_definitions.h"
 #include "data_array.h"
 #include <string.h>
 
+// Allocates a pool with its records and used bits in one block. The records start at a multiple of
+// 1 << alignment_bits. The pool is not valid until record_pool_activate is called.
 // @retail 0x16b570
 s_record_pool *data_new(const char *name, long maximum_count, long size, long alignment_bits, c_data_allocator *allocator)
 {
@@ -32,6 +37,7 @@ void record_pool_initialize_in_place(s_record_pool *data, const char *name, long
 	memset(data->bitmap, 0, ((maximum_count + 31) >> 5) * 4);
 }
 
+// Sets up the header of a pool that has no records yet. The name keeps at most 31 characters.
 // @retail 0x16b650
 void data_array_construct(s_record_pool *data, const char *name, long maximum_count, long size, long alignment_bits, c_data_allocator *allocator, dword *bitmap)
 {
@@ -50,7 +56,8 @@ void data_array_construct(s_record_pool *data, const char *name, long maximum_co
 	data->allocator = allocator;
 }
 
-// Makes a pool use an existing array of records and works out its used bits, count and first free index.
+// Makes a pool use an existing array of records. The records whose salt is not 0 count as in use, and the
+// used bits, the count and the first free index are set from them.
 // @retail 0x16b6b0
 void record_pool_adopt_records(s_record_pool *data, long maximum_count, byte *elements)
 {
@@ -106,6 +113,8 @@ void record_pool_activate(s_record_pool *data)
 	record_pool_release_all(data);
 }
 
+// Frees all records at once. The salts start again from the first two letters of the pool's name with the top
+// bit set.
 // @retail 0x16b7a0
 void record_pool_release_all(s_record_pool *data)
 {
@@ -130,6 +139,7 @@ void record_pool_release_all(s_record_pool *data)
 	memset(data->bitmap, 0, ((data->maximum_count + 31) >> 5) * 4);
 }
 
+// Allocates the first free record, clears it and returns its datum index, or -1 if the pool is full.
 // @retail 0x16b840
 long record_pool_allocate(s_record_pool *data)
 {
@@ -181,6 +191,8 @@ long record_pool_allocate(s_record_pool *data)
 	return new_datum_handle;
 }
 
+// Allocates the record of a given datum index and gives it the salt of that index. Returns -1 if the record
+// is in use or outside the pool.
 // @retail 0x16b910
 long datum_new_at_index_with_salt(s_record_pool *data, long datum_index)
 {
@@ -211,7 +223,8 @@ long datum_new_at_index_with_salt(s_record_pool *data, long datum_index)
 	return NONE;
 }
 
-// Allocates the record at a given index and returns its datum index, or -1 if it is in use.
+// Allocates the record at a given index and returns its datum index, or -1 if it is in use or outside the
+// pool.
 // @retail 0x16b990
 long record_pool_allocate_at_index(s_record_pool *data, long index)
 {
@@ -239,7 +252,7 @@ long record_pool_allocate_at_index(s_record_pool *data, long index)
 	return NONE;
 }
 
-// Clears a record and gives it the pool's next salt.
+// Clears a record and gives it the pool's next salt. The salts go from 0x8000 to 0xfffe and start again.
 // @retail 0x16ba00
 void record_pool_clear_new_record(s_record_pool *data, byte *datum)
 {
@@ -252,6 +265,8 @@ void record_pool_clear_new_record(s_record_pool *data, byte *datum)
 	}
 }
 
+// Frees a record. The salt of the datum index is not checked. If the record was the last one in use, the high
+// water index goes down to the last one that still is.
 // @retail 0x16ba40
 void record_pool_release(s_record_pool *data, long datum_index)
 {
@@ -283,6 +298,7 @@ void record_pool_release(s_record_pool *data, long datum_index)
 	data->actual_count--;
 }
 
+// Gets the record of a datum index, or null if the index is -1 or the record has another salt or is free.
 // @retail 0x16bae0
 byte *record_pool_lookup(s_record_pool *data, long datum_index)
 {
@@ -307,6 +323,7 @@ byte *record_pool_lookup(s_record_pool *data, long datum_index)
 	return result;
 }
 
+// Gets the record at an index, or null if it is free or outside the used part of the pool.
 // @retail 0x16bb20
 byte *datum_get_absolute(s_record_pool *data, long index)
 {
@@ -325,6 +342,7 @@ byte *datum_get_absolute(s_record_pool *data, long index)
 	return result;
 }
 
+// Makes the datum index of the record at an index. It does not check that the record is in use.
 // @retail 0x16bb50
 long index_to_datum_index(s_record_pool *data, long index)
 {
@@ -338,6 +356,7 @@ long index_to_datum_index(s_record_pool *data, long index)
 	return result;
 }
 
+// Moves an iterator to the next record in use and returns it, or null after the last one.
 // @retail 0x16bb70
 byte *record_pool_iterator_step(s_record_pool_iterator *iterator)
 {
@@ -361,6 +380,8 @@ byte *record_pool_iterator_step(s_record_pool_iterator *iterator)
 	return result;
 }
 
+// Returns the datum index of the next record in use after the given one, or the first one for -1. Returns -1
+// after the last one.
 // @retail 0x16bbc0
 long record_pool_next_used(s_record_pool *data, long datum_index)
 {

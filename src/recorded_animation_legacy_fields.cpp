@@ -1,7 +1,10 @@
+// @flags /O2 /Gr /arch:SSE
+/* The readers of the single fields in a recorded animation of the older format. Each copies the data of an
+   event, which follows its type and delay (4 bytes), into the control state that drives the unit and moves
+   the cursor past the event. recorded_animation_legacy_decoder.cpp calls them by event type. */
+
 #include "base_definitions.h"
 #include <math.h>
-
-// @flags /O2 /Gr /arch:SSE
 
 // Sets the unit stance identifier from the signed byte in a six-byte legacy event.
 // @retail 0x29f180
@@ -19,7 +22,7 @@ void __stdcall recorded_animation_on_legacy_aiming(byte *dest, byte *src, byte *
 	*cursor += 6;
 }
 
-// Expands the 16-bit control flags in a legacy event to the full unit control mask.
+// Replaces the unit control flags with the 16 bits of the event; the upper 16 become 0.
 // @retail 0x29f1c0
 void __stdcall recorded_animation_on_legacy_flags(byte *dest, byte *src, byte **cursor)
 {
@@ -84,7 +87,8 @@ void __stdcall recorded_animation_on_look_vector(byte *dest, byte *src, byte **c
 	*cursor += 16;
 }
 
-// Converts yaw and pitch to a vector and assigns it to the facing, aim and look fields selected by the event.
+// Turns a yaw and a pitch, in radians, into a vector and copies it to the facing, aim and look directions.
+// Event type 0x15 leaves out facing, 0x14 aim and 0x13 look.
 // @retail 0x29f2e0
 void __stdcall recorded_animation_on_shared_angles(byte *dest, word *src, byte **cursor)
 {
@@ -109,7 +113,8 @@ void __stdcall recorded_animation_on_shared_angles(byte *dest, word *src, byte *
 	*cursor += 12;
 }
 
-// Copies one legacy vector to the facing, aim and look fields selected by the event type.
+// Copies one vector to the facing, aim and look directions. Event type 0xe leaves out facing, 0xd aim and 0xc
+// look.
 // @retail 0x29f370
 void __stdcall recorded_animation_on_shared_vector(byte *dest, word *src, byte **cursor)
 {
@@ -128,8 +133,8 @@ void __stdcall recorded_animation_on_shared_vector(byte *dest, word *src, byte *
 	*cursor += 16;
 }
 
-// Retail keeps these in a table of per-field readers (at 0x46d0b0 in the XBE);
-// the table keeps the parameters on the stack.
+// The readers by address. Written this way to match the original's code, in which they are called only
+// through a table (g_recorded_animation_legacy_handlers_table).
 void *const g_recorded_animation_legacy_field_readers[] =
 {
 	(void *)recorded_animation_on_legacy_stance,

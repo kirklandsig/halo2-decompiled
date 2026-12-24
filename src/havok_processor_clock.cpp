@@ -1,9 +1,9 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): reading the processor time stamp
-// counter, and measuring how fast it counts: the clock's slots 1 and 2.
+// The physics clock reads processor ticks and calibrates them against the system performance counter.
+
 #include "havok_processor_clock.h"
 
-// Returns the time stamp counter of the processor.
+// The push and pop match the original code.
 // @retail 0x2da0d0
 unsigned __int64 c_havok_processor_clock::havok_clock_get_ticks()
 {
@@ -22,12 +22,11 @@ unsigned __int64 c_havok_processor_clock::havok_clock_get_ticks()
 extern "C" int __stdcall QueryPerformanceCounter(__int64 *count);
 extern "C" int __stdcall QueryPerformanceFrequency(__int64 *frequency);
 
-// the time stamp counter's ticks per second, measured once (0 until then)
+// A zero rate means the clock still needs calibration.
 unsigned __int64 g_havok_clock_ticks_per_second;
 
-// the clock's ticks per second, measured the first time: over ten tries of a short busy
-// loop, the fewest clock ticks per performance counter tick, times the
-// performance counter's frequency
+// Time the same loop with both counters ten times. Convert the smallest ratio of processor ticks
+// to performance counter ticks into ticks per second and cache it.
 // @retail 0x2da0f0
 unsigned __int64 c_havok_processor_clock::havok_clock_get_ticks_per_second()
 {
@@ -39,7 +38,7 @@ unsigned __int64 c_havok_processor_clock::havok_clock_get_ticks_per_second()
 			unsigned __int64 const start_ticks = havok_clock_get_ticks();
 			__int64 start_count;
 			QueryPerformanceCounter(&start_count);
-			// the work timed (kept by volatile)
+			// Volatile keeps the timed loop from being optimized away.
 			volatile int busy = 1;
 			for (int round = 5000; round != 0; round--)
 			{

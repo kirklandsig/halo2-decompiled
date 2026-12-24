@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* Asynchronous online results, their address registration, and diagnostic text. */
+/* Finds the servers that game results are uploaded to: asks the online service for a list, puts it in random
+   order and registers the key of the server to connect to. The diagnostic texts it builds are not shown. */
 #include "base_definitions.h"
 #include "globals.h"
 #include "online_tasks.h"
@@ -8,8 +9,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 
-/* API identities verified against retail library signatures; argument layouts
-   follow the retail calls. These declarations require no private SDK types. */
+/* the online service's query calls, declared with plain types */
 extern "C" long __stdcall XOnlineQuerySearch(dword procedure, dword query,
     dword flags, dword maximum_results, dword attribute_count,
     const void *attributes, dword parameter_count, const void *parameters,
@@ -17,7 +17,7 @@ extern "C" long __stdcall XOnlineQuerySearch(dword procedure, dword query,
 extern "C" long __stdcall XOnlineQuerySearchGetResults(void *task,
     dword *returned_size, dword *count, dword *buffer_size, void *buffer);
 
-/* Identical to the existing declaration in online_logon.cpp. */
+/* one of the online services that the logon asks for, as in online_logon.cpp */
 struct s_online_service
 {
     DWORD service_id;
@@ -48,9 +48,8 @@ char *online_result_format(char *text, const char *format, ...);
 char *online_result_append(char *text, const char *format, ...);
 dword online_result_text_length(const char *text);
 
-/* the logon test is written out: calling the inline online_logon_connected()
-   compiles to the same code, but the extra inline expansion moves LTCG's
-   whole-program inlining enough that 0x73360 stops matching */
+/* Tells whether a user is logged on and the service that the upload servers belong to (0x4d530064) can be
+   used. The logon test of online_logon_connected is written out here to match the original's code. */
 // @retail 0xb36c0
 bool online_result_service_connected(void)
 {
@@ -75,6 +74,7 @@ bool online_result_service_connected(void)
     return logon_succeeded && connected;
 }
 
+// Starts asking for the upload servers and forgets the list and the registered server.
 // @retail 0xb3700
 void online_result_cache_start(void)
 {
@@ -83,6 +83,7 @@ void online_result_cache_start(void)
     g_online_result_cache.valid = false;
 }
 
+// Reads the server list once the query has finished.
 // @retail 0xb3720
 void online_result_cache_update(void)
 {
@@ -91,6 +92,8 @@ void online_result_cache_update(void)
         online_result_query_finish(task);
 }
 
+// Gets the address to reach a server of the list at. Only one server is registered at a time, so another
+// index replaces the last one.
 // @retail 0xb3770
 bool online_result_get_address(long index, IN_ADDR *address)
 {
@@ -115,6 +118,8 @@ bool online_result_get_address(long index, IN_ADDR *address)
     return result;
 }
 
+// Starts the query (task type 0x28) for up to eight servers and returns the task, or NONE. The attributes are
+// pairs of an id and a size, for the fields of s_online_cached_result: id, address, key id and key.
 // @retail 0xb37f0
 long online_result_query_start(void)
 {
@@ -143,6 +148,7 @@ long online_result_query_start(void)
     return index;
 }
 
+// Puts the servers in random order.
 // @retail 0xb38d0
 void online_result_shuffle(dword count, s_online_cached_result *records)
 {
@@ -155,6 +161,8 @@ void online_result_shuffle(dword count, s_online_cached_result *records)
     }
 }
 
+// Reads the servers that the finished query found and closes its task. The list becomes valid only if there
+// is at least one server. The text that describes them is built but not used.
 // @retail 0xb3970
 void online_result_query_finish(s_online_operation_record *task)
 {
@@ -184,6 +192,8 @@ void online_result_query_finish(s_online_operation_record *task)
     }
 }
 
+// Registers a server's key and gets the address to reach it at; false if either step fails. The text about a
+// failure is not used, and the original passes 0 for the error code's string.
 // @retail 0xb3a70
 bool online_result_register(s_online_cached_result *record, IN_ADDR *address)
 {
@@ -214,6 +224,7 @@ bool online_result_register(s_online_cached_result *record, IN_ADDR *address)
     return result;
 }
 
+// Takes back the registration of the current server, if there is one.
 // @retail 0xb3b10
 void online_result_registration_clear(void)
 {
@@ -232,6 +243,7 @@ void online_result_registration_clear(void)
     }
 }
 
+// Appends a server's key id, addresses, key and id to a text, mostly as hexadecimal digits.
 // @retail 0xb3b70
 void online_result_describe(s_online_result_text *text, const s_online_cached_result *record)
 {
@@ -254,6 +266,7 @@ void online_result_describe(s_online_result_text *text, const s_online_cached_re
     online_result_append(text->text_start(), ".");
 }
 
+// Writes a formatted text of at most 4095 characters to a buffer of 4096.
 // @retail 0xb3c80
 char *online_result_format(char *text, const char *format, ...)
 {
@@ -264,6 +277,7 @@ char *online_result_format(char *text, const char *format, ...)
     return text;
 }
 
+// Appends a formatted text to a buffer of 4096 characters, cut to what still fits.
 // @retail 0xb3cb0
 char *online_result_append(char *text, const char *format, ...)
 {
@@ -277,6 +291,7 @@ char *online_result_append(char *text, const char *format, ...)
     return text;
 }
 
+// Gets the length of a text, at most 4095.
 // @retail 0xb3cf0
 dword online_result_text_length(const char *text)
 {

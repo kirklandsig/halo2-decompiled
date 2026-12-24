@@ -1,3 +1,6 @@
+// @flags /O2 /Gr
+/* The regions of an object's model: which permutation and damage state each region shows. Also looks up
+   objects by index, walks the object table, climbs to parents, and reads or sets tint colors. */
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
@@ -6,7 +9,6 @@
 #include "model_name_lookup.h"
 #include <string.h>
 
-// @flags /O2 /Gr
 #include "object_masks_storage.h"
 #include "partition_colliding_storage.h"
 #include "partition_noncolliding_storage.h"
@@ -31,7 +33,8 @@ struct s_object_blocks_header_ab
 
 void __stdcall object_region_change_damage_state(long object_index, long region_index, long state, bool flag);
 
-// Puts every region of an object into the damage state given for it.
+// Puts every region of an object into the damage state given for it. A region never goes back to a lower
+// state. The volatile pointer is there to match the original's code.
 // @retail 0xbf890
 void object_set_region_states(long object_index, byte const *states)
 {
@@ -72,6 +75,8 @@ static __forceinline s_object_blocks_ab *object_blocks_get_ab(long object_index)
     return ((s_object_blocks_header_ab *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
+/* What an object keeps of the last change of one of its regions. A region takes 10 bytes in an object: the
+   permutation it shows, a second copy of that and this record. */
 struct s_region_change_ab
 {
     char variant;
@@ -85,9 +90,11 @@ void object_update_effect_locations(long object_index);
 void havok_object_on_permutation_change(char const *variants, long object_index);
 void havok_object_wake_neighbors(long object_index);
 
-// Sets the named permutation in the named region of an object, or in all regions.
+// Sets the named permutation in the named region of an object, or in all regions when region_name is 0. A
+// region that has no such permutation stays as it is; permutation_name 0 leaves a region with nothing to
+// show.
 // @retail 0xba410
-void __stdcall object_set_permutation_by_name(long object_index, long region_name, long arg_dbe893)
+void __stdcall object_set_permutation_by_name(long object_index, long region_name, long permutation_name)
 {
     char previous[16];
     s_object_blocks_header_ab *header = (s_object_blocks_header_ab *)g_object_headers->data + (object_index & 0xffff);
@@ -106,8 +113,8 @@ void __stdcall object_set_permutation_by_name(long object_index, long region_nam
         {
             if (i == region_index || !region_name)
             {
-                long variant = model_region_find_permutation(i, definition->model_index, (string_handle)arg_dbe893);
-                if (variant != NONE || !arg_dbe893)
+                long variant = model_region_find_permutation(i, definition->model_index, (string_handle)permutation_name);
+                if (variant != NONE || !permutation_name)
                 {
                     regions[i] = (char)variant;
                     s_region_change_ab *change = (s_region_change_ab *)(regions + count * 2) + i;
@@ -127,7 +134,8 @@ struct s_region_permutation_choice;
 bool object_change_region_permutations(long object_index, long model_index, long variant,
     long region_index, long state, bool force, long a, short b, char *regions, s_region_permutation_choice *changes);
 
-// Puts one region of an object into a damage state and updates its effects and physics.
+// Puts one region of an object, or every region for NONE, into a damage state and updates its effects and
+// physics. A region goes back to a lower state only with force.
 // @retail 0xba6f0
 void __stdcall object_region_change_damage_state(long object_index, long region_index, long state, bool force)
 {
@@ -164,9 +172,9 @@ void object_set_variant(long object_index, string_handle name)
 	object->variant = (char)model_find_variant(definition->model_index, resolved);
 }
 
-/* the count comes first: callers set up the register arguments last to first, and retail's
-   callers (object_choose_permutations, damage_permutation_can_advance_state,
-   unit_action_finalize_seat_occupancy) lea the states (edi) before the count (esi) */
+// Finds the three arrays an object keeps of its regions: the permutations shown (states), a second copy of
+// them (a), and the 8-byte records of the last changes (b). Each of the three may be null. The order of the
+// parameters matches the original's code.
 // @retail 0xba690
 void object_get_region_arrays(long object_index, long *state_count, byte **states, long *a, long *b)
 {
@@ -185,7 +193,8 @@ void object_get_region_arrays(long object_index, long *state_count, byte **state
 void render_model_choose_permutations(long render_model_index, long variant_index,
     char *permutation_indices, s_region_permutation_choice *region_choices, dword fixed_region_mask);
 
-// Picks a permutation for each region of a new object and tells its effects and physics.
+// Picks a permutation for each region of a new object and tells its effects and physics. A region whose bit
+// is set in fixed_region_mask gets none.
 // @retail 0xba590
 void __stdcall object_choose_permutations(long object_index, dword fixed_region_mask)
 {
@@ -221,7 +230,8 @@ void __stdcall object_choose_permutations(long object_index, dword fixed_region_
 
 __declspec(noinline) bool object_get_tint_color(long object_index, long index, point3f *out);
 
-// Reads one of an object's current tint colors; returns false when it has no such color.
+// Reads one of an object's current tint colors; returns false when it has no such color. The object holds its
+// base colors followed by as many current ones, at markers_offset.
 // @retail 0xbad50
 bool object_get_tint_color(long object_index, long index, point3f *out)
 {
@@ -261,7 +271,7 @@ s_object *object_try_get(long object_index, dword type_mask)
 	return result;
 }
 
-// Returns an object if index and type are right, or NULL; also guards against a negative index.
+// Does the same as object_try_get. The extra test for a negative index is never true.
 // @retail 0xbae20
 s_object *object_try_get_bounded(long object_index, dword type_mask)
 {
@@ -284,7 +294,8 @@ s_object *object_try_get_bounded(long object_index, dword type_mask)
 	return result;
 }
 
-// Starts a walk over all objects of the given types whose header has the given flags.
+// Starts a walk over all objects of the given types whose table entry has all the given flags. A type mask of
+// 0 means every type.
 // @retail 0xbae80
 void object_iterator_new(s_object_table_cursor *iterator, dword type_mask, byte flags)
 {
@@ -325,7 +336,8 @@ s_object *object_advance_walk(s_object_table_cursor *iterator)
 
 __declspec(noinline) long object_get_controlling_parent(long object_index);
 
-// Climbs from an object through each parent it acts as a part of, and returns where that ends.
+// Climbs from an object to its parent as long as the object is one that the parent's model variant created,
+// and returns the object where that ends.
 // @retail 0xbaf40
 long object_get_controlling_parent(long object_index)
 {
@@ -361,7 +373,8 @@ long object_get_root(long object_index)
 
 bool havok_component_find_closest_point(long component_index, point3f const *origin, point3f *point, vector3f *normal);
 
-// Finds the point and normal on an object's physics shape toward a point, or else its center.
+// Finds the point of an object's physics shape closest to a point, and the normal there. Without such a point
+// it gives the object's center and the up direction.
 // @retail 0xbaff0
 void object_find_surface_point(long object_index, point3f const *origin, point3f *point, vector3f *normal)
 {
@@ -417,6 +430,7 @@ struct s_cluster_link_ab
     long next;
 };
 
+// Returns the object of a link and moves next to the following link, or returns NONE at the end of the list.
 static __forceinline long cluster_link_next_ab(s_record_pool *array, long *next)
 {
     long result;
@@ -439,7 +453,8 @@ static __forceinline long cluster_link_next_ab(s_record_pool *array, long *next)
     return result;
 }
 
-// Collects the objects in a list of clusters, collidable or not as the mask asks, each only once.
+// Collects the objects in a list of clusters, each only once, up to a maximum. Bit 0 of the mask asks for the
+// objects that collide and bit 1 for the others; a mask of 0 asks for both.
 // @retail 0xbb430
 short objects_find_in_clusters(long mask, short cluster_count, short const *clusters, short maximum, long *objects)
 {
@@ -512,8 +527,9 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
 
 bool object_function_evaluate(s_object_function_ab const *function, long object_index, real *out);
 
-
-// Sets or clears one state flag in an object's regions and picks their permutations again.
+// Sets or clears state flag bit_index of one region of an object, or of every region for NONE, as the
+// region's bit in bit_mask says, and picks its permutation again. The volatile read matches the original's
+// code.
 // @retail 0xba7f0
 void __stdcall object_set_region_state_flag(long object_index, long region_index, long bit_index, long bit_mask)
 {

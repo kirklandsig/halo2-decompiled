@@ -1,4 +1,6 @@
 // @flags /O1 /arch:SSE /Gr
+/* Asks for the texture of a hud bitmap widget before it is drawn. */
+
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
@@ -18,11 +20,12 @@ struct s_new_hud_bitmap_widget
 void new_hud_get_widget_bitmap(long local_player_index, s_new_hud_bitmap_widget const *widget,
 	long *bitmap_index, long *width, long *height, box2f *bounds);
 
-// Requests the selected widget texture and returns false only if that texture is unavailable.
+// Requests the texture a bitmap widget shows in the current layout size and player style; false only when
+// that texture is not loaded yet. `index` comes in as the local player and is used again for the bitmap.
 // @retail 0x22af8d
 bool new_hud_bitmap_is_ready(long index, byte const *unused, s_new_hud_bitmap_widget const *widget)
 {
-	// Keep the unused parameter in its retail stack slot.
+	// Written this way to match the original's code: the reference keeps the unused parameter on the stack.
 	byte const *const *unused_reference = &unused;
 	(void)*unused_reference;
 	bool result = true;

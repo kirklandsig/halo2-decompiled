@@ -1,12 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
+/* Part of the behavior with which a driver fetches an ally on foot (type 0x59, the rest is in
+   actor_behavior_vehicle_crew.cpp): the test that ends the drive and starts the entry into the vehicle. */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_actor.h"
 
-/* slot type 0x59's evaluate callback: once the actor has reached the other
-   actor it follows (+0x10) and both are close enough for its vehicle, it
-   hands over to slot type 0x4c, boarding the vehicle */
-
+/* what the behavior keeps in its slot */
 struct s_slot_59_view
 {
 	s_slot_header header;
@@ -19,7 +19,7 @@ struct s_slot_59_view
 	byte unknown18[0x40 - 0x18];
 };
 
-/* the state slot type 0x4c starts from */
+/* The state that the behavior for entering a vehicle (type 0x4c) starts from. */
 struct s_slot_4c_request
 {
 	s_slot_header header;
@@ -37,7 +37,7 @@ struct s_slot_4c_request
 	byte unknown30[0x40 - 0x30];
 };
 
-/* the actor's entry for its vehicle (actor_get_character_vehicle_entry) */
+/* the character's settings for the vehicle, from actor_get_character_vehicle_entry */
 struct s_vehicle_element_59
 {
 	byte unknown00[0x14];
@@ -48,7 +48,8 @@ short __stdcall actor_behavior_vehicle_collect_priority(long actor_index);
 bool __stdcall actor_hold_position(long actor_index);
 short __stdcall actor_behavior_vehicle_collect_evaluate(long actor_index, s_slot *slot, s_slot *next);
 
-// Stops near the chosen ally and starts the joint that gets it into the actor's vehicle.
+// Within twice the settings' radius of the ally, stops and starts the behavior for entering a vehicle (type
+// 0x4c) with the actor's own vehicle. Ends when there is no ally or no more need for one.
 // @retail 0x1bc850
 short __stdcall actor_behavior_vehicle_collect_evaluate(long actor_index, s_slot *slot, s_slot *next)
 {

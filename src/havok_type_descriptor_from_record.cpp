@@ -1,9 +1,9 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): builds the eight-value object from a
-// structure, with its second and third values swapped.
+// The Havok creation callback builds a type descriptor from an eight-field settings record.
+// The callback table precedes the parent in the record and follows it in the descriptor.
 #include "havok_type_descriptor.h"
 
-// Describes a type by name, parent, callbacks, size and members and includes inherited entries in lookups.
+// The descriptor shares the lists from the record and looks up inherited entries through the parent.
 // @retail 0x2d96c0
 c_havok_type_descriptor::c_havok_type_descriptor(s_havok_type_descriptor_settings const &values)
 {

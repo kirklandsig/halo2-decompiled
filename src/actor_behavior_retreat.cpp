@@ -1,4 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
+/* The retreat behavior (type 0x3a): the actor runs to a firing position away from its threat, and on to
+   another one until it is out of the threat's sight. The start is in actor_behavior_retreat_start.cpp, the
+   movement step in actor_retreat_movement.cpp and the control update in actor_behavior.cpp. */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "firing_position_ownership.h"
@@ -6,8 +10,7 @@
 #include "actor_firing_position_request.h"
 #include "props.h"
 
-/* slot type 0x3a (its first callbacks, from 0x1afde0, precede the region) */
-
+/* what the behavior keeps in its slot; reference is the position it runs to */
 struct s_slot_3a
 {
 	s_slot_header header;
@@ -26,7 +29,8 @@ long __stdcall actor_behavior_retreat_move(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_3a_update48(long actor_index, s_slot *slot);
 
-// Ends the retreat and prevents another attempt this pass when the search fails or the actor settles.
+// Ends the retreat when no position was found or the actor is safe, and bars it from starting again in the
+// same decision step.
 // @retail 0x1b0270
 short __stdcall actor_behavior_retreat_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -41,7 +45,8 @@ short __stdcall actor_behavior_retreat_evaluate(long actor_index, s_slot *slot, 
 	return result;
 }
 
-// Forgets the retreat destination on a full reset or when it refers to a temporary position.
+// Forgets the retreat position when the actors' claims are released: always when active is false, else only a
+// temporary position (bit 0x8000 of its reference).
 // @retail 0x1b06f0
 void __stdcall actor_behavior_retreat_forget(long actor_index, s_slot *slot, bool active)
 {
@@ -51,9 +56,10 @@ void __stdcall actor_behavior_retreat_forget(long actor_index, s_slot *slot, boo
 		state->reference = g_firing_position_none;
 }
 
+/* The actor states in which the behavior may run: bits 0 to 9 stand for the alert states, bits 10 to 12 for
+   an actor on foot, driving or riding along. It is copied into the handler at start-up. */
 long g_actor_behavior_retreat_mask = 0xfff;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_retreat_mask
 s_slot_handler_2 g_actor_behavior_retreat =
 {
 	{
@@ -65,7 +71,9 @@ s_slot_handler_2 g_actor_behavior_retreat =
 };
 static c_slot_mask_initializer actor_retreat_initialize_mask(g_actor_behavior_retreat.head.mask, g_actor_behavior_retreat_mask);
 
-/* Whether the actor has arrived at its reference and is free of a waiting prop. */
+// Tells whether the actor has arrived at the firing position it claimed. The end of its route there always
+// counts. Being within the arrival radius does not count while the actor has a clear line to its threat (a
+// visibility rating of 0 or 1).
 // @retail 0x1b02a0
 bool actor_has_reached_retreat_position(long actor_index)
 {
@@ -113,6 +121,8 @@ done:
 	return result;
 }
 
+/* The bytes of the slot after its header, as the search for a position uses them: count is the ticks left of
+   a forced retreat, actor_index the actor to get away from. */
 struct s_follow_search_state
 {
 	short count;
@@ -124,6 +134,7 @@ struct s_follow_search_state
 	long actor_index;
 };
 
+/* the fields of s_firing_position_request that only this search names */
 struct s_follow_search_fields
 {
 	byte unknown00[0x20];
@@ -143,7 +154,10 @@ struct s_follow_search_fields
 
 void actor_update_path_location(long actor_index);
 
-// Searches for a position relative to the threat or the saved actor and starts moving there.
+// Searches for a position away from the threat, or from the remembered actor when there is no threat, and
+// claims it. It must be at least 4 units from the actor and from the threat; 7 from the threat is preferred.
+// During a forced retreat, positions that the actor used lately and a random choice are allowed as well. The
+// control update then moves the actor there.
 // @retail 0x1b0540
 void actor_find_retreat_position(long actor_index, s_follow_search_state *state)
 {
@@ -189,10 +203,10 @@ void actor_find_retreat_position(long actor_index, s_follow_search_state *state)
 	ai_scratch_buffer_release(scratch);
 }
 
-
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra);
 
-// Advances the retreat timers and requests another line at random intervals while the unit is quiet.
+// Advances the retreat timers and, while the unit is quiet, asks it for a line (0xc) every 0.5 to 1.5
+// seconds.
 // @retail 0x1b0020
 void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot)
 {
@@ -209,53 +223,54 @@ void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot)
         else
         {
             unit_submit_entry_request(0xc, NONE, unit_index, 0xd, 0);
-            dword *local_0 = &g_random_seeds->deterministic_seed;
-            *local_0 = 1664525 * *local_0 + 1013904223;
-            real local_1 = (real)(*local_0 >> 16) * (1.f / 65535.f);
-            *(short *)((byte *)slot + 0x22) = (short)real_to_long((0.5f + (1.5f - 0.5f) * local_1) * g_game_time_globals->ticks_per_second);
+            dword *seed = &g_random_seeds->deterministic_seed;
+            *seed = 1664525 * *seed + 1013904223;
+            real random_fraction = (real)(*seed >> 16) * (1.f / 65535.f);
+            *(short *)((byte *)slot + 0x22) = (short)real_to_long((0.5f + (1.5f - 0.5f) * random_fraction) * g_game_time_globals->ticks_per_second);
         }
     }
 }
 
-short __stdcall structure_find_cluster_above_point(s_match_globals *arg_0, point3f const *arg_1);
-void actor_predict_aim_origin(long arg_0, long arg_1, point3f const *arg_2,
-    void const *arg_3, void const *arg_4, point3f *arg_5);
-long object_get_controlling_parent(long arg_0);
-short __stdcall ai_rate_line_of_sight(short arg_2, point3f const *arg_1, point3f const *arg_4, short arg_3,
-    long arg_0, long arg_5, bool arg_6, bool arg_7, bool arg_8, long *arg_9);
+short __stdcall structure_find_cluster_above_point(s_match_globals *structure, point3f const *point);
+void actor_predict_aim_origin(long object_index, long mode, point3f const *reference,
+    void const *facing, void const *offsets, point3f *position);
+long object_get_controlling_parent(long object_index);
+short __stdcall ai_rate_line_of_sight(short origin_cluster_index, point3f const *origin, point3f const *target, short target_cluster_index,
+    long ignore_object_index, long extra_trace_mode, bool ignores_breakable_surfaces, bool is_in_vehicle, bool accepts_any_hit, long *blocking_object_index);
 
-// Tests whether the chosen retreat position has a clear line of sight to the tracked threat.
+// Tells whether the actor would have a clear line to its threat from the chosen position, so that it would
+// not be safe there. A threat that the actor has not noticed yet (state 0) does not count.
 // @retail 0x1b0400
-bool actor_retreat_position_is_exposed(long arg_0, s_follow_search_state *arg_1)
+bool actor_retreat_position_is_exposed(long actor_index, s_follow_search_state *search_state)
 {
-    s_actor_view *local_0 = actor_get(arg_0);
-    bool local_1 = false;
+    s_actor_view *actor = actor_get(actor_index);
+    bool is_exposed = false;
     s_actor_object_observation *state;
     s_firing_position_definition_view *entry;
-    if (local_0->threat_prop_index != NONE && !REFERENCE_EQUAL(arg_1->reference, g_firing_position_none))
+    if (actor->threat_prop_index != NONE && !REFERENCE_EQUAL(search_state->reference, g_firing_position_none))
     {
-        entry = firing_position_resolve_reference(arg_1->reference);
+        entry = firing_position_resolve_reference(search_state->reference);
         if (entry)
         {
-            s_prop_node_view *local_3 = prop_node_get(local_0->threat_prop_index);
-            state = prop_state_get_from_ref((s_prop_datum *)local_3);
-            point3f local_5;
-            point3f local_6;
-            path_point_get_world_position((s_path_node_position const *)entry, &local_5);
+            s_prop_node_view *threat_prop = prop_node_get(actor->threat_prop_index);
+            state = prop_state_get_from_ref((s_prop_datum *)threat_prop);
+            point3f retreat_point;
+            point3f aim_origin;
+            path_point_get_world_position((s_path_node_position const *)entry, &retreat_point);
             if (((s_path_node_position const *)entry)->output_index != NONE)
-                structure_find_cluster_above_point(g_loaded_level_section, &local_5);
-            actor_predict_aim_origin(local_0->unit_index, 2, &local_5, NULL, NULL, &local_6);
-            long local_7 = local_3->object_index;
-            byte *local_8 = (byte *)object_get(local_7);
-            if (!local_8[0xaa] && *(long *)(local_8 + 0x14) != NONE)
-                local_7 = *(long *)(local_8 + 0x14);
-            local_7 = object_get_controlling_parent(local_7);
-            short local_9 = ai_rate_line_of_sight(entry->cluster_index, &local_6,
-                (point3f const *)((byte *)state + 0x30), state->location.cluster_index, local_7, 1, false,
-                local_0->vehicle_index != NONE, false, NULL);
-            if (local_3->state >= 1)
-                local_1 = local_9 == 0;
+                structure_find_cluster_above_point(g_loaded_level_section, &retreat_point);
+            actor_predict_aim_origin(actor->unit_index, 2, &retreat_point, NULL, NULL, &aim_origin);
+            long ignored_object_index = threat_prop->object_index;
+            byte *threat_object = (byte *)object_get(ignored_object_index);
+            if (!threat_object[0xaa] && *(long *)(threat_object + 0x14) != NONE)
+                ignored_object_index = *(long *)(threat_object + 0x14);
+            ignored_object_index = object_get_controlling_parent(ignored_object_index);
+            short sight_rating = ai_rate_line_of_sight(entry->cluster_index, &aim_origin,
+                (point3f const *)((byte *)state + 0x30), state->location.cluster_index, ignored_object_index, 1, false,
+                actor->vehicle_index != NONE, false, NULL);
+            if (threat_prop->state >= 1)
+                is_exposed = sight_rating == 0;
         }
     }
-    return local_1;
+    return is_exposed;
 }

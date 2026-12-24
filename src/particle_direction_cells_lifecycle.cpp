@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* PARTICLE_DIRECTION_CELLS_LIFECYCLE.CPP: a lifecycle callback (entry 24, field_10_2) */
+/* The wind state of a level (particle_direction_cells.h) and the two callbacks that set it up when a map is
+   entered and put it out of use when the map is left. */
 
 #include "particle_direction_cells.h"
 #include <string.h>
@@ -8,7 +9,7 @@ s_particle_direction_cell_state g_particle_direction_cells;
 
 void particle_direction_initialize_noise(void);
 
-// Clears the particle direction cells for a new map and fills their noise table.
+// Clears the wind state for a new map and fills its noise table.
 // @retail 0x11be20
 void particle_direction_cells_initialize_for_new_map(void)
 {
@@ -17,7 +18,7 @@ void particle_direction_cells_initialize_for_new_map(void)
 	particle_direction_initialize_noise();
 }
 
-// Marks the particle direction cells as not in use when a map is left.
+// Marks the wind state as not in use when a map is left. Its contents stay until the next map.
 // @retail 0x11be40
 void particle_direction_cells_dispose_from_old_map(void)
 {

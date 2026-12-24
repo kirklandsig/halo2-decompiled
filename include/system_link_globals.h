@@ -1,9 +1,11 @@
+/* The globals of the packet link, the message gateway and the search for games on the system link. The file
+   that includes this one defines s_system_link_globals first. */
+
 #ifndef SYSTEM_LINK_GLOBALS_H
 #define SYSTEM_LINK_GLOBALS_H
 
-/* the network globals block at g_network_link_globals: set by the network initialize,
-   cleared by the network dispose; the system link globals (0x4d8eb4) sit
-   at +0xc. The including file defines s_system_link_globals first. */
+/* network_create_subsystems sets the block, network_shut_down_subsystems clears it. search_results has
+   search_slot_count entries of 0x784 bytes. */
 struct s_network_link_globals
 {
 	bool initialized;

@@ -1,11 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
+/* The retreat group (type 0x38), whose child behaviors take an actor away from its threat. Also the trigger
+   of type 0x28, with which an actor that searches for its target gets an ally to support it. */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "real_math_types.h"
 #include "ai_dialogue_requests.h"
 
-/* slot group 0x38 and the slot test 0x28 */
-
+/* What the group keeps in its slot. The triggers in actor_behavior_search_and_retreat.cpp fill it in when
+   they request a retreat; callout_type is the line that the actor then says, or NONE for the usual one. */
 struct s_slot_38
 {
 	s_slot_header header;
@@ -22,7 +25,7 @@ void __stdcall actor_behavior_release_object(long actor_index, s_slot *slot, lon
 short actor_behavior_find_level(long owner_index, short type);
 bool actor_behavior_queue_request(long index, short a, short b, long unknown, short c, short d, short e);
 
-// Restores the saved threat if needed and ends retreat when neither threat reference remains.
+// Restores the actor's threat from the slot when it was cleared, and ends the retreat when both are gone.
 // @retail 0x1b56b0
 short __stdcall actor_behavior_retreat_group_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -41,7 +44,8 @@ short __stdcall actor_behavior_retreat_group_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Takes the requested threat or current target and announces the retreat with the selected callout.
+// Takes the threat of the request, or the actor's target when there was none, and has the actor say the line
+// of the request, 0x3d by default.
 // @retail 0x1b5700
 bool __stdcall actor_behavior_retreat_group_start(long actor_index, s_slot *slot)
 {
@@ -74,7 +78,7 @@ void __stdcall actor_behavior_retreat_group_stop(long actor_index, s_slot *slot)
 	actor_get(actor_index)->threat_prop_index = NONE;
 }
 
-// Sets the retreat state and chooses the next child behavior.
+// Keeps the actor in activity mode 5 during the retreat and chooses the child with the highest priority.
 // @retail 0x1b57c0
 short __stdcall actor_behavior_retreat_group_choose(long actor_index, short level, t_slot_choice_argument active)
 {
@@ -102,8 +106,9 @@ static inline s_actor_view *actor_support_next_clump_member(s_actor_support_iter
 	return member;
 }
 
-/* sends the nearest clump member at the actor's prop (in slot group 0x22 or
-   0x1b) to slot 0xb, unless a near one is already in it */
+// Asks the nearest clump member within 4 units that searches for the same target (groups 0x22 and 0x1b) to
+// support this actor (type 0xb) while it tracks the target (type 0x24). The request stays for one second. It
+// is not made when such a member gives support already. The trigger itself never starts a behavior.
 // @retail 0x1b57f0
 short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot *slot)
 {
@@ -171,7 +176,7 @@ done:
 	return g_actor_behavior_result_none;
 }
 
-/* the children of slot group 0x38 */
+/* the children of the group: throw a grenade, retreat, rally when that fails, and wait */
 s_slot_child g_actor_behavior_retreat_group_child_table[4] =
 {
 	{0x39, 1, -2, {0}, -1.0f, 0, 0},
@@ -180,9 +185,10 @@ s_slot_child g_actor_behavior_retreat_group_child_table[4] =
 	{0x3b, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
+/* The actor states in which the behavior may run: bits 0 to 9 stand for the alert states, bits 10 to 12 for
+   an actor on foot, driving or riding along. It is copied into the handler at start-up. */
 long g_actor_behavior_retreat_group_mask = 0x1ffc;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_retreat_group_mask
 s_slot_handler_1 g_actor_behavior_retreat_group =
 {
 	{

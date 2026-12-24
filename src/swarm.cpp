@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* SWARM.CPP: the ai's swarms: chains of creature objects that one actor
-   drives (include/swarm.h). Creating and deleting a swarm, attaching its
-   actor, walking its creatures and the five swarm spawn slots. */
+/* The swarms of the ai, chains of creatures that one actor drives (swarm.h): their storage and spawn slots,
+   how creatures leave a swarm and how it is deleted, its bond with the actor, and orders to all of its
+   creatures. */
 
 #include "base_definitions.h"
 #include "ai_object_iterators.h"
@@ -14,7 +14,7 @@
 
 typedef char assert_swarm_prop_size[(sizeof(s_ai_prop) == 0xc4) ? 1 : -1];
 
-/* starts an iterator over the swarms (while the ai is active) */
+/* Starts a walk over the swarms. While the ai is not active the iterator is left unset. */
 // @retail 0x290c50
 void swarm_iterator_new(s_swarm_iterator *iterator)
 {
@@ -27,7 +27,7 @@ void swarm_iterator_new(s_swarm_iterator *iterator)
 	}
 }
 
-/* clears a creature's swarm data */
+/* Gives a new creature's swarm data its first values. */
 // @retail 0x28da50
 void swarm_creature_initialize(s_object_ai_data *creature)
 {
@@ -48,7 +48,7 @@ void swarm_creature_initialize(s_object_ai_data *creature)
 
 point3f *object_get_world_position(long object_index, point3f *result);
 
-/* takes a creature's position from its object, and whether it has a parent */
+/* Takes a creature's position from its object, and whether it is attached to a parent. */
 // @retail 0x28f890
 void swarm_creature_reset_position(long object_index, s_object_ai_data *creature)
 {
@@ -61,11 +61,13 @@ void swarm_creature_reset_position(long object_index, s_object_ai_data *creature
 		creature->attached = false;
 }
 
+/* the swarm data of a creature, or NULL if something other than a swarm controls it */
 inline s_object_ai_data *object_ai_data(s_handler_object_view *object)
 {
 	return object->creature_controller_type ? NULL : (s_object_ai_data *)((byte *)object + object->ai_offset);
 }
 
+/* the same as object_ai_data, written another way to match the original's code */
 __forceinline s_object_ai_data *object_ai_data_checked(s_handler_object_view *object)
 {
 	s_object_ai_data *result;
@@ -93,7 +95,6 @@ __forceinline s_handler_object_view *swarm_creature_iterator_step(s_ai_object_it
 	return object;
 }
 
-/* clears index20 of each creature of a swarm */
 // @retail 0x28fdf0
 void swarm_creatures_clear_index20(long swarm_handle)
 {
@@ -108,7 +109,6 @@ void swarm_creatures_clear_index20(long swarm_handle)
 	}
 }
 
-/* gives each creature of a swarm the team */
 // @retail 0x290bf0
 void swarm_set_team(long swarm_handle, short team)
 {
@@ -124,7 +124,7 @@ void swarm_set_team(long swarm_handle, short team)
 	}
 }
 
-/* makes each creature of a swarm forget a prop_ref */
+/* Makes each creature of a swarm forget a prop_ref, given by prop_index. */
 // @retail 0x28fd90
 void swarm_forget_prop(long swarm_handle, long prop_index)
 {
@@ -144,7 +144,7 @@ void swarm_forget_prop(long swarm_handle, long prop_index)
 
 void object_wake_with_parents(long object_index);
 
-/* sets flag 6 (or flag 5) at +0x10a of each creature object of a swarm */
+/* Marks each creature of a swarm to be killed, without a reaction if flag6 is set, else in the normal way. */
 // @retail 0x28e2b0
 void swarm_creatures_set_object_flag(long swarm_handle, bool flag6)
 {
@@ -164,7 +164,7 @@ void swarm_creatures_set_object_flag(long swarm_handle, bool flag6)
 	}
 }
 
-/* hands out a creature's pending launch velocity once */
+/* Hands out the velocity of a creature's pending leap, once. */
 // @retail 0x290190
 bool swarm_creature_get_pending_velocity(long object_index, point3f *velocity)
 {
@@ -186,8 +186,7 @@ void clump_on_object_deleted(long object_index);
 void __stdcall object_request_deletion(long object_index);
 void __stdcall actor_release_and_unlink(long actor_index, bool value);
 
-/* deletes a swarm: takes its creatures out of the world and lets go of its
-   actor and of the spawn slots that name it */
+/* Deletes a swarm and its creatures. The actor and the spawn slots that name the swarm let go of it. */
 // @retail 0x28e200
 void __stdcall swarm_delete(long swarm_handle)
 {
@@ -216,8 +215,8 @@ void __stdcall swarm_delete(long swarm_handle)
 	record_pool_release(g_swarms, swarm_handle);
 }
 
-/* takes a creature out of a swarm's chain; the swarm is deleted when its last
-   creature goes and delete_when_empty is set */
+/* Takes a creature out of its swarm and, if asked, deletes the creature. With delete_when_empty, the swarm
+   and its actor go with the last creature. Returns false if the creature is not in the swarm. */
 // @retail 0x28e390
 bool __stdcall swarm_remove_creature(long swarm_handle, long object_index, bool remove_from_world, bool delete_when_empty)
 {
@@ -260,7 +259,7 @@ bool __stdcall swarm_remove_creature(long swarm_handle, long object_index, bool 
 	return removed;
 }
 
-/* creates the swarm data array and the spawn slots */
+/* Creates the storage of the swarms and the spawn slots in the game state. */
 // @retail 0x28d930
 void swarm_storage_initialize(void)
 {
@@ -273,7 +272,7 @@ void swarm_storage_initialize(void)
 	}
 }
 
-/* empties the spawn slots of an object that goes away */
+/* Frees the spawn slots of an object that goes away. */
 // @retail 0x290b90
 void swarm_spawn_slots_clear_object(long object_index)
 {
@@ -290,7 +289,7 @@ void swarm_spawn_slots_clear_object(long object_index)
 	}
 }
 
-/* detaches an actor from its swarm, and the swarm's creatures from the actor */
+/* Parts an actor from its swarm and the swarm's creatures. */
 // @retail 0x28e160
 void swarm_leader_detach(long actor_index)
 {
@@ -314,7 +313,7 @@ void swarm_leader_detach(long actor_index)
 	}
 }
 
-/* makes an actor the one that drives a swarm, detaching both from any other */
+/* Makes an actor the one that drives a swarm. Both are first parted from any other. */
 // @retail 0x28e090
 void __stdcall swarm_leader_attach(long actor_index, long swarm_handle)
 {
@@ -341,8 +340,7 @@ void __stdcall swarm_leader_attach(long actor_index, long swarm_handle)
 	}
 }
 
-/* counts a creature's countdown down while it has no launch pending and its
-   object is not paused */
+/* Counts down to a creature's next leap, but not while a leap is pending or the creature is in the air. */
 // @retail 0x28e5c0
 void swarm_creature_update_countdown(long object_index, s_object_ai_data *creature)
 {
@@ -354,7 +352,7 @@ void swarm_creature_update_countdown(long object_index, s_object_ai_data *creatu
 	}
 }
 
-/* steps an iterator along a swarm's chain of creatures */
+/* Returns the next creature of a swarm and keeps its index in the iterator, or returns NULL at the end. */
 // @retail 0x290c80
 s_handler_object_view *swarm_creature_iterator_next(s_ai_object_iterator *iterator)
 {
@@ -375,7 +373,7 @@ s_handler_object_view *swarm_creature_iterator_next(s_ai_object_iterator *iterat
 	return object;
 }
 
-/* unlinks every creature from its swarm and empties the swarm data array */
+/* Unlinks all creatures of the map from their swarms and marks the storage of the swarms as not in use. */
 // @retail 0x28d9d0
 void swarm_unlink_all_creatures(void)
 {
@@ -401,8 +399,8 @@ void swarm_unlink_all_creatures(void)
 
 void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
 
-/* gives a creature object the default orientation request (as creature_control_set_defaults
-   builds it), turned to the object's own facing */
+/* Gives a creature the default request, as creature_control_set_defaults makes it, but facing the way it
+   faces now, and stops it from following requests. */
 // @retail 0x28ff90
 void swarm_creature_reset_orientation(long object_index)
 {
@@ -417,7 +415,6 @@ void swarm_creature_reset_orientation(long object_index)
 	swarm_object_header_get(object_index)->object->orientation_pending = false;
 }
 
-/* resets the orientation of each creature of a swarm */
 // @retail 0x290040
 void swarm_reset_orientations(long swarm_handle)
 {
@@ -427,7 +424,8 @@ void swarm_reset_orientations(long swarm_handle)
 		swarm_creature_reset_orientation(iterator.index);
 }
 
-/* where a swarm's target is: an object, a prop or an actor, by type */
+/* Finds where a swarm's target is and how it moves. target_type is an e_swarm_target_type; the object of an
+   actor is its unit. Returns false without a target. */
 // @retail 0x28e4b0
 bool swarm_target_get_location(long target_index, short target_type, long *object_index, point3f *position, vector3f *velocity)
 {
@@ -475,7 +473,6 @@ bool swarm_target_get_location(long target_index, short target_type, long *objec
 
 void creature_apply_impulse(long object_index, vector3f const *impulse);
 
-/* applies an impulse to each creature of a swarm */
 // @retail 0x2901e0
 void swarm_apply_impulse(long swarm_handle, vector3f const *impulse)
 {
@@ -490,8 +487,8 @@ void swarm_apply_impulse(long swarm_handle, vector3f const *impulse)
 	}
 }
 
-/* a creature object goes away: it lets go of its target prop and leaves its
-   swarm */
+/* A creature goes away: another one may now claim the body that it was heading for, and it leaves its
+   swarm. */
 // @retail 0x28fd00
 void swarm_creature_dispose(long object_index)
 {
@@ -515,8 +512,8 @@ void swarm_creature_dispose(long object_index)
 struct s_creature_control_request;
 void creature_control_set_defaults(s_creature_control_request *request);
 
-/* hands a creature's forward and up vectors and its pending animation to
-   its object's orientation request */
+/* Hands the facing, movement, leap and pending animation that the swarm code chose for a creature to its
+   object as a request. */
 // @retail 0x28f600
 void swarm_creature_apply_orientation(long object_index)
 {

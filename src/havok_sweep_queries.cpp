@@ -1,16 +1,12 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the three-axis sweep's sorted
-// endpoint helpers (havok_axis_sweep.h): the first entry of a sorted range
-// whose 16-bit key is not below a given key (halving while the range is
-// longer than 16 entries, then stepping) and a sort by key; then the search
-// for every box a bounds overlaps and the one that collects the endpoints of
-// the boxes it finds (with the reorder of the boxes after it), which call the
-// first one and follow it here, so that their compile sees that the call leaves
-// memory alone.
+// Bounds queries return overlapping owners or build sorted endpoint lists for later casts.
+// The sweep can also reorder its boxes along x while preserving references to them.
 #include "havok_sweep_search.h"
 #include "havok_referenced_objects.h"
 #include <new>
 
+// Halves the search range until its span is at most 16 entries, then scans for the first key
+// at least as large as the target. The final sentinel bounds the scan.
 // @retail 0x2dfec0
 s_havok_sweep_sort_entry *c_havok_sweep_endpoint_search::first_not_below(s_havok_sweep_sort_entry *begin, s_havok_sweep_sort_entry *end, unsigned short key) const
 {
@@ -33,7 +29,7 @@ s_havok_sweep_sort_entry *c_havok_sweep_endpoint_search::first_not_below(s_havok
 	return begin;
 }
 
-// sorts the entries from low to high (both included) by key
+// Sorts entries by their 16-bit keys, including both boundary indices.
 // @retail 0x2dff20
 void __cdecl havok_sweep_sort_start_slots(s_havok_sweep_sort_entry *entries, int low, int high, c_havok_sweep_endpoint_search order)
 {
@@ -72,7 +68,7 @@ void __cdecl havok_sweep_sort_start_slots(s_havok_sweep_sort_entry *entries, int
 	}
 }
 
-// every box the bounds overlap, as pairs with no first owner
+// The query bounds have no owner, so each result pairs a null first owner with a matching owner.
 // @retail 0x2e10b0
 void c_havok_axis_sweep::havok_sweep_query_bounds(s_havok_sweep_bounds const *bounds, s_havok_pairs *pairs)
 {
@@ -99,8 +95,7 @@ struct s_havok_stack_vector_array : s_havok_vector_array
 
 void __cdecl havok_sweep_sort_box_order(s_havok_sort_entry *entries, int low, int high, s_havok_endpoint_order context);
 
-
-// a list of endpoints over storage it does not own
+// The caller owns the storage for this list.
 struct s_havok_endpoint_list
 {
 	s_havok_sweep_endpoint *data;
@@ -114,30 +109,27 @@ struct s_havok_endpoint_list
 		data[size] = endpoint;
 		size++;
 	}
-	// a copy of `from`'s endpoint at `index`, after the last one
 	void append_from(s_havok_sweep_axis const &from, s_havok_sweep_box const &box, int slot)
 	{
 		append(from.data[box.slots[slot]]);
 	}
 };
 
-// the three lists, and the storage that follows them
+// The three axes share the storage immediately following the list headers.
 struct s_havok_overlap_endpoints
 {
 	s_havok_endpoint_list axes[3];
 	s_havok_sweep_endpoint storage[1];
 };
 
-// a box quantized: its lower words (the low bit cleared) and its upper words
-// (the low bit set), widened to 32 bits
+// Each 16-bit endpoint occupies a 32-bit slot here.
 struct __declspec(align(16)) s_havok_quantized_bounds
 {
 	unsigned long low[4];
 	unsigned long high[4];
 };
 
-// both corners of a box, the lower one rounded down to an even word and the
-// upper one up to an odd word
+// Rounds lower endpoints down to even values and upper endpoints up to odd values.
 __forceinline void havok_sweep_quantize_query_bounds(c_havok_axis_sweep const *sweep, s_havok_sweep_bounds const &box, s_havok_quantized_bounds &out)
 {
 	s_havok_quantized_corner lower;
@@ -154,15 +146,13 @@ __forceinline void havok_sweep_quantize_query_bounds(c_havok_axis_sweep const *s
 	out.high[2] = upper.words[2] | 1;
 }
 
-// how many boxes a cell holds
 inline long havok_sweep_list_count(s_havok_indices const &boxes)
 {
 	return boxes.size;
 }
 
-// of the boxes whose bits are set, each (not a grid cell's) that overlaps `range`
-// on y and z: as a pair with `first_owner` appended to `pairs`, or its address
-// appended to `found`
+// Checks the marked boxes on y and z and skips grid cells. Each match adds either an owner pair
+// to pairs or the address of the box to found.
 __forceinline void havok_sweep_filter_endpoint_candidates(c_havok_axis_sweep *sweep, long *first_owner, long *bits, s_havok_sweep_box const *range,
 	s_havok_pairs *pairs, s_havok_long_array *found, int mode)
 {
@@ -214,8 +204,7 @@ __forceinline void havok_sweep_filter_endpoint_candidates(c_havok_axis_sweep *sw
 	}
 }
 
-// every box (not a grid cell's) the bounds overlap: as a pair with
-// `first_owner` appended to `pairs`, or its address appended to `found`
+// Finds boxes overlapping the query bounds. The mode selects owner pairs or box addresses.
 __forceinline void havok_sweep_find_endpoint_boxes(c_havok_axis_sweep *sweep, s_havok_sweep_bounds const &bounds, long *first_owner,
 	s_havok_pairs *pairs, s_havok_long_array *found, int mode)
 {
@@ -226,13 +215,12 @@ __forceinline void havok_sweep_find_endpoint_boxes(c_havok_axis_sweep *sweep, s_
 	s_havok_quantized_bounds box;
 	havok_sweep_quantize_query_bounds(sweep, bounds, box);
 
-	// one bit per box: set for the boxes whose x interval overlaps
+	// One bit per box records overlap with the query on x.
 	{
 		s_havok_sweep_endpoint *endpoint = sweep->axes[0].data + 1;
 		if (sweep->cells_used)
 		{
-			// start from the grid cell's box: the boxes it holds, less those
-			// that start inside it
+			// Start with the preceding cell and exclude boxes that begin inside it.
 			int const low_x = box.low[0];
 			int const slot = low_x >> (16 - sweep->cell_shift);
 			if (slot > 0)
@@ -276,7 +264,7 @@ __forceinline void havok_sweep_find_endpoint_boxes(c_havok_axis_sweep *sweep, s_
 		}
 	}
 
-	// where the bounds' y and z ends would sit
+	// Use the insertion positions on y and z to test overlap without inserting the query box.
 	s_havok_sweep_box range;
 	{
 		s_havok_sweep_axis &axis = sweep->axes[1];
@@ -297,12 +285,11 @@ __forceinline void havok_sweep_find_endpoint_boxes(c_havok_axis_sweep *sweep, s_
 			(s_havok_sweep_sort_entry *)(base + 1), last, (unsigned short)box.high[2]) - (base + 1));
 	}
 
-	// of those, the ones that overlap on y and z too
 	havok_sweep_filter_endpoint_candidates(sweep, first_owner, bits, &range, pairs, found, mode);
 	g_havok_block_allocator->release_stack(bits, (words * sizeof(long) + 15) & ~15);
 }
 
-// sorts the entries after the first by key
+// Skips the leading sentinel and sorts the next count endpoints.
 __forceinline void havok_sweep_sort_collected_endpoints(s_havok_sweep_endpoint *entries, int count)
 {
 	s_havok_endpoint_order order = {};
@@ -313,15 +300,15 @@ __forceinline void havok_sweep_sort_collected_endpoints(s_havok_sweep_endpoint *
 	}
 }
 
-// the endpoints of every box the bounds overlap (not the grid cells'), one
-// list per axis, each sorted between a sentinel at each end
+// Builds three sorted lists for casts through the matching boxes. Each axis has a sentinel
+// at zero and another at 65532. Grid cells contribute no endpoints.
 // @retail 0x2e3370
 void c_havok_axis_sweep::havok_sweep_collect_endpoints(s_havok_sweep_bounds const *bounds, s_havok_overlap_endpoints *lists)
 {
 	s_havok_stack_long_array found(elements.size);
 	havok_sweep_find_endpoint_boxes(this, *bounds, 0, 0, &found, SEARCH_COLLECT_BOXES_2E1090);
 
-	// two endpoints for each box, and a sentinel at each end
+	// Each box contributes two endpoints per axis in addition to the two sentinels.
 	{
 		s_havok_sweep_endpoint *storage = lists->storage;
 		long const capacity = found.size * 2 + 2;
@@ -384,12 +371,10 @@ inline void havok_sweep_set_owner_index(long const &owner_ref, s_havok_sweep_gri
 		((s_havok_sweep_grid_cell *)((char *)cells + (owner & ~1)))->box = (unsigned short)index;
 	}
 }
-// how many endpoints a list holds
 inline long havok_sweep_list_count(s_havok_sweep_axis const &list)
 {
 	return list.size;
 }
-// sorts `count` entries by key
 inline void havok_sweep_sort_box_keys(s_havok_sort_entry *entries, int count)
 {
 	s_havok_endpoint_order order = {};
@@ -400,7 +385,8 @@ inline void havok_sweep_sort_box_keys(s_havok_sort_entry *entries, int count)
 	}
 }
 
-// Renumbers the boxes in the order of their lower x end and updates owners, cells and endpoints.
+// Keeps the sentinel at index zero and orders the other boxes by their lower x coordinates.
+// The old indices map to new ones in every owner, grid cell and endpoint.
 // @retail 0x2e3b00
 void c_havok_axis_sweep::havok_sweep_reorder_boxes()
 {

@@ -1,3 +1,5 @@
+// The renderer uses this block as the shared s_shader_cache for vertex programs and their inputs.
+
 #ifndef SHADER_STORAGE_H
 #define SHADER_STORAGE_H
 

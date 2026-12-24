@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): dropping a reference, handing the
-// object to the allocator with the last one.
+// Shapes share a surface tree. The last shape to drop its reference returns the tree to the allocator.
+
 #include "physics_allocator.h"
 
 class c_havok_tree_allocator

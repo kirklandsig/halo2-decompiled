@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): constructs a description in place, in
-// the memory it is given.
+// Filling a rigid body's description with its default values, and destroying a rigid body together with its
+// motion. Havok is a third-party physics library.
 #include <new>
 #include "havok_body_motion_entity.h"
 
@@ -16,8 +16,8 @@ void __cdecl havok_body_description_initialize(void *memory)
 	new (memory) s_havok_body_description;
 }
 
-// the object held at 0x3c: types 6 and 7 own a further object, which the
-// accessor havok_get_saved_dynamic_motion returns
+// The body's motion. The keyframed (6) and fixed (7) types can own the moving motion that they replaced,
+// which havok_get_saved_dynamic_motion returns.
 class c_havok_body_motion_type
 {
 public:
@@ -44,7 +44,7 @@ struct s_havok_saved_motion_slot
 	long havok_get_saved_dynamic_motion() const;
 };
 
-// deletes the held object, and first, for types 6 and 7, the object it owns
+// Deletes the body's motion and, before it, the saved one that a keyframed (6) or fixed (7) motion owns.
 // @retail 0x311410
 c_havok_rigid_body::~c_havok_rigid_body()
 {

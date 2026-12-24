@@ -1,9 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an object that keeps the object it
-// was made for, with one reference.
+// The contact constraint factory keeps the world that owns it.
+// The pair filter checks whether either body is fixed or follows keyframed motion.
+
 #include "havok_contact_factories.h"
 
-// Creates a manager with a contact constraint for the two colliding entities in its world.
+// The factory starts with one reference and saves the world for the managers it creates.
 // @retail 0x319080
 c_havok_contact_constraint_factory::c_havok_contact_constraint_factory(void *owner)
 	: owner(owner)
@@ -47,11 +48,12 @@ public:
 	s_havok_pair_filter_result havok_pair_has_immovable_body(s_havok_pair_filter_collidable const *a, s_havok_pair_filter_collidable const *b) const;
 };
 
-// Tells whether either body of a pair is fixed or has a motion that forces do not change.
+// Motion type 6 is keyframed. Forces do not change its motion even when the body is moving.
 // @retail 0x319230
 s_havok_pair_filter_result c_havok_pair_motion_filter::havok_pair_has_immovable_body(s_havok_pair_filter_collidable const *a, s_havok_pair_filter_collidable const *b) const
 {
 	s_havok_pair_filter_entity const *first = a->owner;
+	// The extra references match the original's code.
 	s_havok_pair_filter_entity const *&first_owner = first;
 	s_havok_pair_filter_entity const *second = b->owner;
 	unsigned char flag = first_owner->is_stationary;

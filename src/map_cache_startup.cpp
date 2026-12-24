@@ -1,4 +1,7 @@
 // @flags /O2 /Oi /Gr
+/* At startup the game opens six slots for maps on the hard disk. A change of language or cache
+   version invalidates every map left over from the previous run. */
+
 #include "base_definitions.h"
 #include "language.h"
 #include "saved_preferences.h"
@@ -13,10 +16,10 @@ struct s_cache_file
 
 #include "cache_file_table.h"
 
-void __stdcall cache_files_delete_range(long arg_0, long arg_1);
+void __stdcall cache_files_delete_range(long first, long last);
 void cache_files_open_slots(void);
 
-/* stores a preference that has changed, after telling the cache files */
+/* Each preference is checked separately, so changing both causes two passes over the six files. */
 static inline void preference_update(long *field, long value)
 {
     if (*field != value)
@@ -27,11 +30,9 @@ static inline void preference_update(long *field, long value)
     }
 }
 
-/* resets the cache files' table and the cache-copy state, then brings the stored language and version up to date.
-   Retail clears each of the two objects with one memset (0x385c bytes at g_cache_file_table, 0xb40 at
-   g_cache_copy_globals), reads the cached language again after filling it, and compares each preference with
-   its new value before saving that value across the call, which is what one update helper taking the value
-   gives. */
+/* Startup clears the slot table (0x385c bytes) and copy state (0xb40 bytes) before opening the files.
+   The cache version is the game build number (0x2651). A failed tag read sets the saved version
+   to zero so the next startup clears the cache. */
 // @retail 0x2136c0
 void cache_files_reset_and_open(void)
 {

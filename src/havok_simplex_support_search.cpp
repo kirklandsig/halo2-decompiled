@@ -1,16 +1,11 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): steps of a closest-point search
-// between two shapes over a simplex of support points: the better of two
-// opposite support points along a direction, a first support point along the
-// offset between the shapes, and the second simplex point taken from the
-// first.
-// (Its own file: in havok_pair_get_support_points's file the compiler inlines that callee.)
+// The closest-point search builds a simplex from differences between support points on two shapes.
+// It starts with the offset between the shapes and searches along new directions as the simplex grows.
 #include <math.h>
 #include <xmmintrin.h>
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
-// a packed vector with native copy operations
 struct s_havok_simplex_vector
 {
 	__m128 value;
@@ -26,8 +21,7 @@ struct s_havok_simplex_vector
 	operator __m128() const { return value; }
 };
 
-// a support point: the first shape's point, the second's in its own frame,
-// and that point in the first shape's frame
+// Each shape supplies a point in its own frame. The search also needs the second point in the first frame.
 struct s_havok_shape_pair_support
 {
 	s_havok_simplex_vector first;
@@ -37,7 +31,6 @@ struct s_havok_shape_pair_support
 
 class c_havok_support_shape;
 
-// the supporting point of the pair along a direction (havok_pair_get_support_points)
 class c_havok_pair_support_query
 {
 public:
@@ -58,7 +51,6 @@ struct s_havok_simplex_support_vertex
 
 struct s_havok_support_simplex;
 
-// a support point added to the simplex (0x309200)
 class c_havok_simplex_builder
 {
 public:
@@ -70,15 +62,14 @@ public:
 	void add(s_havok_simplex_support_vertex const *vertex);
 };
 
-// a support point and how far along the search direction it lies
+// The distance is the projection of the support point relative to the search origin.
 struct s_havok_projected_support_point
 {
 	s_havok_shape_pair_support support;
 	float distance;
 };
 
-// the result of the first step: the direction searched, the point found,
-// its distance and a fixed one half
+// The first step sets the weight to 0.5 when their support points nearly coincide.
 struct s_havok_penetration_result
 {
 	__m128 direction;
@@ -87,7 +78,7 @@ struct s_havok_penetration_result
 	float weight;
 };
 
-// the one-byte answer of a step, returned through a hidden pointer
+// The search returns its one-byte test result through a hidden pointer.
 class c_havok_simplex_test_result
 {
 public:
@@ -97,7 +88,6 @@ public:
 	char value;
 };
 
-// three-term dot product of two vectors
 inline float havok_simplex_support_dot3(__m128 const &a, __m128 const &b)
 {
 	__m128 const product = _mm_mul_ps(a, b);
@@ -106,7 +96,6 @@ inline float havok_simplex_support_dot3(__m128 const &a, __m128 const &b)
 	return result;
 }
 
-// the length of a vector's first three terms
 inline float havok_simplex_support_length3(__m128 const &v)
 {
 	__m128 const squares = _mm_mul_ps(v, v);
@@ -132,8 +121,8 @@ public:
 	void havok_simplex_add_third_vertex();
 };
 
-// the support points along a direction and against it, keeping in out the
-// one that lies further along its own direction from the origin
+// Search both ways along the axis and keep the larger projection from the given origin.
+// A tie favors the supplied direction.
 // @retail 0x3093e0
 void c_havok_simplex_support_search::havok_simplex_choose_farther_support(__m128 const *direction, __m128 const *origin, s_havok_projected_support_point *out)
 {
@@ -153,9 +142,9 @@ void c_havok_simplex_support_search::havok_simplex_choose_farther_support(__m128
 		out->distance = against_distance;
 	}
 }
-// the first simplex point, found along the offset from the second shape to
-// the first (or straight up when they nearly coincide); true with the result
-// filled in when that point lies at the origin
+
+// Search from the second shape toward the first, using positive Y if the squared offset is at most 0.001.
+// Return true and fill in the result if the support points are within 0.001 units of each other.
 // @retail 0x3094d0
 c_havok_simplex_test_result c_havok_simplex_support_search::havok_simplex_add_first_vertex(s_havok_penetration_result *out)
 {
@@ -182,8 +171,8 @@ c_havok_simplex_test_result c_havok_simplex_support_search::havok_simplex_add_fi
 	return false;
 }
 
-// the support points along the first simplex point's offset and against it;
-// the one further from that offset is added to the simplex
+// Search both ways along the line from the origin through the first vertex.
+// Keep the candidate with the greater squared distance from that vertex.
 // @retail 0x309610
 void c_havok_simplex_support_search::havok_simplex_add_second_vertex()
 {
@@ -207,7 +196,7 @@ void c_havok_simplex_support_search::havok_simplex_add_second_vertex()
 	}
 }
 
-// a vector scaled to unit length, by the reciprocal square root refined once
+// Refine the reciprocal square root once before scaling the direction to unit length.
 __forceinline void havok_simplex_normalize_direction(__m128 &v)
 {
 	__m128 const squares = _mm_mul_ps(v, v);
@@ -218,9 +207,8 @@ __forceinline void havok_simplex_normalize_direction(__m128 &v)
 	v = _mm_mul_ps(_mm_shuffle_ps(scale, scale, 0), v);
 }
 
-// two directions square to the edge between the first two simplex points
-// (one in the plane of the edge's smallest term, one square to both), and
-// the support point along either that lies further out added to the simplex
+// Search both ways on two perpendicular axes normal to the first edge and keep the largest projection.
+// The first axis uses the two largest edge components by magnitude. The cross product gives the other.
 // @retail 0x309700
 void c_havok_simplex_support_search::havok_simplex_add_third_vertex()
 {

@@ -1,16 +1,14 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an object placed by a transform
-// filling a description, and set from one.
+// A placed shape exchanges its object settings, rotation and translation with a description.
 #include "placed_query_shape.h"
 
-// Copies the object settings, rotation and translation of a placed shape into a description.
 // @retail 0x30b5f0
 void __cdecl havok_placed_shape_get_description(c_havok_placed_query_shape const *object, s_havok_placed_shape_description *description)
 {
 	object->havok_query_shape_get_description(description);
 }
 
-// Applies the description to a placed shape and updates its pose if the transform changed beyond tolerance.
+// The pose changes only when the new transform differs by more than the tolerance.
 // @retail 0x30b600
 void __cdecl havok_placed_shape_apply_description(c_havok_placed_query_shape *object, s_havok_placed_shape_description const *description)
 {

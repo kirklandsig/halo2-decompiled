@@ -1,4 +1,5 @@
-/* SCRIPT_OBJECT_LIST.H */
+/* Scripts walk lists of game objects by following links between records.
+   Up to 48 lists share a pool of 128 object references. */
 
 #ifndef SCRIPT_OBJECT_LIST_H
 #define SCRIPT_OBJECT_LIST_H
@@ -7,11 +8,14 @@
 #include "globals.h"
 #include <xmmintrin.h>
 
-/* the first object of an object list; reference_index then walks the rest */
+/* Returns the first object index and leaves reference_index at the next link.
+   Both an empty list and a missing list return NONE. Only the missing list leaves
+   reference_index untouched. */
 long script_list_head_object(long list_index, long *reference_index);
+
+/* Returns the object at the current link and advances to the next link, or returns NONE at the end. */
 long object_list_advance_reference(long *reference_index);
 
-/* the object references of the object lists (g_object_list_references, object_list_storage.cpp) */
 struct s_script_object_reference
 {
 	byte unknown00[4];
@@ -21,7 +25,7 @@ struct s_script_object_reference
 
 extern s_record_pool *g_object_list_references;
 
-/* the object lists (g_object_list_headers), 12 bytes each */
+/* Each 12-byte header links to the most recently added reference, or to NONE for an empty list. */
 struct s_script_object_list
 {
 	byte unknown00[8];
@@ -30,8 +34,8 @@ struct s_script_object_list
 
 extern s_record_pool *g_object_list_headers;
 
-/* the inline copy of script_list_head_object (0x1dee50) that retail places in
-   callers in other files */
+/* Some script functions inline script_list_head_object but call object_list_advance_reference
+   to read the first link. */
 inline long object_list_get_first_inlined(long list_index, long *reference_index)
 {
 	long object_index = NONE;
@@ -43,7 +47,7 @@ inline long object_list_get_first_inlined(long list_index, long *reference_index
 	return object_index;
 }
 
-/* the inline copy of object_list_advance_reference that LTCG places in callers' loops */
+/* Script loops inline object_list_advance_reference and prefetch the next link while reading this one. */
 inline long script_list_advance_reference(long *reference_index)
 {
 	long object_index;

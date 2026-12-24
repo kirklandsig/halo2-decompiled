@@ -1,43 +1,47 @@
 // @flags /O2 /Ob1 /Gr /GL-
+// Havok (third-party physics library): freeing shapes and the broad phase's sweep, taking down collision
+// filters, and dropping the shape and the body of the level. The allocator's function that takes memory back
+// is named allocate here; it gets the block, its size and its category.
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_bsp_surface_keys.h"
 
-// Returns the fixed-size block for a transformed child shape to the allocator.
+// Frees a shape that places another shape by a transform. Its size is always 0x50.
 // @retail 0x1c2480
-void __cdecl havok_child_transform_free(void *arg_0)
+void __cdecl havok_child_transform_free(void *block)
 {
-	g_havok_memory_allocator->allocate((long)arg_0, 0x50, 0x22);
+	g_havok_memory_allocator->allocate((long)block, 0x50, 0x22);
 }
 
+// the start of an allocated object, which keeps its own size
 struct s_havok_allocation_header
 {
 	long field_0;
 	word allocation_size;
 };
 
-// Frees a three-axis sweep object using the size recorded in its header.
+// Frees the three-axis sweep (c_havok_axis_sweep) with the size it keeps.
 // @retail 0x1c24d0
-void __cdecl havok_axis_sweep_free(void *arg_0)
+void __cdecl havok_axis_sweep_free(void *block)
 {
-	g_havok_memory_allocator->allocate((long)arg_0, ((s_havok_allocation_header *)arg_0)->allocation_size, 0x1c);
+	g_havok_memory_allocator->allocate((long)block, ((s_havok_allocation_header *)block)->allocation_size, 0x1c);
 }
 
-// Returns a collision shape block to the allocator using its stored size.
+// Frees a collision shape with the size it keeps.
 // @retail 0x1c2560
-void __cdecl havok_shape_block_free(void *arg_0)
+void __cdecl havok_shape_block_free(void *block)
 {
-	g_havok_memory_allocator->allocate((long)arg_0, ((s_havok_allocation_header *)arg_0)->allocation_size, 0x22);
+	g_havok_memory_allocator->allocate((long)block, ((s_havok_allocation_header *)block)->allocation_size, 0x22);
 }
 
+// The two interfaces of a collision filter that have destructors: the one for the children of a shape
+// collection, and the one for rays against them.
 class c_havok_collection_filter
 {
 public:
 	virtual void function_1c2520() = 0;
 	virtual ~c_havok_collection_filter() {}
 };
-
-// The marked interface destructors are emitted from havok_filter_destructors.cpp.
 
 class c_havok_ray_collection_filter
 {
@@ -58,30 +62,30 @@ public:
 	virtual void function_1c2540() = 0;
 };
 
-// Keep the existing external helpers for their public callers. Their
-// complete-destructor retail identities are marked in havok_filter_destructors.cpp.
-void havok_filter_destroy_bases(c_havok_collision_filter_base *arg_0)
+// Destroys the bases of a filter, the last one first. The original's destructors that do this are the ones
+// of pair_filter_base and c_havok_collision_group_filter in havok_filter_destructors.cpp.
+void havok_filter_destroy_bases(c_havok_collision_filter_base *filter)
 {
-	static_cast<c_havok_ray_collection_filter *>(arg_0)->c_havok_ray_collection_filter::~c_havok_ray_collection_filter();
-	static_cast<c_havok_collection_filter *>(arg_0)->c_havok_collection_filter::~c_havok_collection_filter();
-	static_cast<c_a *>(arg_0)->c_a::~c_a();
+	static_cast<c_havok_ray_collection_filter *>(filter)->c_havok_ray_collection_filter::~c_havok_ray_collection_filter();
+	static_cast<c_havok_collection_filter *>(filter)->c_havok_collection_filter::~c_havok_collection_filter();
+	static_cast<c_a *>(filter)->c_a::~c_a();
 }
 
-void havok_mask_filter_destroy(c_havok_collision_filter_base *arg_0)
+void havok_mask_filter_destroy(c_havok_collision_filter_base *filter)
 {
-	havok_filter_destroy_bases(arg_0);
+	havok_filter_destroy_bases(filter);
 }
 
 #include "havok_reference.h"
 
 struct s_havok_body_observer_list;
 extern s_havok_body_observer_list *g_havok_bsp_rigid_body;
-/* the bsp shape havok_bsp_create_structure_shapes makes */
+/* the shape of the level's surfaces, which havok_bsp_create_structure_shapes makes if the level has a tree of
+   them */
 c_havok_reference_counted *g_havok_bsp_surface_shape;
 
-/* drops the references to the bsp shape havok_bsp_create_structure_shapes makes and to g_havok_bsp_rigid_body
-   and clears both; retail builds it without link-time code generation (with
-   it, the second release folds its count address into the object) */
+/* Drops the references to the shape of the level's surfaces, if there is one, and to the level's body, and
+   clears both. */
 // @retail 0x1c2890
 void havok_bsp_release_references(void)
 {

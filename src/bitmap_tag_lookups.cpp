@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* BITMAP_TAG_LOOKUPS.CPP: bitmap group lookups */
+/* Finds an image of a bitmap tag, by its index or by a frame of one of the tag's sequences. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -16,7 +16,7 @@ struct bitmap_sequence
 	short bitmap_count;
 	byte unknown24[0x10];
 	long frame_count;
-	byte *frames;
+	byte *frames; /* 32 bytes each, starting with the index of the image as a short */
 };
 
 struct s_bitmap_tag
@@ -41,7 +41,9 @@ struct s_bitmap_element *bitmap_tag_get_bitmap(long group_index, short bitmap_in
 	return result;
 }
 
-// Gets the index of the image that shows a frame of a sequence of a bitmap tag.
+// Gets the index of the image that shows a frame of a sequence of a bitmap tag. The sequence index wraps
+// around, and so does the frame index if the sequence is a run of whole images. A tag without sequences gives
+// image 0, a sequence that names no image gives the frame index itself, and NONE means that there is no tag.
 // @retail 0x137590
 long bitmap_tag_get_sequence_bitmap_index(long group_index, short frame_index, short sequence_index)
 {

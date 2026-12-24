@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a zeroed 128-byte table with a mask
-// of 15.
+// The name table starts with 16 empty slots. Its 128 bytes hold both keys and values.
+
 #include "reference_name_registry.h"
 
 void __cdecl havok_memory_fill_bytes(void *buffer, int value, unsigned long size);

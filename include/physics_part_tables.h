@@ -1,6 +1,6 @@
-/* PHYSICS_PART_TABLES.H: the shape objects that tags hold in place
-   (physics_part_tables.cpp constructs the biped and creature ones,
-   physics_model_shapes.cpp those of a physics model). */
+/* The basic collision shapes that lie inside tag data: a sphere, a shape that places another one by a
+   transform, and a capsule. physics_part_tables.cpp constructs those of bipeds and creatures,
+   physics_model_shapes.cpp those of a physics model. */
 
 #ifndef PHYSICS_PART_TABLES_H
 #define PHYSICS_PART_TABLES_H
@@ -31,8 +31,8 @@ struct s_havok_sphere_ray_hit;
 struct s_havok_hit_body_view;
 class c_havok_ray_hit_collector;
 
-/* a shape object: a virtual table, the value 0x80 at +6 and 0 (or the tag
-   element it belongs to) at +8 */
+/* The base of the shapes: a reference count, which the shapes set to 0x80, and the tag element the shape
+   belongs to, or 0. */
 class c_part
 {
 public:
@@ -56,7 +56,7 @@ public:
 	virtual void v4(dword value);
 };
 
-// A sphere or a segment supplies its bounds and ray test.
+// A shape with a radius around a point or a segment. The sphere and the capsule supply bounds and ray test.
 class __declspec(novtable) c_radius_part : public c_part_registry
 {
 public:
@@ -72,7 +72,7 @@ public:
 	virtual void collect_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const;
 };
 
-/* the first shape of a pair */
+/* The first shape of a pair: a sphere around its own origin. */
 class c_part_a : public c_radius_part
 {
 public:
@@ -101,8 +101,8 @@ public:
 	c_part *owner;
 };
 
-/* the second shape of a pair, pointing at the first (constructed without
-   one, it keeps the pointer it holds) */
+/* The second shape of a pair: it places the first by a transform. Constructed without a shape, it keeps the
+   pointer it holds. */
 class c_part_b : public c_part_linked
 {
 public:
@@ -120,7 +120,7 @@ public:
 	virtual void collect_hit(s_havok_child_ray const *ray, s_havok_child_collidable const *body, void *collector) const;
 };
 
-/* The segment's two endpoints occupy the last 32 bytes of the tag element. */
+/* A capsule: a segment with a radius. Its two endpoints are the last 32 bytes of the tag element. */
 class c_part_c : public c_radius_part
 {
 public:
@@ -145,7 +145,7 @@ public:
 	virtual long vertex_count() const { return 2; }
 };
 
-/* an element of the first and third blocks (0x80 bytes): a pair of shapes */
+/* an element of the first and third blocks: a sphere and the shape that places it */
 struct s_pair_element
 {
 	byte unknown00[0x20];
@@ -153,7 +153,7 @@ struct s_pair_element
 	c_part_b b;
 };
 
-/* an element of the second block (0x50 bytes): one shape */
+/* an element of the second block: a capsule */
 struct s_single_element
 {
 	byte unknown00[0x20];

@@ -1,15 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
-#include "allocator_storage.h"
-/* LOADING_TEXT_AND_VIEWS.CPP: the loading screen (the progress text in the
-   language of the console) */
+/* The loading screen uses the console language for its progress label.
+   The renderer sets up a view for each local player and a full-screen view for the interface. */
 
+#include "allocator_storage.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include "language.h"
 #include <stdio.h>
 #include <stdarg.h>
 
-/* the length of a wide string, at most maximum_count characters */
 PRIVATE inline long ustrnlen(wchar_t const *string, long maximum_count)
 {
 	long length;
@@ -20,6 +19,7 @@ PRIVATE inline long ustrnlen(wchar_t const *string, long maximum_count)
 	return length;
 }
 
+// Unlisted languages use the English label.
 // @retail 0x223320
 wchar_t const *loading_text_get(void)
 {
@@ -44,13 +44,15 @@ wchar_t const *loading_text_get(void)
 	}
 }
 
+// The label and formatted percentage share a limit of 62 characters. A zero at index 62
+// ends the string even when the formatted text fills every available slot.
 // @retail 0x223720
 wchar_t *ustrnzcatf(
 	wchar_t *buffer,
 	wchar_t const *format,
 	...)
 {
-	wchar_t *local_0 = buffer;
+	wchar_t *line_start = buffer;
 	unsigned long length = 0;
 	while (length < 62)
 	{
@@ -64,14 +66,14 @@ wchar_t *ustrnzcatf(
 		length += 2;
 	}
 	long remaining = 63 - length;
-	wchar_t *local_1 = buffer + length;
+	wchar_t *append_at = buffer + length;
 	va_list arguments;
 
 	va_start(arguments, format);
-	_vsnwprintf(local_1, remaining - 1, format, arguments);
-	local_1[remaining - 1] = 0;
+	_vsnwprintf(append_at, remaining - 1, format, arguments);
+	append_at[remaining - 1] = 0;
 	va_end(arguments);
-	return local_0;
+	return line_start;
 }
 
 #include "globals.h"
@@ -87,6 +89,7 @@ struct s_view_grid_point
 	short x, y;
 };
 
+/* The edges are top, left, bottom and right, in that order. */
 struct short_rect
 {
 	short v0, v1, v2, v3;
@@ -128,52 +131,59 @@ extern s_display_setup g_render_display_setup;
 extern long g_geometry_cache_wait_frame_count;
 
 long window_manager_away_from_main_menu(void);
-void split_screen_choose_grid(long arg_0, long arg_1, s_grid_pair *arg_2);
-void split_screen_place_view(long arg_0, s_grid_pair const *arg_1, s_grid_pair *arg_2,
-	long arg_3, long arg_4, s_grid_pair *arg_5);
-void split_screen_get_view_bounds(s_view_grid_point const *arg_0, s_view_grid_point const *arg_1,
-	s_view_grid_point const *arg_2, short_rect *arg_3, short_rect *arg_4);
-void view_camera_from_placement(s_view_camera_fields *arg_3, s_camera_placement const *arg_0, s_view_grid_size const *arg_1, s_view_grid_size const *arg_2);
-void render_set_split_screen_detail(long arg_0);
-void cluster_predict_visible_resources(long arg_0);
+void split_screen_choose_grid(long view_count, long layout, s_grid_pair *grid);
+void split_screen_place_view(long view_index, s_grid_pair const *grid, s_grid_pair *span,
+	long view_count, long layout, s_grid_pair *position);
+void split_screen_get_view_bounds(s_view_grid_point const *position, s_view_grid_point const *grid,
+	s_view_grid_point const *span, short_rect *outer, short_rect *inner);
+void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement const *source, s_view_grid_size const *span, s_view_grid_size const *grid);
+void render_set_split_screen_detail(long view_count);
+void cluster_predict_visible_resources(long cluster_index);
 
-// Builds the camera and screen rectangles for a player in the chosen layout or for the full interface.
+// A player's grid cells determine the screen bounds and the scale of the field of view.
+// Layout 0 is a single view, 1 is a standard split and 2 is a widescreen split.
+// The interface always uses the full display and its safe area.
 // @retail 0x223080
-void render_view_initialize(long arg_0, long arg_1, long arg_2, s_render_view_setup *arg_3,
-	long arg_4, long arg_5, s_render_camera_source const *arg_6)
+void render_view_initialize(long for_interface, long view_number, long player_slot, s_render_view_setup *view,
+	long view_count, long layout, s_render_camera_source const *source)
 {
-	s_render_camera_source local_0;
-	s_grid_pair local_1, local_2, local_3;
-	arg_3->is_interface_view = arg_0;
-	arg_3->view_index = arg_1;
-	arg_3->local_player_index = arg_2;
-	if (!arg_0)
+	s_render_camera_source menu_camera;
+	s_grid_pair grid, span, grid_position;
+	// Player views are numbered from zero. The local player slots can have gaps.
+	view->is_interface_view = for_interface;
+	view->view_index = view_number;
+	view->local_player_index = player_slot;
+	if (!for_interface)
 	{
-		s_render_camera_source const *local_4 = arg_6;
+		s_render_camera_source const *placement = source;
+		// In the menu scenario the camera looks down from the origin once the main menu
+		// has been out of focus for 200 milliseconds.
 		if (g_current_game_options && g_current_game_options->is_running && g_current_game_options->state == 3 && (byte)window_manager_away_from_main_menu())
 		{
-			local_0 = *arg_6;
-			local_0.position = *g_real_math_origin3d;
-			local_0.forward = *g_real_math_down3d;
-			local_0.up = *g_real_math_forward3d;
-			local_4 = &local_0;
+			menu_camera = *source;
+			menu_camera.position = *g_real_math_origin3d;
+			menu_camera.forward = *g_real_math_down3d;
+			menu_camera.up = *g_real_math_forward3d;
+			placement = &menu_camera;
 		}
-		split_screen_choose_grid(arg_4, arg_5, &local_1);
-		split_screen_place_view(arg_1, &local_1, &local_2, arg_4, arg_5, &local_3);
-		split_screen_get_view_bounds((s_view_grid_point *)&local_3, (s_view_grid_point *)&local_1,
-			(s_view_grid_point *)&local_2, &arg_3->outer_bounds, &arg_3->inner_bounds);
-		view_camera_from_placement((s_view_camera_fields *)arg_3->camera, (s_camera_placement *)local_4, (s_view_grid_size *)&local_2, (s_view_grid_size *)&local_1);
-		render_set_split_screen_detail(arg_4);
+		split_screen_choose_grid(view_count, layout, &grid);
+		split_screen_place_view(view_number, &grid, &span, view_count, layout, &grid_position);
+		split_screen_get_view_bounds((s_view_grid_point *)&grid_position, (s_view_grid_point *)&grid,
+			(s_view_grid_point *)&span, &view->outer_bounds, &view->inner_bounds);
+		view_camera_from_placement((s_view_camera_fields *)view->camera, (s_camera_placement *)placement, (s_view_grid_size *)&span, (s_view_grid_size *)&grid);
+		render_set_split_screen_detail(view_count);
+		// After a profile load, the source camera's cluster determines which resources to request.
 		if (g_geometry_cache_wait_frame_count <= 0)
 			g_allocator_storage.state.was_loaded_from_profile = false;
 		else if (g_allocator_storage.state.was_loaded_from_profile)
-			cluster_predict_visible_resources(*(short const *)((byte const *)arg_6 + 0x10));
+			cluster_predict_visible_resources(*(short const *)((byte const *)source + 0x10));
 	}
 	else
 	{
-		arg_3->outer_bounds = g_render_display_setup.screen_rectangles.a;
-		arg_3->inner_bounds = g_render_display_setup.screen_rectangles.b;
-		view_camera_from_placement((s_view_camera_fields *)arg_3->camera, (s_camera_placement *)arg_6, 0, 0);
+		view->outer_bounds = g_render_display_setup.screen_rectangles.a;
+		view->inner_bounds = g_render_display_setup.screen_rectangles.b;
+		view_camera_from_placement((s_view_camera_fields *)view->camera, (s_camera_placement *)source, 0, 0);
 	}
-	memcpy(arg_3->view_camera, arg_3->camera, sizeof(arg_3->view_camera));
+	// The full camera includes the rectangles and clipping data that follow the camera field.
+	memcpy(view->view_camera, view->camera, sizeof(view->view_camera));
 }

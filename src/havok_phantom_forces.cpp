@@ -1,3 +1,5 @@
+// Phantom shapes change the velocity and orientation of overlapping bodies according to their
+// physics model rules. The component records activity and the largest speed ratio across the pairs.
 #include "object_tag_definitions.h"
 #include "base_definitions.h"
 #include "havok_components.h"
@@ -13,21 +15,21 @@
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 
 struct s_object;
-s_object *object_try_get(long arg_0, dword arg_1);
-word *biped_mark_external_force(long arg_0);
-void creature_mark_pushed(long arg_0);
-transform4x3f *object_compute_world_transform(long arg_0, transform4x3f *arg_1);
-real vector3f_normalize_get_length(vector3f *arg_0);
-real magnitude3d(vector3f const *arg_0);
-bool __stdcall vector3f_limit_length(vector3f *arg_0, real arg_1);
-quaternionf *quaternion_from_matrix3x3(matrix3x3 const *arg_0, quaternionf *arg_1);
+s_object *object_try_get(long object_index, dword type_mask);
+word *biped_mark_external_force(long biped_index);
+void creature_mark_pushed(long creature_index);
+transform4x3f *object_compute_world_transform(long object_index, transform4x3f *world_transform);
+real vector3f_normalize_get_length(vector3f *vector);
+real magnitude3d(vector3f const *vector);
+bool __stdcall vector3f_limit_length(vector3f *vector, real limit);
+quaternionf *quaternion_from_matrix3x3(matrix3x3 const *rotation, quaternionf *result);
 matrix3x3 *matrix3x3_concatenate(matrix3x3 const *right, matrix3x3 const *left, matrix3x3 *out);
-void quaternion_get_angle_and_axis(quaternionf const *arg_0, real *arg_2, vector3f *arg_1);
-void havok_component_rigid_body_angular_velocity_get(s_havok_component *arg_1, long arg_0, vector3f *arg_2);
-void havok_component_rigid_body_linear_velocity_get(s_havok_component *arg_1, long arg_0, vector3f *arg_2);
-real havok_component_rigid_body_mass_get(long arg_0, s_havok_component *arg_1);
-void havok_component_rigid_body_angular_velocity_set(long arg_0, s_havok_component *arg_1, vector3f const *arg_2);
-real havok_phantom_compute_velocity_change(bool arg_0, bool arg_1, real arg_2, real arg_3, real arg_4, real arg_5, real arg_6, real arg_7, real arg_8, bool arg_9, real *arg_10);
+void quaternion_get_angle_and_axis(quaternionf const *rotation, real *angle, vector3f *axis);
+void havok_component_rigid_body_angular_velocity_get(s_havok_component *component, long body_index, vector3f *velocity);
+void havok_component_rigid_body_linear_velocity_get(s_havok_component *component, long body_index, vector3f *velocity);
+real havok_component_rigid_body_mass_get(long body_index, s_havok_component *component);
+void havok_component_rigid_body_angular_velocity_set(long body_index, s_havok_component *component, vector3f const *velocity);
+real havok_phantom_compute_velocity_change(bool allow_reverse, bool scale_by_mass, real mass, real target, real acceleration, real velocity, real limit, real position, real exponent, bool force_acceleration, real *ratio);
 
 struct s_havok_phantom_body_pair
 {
@@ -59,252 +61,263 @@ struct s_havok_phantom_force_definition
  real angular_speed_limit;
  byte field_60[8];
 };
-PRIVATE __forceinline double vector3f_dot_product_double(vector3f const *arg_0, vector3f const *arg_1)
+
+PRIVATE __forceinline double vector3f_dot_product_double(vector3f const *left, vector3f const *right)
 {
- return (double)arg_0->i * arg_1->i + (double)arg_0->j * arg_1->j + (double)arg_0->k * arg_1->k;
-}
-PRIVATE __forceinline long real_round_to_integer(real arg_0)
-{
- long local_0;
- __asm
- {
-  fld arg_0
-  fistp local_0
- }
- return local_0;
+ return (double)left->i * right->i + (double)left->j * right->j + (double)left->k * right->k;
 }
 
-PRIVATE __forceinline real havok_phantom_get_axis_distance(point3f const *arg_0, point3f const *arg_1,
- vector3f const *arg_2, vector3f *arg_3)
+PRIVATE __forceinline long real_round_to_integer(real value)
 {
- vector3f local_0;
- local_0.i = arg_0->x - arg_1->x;
- local_0.j = arg_0->y - arg_1->y;
- local_0.k = arg_0->z - arg_1->z;
- vector3f projection;
- vector3f_scale(arg_2, dot3f(&local_0, arg_2), &projection);
- vector3d_from_points3d((point3f const *)&projection, (point3f const *)&local_0, arg_3);
- return vector3f_normalize_get_length(arg_3);
-}
-// Adjusts the linear and angular velocities of overlapping bodies and updates the phantom activity levels.
-// @retail 0x1d24a0
-void __stdcall havok_component_apply_phantom_forces(s_havok_component *arg_0, float arg_1)
-{
- if (!(arg_0->flags & 0x104000)) return;
- bool local_0 = !(fabsf(arg_1) < 0.0001f);
- bool local_1 = local_0 && !(bool)((arg_0->flags >> 13) & 1);
- bool local_2 = false;
- real local_3 = 0.0f;
- if (arg_0->phantom_overlaps && local_0)
+ long rounded;
+ __asm
  {
-  byte *local_4 = (byte *)havok_object_get(arg_0->object_index);
-  const s_object_definition *definition = (const s_object_definition *)g_tag_instances[*(long *)local_4 & 0xffff].bytes;
-  byte *local_6 = g_tag_instances[definition->model.tag_index & 0xffff].bytes;
-  byte *local_7 = g_tag_instances[*(long *)(local_6 + 0x24) & 0xffff].bytes;
-  for (long local_8 = 0; local_8 < arg_0->phantom_overlaps->size; ++local_8)
+  fld value
+  fistp rounded
+ }
+ return rounded;
+}
+
+// Returns the distance to the marker axis and the unit direction from the body toward that axis.
+PRIVATE __forceinline real havok_phantom_get_axis_distance(point3f const *axis_origin, point3f const *body_position,
+ vector3f const *axis, vector3f *direction)
+{
+ vector3f offset;
+ offset.i = axis_origin->x - body_position->x;
+ offset.j = axis_origin->y - body_position->y;
+ offset.k = axis_origin->z - body_position->z;
+ vector3f projection;
+ vector3f_scale(axis, dot3f(&offset, axis), &projection);
+ vector3d_from_points3d((point3f const *)&projection, (point3f const *)&offset, direction);
+ return vector3f_normalize_get_length(direction);
+}
+
+// The force scale controls acceleration. On the first enabled tick even sleeping pairs qualify.
+// Invalid pairs leave the overlap list, while inactive pairs stay for the next tick.
+// @retail 0x1d24a0
+void __stdcall havok_component_apply_phantom_forces(s_havok_component *component, float force_scale)
+{
+ if (!(component->flags & 0x104000)) return;
+ bool enabled = !(fabsf(force_scale) < 0.0001f);
+ bool just_enabled = enabled && !(bool)((component->flags >> 13) & 1);
+ bool has_response = false;
+ real peak_ratio = 0.0f;
+ if (component->phantom_overlaps && enabled)
+ {
+  byte *owner = (byte *)havok_object_get(component->object_index);
+  const s_object_definition *definition = (const s_object_definition *)g_tag_instances[*(long *)owner & 0xffff].bytes;
+  byte *model_data = g_tag_instances[definition->model.tag_index & 0xffff].bytes;
+  byte *physics_model = g_tag_instances[*(long *)(model_data + 0x24) & 0xffff].bytes;
+  for (long overlap_index = 0; overlap_index < component->phantom_overlaps->size; ++overlap_index)
   {
-   s_havok_phantom_body_pair *local_10 = &((s_havok_phantom_body_pair *)arg_0->phantom_overlaps->data)[local_8];
-   byte *local_11 = *(byte **)(local_7 + 0x44) + local_10->source_shape_index * 12;
-   s_havok_phantom_force_definition *local_12 = &(*(s_havok_phantom_force_definition **)(local_7 + 0x2c))[*(short *)(local_11 + 8)];
-   byte *local_13 = local_10->object_index != NONE ? (byte *)object_try_get(local_10->object_index, (dword)-1) : NULL;
-   if (local_10->object_index != NONE && local_13 && *(long *)(local_13 + 0xb4) != NONE)
+   s_havok_phantom_body_pair *pair = &((s_havok_phantom_body_pair *)component->phantom_overlaps->data)[overlap_index];
+   byte *shape = *(byte **)(physics_model + 0x44) + pair->source_shape_index * 12;
+   s_havok_phantom_force_definition *rule = &(*(s_havok_phantom_force_definition **)(physics_model + 0x2c))[*(short *)(shape + 8)];
+   byte *other_object = pair->object_index != NONE ? (byte *)object_try_get(pair->object_index, (dword)-1) : NULL;
+   if (pair->object_index != NONE && other_object && *(long *)(other_object + 0xb4) != NONE)
    {
-    s_havok_component *local_14 = havok_component_get(*(long *)(local_13 + 0xb4));
-    long local_16 = local_10->body_index < 0 ? 0 : local_10->body_index > local_14->rigid_bodies.size ? local_14->rigid_bodies.size : local_10->body_index;
-    if (local_16 == local_10->body_index)
+    s_havok_component *other = havok_component_get(*(long *)(other_object + 0xb4));
+    long clamped_index = pair->body_index < 0 ? 0 : pair->body_index > other->rigid_bodies.size ? other->rigid_bodies.size : pair->body_index;
+    if (clamped_index == pair->body_index)
     {
-     bool local_18 = (bool)((local_12->flags >> 1) & 1);
-     bool local_17 = (bool)((local_12->flags >> 2) & 1);
-     hkRigidBody *local_19 = havok_component_rigid_body_get(local_10->phantom_body_index, arg_0);
-     bool local_20 = (!local_19->m_fixed && local_19->body_is_simulating().m_bool) || local_1;
-     bool local_21 = havok_component_rigid_body_get(local_10->body_index, local_14)->body_is_simulating().m_bool || local_20;
-     bool local_22 = (bool)((local_12->flags >> 25) & 1);
-     bool local_23 = (bool)((local_12->flags >> 26) & 1);
-     s_object_marker local_24;
-     long object_index = arg_0->object_index;
-     if (!object_marker_get(object_index, local_12->marker_name, &local_24))
-      object_compute_world_transform(arg_0->object_index, &local_24.matrix);
-     if (!local_21) continue;
-     vector3f local_25 = *g_real_math_zero_vector3d;
-     long local_27 = (g_object_headers->data + (local_14->object_index & 0xffff) * 12)[3];
-     if ((1 << local_27) & 1) biped_mark_external_force(local_14->object_index);
-     else if ((1 << local_27) & 0x1000) creature_mark_pushed(local_14->object_index);
-     point3f const *local_76 = (point3f const *)((byte *)havok_component_rigid_body_get(local_10->body_index, local_14)->m_motion + 0x70);
-     long local_15 = local_10->body_index;
-     point3f local_28;
-     local_28.x = local_76->x;
-     local_28.y = local_76->y;
-     local_28.z = local_76->z;
-     vector3f local_29;
-     vector3f local_30;
-     havok_component_rigid_body_angular_velocity_get(local_14, local_15, &local_29);
-     havok_component_rigid_body_linear_velocity_get(local_14, local_15, &local_30);
-     if (local_12->point_acceleration != 0.0f && local_12->point_speed_limit != 0.0f)
+     bool scale_by_mass = (bool)((rule->flags >> 1) & 1);
+     bool cancel_gravity = (bool)((rule->flags >> 2) & 1);
+     hkRigidBody *source_body = havok_component_rigid_body_get(pair->phantom_body_index, component);
+     bool source_active = (!source_body->m_fixed && source_body->body_is_simulating().m_bool) || just_enabled;
+     bool pair_active = havok_component_rigid_body_get(pair->body_index, other)->body_is_simulating().m_bool || source_active;
+     bool force_linear = (bool)((rule->flags >> 25) & 1);
+     bool force_angular = (bool)((rule->flags >> 26) & 1);
+     s_object_marker marker;
+     long object_index = component->object_index;
+     if (!object_marker_get(object_index, rule->marker_name, &marker))
+      object_compute_world_transform(component->object_index, &marker.matrix);
+     if (!pair_active) continue;
+     vector3f velocity_change = *g_real_math_zero_vector3d;
+     long object_type = (g_object_headers->data + (other->object_index & 0xffff) * 12)[3];
+     if ((1 << object_type) & 1) biped_mark_external_force(other->object_index);
+     else if ((1 << object_type) & 0x1000) creature_mark_pushed(other->object_index);
+     point3f const *motion_position = (point3f const *)((byte *)havok_component_rigid_body_get(pair->body_index, other)->m_motion + 0x70);
+     long target_index = pair->body_index;
+     point3f body_position;
+     body_position.x = motion_position->x;
+     body_position.y = motion_position->y;
+     body_position.z = motion_position->z;
+     vector3f angular_velocity;
+     vector3f linear_velocity;
+     havok_component_rigid_body_angular_velocity_get(other, target_index, &angular_velocity);
+     havok_component_rigid_body_linear_velocity_get(other, target_index, &linear_velocity);
+     if (rule->point_acceleration != 0.0f && rule->point_speed_limit != 0.0f)
      {
-      vector3f local_75;
-      vector3d_from_points3d(&local_28, &local_24.matrix.position, &local_75);
-      vector3f local_31 = local_75;
-      real local_32 = vector3f_normalize_get_length(&local_31);
-      if (local_32 == 0.0f) local_31 = *g_real_math_up3d;
-      real local_33 = vector3f_dot_product_double(&local_31, &local_30);
-      real local_34;
-      real local_35 = havok_phantom_compute_velocity_change(true, local_18, havok_component_rigid_body_mass_get(local_15, local_14),
-       local_32, arg_1 * local_12->point_acceleration, local_33, local_12->point_speed_limit, local_12->target_distance,
-       local_12->distance_exponent, local_22, &local_34);
-      real local_36 = component_time_step() * local_12->point_acceleration;
-      vector3f local_37;
-      vector3f_scale(&local_31, local_35, &local_37);
-      if (!local_17 && local_36 > local_35)
+      vector3f marker_offset;
+      vector3d_from_points3d(&body_position, &marker.matrix.position, &marker_offset);
+      vector3f point_direction = marker_offset;
+      real point_distance = vector3f_normalize_get_length(&point_direction);
+      if (point_distance == 0.0f) point_direction = *g_real_math_up3d;
+      real point_speed = vector3f_dot_product_double(&point_direction, &linear_velocity);
+      real point_ratio;
+      real point_step = havok_phantom_compute_velocity_change(true, scale_by_mass, havok_component_rigid_body_mass_get(target_index, other),
+       point_distance, force_scale * rule->point_acceleration, point_speed, rule->point_speed_limit, rule->target_distance,
+       rule->distance_exponent, force_linear, &point_ratio);
+      real point_budget = component_time_step() * rule->point_acceleration;
+      vector3f point_change;
+      vector3f_scale(&point_direction, point_step, &point_change);
+      if (!cancel_gravity && point_budget > point_step)
       {
-       real local_38 = physics_gravity_get() * component_time_step();
-       local_37.k += MIN(local_38, local_36 - local_35);
+       real gravity_step = physics_gravity_get() * component_time_step();
+       point_change.k += MIN(gravity_step, point_budget - point_step);
       }
-      if (local_32 - local_12->target_distance >= 0.0f)
+      // At or beyond the target distance, use up to one acceleration step to damp sideways motion.
+      if (point_distance - rule->target_distance >= 0.0f)
       {
-       vector3f local_40;
-       vector3f_scale(&local_31, local_33, &local_40);
-       vector3d_from_points3d((point3f const *)&local_40, (point3f const *)&local_30, &local_40);
-       real local_41 = magnitude3d(&local_40);
-       if ((local_41 >= 0.0f ? local_41 : 0.0f-local_41) > 0.001f)
+       vector3f lateral_velocity;
+       vector3f_scale(&point_direction, point_speed, &lateral_velocity);
+       vector3d_from_points3d((point3f const *)&lateral_velocity, (point3f const *)&linear_velocity, &lateral_velocity);
+       real lateral_speed = magnitude3d(&lateral_velocity);
+       if ((lateral_speed >= 0.0f ? lateral_speed : 0.0f-lateral_speed) > 0.001f)
        {
-        if (local_41 > local_36)
+        if (lateral_speed > point_budget)
         {
-         vector3f_scale(&local_40, 1.0f - (local_41-(local_36 >= 0.0f ? local_36 : 0.0f-local_36))/local_41, &local_40);
-         vector3d_from_points3d((point3f const *)&local_40, (point3f const *)&local_37, &local_37);
+         vector3f_scale(&lateral_velocity, 1.0f - (lateral_speed-(point_budget >= 0.0f ? point_budget : 0.0f-point_budget))/lateral_speed, &lateral_velocity);
+         vector3d_from_points3d((point3f const *)&lateral_velocity, (point3f const *)&point_change, &point_change);
         }
         else
-         vector3d_from_points3d((point3f const *)&local_40, (point3f const *)&local_37, &local_37);
+         vector3d_from_points3d((point3f const *)&lateral_velocity, (point3f const *)&point_change, &point_change);
        }
-       if (!(local_3 > local_34)) local_3 = local_34;
-       local_2 = true;
+       if (!(peak_ratio > point_ratio)) peak_ratio = point_ratio;
+       has_response = true;
       }
-      vector3f_add(&local_25, &local_37, &local_25);
+      vector3f_add(&velocity_change, &point_change, &velocity_change);
      }
-     if (local_12->radial_acceleration != 0.0f && local_12->radial_speed_limit != 0.0f)
+     if (rule->radial_acceleration != 0.0f && rule->radial_speed_limit != 0.0f)
      {
-      vector3f local_43;
+      vector3f toward_axis;
       real response_fraction;
-      real local_46 = havok_phantom_get_axis_distance(&local_24.matrix.position, &local_28, &local_24.matrix.forward, &local_43);
-      if (local_46 != 0.0f)
+      real axis_distance = havok_phantom_get_axis_distance(&marker.matrix.position, &body_position, &marker.matrix.forward, &toward_axis);
+      if (axis_distance != 0.0f)
       {
-       real local_47 = vector3f_dot_product_double(&local_43, &local_30);
-       real local_49 = havok_phantom_compute_velocity_change(true, local_18, havok_component_rigid_body_mass_get(local_15, local_14),
-        local_46, local_12->radial_acceleration * arg_1, local_47, local_12->radial_speed_limit, local_12->target_distance,
-        local_12->distance_exponent, local_22, &response_fraction);
-       vector3f local_50;
-       vector3f_scale(&local_43, local_49, &local_50);
-       if (local_46 - local_12->target_distance >= 0.0f)
+       real radial_speed = vector3f_dot_product_double(&toward_axis, &linear_velocity);
+       real radial_step = havok_phantom_compute_velocity_change(true, scale_by_mass, havok_component_rigid_body_mass_get(target_index, other),
+        axis_distance, rule->radial_acceleration * force_scale, radial_speed, rule->radial_speed_limit, rule->target_distance,
+        rule->distance_exponent, force_linear, &response_fraction);
+       vector3f radial_change;
+       vector3f_scale(&toward_axis, radial_step, &radial_change);
+       if (axis_distance - rule->target_distance >= 0.0f)
        {
-        vector3f local_52;
-        vector3f_scale(&local_24.matrix.forward, dot3f(&local_30, &local_24.matrix.forward), &local_52);
-        vector3d_from_points3d((point3f const *)&local_52, (point3f const *)&local_30, &local_52);
-        vector3f local_53;
-        vector3f_scale(&local_43, local_47, &local_53);
-        vector3d_from_points3d((point3f const *)&local_53, (point3f const *)&local_52, &local_52);
-        real local_54 = magnitude3d(&local_52);
-        if ((local_54 >= 0.0f ? local_54 : 0.0f-local_54) > 0.001f)
+        // Remove the axial and radial components to isolate motion around the axis.
+        vector3f tangent_velocity;
+        vector3f_scale(&marker.matrix.forward, dot3f(&linear_velocity, &marker.matrix.forward), &tangent_velocity);
+        vector3d_from_points3d((point3f const *)&tangent_velocity, (point3f const *)&linear_velocity, &tangent_velocity);
+        vector3f radial_velocity;
+        vector3f_scale(&toward_axis, radial_speed, &radial_velocity);
+        vector3d_from_points3d((point3f const *)&radial_velocity, (point3f const *)&tangent_velocity, &tangent_velocity);
+        real tangent_speed = magnitude3d(&tangent_velocity);
+        if ((tangent_speed >= 0.0f ? tangent_speed : 0.0f-tangent_speed) > 0.001f)
         {
-         if (local_54 > local_12->radial_acceleration * component_time_step())
+         if (tangent_speed > rule->radial_acceleration * component_time_step())
          {
-          vector3f_scale(&local_52, 1.0f-(local_54-(local_12->radial_acceleration >= 0.0f ? local_12->radial_acceleration : 0.0f-local_12->radial_acceleration)*component_time_step())/local_54, &local_52);
-          vector3d_from_points3d((point3f const *)&local_52, (point3f const *)&local_50, &local_50);
+          vector3f_scale(&tangent_velocity, 1.0f-(tangent_speed-(rule->radial_acceleration >= 0.0f ? rule->radial_acceleration : 0.0f-rule->radial_acceleration)*component_time_step())/tangent_speed, &tangent_velocity);
+          vector3d_from_points3d((point3f const *)&tangent_velocity, (point3f const *)&radial_change, &radial_change);
          }
          else
-          vector3d_from_points3d((point3f const *)&local_52, (point3f const *)&local_50, &local_50);
+          vector3d_from_points3d((point3f const *)&tangent_velocity, (point3f const *)&radial_change, &radial_change);
         }
-        if (!(local_3 > response_fraction)) local_3 = response_fraction;
-        local_2 = true;
+        if (!(peak_ratio > response_fraction)) peak_ratio = response_fraction;
+        has_response = true;
        }
-       vector3f_add(&local_25, &local_50, &local_25);
+       vector3f_add(&velocity_change, &radial_change, &velocity_change);
       }
      }
-     if (local_12->forward_acceleration != 0.0f && local_12->forward_speed_limit != 0.0f)
+     if (rule->forward_acceleration != 0.0f && rule->forward_speed_limit != 0.0f)
      {
-      vector3f const *forward = &local_24.matrix.forward;
-      real forward_i = local_24.matrix.forward.i;
-      real forward_j = local_24.matrix.forward.j;
-      real local_56;
-      real local_57 = havok_phantom_compute_velocity_change(true, local_18, havok_component_rigid_body_mass_get(local_15, local_14),
-       10000.0f, local_12->forward_acceleration * arg_1, dot3f(&local_30, forward),
-       local_12->forward_speed_limit, local_12->target_distance, local_12->distance_exponent, local_22, &local_56);
-      vector3f local_58;
-      vector3f_assign(&local_58, forward_i * local_57, forward_j * local_57, forward->k * local_57);
-      vector3f_add(&local_25, &local_58, &local_25);
-      if (!(local_3 > local_56)) local_3 = local_56;
-      local_2 = true;
+      vector3f const *forward = &marker.matrix.forward;
+      real forward_i = marker.matrix.forward.i;
+      real forward_j = marker.matrix.forward.j;
+      real forward_ratio;
+      // Forward acceleration uses a fixed distance of 10000 regardless of the body position.
+      real forward_step = havok_phantom_compute_velocity_change(true, scale_by_mass, havok_component_rigid_body_mass_get(target_index, other),
+       10000.0f, rule->forward_acceleration * force_scale, dot3f(&linear_velocity, forward),
+       rule->forward_speed_limit, rule->target_distance, rule->distance_exponent, force_linear, &forward_ratio);
+      vector3f forward_change;
+      vector3f_assign(&forward_change, forward_i * forward_step, forward_j * forward_step, forward->k * forward_step);
+      vector3f_add(&velocity_change, &forward_change, &velocity_change);
+      if (!(peak_ratio > forward_ratio)) peak_ratio = forward_ratio;
+      has_response = true;
      }
-     if (local_17) local_25.k += component_time_step() * physics_gravity_get();
-     local_14->rigid_body_linear_velocity_change(local_15, &local_25);
-     if (!TEST_FIELD_BIT(local_14->is_rotation_locked))
+     if (cancel_gravity) velocity_change.k += component_time_step() * physics_gravity_get();
+     other->rigid_body_linear_velocity_change(target_index, &velocity_change);
+     if (!TEST_FIELD_BIT(other->is_rotation_locked))
      {
-      if (local_12->alignment_marker_name != 0x7000001)
-       object_marker_get(arg_0->object_index, local_12->alignment_marker_name, &local_24);
-      vector3f local_59 = *g_real_math_zero_vector3d;
-      if (local_12->alignment_strength != 0.0f && local_12->angular_speed_limit != 0.0f)
+      if (rule->alignment_marker_name != 0x7000001)
+       object_marker_get(component->object_index, rule->alignment_marker_name, &marker);
+      vector3f angular_change = *g_real_math_zero_vector3d;
+      if (rule->alignment_strength != 0.0f && rule->angular_speed_limit != 0.0f)
       {
        real angular_fraction;
-       transform4x3f local_60;
-       local_14->rigid_body_matrix_get(local_10->body_index, &local_60);
-       matrix3x3_swap_rows_and_columns(&local_60.rotation, &local_60.rotation);
-       matrix3x3 local_61;
-       quaternionf local_62;
-       quaternion_from_matrix3x3(matrix3x3_concatenate(&local_24.matrix.rotation, &local_60.rotation, &local_61), &local_62);
-       vector3f local_63;
-       real local_64;
-       quaternion_get_angle_and_axis(&local_62, &local_64, &local_63);
-       real local_65 = vector3f_dot_product_double(&local_63, &local_29);
-       real local_67 = havok_phantom_compute_velocity_change(true, local_18, havok_component_rigid_body_mass_get(local_10->body_index, local_14),
-        local_64, local_12->alignment_strength * arg_1, local_65, local_12->angular_speed_limit, 0.0f,
-        local_12->angle_exponent, local_23, &angular_fraction);
-       vector3f_scale(&local_63, local_67, &local_59);
-       vector3f local_68;
-       vector3f_scale(&local_63, local_65, &local_68);
-       vector3d_from_points3d((point3f const *)&local_68, (point3f const *)&local_29, &local_68);
-       vector3f_limit_length(&local_68, component_time_step() * local_12->alignment_strength);
-       vector3f_scale(&local_68, -1.0f, &local_68);
-       vector3f_add(&local_59, &local_68, &local_59);
-       if (!(local_3 > angular_fraction)) local_3 = angular_fraction;
-       local_2 = true;
+       // The marker rotation times the inverse body rotation gives the turn needed for alignment.
+       transform4x3f body_transform;
+       other->rigid_body_matrix_get(pair->body_index, &body_transform);
+       matrix3x3_swap_rows_and_columns(&body_transform.rotation, &body_transform.rotation);
+       matrix3x3 relative_rotation;
+       quaternionf alignment;
+       quaternion_from_matrix3x3(matrix3x3_concatenate(&marker.matrix.rotation, &body_transform.rotation, &relative_rotation), &alignment);
+       vector3f alignment_axis;
+       real alignment_angle;
+       quaternion_get_angle_and_axis(&alignment, &alignment_angle, &alignment_axis);
+       real spin_speed = vector3f_dot_product_double(&alignment_axis, &angular_velocity);
+       real spin_step = havok_phantom_compute_velocity_change(true, scale_by_mass, havok_component_rigid_body_mass_get(pair->body_index, other),
+        alignment_angle, rule->alignment_strength * force_scale, spin_speed, rule->angular_speed_limit, 0.0f,
+        rule->angle_exponent, force_angular, &angular_fraction);
+       vector3f_scale(&alignment_axis, spin_step, &angular_change);
+       vector3f off_axis_spin;
+       vector3f_scale(&alignment_axis, spin_speed, &off_axis_spin);
+       vector3d_from_points3d((point3f const *)&off_axis_spin, (point3f const *)&angular_velocity, &off_axis_spin);
+       vector3f_limit_length(&off_axis_spin, component_time_step() * rule->alignment_strength);
+       vector3f_scale(&off_axis_spin, -1.0f, &off_axis_spin);
+       vector3f_add(&angular_change, &off_axis_spin, &angular_change);
+       if (!(peak_ratio > angular_fraction)) peak_ratio = angular_fraction;
+       has_response = true;
       }
-      local_29.i = local_29.i + local_59.i;
-      local_29.j = local_29.j + local_59.j;
-      local_29.k = local_29.k + local_59.k;
-      havok_component_rigid_body_angular_velocity_set(local_10->body_index, local_14, &local_29);
+      angular_velocity.i = angular_velocity.i + angular_change.i;
+      angular_velocity.j = angular_velocity.j + angular_change.j;
+      angular_velocity.k = angular_velocity.k + angular_change.k;
+      havok_component_rigid_body_angular_velocity_set(pair->body_index, other, &angular_velocity);
      }
      continue;
     }
    }
-   arg_0->phantom_overlaps->remove_at(local_8);
-   --local_8;
+   component->phantom_overlaps->remove_at(overlap_index);
+   --overlap_index;
   }
  }
- if (arg_0->phantom_overlaps && !arg_0->phantom_overlaps->size)
+ if (component->phantom_overlaps && !component->phantom_overlaps->size)
  {
-  delete arg_0->phantom_overlaps;
-  arg_0->phantom_overlaps = NULL;
+  delete component->phantom_overlaps;
+  component->phantom_overlaps = NULL;
  }
- long local_69 = real_round_to_integer((real)g_game_time_globals->ticks_per_second * 0.5f);
- long local_70 = real_round_to_integer((real)g_game_time_globals->ticks_per_second * 0.5f);
- long local_71 = ((byte *)arg_0)[0x1a];
- long local_72 = ((byte *)arg_0)[0x1b];
- if (local_2)
+ // Each level ranges from 0 to 255. Its step is the number of ticks in half a second.
+ long activity_step = real_round_to_integer((real)g_game_time_globals->ticks_per_second * 0.5f);
+ long ratio_step = real_round_to_integer((real)g_game_time_globals->ticks_per_second * 0.5f);
+ long activity = ((byte *)component)[0x1a];
+ long speed_ratio = ((byte *)component)[0x1b];
+ if (has_response)
  {
-  real local_73 = local_3 < 0.0f ? 0.0f : local_3 > 1.0f ? 1.0f : local_3;
-  long local_74 = (long)(local_73 * 255.0f);
-  if (local_74 != local_72)
+  real limited_ratio = peak_ratio < 0.0f ? 0.0f : peak_ratio > 1.0f ? 1.0f : peak_ratio;
+  long target_ratio = (long)(limited_ratio * 255.0f);
+  if (target_ratio != speed_ratio)
   {
-   if (local_74 > local_72) local_72 = MIN(local_72 + local_70, local_74);
-   else local_72 = MIN(local_72 - local_70, local_74);
+   if (target_ratio > speed_ratio) speed_ratio = MIN(speed_ratio + ratio_step, target_ratio);
+   // The original takes the smaller value even on the way down, so the ratio can undershoot.
+   else speed_ratio = MIN(speed_ratio - ratio_step, target_ratio);
   }
-  local_71 += local_69;
+  activity += activity_step;
  }
  else
  {
-  local_71 -= local_69;
-  local_72 -= local_70;
+  activity -= activity_step;
+  speed_ratio -= ratio_step;
  }
- ((byte *)arg_0)[0x1a] = (byte)(local_71 < 0 ? 0 : local_71 > 255 ? 255 : local_71);
- ((byte *)arg_0)[0x1b] = (byte)(local_72 < 0 ? 0 : local_72 > 255 ? 255 : local_72);
- if (local_0) arg_0->flags |= 0x2000;
- else arg_0->flags &= ~0x2000;
+ ((byte *)component)[0x1a] = (byte)(activity < 0 ? 0 : activity > 255 ? 255 : activity);
+ ((byte *)component)[0x1b] = (byte)(speed_ratio < 0 ? 0 : speed_ratio > 255 ? 255 : speed_ratio);
+ if (enabled) component->flags |= 0x2000;
+ else component->flags &= ~0x2000;
 }

@@ -1,12 +1,8 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): adds a point mass's contribution to
-// a 3x3 inertia tensor stored in rows of four floats; and combines the mass
-// properties of several placed parts into one: total volume and mass, the
-// mass-weighted centre, and the inertia tensor of every part turned into the
-// common frame and shifted to the common centre.
+// Havok combines the volume, mass, centre of mass and inertia of parts in a common frame.
 #include <xmmintrin.h>
 
-// Adds the inertia of a mass at a point to a 3x3 inertia tensor.
+// The point is an offset from the origin of the 3x3 tensor. Each row occupies four floats.
 // @retail 0x2db9e0
 void __cdecl havok_inertia_add_point_mass(float const *point, float mass, float *inertia)
 {
@@ -21,24 +17,22 @@ void __cdecl havok_inertia_add_point_mass(float const *point, float mass, float 
 	inertia[2] = inertia[8];
 }
 
-// the 3x3 rotation part of a transform, as the matched callee declares it
+// The rotation occupies the first three columns of the transform.
 struct hkRotation;
 
-// a point transformed by a matrix (0x2da610)
 struct c_transformed_point
 {
 	__m128 value;
 	void transform(const void *matrix, const __m128 *point);
 };
 
-// a 3x3 matrix turned by a rotation: R * M * R^T (havok_tensor_turn_by_rotation)
 struct s_havok_rotation_matrix
 {
 	__m128 columns[3];
+	// Express the tensor in the new frame by computing R * M * R^T.
 	void havok_tensor_turn_by_rotation(hkRotation const *rotation);
 };
 
-// one 3x4 matrix added to another (0x2da880)
 class c_havok_matrix_sum
 {
 public:
@@ -76,10 +70,9 @@ static inline __m128 havok_vector_repeat_mass(float value)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// 1 when the parts have no positive total mass, otherwise 0 with the result
-// filled in. (The point-mass function above must stay ahead of it in this
-// file: compiled first, it lets the compiler order the stores and pushes
-// around that call as retail does; on its own this scored 5.)
+// Find the mass-weighted centre, then rotate each tensor and shift it to that centre.
+// Return 1 without writing the result if total mass is zero or negative. Return 0 on success.
+// The point mass helper comes first to match the original's code.
 // @retail 0x2dba80
 long __cdecl havok_parts_sum_mass_and_inertia(s_physics_mass_array const *array, s_physics_mass *result)
 {

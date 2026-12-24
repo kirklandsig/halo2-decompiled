@@ -1,3 +1,6 @@
+/* The water renderer clears this block and uses it as the shader input context
+   when it sets up the water material. */
+
 #ifndef MATERIAL_SHADER_STORAGE_H
 #define MATERIAL_SHADER_STORAGE_H
 

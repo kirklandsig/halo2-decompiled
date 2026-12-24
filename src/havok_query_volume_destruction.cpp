@@ -1,14 +1,12 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): destroying an object that tells its
-// listeners it is going.
+// Query volumes notify their remaining listeners in reverse registration order before releasing the shape.
+
 #include "observed_query_volume.h"
 #include "placed_query_shape.h"
 
-// Notifies the remaining listeners in reverse order when a query volume is destroyed.
 // @retail 0x315950
 c_havok_observed_query_volume::~c_havok_observed_query_volume()
 {
-	// The count is read once into a named local; the index starts one below it.
 	int const size = listeners.size;
 	for (int i = size - 1; i >= 0; i--)
 	{
@@ -28,7 +26,8 @@ void *c_havok_observed_query_volume::v3()
 	return havok_query_volume_get_class();
 }
 
-#if GAME_BUILD // the slot observed_query_volume.h declares for the whole game
+#if GAME_BUILD
+// The PC build supplies this empty slot because the physics world calls volumes through a common table.
 void callback_empty();
 
 void c_havok_observed_query_volume::slot_9()
@@ -37,8 +36,7 @@ void c_havok_observed_query_volume::slot_9()
 }
 #endif
 
-// The last registered listener receives the first notification. Member
-// destruction then returns the two arrays, followed by the held shape.
+// After the callbacks, the volume releases both listener arrays before the base releases the shape.
 c_havok_overlap_volume::~c_havok_overlap_volume()
 {
 	int const count = destruction_listeners.size;

@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* ACTOR_CHARACTER_VARIANTS.CPP: the character variant tag of an actor */
+/* Finds the character variant of an actor, which its command script or its starting location gives it, and
+   reads the indices in it. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -7,7 +8,7 @@
 #include "slot_handler.h"
 #include "actor_character_variants.h"
 
-/* g_scenario (the scenario) as these functions see it */
+/* The part of the scenario used here: its list of character variants and its starting locations. */
 struct s_scenario_character_variant_entry
 {
 	long unknown0;
@@ -23,7 +24,8 @@ struct s_scenario_character_variants_view
 	byte *starting_locations;
 };
 
-/* the elements of g_command_scripts (0xd4 bytes) and g_squads (0x98 bytes) */
+/* The parts of a command script (g_command_scripts) and of a squad (g_squads) that lead to the variant of an
+   actor. */
 struct s_squad_character_variant_view
 {
 	byte unknown00[0x86];
@@ -40,7 +42,7 @@ struct s_swarm_starting_location_view
 	byte unknown2c[0x98 - 0x2c];
 };
 
-// Returns the character variant tag for a starting location, or null if it has no valid reference.
+// Returns the character variant of a starting location, or NULL if it names none.
 // @retail 0x2729b0
 void *scenario_starting_location_get_variant(s_scenario_starting_location_variant *location)
 {
@@ -61,7 +63,8 @@ void *scenario_starting_location_get_variant(s_scenario_starting_location_varian
 	return result;
 }
 
-// Finds the squad variant or falls back to the variant at the starting location of the swarm.
+// Returns the variant that the actor's command script sets, or else that of its squad's starting location, or
+// NULL. The volatile read matches the original's code.
 // @retail 0x272a00
 void *actor_get_character_variant(long actor_index)
 {
@@ -94,7 +97,7 @@ void *actor_get_character_variant(long actor_index)
 	return result;
 }
 
-// Returns the default settings index of the character variant, or zero if the actor has none.
+// Returns the default index of the actor's variant, or zero if it has none.
 // @retail 0x272ab0
 short actor_get_default_variant_index(long actor_index)
 {
@@ -107,7 +110,8 @@ short actor_get_default_variant_index(long actor_index)
 	return result;
 }
 
-// Returns the index used to select a minimum weapon range, falling back to the variant default.
+// Returns which minimum range of the weapon settings the variant selects: 1 and 2 are the overrides, any
+// other index the default one.
 // @retail 0x272ad0
 short character_variant_weapon_range_index(s_character_variant const *variant)
 {

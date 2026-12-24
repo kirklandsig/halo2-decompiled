@@ -1,11 +1,11 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a motion step with the saved
-// velocities immediately after the transform.
+// The diagonal motion step stores the linear and angular velocities just after the transform.
+// Each step advances the centre of mass and rebuilds the transform from the normalized rotation.
+
 #include "havok_motion_integration.h"
 #include <stddef.h>
 
-// Local view of the accessed prefix, not the complete allocation or table.
-// Keep the base's layout and inherited virtual destructor unchanged.
+// This view covers only the fields used by the step and inherits the base's virtual destructor.
 class c_havok_diagonal_motion_step : public c_havok_motion_dispatch_base
 {
 public:
@@ -29,10 +29,10 @@ typedef char assert_31b060_axes[(offsetof(c_havok_diagonal_motion_step, transfor
 typedef char assert_31b060_translation[(offsetof(c_havok_diagonal_motion_step, transform_translation) == 0xb0) ? 1 : -1];
 typedef char assert_31b060_saved_linear[(offsetof(c_havok_diagonal_motion_step, saved_40) == 0xc0) ? 1 : -1];
 typedef char assert_31b060_saved_angular[(offsetof(c_havok_diagonal_motion_step, saved_50) == 0xd0) ? 1 : -1];
-// This size is only the accessed extent, not evidence of the retail allocation.
 typedef char assert_31b060_view_extent[(sizeof(c_havok_diagonal_motion_step) == 0xe0) ? 1 : -1];
 
-// Save both velocities, advance and normalize the pose, then rebuild its transform.
+// The new rotation matrix converts the local centre of mass offset to world space.
+// Subtracting that offset from the new centre gives the body's origin.
 // @retail 0x31b060
 void c_havok_diagonal_motion_step::havok_diagonal_motion_integrate_pose(float const *step)
 {

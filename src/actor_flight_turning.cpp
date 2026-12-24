@@ -1,19 +1,23 @@
+// @flags /O2 /arch:SSE /Gr
+/* How fast a flying actor may turn: the yaw and pitch toward a wanted direction, limited by the character's
+   settings for its vehicle, and the choice of a facing for an actor that hovers. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "vector_magnitudes.h"
 #include <math.h>
 #include "sound_playback.h"
-// @flags /O2 /arch:SSE /Gr
 #include "axis_rotation.h"
 #include "normalize3d.h"
 #include "vector_products.h"
 #include "effects.h"
 #include "object_dispatch.h"
 
-real vector3f_angle_between(vector3f const *arg_0, vector3f const *arg_1);
+real vector3f_angle_between(vector3f const *a, vector3f const *b);
 real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
 
+/* The part of those settings that limits turns; the angles are in degrees. */
 struct s_actor_flight_turn_limits
 {
     byte field_0[0x30];
@@ -22,111 +26,117 @@ struct s_actor_flight_turn_limits
     real yaw_scale;
 };
 
-PRIVATE __forceinline real actor_flight_normalize_heading(vector3f *arg_0, real *length = NULL)
+// Makes a direction level and of length 1. Gives its level length, or 0 for one too short to use.
+PRIVATE __forceinline real actor_flight_normalize_heading(vector3f *heading, real *length = NULL)
 {
-    arg_0->k = 0.0f;
-    real local_0 = (real)sqrt(arg_0->i * arg_0->i + arg_0->j * arg_0->j);
-    if (!(0.0001f > fabs(local_0)))
+    heading->k = 0.0f;
+    real heading_length = (real)sqrt(heading->i * heading->i + heading->j * heading->j);
+    if (!(0.0001f > fabs(heading_length)))
     {
-        arg_0->i = (1.0f / local_0) * arg_0->i;
-        real local_1 = 1.0f / local_0;
-        arg_0->j *= local_1;
-        arg_0->k *= local_1;
-        if (length) *length = local_0;
-        return local_0;
+        heading->i = (1.0f / heading_length) * heading->i;
+        real inverse_length = 1.0f / heading_length;
+        heading->j *= inverse_length;
+        heading->k *= inverse_length;
+        if (length) *length = heading_length;
+        return heading_length;
     }
     if (length) *length = 0.0f;
     return 0.0f;
 }
 
-// Rotates the current facing toward a desired direction while limiting yaw, pitch and their changes.
+// Turns the current facing toward the desired direction. The yaw and the pitch of one step stay within
+// max_turn_angle (90 degrees when the settings give none). Their change since the last step stays within
+// max_turn_change, times turn_scale while the turn grows. When either direction is vertical, the result is
+// the actor's own facing. The actor's bytes 0x658 and 0x660 hold the last yaw and pitch, 0x65c and 0x664
+// the new ones.
 // @retail 0x29b2e0
-void actor_flight_turn_toward(long arg_0, long arg_1, vector3f const *arg_2,
-    vector3f const *arg_3, real arg_4, vector3f *arg_5)
+void actor_flight_turn_toward(long actor_index, long object_index, vector3f const *current_facing,
+    vector3f const *desired_direction, real turn_scale, vector3f *facing_out)
 {
-    s_actor_view *local_0 = DATUM(g_actors, s_actor_view, arg_0);
-    s_slot_object_view *local_1 = (s_slot_object_view *)OBJECT_DATUM_GET(arg_1);
-    s_actor_flight_turn_limits const *local_2 = (s_actor_flight_turn_limits const *)actor_get_character_vehicle_entry(arg_0, *(long *)local_1);
-    vector3f local_3 = *arg_3;
-    local_3.k = 0.0f;
-    real local_4 = normalize3d(&local_3);
-    vector2f local_6 = { arg_2->i, arg_2->j };
-    vector3f local_5 = *arg_2;
-    local_5.k = 0.0f;
-    if (normalize3d(&local_5) == 0.0f) local_5 = *arg_2;
-    real local_8;
-    real local_9;
-    if (local_4 > 0.0f && normalize2d_fast(&local_6) != 0.0f)
+    s_actor_view *actor = DATUM(g_actors, s_actor_view, actor_index);
+    s_slot_object_view *object = (s_slot_object_view *)OBJECT_DATUM_GET(object_index);
+    s_actor_flight_turn_limits const *limits = (s_actor_flight_turn_limits const *)actor_get_character_vehicle_entry(actor_index, *(long *)object);
+    vector3f facing = *desired_direction;
+    facing.k = 0.0f;
+    real desired_length = normalize3d(&facing);
+    vector2f planar_facing = { current_facing->i, current_facing->j };
+    vector3f level_facing = *current_facing;
+    level_facing.k = 0.0f;
+    if (normalize3d(&level_facing) == 0.0f) level_facing = *current_facing;
+    real yaw;
+    real pitch;
+    if (desired_length > 0.0f && normalize2d_fast(&planar_facing) != 0.0f)
     {
-        local_8 = vector2f_signed_angle_between(&local_6, (vector2f const *)&local_3);
-        if (local_2->yaw_scale > 0.0f) local_8 *= local_2->yaw_scale;
-        real local_11 = vector3f_angle_between(&local_3, arg_3);
-        if (arg_3->k < 0.0f) local_11 = -local_11;
-        real local_12 = vector3f_angle_between(arg_2, &local_5);
-        if (arg_2->k < 0.0f) local_12 = -local_12;
-        local_9 = local_11 - local_12;
-        real local_13 = local_2->max_turn_angle > 0.0f ? local_2->max_turn_angle * 0.01745329238474369f : 1.5707963705062866f;
-        local_8 = CLAMP_TO_RANGE(local_8, -local_13, local_13);
-        local_9 = CLAMP_TO_RANGE(local_9, -local_13, local_13);
-        real yaw_delta = local_8 - *(real *)((byte *)local_0 + 0x658);
+        yaw = vector2f_signed_angle_between(&planar_facing, (vector2f const *)&facing);
+        if (limits->yaw_scale > 0.0f) yaw *= limits->yaw_scale;
+        real desired_pitch = vector3f_angle_between(&facing, desired_direction);
+        if (desired_direction->k < 0.0f) desired_pitch = -desired_pitch;
+        real current_pitch = vector3f_angle_between(current_facing, &level_facing);
+        if (current_facing->k < 0.0f) current_pitch = -current_pitch;
+        pitch = desired_pitch - current_pitch;
+        real maximum_angle = limits->max_turn_angle > 0.0f ? limits->max_turn_angle * 0.01745329238474369f : 1.5707963705062866f;
+        yaw = CLAMP_TO_RANGE(yaw, -maximum_angle, maximum_angle);
+        pitch = CLAMP_TO_RANGE(pitch, -maximum_angle, maximum_angle);
+        real yaw_delta = yaw - *(real *)((byte *)actor + 0x658);
         real yaw_limit = 6.2831854820251465f;
-        if (local_2->max_turn_change > 0.0f) yaw_limit = local_2->max_turn_change * 0.01745329238474369f;
-        if (!(0.0f > *(real *)((byte *)local_0 + 0x658) * yaw_delta))
+        if (limits->max_turn_change > 0.0f) yaw_limit = limits->max_turn_change * 0.01745329238474369f;
+        if (!(0.0f > *(real *)((byte *)actor + 0x658) * yaw_delta))
         {
-            yaw_limit *= arg_4;
+            yaw_limit *= turn_scale;
             yaw_delta = CLAMP_TO_RANGE(yaw_delta, -yaw_limit, yaw_limit);
         }
         else
             yaw_delta = CLAMP_TO_RANGE(yaw_delta, -yaw_limit, yaw_limit);
-        local_8 = yaw_delta + *(real *)((byte *)local_0 + 0x658);
-        real pitch_delta = local_9 - *(real *)((byte *)local_0 + 0x660);
+        yaw = yaw_delta + *(real *)((byte *)actor + 0x658);
+        real pitch_delta = pitch - *(real *)((byte *)actor + 0x660);
         real pitch_limit = 6.2831854820251465f;
-        if (local_2->max_turn_change > 0.0f) pitch_limit = local_2->max_turn_change * 0.01745329238474369f;
-        if (!(0.0f > *(real *)((byte *)local_0 + 0x660) * pitch_delta))
+        if (limits->max_turn_change > 0.0f) pitch_limit = limits->max_turn_change * 0.01745329238474369f;
+        if (!(0.0f > *(real *)((byte *)actor + 0x660) * pitch_delta))
         {
-            pitch_limit *= arg_4;
+            pitch_limit *= turn_scale;
             pitch_delta = CLAMP_TO_RANGE(pitch_delta, -pitch_limit, pitch_limit);
         }
         else
             pitch_delta = CLAMP_TO_RANGE(pitch_delta, -pitch_limit, pitch_limit);
-        local_9 = (real)(pitch_delta + *(real *)((byte *)local_0 + 0x660));
-        /* the turned facing is built in the first copy: retail keeps it in that copy's home and has two vector homes */
-        local_3 = *arg_2;
-        real sine = (real)sin(local_8);
-        real cosine = (real)cos(local_8);
-        vector3f_rotate_about_axis(&local_3, g_real_math_up3d, sine, cosine);
-        vector3f const *up = (vector3f const *)((byte *)local_1 + 0x7c);
-        vector3f local_18;
-        cross3f(&local_1->forward, up, &local_18);
-        vector3f_rotate_about_axis(&local_3, &local_18, (real)sin(local_9), (real)cos(local_9));
+        pitch = (real)(pitch_delta + *(real *)((byte *)actor + 0x660));
+        /* The result is built in the local of the desired direction, to match the original's code. */
+        facing = *current_facing;
+        real sine = (real)sin(yaw);
+        real cosine = (real)cos(yaw);
+        vector3f_rotate_about_axis(&facing, g_real_math_up3d, sine, cosine);
+        vector3f const *up = (vector3f const *)((byte *)object + 0x7c);
+        vector3f right_axis;
+        cross3f(&object->forward, up, &right_axis);
+        vector3f_rotate_about_axis(&facing, &right_axis, (real)sin(pitch), (real)cos(pitch));
     }
     else
     {
-        local_3 = *(vector3f *)((byte *)local_0 + 0x290);
-        local_8 = 0.0f;
-        local_9 = 0.0f;
+        facing = *(vector3f *)((byte *)actor + 0x290);
+        yaw = 0.0f;
+        pitch = 0.0f;
     }
-    *(real *)((byte *)local_0 + 0x65c) = local_8;
-    *(real *)((byte *)local_0 + 0x664) = local_9;
-    *arg_5 = local_3;
+    *(real *)((byte *)actor + 0x65c) = yaw;
+    *(real *)((byte *)actor + 0x664) = pitch;
+    *facing_out = facing;
 }
 
-// Turns toward a level heading selected from a facing override, movement aim, fallback or current facing.
+// Turns toward a level heading: the facing the movement goal asks for, else the aim the actor keeps while it
+// moves, else fallback_direction, which may be NULL, else its own facing.
 // @retail 0x29b990
-void actor_flight_choose_facing(long arg_0, long arg_1, vector3f const *arg_2,
-    vector3f const *arg_3, vector3f *arg_4)
+void actor_flight_choose_facing(long actor_index, long object_index, vector3f const *current_facing,
+    vector3f const *fallback_direction, vector3f *facing_out)
 {
-    s_actor_view *local_0 = actor_get(arg_0);
-    vector3f local_1;
-    if (*(bool *)((byte *)local_0 + 0x4d5))
-        local_1 = *(vector3f *)((byte *)local_0 + 0x4d8);
-    else if (*(bool *)((byte *)local_0 + 0x5d1))
-        local_1 = *(vector3f *)((byte *)local_0 + 0x5f8);
-    else if (arg_3)
-        local_1 = *arg_3;
+    s_actor_view *actor = actor_get(actor_index);
+    vector3f heading;
+    if (*(bool *)((byte *)actor + 0x4d5))
+        heading = *(vector3f *)((byte *)actor + 0x4d8);
+    else if (*(bool *)((byte *)actor + 0x5d1))
+        heading = *(vector3f *)((byte *)actor + 0x5f8);
+    else if (fallback_direction)
+        heading = *fallback_direction;
     else
-        local_1 = *(vector3f *)((byte *)local_0 + 0x290);
-    if (actor_flight_normalize_heading(&local_1) == 0.0f)
-        local_1 = *(vector3f *)((byte *)local_0 + 0x290);
-    actor_flight_turn_toward(arg_0, arg_1, arg_2, &local_1, 1.0f, arg_4);
+        heading = *(vector3f *)((byte *)actor + 0x290);
+    if (actor_flight_normalize_heading(&heading) == 0.0f)
+        heading = *(vector3f *)((byte *)actor + 0x290);
+    actor_flight_turn_toward(actor_index, object_index, current_facing, &heading, 1.0f, facing_out);
 }

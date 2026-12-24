@@ -1,6 +1,6 @@
 // @flags /O1 /Oi /Gr
-/* MP_PAUSE_GAME.CPP: the multiplayer pause screen, which the window manager
-   loads itself, and its list */
+/* The window manager opens the multiplayer pause menu in the window of the player who presses Start.
+   The session rules and party leadership determine which actions the menu offers. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,7 +11,6 @@
 #include "ui_widget_base.h"
 #include "mp_pause_game.h"
 
-/* the multiplayer pause screen (vtable 0x453898) */
 class c_mp_pause_game_screen : public c_screen_with_menu
 {
 public:
@@ -25,7 +24,6 @@ public:
 	c_mp_pause_game_list list;
 };
 
-/* creates the multiplayer pause screen */
 // @retail 0x1475c7
 c_ui_screen *__stdcall mp_pause_game_open(s_screen_parameters *parameters)
 {
@@ -36,7 +34,6 @@ c_ui_screen *__stdcall mp_pause_game_open(s_screen_parameters *parameters)
 	return screen;
 }
 
-/* the multiplayer pause screen shows its list */
 // @retail 0x147605
 c_mp_pause_game_screen::c_mp_pause_game_screen(long a, long b, word user_flags) :
 	c_screen_with_menu(0xc3, a, b, user_flags, &list),
@@ -44,15 +41,13 @@ c_mp_pause_game_screen::c_mp_pause_game_screen(long a, long b, word user_flags) 
 {
 }
 
-/* the multiplayer pause screen's load procedure */
 // @retail 0x14763a
 screen_load_proc c_mp_pause_game_screen::get_load_proc()
 {
 	return mp_pause_game_open;
 }
 
-/* B or back closes the pause screen (the same body as c_pause_game_screen's,
-   which it folds onto) */
+/* B or Back closes the screen, just as on the campaign pause screen. */
 bool c_mp_pause_game_screen::v10(s_widget_event *event)
 {
 	bool result;
@@ -71,8 +66,7 @@ bool c_mp_pause_game_screen::v10(s_widget_event *event)
 
 void widget_text_set_subtitle(c_long_label_widget *widget, long subtitle_type);
 
-/* the subtitle of a player who is not signed in to Live (the same body as
-   c_pause_game_screen's, which it folds onto) */
+/* Both pause screens use subtitle 14 for non-guests when the online service is connected. */
 void c_mp_pause_game_screen::v18(void *parameters)
 {
 	c_screen_with_menu::v18(parameters);
@@ -91,7 +85,7 @@ void c_mp_pause_game_screen::v18(void *parameters)
 
 // @retail 0x231f18 deleting c_mp_pause_game_list
 
-/* the text of a pause list item */
+/* The item number selects the label even when other menu choices are hidden. */
 // @retail 0x23284e
 void c_mp_pause_game_list::v20(c_ui_widget *item, long unused)
 {
@@ -136,7 +130,8 @@ c_ui_screen *__stdcall handicap_settings_screen_load(s_screen_parameters *parame
 c_ui_screen *__stdcall mp_change_teams_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall squad_privacy_screen_load(s_screen_parameters *parameters);
 
-/* quits the game: the player leaves, or the whole game ends */
+/* A non-guest leaves the session for this machine when playing alone locally or using
+   the only active account. In all other cases only the selected profile signs out. */
 // @retail 0x232c9e
 bool __stdcall mp_pause_game_quit_confirmed(long controller_index)
 {
@@ -157,7 +152,6 @@ bool __stdcall mp_pause_game_quit_confirmed(long controller_index)
 	return true;
 }
 
-/* ends the game */
 // @retail 0x232cfc
 bool __stdcall mp_pause_game_end_game_confirmed(long controller_index)
 {
@@ -165,7 +159,9 @@ bool __stdcall mp_pause_game_end_game_confirmed(long controller_index)
 	return true;
 }
 
-/* asks whether to quit, in the words that fit the game */
+/* The quit prompt depends on party size, leadership and matchmaking rules.
+   When several accounts play online, an account holder with guests gets a warning
+   instead of the option to sign out alone. */
 // @retail 0x2329a7
 void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_controller_reference **controller)
 {
@@ -234,7 +230,8 @@ void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_controller_reference 
 	screen->start_animation(3);
 }
 
-/* whether the player may change its settings in this game */
+/* Guests go straight to controller settings. Other players get the full settings menu
+   if they can use voice or the online service is connected. */
 // @retail 0x2b505c
 bool __stdcall mp_pause_game_controller_settings_only(long controller_index)
 {
@@ -254,7 +251,6 @@ bool __stdcall mp_pause_game_controller_settings_only(long controller_index)
 	return result;
 }
 
-/* the player settings */
 // @retail 0x232aff
 void mp_pause_game_list_choose_settings(c_ui_screen *screen, s_controller_reference **controller)
 {
@@ -278,7 +274,6 @@ void mp_pause_game_list_choose_settings(c_ui_screen *screen, s_controller_refere
 	parameters.load(&parameters);
 }
 
-/* the handicap */
 // @retail 0x232b63
 void mp_pause_game_list_choose_handicap(c_ui_screen *screen, s_controller_reference **controller)
 {
@@ -294,7 +289,7 @@ void mp_pause_game_list_choose_handicap(c_ui_screen *screen, s_controller_refere
 	parameters.load(&parameters);
 }
 
-/* whether the teams may be changed */
+/* A custom game must allow switching and either use teams or allow players to have no team. */
 // @retail 0x232d06
 bool mp_pause_game_can_change_teams()
 {
@@ -311,7 +306,7 @@ bool mp_pause_game_can_change_teams()
 	return result;
 }
 
-/* change teams */
+/* Check the session rules again in case they changed while the menu was open. */
 // @retail 0x232bb4
 void mp_pause_game_list_choose_change_teams(c_ui_screen *screen, s_controller_reference **controller)
 {
@@ -329,7 +324,6 @@ void mp_pause_game_list_choose_change_teams(c_ui_screen *screen, s_controller_re
 	}
 }
 
-/* the controller settings */
 // @retail 0x232c05
 void mp_pause_game_list_choose_squad_privacy(c_ui_screen *screen, s_controller_reference **controller)
 {
@@ -344,7 +338,7 @@ void mp_pause_game_list_choose_squad_privacy(c_ui_screen *screen, s_controller_r
 	parameters.load(&parameters);
 }
 
-/* asks whether to end the game */
+/* Only the party leader can end a game, and matchmaking (mode 6) never offers this choice. */
 // @retail 0x232c4d
 void mp_pause_game_list_choose_end_game(c_ui_screen *screen, s_controller_reference **controller)
 {
@@ -357,13 +351,12 @@ void mp_pause_game_list_choose_end_game(c_ui_screen *screen, s_controller_refere
 	}
 }
 
-/* a pause list item */
 // @retail 0x2326bc
 c_mp_pause_game_list_item::c_mp_pause_game_list_item()
 {
 }
 
-/* B, back or start closes the pause screen */
+/* While a list item has focus, Start closes the menu as well as B and Back. */
 // @retail 0x2326ce
 bool c_mp_pause_game_list_item::v10(s_widget_event *event)
 {
@@ -375,8 +368,9 @@ bool c_mp_pause_game_list_item::v10(s_widget_event *event)
 	return c_ui_list_entry::v10(event);
 }
 
-/* the pause list's items: quit, settings, handicap, change teams (when
-   allowed), squad privacy (on Xbox Live) and end game (when it may end) */
+/* Quit, Settings and Handicap always appear. The session rules can add Change Teams.
+   The leader also gets Squad Privacy in System Link and online games, and End Game
+   outside matchmaking. */
 // @retail 0x232708
 c_mp_pause_game_list::c_mp_pause_game_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -405,7 +399,7 @@ c_mp_pause_game_list::c_mp_pause_game_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-/* runs the chosen pause list item */
+/* The selected list entry stores the action number, which can differ from its position in the list. */
 // @retail 0x2328b5
 void c_mp_pause_game_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -414,6 +408,7 @@ void c_mp_pause_game_list::handle_item(s_controller_reference **controller, long
 		c_ui_screen *screen = get_screen();
 		s_list_item_datum *datum = &((s_list_item_datum *)data->data)[*item & 0xffff];
 
+		/* The extra reference matches the original's code. */
 		s_list_item_datum *const *datum_reference = &datum;
 		switch ((*datum_reference)->item)
 		{
@@ -439,7 +434,7 @@ void c_mp_pause_game_list::handle_item(s_controller_reference **controller, long
 	}
 }
 
-/* shows or hides bitmap 4 by the player slot's flag */
+/* Each player's pause screen shows bitmap 4 when that player's messages change. */
 // @retail 0x23296e
 void c_mp_pause_game_screen::v3()
 {

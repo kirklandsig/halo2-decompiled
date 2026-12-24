@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* SOUND_CACHE.CPP: the sound cache: requesting, locking and loading the
-   cache pages that hold sound data chunks */
+/* The sound cache: loads chunks of sound data from the map's cache file into 3 megabytes of memory, tells
+   whether they are there and keeps those in use from being replaced. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -14,7 +14,6 @@ s_record_pool *g_sound_cache_entries;
 dword g_sound_cache_memory;
 s_sound_cache_allocator *g_sound_cache_allocator;
 
-/* the cache page allocator is a physical memory allocator (physical_memory_allocator_reserve) */
 long cache_file_queue_location_read(dword location, long size, void *buffer, dword *bytes_read, bool *done, long type, long priority);
 
 void sound_cache_load_chunk(s_sound_chunk *chunk, long owner);
@@ -24,21 +23,10 @@ static inline void sound_cache_page_touch(s_sound_cache_allocator *allocator, lo
 	((s_sound_cache_page *)allocator->pages->data)[index & 0xffff].last_used = allocator->time;
 }
 
-/* the sound cache request (sound_cache_request_part.cpp): flags bit 0 blocks until
-   the chunk is loaded, bit 1 starts loading it, bit 2 locks it. Returns bit 1
-   when loaded, bit 2 when locked, bit 0 while still loading.
-   Standard convention (see docs/DECOMPILING.md):
-   1. Retail keeps it __stdcall (all three arguments on the stack, ret 0xc).
-      With the marker this body matches byte for byte; without it LTCG moves
-      the arguments into registers.
-   2. No data or code in retail holds its address. Its seven callers
-      (sound_playback_request_chunk 0x125f10 0x1268e0 0x129f20 0x12a450 sound_request_first_chunks 0x2ae500) are
-      all LTCG code (each has register conventions of its own) and push all
-      three arguments.
-   3. Tried: taking each parameter's address keeps the arguments on the stack
-      but changes the body (77 differences); /GL- on the file breaks the
-      register convention of sound_cache_load_chunk; declaring it __stdcall alone does
-      nothing under LTCG. */
+/* Asks for a chunk of sound data. Bit 0 of the flags waits until the chunk is loaded, bit 1 starts loading
+   it if it is not in the cache, which needs an owner (the tag index of its sound), and bit 2 locks it in
+   the cache. Returns bit 1 when the chunk is loaded, bit 0 while it is still loading, and bit 2 when it
+   was locked. The caller gives a lock back by lowering the entry's lock_count. */
 // @retail 0x218850 standard
 dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *sound, dword flags)
 {
@@ -96,6 +84,8 @@ dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *sound,
 	return result;
 }
 
+// Returns the memory of a cached chunk and counts a reference to it, up to 255. The caller gives the
+// reference back by lowering the entry's reference_count.
 // @retail 0x218950
 byte *sound_cache_chunk_get_data(s_sound_chunk *chunk)
 {
@@ -109,7 +99,8 @@ byte *sound_cache_chunk_get_data(s_sound_chunk *chunk)
 	return (byte *)((SOUND_CACHE_PAGE(chunk->cache_index)->offset << g_sound_cache_allocator->page_shift) + g_sound_cache_memory);
 }
 
-// Allocates cache space for a sound chunk and queues a read rounded up to a full sector.
+// Finds room for a chunk in the cache and queues the read of it, in whole sectors of 512 bytes. Without room
+// the chunk stays unloaded.
 // @retail 0x218a10
 void sound_cache_load_chunk(s_sound_chunk *chunk, long owner)
 {
@@ -136,8 +127,6 @@ void sound_cache_load_chunk(s_sound_chunk *chunk, long owner)
 	}
 }
 
-/* ---- the cache's life: its entries (g_sound_cache_entries) and page allocator (g_sound_cache_allocator) ---- */
-
 extern c_data_allocator *g_memory_virtual_allocator;
 long async_count_pending_tasks(void);
 
@@ -149,6 +138,8 @@ static inline s_physical_object *sound_cache_pages(void)
 	return (s_physical_object *)g_sound_cache_allocator;
 }
 
+// Creates the cache: 192 pages of 16 kilobytes, with entries for 512 chunks. sound_cache_destroy_pools
+// (sound_cache_dispose.cpp) takes it down again.
 // @retail 0x2185d0
 void sound_cache_initialize(void)
 {
@@ -162,34 +153,35 @@ void sound_cache_initialize(void)
 	g_sound_cache_memory = (dword)physical_memory_malloc_fixed(0x300000, PAGE_READWRITE);
 }
 
-/* sound_cache_destroy_pools, the cache's dispose, is in src/sound_cache_dispose.cpp (/Ob1) */
-
-PRIVATE inline bool sound_cache_iterator_next(s_data_datum_iterator *arg_0, s_record_pool *volatile *arg_1)
+/* Moves an iterator on to the next cache entry and tells whether there is one. The volatile reads and the
+   second pointer to the pool are there to match the original's code. */
+PRIVATE inline bool sound_cache_iterator_next(s_data_datum_iterator *iterator, s_record_pool *volatile *pool_reference)
 {
-	long local_1 = *(long volatile *)&arg_0->index + 1;
-	byte *local_2 = NULL;
-	if (local_1 >= 0)
+	long absolute_index = *(long volatile *)&iterator->index + 1;
+	byte *element = NULL;
+	if (absolute_index >= 0)
 	{
-		s_record_pool *local_0 = *(s_record_pool *volatile *)&arg_0->data;
-		local_1 = data_next_absolute_index_inlined(local_0, local_1);
-		if (local_1 != NONE)
+		s_record_pool *iterated_pool = *(s_record_pool *volatile *)&iterator->data;
+		absolute_index = data_next_absolute_index_inlined(iterated_pool, absolute_index);
+		if (absolute_index != NONE)
 		{
-			s_record_pool *local_3 = *arg_1;
-			local_2 = local_3->data + local_3->size * local_1;
-			*(long volatile *)&arg_0->index = local_1;
-			arg_0->datum_index = (*(short *)local_2 << 16) | local_1;
+			s_record_pool *element_pool = *pool_reference;
+			element = element_pool->data + element_pool->size * absolute_index;
+			*(long volatile *)&iterator->index = absolute_index;
+			iterator->datum_index = (*(short *)element << 16) | absolute_index;
 		}
 	}
-	arg_0->datum = local_2;
-	return local_2 != NULL;
+	iterator->datum = element;
+	return element != NULL;
 }
 
-static inline bool sound_cache_wait_has_expired(dword arg_0, dword arg_1, dword arg_2)
+static inline bool sound_cache_wait_has_expired(dword now, dword start_time, dword duration)
 {
-	return arg_0 - arg_1 >= arg_2;
+	return now - start_time >= duration;
 }
 
-// Waits up to five seconds in total for busy chunks, frees their pages and invalidates the cache.
+// Empties the cache when a map is unloaded. It waits for busy chunks, but no more than five seconds for all
+// of them together; after that they are freed as well.
 // @retail 0x2186f0
 void sound_cache_unload_map(void)
 {
@@ -228,6 +220,7 @@ void sound_cache_new_frame(void)
 	physical_memory_new_frame(sound_cache_pages());
 }
 
+// Tells the allocator whether a chunk must stay in the cache: it is locked, referenced or still loading.
 // @retail 0x2189a0
 PRIVATE bool __stdcall sound_cache_entry_busy(long entry_index)
 {
@@ -246,6 +239,7 @@ PRIVATE bool __stdcall sound_cache_entry_busy(long entry_index)
 	return busy;
 }
 
+// Called by the allocator when it frees a chunk's block: marks the chunk as not cached.
 // @retail 0x2189e0
 PRIVATE void __stdcall sound_cache_entry_delete(long entry_index)
 {

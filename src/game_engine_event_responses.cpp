@@ -1,3 +1,9 @@
+// @flags /O2 /Ob1 /arch:SSE /Gr
+/* The messages and sounds with which a multiplayer game answers its events. An event names a cause (a player
+   and a team) and an effect (a player and a team). Each player gets the response that the multiplayer globals
+   have for the event's type and subtype and for the player's part in it: the cause, a teammate of the cause,
+   the one affected, a teammate of that one, or anyone else. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "game_engine_events.h"
@@ -6,23 +12,16 @@
 #include "real_math_types.h"
 #include <string.h>
 
-// @flags /O2 /Ob1 /arch:SSE /Gr
 #include "view_context_storage.h"
 
-/* GAME_ENGINE_EVENT_RESPONSES.CPP: the game engine events. An event names a cause (a
-   player and a team) and an effect (a player and a team); each player is
-   shown the response the multiplayer globals define for the event's type and
-   subtype, chosen by how the player relates to the event (the cause player,
-   the cause team, the effect player, the effect team, or anyone else). */
-
-/* a sound tag reference, one per language */
+/* a reference to a sound tag; the arrays of nine have one for each language */
 struct s_event_sound
 {
 	long group;
 	long index;
 };
 
-/* one random sound of a response (0x50 bytes), chosen by its weight */
+/* one of the random sounds of a response, chosen by its weight */
 struct s_event_sound_permutation
 {
 	struct
@@ -34,7 +33,11 @@ struct s_event_sound_permutation
 	real weight;
 };
 
-/* one response of the multiplayer globals to an event (0xa8 bytes) */
+/* A response to an event. audience is the player's part in the event: 0 the cause player, 1 the cause team, 2
+   the effect player, 3 the effect team, 4 anyone. required names something that the event must have, and
+   excluded something that the player must not be; both use 1 for the cause player, 2 for the cause team, 3
+   for the effect player, 4 for the effect team and any other value for no condition. text_display_time is in
+   seconds and belongs to the timer text. */
 struct s_event_response
 {
 	struct
@@ -70,8 +73,8 @@ struct s_event_response_block
 	s_event_response *responses;
 };
 
-/* the multiplayer globals' runtime data: the event strings and the responses
-   by event type */
+/* the part of the multiplayer globals for a running match: the tag of the event strings and the responses by
+   event type */
 struct s_event_globals
 {
 	byte unknown00[0x8c];
@@ -80,7 +83,7 @@ struct s_event_globals
 	s_event_response_block blocks[11];
 };
 
-/* the multiplayer globals' universal data: the team names */
+/* the part of the multiplayer globals that is always loaded, with the tag of the team names */
 struct s_event_universal_globals
 {
 	byte unknown00[0xc];
@@ -95,7 +98,7 @@ struct s_event_globals_definition
 	s_event_globals *globals;
 };
 
-/* the iterator over the players of 0x19f240 */
+/* the iterator of player_iterator_next */
 struct s_player_iterator
 {
 	s_event_player *player;
@@ -107,7 +110,8 @@ struct s_player_iterator
 bool player_iterator_next(long *iterator);
 long game_engine_event_expand_token(s_event *event, long token_length, word const *token, word *destination, long count);
 void game_engine_event_present_response(long player_index, s_event_response *response, s_event *event);
-/* a wide-string buffer filled by the event player- and team-name helpers */
+
+/* a text buffer, with functions that fill it with the name of a player or a team */
 struct s_event_name_buffer
 {
 	word text[0x100];
@@ -132,7 +136,7 @@ void hud_message_add_count(long player_index, word const *text, word const *plur
 void hud_message_queue_text(long player_index, word const *text);
 void hud_set_timed_event_text(long player_index, word const *text, long value);
 
-
+/* converts seconds to game ticks, rounded to the nearest one */
 inline long game_seconds_to_ticks_round(real seconds)
 {
 	real ticks_real = (real)g_game_time_globals->ticks_per_second * seconds;
@@ -145,8 +149,8 @@ inline long game_seconds_to_ticks_round(real seconds)
 	return ticks;
 }
 
-
-// Finds the first response for an event subtype and audience that meets the player and team restrictions.
+// Finds the first response for the event's subtype and an audience whose conditions the event and the player
+// meet. There are no responses for the types 5 and 7, and the original does not guard against such an event.
 // @retail 0x19df10
 s_event_response *game_engine_event_find_response(s_event *event, long player_index, long audience)
 {
@@ -240,7 +244,8 @@ s_event_response *game_engine_event_find_response(s_event *event, long player_in
 	return result;
 }
 
-// Chooses a response for one player, trying individual roles before team roles and the general audience.
+// Presents one response to a player. The player's own part in the event comes before the team's, and the
+// response for anyone comes last.
 // @retail 0x19de80
 void game_engine_event_notify_player(s_event *event, long player_index)
 {
@@ -257,8 +262,10 @@ void game_engine_event_notify_player(s_event *event, long player_index)
 	}
 }
 
-/* copies the source into the buffer, replacing each token (a '#' and the
-   lower-case letters and underscores after it) by its text for the event */
+/* Copies a string into the buffer and replaces each token, a '#' with the lower-case letters and underscores
+   after it, by its text for the event. size is in characters. A token without a text also takes away the
+   character after it. If the last part is cut off, the end mark is still written where the whole part would
+   have ended, which is past the buffer. */
 // @retail 0x19e0f0
 void game_engine_event_format_text(word const *string, long size, word *buffer, s_event *event)
 {
@@ -287,6 +294,7 @@ void game_engine_event_format_text(word const *string, long size, word *buffer, 
 			destination += prefix_length;
 			remaining -= prefix_length;
 
+			/* Written this way to match the original's code. */
 			long (__fastcall *const expand_token)(s_event *, long, word const *, word *, long) = game_engine_event_expand_token;
 			written = expand_token(event, token_length, token, destination, remaining);
 			destination += written;
@@ -304,7 +312,7 @@ void game_engine_event_format_text(word const *string, long size, word *buffer, 
 	}
 }
 
-/* whether the current game engine plays with teams */
+/* whether the match is played in teams */
 static inline bool game_engine_event_is_teamplay()
 {
 	bool result = false;
@@ -314,11 +322,15 @@ static inline bool game_engine_event_is_teamplay()
 	return result;
 }
 
-/* writes the text of one token for the event, returning its length */
+/* Writes the text of one token and returns its length. A token matches the first name that it begins. What
+   this function does not know is offered to the game type, and copied as it stands if that does not know it
+   either. The scores of the Oddball, King of the Hill and Territories games (3, 4 and 8) are shown as times.
+   In events 0x17 and 0x2d of type 0 a team token gives a name even if there is no team. The tokens with
+   "local" in their names are about the local player whose view is drawn. */
 // @retail 0x19e1c0
 long game_engine_event_expand_token(s_event *event, long token_length, word const *token, word *destination, long count)
 {
-	/* count comes in as the room left at destination and goes out as the count written */
+	/* count comes in as the room left at destination and goes out as the number of characters written */
 	long remaining = count;
 	s_event_name_buffer buffer;
 
@@ -479,7 +491,9 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	return count;
 }
 
-/* plays the response's sound for the event, or one of its random sounds */
+/* Plays the sound of a response. If the response has random sounds, the first one up to which the weights add
+   up to less than a random number takes its place. Only a sound that goes through the queue waits for the
+   delay, which is in seconds, and only a response that uses the queue has its sounds in several languages. */
 // @retail 0x19e770
 void game_engine_event_play_sound(s_event_response *response, s_event *event)
 {
@@ -518,13 +532,14 @@ void game_engine_event_play_sound(s_event_response *response, s_event *event)
 		game_event_sound_request(sound_index, delay, event, flag);
 }
 
-/* shows a player the response's text and timer and plays its sound */
+/* Shows a response to a local player, as a message and as a text with a timer, and plays its sound. Once the
+   end of the game has begun, only the event for it (type 0, subtype 0x13) is still shown. */
 // @retail 0x19e890
 void game_engine_event_present_response(long player_index, s_event_response *response, s_event *event)
 {
 	s_event_player *player = event_player_get(player_index);
 	s_event_globals *globals = ((s_event_globals_definition *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->globals;
-	s_event *const *event_reference = &event;
+	s_event *const *event_reference = &event; /* used in one test only, to match the original's code */
 
 	if (player->local_index != NONE && (!g_current_game_options->finish_countdown_started || (*event_reference)->type == 0 && event->subtype == 0x13))
 	{
@@ -567,7 +582,7 @@ void game_engine_event_present_response(long player_index, s_event_response *res
 	}
 }
 
-/* the player's name, as the text shows it */
+/* Fills the buffer with a player's name, whose special characters parse_text_substitutions replaces. */
 // @retail 0x19ea60
 void s_event_name_buffer::game_engine_event_player_name(long player_index)
 {
@@ -582,9 +597,8 @@ void s_event_name_buffer::game_engine_event_player_name(long player_index)
 	text[0xff] = 0;
 }
 
-/* the team's name, as the text shows it; inline because retail expands it in
-   game_engine_scoreboard_build's team rows (the name buffer cleared twice) while its callers here and in
-   the postgame statistics keep the call */
+/* Fills the buffer with a team's name; NONE gives the ninth name, for no team. It is inline to match the
+   original's code, which has a copy of it in game_engine_scoreboard_build. */
 // @retail 0x19eae0
 inline void s_event_name_buffer::game_engine_event_team_name(long team)
 {
@@ -599,7 +613,7 @@ inline void s_event_name_buffer::game_engine_event_team_name(long team)
 	}
 }
 
-// Delivers the event to the designated player or to all players when no recipient is specified.
+// Presents an event to the one player it is meant for, or to all players.
 // @retail 0x19eb30
 void game_engine_event_dispatch(s_event *event)
 {
@@ -619,7 +633,8 @@ void game_engine_event_dispatch(s_event *event)
 	}
 }
 
-// Sends the event through the simulation when needed and delivers it locally when the game mode permits.
+// Announces an event on this machine and on the others. A client (mode 4) does nothing here, since it gets
+// the events from the host.
 // @retail 0x19eb90
 void game_engine_event_send(s_event *event)
 {

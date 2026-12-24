@@ -1,19 +1,21 @@
 // @flags /O2 /Gr /arch:SSE
-/* ZLIB_INFLATE_LOOP.CPP: the inflate loop of the game's zlib 1.1.4 copy (the
-   rest of it is in src/zlib_inflate_streams.cpp; this part is built for SSE, so it
-   selects with cmov). zlib is (C) 1995-2002 Jean-loup Gailly and Mark Adler,
-   under the zlib license; this body is rebuilt from the game's binary */
+/* The main loop of the game's copy of zlib 1.1.4 inflate: it reads the stream's header, has the blocks
+   decoded and compares the checksum at the end. The rest is in zlib_inflate_streams.cpp; this function has
+   its own file because it needs other compiler flags to match the original's code.
+   zlib is (C) 1995-2002 Jean-loup Gailly and Mark Adler. */
 
 #include "zlib_inflate_streams.h"
 
-/* takes the next input byte of a stream (the caller has checked there is one) */
+/* Takes the next input byte of a stream. The caller has checked that there is one. */
 #define INFLATE_NEXT_BYTE(stream) ((stream)->input_left--, (stream)->total_input++, *(stream)->input++)
 
+/* Decodes the stream's blocks into its output. Returns 1 after the last block, -3 if the data is damaged. */
 long __stdcall function_2ce9e0(s_block_state *blocks, s_inflate_stream *stream, long result);
 
-/* inflates as much of the stream's input as it can; flush 4 asks for the
-   end of the stream. 0, 1 at its end, 2 for a preset dictionary, or a
-   negative error */
+/* Inflates as much of the stream's input as it can. The state keeps the place, so a later call goes on where
+   the input ran out. Returns 0 after some progress, 1 at the end of the stream, 2 if the data needs a preset
+   dictionary (its checksum is then in stream->checksum), or a negative error: -2 for an unusable stream, -3
+   for damaged data, -5 for no progress. With flush 4 every stop before the end of the stream gives -5. */
 // @retail 0x2cc9d0
 long zlib_inflate_stream_run(s_inflate_stream *stream, long flush)
 {
@@ -28,6 +30,8 @@ long zlib_inflate_stream_run(s_inflate_stream *stream, long flush)
 	{
 		switch (stream->state->mode)
 		{
+		/* The first header byte: the low four bits are the method, which must be 8; the high four bits plus 8
+		   are the window size as a power of two. */
 		case _inflate_method:
 			if (stream->input_left == 0)
 				return result;
@@ -47,6 +51,8 @@ long zlib_inflate_stream_run(s_inflate_stream *stream, long flush)
 				break;
 			}
 			stream->state->mode = _inflate_flag;
+		/* The second header byte: the two bytes together are a multiple of 31, and bit 0x20 says that the
+		   checksum of a preset dictionary follows. */
 		case _inflate_flag:
 			if (stream->input_left == 0)
 				return result;
@@ -91,6 +97,7 @@ long zlib_inflate_stream_run(s_inflate_stream *stream, long flush)
 			stream->checksum = stream->state->sub.check.expected;
 			stream->state->mode = _inflate_dictionary_0;
 			return 2;
+		/* Reached only by calling again after the result 2. */
 		case _inflate_dictionary_0:
 			stream->state->mode = _inflate_bad;
 			stream->message = "need dictionary";

@@ -1,14 +1,13 @@
 // @flags /O1 /Oi /Gr
-/* PLAYER_SLOTS.CPP: the four local player slots (g_player_slots, one per
-   controller): signing a slot in with a profile, saving the profile when it
-   changes, and queries over the slots (player_slots.h) */
+/* The four local player slots, one per controller: puts a profile on a slot, saves the profile when it
+   changes, and answers questions about the slots (player_slots.h). */
 
 #include "player_slots.h"
 #include "saved_game_storage.h"
 #include <string.h>
 #include <new>
 
-/* the controller's online user is a guest (player_slot_state.cpp) */
+/* player_slot_state.cpp */
 bool player_slot_is_guest(long index);
 
 static inline s_player_slot_view *player_slots(void)
@@ -28,11 +27,10 @@ static inline long player_slot_next(long index)
 	return next;
 }
 
-/* player_slot_get.cpp: retail built it without LTCG, so its callers see
-   the standard convention (it may clobber edx) */
+/* player_slot_get.cpp; it is in a file of its own to match the original's code */
 s_player_slot_view *player_slot_get(long index);
 
-/* constructs a slot (its sign-in profile) */
+/* runs the constructor of the slot's sign_in_profile, and sets nothing else */
 // @retail 0x18f564
 s_player_slot_view::s_player_slot_view()
 {
@@ -50,12 +48,12 @@ s_player_slot_view *__stdcall player_slots_construct(s_player_slot_view *slots)
 // @retail 0x18f8b8
 bool controller_is_connected(short index)
 {
-	// Retail keeps the controller argument on the stack.
+	// Written this way to match the original's code.
 	short const *index_reference = &index;
 	return g_input_globals.gamepads[*index_reference] != 0;
 }
 
-/* the signed in slot that added this session user (NONE if none) */
+/* gets the signed in slot that added this session user, or NONE */
 // @retail 0x18f8ce
 long player_slot_find_session_user(long session_user_index)
 {
@@ -77,7 +75,7 @@ long player_slot_find_session_user(long session_user_index)
 	return result;
 }
 
-/* how many slots are signed in */
+/* counts the slots that are signed in with a profile, online or not */
 // @retail 0x18f911
 short player_slot_count_active(void)
 {
@@ -95,7 +93,7 @@ short player_slot_count_active(void)
 	return count;
 }
 
-/* how many slots are signed in with an online user that is not a guest */
+/* counts the signed in slots without those whose online user is a guest */
 // @retail 0x18f93a
 short player_slot_count_signed_in_non_guests(void)
 {
@@ -113,7 +111,7 @@ short player_slot_count_signed_in_non_guests(void)
 	return count;
 }
 
-/* the first signed in slot (mode 1 skips guests; NONE if none) */
+/* gets the first signed in slot, or NONE; mode 1 skips the guests */
 // @retail 0x18fa4d
 long player_slot_find_signed_in(long mode)
 {
@@ -137,8 +135,8 @@ long player_slot_find_signed_in(long mode)
 	return result;
 }
 
-/* the first of these per-slot online users that has a xuid, a gamertag and
-   no error, and is not a guest (NONE if none) */
+/* gets the first slot whose entry in users (one per slot) has a user id, a gamertag and no error, and which
+   is not a guest, or NONE */
 // @retail 0x18fa94
 long player_slot_find_online_user(XONLINE_USER *users)
 {
@@ -157,7 +155,7 @@ long player_slot_find_online_user(XONLINE_USER *users)
 	return result;
 }
 
-/* the only signed in slot (NONE unless exactly one is signed in) */
+/* gets the only signed in slot, or NONE unless exactly one is signed in */
 // @retail 0x18fada
 long player_slot_get_single_profile(void)
 {
@@ -182,7 +180,7 @@ long player_slot_get_single_profile(void)
 	return count == 1 ? result : NONE;
 }
 
-/* the profile file of the only signed in slot (NONE if none) */
+/* gets the file index of the profile of the only signed in slot, or NONE */
 // @retail 0x18fb0d
 long player_slot_get_single_profile_index(void)
 {
@@ -200,8 +198,7 @@ long player_slot_get_single_profile_index(void)
 	return result;
 }
 
-/* copies the slot's profile and its file (zeros and NONE when the slot is
-   not signed in) */
+/* copies the slot's profile and its file index: zeros and NONE when the slot is not signed in */
 // @retail 0x18fc44
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index)
 {
@@ -219,7 +216,7 @@ void player_slot_get_profile(long index, s_player_profile *profile, long *profil
 	}
 }
 
-/* whether a signed in slot holds this profile file */
+/* tells whether a signed in slot holds this profile; one that lives in memory never counts */
 // @retail 0x18fc75
 bool player_slot_profile_in_use(long profile_index)
 {
@@ -236,7 +233,6 @@ bool player_slot_profile_in_use(long profile_index)
 	return result;
 }
 
-/* the slot's team */
 // @retail 0x18fd7c
 long player_slot_get_team(long index)
 {
@@ -250,7 +246,6 @@ long player_slot_get_team(long index)
 	return result;
 }
 
-/* copies the slot's online user */
 // @retail 0x18ff47
 void player_slot_get_online_user(long player, dword *out)
 {
@@ -258,7 +253,7 @@ void player_slot_get_online_user(long player, dword *out)
 	*(XONLINE_USER *)out = slot->user;
 }
 
-/* whether either of the slot's online tasks is still running */
+/* tells whether the clan of the slot's online user, or its members, are still being looked up */
 // @retail 0x18ff64
 bool player_slot_live_tasks_pending(long index)
 {
@@ -267,7 +262,7 @@ bool player_slot_live_tasks_pending(long index)
 	return slot->live_task != NONE || slot->live_task2 != NONE;
 }
 
-/* copies the slot's identity (zeros when it has none) */
+/* copies the clan of the slot's online user; without a clan it returns false and zeros */
 // @retail 0x18ff88
 bool player_slot_get_identity(long index, s_player_identity *identity)
 {
@@ -285,7 +280,7 @@ bool player_slot_get_identity(long index, s_player_identity *identity)
 	return valid;
 }
 
-/* copies the slot's online status (zeros when it has no identity) */
+/* copies the online user's membership in the clan; without a clan it returns false and zeros */
 // @retail 0x18ffc3
 bool player_slot_get_online_status(long index, s_player_slot_blockb82 *block)
 {
@@ -304,8 +299,9 @@ bool player_slot_get_online_status(long index, s_player_slot_blockb82 *block)
 }
 
 struct s_local_user_identifier;
+
 inline void machine_identifier_build(s_local_user_identifier *identifier, long index);
-/* adds a network session interface user with this xuid; its index */
+/* adds a network session user with this user id and returns its index */
 long __stdcall network_session_interface_allocate_user(dword *xuid);
 void saved_game_forget_profile_index(long handle);
 void player_slot_apply_gamepad_settings(long index);
@@ -313,8 +309,9 @@ void player_slot_update_name(long index);
 void voice_apply_player_voice_mask(long voice_mask, long controller_index);
 void voice_set_port_state(long controller_index, long voice_through_tv);
 
-/* signs the slot in with a profile (adding its session user on first sign
-   in), then applies the profile's controller, name and voice settings */
+/* signs the slot in with a profile, then applies the profile's controller, name and voice settings. A slot
+   that was not signed in gets a session user first. The profile's file goes on the list of the signed in
+   profiles' files (g_saved_game_storage_globals.table), in place of the one the slot held */
 // @retail 0x18fb34
 void __stdcall player_slot_set_profile(long index, s_player_profile_settings *settings, long profile_index)
 {
@@ -350,8 +347,8 @@ long saved_game_refresh_profile_index(long file_index);
 void online_mutelist_reset(long controller_index);
 void player_slot_sign_out(long index);
 
-/* updates the saved game storage, then the profile file each signed in
-   slot holds */
+/* updates the saved game storage, then looks up the profile of each signed in slot in it again, since its
+   file index may have changed */
 // @retail 0x18f5e3
 void player_slots_refresh_profile_indices()
 {
@@ -371,11 +368,11 @@ void player_slots_refresh_profile_indices()
 	g_saved_game_storage_globals.has_retained_locations = 0;
 }
 
-/* clears the slots: no session user, no online tasks, no muted players */
+/* clears the slots, with the menu events and flags that follow them, and signs all of them out */
 // @retail 0x18f58c
 void player_slots_initialize()
 {
-	// the four slots and the 0x48 bytes after them
+	// the whole s_player_slots_storage: the slots, the waiting menu events and the flags
 	memset(g_player_slots, 0, 0x3208);
 	long index = 0;
 	do
@@ -392,12 +389,13 @@ void player_slots_initialize()
 }
 
 bool game_loop_running(void);
-/* stores the profile in its file (saved_game_profile_writer.cpp) */
+
+/* writes the profile to its file (saved_game_profile_writer.cpp) */
 void __stdcall player_game_store_profile(long player, long profile_index, s_player_profile_settings *settings, long flags);
 void __stdcall player_slot_store_profile(long index, s_player_profile_settings *settings, long profile_index);
 
-/* changes the slot's profile: during a game only in the slot, marking it
-   unsaved; otherwise it saves it at once */
+/* changes the slot's profile. During a game it changes only in the slot and is marked as unsaved; in the
+   main menu (state 3) or without a game it is saved at once */
 // @retail 0x18fcc4
 void __stdcall player_slot_change_profile(long index, s_player_profile *profile, long profile_index)
 {
@@ -414,8 +412,8 @@ void __stdcall player_slot_change_profile(long index, s_player_profile *profile,
 		player_slot_store_profile(index, (s_player_profile_settings *)profile, profile_index);
 }
 
-/* sets the signed in slot's profile and saves it to its file when it is
-   unsaved or differs */
+/* sets the profile of a signed in slot and saves it to its file, if it differs from the slot's profile or
+   that is still unsaved */
 // @retail 0x18fd20
 void __stdcall player_slot_store_profile(long index, s_player_profile_settings *settings, long profile_index)
 {

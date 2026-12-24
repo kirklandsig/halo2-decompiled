@@ -1,10 +1,15 @@
+// @flags /O2 /arch:SSE /Gr
+/* The test of a sphere against the view frustums that the visibility search found
+   (s_visible_cluster_collection in camera_observer_motion.cpp). A section is a visible cluster there, and
+   each camera is a group. */
+
 #include "base_definitions.h"
 #include "real_math_types.h"
-// @flags /O2 /arch:SSE /Gr
 
 struct s_sphere_frustum;
 long frustum_classify_sphere(s_sphere_frustum const *frustum, point3f const *center, real radius);
 
+/* how many frustums a section is seen through, and the first of them, for each group */
 struct s_frustum_section_ranges
 {
 	short unknown0;
@@ -12,13 +17,15 @@ struct s_frustum_section_ranges
 	short first_indices[6];
 };
 
+/* The sections follow at 0xa6e, the frustums, of 0x108 bytes each, at 0x1974. */
 struct s_frustum_set_view
 {
 	short group_count;
 	byte unknown2[0x1974 - 2];
 };
 
-// Tells whether a sphere touches any frustum of a section, and whether one of them holds it wholly.
+// Tells whether a sphere touches any frustum of a section. contained tells whether one of them holds it
+// wholly.
 // @retail 0x165010
 bool frustum_set_test_sphere(s_frustum_set_view const *set, long section_index, point3f const *center, real radius, bool *contained)
 {

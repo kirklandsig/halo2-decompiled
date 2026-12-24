@@ -1,10 +1,14 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
+/* Requests for spoken lines: choosing a line and a speaker for an event, handing the choice to the queue of
+   the speaker's side, and finding a reply to a line that has been spoken. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "ai_dialogue_requests.h"
 #include "slot_handler.h"
 static __forceinline long real_to_long(real value);
 
+/* a spoken line of the dialogue tag (0x60 bytes) */
 struct s_audio_priority_definition
 {
     byte unknown00[0x1a];
@@ -18,6 +22,8 @@ struct s_audio_priority_table
     s_audio_priority_definition *entries;
 };
 
+/* a line that may be spoken: its type, the speaker, whom it is about, the sound and the weight in the random
+   choice */
 struct s_audio_selection
 {
     short type;
@@ -34,6 +40,7 @@ struct s_audio_weighted_entry
     real weight;
 };
 
+/* why a line is spoken: the event it was chosen for, its target, and the message that listeners get */
 struct s_vocalization_context
 {
     short rule_group_index;
@@ -45,81 +52,88 @@ struct s_vocalization_context
 struct s_audio_queue;
 extern s_audio_queue *g_vocalization_queues;
 
-long __declspec(noinline) ai_team_get_side(short arg_0);
+long __declspec(noinline) ai_team_get_side(short team);
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra);
-long vocalization_create_queued_record(short arg_1, long arg_0, long arg_2, long arg_3, long arg_4, s_vocalization_context const *arg_5);
-void vocalization_collect_event_candidates(short arg_0, s_audio_priority_table *arg_1, long arg_2,
-    long arg_3, long arg_4, long arg_5, short arg_6,
-    s_audio_selection *arg_7, short arg_8, short *arg_9);
-short vocalization_choose_weighted_candidate(s_audio_weighted_entry *arg_0, short arg_1);
+long vocalization_create_queued_record(short type, long sound_tag_index, long speaker_index, long start_time, long parent_index, s_vocalization_context const *context);
+void vocalization_collect_event_candidates(short group_index, s_audio_priority_table *table, long target_index,
+    long source_index, long previous_index, long ai_index, short category,
+    s_audio_selection *results, short maximum_count, short *count);
+short vocalization_choose_weighted_candidate(s_audio_weighted_entry *entries, short count);
 struct s_object;
-s_object *object_try_get(long arg_0, dword arg_1);
-void vocalization_evaluate_rule(s_audio_priority_table *arg_1, byte const *arg_0, long arg_2,
-    long arg_3, long arg_4, long arg_5, short arg_6, short arg_7,
-    short arg_8, short arg_9, s_audio_selection *arg_10, short *arg_11);
+s_object *object_try_get(long object_index, dword type_mask);
+void vocalization_evaluate_rule(s_audio_priority_table *table, byte const *request, long target_index,
+    long source, long previous_index, long ai_index, short category, short first_state,
+    short second_state, short other_category, s_audio_selection *results, short *count);
 
+// Gets the lines of the dialogue tag that the globals tag names, or NULL when there is none.
 PRIVATE __forceinline s_audio_priority_table *vocalization_get_definitions(void)
 {
-    s_audio_priority_table *local_0 = NULL;
-    byte *local_1 = (byte *)g_globals_tag;
-    if (local_1 && *(long *)(local_1 + 0xc8) > 0)
+    s_audio_priority_table *result = NULL;
+    byte *globals = (byte *)g_globals_tag;
+    if (globals && *(long *)(globals + 0xc8) > 0)
     {
-        long local_2 = *(long *)(*(byte **)(local_1 + 0xcc) + 0x64);
-        if (local_2 != NONE)
-            local_0 = (s_audio_priority_table *)g_tag_instances[local_2 & 0xffff].bytes;
+        long tag_index = *(long *)(*(byte **)(globals + 0xcc) + 0x64);
+        if (tag_index != NONE)
+            result = (s_audio_priority_table *)g_tag_instances[tag_index & 0xffff].bytes;
     }
-    return local_0;
+    return result;
 }
 
-// Submits a selected line directly or through the team queue and sets its cooldown on success.
+// Submits a chosen line. A line of priority 13 or more goes straight to the unit; any other goes into the
+// queue of the speaker's side to start at start_time. On success the line type may not be used again by that
+// side until its cooldown is over; the queue begins with the end times of these cooldowns, one for each type.
+// record_index_out gets the queued record, or NONE for a line that went straight to the unit.
 // @retail 0x20d0c0
-bool __stdcall vocalization_submit_selection(s_audio_priority_table *arg_0, long arg_1, short arg_2,
-    s_audio_selection const *arg_3, s_ai_event_payload const *arg_4, long arg_5, long *arg_6)
+bool __stdcall vocalization_submit_selection(s_audio_priority_table *table, long start_time, short group_index,
+    s_audio_selection const *selection, s_ai_event_payload const *event, long parent_index, long *record_index_out)
 {
-    bool local_7 = false;
-    long local_0 = g_game_time_globals->game_time;
-    s_audio_selection const *local_18 = arg_3;
-    long local_1 = local_18->object_index;
-    byte *local_2 = *(byte **)(g_object_headers->data + (local_1 & 0xffff) * 12 + 8);
-    short local_11 = *(short *)(local_2 + 0x138);
-    short local_3 = (short)ai_team_get_side(local_11);
-    byte *local_4 = (byte *)g_vocalization_queues + local_3 * 0x7dc;
-    s_audio_priority_definition *local_5 = &arg_0->entries[local_18->type];
-    long *local_19 = arg_6;
-    if (local_19)
-        *local_19 = NONE;
-    s_vocalization_context local_6;
-    local_6.rule_group_index = arg_2;
-    local_6.target_index = local_18->target_index;
-    if (arg_4)
-        local_6.listener_event = *arg_4;
+    bool is_submitted = false;
+    long current_time = g_game_time_globals->game_time;
+    s_audio_selection const *chosen_line = selection;
+    long speaker_index = chosen_line->object_index;
+    byte *speaker = *(byte **)(g_object_headers->data + (speaker_index & 0xffff) * 12 + 8);
+    short team = *(short *)(speaker + 0x138);
+    short side = (short)ai_team_get_side(team);
+    byte *queue = (byte *)g_vocalization_queues + side * 0x7dc;
+    s_audio_priority_definition *definition = &table->entries[chosen_line->type];
+    long *record_index_result = record_index_out;
+    if (record_index_result)
+        *record_index_result = NONE;
+    s_vocalization_context context;
+    context.rule_group_index = group_index;
+    context.target_index = chosen_line->target_index;
+    if (event)
+        context.listener_event = *event;
     else
-        local_6.listener_event.message_type = 0;
-    if (*(short *)((byte *)local_5 + 0xa) >= 13)
+        context.listener_event.message_type = 0;
+    if (*(short *)((byte *)definition + 0xa) >= 13)
     {
-        short local_14 = local_18->type;
-        local_7 = unit_submit_entry_request(NONE, local_14, local_1, 13, &local_6);
+        short line_type = chosen_line->type;
+        is_submitted = unit_submit_entry_request(NONE, line_type, speaker_index, 13, &context);
     }
     else
     {
-        long local_8 = vocalization_create_queued_record(local_18->type, local_18->tag_index, local_1, arg_1, arg_5, &local_6);
-        if (local_8 != NONE)
+        long record_index = vocalization_create_queued_record(chosen_line->type, chosen_line->tag_index, speaker_index, start_time, parent_index, &context);
+        if (record_index != NONE)
         {
-            if (local_19)
-                *local_19 = local_8;
-            local_7 = true;
+            if (record_index_result)
+                *record_index_result = record_index;
+            is_submitted = true;
         }
     }
-    if (local_7)
+    if (is_submitted)
     {
-        real local_9 = g_game_time_globals->ticks_per_second * *(real *)((byte *)&arg_0->entries[local_18->type] + 0x30);
-        long local_10 = real_to_long(local_9);
-        *(long *)(local_4 + local_18->type * 4) = local_0 + local_10;
+        real cooldown = g_game_time_globals->ticks_per_second * *(real *)((byte *)&table->entries[chosen_line->type] + 0x30);
+        long cooldown_ticks = real_to_long(cooldown);
+        *(long *)(queue + chosen_line->type * 4) = current_time + cooldown_ticks;
     }
-    return local_7;
+    return is_submitted;
 }
 
-// Collects eligible lines for an event, chooses one by weight and requests it for the selected speaker.
+// Collects the lines that fit the event type, chooses one at random by weight and submits it for its speaker.
+// unknown is the squad or group that may speak when no unit is given, and unknown2 a detail that the rules
+// can ask for, such as the damage type of a death. Nothing is said while dialogue is off or silenced.
+// The copy of type and the volatile result are written this way to match the original's code.
 // @retail 0x20ba60
 bool __stdcall vocalization_request(short type, long unit_index, long target_index, long unknown, short unknown2, s_ai_event_payload const *data)
 {
@@ -148,85 +162,90 @@ bool __stdcall vocalization_request(short type, long unit_index, long target_ind
     return result;
 }
 
-// Searches the line and its ancestors for a reply and schedules the selection after the original line.
+// Looks for a reply to a line and queues it to start 0.2 seconds after the line ends. When the line has no
+// reply that fits, its parent line types are tried in turn. A reply entry (12 bytes) names either a line
+// type, for which a rule is made up here, or an event type whose rules are used. The latter needs a listener
+// that is a unit.
 // @retail 0x20cdc0
-bool __stdcall vocalization_schedule_reply(long arg_0, long arg_1, long arg_2, s_audio_selection *arg_3, long *arg_4)
+bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_index, long record_index, s_audio_selection *selection_out, long *reply_record_index_out)
 {
-    long local_0 = 0;
-    bool local_16 = false;
-    s_audio_priority_table *local_2 = vocalization_get_definitions();
-    byte *local_3 = g_vocalization_records->data + (arg_2 & 0xffff) * 0x54;
-    long local_4 = *(short *)(local_3 + 2);
-    byte *local_5 = (byte *)object_try_get(arg_1, NONE);
-    s_audio_selection local_6[100];
-    byte local_7[0x40];
-    while (local_4 != NONE)
+    long count = 0;
+    bool is_scheduled = false;
+    s_audio_priority_table *table = vocalization_get_definitions();
+    byte *record = g_vocalization_records->data + (record_index & 0xffff) * 0x54;
+    long line_type = *(short *)(record + 2);
+    byte *listener = (byte *)object_try_get(listener_index, NONE);
+    s_audio_selection candidates[100];
+    byte rule[0x40];
+    while (line_type != NONE)
     {
-        byte *local_8 = (byte *)&local_2->entries[local_4];
-        if (*(long *)(local_8 + 0x50) > 0)
+        byte *definition = (byte *)&table->entries[line_type];
+        if (*(long *)(definition + 0x50) > 0)
         {
-            for (short local_9 = 0; local_9 < *(long *)(local_8 + 0x50); local_9++)
+            for (short reply_index = 0; reply_index < *(long *)(definition + 0x50); reply_index++)
             {
-                if ((short)local_0 >= 100)
+                if ((short)count >= 100)
                     break;
-                byte *local_10 = *(byte **)(local_8 + 0x54) + local_9 * 12;
-                short local_11 = *(short *)(local_10 + 6);
-                if (local_11 != NONE)
+                byte *reply = *(byte **)(definition + 0x54) + reply_index * 12;
+                short reply_type = *(short *)(reply + 6);
+                if (reply_type != NONE)
                 {
-                    *(short *)(local_7 + 0) = NONE;
-                    *(long *)(local_7 + 4) = *(long *)local_10;
-                    *(short *)(local_7 + 2) = local_11;
-                    *(short *)(local_7 + 0xa) = 0;
-                    *(short *)(local_7 + 0x14) = 0;
-                    *(short *)(local_7 + 0x16) = NONE;
-                    *(short *)(local_7 + 0x18) = NONE;
-                    *(short *)(local_7 + 0x20) = 0;
-                    *(short *)(local_7 + 0x22) = 0;
-                    *(short *)(local_7 + 0x24) = 0;
-                    *(long *)(local_7 + 0x3c) = NONE;
-                    *(short *)(local_7 + 0x26) = 0;
-                    *(long *)(local_7 + 0x30) = 0;
-                    *(long *)(local_7 + 0x28) = 0;
-                    *(short *)(local_7 + 0x2c) = 0;
-                    *(short *)(local_7 + 0x1a) = 0;
-                    switch (*(short *)(local_10 + 8))
+                    *(short *)(rule + 0) = NONE;
+                    *(long *)(rule + 4) = *(long *)reply;
+                    *(short *)(rule + 2) = reply_type;
+                    *(short *)(rule + 0xa) = 0;
+                    *(short *)(rule + 0x14) = 0;
+                    *(short *)(rule + 0x16) = NONE;
+                    *(short *)(rule + 0x18) = NONE;
+                    *(short *)(rule + 0x20) = 0;
+                    *(short *)(rule + 0x22) = 0;
+                    *(short *)(rule + 0x24) = 0;
+                    *(long *)(rule + 0x3c) = NONE;
+                    *(short *)(rule + 0x26) = 0;
+                    *(long *)(rule + 0x30) = 0;
+                    *(long *)(rule + 0x28) = 0;
+                    *(short *)(rule + 0x2c) = 0;
+                    *(short *)(rule + 0x1a) = 0;
+                    // Who replies: a nearby ally of the speaker, a nearby enemy, the listener, a partner in a
+                    // joint behavior, or a nearby ally of the speaker's own type.
+                    switch (*(short *)(reply + 8))
                     {
-                    case 0: *(short *)(local_7 + 8) = 2; break;
-                    case 1: *(short *)(local_7 + 8) = 4; break;
-                    case 2: *(short *)(local_7 + 8) = 1; break;
-                    case 3: *(short *)(local_7 + 8) = 6; break;
-                    case 4: *(short *)(local_7 + 8) = 11; break;
+                    case 0: *(short *)(rule + 8) = 2; break;
+                    case 1: *(short *)(rule + 8) = 4; break;
+                    case 2: *(short *)(rule + 8) = 1; break;
+                    case 3: *(short *)(rule + 8) = 6; break;
+                    case 4: *(short *)(rule + 8) = 11; break;
                     }
-                    *(short *)(local_7 + 0xc) = 0;
-                    vocalization_evaluate_rule(local_2, local_7, arg_0, local_5 ? arg_1 : NONE,
-                        arg_2, NONE, 0, NONE, NONE, NONE, local_6, (short *)&local_0);
+                    *(short *)(rule + 0xc) = 0;
+                    vocalization_evaluate_rule(table, rule, speaker_index, listener ? listener_index : NONE,
+                        record_index, NONE, 0, NONE, NONE, NONE, candidates, (short *)&count);
                 }
-                else if ((local_10[4] & 2) && *(short *)(local_10 + 0xa) != NONE &&
-                    local_5 && ((1 << local_5[0xaa]) & 3))
+                else if ((reply[4] & 2) && *(short *)(reply + 0xa) != NONE &&
+                    listener && ((1 << listener[0xaa]) & 3))
                 {
-                    vocalization_collect_event_candidates(*(short *)(local_10 + 0xa), local_2, arg_1, arg_0,
-                        arg_2, NONE, NONE, local_6, 100, (short *)&local_0);
+                    vocalization_collect_event_candidates(*(short *)(reply + 0xa), table, listener_index, speaker_index,
+                        record_index, NONE, NONE, candidates, 100, (short *)&count);
                 }
             }
         }
-        if ((short)local_0 > 0)
+        if ((short)count > 0)
             break;
-        local_4 = *(short *)(local_8 + 8);
+        line_type = *(short *)(definition + 8);
     }
-    short local_12 = vocalization_choose_weighted_candidate((s_audio_weighted_entry *)local_6, (short)local_0);
-    if (local_12 != NONE)
+    short selected_index = vocalization_choose_weighted_candidate((s_audio_weighted_entry *)candidates, (short)count);
+    if (selected_index != NONE)
     {
-        long local_1;
-        long local_14 = *(long *)(local_3 + 0x14) + *(short *)(local_3 + 0x1c) + real_to_long(g_game_time_globals->ticks_per_second * 0.2f);
-        s_audio_selection *local_15 = &local_6[local_12];
-        if (vocalization_submit_selection(local_2, local_14, NONE, local_15, NULL, arg_2, &local_1))
+        long reply_record_index;
+        long start_time = *(long *)(record + 0x14) + *(short *)(record + 0x1c) + real_to_long(g_game_time_globals->ticks_per_second * 0.2f);
+        s_audio_selection *selection = &candidates[selected_index];
+        if (vocalization_submit_selection(table, start_time, NONE, selection, NULL, record_index, &reply_record_index))
         {
-            if (arg_3)
-                *arg_3 = *local_15;
-            if (arg_4)
-                *arg_4 = local_1;
-            local_16 = true;
+            if (selection_out)
+                *selection_out = *selection;
+            if (reply_record_index_out)
+                *reply_record_index_out = reply_record_index;
+            is_scheduled = true;
         }
     }
-    return local_16;
+    return is_scheduled;
 }

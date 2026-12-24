@@ -1,3 +1,5 @@
+// Havok (third-party physics library): the sphere set and the box as shapes made on the heap. They have the
+// layouts of c_sphere_set_shape and c_box_shape and answer their queries with the functions of those classes.
 #ifndef ALLOCATED_PRIMITIVE_SHAPES_H
 #define ALLOCATED_PRIMITIVE_SHAPES_H
 
@@ -5,13 +7,14 @@
 #include "box_shape.h"
 #include "sphere_set_shape.h"
 
+// the description that a sphere set is made from
 struct s_havok_sphere_set_info : s_havok_shape_description_header
 {
 	__m128 const *points;
 	long count;
 };
 
-// A heap sphere set has the same eight centre/radius vectors as a tag sphere set.
+// Up to eight spheres, each a centre with the radius in the fourth component.
 class c_havok_allocated_sphere_set : public c_shape_query_base
 {
 public:
@@ -31,7 +34,7 @@ public:
 	virtual long *get_vertex_storage(long index);
 };
 
-// The heap box constructs its convex prefix before installing its sixteen slots.
+// A box around the origin. The fourth component of half_extents holds the smallest of the three.
 class c_havok_allocated_box : public c_allocated_convex_shape
 {
 public:

@@ -1,10 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* MACHINE_OBJECT_TYPE.CPP: machines
-
-The machine object type's callbacks (its definition
-at g_object_type_machine) and the helpers only they call. Halo CE's machine source file
-has the same place, new and update; Halo 2 adds the portals a door opens
-and closes, and keyframes the machine's Havok bodies to its nodes. */
+/* Machine callbacks turn device power and position into motion for doors and gears.
+   They keep rigid bodies in step with animated nodes and update the portals that
+   control visibility and sound through doors. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -20,8 +17,9 @@ and closes, and keyframes the machine's Havok bodies to its nodes. */
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
 #endif
 
-/* the machine (a device; the device fields as devices.cpp has them, then
-   the machine's own from +0x1cc) */
+/* The device fields end at offset 0x1cc, where the machine's own flags begin.
+   The position fields hold the device's power. The power fields hold its position,
+   from 0 for a closed door to 1 for a fully open door. */
 struct s_machine
 {
 	long definition_index;
@@ -82,7 +80,6 @@ struct s_machine_header
 	s_machine *machine;
 };
 
-/* the machine definition (the tag data) */
 struct s_machine_definition
 {
 	byte unknown000[0xbc];
@@ -102,7 +99,7 @@ struct s_machine_definition
 	short pathfinding_policy;
 };
 
-/* a unit's definition, as the door check reads it */
+/* The door checks both the object and unit flags to decide which units can open it. */
 struct s_machine_unit_definition_view
 {
 	byte unknown000[0xbc];
@@ -111,7 +108,7 @@ struct s_machine_unit_definition_view
 	dword unit_flags;
 };
 
-/* the scenario machine (the placement) */
+/* A scenario placement can name a separate pathfinding portal for each structure BSP. */
 struct s_scenario_machine_placement
 {
 	byte unknown00[0x3c];
@@ -124,8 +121,7 @@ struct s_scenario_machine_placement
 	} *portals;
 };
 
-/* the structure bsp's portals, and the portals' references to them, as a
-   machine reads them (g_loaded_level_section) */
+/* A machine owns a range of references. Each reference selects a portal between two clusters. */
 struct s_machine_portal
 {
 	short front_cluster_index;
@@ -147,7 +143,7 @@ struct s_machine_structure_bsp_view
 	s_machine_portal_references *portal_references;
 };
 
-/* the object nodes a machine's Havok bodies follow */
+/* A body with no mapped bone follows the root transform. */
 struct s_physics_node_matrices
 {
 	byte unknown00[8];
@@ -209,7 +205,7 @@ void havok_component_keyframe_body(long rigid_body_index, s_havok_component *com
 void __stdcall object_play_animation_event(long user, real frame, s_animation_frame_event const *event);
 extern vector3f *g_real_math_zero_vector3d;
 
-/* a float to a short, rounded (fld, fistp) */
+/* The floating-point instruction rounds before the low 16 bits become the portal scale. */
 __forceinline short machine_round(real value)
 {
 	long result;
@@ -222,7 +218,6 @@ __forceinline short machine_round(real value)
 	return (short)result;
 }
 
-/* sets or clears one bit of a flags word */
 static inline void flags_set_bit(dword *flags, long bit, bool value)
 {
 	if (value)
@@ -234,6 +229,8 @@ static inline void flags_set_bit(dword *flags, long bit, bool value)
 PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool keyframed);
 PRIVATE void machine_release_rigid_bodies(long machine_index);
 
+// Translate the scenario flags to machine flags. Pathfinding policy 1 also looks up the
+// current structure's portal and binds the machine to its pathfinding nodes when required.
 // @retail 0x115020
 void __stdcall machine_place(long machine_index, s_scenario_machine_placement *scenario_machine)
 {
@@ -302,7 +299,7 @@ void __stdcall machine_place(long machine_index, s_scenario_machine_placement *s
 				}
 			}
 		}
-		// fall through
+		// Policy 1 falls through to set bit 23 even when it finds no portal.
 	case 0:
 	case 3:
 		flags_set_bit(&machine->object_flags.value, 23, true);
@@ -321,11 +318,13 @@ struct s_machine_lighting_flags_view
 	word : 13;
 };
 
-PRIVATE inline void machine_set_dynamic_lighting(dword *arg_0)
+PRIVATE inline void machine_set_dynamic_lighting(dword *object_flags)
 {
-	*arg_0 |= 0x800;
+	*object_flags |= 0x800;
 }
 
+// Every machine uses dynamic lighting. One tag bit enables both static lighting flags.
+// The repeated test matches the original's code.
 // @retail 0x115190
 bool __stdcall machine_new(long machine_index, void const *data, long unused)
 {
@@ -346,7 +345,7 @@ bool __stdcall machine_new(long machine_index, void const *data, long unused)
 	return true;
 }
 
-/* opens the portals a machine blocks */
+/* When the machine goes away, its portals open and their sound obstruction drops to zero. */
 // @retail 0x115220
 void __stdcall machine_open_portals(long machine_index)
 {
@@ -371,8 +370,8 @@ void __stdcall machine_open_portals(long machine_index)
 	}
 }
 
-/* a machine's per-tick update: gear power, automatic door opening, portal
-   obstruction and rigid-body keyframing; returns whether anything changed */
+/* Advance the machine and move its rigid bodies with it. A true result keeps the machine
+   awake, even on ticks when an automatic door skips its proximity check. */
 // @retail 0x1152e0
 bool __stdcall machine_tick(long machine_index)
 {
@@ -404,6 +403,7 @@ bool __stdcall machine_tick(long machine_index)
 
 	if (definition->type == _machine_gear)
 	{
+		// The gear's speed varies with the power supply. Each animation cycle runs from 0 to 1.
 		if (animated)
 			machine->channels[0].set_frame_ratio(machine->power);
 		machine->power_velocity = 0.0f;
@@ -416,6 +416,7 @@ bool __stdcall machine_tick(long machine_index)
 			machine->power += g_game_time_globals->rate * velocity;
 			if (machine->power >= 1.0f)
 			{
+				// Finish the old cycle first so its last animation events still fire.
 				machine->power -= 1.0f;
 				if (animated)
 				{
@@ -440,6 +441,7 @@ bool __stdcall machine_tick(long machine_index)
 	if (!(machine->flags & 1) && definition->type == _machine_door)
 	{
 		changed = true;
+		// Each door checks up to 16 units every fourth tick. Network clients leave this to the host.
 		if (!((g_game_time_globals->game_time + machine_index) & 3) && g_current_game_options->mode != 4)
 		{
 			bool open = false;
@@ -457,12 +459,15 @@ bool __stdcall machine_tick(long machine_index)
 					(s_machine_unit_definition_view *)g_tag_instances[unit->definition_index & 0xffff].bytes;
 				bool can_open = true;
 
+				// Vehicles need unit bit 20. Object bit 14 excludes any unit.
 				if (((1 << header->type) & 2) && !(TEST_FIELD_BIT((unit_tag->unit_flags >> 20) & 1)))
 					can_open = false;
 				else if (TEST_FIELD_BIT((unit->vitality_flags >> 2) & 1))
 					continue;
 				if ((TEST_FIELD_BIT((unit_tag->object_flags >> 14) & 1)) || !can_open)
 					continue;
+				// A closed door can restrict which side triggers it. Bit 2 applies to all
+				// units and bit 3 applies to units controlled by players.
 				if ((machine->flags & 4) || (machine->flags & 8) && *(long *)((byte *)unit + 0x13c) != NONE)
 				{
 					if (machine->power == 0.0f)
@@ -490,6 +495,7 @@ bool __stdcall machine_tick(long machine_index)
 			{
 				if (machine->power_group_index != NONE)
 					device_group_request_value(machine->power_group_index, 1.0f);
+				// The -3 start offsets the three ticks between proximity checks.
 				machine->door_open_ticks = MACHINE_DOOR_OPEN_TICKS_DELAY;
 			}
 		}
@@ -497,6 +503,7 @@ bool __stdcall machine_tick(long machine_index)
 
 	if (definition->type == _machine_door)
 	{
+		// Despite its name, closed is true when the portals should be open.
 		bool closed = false;
 
 		if (machine->power_group_index != NONE)
@@ -505,6 +512,8 @@ bool __stdcall machine_tick(long machine_index)
 				machine->power != 0.0f;
 		}
 
+		// The open bit belongs to the portal. Each reference has its own sound obstruction
+		// scale, with the range 0 to 1 stored as 0 to 65535.
 		for (long i = machine->first_portal_reference; i < machine->first_portal_reference + machine->portal_reference_count; i++)
 		{
 			long portal_index = MACHINE_STRUCTURE_BSP->portal_references->portal_indices[(word)i];
@@ -518,6 +527,7 @@ bool __stdcall machine_tick(long machine_index)
 			MACHINE_PORTAL_SCALES[i] = machine_round(PIN(obstruction, 0.0f, 1.0f) * 65535.0f);
 		}
 
+		// The close timer runs only while the door is fully open.
 		if (machine->power == 1.0f && !(machine->flags & 2) && g_current_game_options->mode != 4)
 		{
 			if ((real)++machine->door_open_ticks * g_game_time_globals->rate > definition->door_open_seconds &&
@@ -541,6 +551,7 @@ bool __stdcall machine_tick(long machine_index)
 		object_refresh_nodes_and_bounds(machine_index);
 		machine->device_flags &= ~4;
 	}
+	// A moving parent can carry the machine even when its own position stays fixed.
 	for (long parent_index = machine->parent_object_index; !moved && parent_index != NONE; )
 	{
 		s_machine_header *header = MACHINE_HEADER_GET(parent_index);
@@ -563,7 +574,8 @@ bool __stdcall machine_tick(long machine_index)
 	return changed;
 }
 
-/* whether any cluster on either side of a machine's portals is set */
+/* Return true when the machine has portals, so the caller can skip its usual cluster test.
+   The caller initializes found to false. A visible cluster on either side sets it to true. */
 // @retail 0x115a40
 bool __stdcall machine_test_cluster_visibility(long machine_index, dword const *cluster_bits, bool *found)
 {
@@ -592,8 +604,8 @@ bool __stdcall machine_test_cluster_visibility(long machine_index, dword const *
 	return result;
 }
 
-/* moves a machine's keyframed Havok bodies to its nodes, stopping them
-   first when they're being keyframed */
+/* Each keyframed body follows its first node. With keyframed set, the body stops and takes
+   the node's transform immediately. Otherwise its velocities carry it there in one tick. */
 // @retail 0x115b10
 PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool keyframed)
 {
@@ -636,7 +648,7 @@ PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool keyframed)
 		machine->flags &= ~0x40;
 }
 
-/* stops a machine's keyframed Havok bodies once it stops moving */
+/* Bit 6 records that the last update set velocities. Clear them once the machine stops. */
 // @retail 0x115c70
 PRIVATE void machine_release_rigid_bodies(long machine_index)
 {
@@ -668,7 +680,8 @@ struct s_component_property_view
 	bool havok_component_query_phantom_activity(long key, bool *positive, real *value) const;
 };
 
-// Queries a machine component property.
+// A named machine function can report a phantom flag, speed ratio or activity level.
+// The caller passes addresses in value and positive for the number and whether it exceeds zero.
 // @retail 0x11bd60
 bool __stdcall machine_query_function_value(long object_index, long key, long value, long positive)
 {
@@ -683,8 +696,8 @@ bool __stdcall machine_query_function_value(long object_index, long key, long va
 	return result;
 }
 
-/* the machine object type definition: its callbacks, the empty callback at
-   +0x80, and its type list (object, device, then machine) */
+/* The dispatcher visits the base object, device and machine in that order.
+   The callback at offset 0x80 does nothing. */
 struct s_machine_type_definition
 {
 	char const *name;
@@ -743,7 +756,8 @@ long sound_play_on_node(long object_index, short node, point3f const *position, 
     real scale, long tag_index);
 void __stdcall biped_on_footstep_event(long object_index, s_animation_frame_event const *event);
 
-// Starts the sound or effect an animation frame calls for, or passes the event on to a biped.
+// The animation supplies the object index in user. Bit 0 allows sound events on player-controlled
+// units. Other events can start an effect or pass a footstep to a biped.
 // @retail 0xbf600
 void __stdcall object_play_animation_event(long user, real frame, s_animation_frame_event const *event)
 {
@@ -761,6 +775,7 @@ void __stdcall object_play_animation_event(long user, real frame, s_animation_fr
         }
         if ((event->flags & 1) || player == NONE)
         {
+            // An absent or unresolved marker places the sound at the origin of node zero.
             s_object_marker marker;
             if (event->marker_name == NONE || event->marker_name == 0x0600008a
                 || !object_find_markers(user, event->marker_name, &marker, 1, false))

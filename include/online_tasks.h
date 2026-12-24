@@ -1,5 +1,5 @@
-/* ONLINE_TASKS.H: the online tasks (g_online_tasks) and the online account code
-   that drives them */
+/* The online tasks: each stands for one request to the online service that runs in the background, and is
+   known by its task index. Also the state of the logon, on which nearly all other tasks depend. */
 
 #ifndef ONLINE_TASKS_H
 #define ONLINE_TASKS_H
@@ -13,8 +13,9 @@ struct s_online_address
 	byte bytes[6];
 };
 
-/* one online task (0x14 bytes): flags bit 0 started, bit 1 running, bit 2
-   finished, bit 5 failed */
+/* One online task. flags: bit 0 started, bit 1 results are there although it still runs (for the logon:
+   connected), bit 2 finished, bit 3 closes by itself once finished, bit 4 closes at the next update, bit 5
+   failed. result is used by the logon tasks only: the logon status (online_task_get_logon_status). */
 struct s_online_operation_record
 {
 	short salt;
@@ -36,11 +37,10 @@ struct s_online_operation_record
 	long result;
 };
 
-/* the tasks */
 extern s_record_pool *g_online_tasks;
 
-/* retail inlines record_pool_lookup into the online code (record_pool.cpp is
-   built /Ob1) */
+/* gets a task by its index, or null if it is gone; the same as online_task_from_index, repeated here to
+   match the original's code */
 static inline s_online_operation_record *online_task_try_get(long task_index)
 {
 	s_online_operation_record *result = 0;
@@ -65,12 +65,11 @@ static inline s_online_operation_record *online_task_try_get(long task_index)
 	return result;
 }
 
-/* a task by datum index, without the salt check */
+/* gets a task by its index without testing that it is still the same task */
 static inline s_online_operation_record *online_task_get_unchecked(long task_index)
 {
 	return (s_online_operation_record *)g_online_tasks->data + (task_index & 0xffff);
 }
-
 
 void online_tasks_initialize(void);
 long online_task_poll(long task_index);
@@ -86,10 +85,11 @@ long online_task_get_title(long task_index);
 long online_task_get_description(long task_index);
 void online_check_development_address(void);
 
-/* the Live logon task (online_tasks.cpp) */
+/* the task of the logon to the online service, or NONE */
 extern long g_online_logon_task_index;
 long online_task_get_logon_status(long task_index);
 
+/* tells whether the logon is established */
 static inline bool online_logon_connected(void)
 {
 	bool connected = false;

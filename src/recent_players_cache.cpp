@@ -1,14 +1,19 @@
-#include "transport_and_player_cache.h"
 // @flags /O2 /arch:SSE /Gr
-/* RECENT_PLAYERS_CACHE.CPP: the cache of the configurations of the
-   players met recently (entries of 0x68 bytes at g_player_configuration_cache_entries, chained through
-   their next index). */
+/* The cache of the names, appearances and highest levels of up to 350 players who are local, were met recently
+   or were asked for by a screen. It is saved in a file and exchanged with the online statistics. The entries
+   are sorted by the players' identifiers, and two chains order them by last use and by last meeting. */
+
+#include "transport_and_player_cache.h"
 
 #include "base_definitions.h"
 #include "online_y_menu.h"
 #include <string.h>
 #include <xtl.h>
 
+/* An entry of the cache. previous and next chain the players by when they were met, previous_other and
+   next_other by last use, the newest first; -1 ends a chain. The time is in units of six minutes. The flags
+   are: 1 a local player with changes to be written to the statistics, 2 due to be read from the statistics, 4
+   a local player, 8 only the identifier is known, 0x10 met recently. */
 struct s_player_configuration_cache_entry
 {
 	s_recent_player player;
@@ -24,24 +29,21 @@ struct s_player_configuration_cache_entry
 	};
 };
 
-/* the first and last entry of one of the cache's two chains (NONE when the chain
-   is empty) */
+/* The first and last entry of a chain, both -1 if it is empty. */
 struct s_cache_chain_ends
 {
 	long first;
 	long last;
 };
 
-
-
-/* whether a XUID is an offline (machine-local) one */
+/* Tells whether an identifier belongs to an account that exists only on this console. */
 static inline bool xuid_is_offline(unsigned __int64 xuid)
 {
 	return (xuid >> 48) == 0xfefe;
 }
 
-/* the entry at the iterator, moving the iterator to the next one; false at the
-   end of the chain */
+/* Gets the entry at the iterator and moves the iterator to the next player met. Returns false at the end of
+   the chain. */
 static inline bool player_configuration_cache_iterate(long *iterator, s_player_configuration_cache_entry **entry)
 {
 	long index = *iterator;
@@ -52,13 +54,15 @@ static inline bool player_configuration_cache_iterate(long *iterator, s_player_c
 	return true;
 }
 
+/* Tells whether the player is a guest: the low two bits of the identifier's flags are the guest number. */
 static inline bool player_configuration_is_excluded(s_recent_player const *player)
 {
 	return (player->cached_profile[0] & 3) != 0;
 }
 
-/* the next recent player after the iterator's: a valid, online, known player
-   with a name; iterator starts at the first entry and ends at NONE */
+/* Gets the next player met recently who is neither local nor a guest and has an online account and a name.
+   iterator starts as g_recent_players_file.newest_met_index and becomes -1 at the end. player may be
+   null. */
 // @retail 0x805e0
 bool player_configuration_cache_next_recent_player(s_recent_player *player, long *iterator)
 {
@@ -82,14 +86,10 @@ bool player_configuration_cache_next_recent_player(s_recent_player *player, long
 	return result;
 }
 
-
-
-
-
-
-
 long __stdcall player_configuration_cache_find(const void *identity, long *position);
 
+/* One statistic of a player. Type 4 is a string, with its address in statistic_payload, type 1 a number, and
+   type 0 says that there is no value. */
 struct s_cache_property
 {
 	long id;
@@ -98,6 +98,8 @@ struct s_cache_property
 	long unknown0c;
 };
 
+/* The statistics of one player. The cache uses records of type 0x61 with four statistics: the name (id -3)
+   and three numbers (ids 2 to 4), which are the bytes of s_cached_player_view from colors on. */
 struct s_cache_property_record
 {
 	byte identity[12];
@@ -106,7 +108,8 @@ struct s_cache_property_record
 	s_cache_property *properties;
 };
 
-// Lists the players that are due for a refresh as statistics to read, with room for their names.
+// Lists the players that are due for a refresh as statistics to read. Each takes one record, four properties
+// and a buffer of 0x40 bytes for the name; the list ends early when one of the three runs out.
 // @retail 0x80940
 void player_configuration_cache_build_read_requests(long record_capacity, s_cache_property_record *records,
 	long property_capacity, s_cache_property *properties, long buffer_capacity,
@@ -186,7 +189,8 @@ void player_configuration_cache_unlink_from_met_order(long index)
 		g_recent_players_file.oldest_met_index = entry->previous;
 }
 
-// Finds the entry of a player, or -1, and the position where it belongs.
+// Finds the entry of a player by a binary search. Returns -1 if there is none; position is then the place
+// where the entry belongs.
 // @retail 0x7fc80
 long __stdcall player_configuration_cache_find(const void *identity, long *position)
 {
@@ -259,7 +263,8 @@ struct s_cached_player_record
 	byte source_bytes[0x90];
 };
 
-// Fills a cached player from its identifier and properties; an unknown level stays as it was.
+// Fills a cached player from its identifier and properties. A highest level of 0xff is not known and is taken
+// from previous, which may be null.
 // @retail 0x7f8b0
 void player_configuration_build(s_cached_player_view *result, const s_cached_player_identity *identity,
 	const s_cached_player_source *source, const s_cached_player_view *previous)
@@ -311,13 +316,11 @@ void player_configuration_cache_mark_met(long index)
 	}
 }
 
-
-
-
 struct s_player_appearance;
 bool player_appearance_is_valid(s_player_appearance *appearance);
 
-// Returns whether the cache is sound: version, order, appearances, identifiers and both chains.
+// Tells whether the cache is sound: its version is 8, the entries are sorted and have valid appearances and
+// identifiers, and each chain visits every entry once.
 // @retail 0x80660
 bool player_configuration_cache_is_valid(void)
 {
@@ -438,17 +441,14 @@ bool player_configuration_cache_is_valid(void)
 struct s_profile_record;
 void player_configuration_reset(s_profile_record *record);
 
-/* resets the cache: no entries, both chains empty, every entry cleared */
-// The four chain ends are read from a local pair filled with NONE: the fill takes the -1 once as a copy, so the
-// constant is not hoisted across the loop and the entry's source record keeps EBP as in retail (four plain NONE
-// stores hoist the -1 into EBP). Indexing the entry at each use bases the loop at the view's field 0x4c.
+// Empties the cache and clears every entry. The local pair for the ends of the chains and the repeated index
+// into the entries are written this way to match the original's code.
 // @retail 0x7f930
 void player_configuration_cache_reset(void)
 {
 	g_recent_players_file.checksum = 0;
 	g_recent_players_file.entry_count = 0;
 	g_recent_players_file.format_version = 8;
-	/* both chains start empty: NONE in each end */
 	s_cache_chain_ends empty;
 	memset(&empty, NONE, sizeof(empty));
 	g_recent_players_file.oldest_used_index = empty.last;
@@ -482,53 +482,53 @@ char const g_player_configuration_cache_path[] = "z:\\player_configuration_cache
 bool g_player_configuration_cache_write_done = true;
 s_file_handle g_player_configuration_cache_file = { INVALID_HANDLE_VALUE };
 
-/* loads the cache from its file; true when the file has the cache's size,
-   its checksum and a consistent cache */
+/* Loads the cache from its file. Returns false if the file is missing or has another size, if the checksum is
+   wrong or if the cache in it is not sound; the caller then has to reset the cache. */
 // @retail 0x7fa40
 bool player_configuration_cache_load(void)
 {
-	bool local_0 = false;
-	s_file_path_record local_1;
-	memset(&local_1, 0, sizeof(local_1));
-	local_1.signature = FILE_REFERENCE_SIGNATURE;
-	local_1.location = NONE;
-	if ((byte)local_1.flags & 1)
-		file_path_string_cut_last_part(local_1.path);
-	file_path_append_name(local_1.path, g_player_configuration_cache_path);
-	*(byte *)&local_1.flags |= 1;
-	if (file_ref_exists(&local_1))
+	bool is_loaded = false;
+	s_file_path_record file;
+	memset(&file, 0, sizeof(file));
+	file.signature = FILE_REFERENCE_SIGNATURE;
+	file.location = NONE;
+	if ((byte)file.flags & 1)
+		file_path_string_cut_last_part(file.path);
+	file_path_append_name(file.path, g_player_configuration_cache_path);
+	*(byte *)&file.flags |= 1;
+	if (file_ref_exists(&file))
 	{
-		dword local_2 = 0;
-		if (file_ref_size(&local_1, &local_2) && local_2 == 0x8e4c)
+		dword file_size = 0;
+		if (file_ref_size(&file, &file_size) && file_size == 0x8e4c)
 		{
-			dword local_3;
-			if (file_ref_open(&local_1, 1, &local_3))
+			dword open_error;
+			if (file_ref_open(&file, 1, &open_error))
 			{
-				if (file_ref_read(&local_1, 0x8e4c, &g_recent_players_file.format_version, true))
+				if (file_ref_read(&file, 0x8e4c, &g_recent_players_file.format_version, true))
 				{
-					dword local_4 = NONE;
-					crc32_add_bytes(&local_4, &g_recent_players_file.entry_count, 0x8e44);
-					if (local_4 == (dword)g_recent_players_file.checksum && player_configuration_cache_is_valid())
-						local_0 = true;
+					dword computed_checksum = NONE;
+					crc32_add_bytes(&computed_checksum, &g_recent_players_file.entry_count, 0x8e44);
+					if (computed_checksum == (dword)g_recent_players_file.checksum && player_configuration_cache_is_valid())
+						is_loaded = true;
 				}
-				file_ref_close(&local_1);
+				file_ref_close(&file);
 			}
 		}
 	}
-	return local_0;
+	return is_loaded;
 }
 
-/* starts writing the cache to its file, opening the file the first time;
-   false when the file can't be opened */
+/* Starts to write the cache to its file, after waiting for the write before it. The first call opens the
+   file. Returns false if the file cannot be opened. */
 // @retail 0x7fb50
 bool player_configuration_cache_save(void)
 {
-	bool local_0 = false;
-	s_file_path_record local_1;
-	file_ref_create(&local_1, false, g_player_configuration_cache_path);
+	bool is_started = false;
+	s_file_path_record file;
+	file_ref_create(&file, false, g_player_configuration_cache_path);
 	if (g_player_configuration_cache_file.handle == INVALID_HANDLE_VALUE)
 	{
-		async_create_file_blocking((file_reference_data const *)&local_1, 2, 4, 4, 2, &g_player_configuration_cache_file);
+		async_create_file_blocking((file_reference_data const *)&file, 2, 4, 4, 2, &g_player_configuration_cache_file);
 		g_player_configuration_cache_write_done = true;
 		if (g_player_configuration_cache_file.handle != INVALID_HANDLE_VALUE)
 			async_resize_queue_task(g_player_configuration_cache_file, 0, 2, 6, NULL, &g_player_configuration_cache_write_done);
@@ -540,12 +540,13 @@ bool player_configuration_cache_save(void)
 		g_recent_players_file.format_version = 8;
 		async_wait_until_done(&g_player_configuration_cache_write_done, false);
 		function_1a1050_no_flush(g_player_configuration_cache_file, &g_recent_players_file.format_version, 0x8e4c, 0, 2, 6, NULL, &g_player_configuration_cache_write_done);
-		local_0 = true;
+		is_started = true;
 	}
-	return local_0;
+	return is_started;
 }
 
-// Lists the changed local players as statistics to write: their name and appearance.
+// Lists the changed local players as statistics to write: the name, which is copied into a buffer of 0x40
+// bytes, and the three numbers.
 // @retail 0x80bf0
 void player_configuration_cache_build_write_requests(long record_capacity, s_cache_property_record *records,
 	long property_capacity, s_cache_property *properties, byte *buffers,
@@ -598,23 +599,24 @@ void player_configuration_cache_build_write_requests(long record_capacity, s_cac
 #include <xtl.h>
 #include <wchar.h>
 
-// Stores the names and appearances that were read, and marks those players as refreshed.
+// Stores the names and numbers that were read from the statistics and marks the players as refreshed. A
+// player for whom some value is missing keeps the old data but also counts as refreshed.
 // @retail 0x80aa0
 void player_configuration_cache_store_read_results(s_cache_property_record *records, long count)
 {
 	long position;
 	if (count <= 0) return;
- s_cache_property *const *local_0 = &records->properties;
- long local_2 = count;
+ s_cache_property *const *record_properties = &records->properties;
+ long remaining_count = count;
  do
 	{
-		const s_cached_player_identity *local_1 = (const s_cached_player_identity *)((byte const *)local_0 - 0x14);
-		if (*(long const *)((byte const *)local_0 - 8) == 0x61 && *(long const *)((byte const *)local_0 - 4) == 4)
+		const s_cached_player_identity *identity = (const s_cached_player_identity *)((byte const *)record_properties - 0x14);
+		if (*(long const *)((byte const *)record_properties - 8) == 0x61 && *(long const *)((byte const *)record_properties - 4) == 4)
 		{
-			long index = player_configuration_cache_find(local_1, &position);
+			long index = player_configuration_cache_find(identity, &position);
 			if (index != NONE)
 			{
-				s_cache_property *properties = *local_0;
+				s_cache_property *properties = *record_properties;
 				long values[3];
 				long present = 0;
 				long absent = 0;
@@ -650,8 +652,8 @@ void player_configuration_cache_store_read_results(s_cache_property_record *reco
 				}
 			}
 		}
-  local_0 = (s_cache_property *const *)((byte const *)local_0 + 0x18);
-	} while (--local_2);
+  record_properties = (s_cache_property *const *)((byte const *)record_properties + 0x18);
+	} while (--remaining_count);
 }
 
 bool g_player_configuration_cache_dirty;
@@ -661,12 +663,13 @@ void player_configuration_reset(s_profile_record *record);
 long player_configuration_cache_insert(const s_cached_player_identity *identity, long position, const s_cached_player_source *source);
 
 #pragma inline_depth(0)
-static __forceinline void player_configuration_cache_mark_updated_met(long arg_0)
+static __forceinline void player_configuration_cache_mark_updated_met(long index)
 {
- player_configuration_cache_mark_met(arg_0);
+ player_configuration_cache_mark_met(index);
 }
 #pragma inline_depth(8)
-// Stores the properties of a player, adding it if it is new, and marks it as local or recently met.
+// Stores the properties of a player, who is added if new. local marks a local player, whose changes are
+// written to the statistics later, and recent one met recently.
 // @retail 0x80490
 void player_configuration_cache_update_player(const s_cached_player_identity *identity, const s_cached_player_source *source,
 	bool local, bool recent)
@@ -716,7 +719,8 @@ void player_configuration_cache_update_player(const s_cached_player_identity *id
 }
 
 #pragma inline_depth(0)
-// Adds a player of whom only the identifier is known, to be read from the statistics later.
+// Adds a player of whom only the identifier is known, with a default appearance. The flags make
+// player_configuration_cache_build_read_requests ask for the rest.
 // @retail 0x80330
 long __stdcall player_configuration_cache_insert_unknown(const s_cached_player_identity *identity, long position)
 {
@@ -731,14 +735,16 @@ long __stdcall player_configuration_cache_insert_unknown(const s_cached_player_i
 	long index = player_configuration_cache_insert(identity, position, &source);
 	if (index != NONE)
  {
-  s_player_configuration_cache_entry *local_0 = (*(s_player_configuration_cache_entry (*)[350])g_recent_players_file.entries) + index;
-  local_0->flags |= 10;
+  s_player_configuration_cache_entry *entry = (*(s_player_configuration_cache_entry (*)[350])g_recent_players_file.entries) + index;
+  entry->flags |= 10;
  }
 	return index;
 }
 #pragma inline_depth(8)
 
-/* inserts a player at the given position of the recent-players cache, evicting the oldest when it is full */
+/* Inserts a player at the position from player_configuration_cache_find and returns its index. If the cache
+   is full, the player not used for the longest time is removed. The entries between the two places move by
+   one, and the chains are corrected for it. The new player is the newest in use and the oldest met. */
 // @retail 0x7fe90
 long player_configuration_cache_insert(const s_cached_player_identity *identity, long position, const s_cached_player_source *source)
 {
@@ -840,12 +846,13 @@ void __fastcall player_configuration_cache_record_session_player(s_network_sessi
 }
 
 #pragma inline_depth(0)
-static __forceinline void player_configuration_cache_mark_shown_used(long arg_0)
+static __forceinline void player_configuration_cache_mark_shown_used(long index)
 {
- player_configuration_cache_mark_used(arg_0);
+ player_configuration_cache_mark_used(index);
 }
 #pragma inline_depth(8)
-// Copies the cached player with the given identifier; adds an unknown one so that it gets read.
+// Copies the cached player with the given identifier. A player who is not in the cache is added, to be read
+// from the statistics later.
 // @retail 0x80440
 void player_configuration_cache_get_player(const s_cached_player_identity *identity, s_recent_player *player)
 {
@@ -861,34 +868,35 @@ bool g_player_configuration_cache_save_enabled;
 dword g_player_configuration_cache_save_time;
 bool player_configuration_cache_save(void);
 
-// Saves a changed cache every ten seconds and marks players not refreshed for about 7 hours as due.
+// Saves a changed cache at most every ten seconds, and marks the players who were not refreshed for more than
+// 7.2 hours (72 units of six minutes) as due.
 // @retail 0x80390
 void player_configuration_cache_update(void)
 {
  if (g_player_configuration_cache_dirty && g_player_configuration_cache_save_enabled)
  {
-  dword local_0 = GetTickCount();
-  if (local_0 - g_player_configuration_cache_save_time > 10000)
+  dword tick_count = GetTickCount();
+  if (tick_count - g_player_configuration_cache_save_time > 10000)
   {
    if (player_configuration_cache_save())
     g_player_configuration_cache_dirty = false;
-   g_player_configuration_cache_save_time = local_0;
+   g_player_configuration_cache_save_time = tick_count;
   }
  }
- unsigned __int64 local_1 = 0;
- GetSystemTimeAsFileTime((FILETIME *)&local_1);
- dword local_2 = (dword)(local_1 / 3600000000ULL);
- long local_3 = 0;
- s_player_configuration_cache_entry *local_4 = (*(s_player_configuration_cache_entry (*)[350])g_recent_players_file.entries);
+ unsigned __int64 file_time = 0;
+ GetSystemTimeAsFileTime((FILETIME *)&file_time);
+ dword current_time = (dword)(file_time / 3600000000ULL);
+ long index = 0;
+ s_player_configuration_cache_entry *entry = (*(s_player_configuration_cache_entry (*)[350])g_recent_players_file.entries);
  if (g_recent_players_file.entry_count > 0)
  {
   do
   {
-   if (local_2 - local_4->refresh_baseline_time > 72)
-    local_4->flags |= 2;
-   local_3++;
-   local_4++;
-  } while (local_3 < g_recent_players_file.entry_count);
+   if (current_time - entry->refresh_baseline_time > 72)
+    entry->flags |= 2;
+   index++;
+   entry++;
+  } while (index < g_recent_players_file.entry_count);
  }
 }
 

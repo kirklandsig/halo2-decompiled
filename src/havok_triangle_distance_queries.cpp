@@ -1,22 +1,18 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): triangle and segment queries: the
-// point of a segment closest to a given point, with which part of the segment
-// it is; the terms that solve for a point's weights in a triangle's plane; a
-// triangle's edge and area measures; its weighted edge planes as a matrix;
-// and the closest point of a triangle to a point.
+// Sphere and capsule collision tests measure distances to a triangle's face and edges.
+// They can reuse the same edge lengths and area as the triangle moves and rotates.
 #include "havok_triangle_distance.h"
 #include <math.h>
 #include <xmmintrin.h>
 
-// three-term dot product of two vectors
 inline void havok_triangle_projection_store_dot3(float *result, __m128 const &a, __m128 const &b)
 {
 	__m128 const product = _mm_mul_ps(a, b);
 	_mm_store_ss(result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
 }
 
-// out: start (returns 8) when the point projects before it, end (returns 4)
-// when it projects past it, else the projection itself (returns 0)
+// The closest point is the projection onto the line, clamped to the segment. The return value is
+// 8 at the start, 4 at the end and 0 between them. A segment of zero length always selects the start.
 // @retail 0x308830
 long __cdecl havok_segment_find_closest_point(__m128 const &point, __m128 const &start, __m128 const &end, __m128 &out)
 {
@@ -41,7 +37,6 @@ long __cdecl havok_segment_find_closest_point(__m128 const &point, __m128 const 
 	return 0;
 }
 
-// the cross product of two vectors' first three terms
 inline __m128 havok_triangle_distance_cross3(__m128 const &a, __m128 const &b)
 {
 	return _mm_sub_ps(
@@ -49,7 +44,6 @@ inline __m128 havok_triangle_distance_cross3(__m128 const &a, __m128 const &b)
 		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xd2), _mm_shuffle_ps(b, b, 0xc9)));
 }
 
-// a vector's first term
 inline float havok_triangle_distance_first_lane(__m128 v)
 {
 	float result;
@@ -57,13 +51,9 @@ inline float havok_triangle_distance_first_lane(__m128 v)
 	return result;
 }
 
-// a triangle's two edges from its second corner, as the terms that solve for
-// a point's weights in its plane: the edges' squared lengths and their dot
-// product over the determinant, then one over the length of their cross
-// product
-// (the parentheses around the products and the first result are kept: VC
-// schedules a parenthesised float term as written, and retail's divide and
-// first store follow that order)
+// The two edges from corner 1 form the basis for the projected point's barycentric weights.
+// The first three terms are the squared edge lengths and dot product divided by the determinant.
+// The fourth is the reciprocal of twice the area, used to turn the cross product into a unit normal.
 // @retail 0x308910
 void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, float *out)
 {
@@ -75,6 +65,7 @@ void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, flo
 	havok_triangle_projection_store_dot3(&length_a_squared, edge_a, edge_a);
 	havok_triangle_projection_store_dot3(&length_b_squared, edge_b, edge_b);
 	havok_triangle_projection_store_dot3(&edges_dot, edge_b, edge_a);
+	// The parentheses and order of stores match the original's code.
 	double const inverse = 1.0f / ((length_b_squared * length_a_squared) - (edges_dot * edges_dot));
 	__m128 const normal = havok_triangle_distance_cross3(edge_a, edge_b);
 	out[0] = inverse * length_a_squared;
@@ -91,7 +82,8 @@ struct s_havok_triangle_measures
 	float double_area;
 };
 
-// each inverse length is the estimate refined by one Newton step
+// Capsule tests use the reciprocal length of the edge opposite each corner, in corner order.
+// One Newton step refines each estimate. The length of the cross product is twice the triangle's area.
 // @retail 0x308a50
 void __cdecl havok_triangle_get_normalization_factors(__m128 const *vertices, s_havok_triangle_measures *measures)
 {
@@ -134,7 +126,6 @@ void __cdecl havok_triangle_get_normalization_factors(__m128 const *vertices, s_
 	measures->double_area = double_area;
 }
 
-// the cross product of two vectors' first three terms
 inline __m128 havok_triangle_plane_cross3(__m128 const &a, __m128 const &b)
 {
 	return _mm_sub_ps(
@@ -142,14 +133,12 @@ inline __m128 havok_triangle_plane_cross3(__m128 const &a, __m128 const &b)
 		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xd2), _mm_shuffle_ps(b, b, 0xc9)));
 }
 
-// a vector of four copies of a float
 inline __m128 havok_triangle_plane_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// two floats exchanged
 inline void havok_triangle_plane_swap_terms(float &a, float &b)
 {
 	float const old_a = a;
@@ -158,7 +147,7 @@ inline void havok_triangle_plane_swap_terms(float &a, float &b)
 	b = old_a;
 }
 
-// the weight of each edge, of the normal, and of the last row
+// Capsule queries pass the five values of s_havok_triangle_measures as weights in this order.
 struct s_havok_triangle_plane_weights
 {
 	float edges[3];
@@ -166,7 +155,6 @@ struct s_havok_triangle_plane_weights
 	float last;
 };
 
-// a vector set in place
 struct s_havok_triangle_plane_row
 {
 	__m128 value;
@@ -181,7 +169,9 @@ struct s_havok_triangle_planes
 	s_havok_triangle_plane_row &column(int index) { return rows[index]; }
 };
 
-// Builds the matrix of edge and face distances and writes the scaled triangle normal.
+// The matrix converts an offset from corner 0 into three signed edge distances and a height
+// above the face. A positive edge distance puts the point outside that edge.
+// Capsule tests also use the face normal separately.
 // @retail 0x308c20
 void __cdecl havok_triangle_build_plane_matrix(__m128 const *corners, s_havok_triangle_plane_weights const *weights, s_havok_triangle_planes *out, __m128 *normal)
 {
@@ -205,38 +195,37 @@ void __cdecl havok_triangle_build_plane_matrix(__m128 const *corners, s_havok_tr
 	terms[7] = normal_terms[1];
 	terms[11] = normal_terms[2];
 	out->column(3).value = _mm_setzero_ps();
+	// Only the edge opposite corner 0 needs an offset. Its distance from that corner is the altitude.
 	terms[12] = -(weights->last * weights->edges[0]);
 }
 
-/* Box corner flips and the two SIMD masks used by the collision queries. */
+/* Box contact tests flip these bits to visit other corners on the same face. */
 extern const unsigned short g_havok_box_corner_flip_table[7] = {0x50, 0x30, 0x60, 0x10, 0x20, 0x40, 0x00};
+
+/* Collision queries clear the sign bit in each component to get its magnitude. */
 extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
-/* the sign mask retail keeps once (verified at g_havok_vector_sign_mask), shared with
-   src/havok_box_edge_normals.cpp */
+/* Triangle queries and box edge tests share this mask for reversing normals. */
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
-// a vector of four copies of a float
 inline __m128 havok_triangle_distance_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// a vector of zeros the weights are compared with
 __m128 g_havok_zero_vector;
 
-// for each set of weights inside the triangle (a bit per corner), the corner
-// to measure from (0 to 2), or the edge (-8 to -6), or -1
-// corner indices: the corner before a corner at [i], and after it at [i + 2]
-// The zero-mask path also reads entries 7 and 9.
+// Each set bit marks a corner whose weight passes the tolerance test. One bit selects a corner
+// (0 to 2) and both adjoining edges. Two bits select the edge opposite corner 0, 1 or 2,
+// encoded as -8, -7 or -6. A mask of 7 skips the table. A mask of 0 maps to -1, so the edge
+// lookup reads indices[7] and indices[9], both of which select corner 0.
 const s_triangle_corner_tables g_triangle_corner_tables =
 {
 	{-1, 0, 1, -6, 2, -7, -8, -1},
 	{2, 0, 1, 2, 0, 0, 0, 0, 0, 0}
 };
 
-// the dot product of two vectors' first three terms
 __forceinline float havok_triangle_distance_dot3(__m128 const &a, __m128 const &b)
 {
 	__m128 const product = _mm_mul_ps(a, b);
@@ -245,8 +234,7 @@ __forceinline float havok_triangle_distance_dot3(__m128 const &a, __m128 const &
 	return result;
 }
 
-// one over the square root of the first term, refined by a Newton step, in
-// all four terms
+// One Newton step refines the reciprocal square root of the first component for use in all four.
 __forceinline __m128 havok_triangle_distance_inverse_sqrt(__m128 const &value)
 {
 	__m128 const estimate = _mm_rsqrt_ss(value);
@@ -255,8 +243,9 @@ __forceinline __m128 havok_triangle_distance_inverse_sqrt(__m128 const &value)
 	return _mm_shuffle_ps(refined, refined, 0);
 }
 
-// 0 when the point lies over the triangle (the normal faces the point), 1
-// when it is nearest an edge or a corner
+// A projection within the face tolerance gives the perpendicular distance and returns 0.
+// Otherwise the nearest point on the candidate edges gives the distance and the query returns 1.
+// In both cases the normal faces the query point.
 // @retail 0x308d90
 int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const *corners, float const *terms, s_havok_point_triangle_distance *out)
 {
@@ -267,6 +256,8 @@ int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const 
 	float const along_2 = havok_triangle_distance_dot3(to_corner, edge_2);
 	float const u = along_2 * terms[2] - along_0 * terms[1];
 	float const v = along_0 * terms[2] - along_2 * terms[0];
+	// The union lets one comparison test all three weights. A margin of 0.001 on each weight
+	// lets points just beyond an edge count as face hits.
 	union
 	{
 		__m128 vector;

@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
-/* CRATES.CPP: crate creation and update callbacks.
-   Filename and routine names are inferred from retail's named crate type;
-   see docs/crates.md for the mapping and shared dependency scope. */
+/* The crate object type: loose objects that the physics moves. Holds the callbacks that create and update a
+   crate, and the record of the type. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -72,8 +71,7 @@ struct s_crate_model_info_view
 	byte unknown4c[8];
 };
 
-/* Keep PR #21's dependency declarations unchanged. Its matrix-result type
-   remains opaque here; this callback reads a different field of the result. */
+/* object_model_bind_transforms fills an s_crate_model_info_view, which it knows under another type name */
 struct s_physics_node_matrices;
 bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index);
 void __stdcall havok_component_apply_phantom_forces(s_havok_component *component, real position);
@@ -81,7 +79,8 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
 #define CRATE_GET(index) (((s_crate_header_view *)g_object_headers->data)[(index) & 0xffff].object)
 #define CRATE_TAG_GET(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
 
-// Sets a new crate's flags from its definition and physics model; false if the model has no rigid bodies.
+// Sets up a new crate. Bit 1 of its flags comes from bit 0 of the definition's flags, and is also set when
+// all rigid bodies of the physics model have the motion type 1 or 2. False if the model has no rigid bodies.
 // @retail 0x11bbf0
 bool __stdcall crate_create(long object_index, s_crate_placement_view const *placement, long creation_argument2)
 {
@@ -120,7 +119,8 @@ bool __stdcall crate_create(long object_index, s_crate_placement_view const *pla
 	return result;
 }
 
-// Updates a crate's physics component and the time it was last active; true if it did either.
+// Applies the forces of phantoms to a crate and notes the time while it is not at rest. True if it did
+// either.
 // @retail 0x11bce0
 bool __stdcall crate_update(long object_index)
 {
@@ -139,9 +139,8 @@ bool __stdcall crate_update(long object_index)
 	return result;
 }
 
-/* Actual crate type definition at g_object_type_crate: callbacks through update, the
-   callback it shares with the machine at +0x4c, and the type list (object,
-   then crate). */
+/* the record of the crate object type: its sizes, its callbacks, of which it shares the one at +0x4c with the
+   machine, and its type list (object, then crate) */
 struct s_crate_type_definition_view
 {
 	char const *name;

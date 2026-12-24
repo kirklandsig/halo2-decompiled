@@ -1,15 +1,13 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a scratch buffer shared through four
-// globals (start, cursor, limit 16 bytes before the end, end), owned by a
-// reference-counted object.
+// A reference-counted owner manages the shared buffer for Havok timing marks.
+// The write limit sits 16 bytes before the end of the allocation.
 #include "havok_timing_buffer.h"
 
-char *g_havok_timing_buffer_start; // start
-char *g_havok_timing_buffer_cursor; // cursor
-char *g_havok_timing_buffer_limit; // limit
-char *g_havok_timing_buffer_end; // end
+char *g_havok_timing_buffer_start;
+char *g_havok_timing_buffer_cursor;
+char *g_havok_timing_buffer_limit;
+char *g_havok_timing_buffer_end;
 
-// Initializes the shared timing buffer pointers and frees the buffer on destruction.
 // @retail 0x2d88a0
 c_havok_timing_buffer_owner::~c_havok_timing_buffer_owner()
 {
@@ -20,7 +18,7 @@ c_havok_timing_buffer_owner::~c_havok_timing_buffer_owner()
 	g_havok_timing_buffer_limit = 0;
 }
 
-// Replaces the buffer of the timing marks by one of another size, if the size differs.
+// Changing the size in bytes discards all marks. An unchanged size preserves the write position.
 // @retail 0x2d8910
 void __cdecl havok_timing_buffer_set_size(long size)
 {

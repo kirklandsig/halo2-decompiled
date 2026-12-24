@@ -1,3 +1,6 @@
+/* The water renderer uses the same transform to place the mesh corners in the world
+   and to position the vertices when it draws the water. */
+
 #ifndef MATERIAL_CONSTANTS_STORAGE_H
 #define MATERIAL_CONSTANTS_STORAGE_H
 

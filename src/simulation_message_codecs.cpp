@@ -1,15 +1,16 @@
 // @flags /O2 /Gr
-/* SIMULATION_MESSAGE_CODECS.CPP: the view establishment (view-establishment,
-   player-acknowledge), synchronous (synchronous-update, -actions, -join,
-   -gamestate), game results and test message codecs, and the functions
-   that register them. A decoder returns whether the message it read is
-   valid; the synchronous update and actions messages also have a comparison */
+/* How the messages between the simulations of two machines are written to a bitstream and read back: the
+   ones that set up a view of the other machine, those of a synchronous game, the game results and a test
+   message. The register functions add them to the table of message types. An encoder and its decoder take
+   the same fields in the same order; a decoder returns whether the message is valid.
+   c_session_message_dispatcher passes the received messages on. */
 
 #include "base_definitions.h"
 #include "bitstream.h"
 #include "network_message_types.h"
 #include <stddef.h>
 
+/* mode is the state of the sender's view, 0 to 5, and value the number of its establishment, or NONE */
 struct s_view_establishment_message
 {
 	long mode;
@@ -17,6 +18,8 @@ struct s_view_establishment_message
 };
 typedef char assert_view_establishment_message_size[(sizeof(s_view_establishment_message) == 8) ? 1 : -1];
 
+/* mask has a bit for each player that the sender knows, acknowledged for those of them that are in the game.
+   An entry is the key of a player. */
 struct s_player_acknowledge_message
 {
 	dword mask;
@@ -25,10 +28,13 @@ struct s_player_acknowledge_message
 };
 typedef char assert_player_acknowledge_message_size[(sizeof(s_player_acknowledge_message) == 0xc8) ? 1 : -1];
 
+/* What the up to four local players of a client do. value counts these messages, optional_value is the last
+   simulation update that the client has received, or NONE, and flag tells the host that the client is out of
+   sync. */
 struct s_synchronous_actions_message
 {
-	long value;           /* not negative */
-	long optional_value;  /* NONE or more, sent plus one */
+	long value;
+	long optional_value;
 	bool flag;
 	byte unknown09[3];
 	dword mask;
@@ -36,30 +42,37 @@ struct s_synchronous_actions_message
 };
 typedef char assert_synchronous_actions_message_size[(sizeof(s_synchronous_actions_message) == 0x180) ? 1 : -1];
 
+/* The host is about to send its game state to a client that joins. value is the number of the simulation
+   update that follows this state. */
 struct s_synchronous_join_message
 {
-	long value;  /* not negative */
+	long value;
 };
 typedef char assert_synchronous_join_message_size[(sizeof(s_synchronous_join_message) == 4) ? 1 : -1];
 
-/* a variable size message: size bytes of data follow the header */
+/* A piece of the game state for a client that joins, the only message of a variable size. value is the place
+   of the piece in the whole, and size its length in bytes, at most 8191. A piece without data ends the
+   transfer; then value is the size of the whole. */
 struct s_synchronous_gamestate_message
 {
-	long value;  /* 23 bits, not negative */
+	long value;
 	long size;
 	byte data[1];
 };
 typedef char assert_synchronous_gamestate_message_data[(offsetof(s_synchronous_gamestate_message, data) == 8) ? 1 : -1];
 
+/* one simulation update of the host; simulation_update_encoding.cpp knows what is in it */
 struct s_synchronous_update_message
 {
 	byte unknown00[0x4048];
 };
 typedef char assert_synchronous_update_message_size[(sizeof(s_synchronous_update_message) == 0x4048) ? 1 : -1];
 
+/* a change of the game results; words has the number of the view's establishment and the number of the
+   change */
 struct s_game_results_message
 {
-	dword words[2];  /* sent as they are */
+	dword words[2];
 	byte results[0x4fb0];
 };
 typedef char assert_game_results_message_size[(sizeof(s_game_results_message) == 0x4fb8) ? 1 : -1];
@@ -72,7 +85,6 @@ struct s_test_message
 };
 typedef char assert_test_message_size[(sizeof(s_test_message) == 8) ? 1 : -1];
 
-/* writes view-establishment */
 // @retail 0xb2440
 void __stdcall message_view_establishment_encode(s_bitstream *stream, long size, s_view_establishment_message *message)
 {
@@ -82,7 +94,6 @@ void __stdcall message_view_establishment_encode(s_bitstream *stream, long size,
 		bitstream_write_number(stream, message->value, 32);
 }
 
-/* reads view-establishment */
 // @retail 0xb24e0
 bool __stdcall message_view_establishment_decode(s_bitstream *stream, long size, s_view_establishment_message *message)
 {
@@ -96,7 +107,7 @@ bool __stdcall message_view_establishment_decode(s_bitstream *stream, long size,
 	return false;
 }
 
-/* writes player-acknowledge: the entries of the players in its mask */
+// Only the keys (0x60 bits each) of the players in the mask are written.
 // @retail 0xb2550
 void __stdcall message_player_acknowledge_encode(s_bitstream *stream, long size, s_player_acknowledge_message *message)
 {
@@ -109,7 +120,7 @@ void __stdcall message_player_acknowledge_encode(s_bitstream *stream, long size,
 	}
 }
 
-/* reads player-acknowledge; only players in the mask may be acknowledged */
+// Rejects a message that acknowledges a player who is not in the mask.
 // @retail 0xb2600
 bool __stdcall message_player_acknowledge_decode(s_bitstream *stream, long size, s_player_acknowledge_message *message)
 {
@@ -125,7 +136,6 @@ bool __stdcall message_player_acknowledge_decode(s_bitstream *stream, long size,
 	return false;
 }
 
-/* registers the view establishment message types */
 // @retail 0xb2680
 void network_message_types_register_view_establishment(c_network_message_type_table *collection)
 {
@@ -133,14 +143,12 @@ void network_message_types_register_view_establishment(c_network_message_type_ta
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_player_acknowledge, "player-acknowledge", 0xc8, message_player_acknowledge_encode, message_player_acknowledge_decode);
 }
 
-/* writes synchronous-update */
 // @retail 0xb2710
 void __stdcall message_synchronous_update_encode(s_bitstream *stream, long size, s_synchronous_update_message *message)
 {
 	simulation_update_encode(stream, message);
 }
 
-/* reads synchronous-update */
 // @retail 0xb2730
 bool __stdcall message_synchronous_update_decode(s_bitstream *stream, long size, s_synchronous_update_message *message)
 {
@@ -150,14 +158,14 @@ bool __stdcall message_synchronous_update_decode(s_bitstream *stream, long size,
 	return false;
 }
 
-/* compares two synchronous-update messages */
+// Tells whether two updates act for the same players, with actions that are about the same.
 // @retail 0xb2770
 bool __stdcall message_synchronous_update_compare(long size, s_synchronous_update_message *a, s_synchronous_update_message *b)
 {
 	return simulation_update_actions_are_close(a, b);
 }
 
-/* writes synchronous-actions: the actions of the players in its mask */
+// Only the actions of the players in the mask are written.
 // @retail 0xb2790
 void __stdcall message_synchronous_actions_encode(s_bitstream *stream, long size, s_synchronous_actions_message *message)
 {
@@ -172,7 +180,6 @@ void __stdcall message_synchronous_actions_encode(s_bitstream *stream, long size
 	}
 }
 
-/* reads synchronous-actions */
 // @retail 0xb2860
 bool __stdcall message_synchronous_actions_decode(s_bitstream *stream, long size, s_synchronous_actions_message *message)
 {
@@ -191,7 +198,7 @@ bool __stdcall message_synchronous_actions_decode(s_bitstream *stream, long size
 	return false;
 }
 
-/* compares two synchronous-actions messages: the same mask and the same actions */
+// Tells whether two messages act for the same players, with actions that are about the same.
 // @retail 0xb2920
 bool __stdcall message_synchronous_actions_compare(long size, s_synchronous_actions_message *a, s_synchronous_actions_message *b)
 {
@@ -209,14 +216,12 @@ bool __stdcall message_synchronous_actions_compare(long size, s_synchronous_acti
 	return result;
 }
 
-/* writes synchronous-join */
 // @retail 0xb2980
 void __stdcall message_synchronous_join_encode(s_bitstream *stream, long size, s_synchronous_join_message *message)
 {
 	bitstream_write_number(stream, message->value, 32);
 }
 
-/* reads synchronous-join */
 // @retail 0xb29a0
 bool __stdcall message_synchronous_join_decode(s_bitstream *stream, long size, s_synchronous_join_message *message)
 {
@@ -226,7 +231,6 @@ bool __stdcall message_synchronous_join_decode(s_bitstream *stream, long size, s
 	return false;
 }
 
-/* writes synchronous-gamestate */
 // @retail 0xb29e0
 void __stdcall message_synchronous_gamestate_encode(s_bitstream *stream, long size, s_synchronous_gamestate_message *message)
 {
@@ -237,7 +241,8 @@ void __stdcall message_synchronous_gamestate_encode(s_bitstream *stream, long si
 		bitstream_write_buffer(stream, data, message->size * 8);
 }
 
-/* reads synchronous-gamestate; its data must fill the message's size */
+// Rejects a message whose data does not fill the size that the message has in memory. The first 8 bytes are
+// the value and the size.
 // @retail 0xb2a90
 bool __stdcall message_synchronous_gamestate_decode(s_bitstream *stream, long size, s_synchronous_gamestate_message *message)
 {
@@ -256,7 +261,6 @@ bool __stdcall message_synchronous_gamestate_decode(s_bitstream *stream, long si
 	return valid;
 }
 
-/* registers the synchronous message types */
 // @retail 0xb2b30
 void network_message_types_register_synchronous(c_network_message_type_table *collection)
 {
@@ -269,7 +273,6 @@ void network_message_types_register_synchronous(c_network_message_type_table *co
 		(t_message_encode)message_synchronous_gamestate_encode, (t_message_decode)message_synchronous_gamestate_decode, NULL);
 }
 
-/* writes game-results */
 // @retail 0xb2c50
 void __stdcall message_game_results_encode(s_bitstream *stream, long size, s_game_results_message *message)
 {
@@ -278,7 +281,6 @@ void __stdcall message_game_results_encode(s_bitstream *stream, long size, s_gam
 	game_results_update_encode(stream, message->results);
 }
 
-/* reads game-results */
 // @retail 0xb2c80
 bool __stdcall message_game_results_decode(s_bitstream *stream, long size, s_game_results_message *message)
 {
@@ -289,7 +291,6 @@ bool __stdcall message_game_results_decode(s_bitstream *stream, long size, s_gam
 	return false;
 }
 
-/* writes test */
 // @retail 0xb2d10
 void __stdcall message_test_encode(s_bitstream *stream, long size, s_test_message *message)
 {
@@ -297,7 +298,6 @@ void __stdcall message_test_encode(s_bitstream *stream, long size, s_test_messag
 	stream_write_checked(stream, message->value, 16);
 }
 
-/* reads test */
 // @retail 0xb2da0
 bool __stdcall message_test_decode(s_bitstream *stream, long size, s_test_message *message)
 {
@@ -309,7 +309,6 @@ bool __stdcall message_test_decode(s_bitstream *stream, long size, s_test_messag
 
 __declspec(noinline) void network_message_types_register_test(c_network_message_type_table *collection);
 
-/* registers the test message type */
 // @retail 0xb2de0
 void network_message_types_register_test(c_network_message_type_table *collection)
 {

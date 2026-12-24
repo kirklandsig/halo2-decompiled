@@ -1,3 +1,5 @@
+// The cached lighting of an object: what was sampled around it, the light it is drawn with now, and the
+// record built from that for drawing.
 #ifndef OBJECT_LIGHTING_UPDATE_H
 #define OBJECT_LIGHTING_UPDATE_H
 #include "base_definitions.h"
@@ -8,6 +10,7 @@ struct s_object_render_header_view
 	byte *object;
 };
 
+// A light sample: a direction, whose length is also used, and two packed colors.
 struct s_effect_color_query
 {
     real unknown00, unknown04, unknown08;
@@ -24,6 +27,8 @@ struct s_lighting_record
     vector3f direction2;
     dword unknown50;
 };
+// A cache record. sample_time is the render frame of the last sample and update_time the last one the object
+// was drawn in, -1 for never. The current light moves toward the target, which was sampled at position.
 struct s_object_lighting_cache
 {
     short identifier;

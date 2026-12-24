@@ -1,14 +1,14 @@
 #ifndef HAVOK_BOUNDS_VOLUME_H
 #define HAVOK_BOUNDS_VOLUME_H
-// Havok (third-party physics library): the axis-aligned box volume that
-// contact queries add to the world, and what it is built from.
+// Havok (third-party physics library): the axis-aligned box volume that contact queries add to the physics
+// world to learn which bodies are in it, and the description it is built from.
 #include "contact_volume_slots.h"
 #include "observed_query_volume.h"
 #include "havok_growable_array.h"
 #include "havok_overlap_listeners.h"
 #include <xmmintrin.h>
 
-
+// the description of a box volume: its collision filter value and its two corners
 struct c_contact_query_bounds_info
 {
 	long filter;
@@ -20,6 +20,8 @@ struct c_contact_query_bounds_info
 struct s_havok_bounds_volume_body;
 ELEMENTS_2D91D0(s_havok_overlaps, s_havok_bounds_volume_body *);
 
+// The bodies found in the volume. The top bit of capacity_and_flags says that the list does not own its
+// block; 0x12 is the usage tag of the block's memory.
 struct c_query_body_list : public s_havok_overlaps
 {
 	c_query_body_list() { data = 0; size = 0; capacity_and_flags = 0x80000000; }
@@ -33,7 +35,8 @@ struct c_query_body_list : public s_havok_overlaps
 	}
 };
 
-// The bounds, followed by the array of reported bodies, follow the listened object.
+// The box volume. v1 copies out its registered name, v2 sets the name, v3 gives its type descriptor, and kind
+// is 0 for a box volume and 1 for a volume with a shape.
 class c_contact_query_bounds_volume : public c_havok_observed_query_volume
 {
 public:

@@ -1,5 +1,5 @@
-/* ANIMATION_STATE.H: the object that drives three animation channels of one
-   graph (src/animation_state.cpp) */
+/* The animation state of an object or a first person weapon (src/animation_state.cpp): three animation
+   channels of one graph, and the names their animations were looked up by. */
 
 #ifndef ANIMATION_STATE_H
 #define ANIMATION_STATE_H
@@ -10,18 +10,19 @@
 struct rigid_transform_scaled;
 struct s_blend_orientation;
 
-/* a 4 byte state at +0x60 and +0x64 of the animation state */
+/* the counter of a timed blend, which src/animation_blend_counter.cpp runs */
 struct s_animation_bits
 {
 	byte current_tick;
-	byte count;
-	byte curve_type;
-	byte state_bits;
+	byte count; /* the blend's length in ticks, 0 for no blend */
+	byte curve_type; /* 1 smoothstep, 2 quintic, 3 quadratic, 4 cubic, anything else linear */
+	byte state_bits; /* 1 counts up, 2 finished */
 
 	s_animation_bits() : current_tick(0), count(0), curve_type(0), state_bits(0) {}
 };
 
-/* the names an animation is looked up by */
+/* The names (string ids) an animation is looked up by. In a request 0x7000101 stands for the state's present
+   name and 0x7000001 for the default one. */
 struct s_animation_names
 {
 	long mode;
@@ -40,11 +41,15 @@ struct s_animation_node_orientation
 
 struct s_animation_state
 {
+	/* the base animation, the one mixed in by movement_blend, and a transition played before the base one */
 	c_animation_channel channels[3];
 	s_animation_bits unknown60;
-	s_animation_bits pose_blend;
+	s_animation_bits pose_blend; /* the blend from the pose an earlier animation left */
 	long graph_tag_index;
+	/* 1 frozen, 2 picks variants with the deterministic random seed, 0x10 an animation of the last change
+	   does not allow a blend, 0x20 the events come from channel 1 instead of channel 0 */
 	word flags;
+	/* 1 a transition waits for its event frame, 2 transition_offset is set */
 	word transition_flags;
 	union
 	{
@@ -57,8 +62,8 @@ struct s_animation_state
 			long current_set;
 		};
 	};
-	real movement_blend;
-	vector3f transition_offset;
+	real movement_blend; /* 0 plays only channel 0, 1 only channel 1 */
+	vector3f transition_offset; /* from the transition's last position to the base animation's first */
 
 	s_animation_state();
 	void reset();
@@ -68,6 +73,10 @@ struct s_animation_state
 	c_animation_in_graph transition_lookup(long set, long mode, long weapon_class, long weapon_type, long *transition_set);
 	c_animation_in_graph transition_find(long mode, long set, bool *blend);
 	void transition_offset_compute();
+	/* state_flags: 2 falls back to the default set, 4 keeps the names even without an animation, 8 starts
+	   nothing, 0x10 clears the channels first, 0x20 starts at the fraction the last animation had reached and
+	   0x40 at 1 minus that, 0x100 leaves out channel 1, 0x200 the transition, 0x400 waits for the event frame
+	   of a transition that has one */
 	bool animation_set(long mode, long weapon_class, long weapon_type, long set, long state_flags, long channel_flags);
 	bool initialize(long graph_tag_index, long model_tag_index, bool flag);
 	__declspec(noinline) void channels_clear_partial();
@@ -117,7 +126,8 @@ struct s_animation_state
 	c_animation_in_graph overlay_kind_get(long kind);
 	bool overlay_play_for_class(c_animation_channel *channel, dword channel_flags, long weapon_class, long weapon_type,
 		long set);
-	/* the same call with the set before the weapon class, for callers written that way (src/unit_animation_control.cpp) */
+	/* the same call with the set before the weapon class, for callers written that way
+	   (src/unit_animation_control.cpp) */
 	bool overlay_play(c_animation_channel *channel, dword channel_flags, long set, long weapon_class, long weapon_type)
 	{
 		return overlay_play_for_class(channel, channel_flags, weapon_class, weapon_type, set);
@@ -139,13 +149,14 @@ struct s_animation_state
 	bool play(c_animation_in_graph animation_id, dword channel_flags);
 };
 
-/* an overlay of the set, or else its animation (0x1cbad0), and that animation's
-   definition (animation_find_weapon_set_entry, first_person_users.cpp calls it) */
+/* the overlay of a set, or the set's animation if it has no overlay */
 inline c_animation_in_graph animation_state_overlay_or_animation_get(s_animation_state *state, long weapon_class, long set,
 	long weapon_type)
 {
 	return state->overlay_or_animation_get(weapon_class, set, weapon_type);
 }
+
+/* the definition of the animation animation_state_overlay_or_animation_get finds, or NULL */
 s_animation const *animation_find_weapon_set_entry(s_animation_state *state, long weapon_class, long weapon_type, long set);
 
 #endif

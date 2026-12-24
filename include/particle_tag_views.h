@@ -1,16 +1,15 @@
+/* The tag data of particles ('prt3') and particle models ('PRTM'), as the two particle tag interfaces
+   (src/visual_effects_particle_interfaces.cpp) read them. */
+
 #ifndef PARTICLE_TAG_VIEWS_H
 #define PARTICLE_TAG_VIEWS_H
-
-/* the tag data of particles ('prt3') and particle models ('PRTM'), as the
-   two particle definition interfaces (src/visual_effects_particle_interfaces.cpp)
-   read them */
 
 #include <stddef.h>
 
 struct s_effect_particle_system_definition;
 
-/* the flags every particle and particle model definition starts with; the
-   render functions (src/particle_render_passes.cpp) take a definition by this name */
+/* The flags that every particle and particle model tag starts with. The render functions
+   (src/particle_render_passes.cpp) take either kind of tag as this. */
 struct s_interface_definition
 {
 	unsigned long flag0 : 1;
@@ -32,8 +31,8 @@ struct s_interface_definition
 	unsigned long flags_high : 16;
 };
 
-/* the head of a function's data: constant functions (type 0) carry their
-   range here, the others run from 0 to 1 */
+/* The head of a function's data. type is the kind of output: 0 is a number, whose range is held here; the
+   others are colors, and their curve runs from 0 to 1. */
 struct s_function_header
 {
 	byte unknown00;
@@ -94,8 +93,7 @@ struct s_particle_model_definition : s_interface_definition
 	s_effect_particle_system_definition *system_entries;
 };
 
-/* the tag a particle model renders: it holds a pointer to its shader
-   reference at +0x24 */
+/* the tag that holds the geometry of a particle model */
 struct s_particle_model_render_tag
 {
 	byte unknown00[0x24];

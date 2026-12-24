@@ -1,6 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
+// Draws the contrails: turns the points of each contrail into a ribbon of two vertices per point and queues
+// it with the transparent geometry. Also computes the shader constants of the light that is about to be
+// drawn.
+
 #include "projection_storage.h"
-/* CONTRAIL_RENDERING.CPP: view parameter computation */
 
 #include "base_definitions.h"
 #include "camera_storage.h"
@@ -10,14 +13,16 @@
 #include "globals.h"
 #include "object_tag_definitions.h"
 
-
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 #include "vector_products.h"
 #include "normalize3d.h"
 
-// Computes a light's origin, texture projection, depth falloff and range-scaled colors for the shaders.
+// Computes the shader constants of a light: its origin, the projection of its texture, its depth falloff and
+// its colors. source is the shape of the light and camera its placement. The colors are halved until they
+// fit below 1, at most twice; *mode is the number of halvings. old20 and old30 get the rows of the texture
+// projection before the light's texture offset is added.
 // @retail 0x497a0
 void light_build_projection_constants(
 	s_view_source *source,
@@ -40,22 +45,23 @@ void light_build_projection_constants(
 		shape1 = &source->shape1;
 
 	bool special = ((0x20 & flags->flags)) && (0x40000 & flags->flags);
-	point3f v1 = special ? g_render_view_storage.camera.position : source->origin;
-	vector3f v2 = special ? g_render_view_storage.camera.forward : camera->forward;
-	vector3f v3 = special ? g_render_view_storage.camera.forward : (shape1 ? shape1->direction : camera->forward);
-	vector3f v4 = special ? g_render_view_storage.camera.up : camera->up;
+	point3f light_origin = special ? g_render_view_storage.camera.position : source->origin;
+	vector3f frame_forward = special ? g_render_view_storage.camera.forward : camera->forward;
+	vector3f light_direction = special ? g_render_view_storage.camera.forward : (shape1 ? shape1->direction : camera->forward);
+	vector3f frame_up = special ? g_render_view_storage.camera.up : camera->up;
 	vector3f w;
 
 	if (special)
 	{
 		vector3f c;
-		cross3f_staged(&v4, &v2, &c);
-		/* retail 0x498a7-0x498d7 keeps x * 5.6 + y on the x87 stack up to fsin (no float rounding of the sum) */
+		cross3f_staged(&frame_up, &frame_forward, &c);
+		/* The light sways with the position of the camera. As in the original, the sum x * 5.6 + y goes to
+		   the sine without being rounded to a float. */
 		real s1 = sinf(g_render_view_storage.camera.position.x * 5.6f + g_render_view_storage.camera.position.y);
 		real s0 = (real)((sin(g_render_view_storage.camera.position.x * 8.2f) * sin(g_render_view_storage.camera.position.x) * cos(g_render_view_storage.camera.position.y * 7.8f) + cos(g_render_view_storage.camera.position.y * 7.75f)) * 0.5f);
-		vector3f_add_scaled((vector3f const *)&v1, &v4, s0 * 0.03f, (vector3f *)&v1);
-		vector3f_add_scaled((vector3f const *)&v1, &c, s1 * 0.025f, (vector3f *)&v1);
-		cross3f_staged(&v2, &v4, &w);
+		vector3f_add_scaled((vector3f const *)&light_origin, &frame_up, s0 * 0.03f, (vector3f *)&light_origin);
+		vector3f_add_scaled((vector3f const *)&light_origin, &c, s1 * 0.025f, (vector3f *)&light_origin);
+		cross3f_staged(&frame_forward, &frame_up, &w);
 	}
 	else
 	{
@@ -63,8 +69,9 @@ void light_build_projection_constants(
 	}
 
 #if GAME_BUILD
-	/* the console tests for mode 1 alone, so any other runs case 2; the light views have mode 0 when a level gives way
-	   to the next, and another compiler may drop a mode that has no case */
+	/* The original tests for mode 1 alone, so any other mode runs case 2, and lights have mode 0 while one
+	   level gives way to the next. The PC version spells this out, because its compiler may drop a mode
+	   without a case. */
 	switch (flags->projection_mode == 1 ? 1 : 2)
 #else
 	switch (flags->projection_mode)
@@ -88,9 +95,9 @@ void light_build_projection_constants(
 
 	if (source->type != 1)
 	{
-		result->origin = v1;
+		result->origin = light_origin;
 		result->origin_w = 1.0f;
-		result->origin_copy = v1;
+		result->origin_copy = light_origin;
 	}
 
 	if (source->type == 0)
@@ -108,12 +115,12 @@ void light_build_projection_constants(
 	{
 		vector3f r;
 		vector3f s;
-		cross3f_staged(&v3, &v4, &r);
-		cross3f_staged(&v3, &w, &s);
+		cross3f_staged(&light_direction, &frame_up, &r);
+		cross3f_staged(&light_direction, &w, &s);
 		real r_scale = -1.0f / shape1->slope_x;
-		vector3f_add_scaled(&v2, &r, r_scale, &r);
+		vector3f_add_scaled(&frame_forward, &r, r_scale, &r);
 		real s_scale = -1.0f / shape1->slope_y;
-		vector3f_add_scaled(&v2, &s, s_scale, &s);
+		vector3f_add_scaled(&frame_forward, &s, s_scale, &s);
 		vector3f_scale(&r, inv * 0.5f, &result->texture_u_axis);
 		vector3f_scale(&s, inv * 0.5f, &result->texture_v_axis);
 		result->texture_u_bias = 0.0f;
@@ -156,9 +163,9 @@ void light_build_projection_constants(
 
 	case 2:
 	{
-		result->depth_axis.i = v2.i * inv;
-		result->depth_axis.j = v2.j * inv;
-		result->depth_axis.k = v2.k * inv;
+		result->depth_axis.i = frame_forward.i * inv;
+		result->depth_axis.j = frame_forward.j * inv;
+		result->depth_axis.k = frame_forward.k * inv;
 		result->depth_bias = inv * 0.5f;
 		result->falloff_axis = *g_real_math_zero_vector3d;
 		result->falloff_bias = 0.0f;
@@ -213,12 +220,11 @@ void light_build_projection_constants(
 	}
 }
 
-
 real curve_evaluate_transition(real value, short curve);
 
-// Fade factor of a ribbon point from the angle between its normal and the direction to the camera. The parameters
-// are in the order retail's one call (in contrail_fill_vertices) sets them up, last to first: the mode word is read, the flags
-// pointer is pushed, then the normal's address is formed.
+// The opacity of a ribbon point by the angle between its normal and the direction to the camera. Mode 0 does
+// not fade, mode 1 fades a ribbon seen from its edge, mode 2 one seen from its face. Bit 0x40 of flags bends
+// the fade along a curve. The order of the parameters and the unused address match the original's code.
 // @retail 0x42c50
 real contrail_point_get_angle_fade(point3f const *position, vector3f const *normal, byte const *flags, short mode)
 {
@@ -238,10 +244,10 @@ real contrail_point_get_angle_fade(point3f const *position, vector3f const *norm
 	return result;
 }
 
-
 extern s_record_pool *g_contrail_points;
 bool object_get_tint_color(long object_index, long index, point3f *out);
 
+/* a contrail (s_contrail_datum in contrail_points.cpp) as the drawing reads it */
 struct s_ribbon_source
 {
     byte unknown00[8];
@@ -255,6 +261,10 @@ struct s_ribbon_source
     short point_count[4];
     long point_index[4];
 };
+
+/* A state of the points: the width of the ribbon and the range of its color. In flags 0x10 lets the point's
+   scale multiply the width, and 0x20 choose the color between lower and upper; without it the color is
+   upper. */
 struct s_ribbon_state
 {
     byte unknown00[0x18];
@@ -262,6 +272,10 @@ struct s_ribbon_state
     color4f lower, upper;
     dword flags;
 };
+
+/* The contrail tag. In render_flags 1 and 2 keep the newest and the oldest end of the ribbon from fading
+   out, and 0x80 keeps the tint of the object away. In scale_flags 0x40 and 0x80 let the contrail's scale
+   multiply u_step and v_width. */
 struct s_ribbon_definition
 {
     word render_flags, scale_flags;
@@ -273,6 +287,8 @@ struct s_ribbon_definition
     long state_count;
     s_ribbon_state *states;
 };
+
+/* a point of a contrail (s_contrail_point_datum in contrail_points.cpp) */
 struct s_ribbon_point
 {
     short salt;
@@ -284,6 +300,8 @@ struct s_ribbon_point
     vector3f velocity;
     long next;
 };
+
+/* what contrail_fill_vertices is given: one ribbon; normal tells whether its fade needs the normals */
 struct s_ribbon_input
 {
     s_ribbon_source *source;
@@ -294,6 +312,7 @@ struct s_ribbon_input
     byte unknown11[3];
     long vertex_count;
 };
+
 struct s_ribbon_vertex
 {
     point3f position;
@@ -301,6 +320,7 @@ struct s_ribbon_vertex
     dword color;
 };
 
+/* as pack_color4f */
 PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 {
     long b, g, r, a;
@@ -337,11 +357,10 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
     return pixel;
 }
 
-// Fills the two vertices of each ribbon point (edge positions, u/v and the packed colour) for the vertex
-// callback that contrail_queue_ribbon queues. Shapes the byte match needs: the scaled u step and the V end are the two members
-// of one vector (retail keeps one 8-byte home for the pair at the top of its frame, the V end in its upper half),
-// the half width is formed in two steps, the outer vertex's edge point is assigned ahead of the first vertex's in
-// every case, and case 4 looks its neighbour up ahead of the view rows.
+// Fills two vertices for each point of a ribbon, one on each edge; contrail_queue_ribbon queues it as the
+// callback for the vertices. The ribbon stands upright in mode 0, lies flat in modes 1 and 2, and turns to
+// the camera in mode 4; no other mode is drawn. The unusual order of the steps and the vector for two
+// texture values match the original's code.
 // @retail 0x42cf0
 bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
 {
@@ -559,14 +578,16 @@ struct s_contrail_draw_input
     long bitmap;
 };
 
-// Sets the texture and render states a queued contrail ribbon is drawn with.
+// Sets the texture and render states for a queued ribbon, right before it is drawn.
 // @retail 0x43720
 void __stdcall contrail_set_draw_state(s_contrail_draw_input *input)
 {
     contrail_set_shader(input->bitmap, input->vertices.shader, input->tag, false);
 }
 
-/* queues one slot of a ribbon for sorted drawing, once its bitmap's texture is available */
+/* Queues the ribbon of one of the four markers of a contrail for sorted drawing. It is left out while its
+   texture is not loaded yet. In the tag 0x34 is the bitmap and 0x3c the shader, whose value at 0x2c is the
+   mode of the fade. */
 // @retail 0x43740
 void contrail_queue_ribbon(s_ribbon_source *source, s_ribbon_definition *definition, short slot)
 {
@@ -597,7 +618,7 @@ void contrail_queue_ribbon(s_ribbon_source *source, s_ribbon_definition *definit
 
 extern s_record_pool *g_contrails;
 
-// Queues the ribbons of every contrail whose orientation mode is in the mask and that has two or more points.
+// Queues every ribbon of two or more points. The mask has a bit for each mode that is to be drawn.
 // @retail 0x42b20
 void __stdcall contrails_queue_all_ribbons(dword mask)
 {

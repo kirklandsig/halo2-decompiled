@@ -1,12 +1,11 @@
 // @flags /O2 /Gr
-/* ACTOR_OBJECT_LOOKUP.CPP: the actor of an object (outside function,
-   called by the props) */
+/* Finds the actor that controls an object. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
-/* the object as actor_get_for_object reads it: a unit keeps its actor at +0x12c, a
-   creature (type 12) in the block at its offset +0x13a */
+/* the parts of an object that lead to its actor: a unit holds the actor itself, a creature (type 12) holds it
+   in the block at creature_offset */
 struct s_actor_object
 {
 	byte unknown000[0xaa];
@@ -31,7 +30,8 @@ struct s_actor_creature
 	long actor_index;
 };
 
-// Returns the actor index of a unit or creature, or -1 if the object has no actor.
+// Returns the actor of a biped, vehicle or creature, or NONE if the object has none. A creature with a
+// controller type other than 0 never has one.
 // @retail 0x1e3480
 long actor_get_for_object(long object_index)
 {

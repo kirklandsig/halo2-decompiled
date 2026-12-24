@@ -1,25 +1,25 @@
 // @flags /O2 /Gr
-/* UNIT_ACTION_STATUS.CPP: whether a unit is performing an action (unit action
-   system; an outside function the unit board-vehicle event 0x9efa0 needs) */
+/* Tells whether a unit is performing an action, such as entering a vehicle. The actions themselves are
+   started and updated in unit_actions.cpp. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
-/* a unit's actions: a block reference at +0x344 (its size, then its offset
-   from the object) to a bit per action type after a header dword */
+/* the start of a unit's action state: one bit for each action type that is active */
 struct s_unit_actions
 {
 	long unknown00;
 	dword active[2];
 };
 
-/* an object header (12 bytes) */
+/* the part of an object header (12 bytes) read here */
 struct s_unit_action_object_header
 {
 	byte unknown00[8];
 	void *object;
 };
 
+/* the part of a unit read here: the size of its action state and its offset from the start of the unit */
 struct s_unit_actions_view
 {
 	byte unknown000[0x344];
@@ -27,6 +27,7 @@ struct s_unit_actions_view
 	short actions_offset;
 };
 
+/* The action type is an index into g_unit_request_definition_table, 0 to 59. The unit must exist. */
 // @retail 0xe6fe0
 bool unit_action_active(long unit_index, long action_type)
 {

@@ -1,4 +1,5 @@
 // @flags /O2 /GL-
+// The simple contact manager reports a new contact and its closing speed to the world and both entities.
 #include "havok_simple_contact_manager.h"
 #include "havok_motion_accessors.h"
 
@@ -8,7 +9,7 @@ struct s_havok_simple_contact_event : s_havok_contact_event_header
 	s_havok_contact_point_plane *point;
 	void *properties;
 	float speed;
-	// The retail frame reserves four trailing bytes beyond the speed.
+	// The original event reserves four bytes after the speed.
 	unsigned long unknown20;
 };
 void __cdecl havok_world_notify_contact_created(s_havok_contact_event_world *, s_havok_contact_event_header *);
@@ -21,7 +22,8 @@ static __forceinline c_havok_keyframed_motion *havok_simple_contact_get_motion(s
 	return motion;
 }
 
-// The velocities live in the helper's own block, so the event call does not alias them.
+// Project the velocity of B relative to A onto the contact normal at the contact point.
+// Keeping both velocities local to this helper isolates them from the event callbacks.
 static __forceinline float havok_contact_get_closing_speed(s_havok_contact_entity const *entity_a,
 	s_havok_contact_entity const *entity_b, s_havok_contact_point_plane const *point)
 {
@@ -36,6 +38,7 @@ static __forceinline float havok_contact_get_closing_speed(s_havok_contact_entit
 	return speed;
 }
 
+// Listeners receive a copy of the point. The simple manager always uses contact ID zero here.
 // @retail 0x318a90
 unsigned short c_havok_simple_contact_manager::add(s_havok_contact_entity_body const *first,
 	s_havok_contact_entity_body const *second, void const *, s_havok_contact_point_plane const *point)

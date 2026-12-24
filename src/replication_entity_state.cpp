@@ -1,8 +1,10 @@
 // @flags /O2 /Gr
+// Tracks which entities a peer knows and counts the changes waiting to be sent.
+// States 0 through 4 mean absent, awaiting creation, creation sent, known and deletion sent.
 
 #include "replication_entity_channel.h"
 
-// Changes how far an entity has come with the other machine, and keeps the counts and the list of entities.
+// A pending deletion takes precedence over dirty fields when counting work for a known entity.
 // @retail 0x99690
 c_replication_entity_channel *replication_entity_set_state(c_replication_entity_channel *self, long index, long new_state)
 {

@@ -1,3 +1,6 @@
+/* The first-person models of the unit through whose eyes the view is drawn. first_person_render_models_update
+   (src/object_lighting_cache.cpp) collects them. They are drawn in place of the unit's own model. */
+
 #ifndef TARGET_CACHE_STORAGE_H
 #define TARGET_CACHE_STORAGE_H
 
@@ -5,6 +8,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
+/* a model to draw: its render model tag, the object it belongs to and the matrices of its nodes */
 struct s_render_model_cache_entry
 {
 	long tag;
@@ -13,8 +17,7 @@ struct s_render_model_cache_entry
 	transform4x3f transforms[64];
 };
 
-/* the selected object, its model count and its models: one record, whose
-   address escapes through the model array */
+/* The unit, or NONE, and its models. This is one record to match the original's code. */
 struct s_target_cache_storage
 {
     long object_index;

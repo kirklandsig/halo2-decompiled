@@ -1,11 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
+/* The blocker leap behavior (type 0x20): the actor goes to the object that hides its target and leaps onto
+   it. */
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "actor_movement_goals.h"
 #include "props.h"
 
-/* slot type 0x20 */
-
+/* what the behavior keeps in its slot */
 struct s_slot_20
 {
 	s_slot_header header;
@@ -27,6 +28,7 @@ void __stdcall actor_behavior_blocker_leap_control(long actor_index, s_slot *slo
 void path_find_root_ground_point(long object_index, long *location_index, s_location_view *location);
 void actor_reset_movement_goal(long index);
 
+/* the start of a character's movement settings */
 struct s_character_a50
 {
 	byte unknown00[4];
@@ -44,7 +46,9 @@ bool actor_find_leap_point(point3f *point, long actor_index, long object_index);
 point3f *object_get_world_position(long object_index, point3f *result);
 bool actor_can_jump_to_point(long actor_index, point3f const *origin, point3f const *target);
 
-// Returns the priority for leaping onto the object that hides the target, when it is within 4.
+// Gives priority 3 when a biped is within 4 of the object that hides its target and could jump onto it. The
+// jump is tried from beside the object at the actor's height, always on the side of negative x, not from
+// where the actor stands.
 // @retail 0x1be4b0
 short __stdcall actor_behavior_blocker_leap_priority(long actor_index)
 {
@@ -79,7 +83,8 @@ done:
 	return result;
 }
 
-// Ends when the object moves or changes, or when the actor has landed; it then turns to its target.
+// Ends when another object hides the target or, before the leap, when the object moves faster than 0.1. It
+// also ends once the actor has landed and recovered; the actor then plays an animation toward its target.
 // @retail 0x1be6e0
 short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -110,7 +115,8 @@ short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *s
 	return result;
 }
 
-/* where the actor goes to reach the object */
+// Finds where on the object the actor should land: on its nearest leap marker, else on top of its bounding
+// sphere. Always returns true.
 // @retail 0x1be410
 bool actor_find_leap_point(point3f *point, long actor_index, long object_index)
 {
@@ -129,7 +135,8 @@ bool actor_find_leap_point(point3f *point, long actor_index, long object_index)
 	return true;
 }
 
-// Notes the object and its location and stops the actor's movement.
+// Notes the object and the ground below it and stops the actor's movement. Fails when there is no such
+// ground.
 // @retail 0x1be630
 bool __stdcall actor_behavior_blocker_leap_start(long actor_index, s_slot *slot)
 {
@@ -151,14 +158,15 @@ bool __stdcall actor_behavior_blocker_leap_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Clears the actor's leaping flag.
+// Ends the suppressed perception that the leap began.
 // @retail 0x1be6b0
 void __stdcall actor_behavior_blocker_leap_stop(long actor_index, s_slot *slot)
 {
 	actor_get(actor_index)->is_perception_suppressed = false;
 }
 
-// Moves the actor toward the object, or notes that it is in the air once it has leapt.
+// Moves the actor toward the object until it leaps, then notes when it is in the air. Returns false to give
+// up.
 // @retail 0x1be840
 bool __stdcall actor_behavior_blocker_leap_move(long actor_index, s_slot *slot)
 {
@@ -183,7 +191,7 @@ bool __stdcall actor_behavior_blocker_leap_move(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Forgets the object when the actor's location is reset.
+// Forgets the object when the locations stored for the current level geometry are cleared.
 // @retail 0x1be9d0
 void __stdcall actor_behavior_blocker_leap_reset(long actor_index, s_slot *slot)
 {
@@ -192,9 +200,10 @@ void __stdcall actor_behavior_blocker_leap_reset(long actor_index, s_slot *slot)
 	state->blocker_index = NONE;
 }
 
+/* The actor states in which the behavior may run: bits 0 to 9 stand for the alert states, bits 10 to 12 for
+   an actor on foot, driving or riding along. It is copied into the handler at start-up. */
 long g_actor_behavior_blocker_leap_mask = 0x1ff8;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_blocker_leap_mask
 s_slot_handler_2 g_actor_behavior_blocker_leap =
 {
 	{
@@ -208,7 +217,8 @@ static c_slot_mask_initializer actor_blocker_leap_initialize_mask(g_actor_behavi
 
 bool actor_try_jump_to_point(long actor_index, signed char const *types, point3f const *target, bool force);
 
-// Makes the actor look at the object and launches it as soon as the leap can reach.
+// Makes the actor aim at the object and launches it as soon as the leap can reach. From then on it aims at
+// its target, and its perception is suppressed until the behavior stops.
 // @retail 0x1be8f0
 void __stdcall actor_behavior_blocker_leap_control(long actor_index, s_slot *slot)
 {

@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* UNICODE_STRINGS.CPP: the game's unicode (UTF-16) strings: copying, appending,
-   formatting, conversion to and from ASCII and UTF-8, character classes and
-   where a line of text may break */
+/* The game's unicode strings, which have 16-bit characters: copying, appending, formatting and conversion to
+   and from ASCII and UTF-8. Also tells which characters are of a certain kind and where a line of text may
+   break. */
 
 #include "base_definitions.h"
 #include "unicode_characters.h"
@@ -10,22 +10,26 @@
 #include <wchar.h>
 #include <xtl.h>
 
+/* a range of characters, both ends included */
 struct unicode_range
 {
 	word first;
 	word last;
 };
 
+/* an escape's character and what it stands for */
 struct unicode_escape
 {
 	word character;
 	long value;
 };
 
-/* when an unknown escape may next be reported (GetTickCount, once a minute) */
+/* The time in milliseconds after which an unknown escape may be reported again. Nothing is reported here;
+   only the time is kept. */
 dword g_unicode_escape_warning_time;
 
-/* appends source to destination, keeping the result below maximum_count characters */
+/* Appends source to destination. maximum_count is the size of the destination in characters, with the
+   terminator; what does not fit is left out. */
 // @retail 0x13fa70
 word *unicode_string_append(word *destination, const word *source, long maximum_count)
 {
@@ -47,7 +51,7 @@ word *unicode_string_append(word *destination, const word *source, long maximum_
 	return destination;
 }
 
-/* copies at most maximum_count - 1 characters and terminates the copy */
+/* Copies at most maximum_count - 1 characters, fills the rest with zeros and always terminates the copy. */
 // @retail 0x13fac0
 void unicode_string_copy(word *destination, const word *source, long maximum_count)
 {
@@ -55,7 +59,8 @@ void unicode_string_copy(word *destination, const word *source, long maximum_cou
 	destination[maximum_count - 1] = 0;
 }
 
-/* upper-cases the ASCII letters and the accented e and o in place */
+/* Changes a string to upper case in place: the ASCII letters and, of the accented ones, only the e and the o
+   with an acute accent. It can change maximum_count + 1 characters. */
 // @retail 0x13fae0
 word *unicode_string_upper(word *string, long maximum_count)
 {
@@ -88,7 +93,8 @@ word *unicode_string_upper(word *string, long maximum_count)
 	return string;
 }
 
-/* _vsnwprintf into buffer; the result is not terminated when it fills buffer */
+/* Formats into the buffer and returns the length, or a negative number if the text does not fit. A text that
+   fills the buffer is not terminated. Despite its name the function takes the arguments themselves. */
 // @retail 0x13fb50
 int unicode_string_vsnprintf(word *buffer, long maximum_count, const word *format, ...)
 {
@@ -97,7 +103,7 @@ int unicode_string_vsnprintf(word *buffer, long maximum_count, const word *forma
 	return _vsnwprintf((wchar_t *)buffer, maximum_count, (const wchar_t *)format, arguments);
 }
 
-/* formats into buffer, always terminated */
+/* Formats into the buffer, cuts off what does not fit and always terminates the text. */
 // @retail 0x13fb70
 void unicode_string_snprintf(word *buffer, long maximum_count, const word *format, ...)
 {
@@ -107,7 +113,7 @@ void unicode_string_snprintf(word *buffer, long maximum_count, const word *forma
 	buffer[maximum_count - 1] = 0;
 }
 
-/* converts to ASCII, characters above 0x7f becoming '?' */
+/* Converts to ASCII. Characters above 0x7f become '?'. */
 // @retail 0x13fb90
 void unicode_string_to_ascii(const word *source, char *destination, long maximum_count)
 {
@@ -143,8 +149,9 @@ void unicode_string_to_ascii(const word *source, char *destination, long maximum
 	}
 }
 
-/* the character an escape ('|' followed by character) stands for; found says
-   whether character is a known escape */
+/* Gets what an escape stands for, which is written as '|' and a character: l, r and c align the text that
+   follows to the left, right and center (the codes 0xe405 to 0xe407), n ends the line and t is a tab. An
+   unknown escape gives '|' and clears found. */
 // @retail 0x13fbd0
 long unicode_escape_character_lookup(word character, bool *found)
 {
@@ -185,7 +192,7 @@ long unicode_escape_character_lookup(word character, bool *found)
 	return result;
 }
 
-/* converts ASCII to unicode, characters above 0x7f becoming a white square */
+/* Converts ASCII to unicode. Characters above 0x7f become a white square (0x25a1). */
 // @retail 0x13fc90
 void ascii_string_to_unicode(const char *source, word *destination, long maximum_count)
 {
@@ -221,7 +228,8 @@ void ascii_string_to_unicode(const char *source, word *destination, long maximum
 	}
 }
 
-/* whether character lies in one of range_count sorted ranges (binary search) */
+/* Tells whether a character is in one of the ranges, which must be sorted. Only its low 16 bits count.
+   ranges_reference is there to match the original's code. */
 // @retail 0x13fcd0
 bool unicode_ranges_contain(long range_count, utf32 character, const unicode_range *ranges)
 {
@@ -275,8 +283,8 @@ unicode_range const g_unicode_white_space_ranges[] =
 	{ 0x3000, 0x3000 }
 };
 
-/* whether a line may break between two characters: after white space or
-   around east asian characters, unless the punctuation forbids it */
+/* Tells whether a line may break between two characters: after white space and next to an East Asian
+   character, unless one of the two is punctuation that must not end or begin a line. */
 // @retail 0x13fd20
 bool unicode_line_break_allowed(utf32 previous, utf32 character)
 {
@@ -297,9 +305,8 @@ bool unicode_line_break_allowed(utf32 previous, utf32 character)
 	return result;
 }
 
-/* whether character is an east asian one (hangul jamo, the CJK and hangul
-   blocks, compatibility ideographs, full width forms), between which a line
-   may break */
+/* Tells whether a character is East Asian, so that a line may break next to it without a space: hangul jamo,
+   the CJK and hangul blocks, the compatibility ideographs and the full width forms. */
 // @retail 0x13fd90
 bool unicode_character_is_east_asian(utf32 character)
 {
@@ -316,7 +323,7 @@ bool unicode_character_is_east_asian(utf32 character)
 	return false;
 }
 
-/* the punctuation that may not begin a line */
+/* Tells whether a character must not begin a line: closing punctuation, units and small kana. */
 // @retail 0x13fde0
 bool unicode_character_cannot_begin_line(utf32 character)
 {
@@ -341,7 +348,7 @@ bool unicode_character_cannot_begin_line(utf32 character)
 	return result;
 }
 
-/* the punctuation that may not end a line */
+/* Tells whether a character must not end a line: opening punctuation and currency signs. */
 // @retail 0x140260
 bool unicode_character_cannot_end_line(utf32 character)
 {
@@ -360,7 +367,7 @@ bool unicode_character_cannot_end_line(utf32 character)
 	return result;
 }
 
-/* whether character is in the private use area (the game's own glyphs) */
+/* Tells whether a character is in the private use area, which the game uses for codes of its own. */
 // @retail 0x140420
 bool unicode_character_is_private_use(word character)
 {
@@ -374,7 +381,9 @@ bool unicode_character_is_private_use(word character)
 	return result;
 }
 
-/* converts UTF-8 to unicode; malformed sequences are skipped */
+/* Converts UTF-8 to 16-bit characters and terminates the result, which may cost its last character. A
+   malformed sequence is skipped byte by byte. The test of value against NONE always passes, so a character
+   above 0xffff loses its high bits instead of becoming '?'. */
 // @retail 0x140440
 void utf8_string_to_utf16_string(const char *source, word *destination, long destination_count)
 {
@@ -461,7 +470,8 @@ void utf8_string_to_utf16_string(const char *source, word *destination, long des
 	}
 }
 
-/* the UTF-8 encoding of value into buffer; returns its length in bytes */
+/* Writes a character as UTF-8 and returns its length in bytes, or 0 if it is above 0x1fffff. Bytes that do
+   not fit in the buffer are left out, but the length counts them. No terminator is written. */
 // @retail 0x1405a0
 long utf8_encode_character(dword value, byte *buffer, long buffer_size)
 {

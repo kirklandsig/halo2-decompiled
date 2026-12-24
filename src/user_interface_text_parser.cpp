@@ -1,10 +1,8 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 #include "view_context_storage.h"
-/* USER_INTERFACE_TEXT_PARSER.CPP: the user interface's text parser. A
-   string's private use characters (0xe000..0xf8ff) are either glyphs (the
-   controller buttons) or stand for a value the parser fills in: the map
-   name, the game type, a player's gamertag, the time and so on. Emoticons
-   become their glyphs too. */
+/* Fills in the special characters of the texts on the screen. A character of the private use area (0xe000 to
+   0xf8ff) is either a glyph, such as a controller button, or stands for a value: the map's name, the game
+   type, a player's gamertag, the time and so on. Emoticons in a text become glyphs too. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -23,8 +21,6 @@ enum
 {
 	k_parse_buffer_length = 0x100
 };
-
-/* ---- callees ---- */
 
 struct s_name_buffer;
 void name_buffer_set(s_name_buffer *buffer, const wchar_t *name);
@@ -96,12 +92,10 @@ bool friend_request_get(s_friend_request *request);
 void friends_lists_get_user(XUID const *xuid, bool *on_friends_list, bool *is_player, dword *flags, DWORD *title_id, bool *in_session, XONLINE_FRIEND *friend_record);
 void title_name_get(wchar_t *name, long name_length, dword title_id);
 
-/* ---- data ---- */
-
 struct s_new_hud_visibility_view;
 extern s_new_hud_visibility_view *g_new_hud_state;
 
-/* the game engine globals' views the hud strings read */
+/* the parts of the hud's game state that the texts of the hud read */
 struct s_game_engine_globals_view
 {
 	byte unknown000[0x1b0];
@@ -111,7 +105,10 @@ struct s_game_engine_globals_view
 	void *scoreboard;
 };
 
-/* a controller's button layout (0x1c bytes, by input user) */
+/* The settings of a controller (0x1c bytes). buttons has the physical button of each action, in the order of
+   the button_ entries in the table below: 0 to 3 are A, B, X and Y, 4 black, 5 white, 6 and 7 the left and
+   right trigger, 8 to 11 the directional pad, 12 start, 13 back, and 14 and 15 a press of the left and right
+   stick. */
 struct s_button_layout
 {
 	byte unknown00[8];
@@ -120,7 +117,7 @@ struct s_button_layout
 	byte unknown1a[2];
 };
 
-/* the input users' button layouts (player_input_lifecycle.cpp) */
+/* starts with the settings of the four controllers */
 extern byte g_input_gamepad_globals[];
 
 /* a player (0x21c bytes) */
@@ -131,13 +128,11 @@ struct s_player_view
 	byte unknown028[0x21c - 0x28];
 };
 
-/* the strings the procedures keep (the session's last map, g_window_manager.m1228 and
-   g_window_manager.m122c, is in window_channels.h) */
+/* What the texts showed last. Some special characters show it again when the session has no value to give. */
 wchar_t g_parse_last_map_name[k_parse_buffer_length];
-/* the variant's name and, right behind it (g_parse_last_gametype_name), the game type's: parse_gametype reaches
-   the second as the end of the first, so the game build keeps them in one object. The checker's build needs two
-   symbols: with one, the compiler keeps the address in a register and 0x22d456 no longer matches.
-   verified at 0x22d456 */
+/* The name of the game type follows the name of the variant, and parse_gametype writes to it as the end of
+   the variant's name. The PC version therefore keeps both in one array. The original's code needs two
+   variables. */
 #if GAME_BUILD
 wchar_t g_parse_last_variant_name[2 * k_parse_buffer_length];
 #define g_parse_last_gametype_name (g_parse_last_variant_name + k_parse_buffer_length)
@@ -151,17 +146,15 @@ long g_parse_last_player_count;
 long g_parse_last_protocol_name_id;
 extern bool g_online_offering_has_unseen_downloads;
 
-/* the system time the clock strings show: the window manager's 16 bytes at +0x1236
-   (g_online_message_local_time) */
-
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
+#if !GAME_BUILD // The PC version keeps this in the window manager (globals.h).
 extern dword g_window_manager_time_ms;
 #endif
 
+/* Writes the text for a special character into buffer, which has room for 256 characters. string_handle is
+   the character itself, so that one procedure can serve several of them. */
 typedef void (__stdcall *text_parse_proc)(long string_handle, word *buffer);
 
-/* a special character: its name, the character and what it stands for (no
-   procedure for a glyph) */
+/* a special character: its name, its code and the procedure that writes its text (none for a glyph) */
 struct s_text_parse_entry
 {
 	const wchar_t *name;
@@ -176,6 +169,7 @@ struct s_emoticon
 	long character;
 };
 
+/* the variant of the session or, without one, the variant being edited */
 static inline s_game_variant *get_game_variant()
 {
 	s_game_variant *variant = (s_game_variant *)network_session_interface_get_data_4db0();
@@ -192,9 +186,9 @@ static inline void parse_copy(word *buffer, const wchar_t *string)
 	name_buffer_set((s_name_buffer *)buffer, string);
 }
 
-/* ---- the procedures ---- */
+/* ---- the texts of the special characters ---- */
 
-/* the characters the font can't show become a box */
+/* Turns the private use characters among the first count characters of a string into boxes. */
 // @retail 0x22d28d
 void parse_replace_missing_characters(word *string, long count)
 {
@@ -209,6 +203,8 @@ void parse_replace_missing_characters(word *string, long count)
 	}
 }
 
+/* The name of the session's map, which is a campaign level or a multiplayer map. Without one it is the
+   campaign level chosen last in the menus, or else the name shown last. */
 // @retail 0x22d5a7
 void __stdcall parse_mapname(long string_handle, word *buffer)
 {
@@ -267,6 +263,8 @@ done:
 	parse_copy(buffer, g_parse_last_map_name);
 }
 
+/* The game type of the session's variant or of the variant being edited. The numbers of engine_type are 1
+   capture the flag, 2 slayer, 3 oddball, 4 king of the hill, 7 juggernaut, 8 territories and 9 assault. */
 // @retail 0x22d456
 void __stdcall parse_gametype(long string_handle, word *buffer)
 {
@@ -314,6 +312,7 @@ void __stdcall parse_gametype(long string_handle, word *buffer)
 done:
 	parse_copy(buffer, g_parse_last_gametype_name);
 }
+
 // @retail 0x22d503
 void __stdcall parse_variant(long string_handle, word *buffer)
 {
@@ -321,6 +320,7 @@ void __stdcall parse_variant(long string_handle, word *buffer)
 	parse_copy(buffer, g_parse_last_variant_name);
 }
 
+/* The name of the session's matchmaking hopper, or of the last one it had. */
 // @retail 0x22d52e
 void __stdcall parse_hopper_name(long string_handle, word *buffer)
 {
@@ -337,6 +337,7 @@ void __stdcall parse_hopper_name(long string_handle, word *buffer)
 	}
 }
 
+/* The description of the same hopper as in parse_hopper_name. */
 // @retail 0x22d566
 void __stdcall parse_hopper_description(long string_handle, word *buffer)
 {
@@ -353,6 +354,8 @@ void __stdcall parse_hopper_description(long string_handle, word *buffer)
 	}
 }
 
+/* Whether the motion sensor is on. The volatile parameter here and in the next function matches the
+   original's code. */
 // @retail 0x22d62b
 void __stdcall parse_motion_sensor_enabled(long string_handle, word *volatile buffer)
 {
@@ -391,12 +394,15 @@ void __stdcall parse_nothing(long string_handle, word *buffer)
 {
 }
 
+/* This always shows one and the same text, which is also the name of the second difficulty. */
 // @retail 0x22d67c
 void __stdcall parse_weapon_set(long string_handle, word *buffer)
 {
 	ui_definition_get_string(0x60000b8, buffer);
 }
 
+/* The profile name of one of the four local players or, for any other character, of the profile being edited.
+   string_handle is reused for the profile's index, which is not needed. */
 // @retail 0x22d68f
 void __stdcall parse_player_profile_name(long string_handle, word *buffer)
 {
@@ -429,6 +435,8 @@ void __stdcall parse_player_profile_name(long string_handle, word *buffer)
 	player_slot_get_profile(player, &profile, &string_handle);
 	parse_copy(buffer, (wchar_t *)&profile.data[2]);
 }
+
+/* The gamertag of one of the four local players. */
 // @retail 0x22d6ee
 void __stdcall parse_player_gamertag(long string_handle, word *buffer)
 {
@@ -454,6 +462,7 @@ void __stdcall parse_player_gamertag(long string_handle, word *buffer)
 	ascii_string_to_unicode((const char *)&identity[3], buffer, k_parse_buffer_length);
 }
 
+/* The minutes and seconds until the lobby's game starts. */
 // @retail 0x22d730
 void __stdcall parse_countdown(long string_handle, word *buffer)
 {
@@ -470,6 +479,7 @@ void __stdcall parse_countdown(long string_handle, word *buffer)
 	}
 }
 
+/* The seconds until a matchmaking game starts. */
 // @retail 0x22d775
 void __stdcall parse_matchmaking_countdown(long string_handle, word *buffer)
 {
@@ -485,6 +495,7 @@ void __stdcall parse_matchmaking_countdown(long string_handle, word *buffer)
 	}
 }
 
+/* A glyph while there is downloadable content that nobody has looked at, otherwise nothing. */
 // @retail 0x22d7a1
 void __stdcall parse_new_content(long string_handle, word *buffer)
 {
@@ -498,6 +509,7 @@ void __stdcall parse_new_content(long string_handle, word *buffer)
 	}
 }
 
+/* How much of the chosen campaign level's map has been copied, in percent. */
 // @retail 0x22d7ce
 void __stdcall parse_map_load_percent(long string_handle, word *buffer)
 {
@@ -511,6 +523,7 @@ void __stdcall parse_map_load_percent(long string_handle, word *buffer)
 	unicode_string_format(buffer, (const word *)L"%d", (long)(progress * 100.0f));
 }
 
+/* The name of the player who holds up the lobby's countdown. */
 // @retail 0x22d80b
 void __stdcall parse_name_of_last_person_to_delay_countdown(long string_handle, word *buffer)
 {
@@ -527,6 +540,7 @@ void __stdcall parse_name_of_last_person_to_delay_countdown(long string_handle, 
 	}
 }
 
+/* The name of the party's leader, or the one shown last. */
 // @retail 0x22d82f
 void __stdcall parse_leader(long string_handle, word *buffer)
 {
@@ -544,7 +558,8 @@ void __stdcall parse_leader(long string_handle, word *buffer)
 	parse_copy(buffer, g_parse_last_leader_name);
 }
 
-/* the quality of service values */
+/* The results of the network test: probes sent and received, round trip times, bandwidths divided by 1024,
+   the number of machines it allows and the type of address translation. Without results all of them are 0. */
 // @retail 0x22d85f
 void __stdcall parse_qos(long string_handle, word *buffer)
 {
@@ -609,6 +624,7 @@ print_real:
 	unicode_string_format(buffer, (const word *)L"%d", value);
 }
 
+/* The kind of network and game of the lobby (session_lobby_get_mode), or the one shown last. */
 // @retail 0x22d93b
 void __stdcall parse_active_multiplayer_protocol(long string_handle, word *buffer)
 {
@@ -643,18 +659,21 @@ void __stdcall parse_active_multiplayer_protocol(long string_handle, word *buffe
 unchanged:
 	ui_definition_get_string(g_parse_last_protocol_name_id, buffer);
 }
+
+/* The gamertag of the user who opened the online menu. */
 // @retail 0x22d99e
 void __stdcall parse_live_ui_driver_gamertag(long string_handle, word *buffer)
 {
 #if GAME_BUILD
-	/* the name in the player record the window manager keeps at its +0xe94 (0x54e42c); only in retail's image is that
-	   0x54e438, which in another program is some other memory */
+	/* The original's code has the address of the gamertag as a number, which is right only in the original's
+	   memory. The PC version names the field. */
 	ascii_string_to_unicode((const char *)&g_window_manager.online_menu_user.data[3], buffer, k_parse_buffer_length);
 #else
 	ascii_string_to_unicode((const char *)0x54e438, buffer, k_parse_buffer_length);
 #endif
 }
 
+/* The name of the clan of the user who opened the online menu. */
 // @retail 0x22d9b4
 void __stdcall parse_live_ui_driver_clan_name(long string_handle, word *buffer)
 {
@@ -678,6 +697,7 @@ void __stdcall parse_hud_quantity(long string_handle, word *buffer)
 	unicode_string_format(buffer, (const word *)L"%d", quantity);
 }
 
+/* The name of the player who betrayed the one whose hud is drawn, or ?? without one. */
 // @retail 0x22da0d
 void __stdcall parse_hud_betraying_player(long string_handle, word *buffer)
 {
@@ -699,12 +719,14 @@ void __stdcall parse_hud_betraying_player(long string_handle, word *buffer)
 	}
 }
 
+/* The own score, the rival's score, the variant's name or the clock, as the hud shows them. */
 // @retail 0x22da65
 void __stdcall parse_hud_scoreboard(long string_handle, word *buffer)
 {
 	new_hud_get_score_text(string_handle, (s_name_buffer *)buffer);
 }
 
+/* The round clock, in multiplayer games only (state 2). */
 // @retail 0x22da75
 void __stdcall parse_ge_round_time_left(long string_handle, word *buffer)
 {
@@ -717,6 +739,7 @@ void __stdcall parse_ge_round_time_left(long string_handle, word *buffer)
 	}
 }
 
+/* The gamertag of the player that the online screens act on, the target player. */
 // @retail 0x22daa5
 void __stdcall parse_target_player_gamertag(long string_handle, word *buffer)
 {
@@ -731,6 +754,8 @@ void __stdcall parse_target_player_gamertag(long string_handle, word *buffer)
 	}
 }
 
+/* The number of players in the party or in the match, whichever is larger. There is one text for each number
+   from 0 to 16. The count does not go back to 0: the text shown last stays instead. */
 // @retail 0x22dad1
 void __stdcall parse_game_player_count(long string_handle, word *buffer)
 {
@@ -769,6 +794,7 @@ void __stdcall parse_game_player_count(long string_handle, word *buffer)
 	ui_definition_get_string(names[g_parse_last_player_count], buffer);
 }
 
+/* The name of the campaign level that the session is set to. */
 // @retail 0x22db96
 void __stdcall parse_coop_level_name(long string_handle, word *buffer)
 {
@@ -788,6 +814,7 @@ void __stdcall parse_coop_level_name(long string_handle, word *buffer)
 	}
 }
 
+/* The description of the campaign level that the session is set to. */
 // @retail 0x22dbe0
 void __stdcall parse_coop_level_description(long string_handle, word *buffer)
 {
@@ -807,6 +834,7 @@ void __stdcall parse_coop_level_description(long string_handle, word *buffer)
 	}
 }
 
+/* The difficulty of the session's campaign game. A session without one shows the second difficulty. */
 // @retail 0x22dc2a
 void __stdcall parse_coop_difficulty(long string_handle, word *buffer)
 {
@@ -833,7 +861,9 @@ void __stdcall parse_coop_difficulty(long string_handle, word *buffer)
 	ui_definition_get_string(name_id, buffer);
 }
 
-/* sizes in blocks */
+/* The size of a saved game file, or of all that the game needs, in storage blocks. The entry
+   saved_film_blocks (0xe436) shows a fixed number; the size of a film belongs to saved_game_size (0xe444). A
+   playlist (0xe435) has no case here and shows 0. */
 // @retail 0x22dc68
 void __stdcall parse_blocks(long string_handle, word *buffer)
 {
@@ -860,6 +890,7 @@ void __stdcall parse_blocks(long string_handle, word *buffer)
 	unicode_string_format(buffer, (const word *)L"%d", blocks);
 }
 
+/* The left or right stick in motion: three glyphs take turns, each for a third of half a second. */
 // @retail 0x22e1ed
 void __stdcall parse_animating_thumbstick(long string_handle, word *buffer)
 {
@@ -915,6 +946,8 @@ void __stdcall parse_animating_thumbstick(long string_handle, word *buffer)
 	parse_copy(buffer, character);
 }
 
+/* Gives the physical button of an action. The action NONE fires the second weapon: its button is the left
+   trigger if the right one fires the first weapon, and otherwise the right trigger. */
 PRIVATE __forceinline long parse_button_resolve_binding(s_button_layout const *layout, char index)
 {
 	if (index != NONE)
@@ -924,6 +957,8 @@ PRIVATE __forceinline long parse_button_resolve_binding(s_button_layout const *l
 	return 7;
 }
 
+/* The glyph of the button that does an action, in the settings of the player whose view is being drawn. A
+   press of a stick shows as the stick in motion. The pointer to a pointer matches the original's code. */
 // @retail 0x22dcbc
 void __stdcall parse_button(long string_handle, word *buffer)
 {
@@ -1066,6 +1101,7 @@ void __stdcall parse_button(long string_handle, word *buffer)
 	}
 }
 
+/* The glyph of the stick that moves (0xe456) or looks (0xe457). The layouts 1 and 3 swap the two sticks. */
 // @retail 0x22df04
 void __stdcall parse_stick(long string_handle, word *buffer)
 {
@@ -1126,8 +1162,7 @@ void __stdcall parse_stick(long string_handle, word *buffer)
 }
 
 #pragma pack(push, 4)
-/* the player a screen targets, as the window manager keeps it (0x78
-   bytes) */
+/* the target player, as the window manager keeps it (0x78 bytes); type is 1 for a player, 2 for a friend */
 struct s_target_player
 {
 	long type;
@@ -1135,7 +1170,7 @@ struct s_target_player
 	byte unknown0c[0x78 - 0xc];
 };
 
-/* a player's identity (0x6a2 bytes) and clan (0x92 bytes) */
+/* the clan of the target player (0x6a2 bytes); xuid is 0 when there is none */
 #pragma pack(push, 2)
 struct s_player_identity_view
 {
@@ -1145,6 +1180,7 @@ struct s_player_identity_view
 };
 #pragma pack(pop)
 
+/* a player's membership of a clan (0x92 bytes); level is the player's rank, 0 to 3 */
 struct s_clan_view
 {
 	unsigned __int64 clan_id;
@@ -1154,6 +1190,7 @@ struct s_clan_view
 };
 #pragma pack(pop)
 
+/* The name of the target player's clan. */
 // @retail 0x22dfa9
 void __stdcall parse_target_player_clan_name(long string_handle, word *buffer)
 {
@@ -1184,6 +1221,7 @@ selected:
 	}
 }
 
+/* The name of the title that the target player is playing. */
 // @retail 0x22e001
 void __stdcall parse_target_player_game_title_name(long string_handle, word *buffer)
 {
@@ -1218,6 +1256,7 @@ selected:
 	}
 }
 
+/* The target player's rank in the clan. */
 // @retail 0x22e06c
 void __stdcall parse_target_player_clan_level(long string_handle, word *buffer)
 {
@@ -1247,6 +1286,7 @@ void __stdcall parse_target_player_clan_level(long string_handle, word *buffer)
 	ui_definition_get_string(name_id, buffer);
 }
 
+/* The rank in the clan of the user who opened the online menu. */
 // @retail 0x22e0df
 void __stdcall parse_live_ui_driver_clan_level(long string_handle, word *buffer)
 {
@@ -1274,6 +1314,8 @@ void __stdcall parse_live_ui_driver_clan_level(long string_handle, word *buffer)
 	ui_definition_get_string(name_id, buffer);
 }
 
+/* The time and date here and below are those at which the online message on the screen was sent. The hour
+   goes from 0 to 23, or for 0xe43e to 12; midnight is 0 there as well. */
 // @retail 0x22e148
 void __stdcall parse_hour(long string_handle, word *buffer)
 {
@@ -1313,6 +1355,7 @@ void __stdcall parse_year(long string_handle, word *buffer)
 
 /* ---- the tables ---- */
 
+/* the emoticons and their glyphs, some of which are the game's own (0xe000 to 0xe004) */
 const s_emoticon g_parse_emoticon_table[] =
 {
 	{ L":)", 0x263b },
@@ -1467,6 +1510,7 @@ extern wchar_t const g_parse_new_content_token[] = L"new-content";
 extern wchar_t const g_parse_map_load_percent_token[] = L"map_load_percent";
 extern wchar_t const g_parse_dual_fire_binding_token[] = L"button_dual_fire";
 
+/* all special characters; one without a procedure is a glyph and stays in the text */
 s_text_parse_entry g_ui_text_substitutions_table[] =
 {
 	{ g_parse_ampersand_name, 0x26, 0 },
@@ -1602,8 +1646,9 @@ s_text_parse_entry g_ui_text_substitutions_table[] =
 	{ g_parse_dual_fire_binding_token, 0xe45e, parse_button }
 };
 
-/* fills in the string's special characters and emoticons, as long as the
-   string stays shorter than the maximum length */
+/* Replaces the special characters and emoticons of a string by their texts. A text is left out if the string
+   would reach maximum_length with it. After a replacement the search goes on at the text's second character,
+   so what was put in is searched too. After an empty text it passes over one character of the string. */
 // @retail 0x22d2ee
 void parse_text_substitutions(word *string, long maximum_length)
 {
@@ -1668,7 +1713,7 @@ replace:
 	}
 }
 
-/* parses a string in place */
+/* Fills in a string of at most 255 characters, in place. */
 // @retail 0x22d2b7
 void parse_text(word *string)
 {

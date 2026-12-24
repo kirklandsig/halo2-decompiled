@@ -1,10 +1,9 @@
 // @flags /O2 /Gr
-/* PHYSICS_PART_TABLES.CPP: the shape objects that biped ('bipd', at +0x264)
-   and creature ('crea', at +0xd4) tags hold in place in three blocks
-   (map_physics_shapes.cpp constructs them after the tags load). The objects
-   have virtual functions, so they must be constructed where they lie;
-   simulation_object_motion.cpp asks the first one for its shape type (7) and its
-   radius at +0xc. */
+/* The collision shapes that biped (at +0x264) and creature (at +0xd4) tags hold in three blocks: the first
+   and third have spheres, each with a shape that places it, and the second has capsules. The shapes have
+   virtual functions, so map_construct_physics_shapes has them constructed where they lie. Those functions
+   call the ones of the physics library's own sphere, capsule and transform shapes, which have the same
+   layout. */
 
 #include "base_definitions.h"
 #include "ai_clumps.h"
@@ -14,7 +13,8 @@
 #include "havok_sphere_cast.h"
 #include <new>
 
-/* the destructors are never called: the objects live in tag data */
+/* The destructors never run, because the shapes lie in tag data. */
+
 // @retail 0x1c2370 deleting
 c_part_a::~c_part_a()
 {
@@ -33,7 +33,7 @@ c_part_c::~c_part_c()
 	__assume(0);
 }
 
-/* the three blocks, at +0x20 of the tag's physics data */
+/* a tag's physics data, with the three blocks */
 struct s_part_table
 {
 	byte unknown00[0x20];
@@ -48,7 +48,6 @@ struct s_part_table
 	c_part *get_shape(long index);
 };
 
-/* constructs every shape of the three blocks in place */
 // @retail 0x1c2390
 void s_part_table::construct_shapes()
 {
@@ -72,8 +71,7 @@ void s_part_table::construct_shapes()
 	}
 }
 
-/* the shape of the given element: from the second block when it has any,
-   otherwise the second shape of the third block's pair */
+/* The capsule of the given index, or the placed sphere of the third block when the tag has no capsules. */
 // @retail 0x1c2460
 c_part *s_part_table::get_shape(long index)
 {
@@ -84,8 +82,7 @@ c_part *s_part_table::get_shape(long index)
 	return &pairs_b[index].b;
 }
 
-
-// The radius-only tag shape uses the sphere operations at 0x4554c0.
+// The tag sphere uses the library's sphere functions; the types below are views of it for those calls.
 struct s_havok_sphere_placement;
 struct s_havok_sphere_type;
 struct c_havok_sphere_type_source
@@ -201,6 +198,7 @@ void c_part_a::get_first_vertex(__m128 *out) const
 	((c_havok_centered_sphere const *)this)->havok_sphere_get_first_vertex(out);
 }
 
+// The tag capsule as the library's capsule functions see it.
 struct s_havok_capsule_type;
 struct c_havok_capsule_type_source
 {
@@ -241,7 +239,7 @@ void c_part_c::gather(unsigned short const *offsets, int count, __m128 *out) con
 	((c_convex_shape const *)this)->c_convex_shape::gather(offsets, count, out);
 }
 
-
+// The shape that places another one, as the library's transform shape functions see it.
 struct s_havok_transform_shape_type;
 struct c_havok_transform_type_source
 {
@@ -267,7 +265,7 @@ public:
 	__m128 field_40;
 
 	void havok_transform_shape_get_description(s_havok_transform_shape_values *out) const;
-	void havok_transform_shape_get_bounds(s_extent_transform const *transform, long arg_1, long arg_2);
+	void havok_transform_shape_get_bounds(s_extent_transform const *transform, long tolerance_bits, long bounds_address);
 };
 
 typedef char assert_transform_query_child[
@@ -285,6 +283,7 @@ long c_part_b::shape_kind() const
 	return ((c_havok_transform_shape_kind *)this)->havok_transform_shape_get_kind();
 }
 
+// The library function takes the tolerance as the bits of a long; the union passes them unchanged.
 void c_part_b::get_bounds(s_extent_transform const *transform, float tolerance, __m128 *bounds)
 {
 	union { float value; long bits; } distance;

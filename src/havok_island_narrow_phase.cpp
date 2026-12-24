@@ -1,8 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the narrow phase over a list of
-// pairs: every pair with an agent is asked for its contacts into a scratch
-// array, and when it finds any they are passed on to the agent's handler;
-// bracketed by two marks in the timing stream.
+// The narrow phase tests overlapping pairs for contacts and sends each nonempty result to
+// the pair's handler. The world can also request a search for the time of contact.
 #include "havok_referenced_objects.h"
 #include "havok_timer_marks.h"
 
@@ -29,8 +27,6 @@ struct s_havok_contact_buffer_entry
 	char bytes[0x30];
 };
 
-// an array of 48-byte elements whose storage comes from the allocator's
-// stack area (src/havok_contact_stack_storage.cpp)
 struct s_havok_contact_scratch_array
 {
 	s_havok_contact_buffer_entry *data;
@@ -52,11 +48,11 @@ struct s_havok_stack_contact_array : s_havok_contact_scratch_array
 	s_havok_contact_buffer_entry *stack_block;
 	long stack_capacity;
 
+	// havok_contact_stack_storage.cpp allocates 48-byte entries from the allocator's stack.
 	s_havok_stack_contact_array(long capacity);
 	~s_havok_stack_contact_array();
 };
 
-// where a pair's contacts are gathered (16-byte aligned)
 struct s_havok_narrow_phase_output
 {
 	s_havok_contact_scratch_array *results;
@@ -70,7 +66,6 @@ public:
 	virtual void slot_0() {}
 	virtual void slot_1() {}
 	virtual void slot_2() {}
-	// the contacts found for a pair
 	virtual void handle(s_havok_narrow_phase_collidable *a, s_havok_narrow_phase_collidable *b, void const *input, s_havok_narrow_phase_output *contacts) {}
 };
 
@@ -81,14 +76,13 @@ public:
 	virtual void slot_1() {}
 	virtual void slot_2() {}
 	virtual void slot_3() {}
-	// the pair's contacts
 	virtual void find_contacts(s_havok_narrow_phase_collidable *a, s_havok_narrow_phase_collidable *b, void const *input, s_havok_narrow_phase_output *contacts) {}
 
 	long field_4;
 	c_havok_pair_contact_listener *handler;
 };
 
-// a pair: the two objects (each held by its part at +0x10) and their agent
+// Each endpoint points 16 bytes into its collidable.
 struct s_havok_narrow_phase_pair
 {
 	char *a;
@@ -97,8 +91,6 @@ struct s_havok_narrow_phase_pair
 	long field_c;
 };
 
-// the world the narrow phase belongs to, with a flag at +0x23e that picks
-// which of two ways it runs
 struct s_havok_narrow_phase_settings
 {
 	char unknown0[0x23e];
@@ -120,7 +112,8 @@ public:
 	void havok_island_detect_collisions(void const *step, void const *input);
 };
 
-// Asks the agent of each pair for contacts and passes any found to the receiver of that agent.
+// The timed pass skips pairs without agents. It reuses a 16-byte aligned output record and
+// a buffer with room for 64 contacts initially.
 // @retail 0x317c00
 void c_havok_island_narrow_phase::havok_narrow_phase_collide_pairs(void const *input)
 {
@@ -153,8 +146,8 @@ struct s_havok_island_overflow_state;
 void __cdecl havok_narrow_phase_track(void *context);
 void __cdecl havok_narrow_phase_end_tracking(s_havok_island_overflow_state *state);
 
-// runs a step: the step's setup, then the narrow phase one of two ways as
-// the world's flag says, all inside the object's guard
+// Overflow tracking covers both the broad phase and the selected narrow phase. A change in
+// overflow memory use marks the island for recovery.
 // @retail 0x317d30
 void c_havok_island_narrow_phase::havok_island_detect_collisions(void const *step, void const *input)
 {

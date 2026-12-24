@@ -1,3 +1,6 @@
+// A tree shape holds references to a collection of child shapes and the tree that indexes them.
+// The collection supplies the overall bounds. Ray casts and overlap queries use the tree to
+// find individual children by key.
 #ifndef HAVOK_TREE_SHAPE_H
 #define HAVOK_TREE_SHAPE_H
 
@@ -39,6 +42,7 @@ struct c_shape_reference_base : c_a
 		field_8_long = info.user_value;
 	}
 
+	// The shape description stores these four bytes as a single user value.
 	union
 	{
 		long field_8_long;
@@ -46,6 +50,7 @@ struct c_shape_reference_base : c_a
 	};
 };
 
+// Shape type 3 supplies the common interface for queries against a tree of children.
 struct c_shape_reference : c_shape_reference_base
 {
 	c_shape_reference() {}
@@ -62,6 +67,8 @@ struct c_shape_reference : c_shape_reference_base
 	virtual long v5() { return 3; }
 	virtual void get_bounds(s_havok_bounds_transform const &transform, float tolerance, s_havok_local_bounds &bounds) const = 0;
 	virtual float reach(__m128 const &direction) const;
+
+	// A ray cast keeps the closest hit. The callback form reports hits as the tree visits them.
 	virtual s_havok_tree_cast_answer cast_ray(void const *ray, void *output) = 0;
 	virtual void collect_hits(s_havok_shape_ray const *ray, s_havok_ray_context *output, c_collision_instance_query *callback) = 0;
 	virtual void query_sphere(const __m128 *sphere, s_surface_key_array *keys) = 0;
@@ -73,10 +80,11 @@ struct c_shape_reference : c_shape_reference_base
 	}
 };
 
+// Shape type 0x13 uses a tree stored as a stream of commands.
 struct c_shape_library_base_a : c_shape_reference
 {
 	c_shape_library_base_a() {}
-	c_shape_library_base_a(c_havok_reference_counted *arg_0, long arg_1);
+	c_shape_library_base_a(c_havok_reference_counted *collection, long tree_code);
 	c_shape_library_base_a(s_havok_tree_shape_description const &info);
 	virtual ~c_shape_library_base_a();
 	virtual void *v3() { return &g_havok_tree_shape_type; }
@@ -90,6 +98,7 @@ struct c_shape_library_base_a : c_shape_reference
 	virtual void query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance, s_surface_key_array *keys);
 	virtual void query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys);
 
+	// The description holds the tree handle. Queries read the same tree that the destructor releases.
 	union
 	{
 		long handle;

@@ -1,4 +1,4 @@
-/* VECTOR_MAGNITUDES.H: 2d vector type */
+/* The planar vector type, its length, and the scaling to unit length. */
 
 #ifndef VECTOR_MAGNITUDES_H
 #define VECTOR_MAGNITUDES_H
@@ -12,14 +12,13 @@ union vector2f
 	struct { real i, j; };
 };
 
-/* the length of a 2-D vector, and the vector made unit length (0 when it is
-   shorter than 0.0001); src/actor_behavior_formation.cpp and src/actor_targeting.cpp
-   share them, so they live here */
 inline real magnitude2d(vector2f const *v)
 {
 	return (real)sqrt(v->i * v->i + v->j * v->j);
 }
 
+/* makes the vector unit length and returns the length it had; a vector shorter than 0.0001 stays as it is
+   and gives 0 */
 inline real normalize2d_fast(vector2f *v)
 {
 	real magnitude = magnitude2d(v);

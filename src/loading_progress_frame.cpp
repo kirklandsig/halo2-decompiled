@@ -1,4 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
+/* While a map loads without a movie, the game draws the progress text on a dark blue background.
+   Each frame also keeps the network session running. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include <xtl.h>
@@ -14,14 +17,14 @@ extern c_packet_link *g_network_packet_transport;
 
 typedef void (__stdcall *t_aux_view_callback)(void *context);
 void render_frame_with_callback(point3f const *position, t_aux_view_callback callback, void *context);
-void __stdcall loading_progress_on_frame_draw(real const *arg_0);
+void __stdcall loading_progress_on_frame_draw(real const *progress);
 
 static __forceinline void draw_progress_frame(point3f const *color, real progress)
 {
     render_frame_with_callback(color, (t_aux_view_callback)loading_progress_on_frame_draw, &progress);
 }
 
-/* keeps the network and the screen alive while showing a progress value */
+/* All packets received in this frame share one timestamp. The callback gets the fraction copied. */
 // @retail 0x12b6f0
 void loading_progress_frame_draw(real progress)
 {

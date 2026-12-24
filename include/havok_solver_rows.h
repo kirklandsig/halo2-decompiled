@@ -1,10 +1,12 @@
+// Constraint builders use body transforms and mass properties to write Jacobian rows and
+// solver operations for joint pivots, friction and limits.
 #ifndef HAVOK_SOLVER_ROWS_H
 #define HAVOK_SOLVER_ROWS_H
 #include <xmmintrin.h>
 #include <stddef.h>
 
-// The body prefix read by the solver builders. The fourth inverse-inertia
-// lane holds inverse mass; the transform starts with its position vector.
+// The fourth component of inverse inertia holds inverse mass. The transform starts with the center
+// position followed by the three rotation vectors.
 struct s_havok_jacobian_body_input
 {
 	unsigned char unknown00[12];

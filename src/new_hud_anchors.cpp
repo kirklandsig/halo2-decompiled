@@ -1,6 +1,6 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* NEW_HUD_ANCHORS.CPP: a hud anchor's screen point: a corner or the centre
-   of the view's bounds, or a projected world point */
+/* Finds the screen points that hud widgets are placed from: the corners of the view, its center, or the
+   target a weapon locks on to. */
 
 #include "view_context_storage.h"
 #include "base_definitions.h"
@@ -19,7 +19,7 @@ struct s_new_hud_anchor_view
 	byte *anchor;
 };
 
-/* the anchor record: two flags, then a world point at +0xb4 */
+/* the parts of the hud status record read here: the state of a target lock and the position of the target */
 struct s_hud_lock_anchor_view
 {
 	byte unknown00[0xad];
@@ -38,7 +38,9 @@ long player_get_index(long local_player_index);
 long camera_get_view_type(long index);
 s_player_state *camera_observer_player_get_view_state(long index);
 
-// Gets the screen point of an anchor: a corner, the center at the height of the aim, or a locked target.
+// Gets the screen point of an anchor. 0 to 3 are the corners: top right, top left, bottom left, bottom right.
+// 4 is the center; for a player with a unit in first person, its height is that of a projected point ahead of
+// the camera. Any other anchor is the locked target, or a point far off the screen when there is none.
 // @retail 0x1396c7
 void new_hud_get_anchor_position(long a, point2f *point)
 {

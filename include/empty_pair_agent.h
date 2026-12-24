@@ -1,3 +1,6 @@
+// Havok (third-party physics library): the pair agent for two shapes that do not collide. It answers every
+// query with nothing.
+
 #ifndef EMPTY_PAIR_AGENT_H
 #define EMPTY_PAIR_AGENT_H
 #include "shape_pair_queries.h"
@@ -8,8 +11,8 @@ public:
 	c_havok_empty_agent_base() : c_shape_pair_queries(0) {}
 };
 
-// Retail 0x41357c. The shared empty agent accepts every query without
-// adding a result. Releasing a list entry leaves this singleton alive.
+// The one shared empty agent (havok_get_empty_pair_agent). It accepts every query without adding a result,
+// and cleanup does nothing, so it stays alive when a list that holds it lets it go.
 class c_havok_empty_pair_agent : public c_havok_empty_agent_base
 {
 public:
@@ -21,6 +24,7 @@ public:
 	virtual void cleanup();
 };
 
+// The place of the shared agent in static memory.
 struct s_havok_empty_agent_storage
 {
 	c_havok_empty_pair_agent agent;

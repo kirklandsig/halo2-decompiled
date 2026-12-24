@@ -1,3 +1,8 @@
+// @flags /O2 /arch:SSE /Gr
+/* How a biped is kept the same on all machines of a network game: the methods of c_unit_type that make,
+   write, read, compare and apply its creation data and its state. The rest of the class is in
+   simulation_unit_events.cpp. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_types_21_1.h"
@@ -6,16 +11,25 @@
 #include <math.h>
 #include <string.h>
 
-// @flags /O2 /arch:SSE /Gr
-
 struct s_player_appearance;
-void player_appearance_encode(s_bitstream *arg_0, s_player_appearance const *arg_1);
-bool player_appearance_decode(s_bitstream *arg_0, s_player_appearance *arg_1);
+void player_appearance_encode(s_bitstream *stream, s_player_appearance const *appearance);
+bool player_appearance_decode(s_bitstream *stream, s_player_appearance *appearance);
 struct s_effect_owner;
-void object_placement_set_defaults(void *arg_0, long arg_1, long arg_2, s_effect_owner const *arg_3);
-bool game_engine_get_player_colors(s_player_appearance const *arg_0, short arg_1, color3f *arg_2);
-void __stdcall unit_strip_weapons(long arg_0);
+void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
+bool game_engine_get_player_colors(s_player_appearance const *appearance, short team_index, color3f *colors);
+void __stdcall unit_strip_weapons(long unit_index);
 
+/* The replicated state of a unit (0xf8 bytes). What comes before controlling_player_index is the state that
+   all objects share. Each group of fields has a bit in the update flags:
+   0 to 9    the shared state
+   10        the player or the actor that controls the unit; at most one of them is set, -1 means none
+   11        the vehicle, as an entity identifier, and the seat the unit has in it
+   12        the direction the unit wants to aim in
+   13        the weapons the unit wants to hold: the number of the choice and a slot for each hand
+   14 to 17  what is in each of the four weapon slots: the definition and the objective number (0 to 8 or -1)
+   18 to 21  the rounds and the heat of the weapon in each slot
+   22        the grenades: a count for each of the two types
+   23        the camouflage; the third byte of grenade_counts tells whether it is on */
 struct s_unit_entity_update
 {
     byte field_0[0xc];
@@ -44,121 +58,131 @@ struct s_unit_entity_update
     real camouflage_fade_rate;
 };
 
+// Tells whether two states are equal at the precision they are sent with, and clears the compared fields in
+// both. The limits are one step of the heat in 7 bits (1/126) and of the camouflage values in 6 bits (1/62).
 // @retail 0x9eac0
-bool c_unit_type::v16(long arg_0, long arg_1, long arg_2)
+bool c_unit_type::v16(long first_state, long second_state, long unused)
 {
-    s_unit_entity_update *local_0 = (s_unit_entity_update *)arg_0;
-    s_unit_entity_update *local_1 = (s_unit_entity_update *)arg_1;
-    bool local_2 = simulation_object_states_match(arg_0, arg_1, this) && local_0->desired_aim_direction.quantized_equal(&local_1->desired_aim_direction);
-    local_1->desired_aim_direction = *g_real_math_zero_vector3d;
-    local_0->desired_aim_direction = *g_real_math_zero_vector3d;
-    long local_3 = 0;
+    s_unit_entity_update *first_update = (s_unit_entity_update *)first_state;
+    s_unit_entity_update *second_update = (s_unit_entity_update *)second_state;
+    bool result = simulation_object_states_match(first_state, second_state, this) && first_update->desired_aim_direction.quantized_equal(&second_update->desired_aim_direction);
+    second_update->desired_aim_direction = *g_real_math_zero_vector3d;
+    first_update->desired_aim_direction = *g_real_math_zero_vector3d;
+    long slot_index = 0;
     do
     {
-        local_2 = local_2 && fabs(local_1->weapons[local_3].heat - local_0->weapons[local_3].heat) < 0.007936508394777775f;
-        local_1->weapons[local_3].heat = 0.0f;
-        local_0->weapons[local_3].heat = 0.0f;
-        ++local_3;
-    } while (local_3 < 4);
-    local_2 = local_2 && fabs(local_1->camouflage_strength - local_0->camouflage_strength) < 0.016129031777381897f;
-    local_1->camouflage_strength = 0.0f;
-    local_0->camouflage_strength = 0.0f;
-    local_2 = local_2 && fabs(local_1->camouflage_fade_rate - local_0->camouflage_fade_rate) < 0.016129031777381897f;
-    local_1->camouflage_fade_rate = 0.0f;
-    local_0->camouflage_fade_rate = 0.0f;
-    return local_2;
+        result = result && fabs(second_update->weapons[slot_index].heat - first_update->weapons[slot_index].heat) < 0.007936508394777775f;
+        second_update->weapons[slot_index].heat = 0.0f;
+        first_update->weapons[slot_index].heat = 0.0f;
+        ++slot_index;
+    } while (slot_index < 4);
+    result = result && fabs(second_update->camouflage_strength - first_update->camouflage_strength) < 0.016129031777381897f;
+    second_update->camouflage_strength = 0.0f;
+    first_update->camouflage_strength = 0.0f;
+    result = result && fabs(second_update->camouflage_fade_rate - first_update->camouflage_fade_rate) < 0.016129031777381897f;
+    second_update->camouflage_fade_rate = 0.0f;
+    first_update->camouflage_fade_rate = 0.0f;
+    return result;
 }
 
+// Reads the creation data: the part that all objects share, the colors and emblem, and the team, or -1.
+// Returns false if the stream ended early or a part is not valid.
 // @retail 0x9de20
-bool c_unit_type::v13(long arg_0, s_entity_info *arg_1, s_bitstream *arg_2)
+bool c_unit_type::v13(long data_size, s_entity_info *info, s_bitstream *stream)
 {
-    bool local_0 = simulation_object_read_creation(arg_1, arg_2, this);
-    bool local_1 = player_appearance_decode(arg_2, (s_player_appearance *)((byte *)arg_1 + 0x10));
-    short *local_2 = (short *)((byte *)arg_1 + 0x20);
-    if (bitstream_read_flag(arg_2))
-        *local_2 = (short)bitstream_read_number(arg_2, 4);
+    bool is_object_valid = simulation_object_read_creation(info, stream, this);
+    bool is_appearance_valid = player_appearance_decode(stream, (s_player_appearance *)((byte *)info + 0x10));
+    short *team_index = (short *)((byte *)info + 0x20);
+    if (bitstream_read_flag(stream))
+        *team_index = (short)bitstream_read_number(stream, 4);
     else
-        *local_2 = -1;
-    if (arg_2->bit_position > arg_2->size_in_bytes * 8 || !local_0 || !local_1)
+        *team_index = -1;
+    if (stream->bit_position > stream->size_in_bytes * 8 || !is_object_valid || !is_appearance_valid)
         return false;
     return true;
 }
 
+// Writes the creation data that v13 reads. The team follows a bit that tells whether there is one.
 // @retail 0x9dd70
-void c_unit_type::v12(long arg_0, s_entity_info *arg_1, long arg_2, s_bitstream *arg_3)
+void c_unit_type::v12(long data_size, s_entity_info *info, long observers, s_bitstream *stream)
 {
-    simulation_object_write_creation(arg_1, arg_3, this);
-    player_appearance_encode(arg_3, (s_player_appearance const *)((byte *)arg_1 + 0x10));
-    if ((arg_3->size_in_bytes << 3) - arg_3->bit_position >= 1 && *(short *)((byte *)arg_1 + 0x20) != -1)
-        arg_3->data[arg_3->bit_position / 8] |= (byte)(1 << (arg_3->bit_position % 8));
-    arg_3->bit_position++;
-    short local_0 = *(short *)((byte *)arg_1 + 0x20);
-    if (local_0 != -1)
-        stream_write_checked(arg_3, local_0, 4);
+    simulation_object_write_creation(info, stream, this);
+    player_appearance_encode(stream, (s_player_appearance const *)((byte *)info + 0x10));
+    if ((stream->size_in_bytes << 3) - stream->bit_position >= 1 && *(short *)((byte *)info + 0x20) != -1)
+        stream->data[stream->bit_position / 8] |= (byte)(1 << (stream->bit_position % 8));
+    stream->bit_position++;
+    short team_index = *(short *)((byte *)info + 0x20);
+    if (team_index != -1)
+        stream_write_checked(stream, team_index, 4);
 }
 
+// Makes the first state of a unit: no player, actor, vehicle or weapons, aiming the way it faces, with the
+// grenades that its definition gives it.
 // @retail 0x9d360
-bool c_unit_type::v19(long arg_0, long arg_1, long arg_2, s_entity_data *arg_3)
+bool c_unit_type::v19(long data_size, long info, long state_size, s_entity_data *state)
 {
-    bool local_0 = false;
-    s_unit_entity_update *local_1 = (s_unit_entity_update *)arg_3;
-    memset(local_1, 0, sizeof(*local_1));
-    if (simulation_object_build_initial_state((s_entity_info const *)arg_1, (s_z_initial_state *)arg_3, this))
+    bool result = false;
+    s_unit_entity_update *update = (s_unit_entity_update *)state;
+    memset(update, 0, sizeof(*update));
+    if (simulation_object_build_initial_state((s_entity_info const *)info, (s_z_initial_state *)state, this))
     {
-        local_1->controlling_player_index = -1;
-        local_1->desired_aim_direction = local_1->forward;
-        local_1->actor_slot_index = -1;
-        local_1->vehicle_entity_index = -1;
-        local_1->seat_index = -1;
-        local_1->weapon_set_identifier = -1;
-        local_1->desired_primary_slot = -1;
-        local_1->desired_secondary_slot = -1;
-        long local_2 = 0;
+        update->controlling_player_index = -1;
+        update->desired_aim_direction = update->forward;
+        update->actor_slot_index = -1;
+        update->vehicle_entity_index = -1;
+        update->seat_index = -1;
+        update->weapon_set_identifier = -1;
+        update->desired_primary_slot = -1;
+        update->desired_secondary_slot = -1;
+        long slot_index = 0;
         do
         {
-            local_1->weapons[local_2].definition_index = -1;
-            local_1->weapons[local_2].objective_index = -1;
-            ++local_2;
-        } while (local_2 < 4);
-        long local_3 = ((long *)arg_1)[1];
-        if (local_3 != NONE)
+            update->weapons[slot_index].definition_index = -1;
+            update->weapons[slot_index].objective_index = -1;
+            ++slot_index;
+        } while (slot_index < 4);
+        long unit_definition_index = ((long *)info)[1];
+        if (unit_definition_index != NONE)
         {
-            byte *local_4 = g_tag_instances[local_3 & 0xffff].bytes;
-            short local_5 = *(short *)(local_4 + 0x1b4);
-            if (local_5 >= 0 && local_5 < 2 && *(short *)(local_4 + 0x1b6) >= 0)
-                local_1->grenade_counts[local_5] = local_4[0x1b6];
+            byte *definition = g_tag_instances[unit_definition_index & 0xffff].bytes;
+            short grenade_type = *(short *)(definition + 0x1b4);
+            if (grenade_type >= 0 && grenade_type < 2 && *(short *)(definition + 0x1b6) >= 0)
+                update->grenade_counts[grenade_type] = definition[0x1b6];
         }
-        local_0 = true;
+        result = true;
     }
-    return local_0;
+    return result;
 }
 
+// Creates the unit that another machine announced, in the colors of its player. Its weapons are removed, as
+// the updates bring the ones it really has. Returns the unit or NONE.
 // @retail 0x9d890
-long c_unit_type::v29(long arg_0, s_entity_info *arg_1, long *arg_2, long arg_3, long arg_4)
+long c_unit_type::v29(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {
-    byte local_1[0xc4];
-    color3f local_2[4];
-    long local_3;
-    object_placement_set_defaults(local_1, arg_1->definition_index, NONE, 0);
-    simulation_object_fill_placement(local_1, arg_1, arg_2, arg_4, this);
-    if (game_engine_get_player_colors((s_player_appearance const *)((byte *)arg_1 + 0x10), *(short *)((byte *)arg_1 + 0x20), local_2))
+    byte placement[0xc4];
+    color3f colors[4];
+    long unit_index;
+    object_placement_set_defaults(placement, info->definition_index, NONE, 0);
+    simulation_object_fill_placement(placement, info, flags, state, this);
+    if (game_engine_get_player_colors((s_player_appearance const *)((byte *)info + 0x10), *(short *)((byte *)info + 0x20), colors))
     {
-        *(dword *)(local_1 + 0x74) |= 0xf;
-        memcpy(local_1 + 0x78, local_2, sizeof(local_2));
+        *(dword *)(placement + 0x74) |= 0xf;
+        memcpy(placement + 0x78, colors, sizeof(colors));
     }
-    if (arg_1->placement_index != NONE)
-        local_3 = simulation_object_create_from_scenario(arg_1);
+    if (info->placement_index != NONE)
+        unit_index = simulation_object_create_from_scenario(info);
     else
-        local_3 = object_new_from_placement(local_1);
-    if (local_3 != NONE)
+        unit_index = object_new_from_placement(placement);
+    if (unit_index != NONE)
     {
-        byte *local_4 = (byte *)((s_object_header *)g_object_headers->data)[local_3 & 0xffff].object;
-        local_4[0xaf] = arg_1->map_item_index;
-        unit_strip_weapons(local_3);
+        byte *unit = (byte *)((s_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
+        unit[0xaf] = info->map_item_index;
+        unit_strip_weapons(unit_index);
     }
-    return local_3;
+    return unit_index;
 }
 
+/* the scenario's list of object definitions; the object_names are tag indices */
 struct s_scenario_definition_names_view
 {
     byte field_0[0x3d8];
@@ -166,379 +190,399 @@ struct s_scenario_definition_names_view
     long *object_names;
 };
 
-static __forceinline long unit_update_read_weapon_definition(s_bitstream *arg_0)
+// Reads a weapon definition, which is sent as its place in the scenario's list plus one, in 9 bits. Returns
+// NONE for 0 or a place outside the list.
+static __forceinline long unit_update_read_weapon_definition(s_bitstream *stream)
 {
-    long local_0 = NONE;
-    long local_1 = bitstream_read_number(arg_0, 9) - 1;
-    if (local_1 != NONE)
+    long result = NONE;
+    long list_index = bitstream_read_number(stream, 9) - 1;
+    if (list_index != NONE)
     {
-        s_scenario_definition_names_view *local_2 = (s_scenario_definition_names_view *)g_scenario;
-        local_0 = NONE;
-        if (local_2 && local_2->object_name_count > 0)
-            if ((local_1 < 0 ? 0 : (local_1 > local_2->object_name_count - 1 ? local_2->object_name_count - 1 : local_1)) == local_1)
-                local_0 = local_2->object_names[local_1];
+        s_scenario_definition_names_view *scenario = (s_scenario_definition_names_view *)g_scenario;
+        result = NONE;
+        if (scenario && scenario->object_name_count > 0)
+            if ((list_index < 0 ? 0 : (list_index > scenario->object_name_count - 1 ? scenario->object_name_count - 1 : list_index)) == list_index)
+                result = scenario->object_names[list_index];
     }
-    return local_0;
+    return result;
 }
 
-static __forceinline real unit_update_dequantize_real(long arg_0, long arg_1, real arg_2, real arg_3)
+// Returns the real that a quantized value stands for, as event_dequantize_real does.
+static __forceinline real unit_update_dequantize_real(long value, long maximum, real minimum_value, real maximum_value)
 {
-    if (arg_0 == 0)
-        return arg_2;
-    if (arg_0 >= arg_1)
-        return arg_3;
-    return (arg_2 * (arg_1 - arg_0) + arg_3 * arg_0) / arg_1;
+    if (value == 0)
+        return minimum_value;
+    if (value >= maximum)
+        return maximum_value;
+    return (minimum_value * (maximum - value) + maximum_value * value) / maximum;
 }
 
-inline bool vector3f_is_unit_length(vector3f const *arg_0);
-real __fastcall direction_unpack_unit_vector(dword arg_0, vector3f *arg_1);
+inline bool vector3f_is_unit_length(vector3f const *vector);
+real __fastcall direction_unpack_unit_vector(dword index, vector3f *direction);
 
+// Reads the parts of an update that are present into the state and adds their bits to the read flags. Returns
+// false if a value is out of range, a player and an actor are both set, both hands are to hold the weapon of
+// the same slot, or the stream ended early.
 // @retail 0x9e520
-bool c_unit_type::v15(long arg_0, long arg_1, long arg_2, long arg_3, s_bitstream *arg_4)
+bool c_unit_type::v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream)
 {
-    bool local_0 = simulation_object_read_update(arg_1, arg_3, arg_4, this) != 0;
-    dword *local_1 = (dword *)arg_1;
-    s_unit_entity_update *local_2 = (s_unit_entity_update *)arg_3;
-    if (bitstream_read_flag(arg_4))
+    bool is_valid = simulation_object_read_update(read_flags, state, stream, this) != 0;
+    dword *flags = (dword *)read_flags;
+    s_unit_entity_update *update = (s_unit_entity_update *)state;
+    if (bitstream_read_flag(stream))
     {
-        if (bitstream_read_flag(arg_4))
+        if (bitstream_read_flag(stream))
         {
-            local_2->controlling_player_index = (short)bitstream_read_number(arg_4, 4);
-            local_0 = local_0 && local_2->controlling_player_index >= 0 && local_2->controlling_player_index <= 16;
+            update->controlling_player_index = (short)bitstream_read_number(stream, 4);
+            is_valid = is_valid && update->controlling_player_index >= 0 && update->controlling_player_index <= 16;
         }
         else
-            local_2->controlling_player_index = -1;
-        if (bitstream_read_flag(arg_4))
+            update->controlling_player_index = -1;
+        if (bitstream_read_flag(stream))
         {
-            local_2->actor_slot_index = (short)bitstream_read_number(arg_4, 4);
-            local_0 = local_0 && local_2->actor_slot_index >= 0 && local_2->actor_slot_index <= 16;
+            update->actor_slot_index = (short)bitstream_read_number(stream, 4);
+            is_valid = is_valid && update->actor_slot_index >= 0 && update->actor_slot_index <= 16;
         }
         else
-            local_2->actor_slot_index = -1;
-        local_0 = local_0 && (local_2->controlling_player_index == -1 || local_2->actor_slot_index == -1);
-        *local_1 |= 0x400;
+            update->actor_slot_index = -1;
+        is_valid = is_valid && (update->controlling_player_index == -1 || update->actor_slot_index == -1);
+        *flags |= 0x400;
     }
-    if (bitstream_read_flag(arg_4))
+    if (bitstream_read_flag(stream))
     {
-        if (bitstream_read_flag(arg_4))
+        if (bitstream_read_flag(stream))
         {
-            long local_3 = bitstream_read_number(arg_4, 10);
-            local_2->vehicle_entity_index = ((byte)bitstream_read_number(arg_4, 4) << 28) | local_3;
-            local_2->seat_index = (short)bitstream_read_number(arg_4, 5);
+            long entity_index = bitstream_read_number(stream, 10);
+            update->vehicle_entity_index = ((byte)bitstream_read_number(stream, 4) << 28) | entity_index;
+            update->seat_index = (short)bitstream_read_number(stream, 5);
         }
         else
         {
-            local_2->vehicle_entity_index = NONE;
-            local_2->seat_index = -1;
+            update->vehicle_entity_index = NONE;
+            update->seat_index = -1;
         }
-        *local_1 |= 0x800;
-        if (local_2->vehicle_entity_index == NONE)
-            local_0 = local_0 && local_2->seat_index == -1;
+        *flags |= 0x800;
+        if (update->vehicle_entity_index == NONE)
+            is_valid = is_valid && update->seat_index == -1;
         else
-            local_0 = local_0 && local_2->seat_index >= 0 && local_2->seat_index < 32;
+            is_valid = is_valid && update->seat_index >= 0 && update->seat_index < 32;
     }
-    if (bitstream_read_flag(arg_4))
+    if (bitstream_read_flag(stream))
     {
-        long local_4 = bitstream_read_number(arg_4, 17);
-        direction_unpack_unit_vector(local_4, &local_2->desired_aim_direction);
-        *local_1 |= 0x1000;
-        local_0 = local_0 && vector3f_is_unit_length(&local_2->desired_aim_direction);
+        long packed_direction = bitstream_read_number(stream, 17);
+        direction_unpack_unit_vector(packed_direction, &update->desired_aim_direction);
+        *flags |= 0x1000;
+        is_valid = is_valid && vector3f_is_unit_length(&update->desired_aim_direction);
     }
-    if (bitstream_read_flag(arg_4))
+    if (bitstream_read_flag(stream))
     {
-        local_2->weapon_set_identifier = (short)(bitstream_read_number(arg_4, 5) - 1);
-        local_2->desired_primary_slot = (byte)(bitstream_read_number(arg_4, 3) - 1);
-        local_2->desired_secondary_slot = (byte)(bitstream_read_number(arg_4, 3) - 1);
-        *local_1 |= 0x2000;
-        if (local_2->desired_primary_slot != -1 && local_2->desired_primary_slot == local_2->desired_secondary_slot)
-            local_0 = false;
+        update->weapon_set_identifier = (short)(bitstream_read_number(stream, 5) - 1);
+        update->desired_primary_slot = (byte)(bitstream_read_number(stream, 3) - 1);
+        update->desired_secondary_slot = (byte)(bitstream_read_number(stream, 3) - 1);
+        *flags |= 0x2000;
+        if (update->desired_primary_slot != -1 && update->desired_primary_slot == update->desired_secondary_slot)
+            is_valid = false;
     }
-    long local_5 = 0;
+    long slot_index = 0;
     do
     {
-        if (stream_read_bit(arg_4))
+        if (stream_read_bit(stream))
         {
-            local_2->weapons[local_5].definition_index = unit_update_read_weapon_definition(arg_4);
-            local_2->weapons[local_5].objective_index = (short)(bitstream_read_number(arg_4, 4) - 1);
-            *local_1 |= 1 << (local_5 + 14);
-            local_0 = local_0 && (local_2->weapons[local_5].objective_index == -1 ||
-                (local_2->weapons[local_5].objective_index >= 0 && local_2->weapons[local_5].objective_index < 9));
+            update->weapons[slot_index].definition_index = unit_update_read_weapon_definition(stream);
+            update->weapons[slot_index].objective_index = (short)(bitstream_read_number(stream, 4) - 1);
+            *flags |= 1 << (slot_index + 14);
+            is_valid = is_valid && (update->weapons[slot_index].objective_index == -1 ||
+                (update->weapons[slot_index].objective_index >= 0 && update->weapons[slot_index].objective_index < 9));
         }
-        if (stream_read_bit(arg_4))
+        if (stream_read_bit(stream))
         {
-            local_2->weapons[local_5].loaded_round_count = (short)bitstream_read_number(arg_4, 8);
-            local_2->weapons[local_5].reserve_round_count = (short)bitstream_read_number(arg_4, 11);
-            local_2->weapons[local_5].heat = unit_update_dequantize_real(bitstream_read_number(arg_4, 7), 126, 0.0f, 1.0f);
-            *local_1 |= 1 << (local_5 + 18);
+            update->weapons[slot_index].loaded_round_count = (short)bitstream_read_number(stream, 8);
+            update->weapons[slot_index].reserve_round_count = (short)bitstream_read_number(stream, 11);
+            update->weapons[slot_index].heat = unit_update_dequantize_real(bitstream_read_number(stream, 7), 126, 0.0f, 1.0f);
+            *flags |= 1 << (slot_index + 18);
         }
-        ++local_5;
-    } while (local_5 < 4);
-    if (stream_read_bit(arg_4))
+        ++slot_index;
+    } while (slot_index < 4);
+    if (stream_read_bit(stream))
     {
-        bitstream_read_buffer(arg_4, local_2->grenade_counts, 16);
-        *local_1 |= 0x400000;
-        long local_6 = 0;
+        bitstream_read_buffer(stream, update->grenade_counts, 16);
+        *flags |= 0x400000;
+        long grenade_type = 0;
         do
         {
-            local_0 = local_0 && (char)local_2->grenade_counts[local_6] >= 0;
-            ++local_6;
-        } while (local_6 < 2);
+            is_valid = is_valid && (char)update->grenade_counts[grenade_type] >= 0;
+            ++grenade_type;
+        } while (grenade_type < 2);
     }
-    long capacity = arg_4->size_in_bytes;
+    // The next two bits are read in place to match the original's code.
+    long capacity = stream->size_in_bytes;
     capacity <<= 3;
-    long position = arg_4->bit_position;
+    long position = stream->bit_position;
     bool present = false;
     if (position <= capacity)
-        present = (arg_4->data[position / 8] & (1 << (position % 8))) != 0;
-    arg_4->bit_position = position + 1;
+        present = (stream->data[position / 8] & (1 << (position % 8))) != 0;
+    stream->bit_position = position + 1;
     if (present)
     {
-        long next_position = arg_4->bit_position;
+        long next_position = stream->bit_position;
         bool bit = false;
         if (next_position <= capacity)
-            bit = (arg_4->data[next_position / 8] & (1 << (next_position % 8))) != 0;
-        arg_4->bit_position = next_position + 1;
-        local_2->grenade_counts[2] = bit;
-        local_2->camouflage_strength = unit_update_dequantize_real(bitstream_read_number(arg_4, 6), 62, 0.0f, 1.0f);
-        local_2->camouflage_fade_rate = unit_update_dequantize_real(bitstream_read_number(arg_4, 6), 62, 0.0f, 1.0f);
-        *local_1 |= 0x800000;
+            bit = (stream->data[next_position / 8] & (1 << (next_position % 8))) != 0;
+        stream->bit_position = next_position + 1;
+        update->grenade_counts[2] = bit;
+        update->camouflage_strength = unit_update_dequantize_real(bitstream_read_number(stream, 6), 62, 0.0f, 1.0f);
+        update->camouflage_fade_rate = unit_update_dequantize_real(bitstream_read_number(stream, 6), 62, 0.0f, 1.0f);
+        *flags |= 0x800000;
     }
-    if (local_0 && arg_4->bit_position <= arg_4->size_in_bytes * 8)
+    if (is_valid && stream->bit_position <= stream->size_in_bytes * 8)
         return true;
     return false;
 }
 
-static __forceinline void stream_write_scaled_real(s_bitstream *arg_0, real arg_1, real arg_2, long arg_3)
+// Writes a value times a scale, rounded to a whole number.
+static __forceinline void stream_write_scaled_real(s_bitstream *stream, real value, real scale, long bits)
 {
-    real local_0 = arg_1 * arg_2;
-    long local_1;
+    real scaled_value = value * scale;
+    long rounded_value;
     __asm
     {
-        fld local_0
-        fistp local_1
+        fld scaled_value
+        fistp rounded_value
     }
-    bitstream_write_number(arg_0, local_1, arg_3);
+    bitstream_write_number(stream, rounded_value, bits);
 }
 
 class c_replication_entity_channel;
-__declspec(noinline) bool replication_entity_is_known_to_peer(c_replication_entity_channel *arg_0, long arg_1);
-void scenario_object_name_encode(long arg_0, s_bitstream *arg_1);
-void bitstream_write_number_checked(s_bitstream *arg_0, dword arg_1, long arg_2);
-void bitstream_write_flag(s_bitstream *arg_0, bool arg_1);
-void bitstream_write_direction(s_bitstream *arg_0, vector3f const *arg_1);
+__declspec(noinline) bool replication_entity_is_known_to_peer(c_replication_entity_channel *channel, long handle);
+void scenario_object_name_encode(long object_name, s_bitstream *stream);
+void bitstream_write_number_checked(s_bitstream *stream, dword value, long bits);
+void bitstream_write_flag(s_bitstream *stream, bool value);
+void bitstream_write_direction(s_bitstream *stream, vector3f const *direction);
 
-static __forceinline void unit_update_write_checked(s_bitstream *arg_0, dword arg_1, long arg_2)
+// The same as stream_write_checked and stream_write_bit; separate functions match the original's code.
+static __forceinline void unit_update_write_checked(s_bitstream *stream, dword value, long bits)
 {
-    if (arg_2 < 32 && arg_1 >= (dword)(1 << arg_2))
+    if (bits < 32 && value >= (dword)(1 << bits))
     {
-        char local_0[256];
-        local_0[0] = 0;
-        csprintf_256(local_0, "%u exceeds max value of %u", arg_1, 1 << arg_2);
+        char message[256];
+        message[0] = 0;
+        csprintf_256(message, "%u exceeds max value of %u", value, 1 << bits);
     }
-    bitstream_write_number(arg_0, arg_1, arg_2);
+    bitstream_write_number(stream, value, bits);
 }
 
-static __forceinline void stream_append_bit(s_bitstream *arg_0, bool arg_1)
+static __forceinline void stream_append_bit(s_bitstream *stream, bool value)
 {
-    if ((arg_0->size_in_bytes << 3) - arg_0->bit_position >= 1 && arg_1)
-        arg_0->data[arg_0->bit_position / 8] |= (byte)(1 << (arg_0->bit_position % 8));
-    arg_0->bit_position++;
+    if ((stream->size_in_bytes << 3) - stream->bit_position >= 1 && value)
+        stream->data[stream->bit_position / 8] |= (byte)(1 << (stream->bit_position % 8));
+    stream->bit_position++;
 }
 
+// The limit on inlining matches the original's code.
 #pragma inline_depth(1)
+
+// Writes the requested parts of an update, as far as they fit, and adds the bits of those written to the
+// written flags. The part of all objects goes first and leaves room for the 14 presence bits of the unit's
+// own parts. The vehicle is left out while the receiving machine does not know its entity.
 // @retail 0x9dfc0
-bool c_unit_type::v14(long arg_0, long arg_1, long arg_2, long arg_3, long arg_4, long arg_5, long arg_6, long arg_7)
+bool c_unit_type::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
-    bool local_7 = false;
-    long local_0 = arg_7 + 14;
-    if (simulation_object_write_update(arg_0, arg_1 & 0x3ff, arg_2, arg_4, arg_6, v33(), local_0))
+    bool result = false;
+    long object_reserved_bits = reserved_bits + 14;
+    if (simulation_object_write_update(is_creation, requested_flags & 0x3ff, written_flags, state, output_stream, v33(), object_reserved_bits))
     {
-        s_flags_writer local_1;
-        s_bitstream *local_2 = (s_bitstream *)arg_6;
-        s_unit_entity_update const *local_3 = (s_unit_entity_update const *)arg_4;
-        flags_writer_initialize(&local_1, local_2, 10, 14, arg_1 & 0xfffc00, arg_7);
-        long local_5;
-        if (local_1.space)
+        s_flags_writer writer;
+        s_bitstream *stream = (s_bitstream *)output_stream;
+        s_unit_entity_update const *update = (s_unit_entity_update const *)state;
+        flags_writer_initialize(&writer, stream, 10, 14, requested_flags & 0xfffc00, reserved_bits);
+        long slot_index;
+        if (writer.space)
         {
-            if (flags_writer_begin(&local_1, 10, "control-exists"))
+            if (flags_writer_begin(&writer, 10, "control-exists"))
             {
-                bitstream_write_flag(local_2, local_3->controlling_player_index != -1);
-                if (local_3->controlling_player_index != -1)
-                    unit_update_write_checked(local_2, local_3->controlling_player_index, 4);
-                bitstream_write_flag(local_2, local_3->actor_slot_index != -1);
-                if (local_3->actor_slot_index != -1)
-                    unit_update_write_checked(local_2, local_3->actor_slot_index, 4);
+                bitstream_write_flag(stream, update->controlling_player_index != -1);
+                if (update->controlling_player_index != -1)
+                    unit_update_write_checked(stream, update->controlling_player_index, 4);
+                bitstream_write_flag(stream, update->actor_slot_index != -1);
+                if (update->actor_slot_index != -1)
+                    unit_update_write_checked(stream, update->actor_slot_index, 4);
             }
-            flags_writer_end(&local_1);
-            if (flags_writer_begin(&local_1, 11, "parent-vehicle-exists"))
+            flags_writer_end(&writer);
+            if (flags_writer_begin(&writer, 11, "parent-vehicle-exists"))
             {
-                long local_4 = local_3->vehicle_entity_index;
+                long vehicle_identifier = update->vehicle_entity_index;
                 bool eligible = true;
-                if (local_4 != NONE && arg_5)
-                    eligible = replication_entity_is_known_to_peer((c_replication_entity_channel *)(*(byte **)(*(byte **)(*(byte **)arg_5 + 4) + 8) + 0x30), local_4);
+                // The entity channel belongs to the view of the machine that gets the update.
+                if (vehicle_identifier != NONE && observers)
+                    eligible = replication_entity_is_known_to_peer((c_replication_entity_channel *)(*(byte **)(*(byte **)(*(byte **)observers + 4) + 8) + 0x30), vehicle_identifier);
                 if (eligible)
                 {
-                    bitstream_write_flag(local_2, local_4 != NONE);
-                    if (local_3->vehicle_entity_index != NONE)
+                    bitstream_write_flag(stream, vehicle_identifier != NONE);
+                    if (update->vehicle_entity_index != NONE)
                     {
-                        simulation_write_entity_identifier(local_3->vehicle_entity_index, local_2);
-                        bitstream_write_number_checked(local_2, local_3->seat_index, 5);
+                        simulation_write_entity_identifier(update->vehicle_entity_index, stream);
+                        bitstream_write_number_checked(stream, update->seat_index, 5);
                     }
                 }
                 else
-                    local_1.discarded = (1 << local_1.index) | local_1.discarded;
+                    writer.discarded = (1 << writer.index) | writer.discarded;
             }
-            flags_writer_end(&local_1);
-            if (flags_writer_begin(&local_1, 12, "desired-aiming-vector-exists"))
-                bitstream_write_direction(local_2, &local_3->desired_aim_direction);
-            flags_writer_end(&local_1);
-            if (flags_writer_begin(&local_1, 13, "desired-weapon-set-exists"))
+            flags_writer_end(&writer);
+            if (flags_writer_begin(&writer, 12, "desired-aiming-vector-exists"))
+                bitstream_write_direction(stream, &update->desired_aim_direction);
+            flags_writer_end(&writer);
+            if (flags_writer_begin(&writer, 13, "desired-weapon-set-exists"))
             {
-                unit_update_write_checked(local_2, local_3->weapon_set_identifier + 1, 5);
-                unit_update_write_checked(local_2, local_3->desired_primary_slot + 1, 3);
-                unit_update_write_checked(local_2, local_3->desired_secondary_slot + 1, 3);
+                unit_update_write_checked(stream, update->weapon_set_identifier + 1, 5);
+                unit_update_write_checked(stream, update->desired_primary_slot + 1, 3);
+                unit_update_write_checked(stream, update->desired_secondary_slot + 1, 3);
             }
-            flags_writer_end(&local_1);
-            local_5 = 0;
+            flags_writer_end(&writer);
+            slot_index = 0;
             do
             {
-                short const *local_10 = &local_3->weapons[local_5].loaded_round_count;
-                if (flags_writer_begin(&local_1, local_5 + 14, "weapon-type-exists"))
+                short const *round_counts = &update->weapons[slot_index].loaded_round_count;
+                if (flags_writer_begin(&writer, slot_index + 14, "weapon-type-exists"))
                 {
-                    scenario_object_name_encode(local_3->weapons[local_5].definition_index, local_2);
-                    unit_update_write_checked(local_2, local_3->weapons[local_5].objective_index + 1, 4);
+                    scenario_object_name_encode(update->weapons[slot_index].definition_index, stream);
+                    unit_update_write_checked(stream, update->weapons[slot_index].objective_index + 1, 4);
                 }
-                flags_writer_end(&local_1);
-                if (flags_writer_begin(&local_1, local_5 + 18, "weapon-state-exists"))
+                flags_writer_end(&writer);
+                if (flags_writer_begin(&writer, slot_index + 18, "weapon-state-exists"))
                 {
-                    unit_update_write_checked(local_2, local_10[0], 8);
-                    unit_update_write_checked(local_2, local_10[1], 11);
-                    stream_write_scaled_real(local_2, local_3->weapons[local_5].heat, 126.0f, 7);
+                    unit_update_write_checked(stream, round_counts[0], 8);
+                    unit_update_write_checked(stream, round_counts[1], 11);
+                    stream_write_scaled_real(stream, update->weapons[slot_index].heat, 126.0f, 7);
                 }
-                flags_writer_end(&local_1);
-                ++local_5;
-            } while (local_5 < 4);
-            if (flags_writer_begin(&local_1, 22, "grenade-counts-exists"))
-                bitstream_write_buffer(local_2, local_3->grenade_counts, 16);
-            flags_writer_end(&local_1);
-            if (flags_writer_begin(&local_1, 23, "active-camo-exists"))
+                flags_writer_end(&writer);
+                ++slot_index;
+            } while (slot_index < 4);
+            if (flags_writer_begin(&writer, 22, "grenade-counts-exists"))
+                bitstream_write_buffer(stream, update->grenade_counts, 16);
+            flags_writer_end(&writer);
+            if (flags_writer_begin(&writer, 23, "active-camo-exists"))
             {
-                stream_append_bit(local_2, local_3->grenade_counts[2] != 0);
-                stream_write_scaled_real(local_2, local_3->camouflage_strength, 62.0f, 6);
-                stream_write_scaled_real(local_2, local_3->camouflage_fade_rate, 62.0f, 6);
+                stream_append_bit(stream, update->grenade_counts[2] != 0);
+                stream_write_scaled_real(stream, update->camouflage_strength, 62.0f, 6);
+                stream_write_scaled_real(stream, update->camouflage_fade_rate, 62.0f, 6);
             }
-            flags_writer_end(&local_1);
-            *(dword *)arg_2 |= local_1.written;
-            local_7 = true;
+            flags_writer_end(&writer);
+            *(dword *)written_flags |= writer.written;
+            result = true;
         }
     }
-    return local_7;
+    return result;
 }
 #pragma inline_depth(255)
 
-__declspec(noinline) void *cache_tag_get_in_group(long arg_0, long arg_1);
-void unit_follow_network_controller(long arg_0);
-void unit_follow_network_seat(long arg_0);
-void unit_set_aim_and_look(long arg_0, vector3f *arg_1);
-void __stdcall unit_replace_slot_weapon(long arg_0, long arg_1, long arg_2, short arg_3, dword const *arg_4);
-void unit_update_weapon_ammunition(long arg_0, long arg_1, long arg_2, real arg_3, long arg_4);
-void unit_end_active_camouflage(long arg_0, real arg_1);
-void simulation_entity_mark_changed(long arg_0, dword arg_1);
+__declspec(noinline) void *cache_tag_get_in_group(long group, long tag_index);
+void unit_follow_network_controller(long unit_index);
+void unit_follow_network_seat(long unit_index);
+void unit_set_aim_and_look(long unit_index, vector3f *direction);
+void __stdcall unit_replace_slot_weapon(long unit_index, long slot_index, long definition_index, short objective_index, dword const *weapon_selection);
+void unit_update_weapon_ammunition(long unit_index, long loaded_round_count, long reserve_round_count, real heat, long slot_index);
+void unit_end_active_camouflage(long unit_index, real rate);
+void simulation_entity_mark_changed(long entity_index, dword mask);
 
-static __forceinline byte *unit_update_get_object(long arg_0)
+static __forceinline byte *unit_update_get_object(long object_index)
 {
-    return (byte *)((s_object_header *)g_object_headers->data)[arg_0 & 0xffff].object;
+    return (byte *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
+// Applies the parts of a received state that the flags name to the unit. The player, actor, vehicle and seat
+// are only stored as the last ones received; the functions called next make a client follow them.
 // @retail 0x9d950
-void c_unit_type::v31(long arg_0, long arg_1, long arg_2, long arg_3)
+void c_unit_type::v31(long object_index, long flags, long state_size, long state)
 {
-    dword local_1 = arg_1;
-    s_unit_entity_update *local_2 = (s_unit_entity_update *)arg_3;
-    if (local_1 & 0x3ff)
-        simulation_object_state_take_over(this, local_1 & 0x3ff, arg_0, arg_3);
-    if (local_1 & 0x400)
+    dword update_flags = flags;
+    s_unit_entity_update *update = (s_unit_entity_update *)state;
+    if (update_flags & 0x3ff)
+        simulation_object_state_take_over(this, update_flags & 0x3ff, object_index, state);
+    if (update_flags & 0x400)
     {
-        long local_4 = NONE;
-        if (datum_get_absolute_inlined(g_player_records, local_2->controlling_player_index))
-            local_4 = data_datum_index(g_player_records, local_2->controlling_player_index);
-        long local_5 = local_2->actor_slot_index;
-        byte *local_6 = unit_update_get_object(arg_0);
-        *(long *)(local_6 + 0x2a8) = local_4;
-        *(long *)(local_6 + 0x2ac) = local_5;
-        unit_follow_network_controller(arg_0);
+        long player_index = NONE;
+        if (datum_get_absolute_inlined(g_player_records, update->controlling_player_index))
+            player_index = data_datum_index(g_player_records, update->controlling_player_index);
+        long actor_index = update->actor_slot_index;
+        byte *controlled_unit = unit_update_get_object(object_index);
+        *(long *)(controlled_unit + 0x2a8) = player_index;
+        *(long *)(controlled_unit + 0x2ac) = actor_index;
+        unit_follow_network_controller(object_index);
     }
-    if (local_1 & 0x800)
+    if (update_flags & 0x800)
     {
-        long local_7 = simulation_entity_get_object(local_2->vehicle_entity_index);
-        short local_8 = local_2->seat_index;
-        if (local_7 != NONE)
+        long vehicle_index = simulation_entity_get_object(update->vehicle_entity_index);
+        short vehicle_seat_index = update->seat_index;
+        if (vehicle_index != NONE)
         {
-            byte *local_9 = unit_update_get_object(local_7);
-            if (!((1 << local_9[0xaa]) & 3) || local_8 < 0 ||
-                local_8 >= *(long *)(g_tag_instances[*(long *)local_9 & 0xffff].bytes + 0x1c8))
+            byte *vehicle = unit_update_get_object(vehicle_index);
+            // The seat must exist in the definition of a unit; otherwise the unit is taken to be on foot.
+            if (!((1 << vehicle[0xaa]) & 3) || vehicle_seat_index < 0 ||
+                vehicle_seat_index >= *(long *)(g_tag_instances[*(long *)vehicle & 0xffff].bytes + 0x1c8))
             {
-                local_7 = NONE;
-                local_8 = -1;
+                vehicle_index = NONE;
+                vehicle_seat_index = -1;
             }
         }
-        else if (local_8 != -1)
-            local_8 = -1;
-        byte *local_10 = unit_update_get_object(arg_0);
-        *(long *)(local_10 + 0x2a0) = local_7;
-        *(short *)(local_10 + 0x2a4) = local_8;
-        unit_follow_network_seat(arg_0);
+        else if (vehicle_seat_index != -1)
+            vehicle_seat_index = -1;
+        byte *seated_unit = unit_update_get_object(object_index);
+        *(long *)(seated_unit + 0x2a0) = vehicle_index;
+        *(short *)(seated_unit + 0x2a4) = vehicle_seat_index;
+        unit_follow_network_seat(object_index);
     }
-    if (local_1 & 0x1000)
-        unit_set_aim_and_look(arg_0, &local_2->desired_aim_direction);
-    if (local_1 & 0x2000)
+    if (update_flags & 0x1000)
+        unit_set_aim_and_look(object_index, &update->desired_aim_direction);
+    if (update_flags & 0x2000)
     {
-        byte *local_11 = unit_update_get_object(arg_0);
-        long local_12 = *(long *)&local_2->weapon_set_identifier;
-        *(long *)(local_11 + 0x214) = local_12;
-        *(short *)(local_11 + 0x210) = *(short *)(local_11 + 0x214);
+        byte *armed_unit = unit_update_get_object(object_index);
+        long weapon_selection = *(long *)&update->weapon_set_identifier;
+        *(long *)(armed_unit + 0x214) = weapon_selection;
+        *(short *)(armed_unit + 0x210) = *(short *)(armed_unit + 0x214);
     }
-    long local_13 = 0;
-    dword local_14;
+    long slot_index = 0;
+    dword definition_flag;
     do
     {
-        s_unit_entity_update::s_unit_entity_update_weapon const *local_21 = &local_2->weapons[local_13];
-        local_14 = local_1 & (1 << (local_13 + 14));
-        if (local_14)
+        s_unit_entity_update::s_unit_entity_update_weapon const *weapon = &update->weapons[slot_index];
+        definition_flag = update_flags & (1 << (slot_index + 14));
+        if (definition_flag)
         {
-            long local_15 = local_21->definition_index;
-            if (local_15 == NONE || cache_tag_get_in_group(0x77656170, local_15))
-                unit_replace_slot_weapon(arg_0, local_13, local_21->definition_index, local_21->objective_index, (dword const *)&local_2->weapon_set_identifier);
+            long weapon_definition_index = weapon->definition_index;
+            // 0x77656170 is the group code of weapon definitions.
+            if (weapon_definition_index == NONE || cache_tag_get_in_group(0x77656170, weapon_definition_index))
+                unit_replace_slot_weapon(object_index, slot_index, weapon->definition_index, weapon->objective_index, (dword const *)&update->weapon_set_identifier);
         }
-        if ((local_1 & (1 << (local_13 + 14))) || (local_1 & (1 << (local_13 + 18))))
-            unit_update_weapon_ammunition(arg_0, local_21->loaded_round_count, local_21->reserve_round_count, local_21->heat, local_13);
-        ++local_13;
-    } while ((dword)local_13 < 4);
-    if (local_1 & 0x400000)
+        if ((update_flags & (1 << (slot_index + 14))) || (update_flags & (1 << (slot_index + 18))))
+            unit_update_weapon_ammunition(object_index, weapon->loaded_round_count, weapon->reserve_round_count, weapon->heat, slot_index);
+        ++slot_index;
+    } while ((dword)slot_index < 4);
+    if (update_flags & 0x400000)
     {
-        byte *local_16 = unit_update_get_object(arg_0);
-        long local_17 = 0;
+        byte *grenade_carrier = unit_update_get_object(object_index);
+        long grenade_type = 0;
         do
         {
-            local_16[local_17 + 0x23e] = local_2->grenade_counts[local_17];
-            ++local_17;
-        } while (local_17 < 2);
+            grenade_carrier[grenade_type + 0x23e] = update->grenade_counts[grenade_type];
+            ++grenade_type;
+        } while (grenade_type < 2);
     }
-    if (local_1 & 0x800000)
+    if (update_flags & 0x800000)
     {
-        byte *local_18 = unit_update_get_object(arg_0);
-        *(real *)(local_18 + 0x2b0) = local_2->camouflage_strength;
-        if (local_2->grenade_counts[2])
+        byte *unit = unit_update_get_object(object_index);
+        *(real *)(unit + 0x2b0) = update->camouflage_strength;
+        if (update->grenade_counts[2])
         {
-            byte *local_19 = unit_update_get_object(arg_0);
-            *(dword *)(local_19 + 0x134) |= 8;
-            *(real *)(local_19 + 0x2b8) = 0.25f;
-            byte *local_20 = unit_update_get_object(arg_0);
-            if (*(long *)(local_20 + 0xd4) != NONE)
-                simulation_entity_mark_changed(*(long *)(local_20 + 0xd4), 0x800000);
+            byte *camouflaged_unit = unit_update_get_object(object_index);
+            *(dword *)(camouflaged_unit + 0x134) |= 8;
+            *(real *)(camouflaged_unit + 0x2b8) = 0.25f;
+            byte *replicated_unit = unit_update_get_object(object_index);
+            if (*(long *)(replicated_unit + 0xd4) != NONE)
+                simulation_entity_mark_changed(*(long *)(replicated_unit + 0xd4), 0x800000);
         }
         else
-            unit_end_active_camouflage(arg_0, 1.0f);
-        *(real *)(local_18 + 0x2b8) = local_2->camouflage_fade_rate;
+            unit_end_active_camouflage(object_index, 1.0f);
+        // The received rate replaces the one that was set just above.
+        *(real *)(unit + 0x2b8) = update->camouflage_fade_rate;
     }
 }

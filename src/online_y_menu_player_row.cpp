@@ -1,7 +1,6 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* ONLINE_Y_MENU_PLAYER_ROW.CPP: filling in one item of the online Y menu's friends or
-   players list (built with SSE, apart from its neighbours in
-   unknown_2b2d7d.cpp) */
+/* Fills in one item of the online Y menu's friends or clan members list. It is a file of its own, with
+   other build flags than online_y_menu_lists.cpp, to match the original's code. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -37,6 +36,9 @@ bool session_leader_has_player(long player_index);
 bool online_friend_is_in_this_title(XONLINE_FRIEND const *friend_);
 bool online_title_is_this_title(DWORD title_id);
 void online_friend_get_title_name(XONLINE_FRIEND const *friend_, wchar_t *name, short name_length);
+
+/* What a friend in this game does (online_friend_get_presence_status). lobby_privacy is 0 without a lobby,
+   else the lobby's privacy setting plus one. */
 struct s_friend_presence_status
 {
     long state;
@@ -59,6 +61,7 @@ void player_configuration_get_appearance(s_player_status_values *values, s_playe
 void widget_item_set_value_range(long value, s_widget_item *item);
 void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count);
 
+/* Finds a user in the party and tells whether the user is in it; NONE when not. */
 PRIVATE __forceinline long y_menu_find_party_player(XUID const *xuid, bool *active)
 {
  long result;
@@ -74,14 +77,16 @@ PRIVATE __forceinline long y_menu_find_party_player(XUID const *xuid, bool *acti
  }
  return result;
 }
-/* fills one row of the online friends or players list: the name, the status text and the
-   invitation, session and voice icons */
+
+/* Fills in one row of the friends list (friends is true) or the clan members list: the name, the status
+   text and the invitation, session and voice icons. An empty row holds no player; its text offers an action
+   instead, with one text for the friends and two for the clan, depending on whether the user has one. */
 // @retail 0x2b2ed4
 void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool empty,
     c_ui_widget *item, s_friend *datum)
 {
     if (!datum) return;
-    /* a string buffer the screen's strings load into */
+    /* A buffer for the strings of the screen. */
     struct s_string_buffer
     {
         word text[0x100];
@@ -134,6 +139,8 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
         self = xuid_equal(xuid, (XUID *)identity, false);
         if (!self)
         {
+            /* Counts the messages from the player: all but clan invitations for a friend, all but friend
+               requests for a clan member. */
             long count;
             s_entry *items = (s_entry *)list->get_items(&count);
             for (long i = 0; i < count; ++i)
@@ -154,6 +161,10 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
             }
         }
         name_buffer_set((s_name_buffer *)display_name.text, (wchar_t *)((byte *)datum + 0x3c));
+        /* The bits are those of online_friend_state_get_flags and 0x200 from above. pending and outgoing
+           are a friend request received and sent, player_pending and player_outgoing a clan invitation
+           received and sent. sent means that a message from the player waits, and declined that the user
+           has invited the player to a game. */
         pending = (bool)((flags >> 4) & 1);
         outgoing = (bool)((flags >> 5) & 1);
         player_pending = (bool)((flags >> 10) & 1);
@@ -350,6 +361,9 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
         if (text != NONE) status->widget_text_set_from_screen(text);
         else status->widget_get_text_buffer()->set_text(message.text);
     }
+    /* The frames of the icon: 1 and 2 are a request received and sent, 6 one message, 9 to 16 two to nine
+       messages and 17 more. 18, 20 to 27 and 28 are the same numbers of messages when the player has
+       invited the user to a game. 7 is a game invitation the user has sent. */
     if (invite)
     {
         if (self) invite->is_visible = false;
@@ -392,6 +406,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
         }
         else invite->is_visible = false;
     }
+    /* Frame 29: the player's machine leads the party; 19: the player is in the party; 0: online. */
     if (session)
     {
         if (online)
@@ -403,6 +418,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
         }
         else session->is_visible = false;
     }
+    /* Frame 3: muted by the user; 5: the player cannot talk or has voice off; 4: the player can talk. */
     if (voice)
     {
         if (in_session)

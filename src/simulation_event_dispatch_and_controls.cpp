@@ -1,10 +1,13 @@
+// @flags /O2 /arch:SSE /Gr
+/* What the packets of a distributed network game carry beside the entities: the event dispatcher, which
+   passes each event on to the definition of its type, and the channel that sends and receives the controls
+   and motions of units. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "simulation_event_dispatch_and_controls.h"
 #include "replication_entity_channel.h"
 #include "network_configuration_records.h"
-
-// @flags /O2 /arch:SSE /Gr
 
 // @retail 0x81590
 c_replication_view_storage::c_replication_view_storage()
@@ -16,8 +19,11 @@ struct s_z_transform_state;
 void simulation_write_player_control(s_bitstream *stream, s_z_input_packet const *state);
 void simulation_write_player_motion(s_bitstream *stream, s_z_transform_state const *state);
 
+// Writes the control and the motion that wait to be sent for one index: a set bit, the index in 5 bits, and
+// each part behind a bit that tells whether it is there. node holds the index. If fewer than reserved_bits
+// would be left, nothing is written.
 // @retail 0x8b9e0
-void c_control_replicator::v3(s_replication_event_node *node, long a2, long a3, long key,
+void c_control_replicator::v3(s_replication_event_node *node, long entity_operation, long observers, long key,
 	s_bitstream *stream, long reserved_bits)
 {
 	long index = (long)node;
@@ -63,7 +69,8 @@ struct s_object_relevance_result
 	long identifier;
 };
 
-// Copies an aim target for sending, with its object replaced by its replicated entity.
+// Copies an aim target for sending, with its object replaced by the entity of the object. Leaves the result
+// as it is if there is no target or if it has no entity.
 // @retail 0x82ac0
 void simulation_aim_target_to_entity(s_object_relevance_source *source, s_object_relevance_result *result)
 {
@@ -89,8 +96,10 @@ void simulation_aim_target_to_entity(s_object_relevance_source *source, s_object
 	}
 }
 
+// Reads the data of an event into a new block and adds it to the items. Returns 0, 2 if there is no memory,
+// or 3 if the type or the data is not valid.
 // @retail 0x8b110
-long c_simulation_event_dispatcher::v0(long index, long a2, long a3, long *count, s_replication_payload_item *items, void *a6)
+long c_simulation_event_dispatcher::v0(long index, long entity_references, long maximum_count, long *count, s_replication_payload_item *items, void *stream)
 {
 	long result = 0;
 	if (index >= 0 && index < handlers->count)
@@ -104,7 +113,7 @@ long c_simulation_event_dispatcher::v0(long index, long a2, long a3, long *count
 			s_replication_payload_item *item;
 			if (block)
 			{
-				if (handler->v10(size, block, a6))
+				if (handler->v10(size, block, stream))
 				{
 					item = &items[(*count)++];
 					item->data = block;
@@ -139,12 +148,13 @@ long c_simulation_event_dispatcher::v0(long index, long a2, long a3, long *count
 	return result;
 }
 
+// Applies a received event and frees its data. The definition gets no entities if its type has none.
 // @retail 0x8b1e0
-void c_simulation_event_dispatcher::v1(long index, long a2, long a3, s_replication_payload_item *item)
+void c_simulation_event_dispatcher::v1(long index, long entity_references, long item_count, s_replication_payload_item *item)
 {
 	c_simulation_event_definition *handler = handlers->handlers[index];
 	long count = handler->v3();
-	long value = count > 0 ? a2 : 0;
+	long value = count > 0 ? entity_references : 0;
 	long size;
 	void *data;
 	if (handler->v2() > 0)
@@ -169,23 +179,28 @@ void c_simulation_event_dispatcher::v1(long index, long a2, long a3, s_replicati
 	}
 }
 
+// Writes the data of an event.
 // @retail 0x8b270
-void c_simulation_event_dispatcher::v2(long index, long a2, long a3, long a4)
+void c_simulation_event_dispatcher::v2(long index, long data_size, long data, long stream)
 {
-	handlers->handlers[index]->v9(a2, a3, a4);
+	handlers->handlers[index]->v9(data_size, data, stream);
 }
 
+// Gets the priority of sending an event to a machine, and its size in bits. Both are 0 if the event is not
+// for that machine, or while the machine does not know all entities of the event yet. An entity that this
+// machine created must be known there (state 3). An entity that is being deleted only does no harm if the
+// type of the event allows it.
 // @retail 0x8b2a0
-void c_simulation_event_dispatcher::v4(s_simulation_event_header *a1, s_simulation_event_context *a2, real *a3, long *a4)
+void c_simulation_event_dispatcher::v4(s_simulation_event_header *event, s_simulation_event_context *context, real *priority, long *size)
 {
-	c_simulation_event_definition *handler = handlers->handlers[a1->type];
+	c_simulation_event_definition *handler = handlers->handlers[event->type];
 	long count = handler->v3();
 	for (long i = 0; i < count; i++)
 	{
-		long handle = a1->handles[i];
+		long handle = event->handles[i];
 		if (handle != NONE)
 		{
-			s_replication_entity_channel_view *table = &a2->world->a->block->table;
+			s_replication_entity_channel_view *table = &context->world->a->block->table;
 			long index = handle & 0x3ff;
 			if (index >= 0 && (dword)index < 0x400 && table->slots[index].handle == handle)
 			{
@@ -195,15 +210,15 @@ void c_simulation_event_dispatcher::v4(s_simulation_event_header *a1, s_simulati
 				if (table->slots[index].state == 3 && !(flags & 2))
 					continue;
 			}
-			if (!handler->v4() || !replication_entity_is_being_deleted(a2->world, handle))
+			if (!handler->v4() || !replication_entity_is_being_deleted(context->world, handle))
 				goto fail;
 		}
 	}
 
-	if (handler->v5(a1, a2))
+	if (handler->v5(event, context))
 	{
-		handler->v6(a1, a2, a4);
-		s_simulation_event_configuration *definition = &g_network_configuration.event_definitions[a1->type];
+		handler->v6(event, context, size);
+		s_simulation_event_configuration *definition = &g_network_configuration.event_definitions[event->type];
 		real value;
 		if (definition->fixed_priority > 0.0f)
 		{
@@ -214,30 +229,33 @@ void c_simulation_event_dispatcher::v4(s_simulation_event_header *a1, s_simulati
 			real difference = definition->maximum_priority - definition->minimum_priority;
 			real fraction = 0.0f;
 			if (difference > 0.0f)
-				fraction = handler->v7(a1, a2, definition->maximum_distance);
+				fraction = handler->v7(event, context, definition->maximum_distance);
 			value = fraction * difference + definition->minimum_priority;
 		}
-		*a3 = value;
+		*priority = value;
 		return;
 	}
 
 fail:
-	*a3 = 0.0f;
-	*a4 = 0;
+	*priority = 0.0f;
+	*size = 0;
 }
+
+// Is told that nobody waits for an event any more. If the event kept its entities from being deleted, they
+// are free of it now.
 // @retail 0x8b450
-void c_simulation_event_dispatcher::v3(s_simulation_event_header *a1)
+void c_simulation_event_dispatcher::v3(s_simulation_event_header *event)
 {
-	if (handlers->handlers[a1->type]->v4())
+	if (handlers->handlers[event->type]->v4())
 	{
-		long handle = a1->handles[0];
+		long handle = event->handles[0];
 		if (handle != NONE)
 		{
 			s_simulation_event_entity *datum = simulation_event_entity_try_get(datums, handle);
 			if (datum != 0)
 				datum->counter--;
 		}
-		handle = a1->handles[1];
+		handle = event->handles[1];
 		if (handle != NONE)
 		{
 			s_simulation_event_entity *datum = simulation_event_entity_try_get(datums, handle);
@@ -247,22 +265,28 @@ void c_simulation_event_dispatcher::v3(s_simulation_event_header *a1)
 	}
 }
 
+// Writes a text about an event into the buffer.
 // @retail 0x8b410
-void c_simulation_event_dispatcher::v5(s_simulation_event_header *a1, long a2, long a3, long a4)
+void c_simulation_event_dispatcher::v5(s_simulation_event_header *event, long context, long buffer_size, long buffer)
 {
-	c_simulation_event_definition *handler = handlers->handlers[a1->type];
+	c_simulation_event_definition *handler = handlers->handlers[event->type];
 	long index = handler->v0();
-	handler->v8(a1, a2, g_network_configuration.event_definitions[index].maximum_distance, a3, a4);
+	handler->v8(event, context, g_network_configuration.event_definitions[index].maximum_distance, buffer_size, buffer);
 }
 
+// Tells whether any control or motion waits to be sent.
 // @retail 0x8b870
 bool c_control_replicator::v0()
 {
 	return active_mask != 0 || pending_motion_mask != 0;
 }
 
+// Lists the indices with a control or a motion to send, with the priority and the size in bits of each. An
+// index takes 8 bits, a control 50 more and a motion 113. The priority of a control depends on the
+// relevance of the unit and on the time since the index was last sent: before its update interval has
+// passed, after it, or much later.
 // @retail 0x8b890
-long c_control_replicator::v1(long a1, long max_count, void *entries)
+long c_control_replicator::v1(long observers, long max_count, void *entries)
 {
 	long count = 0;
 	s_replication_update_candidate *entry_pointer = (s_replication_update_candidate *)entries;
@@ -278,7 +302,7 @@ long c_control_replicator::v1(long a1, long max_count, void *entries)
 		if (flag_a || flag_b)
 		{
 			s_replication_update_candidate *entry = entry_pointer;
-			
+
 			count++;
 			entry_pointer++;
 
@@ -295,7 +319,7 @@ long c_control_replicator::v1(long a1, long max_count, void *entries)
 			{
 				real x;
 				long y;
-				source->v1(i, a1, &x, &y);
+				source->v1(i, observers, &x, &y);
 				long start = *time_pointer;
 				long elapsed = time_now() - start;
 				if (elapsed >= g_network_configuration.control_staleness_time)
@@ -314,6 +338,7 @@ long c_control_replicator::v1(long a1, long max_count, void *entries)
 	return count;
 }
 
+// Stores a received control and motion until the simulation takes them.
 // @retail 0x8bf10
 void c_control_replicator::v6(s_replication_receive_block *block)
 {
@@ -330,18 +355,21 @@ void c_control_replicator::v6(s_replication_receive_block *block)
 	}
 }
 
+// A channel ends its part of a packet with one bit.
 // @retail 0x9c7c0
 long c_view_replicator::v2()
 {
 	return 1;
 }
 
+// Ends the part of a packet with a 0 bit. The buffer is cleared, so moving on by one bit is enough.
 // @retail 0x8bbc0
-void c_view_replicator::v4(long a1, s_replication_stream_cursor *a2)
+void c_view_replicator::v4(long key, s_replication_stream_cursor *stream)
 {
-	a2->count++;
+	stream->count++;
 }
 
+// Makes the channel ready for use, with nothing to send and nothing received.
 // @retail 0x8b760
 void c_control_replicator::reset(c_control_relevance_source *new_source)
 {
@@ -355,6 +383,7 @@ void c_control_replicator::reset(c_control_relevance_source *new_source)
 		times[i] = 0;
 }
 
+// Takes the control received last for an index. False if none has come since the last time.
 // @retail 0x8b7f0
 bool c_control_replicator::take_data18(long index, s_dword34 *data)
 {
@@ -369,6 +398,7 @@ bool c_control_replicator::take_data18(long index, s_dword34 *data)
 	return result;
 }
 
+// Stores the motion of an index to be sent.
 // @retail 0x8b830
 void c_control_replicator::set_data720(long index, s_dword40 const *data)
 {
@@ -388,8 +418,11 @@ static __forceinline void release_input_block(void *block, long *size)
  globals->count--;
 }
 
+// Reads controls and motions from a packet until a 0 bit, each into a new block. Returns 0, 2 if there is
+// no memory, or 3 if the data is not valid; an index with neither a control nor a motion counts as not
+// valid.
 // @retail 0x8bbd0
-long c_control_replicator::v5(dword a1, s_bitstream *stream, long max_blocks, s_replication_receive_block *blocks, long *count)
+long c_control_replicator::v5(dword key, s_bitstream *stream, long max_blocks, s_replication_receive_block *blocks, long *count)
 {
  long result = 0;
  long used = 0;
@@ -478,7 +511,6 @@ void simulation_aim_target_to_object(const s_object_relevance_result *source, s_
  }
 }
 
-
 #include "simulation_view_records.h"
 #include <string.h>
 
@@ -492,7 +524,8 @@ struct s_weapon_activity_result;
 struct s_unit_control_input;
 void simulation_control_to_actor_state(const s_weapon_activity_result *input, s_unit_control_input *state);
 
-// Gets the control state of an actor, newly received or stored, unless it is too old.
+// Gets the control state of the unit of an actor, newly received from the authority or stored. Fails if it
+// is older than g_network_configuration.control_expiry_time seconds.
 // @retail 0x8b660
 bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *actor, long *object_index, s_unit_control_input *output)
 {

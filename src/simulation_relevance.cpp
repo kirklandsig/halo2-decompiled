@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* SIMULATION_RELEVANCE.CPP: the relevance of simulation entities to the observers
-   (the creation relevance the entity definitions print, simulation_entities_get_relevance) and the
-   update relevance and period of an entity (simulation_entity_get_update_relevance) */
+/* How much a simulation entity or a position matters to the players of another machine, from their distance
+   and where they look, and from that how urgent the next update of an entity is. The host uses this to
+   choose what to send first. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -17,7 +17,8 @@
 
 point3f *object_get_world_position(long object_index, point3f *result);
 
-/* an observer of the simulation: its entity, where it is and where it looks */
+/* A player of the machine that is sent to: the entity of its unit, where that is and where it looks. type is
+   the zoom level of the player, -1 without zoom. */
 struct s_relevance_observer
 {
 	long entity_index;
@@ -35,10 +36,8 @@ struct s_relevance_observers
 	s_relevance_observer observers[1];
 };
 
-/* the facing thresholds and relevances of the two observer types are
-   g_network_configuration.realca8 to realcb4 */
-
-/* the object an entity stands for (simulation_entity_get_object, inlined) */
+/* The object an entity stands for, or NONE. The same as simulation_entity_get_object, written out here to
+   match the original's code. */
 static inline long simulation_entity_get_object_index(long entity_index)
 {
 	long object_index = NONE;
@@ -70,7 +69,10 @@ struct s_object_header_view
 	void *object;
 };
 
-// Rates from 0 to 1 how relevant entities are to the observers, by distance and by who faces them.
+// Rates from 0 to 1 how relevant a group of entities is to the observers. It is 1 if one of them is an
+// observer's own unit, and exact is then set. Otherwise it falls with the distance of the nearest one, to 0
+// at maximum_distance; a biped or vehicle that a player with a zoomed view looks at counts at least as much
+// as g_network_configuration says for that zoom level.
 // @retail 0xaa4d0
 real simulation_entities_get_relevance(long count, long const *entity_indices, real maximum_distance,
 	s_relevance_observers const *observers, bool *exact)
@@ -141,7 +143,10 @@ done:
 	return relevance;
 }
 
-/* the update weights of an entity type (+0x10 of its creation weights) */
+/* The update weights of an entity type (+0x10 of its creation weights). A relevance from the lower to the
+   upper of relevance_bounds gives a period from period_bounds[1] down to period_bounds[0], in milliseconds.
+   Each pair of near and far weights is the priority at relevance 0 and at 1, before the period is over and
+   after it. */
 struct s_update_weight
 {
 	real fixed_relevance;
@@ -157,7 +162,7 @@ struct s_update_weight
 	real carried_bonus;
 };
 
-/* what an entity's update was last sent with: flags, a time and the observers */
+/* the parts of the entity that have changed, the time of its last update and the observers */
 struct s_update_state
 {
 	dword flags;
@@ -165,6 +170,7 @@ struct s_update_state
 	s_relevance_observers const *observers;
 };
 
+/* a vehicle with its driver */
 struct s_object_carried_view
 {
 	byte unknown000[0x248];
@@ -183,7 +189,11 @@ static inline long network_clock_elapsed(long time)
 	return network_time_now() - time;
 }
 
-// Gets the priority of the next update of an entity, and the wanted time between its updates.
+// Gets the priority of the next update of an entity. relevance_out gets its relevance and period_out the
+// wanted time between its updates in milliseconds; both stay -1 for a type with a fixed priority. The
+// priority changes when the period is over and is stale_relevance from far_time on. Of the units (type 9),
+// an observer's own and one with bit 0 of the flags set, its death, have fixed priorities. A vehicle (type
+// 12) with a driver gets a bonus.
 // @retail 0xabac0
 real simulation_entity_get_update_relevance(real *relevance_out, s_creation_request const *request, s_update_state const *state, long *period_out)
 {
@@ -237,7 +247,7 @@ real simulation_entity_get_update_relevance(real *relevance_out, s_creation_requ
 	return result;
 }
 
-
+/* Gives a vector the length 1 and returns its old length, or 0 for one too short. Nothing here uses it. */
 static inline real z_relevance_normalize(vector3f *v)
 {
 	real m = (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k);
@@ -252,7 +262,9 @@ static inline real z_relevance_normalize(vector3f *v)
 	return 0.f;
 }
 
-// Rates from 0 to 1 how relevant a position is to the observers, by distance and facing.
+// Rates from 0 to 1 how relevant a position is to the observers. It is 1 within the distance realccc of an
+// observer or almost straight ahead of one. Otherwise it falls with the distance to 0 at maximum_distance,
+// and a position too far to the side counts only within nearby_relevance_radius.
 // @retail 0xaa7c0
 real simulation_position_get_relevance(s_relevance_observers const *observers, point3f const *position, real maximum_distance)
 {

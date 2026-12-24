@@ -1,23 +1,22 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): registering the handlers for pairs of
-// shape types in the handler table.
+// Havok registers convex welding queries for shape types 1 and 20 in both orders.
+
 #include "havok_agent_table.h"
 
 struct s_havok_child_query_body;
 class c_havok_convex_welder;
 class c_havok_reversed_convex_welder;
 struct s_havok_distance_query_input;
-c_havok_convex_welder *__cdecl havok_convex_welder_create(long arg_0, long arg_1, long arg_2, long value);
+c_havok_convex_welder *__cdecl havok_convex_welder_create(long first_side, long second_side, long collision_input, long value);
 void __cdecl havok_welder_query_penetrations(void const *a, void const *b, void const *input, void *collector);
 void __cdecl havok_welder_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector);
 void __cdecl havok_welder_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-c_havok_reversed_convex_welder *__cdecl havok_reversed_convex_welder_create(long arg_0, long arg_1, long arg_2, long value);
+c_havok_reversed_convex_welder *__cdecl havok_reversed_convex_welder_create(long first_side, long second_side, long collision_input, long value);
 void __cdecl havok_welder_reverse_penetrations(void const *a, void const *b, void const *input, void *collector);
 void __cdecl havok_welder_reverse_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, long value);
 void __cdecl havok_welder_reverse_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
-// registers handlers for pairs of shape types, each pair both ways round
-// where the pair differs
+// The dispatcher uses the reversed callbacks when the tree comes first.
 // @retail 0x2faac0
 void __cdecl havok_convex_welder_register(s_havok_collision_dispatcher *table)
 {

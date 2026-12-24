@@ -1,3 +1,5 @@
+/* Views of an object and of its entry in the object table, and the definition of an object function, for
+   object_regions.cpp and object_function_evaluate.cpp. */
 #ifndef OBJECT_REGIONS_H
 #define OBJECT_REGIONS_H
 #include "base_definitions.h"

@@ -1,11 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-#include "font_loading_storage.h"
-/* FONT_LOADING.CPP: the fonts: the font table (font_table[_<language>].txt)
-   names up to 11 font files, which are copied from the DVD (d:\maps\fonts\)
-   to the utility drive (z:\fonts\) when the language or the files change, and
-   whose headers (with the kerning pairs) are read asynchronously into a cache
-   of 10 entries. */
+/* The font files. A text file, the font table, names up to 11 fonts. The table and its fonts are copied from
+   the disc (d:\maps\fonts\) to the utility drive (z:\fonts\) when the table or the language has changed. The
+   headers of the copied files, with the kerning pairs, are read in the background. The decoder of the
+   compressed character pixels is here too. */
 
+#include "font_loading_storage.h"
 #include "base_definitions.h"
 #include "async.h"
 #include "async_write.h"
@@ -18,6 +17,7 @@
 
 #define k_font_header_version 0xf0000001
 
+/* Bit 0 of flags: the path ends with a file name, which the next name replaces. */
 struct s_file_path_record
 {
 	dword signature;
@@ -35,7 +35,6 @@ bool file_ref_exists(s_file_path_record *file);
 char *string_append_suffix(char *string, const char *suffix);
 bool async_task_set_priority(long job, long priority);
 void global_preferences_flush(void);
-
 
 extern char const *g_font_cache_directory;
 extern char const *g_font_disc_directory;
@@ -66,6 +65,8 @@ static inline void file_ref_set_name(s_file_path_record *reference, char const *
 	reference->flags |= 1;
 }
 
+// Gets the name of the font table: font_table_<language>.txt if the disc has it, or else font_table.txt. The
+// first call finds this out and sets g_font_active_locale to the language, or to 0 for font_table.txt.
 // @retail 0x121570
 char *font_table_get_name(char *buffer, long buffer_size)
 {
@@ -107,6 +108,7 @@ char *font_table_get_name(char *buffer, long buffer_size)
 	return buffer;
 }
 
+// Makes a reference to the directory of the fonts on the disc.
 // @retail 0x121730
 void fonts_get_source_directory(s_file_path_record *reference)
 {
@@ -120,7 +122,7 @@ void fonts_get_source_directory(s_file_path_record *reference)
 
 bool file_ref_modified_time(s_file_path_record *file, FILETIME *time);
 
-/* when the font table on the DVD was last written */
+/* Gets when the font table on the disc was last written. */
 // @retail 0x1219b0
 bool font_table_get_time(FILETIME *time)
 {
@@ -130,13 +132,15 @@ bool font_table_get_time(FILETIME *time)
 
 	time->dwLowDateTime = 0;
 	fonts_get_source_directory(&directory);
-	/* the reference without its file handle and position */
+	/* all of the reference but its file handle and position */
 	memcpy(&reference, &directory, offsetof(s_file_path_record, handle_and_position));
 	font_table_get_name(name, sizeof(name));
 	file_ref_set_name(&reference, name);
 	return file_ref_modified_time(&reference, time);
 }
 
+/* Gets the next token of a string and ends it in place, or NULL if there is none. next is set to the text
+   after it. */
 static inline char *string_next_token(char *string, char const *delimiters, char **next)
 {
 	char *end = string;
@@ -191,8 +195,7 @@ static inline void file_path_add_name_inline(char *path, const char *name)
 struct file_reference_data;
 void async_create_file_blocking(file_reference_data const *s_file_path_record, dword access_flags, long disposition, dword file_flags, long category, s_file_handle *file);
 
-/* reads a small text file (the font table) into a string; false when it
-   is missing or empty */
+/* Reads a small text file into a string of at most size - 1 characters. False if it is missing or empty. */
 // @retail 0x121a40
 bool file_read_string(s_file_path_record const *reference, long size, char *buffer)
 {
@@ -214,8 +217,8 @@ bool file_read_string(s_file_path_record const *reference, long size, char *buff
 	return result;
 }
 
-/* the font files a font table names (up to 11, each once), in the given
-   directory; returns how many it names */
+/* Lists the font files that a font table names, each once and at most 11, as files of the given directory,
+   and returns their number. */
 // @retail 0x121790
 long font_table_parse(char const *text, s_file_path_record const *directory, s_file_path_record *files, long maximum_count)
 {
@@ -246,6 +249,7 @@ long font_table_parse(char const *text, s_file_path_record const *directory, s_f
 			{
 				s_file_path_record *file = &files[count];
 
+				/* all of the reference but its file handle and position */
 				memcpy(file, directory, 0x108);
 				if (file->flags & 1)
 				{
@@ -271,6 +275,7 @@ static inline void font_copy_wait(bool volatile *done)
 			SwitchToThread();
 }
 
+/* the language of the font table, or 0 for the table without a language */
 static __forceinline long font_table_get_language(void)
 {
 	if (g_font_active_locale == NONE)
@@ -281,7 +286,9 @@ static __forceinline long font_table_get_language(void)
 	return g_font_active_locale;
 }
 
-// Copies the font table and its fonts from the disc when the table or the language has changed.
+// Copies the font table and its fonts from the disc when the table or the language has changed, and deletes
+// the old files. The saved language is cleared until the copy is complete, so that a copy that was broken off
+// is made again at the next start. Returns false if anything fails.
 // @retail 0x121b00
 bool fonts_copy_to_utility_drive(void)
 {
@@ -387,7 +394,7 @@ failed:
 	return result;
 }
 
-// Opens a font file on the first call and reads its header on the next, as an asynchronous task.
+// The task that opens a font file on the first call and reads its header on the next. Returns 1 at the end.
 // @retail 0x1222d0
 long __stdcall font_header_read_work(s_async_task *task)
 {
@@ -417,7 +424,8 @@ long __stdcall font_header_read_work(s_async_task *task)
 	return finished ? 1 : 0;
 }
 
-// Queues the task that opens a font file and reads its header, and waits for it if asked.
+// Queues the task that opens a font file and reads its header, and waits for it if asked. Only then does it
+// check the version of the header: a wrong one makes the next start copy the fonts from the disc again.
 // @retail 0x1223a0
 void font_header_load(long font_index, char const *name, bool wait)
 {
@@ -442,6 +450,8 @@ void font_header_load(long font_index, char const *name, bool wait)
 	}
 }
 
+// Gets the header of a font file and waits for it if it is still being read. NULL for an index out of range
+// or a font that was not loaded.
 // @retail 0x1224c0
 s_font_header *font_get(long font_index)
 {
@@ -472,7 +482,8 @@ long font_table_entry_line_spacing(long font)
 	return result;
 }
 
-// Finds how far to move the second of two characters for their kerning pair, or 0.
+// Finds how many pixels to move the second of two characters for their kerning pair, or 0. Only characters up
+// to 0xff have pairs.
 // @retail 0x122570
 short font_get_kerning(s_font_header const *header, dword first_character, dword second_character)
 {
@@ -510,19 +521,19 @@ short font_get_kerning(s_font_header const *header, dword first_character, dword
 	return result;
 }
 
-/* a pixel of a character: 3 bits of alpha (widened to 4) over a 12 bit
-   color */
+/* a pixel of a character: 3 bits of alpha, widened to 4, over a 12 bit color */
 static inline word font_character_pixel(long alpha, long color)
 {
 	return (word)((((alpha << 1) | (alpha & 1)) << 12) | color);
 }
 
-/* decodes a character's run-length coded pixels to 16 bit pixels; returns
-   how many pixels there are (with no destination it only counts them) */
-// The literal pixel joins a 16-bit low byte and the shifted high byte with a separate `or` (0x122744: movzx ax,
-// [edi+2]; xor ecx, ecx; mov ch, [edi+1]; or eax, ecx): the high part is read through a const reference so the two
-// byte loads are not combined into one register, and each arm sets its own length (retail keeps the arms' tails
-// apart).
+// Decodes the size bytes of a character's compressed pixels to 16 bit pixels and returns how many pixels
+// there are. Without a destination it only counts them. The top two bits of a byte are its type:
+// 0: a run of up to 63 clear pixels; with a length of 0, a whole pixel follows in two bytes, high byte first,
+//    and gives the color of the pixels after it (white at the start)
+// 1: a run of up to 63 solid pixels
+// 2: a pixel with 3 bits of alpha, then a short run chosen by the last 3 bits
+// 3: two pixels with 3 bits of alpha each
 // @retail 0x122610
 long font_character_decode_pixels(long size, void const *pixels, void *destination)
 {
@@ -558,6 +569,7 @@ long font_character_decode_pixels(long size, void const *pixels, void *destinati
 				if (output)
 					*output++ = font_character_pixel((code >> 3) & 7, color);
 				count++;
+				/* 1 to 3 are runs of 4 to 2 solid pixels, 4 to 7 runs of 5 to 2 clear ones. */
 				switch (*source & 7)
 				{
 				case 0:
@@ -610,6 +622,7 @@ long font_character_decode_pixels(long size, void const *pixels, void *destinati
 
 			if (run == 0 && type == 0)
 			{
+				/* Written this way to match the original's code. */
 				word high_bits = source[1] << 8;
 				word const &high = high_bits;
 				word value = source[2] | high;

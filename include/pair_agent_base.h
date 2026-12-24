@@ -1,9 +1,12 @@
+// Havok (third-party physics library): the bases of the pair agents, the objects kept for two shapes that may
+// touch.
+
 #ifndef PAIR_AGENT_BASE_H
 #define PAIR_AGENT_BASE_H
 #include "pair_agent_allocation.h"
 #include "havok_reference_base.h"
 
-// A pair agent returns its sized allocation with tag 0x1a.
+// The base of every pair agent: a reference-counted object whose memory has the usage tag 0x1a.
 class c_havok_pair_agent_base : public c_havok_reference_base
 {
 public:
@@ -11,6 +14,9 @@ public:
 	c_havok_pair_agent_base() {}
 	explicit c_havok_pair_agent_base(e_havok_preserve_reference_count keep) : c_havok_reference_base(keep) {}
 };
+
+// Adds the queries that sweep one shape of the pair along a line. The constructor leaves the reference
+// count as it is. function_2dae30 does nothing; agents without a filter to update use it.
 class c_havok_pair_cast_agent : public c_havok_pair_agent_base
 {
 public:
@@ -22,7 +28,7 @@ public:
 
 class c_havok_single_contact_owner;
 
-// Stored by the factory before the concrete agent installs its table.
+// A pair agent that keeps the contact manager of its pair. contact_manager and owner are the same value.
 class c_valued_pair_query : public c_havok_pair_cast_agent
 {
 public:

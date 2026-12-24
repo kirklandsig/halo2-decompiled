@@ -1,3 +1,7 @@
+// @flags /O1 /Oi /Gr
+/* The squad settings screen of the lobby: a list of what the leader of the squad can change, with the name, a
+   description and a picture of the entry in focus. */
+
 #include <string.h>
 #include "base_definitions.h"
 #include "window_channels.h"
@@ -6,11 +10,6 @@
 #include "dialog_screens.h"
 #include "user_interface_lists.h"
 #include "ui_widget_base.h"
-
-// @flags /O1 /Oi /Gr
-
-/* SQUAD_SETTINGS_SCREEN.CPP: the squad settings screen (vtable 0x45c518)
-   and its list of what the squad's leader can change */
 
 struct s_message;
 void screen_parameters_initialize(s_message *message, word a, dword *id, short b, long c, long d, long e);
@@ -27,7 +26,7 @@ void window_manager_set_campaign_difficulty(long value);
 void dialog_ok_show(long a, long dialog_id, long b, short user_flags, dialog_choice_callback chosen, dialog_closed_callback closed);
 void __stdcall variant_category_screen_open(long type, long a, long b, word user_flags);
 
-/* the squad settings that open a screen (settings_and_options_screens.cpp) */
+/* the settings that open a screen of their own (settings_and_options_screens.cpp) */
 void squad_settings_open_maps(s_controller_reference **controller);
 void squad_settings_open_game_types(s_controller_reference **controller);
 void squad_settings_open_levels(s_controller_reference **controller);
@@ -48,8 +47,7 @@ struct s_entry_c;
 s_entry_b *level_find_campaign_definition(long key);
 s_entry_c *level_find_multiplayer_map(long key);
 
-/* the maps' and the variants' definitions (level_catalog.cpp): their
-   bitmaps */
+/* A multiplayer map and, below it, a campaign level (level_catalog.cpp), for their pictures. */
 struct s_map_definition_view
 {
 	long map_id;
@@ -63,15 +61,18 @@ struct s_variant_definition_view
 	long bitmap_tag_index;
 };
 
-/* "squad setting list" (vtable 0x45c5f8) */
+
+
+/* The list of settings. Its items are 0 the map, 1 the kind of game, 2 the campaign level, 3 the difficulty,
+   4 the rules of the variant, 6 a switch to the campaign, 7 a switch to a custom game, 8 matchmaking and 9
+   another playlist. */
 class c_squad_setting_list : public c_ui_item_list
 {
 public:
 	c_squad_setting_list(word user_flags);
 
-	/* a press of X opens the variant's settings */
+	/* an event of type 6 opens the matchmaking playlists */
 	virtual bool v10(s_widget_event *event);
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void v20(c_ui_widget *item, long unused);
@@ -82,15 +83,15 @@ public:
 	c_list_item_handler handler;
 };
 
-/* the squad settings screen (vtable 0x45c518) */
+/* the squad settings screen */
 class c_squad_settings_screen : public c_ui_screen
 {
 public:
 	c_squad_settings_screen(long a, long b, word user_flags);
 
-	/* shows the focused setting's name, description and value */
+	/* shows the name, the description, the value and the picture of the setting in focus */
 	virtual void v3();
-	/* a press of Y opens the squad privacy setting */
+	/* a press of X (button 2) opens the privacy setting, but not when the lobby is offline */
 	virtual bool v10(s_widget_event *event);
 	virtual void v18(void *parameters);
 	virtual screen_load_proc get_load_proc();
@@ -100,7 +101,7 @@ public:
 
 long squad_settings_get_focused_item(c_squad_setting_list *list);
 
-// Creates the squad settings screen for the requested window and controllers.
+// Creates the squad settings screen and hands it to its window.
 // @retail 0x2bbacb
 c_ui_screen *__stdcall squad_settings_screen_load(s_screen_parameters *parameters)
 {
@@ -121,8 +122,8 @@ c_squad_settings_screen::c_squad_settings_screen(long a, long b, word user_flags
 // @retail 0x2bbb3a deleting c_squad_settings_screen
 // @retail 0x2bbb58 destructor c_squad_settings_screen
 
-/* builds the screen around its list; the text says whether the user leads
-   the squad */
+/* Builds the screen around its list. Text 1 depends on whether the lobby is offline. The unused
+   definition_index is there to match the original's code. */
 // @retail 0x2bbb6d
 void c_squad_settings_screen::v18(void *parameters)
 {
@@ -160,6 +161,9 @@ screen_load_proc c_squad_settings_screen::get_load_proc()
 	return squad_settings_screen_load;
 }
 
+/* Runs at each update. session_lobby_get_map puts the campaign in map_id and the map or level in variant_id.
+   The picture of a map or level comes from its definition; the others are frames of the screen's own bitmaps.
+   */
 // @retail 0x2bbbf6
 void c_squad_settings_screen::v3()
 {
@@ -353,7 +357,7 @@ bool c_squad_settings_screen::v10(s_widget_event *event)
 	return c_ui_screen::v10(event);
 }
 
-/* the setting the list's focused item stands for, or NONE */
+/* Returns the setting (see c_squad_setting_list) that is in focus in the list, or NONE. */
 // @retail 0x2bbaad
 long squad_settings_get_focused_item(c_squad_setting_list *list)
 {
@@ -366,6 +370,8 @@ long squad_settings_get_focused_item(c_squad_setting_list *list)
 	return NONE;
 }
 
+/* Fills the list for the mode of the lobby: the campaign on one machine (0), by system link (2) or online
+   (4), a custom game in the same three ways (1, 3 and 5), or matchmaking (6). */
 // @retail 0x2bb4d2
 c_squad_setting_list::c_squad_setting_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -418,6 +424,7 @@ long c_squad_setting_list::get_item_count()
 	return 7;
 }
 
+/* Sets the text of an entry of the list. */
 // @retail 0x2bb74f
 void c_squad_setting_list::v20(c_ui_widget *item, long unused)
 {
@@ -444,7 +451,7 @@ void c_squad_setting_list::v20(c_ui_widget *item, long unused)
 	list_item_set_table_text(this, item, table, 0, 9);
 }
 
-/* opens the settings of the session's variant's game engine */
+/* Opens the rules that belong to the kind of game of the session's variant. */
 // @retail 0x2bb978
 void squad_settings_open_variant_rules(s_controller_reference **controller)
 {
@@ -480,7 +487,8 @@ void squad_settings_open_variant_rules(s_controller_reference **controller)
 	variant_category_screen_open(type, 3, 4, 1 << (*controller)->controller_index);
 }
 
-/* starts the game */
+/* Switches the lobby to the campaign, with the difficulty from the preferences, and closes the screen. While
+   online play is required it shows a message instead. */
 // @retail 0x2bba01
 void __stdcall squad_settings_switch_to_campaign(c_squad_setting_list *list, s_controller_reference **controller)
 {
@@ -502,7 +510,7 @@ void __stdcall squad_settings_switch_to_campaign(c_squad_setting_list *list, s_c
 	}
 }
 
-// Switches the squad to a custom game, restores its map and variant and closes the settings screen.
+// Switches the lobby to a custom game, restores its last map and variant and closes the screen.
 // @retail 0x2bba66
 void __stdcall squad_settings_select_custom_game(c_squad_setting_list *list)
 {
@@ -512,7 +520,7 @@ void __stdcall squad_settings_select_custom_game(c_squad_setting_list *list)
 	list->get_screen()->start_animation(3);
 }
 
-// Opens the matchmaking playlists and starts closing the squad settings screen.
+// Opens the matchmaking playlists and closes the screen.
 // @retail 0x2bba8c
 void __stdcall squad_settings_open_matchmaking(c_squad_setting_list *list, s_controller_reference **controller)
 {
@@ -520,7 +528,7 @@ void __stdcall squad_settings_open_matchmaking(c_squad_setting_list *list, s_con
 	list->get_screen()->start_animation(3);
 }
 
-/* the same as squad_settings_open_matchmaking (retail folded the two) */
+/* Does the same as squad_settings_open_matchmaking; the original has one function for both. */
 void __stdcall squad_settings_change_playlist(c_squad_setting_list *list, s_controller_reference **controller)
 {
 	playlist_listing_screen_open((*controller)->controller_index, true);
@@ -537,6 +545,7 @@ bool c_squad_setting_list::v10(s_widget_event *event)
 	return ((c_widget *)this)->c_widget::v18((s_event *)event);
 }
 
+/* Does what the chosen entry stands for. */
 // @retail 0x2bb801
 void c_squad_setting_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -578,5 +587,3 @@ void c_squad_setting_list::handle_item(s_controller_reference **controller, long
 		}
 	}
 }
-
-

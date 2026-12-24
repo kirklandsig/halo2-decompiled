@@ -1,30 +1,33 @@
+// @flags /O2 /arch:SSE /Gr
+/* Tells the ai that a biped stands on a unit. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
-// @flags /O2 /arch:SSE /Gr
 
 struct s_object;
-s_object *object_try_get(long arg_0, dword arg_1);
-void __stdcall ai_event_on_unit_contact(long arg_0, long arg_1);
+s_object *object_try_get(long object_index, dword type_mask);
+void __stdcall ai_event_on_unit_contact(long object_index, long actor_index);
 
-// Alerts both actors when a biped stands on a unit, using the driver for a driven vehicle.
+// Makes the actor of a biped and the actor of the unit it stands on notice each other. The driver (+0x248)
+// stands in for a vehicle that has one. +0x12c is the actor of a unit.
 // @retail 0x1c9c00
-void ai_on_unit_contact(long arg_0, long arg_1)
+void ai_on_unit_contact(long object_index, long biped_index)
 {
- if (g_ai_shared_state->active && arg_0 != NONE)
+ if (g_ai_shared_state->active && object_index != NONE)
  {
-  byte *local_0 = (byte *)object_try_get(arg_0, 3);
-  if (local_0)
+  byte *unit = (byte *)object_try_get(object_index, 3);
+  if (unit)
   {
-   long local_1 = *(long *)(local_0 + 0x248) == NONE ? arg_0 : *(long *)(local_0 + 0x248);
-   if (local_1 != NONE)
+   long contact_unit_index = *(long *)(unit + 0x248) == NONE ? object_index : *(long *)(unit + 0x248);
+   if (contact_unit_index != NONE)
    {
-    byte *local_2 = (byte *)havok_object_get(local_1);
-    byte *local_3 = (byte *)havok_object_get(arg_1);
-    if (*(long *)(local_3 + 0x12c) != NONE)
-     ai_event_on_unit_contact(local_1, *(long *)(local_3 + 0x12c));
-    if (*(long *)(local_2 + 0x12c) != NONE)
-     ai_event_on_unit_contact(arg_1, *(long *)(local_2 + 0x12c));
+    byte *contact_unit = (byte *)havok_object_get(contact_unit_index);
+    byte *biped = (byte *)havok_object_get(biped_index);
+    if (*(long *)(biped + 0x12c) != NONE)
+     ai_event_on_unit_contact(contact_unit_index, *(long *)(biped + 0x12c));
+    if (*(long *)(contact_unit + 0x12c) != NONE)
+     ai_event_on_unit_contact(biped_index, *(long *)(contact_unit + 0x12c));
    }
   }
  }

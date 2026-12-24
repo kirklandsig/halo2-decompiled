@@ -1,9 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a sphere against a capsule: the
-// contact between them from the point of the capsule's segment nearest the
-// sphere's centre, kept under an id its owner hands out once, or passed on;
-// and the pair reported when the centre is closer to the segment than the sum
-// of their radii. Each is bracketed by two marks in the timing stream.
+// Sphere and capsule queries measure from the sphere centre to the nearest point on the capsule's
+// axis segment. Timing marks surround each contact or overlap query.
 #include "sphere_capsule_pair.h"
 #include "havok_pair_collector.h"
 #include "havok_timer_marks.h"
@@ -11,7 +8,6 @@
 #include <xmmintrin.h>
 #include <math.h>
 
-// the point of a segment nearest a point (havok_segment_find_closest_point)
 long __cdecl havok_segment_find_closest_point(__m128 const &point, __m128 const &start, __m128 const &end, __m128 &out);
 
 struct s_havok_sphere_capsule_sphere
@@ -20,7 +16,6 @@ struct s_havok_sphere_capsule_sphere
 	float radius;
 };
 
-// a capsule: its radius and the two ends of its segment
 struct s_havok_sphere_capsule_capsule
 {
 	char unknown0[0xc];
@@ -28,7 +23,6 @@ struct s_havok_sphere_capsule_capsule
 	__m128 ends[2];
 };
 
-// three axes and a position
 struct s_havok_sphere_capsule_transform
 {
 	__m128 axes[3];
@@ -48,7 +42,6 @@ struct s_havok_sphere_capsule_body
 	s_havok_sphere_capsule_motion const *motion;
 };
 
-// a point placed by a transform
 struct s_havok_sphere_capsule_world_point
 {
 	__m128 value;
@@ -70,8 +63,7 @@ struct s_havok_sphere_capsule_input
 	float tolerance;
 };
 
-// a contact: its point, with the separation in the fourth lane, its normal,
-// and the two sides
+// The fourth component of the point holds the signed separation. Negative values mean overlap.
 struct s_havok_sphere_capsule_contact
 {
 	__m128 point;
@@ -87,8 +79,7 @@ public:
 	virtual void add_contact(s_havok_sphere_capsule_contact const *contact) {}
 };
 
-// one over the square root of the low term, refined by a Newton step, in
-// all four terms
+// One Newton step refines the reciprocal square root of the first component for use in all four.
 __forceinline __m128 havok_sphere_capsule_inverse_sqrt(__m128 const &value)
 {
 	__m128 const estimate = _mm_rsqrt_ss(value);
@@ -97,16 +88,12 @@ __forceinline __m128 havok_sphere_capsule_inverse_sqrt(__m128 const &value)
 	return _mm_shuffle_ps(refined, refined, 0);
 }
 
-// a vector of four copies of a float
 inline __m128 havok_sphere_capsule_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// a contact kept by its owner: its point, with the distance in the fourth
-// lane, its normal, and its id
-// a vector, which can be normalized in place
 struct s_havok_sphere_capsule_normal
 {
 	__m128 value;
@@ -119,6 +106,7 @@ struct s_havok_sphere_capsule_normal
 	}
 };
 
+// The fourth component of the stored position also holds the signed separation.
 struct s_havok_sphere_capsule_kept_contact
 {
 	union
@@ -137,13 +125,8 @@ struct s_havok_sphere_capsule_results
 	s_havok_sphere_capsule_kept_contacts *contacts;
 };
 
-
-
-
-
-// the contact of a sphere with a capsule, kept while they are within the
-// tolerance; when the centre lies on the segment, the normal is one at right
-// angles to it
+// The agent keeps the contact ID while the separation stays below the tolerance and releases it on a miss.
+// If the sphere centre lies on the segment, the agent chooses a normal perpendicular to the segment.
 // @retail 0x2f0100
 void c_havok_sphere_capsule_agent::process_contacts(void const *a_, void const *b_, void const *input_, s_havok_swapped_contact_collector *collector)
 {
@@ -239,9 +222,9 @@ void c_havok_sphere_capsule_agent::process_contacts(void const *a_, void const *
 	}
 	havok_timer_try_append("Et");
 }
-// the contact of a sphere with a capsule, passed on when they are within the
-// tolerance; when the centre lies on the segment, the normal is one at right
-// angles to it
+
+// The closest-point queries report the point on the capsule surface without acquiring a contact ID.
+// They use the same perpendicular fallback as process_contacts when the centre lies on the segment.
 __forceinline void havok_sphere_capsule_report_contact(void const *a_, void const *b_, void const *input_, void *collector_)
 {
 	s_havok_sphere_capsule_body const *a = (s_havok_sphere_capsule_body const *)a_;
@@ -319,21 +302,19 @@ __forceinline void havok_sphere_capsule_report_contact(void const *a_, void cons
 	havok_timer_try_append("Et");
 }
 
-
-
 // @retail 0x2f0450
 void c_havok_sphere_capsule_agent::get_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
 	havok_sphere_capsule_report_contact(a, b, input, collector);
 }
 
-// the same as a function
 // @retail 0x2f0700
 void __cdecl havok_sphere_capsule_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
 	havok_sphere_capsule_report_contact(a, b, input, collector);
 }
-// Reports a sphere whose center is closer to the segment of a capsule than the sum of their radii.
+
+// The centre must be closer to the segment than the sum of the radii. Touching alone does not count.
 // @retail 0x2f09b0
 void __cdecl havok_sphere_capsule_penetrations(s_havok_sphere_capsule_body const *a, s_havok_sphere_capsule_body const *b, void const *input, c_havok_capsule_overlap_collector *collector)
 {

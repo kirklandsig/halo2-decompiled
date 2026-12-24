@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): whether an object appears in the
-// chain that starts at another object's first link.
+// Havok checks an object's type and its parent types to decide how to add it to the physics world.
 
 struct s_havok_type_check_result
 {
@@ -36,6 +35,7 @@ public:
 	s_havok_type_check_result is_in(c_havok_typed_object *owner) const;
 };
 
+// A match requires the same descriptor address. The search includes the object's own type.
 // @retail 0x2d9710
 s_havok_type_check_result c_havok_type_check::is_in(c_havok_typed_object *owner) const
 {

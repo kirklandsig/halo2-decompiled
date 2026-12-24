@@ -1,5 +1,5 @@
 // @flags /O2 /GL- /GX
-// Ragdoll and hinge description defaults, field export and serialization.
+// The game fills in hinge and ragdoll snapshots before creating joints from them.
 #include "havok_joint_descriptions.h"
 #include <new>
 #include <stddef.h>
@@ -9,6 +9,7 @@ typedef char limited_hinge_description_size[sizeof(c_component_joint_snapshot_1)
 typedef char ragdoll_description_size[sizeof(c_component_joint_snapshot_2) == 0x90 ? 1 : -1];
 typedef char ragdoll_limit_offset[offsetof(c_component_joint_snapshot_2, cone_limit) == 0x70 ? 1 : -1];
 
+// Ragdoll limits are in radians. The default allows about 30 degrees of twist in either direction.
 // @retail 0x312920
 c_component_joint_snapshot_2::c_component_joint_snapshot_2()
 {
@@ -51,42 +52,37 @@ c_component_joint_snapshot_0::c_component_joint_snapshot_0()
 	perpendicular_a = _mm_setzero_ps();
 }
 
-// Initializes a ragdoll description with zero pivots and axes, default limits and no friction.
 // @retail 0x3129e0
 void __cdecl havok_ragdoll_description_initialize(void *storage)
 {
 	new (storage) c_component_joint_snapshot_2;
 }
 
-// Constructs a hinge description with limits from negative pi to pi and zero friction.
+// A new limited hinge allows a full turn, from minus pi to pi radians, with no friction.
 // @retail 0x3133d0
 void __cdecl havok_limited_hinge_description_initialize(void *storage)
 {
 	new (storage) c_component_joint_snapshot_1;
 }
 
-// Initializes a hinge description in place with both pivots and all directions set to zero.
 // @retail 0x313bc0
 void __cdecl havok_hinge_description_initialize(void *storage)
 {
 	new (storage) c_component_joint_snapshot_0;
 }
 
-// Creates a ragdoll constraint from the supplied joint description.
 // @retail 0x312980
 c_havok_ragdoll *__cdecl havok_ragdoll_create(s_havok_ragdoll_description const *description)
 {
 	return new c_havok_ragdoll(description);
 }
 
-// Constructs a hinge with angular limits and friction from its description.
 // @retail 0x313370
 c_havok_limited_hinge *__cdecl havok_limited_hinge_create(s_havok_limited_hinge_description const *description)
 {
 	return new c_havok_limited_hinge(description);
 }
 
-// Creates a hinge constraint from the supplied pivots and axes.
 // @retail 0x313b60
 c_havok_hinge *__cdecl havok_hinge_create(s_havok_hinge_description const *description)
 {

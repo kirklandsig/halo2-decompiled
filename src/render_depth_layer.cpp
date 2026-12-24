@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* RENDER_DEPTH_LAYER.CPP: depth range setup */
+/* Sets up the depth range that a view is drawn in. A view with depth of field is drawn in two layers, first
+   the part beyond the split distance and then the part before it; any other view is drawn in one. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -8,6 +9,8 @@
 #include <xtl.h>
 
 struct s_cache_record;
+
+/* the queue of transparent items that are sorted before they are drawn */
 struct s_cache_record_state
 {
     long count;
@@ -28,12 +31,13 @@ void surface_select_with_viewport(short index, short element, bool use_depth);
 void render_target_clear_full_screen(void);
 void device_state_write_cached(D3DRENDERSTATETYPE state, dword value);
 
-// Also defines g_4b893c (nothing else defines it). An earlier build of this body padded matched render_target_clear_full_screen (LTCG stack
-// alignment: a 'push ecx' here, render_target_clear_full_screen's frame 0x30 -> 0x34); that no longer happens since tools/build.py holds
-// the SDK's viewport and clear calls outside the link's alignment plan (LIBRARY_OUTSIDE).
+// Set to 0 at the start of each layer and read nowhere.
 real g_4b893c;
 
-// Starts a layer of the view: sets the near and far planes, clears the near layer, empties the sorted list.
+// Starts a layer of the view: sets its depth range and empties the transparent queue. Mode 0 is the whole range,
+// mode 1 the part beyond the given distance and mode 2 the part before it. Mode 2 clears render target 18
+// and draws into it. Depths are fractions of the far clip distance, scaled to 16777215, the largest value of a
+// 24-bit depth buffer. The result is always true.
 // @retail 0x13450
 bool depth_range_apply_parameters(s_render_depth_layer const *parameters)
 {
@@ -52,6 +56,7 @@ bool depth_range_apply_parameters(s_render_depth_layer const *parameters)
             depth_value_store(&g_render_far_depth, parameters->distance * (1.0f / g_render_clip_distances.hi) * 16777215.0f);
             g_render_main_target_index = 18;
             surface_select_with_viewport(18, 0, true);
+            // Never true here, as the target is 18. Written this way to match the original's code.
             if (g_frame_storage.scaled && !g_render_main_target_index) render_target_clear_full_screen();
             D3DDevice_Clear(0, 0, 0xf3, 0, 1.0f, 0);
         }

@@ -1,3 +1,8 @@
+// @flags /O2 /Ob1 /arch:SSE /Gr
+/* Two physics modes of a biped: the lunge towards a melee target (mode 6), and the fallen body (mode 3) with
+   its support on the ground, its ride on moving platforms and the rules for its ragdoll. The file also holds
+   the kill volumes of a map. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
@@ -9,13 +14,15 @@
 #include <math.h>
 #include <string.h>
 
-// @flags /O2 /Ob1 /arch:SSE /Gr
-
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-/* a timed follow/ease state: counts ticks (counter) towards a duration */
+/* The state of a lunge. Times are in ticks. counter runs from 0 towards duration. impulse is how far the
+   target is expected to move during the lunge, and alignment is the target's speed along the biped's facing.
+   limit is the greatest length of the lunge (0 for none), and limited tells that it cuts this lunge short.
+   settled is set while the lunge brakes; settle_distance is then the speed that it has to lose, in units per
+   tick. */
 struct s_ease_state
 {
 	long ticks_left;
@@ -39,7 +46,7 @@ struct s_ease_state
 	vector3f initial_aim;
 };
 
-// Clears the lunge target, velocity lead, distance limit and timing state.
+// Called when a biped enters the lunge mode.
 // @retail 0x1eb640
 void biped_lunge_reset(s_ease_state *state)
 {
@@ -62,6 +69,7 @@ void biped_lunge_reset(s_ease_state *state)
 	state->initial_aim = *g_real_math_forward3d;
 }
 
+/* the start of s_biped_physics_move; position is the velocity that the biped gets */
 struct s_ease_output
 {
 	dword flags;
@@ -72,6 +80,7 @@ struct s_ease_output
 real vector3f_normalize_get_length(vector3f *v);
 real magnitude3d(vector3f const *v);
 
+/* a view of the movement input s_biped_physics_output; direction is the normal of the support */
 struct s_direction_rotation_input
 {
 	byte field_0[0x14];
@@ -83,6 +92,7 @@ struct s_direction_rotation_input
 	vector3f up;
 };
 
+/* rotates a vector around a unit axis, by the angle with this sine and cosine */
 PRIVATE __forceinline void rotate_direction(vector3f *vector, const vector3f *axis, real sine, real cosine)
 {
 	real dot = dot3f(vector, axis);
@@ -95,7 +105,9 @@ PRIVATE __forceinline void rotate_direction(vector3f *vector, const vector3f *ax
 	vector->k = vector->k * cosine + projected * axis->k - cross_k * sine;
 }
 
-// Rotates the forward and up vectors together to align the fallen biped with the support normal.
+// Turns the forward and up vectors of a fallen biped so that up is the normal of its support. The outputs
+// stay as they are when up already agrees. Bit 6 of the flags, set for a body whose rotation is not locked,
+// copies the axes of the input instead.
 // @retail 0x1ecf50
 void biped_ragdoll_align_to_ground(vector3f *forward, vector3f *up, s_direction_rotation_input *input)
 {
@@ -130,6 +142,8 @@ void biped_ragdoll_align_to_ground(vector3f *forward, vector3f *up, s_direction_
 	}
 }
 
+/* the movement input s_biped_physics_output as the lunge reads it; time is the distance to the target, and
+   reference_velocity the biped's present velocity */
 struct s_ease_input
 {
 	byte field_0[0xc];
@@ -151,10 +165,12 @@ bool platform_get_velocity(long object_index, vector3f *velocity);
 void biped_lunge_step(s_ease_state *s, bool update, vector3f *a, point3f *b,
 	s_ease_output *out, real dt, vector3f *d, vector3f *q, point3f *pos);
 
-// Computes lunge velocity relative to the platform, capping target speed before adding platform motion back.
+// Steps the lunge relative to the moving platform at object_index, if there is one, and adds the platform's
+// velocity to the result. The target's own speed counts for at most 2.5 units per second.
 // @retail 0x1eb6f0
 inline void biped_lunge_update_velocity(s_ease_input *input, s_ease_state *state, s_ease_output *output)
 {
+	/* written this way to match the original's code */
 	s_ease_state *const *state_reference = &state;
 	vector3f velocity = input->velocity;
 	vector3f reference = input->reference_velocity;
@@ -188,7 +204,6 @@ inline void biped_lunge_update_velocity(s_ease_input *input, s_ease_state *state
 	}
 }
 
-/* the text damage_apply_in_radius, two_bone_chain_reach_target and 0x1b3c60 expand from their own files */
 static inline real distance_squared(point3f const *a, point3f const *b)
 {
 	real dx = a->x - b->x;
@@ -197,7 +212,11 @@ static inline real distance_squared(point3f const *a, point3f const *b)
 	return dz * dz + dy * dy + dx * dx;
 }
 
-// Leads the target, accelerates and brakes the lunge, and signals when movement should end.
+// One tick of a lunge. a and b are the target's velocity and position, dt the distance to it, d the direction
+// in which the biped faces, q its velocity and pos its position. update tells whether there is a target. At
+// its start the lunge is planned: it covers 3/8 of the distance per tick, at most 8 units per second (12 for
+// a fast lunge), with 6 more ticks for speeding up and braking, and it leads a target that moves away. Later
+// ticks only correct the direction. Bit 2 of the output flags is set when the lunge is over.
 // @retail 0x1eb8a0
 void biped_lunge_step(
 	s_ease_state *s,
@@ -276,6 +295,7 @@ void biped_lunge_step(
 			if (vector3f_normalize_get_length(&s->direction) == 0.0f)
 				s->direction = *d;
 		}
+		/* more than 30 degrees away from the facing, the lunge goes straight ahead */
 		if (dot3f(&s->direction, d) < 0.8660254f)
 			s->direction = *d;
 	}
@@ -303,6 +323,8 @@ void biped_lunge_step(
 			failed = true;
 			s->ticks_left = 0;
 		}
+		/* braking starts within the braking distance or in the last 4 ticks; before that, the first 5 ticks
+		   speed up by a third of the steady speed each */
 		else if (!(s->settled || stop > remaining || (real)(s->duration - s->counter) <= 4.0f))
 		{
 			if (count < 5.0f)
@@ -330,6 +352,8 @@ void biped_lunge_step(
 				s->settle_distance = MAX(slow, base_speed - slow);
 				s->settle_minimum = MAX(0.001f, remaining);
 			}
+			/* while the lunge still runs forwards, a quarter of settle_distance is taken off each tick,
+			   otherwise more */
 			if (dot3f(d, &heading) > base_speed * 0.087155744f && heading_length != 0.0f)
 			{
 				real quarter = s->settle_distance * 0.25f;
@@ -365,6 +389,7 @@ void biped_lunge_step(
 		out->flags |= 4;
 }
 
+/* the lunge target in the movement input s_biped_physics_output */
 struct s_unknown_object
 {
 	byte unknown00[0xbc];
@@ -373,13 +398,14 @@ struct s_unknown_object
 	real target_distance;
 };
 
+/* the start of s_biped_physics_move; mode is the movement direction for the animation */
 struct s_unknown_output
 {
 	long unknown00;
 	long mode;
 };
 
-// Sets the step direction for animation when the lunge target is at least 0.1 units away.
+// Lets the animation step forward (4) while the lunge target is at least 0.1 units away.
 // @retail 0x1ec3f0
 void biped_lunge_set_step_direction(s_unknown_object *object, s_unknown_output *output)
 {
@@ -387,9 +413,10 @@ void biped_lunge_set_step_direction(s_unknown_object *object, s_unknown_output *
 		output->mode = 4;
 }
 
+/* a set bit in bits switches the kill volume with that index off */
 s_kill_volume_globals *g_kill_volume_globals;
 
-// Allocates kill volume state and leaves it inactive until a map starts.
+// Reserves the state in the game state memory. It is inactive until a map starts.
 // @retail 0x1ec420
 void kill_volumes_initialize(void)
 {
@@ -398,14 +425,13 @@ void kill_volumes_initialize(void)
 	globals->enabled = false;
 }
 
-// Clears the pointer to the kill volume state.
 // @retail 0x1ec470
 void kill_volumes_dispose(void)
 {
 	g_kill_volume_globals = 0;
 }
 
-// Enables kill volume state for a new map and clears all disabled volume bits.
+// Every kill volume of a new map starts switched on.
 // @retail 0x1ec480
 void kill_volumes_begin_map(void)
 {
@@ -414,13 +440,13 @@ void kill_volumes_begin_map(void)
 	globals->enabled = true;
 }
 
-// Marks the kill volume state inactive when the map closes.
 // @retail 0x1ec4b0
 void kill_volumes_end_map(void)
 {
 	g_kill_volume_globals->enabled = false;
 }
 
+/* a trigger volume of the scenario; bit_index is the index of its kill volume or NONE */
 struct s_unknown_entry
 {
 	byte unknown00[0x40];
@@ -428,7 +454,7 @@ struct s_unknown_entry
 	byte unknown42[2];
 };
 
-// Enables the kill volume associated with a trigger volume if one is assigned.
+// Switches on the kill volume that belongs to a trigger volume, for hs_evaluate_kill_volume_enable.
 // @retail 0x1ec4c0
 void kill_volume_clear_disable_flag(long index)
 {
@@ -442,6 +468,8 @@ void kill_volume_clear_disable_flag(long index)
 	}
 }
 
+/* The state of a fallen biped. position is not a place but the normal of the ground, and time is the tick at
+   which the ragdoll started. The transform is the biped's place relative to the platform's node. */
 struct s_biped_ragdoll_state
 {
 	point3f position;
@@ -463,7 +491,7 @@ struct s_biped_ragdoll_state
 	vector3f hit_direction;
 };
 
-// Resets the ground normal, contact counters, platform link, fall time and hit record.
+// Called when a biped enters the mode of a fallen body. The ground normal starts as straight up.
 // @retail 0x1ec570
 void biped_ragdoll_reset(s_biped_ragdoll_state *state)
 {
@@ -485,7 +513,8 @@ void biped_ragdoll_reset(s_biped_ragdoll_state *state)
 	state->time = NONE;
 }
 
-// Returns a fraction that rises to one over 1.25 seconds after the fall to restore normal joint limits.
+// Rises from 0 to 1 in the 1.25 seconds after the ragdoll started; biped_ragdoll_scale_joints widens the
+// joint limits by what is left. Returns 1 if no ragdoll has started.
 // @retail 0x1ec5f0
 real biped_ragdoll_get_settle_fraction(void *data)
 {
@@ -499,7 +528,8 @@ real biped_ragdoll_get_settle_fraction(void *data)
 	return result;
 }
 
-// Returns the weight of the downward node offset, fading to zero over the first 0.15 seconds of a fall.
+// Falls from 1 to 0 in the first 0.15 seconds of a ragdoll; biped_ragdoll_get_node_offset lowers the nodes by
+// it.
 // @retail 0x1ec640
 real biped_ragdoll_node_offset_weight(void *data)
 {
@@ -513,6 +543,9 @@ real biped_ragdoll_node_offset_weight(void *data)
 	return result;
 }
 
+/* another view of s_biped_ragdoll_state: ticks is settled_ticks, active is is_on_static_ground, disabled is
+   has_surface_velocity, and time, value and direction are the tick, the node and the direction of the last
+   hit */
 struct s_movement_query_state
 {
 	byte field_0[0xc];
@@ -529,7 +562,8 @@ struct s_movement_query_state
 	vector3f direction;
 };
 
-// Checks whether ground contact and motion allow the biped to enter ragdoll physics.
+// Whether a fallen biped may become a ragdoll: it lies on static ground that has no velocity of its own, and
+// it either rests on it and is slow or has been settled for more than 0.2 seconds.
 // @retail 0x1ecef0
 bool biped_ragdoll_can_start(void *ragdoll)
 {
@@ -539,7 +573,8 @@ bool biped_ragdoll_can_start(void *ragdoll)
 		state->ticks > real_to_long(g_game_time_globals->ticks_per_second * 0.2f));
 }
 
-// Returns the hit direction and node if the biped was struck within the last tenth of a second.
+// Gives the direction and the node (value) of a hit within the last 0.1 seconds; returns false if there was
+// none.
 // @retail 0x1ed430
 bool biped_ragdoll_has_recent_hit(void *ragdoll, vector3f *direction, long *value)
 {
@@ -559,6 +594,7 @@ bool biped_ragdoll_has_recent_hit(void *ragdoll, vector3f *direction, long *valu
 	return result;
 }
 
+/* the kill volumes of the scenario; each entry is the index of a trigger volume */
 struct s_volume_list_view
 {
  byte field_0[0x230];
@@ -567,7 +603,8 @@ struct s_volume_list_view
 };
 bool trigger_volume_contains_object(long object_index, long trigger_volume_index);
 
-// Tests the object against the kill volume chosen for this tick, skipping disabled volumes.
+// Tests an object against one kill volume per tick, so a result of false says nothing about the others. The
+// tick and the object's index choose the volume. Volumes that are switched off are skipped.
 // @retail 0x1ec500
 bool kill_volume_is_object_inside(long object_index)
 {
@@ -578,6 +615,7 @@ bool kill_volume_is_object_inside(long object_index)
   long index = (g_game_time_globals->game_time + (object_index & 0xffff)) % scenario->count;
   if (!(g_kill_volume_globals->bits[index >> 5] & (1 << (index & 31))))
   {
+   /* written this way to match the original's code */
    short const *const volume_reference = &scenario->volumes[index];
    short const *const *reference = &volume_reference;
    word volume = **reference;
@@ -599,10 +637,12 @@ void object_wake_with_parents(long object_index);
 void object_request_late_update(long object_index);
 void __stdcall object_physics_add_to_world(long object_index);
 
-// Drops the platform link and restores physics with the velocity inherited from the support.
+// Lets a fallen biped go from the platform that carries it. If its body was out of the physics world for the
+// ride, the body goes back into it with the velocity of the platform.
 // @retail 0x1ed340
 void __stdcall biped_ragdoll_detach_platform(void *physics, long object_index)
 {
+ /* written this way to match the original's code */
  long const *input_reference = &object_index;
  struct s_release_object_view
  {
@@ -655,6 +695,7 @@ int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const
 real vector3f_normalize_or_default(vector3f *vector, vector3f const *fallback);
 bool havok_component_any_rigid_body_active(s_havok_component *component);
 
+/* a view of s_havok_component_element48; direction is the contact normal */
 struct s_biped_ragdoll_contact
 {
  byte field_0[0x14];
@@ -667,6 +708,7 @@ struct s_biped_ragdoll_contact
  byte field_47;
 };
 
+/* counts one tick more, up to 254 */
 PRIVATE __forceinline long movement_counter_increment(byte value)
 {
  long next = value + 1;
@@ -681,7 +723,12 @@ PRIVATE inline bool direction_faces_up(vector3f const *direction)
  return dot3f(up, direction) > 0.5f;
 }
 
-// Chooses the most upright ground contact, tracks platform attachment and updates the airborne flag.
+// Follows the support of a fallen biped. input is an s_character_physics_update_input_datum_a. A biped on a
+// platform is placed at its stored place on the platform's node. It is let go when the platform is gone or
+// has tilted by more than 60 degrees. Otherwise the most upright contact within 45 degrees of up gives the
+// ground. After 0.15 seconds on the main body of a suitable platform, the biped is attached to it and its
+// body leaves the physics world. Bit 0 of output[1] tells that the biped has no support and has not been
+// settled for more than 0.2 seconds.
 // @retail 0x1ed4a0
 void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, byte const *input)
 {
@@ -817,15 +864,6 @@ counters_done:
  else output[1] &= ~1;
 }
 
-
-// biped_ragdoll_update_motion's probe loop sits in biped_ragdoll_find_clear_sphere below, not in the body: its `__m128` locals, declared in
-// the body, mark the function for the whole-program pass (see "Aligned locals block register arguments" in
-// docs/DECOMPILING.md); the mark passes on through 0x1ed340 (this file, /Ob1) and havok_object_set_velocity stops taking an argument in
-// ebx, which is what lost matched 0x2901e0 and projectile_apply_initial_drift (callers of havok_object_set_velocity's callers creature_apply_impulse and projectile_advance_flight) when the
-// body was enabled. With the locals in the inline helper nothing is lost in the full check (body 601, 2049 of 2140 bytes;
-// open character_physics_compute_move, its caller, moves 319 -> 348 against the live body's convention). The helper is the marked function now,
-// so what it calls itself cannot take an ebx argument: that is havok_shape_has_contact, whose only register argument in retail is eax,
-// and the sphere's constructor 0x2def90 (Havok, standard convention).
 #include "havok_bsp_surface_keys.h"
 #include "physics_globals.h"
 #include "havok_components.h"
@@ -844,7 +882,9 @@ public:
  real radius;
 };
 
-/* the last of the remaining probe spheres that is clear at the input's position (NONE when every one is blocked) */
+/* Returns the last of the definition's three collision spheres for a dead body after the present one that
+   touches nothing at the biped's position, or NONE. Kept apart from biped_ragdoll_update_motion to match the
+   original's code. */
 static __forceinline long biped_ragdoll_find_clear_sphere(byte const *input, s_biped_ragdoll_state *state)
 {
   real extra = g_havok_contact_margin + 0.001f;
@@ -886,6 +926,7 @@ static inline bool movement_body_slot(short index, long *slot)
  return true;
 }
 
+/* the velocity of a component's main body at a point; false if it has no main body */
 static inline bool movement_point_sample(s_havok_component *component,
  point3f const *point, vector3f *velocity)
 {
@@ -895,7 +936,12 @@ static inline bool movement_point_sample(s_havok_component *component,
  return true;
 }
 
-// Applies ground drag, steering and platform motion and checks which collision spheres have room.
+// Computes the velocity of a fallen biped. input is an s_biped_physics_output, output an
+// s_biped_physics_move. It follows the changes in velocity of the object under it, loses 2 units per second
+// of horizontal speed each second on the ground, and steers by the animation's movement. On a surface with
+// its own velocity, 0.4 of that velocity is left out of these steps. The function also counts the ticks for
+// which the biped is slow (at rest or under 1.5 units per second), fast and settled, and changes to another
+// collision sphere when there is room for it.
 // @retail 0x1ec690
 inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state *state, byte *output)
 {
@@ -951,6 +997,7 @@ inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state
  vector3f const *target = (vector3f *)(input + 0x138);
  if (target->i * target->i + target->j * target->j + target->k * target->k > 9.99999905e-9f)
  {
+  /* leaves bit 0 as it is; written this way to match the original's code */
   if (((s_ease_output *)output)->flags & 1) ((s_ease_output *)output)->flags |= 1;
   else ((s_ease_output *)output)->flags &= ~1;
   point2f desired;

@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* GAMEPAD_RUMBLE.CPP: the gamepad rumble of the local players (g_rumble_state:
-   per player 8 playing rumble effects, their timers and a constant level)
-   and the lifecycle callbacks of entry 48 */
+/* Each local player has a constant rumble level and up to eight timed effects.
+   Camera shake adds the same motor levels for all players. */
 
 #include "base_definitions.h"
 #include "game_state_memory.h"
@@ -14,30 +13,31 @@ s_speed_table *g_rumble_state;
 
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 
-/* the two motor levels of a gamepad */
+/* Each gamepad motor level ranges from 0 to 65535. */
 struct s_rumble_state
 {
 	word left;
 	word right;
 };
 
-/* the input globals (input_gamepads.cpp): the rumble levels at +0x19c */
 struct s_input_globals;
 extern s_input_globals g_input_globals;
 
+/* The input globals hold motor levels for four gamepads. */
 struct s_input_globals_rumble_view
 {
 	byte unknown000[0x19c];
 	s_rumble_state rumble[4];
 };
 
-/* a rumble effect definition: 2 motors */
+/* Duration is in seconds. The function gives the motor level over that interval. */
 struct s_rumble_motor
 {
 	real duration;
 	byte function[8];
 };
 
+/* The left motor comes first, followed by the right motor. */
 struct s_rumble_effect
 {
 	byte unknown00[0x24];
@@ -45,6 +45,7 @@ struct s_rumble_effect
 	byte unknown3c[0x4c - 0x3c];
 };
 
+/* Each slot identifies a tag and an index into its effect list. */
 struct s_rumble_definition
 {
 	byte unknown00[0x6c];
@@ -63,8 +64,8 @@ bool g_main_loop_suspended;
 real tag_function_evaluate_fraction(void const *function, real input, real scale);
 void input_set_gamepad_rumble(short gamepad_index, word left, word right);
 
-/* input_set_gamepad_rumble (input_gamepads.cpp, built /Ob1), as retail
-   inlines it here */
+/* The original inlines input_set_gamepad_rumble here. Signed-in players who disable vibration
+   get zero on both motors. */
 PRIVATE inline void input_set_gamepad_rumbler_state_inline(short gamepad_index, word left, word right)
 {
 	bool enabled = true;
@@ -84,8 +85,8 @@ PRIVATE inline void input_set_gamepad_rumbler_state_inline(short gamepad_index, 
 	}
 }
 
-/* simulation_is_waiting_to_run (simulation_world_and_updates.cpp, built /Ob1), as retail inlines it
-   here */
+/* The original inlines simulation_is_waiting_to_run here. It tests whether the simulation
+   has a world and is waiting to run without being halted. */
 PRIVATE inline bool simulation_world_is_remote(void)
 {
 	bool result = false;
@@ -144,6 +145,7 @@ void rumble_stop_on_map_exit(void)
 	rumble_clear_all();
 }
 
+// Empties every effect slot, zeros all levels and stops both motors of every gamepad.
 // @retail 0x222d80
 void rumble_clear_all(void)
 {
@@ -164,6 +166,8 @@ void rumble_clear_all(void)
 		input_set_gamepad_rumbler_state_inline(gamepad_index, 0, 0);
 }
 
+// The effect takes the slot with the longest running timer. Empty slots also accumulate time.
+// If timers tie, the first slot wins.
 // @retail 0x222cb0
 void rumble_player_play_effect(
 	long player_index,
@@ -193,18 +197,21 @@ void rumble_player_play_effect(
 	}
 }
 
-PRIVATE __forceinline void rumble_clamp_motor_fraction(real *arg_0, real arg_1)
+/* Written this way to match the original's code. */
+PRIVATE __forceinline void rumble_clamp_motor_fraction(real *clamped_fraction, real fraction)
 {
-	if (0.0f > arg_1)
-		*(real volatile *)arg_0 = 0.0f;
+	if (0.0f > fraction)
+		*(real volatile *)clamped_fraction = 0.0f;
 	else
 	{
-		*(real volatile *)arg_0 = 1.0f;
-		if (!(arg_1 > 1.0f))
-			*(real volatile *)arg_0 = arg_1;
+		*(real volatile *)clamped_fraction = 1.0f;
+		if (!(fraction > 1.0f))
+			*(real volatile *)clamped_fraction = fraction;
 	}
 }
 
+// Each motor samples its effect curve at the elapsed fraction of its duration.
+// The scaled effects add to the player's constant levels and the shared camera shake.
 // @retail 0x222e90
 s_rumble_state rumble_player_evaluate(
 	s_speed_table_entry *entry)
@@ -256,7 +263,8 @@ s_rumble_state rumble_player_evaluate(
 	return result;
 }
 
-// Evaluates local rumble effects, advances their timers and silences gamepads that receive no update.
+// Evaluates local rumble effects, advances their timers and silences gamepads that receive no update. While
+// the main loop is suspended or the simulation waits to run, timers stand still and every gamepad is silent.
 // @retail 0x222a70
 void rumble_advance_gamepad_effects(
 	real seconds)
@@ -268,20 +276,21 @@ void rumble_advance_gamepad_effects(
 	if (!g_main_loop_suspended && !simulation_world_is_remote())
 	{
 		long i = 0;
-		real *local_0 = g_rumble_state->entries[0].timers + 1;
-		long const *local_1 = g_local_player_assignments->entries;
+		real *second_timer = g_rumble_state->entries[0].timers + 1;
+		long const *player_assignment = g_local_player_assignments->entries;
 
-		for (; i < 4; i++, local_1++, local_0 += sizeof(s_speed_table_entry) / sizeof(real))
+		for (; i < 4; i++, player_assignment++, second_timer += sizeof(s_speed_table_entry) / sizeof(real))
 		{
-			s_speed_table_entry *entry = (s_speed_table_entry *)((byte *)local_0 - 0x64);
+			s_speed_table_entry *entry = (s_speed_table_entry *)((byte *)second_timer - 0x64);
 			s_rumble_state state = rumble_player_evaluate(entry);
 			long player_index = NONE;
 			if (i != NONE)
-				player_index = *local_1;
+				player_index = *player_assignment;
 			long j;
 
+			/* The second timer adds the operands in reverse order. Written this way to match the original's code. */
 			for (j = 0; j < 8; j++)
-				local_0[j - 1] = j == 1 ? seconds + local_0[j - 1] : local_0[j - 1] + seconds;
+				second_timer[j - 1] = j == 1 ? seconds + second_timer[j - 1] : second_timer[j - 1] + seconds;
 
 			if (player_index != NONE)
 			{

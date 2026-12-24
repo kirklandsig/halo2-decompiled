@@ -1,10 +1,12 @@
+// The contact manager stores point positions and normals separately from their properties.
+// This view covers the ID map and the storage fields used to access those arrays.
+
 #ifndef HAVOK_CONTACT_STORAGE_H
 #define HAVOK_CONTACT_STORAGE_H
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 #include "havok_simple_contact_manager.h"
 
-// Accessed storage prefix only; this does not reconstruct the virtual interface.
 struct s_havok_stored_contact_point { __m128 position, normal; };
 struct s_havok_contact_properties { unsigned char bytes[0x1c]; };
 struct s_havok_contact_id_map

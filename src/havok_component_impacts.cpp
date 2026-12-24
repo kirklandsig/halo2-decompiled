@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* HAVOK_COMPONENT_IMPACTS.CPP: the impacts of a havok component: each component may
-   own a list (g_impact_arrays) of up to 15 impacts (g_impacts, at most 0x20) */
+/* The impacts of a physics component: finding the one that a contact belongs to, and making room for a new
+   one. A component can have up to 15 impacts, and the whole game up to 32. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,9 +11,10 @@
 #define MAXIMUM_IMPACTS 0x20
 
 extern s_record_pool *g_impacts;
-extern long g_impact_lowest_sorted_position; /* impacts.cpp */
+extern long g_impact_lowest_sorted_position;
 
-/* an impact (g_impacts, 0xa0 bytes) */
+/* An impact, a record of g_impacts. priority is the square of the distance to the nearest player, so a
+   smaller number is more important. */
 struct s_havok_impact
 {
 	short identifier;
@@ -25,7 +26,6 @@ struct s_havok_impact
 
 struct s_havok_impact_contact;
 
-/* impacts (impacts.cpp) */
 struct s_impact;
 struct s_impact_data;
 bool impact_matches_data(s_impact *impact, s_impact_data const *data, bool check_position);
@@ -42,6 +42,8 @@ static inline long havok_component_impact_count(s_havok_component const *compone
 	return component->impact_list_index == NONE ? 0 : havok_impact_list_get(component->impact_list_index)->count;
 }
 
+// Finds the impact of the component that a contact belongs to and returns its index, or NONE. contact is an
+// s_impact_data under another type name.
 // @retail 0x1d5460
 long havok_component_impact_find(s_havok_component *component, s_havok_impact_contact const *contact, bool check_position)
 {
@@ -60,6 +62,10 @@ long havok_component_impact_find(s_havok_component *component, s_havok_impact_co
 	return NONE;
 }
 
+// Makes room for a new impact and tells whether there is any. strength is the new impact's squared distance
+// to the nearest player. A full list gives up the last of its impacts that is farther away than the new one;
+// when only the pool is full, the last impact in the order of priority goes if it is farther away. A rigid
+// body without flag 1 records no impacts, and the index NONE stands for no particular body.
 // @retail 0x1d5500
 bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *component, real strength)
 {

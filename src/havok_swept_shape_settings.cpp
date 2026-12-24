@@ -1,7 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): setting an object from a
-// description: its first value, a distance and its square, and a second
-// distance with the square of how far it falls short of the first.
+// Applying sweep settings updates the user value and speed limits while keeping the child and its radius.
 
 struct c_havok_shape_user_value
 {
@@ -29,17 +27,17 @@ public:
 	float second_distance;
 	float shortfall_squared;
 
-	void havok_swept_shape_set_settings(s_havok_sweep_settings const *arg_0);
+	void havok_swept_shape_set_settings(s_havok_sweep_settings const *settings);
 };
 
-// Sets the user value and the two distances, and works out the squares that queries need.
+// Store the squares of the full and reduced thresholds for comparisons with squared speed.
 // @retail 0x2dbcf0
-void c_havok_swept_shape::havok_swept_shape_set_settings(s_havok_sweep_settings const *arg_0)
+void c_havok_swept_shape::havok_swept_shape_set_settings(s_havok_sweep_settings const *settings)
 {
-	((c_havok_shape_user_value *)this)->havok_shape_set_user_value(&arg_0->user_value);
-	distance = arg_0->speed_threshold;
-	distance_squared = arg_0->speed_threshold * arg_0->speed_threshold;
-	float second = arg_0->speed_reduction;
+	((c_havok_shape_user_value *)this)->havok_shape_set_user_value(&settings->user_value);
+	distance = settings->speed_threshold;
+	distance_squared = settings->speed_threshold * settings->speed_threshold;
+	float second = settings->speed_reduction;
 	second_distance = second;
 	float gap = distance - second;
 	shortfall_squared = gap * gap;

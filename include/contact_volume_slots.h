@@ -1,3 +1,6 @@
+// The virtual functions of c_contact_query_transform_volume, a shape placed in the physics world that keeps
+// the bodies found in it.
+
 #ifndef CONTACT_VOLUME_SLOTS_H
 #define CONTACT_VOLUME_SLOTS_H
 
@@ -10,8 +13,9 @@ void __cdecl havok_query_volume_free_block(s_havok_volume_allocation_header *blo
 struct s_havok_volume_cast_request;
 class c_havok_query_volume_shape;
 
-// Retail 0x41382c. Construction and destruction use separate views of the
-// same volume, with the overlap array at 0xc0 in both.
+// The class is declared twice, in placed_query_shape.h and in havok_transform_query_volume.h, over different
+// bases. Both declarations take their functions from here, in the order of the table, and have the bodies
+// found at 0xc0.
 #define CONTACT_VOLUME_SLOTS \
     virtual unsigned int v1(char *buffer, unsigned int size); \
     virtual void v2(char const *name); \

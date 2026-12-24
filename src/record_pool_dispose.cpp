@@ -1,12 +1,12 @@
 // @flags /O2 /Gr
-/* RECORD_POOL_DISPOSE.CPP: data_dispose, apart from the rest of the data array code
-   (record_pool.cpp is built /Ob1) because retail inlines it into its
-   callers, and LTCG does not inline a function out of an /Ob1 file */
+/* Frees a record pool. The function is not in record_pool.cpp because it is compiled with other settings, to
+   match the original's code. */
 
 #include "base_definitions.h"
 #include "data_array.h"
 #include <string.h>
 
+// Clears the header of a pool and gives its memory back to the allocator it came from.
 // @retail 0x16b5d0
 void data_dispose(s_record_pool *data)
 {

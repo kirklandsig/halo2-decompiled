@@ -1,5 +1,5 @@
-/* SOUND_MIXBINS.H: DirectSound mix bin and filter helpers
-   (src/sound_mixbins.cpp) */
+/* Levels in decibels, the mix bins a voice is sent to with the volume of each, and the volume fades of the
+   sound classes. Also declares the filter coefficients of sound_filter_coefficients.cpp. */
 
 #ifndef SOUND_MIXBINS_H
 #define SOUND_MIXBINS_H
@@ -7,30 +7,32 @@
 #include "base_definitions.h"
 #include <xtl.h>
 
-/* mix bin volume pairs and the DSMIXBINS naming them (also used by
-   sound_driver_voices_and_fades.cpp) */
 struct s_mixbin_list;
+
+/* Up to eight mix bins with their volumes, in the form the sound library takes them. mixbins points to
+   pairs. */
 struct s_mixbin_settings
 {
 	DSMIXBINVOLUMEPAIR pairs[8];
 	DSMIXBINS mixbins;
 
-	/* 0x2216f0 and 0x2215d0: only what differs from the list the voice has now is sent */
+	/* Both compare the settings with the list the voice has now, which may be NULL. They send nothing if
+	   the two are equal, the volumes alone if only volumes differ, and else everything. */
 	void set_on_buffer(s_mixbin_list *list, LPDIRECTSOUNDBUFFER buffer);
 	void set_on_stream(s_mixbin_list *list, LPDIRECTSOUNDSTREAM stream);
 };
 
-/* a constant level in decibels: a plain record, so it can sit in read-only data */
+/* A constant level in decibels. It is a plain record, so that it can lie in read-only data. */
 struct s_decibel_constant
 {
 	real value;
 };
 
-/* silence, -64 dB (sound_level_constants.cpp) */
+/* Silence, -64 decibels. */
 extern s_decibel_constant const g_sound_silence_db;
 
-/* a level in decibels, passed and returned by value; constant levels are
-   built from their bits (s_decibels(0ul), or 0xc2800000ul for -64) */
+/* A level in decibels, passed and returned by value. Some constant levels are given by the bits of the
+   number: 0ul is 0 and 0xc2800000ul is -64. */
 struct s_decibels : s_decibel_constant
 {
 	s_decibels() {}
@@ -54,8 +56,7 @@ struct s_decibels : s_decibel_constant
 		return value > other.value;
 	}
 
-	/* against silence too: sound_decibels_to_gain and sound_gain_to_decibels compare with g_sound_silence_db itself
-   */
+	/* Takes the base type, so that a level can be compared with g_sound_silence_db. */
 	bool operator<(s_decibel_constant const &other) const
 	{
 		return value < other.value;
@@ -65,10 +66,9 @@ struct s_decibels : s_decibel_constant
 extern s_decibels const g_sound_effect_send_unity_gain;
 extern s_decibels const g_sound_mixbin_muted_level;
 
-/* a sound class's volume fade toward a target level, 16 bytes
-   (g_sound_class_fades, src/sound_driver_voices_and_fades.cpp); the flags word at 0xc holds the fade
-   flag in bit 0: set_fade_flag writes that bit by name, sound_class_apply_ducking reads
-   the flags byte (retail does byte operations on both) */
+/* The volume fade of a sound class toward a target level (g_sound_class_fades). While fade_flag, bit 0 of
+   flags, is set, the ambience does not lower the class (sound_class_apply_ducking). The flag has two forms to
+   match the original's code. */
 struct s_sound_class_fade
 {
 	s_decibels target;
@@ -90,7 +90,7 @@ extern s_sound_class_fade *g_sound_class_fades;
 
 real real_inverse_lerp_clamped(real a, real b, real c, bool flag);
 
-/* decibels (-64 to 0) to a DirectSound volume (-6400 to 0) */
+/* A level from -64 to 0 decibels as a volume in hundredths of a decibel, -6400 to 0. */
 inline long sound_decibels_to_volume(s_decibels decibels)
 {
 	real fraction = real_inverse_lerp_clamped(-64.0f, 0.0f, decibels.value, true);

@@ -1,11 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): starting a walk of a segment through
-// a grid, the segment taken into the grid's units; and handing back the ids
-// of a list's entries from the last, emptying the list.
+// A box sweep starts at the root of the collision grid with the full path available.
+// The same file handles contact cleanup after collision tests.
 #include "havok_contact_manifold.h"
 #include "single_contact_pair.h"
 
-// a grid: its origin, with its cell size in the fourth lane
+// The fourth component of the origin holds the cell size.
 struct s_havok_sweep_grid
 {
 	__m128 origin;
@@ -30,7 +29,7 @@ public:
 	virtual long count() { return 0; }
 };
 
-// a segment and the direction it sweeps
+// The direction field supplies the box half extents along the three grid axes.
 struct s_havok_grid_sweep_input
 {
 	__m128 start;
@@ -47,7 +46,7 @@ struct s_havok_grid_sweep_segment
 	__m128 end;
 };
 
-// the walk's state
+// The traversal uses direction for axis reach and length for diagonal reach.
 struct s_havok_grid_sweep_state
 {
 	__m128 offset;
@@ -59,14 +58,12 @@ struct s_havok_grid_sweep_state
 	long command_value;
 };
 
-// a vector of four copies of a float
 inline __m128 havok_grid_setup_broadcast_scale(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// the sum of a vector's first three terms
 inline float havok_grid_sum_half_extents(__m128 const &v)
 {
 	float sum;
@@ -93,17 +90,18 @@ public:
 	long start_collector;
 	s_havok_grid_sweep_input const *input;
 
-	void havok_grid_sweep_box(s_havok_grid_sweep_input const *input_, long arg_1, long arg_2);
+	void havok_grid_sweep_box(s_havok_grid_sweep_input const *input_, long hit_collector, long initial_contact_collector);
 };
 
-// Converts the path and box half extents to grid coordinates and starts the sweep at the root.
+// Convert the endpoints and box half extents to grid coordinates using the cell size divided by 65536.
+// The optional second collector receives the closest points at the start of the path.
 // @retail 0x3028c0
-void c_havok_grid_sweep_walker::havok_grid_sweep_box(s_havok_grid_sweep_input const *input_, long arg_1, long arg_2)
+void c_havok_grid_sweep_walker::havok_grid_sweep_box(s_havok_grid_sweep_input const *input_, long hit_collector, long initial_contact_collector)
 {
 	input = input_;
 	grid = (*input_->holder)->grid;
-	collector = arg_1;
-	start_collector = arg_2;
+	collector = hit_collector;
+	start_collector = initial_contact_collector;
 	count = (*input_->swept_body)->count();
 	fraction = 1.0f;
 	last_fraction = 1.0f;

@@ -1,3 +1,5 @@
+/* An entry of the ring of characters that are drawn into the font bitmap (g_glyphs_storage): the character's
+   index in the font character cache, or NONE, and the place of its pixels in the bitmap. */
 #ifndef FONT_RENDER_CACHE_H
 #define FONT_RENDER_CACHE_H
 

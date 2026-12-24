@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* CLAMPED_ARCCOSINE.CPP: the arccosine of a cosine pinned to -1..1 */
+/* The arccosine for a cosine that may lie a little outside its range. */
 
 #include "base_definitions.h"
 #include <math.h>
 
-// Returns the arccosine of a value pinned to -1..1.
+// The angle in radians, from 0 to pi, of a cosine; one below -1 counts as -1 and one above 1 as 1.
 // @retail 0x50650
 real arccosine_clamped(real cosine)
 {

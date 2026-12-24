@@ -1,3 +1,5 @@
+/* Tells on which side of the campaign a team is. */
+
 #ifndef AI_TEAM_SIDES_H
 #define AI_TEAM_SIDES_H
 

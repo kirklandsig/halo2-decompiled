@@ -1,6 +1,6 @@
-/* WINDOW_CHANNELS.H: the window manager's screen channels (the vtables at
-   0x45997c, 0x4599a8, 0x4599dc, 0x459a08 and 0x459a34). The window manager
-   at g_window_manager (constructed by 0x147645) holds them: see window_manager.cpp. */
+/* The windows that show the user interface's screens, the window manager that holds them all, and the tag
+   with the interface's shared settings. Each window is an object of a channel class. A channel holds the
+   current screen, the next one, the previous one while it closes, and the widget with the focus. */
 
 #ifndef WINDOW_CHANNELS_H
 #define WINDOW_CHANNELS_H
@@ -12,8 +12,9 @@
 #include "online_message_entries.h"
 #include <stddef.h>
 
-/* a screen request as the channels keep and build them: the parameters,
-   with field_c cleared on construction */
+/* What a screen is loaded with, as the channels keep it. Bit 0 of the type marks a return to an earlier
+   screen, bit 1 keeps the screen that is replaced out of the history, and bit 2 clears the history. The type
+   0x7fff marks a request kept to load the current screen again. */
 struct s_screen_request : s_screen_parameters
 {
 	s_screen_request()
@@ -21,46 +22,57 @@ struct s_screen_request : s_screen_parameters
 		field_c = 0;
 	}
 
-	/* fills this request in place: screen_parameters_initialize on the request itself */
+	/* a and b are the screen's window channel and index; the request's own id is copied out to id */
 	void build(word type, dword *id, short user_flags, long a, long b, long load)
 	{
 		screen_parameters_initialize((s_message *)this, type, id, user_flags, a, b, load);
 	}
 };
 
+/* one window, the base of all channels */
 class c_window_channel
 {
 public:
 	c_window_channel();
 
+	/* forgets the screens without freeing them */
 	virtual void clear();
 	virtual void reset();
+	/* prepares the window for a new map */
 	virtual void v2() {}
+	/* frees the screens */
 	virtual void dispose();
 	virtual void update();
+	/* window is the address of a c_render_window */
 	virtual void render(long window);
 	virtual void set_next(c_ui_screen *screen, s_screen_parameters *request);
+	/* goes back from the current screen */
 	virtual void v7();
+	/* takes a screen out of the window and frees it */
 	virtual void remove(c_ui_screen *screen);
+	/* frees the screens but keeps a request for the current one */
 	virtual void v9();
+	/* loads the screen again that v9 kept a request for */
 	virtual void v10();
 
-	/* whether the focused screen takes a user's (or controller's) input */
+	/* whether the focused widget takes a user's input; the second does not count widgets for all users */
 	bool window_channel_has_user(long user_index);
 	bool window_channel_is_controller_required(long controller);
 
+	/* 0 to 3 for a controller's window, 4 for the one that all controllers share */
 	long controller_slot_index;
 	c_ui_screen *current;
 	c_ui_screen *next;
 	s_screen_request request;
 	c_ui_screen *previous;
+	/* the focused widget, which may be a screen or a widget in one */
 	c_ui_screen *focus;
 };
 
-/* whether a window has a screen or one coming (unknown_1473b6.cpp) */
+/* whether a window has a current or a next screen (window_manager.cpp) */
 bool window_channel_has_screen(c_window_channel *window);
 
-/* the channel with a transition state (0x45997c) */
+/* the main menu's background, which fades with the kind of screen in front of it */
 class c_menu_background_channel : public c_window_channel
 {
 public:
@@ -71,24 +83,27 @@ public:
 	virtual void dispose();
 	virtual void update();
 #if GAME_BUILD
-	/* 0x234dc7: this channel only calls its slot 3 here. Without the slot the whole game would run the base's own
-	   (0x2352d3), which also plays the closing screen's sound. verified at 0x4599a0 */
+	/* The original's background channel only frees its screens here. Without this override the PC version
+	   would run c_window_channel::v9, which also keeps a request to load the current screen again. */
 	virtual void v9() { dispose(); }
 #endif
 	virtual void v10();
 
 	void *get_transition(short index, long *value, short *count, short *frames);
 
+	/* two animation keyframes of 0x14 bytes each, from here to transition_time; the scales are 0 to 1 */
 	long transition_keys;
 	real start_scale;
 	byte unknown40[0x10];
 	real end_scale;
 	byte unknown54[0xc];
+	/* milliseconds */
 	long transition_time;
+	/* 0 to 3 by the focused screen (see update), or NONE */
 	long state;
 };
 
-/* a queued request (0x28 bytes, from the user interface allocator) */
+/* a screen in the history: the request that loads it again, and its screen ID in window */
 struct s_queued_request
 {
 	s_queued_request *next;
@@ -96,7 +111,7 @@ struct s_queued_request
 	long window;
 };
 
-/* the channel with a queue of requests (0x4599a8) */
+/* a channel that remembers its earlier screens, the last one first, so that the user can go back to them */
 class c_screen_history_channel : public c_window_channel
 {
 public:
@@ -107,7 +122,9 @@ public:
 	virtual void set_next(c_ui_screen *screen, s_screen_parameters *request);
 	virtual void v7();
 	virtual void v9();
+	/* goes back this many screens */
 	virtual void v11(short count);
+	/* goes back to the screen with this ID; returns how many screens back it was, or 0 if it is not there */
 	virtual short v12(long window);
 
 	s_queued_request *queue;
@@ -115,15 +132,14 @@ public:
 	bool preserves_history;
 };
 
-/* a channel derived from the queued one without overrides (its vtable is
-   identical to 0x4599a8): the window manager's five at 0x54d62c */
+/* the menu windows of channel 5 */
 class c_menu_window_channel : public c_screen_history_channel
 {
 public:
 	c_menu_window_channel();
 };
 
-/* 0x459a08 */
+/* the window of channel 0, which takes input before all others */
 class c_priority_dialog_channel : public c_window_channel
 {
 public:
@@ -131,12 +147,13 @@ public:
 
 	virtual void update();
 
+	/* update clears both when the first is set */
 	long m38;
 	long m3c;
 };
 
-/* a message the notification channel shows (0x50 bytes; online_notification_receive reads one):
-   its type picks the bitmap, its entry gives the sender's name */
+/* a message the notification channel shows, filled in by online_notification_receive: its type picks the
+   icon, its entry gives the sender's name */
 struct s_channel_message
 {
 	long type;
@@ -146,16 +163,19 @@ struct s_channel_message
 	byte unknown4c[4];
 };
 
+/* one controller's latest message */
 struct s_channel_slot
 {
+	/* when the message stops showing, on the window manager's clock; 0 while it does not show */
 	dword time;
 	byte unknown04[4];
 	s_channel_message message;
+	/* set when a message arrives, cleared when it starts to show */
 	bool shown;
 	byte unknown59[7];
 };
 
-/* 0x459a34 */
+/* the window of channel 4: the prompt for the online menu and the notices of new messages */
 class c_online_notification_channel : public c_window_channel
 {
 public:
@@ -171,35 +191,38 @@ public:
 	dword last_poll_time;
 };
 
-/* a channel with the base's vtable (0x4599dc, folded with the base's): the
-   window manager's five windows of channel 1 */
+/* the windows of channel 1, for dialogs and waiting screens */
 class c_dialog_window_channel : public c_window_channel
 {
 public:
 	c_dialog_window_channel();
 };
 
-/* the screen settings copied out by window_manager_get_target_player (0x78 bytes) */
+/* the player that the online screens act on */
 struct s_window_manager_target_player
 {
 	dword data[0x1e];
 };
 
+/* the clan of that player */
 struct s_window_manager_754
 {
 	word data[0x6a2 / 2];
 };
 
+/* that player's membership of the clan */
 struct s_window_manager_df6
 {
 	word data[0x92 / 2];
 };
 
+/* the player record of the user who opened the online menu */
 struct s_window_manager_e94
 {
 	dword data[0x1c];
 };
 
+/* the main menu's music; main_menu_music.h describes these fields as s_main_menu_music */
 struct s_window_manager_1248
 {
 	s_window_manager_1248()
@@ -218,30 +241,32 @@ struct s_window_manager_1248
 	long m10;
 };
 
-/* the window manager (g_window_manager, constructed by 0x147645; window_manager.cpp):
-   the windows of each channel, three per-controller arrays of five (the
-   fifth, index 4, is shared by all controllers) and three single windows
-   that only take index 4. window_manager_get_channel_window maps a channel and an index to one
-   of them. The profile being edited starts at +0x1038. The clear at window_manager_initialize
-   writes it and the nearby flags in order with the rest of the object. */
+/* The window manager (g_window_manager, window_manager.cpp). Channels 1, 3 and 5 have five windows each, one
+   for each controller and a fifth, index 4, that all controllers share. Channels 0, 2 and 4 have only the
+   shared window. window_manager_get_channel_window finds the window for a channel and an index. The windows
+   are drawn in the order default, 5, 4, 3, 2, 1, 0, so that channel 0 is in front. The manager also keeps
+   what the menus have selected and the profile and game variant that are being edited. */
 class c_window_manager
 {
 public:
 	c_window_manager();
 
+	/* the index of the windows being drawn, read as a long, or NONE */
 	byte render_window_index[4];
 	bool active;
+	/* the first draws a frame inside the screen's edges, the third numbers the widgets */
 	byte debug_display_flags[0x08 - 0x05];
 	/* the game variant screens leave out two engines while this is set */
 	bool requires_online_play;
 	byte unknown09[0xc - 0x09];
-	/* the kind of join to start for the first signed in user (set by online_friend_join_game,
-	   sent by 0x14a08f) */
+	/* the kind of join that window_manager_send_pending_join starts for the first signed in user, or 0 */
 	long pending_join_type;
-	/* the e_shell_mode whose event handler 0x14954a runs */
+	/* an e_shell_mode, or NONE while no map is loaded */
 	char shell_mode;
 	byte unknown11[0x14 - 0x11];
+	/* the near, reference and far depth of the widgets drawn, in this order */
 	color3f depth_range;
+	/* the manager's clock, in milliseconds; the times below and the widgets' animations use it */
 	long m20;
 	/* Records the UI time of the last controller event or initial screen opening for attract mode */
 	dword last_input_time;
@@ -255,6 +280,7 @@ public:
 	c_online_notification_channel window_4;
 	byte unknown60c[4];
 	c_window_channel window_2;
+	/* the screens that the next update frees */
 	c_ui_screen *screens[0x23];
 	s_window_manager_target_player settings;
 	/* the online tasks that look up the selected player's clans (window_manager_set_target_player) */
@@ -272,7 +298,7 @@ public:
 		s_game_variant edited_variant;
 		byte variant_edit_buffer[0x130];
 	};
-	/* the profile being edited */
+	/* the profile being edited, which other files call g_profile_edit_state */
 	s_profile_edit profile_edit;
 	/* The session menu values at 0x54e7b8..0x54e7c8 share this object.
 	   At 0x2c4ea0 the order of stores reflects possible aliasing. */
@@ -286,14 +312,14 @@ public:
 	long campaign_map_id;
 	/* Stores the difficulty selected for the next campaign map */
 	long selected_challenge_level;
-	/* campaign resume requested */
+	/* other files call this g_window_manager.is_campaign_resume_requested */
 	bool is_campaign_resume_requested;
 	byte was_campaign_chosen;
 	byte message_local_time[0x10];
 	byte unknown1246[0x1248 - 0x1246];
 	s_window_manager_1248 main_menu_music;
-	byte music_and_content_status[0x1264 - 0x125c];  /* [4]: the main menu is to warn that content or the map patches failed to load */
-	/* window manager time when the main menu was last focused */
+	byte music_and_content_status[0x1264 - 0x125c];
+	/* when the main menu last had the focus */
 	dword last_menu_focus_time;
 };
 
@@ -303,8 +329,11 @@ typedef char assert_window_manager_size[(sizeof(c_window_manager) == 0x1268) ? 1
 
 extern c_window_manager g_window_manager;
 
+/* Some fields of the window manager are also used under global names, such as g_window_manager_time_ms. In
+   the PC version globals.h maps those names to the fields, so that there is one copy of each. The matching
+   build keeps them as separate globals, because the original's code needs it so. */
 #if GAME_BUILD
-/* Check the offsets of the menu fields and the words that globals.h still names by address. */
+/* globals.h finds the fields by their addresses in the original; this checks them against the class */
 #include "globals.h"
 typedef char assert_window_manager_fields[
 	offsetof(c_window_manager, requires_online_play) == 0x54d5a0 - 0x54d598 && offsetof(c_window_manager, shell_mode) == 0x54d5a8 - 0x54d598 &&
@@ -313,6 +342,8 @@ typedef char assert_window_manager_fields[
 	offsetof(c_window_manager, was_campaign_chosen) == 0x54e7cd - 0x54d598 && offsetof(c_window_manager, music_and_content_status) == 0x54e7f4 - 0x54d598 ? 1 : -1];
 #endif
 
+
+/* a widget to draw, with what it is sorted by */
 struct s_screen_sort_entry
 {
 	c_ui_widget *screen;
@@ -321,15 +352,15 @@ struct s_screen_sort_entry
 	short layer;
 };
 
-/* the user interface globals (0x148350): the screen tint */
+/* a reference to a tag: its group and its index */
 struct s_tag_reference_8
 {
 	dword group_tag;
 	long tag_index;
 };
 
-/* a widget animation of the user interface globals (0x2c bytes): the
-   keyframes of each animation type */
+/* the keyframes of one part of a widget animation: the time they take together in milliseconds, how many
+   there are, and their address in target */
 struct s_widget_animation_keys
 {
 	long value;
@@ -338,6 +369,9 @@ struct s_widget_animation_keys
 	long target;
 };
 
+/* A widget animation. Its first part plays forward when a screen opens and backward when the user goes back
+   from it. Its second part plays forward when a further screen replaces the screen and backward when the user
+   returns to it. The idle keyframes play in between. */
 struct s_widget_animation_definition
 {
 	byte unknown00[4];
@@ -351,7 +385,7 @@ struct s_widget_animation_definition
 	long idle_keyframes;
 };
 
-/* the widgets every screen of a set shows (0x18 bytes) */
+/* the models and bitmaps that every screen of a set shows */
 struct s_widget_set
 {
 	byte unknown00[8];
@@ -361,6 +395,7 @@ struct s_widget_set
 	s_bitmap_block *bitmaps;
 };
 
+/* the user interface globals tag: what the screens of one shell mode share */
 struct s_ui_globals_definition
 {
 	byte unknown00[0x48];
@@ -368,7 +403,9 @@ struct s_ui_globals_definition
 	short value4a;
 	real typewriter_text_scale;
 	byte unknown50[0x60 - 0x50];
+	/* copied to the window manager's depth_range */
 	color3f depth_range;
+	/* laid over what is behind a screen, as strong as the screen has faded in */
 	color4f tint;
 	byte unknown7c[0x120 - 0x7c];
 	long animation_count;
@@ -379,16 +416,17 @@ struct s_ui_globals_definition
 	long skin_count;
 	s_tag_reference_8 *skins;
 	byte unknown140[0x144 - 0x140];
-	/* the subtitles' unicode string list (0x1496f6) */
+	/* the string list with the screens' subtitles */
 	long subtitle_string_list_index;
 	byte unknown148[0x158 - 0x148];
+	/* the ranges of player levels; a range's index picks its icon */
 	long range_count;
 	struct s_user_interface_globals_range
 	{
 		short lower;
 		short upper;
 	} *ranges;
-	/* the screens' titles: four sizes (picked by the definition's flags) */
+	/* the screens' titles have four sizes, picked by the flags of the screen's definition */
 	short title_fonts[4];
 	color4f title_color;
 	struct
@@ -396,17 +434,16 @@ struct s_ui_globals_definition
 		s_widget_bounds title;
 		s_widget_bounds subtitle;
 	} title_bounds[4];
-	/* the main menu's music, a looping sound (main_menu_music.cpp) */
+	/* a looping sound (main_menu_music.cpp) */
 	s_tag_reference_8 main_menu_music;
-	/* how long the music stays silent before the menu moves on
-	   (milliseconds) */
+	/* how long the music stays silent before the menu moves on, in milliseconds */
 	long main_menu_music_silence_time;
 };
 
-/* the user interface globals tag (ui_definition.cpp) */
+/* the tag for the current shell mode, or null (ui_definition.cpp) */
 s_ui_globals_definition *ui_definition_get(void);
 
-/* the render window passed down to the screens */
+/* the screen rectangle that the screens are drawn in; only its address is passed down */
 class c_render_window
 {
 public:

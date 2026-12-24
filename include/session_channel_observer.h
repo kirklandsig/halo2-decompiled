@@ -1,6 +1,6 @@
-/* SESSION_CHANNEL_OBSERVER.H: the network observer: up to four owners (the
-   sessions), each with its secure key, and fifteen channels (0x528 bytes each)
-   that carry their messages over a connection (g_link_connections, 0xf8 bytes each) */
+/* Up to four sessions share the network observer's fifteen channels to remote machines.
+   The observer tracks delivery and delay on each connection and divides the available
+   bandwidth between game messages and voice. */
 
 #ifndef SESSION_CHANNEL_OBSERVER_H
 #define SESSION_CHANNEL_OBSERVER_H
@@ -22,9 +22,8 @@ struct s_network_session_id
 	long b;
 };
 
-
-
-/* the secure key an owner registered with the transport (0x24 bytes) */
+/* Each 0x24-byte owner record holds the session ID and the session key registered
+   with the transport. A key_index of NONE disables address lookup for this owner. */
 struct s_network_observer_owner
 {
 	c_network_channel_owner *active;
@@ -34,7 +33,9 @@ struct s_network_observer_owner
 	byte key[16];
 };
 
-/* one channel to a remote machine (0x528 bytes) */
+/* Each 0x528-byte channel serves one remote machine. Each set bit in owner_mask identifies
+   a session using the channel. The connection index selects a 0xf8-byte record in
+   g_link_connections. A channel without a connection uses NONE. */
 struct s_network_observer_channel
 {
 	s_network_observer_channel()
@@ -88,10 +89,12 @@ struct s_network_observer_channel
 	byte unknown4f4[0x518 - 0x4f4];
 	long constrained_cycles;
 	long unconstrained_cycles;
+	/* Each set bit marks a message type waiting for space in the stream. */
 	unsigned __int64 message_mask;
 };
 
-/* the observer's timeouts and limits (0x4cf4e0) */
+/* These settings start at offset 0x14a0 in g_network_configuration.
+   Timeouts are in milliseconds. The rates are fractions of the frame rate. */
 struct s_network_observer_configuration
 {
 	byte unknown00[0x70];
@@ -120,8 +123,7 @@ struct s_network_observer_configuration
 	long bandwidth_smoothing_shift;
 };
 
-/* what the connections report their traffic to (the observer, vtable
-   0x450e10) */
+/* A connection reports traffic and delivery to its listener and asks it when to send a packet. */
 class c_link_connection_listener
 {
 public:
@@ -130,11 +132,16 @@ public:
 	virtual void packet_received(long connection_index, long a, long size) {}
 	virtual void connection_v03(long connection_index, bool a, bool b) {}
 	virtual void connection_v04(long connection_index) {}
-	virtual bool connection_v05(long connection_index, bool a, bool b, bool c, bool *arg_0, bool *arg_1, long *arg_2, long *arg_3, long arg_4, byte *arg_5) { return false; }
+
+	/* The inputs a, b and c report ordinary data, priority data and a request for reliable
+	   delivery, respectively. Returning false defers the packet. */
+	virtual bool connection_v05(long connection_index, bool a, bool b, bool c, bool *send_reliable, bool *pad, long *capacity, long *voice_size, long voice_capacity, byte *voice_data) { return false; }
 };
 
 struct s_network_observer : public c_link_connection_listener
 {
+	/* A reduction cancels any pending bandwidth probe. With pass_on set, the observer
+	   also tries to reduce the busiest channel's budget first. */
 	void channel_reduce_bandwidth(long index, bool pass_on);
 	void channel_advance_connection(long channel_index);
 	s_network_observer();
@@ -142,8 +149,16 @@ struct s_network_observer : public c_link_connection_listener
 	void packet_sent(long connection_index, long size, bool flag);
 	void connection_updated(long connection_index, long value);
 	void packet_received(long connection_index, long size, long delay);
+
+	/* A lost packet counts toward both loss and congestion. A late reply counts only
+	   toward congestion. */
 	void connection_v03(long connection_index, bool received, bool flag);
-	bool connection_v05(long arg_1, bool arg_2, bool arg_3, bool arg_4, bool *arg_5, bool *arg_6, long *arg_7, long *arg_8, long arg_9, byte *arg_10);
+
+	/* Returns true when a packet is due. Voice and stream data share 1,302 bytes.
+	   The observer writes the voice data first, then reports the remaining stream
+	   capacity in multiples of eight bytes and sets the reliability and padding flags. */
+	bool connection_v05(long connection_index, bool ordinary, bool priority, bool reliable, bool *send_reliable, bool *pad, long *capacity, long *voice_size, long voice_capacity, byte *voice_data);
+
 	void *packet_link;
 	void *link;
 	void *protocol_registry;
@@ -192,15 +207,27 @@ struct s_network_observer : public c_link_connection_listener
 	bool should_sample_ceiling;
 };
 
+/* Both readings use milliseconds and respect the fixed network time when it is in effect. */
 long network_clock_now(void);
 long network_clock_elapsed(long time);
 
 void network_observer_set_owner_key(s_network_observer *observer, long owner, long key_index, const byte *key, const s_network_session_id *id, long local);
+
+/* Looks up the owner's channel by connection index and returns NONE if there is no match. */
 long network_observer_find_channel(s_network_observer *observer, long owner, long remote_index);
 void network_observer_close_channel(s_network_observer *observer, long channel_index);
+
+/* Out-of-band messages go directly to the remote address. Other messages enter the
+   connection's unreliable stream and clear the mark for their type. */
 void network_observer_send_message(s_network_observer *observer, long owner, long channel_index, bool out_of_band, long message_type, long message_size, const void *message);
+
+/* A true result tells the sender to wait. On an established connection, the sender
+   waits below 4 KiB of free stream space, or below 12 KiB for a marked message type. */
 bool network_observer_channel_ready(s_network_observer *observer, long owner, long channel_index, long message_type);
 void network_observer_mark_message(s_network_observer *observer, long owner, long channel_index, long message_type);
+
+/* A false result lets a peer accept a new host. It means the connection is not established
+   or the last reliable send is recent and the acknowledgement timer has expired. */
 bool network_observer_channel_timed_out(s_network_observer *observer, long owner, long channel_index);
 
 #endif

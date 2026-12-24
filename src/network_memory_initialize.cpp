@@ -1,9 +1,7 @@
 // @flags /O2 /Gr
-/* NETWORK_MEMORY_INITIALIZE.CPP: builds the network memory (released by network_memory_dispose): the
-   connections, their two kinds of stream and the pools, each taken from the
-   top of the physical memory map, with the lowest and highest address and the
-   total size kept in g_network_memory_start, g_network_memory_end and g_network_memory_size; then the page heap and
-   the allocator over it at g_network_heap.allocator. */
+/* Each memory stage reserves space for connections, streams, simulation views and the network
+   heap from the top of physical memory. The observer can rebuild its connections once the
+   pools and heap are ready. The stage calls network_memory_dispose when it ends. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -19,7 +17,7 @@
 #include <new>
 #include <string.h>
 
-/* src/network_memory_dispose.cpp (layouts as declared there) */
+/* During cleanup the game only needs the two virtual table pointers and each pool's validity flag. */
 struct s_simulation_distribution_dispatchers
 {
 	byte unknown00[0x2098];
@@ -44,11 +42,11 @@ extern long g_network_memory_size;
 extern long g_network_memory_start;
 extern long g_network_memory_end;
 
-/* the sizes of the page heap for the two kinds of stage */
-/* the size of the page heap at g_network_heap_memory */
+/* The stage selects the size in bytes of the page heap at g_network_heap_memory. */
 long g_network_heap_size;
 
-/* tables passed to the allocator's library base */
+/* The allocator groups requests into small buckets from 4 to 960 bytes and large buckets
+   from 1 to 64 KB. A row of zeros ends each table. */
 dword g_network_heap_small_bucket_table[0x80] =
 {
 	4, 0, 0x20, 0x200, 8, 0, 0x20, 0x200,
@@ -85,7 +83,7 @@ dword g_network_heap_bucket_scale_table[4] = { 1, 4, 16, 64 };
 struct s_network_observer;
 void network_observer_recreate_connections(s_network_observer *observer);
 
-/* a window over sequence numbers, as the streams keep it */
+/* Each stream tracks a range of sequence numbers. The window is empty until the stream opens. */
 static __forceinline void stream_window_construct(s_sequence_window *window, long capacity)
 {
 	window->head = 0;
@@ -94,7 +92,8 @@ static __forceinline void stream_window_construct(s_sequence_window *window, lon
 	window->capacity = capacity;
 }
 
-/* the reliable stream (0x97c bytes, vtable 0x450dd8; src/network_streams.cpp) */
+/* A reliable stream occupies 0x97c bytes and uses the virtual table at 0x450dd8.
+   Its send and acknowledgement windows each cover 128 packet sequence numbers. */
 class c_reliable_stream_storage : public c_network_reliable_stream
 {
 public:
@@ -109,7 +108,8 @@ public:
 	}
 };
 
-/* the unreliable stream (0x2850 bytes, vtable 0x450db8; src/network_streams.cpp) */
+/* An unreliable stream occupies 0x2850 bytes and uses the virtual table at 0x450db8.
+   It tracks up to 512 outgoing and 512 incoming fragments in separate windows. */
 class c_unreliable_stream_storage : public c_network_unreliable_stream
 {
 public:
@@ -125,8 +125,8 @@ public:
 	}
 };
 
-/* the two dispatchers of the 0xa0c4 byte object at g_simulation_distribution (vtables
-   g_simulation_entity_stub_table and g_simulation_event_dispatcher_stub_table) */
+/* The 0xa0c4-byte block at g_simulation_distribution holds both the entity table and the
+   event dispatcher. Their constructors leave them unbound until the simulation starts. */
 class c_entity_table_storage : public c_entry_table
 {
 public:
@@ -159,17 +159,16 @@ struct s_simulation_distribution_storage
 	c_event_dispatcher_storage second;
 };
 
-/* the library's base */
 class c_paged_heap_allocator
 {
 public:
-	c_paged_heap_allocator(void *a1, void *a2, long a3, long a4, long a5, long a6, void *a7, void *heap, long a9, long a10, long a11, long a12, long a13);
+	c_paged_heap_allocator(void *small_buckets, void *large_buckets, long a3, long a4, long a5, long a6, void *bucket_scales, void *heap, long a9, long a10, long a11, long a12, long a13);
 	virtual void v0() {}
 
 	byte unknown04[0x30];
 };
 
-/* the allocator over the page heap (vtable 0x454980) */
+/* The network allocator draws pages from the stage's heap and uses the virtual table at 0x454980. */
 class c_network_page_allocator : public c_paged_heap_allocator
 {
 public:
@@ -181,7 +180,8 @@ public:
 	}
 };
 
-/* g_network_heap.allocator (s_allocator_globals, with the heap's block count after it) */
+/* The first fields match s_allocator_globals at g_network_heap.allocator. The page heap
+   tracks pages in use in the final field, separately from the count of live allocations. */
 struct s_allocator_holder
 {
 	c_network_page_allocator *allocator;
@@ -197,8 +197,8 @@ struct s_allocator_holder
 	}
 };
 
-/* the data array set up in place, as record_pool_initialize_in_place and record_pool_activate
-   (src/record_pool.cpp) do it; retail inlines both here */
+/* The records and their allocation bitmap follow the pool header, as in
+   record_pool_initialize_in_place. The caller then performs the steps of record_pool_activate. */
 static __forceinline void network_data_array_new(s_record_pool *data, const char *name, long maximum_count, long size, c_data_allocator *allocator)
 {
 	byte *elements = (byte *)data + sizeof(s_record_pool);
@@ -222,6 +222,8 @@ static __forceinline void network_data_array_new(s_record_pool *data, const char
 	memset(data->bitmap, 0, ((maximum_count + 31) >> 5) * 4);
 }
 
+// The bounds run from the lowest address to just past the highest block. The total counts
+// requested bytes and excludes the padding that rounds each allocation up to whole pages.
 static __forceinline void network_memory_track(void *block, long size)
 {
 	dword end = (dword)block + size;
@@ -245,9 +247,8 @@ static __forceinline void network_memory_track(void *block, long size)
 	g_network_memory_size += size;
 }
 
-// The connection table is walked with a byte offset kept beside the index, set up under the loop's own test and
-// stepped after the index: retail adds the reloaded table base and that offset in this order, where the indexed
-// form (`table + i`) adds the compiler's stepped offset first.
+// Stage 1 supports 15 connections with simulation replication. Stages 2 through 5 reserve
+// one connection and one simulation view without the extra tables and views for replication.
 // @retail 0x81780
 void __stdcall network_memory_initialize(long stage)
 {
@@ -269,6 +270,7 @@ void __stdcall network_memory_initialize(long stage)
 	size = g_link_connection_capacity * sizeof(s_link_connection);
 	g_link_connections = physical_memory_malloc_fixed(size, PAGE_READWRITE);
 	network_memory_track(g_link_connections, size);
+	// The separate byte offset and repeated loop test match the original code.
 	i = 0;
 	if (i < g_link_connection_capacity)
 	{

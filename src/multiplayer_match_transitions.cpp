@@ -1,3 +1,7 @@
+// @flags /O2 /arch:SSE /Gr
+// Multiplayer rules run before physics each tick. After physics, the host applies round
+// changes and records the final standings when the match ends.
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "input_record.h"
@@ -5,8 +9,6 @@
 #include "game_engine_shared_rules.h"
 #include "game_engine_events.h"
 #include "slot_handler.h"
-
-// @flags /O2 /arch:SSE /Gr
 
 struct s_transition_player_iterator
 {
@@ -62,7 +64,8 @@ void game_engine_refresh_connection_statistics();
 void game_engine_update_respawn_holds();
 bool game_engine_player_is_in_play(long player_index);
 
-// Updates multiplayer objects, player and team state, game rules and local view fades each tick.
+// Each machine updates player markers and local views. Clients in mode 4 leave teleporters,
+// speed changes, survivor checks and the choice of round leaders to the host.
 // @retail 0x15c150
 void game_engine_tick_gameplay()
 {
@@ -83,6 +86,7 @@ void game_engine_tick_gameplay()
 		{
 			long index = iterator.datum_index;
 			++count;
+			// The pragmas keep the shield check as a separate call to match the original's code.
 #pragma inline_depth(0)
 			if (!game_engine_player_has_shields(index))
 #pragma inline_depth()
@@ -101,6 +105,7 @@ void game_engine_tick_gameplay()
 			player_marker_update(index);
 		}
 		s_mp_globals *globals = g_multiplayer_match_state;
+		// With more than eight players, the next cleanup removes bodies and debris sooner.
 		*(long *)((byte *)globals + 0xc0c) = count > 8;
 		if (count > 8) *(word *)((byte *)globals + 0xc10) |= 1;
 		else *((byte *)globals + 0xc10) &= ~1;
@@ -120,6 +125,7 @@ void game_engine_tick_gameplay()
 		game_engine_refresh_connection_statistics();
 		game_engine_update_respawn_holds();
 		globals = g_multiplayer_match_state;
+		// After four seconds outside active play, every local view fades to black.
 		if (g_game_engine_table[globals->engine_index] && globals->round_state == 1 &&
 			(g_current_game_options->mode == 4 || globals->requested_round_state == 1))
 			*(short *)((byte *)globals + 0xfa) = 0;
@@ -130,6 +136,7 @@ void game_engine_tick_gameplay()
 			if (index != NONE)
 			{
 				byte *player = g_player_records->data + (index & 0xffff) * 0x21c;
+				// The view fades to black in one second and clears in a third of a second.
 				real *fade = (real *)((byte *)globals + 0xe4 + local * 4);
 				if (*(short *)((byte *)globals + 0xfa) > g_game_time_globals->ticks_per_second * 4)
 				{
@@ -165,7 +172,8 @@ PRIVATE __forceinline s_mp_globals *transition_start_time_set(s_mp_globals *glob
 	return globals;
 }
 
-// Applies the requested round state, updates timers and statistics and marks changes for replication.
+// State 2 holds the results for five seconds. State 3 advances the round number and waits one
+// second before state 1 starts play. The game mode sees the request before the state changes.
 // @retail 0x15c550
 void game_engine_apply_round_state()
 {
@@ -203,6 +211,7 @@ void game_engine_apply_round_state()
 				{
 					long index = iterator.datum_index & 0xffff;
 					long lives = options->lives_per_round;
+					// Unlimited lives use zero in the variant and NONE for players.
 					iterator.player->lives = (short)(lives ? lives : NONE);
 					if (g_game_engine_table[globals->engine_index])
 					{
@@ -210,6 +219,7 @@ void game_engine_apply_round_state()
 						if (entity != NONE)
 							simulation_entity_mark_changed(entity, 0x20);
 					}
+					// Flag 8 marks a player waiting for the first spawn of the round.
 					iterator.player->flags |= 8;
 				}
 			}
@@ -223,7 +233,8 @@ void game_engine_apply_round_state()
 	}
 }
 
-// Advances round countdowns on the host and finalizes results once when the game ends.
+// The host starts another round only if the current round index is below 31.
+// Once the finish countdown starts, the host banks the last scores and sends the end event once.
 // @retail 0x15ca10
 void game_engine_update_round_transitions()
 {
@@ -273,6 +284,7 @@ void game_engine_update_round_transitions()
 			game_engine_event_send(&event);
 			if (g_game_results.enabled && !g_game_results.final)
 			{
+				// Unlock the results just long enough to write standings and the end time.
 				if (game_engine_get_statborg())
 					game_engine_get_statborg()->valid = false;
 				g_game_results.locked = false;
@@ -293,7 +305,9 @@ PRIVATE __forceinline byte *transition_statistics(s_mp_globals *globals)
 	return result;
 }
 
-// Records player and team scores and standings and updates participation and win counters.
+// Halving each rank drops its tie bit and leaves the number of players or teams ahead.
+// Players who left keep their scores but get no credit for completion (3) or a win (4).
+// A tie for first counts as a win unless everyone ties.
 // @retail 0x15c6f0
 void game_engine_record_final_scores()
 {
@@ -328,6 +342,7 @@ void game_engine_record_final_scores()
 								game_results_set_statistic(i, *(char *)(player + 0xc0), 4, 1);
 						}
 					}
+					// Record each team's score only once, at its first player.
 					if (*(char *)(player + 0xc0) != NONE && !((word)teams & (1 << *(char *)(player + 0xc0))))
 					{
 						char const *team_byte = (char const *)(player + 0xc0);

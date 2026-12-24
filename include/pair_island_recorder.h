@@ -1,18 +1,18 @@
 #ifndef PAIR_ISLAND_RECORDER_H
 #define PAIR_ISLAND_RECORDER_H
-// Havok (third-party physics library): a handler the dispatcher tells of the
-// pairs it runs, which notes the groups those pairs reach in an array with
-// room for four on the object itself.
+// Havok (third-party physics library): the handler that is put on the collision dispatcher while a fixed
+// entity is added to or removed from the world. It hands each pair that appears or ends to the simulation
+// island of the other entity, and remembers which islands were touched so that they can be updated after.
 #include "havok_referenced_objects.h"
 #include "havok_pair_recorder.h"
 
-// the handler's interface: a table only (its destructor is 0x30c0e0's)
+// The handler's interface. It has no data of its own.
 class c_havok_broadphase_pair_listener
 {
 public:
 	virtual ~c_havok_broadphase_pair_listener() {}
 
-	// gives back the size of the interface alone, whatever the object's
+	// Always gives back the size of the interface alone, whatever the size of the object is.
 	static void operator delete(void *block)
 	{
 		g_havok_block_allocator->release_block(block, sizeof(c_havok_broadphase_pair_listener), 0x1c);
@@ -23,6 +23,8 @@ public:
 
 struct s_havok_island_pending_additions;
 
+// The islands touched so far, each listed once. The top bit of capacity_and_flags says that the array does
+// not own its memory; the other bits are the capacity.
 struct s_havok_recorded_island_array
 {
 	s_havok_island_pending_additions **data;
@@ -38,6 +40,8 @@ struct s_havok_recorded_island_array
 	}
 };
 
+// The recorder's data: the collidable of the entity that is added or removed, and the list of islands, which
+// starts in the four places of storage and needs an allocation only beyond them.
 class __declspec(novtable) c_havok_island_recorder_storage : public c_havok_broadphase_pair_listener
 {
 public:
@@ -59,7 +63,8 @@ public:
 		values.capacity_and_flags = 0x80000004;
 		body = body_;
 	}
-	// the pairs a dispatcher adds and removes (0x30dad0, 0x30dba0)
+	// slot_1 is called for each pair that is added and slot_2 for each pair that is removed. Both skip a pair
+	// whose other entity is fixed too, because it has no island to tell.
 	virtual void slot_1(void const *pair);
 	virtual void slot_2(void const *pair);
 

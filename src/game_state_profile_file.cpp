@@ -1,18 +1,22 @@
 // @flags /O2 /Ob1 /Gr
+/* Reading and writing the game state that a player profile keeps for its campaign: 0x3fe000 bytes, of which
+   the first 0x1288 are the header. */
+
 #include "base_definitions.h"
 #include "game_state_memory.h"
 
 struct s_saved_game_header;
 struct s_saved_game_read;
-bool __stdcall saved_game_auxiliary_read_begin(long arg_5, void *arg_0, long arg_1, void *arg_2, long arg_3, s_saved_game_read *arg_4);
+bool __stdcall saved_game_auxiliary_read_begin(long file_index, void *header, long header_size, void *body, long body_size, s_saved_game_read *task);
 
-// Starts reading the header of the game state saved in a profile, without waiting for it.
+// Starts to read the header of a saved game state and does not wait; task tells when it is done.
 // @retail 0x124360
-bool game_state_profile_begin_header_read(long arg_2, s_saved_game_header *arg_0, s_saved_game_read *arg_1)
+bool game_state_profile_begin_header_read(long profile_index, s_saved_game_header *header, s_saved_game_read *task)
 {
-	return saved_game_auxiliary_read_begin(arg_2, arg_0, 0x1288, NULL, 0x3fe000 - 0x1288, arg_1);
+	return saved_game_auxiliary_read_begin(profile_index, header, 0x1288, NULL, 0x3fe000 - 0x1288, task);
 }
 
+/* the state of a read or write that runs in the background (s_saved_game_read) */
 struct s_game_state_file_task
 {
 	bool volatile done;
@@ -21,52 +25,55 @@ struct s_game_state_file_task
 	byte field_3[0x10c - 3];
 };
 
-void async_wait_until_done(bool volatile *arg_0, bool arg_1);
-bool __stdcall saved_game_auxiliary_write_begin(long arg_0, void const *arg_1, long arg_2, void const *arg_3, long arg_4, s_saved_game_read *arg_5);
+void async_wait_until_done(bool volatile *done, bool idle);
+bool __stdcall saved_game_auxiliary_write_begin(long file_index, void const *header, long header_size, void const *body, long body_size, s_saved_game_read *task);
 
-// Reads the header of the game state saved in a profile and waits; true when it succeeded.
+// Reads the header of a saved game state and waits for it. total_size is the size of the whole state.
 // @retail 0x124790
-bool game_state_profile_read_header(long arg_0, void *arg_1, long arg_2, long arg_3)
+bool game_state_profile_read_header(long profile_index, void *header, long header_size, long total_size)
 {
-	bool local_0 = false;
-	s_game_state_file_task local_1;
-	void *const *local_2 = &arg_1;
-	if (saved_game_auxiliary_read_begin(arg_0, *local_2, arg_2, NULL, arg_3 - arg_2, (s_saved_game_read *)&local_1))
+	bool succeeded = false;
+	s_game_state_file_task task;
+	/* Read through a pointer to match the original's code. */
+	void *const *header_reference = &header;
+	if (saved_game_auxiliary_read_begin(profile_index, *header_reference, header_size, NULL, total_size - header_size, (s_saved_game_read *)&task))
 	{
-		async_wait_until_done(&local_1.done, true);
-		local_0 = local_1.success;
+		async_wait_until_done(&task.done, true);
+		succeeded = task.success;
 	}
-	return local_0;
+	return succeeded;
 }
 
-// Reads the whole game state saved in a profile into memory and waits for it.
+// Reads a whole saved game state and waits for it. The caller is not told whether it succeeded.
 // @retail 0x124800
-void game_state_profile_read(long arg_0, void *arg_1, long arg_2)
+void game_state_profile_read(long profile_index, void *state, long size)
 {
-	s_game_state_file_task local_0;
-	if (saved_game_auxiliary_read_begin(arg_0, NULL, 0, arg_1, arg_2, (s_saved_game_read *)&local_0))
-		async_wait_until_done(&local_0.done, true);
+	s_game_state_file_task task;
+	if (saved_game_auxiliary_read_begin(profile_index, NULL, 0, state, size, (s_saved_game_read *)&task))
+		async_wait_until_done(&task.done, true);
 }
 
-// Writes the game state to the file of a profile and waits; true when it succeeded.
+// Writes a game state to a profile and waits for it. Without a state (NULL) it only makes the file as large
+// as a saved state, if it is smaller.
 // @retail 0x124840
-bool game_state_profile_write(long arg_0, void const *arg_1, long arg_2, long arg_3)
+bool game_state_profile_write(long profile_index, void const *state, long header_size, long total_size)
 {
-	bool local_0 = false;
-	s_game_state_file_task local_1;
-	void const *local_2 = buffer_after_header(arg_1, arg_2);
-	long const *local_3 = &arg_0;
-	if (saved_game_auxiliary_write_begin(*local_3, arg_1, arg_2, local_2, arg_3 - arg_2, (s_saved_game_read *)&local_1))
+	bool succeeded = false;
+	s_game_state_file_task task;
+	void const *body = buffer_after_header(state, header_size);
+	/* Read through a pointer to match the original's code. */
+	long const *profile_index_reference = &profile_index;
+	if (saved_game_auxiliary_write_begin(*profile_index_reference, state, header_size, body, total_size - header_size, (s_saved_game_read *)&task))
 	{
-		async_wait_until_done(&local_1.done, true);
-		local_0 = local_1.success;
+		async_wait_until_done(&task.done, true);
+		succeeded = task.success;
 	}
-	return local_0;
+	return succeeded;
 }
 
-// Makes sure the game state file of a profile exists at its full size, so that a save will fit.
+// Makes sure that a profile has the file for its game state at full size, so that a later save fits.
 // @retail 0x124770
-bool game_state_profile_reserve_file(long arg_0)
+bool game_state_profile_reserve_file(long profile_index)
 {
-	return game_state_profile_write(arg_0, NULL, 0x1288, 0x3fe000);
+	return game_state_profile_write(profile_index, NULL, 0x1288, 0x3fe000);
 }

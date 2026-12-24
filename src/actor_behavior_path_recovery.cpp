@@ -1,4 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
+/* The path recovery behavior (type 0x81), requested for an actor whose searches for a position keep finding
+   nothing within reach. It makes a short move over clear ground, toward the nearest prop the actor perceives
+   or along one of eight headings around its facing. */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "actor_shared_records.h"
@@ -7,9 +11,8 @@
 #include "vector_products.h"
 #include <string.h>
 
-/* slot handler 0x81 (g_actor_behavior_path_recovery): the actor looks for a way around (a prop to
-   go to, else one of eight directions around its facing) */
-
+/* The behavior's state with its slot header. Bit 0 of flags says that the nearest prop was tried, bit 2 that
+   the headings were. s_slot_81_data is the same state without the header. */
 struct s_slot_81
 {
 	s_slot_header header;
@@ -27,14 +30,14 @@ struct s_slot_81_data
 
 typedef char assert_slot_81_data_size[(sizeof(s_slot_81_data) == 0x34) ? 1 : -1];
 
-/* the prop state as these callbacks read it: the position at +4 */
+/* The part of a prop's state read here. */
 struct s_prop_state_point_81
 {
 	long unknown00;
 	point3f position;
 };
 
-/* the structure bsp (g_loaded_level_section) as actor_recovery_try_direction reads it */
+/* The part of g_loaded_level_section that holds its pathfinding data. */
 struct s_structure_bsp_pathfinding_view
 {
 	byte unknown00[0xc4];
@@ -42,15 +45,13 @@ struct s_structure_bsp_pathfinding_view
 	s_pathfinding_data *pathfinding;
 };
 
-/* collision_trace_line fills 0x5c bytes, all of them in the shared result type
-   (include/actor_shared_records.h); this file reads them through this
-   wrapper */
+/* The result of a collision trace, wrapped in a structure of its own. */
 struct s_collision_trace_buffer
 {
 	s_collision_test_result result;
 };
 
-/* the priority this handler always reports */
+/* The priority that this behavior always reports. */
 short g_actor_path_recovery_priority = 3;
 
 real vector3f_normalize_get_length(vector3f *v);
@@ -59,7 +60,7 @@ void __stdcall actor_behavior_81_update48(long object_index, long unused);
 
 static __forceinline long real_to_long(real value);
 
-/* the point t along vector from point */
+/* The point reached from point by going t times the vector. */
 static inline void actor_recovery_get_probe_point(point3f const *point, vector3f const *vector, real t, point3f *result)
 {
 	result->x = vector->i * t + point->x;
@@ -67,7 +68,9 @@ static inline void actor_recovery_get_probe_point(point3f const *point, vector3f
 	result->z = vector->k * t + point->z;
 }
 
-// Probes for clear ground outside the path search and starts a timed move in that direction.
+// Follows the direction for up to 5 units, then probes one unit further in quarter steps for ground that
+// rises less than 0.1 and drops less than 2 units. The first valid sector that the path search did not reach
+// starts a move there, limited to one second per unit followed plus one and a half.
 // @retail 0x1c19b0
 bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *direction, s_path_search_state *path)
 {
@@ -147,7 +150,8 @@ struct s_node_view;
 void actor_prop_iterator_begin(long actor_index, s_iterator *iterator);
 s_node_view *actor_advance_contact_walk(s_iterator *iterator);
 
-// Tries moving toward the nearest qualifying prop and reports whether one was found.
+// Tries a move toward the nearest prop with a visibility of at least 2. Returns whether there is such a prop,
+// even if no move started.
 // @retail 0x1c1d50
 bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_state *path)
 {
@@ -186,7 +190,7 @@ bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_s
 
 void scripted_vector_scale(vector3f const *vector, real scale, vector3f *result);
 
-// Tries up to eight headings from front to back and stops at the first that starts a move.
+// Tries up to eight headings from front to back until one starts a move. Always returns true.
 // @retail 0x1c1e70
 bool actor_recovery_scan_headings(long actor_index, s_path_search_state *path)
 {
@@ -244,7 +248,7 @@ short __stdcall actor_behavior_path_recovery_priority(long actor_index)
 	return g_actor_path_recovery_priority;
 }
 
-// Ends path recovery when the movement callback signals success.
+// Ends path recovery once a search for a position finds something within reach again.
 // @retail 0x1c2100
 short __stdcall actor_behavior_path_recovery_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -268,7 +272,8 @@ bool __stdcall actor_behavior_path_recovery_start(long actor_index, s_slot *slot
 	return true;
 }
 
-// The post-header slot state and output-before-clear initialization match retail.
+// Repeats the search for a position. If that still finds nothing within reach, it tries the nearest prop, and
+// the headings if there is no such prop or it was tried already. After both, the next call starts over.
 // @retail 0x1c2130
 bool __stdcall actor_behavior_path_recovery_move(long actor_index, s_slot *slot)
 {

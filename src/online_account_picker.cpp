@@ -1,6 +1,6 @@
 // @flags /O1 /arch:SSE /Gr
-/* ONLINE_ACCOUNT_PICKER.CPP: the gamertag select screen (vtable 0x459fb0)
-   and its list (vtable 0x459f58) */
+/* The gamertag select screen and its list: a player picks the online account to sign in with, a guest of an
+   account that is signed in already, to stay offline, or to make a new account. */
 
 #include "base_definitions.h"
 #include "window_channels.h"
@@ -16,10 +16,13 @@ void ui_play_sound(long sound);
 bool online_user_requires_passcode(const XONLINE_USER *user);
 c_ui_screen *__stdcall passcode_screen_load(s_screen_parameters *parameters);
 bool __stdcall dialog_callback_dashboard_account_signup(long controller_index);
-/* xbox_image_launch.cpp: never returns */
+/* starts the console's system menu, so it never returns */
 void xbox_open_system_menu(long page, dword context, dword parameter1, dword parameter2);
 
-/* a gamertag the list shows (0x74 bytes) */
+
+
+/* An entry of the list. type is 0x1023 for playing offline and 0x1971 for making a new account; any other
+   value is an account, held in user. */
 struct s_gamertag_datum
 {
 	word salt;
@@ -29,7 +32,7 @@ struct s_gamertag_datum
 
 /* ---- the list ---- */
 
-/* the gamertag select list (vtable 0x459f58): the gamertags to choose from */
+/* The gamertag select list. Up to 34 entries are kept, with their texts in gamertags; four are visible. */
 class c_gamertag_select_list : public c_ui_item_list
 {
 public:
@@ -37,9 +40,7 @@ public:
 
 	/* fills the list with the gamertags to choose from */
 	virtual void v1();
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* retail shares the library's return 4 (0x334304) */
 	virtual long get_item_count() { return 4; }
 	virtual void v20(c_ui_widget *widget, long index);
 
@@ -67,8 +68,9 @@ c_gamertag_select_list::c_gamertag_select_list(word user_flags) :
 // @retail 0x24aee4 destructor c_gamertag_select_list
 // @retail 0x24aec6 deleting c_gamertag_select_list
 
-/* signs the controller's player slot in with the chosen gamertag, or creates
-   a new profile */
+/* Acts on the entry that a controller chose. An account signs the player slot in, after its passcode if it
+   needs one. The offline entry signs in without an account, or only makes a sound when online play is
+   required. The new account entry asks first, since it leaves the game for the console's own menu. */
 // @retail 0x24b2ea
 void c_gamertag_select_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -131,14 +133,14 @@ bool player_slots_has_online_user(void);
 word online_user_find_guest_number(XONLINE_USER const *user, XONLINE_USER const *users);
 #include "input_gamepads.h"
 
-/* a Live user's flags: the guest number in the low bits */
+/* an account's flags: the guest number (0 for the account itself) in the low bits */
 struct s_xuid_flags_view
 {
 	dword guest_number : 2;
 	dword : 30;
 };
 
-/* a Live user's gamertag ("" for no user) */
+/* an account's gamertag ("" for no account) */
 inline char const *online_user_get_gamertag(XONLINE_USER const *user)
 {
 	char const *gamertag = "";
@@ -150,6 +152,8 @@ inline char const *online_user_get_gamertag(XONLINE_USER const *user)
 	return gamertag;
 }
 
+/* Fills the list: the offline entry, unless an account is signed in; each account stored on the console, as a
+   guest if it is signed in already; and the entry for a new account. */
 // @retail 0x24af1a
 void c_gamertag_select_list::v1()
 {
@@ -240,6 +244,8 @@ void c_gamertag_select_list::v1()
 	((c_widget *)this)->c_widget::v9();
 	focus_signed_in_gamertag();
 }
+
+/* Sets the text of a row to the gamertag of its entry. */
 // @retail 0x24b2ac
 void c_gamertag_select_list::v20(c_ui_widget *widget, long index)
 {
@@ -257,7 +263,7 @@ unsigned long string_length_limited(char const *string, unsigned long size);
 bool player_profile_load(long file_index, s_player_profile_settings *settings);
 bool gamertag_is_equal(char const *a, char const *b);
 
-/* focuses the gamertag the controller's profile last signed in with */
+/* Moves the focus to the gamertag that the controller's profile last signed in with. */
 // @retail 0x24b1fb
 void c_gamertag_select_list::focus_signed_in_gamertag()
 {
@@ -305,7 +311,7 @@ void c_gamertag_select_list::focus_signed_in_gamertag()
 
 c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameters);
 
-/* reloads the screen when the signed in users changed */
+/* Opens the screen anew when a memory unit was put in or taken out, since accounts can be stored on one. */
 // @retail 0x24b1bf
 void c_gamertag_select_list::reload_if_changed()
 {
@@ -321,6 +327,7 @@ void c_gamertag_select_list::reload_if_changed()
 
 /* ---- the screen ---- */
 
+/* the screen around the list */
 class c_gamertag_select_screen : public c_screen_with_menu
 {
 public:
@@ -333,7 +340,7 @@ public:
 	c_gamertag_select_list list;
 };
 
-// Creates and initializes the gamertag selection screen for the specified controllers.
+// Creates the gamertag select screen for the given controllers and puts it into its window.
 // @retail 0x24b4a9
 c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameters)
 {
@@ -354,6 +361,7 @@ c_gamertag_select_screen::c_gamertag_select_screen(long a, long b, word user_fla
 // @retail 0x24b537 destructor c_gamertag_select_screen
 // @retail 0x24b519 deleting c_gamertag_select_screen
 
+/* Closes the screen on the back buttons, and ends the editing of a profile if one was under way. */
 // @retail 0x24b54c
 bool c_gamertag_select_screen::v10(s_widget_event *event)
 {
@@ -375,6 +383,7 @@ bool c_gamertag_select_screen::v10(s_widget_event *event)
 	return result;
 }
 
+/* Updates the screen. One of its texts is shown only on consoles sold in North America (region 0). */
 // @retail 0x24b584
 void c_gamertag_select_screen::v3()
 {
@@ -397,7 +406,7 @@ screen_load_proc c_gamertag_select_screen::get_load_proc()
 	return online_open_account_picker;
 }
 
-/* the dashboard's new account sign up */
+/* Leaves the game for the page of the console's menu where a new account is made. */
 // @retail 0x24b407
 bool __stdcall dialog_callback_dashboard_account_signup(long controller_index)
 {
@@ -407,10 +416,7 @@ bool __stdcall dialog_callback_dashboard_account_signup(long controller_index)
 
 bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
 
-/* the guest number a new guest of this user takes: the lowest one none of
-   the signed in users with the same account has (0 when the user is not
-   signed in, or no number is free) */
-/* a user's xuid (NULL for no user) */
+/* an account's identifier (NULL for no account) */
 inline XUID const *online_user_get_xuid(XONLINE_USER const *user)
 {
 	XUID const *xuid = NULL;
@@ -422,7 +428,8 @@ inline XUID const *online_user_get_xuid(XONLINE_USER const *user)
 	return xuid;
 }
 
-// Returns the lowest free guest number, or zero if the account is absent or all guest slots are taken.
+// Returns the number (1 to 3) that a new guest of an account takes: the lowest that no signed in guest of the
+// account has. It is 0 when the account is not signed in or has three guests already.
 // @retail 0x24b416
 word online_user_find_guest_number(XONLINE_USER const *user, XONLINE_USER const *users)
 {

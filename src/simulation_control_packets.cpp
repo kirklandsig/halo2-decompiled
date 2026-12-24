@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* SIMULATION_CONTROL_PACKETS.CPP: object queries of the simulation's entity code
-   */
+/* Control packets carry movement, aim and weapon activity for players and actors.
+   A separate motion update carries the position, orientation and velocities of the player's
+   unit or the vehicle it drives. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -8,7 +9,7 @@
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-/* the object fields read here */
+/* For a vehicle, occupant is the unit that steers and driver is the unit that controls the weapons. */
 struct s_control_unit_view
 {
 	byte unknown000[0xc];
@@ -41,11 +42,10 @@ static inline s_control_unit_view *control_unit_get(long object_index)
 	return ((s_control_unit_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-/* src/unit_weapon_queries.cpp */
 long unit_inventory_weapon_index(long unit_index, short weapon_index);
 
-/* the weapons of the unit an object drives, when the object drives the unit
-   it is ultimately attached to */
+/* Follow the attachments to the root unit. Only its gunner gets the root's two weapons.
+   For any other rider the caller's weapon slots stay unchanged. */
 // @retail 0x82b70
 void gunner_get_vehicle_weapons(long object_index, long *weapons)
 {
@@ -80,7 +80,8 @@ static __forceinline long object_query_weapon(s_control_unit_view *unit, short s
 	return result;
 }
 
-// Gets the two weapons of a turret on the vehicle a unit rides in, if the unit is its gunner.
+// Search the root's children for turrets whose chain of gunners ends at this unit.
+// Each turret fills only the weapon slots that are still empty.
 // @retail 0x82c10
 void __stdcall gunner_get_mounted_turret_weapons(long object_index, long *weapons)
 {
@@ -126,7 +127,7 @@ struct s_player_object_motion
 	vector3f angular;
 };
 
-/* a player (0x21c bytes, the g_player_records data) */
+/* Each entry in g_player_records spans 0x21c bytes. */
 struct s_controlled_unit_player_view
 {
 	byte unknown000[0x2c];
@@ -134,8 +135,9 @@ struct s_controlled_unit_player_view
 	byte unknown030[0x21c - 0x30];
 };
 
-/* fills a player's object motion from the unit it controls, or from the
-   vehicle the unit is attached to when the unit occupies it */
+/* A driver sends the vehicle's motion. Other riders send no motion of their own.
+   On success, object_index holds the simulation entity for the moving unit or vehicle.
+   The result stays untouched if the player has no eligible unit or the unit has no received entity. */
 // @retail 0x828b0
 bool simulation_player_get_motion(long player_index, s_player_object_motion *result)
 {
@@ -149,7 +151,7 @@ bool simulation_player_get_motion(long player_index, s_player_object_motion *res
 		{
 			s_control_unit_view *object = control_unit_get(unit->parent);
 			if (!((1 << object->type) & 3) || unit_index != object->occupant)
-				goto local_0;
+				goto return_validity;
 			unit_index = unit->parent;
 		}
 		if (unit_index != NONE)
@@ -165,9 +167,10 @@ bool simulation_player_get_motion(long player_index, s_player_object_motion *res
 				valid = true;
 			}
 		}
-		goto local_0;
+		// The shared return is written this way to match the original's code.
+		goto return_validity;
 	}
-local_0:
+return_validity:
 	return valid;
 }
 
@@ -181,6 +184,8 @@ struct s_object_relevance_result
 };
 void simulation_aim_target_to_entity(s_object_relevance_source *source, s_object_relevance_result *result);
 
+// The first 24 bytes hold facing, throttle, buttons, the weapon set and zoom.
+// The rest carries two triggers per hand, an optional aim target, dry fires and motion sensor activity.
 struct s_weapon_activity_result
 {
  byte unknown00[0x18];
@@ -209,7 +214,8 @@ struct s_weapon_definition_view
  byte *barrels;
 };
 
-// Notes held or charging triggers, dry fires and, for held ones, the aim target of a unit.
+// Each hand has two trigger flags for held or charging weapons. The packet reports a dry fire
+// once per hand, even if both triggers share a barrel.
 // @retail 0x82d20
 void simulation_control_read_weapon_triggers(long object_index, s_object_relevance_source *source, s_weapon_activity_result *result)
 {
@@ -230,6 +236,7 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_relevan
  s_control_unit_view *unit = control_unit_get(object_index);
  weapons[0] = object_query_weapon(unit, unit->weapon_slots[0]);
  weapons[1] = object_query_weapon(control_unit_get(object_index), control_unit_get(object_index)->weapon_slots[1]);
+ // A weapon in either hand takes precedence over the vehicle and its mounted turrets.
  if (weapons[0] == NONE && weapons[1] == NONE)
  {
   gunner_get_vehicle_weapons(object_index, weapons);
@@ -254,6 +261,7 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_relevan
      {
       byte *state = (byte *)control_unit_get(weapon_index) + 0x1a4 + barrel * 0x34;
       word flags = *(word *)(state + 4);
+      // Bit 7 stays set until a control packet picks up the barrel's dry fire.
       if (flags & 0x80)
       {
        *(word *)(state + 4) = flags & 0xff7f;
@@ -263,10 +271,12 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_relevan
      switch (trigger->mode)
      {
      case 2:
+      // A trigger counts as active both while charging (1) and at full charge (2).
       if (*trigger_state == 1 || *trigger_state == 2)
        result->active[hand][trigger_index] = true;
       break;
      case 1:
+      // A held fire request needs the aim target when each machine creates its own projectiles.
       if ((trigger_state[4] & 0x20) && trigger->barrel != NONE &&
        *(short *)(definition->barrels + trigger->barrel * 0xec + 0x34) == 1)
       {
@@ -285,7 +295,8 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_relevan
 
 bool motion_sensor_object_moving(long object_index);
 
-// Builds the control to send from the action of a player and the weapons of its unit.
+// The unit supplies the current weapon slots and zoom unless the player requests a change.
+// A weapon choice must match the unit's weapon set, and the two hands cannot use the same slot.
 // @retail 0x823d0
 void simulation_control_from_player_action(s_weapon_activity_result *output, const byte *input, long object_index)
 {
@@ -295,6 +306,7 @@ void simulation_control_from_player_action(s_weapon_activity_result *output, con
  *(long *)(result + 4) = *(const long *)(input + 8);
  *(long *)(result + 8) = *(const long *)(input + 0xc);
  *(long *)(result + 0xc) = *(const long *)(input + 0x10);
+ // Crouch and jump keep bits 0 and 1. Action bits 11 and 14 occupy packet bits 2 and 3.
  if (*(const dword *)input & 1) *(word *)(result + 0x10) |= 1; else result[0x10] &= ~1;
  if (*(const dword *)input & 2) *(word *)(result + 0x10) |= 2; else result[0x10] &= ~2;
  if (*(const dword *)input & 0x800) *(word *)(result + 0x10) |= 4; else result[0x10] &= ~4;
@@ -330,14 +342,12 @@ struct s_player_action;
 void player_action_initialize(s_player_action *action);
 void simulation_aim_target_to_object(const s_object_relevance_result *source, s_object_relevance_source *result);
 
-
-
-
 struct s_unit_control_input;
 void unit_control_state_set_defaults(s_unit_control_input *state);
 long simulation_entity_get_object(long index);
 
-// Turns a received control into the control state of the unit of an actor.
+// The actor uses the same transmitted direction for facing, aiming and looking.
+// The packet carries no vertical throttle, so the unit receives zero on that axis.
 // @retail 0x82740
 void simulation_control_to_actor_state(const s_weapon_activity_result *input, s_unit_control_input *state)
 {
@@ -346,7 +356,8 @@ void simulation_control_to_actor_state(const s_weapon_activity_result *input, s_
  byte *result = (byte *)state;
  vector3f *direction = (vector3f *)(result + 0x34);
 #if GAME_BUILD
- double pitch_cos = cos(*(const real *)(source + 4)); /* unrounded, as on retail's float unit */
+ // The PC version keeps the cosine in double precision until after multiplication, as in the original.
+ double pitch_cos = cos(*(const real *)(source + 4));
  direction->i = (real)(cos(*(const real *)source) * pitch_cos);
  direction->j = (real)(sin(*(const real *)source) * pitch_cos);
 #else
@@ -370,6 +381,7 @@ void simulation_control_to_actor_state(const s_weapon_activity_result *input, s_
  if (source[0x19]) *(dword *)(result + 0x10) |= 0x80000; else *(dword *)(result + 0x10) &= ~0x80000;
  if (source[0x1a]) *(dword *)(result + 0x10) |= 0x800000; else *(dword *)(result + 0x10) &= ~0x800000;
  if (source[0x1b]) *(dword *)(result + 0x10) |= 0x1000000; else *(dword *)(result + 0x10) &= ~0x1000000;
+ // A target needs a positive aim weight and a local object for the received entity.
  if (input->relevance.first > 0.0f || input->relevance.second > 0.0f)
  {
   long index = input->relevance.object_index;
@@ -387,12 +399,12 @@ void simulation_control_to_actor_state(const s_weapon_activity_result *input, s_
  }
 }
 
-
 long __stdcall simulation_object_choose_correction(long object_index, long mode, const point3f *position);
 void simulation_object_correct_motion(long selection, long object_index, const vector3f *linear, long mode,
  const point3f *position, const vector3f *forward, const vector3f *up, const vector3f *angular);
 
-// Moves the unit or vehicle of a player towards the motion received for it.
+// The update applies to the player's living unit or the vehicle it drives. The object must have
+// no parent. Mode 2 identifies motion from the player's machine and rejects large position errors.
 // @retail 0x82980
 void simulation_player_apply_motion(long player_index, s_player_object_motion *motion)
 {
@@ -406,12 +418,13 @@ void simulation_player_apply_motion(long player_index, s_player_object_motion *m
     (object->occupant != NONE && control_unit_get(object->occupant)->controller == player_index)) &&
     object->parent == NONE)
    {
-    const vector3f *local_0[2] = { &motion->up, &motion->forward };
+    // The order of the axes and the volatile reads match the original's code.
+    const vector3f *axes[2] = { &motion->up, &motion->forward };
     const vector3f *angular = &motion->angular;
     const vector3f *linear = &motion->linear;
     const point3f *position = &motion->position;
     long selection = simulation_object_choose_correction(object_index, 2, position);
-    simulation_object_correct_motion(selection, object_index, linear, 2, position, *(const vector3f *volatile *)&local_0[1], *(const vector3f *volatile *)&local_0[0], angular);
+    simulation_object_correct_motion(selection, object_index, linear, 2, position, *(const vector3f *volatile *)&axes[1], *(const vector3f *volatile *)&axes[0], angular);
    }
   }
  }

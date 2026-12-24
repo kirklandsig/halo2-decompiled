@@ -1,11 +1,11 @@
+// The network heap allocates memory in 4 KiB pages and tracks each page with one bit.
+
 #ifndef RING_BUFFER_AND_PAGE_HEAP_H
 #define RING_BUFFER_AND_PAGE_HEAP_H
 
 #include <string.h>
 
-// the page allocator interface c_page_heap implements; its destructor is
-// library code in retail (0x329e10, vtable 0x41661c), as is its constructor
-// (0x329d20)
+// The library supplies the constructor and destructor for this allocator interface.
 class c_page_allocator
 {
 public:
@@ -16,8 +16,7 @@ public:
 	virtual ~c_page_allocator();
 };
 
-// the page heap over g_network_heap_memory (vtable 0x454970): a 0x1000 byte header, then
-// the pages
+// The first 4 KiB of g_network_heap_memory hold the heap header and allocation bits.
 class c_page_heap : public c_page_allocator
 {
 public:

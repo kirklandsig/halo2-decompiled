@@ -1,12 +1,14 @@
 // @flags /O2 /Ob1 /Gr
-/* UNIT_SPOKEN_LINES.CPP */
+/* The lines a unit speaks: which dialogue definition it speaks with, whether a line may start, and
+   starting and stopping it. Also the switch that makes a unit's eyes follow the player. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "machine_door_automation.h"
 #include <string.h>
 
-/* the units (a local view of the object data) */
+/* The unit fields that this file uses. The bit named frozen is set when the unit's body is depleted, so
+   the unit is dead. state_offset leads to the state of the unit's speech. */
 struct s_unit_dialogue_owner_view
 {
 	long definition_index;
@@ -29,7 +31,8 @@ struct s_unit_dialogue_object_header
 	s_unit_dialogue_owner_view *object;
 };
 
-// Makes the unit's eyes follow the local player's view, or stop, if it has both eye nodes.
+// Makes the unit's eyes follow the camera of the first local player, or stops them. A unit that lacks one of
+// its two eye nodes cannot follow.
 // @retail 0x1130a0
 void unit_eyes_set_follow_player(long unit_index, bool flag)
 {
@@ -40,7 +43,7 @@ void unit_eyes_set_follow_player(long unit_index, bool flag)
 	flag ? (*flags |= 0x1000000) : (*flags &= ~0x1000000);
 }
 
-// Returns the tag index of the dialogue definition the unit speaks with, or -1.
+// Returns the tag index of the dialogue definition the unit speaks with, or NONE.
 // @retail 0x114480
 long unit_dialogue_get_definition(long unit_index)
 {
@@ -80,7 +83,9 @@ struct s_dialogue_definition_sounds
 
 bool sound_is_on_cooldown(long definition_index);
 
-// Gets the sound that the unit's dialogue has for an entry and tells whether it can be used now.
+// Gets the sound that the unit's dialogue has for an entry and tells whether it can be used now, which it
+// cannot while it is on cooldown. *tag_index receives the sound or NONE, but only if it is not 0 before the
+// call.
 // @retail 0x1144a0
 bool unit_dialogue_find_sound(long unit_index, short entry_index, long *tag_index)
 {
@@ -103,6 +108,7 @@ bool unit_dialogue_find_sound(long unit_index, short entry_index, long *tag_inde
 	return result;
 }
 
+/* the start of the state of a unit's speech */
 struct s_unit_dialogue_voice
 {
 	long tag_index;
@@ -110,6 +116,7 @@ struct s_unit_dialogue_voice
 	long playback_label;
 };
 
+/* the dialogue of a model variant; value is the playback label */
 struct s_model_variant_dialogue_view
 {
 	long name;
@@ -119,6 +126,7 @@ struct s_model_variant_dialogue_view
 	long tag_index;
 };
 
+/* the dialogue of a model, for units whose variant has none of its own */
 struct s_model_dialogue_view
 {
 	byte unknown00[0x50];
@@ -139,7 +147,8 @@ PRIVATE __forceinline void unit_dialogue_set_definition(long unit_index, long co
 	state->definition_name = value;
 }
 
-// Picks the unit's dialogue definition by the name of its model variant, or the model's default.
+// Gives the unit the dialogue definition of the model variant with the given name, or else the model's
+// default. If the model has no default either, the first variant with a dialogue definition stands in.
 // @retail 0x114ec0
 void unit_dialogue_choose_definition(long unit_index, long name)
 {
@@ -168,7 +177,19 @@ void unit_dialogue_choose_definition(long unit_index, long name)
 	}
 }
 
-// Tells whether a line of this priority may start over the current one, and gets its sound.
+/* From here on the speech state is read by its offsets:
+   0x0c the request being spoken (0x30 bytes, see s_unit_dialogue_request); its first word is the priority,
+        0 when the unit is silent
+   0x48 the sound has started, 0x49 the listeners have been told, 0x4a the sound is over
+   0x4c the ticks left of the sound, 0x4e the ticks until the listeners are told, 0x50 the ticks to wait after
+        the sound
+   0x54 the sound that plays */
+
+// Tells whether a line of this priority may start now, which it may over a line of lower priority. 13 and 14
+// also replace a line of their own priority. 12, the cries of pain, replaces lines of 10 and 11 only once
+// their listeners have been told. 15, the cries of death, are the only lines that a dead unit can start.
+// *tag_index may hold the sound; if it is NONE the sound of the entry is looked up, and a line without one is
+// refused. *previous receives the value at 0x44 of the state.
 // @retail 0x114520
 bool unit_dialogue_can_start(long unit_index, short entry_index, short priority, long *previous, long *tag_index)
 {
@@ -220,7 +241,7 @@ done:
 void vocalization_on_dialogue_stop(long object_index, long sound_index);
 short dialogue_sound_get_duration_ticks(long definition_index, s_sound_permutation_reference const *reference, short type);
 
-// Ends the line that the unit is saying and gives up its vocalization record.
+// Ends the line that the unit is saying and gives up its record in the queue of spoken lines, if it has one.
 // @retail 0x114e80
 void unit_dialogue_stop(long unit_index)
 {
@@ -232,7 +253,8 @@ void unit_dialogue_stop(long unit_index)
 	*(short *)(state + 0xc) = 0;
 }
 
-// Ends the line the unit is saying and starts the requested one, unless the unit is dead.
+// Ends the line the unit is saying and starts the requested one (0x30 bytes that begin with the priority). A
+// dead unit starts only lines of priority 15. The sound itself begins in unit_dialogue_spoken_line_advance.
 // @retail 0x114680
 void unit_dialogue_start(long unit_index, void const *request)
 {

@@ -1,8 +1,11 @@
+// When a fixed body enters or leaves the world, the pair recorder sends changes to the
+// other bodies' simulation islands and tracks each affected island once.
+
 #ifndef HAVOK_PAIR_RECORDER_H
 #define HAVOK_PAIR_RECORDER_H
-// Shared layout of the existing pair/group recording operations.
 #include "havok_growable_array.h"
 
+// Both additions and removals use links embedded in the two collidables.
 struct s_havok_removed_collision_pair
 {
 	struct s_havok_broadphase_pair_link *first;
@@ -31,7 +34,6 @@ struct s_havok_pair_owner_entity
 	s_havok_island_pair_queue *group;
 };
 
-// the part of an entity a pair points to
 struct s_havok_broadphase_pair_link
 {
 	long field_0;
@@ -65,7 +67,6 @@ struct s_havok_affected_island_list
 		return -1;
 	}
 
-	// appends the group when it isn't in the list yet
 	__forceinline void add(s_havok_island_pair_queue *group)
 	{
 		if (index_of(group) == -1)
@@ -82,14 +83,13 @@ public:
 	s_havok_pair_collidable *body;
 	s_havok_affected_island_list groups;
 
-	// the entity in the pair that isn't this one's
+	// The tracked body can occupy either position in the pair.
 	__forceinline s_havok_pair_collidable *other(s_havok_removed_collision_pair const *pair) const
 	{
 		s_havok_broadphase_pair_link *body_link = static_cast<s_havok_broadphase_pair_link *>(body);
 		s_havok_broadphase_pair_link *link = pair->first == body_link ? pair->second : pair->first;
 		return static_cast<s_havok_pair_collidable *>(link);
 	}
-
 
 	void function_30dad0(s_havok_removed_collision_pair const *pair);
 	void function_30dba0(s_havok_removed_collision_pair const *pair);

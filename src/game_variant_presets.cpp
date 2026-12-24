@@ -1,6 +1,6 @@
 // @flags /O1 /Oi /Ob1 /Gr
-/* GAME_VARIANT_PRESETS.CPP: the preset game variants of the game variant
-   settings tag, added to the saved game files when the main menu starts */
+/* Adds the preset game variants of the game variant settings tag to the built-in saved game files when the
+   main menu starts. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -16,10 +16,8 @@ void game_variant_set_setting(long index, void *base, long value);
 bool game_variant_validate_or_reset(s_game_variant *variant);
 void __stdcall saved_game_add_builtin_variant(s_game_variant const *variant);
 
-/* builds each preset: its engine's default variant, named from the preset
-   string list, with the preset's settings stored over it; each preset that
-   needs no clamping (game_variant_validate_or_reset) is added to the saved game files
-   (saved_game_add_builtin_variant) */
+/* Builds each preset from its engine's default variant, with a name from the preset string list and the
+   preset's own settings stored over the defaults. A preset with any setting out of range is left out. */
 // @retail 0x149f88
 void __stdcall game_variant_settings_add_presets(void *settings_tag)
 {

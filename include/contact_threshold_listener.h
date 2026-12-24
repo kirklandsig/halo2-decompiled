@@ -1,3 +1,5 @@
+// A listener of the physics world that rejects each new contact whose separation is below a threshold.
+
 #ifndef CONTACT_THRESHOLD_LISTENER_H
 #define CONTACT_THRESHOLD_LISTENER_H
 #include "havok_reference_base.h"
@@ -5,14 +7,14 @@
 
 struct s_havok_contact_threshold_event;
 
-// The allocation records its size before construction. The listener leaves
-// the reference-count word in place.
+// The reference-counted part of the listener. Its constructor does not set the reference count.
 class c_havok_listener_reference : public c_havok_reference_base
 {
 public:
 	c_havok_listener_reference() : c_havok_reference_base(count_untouched) {}
 };
 
+// What the world calls for a contact.
 class c_havok_contact_event_interface
 {
 public:
@@ -20,8 +22,8 @@ public:
 	virtual void slot_1(void *event) = 0;
 };
 
-// The event receives the secondary subobject at +8. Its state occupies
-// the last two words of the allocation.
+// The part of the listener that the world gets the address of, 8 bytes into the object. field_4 becomes 0
+// when a contact is rejected.
 class __declspec(novtable) c_havok_contact_threshold_test : public c_havok_contact_event_interface
 {
 public:

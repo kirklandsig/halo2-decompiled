@@ -1,5 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* ACTOR_AIM_AND_GAZE.CPP: actor direction selection and looking state. */
+/* Decides where an actor points its weapon and where it looks. The requests that the actor's behaviors make
+   are turned into directions within the limits of its character, and an actor without a request glances
+   around. */
 
 #include "base_definitions.h"
 #include "data_array.h"
@@ -11,7 +13,7 @@
 #include "vector_magnitudes.h"
 #include "normalize3d.h"
 
-/* A local view of the shared actor datum; other modules own the array. */
+/* The path an actor follows, as its record keeps it: the waypoints and the index of the current one. */
 struct s_actor_look_path
 {
 	bool active;
@@ -24,6 +26,10 @@ struct s_actor_look_path
 
 typedef char assert_path_size[(sizeof(s_actor_look_path) == 0xac) ? 1 : -1];
 
+/* The fields of an actor's record in g_actors that this file uses.
+   aiming_mode: 0 along the movement, else idle; 1 idle; 2 to 4 as requested. Modes 3 and 4 also set the
+   aim for moving, and mode 4 gives way only to an override of priority 1 or more.
+   looking_mode: 0 and 1 along the aim or idle; 2 as requested. */
 struct s_actor_looking_view
 {
 	byte unknown000[0x18];
@@ -137,7 +143,7 @@ static inline s_actor_looking_view *actor_looking_get(long actor_index)
 	return (s_actor_looking_view *)g_actors->data + (actor_index & 0xffff);
 }
 
-// Checks whether active aim selects the current target directly or through its prop reference.
+// Tells whether the actor aims at its current target, named either as the target or by its prop.
 // @retail 0x298b60
 bool actor_is_aiming_at_target(long actor_index)
 {
@@ -152,7 +158,8 @@ bool actor_is_aiming_at_target(long actor_index)
 	return result;
 }
 
-// Checks whether the actor looks at its target, using aim for alert actors in default look mode.
+// Tells whether the actor looks at its target. In looking mode 0 the gaze follows the aim, which counts only
+// at alert state 3 or more.
 // @retail 0x298bc0
 bool actor_is_looking_at_target(long actor_index)
 {
@@ -172,14 +179,14 @@ bool actor_is_looking_at_target(long actor_index)
 	return result;
 }
 
-/* Name inferred from the timer and direction initialization. */
+// Points the idle aim and look straight ahead and sets both idle timers to one second.
 // @retail 0x297560
 PRIVATE void actor_reset_idle_directions(long actor_index)
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
 	real ticks = (real)g_game_time_globals->ticks_per_second;
 	long rounded_ticks;
-	/* Retail rounds using the current x87 rounding mode. */
+	/* Rounds to a whole tick in the current floating point rounding mode, as the original does. */
 	__asm
 	{
 		fld ticks
@@ -198,7 +205,7 @@ PRIVATE void actor_reset_idle_directions(long actor_index)
 PRIVATE void actor_count_down_idle_look(long actor_index)
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
-	/* Retail clamps after converting each decremented integer timer to real. */
+	/* The limit is applied to floating point values. Written this way to match the original's code. */
 	real aiming = (real)(actor->idle_aiming_timer - 1);
 	actor->idle_aiming_timer = (long)(aiming > 0.f ? aiming : 0.f);
 	real looking = (real)(actor->idle_looking_timer - 1);
@@ -207,7 +214,8 @@ PRIVATE void actor_count_down_idle_look(long actor_index)
 
 real normalize2d(point2f *vector);
 
-/* A switch selects whether the vertical component is compared. */
+// Tells whether an aim lies within a cone around a reference direction. The cosine is that of the angle
+// allowed between them. Without three_dimensional only the horizontal parts are compared.
 // @retail 0x296d60
 PRIVATE bool actor_direction_is_within_cone(real cosine, vector3f const *reference, vector3f const *aim, bool three_dimensional)
 {
@@ -231,7 +239,9 @@ PRIVATE bool actor_direction_is_within_cone(real cosine, vector3f const *referen
 	return result;
 }
 
-// Scores a perceived prop for attention using its state and the tracking information available to the actor.
+// Scores how much a prop draws the actor's attention. A body scores more in its first seven seconds. The
+// first part of the score is dropped for the actor's own vehicle and for anyone in it, but also when both are
+// on foot, since neither has a vehicle then.
 // @retail 0x296600
 PRIVATE real actor_score_prop_interest(long actor_index, long prop_ref_index)
 {
@@ -285,6 +295,7 @@ PRIVATE real actor_score_prop_interest(long actor_index, long prop_ref_index)
 	return interest * 0.2f;
 }
 
+/* The looking settings of a character: angles in radians, times in seconds. */
 struct s_actor_looking_properties
 {
 	real aiming_yaw;
@@ -305,7 +316,6 @@ struct s_actor_looking_properties
 	real_bounds alternate_alert_idle_time;
 };
 
-/* The original character-property lookup has not been recovered yet. */
 s_actor_looking_properties *character_looking_settings_get(long character_definition_index);
 
 struct s_actor_looking_object
@@ -350,7 +360,9 @@ struct s_actor_looking_unit_definition
 	s_actor_looking_seat *seats;
 };
 
-// Gets aim and look limits for the character, adjusting for movement, object use and seat yaw.
+// Gets the cosines of the angles within which the actor may aim and look, or returns false when its character
+// has no looking settings. An actor that uses a vehicle or sits in a seat has the aim limit of that vehicle
+// or seat. Activity state 4, which the combat behavior sets, selects the moving angles.
 // @retail 0x2973f0
 PRIVATE bool actor_get_look_limits(long actor_index, real *looking_cosine, real *aiming_cosine, real *idle_aiming_cosine, real *idle_looking_cosine)
 {
@@ -395,7 +407,8 @@ PRIVATE bool actor_get_look_limits(long actor_index, real *looking_cosine, real 
 	return result;
 }
 
-/* Returns ticks. */
+// Draws the time in ticks for which an idle direction is held. The character has separate ranges for actors
+// at alert state 2 or more; extended makes the time half as long again. Without settings it is three seconds.
 // @retail 0x297c10
 PRIVATE long actor_choose_idle_look_duration(long actor_index, bool alternate_range, bool extended)
 {
@@ -433,8 +446,8 @@ PRIVATE long actor_choose_idle_look_duration(long actor_index, bool alternate_ra
 			lower *= 1.5f;
 			upper *= 1.5f;
 		}
-		/* Keep the sample and seconds-to-ticks product in x87 precision until
-		   retail's store to real immediately before integer rounding. */
+		/* The product is rounded to a whole tick only at the end. Written this way to match the original's
+		   code. */
 		real random = (real)random_next(&g_random_seeds->deterministic_seed) * (1.f / 65535.f);
 		real ticks = (lower + (upper - lower) * random) * g_game_time_globals->ticks_per_second;
 		long rounded;
@@ -448,7 +461,9 @@ PRIVATE long actor_choose_idle_look_duration(long actor_index, bool alternate_ra
 	return result;
 }
 
-/* Name inferred from the conditions that suppress direction selection. */
+// Tells whether the actor is free to glance around: not while its direction is locked, while a biped is in
+// movement state 5, while it aims along its movement at activity state 4 or more, or while an animation
+// blocks new actions.
 // @retail 0x2982f0
 PRIVATE bool actor_can_choose_idle_direction(long actor_index)
 {
@@ -480,16 +495,17 @@ static inline real actor_looking_normalize3d(vector3f *vector)
 	return 0.f;
 }
 
-void vector3d_apply_axis_rotation(vector3f *v, vector3f const *axis, real sine, real cosine); /* inline in src/game_time_and_random.cpp */
+void vector3d_apply_axis_rotation(vector3f *v, vector3f const *axis, real sine, real cosine);
 
-/* collision_trace_line fills 0x5c bytes, all of them in the shared result type
-   (include/actor_shared_records.h); this file reads them through this
-   wrapper */
+/* Holds the result of a collision trace; the fraction of the ray before the hit is at +4 of it. */
 struct s_collision_trace_buffer
 {
 	s_collision_test_result result;
 };
-// Tries up to ten random directions and selects the first clear ray or the one with the most clearance.
+
+// Tries up to ten random directions within the yaw and pitch bounds around forward. It takes the first whose
+// ray of 3 world units is clear, else the one that gets farthest. With test_collision off all ten are still
+// drawn, but the result is false and direction is not written.
 // @retail 0x296e60
 PRIVATE bool actor_sample_clear_direction(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)
@@ -539,13 +555,11 @@ PRIVATE bool actor_sample_clear_direction(point3f const *origin, vector3f const 
 		*direction = best_direction;
 		result = true;
 	}
-	/* Retail still draws ten samples when collision testing is disabled,
-	   then returns false without writing the output vector. */
 	return result;
 }
 
-/* The direction decoder has aiming and optional target-point outputs.
-   A specification is a type followed by a 12-byte union. */
+/* What to aim or look at, as a type and its value: 0 along the movement, 1 a prop (index), 2 the actor's
+   target, 3 a point, 4 a direction (vector), 5 the actor's attention point, 6 an object (index). */
 struct s_actor_direction_specification
 {
 	short type;
@@ -566,7 +580,6 @@ void ai_object_get_position(long object_index, point3f *position);
 long actor_find_active_weapon(long actor_index);
 real vector3f_normalize_get_length(vector3f *v);
 
-/* Dependencies not yet recovered; signatures follow retail's call sites. */
 void unit_locate_head(long unit_index, point3f *position);
 void actor_predict_aim_origin(long object_index, long mode, point3f const *reference,
 	void const *unknown0, void const *unknown1, point3f *position);
@@ -576,7 +589,9 @@ bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_i
 	void *unknown0, void *unknown1, void *unknown2, void *unknown3);
 bool __stdcall actor_select_target_marker(long actor_index, long object_index);
 
-// Converts an aim or look request into a direction and optionally returns the target point.
+// Turns a request into a unit vector and, when wanted, gives the target point. An aim is solved for the
+// barrel of the active weapon; a look goes to the eyes or head of a unit. A target out of sight is taken at
+// its last known position. False means no direction.
 // @retail 0x2967b0
 PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specification *specification,
 	bool aiming, vector3f *direction, bool *has_target_point, point3f *aim_position)
@@ -598,6 +613,7 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 		if (!actor->movement_aiming)
 			goto done;
 		*direction = actor->waypoint_delta;
+		/* within 1 of a waypoint it turns to the next leg of the path */
 		if (actor_is_following_path(actor_index) && actor->object_index == NONE &&
 			actor->activity_state == 4 && actor->route.index < actor->route.count - 1 &&
 			magnitude3d(&actor->waypoint_delta) < 1.f)
@@ -728,7 +744,7 @@ aim_at_point:
 		if (weapon_index != NONE)
 		{
 			actor_get_aim_origin(actor_index, &origin);
-			// One volatile read of the parameter: retail reloads actor_index from its stack home for this argument.
+			// The volatile read is written this way to match the original's code.
 			result = actor_aim_weapon_barrel(*(long const volatile *)&actor_index, weapon_index, 0, &origin, &point, false, direction,
 				NULL, NULL, NULL, NULL);
 			if (!result)
@@ -758,7 +774,8 @@ done:
 	return result;
 }
 
-// Resolves the aim direction for movement and cancels path-based aim when the path ends.
+// Sets the aim that the actor keeps while it moves, in aiming modes 3 and 4. An aim along the movement ends
+// with the path.
 // @retail 0x296580
 void actor_update_movement_aim(long actor_index)
 {
@@ -777,11 +794,10 @@ void actor_update_movement_aim(long actor_index)
 }
 
 real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
-/* Retail's clamped arccos helper; its implementation is outside this file. */
 real arccosine_clamped(real cosine);
 
-/* Name inferred from the yaw/pitch tests. Failure to decode or normalize
-   leaves the direction accepted, as does the actor's bypass flag. */
+// Tells whether a request stays within the character's yaw and pitch limits, with 0.01 radians to spare. A
+// request that gives no direction is accepted, and so is every request while unrestricted_looking is set.
 // @retail 0x297a50
 PRIVATE bool actor_is_within_look_limits(long actor_index, bool aiming, s_actor_direction_specification *specification)
 {
@@ -817,14 +833,16 @@ PRIVATE bool actor_is_within_look_limits(long actor_index, bool aiming, s_actor_
 	return result;
 }
 
-/* Values assigned by retail startup initializers 378620, 378680, 3786a0. */
+/* 10, 10 and 5 degrees in radians. They are set at start-up, as in the original. */
 real g_actor_idle_look_pitch_limit, g_actor_idle_look_yaw_range, g_actor_idle_look_pitch_range;
 static bool const initialize_actor_look_limits =
 	(g_actor_idle_look_pitch_limit = 0.17453292f,
 	 g_actor_idle_look_yaw_range = 0.17453292f,
 	 g_actor_idle_look_pitch_range = 0.08726646f, true);
 
-// Samples a clear direction within the allowed angles around facing or aim and falls back to forward.
+// Picks a clear random direction for an idle aim or look: within the character's aim limits around the
+// facing, or near the current aim or idle aim. A look_range_state above 1 narrows the limits to 60 percent.
+// If none is clear it gives the forward vector and returns false.
 // @retail 0x297660
 PRIVATE bool actor_choose_idle_direction(long actor_index, bool use_aiming_direction, bool use_character_bounds,
 	s_actor_direction_specification *specification)
@@ -928,10 +946,9 @@ struct s_actor_looking_structure_view
 	s_pathfinding_data *pathfinding;
 };
 
-/* Name inferred from the path traces and the idle-direction caller. */
-// Matches retail. The compiler orders the products of the expanded rotation and the sum of the loop's score by the
-// numbers its locals and values get, so the locals named here (structure, facing, length, origin, blocked,
-// direction_count, distance) are all needed; without any one of them two or more rows change sides.
+// When the way ahead is blocked within 1.25 units, finds the most open of eight directions, traced up to 5
+// units, with a preference for those near the facing. It gives a direction only when the best one is more
+// than about 45 degrees off the facing. Written this way to match the original's code.
 // @retail 0x297d30
 PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_specification *specification)
 {
@@ -957,7 +974,8 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 				s_path_trace_result trace;
 				path_trace_sectors(actor->location.sector_index, NULL, &trace, pathfinding,
 					origin, NONE, &forward, 1.25f, 0);
-				/* Retail tests the first byte, not the helper's return value. */
+				/* The first byte of the result tells whether the trace was blocked; the return value is not
+				   used. */
 				bool blocked = *(byte *)&trace.blocked != 0;
 				if (blocked)
 				{
@@ -1004,7 +1022,8 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 	return result;
 }
 
-// Refreshes expired or invalid idle directions and timers and returns the requested aim or look vector.
+// Renews the idle aim and look when their timers run out or they leave the look limits, and gives the
+// direction of the one asked for, or the actor's forward vector when it has none. Always returns true.
 // @retail 0x2980d0
 PRIVATE bool actor_update_idle_direction(long actor_index, bool looking, bool use_character_bounds, vector3f *direction)
 {
@@ -1053,7 +1072,8 @@ bool unit_animation_get_current_names(long object_index, long *first, long *seco
 void unit_animation_channel_blend_set(long object_index, short channel, real value, real time);
 point3f *object_get_world_position(long object_index, point3f *result);
 
-/* a unit action state, returned by value through the caller's temporary (src/unit_actions.cpp) */
+/* The pose mode of a unit's actions (src/unit_actions.cpp): 5 perched, 6 in cover, 7 peeking from cover. It
+   is a struct to match the original's code. */
 struct s_unit_action_state
 {
 	short value;
@@ -1061,7 +1081,7 @@ struct s_unit_action_state
 };
 s_unit_action_state unit_action_get_pose_mode(long unit_index);
 
-/* A local view of unit request 0x2d; keep the shared request declaration. */
+/* The arguments of unit request 0x2d, which puts a unit in a perch pose at a point; the side is 0 or 1. */
 struct s_actor_looking_turn_request
 {
 	long type;
@@ -1071,7 +1091,9 @@ struct s_actor_looking_turn_request
 	vector3f forward;
 };
 
-// Chooses and publishes aim, gaze and an optional target point and requests a turn when needed.
+// Chooses the actor's aim and gaze for this tick and writes them to the output for its unit. The aim comes
+// from the cover pose, the shots being fired, an override or the aiming mode, in this order. An aim outside
+// the limits makes a unit that peeks from cover leave its pose; any other then keeps reference_vector.
 // @retail 0x298370
 void actor_update_looking(long actor_index)
 {
@@ -1172,7 +1194,7 @@ void actor_update_looking(long actor_index)
 		{
 			unit_index = actor->unit_index;
 			if (!unit_animation_blocks_new_action(unit_index))
-				unit_request_by_type(actor->unit_index, 0x27);
+				unit_request_by_type(actor->unit_index, 0x27); // leaves the pose
 			actor->aiming_direction = direction;
 			actor->aiming = true;
 		}
@@ -1272,6 +1294,7 @@ void actor_update_looking(long actor_index)
 				default:
 					goto turn_done;
 				}
+				/* an aim more than 20 degrees to the other side changes the side of the perch pose */
 				point2f aiming = *(point2f const *)&actor->aiming_direction;
 				point2f forward = *(point2f const *)&actor->forward;
 				if (normalize2d(&aiming) > 0.f && normalize2d(&forward) > 0.f)

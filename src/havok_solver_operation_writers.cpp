@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// Term cursors and the word records written to the solver op stream.
+// The solver writers append joint headers, contact modifiers and callbacks to the operation stream.
+// The term cursors let the solver revisit rows independently of the operation stream.
 #include <xmmintrin.h>
 struct s_havok_solver_linear_term
 {
@@ -45,11 +46,13 @@ s_havok_angular_term_cursor *s_havok_angular_term_cursor::offset(long index)
 {
 	return this + index;
 }
+
 // @retail 0x31c530
 s_havok_solver_linear_term *s_havok_solver_linear_term::offset(long index)
 {
 	return this + index;
 }
+
 // Starts a contact modifier with both bodies and the current terms but no result destination.
 // @retail 0x31f5e0
 void __cdecl havok_solver_begin_contact_modifier(s_havok_contact_modifier_pair const *pair, s_havok_contact_operation_cursors *output)
@@ -65,7 +68,8 @@ void __cdecl havok_solver_begin_contact_modifier(s_havok_contact_modifier_pair c
 	ops[5] = 0;
 	output->ops = ops + 6;
 }
-// Appends a callback operation and returns the space reserved for its arguments.
+
+// The callback record includes an eight-byte header. The caller fills in the returned argument space.
 // @retail 0x320290
 void *__cdecl havok_solver_append_callback(t_havok_solver_callback callback, long bytes,
 	void const *input, s_havok_contact_operation_cursors *output)
@@ -77,13 +81,15 @@ void *__cdecl havok_solver_append_callback(t_havok_solver_callback callback, lon
 	output->ops = (unsigned long *)(payload + bytes);
 	return payload;
 }
+
 // Scales the spring length error and writes it into an earlier linear constraint row.
 // @retail 0x31e740
 void __cdecl havok_solver_set_spring_error(float factor, __m128 const *value, s_havok_joint_operation_cursors const *output, long index)
 {
 	(output->term - index * 3)->m128_f32[3] = factor * value->m128_f32[3];
 }
-// Writes a joint header with the current terms, both bodies, the result buffer and its stride.
+
+// The last word of the joint header gives the solver the result stride in bytes.
 // @retail 0x31e770
 void __cdecl havok_solver_begin_joint(s_havok_joint_solver_pair const *input, s_havok_joint_operation_cursors *output, long result_offset, long body_b_offset)
 {

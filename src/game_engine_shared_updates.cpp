@@ -1,14 +1,15 @@
+// @flags /O2 /arch:SSE /Gr
+/* How the slayer and ball games send the state of the match to the other machines. They have nothing of
+   their own to add, so these functions only pass the call on to the ones that all engines share (p41 to p43
+   in engine_peer.h). */
+
 #include <string.h>
 #include "base_definitions.h"
 #include "globals.h"
 #include "engine_peer.h"
 #include "multiplayer_mode_classes.h"
 
-// @flags /O2 /arch:SSE /Gr
-
-/* ---- slots 44..46 of the retail tables: wrappers around slots 41..43 of the
-   engine's vtable, as the peer view sees it ---- */
-
+// Fills an update with the state at the start of a game.
 // @retail 0x2bcdd0
 void c_game_engine_shared_updates::v14(long, s_stats *stats)
 {
@@ -16,6 +17,9 @@ void c_game_engine_shared_updates::v14(long, s_stats *stats)
 	((c_engine_peer *)this)->p41(stats);
 }
 
+// Copies the parts of the state that value asks for into the update c, and leaves in value the parts that
+// were different. Only the bits 0 to 4 have a meaning: teams, round state, end of the game, round number,
+// round clock.
 // @retail 0x2bce00
 void c_game_engine_shared_updates::v15(dword *value, long, long c)
 {
@@ -27,6 +31,8 @@ void c_game_engine_shared_updates::v15(dword *value, long, long c)
 	*value = decoded_peer_bits;
 }
 
+// Takes over on a client the parts of the state that a names from the update c. False if they could not be
+// used.
 // @retail 0x2bce40
 bool c_game_engine_shared_updates::v16(dword a, long, long c)
 {

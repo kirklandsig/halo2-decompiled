@@ -1,4 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
+// The game wraps a child shape to account for its owning body's motion in collision queries.
 #include "base_definitions.h"
 #include "globals.h"
 #include <new>
@@ -10,7 +11,7 @@ public:
 	virtual void slot1() = 0;
 	virtual void slot2() = 0;
 	virtual void slot3() = 0;
-	virtual void *havok_shape_create_swept_child(long arg_0, long arg_1) = 0;
+	virtual void *havok_shape_create_swept_child(long size, long tag) = 0;
 };
 
 struct s_havok_sweep_settings
@@ -28,23 +29,25 @@ public:
 	byte field_0[4];
 	word memory_size;
 	byte field_6[0x3a];
-	c_havok_swept_shape(long arg_0, void *arg_1, real arg_2);
-	void havok_swept_shape_set_settings(s_havok_sweep_settings const *arg_0);
+	c_havok_swept_shape(long wrapped_shape, void *owner, real speed_threshold);
+	void havok_swept_shape_set_settings(s_havok_sweep_settings const *settings);
 };
 
-// Wraps a shape for a moving body and sets sweep distances to the given value and one quarter of it.
+// The settings replace the initial threshold of 10 with the requested speed threshold
+// and set the reduction to one quarter of that speed.
 // @retail 0x1d7390
-c_havok_swept_shape *havok_shape_create_swept_child(long arg_0, void *arg_1, real arg_2)
+c_havok_swept_shape *havok_shape_create_swept_child(long wrapped_shape, void *owner, real requested_threshold)
 {
-	(void)&arg_1;
-	(void)&arg_2;
-	c_havok_swept_shape *local_0 = (c_havok_swept_shape *)((c_havok_block_allocator *)g_havok_memory_allocator)->havok_shape_create_swept_child(0x40, 0x22);
-	local_0->memory_size = 0x40;
-	local_0 = new (local_0) c_havok_swept_shape(arg_0, arg_1, 10.0f);
-	s_havok_sweep_settings local_1;
-	local_1.speed_threshold = arg_2;
-	local_1.wrapped_target = arg_0;
-	local_1.speed_reduction = arg_2 * 0.25f;
-	local_0->havok_swept_shape_set_settings(&local_1);
-	return local_0;
+	// Written this way to match the original's code.
+	(void)&owner;
+	(void)&requested_threshold;
+	c_havok_swept_shape *swept_shape = (c_havok_swept_shape *)((c_havok_block_allocator *)g_havok_memory_allocator)->havok_shape_create_swept_child(0x40, 0x22);
+	swept_shape->memory_size = 0x40;
+	swept_shape = new (swept_shape) c_havok_swept_shape(wrapped_shape, owner, 10.0f);
+	s_havok_sweep_settings settings;
+	settings.speed_threshold = requested_threshold;
+	settings.wrapped_target = wrapped_shape;
+	settings.speed_reduction = requested_threshold * 0.25f;
+	swept_shape->havok_swept_shape_set_settings(&settings);
+	return swept_shape;
 }

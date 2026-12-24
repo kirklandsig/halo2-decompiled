@@ -1,3 +1,9 @@
+// @flags /O2 /Ob1 /arch:SSE /Gr
+// The core of the renderer: the graphics device and its frame buffers, vertex programs, texture stages and
+// render targets, and the queue of transparent items that are drawn from back to front. It also draws lens
+// flares, sprites, light beams, placed models and quads, screen effects, interface quads and text, and it
+// holds the start and the end of the whole program.
+
 #include "filter_storage.h"
 #include "x87_round.h"
 #include "placement_table.h"
@@ -8,7 +14,6 @@
 #include "frame_storage.h"
 #include "depth_parameters_storage.h"
 #include "reset_storage.h"
-// @flags /O2 /Ob1 /arch:SSE /Gr
 #include "pool_storage.h"
 #include "render_modes_storage.h"
 #include "selected_source_pass.h"
@@ -46,8 +51,8 @@ extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
 extern byte *g_render_globals_definition;
 extern byte g_render_shader_state_dirty;
 extern long g_render_main_target_index;
-#if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
-extern dword g_render_state_depth_function;
+#if !GAME_BUILD // in the game build these are entries of g_render_state_cache (render_state_cache.h)
+extern dword  g_render_state_depth_function;
 extern dword g_render_state_depth_write_enabled;
 #endif
 extern dword g_render_state_cache[];
@@ -79,7 +84,8 @@ struct s_shader_cache;
 void vertex_shader_load(s_shader_cache *state, long tag, long index);
 void __stdcall vertex_shader_apply(void *state);
 
-// A missing current point opens the fan. A missing next point closes it after the last position.
+// Draws one corner of a fan of 64 by 64 pixels and sets the texture coordinates of the next corner.
+// Without a current point it opens the fan, without a next point it closes it.
 PRIVATE __forceinline point2f const *draw_fan_edge(point2f const *current, point2f const *next)
 {
     if (current)
@@ -97,6 +103,7 @@ PRIVATE __forceinline point2f const *draw_fan_edge(point2f const *current, point
 }
 
 // Copies a part of the screen's alpha, under a round mask, into a 64 by 64 target.
+// The bounds are the left, right, top and bottom edges in pixels.
 // @retail 0x46230
 void __stdcall lens_flare_capture_mask(short target, real const *bounds)
 {
@@ -242,7 +249,8 @@ PRIVATE __forceinline void write_texture_corners(real u, real v)
     D3DDevice_SetVertexData2f(4, u, v);
 }
 
-// Draws a full quad with the current shader into each level of a render target.
+// Draws a full quad with the current shader into each level of a render target. The vertex program gets the
+// level as a fraction, from 0 for the first level to 1 for the last.
 // @retail 0x15ec0
 void __stdcall render_target_fill_levels(long index)
 {
@@ -306,7 +314,9 @@ bool palette_create_from_colors(long index, void const *colors, D3DPalette **out
 	return result;
 }
 
-// Sets the addressing and filters of a texture stage from one of eight modes.
+// Sets the addressing and filters of a texture stage from one of eight modes. Mode 0 repeats the texture, 2
+// and 6 show the border color outside it and the others hold its edge. Modes 3 and 7 do not smooth the
+// texels, and modes 3, 4 and 7 use no smaller levels.
 // @retail 0x15780
 void texture_stage_set_sampling_mode(long stage, long mode)
 {
@@ -371,11 +381,11 @@ bool texture_create_2d(short format, byte linear, long width, long height,
 	long levels, long usage_index, D3DTexture **out);
 bool texture_build_cubemap(long edge, short format, long levels, long usage_index,
 	D3DCubeTexture **out);
-// usage_index first (11-17): the register setup order of placeholder_textures_create and bitmap_create_texture (see texture_build_volume's note)
+// usage_index comes first here, unlike in the two functions above, to match the original's code.
 bool texture_build_volume(long usage_index, short format, long width, long height, long depth,
 	long levels, D3DVolumeTexture **out);
 
-/* Bitmap layout used by bitmap_allocate_at_run_time. */
+/* one bitmap of a bitmap tag, or one made at run time */
 struct s_bitmap_element
 {
 	dword signature;
@@ -394,7 +404,8 @@ struct s_bitmap_element
 	byte unknown58[0x74 - 0x58];
 };
 
-// Creates an empty device texture for a bitmap: flat, volume or cube.
+// Creates an empty device texture for a bitmap: flat, volume or cube. Without a device it makes none and
+// still returns true.
 // @retail 0x1d000
 bool bitmap_create_texture(byte *data)
 {
@@ -435,7 +446,8 @@ struct s_vertex_input_attribute
 long vertex_element_get_device_type(long format);
 long vertex_element_get_size(long format);
 
-// Works out for each input of the vertex program its stream, offset and format.
+// Works out for each input of the vertex program its stream, offset and format. The tag of the program lists
+// its inputs; a built in program has no tag and gets a fixed set of three.
 // @retail 0x1c330
 void vertex_shader_build_inputs(byte *context, s_vertex_input_attribute *output)
 {
@@ -509,7 +521,8 @@ void vertex_shader_build_inputs(byte *context, s_vertex_input_attribute *output)
 long g_screen_overlay_pixels;
 long g_screen_overlay_brightness;
 
-// Sets the gray image that is copied over each finished frame: its bounds, pixels and brightness.
+// Sets the gray image that is copied over each finished frame. mode is the address of its pixels, one byte
+// each, and count the factor of its brightness.
 // @retail 0x13d50
 void screen_overlay_set_image(short_rectangle2d const *bounds, long mode, long count)
 {
@@ -518,8 +531,7 @@ void screen_overlay_set_image(short_rectangle2d const *bounds, long mode, long c
 	g_screen_overlay_brightness = count;
 }
 
-/* the texture stages: [0] the textures set on the device (g_texture_stage_storage), [1] the
-   textures wanted (0x51f3d8) */
+/* the texture stages: textures[0] are those set on the device, textures[1] those wanted for the next draw */
 s_texture_stage_storage g_texture_stage_storage;
 long g_5093d8;
 
@@ -562,7 +574,7 @@ void __stdcall interface_quad_draw_corners(void *vertices)
 // @retail 0x36880
 void solid_rectangle_draw(s_short_rectangle const *rectangle, color4f const *color)
 {
-	// Retail callers keep the rectangle argument on the stack.
+	// Written this way to match the original's code.
 	s_short_rectangle const *const *rectangle_reference = &rectangle;
 	texture_stages_apply();
 	D3DDevice::Begin(D3DPT_TRIANGLEFAN);
@@ -704,7 +716,7 @@ bool texture_stage_bind_bitmap(short stage, s_bitmap_element *bitmap, real prior
 // @retail 0x14480
 bool texture_stage_try_tag_bitmap(long tag, short stage, short index)
 {
-    // Keep the stage in its stack slot across the bitmap lookup.
+    // Written this way to match the original's code.
     short const *stage_reference = &stage;
     bool result = false;
     if (tag != NONE)
@@ -724,7 +736,8 @@ bool texture_stage_try_tag_bitmap(long tag, short stage, short index)
     return result;
 }
 
-// Puts a bitmap of the wanted type into a texture stage, or the default bitmap of that type.
+// Puts a bitmap of the wanted type, given as fallback, into a texture stage, or the default bitmap of that
+// type when the tag has none.
 // @retail 0x144f0
 void texture_stage_bind_typed_bitmap(short stage, long fallback, long tag, short fallback_index, short index, real priority)
 {
@@ -752,7 +765,8 @@ void texture_stage_bind_typed_bitmap(short stage, long fallback, long tag, short
 
 short g_texture_stage_bitmap_width, g_texture_stage_bitmap_height;
 
-// Sets a bitmap of the wanted type or the default one and keeps its size; true while not loaded.
+// Sets a bitmap of the wanted type, given as fallback, or the default one, and keeps its size; true while the
+// tag's bitmap is not loaded.
 // @retail 0x14560
 bool texture_stage_try_typed_bitmap(short stage, long tag, long fallback, short fallback_index, short index)
 {
@@ -796,7 +810,8 @@ done:
     return result;
 }
 
-// Gets the address and the row pitch of a bitmap's texture so that its pixels can be written.
+// Gets the address and the row pitch of a bitmap's texture so that its pixels can be written. Without wait
+// the caller must know that the device does not read those pixels.
 // @retail 0x1d5e0
 void *bitmap_lock_pixels(s_bitmap_view *bitmap, long wait, long *pitch)
 {
@@ -859,7 +874,9 @@ bool render_target_get_size(long index, long *width, long *height);
 long render_target_get_screen_copy(void);
 bool render_target_bind_surfaces(D3DSurface *target, D3DSurface *depth, bool flag);
 
-// Makes a render target the current one, with or without its depth buffer, and sets the viewport.
+// Makes a render target the current one, with or without its depth buffer, and sets the viewport. Targets 0
+// and 4 are the frame buffers, 3 is the depth buffer used as color, 9 the shadow map and 16 and 17 the 64 by
+// 64 targets of the lens flares. Only the targets that hold a view of the screen use the frame's bounds.
 // @retail 0x14bc0
 void surface_select_with_viewport(short index, short element, bool use_depth)
 {
@@ -992,7 +1009,7 @@ s_mask_offset const g_stipple_pixel_order_table[16] =
 	{1, 0}, {3, 2}, {0, 3}, {2, 1}
 };
 
-// Builds the 17 stipple patterns, from empty to full, that stand for opacity.
+// Builds the 17 stipple patterns of 32 by 32 pixels, from empty to full, that stand for opacity.
 // @retail 0x1c1b0
 void stipple_patterns_build(void)
 {
@@ -1222,7 +1239,8 @@ struct s_shader_program
 
 extern s_shader_program g_render_builtin_vertex_shader_table[1];
 
-// Gets the code and the length of a vertex program from a tag or from the built in list.
+// Gets the code of a vertex program from a tag or from the built in list, and its length in instructions of
+// 16 bytes.
 // @retail 0x1c2e0
 dword const *vertex_shader_get_program(long tag, long index, long *count)
 {
@@ -1243,12 +1261,12 @@ dword const *vertex_shader_get_program(long tag, long index, long *count)
 	return result;
 }
 
-/* inline, as vertex_shader_select_global_variant: a call at a function's top level expands at link time, a
-   nested one stays a call */
+// Picks which program of a vertex shader tag a mode uses: 1 and 2 in the modes of those numbers, the one two
+// after index in mode 3 if the tag has it, and else the first.
 // @retail 0x1cb20
 inline long vertex_shader_get_variant(long mode, dword index, long tag)
 {
-	/* The candidate index remains a stack argument in retail. */
+	/* Written this way to match the original's code. */
 	dword const *index_reference = &index;
 	switch (mode)
 	{
@@ -1275,7 +1293,8 @@ dword vertex_shader_get_input_mask(long tag, long index)
 
 #include "shader_cache.h"
 
-// Sends the changed streams, inputs and vertex program to the device.
+// Sends the changed streams, inputs and vertex program to the device. The streams of the next draw are then
+// added from the first one again.
 // @retail 0x1c710
 void __stdcall vertex_shader_apply(void *memory)
 {
@@ -1374,7 +1393,8 @@ void vertex_shader_load(s_shader_cache *state, long tag, long index)
 	}
 }
 
-// Adds the next vertex stream with its layout, and marks what changed.
+// Adds the next vertex stream with its layout, and marks what changed. a is the buffer, b the stride and c
+// the offset.
 // @retail 0x1c620
 inline void vertex_stream_add(s_shader_cache *state, long a, long b, long c, byte const *descriptor)
 {
@@ -1442,7 +1462,7 @@ PRIVATE inline dword select_shader_slot_default(long index)
 // @retail 0x1c7f0
 void __stdcall vertex_shader_cache_release_block(long index)
 {
-	/* The binding index occupies a stack slot in retail. */
+	/* Written this way to match the original's code. */
 	long const *reference = &index;
 	s_shader_binding *binding = &((s_shader_cache *)g_shader_storage.binding_cache)->bindings[*reference & 0xffff];
 	binding->field_0c = NONE;
@@ -1479,7 +1499,7 @@ void vertex_shader_cache_initialize(void)
 // @retail 0x1e8c0
 long __stdcall transparent_plane_key_hash(char const *key)
 {
-	/* This key is passed on the stack by the cache callback interface. */
+	/* Written this way to match the original's code. */
 	char const *const *reference = &key;
 	return (*reference)[3] * 59 + (*reference)[2] * 53 + (*reference)[1] * 43 + (*reference)[0] * 17;
 }
@@ -1494,7 +1514,7 @@ struct s_cache_key
 // @retail 0x1e8f0
 long __stdcall transparent_plane_key_equal(s_cache_key const *a, s_cache_key const *b)
 {
-	/* Both pointers are stack arguments in the cache callback interface. */
+	/* Written this way to match the original's code. */
 	s_cache_key const *const *first_key_pointer = &a;
 	s_cache_key const *const *right_reference = &b;
 	word right_flags = (*right_reference)->flags;
@@ -1590,8 +1610,8 @@ s_cache_record *transparent_queue_new_item(void)
 	return result;
 }
 
-/* transparent_queue_new_item's work written out where a record builder inlines it: the
-   count is cleared with memset */
+/* The same as transparent_queue_new_item, for callers that expand it. The three copies differ only in how
+   they clear and count, to match the original's code. */
 static __forceinline s_cache_record *cache_record_new(void)
 {
 	s_cache_record *result = 0;
@@ -1607,7 +1627,6 @@ static __forceinline s_cache_record *cache_record_new(void)
 	return result;
 }
 
-/* transparent_queue_new_item's work in its own order, where transparent_queue_add_geometry inlines it */
 static __forceinline s_cache_record *cache_record_take(void)
 {
 	s_cache_record *result = 0;
@@ -1628,7 +1647,8 @@ PRIVATE inline real render_bounds_midpoint(real const *pair)
     return (pair[0] + pair[1]) * 0.5f;
 }
 
-// Uploads the scales and offsets that unpack compressed positions and texture coordinates.
+// Uploads the scales and offsets that unpack compressed positions (flag 1) and texture coordinates (flag 2).
+// The bounds are pairs of lowest and highest values for x, y, z, u and v.
 // @retail 0x1cdd0
 void vertex_compression_set_constants(real const *bounds, long flags)
 {
@@ -1675,6 +1695,8 @@ void vertex_compression_set_constants(real const *bounds, long flags)
 	}
 }
 
+/* the vertex layouts: the layout's own number, then pairs of an attribute and its format. In place of an
+   attribute, 0xfe skips as many bytes as the second value says and 0xff ends the layout. */
 extern byte const g_vertex_stream_descriptor_table[63][21] =
 {
 	{ 0x00, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
@@ -1903,7 +1925,8 @@ void render_target_clear_full_screen(void)
 
 long g_render_main_target_index;
 
-// Clears depth, stencil and the chosen color channels of the current target.
+// Clears the chosen parts of the current target. Flag 1 is all of the color, 2 to 0x10 are its single
+// channels, 0x20 is the depth and 0x40 the stencil.
 // @retail 0x14b60
 void __stdcall render_target_clear(dword flags, dword color, real depth, byte stencil)
 {
@@ -1951,7 +1974,7 @@ real g_render_near_depth, g_render_far_depth;
 
 extern byte *g_bloom_settings;
 
-// Gets the two current settings of the bloom, faded between their start and end values.
+// Gets the bloom's current base strength and its adjustment, faded between their start and end values.
 // @retail 0x137a0
 void __stdcall bloom_get_current_settings(real *first, real *second)
 {
@@ -2025,6 +2048,7 @@ bool scene_restore_main_target(void)
 }
 
 byte g_light_pass_active;
+
 
 // Ends the drawing of a light or shadow: stencil and scissors off, main target and depth range back.
 // @retail 0x4a780
@@ -2282,6 +2306,7 @@ struct s_transparent_draw_item
 	point3f position;
 };
 
+
 extern real g_stipple_opacity;
 void sorted_records_draw_begin(void);
 #include "array_sort.h"
@@ -2298,7 +2323,9 @@ struct s_depth_sort_record
 	point3f position;
 };
 
-// Orders two transparent items by type, then by a sort plane they have or by depth.
+// Tells whether the first of two transparent items is drawn after the second. Type decides first, then the
+// side of a sort plane on which the other item and the camera are, or else the depth: the farthest comes
+// first.
 // @retail 0x1e700
 bool __stdcall transparent_items_compare(word first, word second, void const *context)
 {
@@ -2342,9 +2369,7 @@ bool __stdcall transparent_items_compare(word first, word second, void const *co
 	return comparison > 0;
 }
 
-// Matches retail: the opacity test reads the global through its address, so the global counts as address-taken as
-// in retail, where its store after the inlined stipple copy must wait for that copy (the stride's add then follows
-// the copy instead of coming ahead of it).
+// Sorts the transparent items from back to front, draws each one with its callback and sets the opacity back.
 // @retail 0x1e370
 void transparent_queue_draw(void)
 {
@@ -2364,6 +2389,7 @@ void transparent_queue_draw(void)
 			record->callback(record->payload);
 	}
 	device_state_write_cached(D3DRS_STIPPLEENABLE, 0);
+	// Written this way to match the original's code.
 	if (!(fabs(*(real const *)&g_stipple_opacity - 1.0f) < 0.0001f))
 	{
 		long index = real_to_long(1.0f * 16.0f);
@@ -2386,9 +2412,8 @@ PRIVATE inline void apply_stipple_opacity(real opacity)
 	}
 }
 
-// Matches retail: with cache_record_new's memset the record pool's base stays in ebp, as in retail.
-// Parameter order (size, position, callback, data): retail's one caller, particle_system_queue_tree, loads EDX with the position (0x1748c3)
-// before ECX with the size (0x1748c7), and the body reads them there.
+// Queues a draw callback, sorted by the depth of a position. The callback gets a copy of the data, which must
+// fit into the 64 bytes of the item; nothing checks that. False when the queue is full.
 // @retail 0x1e4e0
 bool transparent_queue_add_callback(long size, point3f const *position, t_1e4e0_callback callback, void const *data)
 {
@@ -2418,8 +2443,9 @@ bool transparent_queue_add_callback(long size, point3f const *position, t_1e4e0_
 
 void __stdcall transparent_item_draw_geometry(void *payload);
 
-/* retail's one caller sets the position up ahead of the pushes and the size after them, so the position
-   is the last parameter and the size the first */
+// Queues vertices that transparent_item_draw_geometry draws later. a to g are the callbacks before the draw,
+// for the vertices and after the draw, the primitive, the vertex format, the count and the stride; the data
+// for the callbacks is copied behind them. False when the queue is full.
 // @retail 0x1e5e0
 bool transparent_queue_add_geometry(long size, long a, long b, long c,
 	long d, long e, long f, long g, void const *data, point3f const *position)
@@ -2457,13 +2483,14 @@ __declspec(align(8)) DWORD const g_push_buffer_primitive_code_table[5] = {1, 2, 
 bool g_render_push_buffer_warn_once = true;
 typedef void (__stdcall *t_4b220_fill)(void *, long, void *);
 
-// Draws an immediate-mode primitive into the D3D push buffer.
-// Uses the fill callback to write vertex data when the request fits.
+// Draws vertices that a fill callback writes straight into the device's command buffer. Draws nothing in a
+// mode other than 0 or when the vertices need 2043 words or more. Always returns NONE.
 // @retail 0x4b220
 long push_buffer_draw_vertices(long count, long mode, long primitive, long stride, t_4b220_fill fill, void *context)
 {
 	long result = NONE;
 	long const *mode_reference = &mode;
+	// Written this way to match the original's code.
 	(void)&primitive;
 	(void)&stride;
 	(void)&fill;
@@ -2526,7 +2553,7 @@ void vertex_constants_set_nodes(long handle, long index)
 
 long render_model_section_get_node(long element_index, long tag_index);
 
-// Prefetch walk of visible_entry_set_transform (retail 0x4d920-0x4d927); it advances the caller's pointer, as retail keeps it in esi.
+// Asks for memory to be loaded into the cache in steps of 32 bytes, and moves data past it.
 PRIVATE __inline void prefetch_table_lines(byte *&data, long size)
 {
 	for (long i = size / 32; i > 0; --i, data += 32)
@@ -2599,12 +2626,14 @@ void visible_entry_set_transform(s_render_transform_record const *record)
 }
 
 
-// The reciprocal is stored in constants[3] before the multiply (retail's explicit mulss, no fold into a division),
-// and constants[3] is chosen before the one call, whose setup the compiler then repeats in each arm as retail does.
+// Uploads the fog values for the vertex programs: the negated distance to the fog plane as a part of the
+// planar fog's depth, from 0 to 1, and the intensities of the two fogs, that of the planar fog only when
+// enabled.
 // @retail 0x25ca0
 void fog_set_vertex_constants(bool enabled)
 {
     real constants[4];
+    // constants[3] holds the reciprocal for a moment, to match the original's code.
     constants[3] = 1.0f / (0.0001f > g_render_view_storage.view_context.planar_fog_depth ? 0.0001f : g_render_view_storage.view_context.planar_fog_depth);
     real value = g_render_view_storage.view_context.fog_plane_distance * constants[3];
     value = 0.0f - value;
@@ -2658,8 +2687,8 @@ struct s_queued_material_payload
 	byte data[1];
 };
 
-// Processes a queued draw request, resets render state, and selects
-// the vertex format before drawing with optional begin/end callbacks.
+// Draws an item of transparent_queue_add_geometry: resets the shader state, sets the vertex format and calls
+// the optional callbacks before and after the draw.
 // @retail 0x35b00
 void __stdcall transparent_item_draw_geometry(void *payload)
 {
@@ -2678,7 +2707,8 @@ void __stdcall transparent_item_draw_geometry(void *payload)
 
 typedef bool (__stdcall *t_1f3a0_callback)(s_screen_quad_vertex *vertices, void *context);
 
-// Draws a part of a character from the font bitmap as a colored quad, after asking a callback.
+// Draws a part of a character from the font bitmap as a colored quad. A callback may change the corners or,
+// by returning false, stop the draw.
 // @retail 0x1f3a0
 void text_draw_glyph_quad(short const *rectangle, real x, real y, long width, long height,
     short u_offset, short v_offset, real scale, dword color,
@@ -2704,8 +2734,7 @@ void __stdcall overlay_object_render(void *payload);
 void __stdcall light_beam_draw(void *payload);
 void __stdcall liquid_draw(void *payload);
 
-/* Takes the next free record and clears its type and active flag, as
-   transparent_queue_new_item does, with the count advanced first. */
+/* the same as transparent_queue_new_item, for the two functions that queue depth groups */
 PRIVATE inline s_cache_record *cache_record_push(void)
 {
     s_cache_record *result = 0;
@@ -2729,7 +2758,7 @@ PRIVATE inline void depth_group_get(s_transparent_depth_group const *group, real
         *position = group->position;
 }
 
-/* Queues one record per type-3 depth group, drawn by overlay_object_render. */
+/* Queues one item for each depth group of type 3, which overlay_object_render draws. */
 // @retail 0x42760
 void transparent_queue_add_single_groups(long flags)
 {
@@ -2768,7 +2797,8 @@ struct s_light_beam_request
     vector3f third;
 };
 
-// Queues a light beam, a row of glowing sprites along a direction, for sorted drawing.
+// Queues a light beam, a row of glowing sprites along a direction, for sorted drawing. a is the object, b the
+// beam's tag, first the direction, second the up vector, width the opacity and third the color.
 // @retail 0x42850
 void light_beam_queue_draw(long a, long b, point3f const *position,
     vector3f const *first, vector3f const *second, real scale, real width,
@@ -2811,8 +2841,8 @@ struct s_liquid_draw_request
     vector3f first, second;
 };
 
-// Matches retail: cache_record_new clears the record's count with memset, so that store is ordered
-// with the record's other stores and the record base is folded into the payload pointer where retail does it.
+// Queues a liquid effect, which liquid_draw draws, for sorted drawing. Without an endpoint it ends where it
+// starts. The opacity from 0 to 1 is kept as a byte.
 // @retail 0x429a0
 void liquid_queue_draw(byte type, long a, long b, long c, point3f const *position,
     point3f const *endpoint, vector3f const *first, vector3f const *second, real opacity)
@@ -2873,8 +2903,8 @@ PRIVATE __forceinline dword stream_register_mask(byte const *descriptor)
     return mask;
 }
 
-// The streams are walked with a for loop, so the index is zeroed where retail zeroes it and
-// the count of the streams is compared against the zero in the register retail uses.
+// Sets the vertex streams of a geometry part and up to three more. True if together they supply every input
+// in the mask.
 // @retail 0x1c8c0
 bool vertex_streams_set_for_geometry(byte const *definition, dword mask,
     s_vertex_buffer_view const *third, s_vertex_buffer_view const *second, s_vertex_buffer_view const *first)
@@ -3028,7 +3058,8 @@ bool __stdcall bitmap_from_surface(D3DSurface *surface, byte *bitmap)
 
 D3DSurface g_render_shadow_map_color_surface;
 
-// Creates the two 64 by 64 textures that lens flare glows are drawn and blurred in.
+// Creates the two 64 by 64 textures that lens flare glows are drawn and blurred in, and sets up the color
+// surface that is bound along with the shadow map.
 // @retail 0x14850
 bool small_render_targets_create()
 {
@@ -3272,7 +3303,8 @@ void __stdcall immediate_draw_begin_world(long opaque)
 
 bool g_render_projection_depth_scaled;
 
-// Computes the view projection matrix and uploads it, with depth shrunk to 0.15 when asked.
+// Computes the view projection matrix, shrunk to 0.15 when scaled so that what is drawn counts as nearer.
+// Stores it in output if given; else uploads it, but only when scaled differs from the last upload.
 // @retail 0x12d50
 void render_projection_set_constants(bool scaled, real const *projection, real *output)
 {
@@ -3408,6 +3440,7 @@ void immediate_draw_begin_screen()
     g_immediate_primitive_type = 0;
     g_immediate_draw_active = true;
 }
+
 // Sets the states to draw blended rectangles of one color in screen coordinates.
 // @retail 0x36580
 void solid_rectangle_begin()
@@ -3568,7 +3601,7 @@ short __stdcall lens_flare_blur_mask(short first, short second, short count)
 // @retail 0x4d640
 void __stdcall visible_entry_begin_draw(short index, long mode, bool setup)
 {
-    /* read from the stack: retail passes index there, and mode in edi */
+    /* Written this way to match the original's code. */
     s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[*(short const volatile *)&index];
     if (entry->draw_context[10] != 0xff)
     {
@@ -3604,7 +3637,7 @@ void __stdcall visible_entry_begin_draw(short index, long mode, bool setup)
 // @retail 0x4d720
 void visible_entry_end_draw(short index, long mode, bool texture_applied)
 {
-    /* read from the stack: retail passes index there, and mode in edi */
+    /* Written this way to match the original's code. */
     s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[*(short const volatile *)&index];
     if (entry->draw_context[10] != 0xff)
         apply_stipple_opacity(1.0f);
@@ -3724,7 +3757,8 @@ void lens_flares_test_visibility()
 short bitmap_format_bit_count(short format);
 void *bitmap_locate_pixel(s_bitmap_element const *bitmap, short mipmap_index, short x, short y);
 
-// Copies the frame into a bitmap when one is given, draws the overlay and swaps the buffers.
+// Copies the frame into a bitmap when one is given, draws the overlay and swaps the buffers. With front_value
+// set it copies the depth buffer instead of the frame.
 // @retail 0x13f10
 void back_buffer_swap(long bitmap_value, long front_value)
 {
@@ -3778,9 +3812,8 @@ void back_buffer_swap(long bitmap_value, long front_value)
 
 
 
-/* the scaled flag is the first parameter: retail's view_stack_activate_frame loads the flag byte, forms both
-   pointers and only then pushes the flag (0x13311-0x13334), the setup of a flag declared ahead of the two
-   pointers */
+// Uploads the view's projection, the camera's axes and position, and the scale and offset from the view to
+// pixels. Mode 2 draws into a target of 128 by 128 pixels instead of the camera's bounds.
 // @retail 0x12fa0
 void render_view_set_constants(bool scaled, byte const *camera, real const *projection, long mode)
 {
@@ -3876,8 +3909,8 @@ struct s_visible_part_info
 typedef char assert_45ce0_instance_size[(sizeof(s_structure_geometry_instance) == 0x58) ? 1 : -1];
 typedef char assert_45ce0_result_size[(sizeof(s_visible_part_info) == 0x2c) ? 1 : -1];
 
-// Fill the material, position and optional plane of a visible part.
-// The output pointer arrives in EAX. All four callers pass a local context.
+// Gets a visible part's material, its position and priority for sorting and, if it has one, its sort plane.
+// out is an s_visible_part_info. False if the part is not drawn, such as a surface that is broken.
 // @retail 0x45ce0
 bool visible_part_get_sort_info(short index, byte *out, short part, short transform_index)
 {
@@ -3900,7 +3933,7 @@ bool visible_part_get_sort_info(short index, byte *out, short part, short transf
             long instance = (entry->flags >> 18) & 0x7ff;
             long selected_instance = instance == 0x7ff ? NONE : instance;
             long bit = material[0x1c] == 0xff ? NONE : material[0x1c];
-            // The test returns 0 or 1 in EAX. Only AL passes into the visibility result.
+            // Written this way to match the original's code.
             union { long value; bool enabled; } test;
             test.value = breakable_surface_is_intact(selected_instance, bit);
             visible = test.enabled;
@@ -3953,7 +3986,8 @@ bool visible_part_get_sort_info(short index, byte *out, short part, short transf
                 context->position = instance->center;
                 if (context->active)
                 {
-                    // The rotation reads all three components before writing the normal in place.
+                    // The normal is rotated in place: matrix_transform_vector reads all of it before it
+                    // writes.
                     plane3f *output_plane = &context->plane;
                     plane3f const *input_plane = &context->plane;
                     matrix_transform_vector(&instance->transform, &input_plane->n, &output_plane->n);
@@ -4168,8 +4202,8 @@ byte g_4b6291;
 
 void __stdcall transparent_objects_render(void *payload);
 
-/* Gathers type-1 depth groups whose screen bounds do not overlap into
-   records drawn by transparent_objects_render, each placed at the centre of its groups. */
+/* Gathers depth groups of type 1 whose screen bounds do not overlap into single items, which
+   transparent_objects_render draws. Each item lies at the center of its groups, at their smallest depth. */
 // @retail 0x420a0
 void transparent_queue_add_merged_groups(void)
 {
@@ -4244,11 +4278,15 @@ void transparent_queue_add_merged_groups(void)
     }
 }
 
-#if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
-dword g_render_state_depth_function, g_render_state_depth_write_enabled;
+#if !GAME_BUILD // in the game build these are entries of g_render_state_cache (render_state_cache.h)
+ dword  g_render_state_depth_function, g_render_state_depth_write_enabled;
 #endif
 void immediate_vertex_set_color(real const *color);
-// Sets the render states, vertex format and pixel shader for sprites from flags and two modes.
+
+// Sets the render states, vertex format and pixel shader for sprites. The flags are 1 to draw both sides, 2
+// to test depth, 4 to write depth and 8 to write no color. Mode 0 has no texture, 1 to 3 are opaque, 4 and 5
+// blend and the rest add. Modes 3, 5 and 8 multiply two textures; there 0x10 or 0x20 makes the color 2 or 4
+// times as strong and 0x40 or 0x80 the alpha.
 // @retail 0x47930
 void sprite_set_render_states(word flags, long format, long mode)
 {
@@ -4377,8 +4415,10 @@ void sprite_set_render_states(word flags, long format, long mode)
 
 byte g_sprite_render_state_dirty = true;
 
+
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
+
 // Sets the usual states for sprites if something else has changed them.
 // @retail 0x4fe20
 void sprite_set_default_states(void)
@@ -4387,8 +4427,8 @@ void sprite_set_default_states(void)
     {
         sprite_set_render_states(2, 0, 6);
         g_render_state_cache[_render_state_alpha_test_enabled] = 0;
-        /* alpha test off and stage 0's colour sign cleared, written out: the
-           barrier keeps the stage's two dirty-flag updates apart */
+        /* Turns the alpha test off and clears the color sign of stage 0. The barrier is there to match the
+           original's code. */
         D3DDevice_SetRenderState_Simple(D3DSIMPLERENDERSTATEENCODE[D3DRS_ALPHATESTENABLE], 0);
         D3D__DirtyFlags |= D3DDIRTYFLAG_TEXTURE_STATE_0;
         _ReadWriteBarrier();
@@ -4431,10 +4471,11 @@ PRIVATE __forceinline void texture_surface_dimensions(long index, long *width, l
 
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
-// The camera flag at g_light_shape_type is a member of the reset storage aggregate (include/reset_storage.h), like the shader
-// pointer next to it, so it is read again at every use. Every case leaves through `break`. Mode 18 shares the surface
-// block of modes 24 and 25 (retail jumps from 0x198d2 into 0x19a4d); their fallback is the same call as mode 2 and
-// retail jumps back to it (0x19a47 to 0x195a0). Modes 7 and 11 have no case (null table slots).
+// Puts one of the engine's own textures into a texture stage and returns its size, or 1 by 1 where it does
+// not look the size up: default bitmaps, render targets, the bitmap of the current light (10 and 12), the
+// shadow map (13), the interface bitmap (16), the copy of the screen (18) and the results of the screen
+// effect filters (24 and 25). Modes 7 and 11 have no case; shader_load_textures handles 11, the lightmap,
+// itself.
 // @retail 0x19530
 void texture_stage_set_engine_source(byte const *context, long stage, long mode, long *width, long *height)
 {
@@ -4580,12 +4621,9 @@ again:
 }
 
 
-// The level at 0x485a60 is a member of the reset storage aggregate (include/reset_storage.h), so it is read again after
-// the state stores (retail 0x18c43, 0x18cc2). The floor is the shared inline of include/floor_to_long.h, real_floored_to_long's body,
-// which retail has inline at 0x18b3e..0x18b6e. The lightmap test is lightmap_matches_structure's body with the bsp pointer taken again
-// after it (retail reads its +0x1c again at 0x18c62). Every record field is addressed from the state at each use.
-// texture_stage_set_engine_source takes its mode third: retail loads it between the pushes of the width pointer and the stage (0x18be8).
-// The log factor is multiplied as a float, as shader_inputs_build_change_masks does (retail's `fmul dword` at 0x18d00).
+// Fills the texture stages of the shader state from a pass's list of bindings. A binding names a texture of
+// the shader, or else one of the engine's own textures, of which 11 is the lightmap of the current geometry.
+// Every field is addressed from the state at each use to match the original's code.
 // @retail 0x18a90
 void shader_load_textures(byte *state, word const *descriptor)
 {
@@ -4661,8 +4699,8 @@ void shader_load_textures(byte *state, word const *descriptor)
 void __stdcall shader_pass_apply(byte *state, long tag, long first, long second,
     long third, long fourth, real scale);
 
-// The four values at 0x485a64..0x485a70 are members of the reset storage aggregate (include/reset_storage.h), whose
-// address goes to 0x16b90 below, so they are stored in source order.
+// Applies a pass of a shader through shader_pass_apply. If something else changed the shader state, it is
+// reset first, and the light settings of the shader's tag are kept for the pass, or zeros when it has none.
 // @retail 0x1bbf0
 void shader_pass_set(long tag, long first, long second, long third, long fourth, real scale)
 {
@@ -4706,10 +4744,8 @@ void shader_pass_set(long tag, long first, long second, long third, long fourth,
     shader_pass_apply(g_reset_storage.data, tag, first, second, third, fourth, scale);
 }
 
-// The values of the pass lookup are the fields of one local record, as in material_pass_select: retail keeps each definition in
-// the register of its index (0x1663a-0x16646), forms the pass entry's address before it reads the tag through it
-// (0x166c1-0x166c8) and copies the program through ebp on its way to 0x1c590 (0x16718-0x16720). The tables and the
-// pass words are plain locals: retail keeps those two in the frame.
+// What shader_draw_to_target looks up on its way to a pass. The values are fields of one struct to match the
+// original's code.
 struct s_shader_pass_lookup
 {
     byte *definition;
@@ -4722,7 +4758,8 @@ struct s_shader_pass_lookup
     long program;
 };
 
-// Finds a shader's pass for a stage, applies it and fills a render target with it or only selects it.
+// Applies a shader's passes for a stage, or only the wanted one, and with copy fills a render target with
+// them, else only selects the target. False if there is no such pass.
 // @retail 0x16610
 bool __stdcall shader_draw_to_target(long tag, long stage, long wanted_pass, long variant,
     long target, bool copy)
@@ -4734,7 +4771,7 @@ bool __stdcall shader_draw_to_target(long tag, long stage, long wanted_pass, lon
         lookup.definition = g_tag_instances[tag & 0xffff].bytes;
         lookup.shader = g_tag_instances[*(long *)(lookup.definition + 4) & 0xffff].bytes;
         byte *tables = *(byte **)(lookup.shader + 0x5c);
-        // the first entry, its index clamped to the entry count
+        // Entry 0, clamped to the last entry of the table, which leaves nothing to do in an empty one.
         long entry_index = 0;
         if (entry_index > *(long *)tables - 1)
             entry_index = *(long *)tables - 1;
@@ -4823,7 +4860,10 @@ void shader_update_render_textures(long tag, long stage)
 
 extern real g_render_detail_scale;
 
-// Applies a shader pass for a part of a visible entry, scaled by its size on screen.
+
+
+// Applies a shader pass for a part of a visible entry, scaled by its size on screen. The parameter tag is the
+// stage of the pass and first the shader's tag. Stage 10 also adds an offset to the depth.
 // @retail 0x4d9c0
 void visible_part_apply_shader(byte const *source, long tag, byte value, short index,
     long first, long second, long third, long fourth)
@@ -4863,10 +4903,10 @@ struct s_filter_coordinates
     s_filter_vector offsets[4];
 };
 
-// Copies the four weights and, for each of the filter's passes whose shader pass exists, draws the grid as triangle
-// strips and runs the pass's blurs on the result. The surfaces' sizes are read first and put back at the end.
-// Retail expands the primitive start in the row loop but calls the primitive end: that takes the bounds and the pass
-// test as one condition each and plain while loops inside the pass loop (a for loop expands both calls).
+// Draws a screen effect: for each of its passes that the shader has, draws the grid as triangle strips and
+// runs the pass's blurs on the result. The first two weights choose the variant of the shader. The sizes of
+// the targets 1, 25, 26 and 27 are put back at the end, but by a mistake of the original that of 26 goes to
+// 25. The while loops are there to match the original's code.
 // @retail 0x2d140
 void screen_effect_draw(long tag, real const *weights, long columns, long rows, s_filter_vector const *grid)
 {
@@ -5063,9 +5103,8 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
     memset(g_screen_effect_filter_targets, NONE, sizeof(g_screen_effect_filter_targets));
 }
 
-// The values of the lookup are the fields of one local record: retail forms the tag instance's address before it
-// reads the group through it, keeps the template and pass definitions in registers of their own and forms the pass
-// and record addresses it never reads again (0x4b302, 0x4b342, 0x4b37e, 0x4b38a, 0x4b3ae).
+// What material_pass_select looks up on its way to a pass. The values are fields of one struct to match the
+// original's code.
 struct s_shader_variant_lookup
 {
     s_tag_instance const *instance;
@@ -5081,7 +5120,8 @@ struct s_shader_variant_lookup
     long program;
 };
 
-// Applies one pass of a material and loads its vertex program.
+// Applies one pass of a material and loads its vertex program. Without a tag the pass is that of the default
+// material, but the program is still looked up with the missing tag.
 // @retail 0x4b2d0
 void material_pass_select(long tag, long first, long third, long second, long fourth)
 {
@@ -5123,6 +5163,7 @@ vector3f *vector3f_get_any_perpendicular(vector3f const *vector, vector3f *perpe
 void matrix4x3_from_euler_angles(real first, real second, real third, transform4x3f *out);
 extern real const g_real_math_two_pi;
 real g_placement_full_turn_radians = g_real_math_two_pi;
+
 struct s_placement_instance
 {
     dword packed;
@@ -5262,9 +5303,9 @@ struct s_sorted_draw_record_view
 
 typedef char assert_4e260_pass[(offsetof(s_sorted_draw_record_view, pass) == 0x10) ? 1 : -1];
 
-// The entry's place in its block is written out at each of its three uses, and the index count is tested through the
-// definition: retail's code is the same with locals for both, but the three buffer grows then reload the row products in
-// another order. The model's tag entry and definition stay together because retail reads the tag index through the entry.
+// Draws a batch of placed models one by one; the position, turn, size, color and fade of each are unpacked
+// from its placement. The handle holds the visible cell in the low 8 bits, the batch in the next 22 and the
+// fade step in the top 2. The repeated lookups are there to match the original's code.
 // @retail 0x4e260
 void __stdcall placement_draw_models(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -5402,7 +5443,6 @@ void __stdcall placement_draw_quads(long tag, long context, long first, long sec
             constants[1] = g_placement_fade_bias_table[handle >> 30];
             constants[2] = 0.0f;
             constants[3] = 1.0f;
-            // Retail calls the one-vector Fast setter at 0x3f7230 here.
             D3DDevice_SetVertexShaderConstantFast(-43, constants, 1);
             vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache,
                 *(long *)(*(byte **)(material + 0x10) + 0x100), *(word *)(material + 8));
@@ -5426,9 +5466,8 @@ void __stdcall draw_placement_type_4(long tag, long context, long first, long se
     placement_draw_quads(tag, context, first, second, third, handle, material);
 }
 
-// The draw callback of the sixth placement type. Its body is the same as the fifth type's
-// (draw_placement_type_4, above), so the linker folds the two into one address; placement_submit_visible's table
-// setup still stores them as two separate immediates.
+// Draws a batch of placed quads of type 5. The body is the same as that of draw_placement_type_4, and in the
+// original the two functions share one address.
 void __stdcall draw_placement_type_5(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
 {
@@ -5473,7 +5512,6 @@ void __stdcall placement_draw_flat_shapes(long tag, long context, long first, lo
             constants[2] = 0.0f;
             constants[3] = 1.0f;
             shader_inputs_set_context(0);
-            // Retail calls the one-vector Fast setter at 0x3f7230 here.
             D3DDevice_SetVertexShaderConstantFast(-43, constants, 1);
             vertex_compression_set_constants(0, 0);
             vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache,
@@ -5498,7 +5536,8 @@ __declspec(noinline) void immediate_primitive_end(void);
 void render_state_set_blend_mode(short mode);
 dword __cdecl pack_color4f(color4f const *color);
 
-// Sets states, constants and up to three bitmaps for textured quads in screen coordinates.
+// Sets states, constants and up to three bitmaps for textured quads in screen coordinates. Byte 0x97 of the
+// material keeps the render states and the pixel shader that are set.
 // @retail 0x35b90
 void __stdcall interface_quad_set_material(void *material)
 {
@@ -5663,7 +5702,6 @@ void __stdcall text_layout_lines(t_1f070_glyph callback, short_rectangle2d const
     short *position, short_rectangle2d const *clip, short line_gap, real scale, dword const *text);
 void immediate_draw_resume(void);
 
-/* moves a rectangle by (dx, dy) */
 static __forceinline void text_rectangle_translate(short_rectangle2d *rectangle, short dx, short dy)
 {
     rectangle->left += dx;
@@ -5685,7 +5723,7 @@ void text_draw_characters(short_rectangle2d const *bounds, short_rectangle2d con
     ++g_text_draw_call_count;
     bitmap = g_glyphs_storage.active ? g_glyphs_storage.bitmap : 0;
     if (!bitmap || !*text) return;
-    /* the window rectangle: g_render_view_storage.camera.top .. g_render_view_storage.camera.right are one rectangle of the camera storage */
+    /* Without bounds the text gets the whole window. The four fields from camera.top on are one rectangle. */
     if (!bounds)
     {
         wanted_bounds = g_render_view_storage.camera.outer;
@@ -5756,10 +5794,8 @@ void vertex_constants_set_current_nodes(long index);
 bool geometry_part_skips_lightmap(long type);
 extern dword g_geometry_cache_memory;
 
-// The setup call's result is kept in `prepared`, cleared for each pass and set only when the support test passes;
-// the draw is guarded by it. That keeps `prepared` a register candidate in the pass block, which ranks the section
-// piece (134) above the section index (124), so the index is computed in EBX. The nonpositive count tests and the
-// strip count read before the vertex pointer are part of the match.
+// Draws a whole model without an object from given node transforms, if its sections are loaded. Uses the
+// passes of stage 15 and skips the parts of types 0, 1 and 5.
 // @retail 0x4c690
 void render_model_draw_with_nodes(long tag, transform4x3f const *nodes)
 {
@@ -5851,6 +5887,8 @@ public:
     void text_draw_string_keep_states(short_rectangle2d const *bounds, real scale) const;
 };
 
+// Widens a string to 32 bits a character, up to 2048 of them. The character | and the one after it are
+// replaced by the special character they stand for; where they stand for none, both are kept.
 PRIVATE __forceinline void convert_1fa50_text(word const *text, dword *out)
 {
     long remaining = 2048;
@@ -5863,8 +5901,8 @@ PRIVATE __forceinline void convert_1fa50_text(word const *text, dword *out)
         if (first == 0x7c)
         {
             bool recognized = false;
-            word local_1 = *next;
-            value = unicode_escape_character_lookup(local_1, &recognized);
+            word escape_character = *next;
+            value = unicode_escape_character_lookup(escape_character, &recognized);
             if (recognized) ++next;
         }
         else value = first;
@@ -5905,6 +5943,7 @@ void c_text_string::text_draw_string_keep_states(short_rectangle2d const *bounds
 
 s_render_frame_parameters g_frame_parameters;
 extern dword g_render_default_near_clip, g_render_default_far_clip;
+
 real g_fog_gamma_weight, g_fog_gamma;
 real g_render_current_gamma = 1.0f;
 byte g_485a45, g_object_shadows_rendering;
@@ -5914,7 +5953,9 @@ void texture_cache_update_frame(void);
 void render_targets_update(void);
 void light_samples_update(void);
 
-// Starts a frame: stores its parameters, sets the depth range, updates the caches and the gamma ramp.
+// Starts a frame: stores its parameters, sets the depth range, updates the caches and the gamma ramp. The
+// depth range is still computed from the clip distances of the frame before. The gamma of the fog counts only
+// when one player has the full screen, and a gamma below 0.1 becomes 1.
 // @retail 0x12a50
 void frame_apply_parameters(s_render_frame_parameters const *parameters)
 {
@@ -5972,6 +6013,7 @@ void frame_apply_parameters(s_render_frame_parameters const *parameters)
 bool render_project_sphere_to_screen(point3f const *point, real radius, real *screen, real *extent);
 real vector3f_normalize_get_length(vector3f *vector);
 void texture_stage_state_write_direct(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
+
 // Draws the visible part of a light source as 16 growing layers, which look like rays.
 // @retail 0x46ea0
 void lens_flare_draw_glow(long tag, point3f const *position)
@@ -6132,7 +6174,8 @@ __declspec(noinline) void *visible_geometry_get_section_data(short index, bool i
 s_index_cache_storage g_first_person_light_cache;
 bool visible_geometry_part_is_visible(dword const *mask, short index, long part_index);
 
-// Queues the marked parts of the visible entries of a level, each with its material.
+// Queues the marked parts of the visible entries of a level, each with its material. Entries of the first
+// person view are only noted in their own lists.
 // @retail 0x44ac0
 void __stdcall visible_entries_queue_marked_parts(long group, dword selection_mask, long level)
 {
@@ -6188,9 +6231,11 @@ void __stdcall visible_entries_queue_marked_parts(long group, dword selection_ma
     }
 }
 
+
+
 extern byte g_lens_flare_depth_test_enabled;
 struct s_saved_lens_flare { long tag; point3f position; };
-/* the saved records and their count: one block, the count right behind the four records */
+/* the lens flares whose glow is drawn last, at most four */
 struct s_saved_lens_flare_list
 {
     s_saved_lens_flare records[4];
@@ -6397,6 +6442,7 @@ bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, l
     }
     return !skip;
 }
+
 
 bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, real high, long mode,
     bool center, bool shift, bool clip, bool skip_state, real *depth_out);
@@ -6898,7 +6944,6 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
         ++stage;
     } while (stage < 3);
     vertex_shader_select_global_variant(0, 0, 14);
-    // Retail expands descriptor selection here, but calls 1ccb0 at the draw tail.
     select_immediate_descriptor(36);
     vertex_shader_apply(g_shader_storage.binding_cache);
     byte const *record = *(byte const *const *)source;
@@ -7206,7 +7251,8 @@ void contrail_set_shader(long bitmap_index, byte *shader, long tag, dword flags)
 
 #include "font_cache_characters.h"
 
-// Takes all characters off the font bitmap.
+// Takes all characters off the font bitmap. The loop does four entries at a time to match the original's
+// code.
 // @retail 0x1f2b0
 void font_render_cache_clear()
 {
@@ -7297,13 +7343,10 @@ void render_queues_build(long mode)
 
 
 
-// The two words share the full-width cursor read used before masking the ring index.
-
-
 bool font_cache_character_copy_pixels(long character, void *pixels);
 
-// Draws a character into the ring of the font bitmap. The record, header and ring-entry reads go through the accessors of
-// font_cache_characters.h that font_render_cache_clear, text_draw_with_shadow and 0x140cd0 use too.
+// Draws a character into the font bitmap, line after line. At the bottom it starts again at the top, and the
+// oldest characters are taken off where the new one needs their place.
 // @retail 0x1f5c0
 void __stdcall font_render_cache_add_character(long character_index)
 {
@@ -7460,8 +7503,7 @@ void __stdcall view_stack_activate_frame(s_saved_frame_view const *frame)
         g_render_main_target_index = 18;
         break;
     default:
-        /* a statement the release build compiles out: retail still tests mode 0 on its own (`sub eax, 0; je`,
-           0x132e9) and sends it to the one zero store the unlisted modes fall into */
+        /* Written this way to match the original's code. */
         do {} while (false);
     case 0:
         g_render_main_target_index = 0;
@@ -7594,15 +7636,17 @@ void view_stack_pop()
 
 
 
-// Draw the timed UI/world effect passes for the current frame.
 void shader_inputs_mark_view_changed();
 bool frame_mode_omits_screen_effects();
 bool render_view_is_full_screen();
 void __stdcall render_view_passes(long, bool, bool, bool, long, long, real);
 void __stdcall render_filter_depth_of_field(real, real, real);
-// Retail calls frame_mode_omits_screen_effects out of line here (its only caller); the inline_depth pair keeps it out of line.
+// This pragma and the one after the function keep its calls from being expanded, to match the original's
+// code.
 #pragma inline_depth(0)
-// Draws the view's scene in one pass, or in two depth ranges with the far one blurred.
+
+// Draws the view's scene in one pass, or, while a depth blur is active, in two depth ranges that are then
+// blurred by their own strengths.
 // @retail 0x13680
 void render_view_draw_scene(bool skip_effects)
 {
@@ -7640,6 +7684,7 @@ void visibility_slot_release(long index);
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
+
 // Resets the timed screen effects, bloom, font bitmap and visibility tests for a new map.
 // @retail 0x22590
 void render_map_begin()
@@ -7678,7 +7723,7 @@ void render_map_begin()
     memset(&g_render_state_storage, 0, sizeof(g_render_state_storage));
     for (long i = 0; i < 0x1ff; ++i) visibility_slot_release(i);
     if (effects) effects->near_clip_distance = 0.0f;
-    // Keep the effect write before the pointer clear.
+    // The barrier is there to match the original's code.
     _ReadWriteBarrier();
     g_shader_input_context = 0;
 }
@@ -7694,9 +7739,8 @@ void animation_cache_dispose();
 void font_cache_pixels_dispose();
 void font_cache_dispose();
 #if GAME_BUILD
-/* the job queue's thread, two locks and semaphore (g_async_worker_handle, async.h): as separate globals they
-   would be second copies that nothing sets. In the checker's build four symbols fewer cost
-   hud_draw_player_messages its match, which depends on the layout of the whole program. */
+/* The job queue's thread, two locks and semaphore are fields of async_globals (async.h). As separate globals
+   they would be second copies that nothing sets. The other build has them to match the original's code. */
 #define g_async_worker_handle async_globals.thread
 #define g_async_unused_task_lock async_globals.free_list_mutex
 #define g_async_queued_task_lock async_globals.work_list_mutex
@@ -7739,6 +7783,7 @@ void physical_memory_reserve_game_range();
 void main_loop_run_until_exit();
 
 #include "physical_memory_stages.h"
+
 // Shows a blank frame, sets up memory, runs the game between start and shutdown and never returns.
 // @retail 0x12190
 void program_run()
@@ -7748,7 +7793,7 @@ void program_run()
     int depth = g_physical_memory_stages.heap_depth;
     long next = depth + 1;
     g_physical_memory_stages.stage_bottoms[depth + 1] = g_physical_memory_stages.stage_bottoms[depth];
-    // Retail reloads the stage before reading the second bound.
+    // Written this way to match the original's code.
     long later = *(long const *)&g_physical_memory_stages.heap_depth;
     g_physical_memory_stages.stage_tops[later + 1] = g_physical_memory_stages.stage_tops[later];
     g_physical_memory_stages.heap_depth = next;
@@ -7764,9 +7809,9 @@ void program_run()
 
 dword g_vblank_last_swap_count;
 
-// Advances the vertical blank count (g_counters_storage.current, which the main loop waits on as VBLANK_COUNT in
-// main_frame_timing.cpp) outside the main thread, so both counts are accessed as volatile: retail
-// reloads them from memory at each use.
+// Counts a vertical blank in g_counters_storage.current, on which the main loop waits
+// (main_frame_timing.cpp). Returns the blanks since the last swap of the buffers when a new swap has
+// happened, else 0. The device calls it outside the main thread, so the counts are volatile.
 // @retail 0x14280
 long __fastcall render_device_count_vblanks(void const *data)
 {
@@ -7786,6 +7831,7 @@ long __fastcall render_device_count_vblanks(void const *data)
 s_device_setup_storage g_device_setup_storage = {{{0, 0, 1, 0, 3, 0, 0, 0, 1, 0, 0, 0}}};
 
 s_bitmap_element *bitmap_allocate_at_run_time(short width, short height, short levels, short format, word flags);
+
 // Creates the 256 by 256 bitmap that characters are drawn into, and empties its ring of 512 entries.
 // @retail 0x1eff0
 bool font_render_cache_initialize()
@@ -7823,7 +7869,8 @@ struct s_font_cache_flags
 s_font_character_header *font_cache_get_character_header(long font_index, long character, s_font_cache_flags flags);
 void __stdcall font_render_cache_add_character(long character);
 
-// Draws one character, loading it and adding it to the font bitmap first, with an optional shadow.
+// Draws one character, loading it and adding it to the font bitmap first. A shadow color that is not fully
+// transparent draws it first in that color, moved right and down by the scale.
 // @retail 0x1f490
 void __stdcall text_draw_with_shadow(long unused, long font, long character, long color, long shadow,
     real x, real y, real u, real v, real width, real height, real scale, long callback, long context)
@@ -7868,16 +7915,14 @@ void texture_cache_initialize();
 void bloom_overrides_allocate();
 extern dword g_bitmap_normal_palette_table[256];
 extern long g_first_person_fallback_unit_index;
-// 0x4670f8 is the vertex format field of the one shader program at g_render_builtin_vertex_shader_table
 point3f g_4b72b4;
 
 __declspec(noinline) bool palette_create_from_colors(long index, void const *colors, D3DPalette **out);
 __declspec(noinline) void render_globals_set_defaults();
 __declspec(noinline) void render_set_screen_bounds(real scale, long y, long x);
-// Initializes the rasterizer once: the device, palettes, default render and texture-stage states, then the
-// caches and the render-state storage. Retail sets the shader constant mode (0x11) here, not a vertex shader
-// (0x3f6e10 tests its 0x10 no-reserved-constants flag), and stores each word of the saved point right after
-// loading it, which the copy through its address gives (an aggregate assignment hoists the three loads).
+
+// Starts the renderer once: the device, the palettes, the default render and texture stage states, the render
+// targets, the font bitmap, the caches, the visibility tests and the bloom settings.
 // @retail 0x12560
 void render_device_initialize()
 {

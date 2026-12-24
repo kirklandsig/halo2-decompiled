@@ -1,8 +1,7 @@
 // @flags /O2 /GL-
+// A point on a rigid body moves with the centre of mass plus a contribution from rotation.
+// The latter is the cross product of angular velocity and the point's offset from the centre.
 #include "motion_dispatch.h"
-// Havok (third-party physics library): a body's velocity at a point: the
-// linear velocity plus the angular velocity crossed with the point's offset
-// from the centre of mass.
 #include <xmmintrin.h>
 
 // @retail 0x3198b0

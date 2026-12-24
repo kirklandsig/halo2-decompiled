@@ -1,11 +1,11 @@
-/* ICOSAHEDRON_FACES.CPP: the face of an icosahedron nearest a direction */
+// @flags /O2 /arch:SSE /Gr
+/* Finds the face of an icosahedron that a unit vector points through.
+   Direction packing uses the face index and the cosine of the angle to its normal. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-// @flags /O2 /arch:SSE /Gr
-
-/* the planes of the icosahedron's twenty faces */
+/* The planes follow the same order as g_icosahedron_face_frames_table. */
 plane3f g_icosahedron_face_planes_table[20] =
 {
 	{ 0.356822014f, 0.934171975f, 0.0f, 1.51152301f },
@@ -30,8 +30,8 @@ plane3f g_icosahedron_face_planes_table[20] =
 	{ -0.934171975f, 0.0f, -0.356822014f, 1.51152301f },
 };
 
-/* the faces that can be nearest a direction in each octant (bit 0: x not
-   positive, bit 1: y, bit 2: z) */
+/* Only four faces can be nearest in each octant. Bits 0, 1 and 2 are set for
+   nonpositive x, y and z respectively. */
 long g_icosahedron_octant_faces_table[8][4] =
 {
 	{ 0, 2, 3, 16 },
@@ -44,7 +44,8 @@ long g_icosahedron_octant_faces_table[8][4] =
 	{ 9, 13, 15, 19 },
 };
 
-/* the face whose normal is nearest the direction, and the cosine to it */
+/* Returns the face index and stores the cosine of the angle to its normal.
+   On an edge or corner, the first face in the octant's list wins a tie. */
 // @retail 0x2bb130
 long icosahedron_nearest_face(vector3f const *direction, real *cosine)
 {

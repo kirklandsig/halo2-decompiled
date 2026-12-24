@@ -1,8 +1,10 @@
+// @flags /O2 /Gr
+// A model tag lists variants and regions. Each region has its own list of permutations.
+// These lookups translate the names used by objects and scripts into indices in those lists.
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "model_name_lookup.h"
-
-// @flags /O2 /Gr
 
 struct s_model_variant
 {
@@ -34,7 +36,7 @@ struct s_model_name_lookup_view
 	s_model_region *regions;
 };
 
-// Returns the named variant index, the first variant if no name is given, or -1 if none is found.
+// An empty name selects the first variant if the model has one. An unknown name returns NONE.
 // @retail 0x16d180
 long model_find_variant(long model_index, string_handle name)
 {
@@ -67,7 +69,7 @@ long model_find_variant(long model_index, string_handle name)
 	return variant_slot_found;
 }
 
-// Finds the index of a named model region or returns -1.
+// Regions have no default. An empty name fails the lookup.
 // @retail 0x16d1d0
 long model_find_region(long model_index, string_handle name)
 {
@@ -90,7 +92,7 @@ long model_find_region(long model_index, string_handle name)
 	return result;
 }
 
-// Finds the index of a named permutation within a model region or returns -1.
+// The caller supplies a valid region index or NONE. An empty name selects no permutation.
 // @retail 0x16d220
 long model_region_find_permutation(long region_index, long model_index, string_handle name)
 {

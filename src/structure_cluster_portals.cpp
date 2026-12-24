@@ -1,13 +1,16 @@
+// @flags /O2 /arch:SSE /Gr
+/* The clusters into which the level is divided and the portals between them: the leaf that holds a point, the
+   clusters that a sphere or a cone reaches through the portals, the distance to a portal, and a cluster's
+   sky. */
+
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
 #include "scenario_skies.h"
 #include <math.h>
 
-// @flags /O2 /arch:SSE /Gr
-
-/* a bsp3d: nodes of 8 bytes (a plane index and two 24-bit child indices,
-   whose bit 23 marks a leaf) and planes of 16 bytes */
+/* A bsp of space. A node holds the index of its plane and two children of 24 bits, first the one behind the
+   plane, then the one in front of it. Bit 23 marks a child that is a leaf. */
 struct s_bsp3d_node
 {
 	short plane;
@@ -28,7 +31,9 @@ struct s_bsp3d
 	s_bsp3d_plane *planes;
 };
 
-// Walks down the bsp from a node to the leaf that holds the point; returns -1 when it is outside.
+// Walks down the bsp from a node to the leaf that holds the point. Returns NONE when the point is outside.
+// The long read for a child starts one byte before it, and the shift drops that byte and extends the child's
+// sign.
 // @retail 0x14a280
 long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point)
 {
@@ -48,6 +53,7 @@ long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point)
 	return NONE;
 }
 
+// Copies a plane of the bsp. Bit 15 of the index asks for the plane turned the other way.
 // @retail 0x14a300
 plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane)
 {
@@ -67,8 +73,8 @@ plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane)
 	return plane;
 }
 
-/* a structure bsp's portals (0x24 bytes each) and clusters (0xb0 bytes
-   each), as the cluster flood fill reads them */
+/* The portals and clusters of a structure bsp, as read here. A portal is a flat polygon between two clusters,
+   and center and radius are its bounding sphere. A cluster lists the indices of its portals. */
 struct s_structure_portal
 {
 	short front_cluster;
@@ -99,11 +105,10 @@ struct s_structure_bsp_portals_view
 	s_structure_cluster_portals *clusters;
 };
 
-/* the structure bsp's collision bsp (structure_location.cpp) */
+/* the collision bsp of the loaded structure (structure_location.cpp) */
 extern s_bsp3d *g_structure_bsp3d;
 
-/* the flood fill's pass, and the pass that last reached each cluster
-   (decal_cluster_spread.cpp) */
+/* the stamps that keep a walk from visiting a cluster twice */
 #include "cluster_marks_storage.h"
 
 s_cluster_marks_storage g_cluster_marks_storage;
@@ -111,7 +116,9 @@ s_cluster_marks_storage g_cluster_marks_storage;
 short vector3f_get_dominant_axis(vector3f const *v);
 bool polygon2d_is_point_within_margin(point2f const *point, real radius, short count, point2f const *points);
 
-/* whether a sphere reaches through a portal */
+/* Tells whether a sphere reaches through a portal: the circle that the portal's plane cuts out of the sphere
+   has to touch the polygon. Polygon and circle are compared in two dimensions, without the axis that the
+   plane faces most. There is room for 128 corners, which is not checked. */
 // @retail 0x14a370
 bool cluster_portal_touches_sphere(s_structure_bsp_portals_view const *bsp, point3f const *point, short portal_index, real radius)
 {
@@ -155,6 +162,8 @@ bool cluster_portal_touches_sphere(s_structure_bsp_portals_view const *bsp, poin
 	return false;
 }
 
+// Lists the clusters whose bits are set and returns how many were written. count gets the number of all set
+// bits, including those that did not fit.
 // @retail 0x14a550
 short structure_clusters_from_bit_vector(dword const *bits, short *count, short maximum_count, short *clusters)
 {
@@ -178,7 +187,9 @@ short structure_clusters_from_bit_vector(dword const *bits, short *count, short 
 	return cluster_count;
 }
 
-/* the clusters a sphere reaches from one, through their portals */
+/* Lists the clusters that a sphere reaches from the given one through their portals. The caller starts the
+   walk by raising current_cluster_stamp in g_cluster_marks_storage. Returns the number of all clusters
+   reached, which can be more than the maximum_count that are written. */
 // @retail 0x14a5b0
 short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters)
 {
@@ -214,10 +225,10 @@ short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *
 	return count;
 }
 
-
-/* the clusters a cone reaches from one, through their portals: a portal
-   counts when its sphere is within the distance along the direction and
-   inside the cone (whose cosine is given) */
+/* Lists the clusters that a cone reaches from the given one through their portals. A portal counts when its
+   bounding sphere touches the cone and begins no farther along the direction than maximum_distance. cosine
+   and scale are the cosine and the sine of the cone's angle. Returns how many were written; count, if given,
+   gets the number of all clusters reached. */
 // @retail 0x14a6d0
 short structure_flood_from_cone(short cluster_index, real cosine, point3f const *point, vector3f const *direction,
 	real maximum_distance, real scale, short maximum_count, short *clusters, short *count)
@@ -285,7 +296,7 @@ short structure_flood_from_cone(short cluster_index, real cosine, point3f const 
 	return cluster_count;
 }
 
-/* the fields of a structure bsp's clusters (0xb0 bytes each) read here */
+/* a cluster's sky, an index into the skies of the scenario */
 struct s_cluster_view
 {
 	byte unknown00[0x6e];
@@ -299,6 +310,7 @@ struct s_structure_bsp_clusters_view
 	s_cluster_view *clusters;
 };
 
+/* A sky tag. Bit 0x20 of flags says that it has the color in vector. */
 struct s_sky_view
 {
 	byte unknown00[4];
@@ -309,7 +321,7 @@ struct s_sky_view
 	vector3f vector;
 };
 
-/* a disk around a point, in the plane of one of the bsp's planes */
+/* a portal, read as a disk around its center */
 struct s_bsp3d_disk
 {
 	byte unknown00[4];
@@ -324,7 +336,8 @@ struct s_structure_bsp_planes_view
 	s_bsp3d *bsp;
 };
 
-/* the distance from a point to a disk */
+/* Returns the distance from a point to a portal, taking the portal as a disk. The parts of the dot product
+   are added one by one to match the original's code. */
 // @retail 0x14b240
 real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner, s_bsp3d_disk const *disk, point3f const *point)
 {
@@ -359,11 +372,9 @@ real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner
 	return result;
 }
 
-// Matched once the sky lookup went through sky_surface_data (scenario_skies.h,
-// shared with object_lighting_sample_sky): written out in the body (flat or nested range test,
-// count local, NULL-preset sky pointer, tag test outside the cluster block, an
-// accessor for the count) the NONE preset was jump-threaded and the count
-// folded into a memory compare, 44 every time.
+// Finds the sky of a cluster: its own or, if it has none and flag 2 of the scenario is set, the first one.
+// Returns whether that sky has a model to draw. Only if it does and has a color of its own, vector gets the
+// color and found is set.
 // @retail 0x14b360
 bool cluster_get_sky(long cluster_index, long *sky_index, vector3f *vector, bool *found)
 {

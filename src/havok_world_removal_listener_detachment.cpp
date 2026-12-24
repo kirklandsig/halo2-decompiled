@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): clearing an entry of a list of
-// pointers (the entry before the list when the pointer is not in it).
+// A listener can stop receiving world destruction events by clearing its slot.
+// The notification loop skips empty slots and closes the gaps after the callbacks finish.
 
 class c_havok_world_listener_list
 {
@@ -24,6 +24,8 @@ public:
 	void detach(void *callback);
 };
 
+// The callback must be registered. A failed lookup returns -1, so the write would clear
+// the pointer just before the array.
 // @retail 0x30c470
 void c_havok_world_listener_list::detach(void *callback)
 {

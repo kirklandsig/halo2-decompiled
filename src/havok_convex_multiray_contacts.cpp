@@ -1,12 +1,11 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a query between the two sides of a
-// pair run with the sides the other way round.
+// Havok handles a convex shape against multiple rays by running the ray query in reverse order.
+
 #include "havok_agent_queries.h"
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
-// with the two sides the other way round, the normals of the hits it adds
-// flipped back
+// Only new hits need their normals reversed to match the caller's order.
 // @retail 0x2f94a0
 void c_havok_multiray_update_view::havok_convex_multiray_agent_update(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
 {

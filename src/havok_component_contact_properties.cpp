@@ -1,11 +1,12 @@
 // @flags /O2 /Gr
-/* HAVOK_COMPONENT_CONTACT_PROPERTIES.CPP: the game's indices of the two Havok entities of one
-   of a havok component's contacts */
+/* The two rigid bodies that a joint of a physics component connects. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
 
+// Gets the places that the two bodies of a joint (contact_index in the component's constraints) have in their
+// components. property_b is NONE if the second body belongs to no component, as the world's fixed body.
 // @retail 0x0dc3a0
 void havok_component_contact_properties_get(
 	s_havok_component const *component,

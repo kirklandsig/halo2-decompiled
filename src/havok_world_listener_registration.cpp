@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): objects that add an entry to one of
-// their lists; one of them, while it is not collecting, hands the entry to its
-// listeners and to the handler of the entry's owner instead.
+// The physics world registers listeners for island, contact and destruction events.
+// Its lock also determines when listeners hear about constraint removals.
 #include "contact_threshold_listener.h"
 #include "havok_growable_array.h"
 #include "havok_event_listeners.h"
@@ -51,15 +50,17 @@ public:
 	char unknown108[0x12c - 0x108];
 	bool holding_entries;
 
-	hkBool havok_world_remove_constraint(void *arg_0);
+	hkBool havok_world_remove_constraint(void *constraint);
 };
 
-// Removes a constraint and notifies listeners, or queues it and returns false while the world is locked.
+// A locked world retains the constraint for later removal and returns false. Otherwise listeners
+// run before the owning island removes it. The second body's island owns the constraint when
+// the first body belongs to the fixed island (index -1).
 // @retail 0x30ca30
-hkBool c_havok_component_removal_view::havok_world_remove_constraint(void *arg_0)
+hkBool c_havok_component_removal_view::havok_world_remove_constraint(void *constraint)
 {
 	hkBool result;
-	s_havok_removable_constraint *entry = (s_havok_removable_constraint *)arg_0;
+	s_havok_removable_constraint *entry = (s_havok_removable_constraint *)constraint;
 	if (holding_entries == true)
 	{
 		collected.append(entry);
@@ -82,7 +83,7 @@ class c_havok_island_listener;
 
 ELEMENTS_2D91D0(s_havok_world_callback_array, c_havok_island_listener *);
 
-// a one-byte switch passed by value
+// The world receives the registration option as a single byte passed by value.
 struct s_havok_world_option
 {
 	byte is_enabled;
@@ -102,15 +103,15 @@ public:
 	char unknown241[0x254 - 0x241];
 	c_havok_contact_threshold_listener *listener;
 
-	void havok_world_add_island_listener(c_havok_island_listener *arg_0);
-	void havok_world_enable_contact_threshold(s_havok_world_option arg_0);
+	void havok_world_add_island_listener(c_havok_island_listener *island_listener);
+	void havok_world_enable_contact_threshold(s_havok_world_option registration);
 };
 
-// Adds a world listener for island activation and deactivation.
+// Island listeners hear about activation and deactivation before the individual bodies' listeners.
 // @retail 0x30cab0
-void c_havok_world::havok_world_add_island_listener(c_havok_island_listener *arg_0)
+void c_havok_world::havok_world_add_island_listener(c_havok_island_listener *island_listener)
 {
-	interfaces.append(arg_0);
+	interfaces.append(island_listener);
 }
 
 class c_havok_world_contact_subscription
@@ -122,7 +123,7 @@ public:
 	void havok_world_add_contact_listener(void *pointer);
 };
 
-// Adds a listener for contact creation, removal and updates across the world.
+// World listeners receive events when contact points appear or disappear and after contact processing.
 // @retail 0x30caf0
 void c_havok_world_contact_subscription::havok_world_add_contact_listener(void *pointer)
 {
@@ -135,25 +136,25 @@ public:
 	char unknown0[0x6c];
 	s_havok_world_pointer_list pointers;
 
-	void havok_world_add_destruction_listener(void *arg_0);
+	void havok_world_add_destruction_listener(void *destruction_listener);
 };
 
-// Adds a listener to be notified when the world is destroyed.
+// Destruction listeners run after the last body leaves and before the world releases its collision system.
 // @retail 0x30cb30
-void c_havok_boundary_world_view::havok_world_add_destruction_listener(void *arg_0)
+void c_havok_boundary_world_view::havok_world_add_destruction_listener(void *destruction_listener)
 {
-	pointers.append(arg_0);
+	pointers.append(destruction_listener);
 }
 
-// the first call makes the listener, and adds it to the listeners when
-// the switch says so
+// The first call creates a listener that rejects contacts below the separation threshold.
+// The option controls registration only. Further calls have no effect until the test is disabled.
 // @retail 0x30cb70
-void c_havok_world::havok_world_enable_contact_threshold(s_havok_world_option arg_0)
+void c_havok_world::havok_world_enable_contact_threshold(s_havok_world_option registration)
 {
 	if (!started)
 	{
 		started = true;
-		listening = arg_0.is_enabled;
+		listening = registration.is_enabled;
 		listener = new c_havok_contact_threshold_listener;
 		if (listening)
 		{

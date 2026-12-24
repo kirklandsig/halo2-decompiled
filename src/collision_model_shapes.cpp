@@ -1,10 +1,13 @@
+// @flags /O2 /Gr
+/* Builds the physics shapes of a collision model. map_construct_physics_shapes calls it for each one. */
+
 #include "base_definitions.h"
 #include "globals.h"
 
-// @flags /O2 /Gr
+void collision_bsp_construct_shapes(long storage, void *bsp);
 
-void collision_bsp_construct_shapes(long arg_1, void *arg_0);
-
+/* A permutation of a region: its BSPs (0x44 bytes each, the BSP itself at +4), and for each BSP 0x70 bytes in
+   bsp_trees, where its shapes are built. */
 struct s_permutation_physics_shapes
 {
     byte field_0[8];
@@ -27,22 +30,22 @@ struct s_collision_model_regions_view
     s_collision_model_region *regions;
 };
 
-// Walks all regions and permutations of a collision model and builds the physics shapes for each BSP.
+// Builds the shapes of every BSP in every region and permutation of a collision model.
 // @retail 0x2122b0
-void collision_model_construct_shapes(long arg_0)
+void collision_model_construct_shapes(long tag_index)
 {
-    s_collision_model_regions_view *local_0 = (s_collision_model_regions_view *)g_tag_instances[arg_0 & 0xffff].bytes;
-    for (long local_1 = 0; local_1 < local_0->region_count; local_1++)
+    s_collision_model_regions_view *model = (s_collision_model_regions_view *)g_tag_instances[tag_index & 0xffff].bytes;
+    for (long region_index = 0; region_index < model->region_count; region_index++)
     {
-        s_collision_model_region *local_2 = &local_0->regions[local_1];
-        for (long local_3 = 0; local_3 < local_2->permutation_count; local_3++)
+        s_collision_model_region *region = &model->regions[region_index];
+        for (long permutation_index = 0; permutation_index < region->permutation_count; permutation_index++)
         {
-            s_permutation_physics_shapes *local_4 = &local_2->permutations[local_3];
-            for (long local_5 = 0; local_5 < local_4->bsp_tree_count; local_5++)
+            s_permutation_physics_shapes *permutation = &region->permutations[permutation_index];
+            for (long bsp_index = 0; bsp_index < permutation->bsp_tree_count; bsp_index++)
             {
-                byte *blocks = local_4->bsps;
+                byte *blocks = permutation->bsps;
 
-                collision_bsp_construct_shapes((long)(local_4->bsp_trees + local_5 * 0x70), blocks + local_5 * 0x44 + 4);
+                collision_bsp_construct_shapes((long)(permutation->bsp_trees + bsp_index * 0x70), blocks + bsp_index * 0x44 + 4);
             }
         }
     }

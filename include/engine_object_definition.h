@@ -1,6 +1,5 @@
-/* ENGINE_OBJECT_DEFINITION.H: the multiplayer globals tag and the definitions
-   of the objects the engines create from it (src/ctf_assault.cpp and
-   src/hill_and_territories.cpp) */
+/* The multiplayer globals tag and the tags of the objects that the game engines create from it: the flag, the
+   bomb and the ball (src/ctf_assault.cpp, src/hill_and_territories.cpp and src/team_ball_scoring.cpp). */
 
 #ifndef ENGINE_OBJECT_DEFINITION_H
 #define ENGINE_OBJECT_DEFINITION_H
@@ -8,7 +7,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-/* the engine's constants in the multiplayer globals tag */
+/* the constants of the game engines in the multiplayer globals tag */
 struct s_ctf_constants
 {
 	byte unknown00[0xc4];
@@ -35,6 +34,7 @@ struct s_mp_globals_tag
 	s_mp_globals_block *block;
 };
 
+/* the block of the multiplayer globals tag */
 static inline s_mp_globals_block *mp_globals_block()
 {
 	long index = g_globals_tag->index;
@@ -46,10 +46,10 @@ enum e_engine_object
 {
 	_engine_object_flag,
 	_engine_object_bomb,
-	_engine_object_held_item
+	_engine_object_held_item /* the ball */
 };
 
-/* the definition of one of the engine's objects, NONE without an engine */
+/* the tag index of one of the engines' objects (e_engine_object), NONE while no game engine is active */
 static inline long engine_object_definition(long object)
 {
 	long definition_index = NONE;

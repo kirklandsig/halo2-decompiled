@@ -1,3 +1,5 @@
+// Joint solvers use these helpers to rotate local axes into world space and measure alignment errors.
+
 #ifndef HAVOK_JOINT_SOLVER_H
 #define HAVOK_JOINT_SOLVER_H
 #include "havok_constraint_types.h"
@@ -8,7 +10,7 @@ struct s_havok_joint_solver_pair { long body_a, body_b; };
 void __cdecl havok_solver_begin_joint(s_havok_joint_solver_pair const *, s_havok_joint_operation_cursors *, long, long);
 float __cdecl havok_approximate_atan2(float y, float x);
 
-// A body's motion pointer is at +0x3c; its world transform begins at +0x80.
+// The body stores its motion pointer at offset 0x3c. The world transform starts 0x80 bytes into the motion.
 struct s_havok_joint_body_view
 {
 	unsigned char unknown00[0x3c];

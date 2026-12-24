@@ -1,16 +1,14 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the closest points of an edge of one
-// box and an edge of another (each picked by its axis and the signs of a
-// corner): found only where both edges' closest points lie strictly inside
-// the edges, the edges are not parallel, and the boxes are within the
-// tolerance; the normal points away from the first box.
+// Havok (third-party physics library): finds where an edge of one box and an edge of another come closest to
+// each other, and whether that makes a contact.
 #include "havok_box_corners.h"
 #include <math.h>
 #include <xmmintrin.h>
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
-// the smallest step from one, kept in the data section
+// The difference between 1 and the next larger float. It is a variable and not a constant, as in the
+// original.
 float g_havok_box_edge_epsilon = 1.1920929e-07f;
 
 struct s_havok_box_feature_result
@@ -23,8 +21,9 @@ struct s_havok_box_feature_result
 	}
 };
 
-// the closest points of two features, their normal and distance, and the
-// features' keys: the low nibble an axis, the high nibble a corner
+// A contact of two edges in the first box's frame: the point on the first box's edge, the normal and the
+// distance. kind and second_edge_key name the edges of the first and the second box: the axis the edge runs
+// along in bits 0 to 3 and a corner it starts from in bits 4 to 6 (a set bit is the negative end of an axis).
 struct s_havok_box_contact_candidate
 {
 	__m128 first_point;
@@ -36,21 +35,20 @@ struct s_havok_box_contact_candidate
 	unsigned short second_edge_key;
 };
 
-// a vector of four copies of a float
+// Copies a float into all four components of a vector.
 inline __m128 havok_box_edge_broadcast_length(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// the dot product of two vectors' first three terms, in the first term
+// Gives the dot product of the first three components, in the first component of the result.
 __forceinline __m128 havok_box_edge_dot3(__m128 const &a, __m128 const &b)
 {
 	__m128 const product = _mm_mul_ps(a, b);
 	return _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product));
 }
 
-// the first term of a vector
 __forceinline float havok_box_edge_first_component(__m128 const &value)
 {
 	float result;
@@ -65,8 +63,8 @@ __forceinline __m128 havok_box_edge_cross(__m128 const &a, __m128 const &b)
 		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xd2), _mm_shuffle_ps(b, b, 0xc9)));
 }
 
-// one over the square root of the first term, refined by a Newton step, in
-// all four terms
+// Gives one over the square root of the first component, in all four components: the processor's estimate,
+// refined by one Newton step.
 __forceinline __m128 havok_box_edge_inverse_sqrt(__m128 const &value)
 {
 	__m128 const estimate = _mm_rsqrt_ss(value);
@@ -75,8 +73,9 @@ __forceinline __m128 havok_box_edge_inverse_sqrt(__m128 const &value)
 	return _mm_shuffle_ps(refined, refined, 0);
 }
 
-// a pair of boxes: their half extents, the tolerances, and the second box's
-// placement in the first's frame
+// The query of a pair of boxes: their half extents, the distance within which they count as touching
+// (tolerance), the least length the cross product of two edges must have for them not to count as parallel
+// (minimum_length), and the second box's transform in the first box's frame.
 class c_havok_box_contact_generator
 {
 public:
@@ -93,7 +92,11 @@ public:
 	s_havok_box_feature_result havok_box_find_edge_contact(s_havok_box_contact_candidate *feature);
 };
 
-// Finds a contact within tolerance when the closest points lie inside two nonparallel box edges.
+// Finds the contact of the two edges that kind and second_edge_key name. There is none when the closest
+// points are not strictly inside both edges, the edges are parallel, or the distance is above the tolerance;
+// the distance is negative where the boxes overlap. The normal written points from the second box toward the
+// first, and second_point is left as it was. The keys must name the corner at the positive end of the first
+// box's edge and the one at the negative end of the second's.
 // @retail 0x306f80
 s_havok_box_feature_result c_havok_box_contact_generator::havok_box_find_edge_contact(s_havok_box_contact_candidate *feature)
 {

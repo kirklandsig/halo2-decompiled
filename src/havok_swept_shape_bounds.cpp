@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a shape wrapper's bounding box: the
-// wrapped shape's box, swept by its body's velocity over a time step.
+// The bounding box covers the child at both ends of the body's linear motion over one time step.
 #include <xmmintrin.h>
 #include "havok_swept_shape.h"
 
@@ -37,6 +36,7 @@ struct s_havok_swept_shape_owner
 	s_havok_body_linear_motion *motion;
 };
 
+// Without an owner in a world, the bounds remain those of the child.
 // @retail 0x2dbe10
 void c_havok_swept_shape::get_bounds(void *transform, float tolerance, s_havok_swept_bounds *out)
 {

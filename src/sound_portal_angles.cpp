@@ -1,8 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
+/* Works out from which directions a listener hears a sound environment that lies behind a cluster portal.
+   The angles turn and widen as the listener comes up to the portal and passes through it. */
+
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include <math.h>
 
+/* A portal between two clusters: a disk around the opening. */
 struct s_sound_portal
 {
 	short clusters[2];
@@ -24,6 +28,8 @@ struct s_sound_listener_rotation
 	matrix3x3 rotation;
 };
 
+/* The azimuths, in radians, between which the environment is heard. The horizontal scale is largest for a
+   portal level with the listener, the vertical one for a portal straight above or below. */
 struct s_sound_portal_angles
 {
 	real lower;
@@ -37,10 +43,13 @@ struct s_bsp3d_disk;
 real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner, s_bsp3d_disk const *disk, point3f const *point);
 real arccosine_clamped(real cosine);
 
-// Computes the portal azimuth range and horizontal and vertical scales in listener space.
+// Finds the azimuth range and the scales in the listener's axes. With reverse set, the listener is inside
+// the environment and the portal leads out of it. Without a portal, or with the portal at least radius away,
+// the range is the full circle, at horizontal scale 1 inside the environment and 0 outside.
 // @retail 0x18ab70
 void sound_portal_compute_angles(s_sound_listener_rotation const *listener, s_sound_portal_bsp const *bsp, long portal_index, point3f const *point, real radius, bool reverse, s_sound_portal_angles *angles)
 {
+	/* Written this way to match the original's code. */
 	point3f const *const *point_reference = &point;
 	if (portal_index != NONE)
 	{
@@ -58,6 +67,7 @@ void sound_portal_compute_angles(s_sound_listener_rotation const *listener, s_so
 		direction.k = listener->rotation.up.k * k + listener->rotation.up.j * j + listener->rotation.up.i * i;
 		if (radius > distance)
 		{
+			/* From inside, the environment lies away from the portal; from outside, toward it. */
 			if (reverse)
 				distance = -distance;
 			else
@@ -68,6 +78,8 @@ void sound_portal_compute_angles(s_sound_listener_rotation const *listener, s_so
 			}
 			real ratio = distance / (radius > 0.001f ? radius : 0.001f);
 			ratio = ratio < -1.0f ? -1.0f : (ratio > 1.0f ? 1.0f : ratio);
+			/* The half width is a quarter turn at the portal. It grows to half a turn at the radius inside
+			   and fades to nothing at the radius outside. */
 			real sphere_angle = arccosine_clamped(ratio);
 			real disk_angle = (real)atan2(portal->radius, distance);
 			real azimuth = (real)atan2(direction.j, direction.i);

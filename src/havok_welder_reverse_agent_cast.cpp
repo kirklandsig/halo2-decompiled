@@ -1,14 +1,13 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a query with the first side
-// replaced by the child of the shape that wraps it, and the two sides the
-// other way round.
+// The tree agent needs the unwrapped tree second. When the first body wraps the tree,
+// the convex welder swaps the bodies and reverses the cast direction.
 #include "havok_agent_queries.h"
 #include "havok_wrapped_shape_queries.h"
 #include "havok_reversed_cast.h"
 
-// the query with the first side replaced by the child of the shape that wraps
-// it, and the two sides the other way round: its direction turned around, and
-// each collector wrapped in one that turns its results back
+// The collectors use the original direction to put hits back in the caller's frame.
+// They restore the body order and reverse the normals. The optional second collector
+// receives contacts at the starting position.
 // @retail 0x2f9f20
 void c_havok_tree_linear_cast::havok_reversed_convex_welder_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {

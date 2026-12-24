@@ -1,3 +1,8 @@
+// @flags /O2 /Gr
+/* The effects image, which gives the sound processor its effects. The file loads it, tells which mix bins and
+   effects the sound effects of the tags use, and puts back the settings of the effects that sounds have
+   changed. */
+
 #include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
@@ -5,10 +10,7 @@
 #include "movie_player.h"
 #include "network_voice.h"
 
-// @flags /O2 /Gr
 #include "pool_storage.h"
-
-/* SOUND_EFFECTS_IMAGE.CPP: the voice and sound settings and their string ids */
 
 /* network_voice.cpp */
 void voice_xhv_dispose(c_voice_xhv *xhv);
@@ -17,8 +19,7 @@ void voice_start_engine(void);
 /* the sound driver (sound_driver_voices_and_fades.cpp) */
 short sound_driver_voice_new(dword flags, dword input_mixbin);
 
-/* the effects whose mix bins the DSP image routes, and the parameter of each
-   that holds its input mix bin */
+/* an effect, and which entry of its input_mixbins to use */
 struct s_effect_mixbin
 {
 	long effect;
@@ -34,8 +35,8 @@ const s_effect_mixbin g_sound_effect_input_mixbin_table[5] =
 	{ 0xe, 1 },
 };
 
-/* an effect's state as IDirectSound_GetEffectData reads it: its memory, then
-   its input mix bin addresses */
+/* the start of an effect's state, as the sound device returns it: its memory, then the addresses of its
+   input mix bins */
 struct s_effect_state
 {
 	DWORD scratch_offset;
@@ -46,7 +47,8 @@ struct s_effect_state
 	DWORD input_mixbins[10];
 };
 
-/* the mix bin whose address in the given range this is, or NONE */
+/* The number of the mix bin at an address, or NONE if it is not in the given range. The buffer of a bin has
+   32 words. */
 static inline long mixbin_from_address(dword address, dword first, dword last)
 {
 	long result = NONE;
@@ -64,7 +66,8 @@ static inline long mixbin_from_address(dword address, dword first, dword last)
 	return result;
 }
 
-/* creates a voice for each effect input mix bin of the DSP image */
+/* Creates a voice that reads the input mix bin of effect 1. The other effects of the table are looked up too,
+   but the last test lets only effect 1 through. Does nothing if the image does not have 15 effects. */
 // @retail 0x191420
 void sound_effects_create_input_voices(LPDIRECTSOUND direct_sound)
 {
@@ -86,6 +89,7 @@ void sound_effects_create_input_voices(LPDIRECTSOUND direct_sound)
 		}
 	}
 }
+
 // Gets the mix bin an effect of the given name plays into, or NONE.
 // @retail 0x1914f0
 long sound_effect_get_mixbin(long string_handle)
@@ -117,7 +121,8 @@ long sound_effect_get_mixbin(long string_handle)
 	return result;
 }
 
-// Gets a mask of the processor effects a named sound effect uses, for one speaker or for all.
+// Gets a mask of the processor effects that a named sound effect uses, bit n for effect n. index is a
+// speaker from 0 to 3, or NONE for all; only the name 0x11000138 has effects for single speakers.
 // @retail 0x191660
 dword sound_effect_get_dsp_mask(long string_handle, long index)
 {
@@ -167,7 +172,8 @@ dword sound_effect_get_dsp_mask(long string_handle, long index)
 
 s_voice_effects *g_sound_effects_image;
 
-// Puts the saved settings back into the four speaker effects and marks none of them as in use.
+// Puts the saved settings back into the four speaker effects, 4 to 7, and marks none of them as in use. The
+// original tests the image for NULL only after it has used it.
 // @retail 0x191270
 void sound_effects_restore_defaults(void)
 {
@@ -184,7 +190,8 @@ void sound_effects_restore_defaults(void)
 	}
 }
 
-// Puts the saved settings back into the speaker effects that were in use before and are not any more.
+// Puts the saved settings back into the speaker effects that sounds changed in the last frame but not in this
+// one. sound_driver_end_frame calls it.
 // @retail 0x191550
 void sound_effects_restore_unused(void)
 {
@@ -203,7 +210,8 @@ void sound_effects_restore_unused(void)
 	g_sound_effects_image->changed = 0;
 }
 
-/* downloads the DSP image again, with the voice engine stopped */
+/* Loads the effects image into the sound processor again, after a reset of the processor or from a script.
+   The voice engine is stopped before and started again after. */
 // @retail 0x1915f0
 void sound_effects_reload_image(void)
 {
@@ -223,9 +231,9 @@ void sound_effects_reload_image(void)
 		XFreeSection("DSPImage");
 	}
 }
-/* the static memory pool (sound_driver_voices_and_fades.cpp) */
 
-// Downloads the effects image to the sound processor and saves the settings of its four speaker effects.
+// Loads the effects image into the sound processor and saves the settings of its four speaker effects. The
+// memory for them comes from the static memory pool. False when the image cannot be loaded.
 // @retail 0x191300
 bool sound_effects_load_image(LPDIRECTSOUND direct_sound)
 {

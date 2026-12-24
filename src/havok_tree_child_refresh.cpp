@@ -1,14 +1,12 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): bringing the objects kept for a
-// wrapped collection's children up to date, with the two sides the other way
-// round: a new object for each newly accepted child, the kept object told
-// about each child still accepted, and the object of each child no longer
-// accepted let go and replaced by the empty one. Then sorting keys, and the
-// array of 12-byte elements whose storage comes from the stack area.
+// A change to the collision filter can enable or disable a child without changing which
+// bounds overlap. The tree agent keeps the same keys and updates the agent for each one.
+// When the agent rebuilds the list, it merges sorted keys into temporary storage.
 #include "havok_bounded_pair_agent.h"
 #include "havok_tree_agent_filter.h"
 
-// Creates, updates or releases each child agent according to the current collision filter.
+// The tree agent creates agents for newly accepted children and refreshes those still accepted.
+// Each new agent shares the pair's contact manager. Rejected children use the shared empty agent.
 // @retail 0x2e9210
 void c_havok_bounded_pair_agent::havok_tree_agent_update_filter(s_havok_tree_type_view **other, s_havok_tree_body_view const *description, s_havok_tree_filter_context const *context)
 {
@@ -27,13 +25,13 @@ void c_havok_bounded_pair_agent::havok_tree_agent_update_filter(s_havok_tree_typ
 			s_havok_tree_child_agent *agent = (s_havok_tree_child_agent *)elements.data[i].agent;
 			if ((s_havok_empty_agent_storage *)agent == havok_get_empty_pair_agent())
 			{
-				long arg_3 = value;
+				long contact_manager = value;
 				s_havok_tree_agent_dispatcher *table = context->dispatcher;
 				long first = (*other)->type();
 				long second = ((s_havok_tree_type_view *)child.key)->type();
 				s_havok_tree_child_factory handler = table->handlers[first][second];
 				s_havok_child_agent_entry *destination = &elements.data[i];
-				destination->agent = handler(other, &child, context, arg_3);
+				destination->agent = handler(other, &child, context, contact_manager);
 			}
 			else
 			{
@@ -53,7 +51,7 @@ void c_havok_bounded_pair_agent::havok_tree_agent_update_filter(s_havok_tree_typ
 	}
 }
 
-// Sorts a range of child keys from low to high.
+// The merge with the old agent list needs ascending keys. Both ends of the range are inclusive.
 // @retail 0x2e9360
 void __cdecl havok_child_keys_sort_range(unsigned long *keys, int low, int high, s_havok_child_key_order order)
 {
@@ -92,8 +90,7 @@ void __cdecl havok_child_keys_sort_range(unsigned long *keys, int low, int high,
 	}
 }
 
-// a block from the top of the allocator's stack area, or from its slot 9 when
-// the area is too small
+// If the stack has too little space, allocator slot 9 supplies an overflow block.
 inline void *havok_stack_area_allocate(long size)
 {
 	c_havok_memory_allocator *memory = g_havok_block_allocator;
@@ -108,7 +105,8 @@ inline void *havok_stack_area_allocate(long size)
 	return block;
 }
 
-// Reserves temporary space for child agent entries on the allocator stack and returns it on destruction.
+// The stack allocation rounds the space for 12-byte entries up to a multiple of 16 bytes.
+// The high bit keeps the base array from freeing the stack block.
 // @retail 0x2e93e0
 s_havok_stack_child_agents::s_havok_stack_child_agents(long capacity)
 {
@@ -119,7 +117,7 @@ s_havok_stack_child_agents::s_havok_stack_child_agents(long capacity)
 	stack_capacity = capacity;
 }
 
-// Reserves temporary space for child agent entries on the allocator stack and returns it on destruction.
+// The original block still belongs to the stack even if the array has grown into a larger block.
 // @retail 0x2e9480
 s_havok_stack_child_agents::~s_havok_stack_child_agents()
 {

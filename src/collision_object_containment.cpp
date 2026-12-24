@@ -1,12 +1,15 @@
 // @flags /O2 /arch:SSE /Gr
-/* COLLISION_OBJECT_CONTAINMENT.CPP: tests a point against each shape of a lookup (built
-   with SSE, apart from its neighbours in havok_bsp_surface_keys.cpp) */
+/* Tells whether a point lies inside the collision model of an object, in the pose and with the permutations
+   that the object has at the moment. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_bsp_surface_keys.h"
 
 struct s_table;
+/* Goes through the BSPs of a collision model: in each region (group) those of the permutation (sub) that is
+   chosen in bytes. position packs the place of current: first is the node that the BSP moves with, and item
+   its index in the permutation. */
 struct s_iterator
 {
 	s_table *table;
@@ -33,7 +36,9 @@ struct s_bsp3d;
 void collision_model_bsp_iterator_initialize(dword id, s_mix_output *output, s_mix_source *source, signed char *indices);
 long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
-// Transforms the point into each selected node frame and returns true if any BSP places it in solid space.
+// Moves the point into the space of each BSP's node and looks for its leaf there; a point without a leaf is
+// in solid space. For a node of scale 0 the origin is tested instead. lookup_reference is there to match the
+// original's code.
 // @retail 0x1efdc0
 bool collision_model_is_point_inside(s_lookup *lookup, const point3f *point)
 {

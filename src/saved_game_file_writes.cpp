@@ -1,16 +1,18 @@
 // @flags /O2 /Ob1 /Gr
+// A save write uses the existing directory unless a new display name requires a copy first.
+
 #include "base_definitions.h"
 #include "saved_game_file_tasks.h"
 
 struct s_saved_game_file;
 struct s_saved_game_file_location;
 extern void *g_saved_game_storage_cache;
-bool saved_game_file_get_location(long arg_1, void *arg_0);
-bool saved_game_has_name_change(long arg_0, word const *arg_1);
-void __stdcall saved_game_file_acquire_lock(long arg_0, bool **arg_1);
-s_saved_game_file *saved_game_file_new(s_saved_game_file *arg_0, long arg_1, s_saved_game_file_location const *arg_2);
-s_saved_game_file *saved_game_file_new_from_id(s_saved_game_file *arg_0, long arg_1, wchar_t const *arg_2, s_saved_game_file_location const *arg_3, void *arg_4, bool *arg_5);
-bool saved_game_file_copy_begin(void *arg_0, dword arg_1, bool arg_2, s_saved_game_file_task *arg_3);
+bool saved_game_file_get_location(long file_index, void *location);
+bool saved_game_has_name_change(long file_index, word const *name);
+void __stdcall saved_game_file_acquire_lock(long file_index, bool **lock);
+s_saved_game_file *saved_game_file_new(s_saved_game_file *file, long flags, s_saved_game_file_location const *location);
+s_saved_game_file *saved_game_file_new_from_id(s_saved_game_file *file, long flags, wchar_t const *display_name, s_saved_game_file_location const *location, void *buffer, bool *done);
+bool saved_game_file_copy_begin(void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task);
 
 struct s_saved_game_write_location
 {
@@ -20,44 +22,45 @@ struct s_saved_game_write_location
     byte field_3c[4];
 };
 
+// The inline depth is set here to match the original's code.
 #pragma inline_depth(1)
-// Queues a write to a saved file, locking it for a copy to a new directory if the display name changed.
+// A rename holds the file lock while the copy task uses the shared buffer in the save cache.
 // @retail 0x2173d0
-bool saved_game_file_write_async(long arg_0, wchar_t const *arg_1, void *arg_2, dword arg_3, s_saved_game_file_task *arg_4)
+bool saved_game_file_write_async(long file_index, wchar_t const *new_name, void *buffer, dword size, s_saved_game_file_task *task)
 {
-    (void)&arg_2;
-    (void)&arg_3;
-    (void)&arg_4;
-    bool local_0 = false;
-    s_saved_game_file_task *local_2 = arg_4;
-    s_saved_game_write_location local_1;
-    local_1.directory_path[0] = 0;
-    local_1.display_name[0] = 0;
-    if (saved_game_file_get_location(arg_0, &local_1))
+    (void)&buffer;
+    (void)&size;
+    (void)&task;
+    bool queued = false;
+    s_saved_game_file_task *write_task = task;
+    s_saved_game_write_location location;
+    location.directory_path[0] = 0;
+    location.display_name[0] = 0;
+    if (saved_game_file_get_location(file_index, &location))
     {
-        s_saved_game_file *local_5;
-        if (saved_game_has_name_change(arg_0, (word const *)arg_1))
+        s_saved_game_file *file;
+        if (saved_game_has_name_change(file_index, (word const *)new_name))
         {
             if (!g_saved_game_storage_cache)
-                goto local_4;
-            bool *local_3;
-            saved_game_file_acquire_lock(arg_0, &local_3);
-            s_saved_game_file *local_6 = (s_saved_game_file *)((byte *)local_2 + 8);
-            if (!local_6)
-                goto local_4;
-            local_5 = saved_game_file_new_from_id(local_6, arg_0, arg_1, (s_saved_game_file_location const *)&local_1, (byte *)g_saved_game_storage_cache + 0x4bf00, local_3);
+                goto return_result;
+            bool *lock_free;
+            saved_game_file_acquire_lock(file_index, &lock_free);
+            s_saved_game_file *file_storage = (s_saved_game_file *)((byte *)write_task + 8);
+            if (!file_storage)
+                goto return_result;
+            file = saved_game_file_new_from_id(file_storage, file_index, new_name, (s_saved_game_file_location const *)&location, (byte *)g_saved_game_storage_cache + 0x4bf00, lock_free);
         }
         else
         {
-            s_saved_game_file *local_6 = (s_saved_game_file *)((byte *)local_2 + 8);
-            if (!local_6)
-                goto local_4;
-            local_5 = saved_game_file_new(local_6, arg_0, (s_saved_game_file_location const *)&local_1);
+            s_saved_game_file *file_storage = (s_saved_game_file *)((byte *)write_task + 8);
+            if (!file_storage)
+                goto return_result;
+            file = saved_game_file_new(file_storage, file_index, (s_saved_game_file_location const *)&location);
         }
-        if (local_5)
-            local_0 = saved_game_file_copy_begin(arg_2, arg_3, false, local_2);
+        if (file)
+            queued = saved_game_file_copy_begin(buffer, size, false, write_task);
     }
-local_4:
-    return local_0;
+return_result:
+    return queued;
 }
 #pragma inline_depth(255)

@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* PLAYER_HINT_CONDITIONS.CPP: whether a unit request can start, and whether it should
-   end (built with SSE, apart from its neighbours in player_hints.cpp) */
+/* The conditions of the 32 control hints: when each may be shown to a local player, and when the player has
+   done what it asks for. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,7 +9,7 @@
 #include "object_tag_definitions.h"
 #include <xmmintrin.h>
 
-/* a player (g_player_records, 0x21c bytes): +0x28 is its local player slot */
+/* a player (g_player_records, 0x21c bytes) */
 struct s_player_request_view
 {
 	byte unknown00[0x28];
@@ -21,6 +21,7 @@ struct s_player_request_view
 	byte unknownc1[0x21c - 0xc1];
 };
 
+/* a recorded unit request: when, its type and its result */
 struct s_time_entry
 {
 	long time;
@@ -28,14 +29,18 @@ struct s_time_entry
 	short b;
 };
 
+/* a hint's state (see player_hint_update) and the ticks left in it */
 struct s_request_transition
 {
 	short state;
 	short ticks;
 };
 
-/* a local player's state in g_player_request_globals (src/player_request_state.cpp), 0x1b0 bytes:
-   the four last unit requests at +0x150 */
+/* A local player's state in g_player_request_globals (0x1b0 bytes). The functions below also read it by
+   offset: +0x80 the active hint, +0x88 the player's action of this tick (its buttons, then yaw and pitch,
+   the interaction bits at +0xa4), +0x140 the kind of the interaction target, +0x144 its object, +0x148 how
+   often the player let go of the interaction button at it, +0x14c the hands it offers, +0x1a0 whether the
+   start values of the active hint are stored, +0x1a4 those values (angles or a position). */
 struct s_local_player_state_view
 {
 	s_request_transition transitions[32];
@@ -57,6 +62,7 @@ struct s_local_player_state_view
 struct s_player_request_globals;
 extern s_player_request_globals *g_player_request_globals;
 
+/* a hint in the HUD settings tag */
 struct s_player_hint_definition
 {
 	long value;
@@ -128,6 +134,7 @@ long unit_inventory_weapon_index(long unit_index, short weapon_index);
 bool vehicle_is_performing_trick(long vehicle_index);
 bool game_engine_is_team_game(void);
 
+/* the angle turned from the previous one, within half a turn either way */
 PRIVATE __forceinline real request_angle_delta(real angle, real previous)
 {
  real delta = angle - previous;
@@ -158,15 +165,22 @@ struct s_damage_object;
 void attached_unit_iterator_begin(long object_index, s_unit_child_iterator *iterator);
 s_damage_object *attached_unit_iterator_next(s_unit_child_iterator *iterator);
 
-/* the unit behind an object index, a macro like request_weapon below: as an inline function its result stayed a
-   compiler temporary in case 16's last weapon lookup, which took the dying headers register */
+/* The object of an index. This and request_weapon are macros to match the original's code. */
 #define request_unit(object_index, headers) \
  (*(byte **)((headers) + ((object_index) & 0xffff) * 12 + 8))
 
+/* the weapon in the player's main hand (slot 0) or other hand (slot 1), or -1 */
 #define request_weapon(player, slot, headers) \
  unit_inventory_weapon_index((player)->unit_index, *(signed char *)(request_unit((player)->unit_index, (headers)) + 0x212 + (slot)))
 
-// Tests whether a hint applies to the current player, equipment, surroundings and prior progress.
+// Tells whether a hint fits what a local player is doing now. A hint whose definition has bit 0 at +0x10 set
+// is not for multiplayer games. The hints, by number:
+// 0 and 31 the light or camouflage button, 1 crouch (all three asked for by scripts); 2 look to both sides;
+// 4 leave a passenger seat when nobody drives; 5 use a device; 6 enter a vehicle; 7 pick up a weapon, 8 a
+// second one; 9 fire the second weapon; 10 look and 11 drive in a vehicle; 12 look and 13 walk on foot;
+// 14 stop zooming; 15 kill with a weapon, 17 with a grenade, 18 with a melee attack; 16 zoom; 20 board an
+// enemy vehicle; 21 and 22 let the shield recharge; 23 reload; 24 to 29 the controls of a vehicle type;
+// 30 talk to the team. Hints 3 and 19 are never shown.
 // @retail 0x1e7ab0
 bool player_hint_can_start(long local_index, long type)
 {
@@ -185,6 +199,7 @@ bool player_hint_can_start(long local_index, long type)
    byte *unit = request_unit(unit_index, g_object_headers->data);
    switch (type)
    {
+   /* a hint that measures a change stores its start values anew when it becomes active (byte +0x1a0) */
    case 10:
     if (!cutscene_is_playing() && *(short *)(unit + 0x1fc) != NONE && *(long *)(unit + 0x14) != NONE && player_is_driving_vehicle_type(unit_index, NONE, true))
     { result = true; if (*(long *)(data + 0x80) != 10) data[0x1a0] = false; }
@@ -208,7 +223,7 @@ bool player_hint_can_start(long local_index, long type)
     if (!cutscene_is_playing() && player_hint_is_complete(local_index, 12) && *(long *)(unit + 0x14) == NONE)
     { result = true; if (*(long *)(data + 0x80) != 2) data[0x1a0] = false; }
     break;
-   case 4:
+   case 4: /* in a seat that neither steers, fires nor boards, of a vehicle without a driver */
     if (!cutscene_is_playing())
     {
      long parent = *(long *)(unit + 0x14);
@@ -288,6 +303,8 @@ bool player_hint_can_start(long local_index, long type)
     if ((bool)(((dword)*(word *)(unit + 0x10a) >> 9) & 1))
      if (*(real *)(unit + 0xf0) < 0.25f || *(long *)(data + 0x80) == 21) result = true;
     break;
+   /* 5 to 8: the player let go of the interaction button at the target three times without result, or for a
+      second weapon, changed weapons three times in short order */
    case 5:
     if (*(word *)(data + 0x140) == 3 && *(word *)(data + 0x148) >= 3) result = true;
     break;
@@ -312,7 +329,9 @@ bool player_hint_can_start(long local_index, long type)
  }
  return result;
 }
-// Checks movement, button presses, recent requests and combat events for the action the hint calls for.
+
+// Tells whether a local player has done what a hint asks for (see player_hint_can_start for the hints). A
+// kill or a script's request counts for one hint only: the test clears it.
 // @retail 0x1e83c0
 bool player_hint_has_met_goal(long local_index, long type)
 {
@@ -329,7 +348,7 @@ bool player_hint_has_met_goal(long local_index, long type)
    byte *unit = *(byte **)(g_object_headers->data + (unit_index & 0xffff) * 12 + 8);
    switch (type)
    {
-   case 10:
+   case 10: /* 10 and 12: turned the view by more than 10 degrees */
     if (*(long *)(data + 0x80) == 10)
     {
      if (!data[0x1a0])
@@ -347,7 +366,7 @@ bool player_hint_has_met_goal(long local_index, long type)
      }
     }
     break;
-   case 11:
+   case 11: /* 11 and 13: moved by more than half a unit of length */
     if (*(long *)(data + 0x80) == 11)
     {
      if (!data[0x1a0])
@@ -403,7 +422,7 @@ bool player_hint_has_met_goal(long local_index, long type)
     }
     break;
    case 14: if (unit_current_magnification_step(unit_index) == NONE) result = true; break;
-   case 2:
+   case 2: /* turned more than 20 degrees to each side of the start; +0x1ac and +0x1ad note which are done */
     if (*(long *)(data + 0x80) == 2)
     {
      if (!data[0x1a0])
@@ -421,6 +440,7 @@ bool player_hint_has_met_goal(long local_index, long type)
      }
     }
     break;
+   /* 4, 6 and 20: the unit left (0x1d), entered (0x1c) or boarded (0x1f) a vehicle within the last second */
    case 4: if (player_request_is_recent(state->requests, 0x1d, g_game_time_globals->ticks_per_second)) result = true; break;
    case 15: if (state->weapon_kill_ticks > 0) { result = true; state->weapon_kill_ticks = 0; } break;
    case 18: if (state->melee_kill_ticks > 0) { result = true; state->melee_kill_ticks = 0; } break;
@@ -441,7 +461,7 @@ bool player_hint_has_met_goal(long local_index, long type)
      }
     }
     break;
-   case 16:
+   case 16: /* zoomed for more than half a second */
     if (*(long *)(data + 0x80) == 16)
     {
      if (!data[0x1a0]) { data[0x1a0] = true; *(long *)(data + 0x1a4) = 0; }

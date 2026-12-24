@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
+// The smallest diagonal entry of the inverse inertia tensor sets the sphere's response about every axis.
 #include "sphere_motion.h"
-// Havok (third-party physics library): setting a value to the smallest of
-// three in a description.
 
 struct s_havok_inverse_inertia_diagonal
 {

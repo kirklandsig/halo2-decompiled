@@ -1,14 +1,14 @@
+// @flags /O2 /arch:SSE /Gr
+/* How loud a sound is: by its distance, and at each speaker by the direction it comes from. */
+
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include <math.h>
 
-// @flags /O2 /arch:SSE /Gr
-
-/* SOUND_SPEAKER_GAINS.CPP: real helpers */
-
 real real_inverse_lerp_clamped(real a, real b, real c, bool flag);
 
-// Computes how loud a sound is at a distance, from its minimum and maximum distances.
+// Returns the gain of a sound at the distance c, from 0 to 1. It is 1 up to the minimum distance a, then
+// falls with the distance, and reaches 0 at the maximum distance b.
 // @retail 0x192d70
 real sound_distance_get_gain(real a, real b, real c)
 {
@@ -21,8 +21,8 @@ real sound_distance_get_gain(real a, real b, real c)
 	return pre_ratio_scale * (a / maximum);
 }
 
-/* the five speaker directions: front left, front right, back left, back
-   right and center */
+/* The directions of the five speakers: front left, front right, back left, back right and center. The center
+   one is shorter than the others. */
 static point3f const g_sound_speaker_direction_table[5] =
 {
 	{ 0.7071067690849304f, 0.7071067690849304f, 0.0f },
@@ -32,7 +32,9 @@ static point3f const g_sound_speaker_direction_table[5] =
 	{ 0.7071067690849304f, 0.0f, 0.0f },
 };
 
-// Computes how loud a sound from a direction is at one of the five speakers, from 0 to 1.
+// Returns the gain of one of the five speakers for a sound from a direction, or 1 for any other speaker
+// number. With linear set it is 1 minus the square of half the distance d between the ends of the two
+// directions, and otherwise exp(-0.2 * 2^d).
 // @retail 0x192b90
 real sound_speaker_get_gain(point3f const *direction, long speaker, bool linear)
 {
@@ -69,7 +71,8 @@ real sound_speaker_get_gain(point3f const *direction, long speaker, bool linear)
 	return 1.0f - attenuation;
 }
 
-// Computes how loud a sound from a direction is at the two front and the two back speakers.
+// Gets the gains of the front left, front right, back left and back right speakers for a sound from a
+// direction. The last value is stored on its own to match the original's code.
 // @retail 0x192ce0
 void sound_get_four_speaker_gains(point3f const *direction, real *gains, bool linear)
 {
@@ -84,7 +87,7 @@ void sound_get_four_speaker_gains(point3f const *direction, real *gains, bool li
 	return (void)(gains[3] = values[3]);
 }
 
-// Computes how loud a sound from a direction is at each of the five speakers, the center one included.
+// The same for all five speakers. The center one comes last.
 // @retail 0x192d40
 void sound_get_five_speaker_gains(point3f const *direction, real *gains, bool linear)
 {

@@ -1,14 +1,14 @@
 // @flags /O2 /Gr
-/* PHYSICAL_MEMORY_STAGES.CPP: the physical memory map: the game's physical
-   memory, from 0x61000 to 0x3145000, and the stack of stages that carve
-   it up (g_physical_memory_stages, globals.h) */
+/* Sets up the game's physical memory, the range from 0x61000 to 0x3145000 (about 49 MB), and the stack of
+   stages that share it out (physical_memory_stages.h). */
 
 #include "base_definitions.h"
 #include "physical_memory_stages.h"
 #include <xtl.h>
 #include <string.h>
 
-// Reserves the physical memory of the game and starts its first stage with all of it free.
+// Reserves the whole range and starts the first stage with all of it free. The result of the reservation is
+// not checked.
 // @retail 0x12b400
 void physical_memory_reserve_game_range(void)
 {

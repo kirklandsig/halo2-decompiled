@@ -1,3 +1,6 @@
+// Component snapshots describe springs, ball and socket joints and sliders.
+// The motion deactivator tracks how far a body moves and turns between sleep tests.
+
 #ifndef HAVOK_JOINT_TYPES_H
 #define HAVOK_JOINT_TYPES_H
 #include "havok_constraint_dependencies.h"
@@ -5,8 +8,7 @@
 
 void __cdecl havok_deactivator_free(void *block);
 
-// Description layouts follow the retail constructors and import/export copies.
-// The base occupies twelve bytes, followed by aligned vector fields.
+// The aligned pivot vectors follow a twelve-byte description base.
 struct c_component_joint_snapshot_3 : s_havok_rigid_constraint_description
 {
 	__m128 pivot_a, pivot_b;
@@ -26,10 +28,8 @@ struct c_component_joint_snapshot_5 : s_havok_rigid_constraint_description
 	c_component_joint_snapshot_5();
 };
 
-// The constraints those descriptions build. Retail's vtables (ball and socket
-// 0x41498c, spring 0x414b4c, prismatic 0x414ca4) give each one's result count
-// and kind; the ball and socket's validity slot is the shared havok_pair_agent_is_symmetric, which
-// always passes.
+// Each joint stores one result per solver row. The ball and socket validity check shares the
+// always-true implementation of havok_pair_agent_is_symmetric.
 class c_havok_ball_socket : public havok_rigid_constraint
 {
 public:
@@ -98,12 +98,13 @@ struct s_havok_sleep_test_result
 };
 class hkEntity;
 class c_havok_deactivation_shape;
-// The counted reference owns the shared out-of-line registry teardown.
-// These slots reuse the existing registry operations on the common prefix.
+
+// The counted base handles name lookup and cleanup in the shared registry.
 typedef c_havok_named_reference c_havok_deactivator_base;
-// Its vector fields make it 16-byte aligned, which is why the game's havok_component_add_to_world
-// allocates 0x70 bytes for the eight-byte subclass c_havok_object_deactivator.
-// Retail table 0x414abc has the five registry slots, two motion tests, and kind.
+
+// The virtual table has five registry entries followed by two sleep tests and the kind.
+// The vectors require 16-byte alignment. With eight more bytes in c_havok_object_deactivator,
+// havok_component_add_to_world allocates 0x70 bytes for the complete object.
 class c_havok_motion_deactivator : public c_havok_deactivator_base
 {
 public:

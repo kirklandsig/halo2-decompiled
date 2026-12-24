@@ -1,8 +1,7 @@
 #ifndef HAVOK_SWEPT_CHILD_REFERENCE_H
 #define HAVOK_SWEPT_CHILD_REFERENCE_H
-// Havok (third-party physics library): an object that holds a reference to
-// another and lets go of it when it is destroyed (0x2dbc40), freed with
-// tag 0x22 by its deleting destructor (0x2dbf90).
+// A swept shape holds a reference to its child until destruction. The deleting destructor
+// returns the wrapper's storage to the allocator with tag 0x22.
 #include "counted_reference_objects.h"
 #include "havok_referenced_objects.h"
 

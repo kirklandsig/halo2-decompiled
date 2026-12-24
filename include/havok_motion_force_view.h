@@ -1,10 +1,10 @@
+// Force callbacks and sweep interpolation use these fields of a 0x110-byte motion.
+// This view exposes only the data and methods those operations need.
+
 #ifndef HAVOK_MOTION_FORCE_VIEW_H
 #define HAVOK_MOTION_FORCE_VIEW_H
 #include "havok_motion_integration.h"
 
-// Layout read by the force callbacks and the swept-pose interpolation.
-// This is an accessed prefix, not a complete callable virtual interface.
-// Allocation sites establish the 0x110 extent.
 class c_havok_motion_force_view : public c_motion_fields
 {
 public:

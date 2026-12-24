@@ -1,6 +1,6 @@
 // @flags /O1 /Gr
-/* XBOX_IMAGE_LAUNCH.CPP: the demo disc's demos
-   and the content downloader, launched as other images */
+/* Leaving the game for another program: the demos and the content downloader on the disc, and the pages of
+   the console's dashboard. The launch functions do not return. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -13,14 +13,14 @@ bool file_ref_exists(s_file_path_record *file);
 void main_finish_background_work(void);
 void online_logon_end(void);
 
-/* whether the demos and the downloader are on the disc, and whether that
-   still has to be checked */
+/* whether the demos and the downloader are on the disc, and whether that still has to be checked */
 bool g_xbox_disc_demos_unchecked = true;
 bool g_xbox_disc_downloader_unchecked = true;
 bool g_xbox_disc_demos_found;
 bool g_xbox_disc_downloader_found;
 
-/* shuts the game down before another image is launched */
+/* Finishes the background work and keeps the picture on the screen before another program starts. The online
+   logon stays only for the dashboard's account management page (4). */
 // @retail 0x22376b
 void xbox_prepare_image_launch(long type)
 {
@@ -32,7 +32,7 @@ void xbox_prepare_image_launch(long type)
 	D3DDevice_PersistDisplay();
 }
 
-/* whether the disc has the demos */
+/* Tells whether the disc has the demos. The disc is only checked once. */
 // @retail 0x223784
 bool xbox_disc_has_demos(void)
 {
@@ -49,7 +49,7 @@ bool xbox_disc_has_demos(void)
 	return g_xbox_disc_demos_found;
 }
 
-/* launches the demos */
+/* Starts the demos if the disc has them. If that fails, the dashboard starts instead. */
 // @retail 0x2237d4
 void xbox_start_disc_demo_menu(void)
 {
@@ -66,7 +66,7 @@ void xbox_start_disc_demo_menu(void)
 	}
 }
 
-/* whether the disc has the downloader */
+/* Tells whether the disc has the downloader. The disc is only checked once. */
 // @retail 0x22382b
 bool xbox_disc_has_downloader(void)
 {
@@ -83,7 +83,7 @@ bool xbox_disc_has_downloader(void)
 	return g_xbox_disc_downloader_found;
 }
 
-// Launches the disc downloader if present and passes the saved online logon state when available.
+// Starts the downloader if the disc has it and passes on the online logon, if there is one.
 // @retail 0x22387b
 void xbox_launch_content_downloader(void)
 {
@@ -110,7 +110,8 @@ struct s_dashboard_launch_data
 	byte unused[MAX_LAUNCH_DATA_SIZE - sizeof(LD_LAUNCH_DASHBOARD)];
 };
 
-/* launches the dashboard at one of its pages */
+/* Starts the dashboard at a page: 0 main menu, 1 memory, 2 network configuration, 3 new account, 4 account
+   management, 5 online menu. The meaning of the context and the parameters depends on the page. */
 // @retail 0x2238f4
 void xbox_open_system_menu(long page, dword context, dword parameter1, dword parameter2)
 {

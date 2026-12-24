@@ -1,14 +1,12 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): an array of 48-byte elements whose
-// storage comes from the allocator's stack area: its constructor and
-// destructor (the same shape as the arrays in havok_axis_sweep.cpp).
+// The sphere contact welder gathers triangle contacts in a temporary array so it can discard
+// redundant contacts. Its overlap and distance queries pass through the wrapper to the child tree.
 #include "havok_referenced_objects.h"
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
 #include "havok_wrapped_shape_queries.h"
 
-// a block from the top of the allocator's stack area, or from its slot 9 when
-// the area is too small
+// If the stack has too little room, the allocator supplies an overflow block through slot 9.
 inline void *havok_triangle_contact_stack_allocate(long size)
 {
 	c_havok_memory_allocator *memory = g_havok_block_allocator;
@@ -28,6 +26,8 @@ struct s_havok_triangle_contact_slot
 	char bytes[0x30];
 };
 
+// The high bit marks borrowed storage. The low 31 bits count slots, including unused ones.
+// The array releases any storage it owns under allocation tag 0x12.
 struct s_havok_triangle_contact_array
 {
 	s_havok_triangle_contact_slot *data;
@@ -53,7 +53,8 @@ struct s_havok_triangle_contact_stack : s_havok_triangle_contact_array
 	~s_havok_triangle_contact_stack();
 };
 
-// Borrows stack space for one contact per part and returns the block after the query.
+// The welder requests one 48-byte slot per part. The allocator takes the size in bytes,
+// rounded up to a multiple of 16.
 // @retail 0x2faeb0
 s_havok_triangle_contact_stack::s_havok_triangle_contact_stack(long capacity)
 {
@@ -64,15 +65,15 @@ s_havok_triangle_contact_stack::s_havok_triangle_contact_stack(long capacity)
 	stack_block = (s_havok_triangle_contact_slot *)block;
 }
 
-// Borrows stack space for one contact per part and returns the block after the query.
+// The original stack block goes back to the allocator even if the array grew into a separate block.
 // @retail 0x2faf50
 s_havok_triangle_contact_stack::~s_havok_triangle_contact_stack()
 {
 	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(s_havok_triangle_contact_slot) + 15) & ~15);
 }
 
-// the query with the first side replaced by the child of the shape that wraps
-// it, and the two sides the other way round, its pairs passed on swapped back
+// The child tree keeps the wrapper's placement and key. The query tests the sphere first,
+// then the collector puts the tree part first in each overlapping pair.
 // @retail 0x2faff0
 void c_havok_tree_penetration_query::havok_reversed_sphere_welder_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
@@ -88,9 +89,8 @@ void c_havok_tree_penetration_query::havok_reversed_sphere_welder_penetrations(v
 	havok_tree_agent_penetrations(b, &child, input, &swapped);
 }
 
-// the query with the first side replaced by the child of the shape that wraps
-// it, and the two sides the other way round, its hits passed on as seen from
-// the other side
+// The distance test takes the sphere first. The collector moves each point to the sphere
+// and reverses its normal for the caller.
 // @retail 0x2fb070
 void c_havok_tree_closest_points::havok_reversed_sphere_welder_proximity(void const *a, void const *b, void const *input, void *collector)
 {

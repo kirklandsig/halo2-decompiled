@@ -1,11 +1,12 @@
 #ifndef SPHERE_MOTION_H
 #define SPHERE_MOTION_H
+// Havok (third-party physics library): the motion of a rigid body that turns equally easily about every axis,
+// so that one number holds its inertia. Two kinds of it take the solver's result differently.
 #include "motion_dispatch.h"
 #include <stddef.h>
 #include "havok_motion_integration.h"
 
-// Four cleared vectors follow the motion state. Forces accumulate in the
-// first two, and the integration step saves both velocities in the last two.
+// a vector that starts as zero
 struct s_havok_sphere_motion_vector
 {
 	union { long value[4]; float components[4]; __m128 vector; };
@@ -22,7 +23,9 @@ struct s_havok_sphere_motion_vector
 	void operator=(__m128 const &v) { vector = v; }
 };
 
-// 0x4143a8, the motion with the same inertia about each axis.
+// The motion with the same inertia about each axis. Forces gather in push and torques in sum until the next
+// step. A step saves the linear velocity in saved_40 and the angular velocity in saved_50, from which
+// interpolate can go back to a moment within it.
 class c_havok_sphere_motion : public c_motion_dispatch
 {
 public:
@@ -61,7 +64,7 @@ protected:
 	void add(__m128 const &vector);
 };
 
-// The solver reads the same two vectors as the force and torque operations.
+// The same motion as the solver output reads it: force is push, and torque is sum.
 class c_motion_solver_view : public c_motion_fields
 {
 public:
@@ -75,7 +78,9 @@ public:
 typedef char assert_sphere_force_offset[(offsetof(c_motion_solver_view, force) == offsetof(c_havok_sphere_motion, push)) ? 1 : -1];
 typedef char assert_sphere_torque_offset[(offsetof(c_motion_solver_view, torque) == offsetof(c_havok_sphere_motion, sum)) ? 1 : -1];
 
-// 0x414428 changes how the solver result advances the pose.
+// The same motion, but after a step it keeps the scaled velocities that moved it, where the other takes the
+// next velocities from the solver's result. It also places the body from its quaternion instead of its
+// matrix.
 class c_havok_scaled_sphere_motion : public c_havok_sphere_motion
 {
 public:

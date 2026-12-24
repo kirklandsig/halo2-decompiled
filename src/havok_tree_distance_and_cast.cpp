@@ -1,9 +1,8 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a query of one shape against a shape
-// holding a tree of parts: the first shape's bounds, taken into the tree's
-// frame, give the keys of the parts they overlap, and every part a filter
-// accepts is passed with the first shape to the query function for the two
-// kinds. Each phase is marked in the timing stream.
+// Closest point queries and linear casts use the tree to limit detailed tests to nearby children.
+// Direct queries filter the child keys and select a test for each pair of shape types.
+// A tree agent can reuse its child agents for closest point queries.
+// Timing marks separate the tree search from the individual tests.
 #include "havok_referenced_objects.h"
 #include "physics_allocator.h"
 #include "havok_wrapped_shape_queries.h"
@@ -12,6 +11,7 @@
 #include "havok_relative_bounds.h"
 #include <xmmintrin.h>
 
+// Each mark records the low 32 bits of the time stamp counter while the buffer has room.
 __forceinline void havok_timer_add_mark(char const *label)
 {
 	s_havok_timer_mark *mark = (s_havok_timer_mark *)g_havok_timing_buffer_cursor;
@@ -30,7 +30,7 @@ __forceinline void havok_timer_add_mark(char const *label)
 	}
 }
 
-// three axes and a position (0x2da4d0)
+// The inverse product puts the first body in the tree's frame for the bounds query.
 struct c_query_transform
 {
 	__m128 axes[3];
@@ -38,7 +38,6 @@ struct c_query_transform
 	void inverse_product(const c_query_transform *a, const c_query_transform *b);
 };
 
-// where a body sits: two vectors, then its transform
 struct s_havok_distance_side_placement
 {
 	__m128 field_0;
@@ -46,10 +45,9 @@ struct s_havok_distance_side_placement
 	c_query_transform transform;
 };
 
-// a box given by its two corners
 typedef s_havok_relative_bounds s_havok_part_search_box;
 
-// the keys of the parts a query found, held in place for up to 128 of them
+// The first 128 keys fit in the caller's buffer. The high bit marks storage the array must not free.
 struct s_havok_key_array_base
 {
 	long *data;
@@ -83,22 +81,20 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	// the shape's kind
 	virtual long kind() const { return 0; }
-	// the shape's bounds under a transform, widened by a tolerance
 	virtual void bounds(c_query_transform const *transform, float tolerance, s_havok_part_search_box *out) const {}
 	virtual void slot_7() {}
 	virtual void slot_8() {}
 	virtual void slot_9() {}
 	virtual void slot_10() {}
 	virtual void slot_11() {}
-	// the keys of the parts whose bounds overlap a box
 	virtual void overlapping_keys(s_havok_part_search_box const *bounds, s_havok_key_array_with_buffer *keys) const {}
-	// a container's part, built in the buffer given when it must be
+
+	// The collection can build the requested child in the caller's buffer.
 	virtual c_havok_distance_shape_view const *part(long key, char *buffer) const { return 0; }
 };
 
-// a shape holding a tree over the parts of a container
+// The tree supplies candidate keys and the collection supplies their shapes.
 class c_havok_distance_tree_shape : public c_havok_distance_shape_view
 {
 public:
@@ -107,7 +103,7 @@ public:
 	c_havok_distance_shape_view const *container;
 };
 
-// the one-byte answer of a filter, returned through a hidden pointer
+// The filter returns its one-byte answer through a hidden pointer.
 class c_havok_part_filter_answer
 {
 public:
@@ -118,7 +114,6 @@ public:
 
 struct s_havok_distance_query_input;
 
-// whether one part of a container may meet the other side
 class c_havok_part_filter
 {
 public:
@@ -126,11 +121,12 @@ public:
 };
 
 typedef void (__cdecl *t_havok_closest_points_query)(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector);
-// a query along a path, which also reports where the sides start touching
+
+// The optional second collector receives contacts at the start of the cast.
 typedef void (__cdecl *t_havok_linear_cast_query)(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector, void *second_collector);
 
-// per-kind flags, then tables of query functions indexed by the kinds of the
-// two sides
+// The type flags and the tables for agent creation and penetration tests precede these tables.
+// The first shape's type selects the row and the child's type selects the column.
 struct s_havok_distance_and_cast_table
 {
 	char unknown0[0x218c];
@@ -138,7 +134,6 @@ struct s_havok_distance_and_cast_table
 	t_havok_linear_cast_query linear_cast_handlers[32][32];
 };
 
-// a query's input: the dispatcher, the filter and the tolerance
 struct s_havok_distance_query_input
 {
 	s_havok_distance_and_cast_table *dispatcher;
@@ -162,11 +157,10 @@ public:
 	virtual void slot_10() {}
 	virtual void slot_11() {}
 	virtual void slot_12() {}
-	// a container's part, built in the buffer given when it must be
 	virtual c_havok_nearest_part_container const *part(long key, char *buffer) const { return 0; }
 };
 
-// runs the queries of one part of a pair
+// Slot 2 runs the closest point query for a single child.
 class c_havok_part_agent
 {
 public:
@@ -183,9 +177,8 @@ struct s_havok_nearest_part_side
 	void const *parent;
 };
 
-// the same query along a path: the first shape's bounds, stretched along the
-// path, give the parts, and each part a filter accepts is passed on to the
-// path query for the two kinds
+// The search box covers the first shape's entire path in the tree's frame.
+// Only children that pass the filter take part in the cast.
 // @retail 0x2ea640
 void __cdecl havok_tree_query_linear_cast(void const *a_, void const *b_, void const *input_, void *collector, void *second_collector)
 {
@@ -221,21 +214,20 @@ void __cdecl havok_tree_query_linear_cast(void const *a_, void const *b_, void c
 	}
 	havok_timer_add_mark("lt");
 }
-// the agent entries and their count, as an array
+
 struct s_havok_nearest_agent_array
 {
 	s_havok_part_agent_entry *data;
 	long size;
 };
 
-// one past the last entry
 inline s_havok_part_agent_entry *havok_nearest_agents_end(s_havok_nearest_agent_array &array)
 {
 	return array.data + array.size;
 }
 
-// the agents of the tree's parts brought up to date, then each runs its
-// query against its part
+// Each cached entry retains a key and an agent. The collection supplies the current child
+// shape for the distance test.
 // @retail 0x2ea830
 void c_havok_tree_closest_points::havok_tree_agent_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
@@ -259,7 +251,9 @@ void c_havok_tree_closest_points::havok_tree_agent_closest_points(void const *a,
 	}
 	havok_timer_try_append("lt");
 }
-// Finds closest points between a tree shape and another shape without a kept agent.
+
+// A direct query expands the first shape's bounds by the query tolerance in the tree's frame.
+// It requests a child shape only after the key passes the filter.
 // @retail 0x2ea940
 void __cdecl havok_tree_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector)
 {

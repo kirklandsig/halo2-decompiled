@@ -1,13 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
-/* OBJECT_INTERPOLATED_VALUES.CPP: the interpolated values of g_object_interpolated_values
-   (object_interpolated_values_setup.cpp): each of its 32 entries blends from one value to
-   another over a time, for one object and name */
+/* The function values of objects that scripts blend. Each of the 32 entries of g_object_interpolated_values
+   blends one named value of one object from a first to a last value over a time, and then holds the last. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_interpolated_values_setup.h"
 
-
+/* A blended value; name is a string id, start_time and duration are in ticks. */
 struct s_interpolated_value
 {
 	long name;
@@ -17,13 +16,14 @@ struct s_interpolated_value
 	long duration;
 };
 
+/* The whole table. object_indices holds the object of each entry, NONE for a free one. */
 struct s_interpolated_values
 {
 	s_interpolated_value entries[32];
 	long object_indices[32];
 };
 
-// Gets an object's named value at this moment and its place in the table; false when it is not blended.
+// Gets an object's named value at this moment and its place in the table; false when it has no entry there.
 // @retail 0x10aac0
 bool object_interpolated_value_get(long object_index, long name, real *value, long *index)
 {
@@ -71,9 +71,10 @@ struct s_interpolating_object_header
 	s_interpolating_object_view *object;
 };
 
-/* the interpolated values, read through the global at each use */
+/* Read through the global at each use, to match the original's code. */
 #define INTERPOLATED_VALUES ((s_interpolated_values *)g_object_interpolated_values)
 
+/* Rounds to the nearest integer. Declared twice to match the original's code. */
 static __forceinline long real_to_long(real value);
 static inline long real_to_long(real value)
 {
@@ -86,9 +87,9 @@ static inline long real_to_long(real value)
 	return result;
 }
 
-/* starts blending an object's named value from its current value to `value`
-   over `frames` (30 per second), reusing the entry it already has, else a free
-   one, else the oldest */
+/* Starts blending an object's named value to `value` over `frames`, 30 per second. It takes the entry the
+   name has already and blends from the value there; else a free entry, or the one that started first when
+   none is free. A name without an entry has `value` at once, since there is no value to blend from. */
 // @retail 0x10ab80
 void object_interpolated_value_start(long object_index, long name, real value, real frames)
 {

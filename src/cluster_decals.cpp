@@ -1,12 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* CLUSTER_DECALS.CPP: a pass over the structure's clusters */
+/* The decals that a level places on its own structure. Each cluster has a range of them, and they exist only
+   while the cluster is active. Also here: reading the position of a vertex of a render model. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "vector_angles.h"
 #include <math.h>
 
-/* the structure's clusters (0xb0 bytes each), as this file reads them */
+/* a cluster of the structure as this file reads it: its range of decal placements */
 struct s_cluster_decal_range
 {
 	byte unknown00[0x7c];
@@ -29,7 +30,7 @@ struct s_structure_decal_tables
 
 void decals_delete_permanent_in_cluster(short cluster_index);
 
-/* calls decals_delete_permanent_in_cluster on every cluster that has a value7c and a count */
+/* deletes the level's decals in every cluster that has placements */
 // @retail 0x23aa70
 void decals_clear_structure_clusters(void)
 {
@@ -49,6 +50,7 @@ void decals_clear_structure_clusters(void)
 	}
 }
 
+/* yaw is in 127ths of half a turn and pitch in 127ths of a quarter turn */
 struct s_cluster_decal_placement
 {
 	point3f position;
@@ -77,7 +79,8 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
 /* a cluster's bit in a mask with one bit per cluster */
 #define CLUSTER_MASK_TEST(mask, index) ((mask)[(index) >> 5] & (1 << ((index) & 0x1f)))
 
-/* Starts and stops cluster effects when the active cluster masks change. */
+/* Places the level's decals in the clusters that have become active and deletes them in those that no longer
+   are. The addresses are those of two masks with one bit per cluster. */
 // @retail 0x23aad0
 void __stdcall decals_update_active_clusters(long previous_address, long current_address, long count)
 {
@@ -118,6 +121,7 @@ struct s_vertex_position_bounds
 	real x0, x1, y0, y1, z0, z1;
 };
 
+/* format: 1 plain positions, 2 packed positions, 3 and 4 the same with a node for each vertex */
 struct s_vertex_position_buffer
 {
 	byte format;
@@ -151,6 +155,7 @@ struct s_packed_vertex_position_node
 	byte unknown07;
 };
 
+/* turns packed coordinates into a point: -32768 is the lower end of the bounds and 32767 the upper */
 PRIVATE __forceinline void render_model_expand_vertex_coordinates(short x, short y, short z,
 	s_vertex_position_bounds const *bounds, vector3f const *range, point3f *point)
 {
@@ -168,8 +173,8 @@ PRIVATE __forceinline void render_model_decode_vertex_position(short x, short y,
 	render_model_expand_vertex_coordinates(x, y, z, bounds, &range, point);
 }
 
-/* reads one vertex position (and its node, for the formats that store one) from a
-   buffer in one of four formats; packed formats decode through the bounds */
+/* Reads the position of a vertex and, if node is given, the node that it moves with, 0 where the format has
+   none. Only the packed formats use the bounds. An unknown format gives the origin. */
 // @retail 0x23ac30
 void render_model_read_vertex_position(s_mesh_vertex_source const *source, long index,
 	s_vertex_position_bounds const *bounds, point3f *point, long *node)

@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): constructing a description (a
-// distance of 20 and a second distance of 5) in place.
+// The default sweep settings start without a wrapped target. The speed threshold is 20
+// and the speed reduction is 5.
 #include <new>
 
 struct s_havok_shape_description
@@ -36,7 +36,7 @@ struct s_havok_default_sweep_settings : s_havok_radius_description
 	}
 };
 
-// Builds a sweep settings record in place, with distances of 20 and 5.
+// Constructs the settings in storage supplied by the caller.
 // @retail 0x2dc0e0
 void __cdecl havok_sweep_settings_construct(void *memory)
 {

@@ -1,7 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* PATH_GROUND_POINT.CPP: a node point from an object's marker (outside
-   function; path_find_root_ground_point's only callee among the node point helpers of
-   vocalization_selection.cpp) */
+/* Turns a point on the ground into a path point that moves with the object it lies on. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -9,8 +7,8 @@
 short path_get_object_node_index(long object_index, long a); /* vocalization_selection.cpp */
 bool path_node_point_from_world(short output_index, point3f const *point, point3f *out); /* vocalization_selection.cpp */
 
-/* the point relative to the object's output when it has one, otherwise the
-   point itself */
+/* Stores the point relative to the object's node when that node has a path node binding, otherwise the point
+   itself in the world. marker is the node's index. Always returns true. */
 // @retail 0x210420
 bool path_point_from_ground_contact(point3f const *point, long object_index, long marker, s_path_node_position *node_point)
 {

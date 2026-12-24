@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): copying an object's values out, and
-// building the eight-value object from a structure.
+// Havok treats type descriptors like other objects. Their callbacks create them from plain records
+// and write their fields back to those records.
 #include "havok_type_descriptor.h"
 
 struct s_havok_type_description
@@ -32,14 +32,13 @@ public:
 	void get(s_havok_type_description *out) const;
 };
 
-// Copies the values of a type descriptor out to a plain record.
+// The declared item list and count in the output record stay untouched.
 // @retail 0x2da000
 void __cdecl havok_type_descriptor_get_description(c_havok_type_descriptor_values const *object, s_havok_type_description *out)
 {
 	object->get(out);
 }
 
-// Creates a type descriptor from a plain record.
 // @retail 0x2da070
 c_havok_type_descriptor *__cdecl havok_type_descriptor_create(s_havok_type_descriptor_settings const &values)
 {

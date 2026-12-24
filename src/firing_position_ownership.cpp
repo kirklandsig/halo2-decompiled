@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* FIRING_POSITION_OWNERSHIP.CPP: the reference an actor follows (actor +0x418) and the
-   history of the references it gave up (actor +0x3fe, +0x400) */
+/* Which actor has claimed which firing position, and the last four positions that each actor remembers. An
+   actor claims one position at a time and a position has one owner. g_firing_position_owners finds the owner
+   of a position, and claimed_firing_position in the actor is its position. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -9,8 +10,7 @@
 #include "slot_handler.h"
 #include "firing_position_ownership.h"
 
-/* the blocks of g_scenario (the scenario) at +0x16c (0x38 bytes each) that
-   firing_position_resolve_reference looks references up in */
+/* An area of a zone: count positions of the zone, starting at first. */
 struct s_reference_range_view
 {
 	byte unknown00[0x38];
@@ -19,6 +19,7 @@ struct s_reference_range_view
 	byte unknown3c[0x88 - 0x3c];
 };
 
+/* A zone of the scenario with its firing positions and its areas (ranges). */
 struct s_firing_position_zone
 {
 	byte unknown00[0x28];
@@ -39,7 +40,9 @@ bool __stdcall actor_hold_position(long actor_index);
 bool __stdcall actor_set_firing_position_goal(long actor_index, short type, s_reference reference, byte *scratch, bool unknown2);
 void __stdcall actor_claim_firing_position(long actor_index, s_reference reference);
 
-// Assigns the firing position to the actor, stops any previous owner and optionally starts moving there.
+// Gives the position to the actor and stops its previous owner. With unknown3 the actor sets out for it, and
+// gives it up again if it cannot. With g_firing_position_none it holds its place and gives up its own. The
+// goal is of type 6 for a perch, 4 for a position to stand at and 5 for one in the air.
 // @retail 0x2626b0
 s_reference actor_adopt_firing_position(long actor_index, s_reference reference, long other_actor_index, byte *scratch, bool unknown2, bool unknown3)
 {
@@ -92,7 +95,8 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 	return actor->claimed_firing_position;
 }
 
-// Records a firing position in the four most recent entries for this actor without adding duplicates.
+// Puts a position in place of the oldest of the four that the actor remembers. unknown is kept as the mark of
+// the entry. For a position that is there already, false clears the mark and true changes nothing.
 // @retail 0x262800
 void actor_remember_firing_position(long actor_index, s_reference reference, bool unknown)
 {
@@ -124,7 +128,8 @@ void actor_remember_firing_position(long actor_index, s_reference reference, boo
 	}
 }
 
-// Looks up a firing position in its scenario zone or dynamic point list and returns null on failure.
+// Finds the position that a reference stands for, or NULL. With bit 0x8000 of block_or_type it is one of a
+// dynamic set, else block_or_type is the zone and entry_index the position in it.
 // @retail 0x262b40
 s_firing_position_definition_view *firing_position_resolve_reference(s_reference reference)
 {
@@ -150,8 +155,6 @@ s_firing_position_definition_view *firing_position_resolve_reference(s_reference
 	return result;
 }
 
-
-// Checks whether the given firing position appears in the four entries the actor remembers.
 // @retail 0x262890
 bool firing_position_is_in_history(long actor_index, s_reference reference)
 {
@@ -171,7 +174,8 @@ bool firing_position_is_in_history(long actor_index, s_reference reference)
 	return result;
 }
 
-// Checks whether a static firing position belongs to the specified zone and area.
+// Tells whether a position belongs to an area (range_index) of a zone (block_index). One of a dynamic set
+// never does.
 // @retail 0x262640
 bool firing_position_is_in_area(short block_index, short range_index, s_reference reference)
 {
@@ -184,7 +188,6 @@ bool firing_position_is_in_area(short block_index, short range_index, s_referenc
 	}
 	return result;
 }
-
 
 struct hash_node
 {
@@ -220,7 +223,7 @@ PRIVATE inline bool reference_table_find(hash_table *table, void *key, void *dat
 	return false;
 }
 
-// Returns the index of the actor that owns the firing position or none if it is unclaimed.
+// Returns the actor that has claimed the position, or NONE.
 // @retail 0x262a30
 inline long firing_position_lookup_claimant(s_reference reference)
 {
@@ -246,7 +249,8 @@ struct s_squad_iterator
 void squad_begin_area_search(s_squad_iterator *iterator, short squad_index, short flags, short mode);
 short squad_find_next_area(s_squad_iterator *iterator);
 
-// Checks whether the firing position lies in any squad area currently available to the actor.
+// Tells whether the position lies in one of the areas that the actor's squad may use now. unknown is passed
+// on to the area search as its flag 1, inverted. It is read through a pointer to match the original's code.
 // @retail 0x262590
 bool squad_has_firing_position(long actor_index, s_reference reference, bool unknown)
 {
@@ -282,15 +286,14 @@ PRIVATE inline void reference_table_replace(hash_table *table, void *key, void c
 		memcpy(node->data, data, table->data_size);
 }
 
-// An actor takes over a reference: the reference leaves the actor's old one in the owner table, and a
-// previous owner of the new one gives it up. Retail clears the previous owner's reference (0x2629a4) before it
-// reloads the table global for the replace (0x2629ab); the barrier after that store keeps the reload below it, as
-// retail has it. Without it the score was 5: the same instructions, the reload and the push hoisted above the store
-// (the forms tried then: a local actor or s_reference pointer 5, the store as a long 5, the cleared value copied to a
-// local 23, reference_table_replace loading the global itself 111, the replace written out 35).
+// The barrier keeps the order of a store and a load in actor_claim_firing_position. Written this way to match
+// the original's code.
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
-// Releases the old position, clears any displaced owner and records the new claim or no position.
+
+// Makes the position the one that the actor has claimed, or none with g_firing_position_none. Its old one
+// becomes free, and a previous owner of the new one loses it but keeps its goal (actor_adopt_firing_position
+// stops it first).
 // @retail 0x2628f0
 void __stdcall actor_claim_firing_position(long actor_index, s_reference reference)
 {
@@ -303,7 +306,6 @@ void __stdcall actor_claim_firing_position(long actor_index, s_reference referen
 		if (reference_table_find((hash_table *)g_firing_position_owners, *(void **)&reference, &previous) && previous != NONE)
 		{
 			actor_get(previous)->claimed_firing_position = g_firing_position_none;
-			/* retail stores the cleared reference before the table global is reloaded */
 			_ReadWriteBarrier();
 			reference_table_replace((hash_table *)g_firing_position_owners, *(void **)&reference, &actor_index);
 		}
@@ -314,8 +316,8 @@ void __stdcall actor_claim_firing_position(long actor_index, s_reference referen
 }
 #pragma function(_ReadWriteBarrier)
 
-
-// The comparison is passed to the C runtime sorting routine.
+// The order in which prop_tracking_and_hazards.cpp sorts the props that an actor could track: by falling
+// priority. It never reports two as equal.
 // @retail 0x2631f0 standard
 int __cdecl prop_tracking_compare_priority(void const *first, void const *second)
 {

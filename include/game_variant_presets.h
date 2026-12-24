@@ -1,17 +1,14 @@
-/* GAME_VARIANT_PRESETS.H: the preset game variants of the game variant
-   settings tag (s_game_variant_settings, game_variant_settings.h), which
-   game_variant_settings_add_presets (src/game_variant_presets.cpp) adds to
-   the saved game files. */
+/* The preset game variants of the game variant settings tag (s_game_variant_settings,
+   game_variant_settings.h), which game_variant_settings_add_presets adds to the built-in saved game files. */
 #ifndef GAME_VARIANT_PRESETS_H
 #define GAME_VARIANT_PRESETS_H
 
 #include <stddef.h>
 #include "game_variant_settings.h"
 
-/* one preset variant (0x14 bytes): the string naming it (in the tag's
-   preset string list), its engine (0 to 6, turned into the game engine type
-   by game_variant_get_file_type), the settings it changes from that engine's defaults, and a
-   percentage (0 to 100) stored in the variant's byte 3 */
+/* One preset variant: the string that names it (in the tag's preset string list), its engine (0 to 6, which
+   game_variant_get_file_type turns into the game engine type), the settings it changes from that engine's
+   defaults, and a number from 0 to 100 that becomes the variant's preset_text_index. */
 struct s_game_variant_preset
 {
 	long name_string;

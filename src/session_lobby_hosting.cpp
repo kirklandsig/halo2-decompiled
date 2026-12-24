@@ -1,8 +1,6 @@
 // @flags /O1 /Ob1 /Gr
-/* SESSION_LOBBY_HOSTING.CPP: leaving both sessions, and hosting a new one. Retail
-   calls both out of line from every caller (LTCG would otherwise inline
-   session_lobby_host_new_game into callers that pass constants), so they sit in their own /Ob1
-   file */
+/* The lobby leaves the party and match together before hosting a new game.
+   Both functions stay out of line to match the original's code. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -14,7 +12,8 @@ bool network_session_manager_host_offline(void);
 bool network_session_manager_host_online(void);
 void session_lobby_leave_both(bool close);
 
-/* leaves the sessions and hosts a new one */
+/* The sign-in screen and squad browser pass true for system_link to select Xbox Live (mode 2),
+   even when offline is set. With both flags clear, the browser hosts a system link game (mode 1). */
 // @retail 0x199df9
 bool session_lobby_host_new_game(bool offline, bool system_link)
 {
@@ -27,7 +26,7 @@ bool session_lobby_host_new_game(bool offline, bool system_link)
 		return network_session_manager_host_online();
 }
 
-/* leaves both sessions */
+/* A true close flag ends both sessions immediately. Otherwise each follows its normal exit process. */
 // @retail 0x199e2e
 void session_lobby_leave_both(bool close)
 {

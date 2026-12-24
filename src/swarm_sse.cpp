@@ -1,7 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
-/* SWARM_SSE.CPP: the swarm code built with SSE (include/swarm.h): the
-   actor's update of its swarm, and a creature handing its parent unit to a
-   new actor. */
+/* The update that an actor makes of its swarm, and what happens when a creature takes over the body that it
+   rides. */
 
 #include "ai_object_iterators.h"
 #include "globals.h"
@@ -21,7 +20,7 @@ __forceinline s_object_ai_data *swarm_creature_data_get(s_handler_object_view *o
 	return creature;
 }
 
-/* swarm_creature_iterator_next, inlined */
+/* The inline form of swarm_creature_iterator_next. */
 PRIVATE __forceinline s_handler_object_view *swarm_creature_iterator_advance(s_ai_object_iterator *iterator)
 {
 	s_handler_object_view *object = NULL;
@@ -35,8 +34,8 @@ PRIVATE __forceinline s_handler_object_view *swarm_creature_iterator_advance(s_a
 	return object;
 }
 
-/* an actor's update of its swarm: the event count lapses two seconds after
-   the last event, then each creature is updated in three passes */
+/* Updates the swarm of an actor: forgets the number of lost creatures two seconds after the last loss, then
+   steers each creature, adds its wandering and hands the result to its object, in three passes over the swarm. */
 // @retail 0x28f700
 void __stdcall swarm_update(long actor_index)
 {
@@ -70,9 +69,9 @@ void clump_enroll_member(long clump_index, long actor_index);
 bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long type, long prop_ref_argument,
 	long reference_actor_index, long reference_index);
 
-/* a creature riding a unit (a parent object of type 0 that allows it): an
-   actor is made for the unit, joins the clump of the creature's actor and
-   learns its prop, and the creature leaves its swarm and the world */
+/* Lets a creature take over the dead biped (object type 0) that it rides. The biped gets an actor on the
+   creature's side, which joins the clump of the creature's actor and learns of that actor's target. The
+   creature leaves its swarm and the world. */
 // @retail 0x28fe50
 void __stdcall swarm_creature_convert_parent_unit(long object_index)
 {

@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* DECAL_PLACEMENT.CPP: decal placement and rendering (decal_quad_build onwards) */
+/* Placing decals, the pictures that lie over the surfaces of a level. It finds the surface at a point, picks
+   the size, the turn and the sprite, and cuts the rectangle of the decal against the faces it covers. The tag
+   decides whether it is folded over edges and whether another decal is chained to it. */
 
 #include "base_definitions.h"
 #include "vector_products.h"
@@ -17,6 +19,7 @@
 #include "cluster_marks_storage.h"
 short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters);
 
+/* a cluster of the structure as this file reads it: the indices of the instances in it */
 struct s_decal_cluster_instances
 {
 	byte unknown00[0x98];
@@ -25,6 +28,8 @@ struct s_decal_cluster_instances
 	byte unknowna0[0x10];
 };
 
+/* An instance of the level's geometry (0x58 bytes). It starts with its transform, and center and radius are
+   its bounding sphere. */
 struct s_decal_target_instance
 {
 	byte unknown00[0x34];
@@ -45,7 +50,8 @@ struct s_decal_instance_tables
 	s_decal_target_instance *bounds;
 };
 
-// Lists the structure instances whose bounding spheres touch a sphere, leaving out one given instance.
+// Lists the instances of the level's geometry whose bounding spheres touch a sphere, leaving out one given
+// instance (or none, for NONE). It only looks in the clusters that the sphere reaches from the given one.
 // @retail 0x17e490
 long decal_find_nearby_instances(long excluded, short cluster_index, point3f const *point, real radius, long maximum_count, s_decal_target_instance **output)
 {
@@ -102,6 +108,7 @@ long decal_find_nearby_instances(long excluded, short cluster_index, point3f con
 	return result;
 }
 
+/* a face of a collision mesh; the first of its attribute bytes holds the surface flags */
 struct s_decal_mesh_face
 {
 	short plane_index;
@@ -109,6 +116,8 @@ struct s_decal_mesh_face
 	byte surface_attributes[4];
 };
 
+/* The rectangle of a decal in space. The corners and the two edges from the first corner are flattened along
+   axis, the main axis of the plane; positive tells whether the plane faces the positive way along it. */
 struct s_decal_projection_quad
 {
 	transform4x3f matrix;
@@ -126,7 +135,7 @@ short vector3f_get_dominant_axis(vector3f const *v);
 
 inline void point2f_set(point2f *point, real x, real y);
 
-/* the quad corner at (bounds[x], bounds[y]) on the matrix's forward/left plane */
+/* the corner at (bounds[x], bounds[y]) on the plane of the matrix's forward and left axes */
 PRIVATE inline real *decal_quad_get_corner(transform4x3f const *matrix, real const *bounds, long x, long y, real *point)
 {
 	point[0] = matrix->forward.i * bounds[x] + matrix->left.i * bounds[y] + matrix->position.x;
@@ -135,13 +144,15 @@ PRIVATE inline real *decal_quad_get_corner(transform4x3f const *matrix, real con
 	return point;
 }
 
-/* drops the axis the plane faces: the two remaining coordinates, in the table's order */
+/* leaves out the axis the plane faces: the other two coordinates, in the order of
+   g_projection_axis_order_table */
 inline void decal_flatten_point(real const *point, short axis, bool side, point2f *out)
 {
 	point2f_set(out, point[g_projection_axis_order_table[axis * 2 + side][0]], point[g_projection_axis_order_table[axis * 2 + side][1]]);
 }
 
-// Builds the rectangle of a decal: its plane, main axis, flattened corners, edges and inverse determinant.
+// Builds the rectangle of a decal from its transform and its bounds (x0, x1, y0, y1). The inverse
+// determinant, which turns a flattened point into texture coordinates, is 0 for a rectangle with no area.
 // @retail 0x17d9a0
 void decal_quad_build(transform4x3f const *matrix, real const *bounds, s_decal_projection_quad *quad)
 {
@@ -164,6 +175,7 @@ void decal_quad_build(transform4x3f const *matrix, real const *bounds, s_decal_p
 		quad->inverse_determinant = 0.0f;
 }
 
+/* An edge between two faces. A face goes round its edges by next_edges, with index 1 where it is faces[1]. */
 struct s_decal_mesh_edge
 {
 	word vertices[2];
@@ -218,6 +230,7 @@ struct s_decal_clipped_vertex
 	point2f texture;
 };
 
+/* the polygons a decal was cut into: their vertices one after the other, and the size of each */
 struct s_decal_clipped_polygons
 {
 	s_decal_clipped_vertex vertices[1024];
@@ -226,6 +239,11 @@ struct s_decal_clipped_polygons
 	short polygon_count;
 };
 
+/* How far a decal spreads. Angles are in degrees.
+   maximum_angle   a face this close to the plane of the decal takes it as it is
+   adjacent_angle  a face within this angle is kept, to be folded onto later
+   radius_scale    faces are looked for within the radius times this
+   flags           1: the decal is folded onto the faces that were kept */
 struct s_decal_wrap_settings
 {
 	real maximum_angle;
@@ -234,6 +252,7 @@ struct s_decal_wrap_settings
 	long flags;
 };
 
+/* by the mode in the decal's tag, the short at +2 */
 PRIVATE s_decal_wrap_settings const g_decal_wrap_settings_table[4] =
 {
 	{ 40.0f, 110.0f, 1.5f, 1 },
@@ -241,6 +260,8 @@ PRIVATE s_decal_wrap_settings const g_decal_wrap_settings_table[4] =
 	{ 40.0f, 110.0f, 1.5f, 1 },
 	{ 10.0f, 10.0f, 1.5f, 0 }
 };
+
+/* the polygon that is being cut and the result, which change places with each edge */
 point2f g_decal_clip_polygons[2][12];
 
 struct s_bsp3d;
@@ -251,6 +272,8 @@ real *plane_unproject_point(real const *plane, real const *point, short axis, by
 short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon);
 
+// Adds the face across an edge to the list of faces to visit, unless it is there already or the edge is out
+// of the reach of the decal.
 PRIVATE __forceinline void decal_queue_face_across_edge(s_decal_mesh_view const *mesh, s_decal_mesh_edge const *edge,
 	bool reverse, point3f const *start, s_decal_projection_quad const *quad, real radius, short mode, long *adjacent, short *count)
 {
@@ -275,8 +298,9 @@ PRIVATE __forceinline void decal_queue_face_across_edge(s_decal_mesh_view const 
 	}
 }
 
-// The clip line is built as polygon2d_get_affine_dimension builds its line. plane_unproject_point takes its output last, as point3f_project_along_axis does: retail forms the
-// vertex address ahead of the side at that call.
+// Cuts the rectangle of a decal against one face and adds the polygon to the output, unless the face has one
+// of the surface flags 0x2b (8 is a breakable surface). With gather set, it also queues the faces across the
+// edges that the decal crosses, and puts a face that is too steep or too far off into the secondary list.
 // @retail 0x17dd80
 void __stdcall decal_clip_to_face(s_decal_mesh_view const *mesh, s_decal_projection_quad const *quad,
 	s_decal_clipped_polygons *output, long face_index, bool gather, real radius, short mode,
@@ -362,6 +386,7 @@ void __stdcall decal_clip_to_face(s_decal_mesh_view const *mesh, s_decal_project
 				output->vertices[output->vertex_count].texture.y = v;
 				plane_unproject_point((real const *)&plane, (real const *)&polygon_points[i], quad->axis, quad->positive,
 					(real *)&output->vertices[output->vertex_count].position);
+				// The bit is clear for a corner of the rectangle itself; those are moved off the face.
 				if (!(point_mask & (1 << i)))
 				{
 					point3f *position = &output->vertices[output->vertex_count].position;
@@ -396,7 +421,8 @@ void __stdcall decal_clip_to_face(s_decal_mesh_view const *mesh, s_decal_project
 	}
 }
 
-/* the state a decal is placed with (0x5c bytes) */
+/* What a decal is placed on: the result of a collision test (0x5c bytes). collision_type is 1 for the level
+   itself, 3 for an instance of its geometry and 4 for an object. surface_index is the face that was hit. */
 struct s_decal_placement
 {
 	long collision_type;
@@ -450,6 +476,8 @@ s_decal_placement *decal_placement_copy(s_decal_placement *out, s_decal_placemen
 	return out;
 }
 
+/* The rectangle a decal starts from. orientation_bounds has the lowest and highest i, then j, then k of the
+   normals of all rectangles that were used, the folded ones too. */
 struct s_decal_projection_frame
 {
 	s_decal_projection_quad quad;
@@ -459,6 +487,7 @@ struct s_decal_projection_frame
 	box2f bounds;
 };
 
+// Gets the plane of a face. Bit 0x8000 of the plane index means that the face looks the other way.
 PRIVATE __forceinline void decal_mesh_face_get_plane(s_decal_mesh_view const *mesh, long face_index, plane3f *plane)
 {
 	long index = mesh->faces[face_index].plane_index;
@@ -535,7 +564,9 @@ PRIVATE __forceinline void decal_transform_from_axis_rotation(transform4x3f *mat
 	matrix->position.x = 0.0f;
 }
 
-// Spreads a decal from the hit face over the faces around it and folds it over edges when its mode allows.
+// Spreads a decal from the face that was hit over the faces around it. If its mode allows, it is then folded:
+// the faces that were too steep are put into groups that lie in one plane, and for each group the rectangle
+// is turned about the edge of the group closest to the decal's plane and cut against the faces of the group.
 // @retail 0x17fd20
 void decal_project_onto_mesh(s_decal_mesh_view const *mesh, long tag_index,
 	s_decal_clipped_polygons *output, s_decal_projection_frame *projection, s_decal_placement const *placement)
@@ -675,7 +706,8 @@ struct s_decal_bitmap_view;
 struct s_decal_sprite_sequence;
 struct s_decal_sprite_frame;
 
-/* Layout recovered from the preparation, projection and commit accesses. */
+/* what is worked out for a decal before it is made: its rectangle, its sprite and the part of the bitmap
+   shown */
 struct s_decal_preparation
 {
     s_decal_projection_frame projection;
@@ -689,6 +721,7 @@ struct s_decal_preparation
     s_decal_sprite_frame *frame;
 };
 
+/* The random choices for a decal. With reuse set, the next decal of a chain takes the same ones. */
 struct s_decal_chain_state
 {
     bool reuse;
@@ -714,7 +747,9 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
     bool unknown0, short unknown1, long unknown2,
     s_decal_preparation *preparation, s_decal_chain_state *state);
 
-// Projects and creates a decal and each one chained to it; returns true if any left a polygon.
+// Projects and creates a decal and each one chained to it; returns true if any left a polygon. transform is
+// that of the instance the mesh belongs to, or 0 for the level itself. unknown0 makes the decals permanent.
+// unknown1 is the sprite sequence, or NONE for a random one.
 // @retail 0x17ee20
 bool decal_place_chain(s_decal_mesh_view const *mesh,
     transform4x3f const *transform, long tag_index,
@@ -724,7 +759,7 @@ bool decal_place_chain(s_decal_mesh_view const *mesh,
     bool result = false;
     s_decal_chain_state state;
     memset(&state, 0, sizeof(state));
-    // retail stores the flag byte again after the seven dword clears
+    // Written this way to match the original's code.
     state.reuse = false;
     while (tag_index != -1 && (short)placement->cluster_index != -1)
     {
@@ -745,6 +780,8 @@ bool decal_place_chain(s_decal_mesh_view const *mesh,
     return result;
 }
 
+/* An entry of the list of the last 24 decals placed, which keeps too many alike from gathering in one place.
+   expires is a time in seconds, 0 for never. */
 struct s_decal_recent_placement
 {
     long tag_index;
@@ -758,11 +795,17 @@ struct s_decal_recent_placement
 struct s_decal_globals;
 extern s_decal_globals *g_decal_globals;
 extern __int64 g_render_frame_count;
+/* what decal_place_at_point places on: 0 the level that was hit, 1 the instance that was hit, 2 an instance
+   close by, 3 a wall of the level close by */
 long g_decal_placement_pass_kind = NONE;
 point3f g_decal_requested_position;
+/* the eight directions in a plane that a decal can be snapped to */
 short g_decal_snap_axis_x_table[8] = {1, 1, -1, -1, 0, 1, 0, -1};
 short g_decal_snap_axis_y_table[8] = {1, -1, -1, 1, 1, 0, -1, 0};
 
+/* The tag of a decal. Its flags: 1 the next decal of the chain takes the same random choices, 8 it is turned
+   along the direction of the hit, 0x20 that turn is snapped to eight directions, 0x100 it keeps the
+   proportions of its bitmap. nearby_limit is how many alike may be close together, 0 for any number. */
 struct s_decal_tag_settings
 {
     word flags;
@@ -799,9 +842,8 @@ PRIVATE __forceinline real decal_get_game_seconds()
         ? (real)g_game_time_globals->game_time * g_game_time_globals->rate : 0.0f;
 }
 
-/* The shared scale-and-rotate functions 0x142570, matrix4x3_turn_and_scale_vector and matrix4x3_unapply_vector,
-   which retail expands inside decal_prepare_projection (their scale tests are at 0x17ef6b, 0x17f501
-   and 0x17f5bf, and 0x17f3c1). */
+/* The next three are copies of transform4x3f_apply_point, matrix4x3_turn_and_scale_vector and
+   matrix4x3_unapply_vector, which the original has inline in decal_prepare_projection. */
 PRIVATE __forceinline void decal_point_to_world(transform4x3f const *matrix,
     point3f const *point, point3f *out)
 {
@@ -854,10 +896,8 @@ PRIVATE __forceinline void decal_vector_to_local(transform4x3f const *matrix,
     out->k = matrix->up.k * z + matrix->up.j * y + matrix->up.i * x;
 }
 
-/* Fills a slot of the recent-decal list; retail has it twice inside decal_prepare_projection,
-   for the first empty slot (its lifetime test is at 0x17f2b4) and for the
-   oldest one (0x17f222). The frame is the low half of the 64-bit counter at
-   g_render_frame_count, which retail reads after the store of the expiry. */
+/* Fills an entry of the list of recent decals. The frame is the low half of the 64-bit
+   g_render_frame_count. */
 PRIVATE __forceinline void decal_remember_placement(s_decal_recent_placement *entry,
     s_decal_tag_settings const *definition, long tag_index,
     point3f const *position, real scale)
@@ -877,7 +917,10 @@ PRIVATE __forceinline void decal_remember_placement(s_decal_recent_placement *en
     }
 }
 
-// Refuses a decal with too many alike nearby, then picks its turn, size, sprite and projection.
+// Refuses a decal with too many alike nearby, then picks its turn, size, sprite and projection. It also
+// returns false when the bitmap is not in memory yet, but not for a permanent decal (unknown0). unknown1 is
+// the sprite sequence, or NONE for a random one. unknown2, if not 0, turns off the test for decals nearby. A
+// radius of 0 counts as 1.
 // @retail 0x17ef10
 bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
@@ -1096,7 +1139,7 @@ plane3f *matrix4x3_unapply_plane(transform4x3f const *matrix, plane3f const *pla
 int __stdcall matrix4x3_apply_to_point_array(transform4x3f const *matrix, long count,
     point3f const *source, point3f *destination);
 
-/* one of the structure's meshes (0xc8 bytes) */
+/* a section of the level's geometry (0xc8 bytes), with its collision mesh at +0x70 */
 struct s_decal_mesh_record
 {
     byte unknown00[0x70];
@@ -1104,7 +1147,12 @@ struct s_decal_mesh_record
     byte unknowna0[0xc8 - 0x70 - sizeof(s_decal_mesh_view)];
 };
 
-// Places a decal on the surface at a point; a large one also goes on instances and walls close by.
+// Places a decal on the surface at a point; one that can be more than 0.2 units across also goes on instances
+// and walls close by. source is the collision it comes from; without one, or for a hit on an object, a line
+// along the vector finds the surface. deterministic is for the decals of the level itself: the random choices
+// come from the position, so they are the same each time, the seed is put back after, and the decal is
+// permanent. unknown1 is the sprite sequence, or NONE for a random one. unknown2 is 0 or the address of four
+// points that are taken from the space of the instance to that of the world.
 // @retail 0x17e670
 void decal_place_at_point(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, bool deterministic, long unknown1, long unknown2)

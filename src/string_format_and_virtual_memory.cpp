@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* STRING_FORMAT_AND_VIRTUAL_MEMORY.CPP: bounded text formatting, virtual memory wrappers */
+/* Formats text into buffers of limited size, gives the allocators whole pages of memory from the system, and
+   turns the console's language setting into the game's own language number. */
 
 #include "base_definitions.h"
 #include <stdarg.h>
@@ -18,7 +19,7 @@ char *string_format_bounded(char *buffer, long maximum_count, const char *format
 	return buffer;
 }
 
-// Appends formatted text to the string in a buffer of the given size.
+// Appends formatted text to the string in a buffer. maximum_count is the size of the whole buffer.
 // @retail 0x11c9e0
 char *string_append_formatted(char *buffer, long maximum_count, const char *format, ...)
 {
@@ -32,7 +33,8 @@ char *string_append_formatted(char *buffer, long maximum_count, const char *form
 	return buffer;
 }
 
-// Allocates zeroed pages of read and write memory of the given size.
+// Allocates zeroed pages for reading and writing, or returns NULL. The argument is the size in bytes, not an
+// address. The code of an error is asked for but not used.
 // @retail 0x11ca20
 void * __stdcall virtual_memory_allocate(void *address)
 {
@@ -44,7 +46,7 @@ void * __stdcall virtual_memory_allocate(void *address)
 	return memory;
 }
 
-// Releases memory that was allocated as pages.
+// Releases memory that virtual_memory_allocate gave.
 // @retail 0x11ca50
 void __stdcall virtual_memory_free(void *address)
 {
@@ -54,7 +56,7 @@ void __stdcall virtual_memory_free(void *address)
 	}
 }
 
-// Ignores its argument and returns 0; stands in callback tables where nothing is to be done.
+// Ignores its argument and returns 0. It stands in callback tables where nothing is to be done.
 // @retail 0x11ca70
 long __stdcall callback_return_zero(long unused)
 {
@@ -71,7 +73,8 @@ struct s_memory_callbacks
 	void (__stdcall *free)(void *);
 };
 
-// retail .rdata g_virtual_memory_callback_table
+// The functions of two allocators, a pair each to allocate and to free, in the order of the virtual functions
+// of c_data_allocator (data_array.h). The first pair gives no memory, the second gives pages from the system.
 extern const s_memory_callbacks g_virtual_memory_callback_table =
 {
 	callback_return_zero,
@@ -80,10 +83,12 @@ extern const s_memory_callbacks g_virtual_memory_callback_table =
 	virtual_memory_free,
 };
 
+// The two allocators. An object of c_data_allocator is no more than the address of its pair of functions.
 const void *g_virtual_memory_allocator = (const void *)&g_virtual_memory_callback_table.allocate;
 const void *g_null_memory_allocator = (const void *)&g_virtual_memory_callback_table;
 
-// Turns the console's language setting into the game's own language number, English by default.
+// Turns the console's language setting into a value of e_language (language.h). Setting 9, Portuguese, and
+// unknown settings give English.
 // @retail 0x11ca80
 long language_from_console_setting(long value)
 {

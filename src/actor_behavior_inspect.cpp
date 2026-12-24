@@ -1,10 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
+/* The inspect behavior (type 0x23): an actor that has lost its target goes to a position that overlooks the
+   place where the target is believed to be, or to a corner from which it can peek at it. */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "actor_shared_records.h"
 
-/* slot type 0x23 */
-
+/* The behavior's state with its slot header. s_slot_23_data is the same state without the header. */
 struct s_slot_23
 {
 	s_slot_header header;
@@ -43,7 +45,7 @@ void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_slot *slot);
 bool prop_is_last_position_checked(s_prop_node_view *node);
 
-// Returns the priority for checking the place where a lost target is believed to be.
+// Returns priority three if the target is lost and the place where it is believed to be is still unchecked.
 // @retail 0x1b84a0
 short __stdcall actor_behavior_inspect_priority(long actor_index)
 {
@@ -83,7 +85,8 @@ bool __stdcall actor_behavior_inspect_start(long actor_index, s_slot *slot)
 real actor_get_remaining_path_length(long actor_index);
 void *actor_get_character_tracking_settings(long actor_index);
 
-/* the block of the actor's character tag actor_get_character_tracking_settings returns */
+/* The part of the character's tracking settings read here. Bit 1 of flags keeps the actor at half throttle
+   while its alert state is at most 3; the distances go into the search for a position. */
 struct s_character_db0_flags
 {
 	byte flags;
@@ -96,8 +99,8 @@ bool actor_has_arrived(long index);
 bool actor_request_cover_pose(long actor_index, short unknown, s_path_node_position const *point, bool face_prop, vector3f const *facing);
 void actor_remember_firing_position(long actor_index, s_reference reference, bool unknown);
 
-/* slot type 0x23, update: once the actor stands at its prop's position, it
-   turns to face it; then it lets the prop go */
+// Finishes when the actor has arrived; at a corner it takes its cover pose first. Also finishes when the
+// target's last position has been checked, and then adds the actor's firing position to its history.
 // @retail 0x1b89d0
 void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot)
 {
@@ -138,7 +141,8 @@ void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot)
 		state->is_finished = true;
 }
 
-// Looks at the target's believed place, or along the path while the actor still has far to go.
+// Looks at the place where the target is believed to be. While two or more units of path are left and the
+// target's visibility rating has stayed at 2 for the last second, the actor looks along the path instead.
 // @retail 0x1b8ae0
 void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_slot *slot)
 {
@@ -201,7 +205,7 @@ short __stdcall actor_behavior_inspect_evaluate(long actor_index, s_slot *slot, 
 
 long g_actor_behavior_inspect_mask = 0xffc;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_inspect_mask
+// The mask stays zero until g_actor_behavior_inspect_mask is copied in at start-up.
 s_slot_handler_2 g_actor_behavior_inspect =
 {
 	{
@@ -223,7 +227,8 @@ bool actor_set_cover_pose_goal(s_actor_cover_pose const *entries, long actor_ind
     bool alternate, s_path_node_position *point, vector3f *facing,
     signed char *type, bool *available);
 
-// Picks a position that overlooks the target's believed place, or a corner to peek from, and moves there.
+// Picks a position that overlooks the place where the target is believed to be, or a corner to peek from, and
+// moves there. If there is none, the behavior finishes and is barred for the rest of this decision.
 // @retail 0x1b85a0
 bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 {

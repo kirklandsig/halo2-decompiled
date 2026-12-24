@@ -1,26 +1,27 @@
 // @flags /O2 /Ob1 /Gr
-/* SQUADS.CPP: the iterators over the actors of a squad and over the squads
-   of a squad group */
+/* The walks over the actors of a squad and over the squads of a squad group. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "squads.h"
 
-// Starts iterating over actors in a squad or the unassigned list when no squad is specified.
+// Starts a walk over the actors of a squad, or over the unassigned actors for NONE.
 // @retail 0x204d30
 void squad_begin_member_walk(s_squad_actor_iterator *iterator, long squad_index)
 {
 	squad_actors_begin(iterator, squad_index);
 }
 
-// Returns the next actor in the list and saves its successor, or returns null at the end.
+// Returns the next actor of the walk, or NULL at the end. The one after it is read at the same time, so the
+// actor may leave the list before the next step.
 // @retail 0x204d70
 s_actor_datum *squad_advance_member_cursor(s_squad_actor_iterator *iterator)
 {
 	return squad_actors_next(iterator);
 }
 
-// Starts a squad traversal at the first leaf beneath the given group.
+// Starts a walk over the squads of a group and of the groups below it, at the first group that has no groups
+// below.
 // @retail 0x204db0
 void squad_group_begin_subtree_walk(s_squad_group_iterator *iterator, long squad_group_index)
 {
@@ -34,7 +35,8 @@ void squad_group_begin_subtree_walk(s_squad_group_iterator *iterator, long squad
 	iterator->next_squad_index = iterator->group->first_squad_index;
 }
 
-// Returns the next squad in the group tree, visiting child groups before their parent.
+// Returns the next squad of the walk, or NULL at the end. The squads of the groups below come before the
+// group's own.
 // @retail 0x204e10
 s_squad_datum *squad_group_advance_subtree_cursor(s_squad_group_iterator *iterator)
 {

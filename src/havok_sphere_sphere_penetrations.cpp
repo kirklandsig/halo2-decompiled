@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): two spheres reported as a pair when
-// their centres are closer than the sum of their radii, as a method and as a
-// free function, each bracketed by two marks in the timing stream.
+// The sphere pair agent and the dispatcher's direct query report overlapping spheres.
+// Both mark the start and end of the test in the timing stream.
 #include "sphere_pair_agent.h"
 #include "havok_timer_marks.h"
 #include <xmmintrin.h>
@@ -33,10 +32,7 @@ public:
 	virtual void add_pair(s_havok_sphere_overlap_body const *a, s_havok_sphere_overlap_body const *b) {}
 };
 
-
-
-// whether two spheres overlap: the squared distance of their centres against
-// the squared sum of their radii
+// The strict comparison excludes spheres that just touch. No contact tolerance applies.
 __forceinline bool havok_spheres_overlap(s_havok_sphere_overlap_body const *a, s_havok_sphere_overlap_body const *b)
 {
 	__m128 const offset = _mm_sub_ps(b->motion->position, a->motion->position);
@@ -58,7 +54,6 @@ void c_havok_sphere_pair_agent::get_penetrations(s_havok_sphere_overlap_body con
 	havok_timer_try_append("Et");
 }
 
-// Reports two spheres whose centers are closer than the sum of their radii.
 // @retail 0x2efd50
 void __cdecl havok_sphere_sphere_penetrations(s_havok_sphere_overlap_body const *a, s_havok_sphere_overlap_body const *b, void const *input, c_havok_sphere_overlap_collector *collector)
 {
@@ -76,13 +71,12 @@ class c_havok_sphere_contact_collector;
 class c_havok_sphere_overlap_collector;
 class c_havok_sphere_pair_agent;
 struct s_havok_sphere_contact_input;
-c_havok_sphere_pair_agent *__cdecl havok_sphere_sphere_agent_create(long arg_0, long arg_1, long arg_2, long value);
+c_havok_sphere_pair_agent *__cdecl havok_sphere_sphere_agent_create(long first_side, long second_side, long collision_input, long value);
 void __cdecl havok_sphere_sphere_penetrations(s_havok_sphere_overlap_body const *a, s_havok_sphere_overlap_body const *b, void const *input, c_havok_sphere_overlap_collector *collector);
 void __cdecl havok_sphere_sphere_closest_points(s_havok_sphere_contact_body const *a, s_havok_sphere_contact_body const *b, s_havok_sphere_contact_input const *input, c_havok_sphere_contact_collector *collector);
 void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
-// registers handlers for pairs of shape types, each pair both ways round
-// where the pair differs
+// Shape type 4 denotes a sphere, so one registration covers both orders of the pair.
 // @retail 0x2efe20
 void __cdecl havok_sphere_sphere_agent_register(s_havok_collision_dispatcher *table)
 {

@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an owner letting go of its listening
-// object (taken out of the listener array when it was added, then deleted),
-// and dropping every reference an object's list holds to one object.
+// Disabling the contact threshold frees the world's listener. Waking a body cancels pending
+// requests to put its island to sleep.
 #include "havok_referenced_objects.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
@@ -38,7 +37,8 @@ public:
 	void havok_world_disable_contact_threshold();
 };
 
-// Detaches the contact threshold listener if needed, deletes it and clears the enabled flag.
+// The world can create the listener without registering it. Only a registered listener has
+// a slot in the contact list to clear before deletion.
 // @retail 0x30c500
 void c_havok_world::havok_world_disable_contact_threshold()
 {
@@ -94,7 +94,8 @@ public:
 	void havok_world_cancel_body_deactivation(c_havok_referenced_object *entry);
 };
 
-// Removes pending deactivation requests for a waking body and releases the references they held.
+// Each cancelled request releases one reference to the body. The loop advances past the
+// replacement slot, so a duplicate request moved into that slot can survive.
 // @retail 0x30c560
 void c_havok_island_deactivation_queue::havok_world_cancel_body_deactivation(c_havok_referenced_object *entry)
 {
@@ -102,6 +103,7 @@ void c_havok_island_deactivation_queue::havok_world_cancel_body_deactivation(c_h
 	{
 		if (entries.data[i] == entry)
 		{
+			// The second search starts at the front to match the original's code.
 			entries.fill_from_last(entries.index_of(entry));
 			entry->reference_count--;
 			if (entry->reference_count == 0)

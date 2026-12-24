@@ -1,11 +1,11 @@
+/* The links between the clusters of the structure and the objects in them that can be collided with.
+   Collision and visibility queries walk them; src/object_lifecycle.cpp owns them. */
+
 #ifndef PARTITION_COLLIDING_STORAGE_H
 #define PARTITION_COLLIDING_STORAGE_H
 
 #include <stddef.h>
 #include "object_lifecycle.h"
-
-
-
 
 typedef s_cluster_partition s_partition_colliding_storage;
 

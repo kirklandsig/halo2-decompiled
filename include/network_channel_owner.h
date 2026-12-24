@@ -1,12 +1,12 @@
-/* NETWORK_CHANNEL_OWNER.H: what owns a set of the observer's channels (a
-   session, vtable 0x450df8): the observer asks it about its channels and
-   tells it when one of them connects or closes */
+/* The network observer asks each session which channels it trusts and when they may send.
+   It also tells the session when a channel connects or closes. */
 
 #ifndef NETWORK_CHANNEL_OWNER_H
 #define NETWORK_CHANNEL_OWNER_H
 
 #include "base_definitions.h"
 
+/* The session's virtual table at 0x450df8 uses the default empty handler for channel_closed. */
 class c_network_channel_owner
 {
 public:

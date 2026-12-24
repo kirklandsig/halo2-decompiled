@@ -1,8 +1,11 @@
+// @flags /O2 /Ob1 /arch:SSE /Gr
+/* Turns the 17 bit index of a direction back into a unit vector. The index names a face of an icosahedron and
+   a point on it; direction_quantization.cpp makes it. */
+
 #include "base_definitions.h"
 #include "bitstream_vectors.h"
 
-// @flags /O2 /Ob1 /arch:SSE /Gr
-
+// Takes a point from the coordinates of an icosahedron's face to space. out may be the point itself.
 PRIVATE __forceinline void direction_face_point(s_direction_face const *face, vector3f const *point, vector3f *out)
 {
 	real x = point->i;
@@ -19,7 +22,8 @@ PRIVATE __forceinline void direction_face_point(s_direction_face const *face, ve
 	out->k = face->axes[2].k * z + face->axes[1].k * y + face->axes[0].k * x + face->origin.k;
 }
 
-/* Expands a face index and two six-bit coordinates to a unit direction. */
+/* Gets the unit vector of an index: 6 bits for each of the two coordinates on the face, which run from 0 to
+   2, then the face from bit 12 up. Returns the length before the vector was made a unit vector. */
 // @retail 0x24f6b0
 real __fastcall direction_unpack_unit_vector(dword index, vector3f *direction)
 {

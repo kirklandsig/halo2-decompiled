@@ -1,22 +1,21 @@
 // @flags /O2 /Gr
-/* NETWORK_MESSAGES_MEMBERSHIP.CPP: the session membership message codecs
-   (membership-update, peer-properties, delegate-leader and boot-machine,
-   player-add, player-refuse, player-remove, player-properties) and the
-   registration of their message types. A decoder returns whether the
-   message it read is valid */
+/* These messages keep the session roster in sync. Peers report their machine and local players,
+   and the host sends membership changes to the session. Each decoder returns whether the message
+   passes its checks. */
 
 #include "base_definitions.h"
 #include "bitstream.h"
 #include "bitstream_vectors.h"
 #include "network_message_types.h"
 
-/* every message starts with a 64 bit header */
+/* The first 64 bits of each message identify the session. */
 struct s_message_header
 {
 	byte data[8];
 };
 
-/* one of the players in the membership-update message, 0x104 bytes */
+/* Each 0x104-byte record in players describes a member machine. A missing previous index
+   marks an addition. A missing new index marks a removal. */
 struct s_message_player
 {
 	short previous_member_index;
@@ -46,7 +45,8 @@ struct s_message_player
 };
 typedef char assert_message_player_size[(sizeof(s_message_player) == 0x104) ? 1 : -1];
 
-/* one of the entries in the membership-update message, 0x140 bytes */
+/* Each 0x140-byte record in entries changes one player. Kind 0 removes the player, kind 1
+   adds the player to a local slot and kind 2 updates an existing player. */
 struct s_message_entry
 {
 	short player_index;
@@ -57,12 +57,11 @@ struct s_message_entry
 	byte flag;
 	byte unknown15[3];
 	long controller_index;
-	byte properties[2][0x90];  /* two player property blocks (written by player_properties_encode) */
+	byte properties[2][0x90];  /* Requested properties come first, then assigned properties. */
 	dword value;
 };
 typedef char assert_message_entry_size[(sizeof(s_message_entry) == 0x140) ? 1 : -1];
 
-/* 0xadef0, 0xae7f0 */
 struct s_message_membership_update
 {
 	s_message_header header;
@@ -77,7 +76,6 @@ struct s_message_membership_update
 };
 typedef char assert_message_membership_update_size[(sizeof(s_message_membership_update) == 0x489c) ? 1 : -1];
 
-/* 0xaedb0, 0xaf050 */
 struct s_message_peer_properties
 {
 	s_message_header header;
@@ -97,7 +95,7 @@ struct s_message_peer_properties
 };
 typedef char assert_message_peer_properties_size[(sizeof(s_message_peer_properties) == 0xd0) ? 1 : -1];
 
-/* 0xaf1f0, 0xaf220: delegate-leader and boot-machine */
+/* Delegating leadership and removing a machine both take the target member's 36-byte identity. */
 struct s_message_delegate_leader
 {
 	s_message_header header;
@@ -105,19 +103,19 @@ struct s_message_delegate_leader
 };
 typedef char assert_message_delegate_leader_size[(sizeof(s_message_delegate_leader) == 0x2c) ? 1 : -1];
 
-/* 0xaf270, 0xaf320 */
+/* Player requests and refusals use the four local slots on the requesting machine.
+   The two-bit slot index is independent of the controller assigned to the player. */
 struct s_message_player_add
 {
 	s_message_header header;
 	long index;
 	byte point[0xc];
 	long controller_index;
-	byte properties[0x90];     /* the player's properties (written by player_properties_encode) */
+	byte properties[0x90];
 	dword value;
 };
 typedef char assert_message_player_add_size[(sizeof(s_message_player_add) == 0xb0) ? 1 : -1];
 
-/* 0xaf3c0, 0xaf430 */
 struct s_message_player_refuse
 {
 	s_message_header header;
@@ -126,7 +124,6 @@ struct s_message_player_refuse
 };
 typedef char assert_message_player_refuse_size[(sizeof(s_message_player_refuse) == 0x18) ? 1 : -1];
 
-/* 0xaf490, 0xaf4f0 */
 struct s_message_player_remove
 {
 	s_message_header header;
@@ -134,18 +131,18 @@ struct s_message_player_remove
 };
 typedef char assert_message_player_remove_size[(sizeof(s_message_player_remove) == 0xc) ? 1 : -1];
 
-/* 0xaf540, 0xaf5f0 */
 struct s_message_player_properties
 {
 	s_message_header header;
 	long index;
 	long controller_index;
-	byte properties[0x90];     /* the player's properties (written by player_properties_encode) */
+	byte properties[0x90];
 	dword value;
 };
 typedef char assert_message_player_properties_size[(sizeof(s_message_player_properties) == 0xa4) ? 1 : -1];
 
-/* writes membership-update: the session's players and the peers' entries */
+/* The host sends a full roster when base_version is NONE. Otherwise it sends only changes
+   since that version. A member can move to a new index without a change to its properties. */
 // @retail 0xadef0
 void __stdcall message_membership_update_encode(s_bitstream *stream, long size, s_message_membership_update *message)
 {
@@ -252,12 +249,14 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 			bitstream_write_number(stream, entry->value, 0x20);
 		}
 	}
+	/* A full roster or a change of leader includes the leader's member index. */
 	stream_write_bit(stream, TEST_FIELD_BIT(message->flag));
 	if (message->flag)
 		stream_write_checked(stream, message->leader_index, 4);
 }
 
-/* reads membership-update, checking every index and count read */
+/* Each member change needs an old or new index. A base version must precede the new version.
+   network_session_handle_membership_update also checks that it matches the local roster. */
 // @retail 0xae7f0
 bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, s_message_membership_update *message)
 {
@@ -400,6 +399,7 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 		}
 	}
 	bool tail_flag = stream_read_bit(stream);
+	/* The pointer is read again to match the original code. */
 	message = *(s_message_membership_update *volatile *)&message;
 	message->flag = tail_flag;
 	if (message->flag)
@@ -409,7 +409,8 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 	return false;
 }
 
-/* writes peer-properties */
+/* A peer sends its full set of properties to the host. The next membership update can
+   carry only the groups of properties that changed. */
 // @retail 0xaedb0
 void __stdcall message_peer_properties_encode(s_bitstream *stream, long size, s_message_peer_properties *message)
 {
@@ -444,7 +445,8 @@ void __stdcall message_peer_properties_encode(s_bitstream *stream, long size, s_
 	stream_write_checked(stream, message->cell, 4);
 }
 
-/* reads peer-properties */
+/* The peer report accepts the full 11 bits for each latency. The membership update decoder
+   limits the same values to 2,000. */
 // @retail 0xaf050
 bool __stdcall message_peer_properties_decode(s_bitstream *stream, long size, s_message_peer_properties *message)
 {
@@ -485,7 +487,6 @@ bool __stdcall message_peer_properties_decode(s_bitstream *stream, long size, s_
 	return false;
 }
 
-/* writes delegate-leadership (and boot-machine, which has the same layout) */
 // @retail 0xaf1f0
 void __stdcall message_delegate_leadership_encode(s_bitstream *stream, long size, s_message_delegate_leader *message)
 {
@@ -493,7 +494,6 @@ void __stdcall message_delegate_leadership_encode(s_bitstream *stream, long size
 	bitstream_write_buffer(stream, message->data, 0x120);
 }
 
-/* reads delegate-leadership (and boot-machine) */
 // @retail 0xaf220
 bool __stdcall message_delegate_leadership_decode(s_bitstream *stream, long size, s_message_delegate_leader *message)
 {
@@ -504,7 +504,8 @@ bool __stdcall message_delegate_leadership_decode(s_bitstream *stream, long size
 	return false;
 }
 
-/* writes player-add */
+/* The host uses the slot and player identity to add a player with the requested properties
+   and voice flags. */
 // @retail 0xaf270
 void __stdcall message_player_add_encode(s_bitstream *stream, long size, s_message_player_add *message)
 {
@@ -516,7 +517,6 @@ void __stdcall message_player_add_encode(s_bitstream *stream, long size, s_messa
 	bitstream_write_number(stream, message->value, 0x20);
 }
 
-/* reads player-add */
 // @retail 0xaf320
 bool __stdcall message_player_add_decode(s_bitstream *stream, long size, s_message_player_add *message)
 {
@@ -531,7 +531,7 @@ bool __stdcall message_player_add_decode(s_bitstream *stream, long size, s_messa
 	return false;
 }
 
-/* writes player-refuse */
+/* A refusal echoes the slot and player identity so the peer can match it to its request. */
 // @retail 0xaf3c0
 void __stdcall message_player_refuse_encode(s_bitstream *stream, long size, s_message_player_refuse *message)
 {
@@ -540,7 +540,6 @@ void __stdcall message_player_refuse_encode(s_bitstream *stream, long size, s_me
 	bitstream_write_buffer(stream, message->point, 0x60);
 }
 
-/* reads player-refuse */
 // @retail 0xaf430
 bool __stdcall message_player_refuse_decode(s_bitstream *stream, long size, s_message_player_refuse *message)
 {
@@ -552,7 +551,7 @@ bool __stdcall message_player_refuse_decode(s_bitstream *stream, long size, s_me
 	return false;
 }
 
-/* writes player-remove */
+/* The host finds the member from the channel, so the local slot alone identifies the player. */
 // @retail 0xaf490
 void __stdcall message_player_remove_encode(s_bitstream *stream, long size, s_message_player_remove *message)
 {
@@ -560,7 +559,6 @@ void __stdcall message_player_remove_encode(s_bitstream *stream, long size, s_me
 	stream_write_checked(stream, message->index, 2);
 }
 
-/* reads player-remove */
 // @retail 0xaf4f0
 bool __stdcall message_player_remove_decode(s_bitstream *stream, long size, s_message_player_remove *message)
 {
@@ -571,7 +569,7 @@ bool __stdcall message_player_remove_decode(s_bitstream *stream, long size, s_me
 	return false;
 }
 
-/* writes player-properties */
+/* A peer can change the controller, requested properties and voice flags of an occupied slot. */
 // @retail 0xaf540
 void __stdcall message_player_properties_encode(s_bitstream *stream, long size, s_message_player_properties *message)
 {
@@ -582,7 +580,6 @@ void __stdcall message_player_properties_encode(s_bitstream *stream, long size, 
 	bitstream_write_number(stream, message->value, 0x20);
 }
 
-/* reads player-properties */
 // @retail 0xaf5f0
 bool __stdcall message_player_properties_decode(s_bitstream *stream, long size, s_message_player_properties *message)
 {
@@ -596,7 +593,6 @@ bool __stdcall message_player_properties_decode(s_bitstream *stream, long size, 
 	return false;
 }
 
-/* registers the session membership message types */
 // @retail 0xaf680
 void network_message_types_register_session_membership(c_network_message_type_table *collection)
 {

@@ -1,9 +1,6 @@
+// The physics world keeps separate listener lists for different kinds of events.
 #ifndef HAVOK_EVENT_LISTENERS_H
 #define HAVOK_EVENT_LISTENERS_H
-// Havok (third-party physics library): an object holding four arrays of
-// listeners. Each event goes to every listener of one array, last first;
-// listeners may remove themselves while it does (leaving a null entry), and
-// the null entries are squeezed out afterwards.
 
 struct s_havok_contact_event_header
 {
@@ -36,8 +33,8 @@ struct s_havok_event_listener_groups
 	s_havok_event_listener_array constraint_or_contact_listeners;
 };
 
-// sends the event to one slot of every listener in the array, last first,
-// then squeezes out the listeners that removed themselves
+// Dispatch runs from last to first. Listeners can remove themselves by clearing their slots.
+// The second pass closes the gaps without changing the order of the remaining listeners.
 #define LISTENER_WORLD_315D20_SEND(array, slot, event) \
 	{ \
 		for (int i = (array).size - 1; i >= 0; i--) \

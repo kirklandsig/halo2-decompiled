@@ -1,12 +1,13 @@
 // @flags /O2 /Gr
-/* SAVED_GAME_STORAGE_LIFECYCLE.CPP: a lifecycle callback (entry 9, field_10_2) */
+/* Map changes replace the string list for saved game labels. The menu rebuilds the built-in
+   file list, and shutdown waits for storage to finish before releasing the cache. */
 
 #include "base_definitions.h"
 #include "saved_game_storage.h"
 
 void saved_game_add_default_profile(void);
 
-// Clears the reference to the map string list used for saved game type names.
+// Entry 9 of g_game_subsystem_callback_table drops the map string list on unload.
 // @retail 0x215720
 void saved_game_on_map_unload(void)
 {
@@ -25,7 +26,6 @@ void saved_game_initialize_for_menu(long selection)
 		saved_game_add_default_profile();
 	}
 }
-
 
 #include <xtl.h>
 

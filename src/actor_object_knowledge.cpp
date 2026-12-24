@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* ACTOR_OBJECT_KNOWLEDGE.CPP: bringing an actor's prop of an object up to date
-   without perceiving it (docs/prop_tracking_samples.md) */
+/* How an actor learns about an object that it does not perceive itself: from another actor, from a sound or
+   from the state of the object. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -20,7 +20,7 @@ void actor_announce_heard_prop(long prop_ref_index, long actor_index, bool notic
 void prop_sample_object_motion(long object_index, s_object_motion_view *result);
 real vector3f_normalize_get_length(vector3f *v);
 
-/* the view of a prop_ref's tracking, if it has one */
+/* the tracking view of a prop reference, or NULL if it has none */
 PRIVATE __forceinline s_prop_tracking_view *prop_ref_tracking_view(s_prop_datum *datum)
 {
 	s_prop_tracking_view *result = NULL;
@@ -35,7 +35,6 @@ PRIVATE __forceinline s_prop_tracking_view *prop_ref_tracking_view(s_prop_datum 
 	return result;
 }
 
-/* the squared distance between two points */
 PRIVATE __forceinline real point_distance_squared(point3f const *a, point3f const *b)
 {
 	vector3f offset;
@@ -43,12 +42,17 @@ PRIVATE __forceinline real point_distance_squared(point3f const *a, point3f cons
 	return offset.i * offset.i + offset.j * offset.j + offset.k * offset.k;
 }
 
-// Updates knowledge of an unseen object from another actor or from the object itself and refreshes its score.
+// Updates what an actor knows about an object unless it perceives the object now (states 1 and 2). The
+// knowledge comes from another actor's prop reference (reference_index) if that is newer, else from the
+// object itself. Type 2 means that the actor heard the object. A tracked object is remembered for 30
+// seconds, and the search for it starts anew when it is farther from the remembered position than 1.5, plus
+// half of what its distance exceeds 10. Returns false only when the actor can't keep a prop for the object.
+// reference_actor_index is not used.
 // @retail 0x25d020
 bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long type, long prop_ref_argument,
 	long reference_actor_index, long reference_index)
 {
-	/* retail reads the prop_ref from its argument slot at each use */
+	/* the volatile reference matches the original's code */
 	long volatile &prop_ref_index = prop_ref_argument;
 	bool result = false;
 	s_prop_datum *reference = NULL;

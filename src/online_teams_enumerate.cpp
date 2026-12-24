@@ -1,3 +1,6 @@
+// @flags /O2 /Gr
+/* The online task that lists the teams (clans) a user belongs to. */
+
 #include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -5,12 +8,8 @@
 #include "globals.h"
 #include "online_tasks.h"
 
-// @flags /O2 /Gr
-
-/* ONLINE_TEAMS_ENUMERATE.CPP: the online task that enumerates the teams (clans) of a
-   signed-in user */
-
-// Starts the online task that lists the teams of a user; returns its index, or -1.
+// Starts the task and returns its index, or NONE. The results come from online_teams_enumerate_get_results
+// and online_team_get_details.
 // @retail 0xabc70
 long online_teams_enumerate(long controller_index, XUID const *xuid)
 {

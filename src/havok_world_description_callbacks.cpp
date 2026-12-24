@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a free function that copies an
-// object's state out into a flat record (havok_world_get_description).
+// The Havok world descriptor uses these callbacks to read and apply simulation settings.
 
 struct s_havok_world_collision_input;
 struct s_havok_world_settings_snapshot;
@@ -12,7 +11,8 @@ public:
 	void havok_world_get_description(s_havok_world_settings_snapshot *out) const;
 };
 
-// Fills a description with the current gravity, bounds, solver settings and other world options.
+// The snapshot includes gravity, broad phase bounds, solver settings and collision options.
+// It expresses the penetration increment as a fraction of the penetration limit.
 // @retail 0x3111a0
 void __cdecl havok_world_export_settings(c_havok_world_settings_reader const *object, s_havok_world_settings_snapshot *out)
 {
@@ -25,7 +25,8 @@ public:
 	void havok_world_apply_description(void const *record);
 };
 
-// Applies gravity and solver values from a description and updates the derived step factors.
+// The world updates gravity, sleep timers and solver settings. It recalculates the step factors
+// and keeps its current broad phase bounds.
 // @retail 0x3111b0
 void __cdecl havok_world_apply_settings(c_havok_world_settings_writer *object, void const *record)
 {

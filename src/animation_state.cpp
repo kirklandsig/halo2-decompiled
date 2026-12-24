@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
+/* The animation state of an object: three channels that play animations of one graph. Channel 0 plays the
+   base animation, channel 1 a second one that is blended with it by movement speed, and channel 2 the
+   transition that leads into the base animation. The functions here find animations by mode, weapon class,
+   weapon type and set, start and advance the channels, and sample the pose and the movement. */
 #include "orientations_storage.h"
-/* ANIMATION_STATE.CPP: the object that drives three animation channels of
-   one graph (0x1cafc0..0x1ce1e0) */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -12,7 +14,7 @@
 #include <math.h>
 #include <string.h>
 
-/* an entry of the graph's weapon block at +0x54 (sorted_array_find_by_key finds one by name) */
+/* an entry of the graph's weapons block, sorted by name: the class that a weapon type belongs to */
 struct s_graph_name_entry
 {
 	long name;
@@ -21,7 +23,6 @@ struct s_graph_name_entry
 
 #define PIN(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
 
-/* callees outside this file */
 void animation_graph_sample_frame(s_graph_tag *graph, c_animation_in_graph animation_id, long node_count, real frame, real weight,
 	s_graph_inheritance *inheritance, dword const *node_mask, real_quaternion_transform *transforms, bool interpolate);
 matrix3x3 *matrix3x3_from_quaternion(matrix3x3 *out, quaternionf const *q);
@@ -74,6 +75,8 @@ s_animation_state::s_animation_state()
 	reset();
 }
 
+/* Forgets the animations of the channels and leaves their positions and flags. Callers use it to finish
+   with a temporary state. */
 // @retail 0x1cb0a0
 void s_animation_state::channels_clear_partial()
 {
@@ -99,6 +102,7 @@ short s_animation_state::node_count_get()
 	return (short)graph_get()->node_count;
 }
 
+// Finds a node of the skeleton by its name and returns its index or NONE.
 // @retail 0x1cbde0
 long s_animation_state::node_find(long name)
 {
@@ -115,6 +119,7 @@ long s_animation_state::node_find(long name)
 	return NONE;
 }
 
+// Returns the graph's entry for a sound, or null for NONE.
 // @retail 0x1cbe20
 s_graph_entry *s_animation_state::entry_get(long index)
 {
@@ -144,6 +149,9 @@ s_graph_tag *s_animation_state::graph_get()
 	return graph_tag_get(graph_tag_index);
 }
 
+/* Lets only the channel with the greater share of the blend send events: bits 7, 8 and 9 of a channel's flags
+   hold back its frame events, sounds and effects. Between 0.45 and 0.55 nothing changes, so the two do not
+   take turns. Bit 5 of the state's flags is set while channel 1 leads. */
 // @retail 0x1cb680
 void s_animation_state::update_blend_flags()
 {
@@ -152,26 +160,26 @@ void s_animation_state::update_blend_flags()
  if (!g_animation_movement_blend_enabled || !channel_valid(&channels[1]) || 0.45f > movement_blend)
  {
   flags &= ~0x20;
-  long local_0 = channels[0].graph_tag_index;
+  long leading_graph_index = channels[0].graph_tag_index;
   flags0 &= ~0x380;
   flags1 |= 0x380;
-  if (local_0 == NONE)
-   goto local_2;
+  if (leading_graph_index == NONE)
+   goto store_second_flags;
  }
  else if (movement_blend > 0.55f)
  {
-  long local_1 = channels[0].graph_tag_index;
+  long trailing_graph_index = channels[0].graph_tag_index;
   flags |= 0x20;
   flags0 |= 0x380;
   flags1 &= ~0x380;
-  if (local_1 == NONE)
-   goto local_2;
+  if (trailing_graph_index == NONE)
+   goto store_second_flags;
  }
  else
   return;
  if (channels[0].animation_id.index != NONE)
   channels[0].flags = (word)flags0;
-local_2:
+store_second_flags:
  if (channel_valid(&channels[1]))
   channels[1].flags = (word)flags1;
 }
@@ -198,6 +206,8 @@ void s_animation_state::secondary_channels_clear()
 	}
 }
 
+/* Returns the animation that shows: the transition, else the movement blend's second animation once it has
+   all the weight, else the base animation. */
 // @retail 0x1cd510
 c_animation_in_graph s_animation_state::current_animation_get()
 {
@@ -218,6 +228,7 @@ c_animation_in_graph s_animation_state::current_animation_get()
 	return none;
 }
 
+// Turns the blend weight into a fraction from 0 to 1 that reaches both ends exactly.
 PRIVATE __forceinline real blend_fraction(real blend)
 {
 	real fraction = PIN(blend + 0.0001f, 0.0f, 0.9999f) * 1.0002f;
@@ -231,6 +242,10 @@ real s_animation_state::blend_fraction_get()
 	return blend_fraction(movement_blend);
 }
 
+/* Fills in the names to look an animation up by. The name 0x7000101 stands for the state's current one and
+   0x7000001 for the default: mode 0x6000086, weapon class 0x7000083, weapon type 0x30000d9 (which also stands
+   for any name in the graph) and set 0x400000c. A weapon type that the graph lists with a class of its own
+   replaces the class, unless that is 0x400054b. */
 // @retail 0x1cc2f0
 void s_animation_state::names_resolve(s_animation_names *names, long mode, long weapon_class, long weapon_type, long set)
 {
@@ -290,6 +305,7 @@ void s_animation_state::names_resolve(s_animation_names *names, long mode, long 
 	}
 }
 
+// Requests the resources of an animation of the state's graph.
 // @retail 0x1ce1e0
 void s_animation_state::animation_touch(c_animation_in_graph animation_id)
 {
@@ -299,7 +315,7 @@ void s_animation_state::animation_touch(c_animation_in_graph animation_id)
 	}
 }
 
-// Moves a valid channel to the frame corresponding to the supplied time in seconds.
+// Moves a channel to a time in seconds; an animation has 30 frames a second.
 // @retail 0x1ccb80
 void animation_channel_set_time(c_animation_channel *channel, real seconds)
 {
@@ -309,12 +325,14 @@ void animation_channel_set_time(c_animation_channel *channel, real seconds)
 	}
 }
 
+// Maps the nodes of a render model to those of the graph.
 // @retail 0x1cbdb0
 bool s_animation_state::node_map_build(long render_model_tag_index, long *node_count, long *node_map)
 {
 	return animation_graph_map_model_nodes(render_model_tag_index, graph_tag_get(graph_tag_index), node_count, node_map);
 }
 
+// Advances a channel unless bit 0 of the state's flags holds it. False if the channel has no animation.
 // @retail 0x1cb5b0
 bool s_animation_state::channel_update(c_animation_channel *channel, animation_event_callback callback, long user)
 {
@@ -331,6 +349,7 @@ bool s_animation_state::channel_update(c_animation_channel *channel, animation_e
 	return result;
 }
 
+// Returns the node mapping of an animation that comes from an inherited graph, or null.
 // @retail 0x1cbe50
 s_graph_inheritance *s_animation_state::inheritance_get(c_animation_in_graph animation_id)
 {
@@ -343,7 +362,7 @@ s_graph_inheritance *s_animation_state::inheritance_get(c_animation_in_graph ani
 	return result;
 }
 
-// Returns the channel animation length in seconds at 30 frames per second, or zero for an invalid channel.
+// Returns the length of the channel's animation in seconds, or zero if it has none.
 // @retail 0x1ccb40
 real animation_channel_get_duration(c_animation_channel const *channel)
 {
@@ -356,6 +375,8 @@ real animation_channel_get_duration(c_animation_channel const *channel)
 	return result;
 }
 
+/* Picks one of the linked variants of an animation at random. Bit 1 of the state's flags selects the
+   deterministic random seed. */
 // @retail 0x1cb3b0
 c_animation_in_graph s_animation_state::variant_get(c_animation_in_graph animation_id)
 {
@@ -373,6 +394,11 @@ c_animation_in_graph s_animation_state::variant_get(c_animation_in_graph animati
 	return result;
 }
 
+/* Starts an animation on a channel. The unknown parameters are the set, the item index, the animation
+   index and the kind of source (0 a base animation, 1 an overlay, 2 one found by index, 3 a transition),
+   which channel_refresh uses to look the animation up again. Bits of channel_flags: 0 play, 1 loop, 2
+   start at the first frame, 3 play at the normal rate, 4 pick a variant, 5 pick another at each loop, 7 to
+   9 hold back events, 15 wait two ticks first. */
 // @retail 0x1cb410
 inline bool s_animation_state::channel_start(c_animation_channel *channel, c_animation_in_graph animation_id, long unknown08,
 	char unknown0c, char unknown0d, char unknown0e, dword channel_flags)
@@ -385,8 +411,8 @@ inline bool s_animation_state::channel_start(c_animation_channel *channel, c_ani
 		{
 			animation_id = variant_get(animation_id);
 		}
-		long local_0 = graph_tag_index;
-		if (channel->set(local_0, channel_flags, animation_id, unknown08, unknown0c, unknown0d, unknown0e))
+		long state_graph_index = graph_tag_index;
+		if (channel->set(state_graph_index, channel_flags, animation_id, unknown08, unknown0c, unknown0d, unknown0e))
 		{
 			if (channel_flags & 4)
 			{
@@ -402,6 +428,8 @@ inline bool s_animation_state::channel_start(c_animation_channel *channel, c_ani
 	return result;
 }
 
+/* Moves the root node by the transition's offset in proportion to how far the transition has played, so
+   that it ends where the base animation starts. */
 // @retail 0x1ce110
 void s_animation_state::translation_apply(s_animation_node_orientation *orientation, real scale)
 {
@@ -414,12 +442,12 @@ void s_animation_state::translation_apply(s_animation_node_orientation *orientat
 			real fraction = channel->get_frame_ratio() * scale;
 
 			point3f *translation = &orientation->translation;
-			real local_0 = *(volatile real const *)&transition_offset.i;
-			real local_1 = *(volatile real const *)&transition_offset.j;
-			real local_2 = *(volatile real const *)&transition_offset.k;
-			real x = translation->x + local_0 * fraction;
-			real y = translation->y + local_1 * fraction;
-			real z = translation->z + local_2 * fraction;
+			real offset_x = *(volatile real const *)&transition_offset.i;
+			real offset_y = *(volatile real const *)&transition_offset.j;
+			real offset_z = *(volatile real const *)&transition_offset.k;
+			real x = translation->x + offset_x * fraction;
+			real y = translation->y + offset_y * fraction;
+			real z = translation->z + offset_z * fraction;
 
 			translation->x = x;
 			translation->y = y;
@@ -428,6 +456,7 @@ void s_animation_state::translation_apply(s_animation_node_orientation *orientat
 	}
 }
 
+// Requests the resources of the animations of a mode, weapon class and weapon type.
 // @retail 0x1ce180
 void s_animation_state::resources_request(long mode, long weapon_class, long weapon_type, bool urgent, bool other)
 {
@@ -440,6 +469,8 @@ void s_animation_state::resources_request(long mode, long weapon_class, long wea
 	}
 }
 
+/* Drops the transition and the pose blend and puts the other channels on their last frame, where they stay
+   (bit 0 of status_flags stops a channel). */
 // @retail 0x1cdf50
 void s_animation_state::channels_finish()
 {
@@ -463,15 +494,15 @@ void s_animation_state::channels_finish()
 	{
 		channels[0].status_flags |= 1;
 	}
-	c_animation_channel *local_1 = &channels[1];
-	if (channel_valid(local_1) && (local_1->flags & 1))
+	c_animation_channel *blend_channel = &channels[1];
+	if (channel_valid(blend_channel) && (blend_channel->flags & 1))
 	{
-		local_1->status_flags |= 1;
+		blend_channel->status_flags |= 1;
 	}
 }
 
-/* whether the graph has the mode; if so, requests its resources (units.cpp
-   declares it with a void pointer) */
+/* Tells whether the state's graph has a mode and requests the mode's resources if so. data is the
+   s_animation_state. */
 // @retail 0x1cb920
 bool animation_can_request_mode(void *data, long mode)
 {
@@ -493,19 +524,15 @@ bool animation_can_request_mode(void *data, long mode)
 
 #define DEFAULT_WEAPON_NAME 0x30000d9
 
-/* requests the resources of a mode, weapon class and weapon type and their defaults, in the graph and the
-   graphs it inherits from (src/animation_graph_lookups.cpp's inline copy of
-   animation_graph_request_weapon_resources, which retail inlines here) */
+/* Requests the resources of a mode, weapon class and weapon type and of the names that stand in for them,
+   in the graph and the graphs it inherits from (animation_graph_lookups.cpp). */
 void graph_resources_request(s_graph_tag *graph, long mode, long weapon_class, long weapon_type, bool urgent,
 	bool other);
 
-/* looks an animation up by its resolved names, then with any set and then with the default names, and requests
-   the resources of the one it finds */
-// The first lookup's four names are read into locals in the fallback chain's order (type, class, mode) and then the
-// set, and the status is a bool (retail returns the byte as it was stored, 0x1ccac3). The locals put four more
-// values in the entry block than passing the fields does, and that ranks the two found-name pointers (EBX, EBP)
-// above the inner results of the inheritance loop, 123 against 108 (107 without the locals). Retail's request
-// follows from that order: graph + 0x34 formed in place in EBX and the graph loaded into EBP at each loop.
+/* Looks an animation up by its resolved names and requests its resources. found gets the names it was
+   found under. With bit 1 of lookup_flags it tries the default set next. With bit 2 it then settles for a
+   mode that has the weapon type, or a stand-in for it, and succeeds without an animation. The names are
+   copied to locals first to match the original's code. */
 // @retail 0x1cc3f0
 bool s_animation_state::animation_lookup(s_animation_names *names, s_animation_names *found, long mode, long weapon_class,
 	long weapon_type, long set, long lookup_flags, c_animation_in_graph *result)
@@ -581,13 +608,14 @@ bool s_animation_state::animation_lookup(s_animation_names *names, s_animation_n
 	return success;
 }
 
-/* the transition sets of four animation sets */
+/* a set and the set that holds the animations its movement is blended with */
 struct s_transition_set
 {
 	long set;
 	long transition_set;
 };
 
+/* the four sets of moving in a direction */
 s_transition_set g_animation_blend_set_table[4] =
 {
 	{ 0xa000014, 0xa000521 },
@@ -610,6 +638,8 @@ PRIVATE __forceinline long transition_set_get(long set)
 	return NONE;
 }
 
+/* Finds the animation that a moving set is blended with by speed. transition_set gets its set, or NONE if
+   there is none. */
 // @retail 0x1cccd0
 c_animation_in_graph s_animation_state::transition_lookup(long set, long mode, long weapon_class, long weapon_type,
 	long *transition_set)
@@ -636,7 +666,7 @@ c_animation_in_graph s_animation_state::transition_lookup(long set, long mode, l
 	return animation_id;
 }
 
-/* the frame event type that marks where a transition of one kind may start */
+// Returns the type of frame event that marks where a transition of a kind (1 to 4) may start.
 PRIVATE inline long transition_event_type(long kind)
 {
 	long type = 5;
@@ -660,7 +690,7 @@ PRIVATE inline long transition_event_type(long kind)
 	return type;
 }
 
-/* animation_find_next_event_frame's search, which retail inlines here */
+// Returns the frame of the next event of a type after a frame, or NONE.
 PRIVATE inline short animation_event_next(s_animation const *animation, long type, long frame)
 {
 	long i;
@@ -677,10 +707,14 @@ PRIVATE inline short animation_event_next(s_animation const *animation, long typ
 	return NONE;
 }
 
+/* Finds the transition from the current names to a mode and set. One that is tied to a frame event is
+   taken when the base animation is at the event's frame or up to two frames before it, ahead of the
+   ordinary one. If there are only tied ones and none is due, returns none and sets blend: the caller can
+   wait. */
 // @retail 0x1ccda0
 c_animation_in_graph s_animation_state::transition_find(long mode, long set, bool *blend)
 {
-	c_animation_in_graph local_0;
+	c_animation_in_graph result;
 
 	*blend = false;
 	if (g_animation_transitions_enabled)
@@ -736,20 +770,20 @@ c_animation_in_graph s_animation_state::transition_find(long mode, long set, boo
 			}
 		}
 		if (transition.index != NONE && event_transition.index == NONE)
-			local_0 = transition;
+			result = transition;
 		else if (event_transition.index != NONE)
-			local_0 = event_transition;
+			result = event_transition;
 		else
 			*blend = found;
 	}
-	return local_0;
+	return result;
 }
 
-/* out-of-line copies of channel inlines (http_connection.cpp, animation_channel_status.cpp) */
 struct s_index_pair;
 bool animation_channel_has_animation(s_index_pair const *pair);
 bool animation_channel_is_stopped(c_animation_channel const *channel);
 
+// Lets a stopped channel play on.
 PRIVATE inline void channel_loop_clear(c_animation_channel *channel)
 {
 	if (channel_valid(channel) && (channel->flags & 1))
@@ -758,6 +792,12 @@ PRIVATE inline void channel_loop_clear(c_animation_channel *channel)
 	}
 }
 
+/* Changes the base animation to the one for the names, with a transition and a movement blend where the
+   graph has them. Bits of state_flags: 1 and 2 as in animation_lookup, where 2 also lets the change
+   succeed without an animation; 3 look up only; 4 clear the channels first; 5 keep the relative position
+   of the old animation, 6 the same counted from the end; 8 no movement blend; 9 no transition; 10 wait for
+   the frame at which a transition may start. While it waits, bit 0 of transition_flags is set and nothing
+   is started. */
 // @retail 0x1cd070
 bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_type, long set, long state_flags, long channel_flags)
 {
@@ -915,6 +955,8 @@ bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_
 
 bool animation_graph_fits_model(long graph_tag_index, long model_tag_index);
 
+/* Sets the state up for a graph and starts its default animation. Fails if the graph does not fit the model
+   (NONE skips that test). flag selects the deterministic random seed for variants. */
 // @retail 0x1cb0d0
 bool s_animation_state::initialize(long graph_tag_index, long model_tag_index, bool flag)
 {
@@ -954,10 +996,10 @@ bool s_animation_state::initialize(long graph_tag_index, long model_tag_index, b
 	return result;
 }
 
-/* the identity transform (clip_graph.cpp) */
 extern real_quaternion_transform *g_real_math_identity_transform;
 
-
+/* Gets the transform of the root node in an animation at a time in seconds. At time zero the graph's stored
+   first frame serves if there is one. */
 // @retail 0x1cbec0
 void s_animation_state::animation_transform_get(c_animation_in_graph animation_id, real seconds,
 	real_quaternion_transform *transform)
@@ -974,11 +1016,12 @@ void s_animation_state::animation_transform_get(c_animation_in_graph animation_i
 #pragma inline_depth()
 }
 
+// Gets the same root transform as a matrix, with a scale of 1.
 // @retail 0x1cbf50
 void s_animation_state::animation_matrix_get(c_animation_in_graph animation_id, real seconds, long unused,
 	transform4x3f *matrix)
 {
-	// Taking the address keeps the unused model argument in its retail stack slot.
+	// Written this way to match the original's code.
 	long const *unused_reference = &unused;
 	__declspec(align(16)) real_quaternion_transform transform = *g_real_math_identity_transform;
 
@@ -991,11 +1034,14 @@ void s_animation_state::animation_matrix_get(c_animation_in_graph animation_id, 
 	matrix->position = transform.position;
 }
 
+/* Measures the root node's velocity in units a second, over the frame that ends at the time (at least one
+   frame into the animation). */
 // @retail 0x1cbfd0
 void s_animation_state::animation_velocity_get(c_animation_in_graph animation_id, real seconds, real rate, long unused,
 	vector3f *velocity)
 {
-	long const *local_0 = &unused;
+	// Written this way to match the original's code.
+	long const *unused_reference = &unused;
 	__declspec(align(16)) real_quaternion_transform previous;
 	__declspec(align(16)) real_quaternion_transform current;
 	real scale;
@@ -1014,6 +1060,8 @@ void s_animation_state::animation_velocity_get(c_animation_in_graph animation_id
 	velocity->k = (current.position.z - previous.position.z) * scale;
 }
 
+/* Measures how far the root node at the end of the transition is from where the base animation starts, for
+   translation_apply. Bit 1 of transition_flags tells that there is an offset. */
 // @retail 0x1ce010
 void s_animation_state::transition_offset_compute()
 {
@@ -1039,6 +1087,7 @@ c_animation_in_graph s_animation_state::animation_find(long name)
 	return graph_get()->animation_by_name(name);
 }
 
+// Builds the node matrices of the skeleton from the node orientations, below the root matrix.
 // @retail 0x1cbd50
 void s_animation_state::nodes_compute(transform4x3f *matrices, rigid_transform_scaled const *orientations,
 	transform4x3f const *root)
@@ -1046,6 +1095,7 @@ void s_animation_state::nodes_compute(transform4x3f *matrices, rigid_transform_s
 	animation_graph_build_node_matrices(graph_get(), matrices, orientations, root);
 }
 
+// Moves the node orientations toward their targets as far as the pose blend has come.
 // @retail 0x1cc2b0
 void s_animation_state::orientations_blend(s_blend_orientation const *targets, short count, dword const *mask,
 	s_blend_orientation *orientations)
@@ -1053,7 +1103,8 @@ void s_animation_state::orientations_blend(s_blend_orientation const *targets, s
 	animation_blend_node_orientations((s_blend_counter const *)&pose_blend, count, mask, targets, orientations);
 }
 
-// Copies the target node orientations and starts a timed blend unless a longer blend is still running.
+/* Copies the target node orientations as the pose to blend from and starts a blend of the given seconds,
+   unless a longer one is still running. */
 // @retail 0x1cb5f0
 bool animation_state_begin_pose_blend(s_animation_state *state, real seconds, long node_count, s_blend_orientation *orientations,
 	s_blend_orientation const *targets)
@@ -1077,7 +1128,7 @@ bool animation_state_begin_pose_blend(s_animation_state *state, real seconds, lo
 	return result;
 }
 
-/* whether a channel's animation lacks flag1 (true without one) */
+// Tells whether the channel's animation may blend out at its end; true without an animation.
 inline bool channel_is_unflagged1(c_animation_channel const *channel)
 {
 	bool result = true;
@@ -1089,6 +1140,9 @@ inline bool channel_is_unflagged1(c_animation_channel const *channel)
 	return result;
 }
 
+/* Advances the channels by a tick. A transition that ends is replaced by the base animation, which was held
+   until then, with a pose blend of 0.267 seconds. Channel 1 is moved to the same relative position as channel
+   0, so that their steps match. False if the state has no graph. */
 // @retail 0x1cb710
 bool s_animation_state::update(animation_event_callback callback, long user, long node_count,
 	s_blend_orientation *orientations, s_blend_orientation const *targets)
@@ -1135,6 +1189,7 @@ bool s_animation_state::update(animation_event_callback callback, long user, lon
 	return result;
 }
 
+// Starts a given animation on a channel. No names are kept with it, so channel_refresh clears the channel.
 // @retail 0x1cb490
 inline bool s_animation_state::channel_play(c_animation_channel *channel, c_animation_in_graph animation_id, dword channel_flags)
 {
@@ -1164,9 +1219,9 @@ bool s_animation_state::channel_play_named(c_animation_channel *channel, long na
 	return result;
 }
 
-/* the blend counters (animation_blend_counter.cpp) */
 bool animation_blend_counter_advance(s_blend_counter *p);
 
+// Advances the blend counters by a tick and resets the pose blend when it ends. True while one of them runs.
 // @retail 0x1cd4e0
 bool s_animation_state::blend_counters_update()
 {
@@ -1184,6 +1239,8 @@ bool s_animation_state::blend_counters_update()
 	return result;
 }
 
+/* Samples the pose of the channels in use into the transforms: the transition alone, or the base animation
+   and the one it is blended with by speed. The unused parameters only go on to the channels. */
 // @retail 0x1cd590
 void s_animation_state::sample(long unused1, real weight, dword const *node_mask, real_quaternion_transform *transforms,
 	long unused5, long unused6, long node_count)
@@ -1213,7 +1270,7 @@ void s_animation_state::sample(long unused1, real weight, dword const *node_mask
 	}
 }
 
-/* an object as the animation state reads it */
+/* an object, with the ticks it still has to stay awake after its creation */
 struct s_animated_object
 {
 	byte unknown00[0xb3];
@@ -1226,6 +1283,8 @@ struct s_animated_object_header
 	s_animated_object *object;
 };
 
+/* Gets the movement of the animation, as a vector and a second value, for each second. Zero while the
+   object is in the first ticks after its creation. */
 // @retail 0x1cd6c0
 void s_animation_state::movement_rate_get(long object_index, vector3f *vector, real *value)
 {
@@ -1273,6 +1332,8 @@ void s_animation_state::movement_rate_get(long object_index, vector3f *vector, r
 	}
 }
 
+/* Gets the position of the animation's movement track at the current frame (in delta) and its change per
+   second. False if there is no animation. */
 // @retail 0x1cdcd0
 bool s_animation_state::velocity_get(vector3f *delta, vector3f *velocity)
 {
@@ -1305,6 +1366,7 @@ bool s_animation_state::velocity_get(vector3f *delta, vector3f *velocity)
 	return channels[0].velocity_get(delta, velocity);
 }
 
+// Looks up the base animation of a set for the current mode.
 // @retail 0x1cb970
 c_animation_in_graph s_animation_state::animation_get(long set, long weapon_class, long weapon_type)
 {
@@ -1320,17 +1382,20 @@ c_animation_in_graph s_animation_state::animation_get(long set, long weapon_clas
 	return none;
 }
 
+/* Steps through the marker pairs of the current mode and weapon class. */
 // @retail 0x1cbce0
 bool s_animation_state::pairs_iterate(s_graph_pair_iterator *iterator)
 {
-	s_graph_tag *local_0 = graph_get();
+	s_graph_tag *graph = graph_get();
 	iterator->mode = active_stance;
 	iterator->weapon_class = current_weapon_class;
-	return animation_graph_next_weapon_pair(local_0, iterator);
+	return animation_graph_next_weapon_pair(graph, iterator);
 }
+
 void animation_graph_build_mirrored_pose(s_graph_tag *graph, transform4x3f *matrices, rigid_transform_scaled const *orientations,
 	transform4x3f const *root, short mirrored_node_index, short mirror_parent_index);
 
+/* Builds the node matrices with one node mirrored across the XZ plane and attached to another parent. */
 // @retail 0x1cbd80
 void s_animation_state::nodes_compute_mirrored(transform4x3f *matrices, rigid_transform_scaled const *orientations,
 	transform4x3f const *root, short mirrored_node_index, short mirror_parent_index)
@@ -1346,6 +1411,7 @@ c_animation_in_graph s_animation_state::overlay_default_get()
 	return animation_id;
 }
 
+// Returns the overlay of a set for the current mode and weapon, or none.
 // @retail 0x1cc260
 c_animation_in_graph s_animation_state::overlay_get(long set)
 {
@@ -1354,6 +1420,7 @@ c_animation_in_graph s_animation_state::overlay_get(long set)
 	return animation_id;
 }
 
+// Tells whether the current mode and weapon have any of the three overlays of overlay_kind_get.
 // @retail 0x1cc0a0
 bool s_animation_state::overlay_exists()
 {
@@ -1368,10 +1435,11 @@ bool s_animation_state::overlay_exists()
 			animation_id = graph->overlay_get(active_stance, current_weapon_class, current_weapon_type, 0xb000046, NULL, NULL, NULL);
 		}
 	}
-	byte local_0 = animation_id.index != NONE;
-	return local_0;
+	byte exists = animation_id.index != NONE;
+	return exists;
 }
 
+// Returns one of three overlays of the current mode and weapon by number (0 to 2), or none.
 // @retail 0x1cc1a0
 c_animation_in_graph s_animation_state::overlay_kind_get(long kind)
 {
@@ -1387,6 +1455,7 @@ c_animation_in_graph s_animation_state::overlay_kind_get(long kind)
 	return animation_id;
 }
 
+// Starts the overlay of a set on a channel. NONE and 0x7000101 stand for the current weapon class or type.
 // @retail 0x1cb520
 bool s_animation_state::overlay_play_for_class(c_animation_channel *channel, dword channel_flags, long weapon_class,
 	long weapon_type, long set)
@@ -1413,6 +1482,9 @@ bool s_animation_state::overlay_play_for_class(c_animation_channel *channel, dwo
 	return result;
 }
 
+/* Looks a channel's animation up again after the mode or the weapon has changed, by the kind of source it
+   came from: 0 a base animation, 1 an overlay, 4 a suspension animation, 5 a function animation. Starts
+   the new one if it is another, and clears the channel if there is none. */
 // @retail 0x1cb230
 bool s_animation_state::channel_refresh(c_animation_channel *channel, long weapon_class, long weapon_type)
 {
@@ -1485,6 +1557,7 @@ bool s_animation_state::channel_refresh(c_animation_channel *channel, long weapo
 	return result;
 }
 
+// Returns the overlay that overlay_play_for_class would start; a temporary channel takes it.
 // @retail 0x1cb9d0
 c_animation_in_graph s_animation_state::overlay_find_for_class(long weapon_class, long weapon_type, long set)
 {
@@ -1502,6 +1575,7 @@ c_animation_in_graph s_animation_state::overlay_find_for_class(long weapon_class
 	return none;
 }
 
+// Returns the overlay of a set, or else its base animation.
 // @retail 0x1cbad0
 c_animation_in_graph s_animation_state::overlay_or_animation_get(long weapon_class, long set, long weapon_type)
 {
@@ -1523,7 +1597,7 @@ c_animation_in_graph s_animation_state::overlay_or_animation_get(long weapon_cla
 	return animation_id;
 }
 
-// Looks up a weapon overlay, then a base animation for the same set, and returns null if neither exists.
+// Returns the definition of a set's overlay, or else of its base animation, or null.
 // @retail 0x1cba80
 s_animation const *animation_find_weapon_set_entry(s_animation_state *state, long weapon_class, long weapon_type, long set)
 {
@@ -1537,10 +1611,13 @@ s_animation const *animation_find_weapon_set_entry(s_animation_state *state, lon
 	return animation;
 }
 
-/* the next item and animation index to try when a set has none at an index */
+/* the next animation index and the next item index to try when a set has no animation at an index */
 short g_animation_index_fallback_table[11] = { 2, 0, 1, 1, 3, 0, 5, 1, 7, 0, 9 };
 short const g_animation_side_fallback_table[4] = { 1, 3, 0, 2 };
 
+/* Starts the animation at an item and animation index of a set. If it is missing, tries the other
+   animation indices in the order of the fallback table, then the same for the next item. The indices found
+   go out through the last two parameters. */
 // @retail 0x1cbb50
 bool s_animation_state::channel_play_indexed(c_animation_channel *channel, long set, short item_index,
 	short animation_index, short *found_item_index, short *found_animation_index)
@@ -1612,6 +1689,7 @@ bool s_animation_state::channel_play_indexed(c_animation_channel *channel, long 
 	return false;
 }
 
+// Plays an animation of a set by index as the base animation, alone.
 // @retail 0x1cbcb0
 bool s_animation_state::play_indexed(long set, short item_index, short animation_index, short *found_item_index,
 	short *found_animation_index)
@@ -1626,6 +1704,7 @@ bool s_animation_state::play_indexed(long set, short item_index, short animation
 	return result;
 }
 
+// Plays a given animation as the base animation, alone, under the set name 0xe0000c2.
 // @retail 0x1ccae0
 bool s_animation_state::play(c_animation_in_graph animation_id, dword channel_flags)
 {
@@ -1640,13 +1719,14 @@ bool s_animation_state::play(c_animation_in_graph animation_id, dword channel_fl
 	return result;
 }
 
-
 struct s_anim_data;
 void animation_compute_average_movement(s_anim_data *data, vector3f *sum, real *w);
 void c_animation_channel_data_get(c_animation_channel const *channel, s_animation_data *data);
 real magnitude3d(vector3f const *vector);
 
-// Uses movement speed to smooth the blend between two animations and adjust the primary playback rate.
+/* Sets the blend between the base animation and the slower one of channel 1 so that together they move at the
+   measured speed. The blend goes a tenth of the way at each call. The base animation is slowed so that the
+   cycles of both take the same time. Does nothing while a transition is awaited or the object is new. */
 // @retail 0x1cd8a0
 bool __stdcall animation_blend_by_speed(s_animation_state *state, long object_index, vector3f const *velocity)
 {

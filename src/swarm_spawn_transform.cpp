@@ -1,3 +1,6 @@
+// @flags /O2 /arch:SSE /Gr
+// The place and the direction of a swarm that an effect spawns.
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "matrix_products.h"
@@ -6,8 +9,9 @@
 #include "vector_magnitudes.h"
 #include <math.h>
 #include <new>
-// @flags /O2 /arch:SSE /Gr
 
+// The place where an actor is created and its settings. The constructor is in squad_management.cpp.
+// output_index is NONE for a position in the world; yaw holds the yaw and the pitch.
 struct s_actor_position_state
 {
 	s_actor_position_state();
@@ -35,61 +39,63 @@ struct s_actor_position_state
 	short field60;
 };
 
-__forceinline void swarm_transform_spawn_direction(transform4x3f const *arg_0, vector3f const *arg_1, vector3f *arg_2)
+// Turns a direction by the rotation of a matrix, and scales it too.
+__forceinline void swarm_transform_spawn_direction(transform4x3f const *matrix, vector3f const *direction, vector3f *result)
 {
-	real local_0 = arg_1->i;
-	real local_1 = arg_1->j;
-	real local_2 = arg_1->k;
-	if (arg_0->scale != 1.0f)
+	real x = direction->i;
+	real y = direction->j;
+	real z = direction->k;
+	if (matrix->scale != 1.0f)
 	{
-		local_0 = arg_0->scale * local_0;
-		local_1 = arg_0->scale * local_1;
-		local_2 = arg_0->scale * local_2;
+		x = matrix->scale * x;
+		y = matrix->scale * y;
+		z = matrix->scale * z;
 	}
-	arg_2->i = arg_0->up.i * local_2 + arg_0->left.i * local_1 + arg_0->forward.i * local_0;
-	arg_2->j = arg_0->up.j * local_2 + arg_0->left.j * local_1 + arg_0->forward.j * local_0;
-	arg_2->k = arg_0->up.k * local_2 + arg_0->left.k * local_1 + arg_0->forward.k * local_0;
+	result->i = matrix->up.i * z + matrix->left.i * y + matrix->forward.i * x;
+	result->j = matrix->up.j * z + matrix->left.j * y + matrix->forward.j * x;
+	result->k = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x;
 }
 
 vector2f *vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const *v);
 transform4x3f *object_nodes_get(long object_index, long *node_count);
 
-/* Where an actor stands and faces: a node of the object moved by the given transform, or the
-   transform itself when there is no object. A node index outside the object's nodes fails. */
+// Fills the placement of a single creature that faces the forward direction of matrix (spawn_flags 4). matrix
+// is relative to a node of the object, or to the world if there is no object. Returns false, with the
+// placement untouched, if the object has no such node.
 // @retail 0x2907d0
-bool swarm_build_spawn_placement(long arg_0, short arg_1, transform4x3f const *arg_2, s_actor_position_state *arg_3)
+bool swarm_build_spawn_placement(long source_object_index, short node_index, transform4x3f const *matrix, s_actor_position_state *placement)
 {
 	bool result = true;
-	point3f local_0 = *g_real_math_origin3d;
-	vector3f local_1;
-	if (arg_0 != NONE)
+	point3f world_position = *g_real_math_origin3d;
+	vector3f world_direction;
+	if (source_object_index != NONE)
 	{
 		long node_count;
-		transform4x3f const *local_3 = object_nodes_get(arg_0, &node_count);
-		if (arg_1 < 0 || arg_1 >= node_count)
+		transform4x3f const *node_matrix = object_nodes_get(source_object_index, &node_count);
+		if (node_index < 0 || node_index >= node_count)
 		{
 			result = false;
 		}
 		else
 		{
-			local_3 += arg_1;
-			transform4x3f_apply_point(local_3, &arg_2->position, &local_0);
-			swarm_transform_spawn_direction(local_3, &arg_2->forward, &local_1);
+			node_matrix += node_index;
+			transform4x3f_apply_point(node_matrix, &matrix->position, &world_position);
+			swarm_transform_spawn_direction(node_matrix, &matrix->forward, &world_direction);
 		}
 	}
 	else
 	{
-		local_0 = arg_2->position;
-		local_1 = arg_2->forward;
+		world_position = matrix->position;
+		world_direction = matrix->forward;
 	}
 	if (result)
 	{
-		arg_3->s_actor_position_state::s_actor_position_state();
-		arg_3->position = local_0;
-		arg_3->output_index = NONE;
-		vector3f_get_yaw_and_pitch(&arg_3->yaw, &local_1);
-		arg_3->spawn_flags = 4;
-		arg_3->creature_count = 1;
+		placement->s_actor_position_state::s_actor_position_state();
+		placement->position = world_position;
+		placement->output_index = NONE;
+		vector3f_get_yaw_and_pitch(&placement->yaw, &world_direction);
+		placement->spawn_flags = 4;
+		placement->creature_count = 1;
 	}
 	return result;
 }

@@ -1,15 +1,13 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): queries of a set of spheres against a
-// triangle: the triangle's corners and the spheres' centres taken out of
-// their frames, and the pair passed on as soon as one sphere comes within
-// the triangle's radius.
+// A multisphere penetrates a triangle if any sphere's centre lies closer to the triangle than
+// the sum of their radii. The collector receives the pair only once.
+
 #include "havok_multisphere_triangle.h"
 #include "havok_agent_queries.h"
 #include "havok_triangle_distance.h"
 
 void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, float *out);
 
-// a triangle with a radius
 struct s_havok_multisphere_overlap_triangle
 {
 	char unknown0[0xc];
@@ -17,7 +15,7 @@ struct s_havok_multisphere_overlap_triangle
 	__m128 corners[3];
 };
 
-// a set of spheres: each centre, with its radius in the fourth term
+// The fourth component of each centre vector holds the sphere's radius.
 struct s_havok_multisphere_overlap_shape
 {
 	char unknown0[0xc];
@@ -31,7 +29,6 @@ struct s_havok_multisphere_overlap_transform
 	__m128 position;
 };
 
-// where a body sits: two vectors, then its transform
 struct s_havok_multisphere_overlap_placement
 {
 	__m128 field_0;
@@ -39,7 +36,7 @@ struct s_havok_multisphere_overlap_placement
 	s_havok_multisphere_overlap_transform transform;
 };
 
-// one side of a query: a shape, a key, where it sits, and its parent side
+// The key identifies the part of the parent body used in this query.
 struct s_havok_multisphere_overlap_body
 {
 	void const *shape;
@@ -48,7 +45,6 @@ struct s_havok_multisphere_overlap_body
 	s_havok_multisphere_overlap_body const *parent;
 };
 
-// told of each pair found touching
 class c_havok_multisphere_overlap_collector
 {
 public:
@@ -56,7 +52,7 @@ public:
 	virtual void slot_1(s_havok_multisphere_overlap_body const *a, s_havok_multisphere_overlap_body const *b) {}
 };
 
-// a point taken out of a frame
+// The transform places a local corner or sphere centre in world space.
 inline void havok_multisphere_overlap_place_point(__m128 &out, s_havok_multisphere_overlap_transform const *frame, __m128 const &p)
 {
 	out = _mm_add_ps(_mm_add_ps(
@@ -65,7 +61,6 @@ inline void havok_multisphere_overlap_place_point(__m128 &out, s_havok_multisphe
 		_mm_add_ps(_mm_mul_ps(frame->axes[2], _mm_shuffle_ps(p, p, 0xaa)), frame->position));
 }
 
-// points taken out of a frame
 __forceinline void havok_multisphere_overlap_place_points(__m128 *out, s_havok_multisphere_overlap_transform const *frame, __m128 const *in, int count)
 {
 	for (int i = count - 1; i >= 0; i--)
@@ -76,6 +71,7 @@ __forceinline void havok_multisphere_overlap_place_points(__m128 *out, s_havok_m
 	}
 }
 
+// The overlap test uses the agent's cached terms and excludes exact tangency.
 // @retail 0x2f8330
 void c_havok_multisphere_triangle_agent::get_penetrations(void const *a_, void const *b_, void const *input, void *collector)
 {
@@ -108,7 +104,7 @@ void c_havok_multisphere_triangle_agent::get_penetrations(void const *a_, void c
 	}
 }
 
-// the same query with the terms for the triangle's plane worked out first
+// Without an agent, the query computes the terms from the local corners before testing the pair.
 // @retail 0x2f84a0
 void __cdecl havok_multisphere_triangle_penetrations(void const *a_, void const *b_, void const *input, void *collector)
 {

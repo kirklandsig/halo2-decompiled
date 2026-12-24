@@ -1,6 +1,6 @@
-/* LOCAL_CAMERAS.H: the per local player cameras in g_sound_system_globals (defined in
-   game_state_module_callbacks.cpp as s_sound_system_clock_view), as first_player_camera.cpp and
-   looping_sound_tag_control.cpp read them */
+/* The sound system keeps a camera for each of the four local player slots.
+   It uses the active cameras to locate the listeners. */
+
 #ifndef LOCAL_CAMERAS_H
 #define LOCAL_CAMERAS_H
 
@@ -10,6 +10,7 @@
 struct s_sound_system_clock_view;
 extern s_sound_system_clock_view *g_sound_system_globals;
 
+/* The index field identifies the listener's cluster for sound transmission. */
 struct s_local_camera
 {
 	byte leaf_index[4];
@@ -31,6 +32,7 @@ static inline s_local_camera *local_camera_get(long index)
 	return &((s_local_cameras *)g_sound_system_globals)->cameras[index];
 }
 
+/* If the first assigned player's camera is inactive, the lookup stops and returns null. */
 s_local_camera *local_camera_get_first_player(void);
 
 #endif

@@ -1,12 +1,15 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an entity in a world: waking its
-// island, queueing it for the world, and dropping one of its listeners.
+// Waking the simulation island of a rigid body, asking for it to be put to sleep, and taking a constraint
+// off an entity's list of listeners. Bodies of one island wake and sleep together. Havok is a third-party
+// physics library.
 #include "havok_referenced_objects.h"
 
+// a simulation island
 class c_havok_body_group
 {
 public:
 	char unknown0[0x24];
+	// its place in the world's list of active or of inactive islands, -1 for the island of the fixed bodies
 	long index;
 	char unknown28;
 	bool active;
@@ -63,7 +66,7 @@ public:
 
 #include "havok_constraint_entities.h"
 
-
+// Cancels the requests to put the body to sleep and wakes its island. A body outside a world is left alone.
 // @retail 0x30bc60
 void hkRigidBody::activate(void)
 {
@@ -78,6 +81,8 @@ void hkRigidBody::activate(void)
 	}
 }
 
+// Despite the name, this asks for the body's island to be put to sleep: an active island's body is queued in
+// the world for deactivation.
 // @retail 0x30bc90
 void c_physics_body_island_view::activate(void)
 {
@@ -91,8 +96,8 @@ void c_physics_body_island_view::activate(void)
 	}
 }
 
-// clears the listener's slot, and hands the entity to the world's pending
-// list
+// Clears the listener's slot and queues the entity in its world, which later closes the gaps in its lists.
+// For a listener that is not in the list the original writes the zero into the word before the list.
 // @retail 0x30bcc0
 void c_havok_constraint_entity_view::havok_entity_remove_constraint_listener(void *listener)
 {

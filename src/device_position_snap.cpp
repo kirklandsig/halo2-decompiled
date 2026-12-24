@@ -1,13 +1,11 @@
 // @flags /O2 /arch:SSE /Ob1 /Gr
-/* DEVICE_POSITION_SNAP.CPP: the device power setter of the script functions.
-   Retail calls it out of line from its three callers (device_apply_network_values, unit_apply_melee_damage and
-   the script function hs_device_snap_position), so it sits in its own /Ob1 file apart
-   from devices.cpp. */
+/* Puts a device at a position at once: for scripts, for values from the network, and for machines that a
+   melee hit opens. It is in a file of its own to match the original's code. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
-/* the devices (a local view of the object data, as in devices.cpp) */
+/* a device (the object data, as in devices.cpp); power_group_index is the group of its position */
 struct s_device_position_view
 {
 	byte unknown000[0x12c];
@@ -25,7 +23,8 @@ struct s_device_position_header
 void object_wake_with_parents(long object_index);
 void device_group_snap_value(long group_index, real value);
 
-// Puts a device and its group at a position at once (the fields named power) and wakes it.
+// Puts the group of a device's position, and so the device, at a value at once and wakes the device. Flag
+// 0x80 makes its next tick update it even if nothing changed.
 // @retail 0x107370
 void device_snap_position(long device_index, real value)
 {

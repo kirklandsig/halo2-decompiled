@@ -1,27 +1,27 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the bounds of a box placed by a
-// transform: each axis's half extent turned by the transform, their absolute
-// values summed and widened by a tolerance, about the transform's origin.
+// Havok (third-party physics library): finds the axis-aligned bounds of a box that is turned and moved by a
+// transform.
 #include <xmmintrin.h>
 
 static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
-// a rotation's three columns and a translation
+// the transform: the three columns of the rotation, and the translation
 struct s_havok_box_bounds_transform
 {
 	__m128 columns[3];
 	__m128 translation;
 };
 
-// the lower and upper corners
 struct s_havok_transformed_box_bounds
 {
 	__m128 lower;
 	__m128 upper;
 };
 
-// Finds the axis-aligned bounds of a rotated and translated box with an added margin.
+// query is the transform, and out receives the lower and the upper corner. The reach along each axis of the
+// world is the sum of the absolute values of the three turned half extents, and the tolerance is added to it.
+// The order of the operations is there to match the original's code.
 // @retail 0x2fe350
 void __cdecl havok_box_compute_transformed_bounds(void const *query, const __m128 *half_extents, float tolerance, void *out)
 {

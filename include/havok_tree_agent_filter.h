@@ -1,16 +1,15 @@
+// A tree agent checks each overlapping child against the collision filter.
+// The collection supplies the child shape by key, and the dispatcher selects an agent
+// for the pair of shape types when the filter accepts a new child.
 #ifndef HAVOK_TREE_AGENT_FILTER_H
 #define HAVOK_TREE_AGENT_FILTER_H
-// Havok (third-party physics library): what the object holding an array of
-// 12-byte elements (0x2e9530) works with when it brings the objects it keeps
-// for a shape's children up to date (havok_tree_agent_update_filter): the shape is a wrapper whose
-// collection hands out children by key, a filter decides which children are
-// wanted, and a table picks the handler that makes a child's object.
+
 #include <xmmintrin.h>
 
 struct s_havok_empty_agent_storage;
 s_havok_empty_agent_storage *__cdecl havok_get_empty_pair_agent();
 
-// room for a child shape the collection builds on request
+// The collection can build a temporary child shape in this buffer.
 struct s_havok_tree_child_buffer
 {
 	__m128 storage[16];
@@ -26,7 +25,6 @@ struct s_havok_tree_type_view
 	virtual long type() { return 0; }
 };
 
-// a shape holding children it hands out by key
 struct s_havok_tree_child_collection
 {
 	virtual void slot_0() {}
@@ -45,7 +43,7 @@ struct s_havok_tree_child_collection
 	virtual s_havok_tree_type_view const *child(long key, s_havok_tree_child_buffer *buffer) const { return 0; }
 };
 
-// a shape that wraps another
+// The tree shape wraps the collection that supplies the child shapes.
 struct s_havok_tree_collection_wrapper
 {
 	char unknown0[0xc];
@@ -60,6 +58,8 @@ struct s_havok_tree_body_view
 	s_havok_tree_body_view const *parent;
 };
 
+// The key field holds the child shape pointer and the index field holds its key in the collection.
+// The child inherits its parent's placement.
 struct s_havok_tree_child_body
 {
 	long key;
@@ -70,8 +70,9 @@ struct s_havok_tree_child_body
 
 struct s_havok_tree_filter_context;
 
-typedef long (__cdecl *s_havok_tree_child_factory)(s_havok_tree_type_view **other, s_havok_tree_child_body const *child, s_havok_tree_filter_context const *context, long arg_3);
+typedef long (__cdecl *s_havok_tree_child_factory)(s_havok_tree_type_view **other, s_havok_tree_child_body const *child, s_havok_tree_filter_context const *context, long contact_manager);
 
+// The other shape's type selects the row and the child's type selects the column.
 struct s_havok_tree_agent_dispatcher
 {
 	char unknown0[0x18c];
@@ -94,8 +95,7 @@ struct s_havok_tree_filter_context
 	s_havok_tree_child_filter *filter;
 };
 
-// a child's object: let go through its sixth slot, brought up to date through
-// its eighth
+// The filter update releases rejected agents through slot 5 and refreshes accepted ones through slot 7.
 struct s_havok_tree_child_agent
 {
 	virtual void slot_0() {}

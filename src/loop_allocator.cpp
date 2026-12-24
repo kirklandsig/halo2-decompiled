@@ -1,7 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* LOOP_ALLOCATOR.CPP: the "loop" allocators (the voice pool and the ui
-   memory pool): a header, then a pool of blocks kept in address order,
-   allocated at the end, at the start or in a gap, and compacted on demand */
+/* Loop allocators keep blocks in address order. The object pool can move blocks
+   together to recover space. The voice and UI pools keep addresses fixed and reuse gaps. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -12,6 +11,7 @@
 #define LOOP_SIGNATURE 0x706f6f6c
 #define LOOP_BLOCK_SIGNATURE 0x68656164
 
+// The list links point to the regular header even when a debug header comes first.
 static inline byte *loop_block_get_address(s_loop_allocator *loop, s_loop_block *block)
 {
 	byte *address = (byte *)block;
@@ -41,7 +41,7 @@ static inline char *string_copy_bounded(char *destination, char const *source, d
 	return destination;
 }
 
-// Checks for a campaign stage with online sign-in, which uses a 384 KiB UI memory pool.
+// Campaign stages 2 and 3 support online sign-in and use a 384 KiB UI pool.
 // @retail 0x18eea0
 bool game_stage_is_connected_campaign(long stage)
 {
@@ -52,7 +52,7 @@ bool game_stage_is_connected_campaign(long stage)
 	return false;
 }
 
-// Initializes an empty named pool with aligned storage following its header.
+// The caller supplies storage for both the header and the pool. Only the pool counts toward size.
 // @retail 0x18e250
 void loop_allocator_initialize(s_loop_allocator *loop, long size, const char *name, c_memory_source *source)
 {
@@ -70,7 +70,8 @@ void loop_allocator_initialize(s_loop_allocator *loop, long size, const char *na
 	loop->debug_headers = false;
 }
 
-// Allocates and initializes a named loop pool from the supplied or default memory source.
+// A null source selects the virtual memory allocator. The extra 0x50 bytes cover the
+// 0x40-byte header and padding for 16-byte alignment.
 // @retail 0x18e1f0
 s_loop_allocator *loop_allocator_create(long size, c_memory_source *source, const char *name)
 {
@@ -89,7 +90,7 @@ s_loop_allocator *loop_allocator_create(long size, c_memory_source *source, cons
 	return loop;
 }
 
-// Clears the pool header and returns the allocation to its memory source.
+// Only pools with a memory source can return their storage this way.
 // @retail 0x18e230
 void loop_allocator_destroy(s_loop_allocator *loop)
 {
@@ -99,6 +100,7 @@ void loop_allocator_destroy(s_loop_allocator *loop)
 	source->release(loop);
 }
 
+// The caller supplies a free span including the headers and sets the owner after insertion.
 // @retail 0x18e4f0
 inline s_loop_block *loop_block_insert(s_loop_allocator *loop, byte *address, long size, char const *file, long line, s_loop_block *previous, s_loop_block *next)
 {
@@ -166,8 +168,8 @@ s_loop_block *loop_allocate_at_start(s_loop_allocator *loop, long size, char con
 
 	if (!loop->first)
 	{
-		dword tmp0 = loop->size;
-		end = loop->base + tmp0;
+		dword pool_size = loop->size;
+		end = loop->base + pool_size;
 	}
 	else
 	{
@@ -186,12 +188,14 @@ s_loop_block *loop_allocate_at_start(s_loop_allocator *loop, long size, char con
 	return result;
 }
 
+// Use the first gap large enough between two blocks. The caller checks the ends separately.
+// The indirect access to loop and the common exit match the original's code.
 // @retail 0x18e690
 s_loop_block *loop_allocate_in_gap(s_loop_allocator *loop, long size, char const *file, long line)
 {
 	s_loop_allocator *const *loop_reference = &loop;
 	s_loop_block *block = (*loop_reference)->first;
-	s_loop_block *local_0 = NULL;
+	s_loop_block *result = NULL;
 	s_loop_block *next = NULL;
 
 	if (block)
@@ -205,18 +209,21 @@ s_loop_block *loop_allocate_in_gap(s_loop_allocator *loop, long size, char const
 				byte *address = loop_block_get_address(loop, block) + block->size;
 				if (address + size <= next_address)
 				{
-					local_0 = loop_block_insert(loop, address, size, file, line, block, next);
-				goto local_1;
+					result = loop_block_insert(loop, address, size, file, line, block, next);
+				goto finish_search;
 				}
 			}
 			block = next;
 		} while (next);
-		goto local_1;
+		goto finish_search;
 	}
-	local_1:
-	return local_0;
+	finish_search:
+	return result;
 }
 
+// By default, new blocks go at the end. Pools that reuse gaps try interior gaps first,
+// then the start and finally the end. If blocks can move, the caller must keep the
+// pointer slot alive so compaction can update it.
 // @retail 0x18e2b0
 bool loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line)
 {
@@ -255,6 +262,7 @@ bool loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const
 	return false;
 }
 
+// Unlink the block without moving its neighbors or clearing the caller's pointer.
 // @retail 0x18e430
 void loop_free(s_loop_allocator *loop, void **pointer)
 {
@@ -279,11 +287,13 @@ void loop_free(s_loop_allocator *loop, void **pointer)
 	}
 }
 
+// Resize in place if the next block leaves enough room. If a move is necessary,
+// the original block stays intact until the replacement succeeds.
 // @retail 0x18e340
 bool loop_reallocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line)
 {
 	bool result = false;
-	s_loop_allocator *const *local_2 = &loop;
+	s_loop_allocator *const *loop_reference = &loop;
 	s_loop_block *block = (s_loop_block *)*pointer - 1;
 	long block_size = loop_block_header_size(loop) + size;
 
@@ -321,7 +331,8 @@ bool loop_reallocate(s_loop_allocator *loop, void **pointer, long size, char con
 		{
 			memcpy(new_pointer, *pointer, block->size - loop_block_header_size(loop));
 			loop_free(loop, pointer);
-			((s_loop_block *)new_pointer - 1)->owner = (*local_2)->disables_compaction ? NULL : pointer;
+			// Future moves must update the caller's pointer after new_pointer goes out of scope.
+			((s_loop_block *)new_pointer - 1)->owner = (*loop_reference)->disables_compaction ? NULL : pointer;
 			*pointer = new_pointer;
 			result = true;
 		}
@@ -329,6 +340,8 @@ bool loop_reallocate(s_loop_allocator *loop, void **pointer, long size, char con
 	return result;
 }
 
+// Pack the live blocks against the start of the pool, leaving one free span at the end.
+// Each moved block carries its debug header and supplies the pointer to update.
 // @retail 0x18e470
 void loop_compact(s_loop_allocator *loop)
 {
@@ -350,6 +363,7 @@ void loop_compact(s_loop_allocator *loop)
 				{
 					block = (s_loop_block *)(address + sizeof(s_loop_block_debug_header));
 				}
+				// The repeated test matches the original's code.
 				if (loop->disables_compaction)
 				{
 					block->owner = NULL;

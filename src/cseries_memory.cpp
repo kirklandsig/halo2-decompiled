@@ -1,9 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* CSERIES_MEMORY.CPP: Bungie's memory comparison wrapper. Retail inlines it
-   everywhere, so it has no address of its own; it lives in its own file so
-   that the memcmp intrinsic is expanded here, before LTCG inlines it, as in
-   retail (a full three-way comparison even where callers test only for
-   equality). */
+/* The comparison of two blocks of memory: 0 if they are equal, else the sign tells which is greater. It has a
+   file of its own to match the original's code, which works out the sign even where a caller only asks
+   whether the blocks are equal. */
 
 #include "base_definitions.h"
 #include <string.h>

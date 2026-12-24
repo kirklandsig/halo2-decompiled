@@ -1,9 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): adds a value to an object's list,
-// unless a listener objects or (when asked to check) it is there already.
+// Havok (third-party physics library): adds a body to the list of bodies found in a box volume of the physics
+// world.
 #include "havok_bounds_volume.h"
 
-// Checks for duplicates when requested and adds the body if the overlap listeners allow it.
+// Adds the body unless a listener rejects it or, when check is set, it is in the list already. The listeners
+// are asked in both cases and are told whether the body was found in the list.
 // @retail 0x30b2a0
 void c_contact_query_bounds_volume::havok_bounds_volume_add_body(s_havok_bounds_volume_body *value, bool check)
 {

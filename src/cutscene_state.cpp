@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* CUTSCENE_STATE.CPP: the lifecycle callbacks of entry 53 */
+/* The state of the running cutscene: the letterbox, the titles and the subtitle on the screen, and
+   whether a cutscene is playing. Here it is set up, reset for a map and advanced each tick;
+   cutscene_draw.cpp draws it. */
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -10,11 +12,14 @@
 #include "language.h"
 #include <string.h>
 
+/* the bytes of the four title slots (s_cutscene_overlay_view below), set to NONE as a whole */
 struct s_unknown_ids
 {
 	long values[4];
 };
 
+/* The cutscene state. letterbox_fade goes from 0, no bars, to 1, full bars. s_cutscene_overlay_view shows the
+   titles and the subtitle in the same bytes. */
 struct s_cutscene_globals
 {
 	real letterbox_fade;
@@ -34,7 +39,7 @@ PRIVATE __forceinline void ids_clear(s_unknown_ids *ids)
 	memset(ids, 0xff, sizeof(*ids));
 }
 
-// Allocates the cutscene state in the saved game state and clears it.
+// Allocates the cutscene state in the game state, which is saved with the game, and clears it.
 // @retail 0x13bf00
 void cutscene_initialize(void)
 {
@@ -42,7 +47,8 @@ void cutscene_initialize(void)
 	memset(g_cutscene_globals, 0, sizeof(*g_cutscene_globals));
 }
 
-// Clears the cutscene state and all titles, with the letterbox already shown in the campaign.
+// Clears the cutscene state and all titles for a new map. In the campaign (state 1) the letterbox is already
+// fully shown.
 // @retail 0x13bf60
 void cutscene_state_reset(void)
 {
@@ -57,7 +63,7 @@ void cutscene_state_reset(void)
 	}
 }
 
-// Marks that no cutscene is playing, and hides the letterbox outside the campaign.
+// Marks that no cutscene is playing, at the end of a map. Outside the campaign it also hides the letterbox.
 // @retail 0x13bfc0
 void cutscene_state_stop(void)
 {
@@ -69,13 +75,16 @@ void cutscene_state_stop(void)
 	g_cutscene_globals->requires_revert_check = false;
 }
 
-/* the titles showing: a title index and the ticks it has shown */
+/* A title on the screen: its index in the scenario, or NONE for a free slot, and the ticks it has been shown.
+   The ticks are negative while the title waits to appear. */
 struct s_title_state
 {
 	short index;
 	short ticks;
 };
 
+/* The cutscene state (s_cutscene_globals) with its titles and its subtitle. timer_index is the string
+   handle of the subtitle, 0 for none, and timer the seconds it has left. */
 struct s_cutscene_overlay_view
 {
 	real fade;
@@ -86,6 +95,8 @@ struct s_cutscene_overlay_view
 	real timer;
 };
 
+/* The times of a scenario title, in seconds. fade_in_time is the moment the fade out starts and up_time the
+   length of the fade out (fade_out_start_time and fade_out_time in cutscene_draw.cpp). */
 struct s_title_definition
 {
 	byte unknown00[0x1c];
@@ -100,7 +111,8 @@ struct s_scenario_titles_view
 	s_title_definition *titles;
 };
 
-// Puts a title of the scenario in a free slot, to appear after the given seconds.
+// Puts a title of the scenario in a free slot, to appear after the given seconds. With four titles already
+// there, the new one is dropped.
 // @retail 0x13c1e0
 void __stdcall cutscene_title_show(short title_index, real seconds)
 {
@@ -120,6 +132,7 @@ void __stdcall cutscene_title_show(short title_index, real seconds)
 	}
 }
 
+// Counts down the time of the subtitle and clears the subtitle when it is over.
 static inline void timer_update()
 {
 	s_cutscene_overlay_view *data = (s_cutscene_overlay_view *)g_cutscene_globals;
@@ -133,7 +146,8 @@ static inline void timer_update()
 	}
 }
 
-// Advances the letterbox, the times of the titles and the subtitle by one tick, and ends old ones.
+// Advances the letterbox, the titles and the subtitle by one tick and removes the titles that have faded out.
+// The letterbox takes one second to appear or to go.
 // @retail 0x13c680
 void cutscene_update(void)
 {
@@ -210,7 +224,8 @@ struct s_scenario_subtitles_view
 	long strings_tag_index;
 };
 
-// Shows a subtitle of the scenario for the given seconds, if its string exists.
+// Shows a subtitle of the scenario for the given seconds, if its string exists. The 1.5 seconds added to the
+// time are those in which it fades out (display_text_get_alpha).
 // @retail 0x13cb50
 void cutscene_subtitle_show(long string_handle, real seconds)
 {
@@ -228,11 +243,10 @@ void cutscene_subtitle_show(long string_handle, real seconds)
 	}
 }
 
-/* the window bounds (radar_blips.cpp, new_hud_state_and_layouts.cpp) */
-
-/* defined with its other readers in src/shader_pass_parameters.cpp: one flag at g_video_widescreen_enabled */
 extern byte g_video_widescreen_enabled;
 
+// Returns the part of the screen's height that each letterbox bar covers, at most one eighth. On a widescreen
+// display there are no bars, except on the main menu (state 3).
 static __forceinline real cutscene_letterbox_get_fraction(void)
 {
 	real result = 0.0f;
@@ -243,7 +257,7 @@ static __forceinline real cutscene_letterbox_get_fraction(void)
 	return result;
 }
 
-/* the screen between the letterbox bars, and the two bars */
+// Gets the part of the screen between the letterbox bars, and the rectangles of the two bars.
 // @retail 0x13ccf0
 void cutscene_letterbox_get_rectangles(short_rectangle2d *screen, short_rectangle2d *top_bar, short_rectangle2d *bottom_bar)
 {
@@ -266,8 +280,8 @@ void cutscene_letterbox_get_rectangles(short_rectangle2d *screen, short_rectangl
 	bottom_bar->bottom = (short)real_to_long((real)g_render_view_storage.camera.bottom);
 }
 
-/* a player profile's subtitle setting (0x1e0 bytes; s_player_profile_settings
-   in screen_widgets.h) */
+/* A player profile (s_player_profile_settings in screen_widgets.h) with its subtitle setting: 0 shows
+   subtitles only where the language of the map is not the game's, 1 always, 2 never. */
 struct s_subtitle_profile_view
 {
 	byte unknown000[0x151];
@@ -296,11 +310,11 @@ static inline s_subtitle_slot_view *subtitle_slot_get(long index)
 	return index != NONE ? (s_subtitle_slot_view *)&g_player_slots[index] : NULL;
 }
 
-/* the slot after this one (player_slot_iterator.cpp) */
 long player_slot_iterate_next(long index);
 
-/* whether a signed in player wants subtitles: always, or when the map's
-   language isn't the game's */
+// Tells whether any signed in player wants subtitles. The language of the map comes from the globals tag and
+// is 0, English, if the tag has no valid one. get_current_language is called for its effect: it sets
+// g_game_language the first time.
 // @retail 0x13cbf0
 bool cutscene_subtitles_are_wanted(void)
 {

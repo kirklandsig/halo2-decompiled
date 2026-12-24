@@ -1,13 +1,13 @@
 #ifndef HAVOK_AGENT_TABLE_H
 #define HAVOK_AGENT_TABLE_H
-// Havok (third-party physics library): the table of handlers for pairs of
-// shape types (0x2e5990 resets it). Registering a set of four handlers for a
-// pair drops any earlier registration of the same pair, records the new one
-// (with the flag 0x2e5a10 sets) and then installs it (havok_agent_table_install_pair).
+// Havok (third-party physics library): the collision dispatcher, which finds the handlers for a pair of
+// shapes by their two types. Handlers are registered for a pair of types and then installed for every type
+// that is handled as one of the two.
 #include "havok_growable_array.h"
 #include "havok_sized_reference.h"
 #include "physics_allocator.h"
 
+// a flag in a struct with a copy constructor, passed by value; written this way to match the original's code
 struct s_havok_agent_override_check
 {
  unsigned char checks_overrides;
@@ -17,12 +17,14 @@ struct s_havok_agent_override_check
 
 typedef void (__cdecl *s_havok_agent_callback)(void);
 
-// the four handlers registered together for a pair of shape types
+// The four handlers of a pair of shape types: the first creates the agent of the pair, the others look for
+// penetrations, for closest points and for hits along a path.
 struct s_havok_agent_callbacks
 {
 	s_havok_agent_callback handler[4];
 };
 
+// A registered pair, where the type -1 stands for all types. flag is what checks_overrides was at the time.
 struct s_havok_agent_registration
 {
 	long first_type;
@@ -31,6 +33,9 @@ struct s_havok_agent_registration
 	s_havok_agent_callbacks handlers;
 };
 
+// The registration that the installed handlers of a pair come from. level is 0 for the registered pair itself
+// and one more for each step to a type handled as another and for each -1; a pair without handlers has level
+// 100.
 struct s_havok_agent_pair_record
 {
 	char first_type;
@@ -60,8 +65,7 @@ struct s_havok_agent_registration_list : s_havok_registrations
 	}
 };
 
-// a shape type handled as another one where it has no handlers of its own
-// (havok_dispatcher_add_alternate_type records them)
+// a shape type that is handled as another one (havok_dispatcher_add_alternate_type)
 struct s_havok_alternate_shape_type
 {
 	long type;
@@ -93,10 +97,10 @@ public:
 	void *default_entry;
 };
 
-// the collision dispatcher (retail table 0x412704 over the reference base
-// 0x452c30): an 8 by 8 table of reference-counted objects for pairs of
-// response types at +0xc, the handler tables, the alternate shape types and
-// the registrations
+// The collision dispatcher. response_objects has a contact factory for each pair of collision response types.
+// type_mask has one bit for each type that a shape type is handled as, its own included. The handler tables
+// have one function for each pair of the 32 shape types. While checks_overrides is set, installing checks
+// whether handlers replace those of a more special registration.
 struct s_havok_collision_dispatcher : c_havok_dispatcher_base
 {
 	REFERENCED_NEW_2D88A0(0x22)
@@ -119,7 +123,7 @@ struct s_havok_collision_dispatcher : c_havok_dispatcher_base
 	s_havok_alternate_type_list alternate_types;
 	s_havok_agent_registration_list registrations;
 
-	void havok_agent_table_check_overrides(s_havok_agent_override_check arg_0);
+	void havok_agent_table_check_overrides(s_havok_agent_override_check override_check);
 	void havok_agent_table_install_pair(s_havok_agent_callbacks const *handlers, long first_type, long second_type, long first_type_again,
 		long second_type_again, long level);
 	void havok_agent_table_register_pair(s_havok_agent_callbacks const *handlers, long first_type, long second_type);

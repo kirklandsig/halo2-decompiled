@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): sets the flag at offset 4; its two
-// arguments are unused.
+// An overlap query can stop at the first body pair. The flag at offset 4 records the hit.
 
 #include "havok_bounding_volume_agents.h"
 

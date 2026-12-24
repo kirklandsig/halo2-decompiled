@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* POLYGON_CLIP_AND_PROJECTION.CPP: polygon clipping and vector helpers (the worker job
-   queue that followed is in async.cpp, the profile setters in
-   saved_preferences.cpp) */
+/* Geometry helpers in space: clipping a polygon against a plane, bending a chain of two bones to a target,
+   and turning points in space into two coordinates and back by leaving out one axis. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -14,8 +13,9 @@
 
 real vector3f_normalize_get_length(vector3f *v);
 
-/* ---- globals ---- */
-
+/* For each axis and side (axis * 2 + side, where side is 1 when the plane's normal points along the positive
+   axis): the two coordinates that are kept, in order, and the axis that is left out. The order depends on the
+   side, so that a polygon that is counterclockwise around its normal stays so in the two coordinates. */
 extern short const g_projection_axis_order_table[6][3] =
 {
 	{ 2, 1, 0 },
@@ -26,19 +26,20 @@ extern short const g_projection_axis_order_table[6][3] =
 	{ 0, 1, 2 },
 };
 
-PRIVATE __forceinline void point3f_offset_along_vector(point3f *arg_0, point3f const *arg_1, vector3f const *arg_2, real arg_3)
+/* Moves a point along a vector times a scale. The steps are written this way to match the original's code. */
+PRIVATE __forceinline void point3f_offset_along_vector(point3f *result, point3f const *point, vector3f const *vector, real scale)
 {
-	real local_0 = arg_2->i * arg_3;
-	local_0 += arg_1->x;
-	arg_0->x = local_0;
-	local_0 = arg_3 * arg_2->j;
-	local_0 += arg_1->y;
-	arg_0->y = local_0;
-	arg_3 *= arg_2->k;
-	arg_0->z = arg_3 + arg_1->z;
+	real coordinate = vector->i * scale;
+	coordinate += point->x;
+	result->x = coordinate;
+	coordinate = scale * vector->j;
+	coordinate += point->y;
+	result->y = coordinate;
+	scale *= vector->k;
+	result->z = scale + point->z;
 }
 
-/* where the edge from p0 to p1 crosses the plane, from the two points' distances to it */
+/* The point where the edge from p0 to p1 crosses a plane that lies d0 from p0 and d1 from p1. */
 PRIVATE inline void plane_edge_crossing(point3f const *p0, point3f const *p1, real d0, real d1, point3f *result)
 {
 	vector3f delta;
@@ -47,8 +48,9 @@ PRIVATE inline void plane_edge_crossing(point3f const *p0, point3f const *p1, re
 	point3f_offset_along_vector(result, p0, &delta, t);
 }
 
-/* clips a polygon against a plane: keeps the points on the kept side (offset by the
-   tolerance) and adds a point where each edge crosses; returns the count written */
+/* Clips a polygon against a plane and returns the number of points written, at most maximum_count.
+   keep_inside chooses the side the normal points to, else the other side stays. The cut lies the tolerance
+   away from the plane, into the kept side, and a point is added where an edge crosses it. */
 // @retail 0x11fc80
 long polygon_clip_to_plane(
 	plane3f const *plane,
@@ -106,9 +108,11 @@ static inline real distance_squared(point3f const *a, point3f const *b)
 	return dz * dz + dy * dy + dx * dx;
 }
 
-/* two-bone inverse kinematics: moves the middle node so that the chain from
-   the root reaches the target (clamped to the chain's reach), rebuilds the
-   root and middle axes and copies the target into the end node */
+/* Bends the chain of root, middle and end node so that the end reaches the target: moves the middle node
+   within the plane the chain already bends in, turns the forward axis of the root and of the middle node to
+   the next node, and copies the target into the end node. A target farther away than 0.98 of the length of
+   both bones is pulled in to that distance, also in the caller's copy. Nothing happens when a bone or the
+   way to the target has almost no length. */
 // @retail 0x120220
 void two_bone_chain_reach_target(
 	transform4x3f *target,
@@ -203,7 +207,8 @@ void two_bone_chain_reach_target(
 	}
 }
 
-// Scales a vector to length 1 and returns its old length; a vector too short becomes the default.
+// Scales a vector to length 1 and returns its old length, or makes it the fallback and returns 0 when it is
+// too short.
 // @retail 0x1201a0
 real vector3f_normalize_or_default(vector3f *v, vector3f const *fallback)
 {
@@ -220,7 +225,8 @@ real vector3f_normalize_or_default(vector3f *v, vector3f const *fallback)
 	return 0.f;
 }
 
-// Turns a point projected along an axis back into the point in space that lies on the plane.
+// Finds the point on the plane whose two coordinates point3f_project_along_axis gives with the same axis and
+// side. The third coordinate is 0 when the plane runs almost along the axis.
 // @retail 0x120790
 inline real *plane_unproject_point(real const *plane, real const *point, short axis, byte side, real *out)
 {
@@ -233,7 +239,8 @@ inline real *plane_unproject_point(real const *plane, real const *point, short a
 	return out;
 }
 
-// Projects a point along an axis to two coordinates, in an order that depends on the side.
+// Leaves out one axis of a point and writes the other two coordinates, in the order that
+// g_projection_axis_order_table gives for the side.
 // @retail 0x120810
 real *point3f_project_along_axis(real const *point, short axis, byte side, real *out)
 {

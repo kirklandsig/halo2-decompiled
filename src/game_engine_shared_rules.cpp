@@ -1,10 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
+/* What all multiplayer game engines share: teams, rounds, the round clock, scores, lives and respawns, map
+   items, objective items, status messages and the values that the HUD and the scoreboard show. The engine of
+   the running game type is asked through c_engine_peer. The end of the file holds
+   g_game_subsystem_callback_table, the start and stop functions of every part of the game. */
 #include "projection_storage.h"
 #include "view_context_storage.h"
 struct short_rectangle2d;
 void text_draw_string(short_rectangle2d const *bounds, word const *text, void const *clip, void const *position, long line_gap, real scale, long color, void const *shadow);
-/* GAME_ENGINE_SHARED_RULES.CPP: the game engine globals: the lifecycle callbacks of
-   entry 22 and the team bookkeeping */
 
 #include "base_definitions.h"
 #include "unit_weapon_views.h"
@@ -59,8 +61,7 @@ void game_engine_return_objective(point3f const *point, long object_index)
 	}
 }
 
-/* the players (g_player_records, 0x21c bytes each) */
-/* a player's recent marks: an identifier, its code and when it was made */
+/* A logged shot of a player: its identifier, or NONE for a free entry, its damage code and its game time. */
 struct s_engine_player_mark
 {
 	short identifier;
@@ -69,6 +70,8 @@ struct s_engine_player_mark
 	long time;
 };
 
+/* A player of g_player_records. In flags, bit 1 means that the player has left, bit 11 that the player may
+   not enter a vehicle and bit 14 that a rule holds the respawn back. */
 struct s_engine_player
 {
 	short salt;
@@ -100,7 +103,7 @@ struct s_engine_player
 	byte unknown218[0x21c - 0x218];
 };
 
-/* the iterator over the players of 0x19f240 */
+/* The iterator of player_iterator_next, which skips the players who have left. */
 struct s_engine_player_iterator
 {
 	s_engine_player *player;
@@ -109,21 +112,21 @@ struct s_engine_player_iterator
 	long absolute_index;
 };
 
-/* the tag the engine needs before it can run (g_globals_tag->index) */
+/* The multiplayer globals tag as game_engine_set_up_for_map tests it: without data no engine can run. */
 struct s_engine_tag
 {
 	byte unknown00[8];
 	void *data;
 };
 
-/* the scenario's netgame entries (g_scenario, the count at +0x120) */
+/* The scenario's number of map item placements. */
 struct s_scenario_netgame_view
 {
 	byte unknown00[0x120];
 	long count;
 };
 
-/* the game options' view of the players (16 of 0xe4 bytes at +0x2dc) */
+/* A player as the game options list it. */
 struct s_options_player
 {
 	bool valid;
@@ -132,6 +135,9 @@ struct s_options_player
 	byte unknown99[0xe4 - 0x99];
 };
 
+/* The game options as this file reads them. In flags, bit 3 resets the whole map for every round, bit 7 lets
+   teammates hurt each other and bits 8 to 10 allow kinds of items on the map. The times are in seconds. A
+   round time or life count of 0 means no limit, 0 maximum teams mean eight, and mode 4 marks a client. */
 struct s_engine_options
 {
 	byte unknown00[0xc];
@@ -180,6 +186,7 @@ static inline s_engine_options *engine_options()
 	return (s_engine_options *)g_current_game_options;
 }
 
+/* Finds the next local user after index who has a player, or NONE. NONE starts at the first. */
 static inline long local_player_next(long index)
 {
 	long result = NONE;
@@ -472,8 +479,8 @@ void game_engine_close_for_map(void)
 
 void game_results_mark_active_teams(void);
 
-/* game_results_record_and_updates.cpp's game_results_set_statistic (sets an input counter, clamped to its
-   range), which retail inlines here; its own file is built /Ob1 */
+/* The same as game_results_set_statistic, which the original inlines here: sets statistic b of a team (c), a
+   player (a) or both, held within the limits of that statistic. */
 static inline void input_counter_set_inlined(long c, long a, long b, long value)
 {
 	if (g_game_results.enabled && !g_game_results.locked)
@@ -493,7 +500,8 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 	}
 }
 
-/* recomputes the teams that have players */
+// Works out which teams have players. playing_teams leaves out the players who have left; team_mask keeps
+// every team that ever had one. A team that starts to play gets its statistic 0, the games played, set to 1.
 // @retail 0x158140
 void game_engine_update_teams_with_players(void)
 {
@@ -609,7 +617,7 @@ void game_engine_get_clock_for_summary(long *type, long *count)
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define FLOOR(n, floor) ((n) < (floor) ? (floor) : (n))
 
-/* the juggernauts (juggernaut.cpp) */
+/* The juggernauts, a bit for each player and each team. */
 struct s_juggernaut_globals
 {
 	word players;
@@ -639,7 +647,9 @@ static inline bool engine_team_is_active(long team)
 	return result;
 }
 
-// Returns the most shield a player may have by the game options, the juggernaut rules and the handicap.
+// Returns the most shield a player may have by the game options, the juggernaut rules and the handicap. A
+// full shield is 1. Shield mode 1 gives none and mode 2 gives 3, but a juggernaut gets 3 only by an option of
+// its own. The limits hold for type 2 only; every other type gives 1.
 // @retail 0x1588b0
 real game_engine_get_maximum_shield(long player_index, long type)
 {
@@ -757,7 +767,7 @@ bool game_engine_player_is_in_play(long player_index)
 	return result;
 }
 
-// Counts the active teams, or the players when the game has no teams.
+// Counts the active teams, or without teams all players, also those who have left.
 // @retail 0x158ab0
 long game_engine_count_sides(void)
 {
@@ -787,7 +797,7 @@ long game_engine_count_sides(void)
 	return count;
 }
 
-/* data_datum_iterator_next (data_iterator.cpp), which retail inlines here */
+/* The same as data_datum_iterator_next, which the original inlines here. */
 static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
@@ -810,7 +820,7 @@ static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *itera
 	return datum != 0;
 }
 
-// Counts the teams with players and those with a player still in play, and gives one such player.
+// Counts the teams with players and those with a player still in play, and gives the last such player.
 // @retail 0x158c00
 void game_engine_count_teams_still_in_play(long *player_index, long *active_count, long *team_count)
 {
@@ -858,7 +868,7 @@ void game_engine_count_teams_still_in_play(long *player_index, long *active_coun
 	}
 }
 
-// Counts the players and sets a flag for each of the limits five, seven and nine that is reached.
+// Sets flags of the globals by the number of players: bit 2 from five, bit 1 from seven and bit 3 from nine.
 // @retail 0x158e20
 void game_engine_set_player_count_flags(void)
 {
@@ -886,7 +896,7 @@ void game_engine_set_player_count_flags(void)
 	}
 }
 
-/* the object header data's view of a unit (g_object_headers) */
+/* An element of g_object_headers. */
 struct s_engine_unit_header
 {
 	byte unknown00[8];
@@ -918,6 +928,7 @@ bool unit_has_seat_occupant(long unit_index)
 	return seat != seat_count;
 }
 
+/* How far the scoreboard of a local player is open, from 0 to 1. It opens within a quarter of a second. */
 static inline real local_player_fraction(long local_index)
 {
 	real fraction = (real)g_game_engine_local_state.timers[local_index] * g_game_time_globals->rate * 4.0f;
@@ -988,6 +999,9 @@ bool game_engine_view_is_blacked_out(void)
 	return result;
 }
 
+/* Whether the options keep the carrier of an objective item out of vehicles: bit 4 of the options of flag (1)
+   and bomb (9) games, bit 0 of those of ball games (3). Each bit allows it when set. Other games do not
+   forbid it. */
 static inline bool game_engine_respawn_flag()
 {
 	bool result = false;
@@ -1038,7 +1052,8 @@ bool game_engine_is_active(void)
 	return game_engine_get() ? true : false;
 }
 
-// Asks for the state the round should change to, except on a client.
+// Asks for the state the round should change to, except on a client: 1 runs the round, 2 ends it and 3 waits
+// for the next one.
 // @retail 0x15fe50
 void game_engine_request_round_state(long value)
 {
@@ -1082,8 +1097,8 @@ bool game_engine_player_has_motion_sensor(long player_index)
 	return result;
 }
 
-/* the multiplayer globals tag (g_globals_tag->index): the tag references the
-   engine picks its default equipment from (each reference's index at +4) */
+/* The multiplayer globals tag. equipment lists the vehicles that the game options can put on a map; the two
+   lists of pickups hold the items that the options can forbid. */
 struct s_tag_reference
 {
 	dword group_tag;
@@ -1116,13 +1131,15 @@ static inline s_multiplayer_globals_data *multiplayer_globals_data()
 	return ((s_multiplayer_globals_tag *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->data;
 }
 
+/* Draws an option from 1 to range. */
 static inline char random_option(short range)
 {
 	return (char)(random_index((dword *)&g_random_seeds->deterministic_seed, range) + 1);
 }
 
-/* the engine's netgame entries, with the chooser of their default equipment
-   (the choosers ignore this) */
+/* The states of the map item placements, with the functions that choose the vehicle of a placement. Those do
+   not use the entries. They return default_value, the vehicle of the map, for an option that they do not
+   know, and give the model variant of the vehicle in name (0 for the usual one). */
 class c_engine_equipment
 {
 public:
@@ -1280,13 +1297,14 @@ long c_engine_equipment::choose_four_way_vehicle(long default_value, char option
 	return result;
 }
 
-/* the game options' equipment choices (+0x209..+0x20f) */
+/* The options that choose the vehicles, one for each kind of placement from 1 to 7. */
 struct s_options_equipment
 {
 	byte unknown00[0x209];
 	char options[7];
 };
 
+// Chooses the vehicle of a placement by its kind, 1 to 7. No caller passes another kind.
 // @retail 0x15a4d0
 long c_engine_equipment::choose(long default_value, long *name, char kind)
 {
@@ -1327,7 +1345,8 @@ long game_engine_filter_item_by_options(long tag_index)
 	return tag_index;
 }
 
-/* the objects (g_object_headers) as the game engine sees them */
+/* An object, with the fields of units and items that this file reads. netgame_entry is the map item placement
+   that created it, or NONE; for an item, unit_index is the unit that holds it. */
 struct s_engine_object
 {
 	long definition_index;
@@ -1378,7 +1397,7 @@ static inline s_engine_object *engine_object_get(long object_index)
 	return ((s_engine_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-/* marks an object's simulation entity dirty */
+/* Marks fields of an object as changed, so that they are sent to the other machines. */
 static inline void engine_object_mark_dirty(long object_index, dword mask)
 {
 	s_engine_object *object = engine_object_get(object_index);
@@ -1389,6 +1408,7 @@ static inline void engine_object_mark_dirty(long object_index, dword mask)
 	}
 }
 
+/* Finds an item in the list of objective items, or returns 0. */
 static inline s_game_engine_object_entry *game_engine_object_entry(long object_index)
 {
 	s_game_engine_globals *globals = game_engine_multiplayer_state();
@@ -1404,7 +1424,7 @@ static inline s_game_engine_object_entry *game_engine_object_entry(long object_i
 	return result;
 }
 
-/* the scenario's netgame equipment (g_scenario + 0x124, 0x90 bytes each) */
+/* A map item placement of the scenario. Its tag is a collection of items ('itmc') or of vehicles ('vehc'). */
 struct s_scenario_netgame_equipment
 {
 	byte unknown00[0xe];
@@ -1446,6 +1466,7 @@ long game_engine_get_item_spawn_time(long index)
 	return real_to_long(seconds);
 }
 
+// Unlinks an object from the map item placement that created it. A client changes only the object.
 // @retail 0x15b1e0
 void c_engine_equipment::release_entry(long object_index, long index)
 {
@@ -1458,7 +1479,8 @@ void c_engine_equipment::release_entry(long object_index, long index)
 	object->netgame_entry = NONE;
 }
 
-// Unlinks an object from the map item placement that created it.
+// Unlinks an object from the map item placement of the running game that created it. index is read through a
+// volatile pointer to match the original's code.
 // @retail 0x15b220
 void game_engine_release_map_item(long object_index, long index)
 {
@@ -1473,7 +1495,8 @@ void game_engine_release_map_item(long object_index, long index)
 
 void game_results_add_statistic(long a, long c, long b, long delta);
 
-// Adds to a counter of the game results for a player and, if asked, for the team of the player.
+// Adds to a counter of the game results for a player and, if asked, for the team of the player. The pointers
+// to the parameters are there to match the original's code.
 // @retail 0x15b930
 void game_results_add_player_counter(long player_index, bool by_team, long counter, long delta)
 {
@@ -1496,10 +1519,11 @@ void game_results_add_player_counter(long player_index, bool by_team, long count
 long game_results_category_from_damage_type(byte code);
 void game_results_add_category_statistic(long b, long a, long c, long delta);
 
-/* the identifier of the next player mark */
+/* the identifier that the next logged shot gets */
 short g_game_engine_next_shot_id = 42;
 
-// Counts a shot of a player and logs it under a new identifier, so that a hit can be credited later.
+// Counts a shot of a player and logs it under a new identifier, so that a hit can be credited later. The log
+// holds eight shots; a new one takes a free entry, one older than a minute, or else the oldest.
 // @retail 0x15cca0
 short player_shot_log_add(long player_index, byte code)
 {
@@ -1539,6 +1563,8 @@ short player_shot_log_add(long player_index, byte code)
 	return result;
 }
 
+/* Asks the engine about two teams. The result is true when they are enemies, the opposite of what the name
+   says. */
 static inline bool game_engine_teams_friendly(short team, short other_team)
 {
     bool result = false;
@@ -1732,7 +1758,7 @@ bool game_engine_player_has_shields(long player_index)
 	return result;
 }
 
-/* the multiplayer globals' block at +0x68 (8 bytes per element, a tag index at +4) */
+/* The multiplayer globals' list of the weapons that a weapon set can swap. */
 struct s_multiplayer_globals_blocks
 {
 	byte unknown00[0x68];
@@ -1793,7 +1819,7 @@ void game_engine_render_hud_for_player(long player_index)
 	}
 }
 
-/* the weapon definitions (the type at +0x290) */
+/* A weapon tag. The type is 0 for a plain weapon and tells the kind of an objective item otherwise. */
 struct s_engine_weapon_definition
 {
 	byte unknown00[0x290];
@@ -1920,8 +1946,7 @@ void __stdcall game_engine_on_object_deleted(long object_index)
 	}
 }
 
-/* the object deletion callbacks: each is called with the index of an object
-   being deleted */
+/* The functions that are told about every object that is being deleted. */
 void __stdcall objects_notify_object_removed(long object_index);
 void __stdcall lights_on_object_deleted(long object_index);
 void __stdcall ai_on_object_deleted(long object_index);
@@ -2033,7 +2058,8 @@ void game_engine_get_player_standing(long player_index, bool *leading, bool *tie
 
 #include "object_iterator.h"
 
-// Re-binds every equipment object to its netgame entry, releasing the object the entry held before.
+// Links every vehicle and item of the map to its placement again. Of two objects with the same placement the
+// later one keeps it. The two locals share a struct to match the original's code.
 // @retail 0x15adb0
 void game_engine_rebind_map_items(s_netgame_entry_state *entries)
 {
@@ -2115,7 +2141,8 @@ real game_engine_damage_scale_between_players(long player_index, long other_inde
 	return result;
 }
 
-// Sets the respawn time of a dead player to that of a teammate who waits already, within two bounds.
+// Lets a dead player respawn together with the teammate who comes back first, but not before the minimum and
+// at the maximum at the latest. Both are in ticks.
 // @retail 0x15d6c0
 void player_join_team_respawn(long player_index, long maximum, long minimum)
 {
@@ -2139,7 +2166,9 @@ void player_join_team_respawn(long player_index, long maximum, long minimum)
 	player->respawn_ticks = maximum;
 }
 
-// Finds the first entry of a list of game types that covers a game type, or -1.
+// Finds the first entry of a list of game types that covers a game type, or -1. Types 1 (flag) and 9 (bomb)
+// count as the same. Entry 12 covers every type, 13 and 14 all but those two, and 0 stands for no game
+// engine. The pointer to count matches the original's code.
 // @retail 0x15a090
 long game_engine_type_list_find(long type, long count, short const *types)
 {
@@ -2191,7 +2220,8 @@ long game_engine_type_list_find(long type, long count, short const *types)
 	return result;
 }
 
-// Deletes the objects of the map item placements and has each one created again at once.
+// Deletes the objects of the map item placements and has each one created again within a second. This happens
+// before the first round, and before every round if the options reset the map.
 // @retail 0x15ad30
 void game_engine_restart_map_items(s_netgame_entry_state *entries)
 {
@@ -2234,7 +2264,8 @@ static __forceinline void add_clamped_score(short *score, short delta)
 	*score = (short)PIN(*score + delta, -30000, 30000);
 }
 
-// Adds points to a player and the team, and ends the round when the score to win is reached.
+// Adds points to a player and the team, and ends the round when the score to win is reached. A score stays
+// between -30000 and 30000. Returns false when no round is running or there is no player.
 // @retail 0x15b7c0
 bool game_engine_add_player_score(long delta, long player_index)
 {
@@ -2266,7 +2297,7 @@ bool game_engine_add_player_score(long delta, long player_index)
 	return result;
 }
 
-/* the unit fields used by a player's timed effects */
+/* The fields of a unit that belong to its active camouflage. */
 struct s_engine_unit_effect
 {
 	byte unknown00[0x134];
@@ -2294,7 +2325,8 @@ static __forceinline s_engine_object *effect_object_get(long object_index)
 	return (headers + index)->object;
 }
 
-// Starts a timed effect of a player; the first effect turns on the active camouflage of the unit.
+// Starts a timed effect of a player. Only effect 0 does something here: it turns on the active camouflage of
+// the unit. The effect is read through a pointer to match the original's code.
 // @retail 0x152240
 void player_powerup_effect_begin(long player_index, short effect)
 {
@@ -2418,7 +2450,8 @@ long game_engine_get_objective_list(void)
 	return list_index;
 }
 
-// Asks for the end of the round and announces it, unless the caller skips that or the game is over.
+// Asks for the end of the round and announces it, unless the caller skips that or the game is over. The
+// pointer to the parameter matches the original's code.
 // @retail 0x15b980
 void game_engine_request_round_end(bool skip_event)
 {
@@ -2440,8 +2473,9 @@ void game_engine_request_round_end(bool skip_event)
 void game_engine_add_team_statistic(long team, s_statborg *statistics, long field, long counter, short delta);
 void game_engine_add_player_statistic(long player_index, long counter, s_statborg *statistics, long field, long delta, bool by_team);
 
-/* sets a team's score from a delta (or, in the per-player modes, from its players' lowest or highest
-   score), posts the change to the statistics and the counters, and tests the score to win */
+// Changes the score of a team and tests the score to win. The option at +0x1e0 decides how: 0 adds the
+// points, 1 takes the lowest and 2 the highest score of the players of the team, which can only raise the
+// score. Flag, ball and bomb games also keep the points in a statistic of their own.
 // @retail 0x15b650
 void __stdcall game_engine_add_team_score(long team, long delta)
 {
@@ -2486,14 +2520,15 @@ void __stdcall game_engine_add_team_score(long team, long delta)
 		game_engine_win_round(team, false);
 }
 
+/* The option that ends the game: 0 to 3 after 1, 2, 4 or 6 rounds, 4 to 6 when a side has won 2, 3 or 4
+   rounds. */
 struct s_round_limit_options
 {
 	byte unknown00[0x188];
 	long limit_kind;
 };
 
-/* game_results_set_statistic's index half (the team half is dead here), clamped with the
-   ternary the out-of-line function uses */
+/* The part of game_results_set_statistic that sets statistic b of a player (a), inlined in the original. */
 static __forceinline void game_results_set_player_counter(long a, long b, long value)
 {
 	if (g_game_results.enabled && !g_game_results.locked)
@@ -2508,7 +2543,8 @@ static __forceinline void game_results_set_player_counter(long a, long b, long v
 	}
 }
 
-// Credits the winner of the round, then ends the game at the limit of rounds or wins, else the round.
+// Credits the winner of the round, then ends the game at the limit of rounds or wins, else the round. A true
+// value ends the game at once, and the 32nd round always does. Field 7 of the statistics is the rounds won.
 // @retail 0x15b3a0
 void game_engine_win_round(long player_or_team, bool value)
 {
@@ -2697,7 +2733,8 @@ struct s_damage_owner;
 void damage_apply_default_kill(long object_index, s_damage_owner const *owner, bool a, bool b, bool c);
 void player_set_unit(long player_index, long unit_index);
 
-// Kills a player who changes team with a unit and sets a respawn time of two seconds.
+// Kills a player who changes team while having a unit. If the player still has the unit after that, it is
+// taken away and the respawn takes two seconds. The pointers to the parameters match the original's code.
 // @retail 0x158090
 void game_engine_kill_player_changing_team(long player_index, short old_team)
 {
@@ -2741,7 +2778,8 @@ void game_engine_on_player_left(long player_index)
 
 void game_engine_clear_player_statistic(long object_index, long column, s_object_values *table);
 
-// Clears the score of a player who changed team, updates the teams and announces the change.
+// Clears the score of a player who changed team, updates the teams and announces the change, but not at the
+// very start of a game. The pointer to the parameter matches the original's code.
 // @retail 0x1582d0
 void game_engine_on_player_team_changed(long player_index, short old_team)
 {
@@ -2833,7 +2871,8 @@ struct s_engine_seat_definition
 
 void game_results_add_medal(long player_index, long counter, long delta);
 
-// Announces and counts a boarding when a player takes a seat meant for it.
+// Announces and counts a boarding when a player takes a seat meant for it, which bit 11 of the seat's flags
+// marks.
 // @retail 0x15e7f0
 void game_engine_on_vehicle_boarded(long unit_index, long vehicle_index)
 {
@@ -2855,6 +2894,7 @@ void game_engine_on_vehicle_boarded(long unit_index, long vehicle_index)
 
 bool game_engine_is_team_game(void);
 
+/* The globals during a flag or bomb game: the team that defends. */
 struct s_engine_winner_view
 {
 	byte unknown00[0x2f0];
@@ -2867,7 +2907,10 @@ struct s_engine_winner_options
 	long team_mode;
 };
 
-// Tells whether at most one side is still in play and which player or team that is.
+// Tells whether at most one side is still in play and which player or team that is; in a game with a single
+// side, whether none is. few_teams tells the same about the teams that have players at all. If only one team
+// defends in a flag or bomb game (team_mode 1), that team does not win by being left over. The pointer to
+// few_teams matches the original's code.
 // @retail 0x158d20
 bool game_engine_find_last_side_in_play(long *winner, bool *few_teams)
 {
@@ -2919,7 +2962,8 @@ struct s_engine_round_clock
 
 void __stdcall game_engine_player_mark_changed(short player_index, dword mask);
 
-// Counts down the respawn of a player, sounds the last seconds and tells if the player may spawn now.
+// Counts down the respawn of a player, sounds the last seconds and tells if the player may spawn now. After
+// the first ticks of a round each player can spawn only in every 32nd tick, chosen by the player index.
 // @retail 0x15dd40
 bool game_engine_update_player_respawn(long player_index)
 {
@@ -2967,7 +3011,8 @@ bool game_engine_update_player_respawn(long player_index)
 	return result;
 }
 
-/* the test of game_engine_is_round_active, which game_engine_check_round_survivors inlines */
+/* The globals as the test below reads them. It is the test of game_engine_is_round_active, which the original
+   inlines in game_engine_check_round_survivors. */
 struct s_engine_running_state
 {
 	byte unknown00[0x6c];
@@ -3036,6 +3081,7 @@ struct s_engine_scaled_player
 	real scale;
 };
 
+/* The parts of the simulation that engine_player_scale_mark_dirty reads and writes. */
 struct s_engine_dirty_slot
 {
 	byte unknown00[0xc];
@@ -3070,7 +3116,8 @@ struct s_engine_dirty_world
 	long state;
 };
 
-/* The entity dirty update is inlined in the player scale update. */
+/* Marks the speed factor of a player as changed, so that it is sent to the other machines. This is the work
+   of simulation_entity_mark_changed, which the original inlines here with its double test of the state. */
 static __forceinline void engine_player_scale_mark_dirty(short index)
 {
 	if (game_engine_get())
@@ -3093,7 +3140,7 @@ static __forceinline void engine_player_scale_mark_dirty(short index)
 	}
 }
 
-// Moves the speed factor of each player to the one the engine sets: down at once, up slowly.
+// Moves the speed factor of each player to the one the engine sets: down at once, up by 0.15 a second.
 // @retail 0x15c000
 void game_engine_update_player_speeds(void)
 {
@@ -3158,7 +3205,7 @@ struct s_engine_border_state
 
 void solid_rectangle_draw(s_short_rectangle const *rectangle, color4f const *color);
 
-// Draws a border of pulsing opacity around the row of a player on the scoreboard.
+// Draws a border around the row of a player on the scoreboard. Its opacity pulses once every two seconds.
 // @retail 0x15ff80
 void score_panel_draw_row_border(s_engine_border_state const *state)
 {
@@ -3244,7 +3291,9 @@ struct s_engine_unit_fade
 
 long object_get_root(long object_index);
 
-// Works out how clearly a player sees the name of another: by aim, shared vehicle, death and camouflage.
+// Works out how clearly a player sees the name of another, from 0 to 1. The name fades in while the player
+// aims at the other or after the player has died, and shows for two seconds when the player gets into the
+// same vehicle. The camouflage of the other's unit hides it.
 // @retail 0x159690
 real player_name_get_opacity(long player_index, long target_index)
 {
@@ -3336,6 +3385,7 @@ void game_engine_on_player_joined(dword player_index)
 	}
 }
 
+/* A status message of the multiplayer globals: its number and its texts without and with teams. */
 struct s_engine_notice_definition
 {
 	byte unknown00[4];
@@ -3374,7 +3424,8 @@ void game_engine_event_format_text(word const *string, long size, word *buffer, 
 
 int unicode_string_vsnprintf(word *buffer, long maximum_count, const word *format, ...);
 
-// Writes the status message of a player, or the text for the end of a round or the game.
+// Writes the status message of a player, or the text for the end of a round or the game. suppress_score
+// leaves out the messages about who leads, 5 to 7 and 25 to 27. Returns false when there is nothing to show.
 // @retail 0x15f120
 bool game_engine_get_status_text(long player_index, word *buffer, long size, long suppress_score)
 {
@@ -3439,7 +3490,11 @@ bool game_engine_get_status_text(long player_index, word *buffer, long size, lon
 
 bool player_is_out_of_lives(long player_index);
 
-// Chooses the status message for a player: respawning, lives left, time running out, lead or result.
+// Chooses the status message for a player, unless the engine has one of its own:
+//   1 no team, 2 waiting to respawn, 3 respawn held back, 4 out of lives, 5 leads, 6 shares the lead,
+//   7 is behind, 8 won, 9 tied, 10 lost, 17 less than five seconds on the clock, 18 the round just started,
+//   22 to 24 three or more, two and one life left, 25 to 27 the same as 5 to 7 without a score to win.
+// The struct and the pointers to locals match the original's code.
 // @retail 0x15ee30
 long game_engine_choose_status_message(long player_index)
 {
@@ -3541,14 +3596,17 @@ void game_engine_update_status_messages(void)
 	}
 }
 
-/* the two ids of the game options (+0x10, +0x14), read as a pair */
+/* The two identifiers of the game in the game options, copied as a pair to match the original's code. */
 struct s_game_identifier_pair
 {
 	long a;
 	long b;
 };
 
-// Swaps a weapon of the map for the one that the weapon set of the game options puts in its place.
+// Swaps a weapon of the map for the one that the weapon set of the game options puts in its place. The
+// indices are positions in the multiplayer globals' list of weapons. Set 1 leaves out every weapon of the
+// list. Set 19 takes one of the sets 2 to 18 by the identifiers of the game, so that it stays the same for
+// the whole game.
 // @retail 0x15a640
 long game_engine_apply_weapon_set(long tag_index)
 {
@@ -3846,6 +3904,7 @@ long game_engine_apply_weapon_set(long tag_index)
 long game_time_seconds_to_ticks(real seconds);
 extern point3f g_game_engine_invalid_death_position;
 
+/* The marker at the place where a player died, and the ticks of the respawn that it counts down. */
 struct s_player_death_state
 {
     byte active;
@@ -3861,7 +3920,10 @@ static inline long death_seconds_to_ticks(real seconds)
     return real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
 }
 
-// Sets the respawn time and lives of a dead player, announces the kill and counts streaks and medals.
+// Sets the respawn time and lives of a dead player, announces the kill and counts streaks and medals. The low
+// six bits of damage are the kind of damage and the high two a modifier: 1 a headshot, 2 a stealth kill or a
+// stuck grenade, 3 a collision. The option at +0x1e4 sets the respawn in team games: 0 together with a
+// teammate, 1 in waves at fixed times, 2 for each player alone.
 // @retail 0x15ce70
 void game_engine_player_death(long attacker_index, long victim_index, bool betrayal, byte damage)
 {
@@ -3870,11 +3932,14 @@ void game_engine_player_death(long attacker_index, long victim_index, bool betra
     long award = NONE;
     long damage_type = damage & 0x3f;
     long damage_modifier = damage >> 6;
+    /* the kinds of damage that come from a blow */
     bool special = damage_type == 3 || damage_type == 0x1a || damage_type == 0x18 || damage_type == 0x17 || damage_type == 0x14;
     *(long *)((byte *)victim + 0x1b4) = MAX(0, g_game_time_globals->game_time - ((s_engine_round_clock *)g_multiplayer_match_state)->start_time);
     if (attacker_index != NONE)
     {
         bool different = attacker_index != victim_index;
+        /* true when the two are enemies (see game_engine_teams_friendly); a suicide and the killing of a
+           teammate add the seconds of the options at +0x1c0 and +0x1e8 to the respawn time of the killer */
         bool same_team = game_engine_teams_friendly(engine_player_get(attacker_index)->team, victim->team);
         if (!different)
             *(long *)victim->respawn_penalty_ticks += death_seconds_to_ticks((real)*(long *)((byte *)g_current_game_options + 0x1c0));
@@ -3981,6 +4046,7 @@ void game_engine_player_death(long attacker_index, long victim_index, bool betra
     if (attacker_index != NONE && attacker_index != victim_index && !betrayal)
     {
         long index = attacker_index & 0xffff;
+        /* chain: kills with at most four seconds between them; streak: kills without dying */
         long chain = *(short *)((byte *)&game_engine_get_statborg()->players[index] + 0x14);
         long streak = *(short *)((byte *)&game_engine_get_statborg()->players[index] + 0x12);
         long victim_streak = *(short *)((byte *)&game_engine_get_statborg()->players[victim_index & 0xffff] + 0x12);
@@ -4039,6 +4105,8 @@ void game_engine_format_time(long seconds, word *text);
 bool game_engine_is_assault_bomb(long object_index);
 real assault_bomb_charge_fraction(long object_index);
 
+/* The score display of the HUD. type is 0 without a game engine, 2 for flag, 3 for bomb and 1 for other
+   games; limit is the score or the number of rounds that fills the bar. */
 struct s_player_score_display
 {
     long type;
@@ -4070,6 +4138,7 @@ struct s_player_score_display
     real zone_progress[8];
 };
 
+/* The territory that a player stands in and how far the player has taken it, up to 63. */
 struct s_player_zone_progress
 {
     byte unknown00;
@@ -4077,6 +4146,8 @@ struct s_player_zone_progress
     byte progress;
     byte unknown03[5];
 };
+/* The globals during a territories game: the holder of each territory (a player) and the progress of all
+   players. */
 struct s_score_zone_view
 {
     byte unknown00[0x15c];
@@ -4089,7 +4160,8 @@ struct s_score_zone_view
 void game_engine_get_team_color(long team_index, color3f *color);
 long player_get_index(long local_player_index);
 
-// Fills in the score display of a local player: own and best rival score, clock, charge and territories.
+// Fills in the score display of a local player: own and best rival score, clock, charge and territories. The
+// scores are rounds won if the score to win is 1. Returns false without a game engine, a player or a team.
 // @retail 0x15f3a0
 bool game_engine_build_score_display(long local_index, s_player_score_display *display)
 {
@@ -4312,7 +4384,7 @@ bool game_engine_build_score_display(long local_index, s_player_score_display *d
 
 bool game_engine_has_betrayal_prompt(long player_index, long *spectated_player_index);
 
-/* the fields of a player that game_engine_update_player_timers reads and writes, typed */
+/* A player as game_engine_update_player_timers sees it. A timer of NONE is not running. */
 struct s_player_timers_view
 {
     short salt;
@@ -4336,7 +4408,9 @@ struct s_player_timers_view
 };
 
 
-// Runs the timers of a player for a tick and opens or closes the scoreboard by the button.
+// Runs the timers of a player for a tick, and opens or closes the scoreboard of a local player. The
+// scoreboard opens by the button, in the last two seconds before a respawn and one second after a round has
+// ended.
 // @retail 0x15bb20
 void __stdcall game_engine_update_player_timers(long player_index)
 {
@@ -4432,7 +4506,8 @@ void __stdcall game_engine_update_player_timers(long player_index)
 long game_engine_get_team_rank(long team, long mode);
 long game_engine_get_player_rank(long player_index, long value, long mode);
 
-// Returns how many teams rank above a team, by the round or by the whole game once it ends.
+// Returns how many teams rank above a team, by the round or by the whole game once it ends. The rank is
+// halved because game_engine_get_team_rank returns twice the number of teams, plus one for a tie.
 // @retail 0x158e90
 long game_engine_rank_team(long team)
 {
@@ -4456,9 +4531,7 @@ bool game_engine_teams_are_all_tied()
     return result;
 }
 
-// true when no player's halved game_engine_get_player_rank rank (no excluded team, mode from the options flag, passed last: retail
-// evaluates the mode before the player, and sibling game_engine_rank_team passes game_engine_get_team_rank its mode last) is positive, and false
-// when there is exactly one player
+// Tells whether all players share the first place. The answer is false for a player who is alone in the game.
 // @retail 0x158f50
 bool game_engine_players_are_all_tied()
 {
@@ -4485,7 +4558,8 @@ bool game_engine_players_are_all_tied()
 
 void __stdcall unit_give_starting_weapons(long unit_index, long *first_count, long *second_count);
 
-// Gives a new unit its starting weapons and sets its grenades by the options and the number of players.
+// Gives a new unit its starting weapons and sets its two kinds of grenades by the options and the weapon set.
+// It carries at most two of each kind, or one with nine or more players.
 // @retail 0x15e970
 void game_engine_give_starting_equipment(long unit_index)
 {
@@ -4534,6 +4608,7 @@ extern point3f *g_color_rgb_black;
 void text_set_style(long font, long style, long justification, dword flags,
     color4f const *color, color4f const *shadow);
 void text_set_color(color4f const *color);
+/* A text of wide characters; the pointer to it is the pointer to its first character. */
 class c_text_string
 {
 public:
@@ -4593,7 +4668,7 @@ void game_engine_update_round_clock()
 	s_game_engine_globals *globals = game_engine_multiplayer_state();
 	if (game_engine_get() && globals->round_state == 1)
 	{
-		/* the mode is read as a long for each test, as the matched 0x240d70 does */
+		/* The mode is read as a long for each test to match the original's code. */
 		long const &first_mode = (long)g_current_game_options->mode;
 		if (first_mode == 4 || globals->requested_round_state == 1)
 		{
@@ -4717,8 +4792,7 @@ void angles_get_forward_and_up(vector3f const *rotation, vector3f *forward, vect
 long weighted_choice_random(long tag_index, long *extra);
 long weighted_vehicle_choice_random(long tag_index, long *extra);
 
-/* retail calls angles_get_forward_and_up out of line here; its own file is built without /Ob1, so the call is
-   kept out of line through a depth-0 helper */
+/* The pragmas keep the call of angles_get_forward_and_up from being inlined, to match the original's code. */
 #pragma inline_depth(0)
 PRIVATE __forceinline void placement_angles_get_vectors(vector3f const *rotation, vector3f *forward, vector3f *up)
 {
@@ -4729,7 +4803,9 @@ PRIVATE __forceinline void placement_angles_get_vectors(vector3f const *rotation
 void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 void __stdcall simulation_object_create_entities(long object_index);
 
-// Creates the object of a map item placement, as the game options change it, in place of the old one.
+// Creates the object of a map item placement, as the game options change it, in place of the old one. The
+// byte at +0x14 of the placement is its kind: 0 a weapon, 1 to 7 a vehicle, 8 and 9 an item that the options
+// can forbid. The pointers to the parameters match the original's code.
 // @retail 0x15aad0
 void game_engine_create_map_item(s_netgame_entry_state *entries, long index)
 {
@@ -4740,7 +4816,7 @@ void game_engine_create_map_item(s_netgame_entry_state *entries, long index)
     long original = NONE;
     if (*(long *)(placement + 0x5c) != NONE)
     {
-        /* the second case calls the folded twin of weighted_choice_random (src/multiplayer_starting_weapons.cpp) */
+        /* 'itmc', a collection of items, and 'vehc', a collection of vehicles; both choices are made alike */
         switch (*(long *)(placement + 0x58))
         {
         case 0x69746d63:
@@ -4798,7 +4874,9 @@ void object_placement_spawn_map_objects(bool skip_existing);
 void lights_create_from_scenario(long mode);
 void object_placement_spawn_missing_bsp_objects(void);
 
-// Deletes units and loose objects between rounds, or everything for a full reset of the map.
+// Deletes units and loose objects between rounds, or everything for a full reset of the map. Without a full
+// reset the objects of map item placements stay, and so do all objects of the types 6 to 10. Objective items
+// that no placement made stay in both cases.
 // @retail 0x159e20
 void game_engine_clear_map_for_round(void)
 {
@@ -4888,6 +4966,9 @@ void game_engine_clear_map_for_round(void)
 bool weapon_has_ammunition(long object_index);
 bool object_has_approaching_player(long object_index);
 void __stdcall object_request_deletion(long object_index);
+/* The seconds after which an object that lies around may be deleted. The second value of each table is for
+   games of more than eight players. Bodies and debris go after the inactivity time, and after the lifetime in
+   any case. */
 extern __declspec(align(8)) real const g_game_engine_item_lifetime_table[2] = { 30.0f, 30.0f };
 extern real const g_game_engine_corpse_inactivity_table[2] = { 30.0f, 5.0f };
 extern real const g_game_engine_corpse_lifetime_table[2] = { 90.0f, 15.0f };
@@ -4906,7 +4987,9 @@ struct s_cleanup_object_flags
 	word : 13;
 };
 
-// Deletes dropped items, bodies and debris left alone for some time, sooner when there are many players.
+// Deletes dropped items, bodies and debris left alone for some time, sooner when there are many players. Each
+// object is looked at once in 30 ticks. An item stays while a player comes near it, unless it is out of
+// ammunition.
 // @retail 0x159ac0
 void game_engine_remove_abandoned_objects(void)
 {
@@ -5019,7 +5102,8 @@ void solid_rectangle_begin(void);
 void solid_rectangle_draw(s_short_rectangle const *rectangle, color4f const *color);
 void game_engine_scoreboard_draw(long player_index, real alpha);
 
-// Draws the names of players, the black fade and the scoreboard over the view of a local player.
+// Draws the names of players, the black fade and the scoreboard over the view of a local player. After a
+// spawn the view stays black until the geometry of the map is loaded, but for three seconds at most.
 // @retail 0x159880
 void game_engine_render_overlay(void)
 {
@@ -5094,7 +5178,8 @@ void game_engine_render_overlay(void)
 
 void __stdcall damage_destroy_object(long object_index);
 
-// Checks each map item placement once a second, and brings back what was taken or left behind.
+// Checks each map item placement once a second, and brings back what was taken or left behind. The options at
+// +0x208 (vehicles) and +0x211 (weapons) set how fast: 1 never, 2 in half the time, 3 in twice the time.
 // @retail 0x15ae70
 void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries)
 {
@@ -5202,6 +5287,7 @@ void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries)
                     }
                     damage_destroy_object(entries[i].index);
                 }
+                /* entries is read through a volatile pointer to match the original's code */
                 game_engine_create_map_item((*(s_netgame_entry_state *const volatile *)&entries), i);
             }
         }
@@ -5214,8 +5300,7 @@ void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries)
 #include "simulation_view_records.h"
 struct s_entry;
 
-/* what an entity's update was last sent with (as src/simulation_relevance.cpp
-   defines it) */
+/* What an update of an entity was last sent with: flags, a time and the observers. */
 struct s_relevance_observers;
 struct s_update_state
 {
@@ -5224,15 +5309,14 @@ struct s_update_state
 	s_relevance_observers const *observers;
 };
 
-/* the observers an update is weighed for, as this code sees them */
+/* The observers for whom an update is weighed. */
 struct s_update_observers
 {
 	byte unknown00[4];
 	bool none;
 };
 
-/* a block an update carries: the creation data (type 0xc) or the state
-   (type 0xd) of an entity */
+/* A block that an update carries: the creation data (type 0xc) or the state (type 0xd) of an entity. */
 struct s_update_block
 {
 	short size;
@@ -5240,7 +5324,7 @@ struct s_update_block
 	void *block;
 };
 
-/* the entity definitions, as this code calls them */
+/* The definition of a kind of entity: how its data is written, read and applied to the game. */
 class c_entry_handler
 {
 public:
@@ -5273,6 +5357,7 @@ public:
 };
 
 
+/* An entity: an object or a part of the game that the authority sends to the other machines. */
 struct s_entry
 {
 	dword identifier;
@@ -5287,14 +5372,14 @@ struct s_entry
 	void *state;
 };
 
-/* an update's state, as v12 of the replication interface reads it */
+/* The state that apply_update takes over. */
 struct s_update_source
 {
 	long unknown00;
 	void *state;
 };
 
-/* as include/simulation_entity_table.h has it (vtable g_simulation_entity_stub_table, 16 slots) */
+/* The table of all entities, with the same layout as in simulation_entity_table.h. */
 struct c_entry_table
 {
 	virtual bool write_creation(dword identifier, dword flags, long a, s_bitstream *stream, long b, dword *written_mask);
@@ -5350,7 +5435,9 @@ static inline long local_user_find_next_with_player(long index)
 	return result;
 }
 
-// Starts the game after a map is loaded: prepares the round and creates the network entities.
+// Starts the game after a map is loaded: prepares the round and creates the network entities of the engine,
+// of the statistics (kind 7) and of the 16 players (kind 6). The double test of the state matches the
+// original's code.
 // @retail 0x158530
 void game_engine_start_game(void)
 {
@@ -5422,7 +5509,6 @@ void game_engine_start_game(void)
 }
 
 
-// Retail callback records at g_game_subsystem_callback_table, traversed with a 0x24-byte stride.
 void render_device_initialize();
 void render_device_dispose();
 void render_map_begin();
@@ -5598,6 +5684,9 @@ void sound_effect_tracks_reset(void);
 void checkpoint_sequence_allocate(void);
 void checkpoint_sequence_reset(void);
 
+// The start and stop functions of every part of the game, called in this order to start and from the last to
+// the first to stop. A row has the start and end of the program, of a map and of a structure bsp, then the
+// functions for a coming change of the bsp, for new visible clusters and for new active clusters.
 s_subsystem_callbacks const g_game_subsystem_callback_table[68] =
 {
     { transport_layer_create, transport_dispose, NULL, NULL, NULL, NULL, NULL, NULL, NULL },

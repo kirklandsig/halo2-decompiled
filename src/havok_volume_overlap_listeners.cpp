@@ -1,6 +1,9 @@
 // @flags /O2 /GL-
+// A query volume registers listeners for bodies entering or leaving its bounds.
+// The newest listener receives each event first.
 #include "havok_volume_overlap_listeners.h"
-// Adds a listener to the overlap volume, growing its listener array if full.
+
+// The first allocation holds one four-byte pointer. Each later allocation doubles the capacity.
 // @retail 0x315910
 void c_havok_overlap_volume_view::havok_volume_add_overlap_listener(void *listener)
 {

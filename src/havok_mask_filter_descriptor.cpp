@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): returns the address of a static
-// object in .data.
+// The BSP collision filter shares its type descriptor with the collision group filter.
 #include "descriptor_callbacks.h"
 #include "contact_rule_filter.h"
 
@@ -14,7 +13,7 @@ struct s_havok_mask_filter_descriptor
 };
 
 s_havok_mask_filter_descriptor g_havok_mask_filter_type = {
-	c_havok_type_descriptor(0, (long)&g_havok_filter_type, g_havok_mask_filter_callback_table, 0x84, 0, 0, 0, 0) // verified at 0x378d60
+	c_havok_type_descriptor(0, (long)&g_havok_filter_type, g_havok_mask_filter_callback_table, 0x84, 0, 0, 0, 0)
 };
 
 // @retail 0x2fbac0

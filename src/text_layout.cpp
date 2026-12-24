@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* TEXT_LAYOUT.CPP: the text drawing state: font, colours, shadow,
-   justification and tab stops */
+/* The style of the text that is drawn next (font, colors, shadow, justification and tab stops) and the layout
+   of text: splitting it into lines, placing each character and measuring the result. The drawing itself is
+   done by a callback, which gets one character at a time. */
 
 #include "base_definitions.h"
 #include "font_prediction_argument.h"
@@ -11,9 +12,10 @@
 #include "text_style_clear.h"
 #include <string.h>
 
-
 s_draw_string_globals g_text_draw_state;
 
+/* the rectangle around the characters measured so far, and the heights of their font above and below the
+   baseline */
 struct s_text_bounds
 {
 	short_rectangle2d rectangle;
@@ -28,7 +30,8 @@ typedef void (__stdcall *text_glyph_callback)(long, long, long, long, long,
 void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d const *bounds,
 	short *position, short_rectangle2d const *clip, short line_gap, real scale, dword const *text);
 
-// Grows the measured bounds by one character, called for each character of a text being measured.
+// Grows the measured bounds by one character. text_layout_lines calls it for each character of a text that is
+// being measured.
 // @retail 0x13e8e0
 void __stdcall text_measure_add_glyph(long unknown0, long font, long unknown2, long unknown3, long unknown4,
 	real x, real y, real unknown7, real unknown8, real width, real height, real scale, long unknown12, long unknown13)
@@ -51,7 +54,8 @@ void __stdcall text_measure_add_glyph(long unknown0, long font, long unknown2, l
 	}
 }
 
-// Measures decoded characters laid out in a rectangle: the ink bounds and the place of the end.
+// Measures decoded characters laid out in a rectangle. ink_bounds is the rectangle around the characters, and
+// line_bounds is one pixel wide and as high as the font, at the place where the text ends.
 // @retail 0x13ea60
 void text_measure_characters(short_rectangle2d const *bounds, short_rectangle2d *ink_bounds,
 	short_rectangle2d *line_bounds, dword const *text, real scale)
@@ -77,20 +81,20 @@ void text_measure_characters(short_rectangle2d const *bounds, short_rectangle2d 
 
 void text_set_color_unlimited(color4f const *color);
 
-/* the brightest colour text is drawn in: a colour with every channel above
-   this is scaled down to it */
+/* The limit for the brightness of text. A color with all channels above it is scaled down until the darkest
+   channel has this value. */
 #define k_maximum_text_brightness 0.68f
 
-// Sets the text color, darkened when all its channels are brighter than text may be.
+// Sets the text color, darkened if all its channels are brighter than text may be.
 // @retail 0x13ec70
 void text_set_color(color4f const *color)
 {
 	color4f c = *color;
-	bool local_1 = true;
-	local_1 &= c.red > k_maximum_text_brightness;
-	local_1 &= c.green > k_maximum_text_brightness;
-	local_1 &= c.blue > k_maximum_text_brightness;
-	if (local_1)
+	bool is_too_bright = true;
+	is_too_bright &= c.red > k_maximum_text_brightness;
+	is_too_bright &= c.green > k_maximum_text_brightness;
+	is_too_bright &= c.blue > k_maximum_text_brightness;
+	if (is_too_bright)
 	{
 		real minimum = c.green > c.blue ? c.blue : c.green;
 		minimum = c.red > minimum ? (c.green > c.blue ? c.blue : c.green) : c.red;
@@ -106,7 +110,7 @@ void text_set_color(color4f const *color)
 	text_set_color_unlimited(&c);
 }
 
-// Clears the text style: first font, no tab stops, left justified, in the default color.
+// Clears the text style: first font, no tab stops, left justified, in white.
 // @retail 0x13e8a0
 void text_style_reset()
 {
@@ -124,7 +128,7 @@ void text_set_tab_stops(short const *tab_stops, short count)
 	}
 }
 
-// Sets the text color, with each channel kept from 0 to 1 but no limit on brightness.
+// Sets the text color with each channel kept from 0 to 1, but without the limit on brightness.
 // @retail 0x13eb60
 void text_set_color_unlimited(color4f const *color)
 {
@@ -179,7 +183,9 @@ void text_set_font(long font)
 	g_text_draw_state.font = font;
 }
 
-// Sets font, style, justification, flags, color and shadow of the text that follows.
+// Sets the whole style of the text that follows. The justification is 0 for left, 1 for right and 2 for
+// center. Bit 0 of the flags wraps lines at the edge of the bounds. Without a shadow color there is no
+// shadow.
 // @retail 0x13edb0
 void text_set_style(long font, long style, long justification, dword flags, color4f const *color, color4f const *field_24)
 {
@@ -200,8 +206,6 @@ void text_set_style(long font, long style, long justification, dword flags, colo
 	g_text_draw_state.flags = flags;
 }
 
-/* ---- string iteration ---- */
-
 #include "unicode_characters.h"
 
 bool font_cache_predict_character(s_font_prediction_argument font_index, s_font_prediction_argument character);
@@ -217,6 +221,7 @@ enum
 	_text_token_character,
 };
 
+/* the characters that change the justification, which the escapes |l, |r and |c stand for */
 enum
 {
 	_text_character_left = 0xe405,
@@ -225,7 +230,8 @@ enum
 };
 
 #pragma pack(push, 2)
-/* walks a string of utf32 characters token by token */
+/* A walk over a string of utf32 characters, token by token. can_break tells whether a line may end before the
+   current character, which is only found out if check_breaks is set. */
 struct s_text_iterator
 {
 	long font;
@@ -245,6 +251,7 @@ struct s_text_iterator
 };
 #pragma pack(pop)
 
+// Packs a color into 32 bits, with alpha in the highest byte and blue in the lowest.
 static __forceinline dword alpha_rgb_to_pixel32(real alpha, real const *rgb)
 {
 	dword pixel = (long)(alpha * 255.0f);
@@ -254,7 +261,8 @@ static __forceinline dword alpha_rgb_to_pixel32(real alpha, real const *rgb)
 	return pixel;
 }
 
-// Prepares a walk over decoded characters with a font, a justification and packed colors.
+// Starts a walk over decoded characters. The shadow is never more opaque than the text. Returns false if the
+// font is not loaded.
 // @retail 0x13f470
 bool text_iterator_initialize(s_text_iterator *iterator, long font, short justification, dword const *string, short style, color4f const *color, bool const *shadow, color4f const *field_24)
 {
@@ -280,7 +288,8 @@ bool text_iterator_initialize(s_text_iterator *iterator, long font, short justif
 	return iterator->active_font != NULL;
 }
 
-// Reads the next token: a character, tab, new line, change of justification or the end.
+// Reads the next token: a character, a tab, a new line, a change of justification or the end. Only a carriage
+// return starts a new line, and line feeds are skipped.
 // @retail 0x13f5a0
 void text_iterator_next(s_text_iterator *iterator)
 {
@@ -345,7 +354,7 @@ void text_iterator_next(s_text_iterator *iterator)
 	iterator->token = token;
 }
 
-// Asks the font cache for all the decoded characters, and returns whether all are loaded.
+// Returns whether all the decoded characters are loaded, and asks the font cache to load those that are not.
 // @retail 0x13eeb0
 bool text_characters_are_ready(dword const *string, long font)
 {
@@ -359,9 +368,9 @@ bool text_characters_are_ready(dword const *string, long font)
 			text_iterator_next(&iterator);
 			if (iterator.token == _text_token_character)
 			{
-				s_font_prediction_argument local_1 = { iterator.character };
-				s_font_prediction_argument local_2 = { font };
-				if (!font_cache_predict_character(local_2, local_1))
+				s_font_prediction_argument character_argument = { iterator.character };
+				s_font_prediction_argument font_argument = { font };
+				if (!font_cache_predict_character(font_argument, character_argument))
 				{
 					result = false;
 				}
@@ -376,7 +385,8 @@ bool text_characters_are_ready(dword const *string, long font)
 	return result;
 }
 
-/* copies a string into utf32 characters, decoding the '|' escapes */
+/* Copies a string into utf32 characters and decodes the escapes that start with '|'. An unknown escape gives
+   the '|' itself. The copy holds at most maximum_count characters with the closing zero. */
 static __forceinline void unicode_string_to_characters(long maximum_count, word const *source, dword *destination)
 {
 	while (maximum_count > 0)
@@ -393,8 +403,8 @@ static __forceinline void unicode_string_to_characters(long maximum_count, word 
 		if (c == '|')
 		{
 			bool found = false;
-			word local_1 = *next;
-			character = unicode_escape_character_lookup(local_1, &found);
+			word escape_character = *next;
+			character = unicode_escape_character_lookup(escape_character, &found);
 			if (found)
 			{
 				next++;
@@ -415,7 +425,8 @@ static __forceinline void unicode_string_to_characters(long maximum_count, word 
 		maximum_count--;
 	}
 }
-// Asks the font cache for all characters of a string, and returns whether all are loaded.
+
+// Returns whether all characters of a string are loaded, and asks the font cache to load those that are not.
 // @retail 0x13ee20
 bool text_string_is_ready(word const *string, long font)
 {
@@ -424,14 +435,15 @@ bool text_string_is_ready(word const *string, long font)
 	return text_characters_are_ready(characters, font);
 }
 
-// Returns whether all characters of a string are loaded in the font of the text style.
+// Does the same as text_string_is_ready with the font of the text style.
 // @retail 0x13ef30
 bool text_string_is_ready_as_styled(word const *string)
 {
 	return text_string_is_ready(string, g_text_draw_state.font);
 }
-/* whether a private use character is drawn as a glyph (rather than being a
-   formatting code) */
+
+/* Tells whether a character of the private range 0xe000 to 0xe3ff is an icon with colors of its own, which
+   the text color does not tint. The characters listed here take the color of the text like letters. */
 // @retail 0x13f660
 bool text_character_is_colored_icon(utf32 codepoint)
 {
@@ -480,6 +492,8 @@ bool text_character_is_colored_icon(utf32 codepoint)
 	return result;
 }
 
+/* the size of a character in pixels, how far it moves the text on, its offset from the place where it is
+   drawn (bearings, two shorts) and where its pixels are in the font file */
 struct s_font_character_header
 {
 	word advance_width;
@@ -516,10 +530,11 @@ struct s_text_line_measurement
 	long index;
 };
 
-/* measures one line: walks the iterator until the next character would pass the bounds' right edge
-   (wrapping at the last break point when the draw flags ask for it) and returns the line's width
-   and the index it stops at. Retail computes the advance product once and copies it into a
-   second register (movaps) for the width update: the edge test and the update each name it */
+/* Measures one line, up to the next token that is not a character or to the character that passes the right
+   edge. Returns the width and the index at which the next line starts. If the style wraps lines, the line
+   ends at the last place where it may break, or behind the character that passed the edge if there is none.
+   Otherwise the walk goes on, but characters past the edge do not add to the width. The advance is computed
+   twice to match the original's code. */
 // @retail 0x13ef40
 s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f const *position, box2f const *bounds, real scale)
 {
@@ -577,7 +592,8 @@ s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f con
 	return result;
 }
 
-// Places each character of a line, clips it to the bounds and calls back for those still visible.
+// Places the characters of a line from the index first up to last, clips them to the bounds and the clip
+// rectangle, and calls back for each that is still visible. position moves on to the end of the line.
 // @retail 0x13f700
 void text_layout_line_characters(box2f const *bounds, box2f const *clip, short first,
 	text_glyph_callback callback, point2f *position, dword color, dword shadow,
@@ -658,7 +674,9 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 	}
 }
 
-// Lays out text in a rectangle, line by line and tab by tab, and calls back for each character.
+// Lays out text in a rectangle and calls back for each character. A piece of text between two tabs has the
+// columns between its tab stops as bounds and may wrap into lines of its own. A new line starts below the
+// longest piece. end_position, if given, gets the x and the baseline of the end of the text.
 // @retail 0x13f0e0
 void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d const *bounds,
 	short *end_position, short_rectangle2d const *clip, short line_gap, real scale, dword const *text)
@@ -768,7 +786,8 @@ done:
 	}
 }
 
-// Measures a string laid out in a rectangle: the bounds of its ink and the place where it ends.
+// Measures a string laid out in a rectangle, as text_measure_characters does: a gets the ink bounds and b the
+// place where the text ends. Only the first 0x7ff characters count.
 // @retail 0x13e9c0
 void text_measure_string(word const *text, short_rectangle2d const *bounds, short_rectangle2d *a, short_rectangle2d *b, real scale)
 {

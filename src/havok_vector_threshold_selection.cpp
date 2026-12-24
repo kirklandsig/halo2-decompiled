@@ -1,9 +1,9 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): replacing the components of a
-// vector where another exceeds a value.
+// The box overlap test uses this comparison to exclude nearly parallel edges from contact selection.
 #include <xmmintrin.h>
 
-// Replaces each component with a scalar where the corresponding comparison value exceeds the limit.
+// All four comparisons use the first component of limit. Wherever compare exceeds that threshold,
+// the corresponding component of vector takes the first value in replacement.
 // @retail 0x305990
 void __cdecl havok_vector_replace_above_limit(__m128 *vector, const __m128 *replacement, const __m128 *compare, const __m128 *limit)
 {

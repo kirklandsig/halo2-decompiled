@@ -1,9 +1,9 @@
 // @flags /O2 /GL-
-// Format a string and compare ASCII text without regard to letter case.
+// Havok formats strings and compares text without regard to the case of ASCII letters.
 #include <stdarg.h>
 #include <stdio.h>
 
-// Formats text into a buffer without checking its size.
+// The caller must provide enough space for the entire result and its terminating zero.
 // @retail 0x2d8cc0
 int __cdecl havok_string_format(char *buffer, char const *format, ...)
 {
@@ -21,7 +21,7 @@ static inline char lower_ascii(char c)
 	return c;
 }
 
-// Compares two strings without regard to the case of ASCII letters; -1, 0 or 1.
+// The result is -1, 0 or 1 when the left string sorts before, matches or sorts after the right string.
 // @retail 0x2d8ce0
 int __cdecl havok_string_compare_ignore_case(char const *left, char const *right)
 {

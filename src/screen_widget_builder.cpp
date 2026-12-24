@@ -1,7 +1,6 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* SCREEN_WIDGET_BUILDER.CPP: building a screen from its definition:
-   its title and subtitle, its panes (their buttons, list, texts, bitmaps,
-   models and widget groups) and the widgets of its widget set */
+/* The screen builder combines the buttons and lists in a layout with the text and artwork in a
+   screen definition. On screens with dynamic panes, moving through a list changes the pane on display. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -19,9 +18,7 @@ void widget_button_apply_definition(c_menu_push_button *button);
 void list_layout_items(c_ui_item_list *list, bool remove_extra);
 c_emblem_widget *widget_add_emblem(c_ui_widget *parent, s_widget_block_24 *definition);
 
-/* ---- the widgets a pane holds ---- */
-
-// Creates a text widget with a short or long buffer, attaches it to the screen and applies its definition.
+// Bit 4 selects a buffer of 32 characters. The usual capacity is 256. Both counts include the terminator.
 // @retail 0x22f9bf
 c_label_widget_base *screen_add_text_widget(c_ui_screen *screen, long index, s_text_block *definition)
 {
@@ -44,7 +41,6 @@ c_label_widget_base *screen_add_text_widget(c_ui_screen *screen, long index, s_t
 	return text;
 }
 
-// Creates a bitmap widget from its definition and attaches it to the parent.
 // @retail 0x22fa30
 c_ui_widget *widget_add_bitmap(c_ui_widget *parent, s_bitmap_block *definition)
 {
@@ -58,7 +54,6 @@ c_ui_widget *widget_add_bitmap(c_ui_widget *parent, s_bitmap_block *definition)
 	return bitmap;
 }
 
-// Creates a model widget from its definition and attaches it to the parent.
 // @retail 0x22fa5b
 c_ui_widget *widget_add_model(c_ui_widget *parent, s_model_block *definition)
 {
@@ -72,7 +67,7 @@ c_ui_widget *widget_add_model(c_ui_widget *parent, s_model_block *definition)
 	return model;
 }
 
-// Creates a group on the screen and positions its widgets in the grid cell for the given index.
+// Each copy of a group shares the same definition. Its index selects a cell in the group's grid.
 // @retail 0x22fa7d
 c_widget_group *screen_add_widget_group(c_ui_screen *screen, long index, s_widget_block_18 *definition)
 {
@@ -90,8 +85,8 @@ c_widget_group *screen_add_widget_group(c_ui_screen *screen, long index, s_widge
 	return widget;
 }
 
-/* removes and deletes the screen's own widgets (not its title and
-   subtitle), before its pane is built again */
+/* A pane change leaves the buttons, lists, title and subtitle in place. The screen detaches the other
+   children of type 6 or higher and frees only those allocated on the heap. */
 // @retail 0x22fba9
 void screen_remove_pane_widgets(c_ui_screen *screen)
 {
@@ -101,6 +96,7 @@ void screen_remove_pane_widgets(c_ui_screen *screen)
 	{
 		c_ui_widget *next_widget = widget->next;
 
+		/* The two lower bounds on the widget type match the original's code. */
 		if (widget->type > 1 && widget->type > 5 &&
 			(widget->type != 6 || widget != &screen->title && widget != &screen->subtitle))
 		{
@@ -116,7 +112,8 @@ void screen_remove_pane_widgets(c_ui_screen *screen)
 	}
 }
 
-/* the widgets of the current pane: bitmaps, groups, texts and models */
+/* Adds the selected pane's images, emblems, groups, labels and models. If the screen is opening or
+   closing, the new widgets start the same transition. */
 // @retail 0x22fc08
 void __stdcall screen_build_pane_widgets(c_ui_screen *screen)
 {
@@ -197,7 +194,8 @@ void __stdcall screen_build_pane_widgets(c_ui_screen *screen)
 	}
 }
 
-/* the models and bitmaps of a widget set of the user interface globals */
+/* A screen can use sets 0 through 31 from the interface globals. Bitmaps in a set take indices
+   0, -1, -2 and so on, while bitmaps in a pane count up from zero. */
 // @retail 0x22facd
 void screen_add_widget_set(c_ui_screen *screen, short set_index)
 {
@@ -238,10 +236,8 @@ void screen_add_widget_set(c_ui_screen *screen, short set_index)
 	}
 }
 
-/* ---- the panes ---- */
-
-/* builds the screen's current pane: its buttons or its list, then the rest
-   of its widgets */
+/* The layout supplies a list or buttons, with the button count in the type field. A rebuild can
+   attach both. It stops at the first missing button and trims the list to the defined row count. */
 // @retail 0x22f6ca
 void screen_build_current_pane(c_ui_screen *screen, s_screen_layout *layout, bool rebuild)
 {
@@ -253,6 +249,7 @@ void screen_build_current_pane(c_ui_screen *screen, s_screen_layout *layout, boo
 
 		if (definition && pane)
 		{
+			/* Animation numbers in the definition start at one. Zero selects no animation. */
 			screen->animation_index = pane->animation_index - 1;
 			if (rebuild)
 			{
@@ -293,10 +290,12 @@ void screen_build_current_pane(c_ui_screen *screen, s_screen_layout *layout, boo
 				screen->add_child(layout->lists[screen->current_pane_index].list);
 				list_layout_items(layout->lists[screen->current_pane_index].list, false);
 configure_list:
+				/* The list calls select_pane as focus moves between records. */
 				if (definition->has_dynamic_panes)
 				{
 					layout->lists[screen->current_pane_index].list->notify_screen = true;
 					s_list_head *head = &layout->lists[screen->current_pane_index].list->focus_handlers;
+					/* The extra pointer matches the original's code. */
 					s_list_head *const *head_reference = &head;
 					delegate_register(*head_reference, (c_list_item_delegate *)&screen->delegate);
 				}
@@ -306,7 +305,8 @@ configure_list:
 	}
 }
 
-/* the title: its text and size come from the definition */
+/* The title comes from the screen's string list unless bit 2 hides it. Bits 0, 3 and 4, in that
+   order of precedence, select the title font and the bounds of both labels from the interface globals. */
 // @retail 0x22fda6
 void __stdcall screen_initialize_title(c_ui_screen *screen)
 {
@@ -361,8 +361,10 @@ void __stdcall screen_initialize_title(c_ui_screen *screen)
 				name_buffer_set((s_name_buffer *)name, (const wchar_t *)screen->title.widget_get_text_buffer()->widget_get_text_buffer());
 			}
 		}
+		/* Both labels restore their saved text because setting the style clears it. */
 		widget_text_set_style(&screen->title, pane_value, (short)font, 1, &color, &bounds);
 		c_ui_text_base *text = screen->title.widget_get_text_buffer();
+		/* The extra pointer matches the original's code. */
 		c_ui_text_base *const *text_reference = &text;
 		(*text_reference)->flags |= 2;
 		screen->title.widget_get_text_buffer()->set_text(name);
@@ -370,7 +372,8 @@ void __stdcall screen_initialize_title(c_ui_screen *screen)
 	}
 }
 
-/* the subtitle: the user's gamertag */
+/* The subtitle type selects a localized string from the interface globals. The screen definition
+   supplies its color. */
 // @retail 0x22ff53
 void __stdcall screen_initialize_subtitle(c_ui_screen *screen)
 {
@@ -425,9 +428,9 @@ void __stdcall screen_initialize_subtitle(c_ui_screen *screen)
 	screen->subtitle.layer = 0x7fff;
 }
 
-/* builds the screen from its definition: its title and subtitle, its panes
-   (each pane a child of the layout's container when there are several) and
-   its widget set */
+/* For multiple panes, the layout's container supplies a child screen for each pane in order.
+   Without a container, a screen with dynamic panes starts on pane zero and lets its list choose
+   which pane to show next. */
 // @retail 0x22f8df
 void c_ui_screen::build(s_screen_layout *layout)
 {
@@ -437,6 +440,7 @@ void c_ui_screen::build(s_screen_layout *layout)
 	screen_initialize_subtitle(this);
 	if (definition)
 	{
+		/* A count of NONE tells the builder to use the pane definitions for the control counts. */
 		bool rebuild = layout->count == NONE;
 
 		ignores_overlying_windows = TEST_FIELD_BIT(definition->ignores_overlying_windows);
@@ -464,6 +468,7 @@ void c_ui_screen::build(s_screen_layout *layout)
 				current_pane_index = 0;
 				screen_build_current_pane(this, layout, rebuild);
 			}
+			/* The definition numbers shared widget sets from one and uses zero for no set. */
 			screen_add_widget_set(this, definition->widget_set - 1);
 		}
 	}

@@ -1,11 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a method that always returns 1 and
-// ignores its two arguments.
+// The default Havok writer returns 1 for every seek, regardless of offset or origin, to signal failure.
 
 #include "havok_buffered_writer.h"
 
 // @retail 0x2d9840
-long c_havok_stream_writer::seek(long arg_0, long arg_1)
+long c_havok_stream_writer::seek(long offset, long origin)
 {
     return 1;
 }

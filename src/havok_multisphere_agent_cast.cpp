@@ -1,13 +1,14 @@
+// A multisphere cast moves each sphere along the same path from its own world centre.
 // @flags /O2 /GL- /GX
 #include "havok_multisphere_query.h"
 
-// The sphere's virtual shape type, folded with the retail return-four body.
+// Shape type 4 identifies a sphere.
 long c_havok_sphere_shape::type()
 {
 	return 4;
 }
 
-// Casts each sphere along the path, always through the agent kept for the first sphere.
+// The cast visits spheres in reverse order and uses the first entry's agent for every sphere.
 // @retail 0x2e8240
 void c_havok_multisphere_agent::havok_multisphere_agent_linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector)
 {

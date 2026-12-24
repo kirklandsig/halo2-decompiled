@@ -1,12 +1,17 @@
 // @flags /O2 /arch:SSE /Gr
+/* The size of the smallest part of an update that waits to be sent, for the state of a multiplayer match and
+   for the state that all objects share. The network code gets this size together with the relevance of the
+   update. Also finds the damage info of an object's model. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "simulation_objects.h"
 
 class c_game_engine_entity_definition;
 
-/* the base of the update sizes of the game engine globals entity definitions
-   (game_engine_entity_definitions.cpp) */
+// Gets the size in bits of the smallest part of the match state that waits to be sent, or 0 for none. The
+// flags are those of s_game_engine_globals_update. The definitions of the game types add the bits of their
+// own parts.
 // @retail 0xa4950
 long game_engine_globals_minimum_update_bits(c_game_engine_entity_definition const *definition, dword *flags_pointer)
 {
@@ -28,7 +33,9 @@ long game_engine_globals_minimum_update_bits(c_game_engine_entity_definition con
 	return result;
 }
 
-// Gets the size in bits of the smallest part of an object that waits to be sent, or 0 for none.
+// Gets the size in bits of the smallest part of an object that waits to be sent, or 0 for none. Flag 0 is
+// whether the body is depleted, 1 the position, 2 the orientation, 3 the scale, 4 and 5 the linear and
+// angular velocity, 6 the body and 7 the shield vitality, 8 the regions of the model and 9 its constraints.
 // @retail 0xa6900
 void s_object_update_flags::object_minimum_update_bits(long *result_pointer, c_object_type_definition const *definition) const
 {
@@ -57,7 +64,7 @@ void s_object_update_flags::object_minimum_update_bits(long *result_pointer, c_o
 	*result_pointer = result;
 }
 
-/* the object header (12 bytes) and the object and tag views of d5b60 */
+/* a model's block of damage info, of which only the first entry counts */
 struct s_model_damage_info_block_view
 {
 	byte unknown00[0x60];

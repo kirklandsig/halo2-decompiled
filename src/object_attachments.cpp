@@ -1,8 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* OBJECT_ATTACHMENTS.CPP: moving the children attached to one of an object's
-   nodes onto a marker (script function 874: an object and three
-   name identifiers), finding the child attached at a marker (script function
-   75) and the flag that rebuilds an object's physics (script function 63) */
+/* Script support for objects attached to each other: moving the children of one node onto another marker and
+   finding the child at a marker; also the script switch for an object's physics flag. */
 
 #include "object_masks_storage.h"
 #include "base_definitions.h"
@@ -15,9 +13,9 @@ short object_find_markers(long object_index, long marker_name, s_object_marker *
 void object_detach_from_parent(long object_index);
 void __stdcall object_attach_by_markers(long parent_index, long parent_marker_name, long index, long child_marker_name);
 
-/* every child attached to the node of object_index's marker marker_name is
-   detached and attached again, at parent_marker_name of object_index and its
-   own child_marker_name; the object masks mark the children already moved */
+/* Detaches every child attached to the node of the marker marker_name and attaches it again, with its own
+   marker child_marker_name at the marker parent_marker_name of the same object (script function 874). The
+   object masks mark the children already handled. */
 // @retail 0x13c5a0
 void object_children_reattach(long object_index, long marker_name, long parent_marker_name, long child_marker_name)
 {
@@ -50,8 +48,8 @@ void object_children_reattach(long object_index, long marker_name, long parent_m
 
 void __stdcall havok_object_rebuild_component(long object_index, dword flags);
 
-/* sets or clears the object's physics flag, rebuilding its havok component
-   when the flag changes (script function 63) */
+/* Sets or clears the physics flag of an object and rebuilds its physics component when the flag changes
+   (script function 63). */
 // @retail 0x10ad40
 void object_physics_flag_set(long object_index, bool enable)
 {
@@ -69,8 +67,8 @@ void object_physics_flag_set(long object_index, bool enable)
 	}
 }
 
-/* the first child attached to the node of the object's marker within one
-   world unit of it, or NONE (script function 75) */
+/* Returns the first child attached to the node of the object's marker and less than one world unit away from
+   the marker, or NONE (script function 75). */
 // @retail 0x10ae60
 long object_find_child_at_marker(long object_index, long marker_name)
 {

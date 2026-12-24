@@ -1,10 +1,9 @@
 #ifndef HAVOK_AXIS_SWEEP_H
 #define HAVOK_AXIS_SWEEP_H
-// Havok (third-party physics library): a three-axis sweep of boxes. Each
-// box's corners are quantized to 16 bits; each axis keeps the boxes'
-// endpoints sorted, and each box records where its endpoints sit. An
-// optional grid of cells, each standing for a box, holds the boxes inside it.
-// (src/havok_sweep_all_bounds.cpp, src/havok_sweep_box_membership.cpp, which also removes a box)
+// Havok (third-party physics library): the three-axis sweep, which finds the pairs of boxes that overlap.
+// Box corners are quantized to 16 bits, each axis keeps the endpoints of all boxes sorted, and each box
+// records where its endpoints sit. Optional grid cells at even steps along x list the boxes that reach across
+// them, so that a search can start at the nearest cell instead of at the start of the axis.
 #include <xmmintrin.h>
 #include <stddef.h>
 #include "havok_growable_array.h"
@@ -12,9 +11,9 @@
 
 void __cdecl havok_axis_sweep_free(void *block);
 
-// a box: where its endpoints sit on the y and z axes (lower y, lower z,
-// upper y, upper z) and on the x axis, and its owner, whose low bit set
-// means the owner is a grid cell (the rest its byte offset among the cells)
+// A box. `slots` holds the indices of its endpoints in the lists of the axes: lower y, lower z, upper y,
+// upper z, lower x, upper x. `owner` is the address of the word that holds the box's index; if its low bit is
+// set, the box stands for a grid cell instead, and the rest is the byte offset of that cell in `cells`.
 struct s_havok_sweep_box
 {
 	unsigned short slots[6];
@@ -32,8 +31,8 @@ struct s_havok_sweep_box_array
 	}
 };
 
-// one end of a box's interval on an axis: its value, whose low bit says
-// whether it is the upper end, and the box's index (src/havok_sweep_axis_insert.cpp)
+// One end of a box's interval on an axis: its quantized value, whose low bit is set for the upper end, and
+// the index of the box.
 struct s_havok_sweep_endpoint
 {
 	unsigned short value;
@@ -57,29 +56,31 @@ struct s_havok_sweep_axis
 		unsigned short *first_slot, unsigned short *second_slot);
 };
 
-// the first entry of a sorted range not below a key (src/havok_sweep_queries.cpp)
+// An entry of a range sorted by key, for the search below.
 struct s_havok_sweep_sort_entry
 {
 	unsigned short key;
 	unsigned short value;
 };
 
+// Finds the first entry of a sorted range whose key is not below the given one.
 class c_havok_sweep_endpoint_search
 {
 public:
 	s_havok_sweep_sort_entry *first_not_below(s_havok_sweep_sort_entry *begin, s_havok_sweep_sort_entry *end, unsigned short key) const;
 };
 
-// a grid cell: the box standing for it and the boxes it holds
 ELEMENTS_2D91D0(s_havok_indices, unsigned short);
 
+// A grid cell: the index of the box that stands for it, and the indices of the boxes that overlap that box.
 struct s_havok_sweep_grid_cell
 {
 	unsigned short box;
 	s_havok_indices boxes;
 };
 
-// an overlapping pair: the first box's owner (or none) and the other's
+// An overlapping pair, given by the owners of its two boxes. `first` is null when the sweep is asked about
+// bounds that are not one of its boxes.
 struct s_havok_sweep_overlap_pair
 {
 	long *first;
@@ -88,7 +89,7 @@ struct s_havok_sweep_overlap_pair
 
 ELEMENTS_2D91D0(s_havok_pairs, s_havok_sweep_overlap_pair);
 
-// a box given by its two corners
+// A box given by its two corners.
 struct s_havok_sweep_bounds
 {
 	__m128 lower;
@@ -97,7 +98,7 @@ struct s_havok_sweep_bounds
 
 ELEMENTS_2D91D0_ALIGNED(s_havok_aabbs, s_havok_sweep_bounds);
 
-// three lists of endpoints and their storage (src/unknown_2e3370.cpp)
+// three lists of endpoints and their storage (src/havok_sweep_queries.cpp)
 struct s_havok_overlap_endpoints;
 
 // a box swept along a segment, and what takes the boxes it reaches
@@ -111,23 +112,27 @@ struct s_havok_sweep_grid_entry;
 struct s_havok_sweep_owner_array;
 struct s_havok_clamped_owner_array;
 
-// The three-axis sweep installs these operations in retail order at 0x412600.
+// The sweep. Its virtual functions stand in the order of the original's table. The first box spans the whole
+// sweep, so that a search along an axis meets one of its endpoints before it runs off the list; the boxes of
+// the grid cells follow. Functions that take `pairs` append the pairs they find to it.
 class c_havok_axis_sweep : public c_sized_reference_base
 {
 public:
 	REFERENCED_NEW_WITH_RELEASE(0x1c, void, havok_axis_sweep_free)
-	c_havok_axis_sweep(long arg_0, long arg_1, int bits);
+	c_havok_axis_sweep(long bounds_minimum, long bounds_maximum, int bits);
 	virtual ~c_havok_axis_sweep();
 
-	// added to the lower and upper corners before scaling
+	// added to the lower and upper corners before scaling; the scale takes the sweep's extent to 65532
 	__m128 lower_offset;
 	__m128 upper_offset;
 	__m128 scale;
 	s_havok_sweep_box_array elements;
 	s_havok_sweep_axis axes[3];
 	union { long cells_used; long entry_count; };
+	// the cells lie 2 to the power (16 - cell_shift) quantized steps apart on x
 	long cell_shift;
 	union { s_havok_sweep_grid_cell *cells; s_havok_sweep_grid_entry *entries; };
+	// how far from a whole number a scaled value starts to quantize to it
 	float quantization_bias;
 
 	void havok_sweep_get_box_bounds(s_havok_sweep_box const *element, s_havok_sweep_bounds *bounds);
@@ -148,6 +153,8 @@ public:
 	virtual void havok_sweep_cast_box(s_havok_sweep_box_cast const *ray, c_havok_sweep_cast_collector *collector);
 };
 
+// The same sweep, seen through the two counts that entry_total needs. Its result is a size in bytes: the most
+// that havok_sweep_collect_endpoints can fill.
 class c_havok_sweep_size_view
 {
 public:
@@ -162,12 +169,13 @@ public:
 typedef char assert_sweep_element_count[(offsetof(c_havok_axis_sweep, elements.size) == offsetof(c_havok_sweep_size_view, element_count)) ? 1 : -1];
 typedef char assert_sweep_cell_count[(offsetof(c_havok_axis_sweep, cells_used) == offsetof(c_havok_sweep_size_view, cells_used)) ? 1 : -1];
 
-// the quantizing constants: the corner words' ceiling and floor, and the
-// bias that puts a value's integer part in its float's low bits
+// The limits between which a scaled corner is clamped, and the bias that moves the integer part of a value to
+// fixed bits of its float.
 extern __declspec(align(16)) const float g_havok_sweep_quantization_bias[4];
 extern __declspec(align(16)) const float g_havok_sweep_box_ceiling[4];
 extern __declspec(align(16)) const float g_havok_sweep_coordinate_floor[4];
 
+// The bit arrays hold one bit for each box, 32 to a word.
 inline void havok_sweep_toggle_bit(long *bits, long id)
 {
 	bits[id >> 5] ^= 1 << (id & 31);

@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* ARRAY_SORT.CPP: quicksort and binary search over arrays (after the C runtime's
-   qsort), with specialised versions for 4-byte and 2-byte elements */
+/* Quicksort and binary search over arrays of elements of any size, with versions of their own for 4-byte and
+   2-byte values. The sorts keep the partitions still to do on a stack of their own and do not recurse. */
 
 #include "base_definitions.h"
 #include "array_sort.h"
@@ -9,12 +9,15 @@ typedef bool (__stdcall *t_compare_function)(const void *, const void *, const v
 typedef long (__stdcall *t_bsearch_compare_function)(const void *, const void *, const void *);
 typedef long (__stdcall *t_bsearch_4byte_compare_function)(long, long, const void *);
 
+/* Partitions of up to 8 elements go to a selection sort. The smaller part is always sorted first, so 30 stack
+   entries are enough. */
 enum
 {
 	k_sort_insertion_cutoff = 8,
 	k_sort_stack_size = 30
 };
 
+// Swaps two elements, four bytes at a time if swap_dwords is set.
 #define SWAP_ELEMENTS(element_a, element_b, element_size, swap_dwords) \
 { \
 	if (swap_dwords) \
@@ -53,8 +56,8 @@ enum
 
 void sort_shortsort(char *lo, char *hi, unsigned int element_size, bool swap_dwords, t_compare_function compare, const void *context);
 
-/* sorts count elements of element_size bytes; compare(a, b, context) says
-   whether a goes after b */
+/* Sorts an array of elements of element_size bytes. compare(a, b, context) tells whether a goes after b. The
+   order of equal elements is not kept. */
 // @retail 0x13da70
 void array_quicksort(void *elements, unsigned long count, unsigned long element_size, t_compare_function compare, const void *context)
 {
@@ -148,8 +151,7 @@ void array_quicksort(void *elements, unsigned long count, unsigned long element_
 	}
 }
 
-/* the selection sort of the small partitions: moves the largest element to
-   the end, until one is left */
+// The selection sort of the small partitions: moves the largest element to the end until one is left.
 // @retail 0x13dcd0
 void sort_shortsort(char *lo, char *hi, unsigned int element_size, bool swap_dwords, t_compare_function compare, const void *context)
 {
@@ -176,7 +178,8 @@ void sort_shortsort(char *lo, char *hi, unsigned int element_size, bool swap_dwo
 	}
 }
 
-/* the index of key in a sorted array of 4-byte values, or -1 */
+/* Returns the index of a key in a sorted array of 4-byte values, or -1. compare(key, element, context) is
+   positive when the key lies after the element and 0 when they are equal. */
 // @retail 0x13dd70
 long binary_search_4byte(long key, const long *base, long count, t_bsearch_4byte_compare_function compare, const long *context)
 {
@@ -199,7 +202,7 @@ long binary_search_4byte(long key, const long *base, long count, t_bsearch_4byte
     return -1;
 }
 
-/* the index of key in a sorted array of element_size-byte elements, or -1 */
+// The same search in an array of elements of element_size bytes; compare gets pointers.
 // @retail 0x13ddd0
 long binary_search_elements(const void *key, const void *base, long count, long element_size, t_bsearch_compare_function compare, const void *context)
 {
@@ -222,7 +225,7 @@ long binary_search_elements(const void *key, const void *base, long count, long 
     return -1;
 }
 
-/* sort_4byte's selection sort of the small partitions */
+// The selection sort of sort_4byte for small partitions.
 // @retail 0x13e0e0
 void c_array_sorter::shortsort_4byte(long *lo, long *hi, t_sort_4byte_compare_function compare, const void *context)
 {
@@ -245,7 +248,7 @@ void c_array_sorter::shortsort_4byte(long *lo, long *hi, t_sort_4byte_compare_fu
 	}
 }
 
-/* sorts an array of 4-byte values */
+// The quicksort of array_quicksort for 4-byte values, which compare gets by value.
 // @retail 0x13de30
 void c_array_sorter::sort_4byte(long *elements, unsigned long count, t_sort_4byte_compare_function compare, const void *context)
 {
@@ -344,7 +347,7 @@ void c_array_sorter::sort_4byte(long *elements, unsigned long count, t_sort_4byt
 	}
 }
 
-/* sort_2byte's selection sort of the small partitions */
+// The selection sort of sort_2byte for small partitions.
 // @retail 0x13e140
 void c_array_sorter::shortsort_2byte(word *lo, word *hi, t_sort_2byte_compare_function compare, const void *context)
 {
@@ -367,8 +370,7 @@ void c_array_sorter::shortsort_2byte(word *lo, word *hi, t_sort_2byte_compare_fu
 	}
 }
 
-/* sorts an array of 2-byte values; the sorter object comes first, as in sort_4byte (retail's caller
-   transparent_queue_draw sets it up before the count) */
+// The quicksort of array_quicksort for 2-byte values, which compare gets by value.
 // @retail 0x13df80
 void c_array_sorter::sort_2byte(word *elements, unsigned long count, t_sort_2byte_compare_function compare, const void *context)
 {

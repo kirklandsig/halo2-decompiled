@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an object adding entries to its lists:
-// pairs of words, members it tells about the member's shape, members it asks
-// for a description first and holds a reference to, and members it owns.
+// Adding bodies, constraints and actions to a simulation island updates their ownership and
+// the island's solver storage totals. The island also queues pairs for the next broad phase.
 #include "havok_growable_array.h"
 
 struct s_havok_pending_island_pair
@@ -93,14 +92,13 @@ public:
 	void havok_island_add_action(s_havok_owned_island_action *member);
 };
 
-// Adds a collidable pair to the list that waits for the next broad phase of the island.
 // @retail 0x316c50
 void c_havok_island_membership::havok_island_queue_pair(s_havok_pending_island_pair const *pair)
 {
 	pairs.append_copy(*pair);
 }
 
-// Adds an entity to the island, records its owner and index and raises the island usage.
+// A body's index gives its position in the island's array. Its motion contributes to solver storage.
 // @retail 0x316c90
 void c_havok_island_membership::havok_island_add_entity(s_havok_indexed_island_body *member)
 {
@@ -110,7 +108,7 @@ void c_havok_island_membership::havok_island_add_entity(s_havok_indexed_island_b
 	slot_4(member->shape->slot_5());
 }
 
-// Adds a constraint to the island with a reference and counts the solver space it needs.
+// The island holds a reference to the constraint and accounts for its solver requirements.
 // @retail 0x316cf0
 void c_havok_island_membership::havok_island_add_constraint(c_havok_owned_island_constraint *member)
 {
@@ -122,7 +120,6 @@ void c_havok_island_membership::havok_island_add_constraint(c_havok_owned_island
 	member->owner = this;
 }
 
-// Adds an action to the list of the island and records the island as its owner.
 // @retail 0x316d60
 void c_havok_island_membership::havok_island_add_action(s_havok_owned_island_action *member)
 {

@@ -1,8 +1,9 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): creates a radius-carrying object with
-// two points from its description.
+// Havok (third-party physics library): creating a capsule on the heap from its description. It is one of the
+// callbacks in g_havok_capsule_callback_table.
 #include "havok_shape_base.h"
 
+// a capsule: the radius of its base and the two ends of its segment
 class c_havok_allocated_capsule : public c_havok_rounded_shape_base
 {
 public:
@@ -13,8 +14,8 @@ public:
 
 	c_havok_allocated_capsule(s_havok_rounded_primitive_settings const &info);
 #if GAME_BUILD
-	/* The physics calls a shape through its table, so the whole game needs
-	   retail's 16 slots (0x455458); havok_allocated_capsule.cpp defines them. */
+	/* The physics calls a shape through its table of 16 virtual functions, so the PC version declares them
+	   here. havok_allocated_capsule.cpp defines them. */
 	virtual unsigned int v1(char *buffer, unsigned int size);
 	virtual void v2(char const *name);
 	virtual void *v3();
@@ -33,7 +34,7 @@ public:
 #endif
 };
 
-// Creates a capsule from its description, as an operation of its type descriptor.
+// The new capsule starts with one reference, which belongs to the caller.
 // @retail 0x2df320
 c_havok_allocated_capsule *__cdecl havok_capsule_type_create(s_havok_rounded_primitive_settings const &info)
 {

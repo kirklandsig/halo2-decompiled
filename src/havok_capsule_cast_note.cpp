@@ -1,2 +1,3 @@
 // @flags /O2 /GL- /GX
-// The marked body follows its callee in havok_capsule_ray_cast.cpp.
+// This file holds no code. The cast of a segment against a capsule (havok_capsule_cast_segment) is in
+// havok_capsule_ray_cast.cpp.

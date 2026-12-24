@@ -1,9 +1,14 @@
+// @flags /O2 /Ob1 /arch:SSE /Gr
+/* Questions about a weapon: whether it is idle, who holds and controls it and where, how far its trigger is
+   charged, and whether the next shot of a barrel is due. */
+
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
 
-// @flags /O2 /Ob1 /arch:SSE /Gr
-
+/* A barrel of a weapon. state: 0 idle, 1 firing, 2 recovering, 3 in the last part of the recovery. timer
+   counts the ticks since the last shot, time the shots of the burst, and rate is the firing level from 0 to 1.
+   accumulator holds the shots still owed when more than one is due each tick. */
 struct s_object_link
 {
 	signed char timer;
@@ -18,6 +23,7 @@ struct s_object_link
 	byte unknown28[0xc];
 };
 
+/* a trigger of a weapon. state: 0 idle, 1 charging, 2 charged; value is the ticks left of the state. */
 struct s_object_slot
 {
 	signed char state;
@@ -26,6 +32,7 @@ struct s_object_slot
 	byte unknown04[8];
 };
 
+/* the four weapons of a unit, and which of them it holds in each hand (or -1) */
 struct s_object_attachments
 {
 	byte unknown00[6];
@@ -35,6 +42,8 @@ struct s_object_attachments
 	long objects[4];
 };
 
+/* A weapon or a unit. The barrels, triggers and heat are those of a weapon, whose child_index is the unit
+   that has it in its inventory. The attachments and gunner_index are those of a unit. */
 struct s_object
 {
 	dword tag_index;
@@ -81,6 +90,8 @@ struct s_tag_slot
 	byte unknown20[0x20];
 };
 
+/* A barrel in the weapon's definition: start and end are the shots per second at firing levels 0 and 1,
+   minimum and maximum the shots of a burst, where 0 means no limit. */
 struct s_tag_link
 {
 	dword : 9;
@@ -125,7 +136,7 @@ long weapon_is_idle(long object_index)
 	return true;
 }
 
-// Gets the object that shows the weapon: itself, or its parent when it is hidden or has no model.
+// Gets the object that shows the weapon: the weapon itself, or its parent when it is hidden or has no model.
 // @retail 0x101ec0
 long weapon_get_visible_object(long object_index)
 {
@@ -186,7 +197,9 @@ long weapon_get_inventory_slot(long object_index)
 
 s_object *object_try_get(long object_index, dword type_mask);
 
-// Gets the unit that controls the weapon: the one controlling its parent, or the parent itself, or -1.
+// Gets the unit that controls the weapon, or -1: the gunner of the unit that carries it, or that unit itself.
+// If the carrier passes the control on, the unit that it is attached to takes its place. The volatile read
+// and the reference are written this way to match the original's code.
 // @retail 0x101fb0
 long weapon_find_operating_unit(long object_index)
 {
@@ -221,10 +234,7 @@ long weapon_find_operating_unit(long object_index)
 	return result;
 }
 
-/* an object, with its header's address formed as well although nothing
-   reads it: that keeps a later lookup of the same object from reusing this
-   one, so g_object_headers's data pointer and the object are read again for each
-   lookup, as in retail (the idiom of player_can_trade_weapons's e5470_object_get) */
+/* Gets an object. The header's address, which nothing uses, is worked out to match the original's code. */
 PRIVATE inline s_object *weapon_holder_get_object(long object_index)
 {
 	s_object *object = ((s_object_header *)((object_index & 0xffff) * sizeof(s_object_header) + (byte *)g_object_headers->data))->object;
@@ -233,7 +243,11 @@ PRIVATE inline s_object *weapon_holder_get_object(long object_index)
 	return object;
 }
 
-// Tells whether the next shot of a barrel is due, and whether its burst may end or must stop.
+// Tells whether the next shot of a firing barrel is due. out_a says that the burst may end, as it has had its
+// fewest shots; out_b says that it must end, as it has had its most or the barrel has dry fired (bit 6 of
+// flags). The time between shots grows with the weapon's heat. The shot waits for the other barrel of the
+// weapon if the definition says so, and for a second weapon of the same kind in the other hand that fired in
+// this tick.
 // @retail 0x102100
 bool weapon_barrel_shot_is_due(short link_index, long object_index, bool *out_a, bool *out_b)
 {

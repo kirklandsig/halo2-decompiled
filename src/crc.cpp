@@ -1,10 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* CRC.CPP: CRC-32 checksums (from Halo CE's crc.c, punpckhdq/halo, CC0)
-
-The loop counters must be short: with long ones the compiler unrolls
-crc32_build_table's inner loop. crc.cpp is compiled /Ob1: with /Ob2 the
-compiler inlines crc32_add_bytes into game_state_reserve_block, which retail
-does not. */
+/* CRC-32 checksums, with a table that is built when it is first needed. The checksum starts at -1 and is not
+   inverted at the end. Based on code by punpckhdq. */
 
 #include "base_definitions.h"
 #include "crc.h"
@@ -24,7 +20,7 @@ void crc32_begin(
 	*crc_reference = CRC_NEW;
 }
 
-// Runs a buffer through a CRC-32 checksum, building the table on the first call.
+// Adds a buffer to a running checksum. Builds the table on the first call.
 // @retail 0x163ba0
 void crc32_add_bytes(
 	dword *crc_reference,
@@ -35,8 +31,8 @@ void crc32_add_bytes(
 	static bool crc_table_built;
 
 	dword crc;
-	dword temp1;
-	dword temp2;
+	dword shifted_crc;
+	dword table_value;
 
 	if (!crc_table_built)
 	{
@@ -48,16 +44,16 @@ void crc32_add_bytes(
 
 	while (buffer_size-- > 0)
 	{
-		temp1 = (crc >> 8) & 0x00FFFFFF;
-		temp2 = crc_table[(crc ^ *((byte *)buffer)) & 0xFF];
+		shifted_crc = (crc >> 8) & 0x00FFFFFF;
+		table_value = crc_table[(crc ^ *((byte *)buffer)) & 0xFF];
 		buffer = (byte *)buffer + 1;
-		crc = temp1 ^ temp2;
+		crc = shifted_crc ^ table_value;
 	}
 
 	*crc_reference = crc;
 }
 
-// Fills the table of 256 values that the CRC-32 checksum looks up.
+// Fills the table with the checksum of each byte value. The counters are short to match the original's code.
 // @retail 0x163c00
 PRIVATE void crc32_build_table(
 	dword *crc_table)

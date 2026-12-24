@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): creation functions for small objects
-// holding a value (their fourth argument) and a 16-bit index that starts at
-// -1.
+// Closest point queries report a point on the second sphere when the gap between
+// the surfaces is less than the tolerance. The normal points towards the first sphere.
 #include "havok_referenced_objects.h"
 #include "havok_timer_marks.h"
 #include <math.h>
@@ -9,21 +8,16 @@
 
 #include "sphere_pair_agent.h"
 
-// Creates the agent that keeps the contact of two spheres, with no contact id yet.
+// The agent stores the contact owner's address from value and starts with contact index -1.
 // @retail 0x2ef970
-c_havok_sphere_pair_agent *__cdecl havok_sphere_sphere_agent_create(long arg_0, long arg_1, long arg_2, long value)
+c_havok_sphere_pair_agent *__cdecl havok_sphere_sphere_agent_create(long first_side, long second_side, long collision_input, long value)
 {
 	return new c_havok_sphere_pair_agent(value);
 }
 
-// two spheres closer than the sum of their radii and a tolerance, reported
-// with a contact point: on the second sphere's surface along the normal from
-// it to the first, with the separation in the point's fourth term
-
-// the identity transform's first axis
+// The first axis of the identity transform supplies the normal when the centres coincide.
 extern __declspec(align(16)) const float g_havok_identity_transform[16];
 
-// a vector of four copies of a float
 inline __m128 havok_sphere_pair_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
@@ -56,8 +50,7 @@ struct s_havok_sphere_contact_input
 	float tolerance;
 };
 
-// where two bodies touch: the point (its fourth term the separation), the
-// normal and the two bodies
+// The point's fourth component holds the signed gap. Negative values indicate overlap.
 struct s_havok_sphere_contact_point
 {
 	__m128 point;
@@ -74,8 +67,6 @@ public:
 	virtual void slot_0() {}
 	virtual void add_contact(s_havok_sphere_contact_point const *contact) {}
 };
-
-
 
 static __forceinline bool __cdecl havok_sphere_sphere_get_contact(s_havok_sphere_contact_body const *a, s_havok_sphere_contact_body const *b, s_havok_sphere_contact_input const *input, s_havok_sphere_contact_point &contact)
 {
@@ -124,7 +115,6 @@ void c_havok_sphere_pair_agent::get_closest_points(s_havok_sphere_contact_body c
 	havok_timer_try_append("Et");
 }
 
-// Passes the contact of two spheres within the tolerance to the collector.
 // @retail 0x2efb10
 void __cdecl havok_sphere_sphere_closest_points(s_havok_sphere_contact_body const *a, s_havok_sphere_contact_body const *b, s_havok_sphere_contact_input const *input, c_havok_sphere_contact_collector *collector)
 {

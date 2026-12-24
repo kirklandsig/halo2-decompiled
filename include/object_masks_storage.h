@@ -1,9 +1,11 @@
+// The marks by which a search over objects handles each object only once.
 #ifndef OBJECT_MASKS_STORAGE_H
 #define OBJECT_MASKS_STORAGE_H
 
 #include <stddef.h>
 #include "base_definitions.h"
 
+// Each search raises stamp; an object whose mark, by its index, equals stamp was seen in this search already.
 struct s_object_masks_storage
 {
     bool active;

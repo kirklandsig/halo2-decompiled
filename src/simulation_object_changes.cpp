@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* SIMULATION_OBJECT_CHANGES.CPP: object state synchronization (compares an object's state
-   with the previous state and returns the mask of what changed) */
+/* What of an object is sent to the other machines of a network game: this file compares the object with the
+   state that was last kept of it and finds the parts that changed, and compares two states at the precision
+   they are sent with. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -8,9 +9,10 @@
 #include <math.h>
 #include <string.h>
 
+/* numbers that differ by less than this count as equal */
 #define k_real_epsilon 0.0001f
 
-/* the position bounds in the match globals (g_loaded_level_section) */
+/* the bounds of the world, in which positions are encoded */
 struct s_position_bounds
 {
 	byte unknown00[0x34];
@@ -22,7 +24,18 @@ struct s_position_bounds
 	real z_max;
 };
 
-/* the previous state the object is compared with */
+/* The state of an object that all entity types of objects share. An update has a flag for each part of it:
+   0x1    flag: whether the object is dead
+   0x2    position
+   0x4    forward and up
+   0x8    scalar: the scale, 0 to 10
+   0x10   vector_a: the linear velocity, at most 350
+   0x20   vector_b: the angular velocity, at most 30
+   0x40   bounded_a: the body vitality, -1 to 1, and whether it may recharge now
+   0x80   bounded_b: the shield vitality, 0 to 3, and whether it may recharge now
+   0x100  count and bytes: the damage states of the model's regions
+   0x200  tag_value, words_a and words_b: the number of the model's constraints, and masks of the broken and
+          the loosened ones */
 struct s_object_state
 {
 	point3f position;
@@ -45,6 +58,9 @@ struct s_object_state
 	word words_b;
 };
 
+/* The object fields that are compared, under the names they have in s_object_state. selector_a and
+   selector_b count the ticks for which the vitality does not recharge. Bit 2 of vitality_status is set when
+   the object is dead. */
 struct s_object_replicated_fields_view
 {
 	dword tag_index;
@@ -73,12 +89,14 @@ struct s_object_replicated_fields_view
 	short regions_offset;
 };
 
+/* an object definition, with its model */
 struct s_object_state_definition_view
 {
 	byte unknown00[0x38];
 	long child_tag_index;
 };
 
+/* a model, with its damage info; the number of its constraints is at +0xe0 of the first entry */
 struct s_model_constraint_info_view
 {
 	byte unknown00[0x60];
@@ -90,6 +108,7 @@ struct s_model_constraint_info_view
 
 #define PIN_REAL(value, minimum, maximum) ((minimum) > (value) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
+// Shortens a vector that is longer than the limit to that length.
 static void scale_vector(vector3f *v, real limit_squared, real limit)
 {
 	real length_squared = v->k * v->k + v->j * v->j + v->i * v->i;
@@ -106,9 +125,10 @@ class c_object_type_definition;
 
 #define CLOSE(a, b) (fabs((a) - (b)) < k_real_epsilon)
 
-/* the definition is not read here; each of the five callers (the object types' v27) stores its `this`
-   to a stack slot ahead of the call, the way the callers of game_engine_globals_minimum_update_bits store
-   theirs */
+// Compares the parts of an object whose flags are given with its state, copies what changed into the state
+// and returns the flags of these parts. An object that is attached to another one has no position or axes of
+// its own to send. The regions are compared only if the state has the same number of them. A constraint that
+// is broken or loosened once stays so in the state. definition is not used.
 // @retail 0xa5e70
 long simulation_object_collect_changes(long object_index, long flags, long state_pointer, c_object_type_definition const *definition)
 {
@@ -265,7 +285,9 @@ byte simulation_positions_close(long bits, real const *a, real const *b);
 bool forward_and_up_match(vector3f const *up_a, vector3f const *a, vector3f const *up_b, vector3f const *b);
 bool __fastcall vectors_match_when_encoded(vector3f const *a, vector3f const *b, real lo, real hi, long bits);
 
-// Tells whether two states are equal at the precision they are sent with, and clears the fields compared.
+// Tells whether two states are equal at the precision they are sent with. In both states it clears the parts
+// that it compares, and the 0x28 bytes from +0x68 on, which hold the smoothed motion. The flags, regions and
+// constraints are neither compared nor cleared.
 // @retail 0xa7180
 bool simulation_object_states_match(long state_a, long state_b, c_object_type_definition const *definition)
 {

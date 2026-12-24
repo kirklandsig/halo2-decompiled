@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* DECAL_CLUSTER_SPREAD.CPP: vectors packed into 32 bits (11, 11 and 10 signed
-   bits, rounded down) */
+/* Two steps in the making of a decal: it is copied to every cluster it reaches into, and the texture
+   coordinates and the brightness of each of its vertices are packed into 32 bits. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -9,6 +9,7 @@
 
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
+/* rounds down to a whole number */
 static __forceinline long float_to_int_down(real value)
 {
 	__asm
@@ -24,6 +25,7 @@ static __forceinline long float_to_int_down(real value)
 	}
 }
 
+/* the place of a decal, from the collision that made it */
 struct s_cluster_query
 {
 	byte unknown00[8];
@@ -32,6 +34,7 @@ struct s_cluster_query
 	short cluster_index;
 };
 
+/* the end of a decal's record in g_decals: next is the copy of the same decal in another cluster */
 struct s_cluster_reference
 {
 	byte unknown00[0x3c];
@@ -43,7 +46,8 @@ struct s_cluster_reference
 short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters);
 long __stdcall decal_copy_to_cluster(long cluster_index, long datum_index);
 
-// Copies a decal to every other cluster within its radius and chains the copies to it.
+// Copies a decal to every other cluster that a sphere of its radius reaches through the portals, at most 512,
+// and chains the copies to it. It stops when there is no room for another decal.
 // @retail 0x180b60
 void __stdcall decal_spread_to_clusters(s_cluster_query const *query, real radius_squared, long datum_index)
 {
@@ -88,6 +92,8 @@ void __stdcall decal_spread_to_clusters(s_cluster_query const *query, real radiu
 	}
 }
 
+// Packs a vector into 32 bits: i in the lowest 11, j in the next 11 and k in the upper 10. Each component is
+// limited to -1 to 1 and stored as a signed number, rounded down.
 // @retail 0x180c60
 dword vector3d_pack(vector3f const *vector)
 {

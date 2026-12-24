@@ -1,16 +1,12 @@
 // @flags /O1 /Oi /arch:SSE /Gr
+/* The first person weapons of the four local users. Each user holds the unit whose view it shows and two
+   weapons, the second for dual wielding. A weapon has its own animations and recoil, the maps from the nodes
+   of the weapon and arms models to those of the animation graph, and the node matrices last built. */
+
 #include "orientations_storage.h"
 #include "first_person_storage.h"
 #include "view_context_storage.h"
 #include "hud_messages.h"
-/* FIRST_PERSON_USERS.CPP: the first person weapons of the four local
-   users (0x165ce5..0x1689a6, built for size; the same object as
-   first_person_memory.cpp, first_person_weapon_slot.cpp and first_person_weapon_lookup.cpp).
-   Each user holds the unit it views from and two weapons (the second for
-   dual wielding); each weapon has its own animation state, two more
-   channels, the node maps of the weapon and of the arms, and the node
-   matrices last built for it. */
-
 #include "base_definitions.h"
 #include "camera_storage.h"
 #include "globals.h"
@@ -29,7 +25,8 @@
 #define TEST_FLAG(flags, bit) (((flags) & FLAG(bit)) != 0)
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
-/* the flags of a first person weapon */
+/* The flags of a first person weapon: the view shows it, it has the node map of the weapon model, and it has
+   that of the arms. */
 enum
 {
 	_first_person_weapon_active_bit = 0,
@@ -37,7 +34,8 @@ enum
 	_first_person_weapon_arms_animated_bit
 };
 
-/* the flags of a first person user */
+/* The flags of a first person user: the look angles of the last tick are known, a pose has been built, and
+   adjustment is valid. */
 enum
 {
 	_first_person_user_active_bit = 0,
@@ -45,7 +43,7 @@ enum
 	_first_person_user_adjusted_bit
 };
 
-/* the interpolator at +0x64 of the animation state (src/animation_blend_counter.cpp) */
+/* the timer of a blend between two poses (src/animation_blend_counter.cpp) */
 struct s_blend_counter
 {
 	char value;
@@ -103,7 +101,8 @@ struct s_animation_state
 	c_animation_in_graph overlay_find_for_class(long weapon_class, long weapon_type, long set);
 };
 
-/* the weapon's indices and timer (at +0xd8, 0x14 bytes) */
+/* The ids of the aiming, sway and ammunition overlays, each a graph and an animation index, and the recoil:
+   its amount from 0 to 1 and how fast it changes. */
 struct s_first_person_indices
 {
 	short aiming_graph_index;
@@ -116,7 +115,7 @@ struct s_first_person_indices
 	real recoil_velocity;
 };
 
-/* the indices are three animation ids (two shorts each) at +4, +8 and +0 */
+/* one animation id of s_first_person_indices: the graph index, then the animation index */
 struct s_first_person_short_pair
 {
 	short first;
@@ -136,7 +135,10 @@ static inline void first_person_indices_reset(s_first_person_indices *indices)
 	first_person_short_pair_reset((s_first_person_short_pair *)&indices->aiming_graph_index);
 }
 
-/* the first person weapon (0x1010 bytes) */
+/* A first person weapon (0x1010 bytes). weapon_model_index and arms_model_index hold the node counts of the
+   two models, and orientation_count and node_count that of the animation graph. unknown2fc_node is the node
+   of a second weapon that is mirrored, and unknown2fe_node the node it then hangs from, or both are NONE.
+   sound_index is the last sound of an animation and sound_animation the name of that animation. */
 struct s_first_person_weapon
 {
 	dword flags;
@@ -163,6 +165,7 @@ struct s_first_person_weapon
 	byte unknown100e[2];
 };
 
+/* the s_blend_counter that fades the overlays in and out */
 struct s_first_person_bits
 {
 	byte progress_ticks;
@@ -171,7 +174,10 @@ struct s_first_person_bits
 	byte blend_flags;
 };
 
-/* a local user's first person state (0x20cc bytes) */
+/* A local user's first person state (0x20cc bytes). sway_state holds pairs of reals: how far the view sways
+   from movement (+0) and from looking (+0x10), the speeds of these two (+8 and +0x18), the yaw and pitch of
+   the last tick (+0x20) and their change in that tick (+0x28). matrix leads from the weapon's space to the
+   world. adjustment is the matrix of the node adjustment_node_index, which is kept at the camera. */
 struct s_first_person_user
 {
 	dword flags;
@@ -204,7 +210,7 @@ struct s_first_person_marker
 	byte unknown6c[4];
 };
 
-/* an animation event (the sound events 166d50 and 166d62 receive) */
+/* an event of an animation, as first_person_weapon_sound_event reads it; type 1 is a sound */
 struct s_first_person_event
 {
 	short type;
@@ -230,7 +236,7 @@ struct s_first_person_object_header
 	s_first_person_object *object;
 };
 
-/* the weapon's first person block entries (16 bytes) */
+/* the first person model and animations of a weapon for one character type (16 bytes) */
 struct s_first_person_interface
 {
 	byte unknown00[4];
@@ -261,7 +267,8 @@ struct s_first_person_render_model
 	long node_count;
 };
 
-/* the globals' player representations (0xbc bytes each) */
+/* The first person arms and body of a player (0xbc bytes). arms_animation_graph_index is used as the render
+   model of the body (first_person_weapons_get_models). */
 struct s_player_representation
 {
 	byte unknown00[4];
@@ -290,14 +297,13 @@ struct s_first_person_player
 	byte unknown089[0x21c - 0x89];
 };
 
-/* the users (defined in first_person_weapon_slot.cpp) and the orientation buffers, 0x1000
-   bytes per weapon (first_person_memory.cpp allocates both) */
+/* The users and the orientation buffers, which first_person_weapons_allocate reserves. A weapon has 0x1000
+   bytes of orientations: 64 nodes of the current pose, then 64 of the pose it blends from. */
 #define first_person_users ((s_first_person_user *)g_first_person_users)
 #define first_person_orientations ((byte *)g_first_person_orientation_memory)
 
 extern transform4x3f *g_real_math_identity_matrix4x3;
 
-/* callees in other files */
 int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
 void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
@@ -314,15 +320,12 @@ void animation_blend_counter_set(s_blend_counter *p, char flag, real x);
 long first_person_user_find_weapon_slot(long group_index, long key);
 real animation_blend_seconds_remaining(s_blend_counter const *p);
 long unit_get_player_index(long unit_index);
-/* first_person_weapon_lookup.cpp */
 long first_person_find_user_of_weapon(long key);
 
-/* animation_blend_seconds_remaining is in animation_blend_counter.cpp and 0x14de90 in player_lifecycle.cpp;
-   animation_find_weapon_set_entry is in animation_state.cpp (state, weapon_class, weapon_type, set) */
 real animation_blend_seconds_remaining(s_blend_counter const *p);
 s_animation const *animation_find_weapon_set_entry(s_animation_state *state, long weapon_class, long weapon_type, long name);
 long unit_get_player_index(long unit_index);
-void effects_set_first_person_weapon(long user_index, long object_index, bool add); /* effect_instances.cpp */
+void effects_set_first_person_weapon(long user_index, long object_index, bool add);
 short render_model_get_named_markers(long render_model_index, long marker_name, byte const *unknown0, long model_index, long const *node_map,
 	long node_map_count, transform4x3f const *nodes, bool unknown1, s_first_person_marker *markers, long marker_count);
 
@@ -341,6 +344,8 @@ static inline s_first_person_player *first_person_player_get(long player_index)
 	return (s_first_person_player *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_first_person_player));
 }
 
+// Returns the player representation for a character type. In multiplayer the types 0 and 1 have the
+// representations 2 and 3.
 // @retail 0x16896f
 long first_person_character_from_player(long character)
 {
@@ -358,6 +363,7 @@ long first_person_character_from_player(long character)
 	return character;
 }
 
+// Turns a player representation back into the character type by which a weapon lists its first person models.
 // @retail 0x16898b
 long first_person_character_to_interface(long character)
 {
@@ -375,6 +381,8 @@ long first_person_character_to_interface(long character)
 	return character;
 }
 
+// Copies the matrices of an animation graph's nodes to the nodes of a render model, relative to base if it is
+// given. A node without a match in the graph is left as it is.
 // @retail 0x168395
 void first_person_nodes_remap(transform4x3f const *base, transform4x3f *out, long out_count,
 	transform4x3f const *nodes, long const *node_map, long render_model_index)
@@ -403,6 +411,8 @@ void first_person_nodes_remap(transform4x3f const *base, transform4x3f *out, lon
 	}
 }
 
+// Fills in one model to be drawn. Without a node map, the matrices are already in the order of the model's
+// nodes. unknown08 is kept as the render flags: 1 for the arms and weapons, 0 for the body.
 // @retail 0x165e9f
 void first_person_model_build(long render_model_index, long node_count, transform4x3f const *nodes, long object_index, long unknown08,
 	transform4x3f const *base, long const *node_map, s_first_person_model *model)
@@ -433,6 +443,8 @@ void first_person_model_build(long render_model_index, long node_count, transfor
 	}
 }
 
+// Finds markers of a weapon as its user sees it in first person, placed in the world, and returns how many.
+// It finds none for a user who does not see in first person. The marker 0xa0000b6 is looked up on the arms.
 // @retail 0x1662c1
 short first_person_weapon_get_markers_internal(long weapon_index, long marker_name, s_first_person_marker *markers, short marker_count)
 {
@@ -488,6 +500,8 @@ short first_person_weapon_get_markers_internal(long weapon_index, long marker_na
 	return result;
 }
 
+// Does the same as first_person_weapon_get_markers_internal, but only while the view of the user who holds
+// the weapon is drawn.
 // @retail 0x1662a1
 short first_person_weapon_get_markers(long weapon_index, long marker_name, s_first_person_marker *markers, short marker_count)
 {
@@ -498,6 +512,8 @@ short first_person_weapon_get_markers(long weapon_index, long marker_name, s_fir
 	return 0;
 }
 
+// Returns the weapon class to look animations up by: 0x400054b for a unit with two weapons, or else
+// 0x30000d9, which stands for any class.
 // @retail 0x166561
 long first_person_weapon_mode_name(long user_index)
 {
@@ -511,6 +527,10 @@ long first_person_weapon_mode_name(long user_index)
 	return result;
 }
 
+// Returns the name of the animation for a state of the first person weapon, or NONE. The states: 0 at rest, 1
+// and 2 a shot of the first or second barrel, 3 and 4 a failed shot, 7 to 12 reloading, 13 a charged trigger,
+// 14 overheating, 15 recovering, 17, 28 and 33 to 36 melee attacks, 18 and 19 putting the weapon away, 20 to
+// 23 taking it up, 26 and 27 throwing a grenade. 24 and 25, a weapon put away at once, have no animation.
 // @retail 0x1665c2
 long first_person_weapon_state_animation(short state)
 {
@@ -560,6 +580,8 @@ long first_person_weapon_state_animation(short state)
 	return result;
 }
 
+// Keeps the current pose as the one to blend from, and starts a blend of blend_time seconds. A blend that has
+// more time left runs on instead, but from this pose.
 // @retail 0x166c39
 void first_person_weapon_save_orientations(long user_index, long equipped_slot_index, real blend_time)
 {
@@ -593,6 +615,7 @@ static inline s_first_person_user *first_person_user_get(long user_index)
 	return &first_person_users[user_index];
 }
 
+// Plays the sound of an animation event on the weapon. A sound with flag 8 plays only in a first person view.
 // @retail 0x166cd1
 void first_person_weapon_sound_event(long user_index, long equipped_slot_index, s_first_person_event const *event)
 {
@@ -612,12 +635,14 @@ void first_person_weapon_sound_event(long user_index, long equipped_slot_index, 
 	}
 }
 
+// The event callback for the animations of the first weapon.
 // @retail 0x166d50
 void __stdcall first_person_weapon_sound_event_right(long user_index, real frame, s_first_person_event const *event)
 {
 	first_person_weapon_sound_event(user_index, 0, event);
 }
 
+// The event callback for the animations of the second weapon.
 // @retail 0x166d62
 void __stdcall first_person_weapon_sound_event_left(long user_index, real frame, s_first_person_event const *event)
 {
@@ -635,6 +660,8 @@ void first_person_weapon_set_active(long user_index, long equipped_slot_index, b
 	}
 }
 
+// Changes the weapon object in a slot and lets the effects on the old and the new one know, since they have
+// other locations in a first person view.
 // @retail 0x16834a
 void first_person_weapon_set_object(long user_index, long equipped_slot_index, long weapon_index)
 {
@@ -656,6 +683,8 @@ void first_person_weapon_set_object(long user_index, long equipped_slot_index, l
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
+// Finds an animation that a weapon plays in the first person view of the player who holds it, or null.
+// frame_out gets the tag index of its first sound, if it has one, and is left as it is otherwise.
 // @retail 0x168470
 s_animation const *first_person_weapon_animation_get(long weapon_index, long animation_name, long *frame_out)
 {
@@ -702,6 +731,10 @@ s_animation const *first_person_weapon_animation_get(long weapon_index, long ani
 	return result;
 }
 
+// Returns how long a first person animation of a weapon takes, in ticks: 0 if the weapon does not have it,
+// and otherwise at least 1. Type 0 measures the whole animation, type 1 up to its event 4, and the others up
+// to its primary event. If the event is missing, type 2 returns NONE and the others the whole length.
+// Animations run at 30 frames per second.
 // @retail 0x1685a6
 short first_person_weapon_animation_ticks(long weapon_index, long animation_name, short type)
 {
@@ -750,6 +783,8 @@ short first_person_weapon_animation_ticks(long weapon_index, long animation_name
 	return result;
 }
 
+// Gives the place and axes, in the world, of a marker on the first weapon of the player to whom the object or
+// its topmost parent belongs. False if no local user sees that weapon in first person.
 // @retail 0x16640f
 bool first_person_weapon_get_marker(long object_index, long marker_name, point3f *position, vector3f *forward, vector3f *up)
 {
@@ -773,6 +808,7 @@ bool first_person_weapon_get_marker(long object_index, long marker_name, point3f
 	}
 	return result;
 }
+
 static inline void first_person_bits_reset(s_first_person_bits *bits)
 {
 	bits->duration_ticks = 0;
@@ -815,7 +851,7 @@ void first_person_users_reset_all(void)
 
 void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_index);
 
-/* in its own file (first_person_user_unit.cpp): retail calls it out of line */
+/* in first_person_user_unit.cpp */
 void first_person_user_set_unit(long unit_index, long user_index, long character_index);
 
 void first_person_user_clear_unit(long user_index);
@@ -923,6 +959,8 @@ void first_person_weapon_set_animation(long user_index, long equipped_slot_index
 bool __stdcall weapon_play_holder_animation(long weapon_index, long animation_name);
 
 // Starts the animation of a weapon state in a user's first person view, or on the weapon if there is no user.
+// A shot (state 1) also adds recoil, and taking up or dropping a weapon rebuilds both slots. The states 10 to
+// 12 of a reload do not cut off the sound of the animation before.
 // @retail 0x168896
 void first_person_weapon_play_state(long user_index, long weapon_index, long equipped_slot_index, long state)
 {
@@ -971,6 +1009,13 @@ void first_person_weapon_play_state(long user_index, long weapon_index, long equ
 
 void sound_playback_fade_out(long sound_index);
 
+// Starts an animation of a first person weapon. A request is dropped if the weapon is taken up (0x5000024 and
+// 0x1000006e) and does so already, if a weapon with bit 17 set is still firing (0x6000006), or if 0x8000063
+// or 0x9000062 would break off anything but the rest pose or an idle. The new animation blends in over 0.267
+// seconds, or 0.1335 for reloads and melee attacks; shots, taking the weapon up and a few others start at
+// once. restart fades out the sound of the old animation, except that of overheating (0xb00006d). With two
+// weapons, the flags 0x1000 and 0x2000 tell the sounds and effects of the first weapon from those of the
+// second.
 // @retail 0x166992
 void first_person_weapon_set_animation(long user_index, long equipped_slot_index, long animation_name, bool restart)
 {
@@ -1080,6 +1125,9 @@ void first_person_weapon_set_animation(long user_index, long equipped_slot_index
 
 bool unit_weapon_is_awaiting_recovery(long unit_index, long equipped_slot_index);
 
+// Starts what follows an animation that has ended, in most cases the rest pose 0x400000c. The firing
+// animation of a weapon with bit 17 set goes on while fire_hold_ticks runs. An overheated weapon waits in
+// 0xa000066 until it may recover (0x8000071). A weapon that was put away (0x8000025) keeps the last pose.
 // @retail 0x16674e
 void first_person_weapon_animation_finished(long user_index, long equipped_slot_index)
 {
@@ -1163,6 +1211,7 @@ void first_person_weapon_animation_finished(long user_index, long equipped_slot_
 		first_person_weapon_set_animation(user_index, equipped_slot_index, next_animation, false);
 	}
 }
+
 static inline void transform4x3f_set_identity(transform4x3f *matrix)
 {
 	matrix->scale = 1.0f;
@@ -1180,9 +1229,10 @@ static inline void transform4x3f_set_identity(transform4x3f *matrix)
 	matrix->position.z = 0.0f;
 }
 
-/* rebuilds a weapon of a user from the unit's current weapon in that slot:
-   its animation state, the node maps of the weapon and the arms, the
-   overlays it plays */
+/* Sets a slot up again for the weapon that the unit now holds in it: the animations, the node maps of the
+   weapon and arms models, and the overlays. The slot stays empty if one of the two models does not fit the
+   graph. A second weapon moves only the arm nodes with flag 0x20. If its root node has a parent, it is
+   mirrored and hung from the other of the two nodes that can hold a weapon (flags 8 and 0x10). */
 // @retail 0x167e86
 void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_index)
 {
@@ -1316,7 +1366,8 @@ void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_i
 	first_person_weapon_request_resources(user_index, equipped_slot_index);
 }
 
-/* the parts of the unit, the weapon and their definitions read here */
+/* The parts of the unit, the weapon and their definitions read here. aiming_velocity is the unit's throttle:
+   how hard it is told to move forward (i) and to the left (j), from -1 to 1. */
 struct s_first_person_unit_control_view
 {
 	byte unknown000[0x1b0];
@@ -1338,7 +1389,8 @@ struct s_first_person_sway_definition
 	real look_sway_speed;
 };
 
-/* the first person globals (g_globals_tag + 0x134) */
+/* The settings of the idle animations: the bounds of the delay in seconds, and idle_chance, the chance that
+   none plays when the delay is over. */
 struct s_first_person_weapon_globals
 {
 	byte unknown00[0x94];
@@ -1373,11 +1425,15 @@ point2f *g_real_math_zero_euler2d = (point2f *)g_real_math_zero_components;
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-/* the per frame update of a local user's first person weapons: the view's
-   sway springs, the weapons' animations, zoom overlays and idles */
 static __forceinline real random_next_real(dword *seed, char const *file, long line);
 
-// Updates a user's sway springs, weapon animations, movement overlays and idles, and builds the poses.
+// Moves the first person weapons of a user on by a tick. The sway follows the unit's movement and the turning
+// of the view with limited acceleration; the weapon in the first slot sets how fast. zoomed and scoped tell
+// whether the unit moves and sprints, not in the air, and choose the movement overlay (0x6000060 or
+// 0x60000d8). A weapon at rest plays an idle (0x600005f) after a random delay, as long as the user neither
+// moves, looks around, zooms nor aims at a target. The charged overlay is cleared in the first tick in which
+// the animation is not that of a charged trigger (0xb000067), and only first_person_weapon_rebuild starts it
+// again.
 // @retail 0x166d75
 void __stdcall first_person_user_animate_weapons(long user_index)
 {
@@ -1677,7 +1733,7 @@ struct s_render_model_default_nodes
 	s_render_model_default_node *nodes;
 };
 
-/* an orientation (0x20 bytes) */
+/* the orientation of a node (0x20 bytes) */
 struct s_node_orientation
 {
 	quaternionf rotation;
@@ -1693,7 +1749,7 @@ long weapon_get_total_rounds(long magazine_index, long weapon_index, bool weapon
 void matrix4x3_from_position(point3f const *position, transform4x3f *out);
 real animation_blend_get_weight(s_blend_counter const *p);
 
-
+/* Puts the nodes of a render model that the graph has into their default pose. */
 static __forceinline void first_person_orientations_set_default(s_render_model_default_nodes const *render_model, long const *node_map,
 	s_node_orientation *orientations)
 {
@@ -1713,9 +1769,8 @@ static __forceinline void first_person_orientations_set_default(s_render_model_d
 	}
 }
 
-
-/* samples the channel at the positive or the negative frame by a sway value
-   (an lvalue, read again after the frame is set), scaled by the weight */
+/* Samples a sway animation at its frame for the sign of the value, with the value's size times weight as the
+   weight. value is read again after the frame is set, to match the original's code. */
 #define FIRST_PERSON_CHANNEL_SAMPLE_SWAY(channel, value, positive_frame, negative_frame, weight, node_count, orientations) \
 	if ((value) > 0.0f) \
 	{ \
@@ -1728,8 +1783,12 @@ static __forceinline void first_person_orientations_set_default(s_render_model_d
 		(channel).sample(NULL, 0.0f - (value) * (weight), NULL, (node_count), (real_quaternion_transform *)(orientations), 0, 0); \
 	}
 
-/* samples a weapon's animation, its overlays and its sway into the user's
-   orientations, then builds the weapon's node matrices */
+/* Builds the pose of a weapon and the arms: the current animation, then the overlays for movement, charge,
+   aim and sway, blended with the pose saved before, and at last the node matrices. The frames of the sway
+   animation: 0 and 1 for moving forward and back, 3 and 2 sideways, 4 and 5 for yaw, 7 and 6 for pitch, 8 for
+   recoil. One with fewer frames is not used. An animation with flag 0x10 fades the overlays out while it
+   plays. The ammunition animation has a frame for each number of loaded rounds. While a weapon of reload
+   style 2 reloads, its count rises to the new number during the five ticks from tick 44 on. */
 // @retail 0x16760c
 void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_slot_index)
 {
@@ -1920,7 +1979,8 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 	}
 }
 
-/* the unit's aiming blend (at the offset in +0x33e), as read here */
+/* The timer of the fade by which a unit's hands reach for its weapon. aiming_offset leads to the part of the
+   unit that holds it. */
 struct s_unit_aiming_offset_view
 {
 	byte unknown000[0x33e];
@@ -1965,7 +2025,8 @@ void render_model_reach_marker_target(long render_model_index, long node_index, 
 void matrix4x3_from_position_and_quaternion(transform4x3f *out, point3f const *position, quaternionf const *rotation);
 void animation_marker_pair_iterator_reset(long *reference);
 
-/* attaches the arms to the weapon's markers while the unit's aiming blends */
+/* Pulls the first person arms to the markers of a single weapon, by the weight of the same fade that does so
+   for the unit's own limbs (unit_animation_hold_weapon). The graph names the pairs of markers. */
 // @retail 0x168644
 void first_person_arms_attach_to_weapon(long user_index, s_first_person_model *arms, s_first_person_model *weapon_node_source)
 {
@@ -2014,8 +2075,7 @@ void first_person_arms_attach_to_weapon(long user_index, s_first_person_model *a
 								s_first_person_marker_group *weapon_group = &((s_render_model_markers_view *)
 									g_tag_instances[weapon_render_model_index & 0xffff].bytes)->marker_groups[weapon_group_index];
 
-								/* read once through the pointer: retail builds the arms group in the
-								   index's register (ecx) and reads its count from there */
+								/* Read this way to match the original's code. */
 								long arms_marker_count = *(volatile long *)&arms_group->marker_count;
 
 								if (arms_marker_count > 0 && weapon_group->marker_count > 0)
@@ -2043,8 +2103,10 @@ void first_person_arms_attach_to_weapon(long user_index, s_first_person_model *a
 
 transform4x3f *object_nodes_get(long object_index, long *node_count);
 
-/* the render models a user's first person view draws: the arms, each
-   active weapon and the unit's own body; returns how many */
+/* Lists the models that a user's first person view draws, and returns how many: the arms first, then each
+   active weapon, then the unit's own body. The body takes the matrices of the unit's nodes, so its model
+   must have the same nodes, and it can be left out unless the camera looks down far enough. While campaign
+   modifier 6 is active there are none. Also sets the user's matrix from the camera and the adjustment. */
 // @retail 0x165f16
 long __stdcall first_person_weapons_get_models(long user_index, long unit_index, long maximum_count,
 	s_first_person_model *models)

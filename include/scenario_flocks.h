@@ -1,5 +1,5 @@
-/* SCENARIO_FLOCKS.H: a flock member object's membership record and the walk over a flock's
-   members (src/scenario_flocks.cpp; flock_member_iterator_next is the step's out-of-line copy) */
+/* Flock members form a chain of object indices. Steering uses this chain to visit the
+   creatures in a flock and compare their directions. */
 
 #ifndef SCENARIO_FLOCKS_H
 #define SCENARIO_FLOCKS_H
@@ -8,7 +8,6 @@
 #include "globals.h"
 #include "data_array.h"
 
-/* an object's flock membership: its flock and the next member */
 struct s_flock_member
 {
 	long flock_index;
@@ -16,7 +15,7 @@ struct s_flock_member
 	long next_object_index;
 };
 
-/* the object fields a flock member has (+0x134 is 1 for a creature) */
+/* A controller type of 1 at offset 0x134 identifies a creature. */
 struct s_flock_object
 {
 	byte unknown000[0x134];
@@ -47,29 +46,30 @@ struct s_flock_member_iterator
 	long object_index;
 };
 
-/* the next member of a flock (null at the end), keeping its object index in the iterator */
-PRIVATE __forceinline s_flock_object *flock_member_iterator_next_inlined(s_flock_member_iterator *arg_0)
+/* Like flock_member_iterator_next, this records the current index and returns NULL at the end.
+   An object without a membership record ends the walk after that object. */
+PRIVATE __forceinline s_flock_object *flock_member_iterator_next_inlined(s_flock_member_iterator *iterator)
 {
-	long local_0 = arg_0->next_object_index;
-	s_flock_object *local_1 = NULL;
-	arg_0->object_index = local_0;
-	if (local_0 != NONE)
+	long current_index = iterator->next_object_index;
+	s_flock_object *member_object = NULL;
+	iterator->object_index = current_index;
+	if (current_index != NONE)
 	{
-		local_1 = ((s_flock_object_header *)g_object_headers->data)[local_0 & 0xffff].object;
-		s_flock_member *local_2 = flock_object_get_member(local_1);
-		arg_0->next_object_index = local_2 ? local_2->next_object_index : NONE;
+		member_object = ((s_flock_object_header *)g_object_headers->data)[current_index & 0xffff].object;
+		s_flock_member *membership = flock_object_get_member(member_object);
+		iterator->next_object_index = membership ? membership->next_object_index : NONE;
 	}
-	return local_1;
+	return member_object;
 }
 
-/* the dot product summed k, then j, then i, as flock_compute_boundary_steering and flock_member_update_steering
-   sum it */
-PRIVATE __forceinline real vector3d_dot_product_zyx(vector3f const *arg_0, vector3f const *arg_1)
+/* Both flock_compute_boundary_steering and flock_member_update_steering sum the components
+   in k, j, i order to match the original code. */
+PRIVATE __forceinline real vector3d_dot_product_zyx(vector3f const *left, vector3f const *right)
 {
-	real local_0 = arg_0->k * arg_1->k;
-	local_0 += arg_0->j * arg_1->j;
-	local_0 += arg_0->i * arg_1->i;
-	return local_0;
+	real product = left->k * right->k;
+	product += left->j * right->j;
+	product += left->i * right->i;
+	return product;
 }
 
 #endif

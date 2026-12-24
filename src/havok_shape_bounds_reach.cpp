@@ -1,18 +1,17 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): how far an object reaches along a
-// direction, from its own bounding box.
+// The local bounding box gives an upper bound on how far a shape reaches in a given direction.
+
 #include <xmmintrin.h>
 
 static __declspec(align(16)) const unsigned long reach_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
-// a vector of four copies of a float
 inline __m128 havok_shape_reach_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// a 3x4 transform of SSE columns
+// Each column of the 3 by 4 transform occupies a four-component vector.
 struct s_havok_bounds_transform
 {
 	__m128 columns[4];
@@ -46,14 +45,14 @@ public:
 	virtual void slot_3() {}
 	virtual void slot_4() {}
 	virtual void slot_5() {}
-	// the bounding box under a transform, grown by a tolerance
+	// The tolerance expands the box around the transformed shape.
 	virtual void slot_6(s_havok_bounds_transform const &transform, float tolerance, s_havok_local_bounds &out) const {}
 
 	float havok_shape_reach_from_bounds(__m128 const &direction) const;
 };
 
-// the corner of the untransformed bounding box furthest along the direction,
-// measured along it
+// The signs of the direction components select the farthest corner of the local box.
+// The result is its dot product with the direction, which need not be a unit vector.
 // @retail 0x2df220
 float c_havok_bounded_shape::havok_shape_reach_from_bounds(__m128 const &direction) const
 {

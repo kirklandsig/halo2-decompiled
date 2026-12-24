@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* MULTIPLAYER_MAP_PACKAGES.CPP: the level handle tables (entry 13 of the game
-   module table) and the multiplayer maps loaded from files */
+/* The level lists use separate pools of campaign and multiplayer handles.
+   Before it builds the lists, the game reads patch.lvl from each content directory
+   to add or replace multiplayer maps in the catalog. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,6 +10,7 @@
 #include "files.h"
 #include <string.h>
 
+// Entry 13 of g_game_subsystem_callback_table manages both pools across map loads.
 // @retail 0x19bcd0
 void level_handle_tables_initialize(void)
 {
@@ -33,8 +35,6 @@ void level_handle_tables_dispose(void)
 	}
 }
 
-/* a multiplayer map file's header: a checksum of the whole file (0x2d3fc
-   bytes) with its own field cleared */
 struct s_map_file_header
 {
 	long type;
@@ -43,6 +43,8 @@ struct s_map_file_header
 
 __declspec(noinline) bool map_file_checksum_valid(s_map_file_header *header);
 
+// The header must start a complete type 2 file. The checksum covers all 0x2d3fc bytes,
+// including the header with its checksum field temporarily set to zero.
 // @retail 0x19bdc0
 bool map_file_checksum_valid(s_map_file_header *header)
 {
@@ -115,7 +117,8 @@ char *level_path_print(s_level_path *path, char const *format, ...);
 s_file_path_record *file_ref_create(s_file_path_record *file, bool replace, const char *name);
 bool file_ref_exists(s_file_path_record *file);
 
-// Validates a map package and fills an existing or unused entry with its text, settings, preview and path.
+// A valid package of kind 1 replaces the entry with the same map ID or takes a free slot.
+// The slot keeps its tag references even when the package replaces the text, rules and preview.
 // @retail 0x19be00
 bool __stdcall level_apply_map_package(s_content_item *item, s_map_package *package)
 {
@@ -151,6 +154,7 @@ bool __stdcall level_apply_map_package(s_content_item *item, s_map_package *pack
 				void *bits = bitmap_lock_pixels((s_bitmap_view *)bitmap, false, &stride);
 				if (bits)
 				{
+					// Only the texture can have padding between preview rows.
 					byte *pixels = (byte *)bits;
 					byte const *image = package->images[0];
 					for (long row = 0; row < 207; row++)
@@ -161,6 +165,7 @@ bool __stdcall level_apply_map_package(s_content_item *item, s_map_package *pack
 					}
 					bitmap_get_full_texture((s_bitmap_view *)bitmap);
 				}
+				// Keep the file name and replace the directory with the content directory.
 				s_level_path path;
 				path.string[0] = 0;
 				char const *name = strrchr(package->path, '\\');
@@ -178,7 +183,7 @@ bool __stdcall level_apply_map_package(s_content_item *item, s_map_package *pack
 	return result;
 }
 
-// Reads patch.lvl from a content directory and applies the multiplayer map package.
+// A missing, unreadable or rejected patch makes level_load_content_maps flag a main menu error.
 // @retail 0x19bfd0
 bool __stdcall level_load_map_patch(s_content_item *item)
 {

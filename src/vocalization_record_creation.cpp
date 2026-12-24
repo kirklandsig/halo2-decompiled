@@ -1,9 +1,12 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
+/* Makes the record of a line that a unit is to say and puts it in the queue of the unit's side. */
 #include "base_definitions.h"
 #include "globals.h"
 #include "ai_dialogue_requests.h"
 #include <string.h>
 
+/* What is kept with a line: field_0 is the event type that led to it, or NONE, field_4 the target of the line
+   and field_8 the message for the actors that hear it. */
 struct s_vocalization_context
 {
     short field_0;
@@ -14,96 +17,109 @@ struct s_vocalization_context
 struct s_node_owner;
 struct s_audio_queue;
 extern s_audio_queue *g_vocalization_queues;
-long __declspec(noinline) ai_team_get_side(short arg_0);
-void sound_choose_permutation(long arg_0, s_sound_permutation_reference *arg_1, bool *arg_2);
-bool sound_set_cooldown(long arg_0, real arg_1);
-short sound_permutation_history_get_mask(long arg_0, dword *arg_1);
-bool sound_permutation_history_set_mask(long arg_0, dword arg_1);
-short dialogue_sound_get_duration_ticks(long arg_0, s_sound_permutation_reference const *arg_1, short arg_2);
-long unit_dialogue_get_name(long arg_0);
-bool vocalization_queue_insert(s_node_owner *arg_0, long arg_1);
+long __declspec(noinline) ai_team_get_side(short team);
+void sound_choose_permutation(long definition_index, s_sound_permutation_reference *reference, bool *all_used);
+bool sound_set_cooldown(long definition_index, real ticks);
+short sound_permutation_history_get_mask(long definition_index, dword *mask);
+bool sound_permutation_history_set_mask(long definition_index, dword mask);
+short dialogue_sound_get_duration_ticks(long definition_index, s_sound_permutation_reference const *reference, short type);
+long unit_dialogue_get_name(long unit_index);
+bool vocalization_queue_insert(s_node_owner *owner, long node_index);
 
-PRIVATE __forceinline long vocalization_round_ticks(real arg_0)
+/* Rounds to the nearest whole number. */
+PRIVATE __forceinline long vocalization_round_ticks(real value)
 {
-    long local_0;
+    long result;
     __asm
     {
-        fld arg_0
-        fistp local_0
+        fld value
+        fistp result
     }
-    return local_0;
+    return result;
 }
 
-// Chooses a sound permutation, computes the line timing and frees the new record if it cannot be queued.
+/* The record of a line (0x54 bytes), by offset: 0x2 the line type, 0x4 the speaker, 0x8 the sound tag, 0xc
+   the side, 0xe the line replies to one of its own side, 0x10 the start time that was asked for and 0x14 the
+   one that the queue gives it, 0x18 the ticks until the listeners are told, 0x1a the ticks after the sound,
+   0x1c the length with these, 0x1e the ticks it may start late, 0x20 the chosen permutation, 0x22 the
+   priority, 0x24 the context, 0x40 it has started, 0x41 the listeners were told, 0x44 the line it replies to,
+   0x48 marked for release, 0x4c the name of the speaker's dialogue tag and 0x50 the next record of the
+   queue. */
+
+// Chooses a permutation of the sound, computes the times of the line and queues it. Returns the index of the
+// record, or NONE. After the last unused permutation the sound gets a cooldown; if the history then lists
+// unused ones again, a line with a priority below 10 is dropped and the history cleared. A reply to the other
+// side may start no more than a quarter of a second late.
 // @retail 0x20f2d0
-long vocalization_create_queued_record(short arg_1, long arg_0, long arg_2, long arg_3, long arg_4, s_vocalization_context const *arg_5)
+long vocalization_create_queued_record(short type, long sound_tag_index, long speaker_index, long start_time, long parent_index, s_vocalization_context const *context)
 {
-    (void)&arg_2;
-    (void)&arg_3;
-    (void)&arg_4;
-    (void)&arg_5;
-    long local_0 = record_pool_allocate(g_vocalization_records);
-    if (local_0 != NONE)
+    // These statements do nothing but match the original's code.
+    (void)&speaker_index;
+    (void)&start_time;
+    (void)&parent_index;
+    (void)&context;
+    long record_index = record_pool_allocate(g_vocalization_records);
+    if (record_index != NONE)
     {
-        byte *local_1 = NULL;
-        byte *local_2 = (byte *)g_globals_tag;
-        if (local_2 && *(long *)(local_2 + 0xc8) > 0)
+        byte *dialogue = NULL;
+        byte *globals = (byte *)g_globals_tag;
+        if (globals && *(long *)(globals + 0xc8) > 0)
         {
-            long local_3 = *(long *)(*(byte **)(local_2 + 0xcc) + 0x64);
-            if (local_3 != NONE)
-                local_1 = g_tag_instances[local_3 & 0xffff].bytes;
+            long dialogue_tag_index = *(long *)(*(byte **)(globals + 0xcc) + 0x64);
+            if (dialogue_tag_index != NONE)
+                dialogue = g_tag_instances[dialogue_tag_index & 0xffff].bytes;
         }
-        byte *local_4 = g_vocalization_records->data + (local_0 & 0xffff) * 0x54;
-        byte *local_5 = *(byte **)(local_1 + 4) + arg_1 * 0x60;
-        byte *local_6 = *(byte **)(g_object_headers->data + (arg_2 & 0xffff) * 12 + 8);
-        *(long *)(local_4 + 0x50) = NONE;
-        *(long *)(local_4 + 4) = arg_2;
-        *(short *)(local_4 + 2) = arg_1;
-        *(long *)(local_4 + 8) = arg_0;
-        local_4[0xe] = false;
-        bool local_7 = false;
-        short local_8 = (short)ai_team_get_side(*(short *)(local_6 + 0x138));
-        *(short *)(local_4 + 0xc) = local_8;
-        if (arg_4 != NONE)
-            local_4[0xe] = *(short *)(g_vocalization_records->data + (arg_4 & 0xffff) * 0x54 + 0xc) == local_8;
-        local_4[0x40] = false;
-        local_4[0x41] = false;
-        *(long *)(local_4 + 0x44) = arg_4;
-        local_4[0x48] = false;
-        *(short *)(local_4 + 0x22) = *(short *)(local_5 + 0xa);
-        s_sound_permutation_reference *local_9 = (s_sound_permutation_reference *)(local_4 + 0x20);
-        sound_choose_permutation(arg_0, local_9, &local_7);
-        if (local_7)
+        byte *record = g_vocalization_records->data + (record_index & 0xffff) * 0x54;
+        byte *definition = *(byte **)(dialogue + 4) + type * 0x60;
+        byte *speaker = *(byte **)(g_object_headers->data + (speaker_index & 0xffff) * 12 + 8);
+        *(long *)(record + 0x50) = NONE;
+        *(long *)(record + 4) = speaker_index;
+        *(short *)(record + 2) = type;
+        *(long *)(record + 8) = sound_tag_index;
+        record[0xe] = false;
+        bool all_used = false;
+        short side = (short)ai_team_get_side(*(short *)(speaker + 0x138));
+        *(short *)(record + 0xc) = side;
+        if (parent_index != NONE)
+            record[0xe] = *(short *)(g_vocalization_records->data + (parent_index & 0xffff) * 0x54 + 0xc) == side;
+        record[0x40] = false;
+        record[0x41] = false;
+        *(long *)(record + 0x44) = parent_index;
+        record[0x48] = false;
+        *(short *)(record + 0x22) = *(short *)(definition + 0xa);
+        s_sound_permutation_reference *permutation = (s_sound_permutation_reference *)(record + 0x20);
+        sound_choose_permutation(sound_tag_index, permutation, &all_used);
+        if (all_used)
         {
-            dword local_10 = 0;
-            sound_set_cooldown(arg_0, *(real *)(local_5 + 0x1c) * 60.0f);
-            short local_11 = sound_permutation_history_get_mask(arg_0, &local_10);
-            if (((~local_10) & ((1 << local_11) - 1)) && *(short *)(local_5 + 0xa) < 10)
+            dword used_mask = 0;
+            sound_set_cooldown(sound_tag_index, *(real *)(definition + 0x1c) * 60.0f);
+            short permutation_count = sound_permutation_history_get_mask(sound_tag_index, &used_mask);
+            if (((~used_mask) & ((1 << permutation_count) - 1)) && *(short *)(definition + 0xa) < 10)
             {
-                sound_permutation_history_set_mask(arg_0, 0);
-                goto local_19;
+                sound_permutation_history_set_mask(sound_tag_index, 0);
+                goto drop_record;
             }
         }
-        *(long *)(local_4 + 0x10) = arg_3 + vocalization_round_ticks(g_game_time_globals->ticks_per_second * *(real *)(local_5 + 0x24));
-        *(long *)(local_4 + 0x14) = *(long *)(local_4 + 0x10);
-        *(short *)(local_4 + 0x18) = (short)vocalization_round_ticks(g_game_time_globals->ticks_per_second * *(real *)(local_5 + 0x28));
-        *(short *)(local_4 + 0x1a) = (short)vocalization_round_ticks(g_game_time_globals->ticks_per_second * *(real *)(local_5 + 0x2c));
-        *(short *)(local_4 + 0x1e) = (short)vocalization_round_ticks(g_game_time_globals->ticks_per_second * *(real *)(local_5 + 0x20));
-        *(short *)(local_4 + 0x1c) = dialogue_sound_get_duration_ticks(*(long *)(local_4 + 8), local_9, *(short *)(local_4 + 0x22)) + *(short *)(local_4 + 0x1a);
-        *(s_vocalization_context *)(local_4 + 0x24) = *arg_5;
-        if (arg_4 != NONE && !local_4[0xe])
-            *(short *)(local_4 + 0x1e) = (short)vocalization_round_ticks(g_game_time_globals->ticks_per_second * 0.25f);
-        *(long *)(local_4 + 0x4c) = unit_dialogue_get_name(arg_2);
-        short local_14 = *(short *)(local_6 + 0x138);
-        s_node_owner *local_13 = (s_node_owner *)((byte *)g_vocalization_queues + (short)ai_team_get_side(local_14) * 0x7dc);
-        if (vocalization_queue_insert(local_13, local_0))
+        *(long *)(record + 0x10) = start_time + vocalization_round_ticks(g_game_time_globals->ticks_per_second * *(real *)(definition + 0x24));
+        *(long *)(record + 0x14) = *(long *)(record + 0x10);
+        *(short *)(record + 0x18) = (short)vocalization_round_ticks(g_game_time_globals->ticks_per_second * *(real *)(definition + 0x28));
+        *(short *)(record + 0x1a) = (short)vocalization_round_ticks(g_game_time_globals->ticks_per_second * *(real *)(definition + 0x2c));
+        *(short *)(record + 0x1e) = (short)vocalization_round_ticks(g_game_time_globals->ticks_per_second * *(real *)(definition + 0x20));
+        *(short *)(record + 0x1c) = dialogue_sound_get_duration_ticks(*(long *)(record + 8), permutation, *(short *)(record + 0x22)) + *(short *)(record + 0x1a);
+        *(s_vocalization_context *)(record + 0x24) = *context;
+        if (parent_index != NONE && !record[0xe])
+            *(short *)(record + 0x1e) = (short)vocalization_round_ticks(g_game_time_globals->ticks_per_second * 0.25f);
+        *(long *)(record + 0x4c) = unit_dialogue_get_name(speaker_index);
+        short team = *(short *)(speaker + 0x138);
+        s_node_owner *queue = (s_node_owner *)((byte *)g_vocalization_queues + (short)ai_team_get_side(team) * 0x7dc);
+        if (vocalization_queue_insert(queue, record_index))
         {
-            goto local_20;
+            goto done;
         }
-local_19:
-        record_pool_release(g_vocalization_records, local_0);
-        local_0 = NONE;
+drop_record:
+        record_pool_release(g_vocalization_records, record_index);
+        record_index = NONE;
     }
-local_20:
-    return local_0;
+done:
+    return record_index;
 }

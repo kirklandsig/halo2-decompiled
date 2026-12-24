@@ -1,17 +1,21 @@
+// @flags /O2 /Gr
+/* The removal of actors together with their units: all of a squad, all there are, or, when object memory runs
+   short, the next entry of the list that ai_importance_list_build (ai.cpp) makes. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "squads.h"
 #include "ai_actor_traversal.h"
-// @flags /O2 /Gr
 
+/* The this pointer is the index of the actor: it is a member function to match the original's calling
+   convention (actor_lifecycle.cpp). */
 class c_actor_removal
 {
 public:
- void actor_remove_with_objects(bool arg_0);
+ void actor_remove_with_objects(bool preserve);
 };
 
-
-
+/* the next actor of the squad, or NULL at the end and while the ai is off */
 PRIVATE inline s_actor_datum *ai_squad_actor_next(s_squad_actor_iterator *iterator)
 {
  s_actor_datum *actor = NULL;
@@ -24,29 +28,33 @@ PRIVATE inline s_actor_datum *ai_squad_actor_next(s_squad_actor_iterator *iterat
  return actor;
 }
 
-// Removes the actors in one squad or all actors, freeing units immediately or marking them for deletion.
+// Removes the actors of a squad, or all actors for a squad_index of -1. With preserve set their units are
+// freed at once, otherwise they are only marked for deletion.
 // @retail 0x1c84a0
-void ai_remove_squad_actors(long arg_0, bool arg_1)
+void ai_remove_squad_actors(long squad_index, bool preserve)
 {
  if (g_ai_shared_state->active)
  {
-  if (arg_0 != NONE)
+  if (squad_index != NONE)
   {
-   s_squad_actor_iterator local_0;
-   squad_begin_member_walk(&local_0, arg_0);
-   while (ai_squad_actor_next(&local_0) != NULL)
-    ((c_actor_removal *)local_0.actor_index)->actor_remove_with_objects(arg_1);
+   s_squad_actor_iterator squad_walk;
+   squad_begin_member_walk(&squad_walk, squad_index);
+   while (ai_squad_actor_next(&squad_walk) != NULL)
+    ((c_actor_removal *)squad_walk.actor_index)->actor_remove_with_objects(preserve);
   }
   else
   {
-   s_actor_iterator local_4;
-   actor_iterator_initialize(&local_4, false);
-   while (actor_iterator_advance(&local_4))
-    ((c_actor_removal *)local_4.actor_index)->actor_remove_with_objects(arg_1);
+   s_actor_iterator actor_walk;
+   actor_iterator_initialize(&actor_walk, false);
+   while (actor_iterator_advance(&actor_walk))
+    ((c_actor_removal *)actor_walk.actor_index)->actor_remove_with_objects(preserve);
   }
  }
 }
 
+
+/* the list that ai_importance_list_build makes (s_ai_importance_list, ai.cpp): an entry is an actor or a
+   squad */
 struct s_ai_removal_candidate
 {
  byte is_actor;
@@ -61,28 +69,30 @@ struct s_ai_removal_queue
  s_ai_removal_candidate entries[1];
 };
 
-// Removes the next actor or squad on the importance list and returns one or the recorded squad size.
+// A step of the garbage collection (g_object_garbage_collection_table): removes the next actor or squad on
+// the list and returns how many units that is, for a squad its unit count. again tells whether entries are
+// left.
 // @retail 0x1c88c0
-long __stdcall garbage_remove_next_ai_entry(long arg_0, void *arg_1, long arg_2, bool *arg_3, void *arg_4, long arg_5)
+long __stdcall garbage_remove_next_ai_entry(long level, void *buffer, long size, bool *again, void *unused_buffer, long unused_size)
 {
- long local_0 = 0;
- s_ai_removal_queue *local_1 = (s_ai_removal_queue *)arg_1;
- if (local_1->next_entry_index < local_1->entry_count)
+ long removed_count = 0;
+ s_ai_removal_queue *queue = (s_ai_removal_queue *)buffer;
+ if (queue->next_entry_index < queue->entry_count)
  {
-  s_ai_removal_candidate *local_2 = &local_1->entries[local_1->next_entry_index];
-  if (local_2->is_actor)
+  s_ai_removal_candidate *entry = &queue->entries[queue->next_entry_index];
+  if (entry->is_actor)
   {
-   local_0 = 1;
-   ((c_actor_removal *)local_2->target_index)->actor_remove_with_objects(true);
+   removed_count = 1;
+   ((c_actor_removal *)entry->target_index)->actor_remove_with_objects(true);
   }
   else
   {
-   long local_3 = local_2->target_index;
-   local_0 = *(short *)(g_squads->data + (local_3 & 0xffff) * 0x98 + 0xa);
-   ai_remove_squad_actors(local_3, 1);
+   long squad_index = entry->target_index;
+   removed_count = *(short *)(g_squads->data + (squad_index & 0xffff) * 0x98 + 0xa);
+   ai_remove_squad_actors(squad_index, 1);
   }
-  ++local_1->next_entry_index;
+  ++queue->next_entry_index;
  }
- *arg_3 = local_1->next_entry_index < local_1->entry_count;
- return local_0;
+ *again = queue->next_entry_index < queue->entry_count;
+ return removed_count;
 }

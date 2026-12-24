@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): adding a vertex to a simplex of up to
-// four: the difference of its two points into the owner's array, and both
-// points into the simplex.
+// The simplex holds up to four pairs of support points in their own shape frames.
+// The builder keeps their differences in the first shape's frame for the next search step.
 #include <xmmintrin.h>
 
 struct s_havok_simplex_support_vertex
@@ -29,6 +28,7 @@ public:
 	void add(s_havok_simplex_support_vertex const *vertex);
 };
 
+// The third vector is the second point transformed into the first shape's frame.
 // @retail 0x309200
 void c_havok_simplex_builder::add(s_havok_simplex_support_vertex const *vertex)
 {

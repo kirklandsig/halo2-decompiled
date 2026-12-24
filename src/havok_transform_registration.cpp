@@ -1,14 +1,13 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): creating the object kept for a pair
-// of shapes given the other way round.
+// The collision dispatcher handles transform shapes on either side of a shape pair.
+
 #include "havok_transform_agent.h"
 #include "havok_agent_table.h"
 
-// Creates the agent for a shape pair with a transform shape as the second shape.
 // @retail 0x2ed5d0
-c_havok_transform_agent *__cdecl havok_transform_agent_create_swapped(c_havok_transform_type_view **other, s_havok_transform_agent_side const *description, s_havok_transform_factory_table **dispatcher, long arg_3)
+c_havok_transform_agent *__cdecl havok_transform_agent_create_swapped(c_havok_transform_type_view **other, s_havok_transform_agent_side const *description, s_havok_transform_factory_table **dispatcher, long contact_manager)
 {
-	return new c_havok_transform_agent_swapped(other, description, dispatcher, arg_3);
+	return new c_havok_transform_agent_swapped(other, description, dispatcher, contact_manager);
 }
 
 struct s_havok_transform_query_side;
@@ -19,17 +18,16 @@ class c_havok_transform_agent;
 struct s_havok_swapped_cast_query;
 class c_havok_typed_shape_view;
 class c_havok_transform_type_view;
-c_havok_transform_agent *__cdecl havok_transform_agent_create_swapped(c_havok_transform_type_view **other, s_havok_transform_agent_side const *description, s_havok_transform_factory_table **dispatcher, long arg_3);
+c_havok_transform_agent *__cdecl havok_transform_agent_create_swapped(c_havok_transform_type_view **other, s_havok_transform_agent_side const *description, s_havok_transform_factory_table **dispatcher, long contact_manager);
 void __cdecl havok_transform_query_penetrations_swapped(void const *a, void const *b, void const *input, void *collector);
 void __cdecl havok_transform_query_closest_points_swapped(void const *a, void const *b, void const *input, void *collector);
 void __cdecl havok_transform_query_linear_cast_swapped(c_havok_typed_shape_view **other, s_havok_transform_query_side const *description, s_havok_swapped_cast_query const *query, void *collector, void *second_collector);
-c_havok_transform_agent *__cdecl havok_transform_agent_create(s_havok_transform_agent_side const *description, c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long arg_3);
+c_havok_transform_agent *__cdecl havok_transform_agent_create(s_havok_transform_agent_side const *description, c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long contact_manager);
 void __cdecl havok_transform_query_penetrations(void const *a, void const *b, void const *input, void *collector);
 void __cdecl havok_transform_query_closest_points(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_transform_query_linear_cast(s_havok_transform_query_side const *description, c_havok_typed_shape_view **other, s_havok_transform_cast_table **dispatcher, long arg_3, long arg_4);
+void __cdecl havok_transform_query_linear_cast(s_havok_transform_query_side const *description, c_havok_typed_shape_view **other, s_havok_transform_cast_table **dispatcher, long collector, long second_collector);
 
-// registers handlers for pairs of shape types, each pair both ways round
-// where the pair differs
+// Kind 21 selects the transform shape. The wildcard -1 matches every shape kind.
 // @retail 0x2ed700
 void __cdecl havok_transform_agent_register(s_havok_collision_dispatcher *table)
 {

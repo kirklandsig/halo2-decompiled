@@ -1,11 +1,11 @@
 // @flags /O1 /Gr
-/* WIDGET_CONTROLLER_INDEX.CPP: the controller a widget belongs to */
+// Finds the controller that a widget of the user interface belongs to.
 
 #include "base_definitions.h"
 #include "screen_widgets.h"
 
-/* inline (kept out of line): retail's callers treat ecx and edx as
-   clobbered across the call (0x23296e) */
+// Gets the lowest of the four controllers that the widget's user_flags name, one bit each, or NONE. Declared
+// inline to match the original's code.
 // @retail 0x1a2c81
 inline long c_ui_widget::get_controller_index()
 {

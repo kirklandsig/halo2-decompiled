@@ -1,8 +1,7 @@
 // @flags /O2 /Gr
-/* ACTOR_BEHAVIOR_X87.CPP: the actor behavior functions built without SSE
-   (actor_behavior.cpp has the rest): the level lookup, the command script
-   behavior (type 4), behavior 0x81's update48 and the bit vector "and"
-   the behavior type masks use. */
+/* The behavior that carries out a command script (4), the aim of the path recovery (0x81), the lookup of a
+   running behavior on the actor's stack, and the intersection of two sets of behavior types. Unlike the
+   functions in actor_behavior.cpp, these are built without SSE. */
 
 #include "base_definitions.h"
 #include "ai_clumps.h"
@@ -11,9 +10,8 @@
 #include "slot_handler.h"
 #include "actor_behavior.h"
 
-/* the level of the actor's behavior stack that runs the given type, or
-   NONE */
-/* ai_board_squad_vehicles keeps both calls to this lookup out of line. */
+/* The level of the actor's behavior stack that runs the given type, or NONE. Kept out of line to match the
+   original's code. */
 __declspec(noinline) short actor_behavior_find_level(long actor_index, short type);
 
 // @retail 0x1a6fe0
@@ -42,10 +40,9 @@ void command_script_suspend(long index, long actor_index);
 
 short command_script_step_behavior(long actor_index, long unknown, long cs_index, short *result);
 
-/* the command script behavior's choice: while the behavior the script
-   started one level down still runs, it keeps running; otherwise the
-   script runs on, and the behavior finishes with it */
-/* (the volatile read of result is needed to match) */
+/* Goes on with the behavior that the script started one level down, as long as that one runs. After that the
+   script takes its next step, which may give a new behavior; 2, the idle one, means that the script waits or
+   has ended. The volatile read of result matches the original's code. */
 // @retail 0x1b2e80
 short __stdcall actor_behavior_command_script_choose(long actor_index, short level, long active)
 {
@@ -61,8 +58,8 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 			(g_actor_behavior_handler_table[type]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
 			(g_actor_behavior_allowed_types[type >> 5] & (1 << (type & 31))) && child->state == 0 &&
 #if GAME_BUILD
-			/* the slot's whole address, as retail pushes it (0x1b2f42): some evaluators fill in the slot it points at, and
-			   a compiler that passes a bool as a byte would cut it short */
+			/* Some evaluators take the address of a slot to fill in here. The PC version passes the argument
+			   whole, because as a bool it could be cut to one byte. */
 			g_actor_behavior_handler_table[type]->evaluate_argument(actor_index, child, active) == g_actor_behavior_result_continue)
 #else
 			g_actor_behavior_handler_table[type]->evaluate(actor_index, child, *(bool *)&active) == g_actor_behavior_result_continue)
@@ -93,8 +90,7 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 	return result;
 }
 
-/* the command script behavior's priority: 3 while the actor has a command
-   script */
+/* Priority three while the actor has a command script. */
 // @retail 0x1b2da0
 short __stdcall actor_behavior_command_script_priority(long actor_index)
 {
@@ -105,7 +101,6 @@ short __stdcall actor_behavior_command_script_priority(long actor_index)
 	return result;
 }
 
-/* the command script behavior's start */
 // @retail 0x1b2de0
 bool __stdcall actor_behavior_command_script_start(long actor_index, s_slot *slot)
 {
@@ -116,9 +111,7 @@ bool __stdcall actor_behavior_command_script_start(long actor_index, s_slot *slo
 	return true;
 }
 
-/* the command script behavior's stop: a script that has not finished is
-   stopped */
-/* Keep the call to 0x258b20; the lookup stays in this body. */
+/* Suspends a script that has not finished. Inlining is off to match the original's code. */
 #pragma inline_depth(0)
 // @retail 0x1b2e00
 void __stdcall actor_behavior_command_script_stop(long actor_index, s_slot *slot)
@@ -131,8 +124,7 @@ void __stdcall actor_behavior_command_script_stop(long actor_index, s_slot *slot
 }
 #pragma inline_depth(255)
 
-/* the command script behavior's evaluate: it finishes when the actor no
-   longer has a command script */
+/* Ends the behavior when the actor no longer has a command script. */
 // @retail 0x1b2e40
 short __stdcall actor_behavior_command_script_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -158,9 +150,8 @@ s_slot_handler_1 g_actor_behavior_command_script =
 	(t_slot_choose)actor_behavior_command_script_choose, 0, 0
 };
 
-/* behavior 0x81's update48 (its handler, g_actor_behavior_path_recovery, is in
-   actor_behavior_path_recovery.cpp): when the actor's prop is of type 1 or 2 the actor
-   faces it */
+/* The control update of the path recovery (0x81, handler in actor_behavior_path_recovery.cpp): the actor aims
+   at its target and may fire while the target is in sight (prop state 1 or 2). */
 // @retail 0x1c22c0
 void __stdcall actor_behavior_81_update48(long actor_index, long unused)
 {
@@ -179,7 +170,7 @@ void __stdcall actor_behavior_81_update48(long actor_index, long unused)
 	}
 }
 
-/* result = a & b, over bit_count bits */
+/* Keeps the bits that are set in both a and b. bit_count is rounded up to whole dwords. */
 // @retail 0x1c2330
 void bit_vector_intersect(dword *result, dword *a, dword *b, long bit_count)
 {

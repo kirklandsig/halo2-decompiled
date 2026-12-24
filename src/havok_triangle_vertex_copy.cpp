@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a triangle's three vertices, each
-// carrying the radius in w.
+// Havok copies the triangle's three local corners into the caller's vertex array.
+// Each copy carries the collision radius in its fourth component (w).
 #include "triangle_shape.h"
 
 // @retail 0x2fcc40

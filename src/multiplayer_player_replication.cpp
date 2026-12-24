@@ -1,8 +1,10 @@
+// @flags /O2 /arch:SSE /Gr
+// Multiplayer keeps a copy of each player's state for replication. The game compares
+// requested fields with that copy to decide which updates to send to clients.
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "multiplayer_mode_classes.h"
-
-// @flags /O2 /arch:SSE /Gr
 
 struct s_replicated_player_state
 {
@@ -46,89 +48,93 @@ struct s_player_update_source
 struct s_player_connection_statistics;
 bool simulation_update_player_connection_statistics(long player_index, s_player_connection_statistics *entry);
 
+// The mask selects fields to check and returns the fields written. An empty slot clears it.
+// Bit 0 always includes the death marker when requested, even if its values are unchanged.
+// On receipt, v19 restarts the marker timer on the client.
 // @retail 0x24de80
-void c_game_engine::v18(short arg_0, dword *arg_1, long arg_2, s_replicated_player_state *arg_3)
+void c_game_engine::v18(short player_slot, dword *mask, long state_size, s_replicated_player_state *state)
 {
-	long local_0 = arg_0;
-	s_player_update_source *local_1 = 0;
-	if (local_0 != NONE && local_0 >= 0 && local_0 < g_player_records->high_water_index)
+	long slot = player_slot;
+	s_player_update_source *player = 0;
+	if (slot != NONE && slot >= 0 && slot < g_player_records->high_water_index)
 	{
-		s_player_update_source *local_2 = (s_player_update_source *)(g_player_records->data + g_player_records->size * local_0);
-		if (local_2->salt != 0)
-			local_1 = local_2;
+		s_player_update_source *candidate = (s_player_update_source *)(g_player_records->data + g_player_records->size * slot);
+		if (candidate->salt != 0)
+			player = candidate;
 	}
-	dword local_3 = 0;
-	if (local_1)
+	dword written_mask = 0;
+	if (player)
 	{
-		long local_4 = data_datum_index(g_player_records, local_0);
-		real local_7 = local_1->speed_scale;
-		byte local_8 = g_multiplayer_match_state->players[local_0].marker_state;
-		long local_5 = (short)g_multiplayer_match_state->players[local_0].death_marker_duration_ticks;
-		point3f local_6 = g_multiplayer_match_state->players[local_0].v;
-		bool local_9 = local_1->teleporter_block_ticks > 0;
-		short local_10 = local_1->remaining_life_count;
-		long local_11 = local_1->last_betrayer_index == NONE ? NONE : local_1->last_betrayer_index & 0xffff;
-		if (*arg_1 & 1)
+		long player_index = data_datum_index(g_player_records, slot);
+		real speed_multiplier = player->speed_scale;
+		byte marker_action = g_multiplayer_match_state->players[slot].marker_state;
+		long marker_ticks = (short)g_multiplayer_match_state->players[slot].death_marker_duration_ticks;
+		point3f marker_position = g_multiplayer_match_state->players[slot].v;
+		bool blocks_teleporter = player->teleporter_block_ticks > 0;
+		short lives_left = player->remaining_life_count;
+		// Only the slot travels with the update. The client supplies its own record identifier.
+		long betrayer_slot = player->last_betrayer_index == NONE ? NONE : player->last_betrayer_index & 0xffff;
+		if (*mask & 1)
 		{
-			arg_3->respawn_ticks = local_5;
-			arg_3->death_position = local_6;
-			local_3 |= 1;
+			state->respawn_ticks = marker_ticks;
+			state->death_position = marker_position;
+			written_mask |= 1;
 		}
-		if ((*arg_1 & 2) && arg_3->speed_scale != local_7)
+		if ((*mask & 2) && state->speed_scale != speed_multiplier)
 		{
-			arg_3->speed_scale = local_7;
-			local_3 |= 2;
+			state->speed_scale = speed_multiplier;
+			written_mask |= 2;
 		}
-		if ((*arg_1 & 4) && arg_3->waypoint_action != local_8)
+		if ((*mask & 4) && state->waypoint_action != marker_action)
 		{
-			arg_3->waypoint_action = local_8;
-			local_3 |= 4;
+			state->waypoint_action = marker_action;
+			written_mask |= 4;
 		}
-		if ((*arg_1 & 8) && arg_3->is_blocking_teleporter != local_9)
+		if ((*mask & 8) && state->is_blocking_teleporter != blocks_teleporter)
 		{
-			arg_3->is_blocking_teleporter = local_9;
-			local_3 |= 8;
+			state->is_blocking_teleporter = blocks_teleporter;
+			written_mask |= 8;
 		}
-		if (*arg_1 & 0x10)
+		if (*mask & 0x10)
 		{
-			if (simulation_update_player_connection_statistics(local_4, (s_player_connection_statistics *)arg_3->connection_statistics))
+			if (simulation_update_player_connection_statistics(player_index, (s_player_connection_statistics *)state->connection_statistics))
 			{
-				long *local_13 = &g_multiplayer_match_state->connection_statistics[local_0 * 4];
-				for (long local_12 = 0; local_12 < 4; ++local_12)
-					local_13[local_12] = ((long *)arg_3->connection_statistics)[local_12];
-				local_3 |= 0x10;
+				long *match_stats = &g_multiplayer_match_state->connection_statistics[slot * 4];
+				for (long i = 0; i < 4; ++i)
+					match_stats[i] = ((long *)state->connection_statistics)[i];
+				written_mask |= 0x10;
 			}
 		}
-		if ((*arg_1 & 0x20) && arg_3->remaining_life_count != local_10)
+		if ((*mask & 0x20) && state->remaining_life_count != lives_left)
 		{
-			arg_3->remaining_life_count = local_10;
-			local_3 |= 0x20;
+			state->remaining_life_count = lives_left;
+			written_mask |= 0x20;
 		}
-		if ((*arg_1 & 0x40) && arg_3->betrayer_slot_index != local_11)
+		if ((*mask & 0x40) && state->betrayer_slot_index != betrayer_slot)
 		{
-			arg_3->betrayer_slot_index = local_11;
-			local_3 |= 0x40;
+			state->betrayer_slot_index = betrayer_slot;
+			written_mask |= 0x40;
 		}
-		if ((*arg_1 & 0x80) && arg_3->respawn_time != local_1->respawn_time)
+		if ((*mask & 0x80) && state->respawn_time != player->respawn_time)
 		{
-			arg_3->respawn_time = (word)local_1->respawn_time;
-			local_3 |= 0x80;
+			state->respawn_time = (word)player->respawn_time;
+			written_mask |= 0x80;
 		}
-		if ((*arg_1 & 0x100) && arg_3->has_vehicle_entry_ban != local_1->has_vehicle_entry_ban)
+		if ((*mask & 0x100) && state->has_vehicle_entry_ban != player->has_vehicle_entry_ban)
 		{
-			arg_3->has_vehicle_entry_ban = local_1->has_vehicle_entry_ban;
-			local_3 |= 0x100;
+			state->has_vehicle_entry_ban = player->has_vehicle_entry_ban;
+			written_mask |= 0x100;
 		}
-		if ((*arg_1 & 0x200) && arg_3->is_active_in_game != local_1->is_active_in_game)
+		if ((*mask & 0x200) && state->is_active_in_game != player->is_active_in_game)
 		{
-			arg_3->is_active_in_game = local_1->is_active_in_game;
-			local_3 |= 0x200;
+			state->is_active_in_game = player->is_active_in_game;
+			written_mask |= 0x200;
 		}
-		if ((*arg_1 & 0x400) && arg_3->is_sitting_out != local_1->is_sitting_out)
+		if ((*mask & 0x400) && state->is_sitting_out != player->is_sitting_out)
 		{
-			arg_3->is_sitting_out = local_1->is_sitting_out;
-			local_3 |= 0x400;
+			state->is_sitting_out = player->is_sitting_out;
+			written_mask |= 0x400;
 		}
 	}
-	*arg_1 = local_3;
+	*mask = written_mask;
 }

@@ -1,11 +1,9 @@
-#include "filter_storage.h"
 // @flags /O1 /Oi /Gr
-/* WINDOW_MANAGER_EVENTS.CPP: the window manager's queries of its channels
-   and their dialogs, its handlers of the users' events (one per game mode,
-   e_shell_mode), the screens it opens for them, the resets of its windows, the
-   online tasks that read the selected player's clan, and the pending join
-   (the rest of the window manager is in window_manager.cpp) */
+/* The part of the window manager that reacts to events outside the screens: one handler for each game mode
+   opens the pause screen or the online menu. It also tells which windows and dialogs are in use, resets the
+   windows, reads the selected player's clan and starts a pending join. The rest is in window_manager.cpp. */
 
+#include "filter_storage.h"
 #include "base_definitions.h"
 #include "window_channels.h"
 #include "globals.h"
@@ -31,9 +29,7 @@ long player_slot_find_signed_in(long mode);
 void __stdcall online_friend_join_selected(long user_index);
 void __stdcall online_friend_join_with_mode(long user_index, long type);
 
-
-/* the screen ids of the dialogs: 7 and 8 are the choice and "ok" dialogs
-   (dialog_screens.cpp) */
+/* the screen IDs that count as dialogs: 7 and 8 are the choice and "ok" dialogs of dialog_screens.cpp */
 enum
 {
 	k_choice_dialog_screen_id = 7,
@@ -42,8 +38,7 @@ enum
 };
 typedef char assert_dialog_screen_dialog_id[(offsetof(c_dialog_screen, dialog_id) == 0x610) ? 1 : -1];
 
-/* whether a channel's window (only index 4 for the single windows) has a
-   screen or one coming */
+/* Tells whether a channel's window has a screen or one coming. A single window is found at index 4 only. */
 // @retail 0x1490ec
 bool window_manager_channel_window_in_use(long channel, long index)
 {
@@ -76,7 +71,7 @@ bool window_manager_channel_window_in_use(long channel, long index)
 	return channel_slot_busy;
 }
 
-/* whether any window of a channel has a screen or one coming */
+/* Tells whether any window of a channel has a screen or one coming. Channel 6 is the default window. */
 // @retail 0x14917c
 bool window_manager_channel_in_use(long channel)
 {
@@ -116,7 +111,7 @@ bool window_manager_channel_in_use(long channel)
 	return result;
 }
 
-/* whether any window of any channel has a screen or one coming */
+/* Tells whether any window of any channel has a screen or one coming. */
 // @retail 0x149227
 bool window_manager_any_window_in_use(void)
 {
@@ -129,7 +124,6 @@ bool window_manager_any_window_in_use(void)
 	return false;
 }
 
-/* whether a screen is a dialog */
 // @retail 0x149278
 bool screen_is_dialog(c_ui_screen *screen)
 {
@@ -147,7 +141,7 @@ bool screen_is_dialog(c_ui_screen *screen)
 	return result;
 }
 
-/* whether a window of a channel shows a dialog or has one coming */
+/* Tells whether a window of a channel shows a dialog or has one coming. */
 // @retail 0x149296
 bool window_manager_channel_has_dialog(long channel)
 {
@@ -166,7 +160,7 @@ bool window_manager_channel_has_dialog(long channel)
 	return result;
 }
 
-/* whether a window shows the dialog of an id or has it coming */
+/* Tells whether a window shows the dialog with this ID or has it coming. */
 // @retail 0x1492d6
 bool window_manager_window_has_dialog(long channel, long index, long dialog_id)
 {
@@ -190,8 +184,8 @@ bool window_manager_window_has_dialog(long channel, long index, long dialog_id)
 	return result;
 }
 
-/* whether channel 1's shared window has one of three dialogs (ids 0x3a,
-   0x23 and 0x38) */
+/* Tells whether channel 1's shared window has one of three dialogs that report a lost or failed connection.
+   A pending map change waits until they are closed. */
 // @retail 0x149318
 bool window_manager_has_listed_dialog(void)
 {
@@ -208,7 +202,7 @@ bool window_manager_has_listed_dialog(void)
 	return result;
 }
 
-/* opens a user's online menu (0x231995) in channel 4's window */
+/* Opens a user's online menu in channel 4's window. */
 // @retail 0x1496c7
 void window_manager_online_menu_open(long user_index)
 {
@@ -219,9 +213,8 @@ void window_manager_online_menu_open(long user_index)
 	parameters.load(&parameters);
 }
 
-/* the main menu's handler of a user's event: event 3 opens the user's
-   online menu, when the user is signed in online and no other channel is
-   busy */
+/* Handles an event in the main menu. An event of type 5 is a button press, with the button's number in param.
+   Button 3 opens the user's online menu if the user is signed in online and channels 0 to 4 are empty. */
 // @retail 0x1494af
 void window_manager_handle_main_menu_event(s_event const *event)
 {
@@ -234,7 +227,6 @@ void window_manager_handle_main_menu_event(s_event const *event)
 	}
 }
 
-/* opens a screen in channel 3's shared window */
 // @retail 0x149ef3
 c_ui_screen *window_manager_open_channel_3_screen(word user_flags, long load)
 {
@@ -245,7 +237,6 @@ c_ui_screen *window_manager_open_channel_3_screen(word user_flags, long load)
 	return parameters.load(&parameters);
 }
 
-/* opens a screen in channel 5's shared window */
 // @retail 0x149f1e
 c_ui_screen *window_manager_open_channel_5_screen(short user_flags, long load)
 {
@@ -256,7 +247,7 @@ c_ui_screen *window_manager_open_channel_5_screen(short user_flags, long load)
 	return parameters.load(&parameters);
 }
 
-/* starts the pending join for the first signed in user, once */
+/* Starts the pending join for the first signed in user. It is dropped if nobody is logged on. */
 // @retail 0x14a08f
 void window_manager_send_pending_join(void)
 {
@@ -291,9 +282,8 @@ void window_manager_send_pending_join(void)
 	}
 }
 
-/* whether event 3 may open a user's online menu outside the main menu:
-   the user is signed in online, only channel 5 is busy and the user's
-   focused screen takes the user's input */
+/* Tells whether button 3 may open a user's online menu outside the main menu: the user is signed in online,
+   channels 0 to 4 are empty, channel 5 is in use, and the focused screen takes the user's input. */
 // @retail 0x14a0d7
 bool window_manager_online_menu_can_open(long user_index)
 {
@@ -307,7 +297,6 @@ bool window_manager_online_menu_can_open(long user_index)
 	return false;
 }
 
-/* resets every window of every channel */
 // @retail 0x14a152
 void window_manager_reset_all_windows(void)
 {
@@ -333,7 +322,7 @@ void window_manager_reset_all_windows(void)
 	}
 }
 
-/* resets every window but those of channels 1 and 5 */
+/* Leaves the dialogs and the menus open and clears all other windows, the background among them. */
 // @retail 0x14a1c3
 void window_manager_reset_windows_except_channels_1_and_5(void)
 {
@@ -355,15 +344,15 @@ void window_manager_reset_windows_except_channels_1_and_5(void)
 	}
 }
 
-/* starts animation 3 of channel 2's screen (window_channel_close_current_screen) */
+/* Starts the closing animation of channel 2's screen. */
 // @retail 0x14935c
 void window_manager_window_2_start_animation(void)
 {
 	window_channel_close_current_screen(&g_window_manager.window_2);
 }
 
-/* whether the game is at the main menu: channel 5's focused screen is the
-   main menu (6) or the "press start" screen (9) */
+/* Tells whether the game is at the main menu: the focused screen of channel 5 is the main menu (6) or the
+   press start screen (9). */
 // @retail 0x14a224
 bool window_manager_main_menu_focused(void)
 {
@@ -382,11 +371,11 @@ bool window_manager_main_menu_focused(void)
 }
 
 /* the window manager's clock, in milliseconds */
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
+#if !GAME_BUILD // The PC version keeps this in the window manager (globals.h).
 extern dword g_window_manager_time_ms;
 #endif
 
-/* whether the main menu has been left for 200 milliseconds */
+/* Tells whether the main menu has been out of focus for at least 200 milliseconds. */
 // @retail 0x14a250
 long window_manager_away_from_main_menu(void)
 {
@@ -403,8 +392,8 @@ long online_team_members_enumerate(long controller_index, XUID const *team);
 void online_team_members_enumerate_get_results(long task_index, DWORD *count, XUID *members);
 void online_team_member_get_details(long task_index, XUID const *member_user_id, XONLINE_TEAM_MEMBER *member);
 
-/* once the user's clans are enumerated, reads the first one's details and
-   starts listing its members */
+/* Once the selected player's clans are listed, reads the details of the first one and starts listing its
+   members. */
 // @retail 0x1495aa
 void window_manager_update_team_task(void)
 {
@@ -439,8 +428,8 @@ void window_manager_update_team_task(void)
 	}
 }
 
-/* once the clan's members are listed, reads the details of the member the
-   screen settings name */
+/* Once the clan's members are listed, reads the details of the selected player's membership. The settings
+   hold the player's type (1 a user, 2 a friend) and then the player's ID. */
 // @retail 0x14963e
 void window_manager_update_team_members_task(void)
 {
@@ -484,7 +473,6 @@ void window_manager_update_team_members_task(void)
 struct s_main_menu_music;
 bool main_menu_music_silence_done(s_main_menu_music *music);
 
-/* whether the main menu music has gone silent */
 // @retail 0x14a217
 bool window_manager_main_menu_music_silence_done(void)
 {
@@ -494,8 +482,7 @@ bool window_manager_main_menu_music_silence_done(void)
 bool online_get_logon_status(long *status);
 void dialog_show_online_logon_error(long error, bool keep);
 
-/* reports the online logon status and, while signed in, updates the clan
-   tasks */
+/* Reports a failed logon. While the logon is in progress (0) or connected (1), updates the clan lookups. */
 // @retail 0x149570
 void window_manager_update_online(void)
 {
@@ -520,7 +507,7 @@ void ui_play_sound(long sound);
 c_ui_screen *__stdcall campaign_pause_screen_create(s_screen_parameters *parameters);
 c_ui_screen *__stdcall mp_pause_game_open(s_screen_parameters *parameters);
 
-/* a player slot's player (NONE when the user has none) */
+/* the start of a player slot: its flags and the user's player, or NONE when the user has none */
 struct s_player_slot_player_view
 {
 	dword flags;
@@ -528,8 +515,9 @@ struct s_player_slot_player_view
 };
 typedef char assert_player_slot_player_view_size[(sizeof(s_player_slot_player_view) == 0x8) ? 1 : -1];
 
-/* the campaign's handler of a user's event: event 12 opens the pause screen
-   (campaign_pause_screen_create) for a user with a player, event 3 the user's online menu */
+/* Handles an event in a campaign. Button 12 opens the pause screen for a user with a player, but only plays a
+   sound if any screen is open, and does nothing in a cutscene. Button 3 opens the user's online menu in place
+   of the screens of channel 5. */
 // @retail 0x149366
 void window_manager_handle_campaign_event(s_event const *event)
 {
@@ -568,9 +556,8 @@ void window_manager_handle_campaign_event(s_event const *event)
 	}
 }
 
-/* the multiplayer handler of a user's event: event 12 opens the multiplayer
-   pause screen (0x1475c7) in the player's window, event 3 the user's online
-   menu */
+/* Handles an event in multiplayer. It is the same as in a campaign, but the pause screen opens in the user's
+   own window, and not while the simulation waits to run. */
 // @retail 0x1493ef
 void window_manager_handle_multiplayer_event(s_event const *event)
 {
@@ -616,7 +603,6 @@ void window_manager_handle_multiplayer_event(s_event const *event)
 	}
 }
 
-/* passes a user's event to the handler of the game mode */
 // @retail 0x14954a
 void window_manager_handle_event(s_event const *event)
 {

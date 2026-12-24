@@ -1,4 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
+// Built-in saves come from the cache. Stored saves use a background task to read and verify the file.
+
 #include "base_definitions.h"
 #include "saved_game_file_tasks.h"
 #include "saved_game_storage.h"
@@ -12,8 +14,7 @@ struct s_profile_file_location
 	byte unknown3c;
 	char language;
 	byte unknown3e[2];
-	/* four more bytes follow the record in every retail frame that holds one (here,
-   saved_game_file_allocate_disk_slot, saved_game_file_remove_from_storage) */
+	/* The local copies used to read, create and delete saves all have four bytes after the location. */
 	byte unknown40[4];
 };
 
@@ -37,7 +38,6 @@ bool saved_game_file_read_begin(void *buffer, dword size, bool non_roamable, s_s
 bool saved_game_file_read_async(long file_index, void *buffer, long size, s_saved_game_file_task *task);
 bool saved_game_compose_file_path(const char *directory, char *path, long type);
 
-/* a saved game file's path, built from its directory and type */
 struct s_saved_game_file_path
 {
 	char text[0x100];
@@ -72,7 +72,7 @@ bool saved_game_file_read_blocking(long file_index, void *buffer, long size)
 	return result;
 }
 
-// Copies a built-in file into the buffer immediately or starts a disk read from the saved location.
+// Built-in reads finish immediately. Disk reads require a recognized language in the cached location.
 // @retail 0x2162b0
 bool saved_game_file_read_async(long file_index, void *buffer, long size, s_saved_game_file_task *task)
 {

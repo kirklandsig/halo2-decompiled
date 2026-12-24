@@ -1,9 +1,12 @@
+/* Turns an opacity into the alpha byte of a packed color, for the constants of the pixel shaders. */
+
 #ifndef PACKED_SHADER_ALPHA_H
 #define PACKED_SHADER_ALPHA_H
 
 #include "base_definitions.h"
 
-/* value * 255 rounded as the x87 does, moved into the alpha byte of a color */
+/* Rounds value * 255 to a whole number and moves it into the top byte; the other bytes are 0. Written in
+   assembly to match the original's code. */
 static inline long packed_shader_alpha(real value)
 {
     real scale = 255.0f;

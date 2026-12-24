@@ -1,14 +1,12 @@
 // @flags /O2 /Gr
-/* SESSION_DISBAND_MESSAGE.CPP: the handler for a session's disband message: looks
-   the session up in the handler's session manager and passes the message
-   on. */
+/* The dispatcher ignores disband notices for unknown sessions. A matching session
+   checks the sender's address before acting on the notice. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "network_session_records.h"
 #include "link_connection.h"
 
-/* the message handler (src/session_message_dispatch.cpp): only the member this file needs */
 struct s_network_session_list;
 class c_session_message_dispatcher
 {

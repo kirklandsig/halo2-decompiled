@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): returns the address of a static
-// object in .data.
+// The shape reference descriptor links its eight-byte description to the
+// base shape descriptor.
+
 #include "havok_tree_shape.h"
 #include "havok_type_descriptor.h"
 
@@ -13,7 +14,7 @@ struct s_havok_shape_reference_type
 };
 
 s_havok_shape_reference_type g_havok_shape_reference_type = {
-    c_havok_type_descriptor(0, (long)&g_havok_shape_base_type, 0, 8, 0, 0, 0, 0) // verified at 0x378e10
+    c_havok_type_descriptor(0, (long)&g_havok_shape_base_type, 0, 8, 0, 0, 0, 0)
 };
 
 // @retail 0x2fc520

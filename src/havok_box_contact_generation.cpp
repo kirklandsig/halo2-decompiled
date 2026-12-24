@@ -1,17 +1,18 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): adding a contact for a pair of
-// features to a manifold unless it is listed already, or found too far; and
-// adding the contacts of a pair of box edges and their neighbours.
+// Havok (third-party physics library): finds where two boxes touch. It picks the pair of features (a corner
+// on a face, or two edges) that separates the boxes most, and then looks around it for more contacts to fill
+// the manifold of the pair.
 #include <xmmintrin.h>
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
-// for each edge-edge axis (6 to 14), the axis of the first box's edge and of
-// the second's
+// For each pair of edges (separations 6 to 14), the axis of the first box's edge and of the second's. The
+// first table also serves to step from an axis to the next two.
 static const long g_havok_first_box_axis_table[9] = {0, 1, 2, 0, 1, 2, 0, 1, 2};
 static const long g_havok_second_box_axis_table[9] = {0, 0, 0, 1, 1, 1, 2, 2, 2};
 
+// a yes or no answer
 struct s_havok_box_feature_result
 {
 	bool value;
@@ -32,7 +33,11 @@ public:
 	s_havok_box_feature_result contains(const s_havok_box_feature_pair *pair) const;
 };
 
-
+// Names the pair of features of a contact, with the id the contact manager gave it. For a corner on a face,
+// index is the face's axis (0 to 2 on the first box, 3 to 5 on the second), and corner_or_edge has the corner
+// in bits 4 to 6 and bit 11 set when the side of the contact is -1. For two edges, index is 0x4000 with the
+// first box's edge and corner_or_edge is the second's: its axis in the low bits and a corner in bits 4 to 6.
+// A corner's bit is set for each axis on which it is at the negative end.
 struct s_havok_box_feature_key
 {
 	unsigned short index;
@@ -40,7 +45,8 @@ struct s_havok_box_feature_key
 	unsigned short id;
 };
 
-// the features a manifold holds already, and how many
+// The contacts a manifold holds, how many of them are corners on faces, and how many there are. full says
+// that it needs no more.
 class c_havok_box_feature_table
 {
 public:
@@ -51,7 +57,10 @@ public:
 	bool full;
 };
 
-// the closest points of two features, their distance, and the features
+// A contact that is being tried. For a corner on a face, the points are the corner seen from the first and
+// the second box, kind is the face's axis (3 to 5 on the second box), and side is 1 or -1, the direction
+// along that axis from the first box to the second. For two edges, kind and second_edge_key name them as the
+// feature key does.
 struct s_havok_box_contact_candidate
 {
 	__m128 first_point;
@@ -79,9 +88,7 @@ public:
 	void havok_box_orient_edge_normal(s_havok_edge_axis_pair *out) const;
 };
 
-// the pair of boxes: each box's half extents, the bounds a face's contact
-// point must lie within, and the separation found along each of the fifteen
-// axes
+// a box's axes and position in the world
 struct s_havok_box_coordinate_frame
 {
 	__m128 axes[3];
@@ -111,9 +118,13 @@ public:
 	void havok_box_check_manifold_completion(c_havok_box_coverage_manifold *manifold, long first_flags, long second_flags);
 };
 
-// whether the contacts of the edges beside a face are added too
+// Whether pairs of edges around two facing faces are tried too. Nothing in the game sets it, so they are not.
 bool g_havok_box_neighbor_edges_enabled;
 
+// The query of a pair of boxes: the list that contacts are added to, each box's transform and half extents,
+// the bounds a corner must lie within to touch a face, the offset from the first box's centre to the second's
+// in the frame of each box (first_sides and second_sides), and the separation along each of the fifteen axes:
+// 0 to 2 are the first box's faces, 3 to 5 the second's, and 6 to 14 the pairs of edges.
 class c_havok_box_contact_generator
 {
 public:
@@ -142,7 +153,8 @@ public:
 	int havok_box_select_contact_feature(c_havok_box_feature_table *table, s_havok_box_feature_key *key, s_havok_box_contact_candidate *feature);
 };
 
-// Adds a new edge contact if the pair is absent and its separation meets the distance limit.
+// Adds the contact of two edges unless the manifold has it already, the edges do not meet, or their distance
+// is below 0.999 times the given one.
 // @retail 0x3076a0
 void c_havok_box_contact_generator::havok_box_try_edge_contact(c_havok_box_feature_table *table, s_havok_box_feature_key *key, float distance)
 {
@@ -163,7 +175,7 @@ void c_havok_box_contact_generator::havok_box_try_edge_contact(c_havok_box_featu
 	}
 }
 
-// which of three edges a value names: 0, 1, or 2 for anything else
+// Limits an axis to 0, 1 or 2. Written this way to match the original's code.
 inline int havok_box_neighbor_flip_axis(int value)
 {
 	if (value == 0)
@@ -173,8 +185,8 @@ inline int havok_box_neighbor_flip_axis(int value)
 	return value == 1 ? 1 : 2;
 }
 
-// the contacts of an edge of each box, named by the corners they start from
-// with the edge's axis set, and of the edges beside them
+// Tries four pairs of edges: the edge of each box along first_axis and second_axis at the given corner, and
+// the parallel edge at the other end of first_edge and second_edge, which are axes too.
 // @retail 0x307720
 void c_havok_box_contact_generator::havok_box_test_neighboring_edges(c_havok_box_feature_table *table, int first_axis, int second_axis, int first_edge, int second_edge,
 	__m128 const *first_corner, __m128 const *second_corner, float distance)
@@ -198,7 +210,9 @@ void c_havok_box_contact_generator::havok_box_test_neighboring_edges(c_havok_box
 	havok_box_try_edge_contact(table, &key, distance);
 }
 
-// Tests corners and edges of nearly aligned faces for more contacts and checks manifold completion.
+// Adds more contacts when the boxes meet with faces that are nearly parallel, which the normal of the pair's
+// first contact must match within about 11 degrees (0.98 is the cosine). None is added that is deeper than
+// the deepest one so far, and four corners on faces make the manifold full.
 // @retail 0x307840
 void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_box_feature_table *table, s_havok_box_feature_key key)
 {	int const count = table->count;
@@ -211,10 +225,10 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 	s_havok_box_contact_separation const *const newest = contacts->data + first_index;
 	s_havok_box_coordinate_frame const *const first_frame = first_transform;
 	s_havok_box_coordinate_frame const *const second_frame = second_transform;
-	__m128 const a0 = first_frame->axes[0];
-	__m128 const a2 = first_frame->axes[2];
-	__m128 const first_t0 = _mm_shuffle_ps(a0, first_frame->axes[1], 0x44);
-	__m128 const first_t1 = _mm_shuffle_ps(a2, a2, 0x44);
+	__m128 const first_x_axis = first_frame->axes[0];
+	__m128 const first_z_axis = first_frame->axes[2];
+	__m128 const first_t0 = _mm_shuffle_ps(first_x_axis, first_frame->axes[1], 0x44);
+	__m128 const first_t1 = _mm_shuffle_ps(first_z_axis, first_z_axis, 0x44);
 	__m128 const b0 = second_frame->axes[0];
 	__m128 const b2 = second_frame->axes[2];
 	__m128 const second_t0 = _mm_shuffle_ps(b0, second_frame->axes[1], 0x44);
@@ -230,7 +244,7 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 	__m128 first = _mm_xor_ps(_mm_add_ps(_mm_add_ps(
 		_mm_mul_ps(_mm_shuffle_ps(first_t0, first_t1, 0x88), x),
 		_mm_mul_ps(_mm_shuffle_ps(first_t0, first_t1, 0xdd), y)),
-		_mm_mul_ps(_mm_shuffle_ps(_mm_shuffle_ps(a0, first_frame->axes[1], 0xee), _mm_shuffle_ps(a2, a2, 0xee), 0x88), z)), *(__m128 const *)g_havok_vector_sign_mask);
+		_mm_mul_ps(_mm_shuffle_ps(_mm_shuffle_ps(first_x_axis, first_frame->axes[1], 0xee), _mm_shuffle_ps(first_z_axis, first_z_axis, 0xee), 0x88), z)), *(__m128 const *)g_havok_vector_sign_mask);
 	__m128 first_size = _mm_and_ps(first, *(__m128 const *)g_havok_vector_absolute_value_mask);
 	__m128 second_size = _mm_and_ps(second, *(__m128 const *)g_havok_vector_absolute_value_mask);
 	int first_axis;
@@ -311,7 +325,10 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 	}
 	((c_havok_box_manifold_completion *)this)->havok_box_check_manifold_completion((c_havok_box_coverage_manifold *)table, first_mask, second_mask);
 }
-// Tries axes in descending order of separation and reports a new contact, an existing one or no contact.
+
+// Picks the features of the next contact, trying up to eight axes from the greatest separation down. Returns
+// 2 for a new contact, 1 when the manifold has it already and 0 when there is none. The separation of an axis
+// that fails is overwritten, so that it is not picked again.
 // @retail 0x307c40
 int c_havok_box_contact_generator::havok_box_select_contact_feature(c_havok_box_feature_table *table, s_havok_box_feature_key *key, s_havok_box_contact_candidate *feature)
 {

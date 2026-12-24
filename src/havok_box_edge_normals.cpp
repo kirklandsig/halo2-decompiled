@@ -1,14 +1,14 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the normal of an edge-edge pair of
-// two boxes: one box's unit axis crossed with an axis of the other, turned to
-// face along a reference direction, and taken into the other box's frame.
+// Havok (third-party physics library): finds the direction that separates an edge of one box from an edge of
+// another. havok_box_select_contact_feature uses its signs to pick which of the parallel edges to test.
 #include <xmmintrin.h>
 
-/* the sign mask retail keeps once at g_havok_vector_sign_mask (defined in
-   src/havok_triangle_distance_queries.cpp) */
+/* Flips the signs of a vector's components. Defined in src/havok_triangle_distance_queries.cpp. */
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 #define havok_box_normal_sign_mask g_havok_vector_sign_mask
 
+// The axis (0 to 2) that the edge of each box runs along, and the direction found for them: normal in the
+// first box's frame, local_normal in the second box's.
 struct s_havok_edge_axis_pair
 {
 	__m128 normal;
@@ -18,6 +18,8 @@ struct s_havok_edge_axis_pair
 	unsigned short other_axis;
 };
 
+// The part of a box pair's query with the second box's transform in the first box's frame; direction is the
+// second box's centre in that frame.
 class c_havok_box_edge_normals
 {
 public:
@@ -29,7 +31,8 @@ public:
 	void havok_box_orient_edge_normal(s_havok_edge_axis_pair *out) const;
 };
 
-// Orients the cross product of two edges toward the second box and gives the normal in both frames.
+// Takes the cross product of the two edges' axes, turns it toward the second box, and gives it in the frames
+// of both boxes. The result is not brought to unit length.
 // @retail 0x306e70
 void c_havok_box_edge_normals::havok_box_orient_edge_normal(s_havok_edge_axis_pair *out) const
 {

@@ -1,10 +1,10 @@
+// Bounds and transform volumes consult their listeners before adding a body to the overlap list.
 #ifndef HAVOK_OVERLAP_LISTENERS_H
 #define HAVOK_OVERLAP_LISTENERS_H
-// Havok (third-party physics library): an object that asks its listeners about
-// an event (src/havok_overlap_admission.cpp).
 
 class c_havok_overlap_admission_listener;
 
+// The caller sets this flag if its duplicate check finds the body in the volume.
 struct s_havok_prior_overlap_flag
 {
 	char value;

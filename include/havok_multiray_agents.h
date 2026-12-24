@@ -1,7 +1,6 @@
+// Collision agents for a multiray shape and a convex shape track one contact per ray in either body order.
 #ifndef HAVOK_MULTIRAY_AGENTS_H
 #define HAVOK_MULTIRAY_AGENTS_H
-// Havok (third-party physics library): the object kept for a pair of shapes
-// whose first holds a number of parts (constructor 0x2f8ff0).
 #include "pair_agent_allocation.h"
 #include "havok_sized_reference.h"
 #include "havok_transform_agent.h"
@@ -27,7 +26,8 @@ struct s_havok_ray_contact_entry
 	char field_1[3];
 };
 
-// an array that starts out in the room for four parts held inside it
+// The first four entries fit inside the array. The high bit of the capacity marks storage
+// that the destructor must leave alone.
 struct s_havok_ray_contact_array
 {
 	ELEMENTS_2D91D0_MEMBERS(s_havok_ray_contact_entry)
@@ -63,7 +63,7 @@ class c_havok_multiray_convex_agent : public c_ray_pair_storage
 public:
 	s_havok_ray_contact_array parts;
 
-	c_havok_multiray_convex_agent(s_havok_multiray_body const *description, c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long arg_3);
+	c_havok_multiray_convex_agent(s_havok_multiray_body const *description, c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long manager);
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector);
 	virtual void get_closest_points(s_havok_multiray_agent_body const *a, s_havok_multiray_agent_body const *b, void const *input, c_havok_multiray_agent_collector *collector)
 	{
@@ -91,12 +91,12 @@ protected:
 	}
 };
 
-// the object with the two shapes the other way round
+// The convex-first agent swaps the bodies before it calls the multiray agent.
 class c_havok_convex_multiray_agent : public c_havok_multiray_convex_agent
 {
 public:
-	c_havok_convex_multiray_agent(c_havok_transform_type_view **other, s_havok_multiray_body const *description, s_havok_transform_factory_table **dispatcher, long arg_3) :
-		c_havok_multiray_convex_agent(description, other, dispatcher, arg_3)
+	c_havok_convex_multiray_agent(c_havok_transform_type_view **other, s_havok_multiray_body const *description, s_havok_transform_factory_table **dispatcher, long manager) :
+		c_havok_multiray_convex_agent(description, other, dispatcher, manager)
 	{
 	}
 

@@ -1,11 +1,8 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): arrays whose storage comes from the
-// allocator's stack area, for elements of 4, 8 and 16 bytes: their
-// constructors and destructors (the same shape as the arrays in
-// havok_axis_sweep.cpp).
+// Temporary arrays of words, pairs and vectors use the same layout as those in havok_axis_sweep.cpp.
+// Each array rounds the block size up to a multiple of 16 bytes for both allocation and release.
 #include "havok_stack_arrays.h"
 
-// Reserves stack storage for words and returns it when the array is destroyed.
 // @retail 0x30d740
 s_havok_stack_word_array::s_havok_stack_word_array(long capacity)
 {
@@ -16,15 +13,12 @@ s_havok_stack_word_array::s_havok_stack_word_array(long capacity)
 	stack_capacity = capacity;
 }
 
-// Reserves stack storage for words and returns it when the array is destroyed.
 // @retail 0x30d7d0
 s_havok_stack_word_array::~s_havok_stack_word_array()
 {
 	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(long) + 15) & ~15);
 }
 
-
-// Reserves stack storage for pairs of words and releases the block on destruction.
 // @retail 0x30d870
 s_havok_stack_pair_array::s_havok_stack_pair_array(long capacity)
 {
@@ -35,15 +29,12 @@ s_havok_stack_pair_array::s_havok_stack_pair_array(long capacity)
 	stack_capacity = capacity;
 }
 
-// Reserves stack storage for pairs of words and releases the block on destruction.
 // @retail 0x30d900
 s_havok_stack_pair_array::~s_havok_stack_pair_array()
 {
 	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(s_havok_stack_pair_entry) + 15) & ~15);
 }
 
-
-// Reserves stack storage for vectors and releases the block on destruction.
 // @retail 0x30d9a0
 s_havok_stack_vector_buffer::s_havok_stack_vector_buffer(long capacity)
 {
@@ -54,7 +45,6 @@ s_havok_stack_vector_buffer::s_havok_stack_vector_buffer(long capacity)
 	stack_capacity = capacity;
 }
 
-// Reserves stack storage for vectors and releases the block on destruction.
 // @retail 0x30da30
 s_havok_stack_vector_buffer::~s_havok_stack_vector_buffer()
 {

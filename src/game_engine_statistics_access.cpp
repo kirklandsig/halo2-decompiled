@@ -1,11 +1,13 @@
 // @flags /O2 /Ob1 /Gr
-/* GAME_ENGINE_STATISTICS_ACCESS.CPP: game engine queries outside region that its
-   game engine code calls (the team test and the statistics getter) */
+/* Two questions about the multiplayer match: whether a team takes part, and where the scores are. They have a
+   file of their own to match the original's code. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "game_engine_shared_rules.h"
 
+// Tells whether a team has had a player in this match, also if all of them have left. False in a game without
+// teams.
 // @retail 0x161e60
 bool game_engine_team_is_active(long team)
 {
@@ -18,6 +20,7 @@ bool game_engine_team_is_active(long team)
 	return result;
 }
 
+// Returns the scores of the players and teams, or null without a multiplayer engine.
 // @retail 0x162030
 s_statborg *game_engine_get_statborg()
 {

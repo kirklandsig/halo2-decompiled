@@ -1,5 +1,6 @@
-/* OBJECT_RENDER_CACHE.H: the per-object render cache (the pool g_object_lighting_cache_pool, records of 0x100 bytes) and the
-   view it is read for (g_render_cache_view_index, the view's player index, NONE outside the players' views). */
+/* What the renderer keeps of each object from frame to frame: records of 0x100 bytes in the pool
+   g_object_lighting_cache_pool. Some of it is kept for each player's view; g_render_cache_view_index is the
+   player of the current view, NONE outside the players' views. */
 
 #ifndef OBJECT_RENDER_CACHE_H
 #define OBJECT_RENDER_CACHE_H
@@ -12,7 +13,7 @@ extern dword g_render_frame_number;
 extern long g_render_cache_view_index;
 long __stdcall object_cached_state_acquire(long object_index);
 
-/* whether the current view belongs to one of the four players */
+/* Tells whether the current view belongs to one of the four players. */
 inline bool current_view_is_player(void)
 {
     bool result = false;
@@ -21,7 +22,7 @@ inline bool current_view_is_player(void)
     return result;
 }
 
-/* a cache record by its index, NULL without one */
+/* Returns a cache record by its index, or NULL for NONE. */
 inline byte *cache_record_get(long cache_index)
 {
     byte *record = NULL;
@@ -30,7 +31,7 @@ inline byte *cache_record_get(long cache_index)
     return record;
 }
 
-/* the level an object's cache record was last drawn at in the current view (-1 outside the players' views) */
+/* Returns the detail level an object was last drawn at in this view, -1 outside the players' views. */
 inline signed char cached_level_get(long object_index)
 {
     signed char level = -1;

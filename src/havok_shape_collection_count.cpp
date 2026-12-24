@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): counting the items of an iteration
-// that ends at -1.
+// The collection counts children by following their keys until it reaches -1.
 
 #include "havok_shape_collection.h"
 

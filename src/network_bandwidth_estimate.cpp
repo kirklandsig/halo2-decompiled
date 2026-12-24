@@ -1,8 +1,9 @@
-#include "transport_and_player_cache.h"
 // @flags /O2 /arch:SSE /Gr
-/* NETWORK_BANDWIDTH_ESTIMATE.CPP: the trimmed mean of a set of samples (called by
-   the session's member latency summary and the observer) */
+/* The game estimates how many players this machine can host from connection probes and
+   traffic measured while hosting. Saved preferences hold the last eight samples of each kind.
+   The observer uses the estimate to set its traffic budget and voice limits. */
 
+#include "transport_and_player_cache.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "session_channel_observer.h"
@@ -12,25 +13,12 @@
 #include <xtl.h>
 #include <string.h>
 
-/* the fraction of the samples dropped at each end */
-
-
 struct s_network_observer;
 void network_observer_reset_bandwidth(s_network_observer *observer);
 
-
-
-
-
-
-
-
-
-
-
-
-/* sorts the samples, drops the given fraction of them at each end and returns
-   the mean of the rest */
+/* Bandwidth estimates, session latency and connection quality use the same trimmed mean.
+   The configured fraction comes off each end of the sorted samples. Callers must supply
+   at most 128 samples and leave at least one after trimming. */
 // @retail 0x7f190
 long samples_trimmed_mean(const long *samples, long count)
 {
@@ -68,7 +56,7 @@ long samples_trimmed_mean(const long *samples, long count)
 	return total / used;
 }
 
-// Clears the bandwidth estimate and keeps the observer and the settings it works with.
+// The trim fraction is the first field of the estimate settings. Online logon enables estimation.
 // @retail 0x7f020
 bool bandwidth_estimate_initialize(s_network_observer *observer, real *trim)
 {
@@ -84,7 +72,7 @@ bool bandwidth_estimate_initialize(s_network_observer *observer, real *trim)
 	return true;
 }
 
-// Starts a measurement: restarts the bandwidth counters of the observer and notes the time.
+// Each measurement starts with fresh observer counters and a network timestamp in milliseconds.
 // @retail 0x7f260
 void bandwidth_estimate_begin_measurement(void)
 {
@@ -114,6 +102,7 @@ struct s_estimate_configuration
 	long step;
 };
 
+
 void bandwidth_estimate_recalculate(void);
 
 struct s_bandwidth_sample
@@ -122,7 +111,8 @@ struct s_bandwidth_sample
 	long value;
 };
 
-// Adds the upstream rate of a probe to the saved samples and works the estimate out again.
+// Slots 1 through 8 hold probe upload rates, with their count in slot 0.
+// Slot 26 counts probes that beat the measured estimate by more than the configured margin.
 // @retail 0x7f0d0
 void __stdcall bandwidth_estimate_add_probe_result(const byte *data)
 {
@@ -152,7 +142,9 @@ void __stdcall bandwidth_estimate_add_probe_result(const byte *data)
 
 bool network_observer_get_bandwidth(s_network_observer *observer, long *sent, real *ratio, long *received);
 
-// Ends a measurement and saves its two rates as a sample if it ran long enough and can be relied on.
+// The observer puts the peak rate in sent and the smoothed rate in received, both in bits per second.
+// After the minimum time, the sample qualifies if both rates meet the estimate or the fraction
+// of unconstrained periods is below the configured limit.
 // @retail 0x7f2a0
 void bandwidth_estimate_end_measurement(void)
 {
@@ -175,6 +167,8 @@ void bandwidth_estimate_end_measurement(void)
 			}
 			if (elapsed && (acceptable || (sent >= g_transport_and_bandwidth_globals.estimated_bandwidth && received >= g_transport_and_bandwidth_globals.estimated_bandwidth)))
 			{
+				// Slot 9 counts the pairs. Slots 10 through 17 hold peaks
+				// and slots 18 through 25 hold smoothed rates.
 				if (g_transport_and_bandwidth_globals.bandwidth_samples[9] >= 8)
 				{
 					g_transport_and_bandwidth_globals.bandwidth_samples[9] = 7;
@@ -195,13 +189,14 @@ void bandwidth_estimate_end_measurement(void)
 	}
 }
 
-// Starts a measurement when this machine hosts an online game and ends it when it no longer does.
+// Measurement runs only while this machine hosts a distributed game in mode 5.
 // @retail 0x7f070
 void bandwidth_estimate_update(void)
 {
 	if (g_transport_and_bandwidth_globals.is_estimation_enabled && g_current_game_options && g_current_game_options->is_running)
 	{
 		long mode = g_current_game_options->mode;
+		// The range check and the switch together match the original code.
 		if (mode >= 4 && mode <= 5)
 		{
 			switch (mode)
@@ -220,9 +215,9 @@ void bandwidth_estimate_update(void)
 		bandwidth_estimate_end_measurement();
 }
 
-/* stores a bandwidth estimate in the observer, pinned between the observer's
-   minimum and 0x100000 (0x100000 and reliable when there is no estimate),
-   and restarts its bandwidth measurement */
+/* The observer limits the rate to a range from its configured minimum to 1,048,576 bits per second.
+   Without an estimate it treats the maximum as reliable. Each update resets the measurements
+   and adjusts the number of players voice can reach. */
 static inline void observer_pin_rate(s_network_observer *observer, long bandwidth, bool reliable)
 {
 	if (bandwidth == NONE)
@@ -240,7 +235,9 @@ static inline void observer_pin_rate(s_network_observer *observer, long bandwidt
 	network_observer_set_voice_capacities(observer);
 }
 
-// Works out the bandwidth and its level from the saved samples and gives it to the observer.
+// The estimate starts at the lower of the average peak and the average smoothed rate less a reserve.
+// Probes can supply a rate on their own or raise a measured rate in steps after the grace count.
+// The highest player count the rate supports sets the limit. Without an estimate the limit stays at 16.
 // @retail 0x7f410
 void bandwidth_estimate_recalculate(void)
 {
@@ -249,6 +246,7 @@ void bandwidth_estimate_recalculate(void)
 	bool measured = false;
 	if (!g_transport_and_bandwidth_globals.has_loaded_samples)
 	{
+		// Setting the flag before the recursive call limits the first load to one extra calculation.
 		memcpy(g_transport_and_bandwidth_globals.bandwidth_samples, global_preferences_globals.current.bandwidth_samples, sizeof(g_transport_and_bandwidth_globals.bandwidth_samples));
 		g_transport_and_bandwidth_globals.has_loaded_samples = true;
 		bandwidth_estimate_recalculate();

@@ -1,6 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
+/* The effects that change what a player sees: the fade of the whole screen to or from a color, the flash of
+   color, the kick and the shake of the camera with damage, and the shake that scripts start, with their
+   rumble. The type s_game_speed and the s_speed types hold these effects, not a speed. */
+
 #include "projection_storage.h"
-/* CAMERA_EFFECTS.CPP: the game speed (time dilation and camera shake) slots */
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -13,7 +16,14 @@
 #include "normalize3d.h"
 #include "axis_rotation.h"
 
-/* the result of the speed effects: the type, the amount and the shake */
+/* The settings of a kick (s_speed_bounds) in kick_parameters: 0 is the curve of the fade, 1 the angle and 2
+   the distance along the direction of the kick; lower and upper are the bounds of the random offset to the
+   side. The settings of a shake (s_speed_values): value 0 is the duration in seconds, 1 the curve of the
+   fade, 2 the distance, 3 the angle, 4 the curve of the wave, 5 the period of the wave in seconds and 6 the
+   share of the wave in the strength. The damage indicators (decay): 0 above, 1 left, 2 below, 3 right. */
+
+/* The color that lies over the screen now. amount is its strength from 0 to 1, and shake the color: scale is
+   alpha and vector red, green and blue. */
 struct s_speed_result
 {
 	long type;
@@ -24,7 +34,7 @@ struct s_speed_result
 byte g_screen_fade_uses_scenario_color;
 short g_camera_effects_flash_type_table[7] = { 0, 1, 2, 3, 4, 5, 6 };
 
-/* The seven mode pointers start with the name at g_camera_following_mode_name. */
+/* The names of the seven camera modes. They are stored in this way to match the original's data. */
 extern __declspec(align(4)) char const g_camera_following_mode_name[] = "following";
 
 struct s_camera_mode_names
@@ -71,7 +81,9 @@ static __forceinline bool local_player_present(long index)
 	return result;
 }
 
-// Advances fades and shake timers, dims damage indicators and clears effects for absent players.
+// Runs the effects for one tick. The damage indicators of each local player go dark in a quarter of a second,
+// and players who are not there lose their effects. damage_direction_intensity is a byte that can wrap around
+// below zero, as in the original.
 // @retail 0x153950
 void camera_effects_update(void)
 {
@@ -163,7 +175,8 @@ void camera_effects_update(void)
 
 void screen_fade_to_color(short seconds, real x, real y, real z);
 
-// Clears all camera effects and sets the initial screen color and fade for the current game.
+// Clears all effects for a new map. A campaign map starts with the screen all white if flag 0x80 of
+// the scenario is set, or else all black.
 // @retail 0x1538b0
 void camera_effects_initialize(void)
 {
@@ -188,7 +201,7 @@ void camera_effects_initialize(void)
 	}
 }
 
-// Cancels the screen color effect and its timer for a local player.
+// Ends the screen flash of a local player.
 // @retail 0x153b80
 void camera_effects_clear_flash(long index)
 {
@@ -205,7 +218,8 @@ void camera_effects_clear_flash(long index)
 void camera_effects_request_flash(s_speed_request *request, s_speed_slot *slot, real scale);
 void camera_effects_request_shake(s_speed_values *values, s_speed_slot *slot, real priority);
 
-// Increases a white flash, camera shake and rumble during the three-second countdown to damage.
+// Warns a player who blocks a teleporter, before the damage that follows after three seconds: a white flash,
+// a shake and rumble that grow with scale, the part of that time that has passed. It is called each tick.
 // @retail 0x153bd0
 void camera_effects_warn_of_damage(long index, real scale)
 {
@@ -234,7 +248,7 @@ void camera_effects_warn_of_damage(long index, real scale)
 	}
 }
 
-// Zeros both base rumble levels for the local user assigned to a player.
+// Stops the steady rumble of a player, which camera_effects_warn_of_damage starts.
 // @retail 0x153cd0
 void rumble_reset_motor_levels(long player_index)
 {
@@ -249,7 +263,8 @@ void rumble_reset_motor_levels(long player_index)
 	}
 }
 
-// Starts a timed fade from the specified color back to the game view.
+// Fades from a color back to the game. x, y and z are red, green and blue, and seconds is in thirtieths of a
+// second.
 // @retail 0x154220
 void screen_fade_from_color(real x, short seconds, real y, real z)
 {
@@ -270,7 +285,7 @@ void screen_fade_from_color(real x, short seconds, real y, real z)
 	g_screen_fade_uses_scenario_color = false;
 }
 
-// Fades the screen to the specified color and holds it there.
+// Fades to a color and stays there. The parameters are those of screen_fade_from_color.
 // @retail 0x1542a0
 void screen_fade_to_color(short seconds, real x, real y, real z)
 {
@@ -290,7 +305,8 @@ void screen_fade_to_color(short seconds, real x, real y, real z)
 	speed->start_time = time->game_time;
 }
 
-// Gets the current screen color and opacity, giving a global fade precedence over a local flash.
+// Gets the color over the screen of a local player and its strength. The fade of the whole screen goes before
+// the flash of the player.
 // @retail 0x154310
 void screen_fade_evaluate(long index, s_speed_result *result)
 {
@@ -359,7 +375,8 @@ void screen_fade_evaluate(long index, s_speed_result *result)
 	}
 }
 
-// Sets a random rotation axis and offset direction for the requested angle and distance.
+// Turns the matrix by an angle about a random axis and moves it by a distance in a random direction. An angle
+// or a distance of zero leaves that part of the matrix as it is.
 // @retail 0x1544e0
 void camera_shake_randomize_transform(transform4x3f *matrix, real distance, real angle)
 {
@@ -411,9 +428,10 @@ void camera_shake_randomize_transform(transform4x3f *matrix, real distance, real
 }
 
 union vector2f;
-real vector2f_signed_angle_between(vector2f const *a, vector2f const *b); /* src/vector_angle_and_perpendicular.cpp */
+real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
 
-// Starts a scaled screen flash unless a longer, higher priority flash takes precedence or the type is off.
+// Starts a screen flash for a local player, with its strength multiplied by scale. It does nothing for type
+// 0, or while a flash of higher priority has more time left than the new one lasts.
 // @retail 0x154d70
 void camera_effects_request_flash(s_speed_request *request, s_speed_slot *slot, real scale)
 {
@@ -434,7 +452,9 @@ void camera_effects_request_flash(s_speed_request *request, s_speed_slot *slot, 
 	slot->flags |= 1;
 }
 
-// Starts a camera kick relative to the view direction with a random perpendicular offset.
+// Starts a kick of the camera along a direction in the world, seen level and from where the player looks,
+// with a random offset to the side. A kick that still runs is replaced by a stronger or longer one. The first
+// test compares seconds with ticks, as in the original.
 // @retail 0x154df0
 void camera_effects_request_kick(long index, s_speed_bounds *bounds, s_speed_slot *slot, vector3f *direction, real priority)
 {
@@ -481,7 +501,7 @@ void camera_effects_request_kick(long index, s_speed_bounds *bounds, s_speed_slo
 	}
 }
 
-// Starts a timed camera shake if its duration or priority warrants replacing the current shake.
+// Starts a shake of the camera, unless the one that runs has as much time left and is as strong.
 // @retail 0x155240
 void camera_effects_request_shake(s_speed_values *values, s_speed_slot *slot, real priority)
 {
@@ -507,6 +527,8 @@ long sound_play_request(s_sound_request const *request, long tag_index);
 void rumble_player_play_effect(long player_index, long definition_index, long effect_index, real scale);
 void sound_effect_start_damage_track(long tag_index, long entry_index);
 
+/* The flash and rumble that a damage effect gives a player. type says for whom: 0 a player with shields, 1
+   one without, others both. */
 struct s_damage_screen_response
 {
     short type;
@@ -514,6 +536,7 @@ struct s_damage_screen_response
     s_speed_request request;
     byte unknown24[0x4c - 0x24];
 };
+/* the damage effect tag: its screen responses, camera kick, camera shake and sound */
 struct s_damage_feedback_definition
 {
     byte unknown00[0x14];
@@ -534,10 +557,9 @@ struct s_player_view_axes
 	vector3f up;
 };
 
-/* the cross and dot block: MSVC orders the operands of each product and sum by
-   its own expression keys, so the k row's parenthesized products, its forward.j
-   read through the forward pointer and the forward dot accumulated in two
-   statements give retail's operand orders (any other spelling flips one of them) */
+// Lets a local player feel damage. The flash takes its color and times from here, not from the tag: blue with
+// shields, red without. If directional is set, it also lights the indicators that point to the object at the
+// second long of owner, or only the one below for flag 0x100 of the tag.
 // @retail 0x153d10
 void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *owner, void *direction, long unused, real scale, real priority, bool directional)
 {
@@ -649,6 +671,7 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
                 vector3f delta = { target.x - origin.x, target.y - origin.y, target.z - origin.z };
                 vector3f cross;
                 vector3f relative;
+                /* The cross and dot products are written this way to match the original's code. */
                 cross.i = axes->forward.j * axes->up.k - axes->forward.k * axes->up.j;
                 cross.j = axes->forward.k * axes->up.i - axes->up.k * axes->forward.i;
                 cross.k = (axes->forward.i * axes->up.j) - (forward->j * axes->up.i);
@@ -685,8 +708,7 @@ void matrix4x3_from_euler_angles(real a, real b, real c, transform4x3f *out);
 int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 real curve_evaluate_periodic(short curve, real input);
 
-/* a random real in [0, 1] from the seed; the cast keeps its 1/65535 scale
-   apart from the caller's constants, as retail has it */
+/* A random number from 0 to 1. The cast is there to match the original's code. */
 static inline real camera_shake_random_fraction(dword *seed)
 {
 	return (real)(_random(seed, 0, 0) * (1.f / 65535.f));
@@ -699,7 +721,7 @@ static inline void point3f_set_coordinates(point3f *point, real x, real y, real 
 	point->x = x;
 }
 
-/* the rotation by the angle about the unit axis, with no translation */
+/* makes a matrix that turns by an angle about an axis of length 1, without moving */
 static __forceinline void matrix4x3_from_axis_angle(transform4x3f *matrix, vector3f const *axis, real angle)
 {
     real s = (real)sin(angle);
@@ -727,8 +749,7 @@ static __forceinline void matrix4x3_from_axis_angle(transform4x3f *matrix, vecto
     matrix->position.x = 0.0f;
 }
 
-/* a flag field read as word bits: retail reads these flags with a load, a
-   shift and a test of the low bit */
+/* the 16 bits of a word as separate flags */
 struct s_flag_word_bits
 {
 	word bit0 : 1;
@@ -749,7 +770,9 @@ struct s_flag_word_bits
 	word bit15 : 1;
 };
 
-// Applies global shake or the local directional kick and periodic shake to the view transform.
+// Moves the camera of a local player by its effects. While a script shakes the camera, the player's kick and
+// shake are left out. An effect that is new this tick has its full strength. The script's strengths for x and
+// y change places, as in the original.
 // @retail 0x1546f0
 void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matrix)
 {
@@ -775,10 +798,9 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
         s_random_globals *random = g_random_seeds;
         g_rumble_state->shake_scale = amount;
 #if GAME_BUILD
-        /* retail steps the seed three times before it reads any of the three
-           results, so the three angles share the last draw, and so do the
-           three offsets; a compiler that reads each result as it is drawn
-           gives every axis a draw of its own */
+        /* The original draws three random numbers before it reads any of them, so the three angles share the
+           last one, and so do the three offsets. The PC version keeps that; the code below would give each
+           axis a number of its own when built for the PC. */
         _random(&random->seed, 0, 0);
         _random(&random->seed, 0, 0);
         real shake = camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f;

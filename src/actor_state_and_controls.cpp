@@ -1,12 +1,13 @@
 // @flags /O2 /Ob1 /Gr
-/* ACTOR_STATE_AND_CONTROLS.CPP: an actor flag setter (called by the behaviors of
-   0x1a8000..0x1affff) */
+/* The state and the simple controls of an actor: its timers, its requests to lower the weapon, jump, boost or
+   throw a grenade, its alert state, whether it is active, and the orders of its squad. */
 
 #include "base_definitions.h"
 #include "ai_actor.h"
 #include "unit_requests.h"
 #include <string.h>
 
+/* The timers of an actor. The last vehicle (reference) and seat are remembered for vehicle_memory_ticks. */
 struct s_actor_timers_x
 {
 	byte field_000[0x2e8];
@@ -23,7 +24,8 @@ struct s_actor_timers_x
 	short combat_inactivity_ticks;
 };
 
-// Counts down actor timers, clears expired references and advances an elapsed time counter.
+// Counts down the actor's timers, clears the references that expire and counts the ticks without combat up to
+// 32767.
 // @retail 0x1e36d0
 void actor_update_timers(long actor_index)
 {
@@ -74,7 +76,8 @@ inline void actor_request_jump(long actor_index)
 	actor->unit_action_requests = flags | 2;
 }
 
-// Sets or clears the boost request unless the current vehicle prevents starting a boost.
+// Sets or clears the boost request. An actor in a vehicle that does not fly cannot ask for a boost while the
+// vehicle is in the air; the request then stays as it is.
 // @retail 0x1e4290
 inline void actor_set_boost(long actor_index, bool value)
 {
@@ -106,7 +109,8 @@ inline void actor_set_boost(long actor_index, bool value)
 void actor_end_prop_searches(long actor_index);
 void actor_forget_remembered_props(long actor_index);
 
-// Adjusts remembered props for the new alert state and resets the time spent in that state.
+// Sets an alert state from 0 to 3 and starts its time over; higher ones are ignored. At 0 and 1 the actor
+// forgets the props it only remembers, at 2 it ends the searches for them.
 // @retail 0x1e4500
 void actor_set_alert_state(long actor_index, short mode)
 {
@@ -128,7 +132,7 @@ void actor_set_alert_state(long actor_index, short mode)
 	}
 }
 
-/* a request with no arguments, written out where it is used */
+/* sends the unit a request without arguments */
 static __forceinline bool unit_request_simple(long type, long unit_index)
 {
 	s_unit_request request;
@@ -137,7 +141,7 @@ static __forceinline bool unit_request_simple(long type, long unit_index)
 	return unit_request_dispatch(unit_index, &request);
 }
 
-// Requests a grenade throw and saves the current tick if the unit accepts.
+// Requests a grenade throw and saves the time of it if the unit accepts.
 // @retail 0x1e4310
 bool actor_request_grenade_throw(long actor_index)
 {
@@ -151,7 +155,8 @@ bool actor_request_grenade_throw(long actor_index)
 	return result;
 }
 
-// Clears a reference to the removed actor and notifies each running behavior of the removal.
+// Clears the reference to a removed actor, whose actor index object_index is, and tells each running
+// behavior. Only the first four levels get their slot.
 // @retail 0x1e1740
 void actor_on_actor_removed(long actor_index, long object_index)
 {
@@ -170,6 +175,7 @@ void actor_on_actor_removed(long actor_index, long object_index)
 
 #include "ai_object_iterators.h"
 
+/* the object fields that the tests for activation read */
 struct s_actor_object_query
 {
 	long definition_index;
@@ -193,6 +199,7 @@ PRIVATE inline s_actor_object_query *actor_query_object(long index)
 	return (s_actor_object_query *)ai_object_get(index);
 }
 
+/* the outermost parent of an object */
 PRIVATE inline long actor_query_root(long index)
 {
 	long result = NONE;
@@ -204,6 +211,7 @@ PRIVATE inline long actor_query_root(long index)
 	return result;
 }
 
+/* whether bits 7 and 18 of the object's flags are both clear */
 PRIVATE inline bool actor_query_enabled(long index)
 {
 	s_actor_object_query *object = actor_query_object(index);
@@ -245,7 +253,8 @@ bool actor_can_activate(long actor_index)
 
 void clump_wake(long clump_index);
 
-// Activates or deactivates the actor, waking its clump if needed and updating the active count.
+// Activates or deactivates the actor, which wakes a sleeping clump or saves the time, and keeps the count of
+// active actors. Returns false only for an actor that cannot be activated.
 // @retail 0x1e11b0
 bool actor_change_activation(long actor_index, bool active)
 {
@@ -275,7 +284,8 @@ bool actor_change_activation(long actor_index, bool active)
  return result;
 }
 
-// Checks whether an eligible actor has a unit or swarm member rooted in a cluster from the supplied set.
+// Checks whether an actor that can be activated has its unit, or a creature of its swarm, in one of the
+// clusters whose bits are set.
 // @retail 0x1e12b0
 bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
 {
@@ -319,6 +329,8 @@ bool actor_toggle_unit_cloaking(long actor_index, bool flag);
 void __stdcall actor_claim_firing_position(long actor_index, s_reference reference);
 void dynamic_firing_points_set_owner(long actor_index, long owner_index);
 
+/* An order of the scenario, as far as a single actor carries it out. mode is an alert state plus one, or 0.
+   */
 struct s_actor_options
 {
  byte field_0[0x24];
@@ -326,7 +338,9 @@ struct s_actor_options
  short mode;
 };
 
-// Applies squad orders for alertness, camouflage and behavior, clearing prior assignments.
+// Applies the squad's order, or clears the previous one if options is null. Flag bit 6 turns on camouflage,
+// bit 7 close approach, and bit 8 keeps the actor out of vehicles: it leaves the one it is in unless it
+// runs a command script. The actor also gives up its firing position and its dynamic firing points.
 // @retail 0x1e4570
 void actor_apply_squad_orders(long actor_index, const s_actor_options *options)
 {

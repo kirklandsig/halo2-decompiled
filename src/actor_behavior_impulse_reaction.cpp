@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
+/* The impulse reaction behavior (type 0x80): a strong impulse briefly puts the actor in a reaction pose. */
 #include "base_definitions.h"
 #include "slot_handler.h"
 
-/* slot type 0x80 */
-
+/* The behavior's state: the ticks left and the direction of the impulse. */
 struct s_slot_80
 {
 	s_slot_header header;
@@ -13,7 +13,7 @@ struct s_slot_80
 	byte unknown1c[0x40 - 0x1c];
 };
 
-/* the bounds of the actor's tag (character_vitality_settings_get) */
+/* The part of the character's vitality settings read here: the bounds of the reaction time in seconds. */
 struct s_bounds_view
 {
 	byte unknown00[0x54];
@@ -23,7 +23,7 @@ struct s_bounds_view
 
 long character_vitality_settings_get(long index);
 
-// Returns priority three if the actor has received an impulse above its reaction threshold.
+// Returns priority three if the actor has received an impulse above its character's reaction threshold.
 // @retail 0x1b7740
 short __stdcall actor_behavior_impulse_priority(long actor_index)
 {
@@ -36,7 +36,7 @@ short __stdcall actor_behavior_impulse_priority(long actor_index)
 
 static __forceinline long real_to_long(real value);
 
-// Saves the impulse direction and uses its strength to scale a random reaction duration.
+// Saves the impulse direction; its strength scales the random part of the time above the lower bound.
 // @retail 0x1b7770
 bool __stdcall actor_behavior_impulse_start(long actor_index, s_slot *slot)
 {
@@ -69,7 +69,7 @@ void __stdcall actor_behavior_impulse_tick(long actor_index, s_slot *slot)
 	state->ticks--;
 }
 
-// Requests the reaction pose, prevents firing and uses the impulse direction if it points ahead.
+// Requests the reaction pose, prevents firing and moves the actor along the impulse if it points ahead.
 // @retail 0x1b7860
 void __stdcall actor_behavior_impulse_shake_set_pose(long actor_index, s_slot *slot)
 {
@@ -101,7 +101,7 @@ short __stdcall actor_behavior_impulse_evaluate(long actor_index, s_slot *slot, 
 
 long g_actor_behavior_impulse_mask = 0x7ff;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_impulse_mask
+// The mask stays zero until g_actor_behavior_impulse_mask is copied in at start-up.
 s_slot_handler_2 g_actor_behavior_impulse_reaction =
 {
 	{

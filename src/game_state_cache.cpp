@@ -1,8 +1,6 @@
 // @flags /O2 /Gr
-/* GAME_STATE_CACHE.CPP: the game state's memory and its two copies on the
-   utility drive: game_state_memory.cpp allocates the memory here, and saves it to
-   (and reads it back from) the cache file of one of two slots, through a
-   block of the texture cache when one is free. */
+/* The memory of the game state and its two saved copies in cache files. A copy is written in the background
+   from memory borrowed from the texture cache; when none is free, the game waits for the write instead. */
 
 #include "base_definitions.h"
 #include "async.h"
@@ -20,12 +18,13 @@ long texture_cache_borrow_memory_with_timeout(long type, long size, long user_da
 void texture_cache_take_back_block(long address);
 void sound_system_update_while_waiting(void);
 
-/* the name of a slot's cache file */
+/* the path of a cache file, with the number of its slot */
 char const *g_game_state_cache_path_format = g_game_state_cache_path_template;
 
 bool g_game_state_cache_allocated;
 s_game_state_cache g_game_state_cache;
 
+// Allocates the game state as one block: cpu_size bytes followed by gpu_size bytes.
 // @retail 0x214f10
 void *game_state_cache_allocate(long cpu_size, long gpu_size)
 {
@@ -38,6 +37,8 @@ void *game_state_cache_allocate(long cpu_size, long gpu_size)
 	return memory;
 }
 
+// Opens or creates the cache files of both slots and makes each 0x40b000 bytes long, which is more than the
+// 0x3fe000 bytes of the game state.
 // @retail 0x214f80
 void game_state_cache_files_open(void)
 {
@@ -45,9 +46,7 @@ void game_state_cache_files_open(void)
 	{
 		char path[200];
 		bool volatile done;
-		/* the read's result is written by the worker thread, so retail keeps
-		   the flag in memory: it stores the handle test and reads the byte
-		   back before branching on it */
+		/* volatile because the thread that does the file work stores the result of the resize here */
 		bool volatile success;
 
 		string_format_bounded(path, sizeof(path), g_game_state_cache_path_format, i);
@@ -82,7 +81,7 @@ void game_state_cache_files_close(void)
 	g_game_state_cache.files_open = false;
 }
 
-/* the write from the texture cache block has finished: give the block back */
+/* Ends a background write: notes whether all of it was written and gives the borrowed memory back. */
 static __forceinline void game_state_cache_write_finish(void)
 {
 	g_game_state_cache.slot_valid[g_game_state_cache.slot] = g_game_state_cache.bytes_written == g_game_state_cache.size;
@@ -90,6 +89,7 @@ static __forceinline void game_state_cache_write_finish(void)
 	g_game_state_cache.lock = 0;
 }
 
+// The texture cache's update callback for the borrowed memory: gives it back once the write is done.
 // @retail 0x215140
 void __stdcall game_state_cache_lock_update(void *address, long user_data)
 {
@@ -99,6 +99,8 @@ void __stdcall game_state_cache_lock_update(void *address, long user_data)
 	}
 }
 
+// The texture cache's release callback for the borrowed memory: waits until the write is done, then gives it
+// back. Also called here to finish a write before the next read or write.
 // @retail 0x215180
 void __stdcall game_state_cache_lock_release(void *address, long user_data)
 {
@@ -115,7 +117,9 @@ void __stdcall game_state_cache_lock_release(void *address, long user_data)
 	}
 }
 
-
+// Writes the game state to the cache file of a slot. With memory borrowed from the texture cache it writes a
+// copy in the background, at a lower priority. Without it writes the game state itself and waits, keeping the
+// sound going. The slot is not valid until all of it is written.
 // @retail 0x2151f0
 void game_state_cache_write(short slot)
 {
@@ -152,6 +156,8 @@ void game_state_cache_write(short slot)
 	}
 }
 
+// Reads the game state back from the cache file of a slot and waits for it. False when the slot holds no
+// complete copy or the read comes back short.
 // @retail 0x2152e0
 bool game_state_cache_read(short slot)
 {

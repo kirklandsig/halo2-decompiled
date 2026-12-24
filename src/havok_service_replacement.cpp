@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
-// Havok service replacement: release the previous singleton before installing
-// its replacement. The allocator uses a long reference count; the other
-// services use the sized-reference header and the game's release callback.
+// Havok releases each shared service before storing its replacement without taking another reference.
+// The allocator uses a 32-bit reference count. The error handler, output stream pair and stream factory
+// use the 16-bit count in the header that also stores the allocation size.
 #include "havok_memory_pools.h"
 #include "havok_sized_reference.h"
 
@@ -12,6 +12,7 @@ extern c_havok_output_stream_source *g_havok_output_streams;
 c_sized_reference_base *g_havok_stream_factory;
 bool __cdecl havok_object_is_cache_resident(long value);
 
+// The game's cache check keeps the last reference to a resident service alive.
 static void release_service(c_sized_reference_base *service)
 {
 	--service->reference_count;
@@ -24,7 +25,6 @@ static void release_service(c_sized_reference_base *service)
 	}
 }
 
-// Releases the shared allocator and puts another in its place.
 // @retail 0x2d6fe0
 void __cdecl havok_set_memory_allocator(c_havok_abstract_allocator *replacement)
 {
@@ -33,7 +33,6 @@ void __cdecl havok_set_memory_allocator(c_havok_abstract_allocator *replacement)
 	g_havok_memory_allocator = (c_allocator *)replacement;
 }
 
-// Releases the shared error handler and puts another in its place.
 // @retail 0x2d73f0
 void __cdecl havok_set_error_handler(c_havok_error_handler_interface *replacement)
 {
@@ -42,7 +41,6 @@ void __cdecl havok_set_error_handler(c_havok_error_handler_interface *replacemen
 	g_havok_error_handler = replacement;
 }
 
-// Releases the shared pair of output streams and puts another in its place.
 // @retail 0x2d7460
 void __cdecl havok_set_output_streams(c_havok_output_stream_source *replacement)
 {
@@ -51,7 +49,6 @@ void __cdecl havok_set_output_streams(c_havok_output_stream_source *replacement)
 	g_havok_output_streams = replacement;
 }
 
-// Releases the shared stream factory and puts another in its place.
 // @retail 0x2d74d0
 void __cdecl havok_set_stream_factory(c_sized_reference_base *replacement)
 {

@@ -1,3 +1,7 @@
+// The catalog lists built-in and stored saves and manages game variants.
+// File indices pack the type into bits 0 to 3, the device into 4 to 7 and the slot into 8 to 20.
+// Bit 21 marks built-in files. Bits 22 to 30 hold the cache generation.
+
 #include "base_definitions.h"
 #include "game_variant_validation.h"
 #include "saved_game_storage.h"
@@ -49,7 +53,7 @@ bool saved_game_has_name_change(long file_index, word const *name)
 	return result;
 }
 
-// Appends a file location to the device list if space remains and returns its slot through the output pointer.
+// If the device list has room, appends the location and returns its slot through the output pointer.
 // @retail 0x216990
 bool saved_game_storage_add_location(long unit, c_location_record const *record, long *index)
 {
@@ -68,7 +72,7 @@ bool saved_game_storage_add_location(long unit, c_location_record const *record,
 	return result;
 }
 
-/* removes a file's entry from its storage device's list in the cache */
+// Removing a location shifts every later slot on the same device down by one.
 // @retail 0x2169e0
 void saved_game_storage_remove_location(long file_index)
 {
@@ -236,7 +240,7 @@ void __stdcall saved_game_add_builtin_variant(s_game_variant const *variant)
 #include "array_sort.h"
 bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter);
 
-// Tests whether the first file sorts after the second, placing built-ins last and ordering each group by index.
+// Sorts stored files before built-ins and orders each group by file index.
 // @retail 0x2163d0
 bool __stdcall saved_game_compare_file_indices(long first, long second, void const *context)
 {
@@ -265,7 +269,6 @@ void __stdcall saved_game_list_by_type(long controller, long type, word *capacit
 			char drive_letter;
 			if (memory_unit_get_drive_letter(unit, &drive_letter))
 			{
-				/* walks the memory unit's list of files */
 				s_saved_game_location_iterator iterator;
 				iterator.table = &saved_game_storage_get_cache()->locations + unit;
 				iterator.index = 0;
@@ -327,6 +330,7 @@ bool game_variant_load(long file_index, s_game_variant *variant)
 	bool result = false;
 	if (file_index != NONE && saved_game_file_read_blocking(file_index, variant, sizeof(*variant)))
 	{
+		// The union is written this way to match the original's code.
 		union
 		{
 			s_game_variant value;
@@ -375,7 +379,6 @@ bool __stdcall game_variant_find_by_name(word const *name, s_game_variant *varia
 	}
 	return result;
 }
-
 
 struct s_matchmaking_ruleset_entry { word const *name; long index; long type; };
 PRIVATE s_matchmaking_ruleset_entry const g_matchmaking_ruleset_table[28] =
@@ -501,7 +504,6 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
     }
 }
 
-
 #include <xtl.h>
 
 void sound_system_update_while_waiting(void);
@@ -532,12 +534,10 @@ bool saved_game_get_directory(long file_index, char *path)
     return result;
 }
 
-
-
 char *saved_game_storage_get_root(long memory_unit, char *buffer, short capacity);
 bool saved_game_format_display_name(long type, wchar_t *name, wchar_t const *display_name, long language);
 
-// Deletes a save from its storage device and removes the cached location.
+// Removes the cached location even if the device is unavailable or deletion fails.
 // @retail 0x215e60
 void __stdcall saved_game_file_remove_from_storage(long file_index)
 {
@@ -550,8 +550,8 @@ void __stdcall saved_game_file_remove_from_storage(long file_index)
             s_saved_game_file_location location;
             byte unknown40[4];
             s_saved_game_name name;
-        } local_0;
-        s_saved_game_file_location &location = local_0.location;
+        } save_record;
+        s_saved_game_file_location &location = save_record.location;
         location.name[0] = 0;
         location.display_name[0] = 0;
         if (saved_game_file_get_location(file_index, &location))
@@ -562,18 +562,17 @@ void __stdcall saved_game_file_remove_from_storage(long file_index)
                 char drive;
                 if (memory_unit_get_drive_letter(unit, &drive))
                 {
-                    local_0.name.text[0] = 0;
+                    save_record.name.text[0] = 0;
                     long type = file_index & 15;
                     long const &kept = type;
-                    local_0.name.fill(kept, location.display_name, location.language);
-                    XDeleteSaveGame(saved_game_storage_get_root(unit, root, 8), local_0.name.text);
+                    save_record.name.fill(kept, location.display_name, location.language);
+                    XDeleteSaveGame(saved_game_storage_get_root(unit, root, 8), save_record.name.text);
                 }
             }
             saved_game_storage_remove_location(file_index);
         }
     }
 }
-
 
 #include "files.h"
 
@@ -609,8 +608,8 @@ long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
                     {
                         s_saved_game_file_location location;
                         byte unknown40[4];
-                    } local_0;
-                    s_saved_game_file_location &location = local_0.location;
+                    } new_entry;
+                    s_saved_game_file_location &location = new_entry.location;
                     memset(&location, 0, sizeof(location));
                     char path[256];
                     path[0] = 0;
@@ -659,7 +658,6 @@ long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
     return result;
 }
 
-
 struct s_saved_game_read;
 struct s_saved_game_file_task;
 char *string_append_suffix(char *path, const char *suffix);
@@ -698,22 +696,24 @@ bool __stdcall saved_game_auxiliary_write_begin(long file_index, void const *hea
 
 bool saved_game_file_read_synchronous(long file_index, void *buffer, long size, wchar_t *display_name);
 
-// Validates the variant and waits for a copy to be saved, returning success immediately if no file is given.
+// With no file selected, this succeeds immediately. Otherwise it validates the variant and saves a copy.
 // @retail 0x212ec0
-bool game_variant_store(s_game_variant *arg_0, long arg_1)
+bool game_variant_store(s_game_variant *variant, long file_index)
 {
-    long const *local_0 = &arg_1;
-    bool local_1 = true;
-    if (*local_0 != NONE)
+    long const *selected_file = &file_index;
+    bool success = true;
+    if (*selected_file != NONE)
     {
-        game_variant_validate_or_reset(arg_0);
+        game_variant_validate_or_reset(variant);
+        // The union is written this way to match the original's code.
         union
         {
             s_game_variant motion_sample;
             unsigned __int64 field_8[0x130 / 8];
-        } local_2;
-        local_2.motion_sample = *arg_0;
-        local_1 = saved_game_file_read_synchronous(*local_0, &local_2.motion_sample, sizeof(local_2), arg_0->name);
+        } copy;
+        copy.motion_sample = *variant;
+        // Despite its name, saved_game_file_read_synchronous waits for a write.
+        success = saved_game_file_read_synchronous(*selected_file, &copy.motion_sample, sizeof(copy), variant->name);
     }
-    return local_1;
+    return success;
 }

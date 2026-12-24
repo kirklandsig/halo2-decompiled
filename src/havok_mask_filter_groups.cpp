@@ -1,31 +1,29 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a table of 32 masks, one per group,
-// saying which groups each group pairs with.
-
+// Each of the 32 collision groups has a mask of the groups it can collide with.
 #include "pair_filter_class.h"
 
-// pairs every group in one set of groups with every group in the other
+// Enable every pair across the two masks in both directions. A group in both masks can hit itself.
 // @retail 0x2df950
-void c_havok_collision_group_filter::havok_mask_filter_enable_groups(long arg_0, long arg_1)
+void c_havok_collision_group_filter::havok_mask_filter_enable_groups(long group_mask, long other_group_mask)
 {
 	for (int i = 0; i < 32; i++)
 	{
 		unsigned long bit = 1 << i;
-		if (arg_0 & bit)
+		if (group_mask & bit)
 		{
-			enabled[i] |= arg_1;
+			enabled[i] |= other_group_mask;
 		}
-		if (arg_1 & bit)
+		if (other_group_mask & bit)
 		{
-			enabled[i] |= arg_0;
+			enabled[i] |= group_mask;
 		}
 	}
 }
 
-// unpairs two groups
+// Disable one pair in both directions. The arguments are group indices from 0 to 31.
 // @retail 0x2df990
-void c_havok_collision_group_filter::havok_mask_filter_disable_pair(long arg_0, long arg_1)
+void c_havok_collision_group_filter::havok_mask_filter_disable_pair(long group, long other_group)
 {
-	enabled[arg_0] &= ~(1 << arg_1);
-	enabled[arg_1] &= ~(1 << arg_0);
+	enabled[group] &= ~(1 << other_group);
+	enabled[other_group] &= ~(1 << group);
 }

@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* AI_VEHICLE_EVENTS.CPP: what the ai does when units and players act (called
-   from the unit code) */
+/* What the ai does when an actor or a player gets into or out of a vehicle and when a vehicle's driver
+   changes. It asks for dialogue, keeps seats for players and sorts out the squads and teams of the actors. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -56,7 +56,8 @@ void ai_actor_vehicle_exit_started(long actor_index)
 	}
 }
 
-/* a player's unit got into a vehicle */
+/* Gives up the seat kept for a player who has got into a vehicle and asks for a line of dialogue (0x66),
+   unless the player boarded it by force. */
 // @retail 0x1bbc00
 void ai_player_vehicle_entered(long player_index, long vehicle_index)
 {
@@ -88,7 +89,8 @@ void ai_player_vehicle_entered(long player_index, long vehicle_index)
 
 static __forceinline long real_to_long(real value);
 
-// Keeps the seat for a player who got out for ten seconds and tells the actors still aboard.
+// Keeps the seat of a player who has got out for ten seconds, which run only while the player is away from
+// the vehicle, and makes the actors still aboard pay attention to the player for two seconds.
 // @retail 0x1bbcc0
 void ai_player_vehicle_exited(long player_index, long vehicle_index, long seat_index)
 {
@@ -137,13 +139,16 @@ void ai_player_vehicle_exited(long player_index, long vehicle_index, long seat_i
 	}
 }
 
-
 void actor_reassign_squad_membership(long actor_index, short squad_index);
 real squad_get_nearest_area_distance(long squad_index, long actor_index, short mode);
 void dynamic_firing_points_set_owner(long actor_index, long owner_index);
 __declspec(noinline) bool vehicle_is_overturned(long object_index);
 
-// Returns an actor that got out to a squad near it, and notes the vehicle and seat it left.
+// Finds a squad for an actor that has got out of a vehicle. It goes back to the squad it came from (+0x28) if
+// its character says so for this vehicle or if that squad has an area within 3 world units. If not, it stays
+// with the vehicle's squad when that has an area within 3, or else waits ten seconds (+0x2c) and then joins a
+// squad nearby (+0x3c, actor_update_squad_reassignment). A fixed gun (movement class 6) that is attached to
+// nothing changes no squads. The actor remembers the vehicle and the seat for 15 seconds.
 // @retail 0x1bba70
 void ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_index)
 {
@@ -194,7 +199,9 @@ long __stdcall actor_initialize_unit_controller(long entry_index, long squad_ind
 bool actor_change_activation(long actor_index, bool active);
 void actor_assign_allegiance(long actor_index, short team);
 
-// Gives the vehicle's mounted units actors on the new driver's team, and drops those of another team.
+// Gives the units mounted on a vehicle, but not its riders, actors on the team of the new driver if their tag
+// names a character (+0x138). Actors of another team are released first. Without a driver (+0x248) all are
+// released.
 // @retail 0x1bbdf0
 void ai_vehicle_driver_changed(long object_index)
 {

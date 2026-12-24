@@ -1,6 +1,5 @@
 // @flags /O1 /Gr
-/* FIRST_PERSON_MEMORY.CPP: a caller optimized for size (/O1), which calls
-game_state_reserve_block rather than inlining it. */
+/* The memory of the first person weapons, which lies in the game state. */
 
 #include "base_definitions.h"
 #include "first_person_storage.h"
@@ -8,7 +7,8 @@ game_state_reserve_block rather than inlining it. */
 
 void *g_first_person_orientation_memory;
 
-// Allocates the first person state of the four local users and the buffers for their node orientations.
+// Reserves the first person state of the four local users (0x20cc bytes each) and the buffers for the node
+// orientations of their two weapons (0x1000 bytes each).
 // @retail 0x165cc3
 void first_person_weapons_allocate(void)
 {

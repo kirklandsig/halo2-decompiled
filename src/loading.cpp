@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* LOADING.CPP: the map the game wants next and the loading screen that waits
-   for a map to be copied to the utility drive (0x163680..0x163b60; campaign_get_next_map_path,
-   the multiplayer map named by the game options, is in frustum_projection.cpp).
-   The map file states are cache_copy_requests.cpp's. */
+/* The game copies maps from disc to the utility drive ahead of play.
+   If a needed map is still missing, the loading screen keeps the network session
+   running while the game waits for the copy. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -10,7 +9,6 @@
 #include <xtl.h>
 #include "cache_copy_globals.h"
 
-/* cache_copy_requests.cpp */
 long map_location_get(char const *map_name);
 long cache_copy_current_priority(char const *map_name);
 long cache_copy_queued_priority(char const *map_name);
@@ -20,7 +18,8 @@ bool map_names_equal(char const *map_name, char const *other_map_name);
 bool cache_copy_advance(void);
 bool cache_copy_is_pending(real *progress);
 
-
+/* map_location_get returns _map_location_open when the cache holds the map.
+   The value _map_location_copied means the map has failed three copy attempts. */
 enum
 {
 	_map_location_none = 0,
@@ -30,7 +29,6 @@ enum
 	_map_location_copied
 };
 
-/* the map to load next (163680) */
 struct s_map_load_request
 {
 	char const *map_name;
@@ -38,14 +36,12 @@ struct s_map_load_request
 	bool copy_only;
 };
 
-/* the scenario, as read here */
 struct s_loading_scenario_view
 {
 	byte unknown00[0x10];
 	short type;
 };
 
-/* the network session (network_session_records.h), as read here */
 struct s_network_session_state_view
 {
 	byte unknown00[0x741c];
@@ -77,7 +73,6 @@ void render_draw_interface_only(void);
 void back_buffer_swap(long a, long b);
 void loading_progress_frame_draw(real progress);
 
-/* the maps the game keeps on the utility drive */
 extern char const g_map_introduction_path_literal[];
 extern char const g_map_campaign_shared_path_literal[];
 extern char const g_map_shared_path_literal[];
@@ -91,10 +86,14 @@ char const *g_loading_awaited_map_name;
 
 extern bool g_network_subsystems_running;
 extern c_packet_link *g_network_packet_transport;
-#if !GAME_BUILD // a field of the input record in the whole game (globals.h)
+#if !GAME_BUILD
+// The PC version stores this timer in the gamepad record so input_gamepad_state_initialize
+// clears both together.
 extern dword g_input_gamepad_change_grace_start_time;
 #endif
 
+// The main menu and shared map come first. In the menu or with no scenario loaded, selecting
+// level 1 gives the introduction priority over the shared campaign map unless a session supplies a map.
 // @retail 0x163680
 bool map_load_request_get(s_map_load_request *request)
 {
@@ -122,6 +121,7 @@ bool map_load_request_get(s_map_load_request *request)
 	{
 		short type = scenario->type;
 
+		// The flag named multiplayer identifies the menu scenario.
 		multiplayer = type == 2;
 		campaign = type == 0;
 	}
@@ -149,6 +149,7 @@ bool map_load_request_get(s_map_load_request *request)
 		}
 		else if (multiplayer && !should_cache_intro && cache_copy_priority(g_map_introduction_path) == 4)
 		{
+			// The introduction can finish at low priority once the menu no longer needs it.
 			result.map_name = g_map_introduction_path;
 			result.copy_only = should_cache_intro;
 			result.priority = 0;
@@ -186,9 +187,11 @@ bool map_load_request_get(s_map_load_request *request)
 	return result.map_name != NULL;
 }
 
-/* retail calls this out of line from both of its callers (main_loop_run_frame, map_request_and_wait) */
+/* The separate calls from main_loop_run_frame and map_request_and_wait match the original's code. */
 __declspec(noinline) void map_load_request_update(void);
 
+// A copy_only request applies only to a missing map. Other requests can change the priority
+// of a queued or active copy.
 // @retail 0x163820
 void map_load_request_update(void)
 {
@@ -210,7 +213,7 @@ void map_load_request_update(void)
 	}
 }
 
-// Tells whether no map is being copied to the utility drive or waiting for it.
+// A queued map keeps the copier busy even between transfers.
 // @retail 0x163870
 bool map_copy_is_idle(void)
 {
@@ -228,7 +231,7 @@ static inline bool loading_bink_playing(void)
 	return g_movie_player_state.movie && g_movie_player_state.initialized;
 }
 
-/* keeps the network and the screen alive while the loading screen waits */
+/* While the intro plays, the game processes network traffic and draws the interface over the movie. */
 static __forceinline void loading_screen_idle(void)
 {
 	if (g_network_subsystems_running)
@@ -246,8 +249,7 @@ static __forceinline void loading_screen_idle(void)
 	back_buffer_swap(0, 0);
 }
 
-/* cache_copy_priority (cache_copy_requests.cpp), which retail inlines here but
-   calls from map_load_request_get */
+/* Inlining cache_copy_priority only in map_request_and_wait matches the original's code. */
 static inline long cache_copy_priority_inlined(char const *map_name)
 {
 	long result = cache_copy_current_priority(map_name);
@@ -259,7 +261,9 @@ static inline long cache_copy_priority_inlined(char const *map_name)
 	return result;
 }
 
-// Asks for a map to be copied to the utility drive and, in mode 2, shows the loading screen until it is there.
+// Modes 0 and 1 request a minimum priority of 0 or 1 and return immediately.
+// Mode 2 requests at least priority 2 and shows the intro or copy progress while it waits.
+// Only mode 2 returns false after three failed attempts to copy the map.
 // @retail 0x163890
 bool __stdcall map_request_and_wait(char const *map_name, long mode)
 {
@@ -327,6 +331,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 					progress = 0.0f;
 				}
 				map_load_request_update();
+				// A higher priority request can displace the awaited map from the queue.
 				if (map_location_get(map_name) == _map_location_none)
 				{
 					map_copy_request(map_name, priority);
@@ -350,6 +355,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 
 			g_input_gamepad_change_grace_start_time = GetTickCount();
 			input_update_all();
+			// Once the wait ends, the player can skip the rest of the intro.
 			g_movie_player_state.can_skip = 1;
 			while (loading_bink_playing())
 			{
@@ -369,6 +375,8 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 	return result;
 }
 
+// The progress code is 0 for a missing map, 1 for a queued or active copy, 2 for a cached map
+// and 3 after three failed attempts.
 // @retail 0x163b20
 long map_location_progress_get(char const *map_name)
 {
@@ -397,7 +405,7 @@ long map_location_progress_get(char const *map_name)
 	return result;
 }
 
-// Tells whether the campaign's next map is still missing, queued or being copied to the utility drive.
+// A missing map counts as pending even before it enters the queue. Three failed copies end the wait.
 // @retail 0x163b60
 bool campaign_next_map_is_pending(void)
 {

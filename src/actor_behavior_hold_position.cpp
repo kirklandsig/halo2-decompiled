@@ -1,11 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
+/* Holding a firing position (behavior 5), and the standby group for actors that are not alert (0x6a) with a
+   trigger of its own that never fires (0x6e). */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "actor_firing_position_request.h"
 #include "firing_position_ownership.h"
 
-/* slot type 5, the slot test 0x6e and the slot group 0x6a */
-
+/* The state of the behavior. The start sets position mode 3 unless custom settings were given. */
 struct s_slot_05
 {
 	s_slot_header header;
@@ -36,7 +38,7 @@ bool __stdcall actor_behavior_hold_position_start(long actor_index, s_slot *slot
 	return true;
 }
 
-// Ends when the actor arrives if the behavior was set to stop there.
+// Ends when the actor arrives, if the behavior was set to end there.
 // @retail 0x1b1f30
 short __stdcall actor_behavior_hold_position_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -48,7 +50,8 @@ short __stdcall actor_behavior_hold_position_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Allows fire on a visible target and enables idle animations otherwise.
+// Aims and fires at a visible target. Otherwise the actor lowers its weapon and may play idle animations; it
+// still aims at a lost target while the threat level is 5 or more or the search for it has failed.
 // @retail 0x1b21f0
 void __stdcall actor_behavior_hold_position_control(long actor_index, s_slot *slot)
 {
@@ -89,7 +92,8 @@ void __stdcall actor_behavior_hold_position_control(long actor_index, s_slot *sl
 	actor->wants_weapon_lowered = true;
 }
 
-// Clears the saved firing position on a full reset or when the position is temporary.
+// Clears the saved firing position when position claims are released: always, or with active set only when it
+// is a temporary one (bit 0x8000).
 // @retail 0x1b22e0
 void __stdcall actor_behavior_hold_position_forget(long actor_index, s_slot *slot, bool active)
 {
@@ -99,14 +103,14 @@ void __stdcall actor_behavior_hold_position_forget(long actor_index, s_slot *slo
 		state->reference = g_firing_position_none;
 }
 
-// Returns no behavior whenever the trigger is tested.
+// Never starts a behavior.
 // @retail 0x1b2300
 short __stdcall actor_behavior_never_trigger(long actor_index, s_slot *slot)
 {
 	return g_actor_behavior_result_none;
 }
 
-// Sets the actor to an intermediate level of awareness when the standby group starts.
+// Sets the actor to activity mode 3 when the standby group starts.
 // @retail 0x1b2310
 bool __stdcall actor_behavior_standby_start(long actor_index, s_slot *slot)
 {
@@ -129,7 +133,8 @@ s_slot_handler_0 g_actor_behavior_never_trigger =
 	0x6e, 0, NONE, -2, 0, actor_behavior_never_trigger
 };
 
-/* the children of slot group 0x6a */
+/* The children of the standby group: the trigger that never fires, patrol, squad area, hold position and
+   idle. */
 s_slot_child g_actor_behavior_standby_child_table[5] =
 {
 	{0x6e, 1, NONE, {0}, 0, 0, 0},
@@ -139,9 +144,10 @@ s_slot_child g_actor_behavior_standby_child_table[5] =
 	{2, 1, NONE, {0}, 0, 0, 0},
 };
 
+// Alert states 0 and 1 (bits 0 and 1), on foot or in any seat (bits 10 to 12). The handler gets this mask at
+// startup, as in the original.
 long g_actor_behavior_standby_mask = 0x1c03;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_standby_mask
 s_slot_handler_1 g_actor_behavior_standby =
 {
 	{
@@ -158,6 +164,7 @@ bool firing_position_is_in_history(long actor_index, s_reference reference);
 bool actor_is_following_path(long actor_index);
 real actor_get_arrival_radius(long actor_index);
 
+/* The same state without the header, as actor_behavior_hold_position_move reads it. */
 struct s_slot_05_data
 {
     byte needs_new_position;
@@ -170,7 +177,11 @@ struct s_slot_05_data
     byte unknown0c[0x34 - 0xc];
 };
 
-// Dword alignment for the selected reference reproduces all 634 retail bytes.
+// Keeps the actor at its firing position and finds a new one when needed. In mode 3 that is when it has none,
+// when its position is not in an area open to its squad, or when it has strayed from it without a path; the
+// squared distance is compared with twice the arrival radius, as in the original. The saved position is
+// preferred while it is still good. Swarms and actors riding along do not move. The union makes the reference
+// aligned as a dword to match the original's code.
 // @retail 0x1b1f70
 bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot)
 {

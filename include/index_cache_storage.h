@@ -1,3 +1,6 @@
+// The first-person renderer groups visible geometry by light. Each of eight lights
+// can refer to 32 entries, and a separate list gives the indices for the current view.
+
 #ifndef INDEX_CACHE_STORAGE_H
 #define INDEX_CACHE_STORAGE_H
 
@@ -28,9 +31,9 @@ struct s_render_index_cache_block
     short unknown406;
 };
 
-// The 0x408-byte blocks have record storage followed by their metadata, and the indices of up to 32 records follow
-// the last block. The code numbers the blocks from 1: retail's storage starts with block 1 (g_first_person_light_entries) and ends at
-// g_decal_color_pending, and the room of block 0 belongs to the end of g_placement_visible_cells there.
+// Each 0x408-byte block ends with its light index and count. Up to 32 indices follow the last block.
+// In the original layout, block 0 overlaps the end of g_placement_visible_cells.
+// The cache runs from block 1 at g_first_person_light_entries to just before g_decal_color_pending.
 struct s_index_cache_storage
 {
     struct
@@ -43,5 +46,6 @@ typedef char assert_index_cache_storage_size[(sizeof(s_index_cache_storage) == 0
 
 // The metadata view starts at the index in block 1. Its eighth entry holds the indices.
 extern s_index_cache_storage g_first_person_light_cache;
+
 
 #endif

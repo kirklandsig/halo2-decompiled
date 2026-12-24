@@ -1,9 +1,15 @@
+// Evaluates the properties of particle systems (rate, size, color and so on). A property is a curve over one
+// of the particle inputs, with a second input to blend between two curves and a third to change the result.
+
 #include "particle_properties.h"
 #include "base_definitions.h"
 #include "globals.h"
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
+// The head of a property's curve. type 1 is a constant, which reads no input. Bit 0 of flags says that there
+// is a second curve to blend with; the high four bits are the kind of output, 0 for a number from lower to
+// upper.
 struct s_particle_property_header
 {
 	byte type;
@@ -37,7 +43,9 @@ PRIVATE __forceinline void particle_property_evaluate(s_tag_data const *function
 	}
 }
 
-// Evaluates a property curve, applies its output range and adds or multiplies by an optional input.
+// Evaluates a property that is a number, scaled to the curve's output range. values holds the 17 particle
+// inputs (particle_evaluate_inputs). Modifier 1 adds the input at modifier_index to the result, 2 multiplies
+// by it.
 // @retail 0x246cd0
 real particle_evaluate_scalar_property(s_particle_property const *property, real const *values)
 {
@@ -56,7 +64,7 @@ real particle_evaluate_scalar_property(s_particle_property const *property, real
 	return result;
 }
 
-// Evaluates a property curve and uses the modified result to look up a color.
+// Evaluates a property that is a color: the curve's value, changed by the modifier, picks the color.
 // @retail 0x246d80
 void particle_evaluate_color_property(s_particle_property const *property, real const *values, color3f *color)
 {
@@ -90,7 +98,7 @@ struct s_particle_rate_definition
 	s_particle_property rate;
 };
 
-// Multiplies the evaluated emission rate by 30 to give the number of particles per second.
+// Returns how many particles an emitter makes per second. The property gives the number per 1/30 second.
 // @retail 0x247100
 real particle_emitter_get_rate(s_particle_rate_definition const *definition, real const *values)
 {

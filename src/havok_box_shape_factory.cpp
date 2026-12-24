@@ -1,8 +1,9 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): creating a box from its description.
+// Havok (third-party physics library): creates a box shape on the heap from its description.
 #include "allocated_primitive_shapes.h"
 
-// Allocates a box using the user value, radius and half extents in its description.
+// The create operation of the type descriptor g_havok_box_shape_type. The description gives the user value,
+// the radius and the half extents.
 // @retail 0x2fe270
 c_havok_allocated_box *__cdecl havok_box_type_create(s_havok_rounded_primitive_settings const &info)
 {

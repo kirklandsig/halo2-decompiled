@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* GAME_RESULTS_RECORDING.CPP: game speed (input/player state accessors and a
-   clamped counter update) */
+/* Records what happens in a multiplayer game into its results: medals, statistics by kind of damage and
+   between two players, and a list of events with their places and times. Also reads the team, appearance
+   and level of a player from the final results. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -8,12 +9,11 @@
 #include <string.h>
 #include <time.h>
 
+/* an event of the results (s_result_event) as plain words, for copying */
 struct s_game_results_event_words
 {
 	dword data[9];
 };
-
-
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
@@ -27,7 +27,7 @@ long game_results_get_player_team(long index)
 	return result;
 }
 
-// Copies the emblem and colors of a player from the final results, or clears them.
+// Copies the model, colors and emblem of a player from the final results, or clears them.
 // @retail 0x196d50
 void game_results_get_player_appearance(long index, s_input_vector *out)
 {
@@ -49,7 +49,8 @@ long game_results_get_player_level(long index)
 	return result;
 }
 
-// Adds to the kills or deaths that a player has against one other player, held within the limits.
+// Adds to the kills (a is 0) or deaths (a is 1) that player b has against player c, held within the limits of
+// that statistic.
 // @retail 0x196dd0
 void game_results_add_versus_statistic(long b, long a, long c, long delta)
 {
@@ -63,7 +64,8 @@ void game_results_add_versus_statistic(long b, long a, long c, long delta)
 	}
 }
 
-// Adds to a statistic that a player has with one kind of damage, held within the limits.
+// Adds to one of the statistics that player b has for damage category c, held within its limits. a is 0 for
+// kills, then deaths, betrayals, suicides, shots fired, shots that hit, and 6 for headshots.
 // @retail 0x196e60
 void game_results_add_category_statistic(long b, long a, long c, long delta)
 {
@@ -77,7 +79,8 @@ void game_results_add_category_statistic(long b, long a, long c, long delta)
 	}
 }
 
-// Turns the kind of damage in a damage code into the category its statistics are kept under.
+// Turns a damage code into the category its statistics are kept under. The low six bits of the code are the
+// kind of damage. The categories are numbered differently, and a kind above 40 counts as category 0.
 // @retail 0x196ef0
 long game_results_category_from_damage_type(byte code)
 {
@@ -129,7 +132,7 @@ long game_results_category_from_damage_type(byte code)
 	return result;
 }
 
-// Adds to the number of one medal that a player earned, held within the limits.
+// Adds to the number of medal a (0 to 31) that player b earned, held within its limits.
 // @retail 0x1970a0
 void game_results_add_medal(long b, long a, long delta)
 {
@@ -155,8 +158,10 @@ void game_results_append_event(const s_game_results_event_words *sample)
 	}
 }
 
-/* the events the results record: a kill (type 1, with both players'
-   positions), and the type 2 and 3 events of one player with two values */
+/* An event of the results. type is 1 for a kill, with the places of both players, 2 for a player who holds
+   an objective and 3 for a flag score. code is the damage category of a kill. objective_type is 1 for a
+   flag, 2 a bomb, 3 a ball and 4 a hill; objective_index is the number of its team, -1 for a hill, and 8
+   for a score with the neutral flag. time is in seconds since the start of the game. */
 struct s_result_event
 {
 	byte type;
@@ -177,11 +182,11 @@ struct s_result_event
 	long time;
 };
 
-
 long game_results_category_from_damage_type(byte code);
 bool player_get_body_position(long player_index, point3f *position);
 
-// Records a kill: both players and their positions, the kind of damage and the time.
+// Records a kill: the killer, the victim, where both were, the damage category and the time. Nothing is
+// recorded when one of them has no body.
 // @retail 0x197160
 void game_results_record_kill(long player_index, long other_player_index, byte code)
 {
@@ -200,7 +205,8 @@ void game_results_record_kill(long player_index, long other_player_index, byte c
 	}
 }
 
-// Records where and when a player scored with a flag, and which flag it was.
+// Records where and when a player scored with a flag. value14 is the type of the objective and value10 its
+// index.
 // @retail 0x197210
 void game_results_record_flag_score(long player_index, long value14, long value10)
 {
@@ -220,7 +226,9 @@ void game_results_record_flag_score(long player_index, long value14, long value1
 	}
 }
 
-// Records, at most once a second, where a player holds the flag, bomb, ball or hill.
+// Records where a player holds a flag, bomb, ball or hill, at most once a second for all players together.
+// The two times are subtracted the wrong way round as unsigned numbers, so the result is above 3 as soon as
+// the second changes. value14 is the type of the objective and value10 its index.
 // @retail 0x1972a0
 void game_results_record_objective_holder(long player_index, long value14, long value10)
 {

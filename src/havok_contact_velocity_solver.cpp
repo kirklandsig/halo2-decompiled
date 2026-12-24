@@ -1,8 +1,11 @@
 // @flags /O2 /GL- /Op
+// The contact solver uses the velocity in body A's property 2003 to bias the constraint rows.
 #include "havok_contact_modifiers.h"
 
 long __cdecl havok_entity_property_2003_get(hkEntity const *);
 
+// Each point accounts for 48 bytes. The callback applies the scaled velocity to the two rows
+// that follow the point data and is only needed when the solver writes extra terms.
 // @retail 0x315620
 void c_havok_velocity_bias_contact::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {

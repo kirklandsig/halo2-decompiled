@@ -1,10 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
+/* Short callbacks of the biped object type, called through its definition g_object_type_biped: placing,
+   removal, the loss of a structure or of a melee target, values for the object's functions, and the
+   correction of its axes when it moves. The larger callbacks are in bipeds.cpp. */
+
 #include <math.h>
 #include "base_definitions.h"
 #include "globals.h"
-
-/* Callbacks in the table at 0x467a88, called with an object index (or a
-   pointer) on the stack. */
 
 struct s_dc_object
 {
@@ -73,7 +74,6 @@ struct s_dc_options
 	long active_ragdoll_count;
 };
 
-
 real vector3f_normalize_get_length(vector3f *v);
 
 static inline s_dc_object *dc_object_get(long index)
@@ -86,7 +86,7 @@ static inline s_dc_tag *dc_tag_get(s_dc_object *object)
 	return (s_dc_tag *)g_tag_instances[object->definition_index & 0xffff].bytes;
 }
 
-// Clears cached ground contacts and the last probe time before the structure unloads.
+// Forgets the last ground probe and the ground it found, because the structure is about to be unloaded.
 // @retail 0xdc450
 void __stdcall biped_on_bsp_unload(long index)
 {
@@ -100,7 +100,8 @@ void __stdcall biped_on_bsp_unload(long index)
 	object->ground_probe_time = NONE;
 }
 
-// Offsets the spawn position by one collision radius along the up vector when required by the biped tag.
+// Raises the spawn point by the collision radius along the up vector, for a biped that does not fly and whose
+// origin is at the center of its collision shape instead of its bottom (bit 0 of the physics flags).
 // @retail 0xdc4c0
 void __stdcall biped_offset_spawn_by_radius(s_dc_object *object)
 {
@@ -116,7 +117,7 @@ void __stdcall biped_offset_spawn_by_radius(s_dc_object *object)
 	}
 }
 
-// Decrements the active ragdoll count when a biped is removed while its ragdoll is awake.
+// Takes the biped out of the count of active ragdolls. A ragdoll_state of 1 is a ragdoll that is still awake.
 // @retail 0xdc550
 void __stdcall biped_on_remove(long index)
 {
@@ -126,7 +127,7 @@ void __stdcall biped_on_remove(long index)
 		((s_dc_options *)g_current_game_options)->active_ragdoll_count--;
 }
 
-// Clears the current melee target when that object is removed.
+// Drops the melee target when that object (value) is removed.
 // @retail 0xdc580
 void __stdcall biped_on_object_removed(long index, long value)
 {
@@ -136,7 +137,10 @@ void __stdcall biped_on_object_removed(long index, long value)
 		object->melee_target_index = NONE;
 }
 
-// Returns the requested flight state, stun state or normalized speed and whether the value is positive.
+// Gives one of three values by name, from 0 to 1: whether the biped is in flying physics (0x6000542), whether
+// it is stunned (0x70000c9), and its speed as a fraction of its maximum flying speed (0xc0005a4). flag tells
+// whether the value is above 0. Returns false for another name, for a biped that is not stunned, and for one
+// that has no flying speed.
 // @retail 0xde3b0
 bool __stdcall biped_query_function_value(long index, long code, real *out, bool *flag)
 {
@@ -182,7 +186,8 @@ store:
 	return result;
 }
 
-// Keeps an unattached biped upright and its facing horizontal unless its physics allow it to tilt.
+// Keeps the forward vector (a) of a moved biped horizontal and its up vector (b) vertical. Either may be
+// null. Bipeds that are attached, that can follow surfaces or that are fallen bodies (mode 3) may tilt.
 // @retail 0xdffa0
 void __stdcall biped_stay_upright_on_move(long index, long unused, vector3f *a, vector3f *b)
 {

@@ -1,9 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
+/* Changes the fog of the clusters near a viewer by the scenario's ramps, so that a level can turn one fog
+   into another over time. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "scenario_ramps.h"
 #include <string.h>
 
+/* A cluster near the viewer. previous_index is the place of its changed fog in the output, or NONE. */
 struct s_fog_cluster_distance
 {
 	long cluster_index;
@@ -12,6 +16,7 @@ struct s_fog_cluster_distance
 	long previous_index;
 };
 
+/* a fog that this one turns into as the output of a ramp goes from 0 to 1 */
 struct s_fog_entry_ramp_link
 {
 	byte field_0[0xc];
@@ -36,8 +41,7 @@ struct s_scenario_fog_entries_view
 	long interpolator_count;
 };
 
-
-/* the entry at index in the table, or NULL when the index is out of range */
+/* a fog entry of the scenario, or NULL if the index is out of range */
 static inline s_fog_entry *entry_at_index(s_scenario_fog_entries_view *table, long index)
 {
 	s_fog_entry *entry = NULL;
@@ -48,12 +52,16 @@ static inline s_fog_entry *entry_at_index(s_scenario_fog_entries_view *table, lo
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-// Blends the fog settings of each near cluster by its scenario ramps and returns how many were blended.
+// Writes a changed copy of the fog of each cluster whose ramps are above 0 and returns how many it wrote. The
+// linked fogs are averaged by the outputs of their ramps, and the fog keeps the share that the ramps leave:
+// the product of one minus each output. Neither the size of output nor the number of ramps is checked; there
+// is room for two ramps for each fog.
 // @retail 0x12eb00
 long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fog_entry *output)
 {
-	long local_1 = 0;
-	long local_0[18][2] = {
+	long blended_count = 0;
+	/* the values that are blended: offset in the fog entry and size, in bytes */
+	long value_ranges[18][2] = {
 		{4, 12}, {0x10, 4}, {0x18, 4}, {0x1c, 4}, {0x20, 4}, {0x24, 12},
 		{0x34, 4}, {0x38, 4}, {0x3c, 4}, {0x44, 12}, {0x50, 4}, {0x54, 4},
 		{0x58, 4}, {0x88, 24}, {0xa0, 4}, {0xa4, 4}, {0xa8, 4}, {0xac, 4}
@@ -62,66 +70,66 @@ long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fo
 	{
 		for (long i = 0; i < count; i++)
 		{
-			byte *local_3 = *(byte **)((byte *)g_loaded_level_section + 0xa0) + clusters[i].cluster_index * 0xb0;
-			s_fog_entry *local_5 = NULL;
-			if (*(signed char *)(local_3 + 0x6f) != NONE)
-				local_5 = entry_at_index((s_scenario_fog_entries_view *)g_scenario, *(signed char *)(local_3 + 0x6f));
-			if (local_5 && local_5->ramp_link_count > 0)
+			byte *structure_cluster = *(byte **)((byte *)g_loaded_level_section + 0xa0) + clusters[i].cluster_index * 0xb0;
+			s_fog_entry *base_entry = NULL;
+			if (*(signed char *)(structure_cluster + 0x6f) != NONE)
+				base_entry = entry_at_index((s_scenario_fog_entries_view *)g_scenario, *(signed char *)(structure_cluster + 0x6f));
+			if (base_entry && base_entry->ramp_link_count > 0)
 			{
-				long local_9;
-				real local_6 = 0.0f;
-				real local_7 = 1.0f;
-				real local_8[2];
-				memset(local_8, 0, sizeof(local_8));
-				for (local_9 = 0; local_9 < local_5->ramp_link_count; local_9++)
+				long link_index;
+				real total_amount = 0.0f;
+				real base_share = 1.0f;
+				real amounts[2];
+				memset(amounts, 0, sizeof(amounts));
+				for (link_index = 0; link_index < base_entry->ramp_link_count; link_index++)
 				{
-					s_fog_entry_ramp_link *local_10 = &local_5->ramp_links[local_9];
-					if (PIN(local_10->fog_entry_index, 0, ((s_scenario_fog_entries_view *)g_scenario)->fog_entry_count - 1) == local_10->fog_entry_index &&
-						PIN(local_10->interpolator_index, 0, ((s_scenario_fog_entries_view *)g_scenario)->interpolator_count - 1) == local_10->interpolator_index)
+					s_fog_entry_ramp_link *link = &base_entry->ramp_links[link_index];
+					if (PIN(link->fog_entry_index, 0, ((s_scenario_fog_entries_view *)g_scenario)->fog_entry_count - 1) == link->fog_entry_index &&
+						PIN(link->interpolator_index, 0, ((s_scenario_fog_entries_view *)g_scenario)->interpolator_count - 1) == link->interpolator_index)
 					{
-						real local_12 = scenario_ramp_evaluate_current(local_10->interpolator_index);
-						local_12 = PIN(local_12, 0.0f, 1.0f);
-						local_6 += local_12;
-						local_8[local_9] = local_12;
-						local_7 = local_7 * (1.0f - local_12);
+						real amount = scenario_ramp_evaluate_current(link->interpolator_index);
+						amount = PIN(amount, 0.0f, 1.0f);
+						total_amount += amount;
+						amounts[link_index] = amount;
+						base_share = base_share * (1.0f - amount);
 					}
 				}
-				if (local_6 > 0.0f)
+				if (total_amount > 0.0f)
 				{
-					s_fog_entry local_13;
-					memset(&local_13, 0, sizeof(local_13));
-					real local_14 = 1.0f / local_6;
-					for (local_9 = 0; local_9 < local_5->ramp_link_count; local_9++)
+					s_fog_entry average;
+					memset(&average, 0, sizeof(average));
+					real inverse_total = 1.0f / total_amount;
+					for (link_index = 0; link_index < base_entry->ramp_link_count; link_index++)
 					{
-						real weight = local_8[local_9];
+						real weight = amounts[link_index];
 						if (weight > 0.0f)
 						{
-							long local_16 = local_5->ramp_links[local_9].fog_entry_index;
-							s_fog_entry *local_18 = entry_at_index((s_scenario_fog_entries_view *)g_scenario, local_16);
-							for (long local_19 = 0; local_19 < 18; local_19++)
+							long linked_entry_index = base_entry->ramp_links[link_index].fog_entry_index;
+							s_fog_entry *linked_entry = entry_at_index((s_scenario_fog_entries_view *)g_scenario, linked_entry_index);
+							for (long range_index = 0; range_index < 18; range_index++)
 							{
-								for (long local_20 = 0; local_20 < local_0[local_19][1]; local_20 += 4)
+								for (long range_offset = 0; range_offset < value_ranges[range_index][1]; range_offset += 4)
 								{
-									long local_21 = local_0[local_19][0] + local_20;
-									*(real *)((byte *)&local_13 + local_21) += *(real *)((byte *)local_18 + local_21) * weight * local_14;
+									long value_offset = value_ranges[range_index][0] + range_offset;
+									*(real *)((byte *)&average + value_offset) += *(real *)((byte *)linked_entry + value_offset) * weight * inverse_total;
 								}
 							}
 						}
 					}
-					clusters[i].previous_index = local_1;
-					output[local_1] = *local_5;
-					for (long local_22 = 0; local_22 < 18; local_22++)
+					clusters[i].previous_index = blended_count;
+					output[blended_count] = *base_entry;
+					for (long output_range_index = 0; output_range_index < 18; output_range_index++)
 					{
-						for (long local_23 = 0; local_23 < local_0[local_22][1]; local_23 += 4)
+						for (long output_range_offset = 0; output_range_offset < value_ranges[output_range_index][1]; output_range_offset += 4)
 						{
-							long local_24 = local_0[local_22][0] + local_23;
-							*(real *)((byte *)&output[local_1] + local_24) = *(real *)((byte *)&local_13 + local_24) * (1.0f - local_7) + *(real *)((byte *)local_5 + local_24) * local_7;
+							long output_value_offset = value_ranges[output_range_index][0] + output_range_offset;
+							*(real *)((byte *)&output[blended_count] + output_value_offset) = *(real *)((byte *)&average + output_value_offset) * (1.0f - base_share) + *(real *)((byte *)base_entry + output_value_offset) * base_share;
 						}
 					}
-					local_1++;
+					blended_count++;
 				}
 			}
 		}
 	}
-	return local_1;
+	return blended_count;
 }

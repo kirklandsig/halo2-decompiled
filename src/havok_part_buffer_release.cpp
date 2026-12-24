@@ -1,12 +1,11 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an array of 0x100-byte entries giving
-// its storage back unless the top bit of its capacity is set.
+// This array owns the buffers used to build child shapes unless the high capacity bit is set.
 #ifndef ARRAY_RELEASE_2F9B10_INLINE
 #define ARRAY_RELEASE_2F9B10_INLINE
 #include "stack_array_storage.h"
 #include "physics_allocator.h"
 
-// Tracks storage and ownership for the buffers used to construct child shapes.
+// Each reserved entry takes 256 bytes, including entries the array has yet to use.
 // @retail 0x2f9b10
 inline s_havok_part_buffer_array::~s_havok_part_buffer_array()
 {

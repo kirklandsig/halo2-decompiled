@@ -1,15 +1,13 @@
-/* DIALOG_CALLBACKS.H: the callbacks of the choice dialogs that leave the
-   game: for the dashboard, for the main menu, or for the four way sign in
-   (src/dialog_callbacks.cpp). Each takes the controller that chose and
-   returns true. */
+/* The callbacks of the choice dialogs that leave the game: for a page of the console's dashboard, for the
+   main menu, or for the sign in screen of up to four players (src/dialog_callbacks.cpp). Each takes the
+   controller that chose and returns true, which closes the dialog. */
 
 #ifndef DIALOG_CALLBACKS_H
 #define DIALOG_CALLBACKS_H
 
 #include "base_definitions.h"
 
-/* the dashboard pages xbox_open_system_menu (xbox_image_launch.cpp) launches the dashboard
-   at: the index of its XLD_LAUNCH_DASHBOARD_* reason */
+/* the pages of the dashboard that xbox_open_system_menu (xbox_image_launch.cpp) can open */
 enum e_dashboard_page
 {
 	_dashboard_page_main_menu = 0,

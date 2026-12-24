@@ -1,8 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a hit passed on to the collector at +8
-// seen from the other side: its point moved along its normal by its distance,
-// the normal flipped and its two bodies swapped; then the collector's early-out
-// value is copied; and the same for a hit cast along a direction.
+// When a collision query swaps the bodies, these collectors restore the caller's order,
+// reverse the normal and pass back the receiving collector's limit for ending the search early.
+
 #include "havok_flip_collectors.h"
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
@@ -13,6 +12,7 @@ static inline __m128 havok_flip_broadcast_distance(float value)
 	return _mm_shuffle_ps(v, v, 0);
 }
 
+// The fourth position component gives the distance along the normal to the other body's point.
 // @retail 0x3018f0
 void c_havok_flip_point_collector::add(s_havok_collision_point const *hit)
 {
@@ -26,8 +26,7 @@ void c_havok_flip_point_collector::add(s_havok_collision_point const *hit)
 	early_out = collector->early_out;
 }
 
-// the same for a hit cast along a direction: its point moved along the
-// direction by its distance
+// A cast shifts the point along the cast direction by the distance in the fourth component.
 // @retail 0x301970
 void c_havok_flip_cast_collector::add(s_havok_collision_point const *hit)
 {

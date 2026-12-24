@@ -1,3 +1,5 @@
+/* Two blocks of globals: the transport layer's addresses, session keys, quality of service probes and
+   bandwidth estimate, and the cache of recently met players. The macros at the end name their fields. */
 #ifndef TRANSPORT_AND_PLAYER_CACHE_H
 #define TRANSPORT_AND_PLAYER_CACHE_H
 
@@ -7,6 +9,10 @@
 struct s_record_pool;
 struct s_network_observer;
 
+/* The title addresses are those of this console. key_registry holds eight s_xnet_registry_entry.
+   bandwidth_samples is what the saved preferences keep: [0] counts the probe rates in [1] to [8]; [9]
+   counts the measurements, whose peak rates are in [10] to [17] and smoothed rates in [18] to [25]; [26]
+   counts the probes that beat the estimate by a margin. */
 struct s_transport_and_bandwidth_globals
 {
 	byte is_address_cache_ready;
@@ -18,6 +24,7 @@ struct s_transport_and_bandwidth_globals
 	byte field_27;
 	/* Holds the IP address of this console, or zeros when it has none */
 	byte title_ip_address[20];
+	/* Holds the six bytes of the Ethernet address that identify this machine */
 	byte hardware_address[6];
 	byte field_42[2];
 	/* Holds the eight slots for registered session keys and their identifiers */
@@ -42,13 +49,15 @@ struct s_transport_and_bandwidth_globals
 	long bandwidth_samples[27];
 	/* Tells whether the bandwidth is estimated, which is from online logon to logoff */
 	bool is_estimation_enabled;
-	bool is_measuring;  /* A bandwidth probe is pending until the next sample (bandwidth_estimate_begin_measurement and
-   bandwidth_estimate_end_measurement). */
+	/* set from bandwidth_estimate_begin_measurement to bandwidth_estimate_end_measurement */
+	bool is_measuring;
 	byte field_1ce[2];
-	long measurement_start_time;  /* Start time of that sample. */
+	long measurement_start_time;  /* in milliseconds */
 	bool has_measured_rate;
 	byte field_1d5[3];
-	long estimated_bandwidth;  /* Estimated bandwidth reported at bandwidth_estimate_recalculate. */
+	/* in bits per second, or NONE without an estimate (bandwidth_estimate_recalculate) */
+	long estimated_bandwidth;
+	/* the most players the estimate supports, 16 without one */
 	long player_limit;
 };
 
@@ -60,10 +69,10 @@ typedef char assert_4cf790_layout[(
 
 extern s_transport_and_bandwidth_globals g_transport_and_bandwidth_globals;
 
-/* the cache of recently met players at g_recent_players_file (src/recent_players_cache.cpp): its own
-   object, the 0x8e4c bytes that player_configuration_cache_load reads from its file and
-   player_configuration_cache_save writes back (a version, the checksum of the 0x8e44 bytes from the count on,
-   the count, four list heads, then the entries) */
+/* The cache of recently met players (src/recent_players_cache.cpp), laid out as in the file that
+   player_configuration_cache_load reads and player_configuration_cache_save writes. The checksum covers the
+   0x8e44 bytes from entry_count on. The four indices are the ends of two lists that run through the entries:
+   by last use and by last meeting. */
 struct s_recent_players_file
 {
 	long format_version;
@@ -79,6 +88,7 @@ struct s_recent_players_file
 	long newest_met_index;
 	/* Holds the index of the entry at the end of the order of last meeting, or -1 */
 	long oldest_met_index;
+	/* Holds the entries of the cache, sorted by player identifier */
 	byte entries[350 * 104];
 };
 

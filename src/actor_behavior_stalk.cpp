@@ -1,12 +1,15 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // @flags /O2 /arch:SSE /Gr
+/* The stalk behavior (type 0x12): an actor sneaks up on a target that pays no attention to it, with the
+   members of its clump some way behind, and attacks at close range. They act as a joint
+   (ai_joint_behaviors.cpp). */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_joint_behaviors.h"
 #include "props.h"
 
-/* slot type 0x12 */
-
+/* what the behavior keeps in its slot; element_index is the index of the joint */
 struct s_slot_12
 {
 	s_slot_header header;
@@ -27,14 +30,14 @@ struct s_invite_data;
 short __stdcall actor_behavior_stalk_invite(long actor_index, long leader_index, s_slot *slot, s_invite_data *data);
 void prop_mark_unreachable(long prop_index, long actor_index, bool unknown);
 
+/* the start of the request that joint_initiate hands to the invite callback */
 struct s_invite_data
 {
 	long unknown0;
 	long unknown4;
 };
 
-
-// Counts down the time left for the stalk.
+// Counts down the time left to reach the target.
 // @retail 0x1b8360
 void __stdcall actor_behavior_stalk_tick(long actor_index, s_slot *slot, long index)
 {
@@ -43,7 +46,7 @@ void __stdcall actor_behavior_stalk_tick(long actor_index, s_slot *slot, long in
 	state->remaining_ticks--;
 }
 
-// Makes the actor crouch and look at its target.
+// Makes the actor crouch, at rest and on the move, and aim at its target.
 // @retail 0x1b8370
 void __stdcall actor_behavior_stalk_sneak_up_crouch(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -55,7 +58,7 @@ void __stdcall actor_behavior_stalk_sneak_up_crouch(long actor_index, s_slot *sl
 	actor->should_crouch_while_moving = true;
 }
 
-// Clears the joint's target when that object goes away.
+// Clears the joint's target when that object is deleted.
 // @retail 0x1b8460
 void __stdcall actor_behavior_stalk_release(long actor_index, s_slot *slot, long index)
 {
@@ -72,9 +75,10 @@ bool actor_has_joint_invitation(long actor_index, short type);
 long actor_resolve_object_prop(long object_index, long actor_index, bool create);
 bool prop_is_marked_unreachable(long prop_index);
 
-// the actor's priority for joining a prop joint: the participant priority of the first invitation whose joint
-// targets the actor's prop node (or a prop it can acquire), else 3 for a settled prop; 0 unless the target is
-// between 1.6 and 15 away, nearly still, under the view threshold, not in use and not busy
+// Gives the priority of the first invitation about the actor's target, or about another object that the actor
+// knows when its alert state is below 4; other invitations are declined. Without an invitation, a target in
+// plain sight gives 3 to a member of a clump. The result is 0 unless the target is 1.6 to 15 units away,
+// slower than 1, not flying, within reach and pays little attention to the actor (below 0.31).
 // @retail 0x1b7e40
 short __stdcall actor_behavior_stalk_priority(long actor_index)
 {
@@ -135,10 +139,9 @@ short __stdcall actor_behavior_stalk_priority(long actor_index)
 	return priority;
 }
 
-/* the slot's status: 0x10 when the prop node's distance is under 0.8; continue (g_actor_behavior_result_continue)
-   when the prop's object moves slower than 1, the view's unknown54 is under 0.31 and the
-   distance is at most 15; finished (g_actor_behavior_result_none) otherwise. Retail calls the view getter out
-   of line here; LTCG inlines it unless the node test guards the call. */
+// Hands over to the melee behavior (0x10) within 0.8 of the target. Otherwise goes on while there is time
+// left and the target is still the same, at most 15 units away, slower than 1 and pays little attention
+// (below 0.31). The needless test of node is written this way to match the original's code.
 // @retail 0x1b81c0
 short __stdcall actor_behavior_stalk_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -170,30 +173,31 @@ short __stdcall actor_behavior_stalk_evaluate(long actor_index, s_slot *slot, bo
 	return result;
 }
 
-// Moves the actor to its target, closer when it leads; fails when the target changes or has no path.
+// Moves the actor to within 0.3 of its target when it started the joint, else to within 3.5. Fails when the
+// target has changed, or when there is no path to it, which also marks it as unreachable.
 // @retail 0x1b82d0
 bool __stdcall actor_behavior_stalk_move(long actor_index, s_slot *slot, long index)
 {
 	bool result = true;
-	long local_0 = ((s_slot_12 *)slot)->prop_index;
+	long expected_prop_index = ((s_slot_12 *)slot)->prop_index;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_index != local_0)
+	if (actor->prop_index != expected_prop_index)
 		return false;
 
-	bool local_1 = actor->can_update_path;
-	if (local_1)
+	bool can_move = actor->can_update_path;
+	if (can_move)
 	{
 		if (((s_slot_12 *)slot)->initiated_joint)
-			local_1 = actor_set_prop_goal(actor_index, actor->prop_index, 0.3f, 0);
+			can_move = actor_set_prop_goal(actor_index, actor->prop_index, 0.3f, 0);
 		else
-			local_1 = actor_set_prop_goal(actor_index, actor->prop_index, 3.5f, 0);
-		if (!local_1)
+			can_move = actor_set_prop_goal(actor_index, actor->prop_index, 3.5f, 0);
+		if (!can_move)
 		{
 			prop_mark_unreachable(actor->prop_index, actor_index, true);
-			actor_get(actor_index)->can_update_path = local_1;
+			actor_get(actor_index)->can_update_path = can_move;
 		}
-		result = local_1;
+		result = can_move;
 	}
 	return result;
 }
@@ -233,9 +237,10 @@ done:
 	return (short)count;
 }
 
+/* The actor states in which the behavior may run: bits 0 to 9 stand for the alert states, bits 10 to 12 for
+   an actor on foot, driving or riding along. It is copied into the handler at start-up. */
 long g_actor_behavior_stalk_mask = 0x780;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_stalk_mask
 s_slot_handler_2x g_actor_behavior_stalk =
 {
 	{
@@ -251,11 +256,12 @@ s_slot_handler_2x g_actor_behavior_stalk =
 };
 static c_slot_mask_initializer actor_stalk_initialize_mask(g_actor_behavior_stalk.base.head.mask, g_actor_behavior_stalk_mask);
 
-
 void joint_remove_participant(s_joint_behavior_state *behavior);
 void actor_change_combat_focus(long prop_index, long actor_index);
 
-// Accepts an invitation to stalk or starts a joint about the actor's target, with ten seconds to do it.
+// Accepts an invitation to stalk or starts a joint about the actor's target, with ten seconds to reach it,
+// and returns the index of the joint. An invited actor makes the joint's target its own; when it does not
+// know that object, it leaves the joint again.
 // @retail 0x1b8070
 long __stdcall actor_behavior_stalk_join(long actor_index, s_slot *slot)
 {

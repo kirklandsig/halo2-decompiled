@@ -1,13 +1,12 @@
 // @flags /O2 /Gr
-/* GEOMETRY_MATERIALS.CPP: the types of geometry parts, and a material's
-   bitmap (both read by the lightmap sampling of unit_rider_iterator_next). The names stay
-   placeholders: contributors' code calls both functions. */
+/* Which geometry parts have no lightmap, and which bitmap a geometry material uses. The sampling of surface
+   lighting (surface_lighting_sample_triangle) reads both. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "geometry_materials.h"
 
-/* true for the part types 1 to 3 and any type above 5 */
+/* False only for the part types 4 and 5. Written this way to match the original's code. */
 static inline bool geometry_part_type_is_not_4_or_5(long type)
 {
 	switch (type)
@@ -23,16 +22,15 @@ static inline bool geometry_part_type_is_not_4_or_5(long type)
 	return true;
 }
 
-/* whether a geometry part's type (the first word of a 0x48-byte part) is
-   4 or 5 */
+/* Tells whether a geometry part is of type 4 or 5. Lighting samples of such a part give a fixed gray instead
+   of its lightmap. The type is the first word of a 0x48-byte part. */
 // @retail 0x13d9f0
 bool geometry_part_skips_lightmap(long type)
 {
 	return !geometry_part_type_is_not_4_or_5(type);
 }
 
-/* the bitmap tag of material's shader that its first bitmap index picks, or
-   NONE */
+/* Finds the bitmap tag that the first bitmap index of the material's shader picks, or NONE. */
 // @retail 0x13da30
 long geometry_material_get_bitmap(s_material_shader_reference const *material)
 {

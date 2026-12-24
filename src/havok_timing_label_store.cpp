@@ -1,8 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): keeping a copy of a string once: a
-// string already kept is left alone; otherwise it is recorded, and copied,
-// with its length rounded up to whole words, after a three-word header in a
-// growable block of bytes.
+// The timing recorder stores one copy of each label per source address.
+// A three-word header precedes each copy in a growable byte array.
 #include "havok_growable_array.h"
 #include "havok_string_operations.h"
 
@@ -15,7 +13,6 @@ struct s_havok_kept_label
 ELEMENTS_2D91D0(s_havok_labels, s_havok_kept_label);
 ELEMENTS_2D91D0(s_havok_bytes, char);
 
-// the header before each copy
 struct s_havok_label_record
 {
 	long field_0;
@@ -23,7 +20,6 @@ struct s_havok_label_record
 	unsigned int size;
 };
 
-// room for `count` more bytes at the end of the block, and where they start
 inline char *havok_byte_array_append_space(s_havok_bytes &bytes, long count)
 {
 	long offset = bytes.size;
@@ -42,7 +38,9 @@ public:
 	void havok_timing_keep_label(char const *text, unsigned int length);
 };
 
-// Copies a string into the block, unless the same string is kept already.
+// With zero length, the recorder measures the string through its terminating null.
+// An explicit length can cover two adjacent strings.
+// The copy reads the full length rounded up to a multiple of four bytes.
 // @retail 0x2d89d0
 void c_havok_timing_label_store::havok_timing_keep_label(char const *text, unsigned int length)
 {

@@ -1,8 +1,8 @@
+// A world object keeps a reference to its collision shape together with
+// the broad-phase information and properties used in collision queries.
+
 #ifndef HAVOK_SHAPE_OWNER_H
 #define HAVOK_SHAPE_OWNER_H
-// Havok (third-party physics library): an object holding a reference to a
-// shape and an array of 8-byte elements (built from a description, 0x312590;
-// destructor 0x30b3a0, deleting destructor 0x30b590).
 #include "counted_reference_objects.h"
 #include "havok_referenced_objects.h"
 #include "havok_world_object_descriptions.h"
@@ -14,7 +14,7 @@ struct s_havok_world_object_property
 	long field_4;
 };
 
-// The shape owner returns this array's eight-byte entries with tag 0x12.
+// The allocator takes back owned blocks of eight-byte properties under tag 0x12.
 class c_havok_object_property_array
 {
 public:
@@ -38,7 +38,6 @@ struct s_havok_owned_property_array : public c_havok_object_property_array
 	}
 };
 
-// Four broad-phase words, including the type and the query filter value.
 struct s_havok_broadphase_filter_info
 {
 	long sweep_box_index;
@@ -54,8 +53,7 @@ struct s_havok_broadphase_filter_info
 	}
 };
 
-// the shape with what goes with it, the object that owns them, and the
-// elements
+// The owner pointer leads from the collision body back to the world object.
 struct s_havok_world_collidable
 {
 	s_havok_collidable_body body;
@@ -73,11 +71,11 @@ struct s_havok_world_collidable
 class c_havok_world_shape_owner : public c_reference_object
 {
 public:
-	// built from a description: its shape and a byte from the description,
-	// the rest set by havok_world_object_apply_properties
+	// The constructor retains the shape and reads the broad-phase type as a signed byte.
+	// It then calls havok_world_object_apply_properties for the remaining settings.
 	c_havok_world_shape_owner(s_havok_world_object_description const *description);
 
-	// A query volume starts with an empty shape owner and its broad-phase type.
+	// A query volume starts without a shape and uses broad-phase type 2.
 	__forceinline c_havok_world_shape_owner() : world(0) {}
 
 	long world;

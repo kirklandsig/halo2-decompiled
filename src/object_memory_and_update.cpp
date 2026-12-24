@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /Gr
+/* The memory and the updating of single objects: allocating and freeing them, growing their data, the garbage
+   collection that keeps room for new ones, their update before and after physics, and small functions that
+   read or set an object's flags, name, owner and attachments. */
 #include "object_masks_storage.h"
-/* OBJECT_MEMORY_AND_UPDATE.CPP: object flag setters of the script functions */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -16,7 +18,7 @@
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
-/* the objects (a local view) */
+/* the part of an object that holds its flags */
 struct s_object_script_flags_view
 {
 	byte unknown00[4];
@@ -66,6 +68,7 @@ void object_set_in_all_clusters(long object_index, bool flag)
 		SET_FLAG(*flags, 21, flag);
 	}
 }
+
 void object_refresh_cluster_record(long object_index);
 
 struct s_slot_entry_list;
@@ -124,14 +127,14 @@ void object_set_collision_exclusion(long object_index, bool flag)
 struct s_predicted_resource_block;
 bool predicted_resources_request(s_predicted_resource_block const *block, short mode);
 
-/* the objects' definitions (a local view) */
+/* the part of an object definition that lists the resources it will need */
 struct s_object_definition_resources_view
 {
 	byte unknown00[0xb4];
 	byte preload_list[0xc];
 };
 
-/* the objects (another local view) */
+/* the part of an object that links it to its siblings and children */
 struct s_object_children_view
 {
 	long definition_index;
@@ -146,7 +149,8 @@ struct s_object_children_header
 	s_object_children_view *object;
 };
 
-/* requests (or releases) the predicted resources of an object definition */
+/* Requests the resources an object definition will need, without bitmaps when load is true and with them when
+   it is false. Returns whether all of them are loaded. */
 // @retail 0xbbe00
 bool object_definition_request_resources(long definition_index, bool load)
 {
@@ -196,7 +200,9 @@ struct s_object_gc_view_ab
 	long simulation_index;
 };
 
-// Checks whether objects or object memory are still so short that more has to be deleted.
+// Tells whether garbage collection has to go on. At levels 0 and 1 it always does; at level 2 while more than
+// 30 objects are on the garbage list; at level 3 while under a tenth of the object memory or of the headers
+// is free. critical_out is set at level 3 when it is under a fortieth.
 // @retail 0xbf1c0
 bool garbage_collection_must_go_on(long level, bool *critical_out)
 {
@@ -226,7 +232,7 @@ bool garbage_collection_must_go_on(long level, bool *critical_out)
 	return result;
 }
 
-// Lists the objects on the garbage list that have no parent and no network entity.
+// Lists the objects on the garbage list that have no parent. A client leaves out those that the host owns.
 // @retail 0xbf240
 void __stdcall garbage_gather_objects(long level, s_object_gc_buffer_ab *buffer, long size)
 {
@@ -265,7 +271,8 @@ void object_list_update(long object_index, bool add, long delta);
 void __stdcall object_prepare_for_freeing(long object_index, bool flag);
 void __stdcall object_free_with_children(long object_index, bool flag);
 
-// Deletes the next listed garbage object, if its time is over and it is not near a player's view.
+// Deletes the next listed garbage object if its time is over and no player is near or sees it. Level 0 does
+// not ask about players, and level 2 deletes only active objects.
 // @retail 0xbf2c0
 long __stdcall garbage_delete_next_object(long level, void *buffer, long size, bool *again, void *unused, long maximum)
 {
@@ -292,6 +299,9 @@ long __stdcall garbage_delete_next_object(long level, void *buffer, long size, b
     return result;
 }
 
+// A step of the garbage collection. levels has a bit for each level the step belongs to; gather fills the
+// scratch buffer once, and action is then called again as long as it asks for it. A step with critical_only
+// set runs only when garbage_collection_must_go_on finds the shortage critical.
 typedef void (__stdcall *object_gc_gather_ab)(long, void *, long);
 typedef long (__stdcall *object_gc_action_ab)(long, void *, long, bool *, void *, long);
 struct s_object_gc_entry_ab
@@ -312,9 +322,10 @@ s_object_gc_entry_ab g_object_garbage_collection_table[6] =
     {0, false, 0, 0}
 };
 
-/* runs the table's gather and action callbacks that apply to the current memory pressure
-   level (from the stored request, or from the loop allocator's and the object pool's free
-   space), while garbage_collection_must_go_on says more room is still needed, then clears the request */
+/* Runs the steps of g_object_garbage_collection_table that belong to the current level while
+   garbage_collection_must_go_on says so, then clears the request. The level is 0 for a forced request of a
+   script and 1 for a plain one; without a request it is 3 when at most a twentieth of the object memory or of
+   the headers is free, else 2 when 50 or more objects are on the garbage list, else nothing is done. */
 // @retail 0xbf380
 void objects_collect_garbage()
 {
@@ -383,8 +394,6 @@ void objects_collect_garbage()
     ((byte *)g_object_globals)[2] = 0;
 }
 
-
-
 struct s_model_reference_ab
 {
 	byte unknown00[0x38];
@@ -420,13 +429,8 @@ void object_adjust_node_matrices(long object_index)
 	}
 }
 
-/* the same for an object and every object attached to it.
-   The standard convention (ret 8):
-   1. The body matches retail only with the marker; without it LTCG passes
-      the object index in ecx and the flag in dl.
-   2. Retail holds no reference to 0xbbec0's address; its callers, object_list_request_resources
-      and itself (the recursion over attached objects), push both arguments.
-   3. Tried: the plain definition (the register convention above). */
+/* Requests the resources of an object and of every object attached to it, as
+   object_definition_request_resources does for one definition. Returns whether all of them are loaded. */
 // @retail 0xbbec0 standard
 bool __stdcall object_request_resources(long object_index, bool load)
 {
@@ -446,7 +450,7 @@ bool __stdcall object_request_resources(long object_index, bool load)
 	return result;
 }
 
-// Requests the predicted resources of an object definition, bitmaps included.
+// Requests the resources an object definition will need, bitmaps included. Returns whether all are loaded.
 // @retail 0xbbe60
 bool object_definition_request_with_bitmaps(long definition_index)
 {
@@ -459,7 +463,7 @@ bool object_definition_request_with_bitmaps(long definition_index)
 	return result;
 }
 
-// Requests the predicted resources of an object definition, leaving its bitmaps out.
+// Requests the resources an object definition will need, but no bitmaps. Returns whether all are loaded.
 // @retail 0xbbe90
 bool object_definition_request_without_bitmaps(long definition_index)
 {
@@ -528,7 +532,6 @@ bool object_stores_pose(long object_index)
 	return result != 0;
 }
 
-
 static __forceinline bool object_stamp_ab(long index, long stamp)
 {
     bool result = false;
@@ -561,7 +564,7 @@ void object_claim_scenario_name(long object_index, short name_index)
 	}
 }
 
-// Takes an object out of a chain of siblings.
+// Takes an object out of a chain of siblings that starts at the given link.
 // @retail 0xbe650
 void object_list_unlink(long *list, long object_index)
 {
@@ -614,7 +617,7 @@ void __stdcall object_start_attachments(long object_index);
 void __stdcall object_nodes_build_from_pose(long object_index);
 bool __stdcall object_update_bounding_sphere(long object_index);
 
-// Creates the widgets and the attachments of an object; a projectile gets no widgets.
+// Creates the widgets and the attachments of an object. A projectile gets no widgets.
 // @retail 0xbe690
 void object_widgets_and_attachments_new(long object_index)
 {
@@ -663,7 +666,7 @@ void __stdcall object_wake_attached_units(long object_index)
 	}
 }
 
-// the last object whose placement identifier equals the one given, or NONE
+// Finds the object placed in the scenario with the given identifier, the last one if several match, or -1.
 // @retail 0xbf760
 long object_find_by_identifier(long const *unique_id)
 {
@@ -755,7 +758,8 @@ void __stdcall object_free(long object_index)
 	record_pool_release(g_object_headers, object_index);
 }
 
-// Adds a cleared block to an object's memory and stores its size and offset in the object.
+// Adds a cleared block to the end of an object's memory and stores its size and offset in the object, at
+// block_offset. The object may move in memory. A block of size 0 takes no memory and gets the offset -1.
 // @retail 0xbc380
 bool object_memory_append(long object_index, long block_offset, short size, long alignment_bits)
 {
@@ -813,8 +817,6 @@ void object_request_late_update(long object_index)
 	object_wake_attached_units(object_index);
 }
 
-
-
 struct s_object;
 s_object *object_try_get(long object_index, dword type_mask);
 
@@ -852,7 +854,8 @@ static __forceinline bool object_relative_has_player_ab(byte *object)
     return false;
 }
 
-// Checks whether an object is a player, carries one, is attached to one, or is a flagged item.
+// Checks whether an object is a player's unit, has one attached to it, is attached to one, or is an item
+// marked as held by a player.
 // @retail 0xbeb30
 bool __stdcall object_is_tied_to_player(long object_index)
 {
@@ -942,7 +945,9 @@ void light_remove_from_cluster_partition(long light_index);
 void __stdcall light_connect_to_map(long light_index);
 long __stdcall lights_reconnect_on_object(long object_index, byte remove, byte add);
 
-// Takes the lights attached to an object and its children out of the map, or puts them in, or both.
+// Takes the lights attached to an object and its children out of the map, or puts them in, or both. It stops
+// at hidden objects. siblings asks for the next siblings too; own_flags tells that the parents are known to
+// be visible, so that only the object itself is checked.
 // @retail 0xbef30
 void __stdcall object_relink_attached_lights(long object_index, long remove, long add, long siblings, bool own_flags)
 {
@@ -988,7 +993,8 @@ void __stdcall object_relink_attached_lights(long object_index, long remove, lon
     } while (true);
 }
 
-// Takes over an object's place from physics and refreshes its nodes, bounds, lights and children.
+// Takes over an object's place from physics and refreshes its nodes, bounds, lights and children. The node
+// matrices of a machine come from its physics, those of other objects from their pose.
 // @retail 0xbc820
 void __stdcall object_update_after_physics(long object_index)
 {
@@ -1010,6 +1016,7 @@ void __stdcall object_update_after_physics(long object_index)
         }
     }
     object_dispatch_late_update(object_index);
+    // Remembers whether a platform carried the object in this tick. Volatile to match the original's code.
     if (TEST_FIELD_BIT(((s_post_physics_object_ab volatile *)object)->carried_by_platform))
         *(word *)((byte *)object + 0xc0) |= 2;
     else
@@ -1027,7 +1034,6 @@ void __stdcall object_update_after_physics(long object_index)
     object_adjust_node_matrices(object_index);
 }
 
-
 void simulation_object_update_smoothing(long object_index);
 bool object_dispatch_update(long object_index);
 bool object_advance_timers(long object_index);
@@ -1035,7 +1041,8 @@ bool __stdcall object_update_tint_colors(long object_index);
 struct s_havok_component;
 void havok_component_step_velocities(s_havok_component *component);
 
-// Runs an object's update for a tick with its children, and lets it sleep when nothing changes.
+// Runs an object's update for a tick with its children, and lets it sleep when nothing changes. Returns
+// whether it stays active. An object attached to a parent in this tick (header flag 0x20) is left out.
 // @retail 0xbc470
 bool __stdcall object_tick_before_physics(long object_index)
 {
@@ -1083,7 +1090,7 @@ bool __stdcall object_tick_before_physics(long object_index)
     return active;
 }
 
-
+// An attachment's kind is 0 for a light, 1 a looping sound, 2 an effect, 3 a contrail, or -1 for none.
 struct s_object_attachment_ab
 {
     char kind;
@@ -1094,7 +1101,8 @@ void __stdcall light_disconnect_and_release(long light_index, bool clear_object_
 bool effect_finish(long effect_index);
 void contrail_update(long contrail_index, bool detach, real dt);
 
-// Releases an object's attached lights, looping sounds and effects, and cuts loose its contrails.
+// Releases an object's attached lights, looping sounds and effects, and cuts loose its contrails. Returns the
+// object's flags.
 // @retail 0xbee60
 dword object_attachments_release(long object_index)
 {

@@ -1,5 +1,5 @@
-/* SHADER_EXTERNAL_VECTOR.H: the view whose vectors shader_external_vector_get copies out and
-   shader_input_get_scalar reads as two colours */
+/* The shader input context supplies the current object's light colors and directions.
+   The brightness input in shader_input_get_scalar combines the ambient and primary colors. */
 
 #ifndef SHADER_EXTERNAL_VECTOR_H
 #define SHADER_EXTERNAL_VECTOR_H

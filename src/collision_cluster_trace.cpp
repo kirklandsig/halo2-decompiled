@@ -1,18 +1,22 @@
+// @flags /O2 /arch:SSE /Gr
+/* Tests a line against the instances of the level's geometry in one cluster. The physics engine casts the
+   line through the cluster's tree of instances and calls back for each one whose bounds the line meets. */
+
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "havok_contact_queries.h"
 
-// @flags /O2 /arch:SSE /Gr
-
 struct s_collision_test_result;
-bool collision_trace_instance(long arg_0, dword arg_1, dword arg_2, point3f const *arg_3,
-	vector3f const *arg_4, s_collision_test_result *arg_5);
+bool collision_trace_instance(long instance_index, dword flags, dword test_flags, point3f const *point,
+	vector3f const *vector, s_collision_test_result *collision);
 #include "instance_marks_storage.h"
 
+/* The callback of the tree walk. fraction, from the base class, is how much of the line is still of interest:
+   the walk leaves out what lies beyond it. */
 class c_collision_instance_query : public c_query_callback
 {
 public:
-	virtual void query(s_node *arg_0, s_query_hit const *arg_1);
+	virtual void query(s_node *node, s_query_hit const *hit);
 	virtual ~c_collision_instance_query() {}
 	dword flags;
 	dword test_flags;
@@ -22,15 +26,18 @@ public:
 	s_collision_test_result *hit_output;
 };
 
+// Tests the line against the instance of a node, unless this search has tested the instance already.
+// A hit shortens the line for the rest of the walk; with query flag 0x10000000 (stop at the first hit) it
+// ends the walk.
 // @retail 0x244c10
-void c_collision_instance_query::query(s_node *arg_0, s_query_hit const *arg_1)
+void c_collision_instance_query::query(s_node *node, s_query_hit const *hit)
 {
-	long local_0 = arg_0->instance_index;
-	if (g_cluster_marks_storage.instance_visit_stamps[(short)local_0] != g_cluster_marks_storage.current_instance_stamp)
+	long candidate_index = node->instance_index;
+	if (g_cluster_marks_storage.instance_visit_stamps[(short)candidate_index] != g_cluster_marks_storage.current_instance_stamp)
 	{
-		s_collision_test_result *local_1 = hit_output;
-		g_cluster_marks_storage.instance_visit_stamps[(short)local_0] = g_cluster_marks_storage.current_instance_stamp;
-		if (collision_trace_instance(local_0, flags, test_flags, origin, direction, local_1))
+		s_collision_test_result *result = hit_output;
+		g_cluster_marks_storage.instance_visit_stamps[(short)candidate_index] = g_cluster_marks_storage.current_instance_stamp;
+		if (collision_trace_instance(candidate_index, flags, test_flags, origin, direction, result))
 		{
 			if (flags & 0x10000000)
 				fraction = 0.f;
@@ -49,6 +56,7 @@ void c_collision_instance_query::query(s_node *arg_0, s_query_hit const *arg_1)
 
 typedef c_marker_collection c_marker_object;
 
+/* the ray, as the physics engine takes it: its two ends, and a filter that is not used here */
 struct s_havok_shape_ray
 {
     hkVector4 first;
@@ -75,7 +83,9 @@ struct s_havok_ray_context
     long owner;
 };
 
-// Tests a line against geometry instances in a cluster and updates the collision result on a hit.
+// Tests a line against the instances of the level's geometry in a cluster. Only a hit nearer than the one
+// already in the result counts. In the cluster, the long at +0xa8 is above 0 if there is a tree of instances,
+// and +0xac is the address of that tree.
 // @retail 0x244980
 bool collision_trace_cluster_instances(long cluster_index, point3f const *point, vector3f const *vector,
     dword flags, dword test_flags, s_collision_test_result *result)

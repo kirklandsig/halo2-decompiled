@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an accessor that returns a small
-// descriptor by value (hidden return pointer).
+// Hull and box queries share a vertex descriptor returned by value through a hidden pointer.
+// The hull descriptor uses the point count and a stride of 16 bytes per output vertex.
 
 #include "allocated_primitive_shapes.h"
 

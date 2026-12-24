@@ -1,8 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): removing a listener from an object's
-// listener array at +0xb4; its entry is cleared (the array squeezes out
-// cleared entries later), or the entry before the array when it is not
-// there.
+// Contact listeners can leave the world list during a callback. The world skips cleared
+// slots and compacts the list after it finishes sending the event.
 
 class c_havok_world_contact_listener;
 
@@ -34,7 +32,8 @@ public:
 	void havok_world_remove_contact_listener(c_havok_world_contact_listener *listener);
 };
 
-// Clears the entry of a registered contact listener in the world list.
+// The listener must be registered. A missing listener gives index -1, so the write
+// clears the slot immediately before the array.
 // @retail 0x30c420
 void c_havok_world_contact_unsubscription::havok_world_remove_contact_listener(c_havok_world_contact_listener *listener)
 {

@@ -1,12 +1,12 @@
 // @flags /O2 /Gr
-/* CAMERA_OBSERVER_VIEW.CPP: the state of a local player. */
+/* Gives other code the view of a local player as the camera observer last computed it. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
 __declspec(noinline) s_player_state *camera_observer_player_get_view_state(long index);
 
-// Returns the current view of a local player, or 0 if there is no player or no structure is loaded.
+// Returns the view of a local player, or 0 if the index is NONE or no level part is loaded.
 // @retail 0x16f3a0
 s_player_state *camera_observer_player_get_view_state(long index)
 {

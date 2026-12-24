@@ -1,16 +1,15 @@
+// @flags /O2 /arch:SSE /Gr
+/* Tag functions: curves in the tags that turn an input into a number or a color. A function is a block of
+   bytes: a header (s_function_header), then the parameters of its type, once for each range. A function has
+   one range, or two that the caller blends between. */
+
 #include "base_definitions.h"
 #include "x87_round.h"
 #include "real_math_types.h"
 #include "globals.h"
 #include <xmmintrin.h>
 
-// @flags /O2 /arch:SSE /Gr
-
-/* TAG_FUNCTION.CPP: tag function definitions. A function is a tag data
-   block of bytes: a type, flags (bit 0: ranged, the high nibble: the output
-   kind), the transition or periodic function types of the low and high
-   ranges, the output bounds, then the type's parameters, once per range. */
-
+/* A block of bytes in a tag: its size and its address. */
 struct s_tag_data
 {
 	long size;
@@ -33,6 +32,9 @@ enum
 	k_number_of_function_types
 };
 
+/* The start of a function's data. Bit 0x1 of flags means that the function has two ranges; the high four bits
+   are the kind of output, a scalar within the bounds or a color. function_type holds the transition or
+   periodic curve of each range. */
 struct s_function_header
 {
 	byte type;
@@ -45,8 +47,8 @@ struct s_function_header
 	};
 };
 
-/* a spline's parameters per range: its control points and the cubic's
-   coefficients */
+/* A spline with its first range: the four control points, then the coefficients of the cubic, highest power
+   first. */
 struct s_function_spline
 {
 	s_function_header header;
@@ -54,13 +56,14 @@ struct s_function_spline
 	real coefficients[4];
 };
 
-/* the number of parameters of each function type, per range */
+/* The number of real parameters that each function type has per range. */
 extern byte const g_tag_function_parameter_count_table[k_number_of_function_types] = { 0, 1, 2, 4, 6, 20, 32, 12, 4, 3, 12 };
 
 real curve_evaluate_periodic(short function_type, real input);
 real curve_evaluate_transition(real x, short curve);
 
-/* sqrt(a) / sqrt(b), approximately: the square root of a from its bits, times rsqrtss of b */
+/* Approximates sqrt(a) / sqrt(b): halves the exponent of a in its bits, and multiplies by the processor's
+   estimate of 1 / sqrt(b). */
 static __forceinline real square_root_ratio_approximate(real a, real b)
 {
 	real root;
@@ -70,7 +73,7 @@ static __forceinline real square_root_ratio_approximate(real a, real b)
 
 	__asm
 	{
-#if GAME_BUILD && defined(PORT_RSQRTSS_XMM0_FROM) /* the port's own routine: port/README.md, "Host differences" */
+#if GAME_BUILD && defined(PORT_RSQRTSS_XMM0_FROM) /* the PC version's own routine for this instruction */
 		PORT_RSQRTSS_XMM0_FROM(denominator)
 #else
 		rsqrtss xmm0, denominator
@@ -80,7 +83,6 @@ static __forceinline real square_root_ratio_approximate(real a, real b)
 	return root * reciprocal;
 }
 
-/* a squared plus b squared, from two coordinate differences */
 static inline real length_squared_components(real a, real b)
 {
 	return a * a + b * b;
@@ -91,7 +93,8 @@ static inline real interpolate_linear(real a, real b, real t)
 	return (1.0f - t) * a + b * t;
 }
 
-// Finds a control point of one range of a linear or spline function, or null for other types.
+// Finds a control point of one range of a function whose parameters start with points: the linear types and
+// the splines. Returns NULL for other types.
 // @retail 0x13bec0
 point2f *tag_function_get_control_point(s_tag_data const *function, byte range_index, byte point_index)
 {
@@ -104,7 +107,9 @@ point2f *tag_function_get_control_point(s_tag_data const *function, byte range_i
 	return NULL;
 }
 
-// Evaluates a tag function at an input, blending its two ranges, and gives a value from 0 to 1.
+// Evaluates a function at an input and limits the result to 0 to 1. range, from 0 to 1, blends between the
+// two ranges, if the function has them. A constant function gives range itself, or 0 without two ranges.
+// Types 6 and 8, and a function without data, give 0.
 // @retail 0x13b390
 real tag_function_evaluate_fraction(void const *function, real input, real range)
 {
@@ -146,6 +151,8 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 		}
 		case _function_exponent:
 		{
+			// An exponent near 0 gives 1, whatever the two end values are. So does an input near 0 with a
+			// negative exponent.
 			real exponent = parameters[2];
 			if (fabs(exponent) < 0.0001f || (0.0f > exponent && fabs(input) < 0.0001f))
 			{
@@ -186,6 +193,7 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 			break;
 		}
 		case _function_linear:
+			// The parameters after the two points are the slope and the offset.
 			result = parameters[4] * input + parameters[5];
 			if (header->flags & 1)
 			{
@@ -195,6 +203,9 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 			break;
 		case _function_linear_key:
 		{
+			// After the four points come the start of each segment, the inverse of its length and its height.
+			// The result is the first height plus those of the other three as far as the input has passed
+			// them.
 			real value;
 			value = (input - parameters[9]) * parameters[13];
 			real t0 = 0.0f > value ? 0.0f : (value > 1.0f ? 1.0f : value);
@@ -220,6 +231,8 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 		case _function_spline:
 		case _function_spline2:
 		{
+			// Type 10 first bends the input: it raises it to the ratio of the lengths of the lines between
+			// the first two and the last two control points.
 			real t = input;
 			if (header->type == _function_spline2)
 			{
@@ -237,7 +250,7 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 					}
 					else if (!(fabs(start_length_squared - end_length_squared) < 0.0001f))
 					{
-						/* bound by reference: retail keeps the ratio in memory across the input's load */
+						// The reference is there to match the original's code.
 						real const &ratio = square_root_ratio_approximate(start_length_squared, end_length_squared);
 						real value = (real)pow(input, ratio);
 						t = 0.0f > value ? 0.0f : (value > 1.0f ? 1.0f : value);
@@ -289,7 +302,8 @@ done:
 	return 0.0f > result ? 0.0f : (result > 1.0f ? 1.0f : result);
 }
 
-// Scales a value from 0 to 1 to the output bounds of the function, unless its output is a color.
+// Maps a value from 0 to 1 to the output bounds of the function. If the output is a color, the value is
+// returned as it is.
 // @retail 0x13bb40
 real tag_function_scale_to_bounds(s_tag_data const *function, real value)
 {
@@ -304,7 +318,8 @@ real tag_function_scale_to_bounds(s_tag_data const *function, real value)
 	return value;
 }
 
-// Evaluates a tag function at an input and scales the result to its output bounds.
+// Evaluates a function at an input and maps the result to its output bounds, or returns it as it is if the
+// output is a color. A function without data gives 0.
 // @retail 0x13bb90
 real tag_function_evaluate(s_tag_data const *function, real input, real range)
 {
@@ -328,7 +343,8 @@ long real_floored_to_long(real value);
 
 extern real const g_tag_function_color_blend_scale = 16384.0f;
 
-/* interpolates two colours channel by channel in fixed point (MMX) */
+/* Blends two packed colors channel by channel in fixed point, with rounding. t is 0 for the first and 1 for
+   the second. */
 static __forceinline dword pixel32_interpolate(real t, dword second, dword first)
 {
 	__int64 zero = 0;
@@ -356,6 +372,7 @@ static __forceinline dword pixel32_interpolate(real t, dword second, dword first
 	}
 }
 
+/* The kinds of output, in the high four bits of the flags: a scalar, or one to four colors. */
 enum
 {
 	_function_output_scalar = 0,
@@ -365,9 +382,11 @@ enum
 	_function_output_color_4
 };
 
-/* retail keeps the frame pointer here (an ebp frame, nothing aligned) */
+/* The pragma keeps the frame pointer, to match the original's code. */
 #pragma optimize("y", off)
-// Turns a value from 0 to 1 into a packed color, taken from the one to four colors of the function.
+// Turns a value from 0 to 1 into a packed color. A scalar function gives a gray of that brightness. Two
+// colors are the entries 0 and 3, three colors the entries 0, 1 and 3, spread evenly over the values. White
+// if the function has no data.
 // @retail 0x13bc00
 dword tag_function_get_packed_color(s_tag_data const *function, real input)
 {
@@ -376,10 +395,11 @@ dword tag_function_get_packed_color(s_tag_data const *function, real input)
 
 	if (header && function->size > 0)
 	{
+		// A constant function gives its first entry, unless it has two ranges and more than one color.
 		if (header->type == _function_constant && (!(header->flags & 1) || (header->flags & 0xf0) <= 0x10))
 		{
 			result = header->colors[0];
-			goto local_1;
+			goto done;
 		}
 
 		input = 0.0f > input ? 0.0f : (input > 1.0f ? 1.0f : input);
@@ -390,14 +410,14 @@ dword tag_function_get_packed_color(s_tag_data const *function, real input)
 		{
 			byte intensity = (byte)real_to_long(input * 255.0f);
 			result = 0xff000000 | (intensity << 16) | (intensity << 8) | intensity;
-			goto local_1;
+			goto done;
 		}
 		case _function_output_color_constant:
 			result = header->colors[0];
-			goto local_1;
+			goto done;
 		case _function_output_color_2:
 			result = pixel32_interpolate(input, header->colors[3], header->colors[0]);
-			goto local_1;
+			goto done;
 		case _function_output_color_3:
 		{
 			input *= 2.0;
@@ -422,7 +442,7 @@ dword tag_function_get_packed_color(s_tag_data const *function, real input)
 				b = header->colors[3];
 			}
 			result = pixel32_interpolate(input, b, a);
-			goto local_1;
+			goto done;
 		}
 		case _function_output_color_4:
 		{
@@ -435,22 +455,22 @@ dword tag_function_get_packed_color(s_tag_data const *function, real input)
 				index = 2;
 			}
 			result = pixel32_interpolate(input, header->colors[index + 1], header->colors[index]);
-			goto local_1;
+			goto done;
 		}
 		}
 	}
 
-local_1:
+done:
 	return result;
 }
 #pragma optimize("y", on)
 
 color3f *unpack_color3f(dword pixel, color3f *color);
 
-/* the global colours: white first */
+/* Opaque white. Here it is the color of a function without data. */
 color4f const *g_color_argb_white = &g_color_opaque_white;
 
-// Turns a value from 0 to 1 into a color of the function as three reals, or white when it has no data.
+// As tag_function_get_packed_color, but gives the color as three reals.
 // @retail 0x13be80
 void tag_function_get_color(s_tag_data const *function, real input, color3f *color)
 {

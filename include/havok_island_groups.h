@@ -1,19 +1,18 @@
+// The island splitter uses a parent table to group connected bodies. Each root stores the
+// negative of its group size. The exported groups own separate lists of body indices.
 #ifndef HAVOK_ISLAND_GROUPS_H
 #define HAVOK_ISLAND_GROUPS_H
-// Havok (third-party physics library): sorting an island's bodies into the
-// groups that joins connect, through a parent table (a root holds minus its
-// group's size), and the list of groups that comes out.
 #include "havok_growable_array.h"
 
-// an empty function; retail's linker folded the grouping's destructor into it
+// The empty union-find destructor shares this function's code.
 void callback_empty();
 
-// one group: the indices of its bodies
+// During export, written counts the indices already filled out of the group's full size.
 struct s_havok_island_group_members
 {
 	long *data;
 	long size;
-	long written; // filled index slots while the group is exported
+	long written;
 };
 
 struct s_havok_island_group_array
@@ -32,7 +31,7 @@ struct s_havok_island_group_array
 	}
 };
 
-// the groups, each group's index list freed with the list
+// Destroying the group list also frees each group's body indices.
 struct s_havok_island_split_groups : s_havok_island_group_array
 {
 	s_havok_island_split_groups() {}
@@ -52,13 +51,10 @@ public:
 	long join(long first, long second);
 	void compress_paths();
 
-	// starts `count` bodies each in its own group, then joins the two
-	// bodies of each pair
 	void havok_island_group_linked_bodies(s_havok_growable_array const *pairs, long count);
-	// lists the groups
 	void havok_island_export_groups(s_havok_island_split_groups *groups);
 
-	// whether every body ended in one group
+	// Body zero is always a root because joins keep the lower index.
 	bool single_group() const
 	{
 		return ((long *)parents->data)[0] == -parents->size;

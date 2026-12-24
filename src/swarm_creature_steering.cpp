@@ -1,10 +1,14 @@
 // @flags /O2 /Gr /arch:SSE
+// The steering of one creature of a swarm: how it gathers, attacks, keeps its distance, takes a body,
+// scatters or follows a command script.
+
 #include "ai_object_iterators.h"
 #include "globals.h"
 #include "object_markers.h"
 #include "normalize3d.h"
 #include "vector_products.h"
 
+// The actor that drives a swarm: its swarm (group_index) and what it wants the creatures to do.
 struct s_swarm_actor_orders
 {
 	byte field_0[0x1c];
@@ -17,6 +21,7 @@ struct s_swarm_actor_orders
 	byte field_4ac[0x888 - 0x4ac];
 };
 
+// The swarm. swarm.h has it as s_swarm.
 struct s_swarm_gather_state
 {
 	byte field_0[8];
@@ -27,6 +32,8 @@ struct s_swarm_gather_state
 	byte field_31[3];
 };
 
+// The swarm data of a creature. swarm.h has it as s_object_ai_data. Bit 0x1 of the attachment flags is set
+// while the creature has a parent; prop_ref_index is the body that it is sent to.
 struct s_swarm_creature_motion
 {
 	word attachment_flags;
@@ -53,6 +60,7 @@ struct s_swarm_creature_motion
 	vector3f movement_input;
 };
 
+// The object fields that the steering reads.
 struct s_swarm_steering_object
 {
 	byte field_0[0x14];
@@ -74,6 +82,7 @@ struct s_swarm_steering_object
 	vector3f ground_normal;
 };
 
+// The distances in a character's swarm settings.
 struct s_swarm_steering_distances
 {
 	real field_0;
@@ -85,242 +94,262 @@ struct s_swarm_steering_distances
 
 struct s_object_ai_data;
 struct s_swarm_attachment_marker;
-void *actor_get_character_swarm_settings(long arg_0);
-void swarm_creature_update_countdown(long arg_0, s_object_ai_data *arg_1);
-bool swarm_target_get_location(long arg_0, short arg_1, long *arg_2, point3f *arg_3, vector3f *arg_4);
-real vector3f_normalize_get_length(vector3f *arg_0);
-bool swarm_creature_solve_launch_velocity(long arg_0, point3f const *arg_1, real arg_2, real arg_3, vector3f *arg_4);
-long game_time_seconds_to_ticks(real arg_0);
-byte creature_is_playing_request(long arg_0);
-void object_detach_from_parent(long arg_0);
-point3f *object_get_world_position(long arg_0, point3f *arg_1);
-bool swarm_creature_attach_to_body(long arg_2, s_swarm_attachment_marker const *arg_1, vector3f const *arg_0, long arg_3);
-bool swarm_creature_get_script_movement(long arg_0, vector3f *arg_1, vector3f *arg_2);
-void swarm_creature_align_facing(long arg_0, s_swarm_creature_motion *arg_1);
+void *actor_get_character_swarm_settings(long actor_index);
+void swarm_creature_update_countdown(long object_index, s_object_ai_data *creature);
+bool swarm_target_get_location(long target_index, short target_type, long *object_index, point3f *position, vector3f *velocity);
+real vector3f_normalize_get_length(vector3f *vector);
+bool swarm_creature_solve_launch_velocity(long object_index, point3f const *target_position, real speed, real maximum_speed, vector3f *launch_velocity);
+long game_time_seconds_to_ticks(real seconds);
+byte creature_is_playing_request(long object_index);
+void object_detach_from_parent(long object_index);
+point3f *object_get_world_position(long object_index, point3f *result);
+bool swarm_creature_attach_to_body(long object_index, s_swarm_attachment_marker const *marker, vector3f const *direction, long body_object_index);
+bool swarm_creature_get_script_movement(long object_index, vector3f *forward, vector3f *movement_input);
+void swarm_creature_align_facing(long object_index, s_swarm_creature_motion *creature);
+
+// The unit vector straight back, for creatures that back off.
 vector3f *g_real_math_backward3d = (vector3f *)&g_matrix4x3_negative_identity.forward;
 
-__forceinline void swarm_get_displacement(point3f const *arg_0, point3f const *arg_1, vector3f *arg_2)
+// The vector from one point to another.
+__forceinline void swarm_get_displacement(point3f const *to, point3f const *from, vector3f *displacement)
 {
-	arg_2->i = arg_0->x - arg_1->x;
-	arg_2->j = arg_0->y - arg_1->y;
-	arg_2->k = arg_0->z - arg_1->z;
+	displacement->i = to->x - from->x;
+	displacement->j = to->y - from->y;
+	displacement->k = to->z - from->z;
 }
 
-// Sets facing, movement and pending jumps from the swarm order, parent object or individual target.
+// Turns the order of the swarm's actor into the facing, the movement and the leaps of one creature. A
+// creature that has a parent gets order 4 instead, and one that is sent to a body order 5.
 // @retail 0x28e770
-void __stdcall swarm_creature_update_steering(long arg_0, long arg_1)
+void __stdcall swarm_creature_update_steering(long actor_index, long object_index)
 {
-	s_swarm_actor_orders *local_0 = &((s_swarm_actor_orders *)g_actors->data)[arg_0 & 0xffff];
-	s_swarm_steering_object *local_1 = (s_swarm_steering_object *)handler_object_get(arg_1);
-	s_swarm_steering_distances *local_2 = (s_swarm_steering_distances *)actor_get_character_swarm_settings(arg_0);
-	if (!local_1->controller_type)
+	s_swarm_actor_orders *actor = &((s_swarm_actor_orders *)g_actors->data)[actor_index & 0xffff];
+	s_swarm_steering_object *object = (s_swarm_steering_object *)handler_object_get(object_index);
+	s_swarm_steering_distances *settings = (s_swarm_steering_distances *)actor_get_character_swarm_settings(actor_index);
+	if (!object->controller_type)
 	{
-		s_swarm_creature_motion *local_3 = (s_swarm_creature_motion *)((byte *)local_1 + local_1->ai_offset);
-		if (local_3 && local_2)
+		s_swarm_creature_motion *creature = (s_swarm_creature_motion *)((byte *)object + object->ai_offset);
+		if (creature && settings)
 		{
-			s_swarm_gather_state *local_4 = (s_swarm_gather_state *)perception_get(local_0->group_index);
-			swarm_creature_update_countdown(arg_1, (s_object_ai_data *)local_3);
-			short local_5 = local_0->steering_order;
-			short local_6 = local_0->target_type;
-			long local_7 = local_0->target_index;
-			if (local_3->attachment_flags & 1)
+			s_swarm_gather_state *swarm = (s_swarm_gather_state *)perception_get(actor->group_index);
+			swarm_creature_update_countdown(object_index, (s_object_ai_data *)creature);
+			short order = actor->steering_order;
+			short order_target_type = actor->target_type;
+			long order_target_index = actor->target_index;
+			if (creature->attachment_flags & 1)
 			{
-				local_5 = 4;
-				local_6 = 1;
-				local_7 = local_1->parent_index;
+				order = 4;
+				order_target_type = 1;
+				order_target_index = object->parent_index;
 			}
-			else if (local_3->prop_ref_index != NONE)
+			else if (creature->prop_ref_index != NONE)
 			{
-				local_5 = 5;
-				local_6 = 2;
-				local_7 = local_3->prop_ref_index;
+				order = 5;
+				order_target_type = 2;
+				order_target_index = creature->prop_ref_index;
 			}
-			point3f local_8;
+			point3f target_position;
 			vector3f direction;
-			long local_10;
+			long target_object_index;
 			vector3f target_velocity;
-			bool local_11 = swarm_target_get_location(local_7, local_6, &local_10, &local_8, &target_velocity);
-			vector3f *local_14 = &local_1->forward;
-			local_3->forward = *local_14;
-			local_3->up = local_1->up;
-			local_3->movement_input = *g_real_math_zero_vector3d;
-			if (local_5 != local_3->steering_order)
-				local_3->movement_mode_ticks = 0;
+			bool has_target = swarm_target_get_location(order_target_index, order_target_type, &target_object_index, &target_position, &target_velocity);
+			vector3f *object_forward = &object->forward;
+			creature->forward = *object_forward;
+			creature->up = object->up;
+			creature->movement_input = *g_real_math_zero_vector3d;
+			if (order != creature->steering_order)
+				creature->movement_mode_ticks = 0;
 			else
-				local_3->movement_mode_ticks++;
-			vector3f local_13;
-			s_object_marker local_15;
-			switch (local_5)
+				creature->movement_mode_ticks++;
+			vector3f target_direction;
+			s_object_marker marker;
+			switch (order)
 			{
 			case 0:
 			{
-				if (!local_4->has_gather_position)
+				// Gathers where the swarm was when the order began: sets off when more than 3 units away and
+				// stops within 1 unit.
+				if (!swarm->has_gather_position)
 				{
-					local_4->gather_position = local_4->position;
-					local_4->has_gather_position = true;
+					swarm->gather_position = swarm->position;
+					swarm->has_gather_position = true;
 				}
-				real local_16 = local_4->gather_position.x - local_3->position.x;
-				real local_17 = local_4->gather_position.y - local_3->position.y;
-				real local_18 = local_4->gather_position.z - local_3->position.z;
-				real local_19 = local_18 * local_18 + local_17 * local_17 + local_16 * local_16;
-				if (local_3->is_gathering || local_19 > 9.0f)
+				real gather_offset_x = swarm->gather_position.x - creature->position.x;
+				real gather_offset_y = swarm->gather_position.y - creature->position.y;
+				real gather_offset_z = swarm->gather_position.z - creature->position.z;
+				real gather_distance_squared = gather_offset_z * gather_offset_z + gather_offset_y * gather_offset_y + gather_offset_x * gather_offset_x;
+				if (creature->is_gathering || gather_distance_squared > 9.0f)
 				{
-					if (local_19 < 1.0f)
-						local_3->is_gathering = false;
+					if (gather_distance_squared < 1.0f)
+						creature->is_gathering = false;
 					else
 					{
 						vector3f goal_direction;
-						swarm_get_displacement(&local_4->gather_position, &local_3->position, &goal_direction);
+						swarm_get_displacement(&swarm->gather_position, &creature->position, &goal_direction);
 						if (vector3f_normalize_get_length(&goal_direction) > 0.0f)
 						{
-							local_3->forward = goal_direction;
-							local_3->movement_input = *g_real_math_forward3d;
+							creature->forward = goal_direction;
+							creature->movement_input = *g_real_math_forward3d;
 						}
-						local_3->is_gathering = true;
+						creature->is_gathering = true;
 					}
 				}
 				break;
 			}
 			case 1:
 			case 2:
-				if (local_11)
+				// Attacks: runs at the target and leaps when it faces it within about 18 degrees. For the 1
+				// to 3 seconds between two leaps it holds its distance as in order 3.
+				if (has_target)
 				{
-					swarm_get_displacement(&local_8, &local_3->position, &local_13);
-					real target_distance = vector3f_normalize_get_length(&local_13);
-					if (target_distance > 0.0f && !local_3->has_pending_velocity && !(bool)local_1->is_airborne)
+					swarm_get_displacement(&target_position, &creature->position, &target_direction);
+					real target_distance = vector3f_normalize_get_length(&target_direction);
+					if (target_distance > 0.0f && !creature->has_pending_velocity && !(bool)object->is_airborne)
 					{
-						if (local_3->jump_cooldown_ticks > 0)
-							goto local_21;
-						local_3->forward = local_13;
-						local_3->movement_input = *g_real_math_forward3d;
-						if (dot3f(&local_3->forward, local_14) > 0.95f)
+						if (creature->jump_cooldown_ticks > 0)
+							goto hold_distance;
+						creature->forward = target_direction;
+						creature->movement_input = *g_real_math_forward3d;
+						if (dot3f(&creature->forward, object_forward) > 0.95f)
 						{
-							if (swarm_creature_solve_launch_velocity(arg_1, (point3f const *)&target_velocity, 0.9f, 2.7f, (vector3f *)&local_3->pending_velocity))
+							// The original gives the target's velocity here, where its position belongs.
+							if (swarm_creature_solve_launch_velocity(object_index, (point3f const *)&target_velocity, 0.9f, 2.7f, (vector3f *)&creature->pending_velocity))
 							{
-								real local_20 = random_real_between((dword *)g_random_seeds, NULL, 0, 1.0f, 3.0f);
-								local_3->has_pending_velocity = true;
-								local_3->jump_cooldown_ticks = (short)game_time_seconds_to_ticks(local_20);
+								real jump_delay = random_real_between((dword *)g_random_seeds, NULL, 0, 1.0f, 3.0f);
+								creature->has_pending_velocity = true;
+								creature->jump_cooldown_ticks = (short)game_time_seconds_to_ticks(jump_delay);
 							}
 						}
 					}
 				}
 				break;
 			case 3:
-			local_21:
-				if (local_11)
+			hold_distance:
+				// Goes to the target when too far, backs off when too near and else only faces it. Wandering
+				// that would work against this is taken away.
+				if (has_target)
 				{
-					swarm_get_displacement(&local_8, &local_3->position, &local_13);
-					real local_22 = vector3f_normalize_get_length(&local_13);
-					if (local_22 > 0.0f)
+					swarm_get_displacement(&target_position, &creature->position, &target_direction);
+					real distance_to_target = vector3f_normalize_get_length(&target_direction);
+					if (distance_to_target > 0.0f)
 					{
-						local_3->forward = local_13;
-						if (local_22 > local_2->maximum_hold_distance)
+						creature->forward = target_direction;
+						if (distance_to_target > settings->maximum_hold_distance)
 						{
-							local_3->movement_input = *g_real_math_forward3d;
-							if (local_3->current_wander_x < 0.0f) local_3->current_wander_x = 0.0f;
-							if (local_3->previous_wander_x < 0.0f) local_3->previous_wander_x = 0.0f;
+							creature->movement_input = *g_real_math_forward3d;
+							if (creature->current_wander_x < 0.0f) creature->current_wander_x = 0.0f;
+							if (creature->previous_wander_x < 0.0f) creature->previous_wander_x = 0.0f;
 						}
-						else if (local_22 < local_2->minimum_hold_distance)
+						else if (distance_to_target < settings->minimum_hold_distance)
 						{
-							local_3->movement_input = *g_real_math_backward3d;
-							if (local_3->current_wander_x > 0.0f) local_3->current_wander_x = 0.0f;
-							if (local_3->previous_wander_x > 0.0f) local_3->previous_wander_x = 0.0f;
+							creature->movement_input = *g_real_math_backward3d;
+							if (creature->current_wander_x > 0.0f) creature->current_wander_x = 0.0f;
+							if (creature->previous_wander_x > 0.0f) creature->previous_wander_x = 0.0f;
 						}
 					}
 				}
 				break;
 			case 4:
-				if (!creature_is_playing_request(arg_1) && (real)local_3->movement_mode_ticks * g_game_time_globals->rate > 1.0f)
+				// Rides its parent. After more than a second, and when no requested animation plays any more,
+				// it lets go and leaps away from the parent, to a point one unit to the side.
+				if (!creature_is_playing_request(object_index) && (real)creature->movement_mode_ticks * g_game_time_globals->rate > 1.0f)
 				{
-					object_detach_from_parent(arg_1);
-					if (local_11)
+					object_detach_from_parent(object_index);
+					if (has_target)
 					{
 						point3f placed_point;
-						object_get_world_position(arg_1, &placed_point);
+						object_get_world_position(object_index, &placed_point);
 						vector3f offset;
-						swarm_get_displacement(&placed_point, &local_8, &offset);
+						swarm_get_displacement(&placed_point, &target_position, &offset);
 						offset.k = 0.0f;
 						if (vector3f_normalize_get_length(&offset) > 0.0f)
 						{
-							vector3f_add((vector3f const *)&placed_point, &offset, (vector3f *)&local_8);
-							if (swarm_creature_solve_launch_velocity(arg_1, &local_8, 0.9f, 2.7f, (vector3f *)&local_3->pending_velocity))
-								local_3->has_pending_velocity = true;
+							vector3f_add((vector3f const *)&placed_point, &offset, (vector3f *)&target_position);
+							if (swarm_creature_solve_launch_velocity(object_index, &target_position, 0.9f, 2.7f, (vector3f *)&creature->pending_velocity))
+								creature->has_pending_velocity = true;
 						}
 					}
 				}
 				break;
 			case 5:
-				if (local_11)
+				// Goes to the marker on the chosen side of the body and attaches itself within 0.2 units. It
+				// gives the body up if there is no marker, or if on the ground the marker is straight below
+				// it or, where the ground slopes less than 45 degrees, straight above it.
+				if (has_target)
 				{
-					short local_23 = 0;
-					switch (local_3->body_marker_side)
+					short marker_count = 0;
+					switch (creature->body_marker_side)
 					{
-					case 0: local_23 = object_find_markers(local_10, 0xf0005b4, &local_15, 1, false); break;
-					case 1: local_23 = object_find_markers(local_10, 0xe0005b5, &local_15, 1, false); break;
+					case 0: marker_count = object_find_markers(target_object_index, 0xf0005b4, &marker, 1, false); break;
+					case 1: marker_count = object_find_markers(target_object_index, 0xe0005b5, &marker, 1, false); break;
 					}
-					if (local_23 > 0)
+					if (marker_count > 0)
 					{
 						point3f placed_point;
-						object_get_world_position(arg_1, &placed_point);
-						swarm_get_displacement(&local_15.matrix.position, &placed_point, &direction);
-						real local_24 = vector3f_normalize_get_length(&direction);
-						if (!(local_24 > 0.0f))
+						object_get_world_position(object_index, &placed_point);
+						swarm_get_displacement(&marker.matrix.position, &placed_point, &direction);
+						real marker_distance = vector3f_normalize_get_length(&direction);
+						if (!(marker_distance > 0.0f))
 							break;
-						local_3->forward = direction;
-						local_3->movement_input = *g_real_math_forward3d;
-						if (local_24 < 0.2f)
+						creature->forward = direction;
+						creature->movement_input = *g_real_math_forward3d;
+						if (marker_distance < 0.2f)
 						{
-							swarm_creature_attach_to_body(arg_1, (s_swarm_attachment_marker const *)&local_15, &direction, local_10);
+							swarm_creature_attach_to_body(object_index, (s_swarm_attachment_marker const *)&marker, &direction, target_object_index);
 							break;
 						}
-						if (local_1->physics_mode != 1 || (bool)local_1->is_airborne)
+						if (object->physics_mode != 1 || (bool)object->is_airborne)
 							break;
-						vector3f const *facing = &local_1->ground_normal;
-						real local_25 = dot3f(facing, &direction);
-						if (!(local_25 < -0.99f || (facing->k > 0.70710677f && local_25 > 0.99f)))
+						vector3f const *facing = &object->ground_normal;
+						real normal_alignment = dot3f(facing, &direction);
+						if (!(normal_alignment < -0.99f || (facing->k > 0.70710677f && normal_alignment > 0.99f)))
 							break;
 					}
-					local_3->prop_ref_index = NONE;
+					creature->prop_ref_index = NONE;
 				}
 				break;
 			case 6:
-				if (local_11)
+				// Scatters: runs from the target up to scatter_distance, then stops and turns to it. On the
+				// way it is pushed away from the middle of the swarm. The push fades in 3 seconds and then
+				// becomes a pull, which grows until second 5.
+				if (has_target)
 				{
-					swarm_get_displacement(&local_3->position, &local_8, &local_13);
-					real local_26 = vector3f_normalize_get_length(&local_13);
-					if (local_26 > 0.0f)
+					swarm_get_displacement(&creature->position, &target_position, &target_direction);
+					real distance_from_target = vector3f_normalize_get_length(&target_direction);
+					if (distance_from_target > 0.0f)
 					{
-						if (local_26 < local_2->scatter_distance)
+						if (distance_from_target < settings->scatter_distance)
 						{
-							local_3->forward = local_13;
-							local_3->movement_input = *g_real_math_forward3d;
-							swarm_get_displacement(&local_3->position, &local_4->position, &direction);
+							creature->forward = target_direction;
+							creature->movement_input = *g_real_math_forward3d;
+							swarm_get_displacement(&creature->position, &swarm->position, &direction);
 							if (vector3f_normalize_get_length(&direction) > 0.0f)
 							{
-								real local_27 = (real)local_3->movement_mode_ticks * g_game_time_globals->rate;
-								local_27 = local_27 < 0.0f ? 0.0f : local_27 > 5.0f ? 5.0f : local_27;
+								real scatter_seconds = (real)creature->movement_mode_ticks * g_game_time_globals->rate;
+								scatter_seconds = scatter_seconds < 0.0f ? 0.0f : scatter_seconds > 5.0f ? 5.0f : scatter_seconds;
 								vector3f contribution;
-								vector3f_scale(&direction, (1.0f - local_27 * (1.0f / 3.0f)) * 2.0f, &contribution);
-								vector3f_add(&local_3->forward, &contribution, &local_3->forward);
-								if (vector3f_normalize_get_length(&local_3->forward) == 0.0f)
-									local_3->forward = local_13;
+								vector3f_scale(&direction, (1.0f - scatter_seconds * (1.0f / 3.0f)) * 2.0f, &contribution);
+								vector3f_add(&creature->forward, &contribution, &creature->forward);
+								if (vector3f_normalize_get_length(&creature->forward) == 0.0f)
+									creature->forward = target_direction;
 							}
 						}
 						else
 						{
-							vector3f_scale(&local_13, -1.0f, &local_3->forward);
-							local_3->movement_input = *g_real_math_zero_vector3d;
+							vector3f_scale(&target_direction, -1.0f, &creature->forward);
+							creature->movement_input = *g_real_math_zero_vector3d;
 						}
 					}
 				}
 				break;
 			case 7:
-				swarm_creature_get_script_movement(arg_1, &local_3->forward, &local_3->movement_input);
+				// Follows the command script.
+				swarm_creature_get_script_movement(object_index, &creature->forward, &creature->movement_input);
 				break;
 			}
-			local_3->steering_order = local_5;
-			if (local_5 != 0) local_4->has_gather_position = false;
-			swarm_creature_align_facing(arg_1, local_3);
+			creature->steering_order = order;
+			if (order != 0) swarm->has_gather_position = false;
+			swarm_creature_align_facing(object_index, creature);
 		}
 	}
 }

@@ -1,9 +1,6 @@
-/* HS_SCHEDULER.H: the script runtime's data: the threads that evaluate
-   scripts ("hs thread", g_hs_threads), their stack frames, the syntax nodes
-   they evaluate ("script node", g_hs_expression_nodes), the global values ("hs
-   globals", g_hs_global_values) and the scenario's script and global blocks that
-   name them. src/hs_scheduler.cpp and src/hs_evaluation.cpp use these
-   layouts; src/hs_script_execution.cpp has its own views of the same data. */
+/* The script scheduler and evaluator share these records. Each thread keeps its stack
+   and wake time so it can resume an unfinished expression on a later tick.
+   The interpreter in hs_script_execution.cpp uses its own views of the same records. */
 
 #ifndef HS_SCHEDULER_H
 #define HS_SCHEDULER_H
@@ -19,59 +16,59 @@ enum
 	k_maximum_hs_expression_nodes = 0x9000,
 	k_maximum_hs_globals = 0xc00,
 
-	/* the first slots of the global values hold the engine's external
-	   globals; the scenario's own globals follow them */
+	/* The scenario's globals follow the engine's reserved slots in g_hs_global_values. */
 	k_hs_engine_global_count = 0x41d,
 
-	/* the number of script value types (e_hs_type) */
+	/* The cast table has one row and one column for each value of e_hs_type. */
 	k_hs_type_count = 0x3e,
 
-	/* the function table index of the evaluator that sleeps until a
-	   condition holds ("<boolean> [<short>]", hs_evaluate_wait_for_condition) */
+	/* hs_thread_wake uses this function index to cancel a wait in hs_evaluate_wait_for_condition. */
 	k_hs_function_sleep_until_condition = 21
 };
 
 typedef char assert_hs_type_count[(k_hs_type_count == _hs_type_scenery_name + 1) ? 1 : -1];
 
-/* a thread's sleep_until: a game time, 0 to run at once, or one of these */
+/* A positive sleep_until is an absolute game tick. Zero lets the thread run at once.
+   A dormant thread needs an explicit wake. A command script resumes when its actor calls it. */
 enum
 {
 	k_hs_thread_finished = NONE,
-	k_hs_thread_sleep_dormant = -2,			/* until another script wakes it */
-	k_hs_thread_sleep_command_script = -3	/* until its command script resumes it */
+	k_hs_thread_sleep_dormant = -2,
+	k_hs_thread_sleep_command_script = -3
 };
 
-/* what started a thread (s_hs_thread::type) */
+/* The thread type records what started it. At map start one thread evaluates the global
+   initializers. Each scheduled scenario script then gets its own thread. */
 enum e_hs_thread_kind
 {
-	_hs_thread_kind_script = 0,				/* one per scenario script, at map start */
-	_hs_thread_kind_global_initialize,		/* evaluates the globals' initial values */
-	_hs_thread_kind_runtime_evaluate,		/* an expression run from outside; may sleep */
-	_hs_thread_kind_expression_evaluate,	/* an expression run to completion at once */
-	_hs_thread_kind_static_script			/* a static script called on demand */
+	_hs_thread_kind_script = 0,
+	_hs_thread_kind_global_initialize,
+	_hs_thread_kind_runtime_evaluate,		/* An external expression can sleep between ticks. */
+	_hs_thread_kind_expression_evaluate,	/* The caller runs the expression immediately. */
+	_hs_thread_kind_static_script			/* The caller runs this thread on demand. */
 };
 
-/* s_hs_thread::flags */
+/* A new frame needs initialization on its first evaluation. If another script overrides a
+   thread's sleep, hs_thread_wake restores the original wait from saved_sleep_until. */
 enum e_hs_thread_flags
 {
-	_hs_thread_flag_initialize = 1,			/* the next evaluation starts its frame */
-	_hs_thread_flag_sleep_overridden = 2,	/* another script set sleep_until; the
-											   thread's own is in saved_sleep_until */
-	_hs_thread_flag_verbose = 4				/* formats each evaluated value */
+	_hs_thread_flag_initialize = 1,
+	_hs_thread_flag_sleep_overridden = 2,
+	_hs_thread_flag_verbose = 4			/* Verbose expressions format values as text. */
 };
 
-/* s_hs_expression_node::flags */
+/* A primitive supplies a constant or a global value directly. Other nodes call a built-in
+   function or a scenario script. Permanent nodes survive hs_temporary_data_release. */
 enum e_hs_expression_node_flags
 {
-	_hs_expression_node_flag_primitive = 1,			/* a constant or a global reference */
-	_hs_expression_node_flag_script_call = 2,		/* calls a script, not a function */
+	_hs_expression_node_flag_primitive = 1,
+	_hs_expression_node_flag_script_call = 2,
 	_hs_expression_node_flag_global_reference = 4,
-	_hs_expression_node_flag_permanent = 8			/* kept when the map is disposed */
+	_hs_expression_node_flag_permanent = 8
 };
 
-/* a frame of a thread's stack: the syntax node it evaluates and the slot,
-   in the frame below, that receives its value; the frame's own values follow
-   it, size bytes from data */
+/* A frame links to its caller through next. The caller's result pointer tells the returning
+   expression where to store its value. The size field counts bytes in use starting at data. */
 struct s_hs_frame
 {
 	s_hs_frame *next;
@@ -82,44 +79,47 @@ struct s_hs_frame
 };
 typedef char assert_hs_frame_size[(sizeof(s_hs_frame) == 0x10) ? 1 : -1];
 
-/* a script thread (g_hs_threads, k_maximum_hs_threads of them) */
+/* Each thread in g_hs_threads holds its own stack. New frames grow from stack into stack_bytes.
+   The type and flags fields use e_hs_thread_kind and e_hs_thread_flags. */
 struct s_hs_thread
 {
 	short salt;
-	byte type;					/* e_hs_thread_kind */
-	byte flags;					/* e_hs_thread_flags */
-	long script_index;			/* NONE for an expression thread */
+	byte type;
+	byte flags;
+	long script_index;			/* Expression threads use NONE. */
 	long sleep_until;
 	long saved_sleep_until;
-	s_hs_frame *frame;			/* the top of the stack */
+	s_hs_frame *frame;			/* This points to the top of the stack. */
 	long result;
-	s_hs_frame stack;			/* the bottom frame; the rest grow above it */
+	s_hs_frame stack;
 	byte stack_bytes[0x418 - 0x28];
 };
 typedef char assert_hs_thread_size[(sizeof(s_hs_thread) == 0x418) ? 1 : -1];
 typedef char assert_hs_thread_frame[(offsetof(s_hs_thread, frame) == 0x10) ? 1 : -1];
 
-/* a syntax node of a compiled script (g_hs_expression_nodes, k_maximum_hs_expression_nodes
-   of them, 20 bytes each) */
+/* The flags in e_hs_expression_node_flags determine whether the union identifies a function
+   in g_hs_functions_table, a scenario script or a constant's original type. The type field
+   specifies the result the parent expects. */
 struct s_hs_expression_node
 {
 	short salt;
 	union
 	{
-		short function_index;	/* a function call: the index in g_hs_functions_table */
-		short script_index;		/* a script call (_hs_expression_node_flag_script_call) */
-		short constant_type;	/* a primitive: the type its value has */
+		short function_index;
+		short script_index;
+		short constant_type;
 	};
-	short type;					/* the type the parent wants */
-	byte flags;					/* e_hs_expression_node_flags */
+	short type;
+	byte flags;
 	byte unknown07;
-	long next_node_index;		/* the next argument */
+	long next_node_index;		/* Arguments form a chain ending in NONE. */
 	long source_offset;
 	long value;
 };
 typedef char assert_hs_expression_node_size[(sizeof(s_hs_expression_node) == 0x14) ? 1 : -1];
 
-/* a script of the scenario (0x28 bytes) */
+/* Scenario scripts and globals each name a root node to evaluate, either as a script body
+   or as the initial value of a global. */
 struct s_hs_script
 {
 	char name[32];
@@ -129,7 +129,6 @@ struct s_hs_script
 };
 typedef char assert_hs_script_size[(sizeof(s_hs_script) == 0x28) ? 1 : -1];
 
-/* a global of the scenario (0x28 bytes) */
 struct s_hs_global
 {
 	char name[32];
@@ -139,7 +138,7 @@ struct s_hs_global
 };
 typedef char assert_hs_global_size[(sizeof(s_hs_global) == 0x28) ? 1 : -1];
 
-/* the script blocks of the scenario (g_scenario) */
+/* The scheduler reads these blocks from g_scenario and uses its expression nodes in place. */
 struct s_hs_scenario
 {
 	byte unknown000[0x1b8];
@@ -148,7 +147,7 @@ struct s_hs_scenario
 	long global_count;
 	s_hs_global *globals;
 	byte unknown1c8[8];
-	long block_1d0_count;		/* a block the code tests only for being empty */
+	long block_1d0_count;		/* String binding tests whether this block is empty. */
 	byte unknown1d4[0x238 - 0x1d4];
 	long expression_node_count;
 	s_hs_expression_node *expression_nodes;
@@ -157,10 +156,9 @@ typedef char assert_hs_scenario_scripts[(offsetof(s_hs_scenario, scripts) == 0x1
 typedef char assert_hs_scenario_block_1d0[(offsetof(s_hs_scenario, block_1d0_count) == 0x1d0) ? 1 : -1];
 typedef char assert_hs_scenario_expression_nodes[(offsetof(s_hs_scenario, expression_nodes) == 0x23c) ? 1 : -1];
 
-/* the runtime's data arrays (see above), and whether the threads run */
-extern s_record_pool *g_hs_threads;	/* threads */
-extern s_record_pool *g_hs_global_values;	/* global values */
-extern s_record_pool *g_hs_expression_nodes;	/* syntax nodes */
-extern bool g_hs_scheduler_active;			/* the threads are set up for the map */
+extern s_record_pool *g_hs_threads;
+extern s_record_pool *g_hs_global_values;
+extern s_record_pool *g_hs_expression_nodes;
+extern bool g_hs_scheduler_active;	/* This flag enables the per-tick thread update. */
 
 #endif

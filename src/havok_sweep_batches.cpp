@@ -1,27 +1,24 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the three-axis sweep
-// (havok_axis_sweep.h) adding many boxes at once (their endpoints written
-// at the end of each axis, sorted and merged into place) and taking many out
-// at once (the element array compacted and each axis renumbered).
+// The sweep updates each axis for a whole batch of boxes at a time.
+// It updates owner indices and grid cell lists as boxes move.
+
 #include "sweep_short_storage.h"
 #include "havok_sweep_batches.h"
 #include "havok_sweep_search.h"
 
-// the indices of the endpoints to remove (src/havok_sweep_axis_merge.cpp)
+// The axis editor removes both endpoint slots of every departing box.
 struct s_havok_removed_slots
 {
 	unsigned short *indices;
 	long count;
 };
 
-// each object's new index, by its old one
+// The table maps old box indices to their positions after compaction.
 struct s_havok_box_renumbering
 {
 	unsigned short *new_index;
 };
 
-// an axis's endpoints: merging a sorted run at its end into place, and
-// taking endpoints out (src/havok_sweep_axis_merge.cpp)
 struct s_havok_axis_endpoint;
 
 class c_havok_sweep_axis_editor
@@ -35,8 +32,7 @@ public:
 	void havok_sweep_axis_remove_slots(char *objects, s_havok_removed_slots *removed, long axis, s_havok_box_renumbering const *renumbering);
 };
 
-// `count` more elements of `element_size` bytes, the array grown to at least
-// twice its room when full: where the new ones start
+// Return the start of the added elements. If they do not fit, at least double the capacity.
 __forceinline void *havok_sweep_batch_grow_array(void *array, long count, long element_size)
 {
 	s_havok_growable_array *header = (s_havok_growable_array *)array;
@@ -52,10 +48,8 @@ __forceinline void *havok_sweep_batch_grow_array(void *array, long count, long e
 	return (char *)header->data + old_size * element_size;
 }
 
-// the boxes of `bounds`, one for each owner, added together: each
-// axis's new endpoints are sorted and merged into place, the grid cells'
-// boxes keep spanning the axes, and the pairs the new boxes make are
-// reported
+// Each owner supplies one box in the matching position in the bounds array. Sort only
+// the new endpoints on each axis and merge them before looking for new overlaps.
 // @retail 0x2e50d0
 void c_havok_sweep_batches::havok_sweep_add_box_batch(s_havok_sweep_owner_array const *owners, s_havok_aabbs const *bounds, s_havok_pairs *pairs)
 {
@@ -114,6 +108,7 @@ void c_havok_sweep_batches::havok_sweep_add_box_batch(s_havok_sweep_owner_array 
 			{
 				s_havok_sweep_grid_cell const &cell = cells[k];
 				s_havok_sweep_box &cell_box = elements.data[cell.box];
+				// Keep grid cells spanning the full y and z axes.
 				cell_box.slots[2] += added;
 				cell_box.slots[3] += added;
 			}
@@ -131,9 +126,8 @@ void c_havok_sweep_batches::havok_sweep_add_box_batch(s_havok_sweep_owner_array 
 	}
 }
 
-// the boxes of the owners taken out together: the pairs they ended are
-// reported, the last boxes move into their places, each axis drops their
-// endpoints and renumbers the rest, and the grid cells follow
+// Report lost overlaps while the old slots are still valid. Fill gaps with boxes from
+// the end, then use the index map to update the axes and grid cell lists.
 // @retail 0x2e5590
 void c_havok_sweep_batches::havok_sweep_remove_box_batch(s_havok_sweep_owner_array const *owners, s_havok_pairs *pairs)
 {
@@ -160,6 +154,7 @@ void c_havok_sweep_batches::havok_sweep_remove_box_batch(s_havok_sweep_owner_arr
 	x_slots.size = removed;
 	y_slots.size = removed;
 	z_slots.size = removed;
+	// The address of this local marks every hole while the last boxes move into place.
 	long removed_owner = 0;
 	{
 		for (int i = 0, j = 0; i < count; i++, j += 2)

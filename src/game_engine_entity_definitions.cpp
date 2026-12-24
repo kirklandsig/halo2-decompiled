@@ -1,13 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* GAME_ENGINE_ENTITY_DEFINITIONS.CPP: the simulation entity definitions of the
-   game engine globals (slayer, ctf, oddball, king, territories and juggernaut,
-   vtables 0x450fa0, 0x451058, 0x451188, 0x451240, 0x451318 and 0x451410) and
-   of the game engine statborg (vtable 0x4516a8).
-
-   The entity definitions have 27 slots, and each table holds retail's slots.
-   A slot whose code is identical to another function's (a constant, `return
-   true`) is written as that code here; the linker folds the two, as retail's
-   did. */
+/* How the state of a multiplayer match is kept the same on all machines: a definition class for the state of
+   each game type (Slayer, Capture the Flag together with Assault, Oddball, King of the Hill, Territories and
+   Juggernaut) and one for the scores and other statistics of the players and teams. They pack the state into
+   small updates, unpack received ones and pass them on to the match. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -31,13 +26,20 @@ long game_engine_globals_minimum_update_bits(c_game_engine_entity_definition con
 void __stdcall game_engine_build_statistics_update(void *statborg, long b, void *data);
 bool __stdcall game_engine_apply_statistics_update(void *statborg, long b, void *data);
 
-/* the multiplayer globals, as the statborg sees them */
+/* the multiplayer globals, down to the statistics of the match */
 struct s_statborg_globals_view
 {
 	byte unknown000[0x304];
 	byte statborg[1];
 };
 
+/* What the numbered methods do: v0 gives the number of the entity type, v1 its name, v2 the size of its
+   state, v4 the number of update flags and v5 the update flags that may go with a creation. v10 and v26 write
+   a text about a creation and about an update. v11 gives the fewest bits an update takes, v14 writes an
+   update and v15 reads one. v19 makes the first state, v20 brings a state up to date with the match, v21
+   passes on the entity's new identifier, v22 takes in an entity that was received, v23 applies a received
+   update, v24 gives the entity up, and v25 enters the entity in the match and tells whether it belongs there.
+   The bodies of v10 and v19 to v25 serve the six game types; the statistics have their own. */
 class c_game_engine_entity_definition
 {
 public:
@@ -55,7 +57,7 @@ public:
 	virtual void v11(long a, dword *flags, long *size) {}
 	virtual void v12(long a, void const *data, long c, s_bitstream *stream) {}
 	virtual bool v13(long a, void *data, s_bitstream *stream) { return true; }
-	virtual bool v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8) { return false; }
+	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits) { return false; }
 	virtual bool v15(long a, dword *flags, long c, void *data, s_bitstream *stream) { return false; }
 	virtual bool v16(long a, long b, long c) { return true; }
 	virtual bool v17(long a, long b, long c) { return true; }
@@ -70,8 +72,7 @@ public:
 	virtual void v26(long a, dword *flags, long size, char *buffer) {}
 };
 
-/* slayer. The small constant slots of each class (here and below) are
-   retail's; the linker folds each with any identical body elsewhere. */
+/* Slayer has no state of its own, only the fields that all game types share. */
 class c_slayer_globals_entity_definition : public c_game_engine_entity_definition
 {
 public:
@@ -80,11 +81,12 @@ public:
 	virtual long v4() { return 5; }
 	virtual long v5();
 	virtual void v11(long a, dword *flags, long *size);
-	virtual bool v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8);
+	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
 	virtual bool v15(long a, dword *flags, long c, void *data, s_bitstream *stream);
 	virtual void v26(long a, dword *flags, long size, char *buffer);
 };
 
+/* Capture the Flag and Assault */
 class c_ctf_globals_entity_definition : public c_game_engine_entity_definition
 {
 public:
@@ -94,12 +96,12 @@ public:
 	virtual long v5() { return 0x3f; }
 	virtual long v2();
 	virtual void v11(long a, dword *flags, long *size);
-	virtual bool v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8);
+	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
 	virtual bool v15(long a, dword *flags, long c, void *data, s_bitstream *stream);
 	virtual void v26(long a, dword *flags, long size, char *buffer);
 };
 
-/* oddball: retail's table keeps slayer's slots 2, 4, 5, 11, 14 and 15 */
+/* Oddball sends the same fields as Slayer. */
 class c_oddball_globals_entity_definition : public c_slayer_globals_entity_definition
 {
 public:
@@ -117,7 +119,7 @@ public:
 	virtual long v4() { return 7; }
 	virtual long v5();
 	virtual void v11(long a, dword *flags, long *size);
-	virtual bool v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8);
+	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
 	virtual bool v15(long a, dword *flags, long c, void *data, s_bitstream *stream);
 	virtual void v26(long a, dword *flags, long size, char *buffer);
 };
@@ -131,7 +133,7 @@ public:
 	virtual long v4() { return 0x16; }
 	virtual long v5();
 	virtual void v11(long a, dword *flags, long *size);
-	virtual bool v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8);
+	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
 	virtual bool v15(long a, dword *flags, long c, void *data, s_bitstream *stream);
 	virtual void v26(long a, dword *flags, long size, char *buffer);
 };
@@ -145,11 +147,12 @@ public:
 	virtual long v4() { return 6; }
 	virtual long v5() { return 0x3f; }
 	virtual void v11(long a, dword *flags, long *size);
-	virtual bool v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8);
+	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
 	virtual bool v15(long a, dword *flags, long c, void *data, s_bitstream *stream);
 	virtual void v26(long a, dword *flags, long size, char *buffer);
 };
 
+/* the statistics of the players and teams, in all game types */
 class c_game_engine_statborg_entity_definition : public c_game_engine_entity_definition
 {
 public:
@@ -159,7 +162,7 @@ public:
 	virtual long v4() { return 0x18; }
 	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
 	virtual void v11(long a, dword *flags, long *size);
-	virtual bool v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8);
+	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
 	virtual bool v15(long a, dword *flags, long c, void *data, s_bitstream *stream);
 	virtual bool v19(long a, long b, long c, void *data);
 	virtual bool v20(s_entity_slot *entity, long b, long c, void *data);
@@ -171,7 +174,7 @@ public:
 	virtual void v26(long a, dword *flags, long size, char *buffer);
 };
 
-/* the entity definitions of the game engine globals (simulation_definitions_register registers them) */
+/* the definitions, which simulation_definitions_register registers */
 c_slayer_globals_entity_definition g_simulation_entity_slayer_globals;
 c_ctf_globals_entity_definition g_simulation_entity_ctf_globals;
 c_oddball_globals_entity_definition g_simulation_entity_oddball_globals;
@@ -180,7 +183,12 @@ c_territories_globals_entity_definition g_simulation_entity_territories_globals;
 c_juggernaut_globals_entity_definition g_simulation_entity_juggernaut_globals;
 c_game_engine_statborg_entity_definition g_simulation_entity_statborg;
 
-/* the globals of each game engine: the fields they all have, then their own */
+/* The states of the game types: first the fields they all have, then their own.
+
+   Capture the Flag and Assault. The entries of the arrays belong to the items of the eight teams and to the
+   neutral item. The reset timers are in seconds, the arming timers are the ticks that a bomb was charged, and
+   both are -1 when they do not run. The weapon flags are those of s_slot_flags. A bomb placer is a player's
+   number, 0 to 15, or -1. */
 struct s_ctf_globals_update
 {
 	s_game_engine_globals_update globals;
@@ -194,6 +202,7 @@ struct s_ctf_globals_update
 	long bomb_placers[9];
 };
 
+/* King of the Hill: the number of the hill and a bit for each player in it */
 struct s_king_globals_update
 {
 	s_game_engine_globals_update globals;
@@ -202,6 +211,9 @@ struct s_king_globals_update
 	word players_in_hill;
 };
 
+/* Territories: the number of the player who holds each territory, or -1. In spite of their names,
+   player_teams has the territory that each player stands in, or -1, and player_counts the player's progress
+   there, 0 to 63. */
 struct s_territories_globals_update
 {
 	s_game_engine_globals_update globals;
@@ -211,6 +223,7 @@ struct s_territories_globals_update
 	byte player_counts[16];
 };
 
+/* Juggernaut: a bit for each player who is a juggernaut */
 struct s_juggernaut_globals_update
 {
 	s_game_engine_globals_update globals;
@@ -218,7 +231,7 @@ struct s_juggernaut_globals_update
 	word juggernaut_bitvector;
 };
 
-// ---- slayer ----
+/* Slayer: update flags 0 to 4, the shared fields */
 
 // @retail 0x9a140
 long c_slayer_globals_entity_definition::v5()
@@ -233,11 +246,13 @@ void c_slayer_globals_entity_definition::v11(long a, dword *flags, long *size)
 }
 
 // @retail 0x9a200
-bool c_slayer_globals_entity_definition::v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8)
+bool c_slayer_globals_entity_definition::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
-	return game_engine_globals_write_update(this, a8, a2, (dword *)a3, (s_game_engine_globals_update const *)a5, (s_bitstream *)a7);
+	return game_engine_globals_write_update(this, reserved_bits, requested_flags, (dword *)written_flags, (s_game_engine_globals_update const *)state, (s_bitstream *)output_stream);
 }
 
+// Reads an update. The result is false if nothing arrived or a value is out of range; flags gets the parts
+// that arrived either way.
 // @retail 0x9a230
 bool c_slayer_globals_entity_definition::v15(long a, dword *flags, long c, void *data, s_bitstream *stream)
 {
@@ -257,6 +272,7 @@ const char *c_slayer_globals_entity_definition::v1()
 	return "slayer-engine-globals";
 }
 
+// Writes a text about an update: its parts, its relevance and the period of the updates.
 // @retail 0x99830
 void c_slayer_globals_entity_definition::v26(long a, dword *flags, long size, char *buffer)
 {
@@ -268,7 +284,8 @@ void c_slayer_globals_entity_definition::v26(long a, dword *flags, long size, ch
 	string_format_bounded(buffer, size, "slayer update: %s relevance=%5.3f: period=%d", flags_string, relevance, period);
 }
 
-// ---- ctf ----
+/* Capture the Flag and Assault: update flag 5 is the defending team, 6 the flag swap timer, 7 the reset
+   timers, 8 the arming timers, 9 the flags of the items and 10 the players who planted the bombs. */
 
 // @retail 0x998c0
 const char *c_ctf_globals_entity_definition::v1()
@@ -282,6 +299,9 @@ long c_ctf_globals_entity_definition::v2()
 	return 0x84;
 }
 
+// Gives the size in bits of the smallest requested part, with the 11 flag bits. The bits that tell which
+// timers run are not counted. Without a shared field among the parts the result stays at the 6 bits of this
+// type's own flags, since the minimum starts from there.
 // @retail 0x998e0
 void c_ctf_globals_entity_definition::v11(long a, dword *flags, long *size)
 {
@@ -313,16 +333,18 @@ void c_ctf_globals_entity_definition::v26(long a, dword *flags, long size, char 
 	string_format_bounded(buffer, size, "ctf update: %s relevance=%5.3f: period=%d", flags_string, relevance, period);
 }
 
+// Writes the shared fields and then the parts of this game type, for whose flags 6 more bits stay reserved.
+// Teams and players are sent plus one, so that -1 becomes 0. written_flags gets the parts that fitted.
 // @retail 0x999f0
-bool c_ctf_globals_entity_definition::v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8)
+bool c_ctf_globals_entity_definition::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
-	s_ctf_globals_update const *update = (s_ctf_globals_update const *)a5;
-	s_bitstream *stream = (s_bitstream *)a7;
+	s_ctf_globals_update const *update = (s_ctf_globals_update const *)state;
+	s_bitstream *stream = (s_bitstream *)output_stream;
 	bool result = false;
-	if (game_engine_globals_write_update(this, a8 + 6, a2 & 0x1f, (dword *)a3, &update->globals, stream))
+	if (game_engine_globals_write_update(this, reserved_bits + 6, requested_flags & 0x1f, (dword *)written_flags, &update->globals, stream))
 	{
 		s_flags_writer writer;
-		flags_writer_initialize(&writer, stream, 5, 6, a2 & 0x7e0, a8);
+		flags_writer_initialize(&writer, stream, 5, 6, requested_flags & 0x7e0, reserved_bits);
 		if (writer.space)
 		{
 			long k;
@@ -368,13 +390,14 @@ bool c_ctf_globals_entity_definition::v14(long a1, long a2, long a3, long a4, lo
 					stream_write_checked(stream, update->bomb_placers[k] + 1, 5);
 			}
 			flags_writer_end(&writer);
-			*(dword *)a3 |= writer.written;
+			*(dword *)written_flags |= writer.written;
 			result = true;
 		}
 	}
 	return result;
 }
 
+// Reads an update. A defending team above 7 makes it invalid; the test of the swap timer always passes.
 // @retail 0x99e10
 bool c_ctf_globals_entity_definition::v15(long a, dword *flags, long c, void *data, s_bitstream *stream)
 {
@@ -451,7 +474,7 @@ bool c_ctf_globals_entity_definition::v15(long a, dword *flags, long c, void *da
 	return result;
 }
 
-// ---- oddball ----
+/* Oddball: the shared fields only */
 
 // @retail 0x9a130
 const char *c_oddball_globals_entity_definition::v1()
@@ -470,7 +493,7 @@ void c_oddball_globals_entity_definition::v26(long a, dword *flags, long size, c
 	string_format_bounded(buffer, size, "oddball update: %s relevance=%5.3f: period=%d", flags_string, relevance, period);
 }
 
-// ---- king ----
+/* King of the Hill: update flag 5 is the hill and 6 the players in it. */
 
 // @retail 0x9a290
 const char *c_king_globals_entity_definition::v1()
@@ -490,6 +513,7 @@ long c_king_globals_entity_definition::v5()
 	return 0x7f;
 }
 
+// Like the one of Capture the Flag, with 7 flag bits in all.
 // @retail 0x9a2c0
 void c_king_globals_entity_definition::v11(long a, dword *flags, long *size)
 {
@@ -503,15 +527,15 @@ void c_king_globals_entity_definition::v11(long a, dword *flags, long *size)
 }
 
 // @retail 0x9a3a0
-bool c_king_globals_entity_definition::v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8)
+bool c_king_globals_entity_definition::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
-	s_king_globals_update const *update = (s_king_globals_update const *)a5;
-	s_bitstream *stream = (s_bitstream *)a7;
+	s_king_globals_update const *update = (s_king_globals_update const *)state;
+	s_bitstream *stream = (s_bitstream *)output_stream;
 	bool result = false;
-	if (game_engine_globals_write_update(this, a8 + 2, a2 & 0x1f, (dword *)a3, &update->globals, stream))
+	if (game_engine_globals_write_update(this, reserved_bits + 2, requested_flags & 0x1f, (dword *)written_flags, &update->globals, stream))
 	{
 		s_flags_writer writer;
-		flags_writer_initialize(&writer, stream, 5, 2, a2 & 0x60, a8);
+		flags_writer_initialize(&writer, stream, 5, 2, requested_flags & 0x60, reserved_bits);
 		if (writer.space)
 		{
 			if (flags_writer_begin(&writer, 5, "hill-id-exists"))
@@ -520,7 +544,7 @@ bool c_king_globals_entity_definition::v14(long a1, long a2, long a3, long a4, l
 			if (flags_writer_begin(&writer, 6, "players-in-hill-exists"))
 				stream_write_checked(stream, update->players_in_hill, 16);
 			flags_writer_end(&writer);
-			*(dword *)a3 |= writer.written;
+			*(dword *)written_flags |= writer.written;
 			result = true;
 		}
 	}
@@ -563,7 +587,8 @@ void c_king_globals_entity_definition::v26(long a, dword *flags, long size, char
 	string_format_bounded(buffer, size, "king update: %s relevance=%5.3f: period=%d", flags_string, relevance, period);
 }
 
-// ---- territories ----
+/* Territories: update flag 5 has the holders of all territories, and flags 6 to 21 have the progress of one
+   player each. */
 
 // @retail 0x9a5c0
 const char *c_territories_globals_entity_definition::v1()
@@ -583,6 +608,7 @@ long c_territories_globals_entity_definition::v5()
 	return 0x3fffff;
 }
 
+// Like the one of Capture the Flag, with 22 flag bits in all.
 // @retail 0x9a600
 void c_territories_globals_entity_definition::v11(long a, dword *flags, long *size)
 {
@@ -599,15 +625,15 @@ void c_territories_globals_entity_definition::v11(long a, dword *flags, long *si
 }
 
 // @retail 0x9a6e0
-bool c_territories_globals_entity_definition::v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8)
+bool c_territories_globals_entity_definition::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
-	s_territories_globals_update const *update = (s_territories_globals_update const *)a5;
-	s_bitstream *stream = (s_bitstream *)a7;
+	s_territories_globals_update const *update = (s_territories_globals_update const *)state;
+	s_bitstream *stream = (s_bitstream *)output_stream;
 	bool result = false;
-	if (game_engine_globals_write_update(this, a8 + 0x11, a2 & 0x1f, (dword *)a3, &update->globals, stream))
+	if (game_engine_globals_write_update(this, reserved_bits + 0x11, requested_flags & 0x1f, (dword *)written_flags, &update->globals, stream))
 	{
 		s_flags_writer writer;
-		flags_writer_initialize(&writer, stream, 5, 0x11, a2 & 0x3fffe0, a8);
+		flags_writer_initialize(&writer, stream, 5, 0x11, requested_flags & 0x3fffe0, reserved_bits);
 		if (writer.space)
 		{
 			if (flags_writer_begin(&writer, 5, "territory-controller-indices-exist"))
@@ -625,7 +651,7 @@ bool c_territories_globals_entity_definition::v14(long a1, long a2, long a3, lon
 				}
 				flags_writer_end(&writer);
 			}
-			*(dword *)a3 |= writer.written;
+			*(dword *)written_flags |= writer.written;
 			result = true;
 		}
 	}
@@ -678,7 +704,7 @@ void c_territories_globals_entity_definition::v26(long a, dword *flags, long siz
 	string_format_bounded(buffer, size, "territories update: %s relevance=%5.3f: period=%d", flags_string, relevance, period);
 }
 
-// ---- juggernaut ----
+/* Juggernaut: update flag 5 is the set of juggernauts. */
 
 // @retail 0x9a9d0
 const char *c_juggernaut_globals_entity_definition::v1()
@@ -692,6 +718,7 @@ long c_juggernaut_globals_entity_definition::v2()
 	return 0x26;
 }
 
+// Like the one of Capture the Flag, with 6 flag bits in all.
 // @retail 0x9aa00
 void c_juggernaut_globals_entity_definition::v11(long a, dword *flags, long *size)
 {
@@ -702,21 +729,21 @@ void c_juggernaut_globals_entity_definition::v11(long a, dword *flags, long *siz
 }
 
 // @retail 0x9aad0
-bool c_juggernaut_globals_entity_definition::v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8)
+bool c_juggernaut_globals_entity_definition::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
-	s_juggernaut_globals_update const *update = (s_juggernaut_globals_update const *)a5;
-	s_bitstream *stream = (s_bitstream *)a7;
+	s_juggernaut_globals_update const *update = (s_juggernaut_globals_update const *)state;
+	s_bitstream *stream = (s_bitstream *)output_stream;
 	bool result = false;
-	if (game_engine_globals_write_update(this, a8 + 1, a2 & 0x1f, (dword *)a3, &update->globals, stream))
+	if (game_engine_globals_write_update(this, reserved_bits + 1, requested_flags & 0x1f, (dword *)written_flags, &update->globals, stream))
 	{
 		s_flags_writer writer;
-		flags_writer_initialize(&writer, stream, 5, 1, a2 & 0x20, a8);
+		flags_writer_initialize(&writer, stream, 5, 1, requested_flags & 0x20, reserved_bits);
 		if (writer.space)
 		{
 			if (flags_writer_begin(&writer, 5, "juggernaut-bitvector-exists"))
 				stream_write_checked(stream, update->juggernaut_bitvector, 16);
 			flags_writer_end(&writer);
-			*(dword *)a3 |= writer.written;
+			*(dword *)written_flags |= writer.written;
 			result = true;
 		}
 	}
@@ -754,9 +781,9 @@ void c_juggernaut_globals_entity_definition::v26(long a, dword *flags, long size
 	string_format_bounded(buffer, size, "juggernaut update: %s relevance=%5.3f: period=%d", flags_string, relevance, period);
 }
 
-// ---- the game engine statborg ----
+/* The statistics: update flags 0 to 15 are the rows of the players and 16 to 23 those of the teams. */
 
-/* the statborg of the multiplayer globals, or none without a game engine */
+/* the statistics of the match, or null without a game type */
 static void *statborg_get()
 {
 	s_statborg_globals_view *globals = (s_statborg_globals_view *)g_multiplayer_match_state;
@@ -778,6 +805,7 @@ long c_game_engine_statborg_entity_definition::v2()
 	return 0x1b0;
 }
 
+// Writes a text about a creation. The relevance is -1 if the entity type has a fixed weight.
 // @retail 0x9b960
 void c_game_engine_statborg_entity_definition::v10(s_creation_request *request, long parameter, long size, char *buffer)
 {
@@ -797,6 +825,8 @@ void c_game_engine_statborg_entity_definition::v26(long a, dword *flags, long si
 	string_format_bounded(buffer, size, "statborg update: relevance=%5.3f:period=%d", relevance, period);
 }
 
+// Gives 0x18, the number of flag bits, or 0x12 as soon as a row is asked for. A row takes 144 bits; 0x12 is
+// its size in bytes.
 // @retail 0x9b9d0
 void c_game_engine_statborg_entity_definition::v11(long a, dword *flags, long *size)
 {
@@ -823,6 +853,7 @@ bool c_game_engine_statborg_entity_definition::v19(long a, long b, long c, void 
 	return true;
 }
 
+// Copies the rows that the flags at b ask for; on return the flags are those of the rows that changed.
 // @retail 0x9bb70
 bool c_game_engine_statborg_entity_definition::v20(s_entity_slot *entity, long b, long c, void *data)
 {
@@ -830,6 +861,7 @@ bool c_game_engine_statborg_entity_definition::v20(s_entity_slot *entity, long b
 	return true;
 }
 
+// Takes over the entity's new identifier if its index, the low ten bits, is still that of the statistics.
 // @retail 0x9bb10
 void c_game_engine_statborg_entity_definition::v21(s_entity_slot *entity)
 {
@@ -840,6 +872,7 @@ void c_game_engine_statborg_entity_definition::v21(s_entity_slot *entity)
 	}
 }
 
+// Makes a received entity the one of the statistics, in place of any earlier one.
 // @retail 0x9ba90
 bool c_game_engine_statborg_entity_definition::v22(s_entity_slot *entity, long b, long c, long d, long e, long f)
 {
@@ -853,6 +886,7 @@ bool c_game_engine_statborg_entity_definition::v22(s_entity_slot *entity, long b
 	return true;
 }
 
+// Applies the rows of a received update; b has their flags.
 // @retail 0x9bbb0
 bool c_game_engine_statborg_entity_definition::v23(s_entity_slot *entity, long b, long c, void *data)
 {
@@ -862,15 +896,16 @@ bool c_game_engine_statborg_entity_definition::v23(s_entity_slot *entity, long b
 	return result;
 }
 
+// Forgets the entity if it is the one of the statistics.
 // @retail 0x9bad0
 bool c_game_engine_statborg_entity_definition::v24(s_entity_slot *entity)
 {
 	long id = NONE;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 		id = g_multiplayer_match_state->statborg_entity_index;
-	long local_1 = entity->id;
+	long entity_id = entity->id;
 	bool result = false;
-	if (local_1 == id)
+	if (entity_id == id)
 	{
 		g_multiplayer_match_state->statborg_entity_index = NONE;
 		result = true;
@@ -878,32 +913,34 @@ bool c_game_engine_statborg_entity_definition::v24(s_entity_slot *entity)
 	return result;
 }
 
-/* the statborg's statistics: nine per player and per team */
+/* nine statistics of a player or a team; 0 is the score, 7 the rounds won */
 struct s_statborg_statistics
 {
 	short values[9];
 };
 
+/* the state of the statistics */
 struct s_statborg_data
 {
 	s_statborg_statistics players[16];
 	s_statborg_statistics teams[8];
 };
 
-/* writes a signed value of the given size */
+/* writes a signed value in the given number of bits */
 static inline void stream_write_signed(s_bitstream *stream, long value, long size)
 {
 	bitstream_write_number(stream, value & ((1 << size) - 1), size);
 }
 
+// Writes the requested rows, nine values of 16 bits each, as far as they fit.
 // @retail 0x9bbf0
-bool c_game_engine_statborg_entity_definition::v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8)
+bool c_game_engine_statborg_entity_definition::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
-	s_statborg_data const *statistics = (s_statborg_data const *)a5;
-	s_bitstream *stream = (s_bitstream *)a7;
+	s_statborg_data const *statistics = (s_statborg_data const *)state;
+	s_bitstream *stream = (s_bitstream *)output_stream;
 	bool result = false;
 	s_flags_writer writer;
-	flags_writer_initialize(&writer, stream, 0, 0x18, a2, a8);
+	flags_writer_initialize(&writer, stream, 0, 0x18, requested_flags, reserved_bits);
 	if (writer.space)
 	{
 		long i;
@@ -925,13 +962,13 @@ bool c_game_engine_statborg_entity_definition::v14(long a1, long a2, long a3, lo
 			}
 			flags_writer_end(&writer);
 		}
-		*(dword *)a3 |= writer.written;
+		*(dword *)written_flags |= writer.written;
 		result = true;
 	}
 	return result;
 }
 
-/* reads a signed value of the given size */
+/* reads a signed value of the given number of bits */
 static inline long stream_read_signed(s_bitstream *stream, long size)
 {
 	long value = bitstream_read_number(stream, size);
@@ -940,6 +977,7 @@ static inline long stream_read_signed(s_bitstream *stream, long size)
 	return value;
 }
 
+// Reads the rows of an update. flags gets those that arrived, and the result is false if there are none.
 // @retail 0x9bd40
 bool c_game_engine_statborg_entity_definition::v15(long a, dword *flags, long c, void *data, s_bitstream *stream)
 {
@@ -973,8 +1011,10 @@ bool c_game_engine_statborg_entity_definition::v15(long a, dword *flags, long c,
 	return result;
 }
 
-/* the slots that the six game engine globals share (the statborg replaces them): each
-   acts only while the definition's type is the current engine peer's */
+/* The rest serves the six game types. Most of it acts only while the match plays the game type of the
+   definition, which is when get_current_id of the current engine gives the definition's type. */
+
+// Fills in the state that a new match starts with; c is its size.
 // @retail 0xa45e0
 bool c_game_engine_entity_definition::v19(long a, long b, long c, void *data)
 {
@@ -991,6 +1031,7 @@ bool c_game_engine_entity_definition::v19(long a, long b, long c, void *data)
 	return peer_dispatch_done;
 }
 
+// Copies the parts that the flags at b ask for; on return the flags are those of the parts that changed.
 // @retail 0xa4650
 bool c_game_engine_entity_definition::v20(s_entity_slot *entity, long b, long c, void *data)
 {
@@ -1007,6 +1048,7 @@ bool c_game_engine_entity_definition::v20(s_entity_slot *entity, long b, long c,
 	return result;
 }
 
+// Takes over the entity's new identifier if its index, the low ten bits, is still that of the match's entity.
 // @retail 0xa46c0
 void c_game_engine_entity_definition::v21(s_entity_slot *entity)
 {
@@ -1024,6 +1066,7 @@ void c_game_engine_entity_definition::v21(s_entity_slot *entity)
 	}
 }
 
+// Applies a received update to the match; b has the flags of its parts.
 // @retail 0xa4730
 bool c_game_engine_entity_definition::v23(s_entity_slot *entity, long b, long c, void *data)
 {
@@ -1037,6 +1080,7 @@ bool c_game_engine_entity_definition::v23(s_entity_slot *entity, long b, long c,
 	return result;
 }
 
+// Makes the entity the one of the match.
 // @retail 0xa47a0
 bool c_game_engine_entity_definition::v25(s_entity_slot *entity)
 {
@@ -1053,6 +1097,7 @@ bool c_game_engine_entity_definition::v25(s_entity_slot *entity)
 	return result;
 }
 
+// Writes a text about a creation. The relevance is -1 if the entity type has a fixed weight.
 // @retail 0xa4800
 void c_game_engine_entity_definition::v10(s_creation_request *request, long parameter, long size, char *buffer)
 {
@@ -1063,7 +1108,8 @@ void c_game_engine_entity_definition::v10(s_creation_request *request, long para
  string_format_bounded(buffer, size, "game engine global creation: relevance=%5.3f", relevance);
 }
 
-
+// Makes a received entity the one of the match and applies the parts of the state that came with it: d has
+// their flags, e the size of the state and f the state. This compares the type kept in the entity.
 // @retail 0xa4880
 bool c_game_engine_entity_definition::v22(s_entity_slot *entity, long b, long c, long d, long e, long f)
 {
@@ -1087,6 +1133,7 @@ bool c_game_engine_entity_definition::v22(s_entity_slot *entity, long b, long c,
  return result;
 }
 
+// Forgets the entity if it is the one of the match.
 // @retail 0xa4910
 bool c_game_engine_entity_definition::v24(s_entity_slot *entity)
 {

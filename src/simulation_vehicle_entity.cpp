@@ -1,3 +1,8 @@
+// @flags /O2 /arch:SSE /Gr
+/* How a vehicle is kept the same on all machines of a network game: its entity definition, and the methods it
+   shares with other object types, which create the object, fill in its creation data and write and read them.
+   The classes are in simulation_objects.h. */
+
 #include "base_definitions.h"
 #include <string.h>
 #include "globals.h"
@@ -5,21 +10,15 @@
 
 c_vehicle_type g_simulation_entity_vehicle;
 
-// @flags /O2 /arch:SSE /Gr
-
-/* the vehicle type (vtable at 0x4520f0) and the base-class methods whose
-   retail copy is first reached through it; the hierarchy is in
-   simulation_objects.h */
-
-/* the object header array of g_object_headers (12 bytes each, the object pointer at
-   +8), read as bytes */
+/* the object of an index, as bytes */
 #define OBJECT_FROM_INDEX(index) \
 	((byte *)((s_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 
-/* the tag data of g_tag_instances (data pointer at +8) */
+/* the definition of a tag index, as bytes */
 #define TAG_DATA_FROM_INDEX(index) \
 	(g_tag_instances[(index) & 0xffff].bytes)
 
+/* the data an object is placed with; model_variant_id is the name of the variant of its model */
 struct s_object_data_view
 {
 	byte unknown00[0xc];
@@ -44,12 +43,14 @@ const char *c_vehicle_type::v1()
 	return "vehicle";
 }
 
+// The number of bits that a creation takes.
 // @retail 0xa0880
 void c_object_type_definition::v9(long a, long b, long *result)
 {
 	*result = 0x85;
 }
 
+// Stores the identifier of the entity in its object, if there is one.
 // @retail 0xa0930
 void c_object_type_definition::v21(s_entity *link)
 {
@@ -60,6 +61,8 @@ void c_object_type_definition::v21(s_entity *link)
 	}
 }
 
+// Takes the creation data from an object. Its last field is the name of the variant of the model, or 0 if the
+// object has none.
 // @retail 0xa0700
 void c_object_type_definition::v26(long object_index, long unused, s_entity_state *state)
 {
@@ -86,6 +89,9 @@ void c_object_type_definition::v26(long object_index, long unused, s_entity_stat
 		state->variant_or_parent_index = 0;
 	}
 }
+
+// Creates the object that another machine announced and puts its physics to rest. An object that has a
+// placement in the scenario is made from that instead. Returns the object or NONE.
 // @retail 0xa07f0
 long c_object_type_definition::v29(long a, s_entity_info *info, long *c, long d, long e)
 {
@@ -107,6 +113,7 @@ long c_object_type_definition::v29(long a, s_entity_info *info, long *c, long d,
 	return index;
 }
 
+// Writes the creation data: the part that all objects share and the name of the model variant (32 bits).
 // @retail 0xa0900
 void c_object_type_definition::v12(long a, s_entity_info *info, long c, s_bitstream *stream)
 {
@@ -114,6 +121,7 @@ void c_object_type_definition::v12(long a, s_entity_info *info, long c, s_bitstr
 	bitstream_write_buffer(stream, info->vehicle_data, 0x20);
 }
 
+// Reads the creation data. Returns false if the shared part is not valid or the stream ended early.
 // @retail 0xa0a60
 bool c_object_type_definition::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
@@ -127,6 +135,7 @@ bool c_object_type_definition::v13(long a, s_entity_info *info, s_bitstream *str
     return false;
 }
 
+// Writes a text about a creation. The relevance is -1 if the vehicle's kind has a fixed weight instead.
 // @retail 0xa09f0
 void c_vehicle_type::v10(s_creation_request *request, long parameter, long size, char *buffer)
 {
@@ -138,6 +147,7 @@ void c_vehicle_type::v10(s_creation_request *request, long parameter, long size,
 	string_format_bounded(buffer, size, "vehicle creation: relevance=%5.3f", relevance);
 }
 
+// Tells whether an object stays in the game when its entity is removed. By default it is deleted.
 // @retail 0x2bcc80
 bool c_object_type_definition::v30(long a)
 {

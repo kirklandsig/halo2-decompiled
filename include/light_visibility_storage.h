@@ -1,3 +1,6 @@
+/* Light and shadow passes keep their visibility results separate from the camera's.
+   This lets visibility_query_run intersect a light's view with the current camera view. */
+
 #ifndef LIGHT_VISIBILITY_STORAGE_H
 #define LIGHT_VISIBILITY_STORAGE_H
 

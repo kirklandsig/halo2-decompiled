@@ -1,22 +1,21 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an object with bounds of its own set
-// from a description, when they moved by more than a small tolerance, or set
-// directly; either way its overlaps are brought up to date.
+// Box query volumes track overlaps as their corners move. Applying a description ignores small
+// changes in the bounds, while setting the corners directly always refreshes overlaps.
+
 #include "placed_query_shape.h"
 
-// every bit but the sign bit, in four lanes
+// The mask clears the sign bit in each lane.
 extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4];
 #define havok_vector_absolute_mask g_havok_vector_absolute_value_mask
 
-// whether the first three terms of two vectors are the same within a
-// tolerance
+// Test each coordinate independently and ignore the fourth lane.
 inline bool havok_volume_corner_is_close(__m128 const &a, __m128 const &b, float tolerance)
 {
 	return (_mm_movemask_ps(_mm_cmplt_ps(_mm_set1_ps(tolerance),
 		_mm_and_ps(_mm_sub_ps(a, b), *(__m128 const *)havok_vector_absolute_mask))) & 7) == 0;
 }
 
-// the object as callers in the game and in Havok see it
+// The game and Havok use separate views of the same box volume.
 class c_havok_box_volume_writer : public c_havok_box_query_volume
 {
 public:
@@ -29,7 +28,7 @@ public:
 	void havok_bounds_volume_set_corners(__m128 const *replacement_bounds);
 };
 
-// Applies the volume properties and refreshes overlaps if either corner moves beyond tolerance.
+// The filter and properties take effect even when both corners stay within tolerance.
 // @retail 0x30aff0
 void c_havok_box_volume_writer::havok_bounds_volume_apply_description(void const *info)
 {
@@ -44,7 +43,6 @@ void c_havok_box_volume_writer::havok_bounds_volume_apply_description(void const
 	}
 }
 
-// Replaces both corners of the query volume and updates its overlaps.
 // @retail 0x30b080
 void c_havok_query_bounds_volume::havok_bounds_volume_set_corners(__m128 const *replacement_bounds)
 {

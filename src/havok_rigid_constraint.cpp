@@ -1,8 +1,11 @@
 // @flags /O2 /Ob1 /GL- /GX
+// A Havok constraint holds a reference to each body and listens for events from both.
+// Each setter registers the new body before releasing the old one.
 #include "havok_constraint_aggregate.h"
 #include "havok_constraint_entities.h"
 bool __cdecl havok_object_is_cache_resident(long value);
 
+// A cached entity keeps its last reference.
 inline void havok_release_entity(void *entity)
 {
 	c_havok_referenced_object *reference = (c_havok_referenced_object *)entity;
@@ -15,7 +18,7 @@ inline void havok_release_entity(void *entity)
 	}
 }
 
-// slot 3 of 0x415360: the constraint kind's singleton
+// Virtual slot 3 returns the shared constraint type descriptor.
 // @retail 0x319290
 void *c_havok_constraint::v3() { return &g_havok_constraint_type; }
 
@@ -34,6 +37,7 @@ void c_havok_constraint::set_entity_a(hkEntity *entity)
 	}
 	body_a = entity;
 }
+
 // @retail 0x31bb30
 void c_havok_constraint::set_entity_b(hkEntity *entity)
 {
@@ -49,12 +53,15 @@ void c_havok_constraint::set_entity_b(hkEntity *entity)
 	}
 	body_b = entity;
 }
+
+// Either body can trigger this notification to the constraint owner.
 // @retail 0x31b990
 void c_havok_constraint::event_2(hkEntity *entity)
 {
 	if (owner) ((s_havok_constraint_owner *)owner)->slot1(this);
 }
-// Entity unlinking precedes the shared registry-reference teardown.
+
+// Both bodies must be detached before the base destructor releases the registry reference.
 // @retail 0x31b9e0
 c_havok_constraint::~c_havok_constraint()
 {
@@ -69,11 +76,11 @@ c_havok_constraint::~c_havok_constraint()
 		havok_release_entity(body_b);
 	}
 }
+
 // @retail 0x31bba0 deleting c_havok_constraint
 // @retail 0x31bab0 adjustor c_havok_constraint 8
 
-// the base reference sets the one reference before the interface's vtable;
-// "abstract": its stand-in calls it on a buffer, as the class cannot be instantiated
+// The base class sets the reference count to one before the constraint interface is initialized.
 // @retail 0x31bbd0 abstract
 c_havok_constraint::c_havok_constraint(const s_havok_constraint_description *description)
 {

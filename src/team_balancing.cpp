@@ -1,8 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* TEAM_BALANCING.CPP: the assignment of players to teams. Players (with a
-   weight) are grouped into parties, parties are dealt to the team with the
-   fewest players, and pairs of parties are then swapped between teams for as
-   long as that makes the teams more even. */
+/* The assignment of players to teams in matchmaking. Players, each with a weight, are grouped into parties.
+   The parties are dealt to the team with the fewest players, the largest first, and then pairs of parties are
+   swapped between teams for as long as that makes the teams more even. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -27,6 +26,8 @@ struct s_balance_player
 	}
 };
 
+/* A group of players that stay together, in order of falling weight. total is the sum of the weights. A party
+   is flagged when its size lies within the limits given to balance_teams. */
 struct s_balance_party
 {
 	bool flagged;
@@ -43,8 +44,6 @@ struct s_balance_party
 		flagged = false;
 		id = NONE;
 	}
-	/* whether slot i holds a player; the loops that walk a party test it
-	   at the top of each pass */
 	bool slot_in_use(long i) const
 	{
 		bool result = false;
@@ -63,6 +62,7 @@ struct s_balance_party
 	void remove_player(s_balance_player const *player);
 };
 
+/* A team: its parties, and all their players once more as a single party. Nothing reads flagged_count. */
 struct s_balance_team
 {
 	long party_count;
@@ -85,7 +85,7 @@ struct s_balance_team
 
 s_balance_team *__stdcall balance_team_construct(s_balance_team *team);
 
-// The stored teams have trivial copy and destruction.
+// The storage of the teams, which are constructed one by one. It is a union to match the original's code.
 union s_balance_team_array
 {
 	long alignment;
@@ -94,6 +94,7 @@ union s_balance_team_array
 	s_balance_team const &operator[](long i) const { return ((s_balance_team const *)data)[i]; }
 };
 
+/* One way to divide the players. cost rates how uneven the weights of the teams are. */
 struct s_balance_solution
 {
 	long team_count;
@@ -125,6 +126,7 @@ struct s_balance_problem
 	s_balance_problem();
 };
 
+/* The search for better solutions: the one it starts from, and the best one found by a single swap. */
 struct s_balance_optimizer
 {
 	s_balance_solution current;
@@ -150,6 +152,7 @@ inline s_balance_party::s_balance_party()
 	reset();
 }
 
+// Inserts a player behind those with the same or a greater weight.
 // @retail 0x91580
 void s_balance_party::add_player(s_balance_player const *player)
 {
@@ -219,6 +222,8 @@ void s_balance_team::remove_party(s_balance_party const *party)
 		flagged_count--;
 }
 
+// Takes the party with the most players out of the team and returns it in party. Among parties of the same
+// size it takes the one with the greatest total weight.
 // @retail 0x91760
 void s_balance_team::remove_largest_party(s_balance_party *party)
 {
@@ -265,6 +270,7 @@ PRIVATE __forceinline long balance_solution_smallest_total(s_balance_solution co
 	return result;
 }
 
+// Returns the difference between the greatest and the smallest total weight of a team.
 // @retail 0x91800
 long s_balance_solution::total_spread() const
 {
@@ -295,11 +301,11 @@ PRIVATE __forceinline long balance_solution_smallest_count(s_balance_solution co
 	return result;
 }
 
+// Returns the difference in players between the largest and the smallest team.
 // @retail 0x91860
 long s_balance_solution::count_spread() const
 {
-	/* the results are written through references: a store through a pointer here is what
-	   makes try_swap (0x91bd0) query the candidate's spread ahead of the reference's */
+	/* Written this way to match the original's code. */
 	long extremes[2];
 	long &maximum = extremes[1];
 	long &minimum = extremes[0];
@@ -308,6 +314,8 @@ long s_balance_solution::count_spread() const
 	return maximum - minimum;
 }
 
+// Compares the best players of all teams, then the second best and so on, and adds up the differences between
+// the greatest and the smallest weight. A missing player counts as weight 0.
 // @retail 0x918c0
 long s_balance_solution::rank_spread() const
 {
@@ -336,6 +344,7 @@ long s_balance_solution::rank_spread() const
 	return sum;
 }
 
+// Returns the team with the fewest players, or among those the one with the smallest total weight.
 // @retail 0x919a0
 long s_balance_solution::smallest_team() const
 {
@@ -365,6 +374,8 @@ s_balance_optimizer::s_balance_optimizer()
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
+// Deals the parties of the pool to the teams, the largest first, each to the team that is smallest at that
+// time. Returns false if a team ends up with more than maximum_team_size players.
 // @retail 0x91a30
 bool balance_teams_greedy(s_balance_problem *problem, long team_count, s_balance_team const *pool, long maximum_team_size)
 {
@@ -378,7 +389,7 @@ bool balance_teams_greedy(s_balance_problem *problem, long team_count, s_balance
 		s_balance_party party;
 		remaining.remove_largest_party(&party);
 		long target = solution->smallest_team();
-		_ReadWriteBarrier();
+		_ReadWriteBarrier(); /* this matches the original's code */
 		problem->solution.teams[target].add_party(&party);
 	}
 	long largest = solution->teams[0].players.count;
@@ -393,6 +404,9 @@ bool balance_teams_greedy(s_balance_problem *problem, long team_count, s_balance
 }
 #pragma function(_ReadWriteBarrier)
 
+// Tries to swap each party of one team with each party of the other and keeps the best result. A flagged
+// party is only swapped with a flagged one, and no swap may make the sizes of the two teams differ more than
+// before. The more even team sizes win, and with equal sizes the lower cost.
 // @retail 0x91bd0
 void s_balance_optimizer::try_swap(long team_a, long team_b)
 {
@@ -433,6 +447,7 @@ void s_balance_optimizer::try_swap(long team_a, long team_b)
 	}
 }
 
+// Makes the best single swap between any two teams. Returns false if no swap is an improvement.
 // @retail 0x91dd0
 bool s_balance_optimizer::improve()
 {
@@ -447,6 +462,7 @@ bool s_balance_optimizer::improve()
 	return improved;
 }
 
+// Improves a solution swap by swap until none helps. Returns false if it was already the best.
 // @retail 0x91b90
 bool s_balance_optimizer::optimize(s_balance_solution const *solution)
 {
@@ -460,31 +476,37 @@ bool s_balance_optimizer::optimize(s_balance_solution const *solution)
 	return result;
 }
 
-static __forceinline void balance_party_insert_player(s_balance_party *arg_0, s_balance_player const *arg_1)
+// This and the next function do the same as s_balance_party::add_player and s_balance_team::add_party. They
+// match the original, which has the code in place in balance_teams.
+static __forceinline void balance_party_insert_player(s_balance_party *party, s_balance_player const *player)
 {
-    long local_0 = arg_0->count;
-    while (local_0 > 0)
+    long slot = party->count;
+    while (slot > 0)
     {
-        if (arg_0->players[local_0 - 1].weight >= arg_1->weight)
+        if (party->players[slot - 1].weight >= player->weight)
             break;
-        arg_0->players[local_0] = arg_0->players[local_0 - 1];
-        --local_0;
+        party->players[slot] = party->players[slot - 1];
+        --slot;
     }
-    arg_0->players[local_0] = *arg_1;
-    arg_0->count++;
-    arg_0->total += arg_1->weight;
+    party->players[slot] = *player;
+    party->count++;
+    party->total += player->weight;
 }
 
-static __forceinline void balance_team_add_party(s_balance_team *arg_0, s_balance_party const *arg_1)
+static __forceinline void balance_team_add_party(s_balance_team *team, s_balance_party const *party)
 {
-    arg_0->parties[arg_0->party_count] = *arg_1;
-    arg_0->party_count++;
-    for (long i = 0; arg_1->slot_in_use(i); i++)
-        balance_party_insert_player(&arg_0->players, &arg_1->players[i]);
-    if (arg_1->flagged)
-        arg_0->flagged_count++;
+    team->parties[team->party_count] = *party;
+    team->party_count++;
+    for (long i = 0; party->slot_in_use(i); i++)
+        balance_party_insert_player(&team->players, &party->players[i]);
+    if (party->flagged)
+        team->flagged_count++;
 }
 
+// Divides the players into teams and writes the team of each to team_indices. With use_parties, players with
+// the same party index stay together, otherwise each player is a party. flag_parties flags the parties of
+// flag_minimum to flag_maximum players. optimize improves the first result by swapping parties. Returns false
+// if a team would get more than maximum_team_size players.
 // @retail 0x91fc0
 bool balance_teams(long team_count, long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum,
 	bool use_parties, long player_count, long const *party_indices, long const *weights, bool optimize, long *team_indices)
@@ -536,9 +558,8 @@ bool balance_teams(long team_count, long maximum_team_size, bool flag_parties, l
 	return result;
 }
 
-
-/* balances the players without their weights and returns the difference
-   between the largest and the smallest team */
+/* Tells whether the players fit into the teams, and sets imbalance to the difference between the largest and
+   the smallest team. The weights of the players do not count. */
 // @retail 0x91e30
 bool balance_teams_by_count(long team_count, long maximum_team_size, bool flag_parties, long flag_minimum,
 	long flag_maximum, bool use_parties, long player_count, long const *party_indices, long *imbalance)
@@ -566,9 +587,8 @@ bool balance_teams_by_count(long team_count, long maximum_team_size, bool flag_p
 	return result;
 }
 
-/* whether the players and the extra players joining them can be balanced
-   into the teams within the given imbalance; the extra players join as
-   one new party */
+/* Tells whether the teams would stay within the given imbalance if extra_count more players joined as one new
+   party. The places that are still open after that are taken off the imbalance first. */
 // @retail 0x91f00
 bool balance_teams_can_add(long extra_count, long team_count, long maximum_team_size, bool flag_parties,
 	long flag_minimum, long flag_maximum, bool use_parties, long maximum_imbalance, long player_count,

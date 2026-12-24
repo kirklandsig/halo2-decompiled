@@ -1,10 +1,9 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): creates an object that places a
-// child, and builds an object with an identity transform in place.
+// The type callbacks create transform shapes and initialize descriptions in caller-supplied storage.
+
 #include <new>
 #include "havok_transform_shape.h"
 
-// Creates a shape that places a child, from its description.
 // @retail 0x2df4c0
 c_havok_transform_shape *__cdecl havok_transform_type_create(s_havok_transform_shape_input const &info)
 {
@@ -22,7 +21,7 @@ struct s_havok_rotation_columns
 {
 	__m128 columns[3];
 
-	// the element in a row of a column
+	// Each column occupies four floats even though the rotation uses only three rows.
 	float &element(int row, int column) { return ((float *)columns)[column * 4 + row]; }
 
 	void load_unit_columns()
@@ -49,7 +48,7 @@ struct s_havok_transform_shape_description : s_havok_shape_description
 	}
 };
 
-// Constructs the default description of a transformed shape: no child and the identity transform.
+// A new description has no child and uses the identity transform.
 // @retail 0x2df520
 void __cdecl havok_transform_type_init_description(void *memory)
 {

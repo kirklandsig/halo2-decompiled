@@ -1,8 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): whether a direction, brought into an
-// object's frame once and cached, and then back out, stays within a small
-// angle of the original (a cosine under 0.98 reports true); entries with
-// fewer than two uses always report true.
+// Havok (third-party physics library): tells when two boxes have turned so far against each other that the
+// shared normal of their contacts must be found again.
 #include <xmmintrin.h>
 
 struct s_havok_normal_refresh_result
@@ -27,6 +25,9 @@ struct s_havok_turned_direction
 	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 
+// The part of a box pair's contact manifold that is needed here: the shared normal in the first box's frame
+// (direction) and in the second box's frame (local), whether local is valid, and the number of contacts
+// (uses).
 struct s_havok_box_normal_cache
 {
 	__m128 direction;
@@ -37,6 +38,7 @@ struct s_havok_box_normal_cache
 	bool local_valid;
 };
 
+// The query of a pair of boxes. transform places the second box in the first box's frame.
 class c_havok_box_normal_test
 {
 public:
@@ -46,7 +48,9 @@ public:
 	s_havok_normal_refresh_result havok_box_is_normal_stale(s_havok_box_normal_cache *entry);
 };
 
-// Reports a stale normal if fewer than two contacts remain or the normal dot product falls below 0.98.
+// Returns true when the normal saved in the second box's frame, turned back into the first box's frame, is
+// more than about 11 degrees (0.98 is the cosine) from the original, or when there are fewer than two
+// contacts. A normal that is not saved yet is saved first.
 // @retail 0x305a60
 s_havok_normal_refresh_result c_havok_box_normal_test::havok_box_is_normal_stale(s_havok_box_normal_cache *entry)
 {

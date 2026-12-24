@@ -1,5 +1,8 @@
-#include "base_definitions.h"
 // @flags /O2 /Gr
+/* The copy of a map from the disc into a cache file on the hard disk, as a chain of steps. Each step starts
+   one file operation, and the next one runs when it has finished. */
+
+#include "base_definitions.h"
 #include "async.h"
 #include "async_write.h"
 #include "map_tags_and_load_progress.h"
@@ -17,6 +20,7 @@ struct s_cache_file
 
 s_cache_copy_globals g_cache_copy_globals;
 
+/* The priority of the file operations and the size of the buffer in bytes, by the priority of the request. */
 long const g_cache_copy_io_priority_table[7] = {0, 2, 2, 2, 2, 2, 2};
 long const g_cache_copy_buffer_size_table[7] = {0x40000, 0x100000, 0x100000, 0x100000, 0x100000, 0x100000, 0x100000};
 
@@ -33,7 +37,13 @@ void cache_copy_forget(char const *map_name);
 bool map_copy_request(char const *map_name, long priority);
 void __stdcall cache_copy_record_use(char const *map_name);
 
-// Runs one stage of a map copy and routes failures through cleanup and a possible retry.
+/* The steps of the copy: 0 takes the waiting request, 1 to 4 open the map and check its header and the
+   shared maps it needs, 5 and 6 get its size, 7 to 9 choose a cache file and clear its header, 10 to 12 copy
+   the data piece by piece, 13 to 16 write the real header, and 17 to 19 close the map and clean up. The
+   header is written last, so the file of an unfinished copy has no valid header. */
+
+// Runs one step of the copy. A step that fails counts against the map and goes to 17. Step 19 then asks for
+// the map again unless it has failed three times.
 // @retail 0x2141f0
 bool cache_copy_advance(void)
 {

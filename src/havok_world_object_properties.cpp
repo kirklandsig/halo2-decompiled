@@ -1,13 +1,14 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): copying an object's settings into a
-// description and back.
+// A world object stores its collision settings and key-value properties in a description.
+// Entities also use individual properties to link a body to its game component.
 #include "havok_world_object_descriptions.h"
 #include "havok_components.h"
 
 ELEMENTS_2D91D0(s_havok_entity_property_array, s_havok_entity_property);
 typedef char assert_array_312530_size[(sizeof(s_havok_entity_property_array) == sizeof(s_havok_array)) ? 1 : -1];
 
-// Copies the shape, broad phase type, collision filter and properties into the object description.
+// The copy appends property pairs to the description's list. It expects the empty list
+// that a new description provides.
 // @retail 0x312430
 void c_havok_object_property_view::havok_world_object_get_description(s_havok_world_object_description *description) const
 {
@@ -21,8 +22,8 @@ void c_havok_object_property_view::havok_world_object_get_description(s_havok_wo
 	description->collision_filter = collision_filter;
 }
 
-// Capture the pair and destination before either store: the first write can
-// alias the array header. Retail uses the same destination for both words.
+// Applying a description replaces only the filter and properties. The constructor sets
+// the shape and broad phase type separately.
 // @retail 0x3124c0
 void c_havok_object_property_view::havok_world_object_apply_properties(s_havok_world_object_description const *description)
 {
@@ -33,6 +34,7 @@ void c_havok_object_property_view::havok_world_object_apply_properties(s_havok_w
 	pairs.resize(description->pairs.size);
 	for (int i = 0; i < description->pairs.size; i++)
 	{
+		// One assignment keeps the destination fixed even if the first word overlaps the array header.
 		s_havok_description_property saved;
 		saved.key = description->pairs[i].key;
 		saved.stored_setting = description->pairs[i].stored_setting;
@@ -40,6 +42,7 @@ void c_havok_object_property_view::havok_world_object_apply_properties(s_havok_w
 	}
 }
 
+// An existing key keeps its value. Callers erase the key first when they need to replace it.
 // @retail 0x312530
 void hkEntity::entity_property_put(dword key, s_havok_property_word value)
 {

@@ -1,3 +1,5 @@
+/* The storage of the game state allocator (s_game_state_globals, game_state_memory.h), and short names for it
+   and for some of its fields. */
 #ifndef ALLOCATOR_STORAGE_H
 #define ALLOCATOR_STORAGE_H
 #include "base_definitions.h"

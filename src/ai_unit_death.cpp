@@ -1,9 +1,11 @@
+// @flags /O2 /arch:SSE /Gr
+/* Tells the ai that a unit has died. */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_dialogue_requests.h"
 #include "globals.h"
 #include <string.h>
-// @flags /O2 /arch:SSE /Gr
 
 struct s_ai_death_event_unit
 {
@@ -33,75 +35,81 @@ void __stdcall vocalization_on_player_death(long value);
 void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, bool filter, s_ai_unit_event *event);
 long clump_find_object_prop(long clump_index, long prop_index);
 extern s_record_pool *g_clumps;
-/* reports an event from arg_1's responsible unit to the object's actor */
+
+/* Reports the death of a unit that belongs to an actor or a player. Its waiting dialogue is dropped, a line
+   about the death is asked for (type 0), the clump of its actor is told (message 6), and the damage, at most
+   1, is added to what the clump knows the killer has dealt. If an ally has killed the unit of an actor, the
+   line carries an incident between the teams (message 1) with the killer's team, the victim's team and the
+   kind of incident: 1 when the clump is not in combat (alert below 3), else 0. Damage types 3, 4 and 9 give
+   no incident in combat, and for type 3 the kind is always 0. */
 // @retail 0x1c95d0
-void ai_on_unit_killed(long arg_0, long arg_1, short arg_2, real arg_3)
+void ai_on_unit_killed(long unit_index, long attacker_index, short damage_type, real amount)
 {
  if (g_ai_shared_state->active)
  {
-  s_ai_death_event_unit *local_0 = (s_ai_death_event_unit *)object_get(arg_0);
-  if (local_0->actor_index != NONE || local_0->player_index != NONE)
+  s_ai_death_event_unit *unit = (s_ai_death_event_unit *)object_get(unit_index);
+  if (unit->actor_index != NONE || unit->player_index != NONE)
   {
-   long local_1 = ai_resolve_damage_source(arg_1, arg_2 != 9);
-   bool local_2 = false;
-   s_ai_event_payload local_3;
-   if (local_0->actor_index != NONE && local_1 != NONE)
+   long killer_index = ai_resolve_damage_source(attacker_index, damage_type != 9);
+   bool has_incident = false;
+   s_ai_event_payload incident_payload;
+   if (unit->actor_index != NONE && killer_index != NONE)
    {
-    s_actor_view *local_4 = actor_get(local_0->actor_index);
-    s_ai_death_event_unit *local_5 = (s_ai_death_event_unit *)object_get(local_1);
-    if (local_0->team != local_5->team &&
-        game_has_team_alliance(local_0->team, local_5->team))
+    s_actor_view *actor = actor_get(unit->actor_index);
+    s_ai_death_event_unit *killer = (s_ai_death_event_unit *)object_get(killer_index);
+    if (unit->team != killer->team &&
+        game_has_team_alliance(unit->team, killer->team))
     {
-     bool local_6 = false;
-     bool local_7 = true;
-     if (local_4->clump_object_index != NONE)
-      local_6 = ((s_ai_death_event_clump *)g_clumps->data)[local_4->clump_object_index & 0xffff].alert_state < 3;
-     switch (arg_2)
+     bool is_outside_combat = false;
+     bool counts_as_incident = true;
+     if (actor->clump_object_index != NONE)
+      is_outside_combat = ((s_ai_death_event_clump *)g_clumps->data)[actor->clump_object_index & 0xffff].alert_state < 3;
+     switch (damage_type)
      {
      case 3:
-      if (!local_6)
-       local_7 = false;
-      local_6 = false;
+      if (!is_outside_combat)
+       counts_as_incident = false;
+      is_outside_combat = false;
       break;
      case 4:
      case 9:
-      if (!local_6)
-       local_7 = false;
+      if (!is_outside_combat)
+       counts_as_incident = false;
       break;
      }
-     if (local_7)
+     if (counts_as_incident)
      {
-      local_3.message_type = 1;
-      local_3.unknown04 = NONE;
-      ((short *)&local_3.target_index)[0] = local_5->team;
-      ((short *)&local_3.target_index)[1] = local_0->team;
-      *(short *)&local_3.joint_index = local_6 != 0;
-      local_2 = true;
+      incident_payload.message_type = 1;
+      incident_payload.unknown04 = NONE;
+      ((short *)&incident_payload.target_index)[0] = killer->team;
+      ((short *)&incident_payload.target_index)[1] = unit->team;
+      *(short *)&incident_payload.joint_index = is_outside_combat != 0;
+      has_incident = true;
      }
     }
    }
-   vocalization_queue_remove_speaker(arg_0);
-   if (local_0->player_index != NONE)
-    vocalization_on_player_death(arg_0);
-   vocalization_request(0, arg_0, local_1, NONE, arg_2, local_2 ? &local_3 : NULL);
-   if (local_0->actor_index != NONE)
+   vocalization_queue_remove_speaker(unit_index);
+   if (unit->player_index != NONE)
+    vocalization_on_player_death(unit_index);
+   vocalization_request(0, unit_index, killer_index, NONE, damage_type, has_incident ? &incident_payload : NULL);
+   if (unit->actor_index != NONE)
    {
-    long actor_index = local_0->actor_index;
-    s_ai_event_payload local_12 = { 6, NONE };
-    s_actor_view *local_4 = actor_get(actor_index);
-    s_ai_unit_event local_8;
-    local_8.stimulus_kind = 0;
-    local_8.sound_type = 1;
-    local_8.data = local_12;
-    ai_event_dispatch(actor_index, arg_0, true, 1, &local_8);
-    long local_9 = local_4->clump_object_index;
-    if (local_9 != NONE)
+    long actor_index = unit->actor_index;
+    s_ai_event_payload death_payload = { 6, NONE };
+    s_actor_view *actor = actor_get(actor_index);
+    s_ai_unit_event event;
+    event.stimulus_kind = 0;
+    event.sound_type = 1;
+    event.data = death_payload;
+    ai_event_dispatch(actor_index, unit_index, true, 1, &event);
+    long clump_index = actor->clump_object_index;
+    if (clump_index != NONE)
     {
-     long local_10 = clump_find_object_prop(local_9, local_1);
-     if (local_10 != NONE)
+     long prop_index = clump_find_object_prop(clump_index, killer_index);
+     if (prop_index != NONE)
      {
-      s_ai_damage_prop *local_11 = &((s_ai_damage_prop *)g_props->data)[local_10 & 0xffff];
-      local_11->damage_dealt += arg_3 > 1.0f ? 1.0f : arg_3;
+      s_ai_damage_prop *prop = &((s_ai_damage_prop *)g_props->data)[prop_index & 0xffff];
+      prop->damage_dealt += amount > 1.0f ? 1.0f : amount;
      }
     }
    }

@@ -1,14 +1,12 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the object kept for a pair of convex
-// shapes: the second's frame against the first's, and the pair's search
-// state started from it, with the triangle's own start when the second shape
-// is a triangle.
+// A convex pair agent keeps the search state, separating direction, distance and up to four contacts
+// between queries.
 #include "havok_convex_pair.h"
 
-// Retains the search state, separating direction, distance and up to four contacts for two convex shapes.
+// The search starts in the first shape's frame. A triangle on the second side uses its own starting feature.
 // @retail 0x2ee2e0
-c_havok_convex_pair_agent::c_havok_convex_pair_agent(s_havok_transform_agent_side const *first, s_havok_transform_agent_side const *second, long arg_3) :
-	c_valued_pair_query(arg_3)
+c_havok_convex_pair_agent::c_havok_convex_pair_agent(s_havok_transform_agent_side const *first, s_havok_transform_agent_side const *second, long pair_manager) :
+	c_valued_pair_query(pair_manager)
 {
 	s_havok_transform_wrapper_view const *first_shape = first->shape;
 	s_havok_transform_wrapper_view const *second_shape = second->shape;

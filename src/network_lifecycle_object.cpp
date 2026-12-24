@@ -1,11 +1,11 @@
 // @flags /O2 /Gr
+/* The game constructs one shared network object at startup and registers its destructor for exit.
+   Its members handle the setup and cleanup of the link, sessions and simulation world. */
+
 #include "base_definitions.h"
 
 #include "network_lifecycle.h"
 
-/* the network lifecycle object: constructed at startup by its dynamic
-   initializer (0x376a50) and taken apart by the destructor registered with
-   _atexit (0x379720) */
 c_lifecycle_network g_network_runtime_objects;
 
 __forceinline s_network_observer::~s_network_observer()

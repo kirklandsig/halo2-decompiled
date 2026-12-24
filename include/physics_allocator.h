@@ -1,5 +1,5 @@
-/* PHYSICS_ALLOCATOR.H: the allocator Havok code reaches through g_havok_memory_allocator, seen
-   from Havok's side (its slots as Havok's own code calls them) */
+/* The allocator that the Havok physics code gets its memory from, g_havok_memory_allocator, with the virtual
+   functions as that code calls them. */
 
 #ifndef PHYSICS_ALLOCATOR_H
 #define PHYSICS_ALLOCATOR_H
@@ -7,8 +7,8 @@
 class c_allocator;
 extern c_allocator *g_havok_memory_allocator;
 
-/* slot 0 and slot 4 hand out a block of `size` bytes for a usage tag; slot 5
-   gives a block of `size` bytes back */
+/* allocate and allocate_4 give a block of size bytes; tag is a number for what the block is used for. A block
+   from allocate_4 goes back through release, with the same size and tag. */
 class c_havok_allocator
 {
 public:

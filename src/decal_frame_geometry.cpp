@@ -1,8 +1,10 @@
+// @flags /O2 /arch:SSE /Gr
+/* The texture and the size of a decal that shows one frame of a sprite sequence. */
+
 #include "base_definitions.h"
 #include "globals.h"
 
-// @flags /O2 /arch:SSE /Gr
-
+/* the fields of the decal tag that are read here; bitmap_index names the bitmap group with the sprites */
 struct s_decal_sprite_definition
 {
 	word flags;
@@ -12,6 +14,8 @@ struct s_decal_sprite_definition
 	real pixels_per_unit;
 };
 
+/* One sprite: its part of the bitmap, in fractions of the bitmap's size, and the point that lies on the
+   decal's center, measured from the corner of that part. */
 struct s_decal_sprite_frame
 {
 	short bitmap_index;
@@ -44,7 +48,10 @@ struct s_decal_bitmap_group
 	s_decal_bitmap_size *bitmaps;
 };
 
-// Gets a sprite frame's texture bounds and scales its position bounds about the frame origin.
+// Gets the part of the bitmap that a sprite frame shows and the rectangle it covers around the decal's
+// center. The size is scale / pixels_per_unit for each pixel of the bitmap. With flag 0x100 of the definition
+// the height is also multiplied by the frame's width over its height and by the bitmap's height over its
+// width. Returns false when the decal has no such frame.
 // @retail 0x17cb00
 bool decal_compute_frame_rectangles(s_decal_sprite_definition const *definition, short sequence_index, short frame_index,
 	real scale, box2f *texture_bounds, box2f *position_bounds)

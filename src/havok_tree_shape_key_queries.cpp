@@ -1,8 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a library of surfaces queried for the
-// keys of the surfaces a sphere, a box or a pair of bounds touches; each query
-// is an object built on the stack whose constructor or method does the work, over the
-// tree the library keeps at +0x10.
+// These queries append surface keys from tree cells that overlap a sphere or box.
+// Each query keeps its search state on the stack.
 #include <xmmintrin.h>
 
 struct s_surface_key_array
@@ -46,6 +44,7 @@ public:
 	void havok_tree_query_bounds(void const *tree, const s_query_bounds *bounds, s_surface_key_array *keys);
 };
 
+// Ray casts use the same tree pointer at offset 0x10.
 struct c_surface_query_library
 {
 	char unknown0[0x10];
@@ -56,6 +55,7 @@ struct c_surface_query_library
 	void query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys);
 };
 
+// The first three components give the sphere's centre and the fourth gives its radius.
 // @retail 0x2df5e0
 void c_surface_query_library::query_sphere(const __m128 *sphere, s_surface_key_array *keys)
 {
@@ -63,6 +63,7 @@ void c_surface_query_library::query_sphere(const __m128 *sphere, s_surface_key_a
 	query.havok_tree_query_sphere(tree, sphere, keys);
 }
 
+// The search uses the transformed box's axis-aligned bounds, expanded on each side by the tolerance.
 // @retail 0x2df610
 void c_surface_query_library::query_box(const c_query_transform *matrix, const __m128 *extent, float tolerance, s_surface_key_array *keys)
 {
@@ -70,6 +71,7 @@ void c_surface_query_library::query_box(const c_query_transform *matrix, const _
 	query.havok_tree_query_transformed_box(tree, matrix, extent, tolerance, keys);
 }
 
+// The search converts the two corners directly to the tree's fixed-point grid.
 // @retail 0x2df640
 void c_surface_query_library::query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys)
 {

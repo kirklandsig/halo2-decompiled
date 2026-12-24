@@ -1,10 +1,11 @@
 // @flags /O2 /Gr
-/* STRING_COMPARE_IGNORE_CASE.CPP: case-insensitive string comparison. */
+/* Comparing strings without regard to case. */
 
 #include "base_definitions.h"
 #include <wctype.h>
 
-// Compares two strings without regard to case: -1, 0 or 1.
+// Compares two strings without regard to case and returns -1, 0 or 1. The first string is read at a fixed
+// offset from the second to match the original's code.
 // @retail 0x11c920
 int string_compare_ignore_case(char const *s1, char const *s2)
 {
@@ -12,7 +13,7 @@ int string_compare_ignore_case(char const *s1, char const *s2)
 	int c2 = towlower(*s2);
 	if (c1)
 	{
-		dword local_0 = (dword)s1 - (dword)s2;
+		dword offset = (dword)s1 - (dword)s2;
 		do
 		{
 			if (!c2)
@@ -20,7 +21,7 @@ int string_compare_ignore_case(char const *s1, char const *s2)
 			if (c1 != c2)
 				return c1 > c2 ? 1 : -1;
 			++s2;
-			c1 = towlower(*(char const *)((dword)s2 + local_0));
+			c1 = towlower(*(char const *)((dword)s2 + offset));
 			c2 = towlower(*s2);
 		} while (c1);
 	}

@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): finding a key's slot in an
-// open-addressing table (mask + 1 when it is absent), and emptying a slot.
+// A lookup scans consecutive slots and wraps at the end of the table.
+// The first empty slot ends the search with a result of mask + 1.
 
 #include "havok_hash_table.h"
 
@@ -17,8 +17,8 @@ unsigned long c_havok_hash_table::find(unsigned long key) const
 	return mask + 1;
 }
 
-// empties a slot (values follow the mask + 1 keys), then moves later keys of
-// the same run back into the hole when their home slot allows it
+// Move a later key and its value into the gap if a lookup would cross the gap to reach that key.
+// The start of the run determines how to compare slots when the run wraps around.
 // @retail 0x2d93b0
 void c_havok_hash_table::havok_hash_table_remove_slot(unsigned long hole)
 {

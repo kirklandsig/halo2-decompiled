@@ -1,6 +1,5 @@
-/* MAIN_MENU_MUSIC.H: the main menu's music (src/main_menu_music.cpp): which
-   screens want it, the looping sound that plays it, and how long it has been
-   silent. The window manager (g_window_manager, +0x1248) holds its state. */
+/* The window manager tracks whether the focused screen wants music and whether it plays.
+   The campaign loading screen uses the time since the stop request to measure progress. */
 
 #ifndef MAIN_MENU_MUSIC_H
 #define MAIN_MENU_MUSIC_H
@@ -9,23 +8,23 @@
 #include "base_definitions.h"
 #include "window_channels.h"
 
-/* the user interface globals tag's music fields (s_ui_globals_definition) */
+/* The interface globals tag supplies the looping sound and the silence interval in milliseconds. */
 typedef char assert_ui_globals_main_menu_music[(offsetof(s_ui_globals_definition, main_menu_music.tag_index) == 0x1bc) ? 1 : -1];
 typedef char assert_ui_globals_main_menu_music_silence_time[(offsetof(s_ui_globals_definition, main_menu_music_silence_time) == 0x1c0) ? 1 : -1];
 
-/* the music's state (the window manager's, at +0x1248) */
+/* This state starts at offset 0x1248 in g_window_manager. */
 struct s_main_menu_music
 {
-	/* whether it plays now, and whether it should */
+	/* The last playback change can lag behind the current request. */
 	long playing;
 	long wanted;
-	/* whether the current screen wants it */
+	/* The screen sets this before the attract timer can suppress the request. */
 	long enabled;
-	/* when it last started or stopped (user interface time, g_window_manager_time_ms) */
+	/* Playback changes use the window manager's clock in milliseconds. */
 	dword time;
-	/* its looping sound, or NONE */
+	/* This is NONE when the menu has no looping sound. */
 	long sound_index;
-	/* when it stopped (tick count) */
+	/* Silence starts at the system tick count when the menu requests a stop. */
 	dword stop_tick;
 };
 typedef char assert_main_menu_music_size[(sizeof(s_main_menu_music) == 0x18) ? 1 : -1];

@@ -1,8 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): adding a member to one of an owner's
-// groups: a fixed member to the owner's own group, any other to a new group
-// when the owner makes one per member, else to the first group, made when
-// there is none.
+// The physics world assigns each new entity to a simulation island. Fixed entities share the fixed
+// island. Other entities either get their own island or share the first active island.
 #include "havok_growable_array.h"
 #include "havok_simulation_island.h"
 
@@ -39,7 +37,7 @@ public:
 	void havok_world_assign_entity_island(s_havok_world_entity *member);
 };
 
-// Sets the world pointer and adds the entity to the fixed island, a new island or the shared active island.
+// The world creates the shared active island when the first movable entity arrives in shared mode.
 // @retail 0x30c8e0
 void c_havok_entity_inserter::havok_world_assign_entity_island(s_havok_world_entity *member)
 {

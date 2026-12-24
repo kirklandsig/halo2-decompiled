@@ -1,10 +1,6 @@
 // @flags /O1 /arch:SSE /Gr
-/* SCREEN_WIDGET_CORE.CPP: the screen widget (c_ui_screen, vtable
-   0x458840): its definition tag and panes, its window channel and index,
-   the focus it remembers, its fade, and the screen with a list
-   (c_screen_with_menu, vtable 0x4588c0). The widget and screen constructors
-   they build on (0x22e27b, 0x22f5ca) are in ui_widgets.cpp, building the
-   panes in screen_widget_builder.cpp. */
+/* A screen gets its panes, text and bitmaps from a definition tag. Its window uses the screen's fade
+   during transitions and saves the focused widget or list item for the player's return. */
 
 #include "base_definitions.h"
 #include "screen_widgets.h"
@@ -16,7 +12,7 @@ void localized_text_copy(long tag_index, long string_handle, word *buffer);
 void screen_remove_pane_widgets(c_ui_screen *screen);
 void __stdcall screen_build_pane_widgets(c_ui_screen *screen);
 
-/* the screen's definition tag, or 0 when its screen id names none */
+/* Returns null if the interface has no definition tag for this screen ID. */
 // @retail 0x22f871
 s_screen_definition *screen_get_definition(c_ui_screen *screen)
 {
@@ -30,7 +26,7 @@ s_screen_definition *screen_get_definition(c_ui_screen *screen)
 	return definition;
 }
 
-/* the pane the screen shows, or 0 when it shows none */
+/* Returns null before the screen selects a pane or if its definition lacks that pane. */
 // @retail 0x22f899
 s_screen_pane *c_ui_screen::get_current_pane()
 {
@@ -48,7 +44,7 @@ s_screen_pane *c_ui_screen::get_current_pane()
 	return active_pane_ptr;
 }
 
-/* the first pane of the screen's definition */
+/* Buttons use the first pane's definitions even when another pane is visible. */
 // @retail 0x22f8c7
 s_screen_pane *c_ui_screen::get_first_pane()
 {
@@ -62,15 +58,14 @@ s_screen_pane *c_ui_screen::get_first_pane()
 	return result;
 }
 
-/* a screen in a group (type 5) shows only while it is the group's current one */
 struct s_screen_group_view
 {
 	byte unknown00[0x70];
 	c_ui_screen *current;
 };
 
-/* slot 16: whether the screen shows and its animation has ended; in a
-   group, only while it is the current one */
+/* A visible screen can draw once its animation delay expires. A group (type 5) shows only its
+   current screen. */
 // @retail 0x22f6ab
 bool c_ui_screen::v16()
 {
@@ -85,7 +80,7 @@ bool c_ui_screen::v16()
 
 void ui_preload_bitmap_group(long tag_index);
 
-/* slot 19: loads the bitmaps of the screen's definition */
+/* Locks the screen ID and requests the textures of all bitmap groups in the screen definition. */
 // @retail 0x22f672
 void c_ui_screen::v19()
 {
@@ -104,15 +99,14 @@ void c_ui_screen::v19()
 	}
 }
 
-/* slot 27: whether the screen ignores the windows over it (its
-   definition's flag 5, see screen_higher_channel_window_in_use) */
+/* Bit 5 of the screen definition tells screen_higher_channel_window_in_use to ignore other windows. */
 // @retail 0x1473c9
 bool c_ui_screen::v27()
 {
 	return ignores_overlying_windows;
 }
 
-/* the value at offset 2 of the definition's first pane */
+/* The title and subtitle use the first pane's animation index, or zero if there is no pane. */
 // @retail 0x2300cf
 short c_ui_screen::get_first_pane_value()
 {
@@ -126,7 +120,7 @@ short c_ui_screen::get_first_pane_value()
 	return result;
 }
 
-/* slot 20: the screen's window channel */
+/* Returns the window channel. The window index comes from v21. */
 // @retail 0x23012c
 long c_ui_screen::v20()
 {
@@ -135,7 +129,7 @@ long c_ui_screen::v20()
 
 bool ui_definition_has_screen(long screen_id);
 
-/* switches to another screen definition until the bitmaps are loaded */
+/* The screen can switch definitions only until v19 starts loading the bitmaps. */
 // @retail 0x230154
 bool c_ui_screen::set_screen_id(long id)
 {
@@ -149,8 +143,8 @@ bool c_ui_screen::set_screen_id(long id)
 	return result;
 }
 
-/* one value of one value block of a screen definition, 0 when either
-   index is out of range */
+/* Screens use these blocks to look up values such as string handles. An out-of-range block or
+   entry index gives zero. */
 // @retail 0x230195
 long screen_definition_get_block_value(s_screen_definition *definition, long block_index, long index)
 {
@@ -171,7 +165,6 @@ long screen_definition_get_block_value(s_screen_definition *definition, long blo
 	return result;
 }
 
-/* one value of one value block of the screen's definition */
 // @retail 0x230172
 long c_ui_screen::get_definition_value(long block_index, long index)
 {
@@ -185,7 +178,7 @@ long c_ui_screen::get_definition_value(long block_index, long index)
 	return result;
 }
 
-/* slot 24: remembers the focused widget's id and the list's focused datum */
+/* Saves the focused widget's ID and the first focused list record for the window's screen history. */
 // @retail 0x2301c3
 void c_ui_screen::v24(s_screen_focus *focus)
 {
@@ -210,8 +203,8 @@ void c_ui_screen::v24(s_screen_focus *focus)
 	focus->datum = datum;
 }
 
-/* slot 25: focuses the remembered datum of the list, or else the
-   remembered widget */
+/* A list row can show a different record after a rebuild. On return, the screen selects the saved
+   record in the first list. It uses the widget ID only when there is no saved record. */
 // @retail 0x23021e
 void c_ui_screen::v25(s_screen_focus *focus)
 {
@@ -234,7 +227,8 @@ void c_ui_screen::v25(s_screen_focus *focus)
 	}
 }
 
-/* slot 10: a press of B or back (button 1 or 13) leaves the window's screen */
+/* B (button 1) and Back (button 13) close the screen on channels 2 and 3. On channel 5 they
+   return to the previous screen in the window's history. */
 // @retail 0x2300ea
 bool c_ui_screen::v10(s_widget_event *event)
 {
@@ -251,8 +245,7 @@ bool c_ui_screen::v10(s_widget_event *event)
 	return c_ui_widget::v10(event);
 }
 
-/* the string with this handle from the screen definition's string list
-   (an empty string for NONE) */
+/* Copies a localized string from the screen's string list. A handle of NONE gives an empty string. */
 // @retail 0x230134
 void c_widget::screen_get_string(long string_handle, word *buffer)
 {
@@ -265,12 +258,12 @@ void c_widget::screen_get_string(long string_handle, word *buffer)
 	}
 }
 
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
+#if !GAME_BUILD // On PC, globals.h reads the timer directly from the window manager to avoid a second copy.
 extern dword g_window_manager_time_ms;
 #endif
 bool window_manager_channel_window_in_use(long channel, long index);
 
-/* whether a window of a lower channel with the same index is in use */
+/* Checks the same window index on lower channels in descending numerical order. */
 // @retail 0x230265
 bool screen_lower_channel_window_in_use(c_ui_screen *screen)
 {
@@ -289,8 +282,8 @@ bool screen_lower_channel_window_in_use(c_ui_screen *screen)
 	return result;
 }
 
-/* whether a window over the screen's (with the same index) is in use: the
-   channels lie in the order 0, 1, 3, 2, 4, 5 */
+/* For the background tint, the window checks channels after its own in the order 0, 1, 3, 2, 4, 5.
+   Only windows with the same index count. */
 // @retail 0x23029a
 bool screen_higher_channel_window_in_use(c_ui_screen *screen)
 {
@@ -329,8 +322,9 @@ bool screen_higher_channel_window_in_use(c_ui_screen *screen)
 	return result;
 }
 
-/* how far the screen has faded in (its animation's flag 0) or not yet faded
-   out (flag 1) */
+/* The background tint and blur vary from 0 to 1 over one animation cycle. Opening (bit 0) uses
+   the elapsed fraction of the cycle and closing (bit 1) uses the fraction left. Both the elapsed
+   time and cycle length are in milliseconds. */
 // @retail 0x230374
 real screen_get_fade(c_ui_screen *screen)
 {
@@ -378,8 +372,8 @@ real screen_get_fade(c_ui_screen *screen)
 	return result;
 }
 
-/* the delegate's method: shows the pane at this offset from the screen's
-   first pane (value5f3), rebuilding its widgets */
+/* The list passes the low 16 bits of the focused record ID as an offset from first_pane_index.
+   The screen rebuilds the selected pane's contents and keeps the list in place. */
 // @retail 0x230427
 void c_ui_screen::select_pane(short *pane_offset)
 {
@@ -389,7 +383,6 @@ void c_ui_screen::select_pane(short *pane_offset)
 	screen_build_pane_widgets(this);
 }
 
-/* the screen with a list */
 // @retail 0x230451 abstract
 c_screen_with_menu::c_screen_with_menu(long screen_id, long channel, long window_slot, word user_flags, void *list) :
 	c_ui_screen(screen_id, channel, window_slot, user_flags),
@@ -397,11 +390,11 @@ c_screen_with_menu::c_screen_with_menu(long screen_id, long channel, long window
 {
 }
 
-/* slot 18: builds the screen from its definition, the list making its one
-   pane */
+/* Builds a single pane around the menu list and assigns IDs to the screen and its widgets. */
 // @retail 0x23047e
 void c_screen_with_menu::v18(void *parameters)
 {
+	/* The lookup records missing screen IDs. The unused result matches the original's code. */
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	s_screen_layout layout =
 	{

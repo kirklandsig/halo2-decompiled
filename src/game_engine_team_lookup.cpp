@@ -1,13 +1,11 @@
+// @flags /O2 /Ob1 /Gr
+/* Questions about the teams of the multiplayer match (g_multiplayer_match_state): the objective item of a
+   team, whether a team has players, and which team with players comes next. */
+
 #include "base_definitions.h"
 #include "globals.h"
 
-// @flags /O2 /Ob1 /Gr
-
-/* The team helpers of the multiplayer globals (g_multiplayer_match_state): the mask of the
-   active teams at +0xc and the team table at +0xc18 (a count, then entries of
-   16 bytes). Retail never
-   inlines them, hence /Ob1. */
-
+/* An objective item that the engine keeps track of, a flag or bomb for example. l0 is its object index. */
 struct s_team_entry
 {
 	long l0;
@@ -15,6 +13,8 @@ struct s_team_entry
 	byte unknown06[0x10 - 0x06];
 };
 
+/* The part of the match state that these functions read. playing_teams has a bit for each team with a player
+   who has not left. */
 struct s_team_globals
 {
 	byte unknown00[0xc];
@@ -25,7 +25,7 @@ struct s_team_globals
 	s_team_entry teams[1];
 };
 
-/* a copy of game_engine_is_team_game (game_engine_state_queries.cpp), which retail inlines here */
+/* A copy of game_engine_is_team_game (game_engine_state_queries.cpp), to match the original's code. */
 static inline bool game_has_teams()
 {
 	bool result = false;
@@ -36,7 +36,7 @@ static inline bool game_has_teams()
 	return result;
 }
 
-// Finds the first objective record for the given team or returns null if there is none.
+// Finds the first objective item of a team, or returns null if it has none. Team 8 is the neutral one.
 // @retail 0x15e410
 s_team_entry *game_engine_find_team_entry(short team)
 {
@@ -58,7 +58,7 @@ s_team_entry *game_engine_find_team_entry(short team)
 	return result;
 }
 
-// Checks whether team play is enabled and at least one player is currently on the team.
+// Tells whether a team has a player who has not left. False in a game without teams.
 // @retail 0x161e10
 bool game_engine_team_has_players(long team)
 {
@@ -70,7 +70,8 @@ bool game_engine_team_has_players(long team)
 	return result;
 }
 
-// Finds the next team with players, wrapping around and returning -1 if there is no other team.
+// Finds the next team with players after this one, going on with team 0 after team 7, or returns NONE. With
+// NONE as the team, the search starts at team 0 and leaves out team 7.
 // @retail 0x161eb0
 long game_engine_next_playing_team(long team)
 {

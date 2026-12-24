@@ -1,18 +1,19 @@
 ﻿// @flags /O2 /Gr
-/* UNIT_REQUEST_DISPATCH.CPP: sending a request to a unit */
+/* The requests that make a unit act (reload, throw a grenade, enter a seat, take cover and so on): the
+   table of the 60 request types with their handlers, and the call that sends a request to a unit. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
 
-/* a unit request type's handlers (0x467564..0x4677b4, 0x10 bytes each, in
-   0xe7280..0xedf60): the first performs the request */
+/* the handlers of a request type; the first takes the request, the others only its type */
 typedef bool (__stdcall *t_unit_request_proc)(long unit_index, s_unit_request *request);
 typedef bool (__stdcall *t_unit_request_update_proc)(long unit_index, long type);
 typedef void (__stdcall *t_unit_request_end_proc)(long unit_index, long type);
 
-/* perform, update (each tick), finished and interrupted (the last three
-   take the request type) */
+/* perform starts the action and returns whether it could. While the action is active, update runs each
+   tick and returns false when it is over. finished runs when the action comes to its end (unit_action_finish)
+   and interrupted when it is cut short (unit_action_interrupt). Only perform is always present. */
 struct s_unit_request_definition
 {
 	t_unit_request_proc perform;
@@ -25,7 +26,7 @@ struct s_unit_request_definition
 	{ (t_unit_request_proc)(perform), (t_unit_request_update_proc)(update), (t_unit_request_end_proc)(finished), \
 	(t_unit_request_end_proc)(interrupted) }
 
-/* the callbacks */
+/* the handlers, in unit_actions.cpp */
 bool __stdcall unit_action_weapon_reload(long unit_index, s_unit_request *request);
 bool __stdcall unit_action_weapon_reload_update(long unit_index, long type);
 void __stdcall unit_action_weapon_reload_interrupted(long unit_index, long type);
@@ -95,7 +96,7 @@ bool __stdcall unit_action_plant_weapon(long unit_index, s_unit_request *request
 bool __stdcall unit_action_plant_weapon_update(long unit_index, long type);
 void __stdcall unit_action_plant_weapon_finished(long unit_index, long type);
 
-/* folded in retail with the other empty callbacks of two arguments */
+/* An empty handler. In the original it shares its code with other empty functions of two arguments. */
 static void __stdcall unit_request_ignore(long unit_index, long type)
 {
 }
@@ -139,7 +140,8 @@ s_unit_request_definition g_unit_request_flinch = UNIT_REQUEST_DEFINITION(unit_a
 s_unit_request_definition g_unit_request_melee_flurry = UNIT_REQUEST_DEFINITION(unit_action_melee_flurry, 0, 0, 0);
 s_unit_request_definition g_unit_request_plant_weapon = UNIT_REQUEST_DEFINITION(unit_action_plant_weapon, unit_action_plant_weapon_update, unit_action_plant_weapon_finished, 0);
 
-/* the definition of each request type (60 types, in .data) */
+/* The definition of each request type. Types 0 to 9 and 54 to 56 are for the weapon in the unit's first hand,
+   10 to 19 and 57 to 59 for the one in its second hand. */
 s_unit_request_definition *g_unit_request_definition_table[60] =
 {
 	&g_unit_request_weapon_reload, &g_unit_request_weapon_reload, &g_unit_request_weapon_animation, &g_unit_request_weapon_animation, &g_unit_request_weapon_animation, &g_unit_request_weapon_animation,
@@ -157,7 +159,8 @@ s_unit_request_definition *g_unit_request_definition_table[60] =
 void object_wake_with_parents(long object_index);
 void player_request_record_unit_action(long player_index, long type, byte result);
 
-// Runs the callback for the requested action and records the result for the local player.
+// Wakes the unit and performs the request; returns whether it could. If a local player controls the unit, the
+// request and its result go into that player's history.
 // @retail 0xe6900
 bool unit_request_dispatch(long unit_index, s_unit_request *request)
 {

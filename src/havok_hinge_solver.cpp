@@ -1,6 +1,11 @@
 // @flags /O2 /GL-
+// The hinge solver keeps the two pivots together and aligns the axles while allowing rotation
+// around the hinge axis.
+
 #include "havok_joint_solver.h"
 
+// Both bodies supply a pivot and an axle in local coordinates. Body A also supplies the
+// perpendicular direction for the two angular corrections. Only the pivots need translation.
 // @retail 0x313ef0
 void c_havok_hinge::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {

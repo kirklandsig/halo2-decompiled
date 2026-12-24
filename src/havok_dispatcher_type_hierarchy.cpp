@@ -1,9 +1,10 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): destroying the collision dispatcher,
-// and recording the shape types handled as other ones.
+// The dispatcher groups shape types that can share collision handlers.
+// It also holds a reference to each response object in its table.
+
 #include "havok_agent_table.h"
 
-// Selects collision routines by shape pair and tracks response objects, fallback types and registrations.
+// Each occupied slot releases one reference, even when several slots share an object.
 // @retail 0x2e6160 deleting
 // @retail 0x2e6080
 s_havok_collision_dispatcher::~s_havok_collision_dispatcher()
@@ -23,7 +24,7 @@ s_havok_collision_dispatcher::~s_havok_collision_dispatcher()
 	}
 }
 
-// Declares which specific shape types are handled as convex, collection, tree and height field shapes.
+// The default alternatives include convex shapes, collections, trees and height fields.
 // @retail 0x2e6190
 void __cdecl havok_register_default_alternate_types(s_havok_collision_dispatcher *table)
 {

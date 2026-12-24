@@ -1,9 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an object with an array of pairs of
-// reference-counted objects, filled from two lists and copied out into two.
+// A shape list stores each child with its collision filter. Its description
+// keeps the shapes and filters in separate arrays with matching indices.
+
 #include "physics_shape_list.h"
 
-// Copies the user value and separates list entries into parallel arrays of child shapes and filters.
+// The exported description also carries the user value of the list itself.
 // @retail 0x2fc200
 void c_havok_shape_list_storage::havok_shape_list_export_entries(s_havok_shape_list_info *lists) const
 {
@@ -19,7 +20,7 @@ void c_havok_shape_list_storage::havok_shape_list_export_entries(s_havok_shape_l
 	}
 }
 
-// Fills the list with child shapes and optional filters and retains each nonnull child.
+// The list retains each nonnull child. A missing filter array gives each such child a null filter.
 // @retail 0x2fc2a0
 void c_havok_shape_list_storage::havok_shape_list_set_children(c_havok_referenced_object **first, long count, c_havok_referenced_object **second)
 {

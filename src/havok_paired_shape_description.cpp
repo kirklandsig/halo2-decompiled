@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): builds an object with two cleared
-// fields in place, and copies its values out.
+// A paired shape description carries a user value and two child references.
+// It can start empty or take its values from an existing shape.
+
 #include <new>
 
 struct s_havok_shape_description
@@ -26,7 +27,7 @@ struct s_havok_empty_paired_shape : s_havok_shape_description
 	s_havok_empty_paired_shape() : bounding_shape(0), ray_target(0) {}
 };
 
-// Constructs a paired shape description in place with both child references cleared.
+// Construct the description in the caller's storage with both child references cleared.
 // @retail 0x2fe120
 void __cdecl havok_paired_shape_init_description(void *memory)
 {
@@ -50,7 +51,7 @@ public:
 	void havok_paired_shape_export_description(s_havok_paired_shape_description *out) const;
 };
 
-// Copies the user value and references to the bounding shape and ray target into the description.
+// Export copies the child references without increasing their reference counts.
 // @retail 0x2fe170
 void c_havok_paired_shape_source::havok_paired_shape_export_description(s_havok_paired_shape_description *out) const
 {

@@ -1,17 +1,18 @@
+// A Havok text stream holds a reference to its destination, which can be an existing
+// stream or a writer over a buffer supplied by the caller.
+
 #ifndef HAVOK_TEXT_STREAM_H
 #define HAVOK_TEXT_STREAM_H
-// Havok (third-party physics library): a stream over another stream, holding
-// a reference to the stream beneath it. Its constructor preserves the allocation header.
 #include "havok_sized_reference.h"
 
-// The stream destructor at 0x2d8e70 restores the sized reference table, 0x452c30.
+// Construction preserves the allocation size and reference count. Destruction restores
+// the sized reference base's virtual table at 0x452c30.
 class c_havok_text_stream_base : public c_sized_reference_base
 {
 public:
 	c_havok_text_stream_base() : c_sized_reference_base(c_havok_referenced_object::preserve_reference()) {}
 };
 
-// a yes-or-no argument passed as an object
 struct s_havok_boolean_flag
 {
 	bool value;
@@ -38,13 +39,10 @@ public:
 	c_havok_text_stream(c_havok_referenced_object *object);
 	c_havok_text_stream(char *buffer, long size, s_havok_boolean_flag zero);
 	c_havok_text_stream *append_character(char value);
-	// write a string, or "(null)" for none, or a number, signed (havok_text_stream_write_integer) or
-	// not (havok_text_stream_write_unsigned); each gives back the stream (a pointer, not a reference,
-	// as the build's stand-ins cannot keep a reference)
+	// String and integer writes return this stream for chaining. A null string prints as "(null)".
 	c_havok_text_stream *havok_text_stream_write_string(char const *text);
 	c_havok_text_stream *havok_text_stream_write_integer(int value);
 	c_havok_text_stream *havok_text_stream_write_unsigned(unsigned int value);
-	// writes formatted text
 	void havok_text_stream_write_formatted(char const *format, ...);
 	~c_havok_text_stream();
 };

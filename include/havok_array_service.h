@@ -1,12 +1,11 @@
 #ifndef HAVOK_ARRAY_SERVICE_H
 #define HAVOK_ARRAY_SERVICE_H
-// Havok (third-party physics library): one of the services the library
-// creates at start-up (havok_service_registration.cpp registers it).
+// Havok (third-party physics library): one of the services the library creates at start-up, a
+// reference-counted object that keeps a list of 8-byte elements.
 #include "havok_referenced_objects.h"
 
-// an array of 8-byte elements, empty and not owning its storage at first;
-// its storage goes back to the allocator unless the array does not own it
-// (top bit of the capacity)
+// An array of 8-byte elements, empty at first. The top bit of the capacity says that the array does not own
+// its storage; without it the destructor gives the storage back to the allocator.
 struct s_havok_service_array
 {
 	void *data;
@@ -24,8 +23,7 @@ struct s_havok_service_array
 	}
 };
 
-// an object holding such an array. Retail's table is 0x4123d8, its deleting
-// destructor (0x2dc190); the destructor is 0x2dc1c0 and the factory havok_array_service_make.
+// The service itself, created by havok_array_service_make.
 class c_havok_array_service : public c_havok_referenced_object
 {
 public:

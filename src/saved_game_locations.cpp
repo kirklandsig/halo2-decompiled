@@ -1,4 +1,7 @@
 // @flags /O2 /Gr
+// The game keeps signed-in profiles accessible while the file cache is absent.
+// When the cache returns, each profile needs a file index for the new generation.
+
 #include "base_definitions.h"
 #include "loop_allocator.h"
 #include "saved_game_storage.h"
@@ -16,7 +19,6 @@ struct s_profile_location_table
 	s_profile_location_bytes entries[0x1000];
 };
 
-
 void *g_saved_game_storage_cache;
 
 void saved_game_cache_allocate(void *ref);
@@ -25,8 +27,9 @@ bool saved_game_file_get_location(long b, void *a);
 bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter);
 void saved_game_forget_profile_index(long handle);
 
-/* a file handle: generation (9 bits), a flag (bit 13 of the 22), the
-   index (13 bits), then the type in the low byte's low nibble */
+/* Bits 22 through 30 hold the cache generation. Bit 21 marks a built-in file.
+   Bits 8 through 20 select the slot. The low byte holds the device above the four type bits.
+   This builds an index for device zero. */
 static inline long saved_game_pack_file_index(long generation, short index, bool flag, long type)
 {
 	long handle = ((generation & 0x1ff) << 14) | (index & 0x1fff);
@@ -193,7 +196,8 @@ bool saved_game_file_get_location(long file_index, void *location)
 
 struct s_saved_game_file_location;
 
-// Updates a file location in the cache or retained profile list when the file lock permits it.
+// While a file is locked, only a different thread can update its location, and other files are blocked.
+// Updating a retained location leaves the return value false.
 // @retail 0x2168b0
 bool saved_game_file_set_location(long file_index, s_saved_game_file_location *location)
 {

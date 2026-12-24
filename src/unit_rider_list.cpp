@@ -1,10 +1,10 @@
 // @flags /O2 /Gr
-/* UNIT_RIDER_LIST.CPP: a new object list of the units attached to an object
-   (objects.cpp; an outside function script function hs_evaluate_vehicle_riders needs) */
+/* Lists the units that ride an object, for the script function behind hs_evaluate_vehicle_riders. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
+/* the object fields that this file reads; an object's children are a chain from first_object_index */
 struct s_rider_object_view
 {
 	byte unknown00[0xc];
@@ -25,7 +25,8 @@ struct s_rider_object_header
 long object_list_create(void);
 void object_list_prepend(long list_index, long object_index);
 
-// Makes a new object list of the units that sit in the seats of an object.
+// Makes a new object list of the units (object types 0 and 1) that sit in the seats of an object. Units that
+// ride on those are not listed. Returns NONE without an object or when no list is free.
 // @retail 0x11b040
 long object_list_new_from_riders(long object_index)
 {

@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a vector holding only the value at
-// +0xc, in w.
+// A sphere has one vertex at its local origin. The fourth component stores its radius.
 #include <xmmintrin.h>
 
 class c_havok_sphere_vertex_source
@@ -14,7 +13,6 @@ public:
 	__m128 *havok_sphere_get_vertices(__m128 *out) const;
 };
 
-// Writes the only vertex of a sphere: the origin, with the radius in the fourth term.
 // @retail 0x2defb0
 __m128 *c_havok_sphere_vertex_source::havok_sphere_get_vertices(__m128 *out) const
 {

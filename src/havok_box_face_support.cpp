@@ -1,12 +1,12 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a box face picked by axis: its
-// outward normal, nudged off the axis for a stable contact, and that normal
-// placed by the box's transform.
+// Havok (third-party physics library): finds the corner of one box that reaches furthest toward a given face
+// of another. Where several corners reach equally far, a small nudge picks the one nearest to the other box's
+// centre.
 #include <xmmintrin.h>
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
-// a value in all four terms
+// Copies a float into all four components of a vector.
 inline __m128 havok_box_face_broadcast_side(float value)
 {
 	__m128 const single = _mm_set_ss(value);
@@ -19,7 +19,7 @@ struct s_havok_relative_box_transform
 	__m128 position;
 };
 
-// a point placed by a transform
+// Places a point by a transform.
 inline __m128 havok_box_face_transform_point(s_havok_relative_box_transform const *transform, __m128 const *point)
 {
 	__m128 const p = *point;
@@ -29,8 +29,10 @@ inline __m128 havok_box_face_transform_point(s_havok_relative_box_transform cons
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-// a face of one of two boxes: its normal in both frames, which side it lies
-// on and which axis it is (0 to 2 for the first box, 3 to 5 for the second)
+// A face of one box and the corner of the other box that faces it. The fields first_frame_normal and
+// second_frame_normal hold that corner, a point, in the frame of each box. axis is the face's axis: 0 to 2
+// for the first box, 3 to 5 for the second. side is 1 when the second box lies toward the positive end of
+// that axis as seen from the first box, and -1 otherwise.
 struct s_havok_box_face_candidate
 {
 	__m128 first_frame_normal;
@@ -41,11 +43,16 @@ struct s_havok_box_face_candidate
 	unsigned short axis;
 };
 
+// Copies the first component of a vector into all four.
 inline __m128 havok_box_face_splat_first(__m128 const single)
 {
 	return _mm_shuffle_ps(single, single, 0);
 }
 
+// The part of a box pair's query with both boxes' sizes and how they lie to each other. second_direction and
+// first_direction hold the half extents of the first and of the second box, in this order. transform takes
+// points from the second box's frame to the first's. The offsets both run from the first box's centre to the
+// second's, one in each frame.
 class c_havok_box_face_support
 {
 public:
@@ -61,7 +68,9 @@ public:
 	void havok_box_second_face_support(s_havok_box_face_candidate *face, int axis) const;
 };
 
-// Selects the corner of the second box facing a given face of the first and locates it in both frames.
+// Selects the corner of the second box facing a given face of the first and locates it in both frames. The
+// signs of the face's axis in the second box's frame pick the corner; the nudge of 0.00001 decides where a
+// component is nearly zero. The reference kept is there to match the original's code.
 // @retail 0x306b90
 void c_havok_box_face_support::havok_box_first_face_support(s_havok_box_face_candidate *face, int axis) const
 {
@@ -95,7 +104,8 @@ void c_havok_box_face_support::havok_box_first_face_support(s_havok_box_face_can
 	face->first_frame_normal = havok_box_face_transform_point(&transform, &face->second_frame_normal);
 }
 
-// Selects the corner of the first box facing a given face of the second and locates it in both frames.
+// Selects the corner of the first box facing a given face of the second and locates it in both frames, in the
+// same way. The reference push_kept is there to match the original's code.
 // @retail 0x306d00
 void c_havok_box_face_support::havok_box_second_face_support(s_havok_box_face_candidate *face, int axis) const
 {
@@ -122,7 +132,7 @@ void c_havok_box_face_support::havok_box_second_face_support(s_havok_box_face_ca
 	__m128 const signs = _mm_and_ps(_mm_add_ps(axis_direction, push_kept), *(__m128 const *)g_havok_vector_sign_mask);
 	__m128 const normal = _mm_xor_ps(face->first_frame_normal, signs);
 	face->first_frame_normal = normal;
-	// the normal's point seen from the second frame
+	// The corner in the second box's frame, by the inverse of the transform.
 	__m128 const d = _mm_sub_ps(normal, transform.position);
 	__m128 const c0 = transform.axes[0];
 	__m128 const c1 = transform.axes[1];

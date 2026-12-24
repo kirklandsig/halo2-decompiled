@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a pair that tells both sides about
-// each other, and calls passed on to a listener.
+// Phantom shapes report overlaps without generating contacts. The agent keeps the roots of both
+// collidables so that each phantom receives the same pair when the overlap ends.
 #include "havok_referenced_objects.h"
 #include "havok_agent_table.h"
 
@@ -60,9 +60,7 @@ public:
 	virtual void slot1(long a, long b) = 0;
 };
 
-// the first handlers of the pair's vtable (retail 0x412be4: its destructor,
-// then havok_phantom_agent_penetrations, havok_phantom_agent_ignore_query, havok_phantom_agent_ignore_cast, havok_phantom_agent_ignore_query again and havok_phantom_agent_cleanup); the two
-// that do nothing are reached only through vtables
+// The agent uses the same empty handler for closest points and collision processing.
 class c_havok_pair_query_defaults
 {
 public:
@@ -79,27 +77,23 @@ void c_havok_pair_query_defaults::havok_phantom_agent_penetrations(long a, long 
 	listener->slot1(a, b);
 }
 
-// Reports a pair with a phantom shape to the collector without a kept agent or a test.
+// A one-time query reports the pair without creating an agent or testing the shapes.
 // @retail 0x2ed7d0
 void __cdecl havok_phantom_query_penetrations(long a, long b, long c, c_havok_body_pair_listener *listener)
 {
 	listener->slot1(a, b);
 }
 
-// Does nothing, as phantom shapes give no closest points or contacts.
 // @retail 0x2ed7f0
 void c_havok_pair_query_defaults::havok_phantom_agent_ignore_query(long a, long b, long c, long d)
 {
 }
 
-// Does nothing, as phantom shapes take no part in casts.
 // @retail 0x2ed800
 void c_havok_pair_query_defaults::havok_phantom_agent_ignore_cast(long a, long b, long c, long d, long e)
 {
 }
 
-// a pair's starting state, as its constructor sets it: the pair object of
-// havok_phantom_agent_cleanup seen from its own class, whose first virtual is its destructor
 struct s_havok_collidable_view;
 
 class c_havok_phantom_shape_view
@@ -115,9 +109,8 @@ public:
 	virtual void slot_7() {}
 	virtual void slot_8() {}
 	virtual void slot_9() {}
-	// told of a new pair this shape takes part in: its own root, then the
-	// other side's (the pair's removal reaches slot 11 of the same table)
-	virtual void pair_added(s_havok_collidable_view const *own, s_havok_collidable_view const *other, long arg_2) {}
+	// Each phantom receives its own root first. Slot 11 uses the same order when the pair separates.
+	virtual void pair_added(s_havok_collidable_view const *own, s_havok_collidable_view const *other, long collision_input) {}
 };
 
 struct s_havok_collidable_view
@@ -153,10 +146,8 @@ public:
 	REFERENCED_NEW_2D88A0(0x1a)
 
 #if GAME_BUILD
-	// The whole game calls this object through its table. Retail's (0x412be4)
-	// holds, after the destructor, havok_phantom_agent_penetrations, havok_phantom_agent_ignore_query, havok_phantom_agent_ignore_cast, havok_phantom_agent_ignore_query
-	// again, havok_phantom_agent_cleanup, 0x2fe820 and 0x2dae30 (which does nothing with its
-	// three arguments); each entry here hands the call to that function.
+	// The PC build supplies the virtual calls in the order of the original table at 0x412be4.
+	// The destructor comes first. The last two entries report no symmetry and ignore filter updates.
 	virtual void get_penetrations(long a, long b, long c, c_havok_body_pair_listener *listener)
 	{
 		((c_havok_pair_query_defaults *)this)->c_havok_pair_query_defaults::havok_phantom_agent_penetrations(a, b, c, listener);
@@ -179,7 +170,6 @@ public:
 #endif
 };
 
-// the outermost collidable a collidable hangs from
 inline s_havok_collidable_view const *havok_collidable_get_root(s_havok_collidable_view const *collidable)
 {
 	while (collidable->parent)
@@ -189,7 +179,7 @@ inline s_havok_collidable_view const *havok_collidable_get_root(s_havok_collidab
 	return collidable;
 }
 
-// Remembers both sides of a phantom pair so that the phantom can be told when the overlap ends.
+// Cleanup uses the saved shape kinds to decide which sides receive an end notification.
 // @retail 0x2ed810
 c_havok_phantom_agent::c_havok_phantom_agent(s_havok_collidable_view const *a, s_havok_collidable_view const *b, long value)
 	: c_havok_phantom_agent_base(value)
@@ -200,22 +190,21 @@ c_havok_phantom_agent::c_havok_phantom_agent(s_havok_collidable_view const *a, s
 	type_b = b->shape->shape_kind();
 }
 
-// a new pair of collidables: a shape of kind 0x16 on either side is told of
-// it and kept as that side's listener
+// Each shape of kind 0x16 receives the new pair and becomes the listener for its side.
 // @retail 0x2ed8b0
-c_havok_phantom_agent *__cdecl havok_phantom_agent_create(s_havok_collidable_view const *a, s_havok_collidable_view const *b, long arg_2, long value)
+c_havok_phantom_agent *__cdecl havok_phantom_agent_create(s_havok_collidable_view const *a, s_havok_collidable_view const *b, long collision_input, long value)
 {
 	c_havok_phantom_agent *pair = new c_havok_phantom_agent(a, b, value);
 	if (pair->type_a == 0x16)
 	{
 		c_havok_phantom_shape_view *shape = a->shape;
-		shape->pair_added(havok_collidable_get_root(a), havok_collidable_get_root(b), arg_2);
+		shape->pair_added(havok_collidable_get_root(a), havok_collidable_get_root(b), collision_input);
 		pair->side_a = shape;
 	}
 	if (pair->type_b == 0x16)
 	{
 		c_havok_phantom_shape_view *shape = b->shape;
-		shape->pair_added(havok_collidable_get_root(b), havok_collidable_get_root(a), arg_2);
+		shape->pair_added(havok_collidable_get_root(b), havok_collidable_get_root(a), collision_input);
 		pair->side_b = shape;
 	}
 	return pair;
@@ -223,10 +212,10 @@ c_havok_phantom_agent *__cdecl havok_phantom_agent_create(s_havok_collidable_vie
 
 class c_havok_body_pair_listener;
 class c_havok_phantom_agent;
-c_havok_phantom_agent *__cdecl havok_phantom_agent_create(s_havok_collidable_view const *a, s_havok_collidable_view const *b, long arg_2, long value);
+c_havok_phantom_agent *__cdecl havok_phantom_agent_create(s_havok_collidable_view const *a, s_havok_collidable_view const *b, long collision_input, long value);
 void __cdecl havok_phantom_query_penetrations(long a, long b, long c, c_havok_body_pair_listener *listener);
-// the pair's last two handlers do nothing (retail's linker folded them, with
-// the game's own empty functions, into 0x175f40)
+
+// Phantom shapes supply neither closest points nor linear cast hits.
 static void __cdecl havok_phantom_ignore_closest_points(void)
 {
 }
@@ -235,8 +224,7 @@ static void __cdecl havok_phantom_ignore_linear_cast(void)
 {
 }
 
-// registers handlers for pairs of shape types, each pair both ways round
-// where the pair differs
+// The dispatcher accepts a phantom on either side of a pair with any shape type.
 // @retail 0x2ed9b0
 void __cdecl havok_phantom_agent_register(s_havok_collision_dispatcher *table)
 {

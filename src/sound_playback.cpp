@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
+/* The core of the sound system. It starts sounds, gives them voices, updates their gain, pitch and place for
+   the nearest listener each frame, and fades and stops them. A playing sound (g_sound_sources) is heard only
+   while it has a voice (g_sound_voices), and a voice plays through a channel of the sound driver. */
+
 #include "pool_storage.h"
-/* SOUND_PLAYBACK.CPP: the playing sounds and their definitions: per-sound
-   overrides of the definition's class (distances, cone angles and gain) and
-   the random gain and pitch drawn from the class. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -32,7 +33,10 @@
 #define k_pi 3.14159274f
 #define PIN(value, lower, upper) ((lower) > (value) ? (lower) : ((value) > (upper) ? (upper) : (value)))
 
-/* a sound being played */
+/* Two records under one name. The first flags and the distances, cone angles and gain belong to the location
+   of a playing sound (s_sound_source_location), where they override those of its class. The flags at 8 and
+   0xa belong to a sound class and are read by sound_class_stops_without_source. The cone angles are
+   compressed: 0xffff is half a turn. */
 struct s_sound
 {
 	word flag0 : 1;
@@ -60,7 +64,7 @@ struct s_sound
 	long outer_cone_gain;
 };
 
-/* a sound class, in the sound globals (0x38 bytes) */
+/* a sound class, in the sound globals (0x38 bytes); pitches are in cents */
 struct s_sound_class
 {
 	real minimum_distance;
@@ -83,8 +87,8 @@ struct s_sound_globals_classes_view
 	s_sound_class *classes;
 };
 
-/* how a sound class is ducked while an ambience plays (16 bytes): its gain
-   in decibels (real bits), faded in, held, and faded out */
+/* How a sound class is made quieter while an ambience is set (16 bytes): by a gain in decibels that fades
+   in, is held and fades out. The times are in seconds. */
 struct s_sound_class_ducking
 {
 	s_decibels gain;
@@ -93,7 +97,9 @@ struct s_sound_class_ducking
 	real fade_out_time;
 };
 
-/* a sound class of the sound classes tag (sound_class_by_index, 0x5c bytes) */
+/* A sound class of the sound classes tag (sound_class_by_index, 0x5c bytes). The voice limits count the
+   voices of one definition, in all and from one source; the preemption time is in milliseconds. There is
+   one ducking for each ambience: 0 is a cutscene, 1 the time until ducking_end_time. */
 struct s_sound_promotion_view
 {
 	short definition_voice_limit;
@@ -123,6 +129,7 @@ static inline s_decibels decibels_interpolate(s_decibels a, s_decibels b, real t
 	return (b.value - a.value) * t + a.value;
 }
 
+/* 0 to 0xffff as 0 to half a turn, in radians */
 static inline real real_decompress_angle(long value)
 {
 	if (value == 0)
@@ -132,13 +139,15 @@ static inline real real_decompress_angle(long value)
 	return ((0xffff - value) * 0.f + value * k_pi) * (1.f / 65535.f);
 }
 
-// Tells whether the sounds of a class must stop when their source is gone.
+// Tells whether the sounds of a class must stop when their source is gone. The argument is a sound class.
 // @retail 0x124f90
 bool sound_class_stops_without_source(s_sound const *sound)
 {
 	return TEST_FIELD_BIT(sound->shares_object_voice) || TEST_FIELD_BIT(sound->stops_without_source) || TEST_FIELD_BIT(sound->stops_on_source_death);
 }
 
+// The sound's own distance comes first, then that of the definition's class: the class of the sound classes
+// tag if definition flag 0x400 is set, or else the class of the sound globals.
 // @retail 0x124fc0
 real sound_get_minimum_distance(s_sound const *sound, long definition_index)
 {
@@ -152,8 +161,7 @@ real sound_get_minimum_distance(s_sound const *sound, long definition_index)
 	return sound_globals_class_by_index(definition->class_index)->minimum_distance;
 }
 
-/* inline: callers that keep it out of line (looping_sound_inspect_ranges) then save their scratch
-   registers around it, as retail does */
+/* As sound_get_minimum_distance, with definition flag 0x800. Marked inline to match the original's code. */
 // @retail 0x125010
 inline real sound_get_maximum_distance(s_sound const *sound, long definition_index)
 {
@@ -167,7 +175,8 @@ inline real sound_get_maximum_distance(s_sound const *sound, long definition_ind
 	return sound_globals_class_by_index(definition->class_index)->maximum_distance;
 }
 
-// Tells whether a sound is louder in one direction, by its own cone angles or by its definition.
+// Tells whether a sound is louder in one direction: it has cone angles of its own, or definition flag 0x1000
+// is clear.
 // @retail 0x125060
 long sound_has_direction(s_sound const *sound, long definition_index)
 {
@@ -209,41 +218,43 @@ struct s_decibel_value
     real gain;
 };
 
-// volatile, as retail does it: the zero is stored to the stack and loaded back
-// as a float, and the scale is read through its pointer at the point of use
-static __forceinline long decibels_add_fraction(long arg_0, long arg_1, real const volatile *arg_2)
+// Adds a fraction of the variance to a base gain; both are decibels as real bits. The volatile zero is
+// written this way to match the original's code.
+static __forceinline long decibels_add_fraction(long variance, long base_gain, real const volatile *fraction)
 {
-    long local_0 = arg_0;
-    s_decibel_value local_1;
-    local_1.gain = *(real *)&local_0;
-    long volatile local_2 = 0;
-    real local_3 = *(real const *)&local_2;
-    local_1.gain = (local_1.gain - local_3) * *arg_2 + local_3;
-    local_0 = arg_1;
-    local_1.gain += *(real *)&local_0;
-    *(real *)&local_0 = local_1.gain;
-    return local_0;
+    long bits = variance;
+    s_decibel_value sum;
+    sum.gain = *(real *)&bits;
+    long volatile zero_bits = 0;
+    real zero = *(real const *)&zero_bits;
+    sum.gain = (sum.gain - zero) * *fraction + zero;
+    bits = base_gain;
+    sum.gain += *(real *)&bits;
+    *(real *)&bits = sum.gain;
+    return bits;
 }
 
+// Draws a gain in decibels (real bits) from the class: its base plus a random part of its variance.
 // @retail 0x125260
 long sound_definition_random_gain(s_sound_definition const *definition)
 {
 	s_sound_class *sound_class = sound_globals_class_by_index(definition->class_index);
 
-	real volatile local_0 = random_next_real(&g_random_seeds->seed, __FILE__, __LINE__);
-	return decibels_add_fraction(sound_class->gain_variance, sound_class->gain_base, &local_0);
+	real volatile random_fraction = random_next_real(&g_random_seeds->seed, __FILE__, __LINE__);
+	return decibels_add_fraction(sound_class->gain_variance, sound_class->gain_base, &random_fraction);
 }
 
+// Draws a pitch in cents between the class's bounds.
 // @retail 0x1252f0
 real sound_definition_random_pitch(s_sound_definition const *definition, dword *seed)
 {
-	real local_0;
+	real pitch;
 	s_sound_class *sound_class = sound_globals_class_by_index(definition->class_index);
-	local_0 = random_real_between(seed, __FILE__, __LINE__, (real)sound_class->pitch_lower, (real)sound_class->pitch_upper);
-	return local_0;
+	pitch = random_real_between(seed, __FILE__, __LINE__, (real)sound_class->pitch_lower, (real)sound_class->pitch_upper);
+	return pitch;
 }
 
-/* ---- the sound system's globals ---- */
+/* the sound system's globals */
 
 struct s_sound_system_clock_view;
 extern s_sound_system_clock_view *g_sound_system_globals;
@@ -251,8 +262,8 @@ extern s_record_pool *g_sound_sources;
 struct s_bink_sound_settings;
 extern s_bink_sound_settings *g_sound_driver_globals;
 
-/* an environment the sound system fades between (0x1c bytes): how long it
-   takes, how far it has faded in, which it is and its settings */
+/* A sound environment the system fades in or out (0x1c bytes): the transition time in seconds, how far it
+   has faded in (0 to 1), its tag, and the azimuths and scales that sound_portal_compute_angles gives. */
 struct s_sound_environment
 {
 	real transition_time;
@@ -264,7 +275,8 @@ struct s_sound_environment
 	real vertical_scale;
 };
 
-/* a listener of the sound system (0x48 bytes) */
+/* A listener of the sound system, one per local player (0x48 bytes). The matrix is the listener's frame in
+   the world; the other names view the same matrix, with velocity_scale as its scale. */
 struct s_sound_listener
 {
 	long leaf_index;
@@ -286,7 +298,10 @@ struct s_sound_listener
 	vector3f velocity;
 };
 
-/* the sound system's state, as these functions read it */
+/* The sound system's state, as these functions read it. The channel bits mark the sound driver's voice
+   buffers in use. The time is in milliseconds and starts at 0 for each map. changing_pause also keeps
+   sound_system_update_while_waiting out while an update runs. master_fade_delay is in milliseconds, or
+   NONE while no fade out is due. */
 struct s_sound_system_view
 {
 	byte unknown00[0x70];
@@ -320,7 +335,7 @@ struct s_sound_channel_flags
 	byte flags;
 };
 
-/* 0x34 bytes */
+/* a channel of the sound driver (0x34 bytes) */
 struct s_sound_channel
 {
 	byte unknown00[0xc];
@@ -328,7 +343,6 @@ struct s_sound_channel
 	byte unknown10[0x24];
 };
 
-/* sets or clears one bit of a flags word */
 static inline void flags_set_bit(word *flags, long bit, bool value)
 {
 	if (value)
@@ -339,7 +353,10 @@ static inline void flags_set_bit(word *flags, long bit, bool value)
 
 struct s_sound_permutation;
 
-/* 0x24 bytes */
+/* A voice (0x24 bytes): the sound it plays and the channel it plays on. A sound with a place in the world
+   also has a driver voice, which other sounds from the same place can share, and that voice's buffer. The
+   two chunks are the one playing and the one queued after it. Output flag 1 is the plain output, 2 the
+   output with a position; crossfade_start_time holds the time in milliseconds as a long. */
 struct s_sound_voice
 {
 	long sound_index;
@@ -364,7 +381,7 @@ struct s_sound_reference_holder
 	long reference_index;
 };
 
-/* a playing sound's reference count, in the g_sound_cache_entries array */
+/* an entry of g_sound_cache_entries; the count here is the entry's lock count */
 struct s_sound_reference
 {
 	byte unknown00[4];
@@ -372,6 +389,8 @@ struct s_sound_reference
 	byte unknown05[0xb];
 };
 
+/* The location of a playing sound. Spatialization 0 has no position, 1 is a place in the world and 2 a place
+   relative to the listener. Type 0 is a point; type 1 is a column of the given height above the position. */
 struct s_sound_location_source
 {
 	byte unknown00[2];
@@ -392,9 +411,9 @@ struct s_sound_definition_flags
 	byte unknown06[2];
 	short pitch_range_index;
 #if GAME_BUILD
-	/* the level's data keeps a count here (2 in the first level's sounds), which
-	   the console's test of the whole byte takes for true; a bool is 0 or 1 to
-	   another compiler, which may test its lowest bit alone */
+	/* The level's data holds a count in this byte (2 in the first level's sounds). The original's code
+	   takes any value but 0 for true; another compiler may test only the lowest bit of a bool, so the PC
+	   version reads a byte. */
 	byte has_pitch_ranges;
 #else
 	bool has_pitch_ranges;
@@ -421,8 +440,8 @@ void *g_sound_effects;
 class c_wma_codec;
 extern c_wma_codec g_sound_stream_wma_codec;
 
-// The codec stores the packet buffer pointer at offset 0x14.
-// At 0x10 it keeps the bytes of a sound address the driver's buffers take, which sound_driver_initialize also sets.
+// The WMA codec holds its buffer at offset 0x14, NULL while there is no memory for it, and the capacity of
+// its output at 0x10. sound_driver_initialize and sound_system_reset_for_map set the capacity.
 
 void sound_cache_destroy_pools(void);
 void sound_driver_dispose(void);
@@ -470,6 +489,7 @@ long sound_system_available(void)
 	return 0;
 }
 
+// Takes back one lock from the cache entry of a chunk.
 // @retail 0x125ef0
 void sound_reference_release(s_sound_reference_holder *holder)
 {
@@ -478,7 +498,8 @@ void sound_reference_release(s_sound_reference_holder *holder)
 	reference->reference_count--;
 }
 
-// Tells whether a sound has a format that can be played and permutations to choose from.
+// Tells whether a sound has a format that can be played and permutations to choose from. Type 2 needs the
+// buffer of the WMA codec; the other types need format 1.
 // @retail 0x126bd0
 long sound_definition_can_play(long definition_index)
 {
@@ -495,6 +516,8 @@ long sound_definition_can_play(long definition_index)
 	return 0;
 }
 
+// Sets the ambience that ducks the sound classes, or NONE. An ambience that comes back while it is still the
+// previous one continues with the time since it ended; sound_class_apply_ducking relies on that.
 // @retail 0x1272c0
 void sound_set_ambience(long ambience_index)
 {
@@ -527,6 +550,8 @@ void sound_voice_mark_last_chunk(short voice_index)
 	state->flags |= 8;
 }
 
+// Gets where a sound is for a listener: a column sounds from the listener's own height. The position is left
+// alone for other types.
 // @retail 0x12abe0
 void sound_source_get_position(s_sound_location_source const *source, long listener_index, point3f *position)
 {
@@ -543,12 +568,11 @@ void sound_source_get_position(s_sound_location_source const *source, long liste
 	}
 }
 
-/* how far a sound is from a listener: none for a sound without a position,
-   the square of the distance for one placed in the world (on the ground
-   plane, unless the listener is out of its height range), the distance from
-   the listener for one attached to it */
 real magnitude3d(vector3f const *v);
 
+/* How far a sound is from a listener: 0 for a sound without a position, the square of the distance for one
+   placed in the world, but the plain distance for one placed relative to the listener. A column counts on
+   the ground plane only, and is FLT_MAX away from a listener above or below it. */
 // @retail 0x127e20
 real sound_source_get_listener_distance(long listener_index, s_sound_location_source const *source)
 {
@@ -610,6 +634,7 @@ real sound_source_get_listener_distance(long listener_index, s_sound_location_so
 	return result;
 }
 
+// Marks a voice buffer of the sound driver as free again (see sound_channel_allocate).
 // @retail 0x12af90
 void sound_channel_clear(short channel_index)
 {
@@ -617,6 +642,7 @@ void sound_channel_clear(short channel_index)
 		SOUND_SYSTEM->channel_bits[channel_index >> 5] &= ~(1 << (channel_index & 31));
 }
 
+// Fills the whole words that hold a number of bits with one byte value.
 // @retail 0x12afc0
 void bit_vector_fill(dword *vector, long count, byte value)
 {
@@ -630,6 +656,9 @@ bool looping_sounds_initialize(void);
 bool sound_effects_initialize(void);
 struct s_sound_voice_settings;
 bool sound_voices_initialize(s_sound_voice_settings const *settings);
+
+/* How many channels, voices and driver voices to make. The bytes of per_type_voice_count are read as three
+   shorts, the number of voices for each type of sound: 36, 36 and 1. */
 struct s_sound_driver_counts
 {
 	short channels[3];
@@ -638,6 +667,8 @@ struct s_sound_driver_counts
 };
 bool sound_driver_initialize(s_sound_driver_counts const *counts);
 
+/* Takes memory from the end of the game state block, aligned to 4 bytes. The block's checksum covers the size
+   of each allocation. */
 static __forceinline void *sound_static_allocate(long size)
 {
 	byte *top = (byte *)(g_game_state_block.size + g_game_state_block.base);
@@ -713,6 +744,7 @@ void sound_system_initialize(void)
 	g_sound_system_reference_count++;
 }
 
+/* the flags of a sound class; disabled keeps the class's streams from being reset for a pause */
 struct s_sound_promotion_flags
 {
 	byte unknown00[0xa];
@@ -744,6 +776,9 @@ struct s_sound_globals_tables_view
 	} *chunks;
 };
 
+/* The channel sets of the sound system. free_bits are the idle channels and streaming_bits those that a voice
+   has; first_channel and last_channel are the ranges for each type of sound. available_bits and used_bits
+   are for the voice buffers. */
 struct s_sound_system_channels_view
 {
 	dword free_bits[2];
@@ -758,7 +793,7 @@ struct s_sound_system_channels_view
 	short channel_count;
 };
 
-// Lets go of the cached chunk a playing sound holds.
+// Unlocks the cached chunk that a playing sound holds.
 // @retail 0x126960
 void sound_playback_release_reference(s_sound_playback *sound)
 {
@@ -774,12 +809,13 @@ void sound_playback_release_reference(s_sound_playback *sound)
 	}
 }
 
+// Tells whether the class of a voice's sound lets the voice be paused; a voice without a sound may be.
 // @retail 0x129fe0
 bool sound_voice_promotion_enabled(short voice_index)
 {
 	bool result = true;
-	s_sound_voice *local_0 = g_sound_voices + voice_index;
-	long sound_index = *(long const volatile *)&local_0->sound_index;
+	s_sound_voice *voice = g_sound_voices + voice_index;
+	long sound_index = *(long const volatile *)&voice->sound_index;
 
 	if (sound_index != NONE)
 	{
@@ -800,6 +836,7 @@ static inline bool sound_channel_bit_is_set(dword const *bits, long index)
 	return (bits[index >> 5] & (1 << (index & 31))) != 0;
 }
 
+// Takes a free voice buffer of the sound driver and marks it as used, or returns NONE.
 // @retail 0x12af10
 short sound_channel_allocate(void)
 {
@@ -838,7 +875,8 @@ struct s_sound_permutation
 	short chunk_count;
 };
 
-/* the tables of the sound globals, as the chunk lookups read them */
+/* The tables of the sound globals, as the chunk lookups read them. A sound has pitch ranges, a pitch range
+   has permutations and a permutation has chunks, each a run in its table. */
 struct s_sound_globals_chunks_view
 {
 	byte unknown00[0x24];
@@ -856,7 +894,8 @@ struct s_sound_globals_chunks_view
 
 #define SOUND_GLOBALS_CHUNKS ((s_sound_globals_chunks_view *)g_sound_globals_definition)
 
-/* what the sound cache request (sound_cache_chunk_acquire_page) returns */
+/* What sound_cache_chunk_acquire_page returns. Its flags are 1 to wait for the chunk, 2 to load it if it is
+   not in the cache and 4 to lock it. */
 union s_sound_cache_request_result
 {
 	dword value;
@@ -869,7 +908,7 @@ union s_sound_cache_request_result
 	};
 };
 
-/* requests the first chunk of a sound's first permutation */
+/* Loads the first chunk of a sound's first permutation ahead of time. */
 // @retail 0x125f10
 void sound_definition_request_first_chunk(long definition_index)
 {
@@ -890,6 +929,7 @@ void sound_definition_request_first_chunk(long definition_index)
 	}
 }
 
+// Locks the cached chunk that a playing sound is at, once.
 // @retail 0x1268e0
 void sound_playback_acquire_reference(s_sound_playback *sound)
 {
@@ -908,6 +948,7 @@ void sound_playback_acquire_reference(s_sound_playback *sound)
 	}
 }
 
+// Moves a playing sound to a chunk and unlocks the one it held.
 // @retail 0x1286b0
 void sound_playback_set_chunk(long sound_index, long definition_index, short pitch_range_index, short permutation_index, short chunk_index)
 {
@@ -920,7 +961,8 @@ void sound_playback_set_chunk(long sound_index, long definition_index, short pit
 	sound->chunk_index = chunk_index;
 }
 
-/* queues a chunk on a voice's stream: the first one, or the one after it */
+/* Queues a chunk on a voice's stream and locks it: as the current one if the voice has none, or else as the
+   one to follow, in place of the chunk that was queued. */
 // @retail 0x129f20
 void sound_voice_queue_chunk(short voice_index, s_sound_permutation const *permutation, short chunk_index)
 {
@@ -951,6 +993,7 @@ void sound_voice_queue_chunk(short voice_index, s_sound_permutation const *permu
 	}
 }
 
+// Stops a voice's stream for a pause. sound_voice_restart_stream starts it again.
 // @retail 0x12a060
 void sound_voice_reset_stream(short voice_index)
 {
@@ -967,8 +1010,8 @@ long sound_format_duration_to_bytes(long encoding, long compression, long sample
 long sound_permutation_chunks_size(long chunk_count, s_sound_permutation const *permutation);
 void sound_driver_reset_channel(long channel_index, long offset);
 
-/* restarts a voice's reset stream where it had played to: its position in
-   the current chunk and its chunks queued again */
+/* Restarts a stream that sound_voice_reset_stream stopped, from where it had played to: at its place in the
+   current chunk and with its chunks queued again. */
 // @retail 0x12a0b0
 void sound_voice_restart_stream(short voice_index)
 {
@@ -996,8 +1039,9 @@ struct s_permutation_group;
 long sound_permutation_next_chunk(s_permutation_group *group, short index);
 real sound_driver_channel_playback_rate(long channel_index, long mode);
 
-/* moves a voice on to its queued chunk once its stream has played the
-   current one, and advances its play time */
+/* Moves a voice on to its queued chunk once its stream has played the current one, and advances its play
+   time, which starts again after a permutation's last chunk. A stream's state is 3 with two chunks to play, 2
+   with one, and less when it runs out. */
 // @retail 0x12a450
 void sound_voice_update_chunks(short voice_index)
 {
@@ -1041,13 +1085,14 @@ void sound_voice_update_chunks(short voice_index)
 	}
 }
 
-/* the sound mix tag the globals name (0x14), as the sound system reads it */
+/* the part of the globals that names the sound mix tag */
 struct s_globals_sound_view
 {
 	byte unknown00[0x14];
 	long sound_mix_index;
 };
 
+/* The sound mix tag: the levels and settings of the effects processor, and the times of the master fade. */
 struct s_sound_mix_view
 {
 	byte unknown00[0x18];
@@ -1059,7 +1104,7 @@ struct s_sound_mix_view
 
 void __stdcall sound_driver_apply_mix(dword const *levels_a, dword const *levels_b, void const *settings);
 
-/* applies the globals' sound mix to the sound driver */
+/* Applies the sound mix that the globals name to the sound driver and the master fade. */
 // @retail 0x125df0
 void sound_mix_apply(void)
 {
@@ -1078,7 +1123,6 @@ void sound_mix_apply(void)
 	}
 }
 
-/* moves every voice on to its queued chunk */
 // @retail 0x1290d0
 void sound_voices_update_chunks(void)
 {
@@ -1088,8 +1132,8 @@ void sound_voices_update_chunks(void)
 
 void sound_voice_release(long voice_index);
 
-/* frees a voice: unlocks its chunks, flushes its stream and releases its
-   driver voice */
+/* Frees a voice: unlocks its chunks, flushes its stream, and gives back its channel and its share of the
+   driver voice. */
 // @retail 0x12a5d0
 void sound_voice_free(short voice_index)
 {
@@ -1130,10 +1174,10 @@ void sound_voice_free(short voice_index)
 	voice->driver_voice_index = NONE;
 }
 
-/* ---- how often a sound may start (the sound globals' rate limits) ---- */
-
-/* advances a sound's rate limit to the current time; true while the sound
-   must not start */
+/* Counts a start against a sound's rate limit; true while the sound must not start. Each stage has a counter
+   that falls by one for each millisecond and rises by the stage's increment. When it passes the stage's
+   threshold, the next stage counts the start instead. A stage that is reached blocks starts at its own or a
+   lower stage for its duration in seconds. The stage goes to *stage_index, or NONE without a limit. */
 // @retail 0x126ec0
 long sound_definition_rate_limited(long definition_index, long *stage_index)
 {
@@ -1186,12 +1230,9 @@ long sound_definition_rate_limited(long definition_index, long *stage_index)
 	return result;
 }
 
-/* asks a playing sound's source where it is; a sound whose source is gone
-   keeps playing only while it may be heard */
-
-/* the third caller of 0x127f10, sound_effect_can_update (sound effects),
-   passes the flags as the address of a local: retail passes them on
-   the stack and the source in edi */
+/* Asks the source of a playing sound where it is now. When the source is gone, source_updated is set and the
+   sound may go on where it last was only if it is a one-shot sound (state 0) whose class does not stop
+   without a source. States 1 to 4 (the mask 0x1e) are the sounds of a looping sound's tracks. */
 // @retail 0x127f10
 bool sound_playback_update_source(long sound_index, s_sound_source_callbacks const *source, s_sound_playback_flags *flags)
 {
@@ -1218,15 +1259,18 @@ bool sound_playback_update_source(long sound_index, s_sound_source_callbacks con
 	}
 	return result;
 }
-static __forceinline bool sound_playback_refresh_source(long arg_0, s_sound_playback *arg_1, s_sound_playback_flags *arg_2)
+
+/* Asks the source only once the sound has started, or while the system is paused. */
+static __forceinline bool sound_playback_refresh_source(long sound_index, s_sound_playback *sound, s_sound_playback_flags *flags)
 {
-    bool local_1 = true;
-    s_sound_source_callbacks const *local_0 = arg_1->source;
-    if (local_0 && local_0->update && (arg_1->start_time < SOUND_SYSTEM->time || SOUND_SYSTEM->is_paused))
-        local_1 = sound_playback_update_source(arg_0, local_0, arg_2);
-    return local_1;
+    bool result = true;
+    s_sound_source_callbacks const *callbacks = sound->source;
+    if (callbacks && callbacks->update && (sound->start_time < SOUND_SYSTEM->time || SOUND_SYSTEM->is_paused))
+        result = sound_playback_update_source(sound_index, callbacks, flags);
+    return result;
 }
 
+// Updates where a playing sound is; false when it has to stop because its source is gone.
 // @retail 0x127fc0
 bool sound_playback_update_location(long sound_index)
 {
@@ -1238,16 +1282,17 @@ bool sound_playback_update_location(long sound_index)
 	return result;
 }
 
-/* ---- gains in decibels, held as real bits ---- */
+/* Gains in decibels run from -64 (silence) to 0 and are mostly held as real bits in longs. */
 
 long sound_definition_gain_lower(s_sound_definition const *definition);
 long sound_definition_gain_upper(s_sound_definition const *definition);
 real sound_decibels_to_gain(real decibels);
 long sound_gain_to_decibels(real gain);
 
-/* a sound class's gain in decibels: its fade, ducked by the current and the
-   previous ambience */
-// Matched via s_decibels::operator+(s_decibels const &) and uniform 1.0f > t ternaries.
+/* A sound class's gain in decibels: its fade, plus the ducking of the current ambience as it comes in and of
+   the previous one as it goes out. The two indices are the same when an ambience came back; the difference of
+   the two times is then how long it was away, and the ducking goes on from where its release had got to.
+   Classes with their fade flag set are not ducked. */
 // @retail 0x127010
 long sound_class_apply_ducking(short class_index)
 {
@@ -1298,6 +1343,8 @@ long sound_class_apply_ducking(short class_index)
 
 				if (ducking->fade_out_time >= 0.001f)
 				{
+					/* The hold time alone is divided by the fade time, so the release always takes one
+					   second and starts after that quotient. This is how the original does it. */
 					real time = sound_system->previous_ambience_fade - ducking->hold_time / ducking->fade_out_time;
 					real t = 0.0f > time ? 0.0f : (time > 1.0f ? 1.0f : time);
 
@@ -1321,7 +1368,7 @@ long sound_class_apply_ducking(short class_index)
 	return *(long *)&gain;
 }
 
-/* decibels_add on the values in place: retail reads both operands where they are */
+/* The same as decibels_add, but reads both values in place. */
 static inline long decibels_sum(long const &a, long const &b)
 {
 	real result = *(real const *)&a + *(real const *)&b;
@@ -1329,10 +1376,11 @@ static inline long decibels_sum(long const &a, long const &b)
 	return *(long *)&result;
 }
 
-/* a sound's gain in decibels: between its definition's bounds, with its
-   class's and the caller's */
+/* Declared inline to match the original's code. */
 inline long sound_definition_get_gain(void const *definition_pointer, long gain, real interpolation);
-// Gets a sound gain in decibels: between the bounds of its definition, plus its class and a given gain.
+
+// Gets a sound's gain in decibels: a value between the bounds of its definition, interpolated as linear gain,
+// plus the gain of its class and a given gain.
 // @retail 0x1251e0
 long sound_definition_get_gain(void const *definition_pointer, long gain, real interpolation)
 {
@@ -1349,11 +1397,10 @@ long sound_definition_get_gain(void const *definition_pointer, long gain, real i
 	return *(long *)&sum;
 }
 
-/* requests the chunk a playing sound is at; true once it is loaded. Retail
-   keeps the sound on the stack (ret 4): its address is taken */
 struct s_looping_track_sound;
 
-// Asks the sound cache for the chunk a playing sound is at; true once it is loaded.
+// Asks the sound cache for the chunk a playing sound is at, and locks it; true once it is loaded. The address
+// of the parameter is taken to match the original's code.
 // @retail 0x125e60
 long __stdcall sound_playback_request_chunk(s_looping_track_sound *track)
 {
@@ -1374,8 +1421,8 @@ long __stdcall sound_playback_request_chunk(s_looping_track_sound *track)
 
 real real_inverse_lerp_clamped(real a, real b, real c, bool flag);
 
-/* how loud a sound is at a distance: 1 inside its minimum distance, falling
-   off with the distance and to nothing at its maximum distance */
+/* How loud a sound is at a distance, as linear gain: 1 inside its minimum distance, then falling as the
+   inverse of the distance and linearly to nothing at its maximum distance. */
 // @retail 0x12ac20
 real sound_get_distance_gain(long definition_index, s_sound const *sound, real distance)
 {
@@ -1383,7 +1430,7 @@ real sound_get_distance_gain(long definition_index, s_sound const *sound, real d
 	real maximum_distance;
 	real gain;
 
-	/* the getter is expanded inline for the test and called for the value */
+	/* Written this way to match the original's code: the first call is inline, the second is not. */
 	if (sound_get_minimum_distance(sound, definition_index) > 0.001f)
 	{
 #pragma inline_depth(0)
@@ -1404,13 +1451,16 @@ real sound_get_distance_gain(long definition_index, s_sound const *sound, real d
 real vector3f_normalize_get_length(vector3f *vector);
 real unit_vector3f_angle_between(vector3f const *a, vector3f const *b);
 
-// Gets how loud a sound is from its distance and from the angle between it and its direction.
+// Gets how loud a sound is, as linear gain, from its distance and from the angle between its direction and
+// the way to the listener: full inside the inner cone, down to the outer cone gain outside the outer cone.
+// The offset is the sound's position in the listener's frame. Bit 9 of the location's flags turns the result
+// around, so that the sound is loudest where it would be silent.
 // @retail 0x12ad30
 real sound_get_position_gain(s_sound const *sound, vector3f const *offset, long definition_index, vector3f const *direction)
 {
 #if GAME_BUILD
-	/* retail adds this sum one rounded step at a time and takes the root of the real: the other roots of a length add
-	   their products unrounded (port/README.md, "Host differences") */
+	/* The original rounds this sum at each step and takes the root of the rounded value. Other lengths add
+	   their products unrounded, so the PC version keeps the sum in a variable here. */
 	real offset_length_squared = length_sq3f(offset);
 	real distance_gain = sound_get_distance_gain(definition_index, sound, (real)sqrt(offset_length_squared));
 #else
@@ -1429,7 +1479,6 @@ real sound_get_position_gain(s_sound const *sound, vector3f const *offset, long 
 		if (vector3f_normalize_get_length(&reverse) > 0.0f)
 		{
 			long gain = sound_get_outer_cone_gain(sound, definition_index);
-			/* the angle between the two is symmetric; the direction goes first */
 			real angle = unit_vector3f_angle_between(direction, &reverse);
 			real outer = sound_get_outer_cone_angle(sound, definition_index);
 			real inner = sound_get_inner_cone_angle(sound, definition_index);
@@ -1443,9 +1492,8 @@ real sound_get_position_gain(s_sound const *sound, vector3f const *offset, long 
 	return result;
 }
 
-/* a looping sound's controller (g_looping_sound_controllers, looping_sounds.cpp), as a
-   playing sound's deletion reads it (0x1c bytes): deleting a synchronized
-   sound counts it down and clears the controller's playback flag */
+/* A controller that keeps looping sounds in step (g_looping_sound_controllers, looping_sounds.cpp). It counts
+   the sounds that have not started yet. The four floats at 0xc are the doppler pitch for each listener. */
 struct s_sound_controller_view
 {
 	byte unknown00[3];
@@ -1457,7 +1505,8 @@ struct s_sound_controller_view
 
 void looping_sound_controller_release(long index);
 
-/* deletes a playing sound, letting go of its looping sound's controller */
+/* Deletes a playing sound and gives back its controller. A sound that never started is taken off the
+   controller's count of sounds that have yet to start. */
 #pragma inline_depth(0)
 // @retail 0x127390
 void sound_playback_delete(long sound_index)
@@ -1477,10 +1526,13 @@ void sound_playback_delete(long sound_index)
 }
 #pragma inline_depth(255)
 
-/* stops a playing sound: frees its voice, lets go of its chunk, tells its
-   source why it stopped and deletes it */
 __declspec(noinline) void __stdcall sound_playback_stop(long sound_index, long reason);
-// Stops a playing sound: frees its voice and chunk, tells its source the reason and deletes it.
+
+// Stops a playing sound: frees its voice and chunk, tells its source the reason and deletes it. The reasons:
+// 2 it is finished, 3 its source is gone, 4 it has faded out, 5 and 6 its source or its definition has too
+// many voices, 7 no voice or channel, 9 another sound outranks it, 10 all sounds are stopped, 13 another
+// sound of the same object takes its voice, 14 its data is not loaded, 15 its rate limit has reached a later
+// stage.
 // @retail 0x127320
 void __stdcall sound_playback_stop(long sound_index, long reason)
 {
@@ -1502,9 +1554,9 @@ static inline short sound_definition_priority(s_sound_definition const *definiti
 	return ((s_sound_promotion_view *)sound_class_definition_get(definition->promotion_index))->priority;
 }
 
-/* whether a playing sound should give way to another: the other's class has
-   a higher priority, or the same sound plays it louder, or this one is
-   farther than a distance */
+/* Whether a playing sound should give way to another one, which is at the given listener distance. The
+   other's class has a higher priority; or, at the same priority, the other is nearer. Between two of the same
+   definition the later rate limit stage comes before the distance. */
 // @retail 0x128b90
 bool sound_playback_outranks(long other_index, long sound_index, real distance)
 {
@@ -1523,8 +1575,8 @@ bool sound_playback_outranks(long other_index, long sound_index, real distance)
 			sound_source_get_listener_distance(sound->listener_index, (s_sound_location_source const *)&sound->location) > distance);
 }
 
-/* finds a voice for a playing sound: a free one of its definition's type,
-   or the one whose sound should give way to it the most (reason 9) */
+/* Finds a voice for a playing sound: a free one of its definition's type, or the one whose sound should give
+   way to it the most. In the second case *reason is 9, for sound_playback_stop. */
 // @retail 0x128920
 short sound_voice_find(long sound_index, long *reason)
 {
@@ -1563,8 +1615,8 @@ short sound_voice_find(long sound_index, long *reason)
 }
 
 
-/* a gain in decibels between two gains in decibels (real bits), along a
-   curve: linear in gain, or its power */
+/* A gain in decibels (real bits) between silence and full, for a fraction from 0 to 1: linear in gain here,
+   along its square root in the next function. */
 static __forceinline long sound_gain_interpolate_linear(real t)
 {
 	real fraction = t;
@@ -1607,8 +1659,8 @@ static __forceinline long sound_gain_interpolate_power(real t)
 	return sound_gain_to_decibels((upper - lower) * fraction + lower);
 }
 
-/* the gain in decibels of a value within a range, along a curve; a negative
-   range runs the other way */
+/* The gain in decibels of a value within a range: silent at 0 and full at the end of the range, or the other
+   way round for a negative range. Curve 0 is linear in gain, curve 1 its square root. */
 // @retail 0x12a6d0
 long sound_curve_get_gain(short curve, real value, real range)
 {
@@ -1632,7 +1684,7 @@ long sound_curve_get_gain(short curve, real value, real range)
 
 real real_inverse_lerp_clamped(real a, real b, real c, bool flag);
 
-/* a gain in decibels (real bits) pinned to [-64, 0] */
+/* limits a gain in decibels (real bits) to the range from -64 to 0 */
 static inline long decibels_pin(long decibels)
 {
 	long result;
@@ -1650,8 +1702,10 @@ static inline long decibels_pin(long decibels)
 long g_sound_playback_full_gain_db = 0;
 long g_sound_playback_silence_db = 0xc2800000;
 
-/* a playing sound's fade in decibels: from its fade gain to silence or from
-   silence to it, between its fade's start and end times */
+/* A playing sound's fade in decibels. A fade is set with one time as NONE and the other as its length in
+   milliseconds; the first call here makes both absolute, with NONE as the present. A fade in ends later than
+   it starts and runs from the fade gain to full. A fade out has the later time as its start and runs from
+   the fade gain to silence. */
 // @retail 0x12a810
 long sound_playback_get_fade_gain(long sound_index)
 {
@@ -1709,11 +1763,9 @@ long sound_playback_get_fade_gain(long sound_index)
 	return result;
 }
 
-/* fades a playing sound out over 300 ms from where its fade is, after
-   telling its source it is going */
 void word_flag_set(word *flags, long bit, bool value);
 
-// Takes a playing one-shot sound from its source and fades it out over 300 ms.
+// Takes a playing one-shot sound from its source and fades it out over 300 ms from where its fade is.
 // @retail 0x126360
 void sound_playback_fade_out(long sound_index)
 {
@@ -1735,8 +1787,9 @@ void sound_playback_fade_out(long sound_index)
 	}
 }
 
-/* fades one playing sound in and another out over a duration in seconds,
-   along a curve */
+/* Fades one playing sound in and another out over a duration in seconds, along a curve (0 linear in gain, 1
+   its square root). Either sound can be NONE. A sound that is already fading goes on from its present
+   gain. */
 // @retail 0x126df0
 void sound_playbacks_crossfade(short curve, long fade_in_index, long fade_out_index, real duration)
 {
@@ -1765,8 +1818,8 @@ void sound_playbacks_crossfade(short curve, long fade_in_index, long fade_out_in
 	}
 }
 
-/* which of a sound's voices to take over for another sound: the one playing
-   longest past its class's preemption time, or one of a quieter sound */
+/* Which of a list of voices to take over for a sound, or NONE: the one that has played longest, if that is at
+   least the class's preemption time, or one whose sound has an earlier rate limit stage. */
 // @retail 0x128a60
 short sound_playback_choose_preempted_voice(long sound_index, short count, short const *voice_indices)
 {
@@ -1791,8 +1844,8 @@ short sound_playback_choose_preempted_voice(long sound_index, short count, short
 	return best;
 }
 
-/* a sound's voices playing the same definition, and those of them from the
-   same source (looping_sounds.cpp has the full structures) */
+/* The voices that play the same definition as a sound, and their limit. In the second group of
+   s_looping_voice_counts are only those from the same source. */
 struct s_sound_voice_group
 {
 	short count;
@@ -1808,8 +1861,8 @@ struct s_looping_voice_counts
 	s_sound_voice_group source;
 };
 
-/* counts the other voices playing a sound's definition, and those of them
-   from the same source, against its class's limits */
+/* Counts the other voices that play a sound's definition, and those of them from the same source, and gets
+   the limits of its class. started_this_tick is set if one from the same source has only just started. */
 // @retail 0x128500
 void sound_playback_count_matching_voices(long sound_index, s_looping_voice_counts *counts)
 {
@@ -1845,7 +1898,6 @@ void sound_playback_count_matching_voices(long sound_index, s_looping_voice_coun
 	}
 }
 
-/* the flags of a sound class of the sound classes tag */
 struct s_sound_class_flags_view
 {
 	byte unknown00[8];
@@ -1854,11 +1906,10 @@ struct s_sound_class_flags_view
 	word unknown08 : 14;
 };
 
-/* finds a voice for a playing sound: the one it already has; for a class
-   whose sounds share their object's voice, a voice of another such sound of
-   the same object (reason 13, stopping that sound); otherwise within its
-   class's voice limits (reasons 5 and 6 when it must take over one of its
-   definition's or its source's voices) */
+/* Finds a voice for a playing sound, or NONE. A sound keeps the voice it has. A sound of a class that shares
+   its object's voice takes over that of another such sound of the same object (reason 13). Any other sound
+   has to stay within its class's voice limits: at a limit it takes over a voice of the same source (reason 5)
+   or the same definition (reason 6). *reason is why the sound that has the voice now must stop. */
 // @retail 0x128700
 short sound_voice_acquire(long sound_index, long *reason)
 {
@@ -1935,9 +1986,9 @@ short sound_voice_acquire(long sound_index, long *reason)
 
 bool main_has_pending_request(void);
 
-/* advances the sound system's clock and the ambience fades, and fades the
-   master gain out while the game asks for it (after its delay) and back in
-   once nothing is busy */
+/* Advances the sound system's clock and the times of the ambiences. While the game goes back to a checkpoint
+   it fades the master gain out, after a delay, and it fades it in again once no request to the main loop is
+   pending. Outside a running campaign game the master gain is always full. */
 // @retail 0x1269f0
 void sound_system_update_time(void)
 {
@@ -1989,7 +2040,7 @@ long record_pool_get_next_used_index(s_record_pool *data, long index);
 void sound_voices_update_locations(void);
 void looping_sound_update_locations(void);
 
-/* the structure bsp's leaves (8 bytes), as the listeners' locations read them */
+/* the structure bsp's leaves (8 bytes) */
 struct s_structure_bsp_leaves_view
 {
 	byte unknown00[0x30];
@@ -2000,7 +2051,8 @@ struct s_structure_bsp_leaves_view
 	} *leaves;
 };
 
-/* finds where in the structure bsp the playing sounds and the listeners are */
+/* Finds again where in the structure bsp the playing sounds, listeners, driver voices and looping sounds are.
+   The game calls it when it enters a structure bsp. */
 // @retail 0x125920
 void sound_update_locations(void)
 {
@@ -2040,7 +2092,6 @@ void sound_update_locations(void)
 	}
 }
 
-/* moves an angle toward a target, by at most maximum */
 static inline void approach_angle(real *angle, real target, real maximum)
 {
 	real delta = target - *angle;
@@ -2048,9 +2099,9 @@ static inline void approach_angle(real *angle, real target, real maximum)
 	sound_apply_limited_delta(angle, delta, maximum);
 }
 
-/* moves the sound system's two environments toward the two requested:
-   each request takes the slot already holding it or a faded-out one and
-   fades it in over its transition time; slots no request takes fade out */
+/* Moves the sound system's two environments toward the two requested ones. Each request takes the slot that
+   already holds it, or a faded-out one, and fades in over its transition time in seconds; meanwhile its
+   azimuths turn by at most half a turn per transition time. Slots that no request takes fade out. */
 // @retail 0x126660
 void sound_environments_update(s_sound_environment const *requests)
 {
@@ -2122,8 +2173,6 @@ void sound_environments_update(s_sound_environment const *requests)
 	} while (++i < 2);
 }
 
-/* ---- starting a sound ---- */
-
 long __stdcall sound_source_find_listener(s_sound_source_location const *source, real maximum_distance, real *distance);
 short sound_definition_rate_limit_pitch_range(long stage_index, s_sound_definition const *definition);
 struct s_looping_playback_definition;
@@ -2134,7 +2183,6 @@ void sound_effect_set_request_routing(long tag_index, s_sound_effect_request *re
 long record_pool_allocate(s_record_pool *data);
 long looping_sound_controller_find_and_reference(long definition_index);
 
-/* a sound class of the sound classes tag, as starting a sound reads it */
 struct s_sound_class_start_flags
 {
 	byte unknown00[0xa];
@@ -2144,7 +2192,7 @@ struct s_sound_class_start_flags
 	word unknown0a : 13;
 };
 
-/* the flags a playing sound's location starts with, as bytes */
+/* the first flags of a playing sound's location, as a byte */
 struct s_sound_location_byte_flags
 {
 	byte is_ambient : 1;
@@ -2152,7 +2200,7 @@ struct s_sound_location_byte_flags
 	byte ignores_obstruction : 1;
 };
 
-/* a flag bit of a word, tested on its zero-extended value */
+/* Tests one bit of a flags word. Written this way to match the original's code. */
 #define SOUND_FLAG(flags, bit) ((bool)(((dword)(flags) >> (bit)) & 1))
 
 class c_synchronized_sound_group
@@ -2166,7 +2214,7 @@ c_synchronized_sound_group *looping_sound_controller_from_index(long index);
 struct s_sound_transmission_view;
 bool sound_listener_is_unreachable(long listener_index, s_sound_transmission_view const *sound, real scale);
 
-/* the type of a sound's location (1: in the world) */
+/* How a sound's location is placed: 0 without a position, 1 in the world, 2 relative to the listener. */
 struct s_sound_location_type_view
 {
 	byte unknown00[3];
@@ -2174,7 +2222,6 @@ struct s_sound_location_type_view
 	byte unknown03 : 4;
 };
 
-/* the first local player in use, or NONE */
 static __forceinline long sound_local_player_first_index(void)
 {
 	long result = NONE;
@@ -2190,8 +2237,9 @@ static __forceinline long sound_local_player_first_index(void)
 	return result;
 }
 
-/* the listener nearest a sound within its maximum distance, and how far it
-   is; any local player's for a sound not in the world */
+/* Finds the listener nearest to a sound and how far it is, or NONE if the sound is beyond its maximum
+   distance or cannot reach any. A sound that is not in the world gets the first local player's listener, and
+   so does one with location flag 8 or 11 that reaches none. */
 // @retail 0x127d00
 long __stdcall sound_source_find_listener(s_sound_source_location const *source, real maximum_distance, real *distance)
 {
@@ -2241,13 +2289,14 @@ long __stdcall sound_source_find_listener(s_sound_source_location const *source,
 	return listener_index;
 }
 
-/* how far sound travels in a millisecond, inverted (g_sound_delay_per_unit) */
+/* the milliseconds that sound takes for one world unit */
 extern real const g_45e634;
 real g_sound_delay_per_unit = g_45e634;
 
-/* whether a sound would be heard: its definition can play, the random skip
-   fraction lets it, a listener is in range and it is loud enough; the
-   listener goes to *listener_index and why it would not play to *reason */
+/* Whether a sound would be heard: its definition can play, the random skip lets it through, a listener is in
+   range and it is louder than -64 dB, which location flags 8 and 11 make unnecessary. The nearest listener
+   goes to *listener_index. *reason is 0, or why it would not play: 1 it is skipped at random, 4 it cannot be
+   heard, 5 the sound system or the format is not available. */
 // @retail 0x126c30
 bool sound_can_be_heard(s_sound_play_state *state, long tag_index, long *listener_index, long *reason)
 {
@@ -2300,9 +2349,9 @@ bool sound_can_be_heard(s_sound_play_state *state, long tag_index, long *listene
 	return result;
 }
 
-/* starts a sound from a play state: a new sound with the state's location,
-   gain, pitch and source, at a pitch range and permutation; NONE if it would
-   be too quiet or none is free */
+/* Makes a playing sound from a play state, with the state's location, source and optional fields, and chooses
+   its gain, pitch, pitch range and permutation. NONE if it would be too quiet or no record is free. A sound
+   that needs more than 100 milliseconds to reach the listener starts that much later. */
 // @retail 0x126000
 long sound_playback_new(long tag_index, long listener_index, s_sound_play_state *state, long rate_limit_stage)
 {
@@ -2403,11 +2452,11 @@ long sound_playback_new(long tag_index, long listener_index, s_sound_play_state 
 	return result;
 }
 
-/* starts a looping sound's track: as a sound is started from a play state,
-   with why it did not start in *reason */
 struct s_looping_detail_request;
 
-// Starts a sound if it would be heard and is not started too often, and tells why it did not start.
+// Starts a sound if it would be heard and does not start too often, or returns NONE. *reason tells why it did
+// not start: 2 for its rate limit, 3 if sound_playback_new made none, or a reason of sound_can_be_heard. The
+// request is read as an s_sound_play_state.
 // @retail 0x125f70
 long sound_playback_start(long definition_index, s_looping_detail_request *request, long *reason)
 {
@@ -2436,15 +2485,16 @@ long sound_playback_start(long definition_index, s_looping_detail_request *reque
 
 void sound_effects_restore_defaults(void);
 
-/* the sound globals tag the globals name (0x20) */
+/* the part of the globals that names the sound globals tag */
 struct s_globals_sound_globals_view
 {
 	byte unknown00[0x20];
 	long sound_globals_index;
 };
 
-/* resets the sound system for a new map: the sound globals tag, the master
-   fade, the clock, the ambiences, the environments and the listeners */
+/* Resets the sound system for a new map and enables it: the sound globals tag, the master fade, the clock,
+   the ambiences, the environments, the listeners and the effects. The WMA codec gets the larger output of
+   0x10000 in the main menu (state 3) and 0x4000 elsewhere. */
 // @retail 0x125690
 void sound_system_reset_for_map(void)
 {
@@ -2477,7 +2527,7 @@ void sound_system_reset_for_map(void)
 	(*(long *)((byte *)&g_sound_stream_wma_codec + 0x10)) = g_current_game_options->state == 3 ? 0x10000 : 0x4000;
 }
 
-/* normalizes a vector, returning its length (left alone when it is near zero) */
+/* Normalizes a vector and returns its length. A vector shorter than 0.0001 is left as it is. */
 static inline real sound_vector_normalize(vector3f *v)
 {
 	real length = (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k);
@@ -2497,9 +2547,9 @@ static inline real sound_vector_normalize(vector3f *v)
 	return length;
 }
 
-/* the doppler shift of a sound for a listener, in cents: from the speeds of
-   the listener and the sound toward each other, the speed of sound 111.5
-   world units a second, the frequency ratio between 1/8 and 4 */
+/* The doppler shift of a sound for a listener, in cents, from the speeds of the listener and the sound along
+   the line between them. Sound travels 111.5 world units per second, and the frequency ratio is kept between
+   1/8 and 4. */
 // @retail 0x12a9d0
 real sound_listener_get_doppler_pitch(long listener_index, s_sound_position const *position)
 {
@@ -2513,7 +2563,7 @@ real sound_listener_get_doppler_pitch(long listener_index, s_sound_position cons
 
 	vector3d_from_points3d(&listener->position, &position->position, &direction);
 	sound_vector_normalize(&direction);
-	/* the listener's scale, axes and position form a transform4x3f, as at the matrix4x3_unapply_point call below */
+	/* the listener's scale, axes and position form a transform4x3f */
 	transform4x3f const *matrix = (transform4x3f const *)&listener->velocity_scale;
 	velocity.i = listener->velocity.i;
 	velocity.j = listener->velocity.j;
@@ -2536,9 +2586,9 @@ void sound_driver_pause_impulses(void);
 void sound_driver_resume_impulses(void);
 void sound_effects_delete_all(void);
 
-/* pauses or resumes the voices and impulse buffers together */
 #pragma inline_depth(0)
-// Pauses all voices for 0 or resumes them for 1; any other value only clears the paused flag.
+// Pauses all voices and impulse sounds for 0 or resumes them for 1; any other value only clears the paused
+// flag. Does nothing if the system is already in that state.
 // @retail 0x125a90
 void sound_system_pause_or_resume(long value)
 {
@@ -2568,7 +2618,7 @@ void sound_system_pause_or_resume(long value)
 }
 #pragma inline_depth(255)
 
-/* clears the effects and stops sounds in the initial playback state */
+/* Deletes the sound effects and stops the one-shot sounds (state 0). The sounds of looping sounds go on. */
 // @retail 0x126400
 void sound_playbacks_stop_one_shots(void)
 {
@@ -2604,6 +2654,7 @@ struct s_driver_voice_index_view
 
 static __forceinline short sound_voice_find_available_channel(long type);
 
+/* a channel for a type of sound that is idle and that no voice has, or NONE */
 static inline short sound_voice_find_available_channel(long type)
 {
 	s_sound_system_channels_view *system = (s_sound_system_channels_view *)g_sound_system_globals;
@@ -2622,10 +2673,10 @@ static inline short sound_voice_find_available_channel(long type)
 
 static __forceinline bool sound_voice_assign_channel(s_sound_voice *voice, s_sound_playback *sound);
 
-/* finds a free channel and a buffer for a voice and assigns them to it; false
-   when there is no channel, or no buffer where one is needed. Retail tests the low
-   byte of the complemented buffer status for the playing bit, and sign-extends the
-   voice's type byte straight from memory (the search takes a long). */
+/* Finds a free channel and, where one is needed, a voice buffer for a voice and assigns them to it; false if
+   either is missing. A sound that asks for a certain buffer gets it only while that buffer is not playing. A
+   sound with flag 2 in its priority needs a position and gets the buffer of a driver voice, which it may
+   share. */
 static inline bool sound_voice_assign_channel(s_sound_voice *voice, s_sound_playback *sound)
 {
 	short channel = sound_voice_find_available_channel((char)voice->definition_type);
@@ -2660,11 +2711,8 @@ static inline bool sound_voice_assign_channel(s_sound_voice *voice, s_sound_play
 	return true;
 }
 
-/* assigns a free channel and, when needed, a shared driver voice.
-   Retail's three results are separate values: true at the entry (returned by the
-   paths that need no channel), the step's false kept across the two failure calls,
-   and the step's true after the stores; so the search, the buffer choice and the
-   stores are one inlined step whose result is assigned here. */
+/* Makes sure that a voice has a channel and the buffer it needs. Otherwise stops its sound (reason 7), frees
+   the voice and returns false. */
 // @retail 0x1295e0
 bool __stdcall sound_voice_ensure_channel(short voice_index)
 {
@@ -2684,6 +2732,8 @@ bool __stdcall sound_voice_ensure_channel(short voice_index)
 	return result;
 }
 
+/* What the sound driver is told about a voice buffer. Flag 1 is set while the listener is in the zone of its
+   cluster, flag 2 always. The rates are the largest changes in this frame. */
 struct s_sound_driver_voice_parameters
 {
 	byte flags;
@@ -2700,12 +2750,18 @@ bool sound_voice_update(s_voice_playing_sound const *sound, bool *orphaned, long
 point3f *matrix4x3_unapply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
 void sound_driver_voice_update(long voice_index, s_sound_driver_voice_parameters const *parameters);
 
-static __forceinline void sound_driver_voice_force_update(s_sound_driver_voice *arg_0)
+/* Makes the next update of a voice buffer apply everything at once, without the limits on its changes. */
+static __forceinline void sound_driver_voice_force_update(s_sound_driver_voice *voice)
 {
-	arg_0->flags &= ~2;
+	voice->flags &= ~2;
 }
 
-// Sends the position, obstruction and occlusion of a voice to the driver.
+// Sends the position, obstruction and occlusion of a voice to the driver. The attenuation holds the
+// obstruction, the portal attenuation and the occlusion that the listener's test found; the two parameters of
+// the driver have the names of the first and the last swapped. The sound class has a base gain at 0x10, a
+// scale for the three values at 0x50 and rates of change per second at 0x54 and 0x58. For a sound without a
+// position, bit 12 of the location's flags makes the occlusion lower its scale, which is 0 in another
+// structure bsp.
 // @retail 0x129790
 void sound_voice_update_position(short voice_index, vector3f const *attenuation)
 {
@@ -2782,7 +2838,8 @@ void sound_voice_update_position(short voice_index, vector3f const *attenuation)
 	}
 }
 
-// Updates the position of every voice in use with the result of its obstruction test.
+// Updates every voice in use with the result of its obstruction test, or NULL where none was made. The values
+// are listed by voice buffer and by channel, as sound_voices_gather_obstruction_tests fills them.
 // @retail 0x129380
 void sound_voices_apply_obstruction(vector3f const *const *voice_values, vector3f const *const *channel_values)
 {
@@ -2799,7 +2856,9 @@ void sound_voices_apply_obstruction(vector3f const *const *voice_values, vector3
 	}
 }
 
-// Ends playing sounds that are finished or lost their source, and fades those out of range out or in.
+// Stops the playing sounds that are finished, have lost their source or are held back by their rate limit,
+// and finds the nearest listener of the others. A sound that goes out of range of every listener fades out
+// over 2 seconds, and back in over half a second when it returns.
 // @retail 0x128020
 void sound_playbacks_update(void)
 {
@@ -2826,7 +2885,7 @@ void sound_playbacks_update(void)
 			sound_playback_stop(sound_index, 0xf);
 			goto skip_to_next;
 		}
-/* retail calls these two out of line */
+/* Not inline here or below, to match the original's code. */
 #pragma inline_depth(0)
 		if (!sound_playback_update_location(sound_index))
 #pragma inline_depth()
@@ -2879,6 +2938,9 @@ void sound_playbacks_update(void)
 	}
 }
 
+/* The test of one voice for sound_listener_test_voice_obstruction. The result holds the obstruction, the
+   portal attenuation and the occlusion; index is the sound's cluster and object its leaf. uses_cluster_gain
+   marks a sound without a position. */
 struct s_voice_position_entry
 {
 	long listener;
@@ -2899,7 +2961,6 @@ struct s_voice_position_batch
 	s_voice_position_entry entries[0x48];
 };
 
-/* the class flag 0x129100 reads (bit 6 of byte +0xa of a sound class) */
 struct s_sound_class_obstruction_view
 {
 	byte unknown00[0xa];
@@ -2908,7 +2969,6 @@ struct s_sound_class_obstruction_view
 	word unknown0a7 : 9;
 };
 
-/* the first flags of a playing sound's location, as a word */
 struct s_sound_location_flags_view
 {
 	word flag0 : 1;
@@ -2917,13 +2977,14 @@ struct s_sound_location_flags_view
 	word unknown08 : 8;
 };
 
-/* marks a voice buffer as seen */
 static inline void sound_buffer_mark_seen(dword *seen, long index)
 {
 	seen[index >> 5] |= 1 << (index & 31);
 }
 
-// Gives the voices their channels and lists the sound positions to be tested for obstruction.
+// Gives the voices their channels and lists the sounds to be tested for obstruction, at most 72 and only one
+// for each voice buffer. Those without a position are listed only with bit 12 of their location's flags, for
+// the gain of their cluster. The buffers and channels get pointers to where the results will be.
 // @retail 0x129100
 void sound_voices_gather_obstruction_tests(s_voice_position_batch *batch, vector3f **buffers, vector3f **channels)
 {
@@ -2988,6 +3049,7 @@ void sound_voices_gather_obstruction_tests(s_voice_position_batch *batch, vector
 
 struct s_animation_ref;
 
+/* A pitch range, which remembers the permutation it played last (a) and one held for the next time (b). */
 struct s_animation_state
 {
 	byte unknown00[4];
@@ -3001,7 +3063,9 @@ struct s_animation_state
 
 long sound_get_pending_permutation(s_animation_state *state, s_animation_ref *ref);
 
-// Gives a voice to every sound that is due and loaded, and stops those that get none.
+// Gives a voice to every sound that is due and loaded, and stops those that get none. For a due sound whose
+// data is not loaded, the short at 0xe of its class decides: 0 stops it and holds the permutation for the
+// next time the sound plays; 1 lets it wait. A sound with waits_for_chunk always waits.
 // @retail 0x1282d0
 void sound_playbacks_assign_voices(void)
 {
@@ -3067,11 +3131,14 @@ void sound_playbacks_assign_voices(void)
 
 struct s_looping_channel_spatialization;
 
+/* the gains of the four speakers */
 struct s_sound_speaker_gains
 {
 	real field_0[4];
 };
 
+/* How a voice is placed this frame. The first five fields are the ones a source may change. The gains are in
+   decibels (real bits), position_gain is linear, and the position is relative to the listener. */
 struct s_sound_channel_spatial_state
 {
 	dword output_flags;
@@ -3085,134 +3152,140 @@ struct s_sound_channel_spatial_state
 	s_sound_speaker_gains field_28;
 };
 
-vector3f *vector3d_decompress(dword arg_0, vector3f *arg_1);
+vector3f *vector3d_decompress(dword compressed, vector3f *vector);
 
-vector3f *matrix4x3_unapply_vector(transform4x3f const *arg_0, vector3f const *arg_1, vector3f *arg_2);
+vector3f *matrix4x3_unapply_vector(transform4x3f const *matrix, vector3f const *vector, vector3f *out);
 
 #pragma inline_depth(0)
-// Works out a voice position, distance gain and the gains of its two outputs, fading between them.
+// Works out where a voice is heard, its gain for distance and direction, and the gains of its two outputs:
+// the plain one (output flag 1) and the one with a position (2). When a sound changes from one to the other
+// they fade over 1000 milliseconds. Location flag 11 adds the plain output, with the class's gain at 0x14. A
+// sound with a place but only the plain output has the gain for its place added to *gain. In the end the
+// sound's source may change the result.
 // @retail 0x129aa0
-void sound_voice_spatialize(short arg_0, long *arg_1, s_looping_channel_spatialization *arg_2)
+void sound_voice_spatialize(short voice_index, long *gain, s_looping_channel_spatialization *spatialization)
 {
-	s_sound_voice *local_0 = &g_sound_voices[arg_0];
-	s_sound_playback *local_1 = SOUND_PLAYBACK_GET(local_0->sound_index);
-	s_sound_channel_spatial_state *local_2 = (s_sound_channel_spatial_state *)arg_2;
-	local_0->previous_output_flags = local_0->output_flags;
-	local_0->output_flags = 0;
-	switch (local_1->location.audible)
+	s_sound_voice *voice = &g_sound_voices[voice_index];
+	s_sound_playback *sound = SOUND_PLAYBACK_GET(voice->sound_index);
+	s_sound_channel_spatial_state *spatial_state = (s_sound_channel_spatial_state *)spatialization;
+	voice->previous_output_flags = voice->output_flags;
+	voice->output_flags = 0;
+	switch (sound->location.audible)
 	{
 	case 1:
 	case 2:
 		{
-			s_sound_listener *local_3 = &SOUND_SYSTEM->listeners[local_1->listener_index];
-			s_sound_position local_5;
-			vector3f local_4 = *g_real_math_zero_vector3d;
-			if (local_1->location.audible == 1)
+			s_sound_listener *listener = &SOUND_SYSTEM->listeners[sound->listener_index];
+			s_sound_position relative_source;
+			vector3f direction = *g_real_math_zero_vector3d;
+			if (sound->location.audible == 1)
 			{
-				sound_source_get_position((s_sound_location_source const *)&local_1->location, local_1->listener_index, &local_5.position);
-				matrix4x3_unapply_point((transform4x3f const *)&local_3->velocity_scale, &local_5.position, &local_5.position);
-				if ((byte)sound_has_direction((s_sound const *)&local_1->location, local_1->definition_index))
+				sound_source_get_position((s_sound_location_source const *)&sound->location, sound->listener_index, &relative_source.position);
+				matrix4x3_unapply_point((transform4x3f const *)&listener->velocity_scale, &relative_source.position, &relative_source.position);
+				if ((byte)sound_has_direction((s_sound const *)&sound->location, sound->definition_index))
 				{
-					transform4x3f const *local_18 = (transform4x3f const *)&local_3->velocity_scale;
-					vector3f *local_7 = vector3d_decompress(local_1->location.spatial.compressed_forward, &local_4);
-					real local_8 = local_7->i;
-					real local_9 = local_7->j;
-					real local_10 = local_7->k;
-					local_4.i = local_18->forward.k * local_10 + local_18->forward.j * local_9 + local_18->forward.i * local_8;
-					local_4.j = local_18->left.k * local_10 + local_18->left.j * local_9 + local_18->left.i * local_8;
-					local_4.k = local_18->up.k * local_10 + local_18->up.j * local_9 + local_18->up.i * local_8;
+					transform4x3f const *listener_matrix = (transform4x3f const *)&listener->velocity_scale;
+					vector3f *world_direction = vector3d_decompress(sound->location.spatial.compressed_forward, &direction);
+					real direction_i = world_direction->i;
+					real direction_j = world_direction->j;
+					real direction_k = world_direction->k;
+					direction.i = listener_matrix->forward.k * direction_k + listener_matrix->forward.j * direction_j + listener_matrix->forward.i * direction_i;
+					direction.j = listener_matrix->left.k * direction_k + listener_matrix->left.j * direction_j + listener_matrix->left.i * direction_i;
+					direction.k = listener_matrix->up.k * direction_k + listener_matrix->up.j * direction_j + listener_matrix->up.i * direction_i;
 				}
-				matrix4x3_unapply_vector((transform4x3f const *)&local_3->velocity_scale, &local_1->location.spatial.velocity, &local_5.velocity);
+				matrix4x3_unapply_vector((transform4x3f const *)&listener->velocity_scale, &sound->location.spatial.velocity, &relative_source.velocity);
 			}
 			else
 			{
-				local_5.position = local_1->location.spatial.position;
-				if ((byte)sound_has_direction((s_sound const *)&local_1->location, local_1->definition_index))
-					vector3d_decompress(local_1->location.spatial.compressed_forward, &local_4);
-				local_5.velocity = local_1->location.spatial.velocity;
+				relative_source.position = sound->location.spatial.position;
+				if ((byte)sound_has_direction((s_sound const *)&sound->location, sound->definition_index))
+					vector3d_decompress(sound->location.spatial.compressed_forward, &direction);
+				relative_source.velocity = sound->location.spatial.velocity;
 			}
-			if (local_1->priority & 2)
+			if (sound->priority & 2)
 			{
-				local_2->position_gain = sound_get_position_gain((s_sound const *)&local_1->location, (vector3f const *)&local_5.position, local_1->definition_index, &local_4);
-				local_0->output_flags |= 2;
+				spatial_state->position_gain = sound_get_position_gain((s_sound const *)&sound->location, (vector3f const *)&relative_source.position, sound->definition_index, &direction);
+				voice->output_flags |= 2;
 			}
 			else
 			{
-				local_2->position_gain = sound_get_position_gain((s_sound const *)&local_1->location, (vector3f const *)&local_5.position, local_1->definition_index, &local_4);
-				long class_gain = sound_gain_to_decibels(local_2->position_gain);
-				real gain_sum = *(real const *)arg_1 + *(real const *)&class_gain;
-				*arg_1 = *(long *)&gain_sum;
-				local_0->output_flags |= 1;
+				spatial_state->position_gain = sound_get_position_gain((s_sound const *)&sound->location, (vector3f const *)&relative_source.position, sound->definition_index, &direction);
+				long class_gain = sound_gain_to_decibels(spatial_state->position_gain);
+				real gain_sum = *(real const *)gain + *(real const *)&class_gain;
+				*gain = *(long *)&gain_sum;
+				voice->output_flags |= 1;
 			}
-			if (SOUND_FLAG(local_1->location.flags, 11))
-				local_0->output_flags |= 1;
-			local_2->relative_position = *(vector3f *)&local_5.position;
+			if (SOUND_FLAG(sound->location.flags, 11))
+				voice->output_flags |= 1;
+			spatial_state->relative_position = *(vector3f *)&relative_source.position;
 		}
 		break;
 	case 0:
-		/* retail ors the byte: it does not fold this into a store of 1 after the 0 above */
-		g_sound_voices[arg_0].output_flags |= 1;
-		if (SOUND_FLAG(local_1->location.flags, 8))
-			local_2->position_gain = 0.0f;
+		/* Written this way to match the original's code. */
+		g_sound_voices[voice_index].output_flags |= 1;
+		if (SOUND_FLAG(sound->location.flags, 8))
+			spatial_state->position_gain = 0.0f;
 		else
-			local_2->position_gain = 1.0f;
-		local_2->relative_position = *(vector3f *)g_real_math_origin3d;
+			spatial_state->position_gain = 1.0f;
+		spatial_state->relative_position = *(vector3f *)g_real_math_origin3d;
 		break;
 	}
-	local_2->doppler_scale = (local_0->output_flags & 1) ? 0.0f : 1.0f;
-	long local_11 = SOUND_SYSTEM->time;
-	if (!local_0->previous_output_flags)
+	spatial_state->doppler_scale = (voice->output_flags & 1) ? 0.0f : 1.0f;
+	long current_time = SOUND_SYSTEM->time;
+	if (!voice->previous_output_flags)
 	{
-		*(long *)local_0->crossfade_start_time = 0;
-		local_2->nonspatial_gain = *((local_0->output_flags & 1) ? &g_sound_playback_full_gain_db : &g_sound_playback_silence_db);
-		/* retail selects the gain's address, calling only when the bit is set */
-		long local_19;
-		local_2->voice_gain = *((local_0->output_flags & 2) ? (local_19 = sound_gain_to_decibels(local_2->position_gain), &local_19) : &g_sound_playback_silence_db);
+		*(long *)voice->crossfade_start_time = 0;
+		spatial_state->nonspatial_gain = *((voice->output_flags & 1) ? &g_sound_playback_full_gain_db : &g_sound_playback_silence_db);
+		/* Written this way to match the original's code. */
+		long position_decibels;
+		spatial_state->voice_gain = *((voice->output_flags & 2) ? (position_decibels = sound_gain_to_decibels(spatial_state->position_gain), &position_decibels) : &g_sound_playback_silence_db);
 	}
 	else
 	{
-		if (local_0->previous_output_flags != local_0->output_flags)
+		if (voice->previous_output_flags != voice->output_flags)
 		{
-			long local_26 = 1000 - *(long *)local_0->crossfade_start_time;
-			*(long *)local_0->crossfade_start_time = local_11 - PIN(local_26 - local_11, 0, 1000);
+			/* The old start time is subtracted here, not added. So once the clock is past the first second,
+			   a crossfade that interrupts another starts from the beginning. */
+			long fade_remainder = 1000 - *(long *)voice->crossfade_start_time;
+			*(long *)voice->crossfade_start_time = current_time - PIN(fade_remainder - current_time, 0, 1000);
 		}
-		long local_13 = 0;
-		long local_14 = 0xc2800000;
-		if (*(long *)local_0->crossfade_start_time > 0)
+		long fade_in_gain = 0;
+		long fade_out_gain = 0xc2800000;
+		if (*(long *)voice->crossfade_start_time > 0)
 		{
-			long local_15 = local_11 - *(long *)local_0->crossfade_start_time;
-			if (local_15 > 1000)
-				*(long *)local_0->crossfade_start_time = 0;
+			long elapsed = current_time - *(long *)voice->crossfade_start_time;
+			if (elapsed > 1000)
+				*(long *)voice->crossfade_start_time = 0;
 			else
 			{
-				local_13 = sound_curve_get_gain(1, (real)local_15, 1000.0f);
-				local_14 = sound_curve_get_gain(1, (real)local_15, -1000.0f);
+				fade_in_gain = sound_curve_get_gain(1, (real)elapsed, 1000.0f);
+				fade_out_gain = sound_curve_get_gain(1, (real)elapsed, -1000.0f);
 			}
 		}
-		long local_16 = (local_0->output_flags & 2) ? local_13 : local_14;
-		local_2->doppler_scale = sound_decibels_to_gain(*(real *)&local_16);
-		local_0->previous_output_flags = local_0->output_flags;
-		local_2->nonspatial_gain = *((local_0->output_flags & 1) ? &local_13 : &local_14);
-		long const *local_21 = (local_0->output_flags & 2) ? &local_13 : &local_14;
-		long local_24 = sound_gain_to_decibels(local_2->position_gain);
-		*(real *)&local_24 += *(real const *)local_21;
-		local_2->voice_gain = local_24;
+		long doppler_fade = (voice->output_flags & 2) ? fade_in_gain : fade_out_gain;
+		spatial_state->doppler_scale = sound_decibels_to_gain(*(real *)&doppler_fade);
+		voice->previous_output_flags = voice->output_flags;
+		spatial_state->nonspatial_gain = *((voice->output_flags & 1) ? &fade_in_gain : &fade_out_gain);
+		long const *voice_fade = (voice->output_flags & 2) ? &fade_in_gain : &fade_out_gain;
+		long voice_decibels = sound_gain_to_decibels(spatial_state->position_gain);
+		*(real *)&voice_decibels += *(real const *)voice_fade;
+		spatial_state->voice_gain = voice_decibels;
 	}
-	local_2->output_flags = local_0->output_flags;
-	local_2->left_gain = 0;
-	local_2->right_gain = 0;
-	if (SOUND_FLAG(local_1->location.flags, 11))
+	spatial_state->output_flags = voice->output_flags;
+	spatial_state->left_gain = 0;
+	spatial_state->right_gain = 0;
+	if (SOUND_FLAG(sound->location.flags, 11))
 	{
-		s_sound_definition *local_22 = (s_sound_definition *)g_tag_instances[local_1->definition_index & 0xffff].bytes;
-		s_unknown_5c *local_23 = sound_class_by_index(local_22->promotion_index);
-		real definition_sum = *(real const *)((byte *)local_23 + 0x14) + *(real const *)&local_2->nonspatial_gain;
-		local_2->nonspatial_gain = *(long *)&definition_sum;
+		s_sound_definition *definition = (s_sound_definition *)g_tag_instances[sound->definition_index & 0xffff].bytes;
+		s_unknown_5c *sound_class = sound_class_by_index(definition->promotion_index);
+		real definition_sum = *(real const *)((byte *)sound_class + 0x14) + *(real const *)&spatial_state->nonspatial_gain;
+		spatial_state->nonspatial_gain = *(long *)&definition_sum;
 	}
-	if (!TEST_FIELD_BIT(local_1->source_updated) && local_1->source && local_1->source->spatialize)
+	if (!TEST_FIELD_BIT(sound->source_updated) && sound->source && sound->source->spatialize)
 	{
-		s_sound_channel_spatial_state local_17 = *local_2;
-		if (local_1->source->spatialize(local_1->object_index, local_1->definition_index, (s_sound_source_view const *)&local_1->marker, (s_sound_spatialization_view *)&local_17))
-			*local_2 = local_17;
+		s_sound_channel_spatial_state adjusted_state = *spatial_state;
+		if (sound->source->spatialize(sound->object_index, sound->definition_index, (s_sound_source_view const *)&sound->marker, (s_sound_spatialization_view *)&adjusted_state))
+			*spatial_state = adjusted_state;
 	}
 }
 #pragma inline_depth()
@@ -3226,15 +3299,15 @@ void sound_cache_new_frame(void);
 // @retail 0x125d60
 void sound_system_update_while_waiting(void)
 {
-	long local_0 = SOUND_SYSTEM->last_update_ticks;
-	local_0 = GetTickCount() - local_0;
-	if (g_current_game_options && g_current_game_options->is_running && (real)local_0 > g_game_time_globals->rate * 1000.0f)
+	long elapsed_ticks = SOUND_SYSTEM->last_update_ticks;
+	elapsed_ticks = GetTickCount() - elapsed_ticks;
+	if (g_current_game_options && g_current_game_options->is_running && (real)elapsed_ticks > g_game_time_globals->rate * 1000.0f)
 	{
-		s_sound_system_view *local_1 = SOUND_SYSTEM;
-		local_1->updating_while_waiting = true;
-		if (!local_1->changing_pause)
+		s_sound_system_view *sound_system = SOUND_SYSTEM;
+		sound_system->updating_while_waiting = true;
+		if (!sound_system->changing_pause)
 		{
-			local_1->changing_pause = true;
+			sound_system->changing_pause = true;
 			if ((byte)sound_system_available())
 			{
 				sound_driver_begin_frame();
@@ -3242,40 +3315,40 @@ void sound_system_update_while_waiting(void)
 				sound_voices_update_chunks();
 				sound_voices_update_output();
 				sound_driver_end_frame();
-				local_1 = SOUND_SYSTEM;
+				sound_system = SOUND_SYSTEM;
 			}
 			sound_cache_new_frame();
-			local_1->changing_pause = false;
+			sound_system->changing_pause = false;
 		}
-		local_1->updating_while_waiting = false;
+		sound_system->updating_while_waiting = false;
 	}
 }
 
-void __stdcall sounds_after_load(dword arg_0);
+void __stdcall sounds_after_load(dword flags);
 
-/* stops every playing sound with a 0.3 s fade, waits up to 300 ms for the fades, then
-   shuts the sound system down and forgets the impulse sounds */
+/* Fades out every playing sound over 0.3 seconds, waits 300 milliseconds for that, then stops all sounds and
+   disables the sound system until sound_system_reset_for_map. It does not fade while the system is paused. */
 // @retail 0x1257b0
 void sound_system_fade_out_and_stop_all(void)
 {
 	if (!SOUND_SYSTEM->is_paused && SOUND_SYSTEM->initialized && SOUND_SYSTEM->hardware_available && SOUND_SYSTEM->enabled)
 	{
-		long local_0 = GetTickCount();
-		s_record_pool *local_1 = g_sound_sources;
-		long local_2 = data_datum_index(local_1, record_pool_get_next_used_index(local_1, 0));
-		if (local_2 != NONE)
+		long start_ticks = GetTickCount();
+		s_record_pool *sounds = g_sound_sources;
+		long sound_index = data_datum_index(sounds, record_pool_get_next_used_index(sounds, 0));
+		if (sound_index != NONE)
 		{
 			do
 			{
-				sound_playbacks_crossfade(0, NONE, local_2, 0.3f);
-				local_2 = data_datum_index(local_1, record_pool_get_next_used_index(local_1, local_2 == NONE ? 0 : (local_2 & 0xffff) + 1));
-			} while (local_2 != NONE);
-			real local_4 = (real)local_0;
-			local_4 += 300.0f;
+				sound_playbacks_crossfade(0, NONE, sound_index, 0.3f);
+				sound_index = data_datum_index(sounds, record_pool_get_next_used_index(sounds, sound_index == NONE ? 0 : (sound_index & 0xffff) + 1));
+			} while (sound_index != NONE);
+			real end_ticks = (real)start_ticks;
+			end_ticks += 300.0f;
 			bool waiting = true;
 			while (waiting)
 			{
-				if (GetTickCount() < local_4)
+				if (GetTickCount() < end_ticks)
 					sound_system_update_while_waiting();
 				else
 					waiting = false;
@@ -3297,11 +3370,13 @@ void sound_system_fade_out_and_stop_all(void)
 struct s_looping_channel_properties;
 struct s_looping_effect_playback;
 struct s_looping_impulse_parameters;
-void sound_voice_build_channel_properties(short arg_0, s_looping_track_sound *arg_1, s_looping_channel_spatialization const *arg_2, s_looping_channel_properties *arg_3);
-void sound_driver_channel_prepare(long arg_0, s_looping_channel_properties const *arg_1, s_looping_effect_playback const *arg_2);
-void sound_driver_channel_update(long arg_0, s_looping_channel_properties const *arg_1, s_looping_effect_playback const *arg_2, bool arg_3);
-void __stdcall sound_driver_trigger_impulse(s_looping_impulse_parameters const *arg_0);
+void sound_voice_build_channel_properties(short voice_index, s_looping_track_sound *sound, s_looping_channel_spatialization const *spatialization, s_looping_channel_properties *properties);
+void sound_driver_channel_prepare(long channel_index, s_looping_channel_properties const *properties, s_looping_effect_playback const *effects);
+void sound_driver_channel_update(long channel_index, s_looping_channel_properties const *properties, s_looping_effect_playback const *effects, bool keep_pitch);
+void __stdcall sound_driver_trigger_impulse(s_looping_impulse_parameters const *parameters);
 
+/* The properties of a channel for the sound driver, the same as s_looping_channel_properties: 0x30 bytes of
+   settings, then the routing, effects and impulse. */
 struct s_sound_channel_settings
 {
 	dword field_0;
@@ -3317,158 +3392,161 @@ struct s_sound_channel_settings
 	byte impulse_parameters[0x10];
 };
 
-// Sets the gain and pitch of a voice that plays a plain sound and queues the next chunk of it.
+// Sets the gain and pitch of a voice that plays a one-shot sound and queues its next chunk. The first call
+// starts the channel (sound flag 9 is set from then on). Pitches are in cents; a sound with a position adds
+// the doppler shift, from its controller if it has one, times the factor at 0x48 of its class.
+// looping_sound_feed_voice does this for the sounds of looping sounds.
 // @retail 0x128ca0
-void sound_voice_update_one_shot(short arg_0, s_decibels arg_1, s_looping_channel_spatialization const *arg_2)
+void sound_voice_update_one_shot(short voice_index, s_decibels output_gain, s_looping_channel_spatialization const *spatialization)
 {
-	s_sound_voice *local_0 = &g_sound_voices[arg_0];
-	s_sound_playback *local_1 = SOUND_PLAYBACK_GET(local_0->sound_index);
-	s_sound_definition *local_2 = sound_definition_get(local_1->definition_index);
-	s_sound_channel_settings local_3;
-	local_3.field_0 = 0;
-	memset((byte *)&local_3 + 4, 0, 0x2c);
-	local_3.routing_flags = 0;
-	memset((byte *)&local_3 + 0x34, 0, 0x444);
-	s_sound_playback_parameters *local_4 = &SOUND_GLOBALS_DEFINITIONS->playback_parameters[local_2->playback_index];
-	real local_17 = local_1->location.scale;
-	short const *pitch_bounds = &local_4->pitch_lower;
+	s_sound_voice *voice = &g_sound_voices[voice_index];
+	s_sound_playback *sound = SOUND_PLAYBACK_GET(voice->sound_index);
+	s_sound_definition *definition = sound_definition_get(sound->definition_index);
+	s_sound_channel_settings settings;
+	settings.field_0 = 0;
+	memset((byte *)&settings + 4, 0, 0x2c);
+	settings.routing_flags = 0;
+	memset((byte *)&settings + 0x34, 0, 0x444);
+	s_sound_playback_parameters *parameters = &SOUND_GLOBALS_DEFINITIONS->playback_parameters[definition->playback_index];
+	real source_scale = sound->location.scale;
+	short const *pitch_bounds = &parameters->pitch_lower;
 	real lower = (real)pitch_bounds[0];
-	real local_5 = ((real)pitch_bounds[1] - lower) * local_17 + local_1->pitch + lower;
-	s_decibels gain_sum = *(s_decibels *)&local_1->location.gain + (*(s_decibels *)&local_1->gain + arg_1);
-	s_decibels local_6((dword)sound_definition_get_gain(local_2, *(long *)&gain_sum, local_17));
-	sound_voice_build_channel_properties(arg_0, (s_looping_track_sound *)local_1, arg_2, (s_looping_channel_properties *)&local_3);
-	s_sound_pitch_range *local_7 = &SOUND_GLOBALS_DEFINITIONS->pitch_ranges[local_2->pitch_range_base + local_1->pitch_range_index];
-	s_sound_permutation const *local_8 = &SOUND_GLOBALS_CHUNKS->permutations[local_7->first_permutation + local_1->permutation_index];
-	local_3.speaker_mode = 0;
-	local_3.controller_index = local_1->effect_index;
-	local_3.pitch = local_5 - (real)SOUND_GLOBALS_DEFINITIONS->pitch_bounds[local_7->bounds_index].natural_pitch;
-	if (local_1->priority & 2)
+	real sound_pitch = ((real)pitch_bounds[1] - lower) * source_scale + sound->pitch + lower;
+	s_decibels gain_sum = *(s_decibels *)&sound->location.gain + (*(s_decibels *)&sound->gain + output_gain);
+	s_decibels total_gain((dword)sound_definition_get_gain(definition, *(long *)&gain_sum, source_scale));
+	sound_voice_build_channel_properties(voice_index, (s_looping_track_sound *)sound, spatialization, (s_looping_channel_properties *)&settings);
+	s_sound_pitch_range *pitch_range = &SOUND_GLOBALS_DEFINITIONS->pitch_ranges[definition->pitch_range_base + sound->pitch_range_index];
+	s_sound_permutation const *current_permutation = &SOUND_GLOBALS_CHUNKS->permutations[pitch_range->first_permutation + sound->permutation_index];
+	settings.speaker_mode = 0;
+	settings.controller_index = sound->effect_index;
+	settings.pitch = sound_pitch - (real)SOUND_GLOBALS_DEFINITIONS->pitch_bounds[pitch_range->bounds_index].natural_pitch;
+	if (sound->priority & 2)
 	{
-		/* retail calls the promotion lookup here */
-		s_unknown_5c *local_9 = sound_class_by_index(local_2->promotion_index);
-		real local_10;
-		if (local_1->effect_index != NONE)
+		s_unknown_5c *sound_class = sound_class_by_index(definition->promotion_index);
+		real doppler_pitch;
+		if (sound->effect_index != NONE)
 		{
-			s_sound_controller_view *local_11 = (s_sound_controller_view *)((s_record_pool *)g_looping_sound_controllers)->data + (local_1->effect_index & 0xffff);
-			local_10 = local_11->definition_index != NONE ? ((real *)((byte *)local_11 + 0xc))[local_1->listener_index] : 0.0f;
+			s_sound_controller_view *controller = (s_sound_controller_view *)((s_record_pool *)g_looping_sound_controllers)->data + (sound->effect_index & 0xffff);
+			doppler_pitch = controller->definition_index != NONE ? ((real *)((byte *)controller + 0xc))[sound->listener_index] : 0.0f;
 		}
 		else
-			local_10 = sound_listener_get_doppler_pitch(local_1->listener_index, &local_1->location.spatial);
-		local_3.pitch += *(real *)((byte *)local_9 + 0x48) * ((s_sound_channel_spatial_state const *)arg_2)->doppler_scale * local_10;
+			doppler_pitch = sound_listener_get_doppler_pitch(sound->listener_index, &sound->location.spatial);
+		settings.pitch += *(real *)((byte *)sound_class + 0x48) * ((s_sound_channel_spatial_state const *)spatialization)->doppler_scale * doppler_pitch;
 	}
-	if (!(bool)((local_1->flags >> 9) & 1))
+	if (!(bool)((sound->flags >> 9) & 1))
 	{
-		s_decibels local_12;
-		local_12 = s_decibels((real)local_8->gain);
-		local_12 = local_12 + local_6;
-		local_3.gain = decibels_pin(*(long *)&local_12);
-		sound_driver_channel_prepare(g_sound_voices[arg_0].channel_index, (s_looping_channel_properties *)&local_3, (s_looping_effect_playback *)local_3.playback_effects);
-		sound_driver_trigger_impulse((s_looping_impulse_parameters *)local_3.impulse_parameters);
-		sound_voice_queue_chunk(arg_0, local_8, local_1->chunk_index);
+		s_decibels start_gain;
+		start_gain = s_decibels((real)current_permutation->gain);
+		start_gain = start_gain + total_gain;
+		settings.gain = decibels_pin(*(long *)&start_gain);
+		sound_driver_channel_prepare(g_sound_voices[voice_index].channel_index, (s_looping_channel_properties *)&settings, (s_looping_effect_playback *)settings.playback_effects);
+		sound_driver_trigger_impulse((s_looping_impulse_parameters *)settings.impulse_parameters);
+		sound_voice_queue_chunk(voice_index, current_permutation, sound->chunk_index);
 		char count = NONE;
-		if (local_1->effect_index != NONE)
+		if (sound->effect_index != NONE)
 		{
-			s_sound_controller_view *local_13 = (s_sound_controller_view *)((s_record_pool *)g_looping_sound_controllers)->data + (local_1->effect_index & 0xffff);
-			if (local_13->definition_index != NONE)
+			s_sound_controller_view *synch_controller = (s_sound_controller_view *)((s_record_pool *)g_looping_sound_controllers)->data + (sound->effect_index & 0xffff);
+			if (synch_controller->definition_index != NONE)
 			{
-				count = local_13->synch_count;
-				local_13->synch_count--;
-				local_13->synch_playback = false;
+				count = synch_controller->synch_count;
+				synch_controller->synch_count--;
+				synch_controller->synch_playback = false;
 			}
-			local_1->synch_count = count;
+			sound->synch_count = count;
 		}
-		local_1->flags |= 0x200;
+		sound->flags |= 0x200;
 	}
-	else if (local_0->permutation)
+	else if (voice->permutation)
 	{
-		s_decibels local_15;
-		local_15 = s_decibels((real)local_0->permutation->gain);
-		local_15 = local_15 + local_6;
-		local_3.gain = decibels_pin(*(long *)&local_15);
-		sound_driver_channel_update(g_sound_voices[arg_0].channel_index, (s_looping_channel_properties *)&local_3, (s_looping_effect_playback *)local_3.playback_effects, true);
+		s_decibels update_gain;
+		update_gain = s_decibels((real)voice->permutation->gain);
+		update_gain = update_gain + total_gain;
+		settings.gain = decibels_pin(*(long *)&update_gain);
+		sound_driver_channel_update(g_sound_voices[voice_index].channel_index, (s_looping_channel_properties *)&settings, (s_looping_effect_playback *)settings.playback_effects, true);
 	}
-	if (!TEST_FIELD_BIT(local_1->stop_requested))
+	if (!TEST_FIELD_BIT(sound->stop_requested))
 	{
-		if (TEST_FIELD_BIT(local_1->transition_pending) && !local_0->next_permutation && (byte)sound_playback_request_chunk((s_looping_track_sound *)local_1))
+		if (TEST_FIELD_BIT(sound->transition_pending) && !voice->next_permutation && (byte)sound_playback_request_chunk((s_looping_track_sound *)sound))
 		{
-			sound_voice_queue_chunk(arg_0, local_8, local_1->chunk_index);
-			local_1->transition_pending = false;
+			sound_voice_queue_chunk(voice_index, current_permutation, sound->chunk_index);
+			sound->transition_pending = false;
 		}
-		if (!TEST_FIELD_BIT(local_1->transition_pending))
+		if (!TEST_FIELD_BIT(sound->transition_pending))
 		{
-			short next_chunk = (short)sound_permutation_next_chunk((s_permutation_group *)local_8, local_1->chunk_index);
+			short next_chunk = (short)sound_permutation_next_chunk((s_permutation_group *)current_permutation, sound->chunk_index);
 			if (next_chunk != NONE)
 			{
-				sound_playback_set_chunk(local_0->sound_index, local_1->definition_index, local_1->pitch_range_index, local_1->permutation_index, next_chunk);
-				sound_playback_request_chunk((s_looping_track_sound *)local_1);
-				local_1->transition_pending = true;
+				sound_playback_set_chunk(voice->sound_index, sound->definition_index, sound->pitch_range_index, sound->permutation_index, next_chunk);
+				sound_playback_request_chunk((s_looping_track_sound *)sound);
+				sound->transition_pending = true;
 			}
 			else
 			{
-				flags_set_bit(&local_1->flags, 6, true);
-				sound_voice_mark_last_chunk(arg_0);
+				flags_set_bit(&sound->flags, 6, true);
+				sound_voice_mark_last_chunk(voice_index);
 			}
 		}
 	}
 }
 
 struct s_sound_driver_channel_usage;
-void __stdcall sound_driver_get_channel_usage(s_sound_driver_channel_usage *arg_0);
-void looping_sound_feed_voice(short arg_0, real arg_1, s_looping_channel_spatialization const *arg_2);
+void __stdcall sound_driver_get_channel_usage(s_sound_driver_channel_usage *usage);
+void looping_sound_feed_voice(short voice_index, real gain, s_looping_channel_spatialization const *spatialization);
 
-// Works out the fade, gain and place of every voice, updates its channel and ends faded out sounds.
+// Works out the fade, gain and place of every voice, updates its channel, and stops sounds that have faded
+// out (reason 4). In the end the sound's source is told what plays and how far it has got.
 // @retail 0x1293f0
 void sound_voices_update_output(void)
 {
-	s_sound_system_view *local_0 = SOUND_SYSTEM;
-	long local_1 = sound_gain_to_decibels(local_0->master_fade);
-	sound_driver_get_channel_usage((s_sound_driver_channel_usage *)local_0);
-	for (long local_2 = 0; local_2 < SOUND_SYSTEM->voice_count; local_2++)
+	s_sound_system_view *sound_system = SOUND_SYSTEM;
+	long master_gain = sound_gain_to_decibels(sound_system->master_fade);
+	sound_driver_get_channel_usage((s_sound_driver_channel_usage *)sound_system);
+	for (long voice_index = 0; voice_index < SOUND_SYSTEM->voice_count; voice_index++)
 	{
-		s_sound_voice *local_3 = &g_sound_voices[(short)local_2];
-		if (local_3->sound_index == NONE || local_3->stream_reset)
+		s_sound_voice *voice = &g_sound_voices[(short)voice_index];
+		if (voice->sound_index == NONE || voice->stream_reset)
 			continue;
-		s_sound_playback *local_4 = SOUND_PLAYBACK_GET(local_3->sound_index);
-		long local_5 = sound_playback_get_fade_gain(local_3->sound_index);
-		long local_9 = local_5;
-		if (*(real *)&local_9 + *(real *)&local_4->location.gain <= -64.0f)
+		s_sound_playback *sound = SOUND_PLAYBACK_GET(voice->sound_index);
+		long voice_gain = sound_playback_get_fade_gain(voice->sound_index);
+		long fade_gain = voice_gain;
+		if (*(real *)&fade_gain + *(real *)&sound->location.gain <= -64.0f)
 		{
-			s_sound_playback *local_6 = SOUND_PLAYBACK_GET(local_3->sound_index);
-			if (TEST_FIELD_BIT(local_6->fading) && local_6->fade_start_time > local_6->fade_end_time)
+			s_sound_playback *silent_sound = SOUND_PLAYBACK_GET(voice->sound_index);
+			if (TEST_FIELD_BIT(silent_sound->fading) && silent_sound->fade_start_time > silent_sound->fade_end_time)
 			{
-				sound_playback_stop(local_3->sound_index, 4);
-				local_3->sound_index = NONE;
+				sound_playback_stop(voice->sound_index, 4);
+				voice->sound_index = NONE;
 				continue;
 			}
 		}
-		s_sound_playback *local_7 = SOUND_PLAYBACK_GET(local_3->sound_index);
-		if (TEST_FIELD_BIT(local_7->fading) && local_7->fade_end_time > local_7->fade_start_time && SOUND_SYSTEM->time >= local_7->fade_end_time)
-			flags_set_bit(&local_7->flags, 7, false);
-		if (local_3->channel_index == NONE)
+		s_sound_playback *fading_sound = SOUND_PLAYBACK_GET(voice->sound_index);
+		if (TEST_FIELD_BIT(fading_sound->fading) && fading_sound->fade_end_time > fading_sound->fade_start_time && SOUND_SYSTEM->time >= fading_sound->fade_end_time)
+			flags_set_bit(&fading_sound->flags, 7, false);
+		if (voice->channel_index == NONE)
 			continue;
-		s_sound_channel_spatial_state local_8;
-		sound_voice_spatialize((short)local_2, &local_5, (s_looping_channel_spatialization *)&local_8);
-		*(real *)&local_5 = *(real *)&local_5 + *(real *)&local_1;
-		if ((1 << SOUND_PLAYBACK_GET(local_3->sound_index)->state) & 0x1e)
-			looping_sound_feed_voice((short)local_2, *(real *)&local_5, (s_looping_channel_spatialization *)&local_8);
+		s_sound_channel_spatial_state spatial_state;
+		sound_voice_spatialize((short)voice_index, &voice_gain, (s_looping_channel_spatialization *)&spatial_state);
+		*(real *)&voice_gain = *(real *)&voice_gain + *(real *)&master_gain;
+		if ((1 << SOUND_PLAYBACK_GET(voice->sound_index)->state) & 0x1e)
+			looping_sound_feed_voice((short)voice_index, *(real *)&voice_gain, (s_looping_channel_spatialization *)&spatial_state);
 		else
-			sound_voice_update_one_shot((short)local_2, *(s_decibels *)&local_5, (s_looping_channel_spatialization *)&local_8);
-		if (!TEST_FIELD_BIT(local_4->source_updated) && local_4->source && local_4->source->proc2)
-			local_4->source->proc2(local_4->object_index, (long)local_4->source_data, local_4->definition_index, local_4->pitch_range_index, (long)local_3->permutation, *(long *)&local_3->playback_time);
+			sound_voice_update_one_shot((short)voice_index, *(s_decibels *)&voice_gain, (s_looping_channel_spatialization *)&spatial_state);
+		if (!TEST_FIELD_BIT(sound->source_updated) && sound->source && sound->source->proc2)
+			sound->source->proc2(sound->object_index, (long)sound->source_data, sound->definition_index, sound->pitch_range_index, (long)voice->permutation, *(long *)&voice->playback_time);
 	}
 }
 
-long camera_get_view_type(long arg_0);
+long camera_get_view_type(long local_player_index);
 bool local_player_is_active(long local_player_index);
 long player_get_index(long local_player_index);
-void unit_locate_head(long arg_0, point3f *arg_1);
-void quaternion_from_two_directions(quaternionf *arg_2, vector3f const *arg_0, vector3f const *arg_1);
-void quaternion_blend_linear(quaternionf const *arg_0, quaternionf const *arg_1, quaternionf *arg_2, real arg_3);
+void unit_locate_head(long unit_index, point3f *position);
+void quaternion_from_two_directions(quaternionf *out, vector3f const *from, vector3f const *to);
+void quaternion_blend_linear(quaternionf const *start, quaternionf const *end, quaternionf *out, real fraction);
 extern quaternionf *g_real_math_identity_quaternion;
 extern const s_sound_driver_reverb g_sound_driver_default_reverb;
-void sound_driver_set_listener(s_sound_listener const *arg_0);
+void sound_driver_set_listener(s_sound_listener const *listener);
 
-/* a local player's view: where it is, its location, its velocity and its axes (g_camera_observer_cameras[i].state) */
+/* the view of a local player, the start of the state in g_camera_observer_cameras */
 struct s_local_player_view
 {
 	point3f position;
@@ -3478,7 +3556,8 @@ struct s_local_player_view
 	vector3f up;
 };
 
-/* the seats of a unit's definition (0xb0 bytes) */
+/* A seat of a unit's definition (0xb0 bytes). The blend moves the listener from the camera (0) to the head of
+   the unit in the seat (1). */
 struct s_listener_seat
 {
 	byte unknown00[0x40];
@@ -3526,15 +3605,14 @@ struct s_sound_driver_listener
 	s_sound_driver_environment const *environments;
 };
 
-/* a unit or its vehicle, through the object headers */
 PRIVATE inline s_listener_unit *listener_unit_get(long index)
 {
 	return ((s_listener_object_header *)g_object_headers->data)[index & 0xffff].object;
 }
 
 
-/* a local player's view, NULL when no structure bsp is loaded (camera_observer_player_get_view_state is this
-   out of line; src/impacts.cpp and src/camera_director_and_spectator.cpp have the same inline) */
+/* The view of a local player, or NULL when no structure bsp is loaded. The same as
+   camera_observer_player_get_view_state, inline here to match the original's code. */
 static inline s_player_state *local_player_state(long local_index)
 {
 	s_player_state *result = NULL;
@@ -3546,7 +3624,7 @@ static inline s_player_state *local_player_state(long local_index)
 	return result;
 }
 
-/* rotates a vector by a unit quaternion */
+/* Rotates a vector by a unit quaternion. The result must not be the same vector. */
 PRIVATE inline void quaternion_transform_vector(quaternionf const *q, vector3f const *v, vector3f *out)
 {
 	real m = 2.0f * q->w * q->w - 1.0f;
@@ -3560,9 +3638,9 @@ PRIVATE inline void quaternion_transform_vector(quaternionf const *q, vector3f c
 	out->k += m * v->k;
 }
 
-/* whether a point lies in the zone of its location's cluster (location_point_is_submerged's test without the
-   zone index: this one expansion sets the result in both arms, at 0x127999 and 0x12799d, where
-   location_point_is_submerged, effect_emit_particle_system and actor_refresh_movement_state set it once) */
+/* Whether a point lies in the zone of its location's cluster. This is the test of location_point_is_submerged
+   without the zone index: zone bit 0x80 means that only the points below the zone's plane are in it. The two
+   places that set the result match the original's code. */
 PRIVATE __forceinline bool location_point_in_cluster_zone(s_location const *location, point3f const *point)
 {
 	bool result = false;
@@ -3591,7 +3669,9 @@ PRIVATE __forceinline bool location_point_in_cluster_zone(s_location const *loca
 	return result;
 }
 
-// Places a listener at the view of each local player and tells the driver the sound environments.
+// Places a listener at the view of each local player and tells the driver the sound environments. In view
+// type 1, a player in a vehicle seat hears from between the camera and the unit's head, by the seat's blend.
+// The driver's own listener stays at the origin, because sounds are sent to it relative to their listener.
 // @retail 0x127400
 void sound_listeners_update(bool update_driver)
 {
@@ -3685,16 +3765,14 @@ void sound_listeners_update(bool update_driver)
 }
 
 #include "physical_memory.h"
-void sound_class_fades_update(real arg_0);
+void sound_class_fades_update(real delta);
 void looping_sound_controllers_update(void);
-void looping_sounds_update(bool arg_0);
+void looping_sounds_update(bool update);
 long players_first_active_local_player(void);
-void __stdcall sound_listener_test_voice_obstruction(long arg_0, s_voice_position_batch *arg_1);
+void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voice_position_batch *batch);
 
-/* the per-voice and per-channel value pointers of one spatialization pass, cleared before use
-   (a plain memset of a local this large makes VC realign the frame with `and esp, -8`; retail's
-   clears don't, and a clearing member function is the only form found that avoids it; a clearing
-   constructor does too but changes havok_report_statistics's registers through link-time code generation) */
+/* Pointers to the results of the obstruction tests, for each voice buffer here and for each channel in the
+   next table. The clearing function matches the original's code. */
 struct s_voice_value_table
 {
 	vector3f *values[0x40];
@@ -3715,7 +3793,8 @@ struct s_channel_value_table
 	}
 };
 
-// Runs the sound system for a frame: listeners, looping sounds, playing sounds, voices and driver.
+// Runs the sound system for a frame: listeners, looping sounds, playing sounds, voices and driver. A paused
+// system resumes here once the game time is no longer active or no longer paused.
 // @retail 0x125b40
 void sound_system_update(void)
 {
@@ -3723,49 +3802,49 @@ void sound_system_update(void)
 	{
 		SOUND_SYSTEM->changing_pause = true;
 		sound_driver_begin_frame();
-		s_sound_system_view *local_0 = SOUND_SYSTEM;
-		if (local_0->enabled)
+		s_sound_system_view *sound_system = SOUND_SYSTEM;
+		if (sound_system->enabled)
 		{
-			if (local_0->is_paused && (!g_game_time_globals->active || !g_game_time_globals->is_paused))
+			if (sound_system->is_paused && (!g_game_time_globals->active || !g_game_time_globals->is_paused))
 			{
-				local_0->changing_pause = true;
-				local_0->is_paused = false;
-				for (long local_1 = 0; local_1 < SOUND_SYSTEM->voice_count; local_1++)
-					sound_voice_restart_stream((short)local_1);
+				sound_system->changing_pause = true;
+				sound_system->is_paused = false;
+				for (long voice_index = 0; voice_index < SOUND_SYSTEM->voice_count; voice_index++)
+					sound_voice_restart_stream((short)voice_index);
 				looping_sound_controllers_synchronize(true);
 				sound_driver_resume_impulses();
-				dword local_2 = GetTickCount();
-				local_0 = SOUND_SYSTEM;
-				local_0->last_update_ticks = local_2;
-				local_0->changing_pause = false;
+				dword ticks = GetTickCount();
+				sound_system = SOUND_SYSTEM;
+				sound_system->last_update_ticks = ticks;
+				sound_system->changing_pause = false;
 			}
-			sound_driver_get_channel_usage((s_sound_driver_channel_usage *)local_0);
-			if (!local_0->is_paused)
+			sound_driver_get_channel_usage((s_sound_driver_channel_usage *)sound_system);
+			if (!sound_system->is_paused)
 			{
 				sound_system_update_time();
-				local_0 = SOUND_SYSTEM;
+				sound_system = SOUND_SYSTEM;
 			}
-			sound_class_fades_update(local_0->elapsed_time);
+			sound_class_fades_update(sound_system->elapsed_time);
 			sound_listeners_update(true);
 			looping_sound_controllers_update();
 			looping_sounds_update(*(bool *)&SOUND_SYSTEM->sources_updated[0]);
 			sound_voices_update_chunks();
 			sound_playbacks_update();
 			sound_playbacks_assign_voices();
-			s_voice_position_batch local_5;
-			local_5.count = 0;
-			s_voice_value_table local_3;
-			s_channel_value_table local_4;
-			local_3.clear();
-			local_4.clear();
-			sound_voices_gather_obstruction_tests(&local_5, local_3.values, local_4.values);
-			long local_6 = players_first_active_local_player();
-			while (local_6 != NONE)
+			s_voice_position_batch batch;
+			batch.count = 0;
+			s_voice_value_table voice_values;
+			s_channel_value_table channel_values;
+			voice_values.clear();
+			channel_values.clear();
+			sound_voices_gather_obstruction_tests(&batch, voice_values.values, channel_values.values);
+			long local_player_index = players_first_active_local_player();
+			while (local_player_index != NONE)
 			{
-				sound_listener_test_voice_obstruction(local_6, &local_5);
-				local_6 = local_player_next_inline(local_6);
+				sound_listener_test_voice_obstruction(local_player_index, &batch);
+				local_player_index = local_player_next_inline(local_player_index);
 			}
-			sound_voices_apply_obstruction(local_3.values, local_4.values);
+			sound_voices_apply_obstruction(voice_values.values, channel_values.values);
 			sound_voices_update_output();
 			if (SOUND_SYSTEM->sources_updated[0])
 				SOUND_SYSTEM->sources_updated[1]++;

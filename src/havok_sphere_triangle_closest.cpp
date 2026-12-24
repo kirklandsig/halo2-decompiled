@@ -1,8 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): queries of a sphere against a
-// triangle in the world: the triangle's corners taken out of its frame, and
-// the point of the triangle's surface nearest the sphere passed on when it
-// lies within their radii and the tolerance.
+// Sphere and triangle queries transform the corners into world space and find the nearest
+// point on the triangle. Both shapes' radii count towards the contact distance.
 #include "havok_agent_queries.h"
 #include "havok_triangle_distance.h"
 #include "havok_timer_marks.h"
@@ -10,7 +8,7 @@
 
 void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, float *out);
 
-// a shape with a radius: a sphere, or a triangle whose corners follow
+// Both shapes supply a radius. Only the triangle supplies corners.
 struct s_havok_sphere_triangle_closest_shape
 {
 	char unknown0[0xc];
@@ -24,7 +22,6 @@ struct s_havok_sphere_triangle_closest_transform
 	__m128 position;
 };
 
-// where a body sits: two vectors, then its transform
 struct s_havok_sphere_triangle_closest_placement
 {
 	__m128 field_0;
@@ -32,7 +29,6 @@ struct s_havok_sphere_triangle_closest_placement
 	s_havok_sphere_triangle_closest_transform transform;
 };
 
-// one side of a query: a shape, a key, where it sits, and its parent side
 struct s_havok_sphere_triangle_closest_body
 {
 	s_havok_sphere_triangle_closest_shape const *shape;
@@ -48,8 +44,8 @@ struct s_havok_sphere_triangle_closest_input
 	float tolerance;
 };
 
-// a point where the two meet: the point, with how far apart they are in its
-// fourth term, the direction from the triangle, and the two sides
+// The normal points from the triangle towards the sphere. The fourth component of the
+// position holds the signed separation after subtracting both radii.
 struct s_havok_sphere_triangle_closest_contact
 {
 	__m128 position;
@@ -58,7 +54,6 @@ struct s_havok_sphere_triangle_closest_contact
 	s_havok_sphere_triangle_closest_body const *b;
 };
 
-// told of each contact found
 class c_havok_sphere_triangle_collector
 {
 public:
@@ -66,7 +61,6 @@ public:
 	virtual void slot_1(s_havok_sphere_triangle_closest_contact const *contact) {}
 };
 
-// a point taken out of a frame
 inline void havok_sphere_triangle_place_corner(__m128 &out, s_havok_sphere_triangle_closest_transform const *frame, __m128 const &p)
 {
 	out = _mm_add_ps(_mm_add_ps(
@@ -75,13 +69,15 @@ inline void havok_sphere_triangle_place_corner(__m128 &out, s_havok_sphere_trian
 		_mm_add_ps(_mm_mul_ps(frame->axes[2], _mm_shuffle_ps(p, p, 0xaa)), frame->position));
 }
 
-// a vector of four copies of a float
 inline __m128 havok_sphere_triangle_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
+// The contact point lies one triangle radius along the normal from the nearest point.
+// The result is 0 if the gap reaches or exceeds the tolerance, 1 for a face projection
+// within the face tolerance and 2 for an edge or corner.
 __forceinline int __cdecl havok_sphere_triangle_find_closest(s_havok_sphere_triangle_closest_body const *a, s_havok_sphere_triangle_closest_body const *b, s_havok_sphere_triangle_closest_input const *input, float const *terms, s_havok_sphere_triangle_closest_contact *contact)
 {
 	s_havok_sphere_triangle_closest_shape const *sphere = a->shape;
@@ -129,7 +125,7 @@ void c_havok_sphere_triangle_agent::get_closest_points(void const *a_, void cons
 	havok_timer_try_append("Et");
 }
 
-// Works out the terms of the triangle and passes its contact with the sphere to the collector.
+// Without an agent to cache the barycentric terms, each query computes them from the local corners.
 // @retail 0x2f13e0
 void __cdecl havok_sphere_triangle_closest_points(void const *a_, void const *b_, void const *input_, void *collector)
 {

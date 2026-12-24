@@ -1,21 +1,19 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): an object holding one listed object
-// per part of a container: telling every listed object, then destroying
-// itself through the first virtual slot; passing a query on to the listed
-// object of every part; and passing a query on to a function chosen by the
-// two kinds involved, for every part of a container that a filter accepts.
-// Each query is bracketed by two marks in a timing stream.
+// Havok (third-party physics library): collision queries between a shape collection and another shape. The
+// agent of the pair passes a query on to the agent it keeps for each child. The functions without an agent
+// call the dispatcher's query for the two shape types, for each child that the filter accepts. Each query
+// writes a mark into the timing stream at its start and at its end.
 
 #include "havok_timer_marks.h"
 #include "havok_collection_agent.h"
-#if GAME_BUILD // for the two slots below
+#if GAME_BUILD // the PC version passes pairs and hits on through these collectors
 #include "havok_flip_collectors.h"
 #endif
 
 class c_havok_collection_shape_view;
 
-// one side of a query: a shape, the key of the part concerned, a value
-// passed on to parts, and the side it is a part of
+// One side of a query: a shape, its key in the collection it is a child of, the address of its placement, and
+// the side it is a child of. A child has the placement of its collection.
 struct s_havok_collection_query_side
 {
 	c_havok_collection_shape_view const *shape;
@@ -24,6 +22,7 @@ struct s_havok_collection_query_side
 	s_havok_collection_query_side const *parent;
 };
 
+// a shape as the queries use it; those from first_key on are for shape collections only
 class c_havok_collection_shape_view
 {
 public:
@@ -32,21 +31,22 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	// the shape's kind
+	// the shape type, one of those that havok_shape_type_get_name lists
 	virtual long kind() const { return 0; }
 	virtual void slot_6() {}
 	virtual void slot_7() {}
 	virtual void slot_8() {}
 	virtual void slot_9() {}
 	virtual void slot_10() {}
-	// a container's part keys, ending with -1
+	// the keys of the children, ending with -1
 	virtual long first_key() const { return -1; }
 	virtual long next_key(long key) const { return -1; }
-	// a container's part, built in the buffer given when it must be
+	// the child of that key, built in the buffer if the collection does not hold it as a shape
 	virtual c_havok_collection_shape_view const *part(long key, char *buffer) const { return 0; }
 };
 
-// the two-byte answer of a filter, returned through a hidden pointer
+// The answer of a filter. The constructor is there to match the original's code, which returns the answer
+// through a hidden pointer.
 class c_havok_collection_filter_answer
 {
 public:
@@ -57,8 +57,7 @@ public:
 
 struct s_havok_collection_query_input;
 
-// the filter a query's input holds: whether one part of a container may meet
-// the other side
+// the filter of a query, which says whether one child of a collection may meet the other side
 class c_havok_collection_part_filter
 {
 public:
@@ -69,10 +68,10 @@ struct s_havok_early_out_collector;
 
 typedef void (__cdecl *t_havok_collection_penetration_query)(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, s_havok_early_out_collector *collector);
 typedef void (__cdecl *t_havok_collection_closest_query)(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *collector);
-typedef void (__cdecl *t_havok_collection_cast_query)(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *arg_3, void *arg_4);
+typedef void (__cdecl *t_havok_collection_cast_query)(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *collector, void *start_collector);
 
-// per-kind flags, then three tables of query functions indexed by the kinds
-// of the two sides
+// The collision dispatcher (s_havok_collision_dispatcher) as the queries use it: a function for each kind of
+// query and each pair of shape types.
 struct s_havok_collection_query_tables
 {
 	char unknown0[0x118c];
@@ -81,28 +80,30 @@ struct s_havok_collection_query_tables
 	t_havok_collection_cast_query linear_cast_queries[32][32];
 };
 
-// a query's input: the dispatcher and the filter
+// the start of a query's input
 struct s_havok_collection_query_input
 {
 	s_havok_collection_query_tables *dispatcher;
 	c_havok_collection_part_filter *filter;
 };
 
-// what a query fills in; a nonzero byte at +4 ends it early
+// the start of a collector of penetrations; the query stops once early_out is set
 struct s_havok_early_out_collector
 {
 	long field_0;
 	bool early_out;
 };
 
+// The agent of a child. slot1 looks for penetrations, slot2 for closest points, slot3 casts along a path,
+// slot4 collects contacts and slot5 releases the agent.
 class c_havok_collection_child_agent
 {
 public:
 	virtual void slot0() = 0;
-	virtual void slot1(s_havok_collection_query_side const *body, void const *arg_1, void const *arg_2, s_havok_early_out_collector *collector) = 0;
-	virtual void slot2(s_havok_collection_query_side const *body, void const *arg_1, void const *arg_2, void *arg_3) = 0;
-	virtual void slot3(s_havok_collection_query_side const *body, void const *arg_1, void const *arg_2, void *arg_3, void *arg_4) = 0;
-	virtual void slot4(s_havok_collection_query_side const *body, void const *arg_1, void const *arg_2, void *arg_3) = 0;
+	virtual void slot1(s_havok_collection_query_side const *body, void const *other, void const *input, s_havok_early_out_collector *collector) = 0;
+	virtual void slot2(s_havok_collection_query_side const *body, void const *other, void const *input, void *collector) = 0;
+	virtual void slot3(s_havok_collection_query_side const *body, void const *other, void const *query, void *collector, void *start_collector) = 0;
+	virtual void slot4(s_havok_collection_query_side const *body, void const *other, void const *input, void *contact_output) = 0;
 	virtual void slot5() = 0;
 };
 
@@ -112,6 +113,7 @@ struct s_havok_collection_agent_entry
 	c_havok_collection_child_agent *object;
 };
 
+// The agent of the collection as its cleanup uses it. The agent of a multisphere has the same layout.
 class c_havok_keyed_agent_owner
 {
 public:
@@ -125,7 +127,7 @@ public:
 	void havok_collection_agent_cleanup();
 };
 
-// Releases every child agent of a shape collection and then destroys the agent itself.
+// Releases every child agent and then destroys the agent itself through slot0, its deleting destructor.
 // @retail 0x2ebc50
 void c_havok_keyed_agent_owner::havok_collection_agent_cleanup()
 {
@@ -138,7 +140,7 @@ void c_havok_keyed_agent_owner::havok_collection_agent_cleanup()
 
 // Collects the contacts of a shape collection through its child agents.
 // @retail 0x2ebc80
-void c_havok_collection_agent::havok_collection_agent_collect_contacts(s_havok_collection_query_side const *body, s_havok_collection_query_side const *arg_1, void const *arg_2, s_havok_collection_contact_output *arg_3)
+void c_havok_collection_agent::havok_collection_agent_collect_contacts(s_havok_collection_query_side const *body, s_havok_collection_query_side const *other, void const *input, s_havok_collection_contact_output *contact_output)
 {
 	havok_timer_try_append("TtShapeCollection");
 	__declspec(align(16)) char buffer[0x100];
@@ -152,7 +154,7 @@ void c_havok_collection_agent::havok_collection_agent_collect_contacts(s_havok_c
 		long const key = entry->child_key;
 		part.shape = container->part(key, buffer);
 		part.key = key;
-		entry->object->slot4(&part, arg_1, arg_2, arg_3);
+		entry->object->slot4(&part, other, input, contact_output);
 		entry++;
 	}
 	havok_timer_try_append("Et");
@@ -160,7 +162,7 @@ void c_havok_collection_agent::havok_collection_agent_collect_contacts(s_havok_c
 
 // Finds closest points to a shape collection through its child agents.
 // @retail 0x2ebd60
-void c_havok_collection_agent::havok_collection_agent_closest_points(s_havok_collection_query_side const *body, s_havok_collection_query_side const *arg_1, void const *arg_2, void *arg_3)
+void c_havok_collection_agent::havok_collection_agent_closest_points(s_havok_collection_query_side const *body, s_havok_collection_query_side const *other, void const *input, void *collector)
 {
 	havok_timer_try_append("TtShapeCollection");
 	__declspec(align(16)) char buffer[0x100];
@@ -174,14 +176,14 @@ void c_havok_collection_agent::havok_collection_agent_closest_points(s_havok_col
 		long const key = entry->child_key;
 		part.shape = container->part(key, buffer);
 		part.key = key;
-		entry->object->slot2(&part, arg_1, arg_2, arg_3);
+		entry->object->slot2(&part, other, input, collector);
 		entry++;
 	}
 	havok_timer_try_append("Et");
 }
 
-// every part of a container the filter accepts, passed with the other side
-// to the query function for the two kinds
+// Finds closest points to a shape collection, a, without a kept agent: for each child that the filter
+// accepts, by the query for the types of the child and of b.
 // @retail 0x2ebe40
 void __cdecl havok_collection_query_closest_points(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *collector)
 {
@@ -204,10 +206,11 @@ void __cdecl havok_collection_query_closest_points(s_havok_collection_query_side
 	havok_timer_try_append("Et");
 }
 
-// as havok_collection_agent_collect_contacts, but retail never steps past the first entry, so the first
-// part is queried count times
+// Casts a shape collection along a path through its child agents. The original never steps to the next entry,
+// so the first child is cast once for each child; this is kept on purpose. start_collector may be 0; it takes
+// the closest points at the start of the path.
 // @retail 0x2ebf50
-void c_havok_collection_agent::havok_collection_agent_linear_cast(s_havok_collection_query_side const *body, s_havok_collection_query_side const *arg_1, s_havok_collection_cast_query const *arg_2, void *arg_3, void *arg_4)
+void c_havok_collection_agent::havok_collection_agent_linear_cast(s_havok_collection_query_side const *body, s_havok_collection_query_side const *other, s_havok_collection_cast_query const *query, void *collector, void *start_collector)
 {
 	havok_timer_try_append("TtShapeCollection");
 	__declspec(align(16)) char buffer[0x100];
@@ -221,14 +224,14 @@ void c_havok_collection_agent::havok_collection_agent_linear_cast(s_havok_collec
 		long const key = entry->child_key;
 		part.shape = container->part(key, buffer);
 		part.key = key;
-		entry->object->slot3(&part, arg_1, arg_2, arg_3, arg_4);
+		entry->object->slot3(&part, other, query, collector, start_collector);
 	}
 	havok_timer_try_append("Et");
 }
 
-// Casts along a path between a shape collection and another shape without a kept agent.
+// Casts a shape collection, a, along a path against b without a kept agent. Here every child is cast.
 // @retail 0x2ec020
-void __cdecl havok_collection_query_linear_cast(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *arg_3, void *arg_4)
+void __cdecl havok_collection_query_linear_cast(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *collector, void *start_collector)
 {
 	havok_timer_try_append("TtShapeCollection");
 	__declspec(align(16)) char buffer[0x100];
@@ -243,15 +246,15 @@ void __cdecl havok_collection_query_linear_cast(s_havok_collection_query_side co
 		{
 			part.shape = container->part(key, buffer);
 			part.key = key;
-			input->dispatcher->linear_cast_queries[part.shape->kind()][kind_b](&part, b, input, arg_3, arg_4);
+			input->dispatcher->linear_cast_queries[part.shape->kind()][kind_b](&part, b, input, collector, start_collector);
 		}
 	}
 	havok_timer_try_append("Et");
 }
 
-// as havok_collection_agent_collect_contacts, stopping once the collector says so
+// Looks for penetrations through the child agents until the collector has enough.
 // @retail 0x2ec130
-void c_havok_collection_agent::havok_collection_agent_penetrations(s_havok_collection_query_side const *body, s_havok_collection_query_side const *arg_1, void const *arg_2, s_havok_early_out_collector *collector)
+void c_havok_collection_agent::havok_collection_agent_penetrations(s_havok_collection_query_side const *body, s_havok_collection_query_side const *other, void const *input, s_havok_early_out_collector *collector)
 {
 	havok_timer_try_append("TtShapeCollection");
 	__declspec(align(16)) char buffer[0x100];
@@ -265,7 +268,7 @@ void c_havok_collection_agent::havok_collection_agent_penetrations(s_havok_colle
 		long const key = entry->child_key;
 		part.shape = container->part(key, buffer);
 		part.key = key;
-		entry->object->slot1(&part, arg_1, arg_2, collector);
+		entry->object->slot1(&part, other, input, collector);
 		if (collector->early_out)
 		{
 			break;
@@ -275,7 +278,7 @@ void c_havok_collection_agent::havok_collection_agent_penetrations(s_havok_colle
 	havok_timer_try_append("Et");
 }
 
-// as havok_collection_query_closest_points, stopping once the collector says so
+// Looks for penetrations of a shape collection, a, without a kept agent until the collector has enough.
 // @retail 0x2ec200
 void __cdecl havok_collection_query_penetrations(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, s_havok_early_out_collector *collector)
 {
@@ -302,7 +305,7 @@ void __cdecl havok_collection_query_penetrations(s_havok_collection_query_side c
 	havok_timer_try_append("Et");
 }
 
-// a collector that stops a query early once its flag is set
+// a collector of penetrations, whose flag stops the query
 class c_havok_stoppable_collector
 {
 public:
@@ -312,16 +315,16 @@ public:
 	bool early_out;
 };
 
-// passes each pair it is given on to another collector with the two sides
-// swapped back
+// Passes each pair on to another collector with the two sides swapped back. Nothing copies the other
+// collector's early_out, so a query with this collector does not stop early.
 class c_havok_pair_swap_collector : public c_havok_stoppable_collector
 {
 public:
 	c_havok_pair_swap_collector(s_havok_early_out_collector *target) : target(target) {}
 	virtual ~c_havok_pair_swap_collector() {}
 #if GAME_BUILD
-	/* the slot's real function, 0x3018d0: with the checker's empty one the pairs found would be lost.
-	   verified at 0x412984 */
+	/* In the original's table this slot is c_havok_flip_body_pair_collector::add. With the empty function
+	   below, the PC version would lose the pairs found. */
 	virtual void add_pair(long first, long second)
 	{
 		((c_havok_flip_body_pair_collector *)(void *)this)->c_havok_flip_body_pair_collector::add(
@@ -334,7 +337,7 @@ public:
 	s_havok_early_out_collector *target;
 };
 
-// a collector that keeps the nearest result, starting from the largest float
+// a collector of hits; distance is how near a hit must be to be of use, at the start any distance
 class c_havok_nearest_hit_collector
 {
 public:
@@ -344,16 +347,15 @@ public:
 	float distance;
 };
 
-// passes each hit it is given on to another collector as seen from the
-// other side
+// passes each hit on to another collector as seen from the other side
 class c_havok_hit_flip_collector : public c_havok_nearest_hit_collector
 {
 public:
 	c_havok_hit_flip_collector(void *target) : target(target) {}
 	virtual ~c_havok_hit_flip_collector() {}
 #if GAME_BUILD
-	/* the slot's real function, 0x3018f0: with the checker's empty one the hits found would be lost.
-	   verified at 0x412974 */
+	/* In the original's table this slot is c_havok_flip_point_collector::add. With the empty function below,
+	   the PC version would lose the hits found. */
 	virtual void add_hit(void const *hit)
 	{
 		((c_havok_flip_point_collector *)(void *)this)->c_havok_flip_point_collector::add((s_havok_collision_point const *)hit);
@@ -365,7 +367,7 @@ public:
 	void *target;
 };
 
-// havok_collection_query_penetrations with the two sides given the other way round
+// havok_collection_query_penetrations with the collection, a, given as the second side
 // @retail 0x2ec310
 void __cdecl havok_collection_query_penetrations_swapped(s_havok_collection_query_side const *b, s_havok_collection_query_side const *a, s_havok_collection_query_input const *input, s_havok_early_out_collector *collector)
 {
@@ -373,7 +375,7 @@ void __cdecl havok_collection_query_penetrations_swapped(s_havok_collection_quer
 	havok_collection_query_penetrations(a, b, input, (s_havok_early_out_collector *)&swapped);
 }
 
-// havok_collection_query_closest_points with the two sides given the other way round
+// havok_collection_query_closest_points with the collection, a, given as the second side
 // @retail 0x2ec370
 void __cdecl havok_collection_query_closest_points_swapped(s_havok_collection_query_side const *b, s_havok_collection_query_side const *a, s_havok_collection_query_input const *input, void *collector)
 {

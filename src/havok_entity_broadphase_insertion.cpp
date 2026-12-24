@@ -1,14 +1,11 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a member's new pairs after it was
-// placed: the broad phase gives the pairs its new bounds begin; a member in a
-// group hands them to its group, and a fixed member has the dispatcher run
-// them with a handler that notes the groups they reach, each of which then
-// takes its own pending pairs.
+// The broad phase finds new overlaps when an entity enters the world.
+// A movable entity sends all new pairs to its island. A fixed entity can overlap several islands,
+// so a temporary callback records which islands need to process pending pairs.
+
 #include "placed_query_shape.h"
 #include "pair_island_recorder.h"
 
-// a shape: its seventh slot gives its bounds under a transform, grown by a
-// tolerance
 class c_havok_broadphase_insertion_shape
 {
 public:
@@ -27,7 +24,6 @@ struct s_havok_insertion_motion
 	char transform[0x40];
 };
 
-// a group's pairs waiting to be run, each a pair of words
 struct s_havok_new_collision_pair
 {
 	long first;
@@ -36,7 +32,6 @@ struct s_havok_new_collision_pair
 
 ELEMENTS_2D91D0(s_havok_added_pair_array, s_havok_new_collision_pair);
 
-// a group: the pairs it gathers come before its own pending pairs
 class c_havok_island_pair_collector
 {
 public:
@@ -51,7 +46,6 @@ struct s_havok_island_pending_additions
 	long pending_count() const { return pending.size; }
 };
 
-// the member's shape, its motion, and the broad phase's handle for it
 struct s_havok_broadphase_insertion_body
 {
 	c_havok_broadphase_insertion_shape *shape;
@@ -88,8 +82,8 @@ static inline void havok_broadphase_set_pair_callback(c_havok_overlap_dispatcher
 	dispatcher->handler = handler;
 }
 
-// Install the recorder on the current dispatcher, then reload the dispatcher
-// after callbacks before restoring its normal handler.
+// The shape expands its transformed bounds by half the world tolerance.
+// After callbacks run, the code reads the dispatcher again to restore its own handler.
 // @retail 0x30df80
 void c_havok_entity_inserter::havok_broadphase_insert_entity(s_havok_world_entity *member)
 {

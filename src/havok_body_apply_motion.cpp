@@ -1,13 +1,11 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a body set from its description: its
-// motion's kind; unless the body is fixed, its velocities (the body woken
-// first when it sleeps in a group), its mass properties unless it is
-// keyframed, two of the motion's words and the kind of its shared object;
-// and two values of its own.
+// Applying the motion part of a description to a rigid body that already exists: the kind of motion, the
+// velocities, mass, damping and deactivator, and the body's friction and restitution.
+// Havok is a third-party physics library.
 #include "havok_motion_description.h"
 #include "havok_components.h"
 
-// the motion with the slots this function calls
+// the body's motion, with the slots that the function below calls
 class c_havok_motion_settings_target
 {
 public:
@@ -50,7 +48,8 @@ public:
 	void update(long value);
 };
 
-// Sets the motion type and applies the permitted velocity, mass, damping and deactivation settings.
+// A fixed body (kind 7) takes only friction and restitution, and a keyframed one (kind 6) no mass properties.
+// A body asleep in an island is woken before each velocity is set.
 // @retail 0x312150
 void c_havok_body_motion_view::havok_body_apply_motion_settings(s_havok_body_motion_description const *description)
 {
@@ -77,9 +76,8 @@ void c_havok_body_motion_view::havok_body_apply_motion_settings(s_havok_body_mot
 		}
 		((c_havok_motion_settings_target *)motion)->linear_damping = description->linear_damping;
 		((c_havok_motion_settings_target *)motion)->angular_damping = description->angular_damping;
-		// the query is asked whether it lets the body through: when it does
-		// and its answer is the one the description holds, nothing is updated,
-		// so the jump leaves the update to the other cases
+		// The deactivator stays when it already is of the kind that the description asks for.
+		// The jump is written this way to match the original's code.
 		if (query)
 		{
 			int const allowed = description->deactivator_type;

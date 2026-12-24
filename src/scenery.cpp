@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* SCENERY.CPP: the scenery object type (its definition is at g_object_type_scenery) */
+/* Scenery objects use scenario placements to choose pathfinding and baked lighting for the current BSP.
+   Their callbacks also control animation and register collision surfaces. */
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -10,7 +11,6 @@
 #include "animation_state.h"
 #include "breakable_surface_destruction.h"
 
-/* the scenery definition (the tag data) */
 struct s_scenery_definition
 {
 	byte unknown000[0x38];
@@ -33,7 +33,6 @@ struct s_collision_model_view
 	long checksum;
 };
 
-/* where a scenery is placed */
 struct s_scenery_location
 {
 	long value_00;
@@ -57,7 +56,6 @@ struct s_scenery_bsp_entry
 	short value;
 };
 
-/* the scenery (the object data) */
 struct s_scenery
 {
 	long definition_index;
@@ -91,7 +89,6 @@ struct s_scenery_header
 	s_scenery *scenery;
 };
 
-/* the animation state of an object (a view of animation_state.cpp's) */
 struct s_animation_view
 {
 	byte unknown00[0x14];
@@ -105,8 +102,8 @@ struct s_scenery_animation_state
 	long graph_tag_index;
 };
 
-/* g_level_baked_lighting: the structure bsp's entries (the first of the array at +0x84
-   has a count at +0x58 and 12 byte entries at +0x5c) */
+/* The first block in the array at offset 0x84 of g_level_baked_lighting holds the count at offset
+   0x58 and a pointer to 12-byte entries at offset 0x5c. */
 struct s_bsp_location_entry
 {
 	long value_00;
@@ -132,13 +129,11 @@ struct s_object;
 s_object *object_try_get(long object_index, dword type_mask);
 int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 
-/* lightmap_find_object_entry is in lightmap_object_lookup.cpp: retail calls it out of line, which
-   needs an /Ob1 file */
 long lightmap_find_object_entry(s_scenery_location *location, long value);
 
 short scenery_get_lightmap_policy(long scenery_index);
 
-// Finds and stores which baked lighting of the map belongs to the scenery, or NONE if it has none.
+/* Match the placement and collision model checksum to a lightmap entry. Store NONE if no entry applies. */
 // @retail 0x10a820
 void scenery_find_lightmap_entry(long scenery_index)
 {
@@ -155,14 +150,14 @@ void scenery_find_lightmap_entry(long scenery_index)
 	scenery->lightmap_entry_index = result;
 }
 
-// Finds the scenery's baked lighting again when a new part of the map is in use.
+/* Refresh the lightmap index because each BSP has its own baked lighting. */
 // @retail 0x10a030
 void __stdcall scenery_on_structure_loaded(long scenery_index)
 {
 	scenery_find_lightmap_entry(scenery_index);
 }
 
-// Returns the pathfinding policy the placement asks for, or the one of the definition.
+/* Placement policy 0 inherits the definition's policy. The other placement values override it. */
 // @retail 0x10a040
 short __fastcall scenery_get_pathfinding_policy(long definition_index, s_scenery_placement *placement)
 {
@@ -193,7 +188,7 @@ short __fastcall scenery_get_pathfinding_policy(long definition_index, s_scenery
 	return result;
 }
 
-// Returns how the definition wants the scenery lit; for 2 it has no baked lighting of its own.
+/* Policy 2 excludes the scenery from baked lighting lookup. */
 // @retail 0x10a0b0
 short scenery_get_lightmap_policy(long scenery_index)
 {
@@ -202,7 +197,6 @@ short scenery_get_lightmap_policy(long scenery_index)
 
 void object_refresh_cluster_record(long object_index);
 
-/* sets or clears one bit of a flags word */
 static inline void flags_set_bit(dword *flags, long bit, bool value)
 {
 	if (value)
@@ -211,7 +205,8 @@ static inline void flags_set_bit(dword *flags, long bit, bool value)
 		*flags &= ~(1 << bit);
 }
 
-// Sets the pathfinding policy of placed scenery, its flags and its entry for the current map part.
+/* Policy 1 looks up a pathfinding owner in the loaded BSP, then falls through to set bit 23 as policies
+   0 and 3 do. */
 // @retail 0x10a0f0
 void __stdcall scenery_apply_scenario_placement(long scenery_index, s_scenery_placement *placement)
 {
@@ -255,7 +250,8 @@ void __stdcall scenery_adjust_root_matrix(long scenery_index, transform4x3f *mat
 	}
 }
 
-// Returns how many frames of its animation the scenery has left, less two, and not below 0.
+/* Subtract two frames from the remaining animation time at 30 frames per second and clamp the result to
+   zero. */
 // @retail 0x10a460
 long scenery_get_animation_frames_left(long object_index)
 {
@@ -291,8 +287,7 @@ long scenery_get_animation_frames_left(long object_index)
 	return result;
 }
 
-/* the scenery object type definition: its callbacks, then its type list
-   (object, then scenery) */
+/* The scenery type inherits the base object callbacks. */
 bool __stdcall scenery_create(long scenery_index, void *placement, bool *result);
 bool __stdcall scenery_advance_animation(long scenery_index);
 void __stdcall scenery_on_removal(long scenery_index);
@@ -348,7 +343,7 @@ s_scenery_type_definition g_object_type_scenery =
 
 bool scenery_animation_begin(long object_index, long animation_name, short frame, long attached_object_index, bool interpolate, bool loop, long animation_graph_index);
 
-/* starts a scenery's default looping animation; flag 0 says it plays */
+/* Bit 0 records whether the default loop started successfully. */
 // @retail 0x10a3f0
 void scenery_play_default_animation(long scenery_index)
 {
@@ -388,7 +383,8 @@ void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 void object_request_late_update(long object_index);
 void __stdcall object_play_animation_event(long user, real frame, s_animation_frame_event const *event);
 
-// Sets up new scenery: lighting, default animation, and its place in the table that surfaces look up.
+/* Register the scenery for surface lookups using the placement's one-based name index. Creation clears
+   the flags even after starting the default loop. */
 // @retail 0x10a1b0
 bool __stdcall scenery_create(long scenery_index, void *placement, bool *result)
 {
@@ -407,7 +403,7 @@ bool __stdcall scenery_create(long scenery_index, void *placement, bool *result)
 	return true;
 }
 
-// Wakes the bodies around the scenery and takes it out of the table that surfaces look up, once.
+/* Bit 1 prevents repeated removal from the surface lookup table and repeated wakeups of nearby bodies. */
 // @retail 0x10a250
 void __stdcall scenery_unregister(long scenery_index)
 {
@@ -430,7 +426,7 @@ void __stdcall scenery_unregister(long scenery_index)
     }
 }
 
-// Advances the scenery's animation by a tick; true when that has more than one frame.
+/* Advance one tick. Return true when a clip has multiple frames and needs a late update. */
 // @retail 0x10a2f0
 bool __stdcall scenery_advance_animation(long scenery_index)
 {
@@ -507,7 +503,8 @@ struct s_scenery_graph_view
 struct s_physics_node_matrices;
 bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index);
 
-// Tells whether placed scenery has physics shapes, or one collision shape in every variant of its regions.
+/* Scenery must belong to a cluster. Without physics shapes, each variant in the tested model regions
+   must have one collision shape. */
 // @retail 0x10a520
 bool scenery_has_collision_surfaces(long object_index)
 {
@@ -555,7 +552,6 @@ bool scenery_has_collision_surfaces(long object_index)
 	return result;
 }
 
-// Takes scenery that is being removed out of the table that surfaces look up.
 // @retail 0x10a240
 void __stdcall scenery_on_removal(long scenery_index)
 {

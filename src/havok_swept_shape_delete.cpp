@@ -1,6 +1,5 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the deleting destructor of the object
-// that holds a reference (0x2dbc40), which frees it with tag 0x22.
+// The deleting destructor frees the swept shape with allocation tag 0x22 after releasing the child.
 #include "havok_swept_shape.h"
 
 // @retail 0x2dbf90 deleting c_havok_swept_shape

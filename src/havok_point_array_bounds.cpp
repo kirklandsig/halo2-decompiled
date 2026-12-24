@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the bounding box of a strided array
-// of points.
+// This query finds the axis-aligned bounds of points stored at a fixed byte stride.
 #include <xmmintrin.h>
 
 struct s_havok_point_array_bounds
@@ -19,8 +18,8 @@ inline float havok_point_bounds_min(float a, float b)
 	return a < b ? a : b;
 }
 
-// the box starts as the first point (fourth float 0) and grows to take in
-// every point, stride bytes apart
+// The first point must be readable even when the count is zero. Both corners keep a zero
+// in their fourth component.
 // @retail 0x2fe730
 void __cdecl havok_compute_strided_point_bounds(const void *points, long count, long stride, void *output)
 {

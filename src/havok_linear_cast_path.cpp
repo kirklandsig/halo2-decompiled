@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): setting a vector together with its
-// length, and a word.
+// A linear cast stores its displacement, travel distance and tolerance together.
+// Only the three spatial components contribute to the distance.
 #include <xmmintrin.h>
 
 class c_havok_linear_cast_path

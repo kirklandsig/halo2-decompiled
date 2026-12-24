@@ -1,7 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): an object holding two arrays of
-// four-byte values: its destructor, which gives back the storage each array
-// owns.
+// A shape list description releases the storage it owns for child pointers and collision filters.
+// Both arrays use four bytes per entry. The high bit of the capacity marks unowned storage.
 #include "havok_referenced_objects.h"
 
 struct s_havok_list_description_array
@@ -30,13 +29,13 @@ public:
 	~c_havok_list_description_storage();
 };
 
-// Groups the list user value with the arrays of child pointers and filters released on destruction.
+// The description holds the list's user value followed by the two arrays.
 // @retail 0x2fdf00
 c_havok_list_description_storage::~c_havok_list_description_storage()
 {
 }
 
-// destroys one object in place, as a callback
+// The cleanup callback destroys the description in place and leaves its memory to the caller.
 // @retail 0x2fdf90
 void __cdecl havok_shape_list_release_description(c_havok_list_description_storage *object)
 {

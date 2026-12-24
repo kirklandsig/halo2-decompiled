@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* HAVOK_COMPONENT_COLLISION_DAMAGE.CPP: the damage of a havok component's collisions */
+/* The damage that the collisions of an object do: to the object itself, to the objects it hits and to
+   breakable surfaces of the level. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,7 +12,7 @@
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define MAXIMUM_COLLISIONS 16
 
-/* s_object_definition.flags (H2EK: does not cause collision damage) */
+/* a flag of s_object_definition: the object does no collision damage */
 #define OBJECT_NO_COLLISION_DAMAGE_BIT 5
 
 struct s_damage_owner
@@ -51,8 +52,9 @@ struct s_model_materials_view
 	long material_count;
 };
 
-/* a collision with the world, kept until all of the component's contacts
-   have been seen */
+/* A hit on a fixed or keyframed object, kept until all contacts of the component have been seen.
+   other_object_index is the object that was hit and object_index the one that hit it. speed_a and speed_b are
+   impulses: the strongest one with the world so far, and that of this contact. */
 struct s_world_collision
 {
 	point3f position;
@@ -90,8 +92,8 @@ PRIVATE inline real havok_rigid_body_clamped_mass(hkRigidBody *body)
 	return MAX(1.0f, body->m_motion->getMass());
 }
 
-/* a contact's impulse, for the share its rigid body has in the mass of the
-   component */
+/* A contact's impulse times the share that its rigid body has in the mass of the component. A body counts as
+   at least 1. */
 PRIVATE inline real contact_effective_impulse(s_havok_component const *component,
 	s_havok_component_element48 const *contact, real total_mass)
 {
@@ -101,7 +103,11 @@ PRIVATE inline real contact_effective_impulse(s_havok_component const *component
 		(1.0f / total_mass) * impulse;
 }
 
-// Weighs contacts by body mass, assigns damage credit and applies damage to objects and breakable surfaces.
+// Finds the strongest contacts of an object with the world (the level, or a fixed or keyframed body) and with
+// an object that can do collision damage, and does the damage that follows. Nothing happens while the bodies
+// are at rest, shortly after all physics was rebuilt (havok_is_rebuild_recent), or to a biped that stands
+// firmly. A recent impact adds its speed to the speeds and impulses here. At most 16 breakable surfaces and
+// 16 fixed or keyframed objects are hit, and their damage comes last.
 // @retail 0x1d96d0
 void havok_component_apply_collision_damage(long component_index)
 {
@@ -170,8 +176,7 @@ void havok_component_apply_collision_damage(long component_index)
 			total_mass += mass;
 		}
 
-		/* the strongest contact with the world, and with an object that can
-		   cause collision damage */
+		/* the strongest contact with the world, and with an object that can do collision damage */
 		real world_impulse = 0.0f;
 		real object_impulse = 0.0f;
 		long other_index = NONE;
@@ -256,7 +261,7 @@ void havok_component_apply_collision_damage(long component_index)
 				world_collision_count++;
 			}
 		}
-		/* hit by a faster object: its owner is held responsible */
+		/* hit by a faster object: that object's owner gets the credit for what happens to this one */
 		if (other_index != NONE)
 		{
 			if (havok_object_get(other_index)->havok_component_index != NONE)
@@ -280,6 +285,7 @@ void havok_component_apply_collision_damage(long component_index)
 				}
 			}
 		}
+		/* object_impulse starts at 0, so the first test always passes, as in the original */
 		if ((world_impulse >= 0.001f || object_impulse >= 0.0f) && !TEST_FIELD_BIT(object->body_depleted) &&
 			definition->model_tag_index != NONE &&
 			((s_model_materials_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes)->material_count > 0)

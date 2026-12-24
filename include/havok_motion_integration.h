@@ -1,21 +1,18 @@
+// A rigid body step advances the centre of mass and orientation from the current velocities.
+// The fourth component of the previous centre stores the distance swept at the motion's radius.
+
 #ifndef HAVOK_MOTION_INTEGRATION_H
 #define HAVOK_MOTION_INTEGRATION_H
-// Havok (third-party physics library): a rigid motion's step: the velocities
-// kept, the position moved by the linear velocity, the rotation turned by the
-// angular velocity (the angle turned kept in the old position's last lane)
-// and normalized, and the transform rebuilt from them. 0x319f70 is the step
-// itself; the motions' other methods (0x31a0d0, 0x31a500, havok_mean_velocity_motion_advance) inline it.
 #include "havok_motion_base.h"
 
-// the factor that starts the angle's product: retail multiplies on the float
-// unit and rounds once, at the store
+// The PC build widens the first factor so the sweep distance rounds only when stored,
+// as it does in the original floating-point calculation.
 #if GAME_BUILD
 #define MOTION_UNROUNDED (double)
 #else
 #define MOTION_UNROUNDED
 #endif
 
-// the game's quaternion normalization (src/havok_quaternion_normalization.cpp)
 struct s_havok_rotation_quaternion
 {
 	__m128 field_0;
@@ -27,11 +24,10 @@ class c_havok_rotation_quaternion
 public:
 	__m128 vector;
 
-	// this = a * b
+	// The result is the quaternion product a * b, in that order.
 	void havok_quaternion_multiply(c_havok_rotation_quaternion const &a, c_havok_rotation_quaternion const &b);
 };
 
-// a quaternion, and a vector it turns (src/havok_quaternion_rotation.cpp)
 struct s_havok_quaternion
 {
 	__m128 v;
@@ -44,21 +40,19 @@ struct s_havok_quaternion_rotated_vector
 	void havok_quaternion_rotate_vector(s_havok_quaternion const &rotation, s_havok_quaternion_rotated_vector const &vector);
 };
 
-// the first three lanes
+// The mask clears the scalar component when angular velocity becomes a quaternion.
 #ifdef MOTION_STEP_LOCAL_MASK
 static __declspec(align(16)) const unsigned long g_havok_motion_xyz_mask[4] = {0xffffffff, 0xffffffff, 0xffffffff, 0};
 #else
 extern __declspec(align(16)) const unsigned long g_havok_motion_xyz_mask[4];
 #endif
 
-// all four lanes set to one value
 inline __m128 havok_motion_broadcast_scalar(float value)
 {
 	__m128 single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// a vector turned by a rotation matrix
 inline __m128 havok_motion_rotate_vector(s_havok_motion_rotation_matrix const &rotation, __m128 const &vector)
 {
 	__m128 z = _mm_mul_ps(rotation.column[2], _mm_shuffle_ps(vector, vector, 0xaa));
@@ -67,7 +61,6 @@ inline __m128 havok_motion_rotate_vector(s_havok_motion_rotation_matrix const &r
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-// a vector worked on in place; its lanes are reached by reference
 struct s_havok_motion_vector
 {
 	__m128 v;
@@ -92,11 +85,9 @@ inline s_havok_motion_vector &havok_motion_as_vector(__m128 &v)
 	return *(s_havok_motion_vector *)&v;
 }
 
-// the step's methods, for a class with the fields of 0x3114d0 and the
-// velocities kept in saved_40 and saved_50: havok_motion_integrate_pose keeps the
-// velocities, moves the position and turns and normalizes the rotation,
-// rebuilding its matrix; havok_motion_step_with_matrix then takes the transform's position from
-// the rotation matrix, havok_motion_step_with_quaternion from the quaternion
+// Sphere and diagonal motions save both velocities for interpolation and normalize the new rotation.
+// Both steps recover the body origin by subtracting the rotated local centre from the world centre.
+// One rotates the offset with the matrix and the other uses the quaternion directly.
 #define MOTION_STEP_319F70 \
 	__forceinline void havok_motion_integrate_pose(float const *step) \
 	{ \

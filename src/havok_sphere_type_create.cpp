@@ -1,6 +1,5 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): creates a radius-only object from its
-// description.
+// The sphere type descriptor uses this factory to allocate a sphere from its radius settings.
 #include "havok_shape_base.h"
 
 class c_havok_allocated_sphere : public c_havok_rounded_shape_base
@@ -11,7 +10,6 @@ public:
 	c_havok_allocated_sphere(s_havok_rounded_primitive_settings const &info);
 };
 
-// Creates a sphere from its description, as an operation of its type descriptor.
 // @retail 0x2df400
 c_havok_allocated_sphere *__cdecl havok_sphere_type_create(s_havok_rounded_primitive_settings const &info)
 {

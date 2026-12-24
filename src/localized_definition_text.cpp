@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* LOCALIZED_DEFINITION_TEXT.CPP: the text of a definition in the current language */
+/* Campaign levels and multiplayer maps store their text in eight languages.
+   These lookups return pointers into the definition for the current language. */
 
 #include "base_definitions.h"
 #include <xtl.h>

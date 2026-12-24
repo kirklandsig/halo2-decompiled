@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* PACKED_GAME_RESULTS.CPP: packing settings into tagged records (0x1c59a0..0x1c62e0):
-   each record starts with a 'b...' tag and ends with the matching 'e...'
-   tag, and the records are byte packed */
+/* Packs the results of a game (the 'grs' record) and of a finished campaign level (the 'clc' record) for
+   the upload to the online service. Every record starts with a 'b...' tag and ends with the matching 'e...'
+   tag, and has no padding between its fields. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -64,7 +64,7 @@ struct s_block20
 	dword unknown[8];
 };
 
-/* six shorts, at an odd place in s_pgd_source */
+/* The 12 bytes that identify a player, as shorts because they start at offset 2 of s_pgd_source. */
 struct s_shorts6
 {
 	short unknown[6];
@@ -120,7 +120,7 @@ struct s_block104
 	dword unknown[0x41];
 };
 
-/* nine entries of 0x20 bytes, which the 'grs' writer copies whole, nine times */
+/* Nine names of 0x20 bytes. packed_grs_write copies all nine, nine times over, as the original does. */
 struct s_block20x9
 {
 	s_block20 entries[9];
@@ -232,8 +232,7 @@ struct s_packed_clc
 
 #pragma pack(pop)
 
-/* the empty records (the writers below with no source), which the record
-   writers inline */
+/* The next two make empty records, as packed_con_write and packed_pap_write do without a source. */
 static inline void packed_con_clear(s_packed_con *packed)
 {
 	memset(packed, 0, sizeof(s_packed_con));
@@ -248,6 +247,8 @@ static inline void packed_pap_clear(s_packed_pap *packed)
 	packed->end = 'epap';
 }
 
+/* Packs the rules of the game's variant; the limits, respawn time and weapons have a record of their own
+   inside, 'uvr'. */
 // @retail 0x1c5e10
 void packed_vr_write(s_vr_source const *source, s_packed_vr *packed)
 {
@@ -267,6 +268,7 @@ void packed_vr_write(s_vr_source const *source, s_packed_vr *packed)
 	packed->end = 'egvr';
 }
 
+/* Packs a player's colors, model and emblem. Without a source the record is empty but has its tags. */
 // @retail 0x1c5e80
 void packed_pap_write(s_pap_source const *source, s_packed_pap *packed)
 {
@@ -286,6 +288,7 @@ void packed_pap_write(s_pap_source const *source, s_packed_pap *packed)
 	packed->end = 'epap';
 }
 
+/* Packs a player's controller settings. Without a source the record is empty but has its tags. */
 // @retail 0x1c61c0
 void packed_con_write(s_con_source const *source, s_packed_con *packed)
 {
@@ -303,6 +306,8 @@ void packed_con_write(s_con_source const *source, s_packed_con *packed)
 	packed->begin = 'bcon';
 	packed->end = 'econ';
 }
+
+/* Packs what a session knows of a player: name, appearance, clan, team and levels. */
 // @retail 0x1c5ed0
 void packed_pcn_write(s_pcn_source const *source, s_packed_pcn *packed)
 {
@@ -324,6 +329,7 @@ void packed_pcn_write(s_pcn_source const *source, s_packed_pcn *packed)
 	packed->end = 'epcn';
 }
 
+/* Packs a player of the game with the place and score the player reached. */
 // @retail 0x1c5fa0
 void packed_pgd_write(s_pgd_source const *source, s_packed_pgd *packed)
 {
@@ -338,6 +344,7 @@ void packed_pgd_write(s_pgd_source const *source, s_packed_pgd *packed)
 	packed->end = 'egpd';
 }
 
+/* Packs a player profile. Without a source the record is empty but has its tags. */
 // @retail 0x1c6210
 void packed_ppr_write(s_ppr_source const *source, s_packed_ppr *packed)
 {
@@ -358,7 +365,9 @@ void packed_ppr_write(s_ppr_source const *source, s_packed_ppr *packed)
 	packed->begin = 'bppr';
 	packed->end = 'eppr';
 }
-/* the local player profiles in the player slots (globals.h) */
+
+/* The start of an entry of g_player_slots, with the profile of its player. Flag 0x10 is set while the
+   player is signed in. */
 struct s_player_slot_profile
 {
 	dword flags;
@@ -411,17 +420,20 @@ inline s_player_slot_profile *local_profile_slot_get(long index)
 	return slot;
 }
 
-PRIVATE __forceinline long player_slot_copy_active_profile(s_player_slot_profile const *arg_0, s_ppr_source *arg_1)
+/* Copies the profile of a signed-in player and returns its index, or NONE when nobody is signed in. */
+PRIVATE __forceinline long player_slot_copy_active_profile(s_player_slot_profile const *slot, s_ppr_source *destination)
 {
-    long local_0 = NONE;
-    if (arg_0 && (arg_0->flags & 0x10))
+    long copied_index = NONE;
+    if (slot && (slot->flags & 0x10))
     {
-        *arg_1 = arg_0->profile;
-        local_0 = arg_0->profile_index;
+        *destination = slot->profile;
+        copied_index = slot->profile_index;
     }
-    return local_0;
+    return copied_index;
 }
 
+/* Packs the end of a campaign level with the profiles of the four player slots. The bytes that no field
+   writes stay 0xcd. size is 0x2651 here and in packed_grs_write, although neither record has that size. */
 // @retail 0x1c5ca0
 void packed_clc_write(s_clc_source const *source, s_packed_clc *packed)
 {
@@ -442,8 +454,8 @@ void packed_clc_write(s_clc_source const *source, s_packed_clc *packed)
 		s_player_slot_profile *slot = local_profile_slot_get(index);
 
 		s_ppr_source profile;
-		long local_0 = player_slot_copy_active_profile(slot, &profile);
-		if (local_0 == NONE)
+		long profile_index = player_slot_copy_active_profile(slot, &profile);
+		if (profile_index == NONE)
 			packed_ppr_clear(&packed->profiles[index]);
 		else
 			packed_ppr_write(&profile, &packed->profiles[index]);
@@ -451,9 +463,10 @@ void packed_clc_write(s_clc_source const *source, s_packed_clc *packed)
 	packed->end = 'eclc';
 }
 
-/* the 'sta' record: 16 'pst' records of text, then a table of pairs and 16
-   names. Each text is copied with a fixed count of 45 characters, whatever
-   room its source and destination have (as retail does). */
+/* The source of the 'sta' record, the statistics of 16 players: counts, medals and 45 texts for each, then
+   a table of pairs for every two players and 16 names. packed_sta_write copies 45 characters of every text,
+   although a text has room for 7 in its source and for 16 in the record. A text therefore runs on into the
+   ones after it, which are then written over it in turn. The original does the same. */
 struct s_sta_text_source
 {
 	byte flag;
@@ -519,7 +532,7 @@ struct s_packed_sta
 
 #pragma pack(pop)
 
-/* a count, then that many shorts */
+/* Writes a count and then that many shorts. */
 static inline void packed_shorts_write(long *packed_count, short *packed, short const *source, long count)
 {
 	long i;
@@ -531,6 +544,7 @@ static inline void packed_shorts_write(long *packed_count, short *packed, short 
 	}
 }
 
+/* Packs the statistics of the 16 players. */
 // @retail 0x1c6010
 void packed_sta_write(s_sta_source const *source, s_packed_sta *packed)
 {
@@ -565,8 +579,7 @@ void packed_sta_write(s_sta_source const *source, s_packed_sta *packed)
 	packed->end = 'esta';
 }
 
-/* the top record, 'grs' (0x150bc bytes, filled with 0xcd first) */
-
+/* The result of one team. */
 struct s_grs_entry_source
 {
 	byte has_participants;
@@ -583,6 +596,7 @@ struct s_mac_address
 	byte address[6];
 };
 
+/* One machine of the session. */
 struct s_grs_mac_source
 {
 	s_mac_address mac;
@@ -593,6 +607,7 @@ struct s_grs_mac_source
 	byte unknowna;
 };
 
+/* The results of a game, as online_result_upload_game_results gets them. */
 struct s_grs_source
 {
 	byte unknown0000[4];
@@ -685,6 +700,9 @@ struct s_packed_grs
 
 #pragma pack(pop)
 
+/* Packs the results of a game: the playlist, the rules, the players, the teams, the statistics, the events,
+   the controller settings of the local players and the machines. The record has 0x150bc bytes, and those
+   that no field writes stay 0xcd. */
 // @retail 0x1c59a0
 void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 {

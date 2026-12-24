@@ -1,9 +1,7 @@
 // @flags /O2 /Gr
-/* CHARACTER_TAG_ACCESSORS.CPP: the accessors of an actor's character tag
-   (include/character_tag_accessors.h). Each walks the character and the
-   characters it inherits from, and returns the first non-empty block's
-   element: the first, the one the actor's variant picks, or the one keyed
-   by a weapon, grenade type or object definition */
+/* The accessors of a character tag (include/character_tag_accessors.h). Each goes through the character and
+   the ones it inherits from until it finds what it looks for: a block that is not empty, or in a keyed block
+   the element for a weapon, a grenade type or a vehicle. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -15,7 +13,8 @@
 
 void *character_grenade_settings_get(long character_index, short grenade_type);
 
-/* the elements of the character's first block (+0x34; its first byte holds flags) */
+/* The character's general settings; the first byte holds flags. Like the next six, it gives 0 if neither the
+   character nor any that it inherits from has the block. */
 // @retail 0x1e4990
 long character_general_settings_get(long character_index)
 {
@@ -36,7 +35,7 @@ long character_general_settings_get(long character_index)
 	return result;
 }
 
-/* the character's values per difficulty */
+/* the values per difficulty that squad_get_character_substitution_chance uses to replace the character */
 // @retail 0x1e49d0
 long character_get_difficulty_values(long character_index)
 {
@@ -57,7 +56,6 @@ long character_get_difficulty_values(long character_index)
 	return result;
 }
 
-/* the elements of the character's block at +0x3c (read by the damage code) */
 // @retail 0x1e4a10
 long character_vitality_settings_get(long character_index)
 {
@@ -78,7 +76,6 @@ long character_vitality_settings_get(long character_index)
 	return result;
 }
 
-/* the elements of the character's block at +0x5c (read by the path transitions) */
 // @retail 0x1e4a50
 long character_movement_settings_get(long character_index)
 {
@@ -99,7 +96,7 @@ long character_movement_settings_get(long character_index)
 	return result;
 }
 
-/* the elements of the character's block at +0xb4 (two durations in seconds) */
+/* two durations in seconds */
 // @retail 0x1e4a90
 long character_get_player_stare_delays(long character_index)
 {
@@ -120,7 +117,6 @@ long character_get_player_stare_delays(long character_index)
 	return result;
 }
 
-/* the character's vehicle properties */
 // @retail 0x1e4ad0
 long character_vehicle_settings_get(long character_index)
 {
@@ -141,7 +137,6 @@ long character_vehicle_settings_get(long character_index)
 	return result;
 }
 
-/* the elements of the character's block at +0xc4 */
 // @retail 0x1e4b10
 long character_taunt_settings_get(long character_index)
 {
@@ -162,8 +157,10 @@ long character_taunt_settings_get(long character_index)
 	return result;
 }
 
-/* the actor's element of its character's variant block 0: the one its
-   variant picks (block index 10), else the default one, else the first */
+/* This and the next nine get an actor's element of one of the variant_blocks: the one that the actor's
+   variant picks or, if it picks none, the variant's default. Without a variant, or when the block has no such
+   element, it is the first. NULL if neither the character nor any that it inherits from has the block. Here:
+   the settings for swarms (block 0). */
 // @retail 0x1e4b50
 void *actor_get_character_swarm_settings(long actor_index)
 {
@@ -197,8 +194,7 @@ void *actor_get_character_swarm_settings(long actor_index)
 	return result;
 }
 
-/* the actor's element of its character's variant block 2: the one its
-   variant picks (block index 0), else the default one, else the first */
+/* the settings for crouching (block 2) */
 // @retail 0x1e4be0
 void *actor_get_character_crouch_settings(long actor_index)
 {
@@ -232,8 +228,7 @@ void *actor_get_character_crouch_settings(long actor_index)
 	return result;
 }
 
-/* the actor's element of its character's variant block 4: the one its
-   variant picks (block index 1), else the default one, else the first */
+/* the settings for evasion (block 4) */
 // @retail 0x1e4c70
 void *actor_get_character_evasion_settings(long actor_index)
 {
@@ -267,8 +262,7 @@ void *actor_get_character_evasion_settings(long actor_index)
 	return result;
 }
 
-/* the actor's element of its character's variant block 5: the one its
-   variant picks (block index 2), else the default one, else the first */
+/* the settings for taking cover (block 5) */
 // @retail 0x1e4d10
 void *actor_get_character_cover_settings(long actor_index)
 {
@@ -302,8 +296,7 @@ void *actor_get_character_cover_settings(long actor_index)
 	return result;
 }
 
-/* the actor's element of its character's variant block 7: the one its
-   variant picks (block index 3), else the default one, else the first */
+/* the settings for tracking a target (block 7) */
 // @retail 0x1e4db0
 void *actor_get_character_tracking_settings(long actor_index)
 {
@@ -337,8 +330,7 @@ void *actor_get_character_tracking_settings(long actor_index)
 	return result;
 }
 
-/* the actor's element of its character's variant block 8: the one its
-   variant picks (block index 4), else the default one, else the first */
+/* the settings for searching (block 8) */
 // @retail 0x1e4e50
 void *actor_get_character_search_settings(long actor_index)
 {
@@ -372,8 +364,7 @@ void *actor_get_character_search_settings(long actor_index)
 	return result;
 }
 
-/* the actor's element of its character's variant block 6: the one its
-   variant picks (block index 5), else the default one, else the first */
+/* the settings for retreat (block 6) */
 // @retail 0x1e4ef0
 void *actor_get_character_retreat_settings(long actor_index)
 {
@@ -407,8 +398,7 @@ void *actor_get_character_retreat_settings(long actor_index)
 	return result;
 }
 
-/* the actor's element of its character's variant block 3: the one its
-   variant picks (block index 6), else the default one, else the first */
+/* the settings for melee attacks (block 3) */
 // @retail 0x1e4f90
 void *actor_get_character_melee_settings(long actor_index)
 {
@@ -442,8 +432,7 @@ void *actor_get_character_melee_settings(long actor_index)
 	return result;
 }
 
-/* the actor's element of its character's variant block 1: the one its
-   variant picks (block index 7), else the default one, else the first */
+/* the range of seconds that the wait behavior lasts (block 1) */
 // @retail 0x1e5030
 void *actor_get_character_wait_range(long actor_index)
 {
@@ -477,8 +466,7 @@ void *actor_get_character_wait_range(long actor_index)
 	return result;
 }
 
-/* the actor's element of its character's variant block 9: the one its
-   variant picks (block index 8), else the default one, else the first */
+/* the settings for idle animations (block 9) */
 // @retail 0x1e50c0
 void *actor_get_idle_animation_settings(long actor_index)
 {
@@ -512,8 +500,7 @@ void *actor_get_idle_animation_settings(long actor_index)
 	return result;
 }
 
-/* the element of the actor's character's second weapon-keyed block for a
-   weapon tag */
+/* the firing patterns of the actor's character for a weapon tag, or NULL */
 // @retail 0x1e5300
 void *actor_get_character_weapon_extra(long actor_index, long weapon_tag_index)
 {
@@ -539,7 +526,7 @@ done:
 	return result;
 }
 
-/* the actor's character's properties for the weapon it holds */
+/* the settings of the actor's character for the weapon that the actor holds, or NULL */
 // @retail 0x1e5240
 void *actor_get_current_weapon_settings(long actor_index)
 {
@@ -551,7 +538,7 @@ void *actor_get_current_weapon_settings(long actor_index)
 	return result;
 }
 
-/* the actor's character's properties for a weapon tag */
+/* the settings of the actor's character for a weapon tag, or NULL */
 // @retail 0x1e5280
 void *actor_get_character_weapon_settings(long actor_index, long weapon_tag_index)
 {
@@ -579,7 +566,7 @@ done:
 	return result;
 }
 
-/* the actor's character's properties for its unit's grenade type */
+/* the settings of the actor's character for the type of grenade its unit has selected, or NULL */
 // @retail 0x1e5380
 void *actor_get_current_grenade_settings(long actor_index)
 {
@@ -596,7 +583,6 @@ void *actor_get_current_grenade_settings(long actor_index)
 	return result;
 }
 
-/* a character's properties for a grenade type */
 // @retail 0x1e53e0
 void *character_grenade_settings_get(long character_index, short grenade_type)
 {
@@ -625,7 +611,6 @@ done:
 
 struct s_actor_looking_properties;
 
-/* a character's looking properties */
 // @retail 0x1e5160
 s_actor_looking_properties *character_looking_settings_get(long character_index)
 {
@@ -646,9 +631,9 @@ s_actor_looking_properties *character_looking_settings_get(long character_index)
 	return result;
 }
 
-/* the actor's situation entry of its character: the second when it has a
-   target (+0x26c), the third at +0x86 level 4 or more, the fourth at level
-   1 or less, else the first */
+/* The perception settings of the actor's character for its situation: the second entry in a vehicle, the
+   third at alert state 4 or more, the fourth at alert state 1 or less, else the first. An entry that the
+   block is too short for is passed over. */
 // @retail 0x1e51a0
 void *actor_get_character_situation_entry(long actor_index)
 {
@@ -683,8 +668,8 @@ void *actor_get_character_situation_entry(long actor_index)
 	return result;
 }
 
-/* the actor's character's element for an object definition (the tag index of
-   the object's definition) */
+/* the settings of the actor's character for a vehicle, by the tag index of the vehicle's definition, or
+   NULL */
 // @retail 0x1e5450
 s_tag_element *actor_get_character_vehicle_entry(long actor_index, long definition_index)
 {

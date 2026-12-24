@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): inserting an interval's two endpoints
-// into a sorted list of endpoints, returning where each one went.
+// The sweep inserts a box on one axis and returns the slots of both endpoints.
+
 #include "havok_growable_array.h"
 
 struct s_havok_sweep_endpoint
@@ -17,8 +17,8 @@ struct s_havok_sweep_axis
 		unsigned short *first_slot, unsigned short *second_slot);
 };
 
-// the list starts with an endpoint lower than any other, so neither search
-// runs off its start
+// A low sentinel stops both backward searches. For equal values, the new upper endpoint
+// goes before existing entries and the new lower endpoint goes after them.
 // @retail 0x2e0f80
 void s_havok_sweep_axis::havok_sweep_axis_insert_interval(long unused, long id, unsigned short low, unsigned short high,
 	unsigned short *first_slot, unsigned short *second_slot)

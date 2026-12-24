@@ -1,3 +1,4 @@
+// Havok uses these services to open files and set up its two standard text outputs at startup.
 #ifndef HAVOK_STREAM_SERVICES_H
 #define HAVOK_STREAM_SERVICES_H
 #include "havok_reference_base.h"
@@ -12,10 +13,12 @@ public:
 	REFERENCED_NEW_2D88A0(0x13)
 	virtual void initialize() { callback_empty(); }
 };
+
 class c_havok_debug_writer;
+
 class c_havok_stream_writer;
 
-// The stateless factory has three operations after its deleting destructor.
+// The factory keeps no state. Its three operations follow the deleting destructor in the virtual table.
 class c_havok_file_stream_factory : public c_havok_reference_base
 {
 public:
@@ -25,7 +28,7 @@ public:
 	virtual c_havok_stream_writer *open_writer(char const *name);
 };
 
-// Existing prefix view used by the stream-pair constructor.
+// The standard outputs use only the first part of the factory interface.
 class c_havok_standard_stream_factory : public c_sized_reference_base
 {
 public:
@@ -33,7 +36,7 @@ public:
 };
 void __cdecl havok_service_free(void *object);
 
-// Retail table 0x411d20: deleting destructor and the two stream accessors.
+// The virtual table at 0x411d20 contains the deleting destructor followed by the two stream accessors.
 class c_havok_standard_streams : public c_sized_reference_base
 {
 public:

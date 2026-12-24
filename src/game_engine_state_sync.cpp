@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* GAME_ENGINE_STATE_SYNC.CPP: the update of the fields every game engine's globals
-   entity has (game_engine_entity_definitions.cpp): the team mapping, the
-   current state, whether the game finished, the current round and the
-   round timer */
+/* How the state that all multiplayer engines share goes over the network, as a part of the entity that
+   holds the state of the match (game_engine_entity_definitions.cpp). An update has five parts, each sent
+   only when it changed: bit 0 the teams, 1 the state of the round, 2 the end of the game, 3 the round
+   number, 4 the round timer. */
 
 #include "base_definitions.h"
 #include "bitstream.h"
@@ -10,7 +10,6 @@
 #include "game_engine_globals_update.h"
 #include <string.h>
 
-/* string_length_limited, src/string_length_limited.cpp */
 unsigned long string_length_limited(char const *string, unsigned long size);
 
 static inline char *string_copy_bounded(char *destination, char const *source, long size)
@@ -28,8 +27,8 @@ static inline char *string_append_bounded(char *destination, char const *source,
 	return destination;
 }
 
-/* the names of the fields an update holds (the flags are tested as masks
-   1 to 4, as retail does, so the team mapping is never named) */
+/* Writes the names of the parts of an update into a text. The original tests the bit numbers 1 to 4 as if
+   they were masks, so the names do not fit the parts, and the teams are never named. */
 // @retail 0xa49b0
 void game_engine_globals_describe_update(c_game_engine_entity_definition const *definition, dword const *flags,
 	unsigned long size, char *buffer)
@@ -46,6 +45,8 @@ void game_engine_globals_describe_update(c_game_engine_entity_definition const *
 		string_append_bounded(buffer, "round-timer:", size);
 }
 
+/* Writes the requested parts that fit and adds the bits of those written to written. reserve_bits must stay
+   free after them. Returns false if there is no room for the update at all. */
 // @retail 0xa4ab0
 bool game_engine_globals_write_update(c_game_engine_entity_definition const *definition, long reserve_bits, dword requested, dword *written,
 	s_game_engine_globals_update const *update, s_bitstream *stream)
@@ -79,6 +80,7 @@ bool game_engine_globals_write_update(c_game_engine_entity_definition const *def
 			stream_write_checked(stream, update->current_round, 5);
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, 4, "round-timer-exists"))
+			/* one more, so that a timer of NONE fits into the unsigned number */
 			stream_write_checked(stream, update->round_timer + 1, 16);
 		flags_writer_end(&writer);
 		*written |= writer.written;
@@ -87,6 +89,9 @@ bool game_engine_globals_write_update(c_game_engine_entity_definition const *def
 	return update_space_available;
 }
 
+/* Reads an update and adds the bits of the parts it held to read. Returns false if its teams cannot be right:
+   teams that play must have been present, teams that were present must be selectable and those must be in the
+   first mask, and each designator needs a team from 0 to 7. */
 // @retail 0xa4e20
 bool game_engine_globals_read_update(c_game_engine_entity_definition const *definition, s_game_engine_globals_update *update, s_bitstream *stream, dword *read)
 {
@@ -132,6 +137,7 @@ bool game_engine_globals_read_update(c_game_engine_entity_definition const *defi
 		update->round_state = (byte)bitstream_read_number(stream, 2);
 		mask |= 2;
 	}
+	/* the same as stream_read_bit twice, written this way to match the original's code */
 	long end = stream->size_in_bytes << 3;
 	long position = stream->bit_position;
 	bool present = false;

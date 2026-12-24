@@ -1,3 +1,5 @@
+/* The surfaces of a collision BSP as a shape collection of Havok (third-party physics library): each surface
+   is a child shape, which is built in the caller's storage when it is needed. */
 #ifndef COUNTED_SHAPE_COLLECTION_H
 #define COUNTED_SHAPE_COLLECTION_H
 
@@ -6,12 +8,14 @@
 struct c_vertex_shape;
 struct transform4x3f;
 
+/* a surface of the collision BSP */
 struct s_count_entry
 {
 	dword unknown0;
 	dword flags;
 };
 
+/* the collision BSP, with the number of its surfaces */
 struct s_count_owner
 {
 	byte unknown00[0x28];
@@ -19,13 +23,12 @@ struct s_count_owner
 	s_count_entry *entries;
 };
 
-
 struct s_shape_four_values
 {
 	volatile real x, y, z, w;
 };
 
-// Both collections store two four-component bounds vectors at +0x10.
+// A collection with a fixed box as its bounds: the center at +0x10 and the half extents at +0x20.
 struct bounded_shape_collection : c_havok_shape_collection
 {
 	long user_value;
@@ -44,7 +47,8 @@ struct bounded_shape_collection : c_havok_shape_collection
 
 typedef char assert_bounded_shape_extent[sizeof(bounded_shape_collection) == 0x30 ? 1 : -1];
 
-// The first shape built at collision_bsp_construct_shapes also retains its source at +0xc.
+// The collection of the surfaces of a collision BSP, which it keeps at +0xc. The keys of the children are the
+// surface indices. The last surface is left out of the count if bit 4 of its flags is set.
 struct c_count_interface : bounded_shape_collection
 {
 	long shape_value;

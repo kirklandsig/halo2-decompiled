@@ -1,4 +1,7 @@
 // @flags /O2 /Ob1 /Gr
+// The party host searches for a match using the party's levels and bandwidth.
+// It shares the search progress and the chosen destination with the rest of the party.
+
 #include "base_definitions.h"
 #include "session_states.h"
 #include "party_and_match_sessions.h"
@@ -42,21 +45,26 @@ struct s_matchmaking_join_details
 	dword common_group_id[3];
 };
 
-void matchmaking_leave_match_session(c_session_state_matchmaking *arg_0);
-long network_session_get_language(c_network_game_session *arg_0);
-s_session_id *network_session_get_id(c_network_game_session *arg_0);
-bool network_session_host_set_data49cc(c_network_game_session *arg_0, const dword *arg_1);
-bool session_search_start(s_session_search *arg_0, long arg_1, long arg_2, long arg_3,
-	long arg_4, long arg_5, long arg_6, long arg_7, const s_search_team_identity *arg_8, long arg_9);
-bool session_search_select(s_session_search *arg_0, s_search_session *arg_1);
-void session_search_get_progress(s_session_search *arg_0, long *arg_1, long *arg_2, long *arg_3, long *arg_4);
-void session_property_value_set_kind1(s_session_property_value *arg_0, long arg_1, long arg_2, long arg_3, long arg_4);
-bool __stdcall network_session_join(c_network_game_session *arg_0, long arg_1, long arg_2,
-	const XNKID *arg_3, const XNKEY *arg_4, const s_session_member_identity *arg_5,
-	long arg_6, const dword *arg_7, const long *arg_8, const long *arg_9,
-	bool arg_10, long arg_11, const s_session_id *arg_12, const void *arg_13);
+void matchmaking_leave_match_session(c_session_state_matchmaking *context);
+long network_session_get_language(c_network_game_session *session);
+s_session_id *network_session_get_id(c_network_game_session *session);
+bool network_session_host_set_data49cc(c_network_game_session *session, const dword *data);
+bool session_search_start(s_session_search *search, long hopper_index, long party_size, long average_level,
+	long highest, long lowest, long down_rate, long up_rate, const s_search_team_identity *team, long language);
+bool session_search_select(s_session_search *search, s_search_session *selected);
 
-// Runs the search, asks the best session found to admit the party, or goes back when time is up.
+// Progress includes the current and last search steps, the number of sessions found (n)
+// and the total number of public players in those sessions (users).
+void session_search_get_progress(s_session_search *search, long *step, long *end, long *n, long *users);
+void session_property_value_set_kind1(s_session_property_value *out, long step, long end, long n, long users);
+
+bool __stdcall network_session_join(c_network_game_session *session, long network_mode, long use_lan,
+	const XNKID *session_id, const XNKEY *session_key, const s_session_member_identity *host,
+	long player_count, const dword *identities, const long *levels, const long *ratings,
+	bool reserve, long timeout, const s_session_id *party_id, const void *details);
+
+// The host waits for the previous match to close before it asks the best candidate to reserve places.
+// An empty search or a timeout sends the party back to the choice between hosting and joining.
 // @retail 0x70ea0
 bool matchmaking_update_search(c_session_state_matchmaking *state)
 {
@@ -105,6 +113,7 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 					data.host_downstream_bandwidth = players->first;
 					data.host_upstream_bandwidth = players->second;
 					data.median_round_trip_time = *(long *)((byte *)state + 0xa60);
+					// The request uses seconds and the timeout uses milliseconds.
 					data.search_time = (long)time(NULL) - state->search_epoch_time;
 					memcpy(data.common_group_id, players->common, sizeof(data.common_group_id));
 					s_session_id id = *network_session_get_id(session);
@@ -143,11 +152,12 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 				network_session_set_mode(session, 6);
 				result = true;
 			}
-			long local_12, local_13, local_14, local_15;
+			// Each search step widens the range of player levels that can match.
+			long step, step_limit, matches, public_players;
 			session_search_get_progress((s_session_search *)&state->is_search_active,
-				&local_12, &local_13, &local_14, &local_15);
+				&step, &step_limit, &matches, &public_players);
 			s_session_property_value property;
-			session_property_value_set_kind1(&property, local_12, local_13, local_14, local_15);
+			session_property_value_set_kind1(&property, step, step_limit, matches, public_players);
 			network_session_host_set_data49cc(session, (const dword *)&property);
 		}
 	}

@@ -1,11 +1,9 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): bringing the objects kept for a
-// doubly wrapped collection's children up to date (havok_tree_agent_update_filter), through a
-// description of the inner wrapper.
+// Havok updates collision filters for the children of a collection inside two shape wrappers.
 #include "havok_bounded_pair_agent.h"
 #include "havok_tree_agent_filter.h"
 
-// Refreshes the child agents for the first wrapped shape with the two bodies in reverse order.
+// The tree agent takes the collection second. The inner wrapper keeps the outer body's placement and key.
 // @retail 0x2f9e40
 void c_havok_bounded_pair_agent::havok_reversed_welder_update_filter(s_havok_tree_body_view const *description, s_havok_tree_type_view **other, s_havok_tree_filter_context const *context)
 {

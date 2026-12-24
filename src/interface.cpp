@@ -1,6 +1,6 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* INTERFACE.CPP: the interface game system (its entries sit in the game
-   system table at 0x441500) and the interface tags of the globals tag */
+/* The interface callbacks in g_game_subsystem_callback_table set up the HUD, first-person weapons
+   and mission objectives. The globals tag supplies the interface assets shared across maps. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -15,14 +15,12 @@ void first_person_users_reset_all(void);
 void first_person_users_detach_all(void);
 void text_set_style(long font, long style, long justification, dword flags, color4f const *color, color4f const *field_24);
 
-/* hs_game_evaluators.cpp */
+/* Campaign scripts reveal and complete objectives in this array. */
 extern long *g_mission_objective_states;
 
-/* shader_external_vector.cpp: the second global colour pointer */
 struct s_default_color_view;
 extern s_default_color_view *g_color_argb_black;
 
-// Initializes the hud, the first person weapons and the mission objectives.
 // @retail 0x13e5c7
 void interface_start_parts(void)
 {
@@ -31,6 +29,7 @@ void interface_start_parts(void)
 	mission_objectives_init();
 }
 
+// Each new map starts with all five objectives hidden and the default text colors restored.
 // @retail 0x13e5d6
 void interface_initialize_for_new_map(void)
 {
@@ -60,7 +59,7 @@ struct s_interface_globals_view
 	s_interface_tag_reference *interface_tags;
 };
 
-// Returns the tag that the globals list for the given kind of interface asset.
+// The caller supplies a valid slot in the interface tag list. Slot 6 holds the HUD settings.
 // @retail 0x13e615
 long interface_globals_tag_at(short asset_kind)
 {

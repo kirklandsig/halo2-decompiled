@@ -1,4 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
+// Shape measurements follow nested transforms and collect width limits across child shapes.
+// Each shape kind supplies its own estimate of the distance from the origin to its outer edge.
+
 #include "havok_shape_extents.h"
 
 struct s_extent_bounds
@@ -51,7 +54,8 @@ PRIVATE __forceinline real extent_length(__m128 vector)
 #define EXTENT_MIN(a, b) ((a) > (b) ? (b) : (a))
 #define EXTENT_MAX(a, b) ((a) > (b) ? (a) : (b))
 
-// Walks transformed child shapes to estimate a radius and update the smallest and largest widths.
+// A list passes each child the radius returned by the previous one. Most primitive shapes
+// replace that radius, so the final result can be smaller than an earlier child's radius.
 // @retail 0x182d90
 real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius,
 	s_extent_transform const *transform, real *minimum, real *maximum)
@@ -67,16 +71,18 @@ real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius
 	{
 		s_extent_transform combined;
 		combined.compose(&local, (s_extent_transform *)data->vectors);
-		c_extent_shape *local_1 = data->shape_parameter.nested;
-		result = havok_shape_accumulate_extents(local_1, radius, &combined, minimum, maximum);
+		c_extent_shape *nested_shape = data->shape_parameter.nested;
+		result = havok_shape_accumulate_extents(nested_shape, radius, &combined, minimum, maximum);
 	}
 	else if (shape->shape_kind() == 9)
 	{
+		// Each entry adds its fourth component to the local distance from the origin.
+		// This case ignores the accumulated transform.
 		for (long i = 0; i < data->shape_parameter.count; i++)
 		{
-			__m128 const *local_3 = data->vectors + i;
-			real extent = extent_length(*local_3);
-			extent += local_3->m128_f32[3];
+			__m128 const *entry = data->vectors + i;
+			real extent = extent_length(*entry);
+			extent += entry->m128_f32[3];
 			if (extent > result) result = extent;
 			*minimum = EXTENT_MIN(*minimum, extent * 2.0f);
 			*maximum = EXTENT_MAX(*maximum, extent * 2.0f);
@@ -114,6 +120,7 @@ real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius
 		{
 			switch (shape->shape_kind())
 			{
+			// Kind 4 uses the radius for the lower width limit and the diameter for the upper limit.
 			case 4:
 				{
 					result = data->shape_parameter.radius + extent_length(local.rows[3]);
@@ -165,6 +172,7 @@ real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius
 					*maximum = EXTENT_MAX(*maximum, width);
 				}
 				break;
+			// Kind 24 uses the longest full side of its local box for both width and reach.
 			case 24:
 				{
 					s_extent_transform identity;

@@ -1,52 +1,57 @@
+// @flags /O2 /arch:SSE /Gr
+/* The last step in planning a grenade throw: the trajectory. actor_update_weapon_fire then carries the
+   throw out. */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "real_math_types.h"
-// @flags /O2 /arch:SSE /Gr
 
-void *actor_get_current_grenade_settings(long arg_0);
-bool actor_solve_grenade_trajectory(short arg_0, point3f const *arg_1, real arg_2, point3f const *arg_3,
-    real const *arg_4, bool arg_5, vector3f *arg_6, real *arg_7, real *arg_8,
-    vector3f *arg_9, real *arg_10);
-bool ai_projectile_path_is_clear(long arg_0, point3f const *arg_1, vector3f const *arg_2,
-    real arg_3, real arg_4, long arg_5, bool arg_6);
+void *actor_get_current_grenade_settings(long actor_index);
+bool actor_solve_grenade_trajectory(short type, point3f const *origin, real speed, point3f const *target,
+    real const *limit, bool alternate, vector3f *direction, real *speed_out, real *time,
+    vector3f *velocity, real *gravity);
+bool ai_projectile_path_is_clear(long actor_index, point3f const *origin, vector3f const *velocity,
+    real flight_time, real gravity, long ignored_object_index, bool is_in_vehicle);
 
-// Saves a clear grenade trajectory and its target and gives the actor one second to throw.
+// Works out a throw from where the actor looks out to the target point. When the way is clear, saves the
+// throw and its target and gives the actor one second to carry it out. The target's vehicle does not count
+// as an obstacle.
 // @retail 0x1ffa30
-bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *arg_1, long arg_0, long arg_2, long arg_3, bool arg_4)
+bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *target_point, long actor_index, long prop_index, long target_vehicle, bool tracks_target)
 {
-    bool local_10 = false;
-    s_actor_view *local_0 = actor_get(arg_0);
-    byte *local_1 = (byte *)actor_get_current_grenade_settings(arg_0);
-    point3f local_2;
-    if (arg_1->output_index != NONE)
+    bool result = false;
+    s_actor_view *actor = actor_get(actor_index);
+    byte *grenade_settings = (byte *)actor_get_current_grenade_settings(actor_index);
+    point3f target_position;
+    if (target_point->output_index != NONE)
     {
-        if (!path_node_point_to_world(arg_1->output_index, &arg_1->point, &local_2))
-            local_2 = arg_1->point;
+        if (!path_node_point_to_world(target_point->output_index, &target_point->point, &target_position))
+            target_position = target_point->point;
     }
     else
-        local_2 = arg_1->point;
-    if (local_1)
+        target_position = target_point->point;
+    if (grenade_settings)
     {
-        point3f local_3 = *(point3f *)((byte *)local_0 + 0x22c);
-        vector3f local_4;
-        real local_5;
-        real local_6;
-        vector3f local_7;
-        real local_8;
-        if (actor_solve_grenade_trajectory(*(short *)(local_1 + 4), &local_3, *(real *)(local_1 + 0x14),
-            &local_2, NULL, false, &local_4, &local_5, &local_6, &local_7, &local_8) &&
-            ai_projectile_path_is_clear(arg_0, &local_3, &local_7, local_6, local_8, arg_3, local_0->vehicle_index != NONE))
+        point3f origin = *(point3f *)((byte *)actor + 0x22c);
+        vector3f direction;
+        real speed;
+        real flight_time;
+        vector3f velocity;
+        real gravity;
+        if (actor_solve_grenade_trajectory(*(short *)(grenade_settings + 4), &origin, *(real *)(grenade_settings + 0x14),
+            &target_position, NULL, false, &direction, &speed, &flight_time, &velocity, &gravity) &&
+            ai_projectile_path_is_clear(actor_index, &origin, &velocity, flight_time, gravity, target_vehicle, actor->vehicle_index != NONE))
         {
-            *(short *)((byte *)local_0 + 0x7c4) = g_game_time_globals->ticks_per_second;
-            *(s_path_node_position *)((byte *)local_0 + 0x7d0) = *arg_1;
-            *(long *)((byte *)local_0 + 0x7e0) = arg_2;
-            *(long *)((byte *)local_0 + 0x7e4) = arg_3;
-            *(vector3f *)((byte *)local_0 + 0x7e8) = local_4;
-            *(real *)((byte *)local_0 + 0x7f4) = local_5;
-            *(bool *)((byte *)local_0 + 0x7c6) = false;
-            *(bool *)((byte *)local_0 + 0x7cc) = arg_4;
-            local_10 = true;
+            *(short *)((byte *)actor + 0x7c4) = g_game_time_globals->ticks_per_second;
+            *(s_path_node_position *)((byte *)actor + 0x7d0) = *target_point;
+            *(long *)((byte *)actor + 0x7e0) = prop_index;
+            *(long *)((byte *)actor + 0x7e4) = target_vehicle;
+            *(vector3f *)((byte *)actor + 0x7e8) = direction;
+            *(real *)((byte *)actor + 0x7f4) = speed;
+            *(bool *)((byte *)actor + 0x7c6) = false;
+            *(bool *)((byte *)actor + 0x7cc) = tracks_target;
+            result = true;
         }
     }
-    return local_10;
+    return result;
 }

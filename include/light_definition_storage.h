@@ -1,3 +1,6 @@
+/* Object shadows share a light definition. For each object, object_shadow_render adjusts
+   the width and the near and far distances of the light to fit the object's bounds. */
+
 #ifndef LIGHT_DEFINITION_STORAGE_H
 #define LIGHT_DEFINITION_STORAGE_H
 
@@ -9,6 +12,7 @@ struct s_light_definition_defaults
     dword flags;
     short kind;
     byte unknown06[0x1a];
+    /* The cone stores width, height relative to width, angle in radians, then near and far distances. */
     real cone[5];
     byte unknown34[0x24];
     real values58[8];
@@ -23,8 +27,7 @@ struct s_light_definition_defaults
     byte unknowna4[8];
     real valueac;
     byte unknownb0[0x2c];
-    /* the light's own shader: its tag group and index, both zero in the start values (no shader), as
-       light_apply_shader_constants reads them. verified at 0x47fe7c */
+    /* The tag group and index start at zero, so light_apply_shader_constants skips the light's own shader. */
     dword shader_tag;
     long shader_index;
 };

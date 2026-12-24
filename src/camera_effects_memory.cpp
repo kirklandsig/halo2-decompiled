@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* CAMERA_EFFECTS_MEMORY.CPP: a lifecycle callback (entry 49, initialize) */
+/* the memory of the camera effects of camera_effects.cpp */
 
 #include "base_definitions.h"
 #include "game_state_memory.h"
@@ -7,7 +7,8 @@
 
 s_game_speed *g_camera_effects_globals;
 
-// Allocates the state of the screen fades, flashes, shakes and rumble in the game state memory.
+// Reserves the state of the screen fade and of the flashes, kicks and shakes in the game state memory. It is
+// called once at startup.
 // @retail 0x153870
 void camera_effects_allocate(void)
 {

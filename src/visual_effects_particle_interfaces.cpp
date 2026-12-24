@@ -1,9 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* VISUAL_EFFECTS_PARTICLE_INTERFACES.CPP: the interfaces the particle code
-   reads particle ('prt3') and particle model ('PRTM') tags through;
-   particle_get_tag_interface picks one by a tag's group and points it at the tag
-   (g_particle_tag_interface for particles, g_particle_model_tag_interface for particle models). Named to link
-   after unknown_*.cpp, which keeps 0x73360 matching. */
+/* The two interfaces through which the particle code reads its tags: one for particles ('prt3'), which are
+   drawn as sprites, and one for particle models ('PRTM'). particle_get_tag_interface picks one by the group
+   of a tag and points it at the tag. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,6 +9,11 @@
 #include "particle_render_passes.h"
 #include "particle_tag_views.h"
 
+/* What both kinds of tag offer. v0 and v1 are the group and index of the impact effect, v2 and v3 those of
+   the death effect, and v4 and v5 are NONE for both kinds. The particle_system functions give the systems
+   that each particle carries. v12 to v16 are flags of the tag: v12 the first material variant is used, v13
+   the particle dies at rest, v14 on a surface and v15 on an object; v16 is flag 12. The names are string
+   ids. */
 class c_particle_definition_interface
 {
 public:
@@ -40,7 +43,7 @@ public:
 	s_interface_definition *definition;
 };
 
-/* a particle model ('PRTM'): its vtable is at 0x453598 */
+/* a particle model ('PRTM') */
 class c_particle_model_interface : public c_particle_definition_interface
 {
 public:
@@ -72,7 +75,7 @@ public:
 	}
 };
 
-/* a particle ('prt3'): its vtable is at 0x4535f0 */
+/* a particle ('prt3') */
 class c_particle_interface : public c_particle_definition_interface
 {
 public:
@@ -103,6 +106,7 @@ public:
 		return (s_particle_tag_view *)definition;
 	}
 };
+
 c_particle_model_interface g_particle_model_tag_interface;
 c_particle_interface g_particle_tag_interface;
 
@@ -141,28 +145,25 @@ long c_particle_model_interface::v5()
 	return NONE;
 }
 
-/* how many particle systems the particle model attaches */
 // @retail 0x224d30
 long c_particle_model_interface::particle_system_count()
 {
 	return model()->particle_system_count;
 }
 
-/* how many names the particle model's names block holds */
 // @retail 0x224d50
 long c_particle_model_interface::name_count()
 {
 	return model()->name_count;
 }
 
-/* the particle model's names (string ids) */
 // @retail 0x224d60
 long const *c_particle_model_interface::names()
 {
 	return model()->names;
 }
 
-/* the shader reference of the tag the particle model renders */
+/* The shader belongs to the tag that holds the geometry of the particle model. */
 // @retail 0x224d70
 long const *c_particle_model_interface::shader_reference()
 {
@@ -171,7 +172,8 @@ long const *c_particle_model_interface::shader_reference()
 	return render_tag->shader_reference;
 }
 
-/* draws a particle system of the particle model */
+/* Draws the particles at one location of a system in a shader pass: c is the stage and d the pass within it.
+   The system and the location are addresses. */
 // @retail 0x224d90
 void c_particle_model_interface::render(long particle_system, long particle_location, long c, long d)
 {
@@ -208,28 +210,25 @@ bool c_particle_model_interface::v16()
 	return TEST_FIELD_BIT(definition->flag12);
 }
 
-/* whether the particle model's color is multiplied */
 // @retail 0x224330
 bool c_particle_model_interface::multiplied()
 {
 	return TEST_FIELD_BIT(definition->multiplied);
 }
 
-/* whether the particle model is tinted */
 // @retail 0x224340
 bool c_particle_model_interface::tinted()
 {
 	return TEST_FIELD_BIT(definition->tinted);
 }
 
-/* a particle model has no function range: always 1 */
+/* The largest size that the size curve gives. A particle model has no such curve, so it is always 1. */
 // @retail 0x224da0
 real c_particle_model_interface::function_maximum()
 {
 	return 1.0f;
 }
 
-/* points the interface at a tag */
 // @retail 0x2243a0
 void c_particle_model_interface::initialize(long index)
 {
@@ -267,35 +266,31 @@ long c_particle_interface::v5()
 	return NONE;
 }
 
-/* how many particle systems the particle attaches */
 // @retail 0x224250
 long c_particle_interface::particle_system_count()
 {
 	return particle()->particle_system_count;
 }
 
-/* how many names the particle's names block holds */
 // @retail 0x224280
 long c_particle_interface::name_count()
 {
 	return particle()->name_count;
 }
 
-/* the particle's names (string ids) */
 // @retail 0x224290
 long const *c_particle_interface::names()
 {
 	return particle()->names;
 }
 
-/* the particle's shader reference */
 // @retail 0x2242a0
 long const *c_particle_interface::shader_reference()
 {
 	return particle()->shaders;
 }
 
-/* draws a particle system of the particle */
+/* The same as for a particle model, with sprites. */
 // @retail 0x2242b0
 void c_particle_interface::render(long particle_system, long particle_location, long c, long d)
 {
@@ -337,7 +332,7 @@ bool c_particle_interface::tinted()
 	return TEST_FIELD_BIT(definition->tinted);
 }
 
-/* the larger end of the particle's function range */
+/* The larger end of the range of the size curve. */
 // @retail 0x224350
 real c_particle_interface::function_maximum()
 {
@@ -350,14 +345,12 @@ void c_particle_interface::initialize(long index)
 	definition = (s_interface_definition *)g_tag_instances[index & 0xffff].data;
 }
 
-/* a particle system the particle model attaches */
 // @retail 0x224d40
 s_effect_particle_system_definition *c_particle_model_interface::particle_system_at(long index)
 {
 	return &model()->system_entries[index];
 }
 
-/* a particle system the particle attaches */
 // @retail 0x224260
 s_effect_particle_system_definition *c_particle_interface::particle_system_at(long index)
 {

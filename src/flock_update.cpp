@@ -1,10 +1,13 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
+/* The update of one flock: it adds members over time, steers them and removes the ones that are done. */
+
 #include "base_definitions.h"
 #include "x87_round.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "actor_shared_records.h"
 
+/* A flock. active_spawn_mask has a bit for each spawn point that lies in an active cluster. */
 struct s_flock_update_state
 {
 	short field_0;
@@ -24,6 +27,7 @@ struct s_flock_update_state
 	byte field_26[2];
 };
 
+/* the flock's definition in the scenario; spawn_rate is in members per second */
 struct s_flock_population_definition
 {
 	short level_section_index;
@@ -49,6 +53,7 @@ struct s_flock_member_object_view
 	short flock_member_offset;
 };
 
+/* The flock data of a member. can_steer is set while its object is active. */
 struct s_flock_member_activity
 {
 	long field_0;
@@ -69,80 +74,85 @@ struct s_flock_member_iterator
 
 struct s_flock_object;
 extern s_record_pool *g_ai_flock_pool;
-bool flock_update_activity(long arg_0);
-long __stdcall flock_spawn_member(long arg_0);
-void flock_update_nearby_players(long arg_0);
-s_flock_object *flock_member_iterator_next(s_flock_member_iterator *arg_0);
-void flock_member_update_steering(long arg_0, long arg_1);
-void __stdcall object_request_deletion(long arg_0);
+bool flock_update_activity(long flock_index);
+long __stdcall flock_spawn_member(long flock_datum_index);
+void flock_update_nearby_players(long flock_index);
+s_flock_object *flock_member_iterator_next(s_flock_member_iterator *iterator);
+void flock_member_update_steering(long flock_index, long member_object_index);
+void __stdcall object_request_deletion(long object_index);
 
-__forceinline short flock_random_spawn_delay(short arg_0, short arg_1)
+// A random number of ticks from minimum up to, but not including, maximum. It advances the game's
+// deterministic random seed.
+__forceinline short flock_random_spawn_delay(short minimum, short maximum)
 {
-	dword local_0 = g_random_seeds->deterministic_seed * 0x19660d + 0x3c6ef35f;
-	g_random_seeds->deterministic_seed = local_0;
-	return arg_0 + (short)(((g_random_seeds->deterministic_seed >> 16) * (arg_1 - arg_0)) >> 16);
+	dword next_seed = g_random_seeds->deterministic_seed * 0x19660d + 0x3c6ef35f;
+	g_random_seeds->deterministic_seed = next_seed;
+	return minimum + (short)(((g_random_seeds->deterministic_seed >> 16) * (maximum - minimum)) >> 16);
 }
 
-// Updates activity, spawns members up to the limit, steers active members and removes expired ones.
+// Updates a flock of the loaded structure bsp. An active flock gets a new member from time to time until it
+// has its maximum; the wait after each is 1 to 1.5 times the interval that spawn_rate gives (one second if
+// none is set). Active members are steered. Those marked for deletion go, and a member that has been inactive
+// for three seconds is marked.
 // @retail 0x293b30
-void flock_update(long arg_0)
+void flock_update(long flock_index)
 {
-	s_flock_update_state *local_0 = &((s_flock_update_state *)g_ai_flock_pool->data)[arg_0 & 0xffff];
-	s_scenario_flock_update_view *local_1 = (s_scenario_flock_update_view *)g_scenario;
-	if (local_0->definition_index >= 0 && local_0->definition_index < local_1->flock_count)
+	s_flock_update_state *flock = &((s_flock_update_state *)g_ai_flock_pool->data)[flock_index & 0xffff];
+	s_scenario_flock_update_view *scenario = (s_scenario_flock_update_view *)g_scenario;
+	if (flock->definition_index >= 0 && flock->definition_index < scenario->flock_count)
 	{
-		s_flock_population_definition *local_2 = &local_1->flocks[local_0->definition_index];
-		if (local_2->level_section_index == g_scenario_loaded_structure)
+		s_flock_population_definition *definition = &scenario->flocks[flock->definition_index];
+		if (definition->level_section_index == g_scenario_loaded_structure)
 		{
-			if (flock_update_activity(arg_0))
+			if (flock_update_activity(flock_index))
 			{
-				if (local_0->spawn_delay_ticks > 0)
-					local_0->spawn_delay_ticks--;
-				if (local_0->active_spawn_mask > 0 && local_0->member_count < local_2->maximum_member_count &&
-					local_0->spawn_delay_ticks <= 0 && local_0->can_spawn)
+				if (flock->spawn_delay_ticks > 0)
+					flock->spawn_delay_ticks--;
+				if (flock->active_spawn_mask > 0 && flock->member_count < definition->maximum_member_count &&
+					flock->spawn_delay_ticks <= 0 && flock->can_spawn)
 				{
-					real local_3 = 1.0f;
-					if (local_2->spawn_rate > 0.0f)
-						local_3 = local_2->spawn_rate;
-					if (flock_spawn_member(arg_0) != NONE)
+					real members_per_second = 1.0f;
+					if (definition->spawn_rate > 0.0f)
+						members_per_second = definition->spawn_rate;
+					if (flock_spawn_member(flock_index) != NONE)
 					{
-						long local_4 = game_time_seconds_to_ticks(1.0f / local_3);
-						short local_5 = (short)((3 * local_4) / 2);
-						local_0->spawn_delay_ticks = flock_random_spawn_delay((short)local_4, local_5);
+						long minimum_delay = game_time_seconds_to_ticks(1.0f / members_per_second);
+						short maximum_delay = (short)((3 * minimum_delay) / 2);
+						flock->spawn_delay_ticks = flock_random_spawn_delay((short)minimum_delay, maximum_delay);
 					}
 				}
 			}
-			if (local_0->member_count > 0)
+			if (flock->member_count > 0)
 			{
-				flock_update_nearby_players(arg_0);
-				s_flock_member_iterator local_6;
-				local_6.next_object_index = ((s_flock_update_state *)g_ai_flock_pool->data)[arg_0 & 0xffff].first_member_index;
-				local_6.object_index = NONE;
-				s_flock_member_object_view *local_7;
-				while ((local_7 = (s_flock_member_object_view *)flock_member_iterator_next(&local_6)) != NULL)
+				flock_update_nearby_players(flock_index);
+				s_flock_member_iterator member_iterator;
+				member_iterator.next_object_index = ((s_flock_update_state *)g_ai_flock_pool->data)[flock_index & 0xffff].first_member_index;
+				member_iterator.object_index = NONE;
+				s_flock_member_object_view *member_object;
+				while ((member_object = (s_flock_member_object_view *)flock_member_iterator_next(&member_iterator)) != NULL)
 				{
-					s_flock_member_activity *local_8 = local_7->controller_type == 1 ?
-						(s_flock_member_activity *)((byte *)local_7 + local_7->flock_member_offset) : NULL;
-					if (local_8)
+					s_flock_member_activity *member = member_object->controller_type == 1 ?
+						(s_flock_member_activity *)((byte *)member_object + member_object->flock_member_offset) : NULL;
+					if (member)
 					{
-						if (local_8->is_pending_deletion)
-							object_request_deletion(local_6.object_index);
-						else if (local_8->can_steer)
+						if (member->is_pending_deletion)
+							object_request_deletion(member_iterator.object_index);
+						else if (member->can_steer)
 						{
-							flock_member_update_steering(arg_0, local_6.object_index);
-							local_8->inactive_ticks = 0;
+							flock_member_update_steering(flock_index, member_iterator.object_index);
+							member->inactive_ticks = 0;
 						}
 						else
 						{
-							local_8->inactive_ticks++;
-							if (local_8->inactive_ticks > real_to_long((real)g_game_time_globals->ticks_per_second * 3.0f))
-								local_8->is_pending_deletion = true;
+							member->inactive_ticks++;
+							if (member->inactive_ticks > real_to_long((real)g_game_time_globals->ticks_per_second * 3.0f))
+								member->is_pending_deletion = true;
 						}
 					}
 				}
 			}
 		}
 		else
-			local_0->has_activity = false;
+			flock->has_activity = false;
 	}
 }

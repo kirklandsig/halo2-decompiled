@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* SCENARIO_UNIT_PLAYBACK.CPP: the recorded animations of objects (entries 55.. of the
-   subsystem table at 0x441594) */
+/* Recorded animations drive units with a stream of control inputs. Each playback keeps its own decoder
+   state until the recording ends or the unit disappears. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -12,14 +12,12 @@
 
 s_record_pool *g_unit_recording_playbacks;
 
-// Allocates the pool for recorded animation playback.
 // @retail 0x1fb2f0
 void recorded_animation_allocate_pool(void)
 {
 	g_unit_recording_playbacks = data_new_inlined("recorded animations", 1, sizeof(s_recorded_animation), 0, g_game_state_allocator);
 }
 
-// Enables the recorded animation pool and clears its entries at map start.
 // @retail 0x1fb330
 void recorded_animation_map_begin(void)
 {
@@ -27,16 +25,15 @@ void recorded_animation_map_begin(void)
 	record_pool_release_all(g_unit_recording_playbacks);
 }
 
-// Marks the recorded animation pool invalid when the map ends.
 // @retail 0x1fb350
 void recorded_animation_map_end(void)
 {
 	g_unit_recording_playbacks->valid = false;
 }
 
-/* whether a recorded animation that has not finished plays on the object */
-PRIVATE __forceinline byte *recorded_animation_iterator_next(s_record_pool_iterator *arg_0, s_record_pool *pool);
+PRIVATE __forceinline byte *recorded_animation_iterator_next(s_record_pool_iterator *iterator, s_record_pool *pool);
 
+/* A finished recording can still occupy a slot until the next update. */
 // @retail 0x1fb6f0
 bool recorded_animation_playing(long object_index)
 {
@@ -59,25 +56,25 @@ bool recorded_animation_playing(long object_index)
 	return result;
 }
 
-/* the next datum: the scan reads the iterator's pool and the element reads `pool`, as retail's two
-   pool homes in recorded_animation_update show */
-PRIVATE __forceinline byte *recorded_animation_iterator_next(s_record_pool_iterator *arg_0, s_record_pool *pool)
+/* Scan the iterator's pool for a used slot and read the record from the supplied pool. Written this way
+   to match the original's code. */
+PRIVATE __forceinline byte *recorded_animation_iterator_next(s_record_pool_iterator *iterator, s_record_pool *pool)
 {
-	long local_1 = slot_walk_find_used(arg_0->data, arg_0->index + 1);
-	byte *local_2;
-	if (local_1 != NONE)
+	long slot_index = slot_walk_find_used(iterator->data, iterator->index + 1);
+	byte *record;
+	if (slot_index != NONE)
 	{
-		local_2 = pool->data + pool->size * local_1;
-		arg_0->index = local_1;
-		arg_0->datum_index = (*(short *)local_2 << 16) | local_1;
+		record = pool->data + pool->size * slot_index;
+		iterator->index = slot_index;
+		iterator->datum_index = (*(short *)record << 16) | slot_index;
 	}
 	else
 	{
-		arg_0->index = pool->maximum_count;
-		arg_0->datum_index = NONE;
-		local_2 = 0;
+		iterator->index = pool->maximum_count;
+		iterator->datum_index = NONE;
+		record = 0;
 	}
-	return local_2;
+	return record;
 }
 
 // @retail 0x1fb760
@@ -107,7 +104,7 @@ s_recorded_animation *recorded_animation_find(long *datum_index, long object_ind
 	return result;
 }
 
-/* the frames (at 30 a second) the object's recorded animation has played */
+/* Convert the remaining ticks to frames at 30 frames per second. */
 // @retail 0x1fb4c0
 long recorded_animation_get_frames(long object_index)
 {
@@ -124,7 +121,7 @@ long recorded_animation_get_frames(long object_index)
 	return result;
 }
 
-/* the codecs of each recording version (1..4) */
+/* Recording versions 1 through 4 select codecs by a zero-based index. */
 extern s_recorded_animation_version const *const g_recorded_animation_versions_table[4] =
 {
 	&g_recorded_animation_legacy_version,
@@ -133,7 +130,7 @@ extern s_recorded_animation_version const *const g_recorded_animation_versions_t
 	&g_recorded_animation_current_version
 };
 
-/* a cutscene recording of the scenario (0x34 bytes) */
+/* Each scenario cutscene recording occupies 0x34 bytes. */
 struct s_scenario_recorded_animation
 {
 	byte unknown00[0x20];
@@ -246,7 +243,7 @@ struct s_recorded_animation_object_datum
 	s_recorded_animation_object *object;
 };
 
-/* the object's datum, if the object is a unit (types 0 and 1) */
+/* Only object types 0 and 1 are units. */
 static inline s_recorded_animation_object_datum *recorded_animation_unit_datum_try_and_get(long object_index)
 {
 	s_recorded_animation_object_datum *datum = (s_recorded_animation_object_datum *)datum_get_inlined(g_object_headers, object_index);
@@ -263,8 +260,8 @@ void __stdcall object_request_deletion(long a);
 void unit_apply_control_state(long object_index, void *control);
 void vehicle_set_fixed_motion(long vehicle_index, bool set);
 
-/* advances every recorded animation by a tick; finished ones restore the
-   unit's flags and are deleted, and so is one whose unit is gone */
+/* Apply one tick of controls. On the tick after playback ends, restore the unit flags and release the
+   record. Bit 3 requests deletion of a unit without a player and bit 4 fixes vehicle motion. */
 // @retail 0x1fb510
 void recorded_animation_update(void)
 {

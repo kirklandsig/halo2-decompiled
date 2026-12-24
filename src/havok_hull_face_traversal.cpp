@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): walking from face to face across a
-// hull's triangles, leaving each face by an edge that the point lies outside
-// of, until no edge leads on or a face is reached twice.
+// The penetration hull uses face planes to locate the projection of the origin and to
+// start the search for the edges around the faces to replace.
+
 #include <xmmintrin.h>
 
 struct s_havok_face_walk_stop
@@ -32,7 +32,6 @@ struct s_havok_penetration_hull_face
 	void havok_hull_compute_face_plane();
 };
 
-// a face seen as the plane that narrows an interval
 class c_havok_hull_clipping_plane
 {
 public:
@@ -51,14 +50,14 @@ public:
 	int havok_hull_find_horizon(int *count, s_havok_hull_half_edge const **found, s_havok_penetration_hull_face *face, __m128 const *point);
 };
 
-// the face's plane from its three vertices: the unit normal of the edges'
-// cross product, and the distance along it of the first vertex
+// The cross product of two edges gives the plane normal after normalization.
+// Projecting the first vertex onto that normal gives the signed distance from the origin.
 // @retail 0x30a9d0
 void s_havok_penetration_hull_face::havok_hull_compute_face_plane()
 {
-	__m128 const v1 = *edges[1].vertex;
-	__m128 const a = _mm_sub_ps(*edges[0].vertex, v1);
-	__m128 const b = _mm_sub_ps(v1, *edges[2].vertex);
+	__m128 const second_vertex = *edges[1].vertex;
+	__m128 const a = _mm_sub_ps(*edges[0].vertex, second_vertex);
+	__m128 const b = _mm_sub_ps(second_vertex, *edges[2].vertex);
 	normal = _mm_sub_ps(
 		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xc9), _mm_shuffle_ps(b, b, 0xd2)),
 		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xd2), _mm_shuffle_ps(b, b, 0xc9)));
@@ -75,7 +74,9 @@ void s_havok_penetration_hull_face::havok_hull_compute_face_plane()
 	distance = d;
 }
 
-// Walks across neighboring faces toward the triangle containing the projection of the origin.
+// Cross an edge when the origin projects outside it. For a positive starting distance, skip
+// neighbors below 90 percent of that distance. Stop at a face marked 3 on a previous visit
+// or when no edge qualifies.
 // @retail 0x30aac0
 s_havok_penetration_hull_face *c_havok_penetration_hull::havok_hull_walk_to_projection(s_havok_penetration_hull_face *start)
 {
@@ -124,8 +125,8 @@ s_havok_penetration_hull_face *c_havok_penetration_hull::havok_hull_walk_to_proj
 	return face;
 }
 
-// starts the walk from a face with the whole interval ahead of the point;
-// 2 when the face itself rules the interval out
+// Start with a lower bound of 0.00001 and the largest finite upper bound.
+// Return 2 if the starting projection fails to exceed the lower bound or clipping empties the interval.
 // @retail 0x30abe0
 int c_havok_penetration_hull::havok_hull_find_horizon(int *count, s_havok_hull_half_edge const **found, s_havok_penetration_hull_face *face, __m128 const *point)
 {

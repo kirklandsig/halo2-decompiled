@@ -1,6 +1,6 @@
-/* SIMULATION_WORLD_ENTITIES.H: the simulation world's entity database, as
-   src/simulation_objects.cpp (an entity's object) and src/simulation_relevance.cpp
-   (an entity's relevance to the observers) see it */
+/* The entities of the simulation world, the things that a distributed game keeps alike on all machines. This
+   is what the code that goes from an entity to its object needs of them: the database with its 1024 entities
+   and the registry of their definitions. */
 
 #ifndef SIMULATION_WORLD_ENTITIES_H
 #define SIMULATION_WORLD_ENTITIES_H
@@ -9,8 +9,7 @@
 #include "globals.h"
 #include "simulation_objects.h"
 
-/* the entity definitions (g_simulation_definition_registry, src/simulation_setup.cpp): a count, then
-   one definition per entity type */
+/* the address of the registry (s_entity_definitions): a count, then one definition for each entity type */
 extern long g_simulation_definition_registry;
 
 struct s_entity_definitions
@@ -19,7 +18,8 @@ struct s_entity_definitions
 	c_object_type_definition *definitions[1];
 };
 
-/* an entity in the database (0x20 bytes) */
+/* An entity in the database (0x20 bytes). The low 10 bits of the identifier are its place in the table;
+   object_index is its object in the game, or NONE. */
 struct s_simulation_entity
 {
 	long identifier;
@@ -48,8 +48,7 @@ struct s_simulation_world_view
 	s_simulation_entity_database *database;
 };
 
-/* the entity an index stands for, or none when its salt is stale
-   (src/simulation_objects.cpp) */
+/* Gets the entity with this index, or null if its place in the table now belongs to another entity. */
 s_simulation_entity *simulation_entity_try_get(s_simulation_entity_table *table, long entity_index);
 
 #endif

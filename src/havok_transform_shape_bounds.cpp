@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): copying an object's description
-// out, and passing a call on with the object's transform applied first.
+// A transform shape supplies its description and delegates bounds queries to its child.
+
 #include "havok_shape_extents.h"
 
 struct c_havok_shape_user_value
@@ -31,7 +31,7 @@ public:
 	virtual void slot3() = 0;
 	virtual void slot4() = 0;
 	virtual void slot5() = 0;
-	virtual void slot6(s_extent_transform const *transform, long arg_1, long arg_2) = 0;
+	virtual void slot6(s_extent_transform const *transform, long tolerance, long bounds) = 0;
 };
 
 class c_havok_transform_shape_view
@@ -45,10 +45,9 @@ public:
 	__m128 translation;
 
 	void havok_transform_shape_get_description(s_havok_transform_shape_values *out) const;
-	void havok_transform_shape_get_bounds(s_extent_transform const *transform, long arg_1, long arg_2);
+	void havok_transform_shape_get_bounds(s_extent_transform const *transform, long tolerance, long bounds);
 };
 
-// Copies the user value, child and transform of a transformed shape into a description.
 // @retail 0x2de810
 void c_havok_transform_shape_view::havok_transform_shape_get_description(s_havok_transform_shape_values *out) const
 {
@@ -60,11 +59,11 @@ void c_havok_transform_shape_view::havok_transform_shape_get_description(s_havok
 	out->translation = translation;
 }
 
-// Combines the given transform with its own and asks the child for its bounds under the result.
+// Apply the child's placement first, then the caller's transform, before computing the bounds.
 // @retail 0x2de850
-void c_havok_transform_shape_view::havok_transform_shape_get_bounds(s_extent_transform const *transform, long arg_1, long arg_2)
+void c_havok_transform_shape_view::havok_transform_shape_get_bounds(s_extent_transform const *transform, long tolerance, long bounds)
 {
 	s_extent_transform combined;
 	combined.compose(transform, (s_extent_transform const *)&rotation_x);
-	target->slot6(&combined, arg_1, arg_2);
+	target->slot6(&combined, tolerance, bounds);
 }

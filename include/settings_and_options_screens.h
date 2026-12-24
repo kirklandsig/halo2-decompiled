@@ -1,5 +1,5 @@
-/* SETTINGS_AND_OPTIONS_SCREENS.H: shared types of the screens and lists of
-   src/settings_and_options_screens.cpp */
+/* These menu types support campaign selection and message notifications. The campaign dialog
+   reads the saved game header in the background before resuming play. */
 
 #ifndef SETTINGS_AND_OPTIONS_SCREENS_H
 #define SETTINGS_AND_OPTIONS_SCREENS_H
@@ -8,7 +8,7 @@
 #include "data_array.h"
 #include "screen_widgets.h"
 
-/* an iterator over a list's items (the item, then the data iterator) */
+/* Each step through the list stores the current record in item, or NULL at the end. */
 struct s_list_item_iterator
 {
 	byte *item;
@@ -17,15 +17,17 @@ struct s_list_item_iterator
 
 bool list_item_iterator_next(s_list_item_iterator *iterator);
 
-/* a screen that shows a short text and a bitmap (vtable 0x45bd40; the window
-   channels load it, window_channel_show_notification) */
+/* The window channel calls window_channel_show_notification to show the sender's name and an
+   icon for the message type. The screen's virtual table is at 0x45bd40. */
 class c_notification_screen : public c_ui_screen
 {
 public:
 	c_notification_screen(long a, long b, word user_flags);
 
-	/* shows the text */
+	/* Each update copies the sender's name to the label if the name is present. */
 	virtual void v3();
+
+	/* Opening the screen builds its layout and plays the notification sound. */
 	virtual void v18(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
@@ -35,8 +37,8 @@ public:
 	word text[0x10];
 };
 
-/* a saved game header read in the background (game_state_profile_begin_header_read): the flags the
-   reader sets, its error and its progress */
+/* The menu starts a background read with game_state_profile_begin_header_read. The progress
+   dialog reads the fraction complete here and uses the error code if the read fails. */
 struct s_saved_game_read
 {
 	bool volatile done;
@@ -48,7 +50,7 @@ struct s_saved_game_read
 	real volatile progress;
 };
 
-/* the saved game header it reads (0x1288 bytes) */
+/* The menu needs only the level and difficulty from the 0x1288-byte header to resume the campaign. */
 struct s_saved_game_header
 {
 	byte unknown000[0x148];
@@ -58,18 +60,20 @@ struct s_saved_game_header
 	byte unknown25c[0x1288 - 0x25c];
 };
 
-/* "campaign options list" (vtable 0x45af18): play a new campaign or continue
-   the saved one */
+/* The list offers a new campaign or sign-in. It also offers to resume play when the profile
+   has a saved campaign. The list's virtual table is at 0x45af18. */
 class c_campaign_options_list : public c_ui_item_list
 {
 public:
 	c_campaign_options_list(word user_flags);
 
-	/* waits for the saved game read to stop */
+	/* Closing the list cancels any pending header read and waits for it to stop. */
 	virtual void v2();
-	/* continues the saved game once it has been read */
+
+	/* Once the read finishes, the menu opens the loading screen or shows an error. */
 	virtual void v3();
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+
+	/* This list and c_legalese_acceptance_list share one copy of this method in the original. */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void v20(c_ui_widget *widget, long index);
@@ -84,13 +88,13 @@ public:
 	byte unknown15b8[0x1730 - 0x15b8];
 };
 
-/* the campaign options dialog (vtable 0x458a00) */
+/* The campaign options dialog's virtual table is at 0x458a00. */
 class c_campaign_options_dialog : public c_screen_with_menu
 {
 public:
 	c_campaign_options_dialog(long a, long b, word user_flags);
 
-	/* shows the focused option's description */
+	/* The description follows the option that has focus. */
 	virtual void v3();
 	virtual screen_load_proc get_load_proc();
 

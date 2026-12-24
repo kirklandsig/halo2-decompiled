@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a rotation held as four floats (an
-// axis part and a scalar part), set from a 3x3 rotation matrix held as three
-// columns of four floats.
+// Havok converts a rotation matrix stored in three columns of four floats to a quaternion.
+// The first three components hold the vector part and the last holds the scalar.
+
 #include "havok_components.h"
 #include <math.h>
 
@@ -12,15 +12,17 @@ public:
 	void set(hkRotation const &rotation);
 };
 
+// A positive trace gives the scalar part first. Otherwise the largest diagonal entry gives
+// the largest vector component, which keeps the divisor away from zero.
 // @retail 0x2da2d0
 void c_component_rotation::set(hkRotation const &rotation)
 {
-	// element (row, column) is m[column * 4 + row]
+	// Each column starts four floats after the previous one.
 	float const *m = (float const *)&rotation;
 	float *q = (float *)&value;
 #if GAME_BUILD
-	/* retail keeps the trace, the root and the scale on its float unit and rounds only the four results, each where it
-	   is stored (port/README.md, "Host differences") */
+	/* The PC version uses double precision for the trace, root and scale so that only the stored
+	   components round to float, as in the original. */
 	double const trace = (double)rotation.m_col0(0) + rotation.m_col1(1) + rotation.m_col2(2);
 	if (trace > 0.0)
 	{

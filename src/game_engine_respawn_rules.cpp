@@ -1,14 +1,14 @@
 // @flags /O2 /Gr
-/* GAME_ENGINE_RESPAWN_RULES.CPP: whether a dead player may respawn yet: the game's
-   minimum count of living players (g_current_game_options +0x1b4) against the players
-   alive and the players waiting ahead of this one */
+/* The rules that keep a dead player from respawning: no lives left, as many living players as the options
+   allow (living_player_limit), or a team that would outnumber the smallest one. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
 #include "engine_peer.h"
 
-/* the players (0x21c bytes each), as the respawn checks see them */
+/* A player, as the respawn checks see it. respawn_time is the time of the last death, in ticks since the
+   start of the round. */
 struct s_respawn_player
 {
 	byte unknown00[0x2c];
@@ -22,7 +22,7 @@ struct s_respawn_player
 	byte unknown1b8[0x21c - 0x1b8];
 };
 
-/* the iterator of 0x19f240 */
+/* the iterator of player_iterator_next */
 struct s_respawn_player_iterator
 {
 	s_respawn_player *player;
@@ -47,7 +47,7 @@ static inline bool game_engine_is_team_variant()
 	return result;
 }
 
-// Returns whether a player has no unit and no lives left in a game with limited lives.
+// Returns whether a player is dead with no lives left, in a game with limited lives.
 // @retail 0x15db30
 bool player_is_out_of_lives(long player_index)
 {
@@ -63,7 +63,9 @@ bool player_is_out_of_lives(long player_index)
 	return result;
 }
 
-// Checks whether living players and earlier respawns already fill the available places.
+// Tells whether a dead player must wait because the living players and those who died earlier fill all the
+// places that living_player_limit allows. In a team game only the player's own team counts. Of two players
+// who died at the same time the one with the lower number goes first.
 // @retail 0x15d770
 bool player_respawn_is_queued(long player_index)
 {
@@ -122,6 +124,7 @@ bool player_respawn_is_queued(long player_index)
 	return result;
 }
 
+/* the game options; bit 14 of flags asks for even teams */
 struct s_respawn_options
 {
 	byte unknown00[0x184];
@@ -130,7 +133,9 @@ struct s_respawn_options
 
 bool game_engine_team_has_players(long team);
 
-// Checks whether a respawn must wait to keep the team in balance with the smallest active team.
+// Tells whether a dead player must wait to keep the teams even, if the options ask for it. A team may have as
+// many living players as the smallest team has players still in play, but at least two. Those of the team who
+// died earlier go first.
 // @retail 0x15d920
 bool player_respawn_is_balance_limited(long player_index)
 {

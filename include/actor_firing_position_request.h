@@ -1,9 +1,12 @@
+/* The request an actor makes when it looks for a firing position: what the place must offer, the candidates
+   the search lists, and the search itself (actor_find_firing_position). */
+
 #ifndef ACTOR_FIRING_POSITION_REQUEST_H
 #define ACTOR_FIRING_POSITION_REQUEST_H
 
 #include <string.h>
 
-/* a candidate place firing_position_collect_candidates lists for an actor (0x78 bytes) */
+/* A candidate place that firing_position_collect_candidates lists for an actor. */
 struct s_firing_position_candidate_view
 {
 	byte location[0xc];
@@ -13,7 +16,7 @@ struct s_firing_position_candidate_view
 	byte unknown34[0x78 - 0x34];
 };
 
-/* what the actor looks for (0x758 bytes; the first word is its kind) */
+/* What the actor looks for. s_prop_search is another view of the same bytes. */
 struct s_firing_position_request
 {
 	short type;
@@ -26,7 +29,7 @@ struct s_firing_position_request
 	byte unknown016[0x18 - 0x16];
 	union
 	{
-		/* retail keeps requests 8 byte aligned on the stack */
+		/* The 64-bit member keeps requests 8-byte aligned on the stack, to match the original's code. */
 		__int64 unknown018;
 		struct
 		{
@@ -71,7 +74,7 @@ struct s_firing_position_request
 	byte unknown756[0x758 - 0x756];
 };
 
-/* the defaults of a request (inlined by its users) */
+/* Clears a request and sets its defaults. */
 inline void request_initialize(s_firing_position_request *request)
 {
 	memset(request, 0, sizeof(*request));
@@ -81,7 +84,8 @@ inline void request_initialize(s_firing_position_request *request)
 }
 
 short __stdcall firing_position_collect_candidates(long actor_index, s_firing_position_candidate_view *entries, long maximum_count, s_firing_position_request const *request);
-/* picks the reference the actor should follow, or g_firing_position_none */
+
+/* Picks the firing position the actor should go to, or g_firing_position_none. */
 s_reference actor_find_firing_position(long actor_index, s_firing_position_request const *request, s_firing_position_candidate_view *reported_entry, long *reported_owner, byte *scratch, bool *unknown3);
 
 #endif

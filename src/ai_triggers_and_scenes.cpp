@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* AI_TRIGGERS_AND_SCENES.CPP: the scenario's named ai triggers (0x30 bytes each at
-   +0x248 of g_scenario): a lookup by name and the test whether enough of a
-   trigger's conditions hold for a squad or squad group (outside functions
-   ai script query ai_named_trigger_is_true needs) */
+/* The scenario's ai triggers and scenes. A trigger is a named set of conditions on a squad or squad group;
+   squads change their orders and scripts make decisions by them. A scene is a command script for several
+   actors: the code here finds the best actors for its roles and starts it. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,7 +10,7 @@
 #include "bit_vector.h"
 #include <string.h>
 
-/* a condition of a trigger (0x38 bytes) */
+/* a condition of a trigger (0x38 bytes); s_ai_trigger_condition_parameters has its fields */
 struct s_ai_trigger_condition
 {
 	byte unknown00[0x38];
@@ -35,11 +34,11 @@ struct s_scenario_ai_triggers_view
 	s_ai_trigger *triggers;
 };
 
-/* the triggers that have fired once (ai.cpp) */
+/* one bit for each trigger that has held once */
 extern void *g_ai_trigger_latched_flags;
 
 extern long g_ai_script_context_squad;
-long __stdcall hs_start_expression_thread(long arg_0, bool arg_1);
+long __stdcall hs_start_expression_thread(long expression_index, bool option);
 
 struct s_ai_order_script_reference
 {
@@ -62,19 +61,19 @@ struct s_scenario_ai_order_scripts
 	s_ai_order_script_reference *orders;
 };
 
-// Sets the squad or group as the script context and starts the order script if one is assigned.
+// Starts the script of an order, if it has one, for the squad or squad group of the ai index.
 // @retail 0x291740
-void ai_order_start_script(short arg_0, long arg_1)
+void ai_order_start_script(short order_index, long ai_index)
 {
-	s_scenario_ai_order_scripts *local_0 = (s_scenario_ai_order_scripts *)g_scenario;
-	s_ai_order_script_reference *local_1 = &local_0->orders[arg_0];
-	switch (local_1->script_index)
+	s_scenario_ai_order_scripts *scenario = (s_scenario_ai_order_scripts *)g_scenario;
+	s_ai_order_script_reference *order = &scenario->orders[order_index];
+	switch (order->script_index)
 	{
 	case NONE:
 		break;
 	default:
-		g_ai_script_context_squad = arg_1;
-		hs_start_expression_thread(local_0->scripts[local_1->script_index].root_expression_index, false);
+		g_ai_script_context_squad = ai_index;
+		hs_start_expression_thread(scenario->scripts[order->script_index].root_expression_index, false);
 		break;
 	}
 }
@@ -110,84 +109,88 @@ struct s_ai_scene_character_options
 	s_ai_scene_character_variant *variants;
 };
 
-real vocalization_get_player_weight(long arg_0);
+real vocalization_get_player_weight(long object_index);
 
-// Scores an unused actor for a role, favoring its current variant and choosing an alternative if needed.
+// Scores an actor for a role in a scene. The score is its weight as a speaker near the players, plus 1 if it
+// can stay the character variant that it is. If the role does not allow that variant or another actor of the
+// cast has it, the actor needs another variant of its character that the role allows and nobody has.
+// variant_name gets the variant it plays, and variant_index the model variant to change to, or NONE. The
+// score is 0 for an actor that has no unit, is in the cast already or finds no variant.
 // @retail 0x291800
-real ai_scene_score_candidate(long arg_0, s_ai_scene_role const *arg_1, s_ai_scene_partial_cast const *arg_2,
-	short arg_3, long *arg_4, short *arg_5)
+real ai_scene_score_candidate(long actor_index, s_ai_scene_role const *role, s_ai_scene_partial_cast const *partial_cast,
+	short cast_count, long *variant_name, short *variant_index)
 {
-	real local_0 = 0.0f;
-	s_actor_view *local_2;
-	bool local_3;
-	*arg_4 = 0;
-	*arg_5 = NONE;
-	for (short local_1 = 0; local_1 < arg_3; local_1++)
+	real score = 0.0f;
+	s_actor_view *actor;
+	bool has_current_variant;
+	*variant_name = 0;
+	*variant_index = NONE;
+	for (short i = 0; i < cast_count; i++)
 	{
-		if (arg_2->actor_indices[local_1] == arg_0)
-			goto local_16;
+		if (partial_cast->actor_indices[i] == actor_index)
+			goto done;
 	}
-	local_2 = actor_get(arg_0);
-	if (local_2->unit_index == NONE)
-		goto local_16;
-	long local_17 = arg_1->variant_count;
-	if (local_17 > 0)
+	actor = actor_get(actor_index);
+	if (actor->unit_index == NONE)
+		goto done;
+	long role_variant_count = role->variant_count;
+	if (role_variant_count > 0)
 	{
-		byte *local_4 = (byte *)object_get(local_2->unit_index);
-		long *local_5 = (long *)(local_4 + *(short *)(local_4 + 0x342));
-		if (local_5[0] == NONE)
-			goto local_16;
-		for (short local_6 = 0; local_6 < arg_3; local_6++)
+		byte *unit = (byte *)object_get(actor->unit_index);
+		long *unit_variant = (long *)(unit + *(short *)(unit + 0x342));
+		if (unit_variant[0] == NONE)
+			goto done;
+		for (short j = 0; j < cast_count; j++)
 		{
-			if (arg_2->variant_names[local_6] == local_5[1])
-				goto local_8;
+			if (partial_cast->variant_names[j] == unit_variant[1])
+				goto choose_alternative;
 		}
-		for (short local_7 = 0; local_7 < local_17; local_7++)
+		for (short role_variant_index = 0; role_variant_index < role_variant_count; role_variant_index++)
 		{
-			if (arg_1->variant_names[local_7] == local_5[1])
+			if (role->variant_names[role_variant_index] == unit_variant[1])
 			{
-				*arg_4 = local_5[1];
-				goto local_14;
+				*variant_name = unit_variant[1];
+				goto keep_current;
 			}
 		}
-local_8:
+choose_alternative:
 		{
-			s_ai_scene_character_options *local_9 = (s_ai_scene_character_options *)g_tag_instances[(*(long *)((byte *)local_2 + 0x54)) & 0xffff].bytes;
-			long local_20 = local_9->variant_count;
-			if (local_20 <= 0)
-				goto local_16;
-			for (short local_10 = 0; local_10 < local_17; local_10++)
+			s_ai_scene_character_options *character = (s_ai_scene_character_options *)g_tag_instances[(*(long *)((byte *)actor + 0x54)) & 0xffff].bytes;
+			long character_variant_count = character->variant_count;
+			if (character_variant_count <= 0)
+				goto done;
+			for (short option_index = 0; option_index < role_variant_count; option_index++)
 			{
-				long const *local_21 = &arg_1->variant_names[local_10];
-				for (short local_11 = 0; local_11 < arg_3; local_11++)
+				long const *wanted_name = &role->variant_names[option_index];
+				for (short k = 0; k < cast_count; k++)
 				{
-					if (arg_2->variant_names[local_11] == *local_21)
-						goto local_13;
+					if (partial_cast->variant_names[k] == *wanted_name)
+						goto next_option;
 				}
-				for (short local_12 = 0; local_12 < local_20; local_12++)
+				for (short character_variant_index = 0; character_variant_index < character_variant_count; character_variant_index++)
 				{
-					s_ai_scene_character_variant const *local_19 = &local_9->variants[local_12];
-					if (local_19->casting_name == *local_21)
+					s_ai_scene_character_variant const *character_variant = &character->variants[character_variant_index];
+					if (character_variant->casting_name == *wanted_name)
 					{
-						*arg_4 = local_19->casting_name;
-						*arg_5 = local_19->model_variant_index;
-						local_3 = false;
-						goto local_15;
+						*variant_name = character_variant->casting_name;
+						*variant_index = character_variant->model_variant_index;
+						has_current_variant = false;
+						goto score_actor;
 					}
 				}
-local_13:;
+next_option:;
 			}
-			goto local_16;
+			goto done;
 		}
 	}
-local_14:
-	local_3 = true;
-local_15:
-	local_0 = vocalization_get_player_weight(local_2->unit_index);
-	if (local_3)
-		local_0 += 1.0f;
-local_16:
-	return local_0;
+keep_current:
+	has_current_variant = true;
+score_actor:
+	score = vocalization_get_player_weight(actor->unit_index);
+	if (has_current_variant)
+		score += 1.0f;
+done:
+	return score;
 }
 
 struct s_ai_order_trigger_reference
@@ -211,7 +214,8 @@ struct s_ai_order_transition
 
 bool ai_trigger_is_true(short trigger_index, long squad_index, long squad_group_index);
 
-// Tests whether any or all trigger references satisfy the order change after individual inversions.
+// Tests whether the triggers for a change of orders hold: any of them with combine_mode 0, else all. Each
+// trigger may be inverted.
 // @retail 0x290d90
 bool ai_order_transition_is_triggered(s_ai_order_transition *group, long squad_index, long squad_group_index)
 {
@@ -248,7 +252,8 @@ struct s_scenario_ai_order_table
 	s_ai_order_transition_list *definitions;
 };
 
-// Returns the last qualifying order with its delay in ticks and dialogue choice, or -1 if none qualify.
+// Returns the order to change to, or -1 for none. If several changes are possible the last one counts. ticks
+// gets the delay and value the line of dialogue, counted from 0x6e, or -1 for none.
 // @retail 0x290cd0
 short ai_order_choose_transition(short index, long squad_index, long squad_group_index, short *ticks, short *value)
 {
@@ -274,6 +279,7 @@ short ai_order_choose_transition(short index, long squad_index, long squad_group
 	return (short)result;
 }
 
+// Finds a trigger by its name, in upper or lower case. Returns -1 if there is none.
 // @retail 0x291790
 short ai_trigger_find_by_name(char const *name)
 {
@@ -296,7 +302,8 @@ short ai_trigger_find_by_name(char const *name)
 	return result;
 }
 
-// Tests any or all conditions for a squad or group and remembers success for triggers flagged to stay true.
+// Tests whether a trigger holds for a squad or a group: any of its conditions with combine_mode 0, else all.
+// A trigger with flag 1 that has held once holds from then on.
 // @retail 0x290e20
 bool ai_trigger_is_true(short trigger_index, long squad_index, long squad_group_index)
 {
@@ -341,8 +348,7 @@ bool ai_trigger_is_true(short trigger_index, long squad_index, long squad_group_
 	return triggered;
 }
 
-/* the scenario's scenes (0x18 bytes each at +0x174 of g_scenario): a name, the
-   trigger conditions that start one and its roles */
+/* the scenario's scenes (0x18 bytes each): a name, the triggers that must hold for a start, and the roles */
 struct s_ai_scene_condition
 {
 	byte flags;
@@ -377,7 +383,7 @@ struct s_scenario_ai_scenes_view
 	s_ai_scene *scenes;
 };
 
-/* one assignment of actors to a scene's roles (0x8c bytes) */
+/* one way to give the roles of a scene to actors (0x8c bytes) */
 struct s_ai_scene_assignment
 {
 	long actor_indices[10];
@@ -386,60 +392,62 @@ struct s_ai_scene_assignment
 	short variant_indices[10];
 };
 
-// Tries eligible actors for successive scene roles and saves complete assignments up to the supplied limit.
+// Finds the ways to give the roles of a scene, from role_index on, to actors, until there are maximum_count.
+// Each call tries the actors for one role and calls itself for the next. The role says which of the three ai
+// indices its actor comes from. The reference to the iterator matches the original's code.
 // @retail 0x2919e0
 void __stdcall ai_scene_enumerate_assignments(s_ai_scene *scene, s_ai_scene_assignment *assignments, short *assignment_count, short maximum_count,
 	short role_index, short role_count, long ai_index, long ai_index2, long ai_index3)
 {
-	s_ai_scene_assignment *local_0 = &assignments[*assignment_count];
-	s_ai_scene_role *local_1 = &((s_ai_scene_role *)scene->roles)[role_index];
-	bool local_2 = role_index + 1 >= role_count;
-	long local_3;
-	switch (*(short *)((byte *)local_1 + 4))
+	s_ai_scene_assignment *assignment = &assignments[*assignment_count];
+	s_ai_scene_role *role = &((s_ai_scene_role *)scene->roles)[role_index];
+	bool is_last_role = role_index + 1 >= role_count;
+	long role_ai_index;
+	switch (*(short *)((byte *)role + 4))
 	{
-	case 0: local_3 = ai_index; break;
-	case 1: local_3 = ai_index2; break;
-	case 2: local_3 = ai_index3; break;
+	case 0: role_ai_index = ai_index; break;
+	case 1: role_ai_index = ai_index2; break;
+	case 2: role_ai_index = ai_index3; break;
 	default: return;
 	}
-	if (local_3 == NONE)
+	if (role_ai_index == NONE)
 		return;
-	s_ai_actor_iterator local_4;
-	s_ai_actor_iterator *iterator = &local_4;
+	s_ai_actor_iterator actor_iterator;
+	s_ai_actor_iterator *iterator = &actor_iterator;
 	s_ai_actor_iterator *const &kept = iterator;
-	ai_actor_iterator_new(local_3, kept);
-	while (ai_actor_iterator_next(&local_4))
+	ai_actor_iterator_new(role_ai_index, kept);
+	while (ai_actor_iterator_next(&actor_iterator))
 	{
 		if (*assignment_count >= maximum_count)
 			break;
-		long local_5;
-		short local_6;
-		real local_7 = ai_scene_score_candidate(local_4.actor_index, local_1, (s_ai_scene_partial_cast *)local_0, role_index, &local_5, &local_6);
-		if (local_7 > 0.0f)
+		long variant_name;
+		short variant_index;
+		real score = ai_scene_score_candidate(actor_iterator.actor_index, role, (s_ai_scene_partial_cast *)assignment, role_index, &variant_name, &variant_index);
+		if (score > 0.0f)
 		{
-			local_0->actor_indices[role_index] = local_4.actor_index;
-			local_0->variant_names[role_index] = local_5;
-			local_0->scores[role_index] = local_7;
-			local_0->variant_indices[role_index] = local_6;
-			if (local_2)
+			assignment->actor_indices[role_index] = actor_iterator.actor_index;
+			assignment->variant_names[role_index] = variant_name;
+			assignment->scores[role_index] = score;
+			assignment->variant_indices[role_index] = variant_index;
+			if (is_last_role)
 			{
 				++*assignment_count;
 				if (*assignment_count >= maximum_count)
 					break;
-				local_0 = &assignments[*assignment_count];
-				*local_0 = assignments[*assignment_count - 1];
+				assignment = &assignments[*assignment_count];
+				*assignment = assignments[*assignment_count - 1];
 			}
 			else
 			{
 				ai_scene_enumerate_assignments(scene, assignments, assignment_count, maximum_count, role_index + 1, role_count,
 					ai_index, ai_index2, ai_index3);
-				local_0 = &assignments[*assignment_count];
+				assignment = &assignments[*assignment_count];
 			}
 		}
 	}
 }
 
-/* the actors and the units (local views) */
+/* the fields of the actors, units and models that casting uses */
 struct s_ai_scene_actor
 {
 	byte unknown000[0x18];
@@ -475,7 +483,7 @@ struct s_ai_scene_model
 	s_ai_scene_model_variant *variants;
 };
 
-/* the scenes that have started once (ai.cpp) */
+/* one bit for each scene that has started once */
 extern void *g_ai_scene_started_flags;
 
 long ai_index_resolve_actor(long ai_index);
@@ -483,8 +491,10 @@ bool joint_command_script_start(short squad_index, short script_index, long *act
 void __stdcall ai_scene_enumerate_assignments(s_ai_scene *scene, s_ai_scene_assignment *assignments, short *assignment_count, short maximum_count,
 	short role_index, short role_count, long ai_index, long ai_index2, long ai_index3);
 
-/* starts a scene (by name) with the actors the ai indices name when its
-   trigger conditions hold */
+/* Starts the scene with a given name, with the best of at most 12 ways to give its roles to the actors of the
+   three ai indices. The triggers of the scene are tested for the squad or squad group of the first ai index;
+   flag 1 of such a trigger inverts it. A scene without flag 1 starts only once. An actor gets the model
+   variant that its role needs before the scene starts. */
 // @retail 0x291b40
 bool ai_scene_try_start(long name, short command_script_index, long ai_index, long ai_index2, long ai_index3)
 {
@@ -631,7 +641,8 @@ struct s_ai_trigger_object_header
 
 bool trigger_volume_contains_point(long trigger_volume_index, point3f const *point);
 
-/* tests the player units against a trigger volume */
+/* Tests whether a player's unit is in a trigger volume. The test for all players never succeeds: its result
+   starts as false and is only ever combined with "and". */
 // @retail 0x291670
 bool ai_trigger_has_players_inside(short trigger_volume_index, bool all_players)
 {
@@ -653,13 +664,29 @@ bool ai_trigger_has_players_inside(short trigger_volume_index, bool all_players)
 		else if (inside)
 		{
 			result = inside;
-			goto local_0;
+			goto done;
 		}
 	}
-local_0:
+done:
 	return result;
 }
 
+/* The fields of a condition. The types are:
+   0, 1: at least, at most count_or_tick_limit units
+   2, 3: average health at least, at most value_threshold
+   4: a member is in combat (alert level 7 or more)
+   5: the orders are older than count_or_tick_limit ticks
+   6: never
+   7, 8: the script returns true, false
+   9, 10: any player, all players in the trigger volume
+   11, 12: highest alert level at least, at most count_or_tick_limit
+   13: all members are in position
+   14: all members are in vehicles
+   15: a member has seen a player
+   16, 17: at least, at most count_or_tick_limit members in combat
+   18: a player is within value_threshold of a member
+   19: no player has fired for value_threshold seconds
+   20: the game can be saved */
 struct s_ai_trigger_condition_parameters
 {
 	short condition_type;
@@ -690,158 +717,160 @@ struct s_ai_trigger_squad_state
 	long order_start_time;
 };
 
-bool squad_is_in_position(long arg_0);
-bool squad_is_fully_mounted(long arg_0);
-long hs_evaluate_expression_immediately(long arg_0);
-bool ai_has_player_in_range(long arg_0, real arg_1);
+bool squad_is_in_position(long squad_index);
+bool squad_is_fully_mounted(long squad_index);
+long hs_evaluate_expression_immediately(long expression_index);
+bool ai_has_player_in_range(long ai_index, real distance);
 bool checkpoint_can_save(void);
-long game_time_seconds_to_ticks(real arg_0);
+long game_time_seconds_to_ticks(real seconds);
 
-// Evaluates one condition for a squad, honoring explicit squad or group references and optional inversion.
+// Tests one condition for a squad, or for the squad or group that the condition itself names. The types that
+// look at the members are false while the squad is not set up (flag 4), even if inverted. result is set to
+// true when the condition needs a trigger volume and names none.
 // @retail 0x290f60
-bool ai_squad_condition_is_met(s_ai_trigger_condition *arg_0, long arg_2, bool *arg_1)
+bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long tested_squad_index, bool *result)
 {
-	s_ai_trigger_condition_parameters *local_0 = (s_ai_trigger_condition_parameters *)arg_0;
-	bool local_1 = false;
-	if (local_0->squad_index != NONE)
-		arg_2 = local_0->squad_index;
-	else if (local_0->squad_group_index != NONE)
-		return ai_group_condition_is_met(arg_0, NONE, arg_1);
-	s_ai_trigger_squad_state *local_2 = arg_2 != NONE ? (s_ai_trigger_squad_state *)(g_squads->data + (arg_2 & 0xffff) * 0x98) : NULL;
-	switch (local_0->condition_type)
+	s_ai_trigger_condition_parameters *parameters = (s_ai_trigger_condition_parameters *)condition;
+	bool is_met = false;
+	if (parameters->squad_index != NONE)
+		tested_squad_index = parameters->squad_index;
+	else if (parameters->squad_group_index != NONE)
+		return ai_group_condition_is_met(condition, NONE, result);
+	s_ai_trigger_squad_state *squad = tested_squad_index != NONE ? (s_ai_trigger_squad_state *)(g_squads->data + (tested_squad_index & 0xffff) * 0x98) : NULL;
+	switch (parameters->condition_type)
 	{
 	case 0: case 1: case 2: case 3: case 4: case 6:
 	case 11: case 12: case 13: case 14: case 15: case 16: case 17: case 18:
-		if (!local_2 || !(local_2->state_flags & 4))
-			goto local_6;
+		if (!squad || !(squad->state_flags & 4))
+			goto done;
 		break;
 	}
-	switch (local_0->condition_type)
+	switch (parameters->condition_type)
 	{
 	case 0:
-		if (local_2 && local_2->unit_count >= local_0->count_or_tick_limit)
-			local_1 = true;
+		if (squad && squad->unit_count >= parameters->count_or_tick_limit)
+			is_met = true;
 		else
-			local_1 = false;
+			is_met = false;
 		break;
 	case 1:
-		if (local_2 && local_2->unit_count <= local_0->count_or_tick_limit)
-			local_1 = true;
+		if (squad && squad->unit_count <= parameters->count_or_tick_limit)
+			is_met = true;
 		else
-			local_1 = false;
+			is_met = false;
 		break;
 	case 2:
-		if (local_2 && local_2->average_vitality >= local_0->value_threshold)
-			local_1 = true;
+		if (squad && squad->average_vitality >= parameters->value_threshold)
+			is_met = true;
 		else
-			local_1 = false;
+			is_met = false;
 		break;
 	case 3:
-		if (local_2 && local_2->average_vitality <= local_0->value_threshold)
-			local_1 = true;
+		if (squad && squad->average_vitality <= parameters->value_threshold)
+			is_met = true;
 		else
-			local_1 = false;
+			is_met = false;
 		break;
 	case 4:
-		if (local_2 && (local_2->state_flags & 0x10))
-			local_1 = true;
+		if (squad && (squad->state_flags & 0x10))
+			is_met = true;
 		else
-			local_1 = false;
+			is_met = false;
 		break;
 	case 5:
-		if (local_2 && g_game_time_globals->game_time > local_2->order_start_time + local_0->count_or_tick_limit)
-			local_1 = true;
+		if (squad && g_game_time_globals->game_time > squad->order_start_time + parameters->count_or_tick_limit)
+			is_met = true;
 		else
-			local_1 = false;
+			is_met = false;
 		break;
 	case 6:
 		break;
 	case 7:
-		if (local_2 && local_0->script_index != NONE)
+		if (squad && parameters->script_index != NONE)
 		{
-			s_ai_trigger_script_entry *local_3 = &((s_scenario_ai_order_scripts *)g_scenario)->scripts[local_0->script_index];
-			g_ai_script_context_squad = arg_2 & 0xffff;
-			long local_4 = hs_evaluate_expression_immediately(local_3->root_expression_index);
-			local_1 = *(bool *)&local_4;
+			s_ai_trigger_script_entry *script = &((s_scenario_ai_order_scripts *)g_scenario)->scripts[parameters->script_index];
+			g_ai_script_context_squad = tested_squad_index & 0xffff;
+			long script_result = hs_evaluate_expression_immediately(script->root_expression_index);
+			is_met = *(bool *)&script_result;
 		}
 		else
-			local_1 = false;
+			is_met = false;
 		break;
 	case 8:
-		if (local_2 && local_0->script_index != NONE)
+		if (squad && parameters->script_index != NONE)
 		{
-			s_ai_trigger_script_entry *local_3 = &((s_scenario_ai_order_scripts *)g_scenario)->scripts[local_0->script_index];
-			g_ai_script_context_squad = arg_2 & 0xffff;
-			long local_4 = hs_evaluate_expression_immediately(local_3->root_expression_index);
-			local_1 = !*(bool *)&local_4;
+			s_ai_trigger_script_entry *script = &((s_scenario_ai_order_scripts *)g_scenario)->scripts[parameters->script_index];
+			g_ai_script_context_squad = tested_squad_index & 0xffff;
+			long script_result = hs_evaluate_expression_immediately(script->root_expression_index);
+			is_met = !*(bool *)&script_result;
 		}
 		else
-			local_1 = false;
+			is_met = false;
 		break;
 	case 9:
-		if (local_0->trigger_volume_index != NONE)
-			local_1 = ai_trigger_has_players_inside(local_0->trigger_volume_index, false);
+		if (parameters->trigger_volume_index != NONE)
+			is_met = ai_trigger_has_players_inside(parameters->trigger_volume_index, false);
 		else
-			*arg_1 = true;
+			*result = true;
 		break;
 	case 10:
-		if (local_0->trigger_volume_index != NONE)
-			local_1 = ai_trigger_has_players_inside(local_0->trigger_volume_index, true);
+		if (parameters->trigger_volume_index != NONE)
+			is_met = ai_trigger_has_players_inside(parameters->trigger_volume_index, true);
 		else
-			*arg_1 = true;
+			*result = true;
 		break;
 	case 11:
-		if (local_2)
-			local_1 = local_2->maximum_alert_level >= local_0->count_or_tick_limit;
+		if (squad)
+			is_met = squad->maximum_alert_level >= parameters->count_or_tick_limit;
 		break;
 	case 12:
-		if (local_2)
-			local_1 = local_2->maximum_alert_level <= local_0->count_or_tick_limit;
+		if (squad)
+			is_met = squad->maximum_alert_level <= parameters->count_or_tick_limit;
 		break;
 	case 13:
-		if (arg_2 != NONE)
-			local_1 = squad_is_in_position(arg_2);
+		if (tested_squad_index != NONE)
+			is_met = squad_is_in_position(tested_squad_index);
 		break;
 	case 14:
-		if (arg_2 != NONE)
-			local_1 = squad_is_fully_mounted(arg_2);
+		if (tested_squad_index != NONE)
+			is_met = squad_is_fully_mounted(tested_squad_index);
 		break;
 	case 15:
-		if (local_2)
-			local_1 = (local_2->state_flags & 8) != 0;
+		if (squad)
+			is_met = (squad->state_flags & 8) != 0;
 		break;
 	case 16:
-		if (local_2)
-			local_1 = local_2->combatant_count >= local_0->count_or_tick_limit;
+		if (squad)
+			is_met = squad->combatant_count >= parameters->count_or_tick_limit;
 		break;
 	case 17:
-		if (local_2)
-			local_1 = local_2->combatant_count <= local_0->count_or_tick_limit;
+		if (squad)
+			is_met = squad->combatant_count <= parameters->count_or_tick_limit;
 		break;
 	case 18:
-		if (local_2)
-			local_1 = ai_has_player_in_range(arg_2 & 0xffff, local_0->value_threshold);
+		if (squad)
+			is_met = ai_has_player_in_range(tested_squad_index & 0xffff, parameters->value_threshold);
 		break;
 	case 19:
 	{
-		long local_5;
-		if (g_ai_shared_state->last_player_shot_time == NONE || (local_5 = g_game_time_globals->game_time, local_5 - g_ai_shared_state->last_player_shot_time > game_time_seconds_to_ticks(local_0->value_threshold)))
-			local_1 = true;
+		long current_time;
+		if (g_ai_shared_state->last_player_shot_time == NONE || (current_time = g_game_time_globals->game_time, current_time - g_ai_shared_state->last_player_shot_time > game_time_seconds_to_ticks(parameters->value_threshold)))
+			is_met = true;
 		else
-			local_1 = false;
+			is_met = false;
 		break;
 	}
 	case 20:
-		local_1 = checkpoint_can_save();
+		is_met = checkpoint_can_save();
 		break;
 	default:
-		local_1 = false;
+		is_met = false;
 		break;
 	}
-	if (local_0->is_inverted & 1)
-		local_1 = !local_1;
-local_6:
-	return local_1;
+	if (parameters->is_inverted & 1)
+		is_met = !is_met;
+done:
+	return is_met;
 }
 
 struct s_ai_trigger_group_state
@@ -861,112 +890,113 @@ struct s_ai_trigger_group_state
 	byte field_36[2];
 };
 
-// Evaluates a condition for a squad group, checking individual squads when the test requires it.
+// Does the same for a squad group. Types 13 and 14 must hold for every squad in the group, type 15 for one of
+// them. The parameters are read through references to match the original's code.
 // @retail 0x2912c0
-bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *arg_0, long arg_1, bool *arg_2)
+bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *condition, long tested_group_index, bool *result)
 {
-	bool local_0 = false;
-	s_ai_trigger_condition *const *local_8 = &arg_0;
-	long const *local_9 = &arg_1;
-	bool *const *local_10 = &arg_2;
-	s_ai_trigger_condition_parameters *local_1 = (s_ai_trigger_condition_parameters *)*local_8;
-	if (local_1->squad_index != NONE)
-		return ai_squad_condition_is_met(*local_8, NONE, *local_10);
-	long local_2 = local_1->squad_group_index != NONE ? local_1->squad_group_index : *local_9;
-	s_ai_trigger_group_state *local_3 = (s_ai_trigger_group_state *)squad_group_get(local_2);
-	switch (local_1->condition_type)
+	bool is_met = false;
+	s_ai_trigger_condition *const *condition_reference = &condition;
+	long const *group_index_reference = &tested_group_index;
+	bool *const *result_reference = &result;
+	s_ai_trigger_condition_parameters *parameters = (s_ai_trigger_condition_parameters *)*condition_reference;
+	if (parameters->squad_index != NONE)
+		return ai_squad_condition_is_met(*condition_reference, NONE, *result_reference);
+	long group_index = parameters->squad_group_index != NONE ? parameters->squad_group_index : *group_index_reference;
+	s_ai_trigger_group_state *group = (s_ai_trigger_group_state *)squad_group_get(group_index);
+	switch (parameters->condition_type)
 	{
 	case 0: case 1: case 2: case 3: case 4: case 6:
 	case 11: case 12: case 13: case 14: case 15: case 16: case 17: case 18:
-		if (!local_3 || !local_3->is_initialized)
-			goto local_11;
+		if (!group || !group->is_initialized)
+			goto done;
 		break;
 	}
-	s_squad_group_iterator local_4;
-	switch (local_1->condition_type)
+	s_squad_group_iterator iterator;
+	switch (parameters->condition_type)
 	{
-	case 0: local_0 = local_3->unit_count >= local_1->count_or_tick_limit; break;
-	case 1: local_0 = local_3->unit_count <= local_1->count_or_tick_limit; break;
-	case 2: local_0 = local_3->average_vitality >= local_1->value_threshold; break;
-	case 3: local_0 = local_3->average_vitality <= local_1->value_threshold; break;
-	case 4: local_0 = local_3->is_on_high_alert; break;
-	case 5: local_0 = g_game_time_globals->game_time > local_3->order_start_time + local_1->count_or_tick_limit; break;
+	case 0: is_met = group->unit_count >= parameters->count_or_tick_limit; break;
+	case 1: is_met = group->unit_count <= parameters->count_or_tick_limit; break;
+	case 2: is_met = group->average_vitality >= parameters->value_threshold; break;
+	case 3: is_met = group->average_vitality <= parameters->value_threshold; break;
+	case 4: is_met = group->is_on_high_alert; break;
+	case 5: is_met = g_game_time_globals->game_time > group->order_start_time + parameters->count_or_tick_limit; break;
 	case 6: break;
 	case 7:
-		if (local_1->script_index != NONE)
+		if (parameters->script_index != NONE)
 		{
-			s_ai_trigger_script_entry *local_12 = &((s_scenario_ai_order_scripts *)g_scenario)->scripts[local_1->script_index];
-			g_ai_script_context_squad = (local_2 & 0xffff) | 0x40000000;
-			long local_5 = hs_evaluate_expression_immediately(local_12->root_expression_index);
-			local_0 = *(bool *)&local_5;
+			s_ai_trigger_script_entry *script = &((s_scenario_ai_order_scripts *)g_scenario)->scripts[parameters->script_index];
+			g_ai_script_context_squad = (group_index & 0xffff) | 0x40000000;
+			long true_test_result = hs_evaluate_expression_immediately(script->root_expression_index);
+			is_met = *(bool *)&true_test_result;
 		}
 		else
-			local_0 = false;
+			is_met = false;
 		break;
 	case 8:
-		if (local_1->script_index != NONE)
+		if (parameters->script_index != NONE)
 		{
-			s_ai_trigger_script_entry *local_12 = &((s_scenario_ai_order_scripts *)g_scenario)->scripts[local_1->script_index];
-			g_ai_script_context_squad = (local_2 & 0xffff) | 0x40000000;
-			long local_6 = hs_evaluate_expression_immediately(local_12->root_expression_index);
-			local_0 = !*(bool *)&local_6;
+			s_ai_trigger_script_entry *script = &((s_scenario_ai_order_scripts *)g_scenario)->scripts[parameters->script_index];
+			g_ai_script_context_squad = (group_index & 0xffff) | 0x40000000;
+			long false_test_result = hs_evaluate_expression_immediately(script->root_expression_index);
+			is_met = !*(bool *)&false_test_result;
 		}
 		else
-			local_0 = false;
+			is_met = false;
 		break;
 	case 9:
-		if (local_1->trigger_volume_index != NONE) local_0 = ai_trigger_has_players_inside(local_1->trigger_volume_index, false);
-		else **local_10 = true;
+		if (parameters->trigger_volume_index != NONE) is_met = ai_trigger_has_players_inside(parameters->trigger_volume_index, false);
+		else **result_reference = true;
 		break;
 	case 10:
-		if (local_1->trigger_volume_index != NONE) local_0 = ai_trigger_has_players_inside(local_1->trigger_volume_index, true);
-		else **local_10 = true;
+		if (parameters->trigger_volume_index != NONE) is_met = ai_trigger_has_players_inside(parameters->trigger_volume_index, true);
+		else **result_reference = true;
 		break;
-	case 11: if (local_3) local_0 = local_3->maximum_alert_level >= local_1->count_or_tick_limit; break;
-	case 12: if (local_3) local_0 = local_3->maximum_alert_level <= local_1->count_or_tick_limit; break;
+	case 11: if (group) is_met = group->maximum_alert_level >= parameters->count_or_tick_limit; break;
+	case 12: if (group) is_met = group->maximum_alert_level <= parameters->count_or_tick_limit; break;
 	case 13:
-		if (local_2 != NONE)
+		if (group_index != NONE)
 		{
-			squad_group_begin_subtree_walk(&local_4, local_2);
-			local_0 = true;
-			while (local_0 && squad_group_advance_subtree_cursor(&local_4))
-				local_0 &= squad_is_in_position(local_4.squad_index);
+			squad_group_begin_subtree_walk(&iterator, group_index);
+			is_met = true;
+			while (is_met && squad_group_advance_subtree_cursor(&iterator))
+				is_met &= squad_is_in_position(iterator.squad_index);
 		}
 		break;
 	case 14:
-		if (local_2 != NONE)
+		if (group_index != NONE)
 		{
-			squad_group_begin_subtree_walk(&local_4, local_2);
-			local_0 = true;
-			while (local_0 && squad_group_advance_subtree_cursor(&local_4))
-				local_0 &= squad_is_fully_mounted(local_4.squad_index);
+			squad_group_begin_subtree_walk(&iterator, group_index);
+			is_met = true;
+			while (is_met && squad_group_advance_subtree_cursor(&iterator))
+				is_met &= squad_is_fully_mounted(iterator.squad_index);
 		}
 		break;
 	case 15:
-		if (local_2 != NONE)
+		if (group_index != NONE)
 		{
-			squad_group_begin_subtree_walk(&local_4, local_2);
-			local_0 = false;
-			s_squad_datum *local_7;
-			while ((local_7 = squad_group_advance_subtree_cursor(&local_4)) != NULL)
-				if (*((byte *)local_7 + 2) & 8) { local_0 = true; break; }
+			squad_group_begin_subtree_walk(&iterator, group_index);
+			is_met = false;
+			s_squad_datum *squad;
+			while ((squad = squad_group_advance_subtree_cursor(&iterator)) != NULL)
+				if (*((byte *)squad + 2) & 8) { is_met = true; break; }
 		}
 		break;
-	case 16: if (local_3) local_0 = local_3->combatant_count >= local_1->count_or_tick_limit; break;
-	case 17: if (local_3) local_0 = local_3->combatant_count <= local_1->count_or_tick_limit; break;
+	case 16: if (group) is_met = group->combatant_count >= parameters->count_or_tick_limit; break;
+	case 17: if (group) is_met = group->combatant_count <= parameters->count_or_tick_limit; break;
 	case 18:
-		if (local_3) local_0 = ai_has_player_in_range((local_2 & 0xffff) | 0x40000000, local_1->value_threshold);
+		if (group) is_met = ai_has_player_in_range((group_index & 0xffff) | 0x40000000, parameters->value_threshold);
 		break;
 	case 19:
 	{
-		long local_13;
-		local_0 = g_ai_shared_state->last_player_shot_time == NONE || (local_13 = g_game_time_globals->game_time, local_13 - g_ai_shared_state->last_player_shot_time > game_time_seconds_to_ticks(local_1->value_threshold));
+		long current_time;
+		is_met = g_ai_shared_state->last_player_shot_time == NONE || (current_time = g_game_time_globals->game_time, current_time - g_ai_shared_state->last_player_shot_time > game_time_seconds_to_ticks(parameters->value_threshold));
 		break;
 	}
-	case 20: local_0 = checkpoint_can_save(); break;
-	default: local_0 = false; break;
+	case 20: is_met = checkpoint_can_save(); break;
+	default: is_met = false; break;
 	}
-	if (local_1->is_inverted & 1) local_0 = !local_0;
-local_11:
-	return local_0;
+	if (parameters->is_inverted & 1) is_met = !is_met;
+done:
+	return is_met;
 }

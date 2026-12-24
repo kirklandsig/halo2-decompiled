@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* MOVING_PLATFORM_VELOCITY.CPP: queries of g_object_carrier_list's object list (unknown_108fd0.cpp):
-   the moving objects whose velocity carries the objects attached to them */
+/* Movement and aiming use the velocities that platform_update_motion records in g_object_carrier_list.
+   The contribution from rotation increases with distance from the platform's axis. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -50,7 +50,9 @@ static inline long object_get_root_parent(long object_index)
 	return parent_index;
 }
 
-// whether the object rides a listed moving object, and the velocity that object gives it
+// The root parent identifies the platform for this tick or the last. The object's own world
+// position determines the velocity due to rotation. Callers can require the rotates_riders flag.
+// If no active platform qualifies, the output stays unchanged.
 // @retail 0x109e00
 bool object_get_platform_velocity(long object_index, vector3f *velocity, bool definition_flag_required)
 {
@@ -82,10 +84,11 @@ bool object_get_platform_velocity(long object_index, vector3f *velocity, bool de
 	return result;
 }
 
-// Gets the linear velocity of an object if it is one of the listed moving platforms.
+// A listed platform supplies its last recorded linear velocity even when its entry is inactive.
 // @retail 0x109fd0
 bool platform_get_velocity(long object_index, vector3f *velocity)
 {
+	// The extra reference matches the original's code.
 	long const *object_index_reference = &object_index;
 	bool result = false;
 

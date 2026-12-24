@@ -1,3 +1,8 @@
+// @flags /O2 /arch:SSE /Gr
+/* The passes that draw a view, in their order, and much of what they draw: the lights and the shadows of
+   objects, the sky, the weather, lens flares, the small placed models of a level and the screen transition.
+   Also helpers that choose detail levels and fades and that unpack colors, directions and vertex formats. */
+
 #include "filter_storage.h"
 #include "placement_table.h"
 #include "render_state_cache.h"
@@ -8,7 +13,6 @@
 #include "camera_storage.h"
 #include "frame_storage.h"
 #include "reset_storage.h"
-// @flags /O2 /arch:SSE /Gr
 #include "flags_storage.h"
 #include "filter_buffer_storage.h"
 #include "light_visibility_storage.h"
@@ -17,7 +21,6 @@
 #include "orientations_storage.h"
 #include "projection_storage.h"
 #include "view_context_storage.h"
-/* RENDER_LIGHTS_SHADOWS_SKY.CPP: format conversion and geometry helpers */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -103,7 +106,8 @@ PRIVATE inline void rotate_axis_vector(transform4x3f const *matrix, vector3f con
     result->k = k;
 }
 
-/* rotates g_camera_tumbling_axes about g_frame_storage.camera.forward and g_frame_storage.camera.up by 0.5*step and 0.3*step */
+/* Turns g_camera_tumbling_axes about the camera's forward axis by 0.5 radians and about its up axis by 0.3
+   radians for each unit of step, which is the elapsed time in seconds. */
 // @retail 0x39e50
 void __stdcall camera_tumbling_axes_update(real step)
 {
@@ -201,7 +205,8 @@ PRIVATE __forceinline real curve_endpoint(s_curve_function_data const *curve, re
 	return result;
 }
 
-// Gets the slopes of a shader's two scroll curves as speeds; false if it has neither.
+// Gets the speeds of a shader's two scroll curves: the change from start to end divided by the duration.
+// False if it has neither.
 // @retail 0x355e0
 bool shader_get_scroll_speeds(long tag, long index, real *first, real *second)
 {
@@ -262,12 +267,14 @@ extern s_fade_record *g_weather_fade_record;
 extern long g_weather_stopped, g_weather_fade_mode;
 extern real g_weather_fade_current, g_weather_fade_target, g_weather_fade_rate;
 
-// Moves the weather's strength toward its target at the fade's rate and saves the fade's state.
+// Moves the weather's strength at the fade's rate: mode 1 raises it to the target, mode 2 lowers it to 0,
+// mode 3 goes to the target either way. The weather stops when it has sunk to 0. The state is read from the
+// record in the game state, valid when its marker is 0xdeadbeef, and written back to it.
 // @retail 0x398d0
 inline void weather_fade_update(real seconds)
 {
 	real const *time_reference = &seconds;
-	/* referenced first in the order the path without a record loads them */
+	/* Written this way to match the original's code. */
 	(void)g_weather_fade_mode;
 	(void)g_weather_fade_current;
 	(void)g_weather_fade_rate;
@@ -329,7 +336,8 @@ inline void weather_fade_update(real seconds)
 	}
 }
 
-// Tints an instance's color by a step between the two setting colors and fades its light toward gray.
+// Tints an instance's color by a step, 0 to 7, between the two setting colors, and fades its light
+// toward gray.
 // @retail 0x4ca40
 void placement_apply_tint(s_placement_tint_settings const *settings, long step, color3f *light, color3f *color)
 {
@@ -378,7 +386,8 @@ PRIVATE inline byte placement_byte(real value)
 	return (byte)clamped;
 }
 
-// Packs a flare's tag, position, direction, color and strengths into the small record its slot keeps.
+// Packs a flare's tag, position, direction, color and strengths into the small record its slot keeps. A flare
+// with flag 0x40 keeps its scale in place of its color and amount.
 // @retail 0x2e230
 void lens_flare_record_pack(long tag, point3f const *position, vector3f const *direction,
 	color3f const *color, real alpha, real amount, real scale, s_lens_flare_record *record)
@@ -401,7 +410,8 @@ void lens_flare_record_pack(long tag, point3f const *position, vector3f const *d
 	}
 }
 
-// Unpacks those parts of a flare record that the caller asks for.
+// Unpacks those parts of a flare record that the caller asks for. A color or strength that the record does not
+// keep is given as white or 1.
 // @retail 0x2e3f0
 void lens_flare_record_unpack(s_lens_flare_record const *record, long *tag, point3f *position,
 	vector3f *direction, color3f *color, real *alpha, real *amount, real *scale)
@@ -549,7 +559,8 @@ void screen_transition_reset(void)
 	memset(g_filter_buffer_storage.data, 0, sizeof(g_filter_buffer_storage.data));
 }
 
-// Starts the screen transition now; it follows the progress value it is given, if any.
+// Starts the screen transition now. index is 0 or the address of a progress value, from 0 to 1, that the
+// transition follows.
 // @retail 0x28980
 void screen_transition_start(long index)
 {
@@ -588,9 +599,8 @@ void render_model_get_default_orientations(s_render_model_definition const *defi
 void render_model_build_node_matrices(vector3f const *forward, vector3f const *up, point3f const *position,
 	s_render_model_definition const *definition, transform4x3f *matrices, rigid_transform_scaled const *orientations);
 
-/* The flag, the count and the matrices are one block: the matrices are passed by address. In retail
-   (0x4c5038) they are the end of the 0x6a8 bytes 0x2b540 clears from 0x4c5018 on, which leaves room
-   for 32 matrices. */
+/* The node matrices of the sky's model, kept from sky_model_build_nodes for sky_model_render. They lie at
+   +0x20 in g_sky_render_cache, which has room for 32 matrices. */
 struct s_node_matrix_cache
 {
 	bool valid;
@@ -605,7 +615,8 @@ bool __stdcall sky_transform_matrices(vector3f const *offset, transform4x3f cons
 void surface_select_with_viewport(short index, short element, bool use_depth);
 extern long g_render_main_target_index;
 
-// Draws the current sky's model, with its node matrices moved into the sky's space.
+// Draws the current sky's model, with its node matrices moved into the sky's space. When the kept matrices
+// belong to a model with another number of nodes, they are marked as invalid and nothing is drawn.
 // @retail 0x3ede0
 void sky_model_render(void)
 {
@@ -683,7 +694,9 @@ real sky_get_scale(void)
 	return result;
 }
 
-// Places a quad's corner inside its rectangle and turns the given distance into depth values.
+// Places a quad's corner, given as fractions b, inside its rectangle a (x0, x1, y0, y1) and turns the
+// distance x into two depths from 0 to 16777215: out[2] in the depth buffer's scale, out[3] as a share of the
+// far clip distance.
 // @retail 0x350e0
 void screen_quad_get_vertex_position(real const *a, real const *b, real *out, real x)
 {
@@ -746,7 +759,8 @@ void shader_inputs_set_context(void *state);
 bool __stdcall shader_draw_to_target(long tag, long stage, long wanted_pass, long variant,
     long target, bool copy);
 
-// Sends the current light's constants to the vertex shader and sets up the light's own shader, if any.
+// Sends the current light's constants to the vertex shader and draws the light's own shader, if any, into
+// render target 13. 0x73686164 is the tag group "shad".
 // @retail 0x3a550
 void light_apply_shader_constants(void)
 {
@@ -903,7 +917,8 @@ long vertex_shader_has_variant(long tag_index, dword block_index)
 	return 0;
 }
 
-// Tells whether the sphere around a cube lies wholly outside one of six planes.
+// Tells whether the sphere around a cube lies wholly outside one of six planes. radius is half the
+// cube's edge.
 // @retail 0x3fd20
 bool cube_is_outside_planes(plane3f const *planes, point3f const *point, real radius)
 {
@@ -983,7 +998,8 @@ s_primitive_header *lightmap_get_vertex_color_stream(s_primitive_definition *dat
 	return result;
 }
 
-// Smooths the transition's progress with a running average of its change, kept from 0 to 1.
+// Smooths the transition's progress with a running average, kept from 0 to 1. The filter's previous value is
+// always 0, so the average is of the progress itself. From 0.999 on the result is 1.
 // @retail 0x288e0
 real screen_transition_smooth_progress(real value)
 {
@@ -1057,7 +1073,8 @@ struct s_fade_list_sort_view
 	dword unknown1c[2];
 };
 
-// Sorts a range of fade entries, largest first, by fade, by root object or by size on screen.
+// Sorts a range of fade entries, largest first: by fade in mode 0, by root object in mode 1, otherwise by
+// size on screen.
 // @retail 0x4b160
 void fade_list_sort_range(long first, s_fade_list_sort_view *entries, long mode, long last)
 {
@@ -1145,8 +1162,9 @@ void weather_perturb_wind(s_vector_perturbation *state)
 #include "interface_draw_inputs.h"
 real g_screen_effect_primary_weight, g_screen_effect_secondary_weight;
 
-// a scalar for a selector: constants, frame values and their products, the clamped luminance of the
-// view's two summed colours, an object value, a fade fraction or a per-player value
+// Gets the number that a shader input's selector stands for: a constant, a value of the light or the fog, a
+// product of two such values, the brightness of the object's light from 0 to 1, a fade, or a value of the
+// interface for the player.
 // @retail 0x336f0
 real shader_input_get_scalar(long selector)
 {
@@ -1220,7 +1238,9 @@ struct s_slot_key
 long visibility_slot_find_or_add(s_slot_key *key, void const *data, long size);
 void visibility_slot_set_link(long value, long index);
 
-// Queues a flare and its visibility test for the current view, unless it is hidden or too far away.
+// Queues a flare and its visibility test for the current view, unless it is hidden or too far away. alternate
+// is true for a flare in the first person view. c, d and e tell its source apart: the kind (0 an object, 1 an
+// effect, 2 a light, 3 the sky), its index and the number of the flare.
 // @retail 0x2dba0
 bool lens_flare_queue_for_view(long tag, bool alternate, long c, long d, long e, point3f const *position, vector3f const *direction, color3f const *color, real alpha, real amount, real scale)
 {
@@ -1268,7 +1288,9 @@ bool lens_flare_queue_for_view(long tag, bool alternate, long c, long d, long e,
 
 long object_get_root(long object_index);
 
-// Gets an object's own opacity and that of its shadow, 0 to 255, for its distance to the camera.
+// Gets an object's own opacity (first) and that of its shadow (second), 0 to 255, for its distance to the
+// camera. The distances come from the model of the object's root. The shadow fades out over seven times the
+// object's radius.
 // @retail 0x4baf0
 void object_get_distance_fades(long object_index, real distance, byte *first, byte *second)
 {
@@ -1467,7 +1489,8 @@ PRIVATE __forceinline real random_signed_value(s_random_globals *random)
     return (real)(fraction + fraction - 1.0f);
 }
 
-// Clears what each of the four views keeps of a set of fog layers and gives it random jitter.
+// Clears what each of the four views keeps of a set of fog layers and gives it random jitter. A layer's
+// maximum speed becomes the length of its velocity.
 // @retail 0x36f50
 void weather_fog_layers_initialize(byte *state)
 {
@@ -1514,7 +1537,9 @@ void weather_fog_layers_initialize(byte *state)
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 #endif
 
-// Gives a filter quad's corner its position or one of four distorted and scaled texture coordinates.
+// Gives a filter quad's corner its position (mode 0), one of four texture coordinates that are shifted,
+// scaled and drawn toward the center (modes 1 to 4), or its plain coordinates (mode 5). False when there is
+// no such coordinate.
 // @retail 0x34100
 bool __stdcall screen_quad_get_vertex_attribute(long mode, real const *rectangle, real const *coordinates,
     real *out, real const *parameters)
@@ -1580,8 +1605,8 @@ bool __stdcall screen_quad_get_vertex_attribute(long mode, real const *rectangle
 }
 
 
-/* the direction's component across the camera's up vector:
-   (direction x up) x direction */
+/* Gets the part of the camera's right axis that is perpendicular to the direction:
+   (direction x right) x direction. */
 PRIVATE inline void direction_perpendicular_to_up(vector3f const *direction, vector3f *perpendicular)
 {
     vector3f cross;
@@ -1592,13 +1617,11 @@ PRIVATE inline void direction_perpendicular_to_up(vector3f const *direction, vec
     perpendicular->j = direction->i * cross.k - direction->k * cross.i;
     perpendicular->i = direction->k * cross.j - direction->j * cross.k;
 }
-// The y sums of cases 1 and 3 read the perpendicular's k and j before the reference's j and k. The compiler
-// numbers each component where the text first reads it, and those numbers choose each product's destination
-// operand and the order of the sums: retail keeps the reference in the j and k products, adds the j product
-// first, keeps the perpendicular in the i product, and adds x's k product first. Case 3 builds the
-// perpendicular before its offsets. Every arm assigns y, so the default arm reaches the shared result load.
-/* parameter order from retail's register setup at lens_flare_render's call (mode in EDX first, then direction,
-   then position) */
+
+// Gets the angle a flare is turned by, times scale / pi. Modes 1 and 3 measure how the flare's direction lies
+// to the camera's forward axis or to the line from the camera to the flare. Modes 2 and 4 measure how the
+// reversed direction or that line lies to the camera's forward and right axes. Any other mode gives 0. The
+// sums are written in this order to match the original's code.
 // @retail 0x2f2d0
 real lens_flare_get_rotation(point3f const *position, vector3f const *direction, long mode, real scale)
 {
@@ -1672,6 +1695,9 @@ real lens_flare_get_rotation(point3f const *position, vector3f const *direction,
 extern real g_visibility_byte_scale;
 byte g_lens_flare_depth_test_enabled, g_lens_flare_glow_list_overflowed;
 struct s_lens_flare_curve_list { long count; byte *elements; };
+/* One element of a flare. Flags: 1 turns with its place on screen, 2 grows with the distance, 4 shrinks when
+   the flare is partly covered, 8 is tested against the depth buffer, 0x10 does not take the flare's color,
+   0x20 fades with its own slot's visibility alone. rotation is in degrees. */
 struct s_lens_flare_element
 {
     word flags;
@@ -1705,7 +1731,7 @@ struct s_lens_flare_definition
     s_lens_flare_curve_list opacity_curve, tint_curve, angle_curve;
 };
 struct s_saved_lens_flare { long tag; point3f position; };
-/* the saved records and their count: one block, the count right behind the four records */
+/* the flagged flares that were drawn, four at most, and their number */
 struct s_saved_lens_flare_list
 {
     s_saved_lens_flare records[4];
@@ -1730,7 +1756,8 @@ PRIVATE inline real lens_flare_clamp_size_factor(real value)
 real game_time_get_seconds();
 void device_state_write_cached(D3DRENDERSTATETYPE state, dword value);
 
-// Draws every element of a flare with its fades, curves and angle, and notes up to four flagged flares.
+// Draws every element of a flare with its fades, curves and angle, and notes up to four flares with flag 1 in
+// g_lens_flare_glow_list. The result is always 0.
 // @retail 0x2e9e0
 long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const *record)
 {
@@ -1878,7 +1905,9 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
 
 
 
-// Projects a point to screen position and depth, and a radius to half sizes in pixels.
+// Projects a point to screen position and depth, and a radius to half sizes in pixels. screen[2] and
+// screen[3] are depths from 0 to 16777215. False when the radius is not above 0 or the point is not in front
+// of the camera.
 // @retail 0x48b00
 bool render_project_sphere_to_screen(point3f const *point, real radius, real *screen, real *extent)
 {
@@ -1938,7 +1967,7 @@ struct s_angle_pair
 PRIVATE __forceinline void direction_from_angle_pair(s_angle_pair const *angles, vector3f *direction)
 {
 #if GAME_BUILD
-    double cosine = cos(angles->elevation); /* unrounded, as on retail's float unit */
+    double cosine = cos(angles->elevation); /* unrounded, as in the original's code */
     direction->i = (real)(cos(angles->heading) * cosine);
     direction->j = (real)(sin(angles->heading) * cosine);
 #else
@@ -1967,7 +1996,7 @@ struct s_direction_list
 typedef char assert_direction_entry_size[(sizeof(s_direction_entry) == 0x34) ? 1 : -1];
 typedef char assert_direction_list_size[(sizeof(s_direction_list) == 0x84) ? 1 : -1];
 
-// Queues the current sky's lens flares, each far from the camera in its own direction.
+// Queues the current sky's lens flares, at most 64, each 1023.875 units from the camera in its own direction.
 // @retail 0x3eec0
 void sky_queue_light_flares()
 {
@@ -2036,7 +2065,7 @@ public:
 };
 extern real const g_45dc98;
 real g_placement_octree_search_radius;
-// Retail startup at 0x376550 and 0x3765b0 copies the two octree radii.
+// The two radii are set when the program starts, as in the original.
 static bool const initialize_octree_radii =
     (g_placement_octree_leaf_radius = g_45dc10, g_placement_octree_search_radius = g_45dc98, true);
 
@@ -2095,8 +2124,7 @@ void c_octree_radius_view_ab::octree_gather_visible_leaves(short index, plane3f 
         return;
     }
     real child_radius = radius * 0.5f;
-    // each child center is its own brace-initialized local: assigning one shared point3f member by member
-    // schedules the stores ahead of the argument pushes, retail interleaves them
+    // Each of the eight child cells has a center of its own to match the original's code.
     {
         point3f child = { center->x - child_radius, center->y - child_radius, center->z - child_radius };
         ((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves( children[0], planes, bounds, &child, child_radius);
@@ -2133,7 +2161,7 @@ void c_octree_radius_view_ab::octree_gather_visible_leaves(short index, plane3f 
 
 
 
-/* retail keeps the fraction on the x87 stack, unrounded */
+/* Gives a random number from 0 to 1. The product is not rounded to a single, as in the original. */
 PRIVATE __forceinline double random_unit_fraction(s_random_globals *random)
 {
     return (real)random_next(&random->seed) * (1.0f / 65535.0f);
@@ -2193,8 +2221,9 @@ bool weather_particles_initialize(byte *state)
 
 real magnitude3d(vector3f const *v);
 
-// The fallback names the j and k changes (delta_j, delta_k). Written inline in every row, the j row adds the
-// component as a memory operand; retail loads it into a register first and adds the clamped change, as here.
+// Turns a vector toward the target by the share step of the angle between them and moves its length toward
+// the target's by at most step. When the two are almost parallel, or one has almost no length, it moves each
+// component by at most step instead. delta_j and delta_k are there to match the original's code.
 // @retail 0x3e5a0
 void vector3d_approach_direction_and_length(vector3f *current, vector3f const *target, real step)
 {
@@ -2227,10 +2256,16 @@ void vector3d_approach_direction_and_length(vector3f *current, vector3f const *t
 
 
 extern dword g_render_frame_number;
+/* One light or object that is fading. The bytes of data[0] tell whether it is in the first person view,
+   whether the light's definition has flag 0x20, whether its object is a weapon, and whether the definition
+   has flag 0x100000, which keeps the light from being faded out. data[1] is the light or object, data[2] its
+   root object, data[3] its full strength and data[4] its size on screen; the last two are reals. */
 struct s_cached_input
 {
     dword data[5];
 };
+/* An entry that lasts from frame to frame. initial is the strength it has now, elapsed the speed it fades
+   with, and last_seen and created are frame numbers. */
 struct s_cached_input_entry
 {
     s_cached_input input;
@@ -2295,10 +2330,9 @@ long __stdcall light_gather_visible(s_cached_input *output)
     return fade_list_rank_and_fade(&g_light_view_fade_table[view], output, 3, 0.01f);
 }
 
-// Matches when cloth_get_wind's source (flexible_surface.cpp, which takes g_render_frame_number's address) is in the
-// image: retail reloads the frame count from memory, and the other sources only do the same once that
-// global is address-taken (check --fast fade_list_update_entries alone: 352). The simple counted loop is unrolled by the
-// compiler; written out by hand it scored 385.
+// Brings the fading entries up to date with this frame's inputs: an entry found again takes the new values,
+// one that was not seen is dropped, and a new one is added at full strength while there are fewer than 32.
+// The mask of used inputs has 32 bits, so with more inputs a new one can be missed.
 // @retail 0x4a7c0
 void fade_list_update_entries(s_cached_input_list *state, s_cached_input const *inputs, long count)
 {
@@ -2353,11 +2387,10 @@ static void swap_cached_input(s_cached_input_entry *a, s_cached_input_entry *b)
 	*b = temporary;
 }
 
-// The three passes that move entries test their own bounds first, as the matched fade_list_update_entries above does (`state->count > 0 &&`):
-// pass 1 `last > i`, pass 3 `last >= i`, pass 4 `i > 0`. Pass 3's repeats the loop's own test; retail shows it only by the
-// loop head at +0x12d, which is not aligned because the compare that stood there was dropped (without the test: 379).
-// The gate is the expanded cutscene_is_playing. The mix of `entry->` and `state->entries[i].` in the last two loops decides which
-// values retail reads back from memory.
+// Orders the entries by importance and fades them: the first limit entries fade in, the others fade out.
+// Entries in the first person view come first, then the largest on screen; a second entry of one root object
+// goes to the end. Nothing changes during a cutscene. Gives each entry's present strength in output and
+// returns their number. Some tests are repeated to match the original's code.
 // @retail 0x4ac30
 long __stdcall fade_list_rank_and_fade(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
@@ -2503,7 +2536,7 @@ typedef char assert_motion_view_size[(sizeof(s_motion_view) == 0xb8) ? 1 : -1];
 typedef char assert_motion_layers_size[(sizeof(s_motion_layers) == 0x3a8) ? 1 : -1];
 typedef char assert_motion_definition_step[(offsetof(s_motion_definition, wind.step) == 0xa8) ? 1 : -1];
 
-/* a point through a matrix's scale, axes and position (the body of 0x142570, in place in retail) */
+/* Takes a point through a matrix's scale, axes and position, as transform4x3f_apply_point does. */
 static inline void transform_point(transform4x3f const *matrix, point3f const *point, point3f *out)
 {
     real x = point->x;
@@ -2679,7 +2712,7 @@ void weather_initialize(void)
         do
         {
             s_motion_material_entry *entry = (s_motion_material_entry *)((byte *)map->entries + i * 0x88);
-            // Keep the entry address addition separate from the index read.
+            // Written this way to match the original's code.
             long index = *(long const volatile *)&entry->state_index;
             if (index != NONE)
                 weather_definition_initialize((s_motion_state_groups *)g_tag_instances[index & 0xffff].bytes);
@@ -2703,6 +2736,8 @@ void liquid_queue_draw(byte type, long a, long b, long c, point3f const *positio
     point3f const *endpoint, vector3f const *first, vector3f const *second, real opacity);
 byte g_attached_flares_over_maximum;
 
+/* An attachment of an object's definition. type is the tag group: 0x6c656e73 ("lens") is a lens flare,
+   0x4d475332 ("MGS2") a sprite beam and 0x7464746c ("tdtl") a liquid. */
 struct s_attached_render_entry
 {
     dword type;
@@ -2766,7 +2801,8 @@ void visible_objects_submit_attachments(short type, s_visible_lists_view const *
     }
 }
 
-// Queues the lens flares, sprite beams and liquids attached to an object at each of their markers.
+// Queues the lens flares, sprite beams and liquids attached to an object at each of their markers. Does
+// nothing unless type is 0. An object can have at most 64 flares.
 // @retail 0x41980
 void __stdcall object_submit_attachments(short type, long object_index)
 {
@@ -2837,7 +2873,9 @@ PRIVATE __forceinline real object_view_distance(point3f const *position)
     return (real)sqrt(z * z + y * y + x * x) * g_render_view_storage.camera.scale;
 }
 
-// Tells whether an object throws a shadow, and how dark by its distance, age and fades.
+// Tells whether an object throws a shadow and how dark it is by its distance. For a biped it also fades with
+// the biped itself, and from the second to the third second after its death. An attached object without a
+// shadow asks its root. out_special is true for a creature, which gets a simple quad on the ground.
 // @retail 0x3d7f0
 bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, bool *out_special)
 {
@@ -2883,7 +2921,7 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
             else if (alpha > 1.0f) alpha = 1.0f;
             result = alpha > 0.0f;
         }
-        // the fade is read from the object at each use, as retail does
+        // The fade is read from the object at each use to match the original's code.
         if (PIN(*(real *)(((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object + 0x2b0), 0.0f, 1.0f) ==
             *(real *)(((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object + 0x2b0))
             alpha *= 1.0f - *(real *)(((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object + 0x2b0);
@@ -2911,7 +2949,8 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
 
 s_cached_input_list g_shadow_view_fade_table[4];
 
-// Lists the view's objects that throw a shadow and fades out all but the most important four.
+// Lists the view's objects that throw a shadow and fades out all but the most important four. Mode 0 takes
+// all objects, mode 1 those with flag 0x4000 and mode 2 those with flag 0x8000.
 // @retail 0x33400
 long shadow_gather_casters(byte const *list, s_cached_input *output, long mode)
 {
@@ -2967,9 +3006,7 @@ void __stdcall placement_draw_flat_shapes(long, long, long, long, long, dword, b
 void __stdcall placement_draw_quads(long, long, long, long, long, dword, byte *);
 void __stdcall draw_placement_type_4(long, long, long, long, long, dword, byte *);
 
-// The draw callback of the sixth placement type, defined beside its twin draw_placement_type_4 with the
-// other draw callbacks: the two bodies are identical, so the linker folds them into one address;
-// retail's table setup still treats them as two different addresses (both are stored as immediates).
+// Draws the sixth placement type. It does the same as draw_placement_type_4.
 void __stdcall draw_placement_type_5(long tag, long context, long first, long second,
     long third, dword handle, byte *material);
 
@@ -2984,10 +3021,8 @@ real g_placement_draw_distance_table[3];
 struct s_visible_cluster_bits_view;
 bool visibility_cluster_is_visible(long index, s_visible_cluster_bits_view const *data);
 
-// The stack homes of `table` and `definitions` follow the callbacks: the back end gives the loop's
-// values the numbers freed by the callback addresses that are used once, so where the sixth draw
-// callback is defined decides the two homes (defined in this file instead of beside its twin, the
-// two homes change places: 4 differences at +0x6b).
+// Queues the placed models in the octree cells that were found visible. A model is left out when its geometry
+// is not loaded, its cluster or its sphere is out of view, or it is beyond the draw distance of its class.
 // @retail 0x41640
 void placement_submit_visible(void)
 {
@@ -3119,7 +3154,8 @@ PRIVATE __forceinline void shadow_corner(transform4x3f const *matrix, point3f co
     corner->z += 0.001f;
 }
 
-// Draws a flat shadow quad on the ground below an object, fainter the higher the object is.
+// Draws a flat shadow quad on the ground within one unit below an object, fainter the higher the object is.
+// The second and third corner are drawn at the height of the fourth, as in the original.
 // @retail 0x32ce0
 void shadow_draw_ground_quad(long object_index, real opacity)
 {
@@ -3233,7 +3269,7 @@ PRIVATE inline void screen_light_bounds(real *bounds, short_rect const *screen, 
 void light_begin_rendering(long resource_index, s_view_source *source, s_view_camera *camera,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)
 {
-    /* the unused scale stays on the stack */
+    /* Written this way to match the original's code. */
     real *unused_scale_reference = &unused_scale;
     byte *resource;
     if (resource_index == NONE)
@@ -3269,10 +3305,8 @@ void light_begin_rendering(long resource_index, s_view_source *source, s_view_ca
         g_reset_storage.secondary_color_fade = g_reset_storage.primary_color_fade = g_reset_storage.shadow_resolution_scale = g_reset_storage.shadow_opacity = 1.0f;
         g_reset_storage.shadow_filter_fade = 0.0f;
     }
-    /* retail passes the light's frame in eax (read above) and its shape in ecx
-       (the short above); light_build_projection_constants takes the shape as its source (its kind at +0,
-       its extent at +0x38) and the frame as its camera (forward +0x28, up
-       +0x34) */
+    /* The two are crossed here: light_build_projection_constants reads the light's shape as its source and
+       the light's frame, with the forward and up axes, as its camera. */
     light_build_projection_constants((s_view_source *)camera, (s_view_result *)g_reset_storage.projection_constants, (s_view_camera *)source, flags,
         &g_reset_storage.colors.first, &g_reset_storage.colors.second, g_reset_storage.intensity, &g_reset_storage.color_halvings, (vector4f *)g_reset_storage.unshifted_projection_rows, (vector4f *)(g_reset_storage.unshifted_projection_rows + 4));
     s_bounds3d bounds;
@@ -3486,7 +3520,8 @@ extern s_record_pool *g_object_lighting_cache_pool;
 extern long g_render_cache_view_index;
 long __stdcall object_cached_state_acquire(long object_index);
 
-// The level byte cached for the current view: the read counterpart of object_render_state_set_detail_level.
+// Gets the detail level that object_render_state_set_detail_level kept for the object in the current view.
+// The result is -1 when there is none.
 PRIVATE inline signed char object_get_cached_detail_level(long object_index)
 {
     signed char result = -1;
@@ -3501,7 +3536,9 @@ PRIVATE inline signed char object_get_cached_detail_level(long object_index)
     return result;
 }
 
-// Picks an object's detail level for a distance and avoids flipping between two neighboring levels.
+// Picks an object's detail level for a distance, from 0 for the farthest to 5 for the nearest, and avoids
+// flipping between two neighboring levels. fraction is how far the distance has come through the level's
+// range, from 0 at its far end. Without usable distances in the model, 10, 8, 6, 4, 2 and 0 are taken.
 // @retail 0x4c450
 long object_choose_detail_level(long object_index, real distance, real const *definition, real *fraction)
 {
@@ -3627,8 +3664,8 @@ void beam_get_facing_stretch(byte const *definition, byte const *state, bool fac
 
 s_frame_storage g_frame_storage;
 
-/* verified at g_light_frame_storage: the frame points down with y up, radius and both factors 1, a warm white
-   first colour, no second colour, intensity 2 */
+/* The light frame that object_shadow_render draws with, as it is at the start: it points down with y up, has
+   a radius of 1, a warm white first color, no second color and an intensity of 2. */
 s_light_frame_storage g_light_frame_storage = {{{
     {0}, {0}, 0.0f, {0},
     {0.0f, 0.0f, -1.0f}, {0.0f, 1.0f, 0.0f}, 1.0f, 0.0f, 1.0f, 1.0f,
@@ -3685,7 +3722,7 @@ PRIVATE __forceinline void draw_configured_pass_r18(long mode)
     if (render_mode_begin_pass(mode)) { render_mode_draw_queue(); render_mode_end(); }
 }
 
-/* the index of key in the list's keys, or NONE */
+/* Gets the index of the key in the list's keys, or NONE. */
 PRIVATE inline short key_list_find_index(byte const *list, long key)
 {
     long i;
@@ -3699,7 +3736,8 @@ PRIVATE inline short key_list_find_index(byte const *list, long key)
     return NONE;
 }
 
-// Draws a separate shadow and lighting pass for each object that scripts have marked.
+// Draws a separate shadow and lighting pass for each object that scripts have marked, with the shadow map
+// fitted to a sphere around the chosen marker. This gives a finer shadow.
 // @retail 0x30ed0
 void light_render_marked_object_shadows()
 {
@@ -3862,6 +3900,8 @@ void __stdcall overlay_object_render(void *payload)
 void light_shadow_set_constants(byte const *state, byte const *matrix, byte const *tag);
 void __stdcall render_depth_planes_apply(real x, real y);
 
+
+
 // Draws one light: its shadow map, then the lighting passes its shape and colors call for.
 // @retail 0x31170
 void light_render(long tag, s_view_camera *camera, long resource, s_view_source *source, bool enabled, real scale)
@@ -3975,7 +4015,10 @@ void visibility_slots_read_results();
 void __stdcall screen_effects_draw(bool finish, bool blur);
 bool scene_restore_main_target();
 
-// Draws a view: runs its passes in order, from depth, shadows and lights to weather and filters.
+// Draws a view: runs its passes in order, from depth, shadows and lights to weather and filters. filter_mode
+// is 0 for the whole view; with depth of field it is 1 for the part beyond the distance given in transition,
+// with the sky, and then 2 for the part before it. frame_mode 2 is a scene of the interface, without sky,
+// fog, water or first person models.
 // @retail 0x2bcd0
 void __stdcall render_view_passes(long frame_mode, bool draw_ui, bool world_effects, bool finish,
     long context_mode, long filter_mode, real transition)
@@ -4128,7 +4171,8 @@ void render_target_clear_full_screen();
 // @retail 0x289e0
 bool screen_transition_render()
 {
-    bool active = g_filter_storage.state.changed; // Retail's active flag is at +1 in the current canonical declaration.
+    // The flag changed is set while a transition runs; the flag active only marks its first frame.
+    bool active = g_filter_storage.state.changed;
     if (active && g_render_globals_definition)
     {
         byte *settings = (byte *)g_render_globals_definition;
@@ -4289,7 +4333,7 @@ void __stdcall visible_geometry_collect(bool enabled);
 void shadow_map_blur();
 void light_pass_end();
 
-// retail evaluates the sign test again in each place it uses the magnitude (four diamonds for |x| and |y|)
+// The macro repeats the sign test at each use to match the original's code.
 #define object_shadow_absolute_value(value) ((value) >= 0.0f ? (value) : 0.0f - (value))
 
 
@@ -4306,7 +4350,7 @@ struct s_shadow_light_frame
     byte unknown78[0x88 - 0x78];
 };
 
-/* the light definition it is drawn with (g_light_definition_storage, 0xb8 bytes) */
+/* the light definition it is drawn with (the first 0xb8 bytes of g_light_definition_storage) */
 struct s_shadow_light_definition
 {
     byte unknown00[0x20];
@@ -4317,7 +4361,7 @@ struct s_shadow_light_definition
     byte unknown34[0xb8 - 0x34];
 };
 
-/* light_shape_compute_extents writes the whole 0x7c-byte shape record */
+/* the shape of that light, as light_shape_compute_extents fills it in (0x7c bytes) */
 struct s_shadow_light_shape
 {
     byte unknown00[0x58];
@@ -4350,7 +4394,8 @@ struct s_shadow_object
 #define g_shadow_light (*(s_shadow_light_frame *)g_light_frame_storage.data)
 #define g_shadow_light_definition (*(s_shadow_light_definition *)g_light_definition_storage.data)
 
-// Draws one object's shadow along its main light, as a shadow map or as a simple ground quad.
+// Draws one object's shadow along its main light: with a shadow map, or for a creature as a simple quad on
+// the ground. The result is true only when a shadow of the first kind was in view.
 // @retail 0x32350
 bool __stdcall object_shadow_render(long index, real input_alpha)
 {

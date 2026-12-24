@@ -1,14 +1,12 @@
 #ifndef SPHERE_BOX_CONTACT_H
 #define SPHERE_BOX_CONTACT_H
-// Havok (third-party physics library): the contact between a sphere and a
-// box: the sphere's centre is carried into the box's frame; outside the box,
-// the contact is along the line from the nearest point of the box, when it is
-// within the tolerance; inside, it is along the axis whose face is nearest.
+// Havok (third-party physics library): the contact between a sphere and a box. The sphere's centre is carried
+// into the frame of the box. From outside, the contact lies on the line to the nearest point of the box, if
+// it is within the tolerance. From inside, it lies along the axis whose face is nearest.
 #include <xmmintrin.h>
 
 static __declspec(align(16)) const unsigned long g_havok_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
-// the same bits, kept apart for reversing a direction (retail's linker merges
-// the two)
+// the same bits, for reversing a direction; two constants, to match the original's code
 static __declspec(align(16)) const unsigned long g_havok_negate_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 static __declspec(align(16)) const unsigned long g_havok_magnitude_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
@@ -19,7 +17,7 @@ struct c_query_transform
 	__m128 position;
 };
 
-// a point taken into a transform's frame (0x2da660)
+// a point, and the function that takes it into the frame of a transform
 struct c_query_point
 {
 	__m128 value;
@@ -77,8 +75,7 @@ __forceinline __m128 havok_sphere_box_rotate_normal(c_query_transform const *tra
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-// one over the square root of the low term, refined by a Newton step, in
-// all four terms
+// one over the square root of the first lane, refined by a Newton step, in all four lanes
 __forceinline __m128 havok_sphere_box_inverse_sqrt(__m128 const &value)
 {
 	__m128 const estimate = _mm_rsqrt_ss(value);
@@ -94,8 +91,9 @@ inline __m128 havok_sphere_box_broadcast_scalar(float value)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// the contact of sphere `a` with box `b`; false when they are farther apart
-// than the input's tolerance
+// Finds the contact of sphere a_ with box b_. The normal points from the box to the sphere, and the
+// separation is negative when they overlap. Returns false when they are farther apart than the tolerance of
+// the input.
 __forceinline bool havok_sphere_box_compute_contact(void const *a_, void const *b_, void const *input_, s_havok_sphere_box_contact &contact)
 {
 	s_havok_sphere_box_body const *a = (s_havok_sphere_box_body const *)a_;
@@ -123,9 +121,8 @@ __forceinline bool havok_sphere_box_compute_contact(void const *a_, void const *
 		{
 			return false;
 		}
-		// the normal: the offset to the box's nearest point, given the signs
-		// of the centre's terms in the box's frame, then reversed to point
-		// at the centre and turned out of that frame
+		// The normal is the offset to the nearest point of the box, with the signs of the centre in the frame
+		// of the box. It is reversed to point at the centre and turned out of that frame.
 		__m128 const sign = _mm_and_ps(local.value, *(__m128 const *)g_havok_sign_mask);
 		__m128 const direction = _mm_xor_ps(_mm_mul_ps(inverse, outside), sign);
 		contact.normal = havok_sphere_box_rotate_normal(&b->motion->transform, _mm_xor_ps(direction, *(__m128 const *)g_havok_negate_mask));

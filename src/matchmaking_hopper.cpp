@@ -1,15 +1,13 @@
 // @flags /O2 /Ob1 /Gr
-/* MATCHMAKING_HOPPER.CPP: the checks of a loaded matchmaking hopper, one per
-   hopper type (kept apart with /Ob1 because retail calls them out of line;
-   the hopper's check that picks one is in matchmaking_hopper_list.cpp), and the
-   tables of start delays by player count that the built-in hoppers
-   (matchmaking_hopper_defaults.cpp) are filled with */
+/* Matchmaking checks each hopper's rating and player limits before using it.
+   For built-in hoppers the game also calculates how long to wait for more players
+   at each possible player count. */
 
 #include "base_definitions.h"
 #include "matchmaking_hopper.h"
 
-/* checks what every hopper has: a known type, a map status, an identifier
-   and a rating table in which each rating is matched at least with itself */
+/* matchmaking_hopper_is_valid runs this check before the one for the hopper type.
+   Every rating must be able to match itself, and no rating can exceed 127. */
 // @retail 0x193560
 bool matchmaking_hopper_verify_common(s_matchmaking_hopper *hopper)
 {
@@ -29,7 +27,7 @@ bool matchmaking_hopper_verify_common(s_matchmaking_hopper *hopper)
 	return valid;
 }
 
-/* checks the player limits of a hopper of single players (types 1 and 2) */
+/* The same limits of 1 to 16 players apply to types 1 and 2, regardless of party size. */
 // @retail 0x193610
 byte matchmaking_hopper_verify_players(s_matchmaking_hopper *hopper)
 {
@@ -45,7 +43,8 @@ byte matchmaking_hopper_verify_players(s_matchmaking_hopper *hopper)
 	return false;
 }
 
-/* checks the team, party and imbalance limits of a hopper of type 4 */
+/* Type 4 requires at least two players per team. Every permitted party must fit on one team,
+   and the permitted imbalance cannot exceed the difference between the team size limits. */
 // @retail 0x193630
 byte matchmaking_hopper_verify_teams_party_limits(s_matchmaking_hopper *hopper)
 {
@@ -77,7 +76,7 @@ byte matchmaking_hopper_verify_teams_party_limits(s_matchmaking_hopper *hopper)
 	return false;
 }
 
-/* checks the team limits of a hopper of type 3 */
+/* Type 3 allows teams of one as long as all the teams together fit in the 16 player slots. */
 // @retail 0x1936a0
 byte matchmaking_hopper_verify_teams(s_matchmaking_hopper *hopper)
 {
@@ -97,9 +96,7 @@ byte matchmaking_hopper_verify_teams(s_matchmaking_hopper *hopper)
 	return false;
 }
 
-
-/* the check of type 5: the same code as type 3's, which the linker folded
-   into it */
+/* Types 3 and 5 use the same team size check. They share one copy of this code in the original. */
 byte matchmaking_hopper_verify_teams_party_of_team(s_matchmaking_hopper *hopper)
 {
 	long team_count = hopper->teams.count;
@@ -118,10 +115,9 @@ byte matchmaking_hopper_verify_teams_party_of_team(s_matchmaking_hopper *hopper)
 	return false;
 }
 
-
-/* the start delay for each player count from 1 to 16 of a hopper of single
-   players: none allowed outside [minimum, maximum], none to wait when full,
-   and a share of the longest delay falling to zero at the maximum */
+/* In the table for 1 to 16 players, 0x7fffffff rules out counts outside the hopper's limits.
+   Within the limits each open slot adds an equal share of the longest delay in milliseconds.
+   A full game has no delay, even when the minimum and maximum are equal. */
 // @retail 0x1939f0
 void matchmaking_hopper_build_player_start_delays(long longest_delay, long minimum_count, long maximum_count, long *start_delays)
 {
@@ -139,8 +135,8 @@ void matchmaking_hopper_build_player_start_delays(long longest_delay, long minim
 	}
 }
 
-/* the same for a hopper of teams, between the team count times the smallest
-   and the largest team, falling with the players per team */
+/* The delay uses the average number of players per team rounded down. With two teams, six and
+   seven players therefore have the same delay if both counts are allowed. */
 // @retail 0x193a50
 void matchmaking_hopper_build_team_start_delays(long *start_delays, long team_count, long maximum_size, long minimum_size, long longest_delay)
 {

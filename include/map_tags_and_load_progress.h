@@ -1,4 +1,6 @@
-/* MAP_TAGS_AND_LOAD_PROGRESS.H: the map cache file (map_tags_and_load_progress.cpp) */
+/* The cache header tells the loader where to read a map's tags. The tag index stays in memory
+   while the game switches between sections of the map, each with its own structure BSP. */
+
 #ifndef MAP_TAGS_AND_LOAD_PROGRESS_H
 #define MAP_TAGS_AND_LOAD_PROGRESS_H
 
@@ -17,15 +19,18 @@ struct s_cache_map_fields
 	byte unknown1c[0x54 - 0x1c];
 };
 
+/* The game copies the identifier and full map name into the saved game header. */
 struct s_current_map
 {
-	dword map_identifier; /* copied into the saved game header */
+	dword map_identifier;
 	s_cache_map_fields fields;
 	char short_name[32];
 	byte unknown74[4];
 	char map_name[0x100];
 };
 
+/* The 0x800-byte header starts with 'head' and ends with 'foot'. The map types, in order from
+   zero, are campaign, multiplayer, main menu, shared and campaign shared. */
 struct s_cache_header
 {
 	long header_signature;
@@ -88,14 +93,14 @@ struct s_cache_file_location
 	dword offset;
 };
 
-/* a cache file location as the cache file reader takes it: one 64-bit value
-   with the file index in the low half and the offset in the high half */
+/* A location packs the file index into the low 32 bits and the offset into the high 32 bits.
+   Map and BSP reads pass NONE for the index. The top two bits of the offset select the file. */
 static inline unsigned __int64 cache_file_location_make(long file_index, dword offset)
 {
 	return ((unsigned __int64)offset << 32) | (dword)file_index;
 }
 
-/* 0x5476f8 */
+/* The header is a copy. The tag and BSP pointers refer to data in the map's memory stage. */
 struct s_cache_file_globals
 {
 	bool loaded;

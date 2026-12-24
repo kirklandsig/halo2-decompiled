@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the entry of a list with the
-// smallest value.
+// The penetration hull selects the face with the smallest signed plane distance from the origin.
 
 struct s_havok_hull_face_distance
 {
@@ -19,7 +18,7 @@ public:
 	s_havok_hull_face_distance *havok_hull_find_nearest_face() const;
 };
 
-// the first entry with the smallest value
+// The list must contain at least one face. The first face wins a tie.
 // @retail 0x309120
 s_havok_hull_face_distance *c_havok_hull_face_list::havok_hull_find_nearest_face() const
 {

@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): constructing a description in place,
-// with two words of 0x80000000 (-0 as floats) among its zeros.
+// A new hull description starts with the shared convex radius and empty vertex and plane arrays.
+// The high bit in each capacity tells the destructor that the array owns no storage.
+
 #include <new>
 
 struct s_havok_shape_description
@@ -42,7 +43,7 @@ struct s_havok_default_hull_info : s_havok_radius_description
 	}
 };
 
-// Initializes a hull description in place with empty vertex and plane arrays and the default radius.
+// This callback constructs the description in memory supplied by the caller.
 // @retail 0x2fd110
 void __cdecl havok_hull_type_init_description(void *memory)
 {

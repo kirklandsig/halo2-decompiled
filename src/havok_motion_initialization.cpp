@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): an object built from a position and a
-// rotation, its transform made from them and everything else cleared.
+// A motion starts at rest with a unit sweep radius. Both ends of the sweep start
+// at the supplied position, and the orientation quaternion sets the transform's axes.
 #include "havok_motion_base.h"
 
 // @retail 0x3114d0 abstract

@@ -1,6 +1,9 @@
-#include "base_definitions.h"
-
 // @flags /O2 /Ob1 /Gr /arch:SSE
+/* The readers of the single fields in a recorded animation of the current format. Each copies one field into
+   the control state that drives the unit and moves the cursor past it. recorded_animation_event_decoder.cpp
+   calls them by event type. */
+
+#include "base_definitions.h"
 
 // Reads a signed byte into the unit stance identifier and advances the recording by one byte.
 // @retail 0x29ec30
@@ -53,8 +56,8 @@ void __stdcall recorded_animation_on_movement(long a, byte *dest, long c, real *
 	*cursor += 2;
 }
 
-// Retail has these in a table of per-field readers (at 0x46cf78 in the XBE); the table keeps the
-// parameters on the stack.
+// The readers by address. Written this way to match the original's code, in which they are called only
+// through a table (g_recorded_animation_event_handlers_table).
 void *const g_recorded_animation_control_field_readers[] =
 {
 	(void *)recorded_animation_on_stance,
@@ -65,7 +68,8 @@ void *const g_recorded_animation_control_field_readers[] =
 	(void *)recorded_animation_on_movement,
 };
 
-// Adds signed byte changes to yaw and pitch and wraps yaw when it passes either limit.
+// Adds two signed bytes to a yaw and a pitch. The unit is a thousandth of half a turn. A yaw that passes 1000
+// or -1000 is changed by 1000, which is half a turn and not a full one; the original does the same.
 // @retail 0x29ed00
 void recorded_animation_add_byte_angles(const char *data, short *controller)
 {

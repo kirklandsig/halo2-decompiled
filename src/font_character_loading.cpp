@@ -1,12 +1,10 @@
 // @flags /O2 /Gr
+/* The font character cache. A character is looked up in a hash table by its font file and its code. It is
+   loaded from the font file by three reads in the background: where its header is, the header, and the
+   pixels. The pixels stay compressed in a buffer of 0x7800 bytes, where old ones make room for new ones. */
+
 #include "font_loading_storage.h"
 #include "glyphs_storage.h"
-/* FONT_CHARACTER_LOADING.CPP: the font character cache. Characters are looked up by
-   (font file, character) in a hash table, loaded asynchronously from the font
-   cache file in three steps (the offset of the character's header, the
-   header, then its pixels) and their pixels are kept in a physical memory
-   allocator over a 0x7800 byte buffer. */
-
 #include "base_definitions.h"
 #include "font_prediction_argument.h"
 #include "data_array.h"
@@ -19,7 +17,7 @@
 #include <xtl.h>
 #include <string.h>
 
-/* the hash table (src/unknown_13e210.cpp) */
+/* the hash table of fixed_hash_table.cpp */
 struct hash_node
 {
 	void *key;
@@ -48,7 +46,6 @@ bool hash_table_insert_copy(hash_table *table, void *key, const void *data);
 hash_node *hash_table_lookup_node(hash_table *table, void *key);
 bool hash_table_remove(hash_table *table, void *key);
 
-/* the font files (font_loading.cpp) and their asynchronous reads */
 bool async_task_set_priority(long job, long priority);
 long async_count_pending_tasks(void);
 void global_preferences_flush(void);
@@ -56,8 +53,8 @@ long font_character_decode_pixels(long size, void const *pixels, void *destinati
 
 extern c_data_allocator *g_memory_virtual_allocator;
 
-
-/* a predicted character (0xc bytes) */
+/* A character that a text needs and that is not loaded yet. font_index is an entry of g_font_index_table, not
+   a font file. */
 struct s_font_prediction
 {
 	short salt;
@@ -66,8 +63,8 @@ struct s_font_prediction
 	long character;
 };
 
-/* the pixels of a character (0xc bytes); the datum index is the physical
-   memory block's */
+/* The pixels of a character in the buffer. A record has the same datum index as its block in
+   g_font_cache_pixel_allocator. ready turns true when the pixels have been read. */
 struct s_font_pixels
 {
 	short salt;
@@ -87,7 +84,6 @@ s_physical_object *g_font_cache_pixel_allocator;
 byte *g_font_cache_pixel_buffer;
 long g_font_cache_frame_count;
 
-
 #define FONT_PIXELS(datum_index) (&((s_font_pixels *)g_font_cache_pixel_records->data)[(datum_index) & 0xffff])
 #define PHYSICAL_BLOCK(datum_index) (&((s_physical_block *)g_font_cache_pixel_allocator->blocks->data)[(datum_index) & 0xffff])
 
@@ -102,7 +98,7 @@ static __forceinline void async_wait(bool volatile *done)
 	}
 }
 
-/* record_pool_activate, which retail inlines here */
+/* record_pool_activate, written out here as the original inlines it */
 static inline void data_make_valid_inlined(s_record_pool *data)
 {
 	data->valid = true;
@@ -121,7 +117,8 @@ static inline bool hash_table_find_data(hash_table *table, void *key, void *data
 	return false;
 }
 
-/* the flags of a character lookup */
+/* How to look a character up. wait: do not return before the reads are done. create: add the character to the
+   cache if it is not there. */
 struct s_font_cache_flags
 {
 	dword wait : 1;
@@ -145,8 +142,8 @@ PRIVATE bool font_cache_character_allocate_pixels(long datum_index, bool wait);
 PRIVATE byte *font_cache_pixels_get_buffer(long pixels_index);
 PRIVATE long font_cache_read(long font_index, void *buffer, long size, dword offset, long priority, dword *bytes_read, bool volatile *done);
 
-/* a new frame of the pixel memory: the clock advances and the per-type
-   limits are lifted */
+/* Starts a new frame for the pixel buffer: its clock advances, and sizes for which there was no room in the
+   last frame may be asked for again. */
 static inline void font_pixels_memory_new_frame(s_physical_object *physical)
 {
 	if (physical->time == 0x7fffffff)
@@ -164,6 +161,8 @@ static inline void font_pixels_memory_new_frame(s_physical_object *physical)
 	}
 }
 
+// Moves the loading of the predicted characters on without waiting, and drops a prediction once its character
+// is complete. This runs once a frame, and the count of these frames tells which characters are in use.
 // @retail 0x1406b0
 void font_cache_update(void)
 {
@@ -193,6 +192,8 @@ void font_cache_update(void)
 	}
 }
 
+// Finds or adds a character and moves its loading on, with the wait flag until its header is there.
+// font_index is an entry of g_font_index_table. Returns NONE as long as the header is not loaded.
 // @retail 0x1407d0
 long font_cache_get_character(long font_index, long character, s_font_cache_flags flags)
 {
@@ -235,6 +236,8 @@ long font_cache_get_character(long font_index, long character, s_font_cache_flag
 	return datum_index;
 }
 
+// Starts to load a character's pixels if they are not in the buffer, and marks them as used. Returns whether
+// they are loaded.
 // @retail 0x140870
 bool font_cache_character_load_pixels(long datum_index, s_font_cache_flags flags)
 {
@@ -262,6 +265,7 @@ bool font_cache_character_load_pixels(long datum_index, s_font_cache_flags flags
 	return result;
 }
 
+// Gets a character's header once both the header and the pixels are loaded, or else NULL.
 // @retail 0x140900
 s_font_character_header *font_cache_get_character_header(long font_index, long character, s_font_cache_flags flags)
 {
@@ -276,6 +280,7 @@ s_font_character_header *font_cache_get_character_header(long font_index, long c
 	return result;
 }
 
+// Loads a character's pixels, waiting for them, and decodes them to 16 bit pixels at the destination.
 // @retail 0x140960
 bool font_cache_character_copy_pixels(long datum_index, void *destination)
 {
@@ -317,19 +322,20 @@ void font_cache_dispose(void)
 
 	if (g_font_cache_predictions)
 	{
-		// Read the pool receiver through a const pointer at this later use.
+		// The two pools are read this way to match the original's code.
 		data_dispose(*(s_record_pool *const *)&g_font_cache_predictions);
 		g_font_cache_predictions = NULL;
 	}
 
 	if (g_font_glyph_records)
 	{
-		// Read the second pool through a const pointer at this later use.
 		data_dispose(*(s_record_pool *const *)&g_font_glyph_records);
 		g_font_glyph_records = NULL;
 	}
 }
 
+// Finds a character in the cache, or returns NONE. Here and in font_cache_new_character font_index is a font
+// file, not an entry of g_font_index_table.
 // @retail 0x140b20
 PRIVATE long font_cache_find_character(long font_index, long character)
 {
@@ -343,6 +349,8 @@ PRIVATE long font_cache_find_character(long font_index, long character)
 	return datum_index;
 }
 
+// Adds a character to the cache. When the cache is full, it takes the place of the one that was not used for
+// the longest time. Returns NONE if all of them are in use.
 // @retail 0x140b80
 PRIVATE long font_cache_new_character(long font_index, long character)
 {
@@ -394,7 +402,7 @@ PRIVATE long font_cache_new_character(long font_index, long character)
 			cached_glyph->header_offset = NONE;
 			cached_glyph->pixels_index = NONE;
 			cached_glyph->key.font_index = font_index;
-			// Read the frame counter and the table through const pointers at these later uses.
+			// The frame count, and the table below, are read this way to match the original's code.
 			cached_glyph->last_used_frame = *(long const *)&g_font_cache_frame_count;
 			cached_glyph->render_index = NONE;
 
@@ -405,6 +413,7 @@ PRIVATE long font_cache_new_character(long font_index, long character)
 	return datum_index;
 }
 
+// Takes a character and its pixels out of the cache and off the font bitmap.
 // @retail 0x140cd0
 PRIVATE void font_cache_delete_character(long datum_index)
 {
@@ -421,6 +430,8 @@ PRIVATE void font_cache_delete_character(long datum_index)
 	record_pool_release(g_font_glyph_records, datum_index);
 }
 
+// Tells whether a character has to stay: it was used in this frame or the last one, or it is still being
+// read.
 // @retail 0x140d50
 PRIVATE bool font_cache_character_in_use(long datum_index)
 {
@@ -443,6 +454,8 @@ PRIVATE bool font_cache_character_in_use(long datum_index)
 	return in_use;
 }
 
+// Starts to read where the character's header is, from the table at 0x400 in the font file, which has a long
+// for each character.
 // @retail 0x140dc0
 PRIVATE void font_cache_character_read_header_offset(s_font_character *character, bool wait)
 {
@@ -451,6 +464,8 @@ PRIVATE void font_cache_character_read_header_offset(s_font_character *character
 	character->state = _font_character_state_reading_header_offset;
 }
 
+// Brings the values of a damaged header into their limits: at most 0x80 by 0x80 pixels, in 1 to 0x1000 bytes.
+// It also clears the language of the copied fonts, so that the next start copies them from the disc again.
 // @retail 0x140e40
 PRIVATE void font_character_header_verify(s_font_character_header *header)
 {
@@ -471,6 +486,7 @@ PRIVATE void font_character_header_verify(s_font_character_header *header)
 	}
 }
 
+// Goes on to the header once its offset is there. wait raises the priority of the read and waits for it.
 // @retail 0x140f00
 PRIVATE void font_cache_character_wait_header_offset(s_font_character *character, bool wait)
 {
@@ -487,6 +503,7 @@ PRIVATE void font_cache_character_wait_header_offset(s_font_character *character
 	}
 }
 
+// Starts to read the character's header. header_offset counts units of 16 bytes from 0x40400 in the file.
 // @retail 0x140f50
 PRIVATE void font_cache_character_read_header(s_font_character *character, bool wait)
 {
@@ -495,6 +512,7 @@ PRIVATE void font_cache_character_read_header(s_font_character *character, bool 
 	character->state = _font_character_state_reading_header;
 }
 
+// Makes the character ready once its header is there. wait raises the priority of the read and waits for it.
 // @retail 0x140fc0
 PRIVATE void font_cache_character_wait_header(s_font_character *character, bool wait)
 {
@@ -511,6 +529,7 @@ PRIVATE void font_cache_character_wait_header(s_font_character *character, bool 
 	}
 }
 
+// Moves the loading of a character's header one step on and returns whether the header is ready.
 // @retail 0x141020
 PRIVATE bool font_cache_character_update(long datum_index, bool wait)
 {
@@ -564,6 +583,8 @@ PRIVATE bool __stdcall font_cache_compare(const void *key_a, const void *key_b)
 PRIVATE void __stdcall font_cache_pixels_delete(long pixels_index);
 PRIVATE bool __stdcall font_cache_pixels_locked(long pixels_index);
 
+/* Makes the allocator of the pixel buffer: 0x780 pages of 16 bytes in at most 0x200 blocks. The 0x30fc bytes
+   hold the allocator and the pool of its blocks. */
 static __forceinline s_physical_object *font_pixels_memory_create(c_data_allocator *allocator)
 {
     s_physical_object *physical = (s_physical_object *)allocator->allocate(0x30fc);
@@ -587,29 +608,34 @@ void font_cache_pixels_initialize(void)
 
 	s_physical_object *physical = font_pixels_memory_create(g_memory_virtual_allocator);
 	g_font_cache_pixel_allocator = physical;
-	// Read the physical receiver through a const pointer at this later use.
+	// In state 2 the allocator frees the pages with the highest age for their number. Written this way to
+	// match the original's code.
 	(*(s_physical_object *const *)&g_font_cache_pixel_allocator)->state = 2;
 
 	data_make_valid_inlined(g_font_cache_pixel_records);
 }
 
+// Frees the allocator and the records. The buffer itself stays allocated.
 // @retail 0x141190
 void font_cache_pixels_dispose(void)
 {
 	if (g_font_cache_pixel_allocator)
 	{
+		// This is the allocator field of s_physical_object.
 		(*(c_data_allocator **)((byte *)g_font_cache_pixel_allocator + 0x6c))->deallocate(g_font_cache_pixel_allocator);
 		g_font_cache_pixel_allocator = NULL;
 	}
 
 	if (g_font_cache_pixel_records)
 	{
-		// Read the pool through a const pointer at this later use.
+		// Written this way to match the original's code.
 		data_dispose(*(s_record_pool *const *)&g_font_cache_pixel_records);
 		g_font_cache_pixel_records = NULL;
 	}
 }
 
+// The allocator calls this before it frees a block. It waits for a read that is still running, and the
+// character then has no pixels.
 // @retail 0x1411e0
 PRIVATE void __stdcall font_cache_pixels_delete(long pixels_index)
 {
@@ -624,6 +650,7 @@ PRIVATE void __stdcall font_cache_pixels_delete(long pixels_index)
 	record_pool_release(g_font_cache_pixel_records, pixels_index);
 }
 
+// Tells the allocator that a block has to stay because its pixels are still being read.
 // @retail 0x141290
 PRIVATE bool __stdcall font_cache_pixels_locked(long pixels_index)
 {
@@ -637,6 +664,8 @@ PRIVATE bool __stdcall font_cache_pixels_locked(long pixels_index)
 	return locked;
 }
 
+// Gets the compressed pixels of a record, or NULL if they are not there yet. wait raises the priority of the
+// read and waits for it.
 // @retail 0x1412c0
 PRIVATE void *font_cache_pixels_get(long pixels_index, bool wait)
 {
@@ -661,6 +690,8 @@ PRIVATE void *font_cache_pixels_get(long pixels_index, bool wait)
 	return result;
 }
 
+// Makes room for a character's pixels and starts to read them. Returns false if its header is not ready or
+// there is no room.
 // @retail 0x141350
 PRIVATE bool font_cache_character_allocate_pixels(long datum_index, bool wait)
 {
@@ -705,15 +736,16 @@ PRIVATE bool font_cache_character_allocate_pixels(long datum_index, bool wait)
 // @retail 0x141450
 PRIVATE byte *font_cache_pixels_get_buffer(long pixels_index)
 {
-	// Read the pixel buffer through a const pointer, as the file's other pools are.
+	// Written this way to match the original's code.
 	return *(byte *const *)&g_font_cache_pixel_buffer + (PHYSICAL_BLOCK(pixels_index)->offset << g_font_cache_pixel_allocator->page_shift);
 }
 
+// Queues a read from a font file. The callers give it priority 2, or 6 if they wait for it.
 // @retail 0x141480
 PRIVATE long font_cache_read(long font_index, void *buffer, long size, dword offset, long priority, dword *bytes_read, bool volatile *done)
 {
 	s_file_handle file;
-	/* the copy keeps retail's register use in the callers that inline this */
+	/* The copy is there to match the original's code. */
 	long read_priority = priority;
 
 	file.handle = INVALID_HANDLE_VALUE;
@@ -725,6 +757,8 @@ PRIVATE long font_cache_read(long font_index, void *buffer, long size, dword off
 	return async_read_queue_task(file, buffer, size, offset, 7, read_priority, bytes_read, done);
 }
 
+// Returns whether a character is loaded with its pixels. If it is not, it is added to the predictions, which
+// font_cache_update loads.
 // @retail 0x1414d0
 bool font_cache_predict_character(s_font_prediction_argument font_index, s_font_prediction_argument character)
 {

@@ -1,5 +1,4 @@
-/* OBJECT_MARKERS.H: the 0x70 byte object marker that object_find_markers fills
-   (offsets checked against retail item_get_carried_position, 0x10ae60) */
+/* Markers: named points on an object's model, with the node they belong to and their place in the world. */
 
 #ifndef OBJECT_MARKERS_H
 #define OBJECT_MARKERS_H
@@ -16,10 +15,12 @@ struct s_object_marker
 	real scale;
 };
 
-/* the flag comes last: retail loads cl after ebx (the markers) at every call */
+/* Finds up to count markers of a name on an object and returns how many. When there is none, the first
+   element gets the place of the object's first node; that counts as found only for the empty name. Unless
+   flag is set, the markers are taken from the object that object_get_marker_source gives. */
 short object_find_markers(long object_index, long marker_name, s_object_marker *markers, short count, bool flag);
 
-/* the first marker of that name on the object; false when it has none */
+/* Gets the first marker of a name on an object; false when it has none. */
 static inline bool object_marker_get(long object_index, long marker_name, s_object_marker *marker)
 {
 	bool found;

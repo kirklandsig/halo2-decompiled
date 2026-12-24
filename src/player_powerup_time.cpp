@@ -1,4 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
+/* The time that a player's two timed power-ups have left, in ticks. Effect 0 is active camouflage. */
+
 #include "base_definitions.h"
 #include "globals.h"
 
@@ -36,7 +38,8 @@ static inline s_effect_unit *effect_unit_get(long object_index)
 void player_powerup_effect_begin(long player_index, short effect);
 void player_extend_timed_effect(long player_index, short effect);
 
-// Adds time to a timed power-up and starts it; false if it is camouflage and the unit has that already.
+// Adds time to a timed power-up and starts it if it is not running. Outside multiplayer it renews one that is
+// running. Camouflage is refused, with false, while the camouflage of the unit is on (bit 3 of its flags).
 // @retail 0x152000
 bool player_powerup_add_time(long player_index, short effect, short ticks)
 {
@@ -57,7 +60,7 @@ bool player_powerup_add_time(long player_index, short effect, short ticks)
 	return true;
 }
 
-// Starts a timed power-up if it is not running and makes it last at least the given ticks.
+// Starts a timed power-up if it is not running, and makes it last at least the given number of ticks.
 // @retail 0x1520a0
 void player_powerup_ensure_time(long player_index, short effect, short ticks)
 {

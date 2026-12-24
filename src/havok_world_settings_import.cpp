@@ -1,11 +1,11 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): apply the fields of a flat state record.
+// An existing physics world takes new gravity, solver settings and sleep intervals from a
+// world description. Its broad phase bounds and collision settings stay in place.
 #include <xmmintrin.h>
 #include <stddef.h>
 
-// Local views through the accessed extent; unknown ranges omit other fields.
-// The 0x90 record and 0x1b0 object assertions describe modelled prefixes,
-// not proven allocation sizes.
+// The size checks cover the portions used here. These span the first 0x90 bytes of the
+// description and the first 0x1b0 bytes of the world.
 struct s_havok_world_settings_input
 {
 	__m128 gravity;
@@ -61,7 +61,8 @@ typedef char assert_object_field_1a8[(offsetof(c_havok_world_settings_writer, co
 typedef char assert_object_reciprocal_1ac[(offsetof(c_havok_world_settings_writer, contact_friction_scale) == 0x1ac) ? 1 : -1];
 typedef char assert_object_size[(sizeof(c_havok_world_settings_writer) == 0x1b0) ? 1 : -1];
 
-// Copy the record, halve its float at +0x44, and cache the reciprocal count.
+// Each solver iteration takes an equal fraction of the step. The iteration count must be nonzero.
+// As in the world constructor, the friction scale is half the error scale.
 // @retail 0x30c330
 void c_havok_world_settings_writer::havok_world_apply_description(void const *record)
 {
@@ -71,10 +72,9 @@ void c_havok_world_settings_writer::havok_world_apply_description(void const *re
 	solver_velocity_scale = state->solver_velocity_scale;
 	solver_friction_scale = state->solver_error_scale * 0.5f;
 	solver_iteration_count = state->solver_iteration_count;
-	// Retail finishes both reciprocal stores before reading the current value.
+	// Both copies of the reciprocal precede the read of the coupling scale to match the original's code.
 	*static_cast<float volatile *>(&contact_friction_scale) =
 		iteration_time_fraction = 1.0f / (float)state->solver_iteration_count;
-	// Pair this ordered read with the preceding cache store.
 	contact_coupling_scale = *static_cast<float const volatile *>(&solver_coupling_scale);
 	strict_sleep_check_time = state->strict_sleep_check_time;
 	relaxed_sleep_check_time = state->relaxed_sleep_check_time;

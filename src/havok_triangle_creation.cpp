@@ -1,10 +1,9 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): constructing a triangle's description
-// (three zero corners) in place, and creating a triangle from its
-// description.
+// Havok builds triangle collision shapes at run time from a description that holds three corners,
+// a collision radius and a user value.
 #include <new>
 #include "havok_shape_base.h"
-#if GAME_BUILD // for the table's slots below
+#if GAME_BUILD
 #include "triangle_shape.h"
 #endif
 
@@ -39,7 +38,8 @@ struct s_havok_default_triangle_info : s_havok_radius_description
 	}
 };
 
-// Constructs a triangle description with three zero corners and the default radius in the supplied storage.
+// The description starts in the caller's storage with all three corners at the origin,
+// a zero user value and the default convex radius of 0.05.
 // @retail 0x2fca80
 void __cdecl havok_triangle_type_init_description(void *memory)
 {
@@ -65,9 +65,11 @@ public:
 		corners[2] = info.third;
 	}
 #if GAME_BUILD
-	/* The physics calls a shape through its table, so the whole game needs retail's 16 slots (0x455e78): the
-	   destructor and the tag triangle's fifteen (c_triangle_shape, table 0x456048). verified at 0x455e78 */
-	/* 0x244930: a triangle that was given a name gives it up, and the block's size loses the name's bit */
+	/* Physics queries call through the virtual table, so the PC build supplies all 16 slots.
+	   The original table at 0x455e78 has a destructor followed by the 15 methods from the
+	   c_triangle_shape table at 0x456048. */
+
+	/* Bit 15 of the block size tells the destructor to release the triangle's registered name. */
 	virtual ~c_havok_allocated_triangle()
 	{
 		if (memory_size & 0x8000)
@@ -120,7 +122,6 @@ private:
 #endif
 };
 
-// Allocates a triangle shape and copies its user value, radius and three corners from the description.
 // @retail 0x2fcaf0
 c_havok_allocated_triangle *__cdecl havok_triangle_type_create(s_havok_triangle_creation_info const &info)
 {

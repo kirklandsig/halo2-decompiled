@@ -1,3 +1,6 @@
+// Routes received packet data and delivery reports to the three replication channels.
+// Each entity channel tracks the changes still owed to one machine.
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "replication_entity_channel.h"
@@ -5,7 +8,6 @@
 
 // @flags /O2 /Gr
 
-/* ---- class A: an aggregate of three child objects ---- */
 struct c_child;
 
 struct s_block_item
@@ -42,8 +44,8 @@ struct s_request
 	long type;
 };
 
-/* asks each child for its blocks (up to 256 in all), lets each child handle its own range unless the
-   request is of type 4, then hands every block item back to the allocator */
+/* Reads up to 256 blocks across all channels before applying any of them.
+   Type 4 and read errors skip application. All paths release the temporary payloads. */
 // @retail 0x97d80
 long c_replication_packet_client::v5(dword *source, s_request *request)
 {
@@ -95,6 +97,7 @@ long c_replication_packet_client::v5(dword *source, s_request *request)
 	return error;
 }
 
+// Passes the packet key to each channel for acknowledgement.
 // @retail 0x97f00
 void c_replication_packet_client::v6(void *a)
 {
@@ -106,27 +109,28 @@ void c_replication_packet_client::v6(void *a)
 	}
 }
 
+// Reports the packet key and delivery result to each channel.
 // @retail 0x97f30
 void c_replication_packet_client::v7(long a, long b)
 {
-	long local_0 = *(volatile long *)&a;
+	long packet_key = *(volatile long *)&a;
 	for (long i = 0; i < 3; i++)
 	{
 		c_child *child = (c_child *)children[i];
 		if (child != 0)
-			child->v8(local_0, b);
+			child->v8(packet_key, b);
 	}
 }
 
-/* ---- class B: a handle table ---- */
+// Assigns the channel its bit in the shared deletion mask and clears its entity slots.
 // @retail 0x97f60
 void replication_entity_channel_initialize(s_handle_peers *t, long a, c_replication_entity_channel *self)
 {
 	self->table = t;
-	long local_0 = 1 << a;
+	long channel_bit = 1 << a;
 	self->head = 0;
 	self->shift = a;
-	self->bit = local_0;
+	self->bit = channel_bit;
 	self->node = 0;
 	for (long i = 0; i < 1024; i++)
 	{
@@ -149,18 +153,19 @@ void replication_entity_channel_initialize(s_handle_peers *t, long a, c_replicat
 	self->is_initialized = 1;
 }
 
-// Settles all packets under way as lost and forgets every entity, freeing deleted ones nobody else waits for.
+// Treats outstanding packets as lost and drops this channel's claim on each deleted entity.
+// The last channel waiting for a deletion releases the handle.
 // @retail 0x97fe0
 void c_replication_entity_channel::release_all_entities()
 {
 	while (head != 0)
 		v8(head->handle, false);
 
-	long local_0 = 0;
+	long cleared = 0;
 	s_handle_entry *entry = entries;
 	for (long i = 0; i < 1024; i++, entry++)
 	{
-		if (entry->state != local_0)
+		if (entry->state != cleared)
 		{
 			long handle = entry->handle;
 			s_handle_peer *item = &table->peers[handle & 0x3ff];
@@ -172,14 +177,14 @@ void c_replication_entity_channel::release_all_entities()
 				if (t->peers[handle & 0x3ff].mask == 0)
 				{
 					t->owner->v12(handle);
-					byte *local_1 = &t->peers[handle & 0x3ff].flags;
-					*local_1 &= 0xfe;
+					byte *peer_flags = &t->peers[handle & 0x3ff].flags;
+					*peer_flags &= 0xfe;
 				}
 			}
-			entry->state = (short)local_0;
+			entry->state = (short)cleared;
 			entry->handle = NONE;
 			entry->next_active_index = NONE;
-			entry->was_creation_sent = (word)local_0;
+			entry->was_creation_sent = (word)cleared;
 		}
 	}
 
@@ -190,7 +195,7 @@ void c_replication_entity_channel::release_all_entities()
 	first_active_index = NONE;
 }
 
-// Adds the given parts of an entity to those that are still to be sent to the other machine.
+// Counts a new pending update only if the known entity has no earlier changes or pending deletion.
 // @retail 0x980d0
 void c_replication_entity_channel::mark_entity_changed(long handle, dword mask)
 {
@@ -204,6 +209,7 @@ void c_replication_entity_channel::mark_entity_changed(long handle, dword mask)
 	entry->dirty_fields |= mask;
 }
 
+// Reports pending work only while the channel can send.
 // @retail 0x98120
 bool c_replication_entity_channel::v0()
 {

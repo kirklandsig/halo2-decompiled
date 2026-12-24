@@ -1,14 +1,10 @@
 #ifndef HAVOK_SWEEP_SEARCH_H
 #define HAVOK_SWEEP_SEARCH_H
-// Havok (third-party physics library): the three-axis sweep's search for the
-// boxes a box overlaps, shared inline by the search that reports pairs
-// (src/havok_sweep_queries.cpp) and the one that collects the boxes
-// (src/unknown_2e3370.cpp).
+// The sweep finds boxes that overlap query bounds by scanning x and testing the remaining axes.
+// The search can report pairs of owners or collect the matching boxes for further queries.
 #include "havok_sweep_quantization.h"
 #include "havok_referenced_objects.h"
 
-// an array of longs whose storage comes from the allocator's stack area
-// (src/havok_axis_sweep.cpp)
 struct s_havok_long_array
 {
 	long *data;
@@ -25,6 +21,7 @@ struct s_havok_long_array
 	}
 };
 
+// The allocator supplies temporary storage from its stack area.
 struct s_havok_stack_long_array : s_havok_long_array
 {
 	long *stack_block;
@@ -34,8 +31,7 @@ struct s_havok_stack_long_array : s_havok_long_array
 	~s_havok_stack_long_array();
 };
 
-// a block from the top of the allocator's stack area, or from its overflow
-// slot when the area is too small
+// Takes space from the allocator's stack or uses its overflow allocation if the block will not fit.
 __forceinline void *havok_sweep_allocate_query_bits(long size)
 {
 	c_havok_memory_allocator *memory = g_havok_block_allocator;
@@ -50,16 +46,14 @@ __forceinline void *havok_sweep_allocate_query_bits(long size)
 	return block;
 }
 
-// what the search does with each box it finds
 enum
 {
 	SEARCH_REPORT_PAIRS_2E1090,
 	SEARCH_COLLECT_BOXES_2E1090
 };
 
-// of the boxes whose bits are set, each (not a grid cell's) that overlaps `range`
-// on y and z: as a pair with `first_owner` appended to `pairs`, or its address
-// appended to `found`
+// Checks the marked boxes on y and z and skips grid cells. Each match adds either an owner pair
+// to pairs or the address of the box to found.
 __forceinline void havok_sweep_collect_overlaps(c_havok_axis_sweep *sweep, long *first_owner, long *bits, s_havok_sweep_box const &range,
 	s_havok_pairs *pairs, s_havok_long_array *found, int mode)
 {
@@ -80,7 +74,6 @@ __forceinline void havok_sweep_collect_overlaps(c_havok_axis_sweep *sweep, long 
 		{
 			if (found_bits & 0xf)
 			{
-// Test one candidate for overlap and append the pair or the matching entry.
 #define SEARCH_TEST_2E1090(k) \
 				if (found_bits & (1 << k)) \
 				{ \
@@ -112,8 +105,7 @@ __forceinline void havok_sweep_collect_overlaps(c_havok_axis_sweep *sweep, long 
 	}
 }
 
-// every box (not a grid cell's) the bounds overlap: as a pair with
-// `first_owner` appended to `pairs`, or its address appended to `found`
+// Finds boxes overlapping the query bounds. The mode selects owner pairs or box addresses.
 __forceinline void havok_sweep_find_overlap_pairs(c_havok_axis_sweep *sweep, s_havok_sweep_bounds const &bounds, long *first_owner,
 	s_havok_pairs *pairs, s_havok_long_array *found, int mode)
 {
@@ -124,13 +116,12 @@ __forceinline void havok_sweep_find_overlap_pairs(c_havok_axis_sweep *sweep, s_h
 	s_havok_bounds16 box;
 	havok_sweep_quantize_box(sweep, bounds, box);
 
-	// one bit per box: set for the boxes whose x interval overlaps
+	// One bit per box records overlap with the query on x.
 	{
 		s_havok_sweep_endpoint *endpoint = sweep->axes[0].data + 1;
 		if (sweep->cells_used)
 		{
-			// start from the grid cell's box: the boxes it holds, less those
-			// that start inside it
+			// Start with the preceding cell and exclude boxes that begin inside it.
 			int const low_x = box.low[0];
 			int const slot = low_x >> (16 - sweep->cell_shift);
 			if (slot > 0)
@@ -174,7 +165,7 @@ __forceinline void havok_sweep_find_overlap_pairs(c_havok_axis_sweep *sweep, s_h
 		}
 	}
 
-	// where the bounds' y and z ends would sit
+	// Use the insertion positions on y and z to test overlap without inserting the query box.
 	s_havok_sweep_box range;
 	{
 		s_havok_sweep_axis &axis = sweep->axes[1];
@@ -195,19 +186,18 @@ __forceinline void havok_sweep_find_overlap_pairs(c_havok_axis_sweep *sweep, s_h
 			(s_havok_sweep_sort_entry *)(base + 1), last, (unsigned short)box.high[2]) - (base + 1));
 	}
 
-	// of those, the ones that overlap on y and z too
 	havok_sweep_collect_overlaps(sweep, first_owner, bits, range, pairs, found, mode);
 	g_havok_block_allocator->release_stack(bits, (words * sizeof(long) + 15) & ~15);
 }
 
-// sorts entries from low to high (both included) by key (src/havok_sweep_origin_shift.cpp)
 struct s_havok_sort_entry;
 struct s_havok_endpoint_order
 {
 };
+
+// Sorts endpoints by key, including both boundary indices.
 void __cdecl havok_sweep_sort_endpoints(s_havok_sort_entry *entries, int low, int high, s_havok_endpoint_order order);
 
-// sorts `count` entries by key
 inline void havok_sweep_sort_batch_endpoints(s_havok_sort_entry *entries, int count)
 {
 	s_havok_endpoint_order order = {};

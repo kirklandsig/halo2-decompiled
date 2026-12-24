@@ -1,8 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an owner taking in a member: the member
-// gets the next id (counting down for fixed members, up for the others), joins
-// a group and is entered into the pair finder with the owner locked, gains a
-// reference, and listeners hear of it.
+// The physics world assigns each new entity an ID and a simulation island.
+// If the entity has a shape, the broad phase finds the overlaps it creates.
 
 class hkEntity;
 struct s_havok_event_listener_groups;
@@ -26,7 +24,8 @@ public:
 	void havok_broadphase_insert_entity(s_havok_world_entity *member);
 };
 
-// the owner's lock and its two id counters
+// Fixed entity IDs count down from 0x0fffffff. Other entities and query volumes share
+// the counter that starts at 1 and counts up.
 struct s_havok_world_id_counters
 {
 	char unknown0[0x12c];
@@ -36,14 +35,14 @@ struct s_havok_world_id_counters
 	long next_fixed_id;
 };
 
-// the owner, as the game's callers declare it
 class hkWorld
 {
 public:
 	hkEntity *entity_world_insert(hkEntity *entity);
 };
 
-// returns the entity it inserted
+// The world stays locked while it updates the island and the broad phase. It restores the
+// previous lock state and takes a reference to the entity before notifying listeners.
 // @retail 0x30f2d0
 hkEntity *hkWorld::entity_world_insert(hkEntity *entity)
 {

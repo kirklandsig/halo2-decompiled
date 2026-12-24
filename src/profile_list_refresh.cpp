@@ -1,12 +1,13 @@
+// @flags /O1 /Gr
+/* Fills the list of saved profiles anew after a profile was edited or deleted. */
+
 #include "base_definitions.h"
 #include "screen_widgets.h"
 #include "data_array.h"
 
-// @flags /O1 /Gr
-
 void profile_list_rebuild(void *p);
 
-/* Rebuilds the list while keeping its focused slot in range. */
+/* Rebuilds the list and focuses the same place in it as before, or the nearest one that is left. */
 // @retail 0x24a150
 void profile_list_refresh_keep_focus(void *p)
 {

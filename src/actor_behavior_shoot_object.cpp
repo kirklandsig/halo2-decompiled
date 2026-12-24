@@ -1,10 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
+/* Two behaviors in which an actor shoots at an object instead of its target: at an obstacle on its path (type
+   9) and at an object that hides the target (type 0x1d). */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "prop_tracking_samples.h"
 
-/* slot types 9 and 0x1d */
-
+/* what the behavior against an obstacle keeps in its slot */
 struct s_slot_09
 {
 	s_slot_header header;
@@ -12,13 +14,14 @@ struct s_slot_09
 	byte unknown0d[0x40 - 0xd];
 };
 
+/* the same without the slot's header */
 struct s_slot_09_data
 {
 	bool has_clear_shot;
 	byte unknown01[0x34 - 1];
 };
 
-/* the tag of an object, with a block of flagged elements at +0x5c */
+/* an object's tag; the first byte of its first element holds flags */
 struct s_object_tag_view
 {
 	byte unknown00[0x5c];
@@ -31,7 +34,8 @@ bool __stdcall actor_behavior_shoot_obstacle_move(long actor_index, s_slot *slot
 void __stdcall actor_behavior_shoot_blocker_control(long actor_index, s_slot *slot);
 bool __stdcall actor_hold_position(long actor_index);
 
-// Returns the priority for destroying the object that blocks the actor's path.
+// Gives priority 3 while an object that the path planner wants shot (obstacle action 6) blocks the way and
+// has vitality left.
 // @retail 0x1be040
 short __stdcall actor_behavior_shoot_obstacle_priority(long actor_index)
 {
@@ -43,7 +47,7 @@ short __stdcall actor_behavior_shoot_obstacle_priority(long actor_index)
 	return result;
 }
 
-// Gives up the actor's chosen position.
+// Gives up the firing position that the actor claimed.
 // @retail 0x1be0b0
 bool __stdcall actor_behavior_shoot_obstacle_start(long actor_index, s_slot *slot)
 {
@@ -52,7 +56,7 @@ bool __stdcall actor_behavior_shoot_obstacle_start(long actor_index, s_slot *slo
 	return true;
 }
 
-// Ends when the obstacle is destroyed or no longer in the way.
+// Goes on until the obstacle is destroyed or no longer in the way.
 // @retail 0x1be0f0
 short __stdcall actor_behavior_shoot_obstacle_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -65,9 +69,10 @@ short __stdcall actor_behavior_shoot_obstacle_evaluate(long actor_index, s_slot 
 
 point3f *object_get_world_position(long object_index, point3f *result);
 short __stdcall ai_rate_line_of_sight(short type, point3f const *origin, point3f const *point, short team,
-	long object_index, long count, bool unknown, bool unknown2, bool unknown3, long *arg_9);
+	long object_index, long count, bool unknown, bool unknown2, bool unknown3, long *blocking_object_index);
 
-// Checks whether the actor has a clear line to the obstacle from where it stands.
+// Notes whether the actor has a clear line to the obstacle from where it stands. Returns false when there is
+// no obstacle left to shoot.
 // @retail 0x1be120
 bool __stdcall actor_behavior_shoot_obstacle_move(long actor_index, s_slot *slot)
 {
@@ -96,7 +101,7 @@ bool __stdcall actor_behavior_shoot_obstacle_move(long actor_index, s_slot *slot
 	return result;
 }
 
-// Makes the actor look at the obstacle and fire at it when the line is clear.
+// Makes the actor aim at the obstacle, and stop and fire at it when the line is clear.
 // @retail 0x1be1e0
 void __stdcall actor_behavior_shoot_obstacle_control(long actor_index, s_slot *slot)
 {
@@ -128,7 +133,7 @@ void __stdcall actor_behavior_shoot_obstacle_control(long actor_index, s_slot *s
 	}
 }
 
-// Halts the actor and has it fire at the object that hides its target.
+// Stops the actor and has it fire at the object that hides its target.
 // @retail 0x1be370
 void __stdcall actor_behavior_shoot_blocker_control(long actor_index, s_slot *slot)
 {
@@ -148,7 +153,8 @@ void __stdcall actor_behavior_shoot_blocker_control(long actor_index, s_slot *sl
 	}
 }
 
-// Returns the priority for shooting a destructible object that hides the target.
+// Gives priority 3 while an object with vitality left hides the target, if bit 0 of the first element in the
+// object's tag allows it.
 // @retail 0x1be2b0
 short __stdcall actor_behavior_shoot_blocker_priority(long actor_index)
 {
@@ -177,9 +183,10 @@ short __stdcall actor_behavior_shoot_blocker_evaluate(long actor_index, s_slot *
 	return result;
 }
 
+/* The actor states in which a behavior may run: bits 0 to 9 stand for the alert states, bits 10 to 12 for an
+   actor on foot, driving or riding along. Each of these masks is copied into its handler at start-up. */
 long g_actor_behavior_shoot_obstacle_mask = 0x7fe;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_shoot_obstacle_mask
 s_slot_handler_2 g_actor_behavior_shoot_obstacle =
 {
 	{
@@ -193,7 +200,6 @@ static c_slot_mask_initializer actor_shoot_obstacle_initialize_mask(g_actor_beha
 
 long g_actor_behavior_shoot_blocker_mask = 0x1ff8;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_shoot_blocker_mask
 s_slot_handler_2 g_actor_behavior_shoot_blocker =
 {
 	{

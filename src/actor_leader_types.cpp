@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* Checks whether one actor's type can lead another actor's type. */
+/* Which type of actor may lead which: every actor type names one type as its leader. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -13,7 +13,7 @@ struct s_actor_type_definition
 
 extern s_actor_type_definition *g_actor_types_table[];
 
-// Checks whether the second actor has the leader type specified for the first actor.
+// Tells whether the second actor is of the type that leads the type of the first.
 // @retail 0x277790
 bool actor_can_follow_type(long actor_index, long other_actor_index)
 {

@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* AI_TEAM_SIDES.CPP: which side of the player's team a team is on */
+/* Tells whether a team is on the side of the player's team (1) or against it. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -17,8 +17,10 @@ struct s_ai_team_alliance_view
 	dword ally_bits[8];
 };
 
+// Returns 0 for the player's team and its allies and 1 for all other teams. The alliances decide this in the
+// campaign (state 1) and the game engine in multiplayer (state 2). In other states only the player's team
+// gets 0.
 __declspec(noinline)
-// Returns zero for the player team and its allies and one for all other teams.
 // @retail 0x20f040
 long ai_team_get_side(short team)
 {

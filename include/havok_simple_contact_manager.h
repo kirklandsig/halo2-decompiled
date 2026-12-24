@@ -1,3 +1,5 @@
+// The simple contact manager sends events for a pair of entities. The shorter of their two
+// delays controls how often listeners receive updates while the contact persists.
 #ifndef HAVOK_SIMPLE_CONTACT_MANAGER_H
 #define HAVOK_SIMPLE_CONTACT_MANAGER_H
 #include "havok_reference_base.h"
@@ -8,9 +10,9 @@ void __cdecl havok_world_notify_contact_removed(s_havok_contact_event_world *, s
 void __cdecl havok_entity_notify_contact_removed(s_havok_event_listener_groups *, s_havok_contact_event_header *);
 void __cdecl havok_world_notify_contacts_processed(s_havok_contact_event_world *, s_havok_contact_event_header *);
 void __cdecl havok_entity_notify_contacts_updated(s_havok_event_listener_groups *, s_havok_contact_event_header *);
-// Reuse the canonical listener prefix. The delay occupies the low two bytes
-// of its opaque capacity word at5c; byte-copy access avoids an incompatible
-// second complete definition of the listener object.
+
+// The contact delay occupies the low two bytes of the volume listener capacity at offset 0x5c.
+// Reading the bytes directly lets the manager use the same layout as the event listeners.
 typedef s_havok_event_listener_groups s_havok_contact_entity;
 static __forceinline unsigned short havok_contact_delay(s_havok_contact_entity const *entity)
 {
@@ -18,8 +20,8 @@ static __forceinline unsigned short havok_contact_delay(s_havok_contact_entity c
 	memcpy(&value,(unsigned char const *)entity + 0x5c,sizeof(value));
 	return value;
 }
-// Existing generic s_havok_contact_event_header reserves the first16 bytes as opaque event
-// payload. Populate that payload without constructing an incompatible object.
+
+// The first 16 bytes of the event header hold a different payload for each kind of notification.
 struct s_havok_contact_removed_payload
 {
 	unsigned short id;
@@ -54,7 +56,7 @@ public:
 	c_havok_simple_contact_manager(s_havok_contact_event_world *owner, s_havok_contact_entity *first, s_havok_contact_entity *second)
 		: c_havok_reference_base(count_untouched)
 	{
-		// the earlier of the two delays first, then the fields (retail's order)
+	// The delay is read before the fields are set to match the original's code.
 		unsigned short delay = havok_contact_delay(second);
 		if (havok_contact_delay(first) < delay) delay = havok_contact_delay(first);
 		world = owner;
@@ -69,9 +71,8 @@ public:
 	virtual void remove(unsigned short id);
 	virtual void processed(s_havok_contact_entity_body const *, s_havok_contact_entity_body const *, void const *, void const *);
 	virtual void cleanup();
-	// Trivial folded default; canonical callback_return_zero is marked in src/string_format_and_virtual_memory.cpp.
+	// Both reserve and has_toi share the code of callback_return_zero.
 	virtual long reserve(void *) { return 0; }
-	// Trivial folded default; canonical callback_return_zero is marked in src/string_format_and_virtual_memory.cpp.
 	virtual long has_toi(void *) { return 0; }
 	virtual void process_toi(void *) {}
 };

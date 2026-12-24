@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): handing back each of 3 ids that is
-// held, then deleting itself.
+// The capsule and triangle collision agent returns up to three contact IDs to their
+// owner before deleting itself.
 
 #include "havok_capsule_triangle.h"
 
@@ -24,7 +24,7 @@ public:
 	void havok_three_contact_agent_cleanup();
 };
 
-// Hands back each of the three contact ids the agent holds and deletes the agent.
+// An ID of 0xffff marks an unused contact slot.
 // @retail 0x2f2870
 void c_havok_three_contact_view::havok_three_contact_agent_cleanup()
 {

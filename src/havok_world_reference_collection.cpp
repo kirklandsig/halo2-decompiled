@@ -1,7 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): inserting another array's pointers
-// into an array of pointers at an index, and gathering the pointers an
-// object's members list into one array.
+// The world type descriptor uses this callback to collect the objects a world references.
+// The list holds pointers only. Collecting them leaves their reference counts unchanged.
 #include "havok_growable_array.h"
 
 struct s_havok_object_pointer_array
@@ -9,7 +8,8 @@ struct s_havok_object_pointer_array
 	ELEMENTS_2D91D0_MEMBERS(void *)
 
 	s_havok_object_pointer_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	// a view of `count` pointers at `elements`, whose storage it does not own
+
+	// The high bit marks borrowed storage. The low 31 bits give the capacity in pointers.
 	s_havok_object_pointer_array(void **elements, long count)
 	{
 		size = count;
@@ -32,7 +32,8 @@ struct s_havok_object_pointer_array
 	}
 };
 
-// Inserts all pointers from another array at the specified index, preserving the order of both ranges.
+// Copying the tail from the end makes room for the new pointers without overwriting unread
+// entries. Both lists keep their original order.
 // @retail 0x30c650
 void s_havok_object_pointer_array::havok_pointer_array_insert_range(long index, s_havok_object_pointer_array const *other)
 {
@@ -56,7 +57,6 @@ void s_havok_object_pointer_array::havok_pointer_array_insert_range(long index, 
 	size = new_size;
 }
 
-// an entry of the first gathered list, with a flag at +0xc
 struct s_havok_enumerated_body
 {
 	long field_0;
@@ -65,7 +65,7 @@ struct s_havok_enumerated_body
 	long collision_shape;
 };
 
-// an object a member lists at +0x58; slot 8 says its kind
+// Slot 8 gives the constraint kind. Contact constraints return 11.
 class c_havok_enumerated_constraint
 {
 public:
@@ -93,7 +93,7 @@ struct s_havok_island_object_lists
 	s_havok_object_pointer_array entities;
 	long field_48;
 	s_havok_object_pointer_array actions;
-	// c_havok_enumerated_constraint pointers
+	// Each entry points to a c_havok_enumerated_constraint.
 	s_havok_island_constraint_list parts;
 };
 
@@ -121,9 +121,8 @@ struct s_havok_world_reference_source
 	long phantom_count;
 };
 
-// the pointers in the +0x3c lists of the owner's +0x2c member and of every
-// member of its two lists; the first is dropped (the last moved into its
-// place) when its +0xc flag is clear
+// The first fixed body anchors constraints to the world. If it has no shape, the list drops it
+// and fills the gap from the end before appending bodies from active and inactive islands.
 // @retail 0x30ced0
 static void __cdecl havok_world_collect_bodies(s_havok_world_reference_source const *owner, s_havok_object_pointer_array *out)
 {
@@ -147,7 +146,7 @@ static void __cdecl havok_world_collect_bodies(s_havok_world_reference_source co
 	}
 }
 
-// the parts of every member of the owner's two lists, except those of kind 11
+// Both active and inactive islands contribute constraints. The list excludes contacts.
 // @retail 0x30cf70
 static void __cdecl havok_world_collect_noncontact_constraints(s_havok_object_pointer_array *out, s_havok_world_reference_source const *owner)
 {
@@ -177,7 +176,7 @@ static void __cdecl havok_world_collect_noncontact_constraints(s_havok_object_po
 	}
 }
 
-// the pointers in the +0x4c lists of every member of the owner's two lists
+// Actions follow island order, with active islands first. The fixed island contributes no actions.
 // @retail 0x30d0c0
 static void __cdecl havok_world_collect_actions(s_havok_world_reference_source const *owner, s_havok_object_pointer_array *out)
 {
@@ -192,7 +191,8 @@ static void __cdecl havok_world_collect_actions(s_havok_world_reference_source c
 	}
 }
 
-// Appends bodies, volumes, noncontact constraints, actions and the collision filter to the output list.
+// The caller keeps any entries already in the list. Bodies come first, then query volumes,
+// noncontact constraints, actions and the world's collision filter, if present.
 // @retail 0x30d480
 void __cdecl havok_world_collect_references(s_havok_world_reference_source const *owner, s_havok_object_pointer_array *out)
 {

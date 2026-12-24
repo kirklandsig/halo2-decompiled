@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* NETWORK_MESSAGES_CONNECTION.CPP: the network message codecs of the discovery (ping,
-   pong, broadcast) and connection (connect-*) families, and the functions
-   that register them */
+/* These messages let machines ping one another, find System Link games and open or close
+   connections. Each family registers the sizes of its records and the routines that pack
+   and unpack them. */
 
 #include "base_definitions.h"
 #include "bitstream.h"
@@ -80,6 +80,7 @@ bool __stdcall message_ping_decode(s_bitstream *stream, long size, s_message_pin
 	return stream_overflowed(stream) ? false : true;
 }
 
+// A pong echoes the ping's identifier and timestamp and replaces its flag with a two-bit state.
 // @retail 0x000ac580
 void __stdcall message_pong_encode(s_bitstream *stream, long size, s_message_pong *message)
 {
@@ -114,6 +115,7 @@ bool __stdcall message_broadcast_search_decode(s_bitstream *stream, long size, s
 	return stream_overflowed(stream) ? false : true;
 }
 
+// The reply echoes the search nonce so the browser can match the session to its current search.
 // @retail 0x000ac730
 void __stdcall message_broadcast_reply_encode(s_bitstream *stream, long size, s_message_broadcast_reply *message)
 {
@@ -141,6 +143,8 @@ void network_message_types_register_discovery(c_network_message_type_table *coll
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_broadcast_reply, "broadcast-reply", sizeof(s_message_broadcast_reply), message_broadcast_reply_encode, message_broadcast_reply_decode);
 }
 
+// The channel field carries the connection flags. The observer swaps bits 0 and 1
+// when it reads them from the other end of the connection.
 // @retail 0x000ac8a0
 void __stdcall message_connect_request_encode(s_bitstream *stream, long size, s_message_connect_request *message)
 {
@@ -171,6 +175,7 @@ bool __stdcall message_connect_refuse_decode(s_bitstream *stream, long size, s_m
 	return stream_overflowed(stream) ? false : true;
 }
 
+// The first identifier echoes the requester's sequence number. The second supplies the responder's.
 // @retail 0x000ac9e0
 void __stdcall message_connect_establish_encode(s_bitstream *stream, long size, s_message_connect_establish *message)
 {
@@ -194,6 +199,7 @@ void __stdcall message_connect_closed_encode(s_bitstream *stream, long size, s_m
 	stream_write_checked(stream, message->reason, 5);
 }
 
+// The five-bit field allows more values than the 18 reasons the game accepts for closing a connection.
 // @retail 0x000acab0
 bool __stdcall message_connect_closed_decode(s_bitstream *stream, long size, s_message_connect_closed *message)
 {

@@ -1,6 +1,6 @@
-/* OBJECT_DEFAULT_PLACEMENT.H: the sequence the scripted animation starters
-   (0x10a660, unit_start_scripted_animation) inline to put an object back at the default placement
-   when it is attached to another object */
+/* The steps that put an object at the default placement: the origin of the map, facing along the first axis.
+   scenery_animation_begin and unit_start_scripted_animation take the same steps when a scripted animation is
+   played relative to another object. */
 
 #ifndef OBJECT_DEFAULT_PLACEMENT_H
 #define OBJECT_DEFAULT_PLACEMENT_H
@@ -23,7 +23,7 @@ void __stdcall object_refresh_nodes_and_bounds(long object_index);
 struct s_object_list;
 extern s_object_list *g_object_globals;
 
-/* the object fields this sequence reads (a local view) */
+/* the part of an object that these steps use */
 struct s_object_default_placement_view
 {
 	byte unknown000[4];
@@ -48,7 +48,8 @@ inline s_object_default_placement_view *object_default_placement_get(long object
 	return ((s_object_default_placement_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-/* moves an object to the default placement and back onto the map */
+/* Detaches an object, moves it to the default placement and shows it, enters it in the clusters of the map if
+   it is in none, and makes it active. reset_velocity also stops its motion. */
 __forceinline void object_reset_default_placement(long object_index, s_object_default_placement_view *object,
 	bool reset_velocity)
 {

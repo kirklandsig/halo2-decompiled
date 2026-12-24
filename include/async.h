@@ -1,4 +1,6 @@
-/* ASYNC.H: the asynchronous task queue (async.cpp, unknown_1a1720.cpp) */
+/* The asynchronous task queue (src/async.cpp) and the file operations that run on it
+   (src/async_file_tasks.cpp). Common parameters: a task with a higher priority runs first, category is a
+   number that async_category_has_tasks looks for, and done turns true when the task has finished. */
 #ifndef ASYNC_H
 #define ASYNC_H
 
@@ -6,8 +8,8 @@
 #include <xtl.h>
 #include "job_queue.h"
 
-/* the queue: the task nodes, their free and work lists, the mutexes that
-   guard them and the worker thread (async.cpp) */
+/* the queue: the task nodes, their free and work lists, the mutexes that guard the lists, and the worker
+   thread, which waits on the semaphore; its count is the number of tasks to run */
 struct s_async_globals
 {
 	HANDLE thread;
@@ -21,9 +23,8 @@ struct s_async_globals
 	long tasks_added;
 };
 
-/* the worker thread's scratch buffer: its own storage, the task that last
-   claimed it, the buffer in use (the storage unless one was supplied), its
-   size, and whether it is a supplied buffer */
+/* The scratch buffer of the worker thread. owner is the task that last claimed it, buffer the one in use: the
+   storage, or a supplied one, which external tells. */
 struct s_thread_stack
 {
 	byte storage[0x8000];
@@ -36,7 +37,7 @@ struct s_thread_stack
 extern s_async_globals async_globals;
 extern s_thread_stack g_async_scratch_buffer;
 
-/* where the last queued file read was, so reads are ordered by position */
+/* the file and offset of the last read passed in the work list, so that reads are ordered by position */
 struct s_async_insert_state
 {
 	dword file;
@@ -60,14 +61,12 @@ long async_task_submit(long priority, s_async_task *task, long category, async_w
 void async_wait_until_done(bool volatile *done, bool idle);
 unsigned long __stdcall async_thread_proc(void *parameter);
 
-/* async_file_tasks.cpp */
+/* the file operations; those that queue a task return its number */
 long async_open_queue_task(char const *path, dword access_flags, long disposition, dword file_flags, long category, long priority, s_file_handle *file, bool volatile *done);
 bool async_copy_file(s_file_handle source, s_file_handle destination, long category);
 long async_read_queue_task(s_file_handle file, void *buffer, dword size, dword offset, long category, long priority, dword *bytes_read, bool volatile *done);
-/* the options of a positioned write (bit 0: flush the file once the data is
-   written). async_write_queue_task takes them by value as one object, so every retail caller
-   builds them in a register before pushing them (`xor ecx, ecx; push ecx`,
-   `mov eax, 1; push eax`) where a plain dword would be pushed as a constant */
+/* The options of a write. Bit 0: flush the file once the data is written. It is a structure to match the
+   original's code. */
 struct s_file_write_flags
 {
 	dword bits;

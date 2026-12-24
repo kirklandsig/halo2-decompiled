@@ -1,14 +1,13 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* SCENARIO_RAMPS.CPP: the scenario's named interpolators (the block at +0x3c0
-   of g_scenario) and their state in g_interpolator_globals (scenario_ramp_globals.cpp) */
+/* Scenario ramps change named values over game time. The definitions at scenario offset 0x3c0 supply
+   tag functions, while g_interpolator_globals tracks each transition. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
 #include "scenario_ramps.h"
 
-/* the head of a tag function's data, as in tag_function.cpp: its type, its
-   flags (the high nibble: the output kind) and its output bounds */
+/* The high four flag bits identify the output kind. The bounds share storage with the color values. */
 struct s_function_header
 {
 	byte type;
@@ -21,19 +20,18 @@ struct s_function_header
 	};
 };
 
-/* the function type of a periodic function (tag_function.cpp) */
 enum
 {
 	_function_periodic = 3
 };
 
-real cosine_transition_evaluate(real value); /* visibility_query.cpp: a clamped cosine transition */
-real game_time_get_seconds(void); /* game_time_and_random.cpp */
-real tag_function_evaluate_fraction(void const *function, real input, real range); /* tag_function.cpp: a tag function at an input */
-real tag_function_evaluate(s_tag_data const *function, real input, real range); /* tag_function.cpp: the same, mapped to its bounds */
+real cosine_transition_evaluate(real value);
+real game_time_get_seconds(void);
+real tag_function_evaluate_fraction(void const *function, real input, real range);
+real tag_function_evaluate(s_tag_data const *function, real input, real range);
 
-/* an interpolator's function at a value plus its accumulated input, scaled by
-   its scale interpolator's own output and mapped to the function's bounds */
+/* Add accumulated input before evaluating the tag function. Apply any scale to the fraction before
+   mapping it to scalar bounds. A scale interpolator with its own scale yields zero. */
 // @retail 0x134fe0
 real __stdcall scenario_ramp_evaluate(long index, real value)
 {
@@ -73,7 +71,6 @@ real __stdcall scenario_ramp_evaluate(long index, real value)
 	return result;
 }
 
-/* an interpolator's function at its current value */
 // @retail 0x134fc0
 inline real scenario_ramp_evaluate_current(long index)
 {
@@ -84,7 +81,7 @@ inline real scenario_ramp_evaluate_current(long index)
 	return result;
 }
 
-/* an interpolator's current value, or its function's output there */
+/* The evaluate flag selects the tag function's output in place of the raw interpolated value. */
 // @retail 0x1352e0
 real scenario_ramp_current_value(long name, bool evaluate)
 {
@@ -111,7 +108,7 @@ __forceinline real interpolator_sample(s_interpolator_state *state, real value)
 	return (1.0f - value) * state->start_value + state->target_value * value;
 }
 
-/* the value a fraction of the way from the start to the target value */
+/* Sample between the start and target values, clamping the fraction to the range from 0 to 1. */
 // @retail 0x135530
 real scenario_ramp_value_at_fraction(long name, real value, bool evaluate)
 {
@@ -128,7 +125,7 @@ real scenario_ramp_value_at_fraction(long name, real value, bool evaluate)
 	return result;
 }
 
-/* the value at a game time */
+/* The sample time is absolute game time in seconds. */
 // @retail 0x1355b0
 real scenario_ramp_value_at_time(long name, real value, bool evaluate)
 {
@@ -147,7 +144,7 @@ real scenario_ramp_value_at_time(long name, real value, bool evaluate)
 	return result;
 }
 
-/* the value some seconds after the interpolator's current time */
+/* The offset is in seconds from the last update, even while the ramp is stopped. */
 // @retail 0x135680
 real scenario_ramp_value_after(long name, real value, bool evaluate)
 {
@@ -167,9 +164,8 @@ real scenario_ramp_value_after(long name, real value, bool evaluate)
 	return result;
 }
 
-
-/* moves each active interpolator to the game time, then adds each input
-   interpolator's value over the tick to the accumulated inputs */
+/* Update all active values before accumulating input for the tick. Only interpolators with neither an
+   input nor a scale can supply input. */
 // @retail 0x134e00
 void scenario_ramps_update(real delta)
 {
@@ -226,7 +222,8 @@ void scenario_ramps_update(real delta)
 	}
 }
 
-/* the state of the interpolator with a name, and its index */
+/* A successful lookup remembers the name for the next toggle. A failed lookup sets the optional index
+   to NONE. */
 // @retail 0x134d20
 s_interpolator_state *interpolator_get(long name, long *index_out)
 {
@@ -256,7 +253,8 @@ s_interpolator_state *interpolator_get(long name, long *index_out)
 		*index_out = NONE;
 	return result;
 }
-/* moves an interpolator from its value to a target over some seconds */
+
+/* Start from the current value and discard any accumulated input. */
 // @retail 0x135110
 long interpolator_start(long name, real target, real seconds)
 {
@@ -277,7 +275,7 @@ long interpolator_start(long name, real target, real seconds)
 	return index;
 }
 
-/* restarts a stopped interpolator where it stopped */
+/* Shift both endpoints by the time spent stopped to preserve progress. */
 // @retail 0x135210
 long interpolator_resume(long name)
 {
@@ -295,7 +293,7 @@ long interpolator_resume(long name)
 	return index;
 }
 
-/* looks an interpolator up; the result is always false */
+/* A match updates the last name even though the function always returns false. */
 // @retail 0x135290
 bool interpolator_exists(long name)
 {
@@ -316,7 +314,6 @@ bool interpolator_exists(long name)
 	return false;
 }
 
-/* the state of an interpolator by name (no retail function: always inlined) */
 __forceinline s_interpolator_state *interpolator_find(long name)
 {
 	s_interpolator_state *result = NULL;
@@ -340,7 +337,7 @@ __forceinline s_interpolator_state *interpolator_find(long name)
 	return result;
 }
 
-/* starts an interpolator that eases along a cosine curve */
+/* Use a cosine curve to ease into and out of the transition. */
 // @retail 0x135180
 long scenario_ramp_start_eased(long name, real target, real seconds)
 {
@@ -350,7 +347,6 @@ long scenario_ramp_start_eased(long name, real target, real seconds)
 	return index;
 }
 
-/* an interpolator's accumulated input */
 // @retail 0x135330
 real scenario_ramp_accumulated_input(long name)
 {
@@ -361,7 +357,6 @@ real scenario_ramp_accumulated_input(long name)
 	return result;
 }
 
-/* the game time an interpolator started */
 // @retail 0x135450
 real scenario_ramp_start_time(long name)
 {
@@ -372,7 +367,6 @@ real scenario_ramp_start_time(long name)
 	return result;
 }
 
-/* the game time an interpolator reaches its target */
 // @retail 0x1354c0
 real interpolator_get_end_time(long name)
 {
@@ -383,7 +377,6 @@ real interpolator_get_end_time(long name)
 	return result;
 }
 
-/* stops every interpolator */
 // @retail 0x135750
 void scenario_ramps_stop_all(void)
 {
@@ -396,7 +389,7 @@ void scenario_ramps_stop_all(void)
 	}
 }
 
-/* restarts every stopped interpolator where it stopped */
+/* Resume each stopped ramp from its saved position. */
 // @retail 0x135790
 void scenario_ramps_resume_all(void)
 {
@@ -435,7 +428,6 @@ static __forceinline real scenario_ramp_state_value(s_interpolator_state const *
 	return result;
 }
 
-/* 1 for a value below one half, else 0 */
 static __forceinline real scenario_ramp_toggle_target(real value)
 {
 	real result = 0.0f;
@@ -444,8 +436,8 @@ static __forceinline real scenario_ramp_toggle_target(real value)
 	return result;
 }
 
-/* moves the interpolator last looked up to 1 if it is below one half, else
-   to 0, over two seconds */
+/* Move the last interpolator found to 1 if its value is below one half, or to 0 otherwise. The
+   transition takes two seconds. */
 // @retail 0x135820
 void scenario_ramps_toggle_last_used(void)
 {
@@ -464,7 +456,8 @@ void scenario_ramps_toggle_last_used(void)
 	}
 }
 
-/* how far an interpolator is from its start to its end time, from 0 */
+/* Linear progress starts at zero and can exceed one after the end time. Smooth ramps use a clamped
+   cosine curve. */
 // @retail 0x1353a0
 real scenario_ramp_progress(long name)
 {

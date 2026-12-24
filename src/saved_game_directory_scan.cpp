@@ -1,3 +1,5 @@
+// The storage scan identifies saves by the files in each directory and collects their display names.
+
 #include "base_definitions.h"
 #include "files.h"
 #include <string.h>
@@ -66,8 +68,6 @@ long saved_game_storage_count_directories(long memory_unit)
 	return count;
 }
 
-
-
 void __stdcall saved_game_parse_display_name(word const *display_name, long type, char *language, word *name);
 void unicode_string_snprintf(word *buffer, long maximum_count, word const *format, ...);
 void unicode_string_to_ascii(const word *source, char *destination, long maximum_count);
@@ -93,7 +93,6 @@ struct s_saved_game_directory_list
     s_saved_game_directory_entry *get(long index) { return &entries[index]; }
 };
 
-/* appends entries to a caller's list */
 struct s_saved_game_list_appender
 {
     s_saved_game_directory_list *list;
@@ -108,9 +107,8 @@ struct s_saved_game_list_appender
     }
 };
 
-/* lists the saved games on a memory unit: each save's directory is matched
-   against the eleven storage types, and a recognised one is appended to the
-   caller's list through an appender that stops at 4096 entries */
+/* Each directory contributes the first matching file among eleven save types.
+   The caller's list holds at most 4096 entries. */
 // @retail 0x2164c0
 void saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list *list)
 {

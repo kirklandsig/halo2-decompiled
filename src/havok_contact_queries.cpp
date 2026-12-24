@@ -1,4 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
+// Vehicle suspension and ground forces use ray and sphere queries to find nearby surfaces.
+// Distance queries compare the bodies of two components to find their closest points.
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
@@ -10,8 +13,8 @@
 #include <float.h>
 #include <xmmintrin.h>
 
-/* The collector base owns an eight-byte allocation. Its derived collector
-   separately owns the array of 0x30-byte entries. */
+/* The collector base releases eight bytes. The array collector separately releases
+   its 48-byte contact entries unless the capacity's high bit marks borrowed storage. */
 struct s_batch_contact;
 
 class c_query_collector
@@ -51,10 +54,8 @@ class c_query_array_collector : public c_query_collector
 {
 public:
 	virtual ~c_query_array_collector();
-	/* retail table 0x453b90 slot 1 (havok_contact_array_append): the contact appended to
-	   the array at +0x10; empty, every query here found nothing (havok_component_find_closest_point
-	   gave explosions no closest point, so their damage fell off as if
-	   from far away) */
+	/* Slot 1 of the table at 0x453b90 appends to the array at offset 0x10.
+	   Explosion damage uses the closest point from these contacts to calculate falloff. */
 	virtual void collect(s_batch_contact const *contact)
 	{
 		((c_havok_contact_array_writer *)this)->havok_contact_array_append((s_havok_found_contact const *)contact);
@@ -105,7 +106,7 @@ public:
 	bool found;
 };
 
-/* the entity behind the last node of a hit's chain, if that node is one */
+/* Only a rigid body at the root of the hit chain supplies an entity. */
 static __forceinline hkEntity *query_node_entity(s_node *node)
 {
 	s_query_node *last = (s_query_node *)node->get_last();
@@ -114,6 +115,7 @@ static __forceinline hkEntity *query_node_entity(s_node *node)
 	return 0;
 }
 
+// Keeps the nearest hit facing the ray, skipping the excluded component and the far endpoint.
 // @retail 0x1829b0
 void c_nearest_query_callback::query(s_node *node, s_query_hit const *hit)
 {
@@ -146,8 +148,6 @@ void c_nearest_query_callback::query(s_node *node, s_query_hit const *hit)
 		}
 	}
 }
-
-// s_query_batch_result moved to include/havok_contact_queries.h
 
 class c_query_batch_collector : public c_query_collector
 {
@@ -192,7 +192,8 @@ struct s_query_component
 
 extern short g_havok_default_material_index;
 
-// Finds the nearest ground contact above the slope threshold for each vehicle contact sphere.
+// Finds the nearest ground contact for each vehicle sphere. The upward component of the
+// contact normal must exceed the slope threshold in scale.
 // @retail 0x1821d0
 void __stdcall havok_component_query_ground_contacts(long component_index, real scale,
 	s_query_batch_result *results, long count)
@@ -205,7 +206,7 @@ void __stdcall havok_component_query_ground_contacts(long component_index, real 
 		results[i].fraction = FLT_MAX;
 		results[i].index = NONE;
 		results[i].other_index = NONE;
-		// read through a pointer: retail reloads the default material on every pass
+		// The pointer read reloads the default material on each pass to match the original's code.
 		results[i].material.m_index = *(short const *)&g_havok_default_material_index;
 		results[i].has_surface_velocity = false;
 	}
@@ -250,14 +251,13 @@ static inline real query_coordinate_pin(real value, real lower, real upper)
 
 struct s_vehicle_ray;
 
-__forceinline real havok_clamp_ray_coordinate(real arg_0, real const *arg_1, real const *arg_2)
+__forceinline real havok_clamp_ray_coordinate(real coordinate, real const *lower, real const *upper)
 {
-    return *arg_1 > arg_0 ? *arg_1 : (arg_0 > *arg_2 ? *arg_2 : arg_0);
+    return *lower > coordinate ? *lower : (coordinate > *upper ? *upper : coordinate);
 }
 
-/* casts a ray through the bounded world and reports the nearest hit. A member: retail's callers load the
-   world straight into ESI and test it there (vehicle_update_suspension, vehicle_compute_ground_forces), which a
-   free function's argument does not give */
+/* Clamps both endpoints to the world bounds. The returned fraction measures progress
+   along the resulting segment. The world member function matches the original's code. */
 // @retail 0x182800
 bool c_bounded_query_world::havok_bounded_ray_find_nearest(s_vehicle_ray *ray_data, long excluded_component)
 {
@@ -357,7 +357,7 @@ struct s_distance_query_contact
 	__m128 field_20;
 };
 
-/* the closest-point collector with room for eight contacts in place */
+/* The collector and its eight inline contacts share one record to match the original's code. */
 struct s_distance_query_collector
 {
 	c_query_array_collector collector;
@@ -368,19 +368,19 @@ class hkWorld;
 extern hkWorld *g_physics_simulation_world;
 void voice_fpu_enter();
 
-__forceinline void havok_get_opposite_contact_point(point3f *arg_0, point3f const *arg_1, __m128 const *arg_2, real arg_3)
+__forceinline void havok_get_opposite_contact_point(point3f *opposite_point, point3f const *contact_point, __m128 const *contact_normal, real distance)
 {
-    vector3f local_0;
-    local_0.i = arg_2->m128_f32[0];
-    local_0.j = arg_2->m128_f32[1];
-    local_0.k = arg_2->m128_f32[2];
-    arg_0->x = local_0.i * arg_3 + arg_1->x;
-    arg_0->y = local_0.j * arg_3 + arg_1->y;
-    arg_0->z = local_0.k * arg_3 + arg_1->z;
+    vector3f normal;
+    normal.i = contact_normal->m128_f32[0];
+    normal.j = contact_normal->m128_f32[1];
+    normal.k = contact_normal->m128_f32[2];
+    opposite_point->x = normal.i * distance + contact_point->x;
+    opposite_point->y = normal.j * distance + contact_point->y;
+    opposite_point->z = normal.k * distance + contact_point->z;
 }
 
-/* The collector and its eight in-place contacts are one aggregate, as havok_component_find_closest_point
-   declares them; that puts j, first and i in retail's spill slots. */
+/* Tests every pair of bodies and keeps the smallest signed separation. The contact point
+   lies on body B, so moving along the normal by that separation gives the point on A. */
 // @retail 0x183670
 bool __stdcall havok_components_find_closest_points(long component_a, long component_b, point3f *a, point3f *b, real *distance)
 {
@@ -407,13 +407,13 @@ bool __stdcall havok_components_find_closest_points(long component_a, long compo
 					collector.entries.count = 0;
 					s_distance_query_body *body_a = first->bodies[i].body;
 					s_distance_query_body *body_b = second->bodies[j].body;
-					c_distance_query_shape **local_0 = &body_a->shape;
-					c_distance_query_shape **local_1 = &body_b->shape;
-					c_distance_query_shape *body_a_shape = *local_0;
-					c_distance_query_shape *body_b_shape = *local_1;
+					c_distance_query_shape **shape_a_slot = &body_a->shape;
+					c_distance_query_shape **shape_b_slot = &body_b->shape;
+					c_distance_query_shape *body_a_shape = *shape_a_slot;
+					c_distance_query_shape *body_b_shape = *shape_b_slot;
 					long type_b = body_b_shape->shape_kind();
 					long type_a = body_a_shape->shape_kind();
-					context.dispatch->query[type_a][type_b](local_0, local_1, &context, &collector);
+					context.dispatch->query[type_a][type_b](shape_a_slot, shape_b_slot, &context, &collector);
 					s_distance_query_contact *contacts = (s_distance_query_contact *)collector.entries.data;
 					for (long k = 0; k < collector.entries.count; k++)
 					{
@@ -461,8 +461,8 @@ PRIVATE __forceinline s_contact_body_view const *batch_contact_root(s_contact_bo
 	while (body->parent) body = body->parent;
 	return body;
 }
-/* the type of a body (1: a rigid body) as a record of one word. The record is a guess, for the match: retail loads the
-   word before the test here, but not in 0x1c5400 and 0x1d4880 */
+
+/* Type 1 identifies a rigid body. The single word is wrapped to match the original's code. */
 struct s_contact_body_type
 {
 	long value;
@@ -472,9 +472,7 @@ PRIVATE __forceinline s_contact_body_type contact_body_type_get(s_contact_body_v
 	return *(s_contact_body_type const *)&body->type;
 }
 
-/* the shape a query was made with and the component it touched. The record is a guess, nothing outside 0x1822f0 shows
-   it: retail's registers need the component carried on in a second variable behind the exclusion test, and a pair of
-   words that is copied whole gives that without an instruction of its own */
+/* The query shape and the component it touches travel together to match the original's code. */
 struct s_batch_contact_pair
 {
 	long component;
@@ -488,28 +486,27 @@ PRIVATE __forceinline s_batch_contact_pair batch_contact_pair_new(long component
 	return pair;
 }
 
-/* the shape of a body, NULL without one. The callers have tested the body: the test leaves no code and is there for the
-   match */
+/* Callers already check the body. The repeated test matches the original's code. */
 PRIVATE __forceinline c_contact_shape_view *contact_body_shape_get(s_contact_body_view const *body)
 {
 	return body ? body->shape : NULL;
 }
 
-/* true for a shape whose word is a small number */
+/* Shape numbers occupy the inclusive range from 1 to 16. */
 PRIVATE __forceinline bool contact_shape_is_numbered(c_contact_shape_view const *shape)
 {
 	return (contact_shape_word_get(shape).value < 1 ? 1 : contact_shape_word_get(shape).value > 16 ? 16 : contact_shape_word_get(shape).value) ==
 		contact_shape_word_get(shape).value;
 }
-/* result = vector, through the component setter */
+
+/* The separate setter matches the original's code. */
 PRIVATE inline void vector3f_assign_from(vector3f *result, vector3f const *vector)
 {
 	vector3f_assign(result, vector->i, vector->j, vector->k);
 }
 
-/* A contact of a batch of sphere queries: kept as the result of its sphere when it is the nearest so far and the body it
-   touches is a rigid body that is not excluded. For the match only: `batch` and `radius` as locals and the setter behind
-   vector3f_assign_from. The second walk to the root is retail's; nothing reads its result. */
+/* Keeps the nearest eligible rigid body contact for each sphere. The sphere radius
+   converts the signed separation into a distance from the center. */
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
@@ -518,11 +515,13 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 	s_contact_body_view const *root = batch_contact_root(second);
 	if (contact_body_type_get(root).value != 1 || !root->entity) return;
 	long component = havok_entity_property_get(root->entity, HAVOK_PROPERTY_COMPONENT_INDEX);
+	// The original walks the chain a second time and discards the result.
 	batch_contact_root(second);
 	if (component != NONE && contact_shape_has_material(second)) return;
 	s_batch_contact_pair pair = batch_contact_pair_new(component, first->shape);
 	if (pair.shape->type() != 4) return;
 	if (component_index != NONE && component_index == pair.component) return;
+	// A numbered hit can select a group of eight sphere results through the parent shape.
 	long key = first->key;
 	if (first->parent && contact_body_shape_get(first->parent) && contact_body_shape_get(first->parent)->type() == 9 &&
 		contact_shape_is_numbered(second->shape))
@@ -569,6 +568,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 			{
 				byte *record = *(byte **)((byte *)g_structure_collision_bsp + 0x2c) + entry * 8;
 				bsp3d_get_plane((s_bsp3d *)g_structure_collision_bsp, *(short *)record, &plane);
+				// Bit 5 marks a surface that can move with its scrolling material.
 				if (record[4] & 0x20)
 					results[key].has_surface_velocity = structure_get_surface_velocity(*(short *)(record + 6), &results[key].surface_vector);
 				if (dot3f_jki(&plane.n, (vector3f const *)&origin) - plane.d > 0.0f)
@@ -577,7 +577,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 					valid = false;
 				break;
 			}
-			/* no other kind reaches a query; said to the compiler for the match */
+			/* Only structure surfaces and instanced surfaces reach this query. */
 			default:
 				__assume(0);
 			}
@@ -595,6 +595,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 			other_index = havok_entity_property_2002_get(entity);
 		}
 	}
+	// An accepted contact replaces the plane normal with the contact normal.
 	if (valid && contact->normal.k > scale)
 	{
 		results[key].found = true;

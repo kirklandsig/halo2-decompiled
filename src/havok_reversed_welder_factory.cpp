@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): creates a kind of bounded object
-// (which takes the value as its fourth argument).
+// The collision dispatcher uses this welding agent when the wrapped shape comes first in the pair.
+
 #include "bounded_pair_queries.h"
 
 class c_havok_reversed_convex_welder : public c_reversed_bounded_wrapper
@@ -25,9 +25,9 @@ public:
 	}
 };
 
-// Creates a convex welding agent for a pair with the wrapped shape first.
+// The factory forwards only the fourth argument to the agent constructor.
 // @retail 0x2fa070
-c_havok_reversed_convex_welder *__cdecl havok_reversed_convex_welder_create(long arg_0, long arg_1, long arg_2, long value)
+c_havok_reversed_convex_welder *__cdecl havok_reversed_convex_welder_create(long first_side, long second_side, long collision_input, long value)
 {
 	return new c_havok_reversed_convex_welder(value);
 }

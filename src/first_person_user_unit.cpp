@@ -1,7 +1,6 @@
 // @flags /O1 /Oi /arch:SSE /Ob1 /Gr
-/* FIRST_PERSON_USER_UNIT.CPP: sets the unit a local user's first person weapons view
-   from (part of first_person_users.cpp in the original; it has its own
-   /Ob1 file because retail calls it out of line from the player code). */
+/* Choosing the unit whose first person view a local user sees. The rest of that state is in
+   first_person_users.cpp. */
 
 #include "base_definitions.h"
 #include "first_person_storage.h"
@@ -15,8 +14,7 @@ enum
 	_first_person_user_active_bit = 0
 };
 
-/* the head of a local user's first person state (0x20cc bytes,
-   first_person_users.cpp) */
+/* the start of a local user's first person state (s_first_person_user in first_person_users.cpp) */
 struct s_first_person_user_head
 {
 	dword flags;
@@ -30,8 +28,8 @@ struct s_first_person_user_head
 void first_person_weapon_set_active(long user_index, long equipped_slot_index, bool active);
 void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_index);
 
-/* inline: retail expands it in players_rebind_to_controllers (through player_set_local_user's NONE arm)
-   and calls it out of line elsewhere */
+/* Shows the first person view of another unit, or of none for NONE, and sets both weapon slots up for it.
+   character_index is the player representation from first_person_character_from_player. */
 // @retail 0x1682bf
 inline void first_person_user_set_unit(long unit_index, long user_index, long character_index)
 {

@@ -1,9 +1,9 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): recording a pair of entities with the
-// group of the entity on the other side, and noting that group once in the
-// recorder's list.
+// When a fixed body enters or leaves the world, the recorder queues each pair change on the
+// other body's island. It skips fixed partners and lists each affected island only once.
 #include "pair_island_recorder.h"
 
+// A new overlap goes into the island's pending additions.
 // @retail 0x30dad0
 void c_havok_pair_island_recorder::slot_1(void const *input)
 {
@@ -19,6 +19,7 @@ void c_havok_pair_island_recorder::slot_1(void const *input)
 	}
 }
 
+// An overlap that ends goes into the island's removal queue.
 // @retail 0x30dba0
 void c_havok_pair_island_recorder::slot_2(void const *input)
 {

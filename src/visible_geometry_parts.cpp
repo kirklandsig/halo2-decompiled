@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* VISIBLE_GEOMETRY_PARTS.CPP: marking the visible parts of the listed entries (built
-   with SSE, apart from its neighbours in render_visibility_lists.cpp) */
+/* Marks which parts of the entries in the visible geometry list can be seen, or reached by a light, and puts
+   these parts in the render queues. */
 
 #include "cluster_mask_storage.h"
 #include "material_records_storage.h"
@@ -20,9 +20,6 @@
 #include <string.h>
 #include <xtl.h>
 #include "render_view_records.h"
-
-
-
 
 struct s_word_bit_iterator
 {
@@ -60,7 +57,11 @@ void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short sec
 void visible_geometry_mark_subparts(short index, bool ranges, s_geometry_visibility_list const *first, s_geometry_visibility_list const *second);
 void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center, real radius);
 
-// Marks the visible parts of each listed entry, by the light's sphere or by the frustums of its sections.
+// Marks the visible parts of each entry that asks for it (flag 0x40 without flag 1): of the view's entries,
+// or of those that a light or shadow added after them. A query that went by its sphere tests the parts
+// against the sphere, which is moved into the space of an instance first; its radius is not scaled with it.
+// Other queries use the view volumes of the entry's cluster, or for an instance (flag 8) those of each
+// cluster in its mask.
 // @retail 0x44720
 void visible_entries_mark_parts(void)
 {
@@ -120,7 +121,12 @@ void visible_entries_mark_parts(void)
         ++index;
     }
 }
-/* draws the visible parts of the entries a selection mask and level pick */
+
+/* Puts the visible parts of the view's entries (group 0) or of a light's entries in the render queues. Only
+   entries with a flag of selection_mask in the depth group level, or 31 for none, are taken. force draws them
+   with the material that replaces those of the model. The masks change the stages that the parts are drawn
+   in. Once an object with full camouflage comes up, the fallback masks hold for it and for all entries after
+   it. */
 // @retail 0x44c90
 void __stdcall visible_entries_queue_parts(long group, dword selection_mask, long level,
     dword and_mask, dword or_mask, dword fallback_and_mask, dword fallback_or_mask, bool force)
@@ -158,9 +164,10 @@ void __stdcall visible_entries_queue_parts(long group, dword selection_mask, lon
         }
     }
 }
-/* marks the parts of an entry within a sphere: through the entry's tree when
-   it has one, otherwise by testing each part's bounding sphere, moving the
-   center into the part's node first */
+
+/* Marks the parts of an entry that a sphere touches: through the tree of the geometry when it has one,
+   otherwise by the bounding sphere of each part, for which the center is moved into the space of the part's
+   node. */
 // @retail 0x45560
 void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center, real radius)
 {
@@ -213,7 +220,8 @@ void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center
                         if (tag != NONE)
                         {
                             long object_index = **(long **)entry->draw_context;
-                            /* retail's own code compares the node byte with NONE (`movzx; cmp ecx, -1; je`) */
+                            /* The node is a byte and never NONE, so that test does nothing; the original has
+                               it. */
                             if (object_index != NONE && bound[0x10] != NONE && bound[0x10] != cached_node)
                             {
                                 long count = 0;

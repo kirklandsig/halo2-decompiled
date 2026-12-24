@@ -1,8 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a world flushes its list of entities
-// waiting to be removed: each one still in an island is removed, and the list
-// drops its reference to each; and the collision and integration parts of a
-// world's step.
+// A physics step finds contacts and advances the bodies in active islands. The world defers
+// removals while it visits the islands and records timing marks for both passes and their callbacks.
 #include "havok_growable_array.h"
 #include "havok_timer_marks.h"
 
@@ -47,7 +45,8 @@ public:
 	void havok_world_flush_deactivation_requests();
 };
 
-// Removes queued entities that still belong to an island and releases every reference held by the queue.
+// An entity may already have left its island by the time the world processes its removal.
+// Each queued request still owns a reference that the world must release.
 // @retail 0x30fc30
 void hkWorld::havok_world_flush_entity_removals()
 {
@@ -68,8 +67,7 @@ void hkWorld::havok_world_flush_entity_removals()
 			}
 			else
 			{
-				// the deleting destructor, first in the vtable, without the
-				// null test `delete` adds
+				// Slot 0 runs the deleting destructor without a null check to match the original's code.
 				((c_havok_queued_entity_disposer *)entity)->destroy(1);
 			}
 		}
@@ -77,7 +75,6 @@ void hkWorld::havok_world_flush_entity_removals()
 	pending_removals.size = 0;
 }
 
-// the parts of a world's step run by other classes' code
 class c_havok_component_removal_view
 {
 public:
@@ -101,7 +98,7 @@ struct s_havok_island_event_world;
 void __cdecl havok_world_notify_post_collision(s_havok_post_collision_world *world, void *value);
 void __cdecl havok_island_notify_post_collision(s_havok_island_event_world *world, void *first, void *second);
 
-// a step's length and a second term, from the caller
+// The caller supplies the step duration in seconds and its reciprocal.
 struct s_havok_step_timing
 {
 	float delta;
@@ -110,7 +107,7 @@ struct s_havok_step_timing
 
 struct s_havok_solver_timing;
 
-// the terms a step's terms give: their two scaled terms and two products
+// The solver uses the duration of one iteration and of the whole step, along with their reciprocals.
 struct s_havok_solver_step_times
 {
 	float scaled_delta;
@@ -121,7 +118,7 @@ struct s_havok_solver_step_times
 	inline void set_from(s_havok_solver_timing const *terms);
 };
 
-// the terms a step works out from its length (at 0x170 in the world)
+// Each iteration advances an equal fraction of the step. The world keeps these times at offset 0x170.
 struct s_havok_solver_timing
 {
 	float scaled_delta;
@@ -140,8 +137,8 @@ struct s_havok_solver_timing
 	}
 };
 
-// the two scaled terms, and each multiplied by the other term's factor (read
-// through the terms' pointer, so after each store)
+// The full step times come from the substep times. Reading each term through the pointer
+// after the preceding store matches the original's code.
 inline void s_havok_solver_step_times::set_from(s_havok_solver_timing const *terms)
 {
 	scaled_delta = terms->scaled_delta;
@@ -149,6 +146,7 @@ inline void s_havok_solver_step_times::set_from(s_havok_solver_timing const *ter
 	full_step_time = terms->solver_iteration_count * terms->scaled_delta;
 	inverse_full_step_time = terms->iteration_time_fraction * terms->inverse_substep_time;
 }
+
 struct s_havok_step_collision_input
 {
 	void *field_0;
@@ -177,7 +175,7 @@ struct s_havok_collision_step_state : s_havok_step_collision_input
 
 typedef char assert_step_size[(sizeof(s_havok_collision_step_state) == 0x68) ? 1 : -1];
 
-// an object the world holds a reference to until the step's end
+// The world retains each entity whose lists need compaction until the end of the step.
 class c_havok_step_reference
 {
 public:
@@ -187,7 +185,6 @@ public:
 	unsigned short reference_count;
 };
 
-// an island as the integration sees it
 struct s_havok_island_integration_state
 {
 	char unknown0[0x30];
@@ -227,7 +224,6 @@ void __cdecl havok_world_notify_post_simulation(s_havok_saved_motion_slot *sourc
 void __cdecl havok_island_notify_post_integration(s_havok_island_event_world *world, void *first, void *second);
 void callback_empty();
 
-// a world seen as the object that runs a step
 class c_havok_world_stepper
 {
 public:
@@ -257,7 +253,7 @@ public:
 	bool stepping;
 	bool collision_pass_running;
 	char unknown12e[0x140 - 0x12e];
-	// Both step methods use this storage through their respective views.
+	// The two passes share one step record through this union to match the original's code.
 	union
 	{
 		s_havok_collision_step_state state;
@@ -271,7 +267,6 @@ public:
 	};
 	char unknown1a8[0x23c - 0x1a8];
 	bool uses_separate_islands;
-	// islands may be discarded after integrating
 	bool can_deactivate_islands;
 
 	void function_30fcb0(s_havok_step_timing const *description);
@@ -279,10 +274,8 @@ public:
 	void havok_world_split_disconnected_islands();
 };
 
-// runs the collision part of a world's step: the step's terms set from the
-// description, each island's contacts worked out and the island listeners
-// told, the pending removals and other work flushed, and the post-collide
-// listeners told; marked in the timing stream throughout
+// As each active island finishes collision detection, its listeners receive the island and step
+// timing. The world processes pending merges and removals before it notifies the world listeners.
 // @retail 0x30fcb0
 void c_havok_world_stepper::function_30fcb0(s_havok_step_timing const *description_)
 {
@@ -312,6 +305,7 @@ void c_havok_world_stepper::function_30fcb0(s_havok_step_timing const *descripti
 		if (island_listener != 0)
 		{
 			havok_timer_try_append("TtIslandPostCollideCb");
+			// The callback runs with collision detection paused, but the world stays locked.
 			collision_pass_running = false;
 			havok_island_notify_post_collision((s_havok_island_event_world *)this, islands[i], (void *)description_);
 			collision_pass_running = true;
@@ -332,6 +326,7 @@ void c_havok_world_stepper::function_30fcb0(s_havok_step_timing const *descripti
 	{
 		((c_havok_component_removal_view *)this)->havok_world_flush_constraint_removals();
 	}
+	// This last check includes merge requests made during removal.
 	if (pending_count > 0)
 	{
 		((c_havok_island_merger *)this)->havok_world_flush_island_merges();
@@ -341,11 +336,8 @@ void c_havok_world_stepper::function_30fcb0(s_havok_step_timing const *descripti
 	havok_timer_try_append("lt");
 }
 
-// runs the integration part of a world's step: the step's terms set from the
-// description, each island integrated (or discarded when it asks to be) and
-// the post-integrate listeners told, pending work flushed, the references
-// held until the step's end dropped, and the post-simulate listeners told;
-// marked in the timing stream throughout
+// Each active island advances or goes to sleep. The island listeners run in either case.
+// World listeners run after the world processes removals and releases the queued references.
 // @retail 0x30fef0
 void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing const *description_)
 {
@@ -363,6 +355,7 @@ void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing co
 	}
 	integrated_count = 0;
 	stepping = true;
+	// When an island sleeps, the last active island takes its slot. In reverse order it has already run.
 	for (int i = island_count - 1; i >= 0; i--)
 	{
 		c_havok_island_narrow_phase *island = islands[i];
@@ -384,6 +377,7 @@ void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing co
 	}
 	if (uses_separate_islands)
 	{
+		// Changes to the links between bodies can leave several independent groups in one island.
 		havok_world_split_disconnected_islands();
 	}
 	stepping = false;

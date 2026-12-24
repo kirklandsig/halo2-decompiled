@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* UNIT_SEAT_ENTRY_ANIMATION.CPP: object queries */
+/* The animations with which a unit enters a seat, and the test for whether it plays one of them. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -17,10 +17,11 @@ struct s_seat_entry_object_header
 	byte *object;
 };
 
-// retail's table at g_unit_seat_entry_animation_table
+// The names of the five entry animations. unit_choose_seat_entry_animation takes the one that starts nearest
+// to the unit. The first is also the way into poses such as taking cover.
 extern const long g_unit_seat_entry_animation_table[5] = { 0x5000049, 0x7000679, 0x700067a, 0x700067b, 0x700067c };
 
-// Checks whether the current unit animation is one of the five seat entry states.
+// Tells whether the unit's present animation is one of the five entry animations.
 // @retail 0xc7070
 bool unit_animation_is_seat_entry(long object_index)
 {

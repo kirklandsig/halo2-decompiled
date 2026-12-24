@@ -1,12 +1,13 @@
-/* JOB_QUEUE.H: the asynchronous task queue's nodes (a mutex-guarded free list
-   and a work list of 150 nodes of 0x40 bytes; async.cpp) and the tasks the
-   file helpers queue (async_file_tasks.cpp) */
+/* The worker thread runs file operations, font loads and other queued tasks in steps.
+   The free list and the priority queue share 150 nodes of 0x40 bytes each.
+   A separate mutex guards each list. */
+
 #ifndef JOB_QUEUE_H
 #define JOB_QUEUE_H
 
 #include "base_definitions.h"
 
-/* a file, passed by value */
+/* Tasks copy an open file's handle by value. An open request takes a pointer to receive the handle. */
 struct s_file_handle
 {
 	void *handle;
@@ -56,6 +57,7 @@ struct s_write_position_task
 	dword flags;
 };
 
+/* Reads and writes alternate. The caller's buffer must hold the entire requested range. */
 struct s_copy_position_task
 {
 	s_file_handle source;
@@ -100,8 +102,6 @@ struct s_font_load_task
 	char name[32];
 };
 
-/* a work task: a work function and a copy of its parameters
-   (unknown_1a17b0.cpp) */
 union s_async_task;
 typedef long (__stdcall *async_task_work_function)(s_async_task *task, void *parameters, long parameters_size);
 
@@ -112,7 +112,8 @@ struct s_work_task
 	char parameters_size;
 };
 
-/* a task's own data; its meaning depends on the callback */
+/* The callback selects the task layout. The queue copies the record, so the caller must keep
+   any buffers it points to alive until the task finishes. */
 union s_async_task
 {
 	dword data[10];
@@ -128,8 +129,11 @@ union s_async_task
 	s_work_task work;
 };
 
+/* A callback returns 0 to stay in the queue. Any other result ends the task, but only 1 sets done. */
 typedef long (__stdcall *async_work_callback)(s_async_task *task);
 
+/* The state holds the task number. The low eight bits select the node and the high bits count
+   submissions, so reusing a node gives it a new task number. */
 struct s_job_node
 {
 	long priority;
@@ -141,6 +145,8 @@ struct s_job_node
 	s_job_node *next;
 };
 
+/* The queue copies up to 35 bytes of parameters. A larger request queues no work and has
+   an undefined return value. */
 long async_task_add_work(async_task_work_function callback, long parameters_size, void *parameters, long priority, bool volatile *done);
 
 #endif

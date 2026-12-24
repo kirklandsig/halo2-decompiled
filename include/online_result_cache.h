@@ -1,10 +1,10 @@
 #ifndef ONLINE_RESULT_CACHE_H
 #define ONLINE_RESULT_CACHE_H
-
-/* The online result cache: the server list a stats query returns, and the
-   one server whose key and address are registered. */
+/* The servers that game results can be uploaded to: the list that the online service returns, and the one
+   server of it whose key and address are registered for a connection. */
 #include <xtl.h>
 
+/* one upload server, as the service's query returns it */
 #pragma pack(push, 2)
 struct s_online_cached_result
 {
@@ -19,20 +19,21 @@ struct s_online_cached_result
 #pragma pack(pop)
 typedef char online_cached_result_size[sizeof(s_online_cached_result) == 0x4a ? 1 : -1];
 
+/* the servers, and the address of the registered one (registered_index is NONE for none) */
 struct s_online_result_list
 {
     s_online_cached_result results[8];
     dword count;
     long registered_index;
     IN_ADDR registered_address;
-    long key_count;
+    long key_count;     /* the number of registered keys */
 };
 typedef char online_result_list_size[sizeof(s_online_result_list) == 0x260 ? 1 : -1];
 
-/* One object in retail, 0x268 bytes from 0x510580: network_create_subsystems clears it whole. */
+/* The whole cache; network_create_subsystems clears it as one block. */
 struct s_online_result_cache
 {
-    bool valid;         /* the upload server list is valid */
+    bool valid;         /* the server list has been read */
     long server_list_task;    /* the online task that queries the server list, or NONE */
     s_online_result_list list;
 };

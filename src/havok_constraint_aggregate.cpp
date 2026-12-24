@@ -1,4 +1,6 @@
 // @flags /O2 /GL-
+// Havok (third-party physics library): the solver space that a contact constraint needs, the ids of its
+// contact points, and the constructor of the empty base of the deactivators' settings.
 #include "havok_constraint_aggregate.h"
 #include "havok_contact_constraints.h"
 
@@ -8,6 +10,8 @@ s_havok_constraint_aggregate::s_havok_constraint_aggregate()
 	havok_noop_constructor(this);
 }
 
+// Reports the solver space for the contacts of two bodies: one row for each point and two for the friction
+// between them, and from two points on one more row for the friction against turning.
 // @retail 0x31bd90
 void c_havok_default_contact_constraint::info(s_havok_constraint_info *output) const
 {
@@ -29,6 +33,8 @@ void c_havok_default_contact_constraint::info(s_havok_constraint_info *output) c
 	}
 }
 
+// Stores a value under a new id and returns the id: the highest free one (0xff), else one at the end of the
+// array.
 // @retail 0x31be20
 long s_havok_contact_id_array::allocate(unsigned char value)
 {

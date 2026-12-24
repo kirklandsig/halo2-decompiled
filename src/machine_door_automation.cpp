@@ -1,11 +1,11 @@
 // @flags /O2 /Ob1 /Gr
-/* MACHINE_DOOR_AUTOMATION.CPP: device flag setters of the script functions */
+/* Scripts control a door's automatic responses through two flags that disable them.
+   Each change wakes the machine and its parents so the next tick can apply the setting. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "machine_door_automation.h"
 
-/* the devices (a local view of the object data) */
 struct s_machine_flags_view
 {
 	byte unknown000[0x1cc];
@@ -16,7 +16,7 @@ struct s_object;
 s_object *object_try_get(long object_index, dword type_mask);
 void object_wake_with_parents(long object_index);
 
-// Sets whether a door opens by itself when someone comes near.
+// Clearing bit 0 lets nearby units trigger the door.
 // @retail 0x107590
 void machine_door_set_automatic_opening(long device_index, bool flag)
 {
@@ -31,7 +31,7 @@ void machine_door_set_automatic_opening(long device_index, bool flag)
 	}
 }
 
-// Sets whether an open door closes by itself after its time.
+// Clearing bit 1 lets a fully open door close after the delay in its definition.
 // @retail 0x1075e0
 void machine_door_set_automatic_closing(long device_index, bool flag)
 {

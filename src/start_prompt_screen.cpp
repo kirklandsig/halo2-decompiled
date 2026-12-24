@@ -1,7 +1,6 @@
 // @flags /O1 /arch:SSE /Gr
-/* START_PROMPT_SCREEN.CPP: the "press start" screen that opens
-   the main menu: a press of start (its button's handler) accepts a pending
-   game invitation, or signs the user in */
+/* The "press start" screen that comes before the main menu. A press of start accepts a waiting game
+   invitation or signs the user in. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -33,7 +32,7 @@ typedef char assert_bitmap_group_view_bitmaps[(offsetof(s_bitmap_group_view, bit
 
 D3DTexture *bitmap_request_texture(s_bitmap_view *bitmap, real priority);
 
-/* loads every bitmap of a bitmap tag (retail's copy of ui_preload_bitmap_group) */
+/* Requests the textures of all images of a bitmap tag, as ui_preload_bitmap_group does. */
 static __forceinline void bitmap_tag_load(long tag_index)
 {
 	if (tag_index != NONE)
@@ -64,11 +63,11 @@ c_ui_screen *__stdcall main_menu_open(s_screen_parameters *parameters);
 c_ui_screen *__stdcall signin_screen_load_join_invite(s_screen_parameters *parameters);
 
 extern dword g_attract_mode_idle_start_time;
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
+#if !GAME_BUILD // in the PC version this is a field of the window manager (globals.h)
 extern dword g_window_manager_time_ms;
 #endif
 
-/* what the name lookups take (unknown_2b2d7d.cpp) */
+/* What window_manager_set_target_player takes to select a player: type 2 is a friend. */
 struct s_name_request
 {
 	long type;
@@ -78,7 +77,7 @@ struct s_name_request
 
 void __stdcall window_manager_set_target_player(s_name_request *request, long flag);
 
-/* a user's slot: whether the user is signed in */
+/* a player's slot, for the test whether the player is signed in */
 struct s_player_slot_signed_in_view
 {
 	dword flags0 : 4;
@@ -89,8 +88,7 @@ typedef char assert_player_slot_signed_in_view_size[(sizeof(s_player_slot_signed
 
 class __single_inheritance c_press_start_screen;
 
-/* the button's handler (vtable 0x45bdb0, folded with the list item
-   handlers') */
+/* What the button calls when it is pressed: a method of the screen. */
 class c_press_start_handler : public c_list_item_delegate
 {
 public:
@@ -110,7 +108,7 @@ public:
 	method_t method;
 };
 
-/* the press start screen (vtable 0x4587d0) */
+/* the press start screen with its one button */
 class c_press_start_screen : public c_ui_screen
 {
 public:
@@ -129,14 +127,13 @@ public:
 
 c_ui_screen *__stdcall press_start_screen_open(s_screen_parameters *parameters);
 
-/* the screen's load proc */
 // @retail 0x22f118
 screen_load_proc c_press_start_screen::get_load_proc()
 {
 	return press_start_screen_open;
 }
 
-/* loads the press start screen */
+/* Creates the press start screen and hands it to its window. */
 // @retail 0x22f11e
 c_ui_screen *__stdcall press_start_screen_open(s_screen_parameters *parameters)
 {
@@ -149,7 +146,7 @@ c_ui_screen *__stdcall press_start_screen_open(s_screen_parameters *parameters)
 	return screen;
 }
 
-/* the screen holds one button, which the handler ties to handle_start */
+/* The handler ties a press of the button to handle_start. */
 // @retail 0x22f15d
 c_press_start_screen::c_press_start_screen(long a, long b, word user_flags) :
 	c_ui_screen(9, a, b, user_flags),
@@ -161,14 +158,16 @@ c_press_start_screen::c_press_start_screen(long a, long b, word user_flags) :
 // @retail 0x22f1b2 deleting c_press_start_screen
 // @retail 0x22f1ce destructor c_press_start_screen
 
-/* events go to the screen's default handling */
+/* Adds nothing to the handling of events that all screens have. */
 // @retail 0x22f4c8
 bool c_press_start_screen::v10(s_widget_event *event)
 {
 	return c_ui_screen::v10(event);
 }
 
-/* builds the screen around its button */
+/* Builds the screen around its button. It then ends the online logon, signs all players out, restarts the
+   wait for the attract mode and resets the windows of all channels but 1 and 5. The volatile variable matches
+   the original's code. */
 // @retail 0x22f1f7
 void c_press_start_screen::v18(void *parameters)
 {
@@ -196,8 +195,9 @@ void c_press_start_screen::v18(void *parameters)
 	window_manager_reset_windows_except_channels_1_and_5();
 }
 
-/* a signed in user leaves for the main menu; the screen's bitmaps stay
-   loaded */
+/* Runs at each update. As soon as a player is signed in, the main menu opens, but not while a dialog is in
+   window 4 of channel 3 or this screen is in transition. The textures of the screen's bitmaps are requested
+   every time, so that they stay loaded. */
 // @retail 0x22f28c
 void c_press_start_screen::v3()
 {
@@ -233,8 +233,8 @@ void c_press_start_screen::v3()
 	c_ui_widget::v3();
 }
 
-/* the invitation dialog's yes: opens the sign in screen (in its mode 4)
-   for the users who are signed in */
+/* The first choice of the invitation dialog: opens the sign in screen that goes on to join the game, for the
+   players who are signed in. */
 // @retail 0x22f36f
 bool __stdcall press_start_join_invite_confirmed(void *data)
 {
@@ -246,7 +246,8 @@ bool __stdcall press_start_join_invite_confirmed(void *data)
 	return true;
 }
 
-/* signs the user in (also the choice that skips the memory dialog) */
+/* Opens the profile screen for the user to sign in. It is also the second choice of the dialog about a full
+   drive, which goes on without making room. */
 // @retail 0x22f3a1
 bool __stdcall press_start_sign_in(long controller_index)
 {
@@ -254,8 +255,9 @@ bool __stdcall press_start_sign_in(long controller_index)
 	return true;
 }
 
-/* a game invitation accepted in the last 15 minutes asks whether to join
-   it; otherwise the first user signs in, if the drive has room for a profile */
+/* A press of start. If a game invitation was accepted in the last 15 minutes, a dialog asks whether to join
+   that game. Otherwise, when nobody is signed in yet, the user signs in. If the drive has no room for a
+   profile, a dialog offers to free some first. The times count units of 100 nanoseconds. */
 // @retail 0x22f3b5
 void c_press_start_screen::handle_start(s_controller_reference **controller, long *item)
 {

@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): copying an object's description out,
-// as a free function.
+// Havok (third-party physics library): copying the description of a capsule out. It is one of the callbacks
+// in g_havok_capsule_callback_table.
 
 struct s_havok_capsule_values;
 
@@ -10,7 +10,7 @@ public:
 	void havok_capsule_get_description(s_havok_capsule_values *out) const;
 };
 
-// Copies the description of a capsule out, as an operation of its type descriptor.
+// Copies the user value, the radius and both end points of a capsule into a description.
 // @retail 0x2df2f0
 void __cdecl havok_capsule_type_get_description(c_havok_capsule_source_view const *object, s_havok_capsule_values *out)
 {

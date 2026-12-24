@@ -1,12 +1,12 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): queries between the two sides of a
-// pair passed on to the function that runs them, with the sides changed.
+// Havok tests overlaps and finds closest points against the tree inside the second body.
+// The tree inherits the wrapper's placement and key, and keeps the wrapper as its parent.
+
 #include "havok_agent_queries.h"
 #include "havok_wrapped_shape_queries.h"
 
 void __cdecl havok_tree_query_penetrations(void const *a, void const *b, void const *input, void *collector);
 
-// the query with the second side replaced by the child of the shape that wraps it
 // @retail 0x2fab30
 void c_havok_tree_penetration_query::havok_welder_agent_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
@@ -21,7 +21,6 @@ void c_havok_tree_penetration_query::havok_welder_agent_penetrations(void const 
 	havok_tree_agent_penetrations(a, &child, input, collector);
 }
 
-// the query with the second side replaced by the child of the shape that wraps it
 // @retail 0x2fab70
 void __cdecl havok_welder_query_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
@@ -30,7 +29,6 @@ void __cdecl havok_welder_query_penetrations(void const *a, void const *b, void 
 	havok_tree_query_penetrations(a, &child, input, collector);
 }
 
-// the query with the second side replaced by the child of the shape that wraps it
 // @retail 0x2fabb0
 void c_havok_tree_closest_points::havok_welder_agent_closest_points(void const *a, void const *b, void const *input, void *collector)
 {

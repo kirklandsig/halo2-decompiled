@@ -1,7 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): three objects made for an object and
-// put, as kinds 1, 2 and 3, in every row and column of its table; the table
-// keeps its own references to them.
+// Havok (third-party physics library): filling the world's table of contact factories, which chooses by the
+// collision response types of two bodies what their contacts do.
 #include "havok_contact_factories.h"
 #include "havok_null_contacts.h"
 
@@ -13,6 +12,7 @@ public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
+// One factory for each pair of collision response types.
 class c_havok_contact_factory_table
 {
 public:
@@ -24,8 +24,8 @@ public:
 
 typedef c_havok_null_contact_factory c_havok_null_response_factory;
 
-// drops a reference, deleting the object with the last one; objects that
-// came with the cache file are never deleted, their count goes back to 1
+// Drops a reference and deletes the object with the last one. An object that came with the cache file is
+// never deleted: its count goes back to 1.
 inline void havok_contact_factory_release(c_havok_referenced_object *object)
 {
 	object->reference_count--;
@@ -37,13 +37,13 @@ inline void havok_contact_factory_release(c_havok_referenced_object *object)
 		}
 		else
 		{
-			// the deleting destructor, first in the vtable, without the null
-			// test `delete` adds
+			// The deleting destructor is called directly, because `delete` would add a test for null.
 			((c_havok_releasable_contact_factory *)object)->destroy(1);
 		}
 	}
 }
 
+// The world, as far as this file needs it.
 class c_havok_pair_factory_setup
 {
 public:
@@ -53,7 +53,9 @@ public:
 	void havok_world_register_contact_factories();
 };
 
-// Installs the constraint, simple and null contact manager factories by collision response type.
+// Response type 1 pushes the bodies apart, type 2 only reports contacts, and type 3 does nothing. Each type
+// fills its whole row and column, so the later one wins: a pair gets what the higher of its two types asks
+// for. The table keeps references of its own to the factories.
 // @retail 0x30c770
 void c_havok_pair_factory_setup::havok_world_register_contact_factories()
 {

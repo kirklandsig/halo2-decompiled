@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
+// The solver uses 128 bytes per motion record. The body stores inverse moments of inertia, so the
+// diagonal of its 3 by 3 inertia matrix contains their reciprocals.
 #include "havok_diagonal_motion.h"
-// Havok (third-party physics library): returns a constant; builds a diagonal
-// matrix of reciprocals.
 #include <xmmintrin.h>
 
 // @retail 0x31aac0
@@ -10,7 +10,7 @@ long c_motion_dispatch::output_size()
     return 0x80;
 }
 
-// a diagonal 3x3 matrix of the reciprocals of three values
+// The third component passes through an integer to match the original's code.
 // @retail 0x31aad0
 void c_havok_diagonal_inertia_motion::inertia(__m128 *rows) const
 {

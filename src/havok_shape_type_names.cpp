@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the name of a shape type.
+// These names identify collision shape types in diagnostic text.
 
-// Returns the printable name of a shape type, or unknown.
+// Type -1 matches all shapes. Unlisted values return "unknown".
 // @retail 0x2e6220
 char const *__cdecl havok_shape_type_get_name(long type)
 {

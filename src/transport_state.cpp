@@ -1,11 +1,11 @@
 // @flags /O2 /Gr
-/* TRANSPORT_STATE.CPP: the online availability query that the online tasks
-   and the session code test */
+/* The question whether the network can be used, which the online tasks and the menus ask before they go
+   online. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
-// Tells whether the network transport is initialized and started.
+// Tells whether the transport layer is set up and its network libraries are running.
 // @retail 0x8d7c0
 bool transport_is_started(void)
 {

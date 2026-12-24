@@ -1,18 +1,16 @@
 // @flags /O1 /Oi /Gr
-/* PLAYER_APPEARANCE_NAMES.CPP: the string ids of the names of a player
-   profile's appearance choices: the player colors, the emblem list's
-   entries, and the emblem foregrounds and backgrounds (the profile settings'
-   bytes at +0x11d and +0x11e, as the multiplayer settings list shows them) */
+/* The names, as string ids, of the choices for a player's appearance that the profile screens list: the
+   player colors, the emblems, and the emblem foregrounds and backgrounds. An index out of range gives NONE.
+   The range tests on the bytes are written the way they are to match the original's code. */
 
 #include "base_definitions.h"
 
-/* a player color, passed by value */
+/* the index of a player color, 0 to 17, or NONE */
 struct s_player_color
 {
 	char index;
 };
 
-/* the name of one of the 18 player colors */
 // @retail 0x14986f
 long player_color_get_string_id(s_player_color color)
 {
@@ -30,8 +28,7 @@ long player_color_get_string_id(s_player_color color)
 	return result;
 }
 
-/* the name of an entry of the emblem list (64; the first 18 are the player
-   colors' names) */
+/* The first 18 of the 64 entries have the names of the player colors. */
 // @retail 0x14990f
 long player_emblem_list_get_string_id(byte index)
 {
@@ -56,7 +53,6 @@ long player_emblem_list_get_string_id(byte index)
 	return result;
 }
 
-/* the name of one of the 64 emblem foregrounds */
 // @retail 0x149b5a
 long player_emblem_foreground_get_string_id(byte index)
 {
@@ -81,8 +77,8 @@ long player_emblem_foreground_get_string_id(byte index)
 	return result;
 }
 
-/* the name of one of the 32 emblem backgrounds (the index is checked
-   against 64) */
+/* There are only 32 backgrounds, but the index is checked against 64 as in the original, so 32 to 63 read
+   past the table. */
 // @retail 0x149da5
 long player_emblem_background_get_string_id(byte index)
 {

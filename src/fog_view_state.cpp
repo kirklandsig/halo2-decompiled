@@ -1,4 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
+/* Works out the whole fog of a view: calls the steps in their order and then decides what stands behind the
+   fog and how far one can see. */
+
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
@@ -7,13 +10,17 @@
 struct s_fog_state;
 struct s_fog_plane_view;
 struct s_fog_cluster_blend_result;
-void fog_state_blend_clusters(long arg_0, point3f const *arg_1, vector3f const *arg_2, s_fog_cluster_blend_result *arg_3);
+void fog_state_blend_clusters(long view_cluster_index, point3f const *view_position, vector3f const *view_direction, s_fog_cluster_blend_result *result);
 bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const *point, vector3f const *normal);
 void fog_state_validate_layers(s_fog_state *fog);
 void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_fog_plane_view *fog, bool force);
 void fog_state_validate_sheets(s_fog_state *fog);
 long fog_state_choose_mode(s_fog_state *fog);
 
+/* The fog of a view, which the renderer copies into g_frame_storage. The amounts go from 0 to 1. flat_color
+   is the color of the plane fog and the third layer together. covers_sky means that the fog is also drawn
+   over the sky. plane_viewer_depth is how deep the viewer is in the plane fog, from 0 to 1, and
+   layers_fraction the share that the first two layers keep beside it. */
 struct s_view_fog_state
 {
 	long fog_mode;
@@ -56,6 +63,7 @@ struct s_view_fog_state
 	real first_layer_priority;
 };
 
+/* the first byte of the tag of a plane fog (which uses the first flag) or of fog sheets (the second) */
 struct s_fog_tag_flags
 {
 	byte draws_layers_with_plane : 1;
@@ -63,6 +71,7 @@ struct s_fog_tag_flags
 	byte field_2 : 6;
 };
 
+/* cleared for each view; nothing reads them */
 bool g_4e64b8;
 bool g_4e64b9;
 bool g_4e64ba;
@@ -70,86 +79,90 @@ point3f g_fog_view_position;
 extern real g_fog_gamma_weight;
 extern real g_fog_gamma;
 
-static __forceinline real fog_color_channel_pin(real arg_0)
+static __forceinline real fog_color_channel_pin(real channel)
 {
-	if (arg_0 < 0.0f) arg_0 = 0.0f;
-	else if (arg_0 > 1.0f) arg_0 = 1.0f;
-	return arg_0;
+	if (channel < 0.0f) channel = 0.0f;
+	else if (channel > 1.0f) channel = 1.0f;
+	return channel;
 }
 
-// Works out the fog of a view from its cluster, position and direction, with its background color.
+// Works out the fog of a view from its cluster, position and direction, and writes it to output, which holds
+// an s_view_fog_state. has_sky tells whether a sky can be seen from the cluster; it is not drawn if the flat
+// fog hides it all. Without a sky and plane fog, a layer that gets fully dense hides all that is behind it:
+// its color becomes the background, and the view need not reach beyond its end. No step sets
+// first_layer_priority, so it is 0 here.
 // @retail 0x12e5e0
-void fog_state_compute_for_view(long arg_1, byte *arg_6, point3f const *arg_2, vector3f const *arg_3, byte arg_4, bool arg_5)
+void fog_state_compute_for_view(long cluster_index, byte *output, point3f const *position, vector3f const *view_direction, byte has_sky, bool enabled)
 {
-	s_view_fog_state *arg_0 = (s_view_fog_state *)arg_6;
-	memset(arg_0, 0, sizeof(*arg_0));
-	arg_0->sheets_tag_index = NONE;
-	arg_0->plane_tag_index = NONE;
-	arg_0->is_sky_visible = arg_4;
-	if (g_loaded_level_section && g_scenario && arg_1 != NONE && arg_5)
+	s_view_fog_state *fog = (s_view_fog_state *)output;
+	memset(fog, 0, sizeof(*fog));
+	fog->sheets_tag_index = NONE;
+	fog->plane_tag_index = NONE;
+	fog->is_sky_visible = has_sky;
+	if (g_loaded_level_section && g_scenario && cluster_index != NONE && enabled)
 	{
-		g_fog_view_position = *arg_2;
-		fog_state_blend_clusters(arg_1, arg_2, arg_3, (s_fog_cluster_blend_result *)arg_0);
-		bool local_0 = fog_state_find_plane((s_fog_state *)arg_0, arg_1, arg_2, arg_3);
-		fog_state_validate_layers((s_fog_state *)arg_0);
-		fog_state_blend_by_plane_depth(arg_2, arg_1, (s_fog_plane_view *)arg_0, local_0);
-		fog_state_validate_sheets((s_fog_state *)arg_0);
-		long local_1 = fog_state_choose_mode((s_fog_state *)arg_0);
-		arg_0->fog_mode = local_1;
-		if (arg_4)
+		g_fog_view_position = *position;
+		fog_state_blend_clusters(cluster_index, position, view_direction, (s_fog_cluster_blend_result *)fog);
+		bool fills_cluster = fog_state_find_plane((s_fog_state *)fog, cluster_index, position, view_direction);
+		fog_state_validate_layers((s_fog_state *)fog);
+		fog_state_blend_by_plane_depth(position, cluster_index, (s_fog_plane_view *)fog, fills_cluster);
+		fog_state_validate_sheets((s_fog_state *)fog);
+		long mode = fog_state_choose_mode((s_fog_state *)fog);
+		fog->fog_mode = mode;
+		if (has_sky)
 		{
-			if (arg_0->flat_amount < 1.0f)
+			if (fog->flat_amount < 1.0f)
 			{
-				arg_0->is_sky_visible = true;
-				arg_0->covers_sky = arg_0->flat_amount > 0.0f;
+				fog->is_sky_visible = true;
+				fog->covers_sky = fog->flat_amount > 0.0f;
 			}
 			else
 			{
-				arg_0->is_sky_visible = false;
-				arg_0->background_color = arg_0->flat_color;
-				arg_0->third_layer_amount = 1.0f;
+				fog->is_sky_visible = false;
+				fog->background_color = fog->flat_color;
+				fog->third_layer_amount = 1.0f;
 			}
 		}
-		else if (arg_0->plane_amount == 0.0f)
+		else if (fog->plane_amount == 0.0f)
 		{
-			if (arg_0->first_layer_amount == 1.0f && (arg_0->second_layer_amount == 0.0f || arg_0->first_layer_priority == 1.0f))
+			if (fog->first_layer_amount == 1.0f && (fog->second_layer_amount == 0.0f || fog->first_layer_priority == 1.0f))
 			{
-				arg_0->background_color = arg_0->first_layer_color;
-				arg_0->far_clip_distance = arg_0->first_layer_end;
-				arg_0->has_far_clip = true;
+				fog->background_color = fog->first_layer_color;
+				fog->far_clip_distance = fog->first_layer_end;
+				fog->has_far_clip = true;
 			}
-			else if (arg_0->second_layer_amount == 1.0f && (arg_0->first_layer_amount == 0.0f || arg_0->first_layer_priority == 0.0f))
+			else if (fog->second_layer_amount == 1.0f && (fog->first_layer_amount == 0.0f || fog->first_layer_priority == 0.0f))
 			{
-				arg_0->background_color = arg_0->second_layer_color;
-				arg_0->far_clip_distance = arg_0->second_layer_end;
-				arg_0->has_far_clip = true;
+				fog->background_color = fog->second_layer_color;
+				fog->far_clip_distance = fog->second_layer_end;
+				fog->has_far_clip = true;
 			}
-			else if (arg_0->first_layer_amount == 1.0f || arg_0->second_layer_amount == 1.0f)
+			else if (fog->first_layer_amount == 1.0f || fog->second_layer_amount == 1.0f)
 			{
-				real local_3 = arg_0->first_layer_amount;
-				real local_2 = arg_0->second_layer_amount;
-				real local_7 = (1.0f - arg_0->first_layer_priority) * local_2;
-				real local_6 = arg_0->first_layer_priority * local_3;
-				real local_4 = (1.0f - local_7) * local_3;
-				real local_5 = (1.0f - local_6) * local_2;
-				color3f const &first = arg_0->first_layer_color;
-				color3f const &second = arg_0->second_layer_color;
-				arg_0->background_color.red = fog_color_channel_pin(local_4 * first.red + second.red * local_5);
-				arg_0->background_color.green = fog_color_channel_pin(local_4 * first.green + second.green * local_5);
-				arg_0->background_color.blue = fog_color_channel_pin(local_4 * first.blue + second.blue * local_5);
-				arg_0->far_clip_distance = arg_0->first_layer_end > arg_0->second_layer_end ? arg_0->first_layer_end : arg_0->second_layer_end;
-				arg_0->has_far_clip = true;
+				real first_amount = fog->first_layer_amount;
+				real second_amount = fog->second_layer_amount;
+				real second_cover = (1.0f - fog->first_layer_priority) * second_amount;
+				real first_cover = fog->first_layer_priority * first_amount;
+				real first_share = (1.0f - second_cover) * first_amount;
+				real second_share = (1.0f - first_cover) * second_amount;
+				color3f const &first = fog->first_layer_color;
+				color3f const &second = fog->second_layer_color;
+				fog->background_color.red = fog_color_channel_pin(first_share * first.red + second.red * second_share);
+				fog->background_color.green = fog_color_channel_pin(first_share * first.green + second.green * second_share);
+				fog->background_color.blue = fog_color_channel_pin(first_share * first.blue + second.blue * second_share);
+				fog->far_clip_distance = fog->first_layer_end > fog->second_layer_end ? fog->first_layer_end : fog->second_layer_end;
+				fog->has_far_clip = true;
 			}
 		}
-		if (local_1 == 3 && arg_0->plane_tag_index != NONE && arg_0->plane_viewer_depth == 0.0f && arg_0->layers_fraction == 0.0f)
+		if (mode == 3 && fog->plane_tag_index != NONE && fog->plane_viewer_depth == 0.0f && fog->layers_fraction == 0.0f)
 		{
-			if ((bool)((s_fog_tag_flags *)g_tag_instances[arg_0->plane_tag_index & 0xffff].bytes)->draws_layers_with_plane)
-				arg_0->draws_layers_with_plane = true;
+			if ((bool)((s_fog_tag_flags *)g_tag_instances[fog->plane_tag_index & 0xffff].bytes)->draws_layers_with_plane)
+				fog->draws_layers_with_plane = true;
 		}
-		if (arg_0->sheets_tag_index != NONE)
-			arg_0->field_98 = (bool)((s_fog_tag_flags *)g_tag_instances[arg_0->sheets_tag_index & 0xffff].bytes)->draws_sheets_early;
-		g_fog_gamma_weight = arg_0->gamma_weight;
-		g_fog_gamma = arg_0->target_gamma;
+		if (fog->sheets_tag_index != NONE)
+			fog->field_98 = (bool)((s_fog_tag_flags *)g_tag_instances[fog->sheets_tag_index & 0xffff].bytes)->draws_sheets_early;
+		g_fog_gamma_weight = fog->gamma_weight;
+		g_fog_gamma = fog->target_gamma;
 	}
 	g_4e64b8 = false;
 	g_4e64b9 = false;

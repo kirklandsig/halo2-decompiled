@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a virtual method that returns the
-// address of a static object in .data.
+// All shape collections share a type descriptor that links them to the base shape type.
+
 #include "collision_instance_markers.h"
 #include "havok_type_descriptor.h"
 
@@ -13,7 +13,7 @@ struct s_havok_shape_collection_descriptor
 };
 
 s_havok_shape_collection_descriptor g_havok_shape_collection_type = {
-    c_havok_type_descriptor(0, (long)&g_havok_shape_base_type, 0, 4, 0, 0, 0, 0) // verified at 0x378da0
+    c_havok_type_descriptor(0, (long)&g_havok_shape_base_type, 0, 4, 0, 0, 0, 0)
 };
 
 // @retail 0x2fbb30

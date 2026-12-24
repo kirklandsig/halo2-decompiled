@@ -1,5 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
-/* MOTION_SMOOTHING.CPP: motion smoothing and quantization helpers */
+/* Speed and acceleration limits smooth weapon sway, device movement and changes in aim.
+   The packing routines convert values in known ranges to and from small integers. */
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -10,7 +11,8 @@
 
 real vector3f_normalize_get_length(vector3f *v);
 
-// Moves a value toward a target within speed and acceleration limits; true once it is reached.
+// With wrapping enabled, movement follows the shorter path across the interval.
+// The result is true when the step snaps to the target and brings the velocity to zero.
 // @retail 0x11eed0
 bool real_approach_with_acceleration(
 	real *position,
@@ -23,7 +25,7 @@ bool real_approach_with_acceleration(
 	real lo,
 	real hi)
 {
-	real v0 = *velocity;
+	real initial_velocity = *velocity;
 	real p0 = *position;
 	real speed_limit_squared = speed_limit * speed_limit;
 	real distance = target - p0;
@@ -42,12 +44,13 @@ bool real_approach_with_acceleration(
 			distance = half * 2.f + distance;
 	}
 
-	real local_0 = time_step * time_step * acceleration_limit;
+	// Allow for one step of acceleration on either side of the predicted position.
+	real acceleration_margin = time_step * time_step * acceleration_limit;
 	limit = time_step * speed_limit;
-	if (!(local_0 > limit))
-		limit = local_0;
+	if (!(acceleration_margin > limit))
+		limit = acceleration_margin;
 
-	if (limit >= (real)fabs(distance - v0 * time_step))
+	if (limit >= (real)fabs(distance - initial_velocity * time_step))
 	{
 		newv = 0.f;
 		newp = target;
@@ -59,17 +62,14 @@ bool real_approach_with_acceleration(
 	}
 	else
 	{
-		/* the speed that stops within the distance at the acceleration limit (v * v = 2 * a * d), capped at the
-		   speed limit; the product is written at both uses, with no named double local: one here makes this
-		   function's LTCG callers keep 8-byte stack parity (a padded frame and register saves at entry, as noted
-		   at vector3f_turn_with_acceleration below), and retail's first_person_user_animate_weapons shows
-		   neither */
+		/* Before the speed cap, the stopping speed satisfies v * v = 2 * acceleration * |distance|.
+		   The product appears twice to match the original's code. */
 		real speed = fabs(distance) * acceleration_limit * 2.0f >= speed_limit_squared ? speed_limit :
 			(real)sqrt(fabs(distance) * acceleration_limit * 2.0f);
 		if (0.f > distance)
 			speed = 0.f - speed;
 
-		accel = (speed - v0) / time_step;
+		accel = (speed - initial_velocity) / time_step;
 		if ((real)fabs(accel) > acceleration_limit)
 		{
 			long s = accel != 0.f ? (0.f > accel ? -1 : 1) : 0;
@@ -78,7 +78,8 @@ bool real_approach_with_acceleration(
 
 		{
 			real dv = accel * time_step;
-			newv = dv + v0;
+			newv = dv + initial_velocity;
+			// The original adds half the velocity change to the new velocity for this step.
 			newp = (dv * 0.5f + newv) * time_step + p0;
 		}
 		if (wrap)
@@ -100,7 +101,7 @@ bool real_approach_with_acceleration(
 
 real arccosine_clamped(real cosine);
 
-/* the position moved along a direction by a distance kept in double precision */
+/* This helper keeps the step length in double precision to match the original's code. */
 static __forceinline void vector3f_add_scaled_by_double(vector3f *position, vector3f const *direction, double distance)
 {
 	position->i = direction->i * distance + position->i;
@@ -108,9 +109,9 @@ static __forceinline void vector3f_add_scaled_by_double(vector3f *position, vect
 	position->k = direction->k * distance + position->k;
 }
 
-// The parameters in the order retail's callers set them up (unit_update_aim_and_look loads the position after pushing
-// the rate); the position step goes through a double-distance helper so that no double local pads
-// this function's frame (a named double here makes its LTCG callers keep 8-byte stack parity).
+// unit_update_aim_and_look passes the angular velocity from one tick to the next in position.
+// The rate is the time step. The max_angle parameter caps turn speed and scale limits acceleration.
+// When both limits are nonpositive, the direction snaps to the target.
 // @retail 0x11f0d0
 void vector3f_turn_with_acceleration(
 	vector3f *forward,
@@ -187,7 +188,8 @@ void vector3f_turn_with_acceleration(
 	}
 }
 
-// Packs a number between two bounds into a byte that never unpacks to more than the number.
+// For values in range, rounding down keeps the decoded value at or below the input.
+// Ranges no wider than 0.0001 encode as zero.
 // @retail 0x11f470
 byte real_pack_byte_rounded_down(real lo, real hi, real value)
 {
@@ -213,7 +215,7 @@ byte real_pack_byte_rounded_down(real lo, real hi, real value)
 	return 0;
 }
 
-// Packs three numbers, each within its own bounds, into integers of the given number of bits.
+// The quantizer clamps each component to its own range and rounds to the nearest step.
 // @retail 0x11f4f0
 void real3_quantize_in_bounds(
 	real const *in,
@@ -244,7 +246,7 @@ void real3_quantize_in_bounds(
 	while (i < 3);
 }
 
-// Unpacks three integers of the given number of bits into numbers within their bounds.
+// Each pair of bounds gives the exact values for zero and the largest code of the given bit width.
 // @retail 0x11f580
 void real3_dequantize_in_bounds(
 	real const *ranges,
@@ -274,8 +276,7 @@ void real3_dequantize_in_bounds(
 	while (i < 3);
 }
 
-
-// Widens a flat box until it holds all the given points.
+// The result includes the original box as well as the supplied points.
 // @retail 0x11f5f0
 void box2f_include_points(
 	box2f *bounds,

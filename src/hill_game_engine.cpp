@@ -1,3 +1,8 @@
+// @flags /O2 /arch:SSE /Gr
+/* King of the Hill tracks who stands inside the active hill and how long each player stays.
+   The host announces changes of control and moves the hill when the variant's timer expires.
+   The polygon and scoring rules are in hill_and_territories.cpp. */
+
 #include <string.h>
 #include "base_definitions.h"
 #include "globals.h"
@@ -7,21 +12,11 @@
 #include "hill_and_territories.h"
 #include "map_marker_lists.h"
 
-// @flags /O2 /arch:SSE /Gr
-
-/* HILL_GAME_ENGINE.CPP: the game engine whose vtable is at 0x45c878 (the third
-   engine object at g_hill_engine): its slots 0..28, which multiplayer_mode_classes.h numbers
-   v22..v50 (its slots from 30 on are c_game_engine_a's in
-   hill_and_territories.cpp), and the helpers they use. The engine keeps a list of
-   the distinct marker groups (marker types 11..18) to pick from at random,
-   and its state (g_hill_game_state, defined by hill_and_territories.cpp) in the multiplayer
-   globals at +0xfc. */
-
 struct s_hill_state;
 struct s_hill_polygon;
 extern s_hill_state *g_hill_game_state;
 
-/* the players (0x21c bytes) */
+/* Each 0x21c-byte player record counts consecutive ticks in the hill. */
 struct s_hill_player_view
 {
 	short identifier;
@@ -46,9 +41,9 @@ short g_hill_available_indices[8];
 void hill_reset_colors();
 bool hill_has_player_in_bounds(long player_index, s_hill_polygon *polygon);
 
-/* the engine object (g_hill_engine; the engine pointer array at g_kill_scoring_mode_engine points at it) */
+/* The original hill engine table starts at 0x45c878. Its first 29 slots correspond to v22 through v50. */
 c_hill_game_engine g_hill_engine;
-/* the engine pointer that start-up (0x378500) copies into g_game_engine_table */
+/* Startup puts this pointer in slot 4 of g_game_engine_table. */
 c_game_engine *g_game_engine_hill = &g_hill_engine;
 
 static inline s_hill_player_view *player_get_2bd0(long player_index)
@@ -56,7 +51,8 @@ static inline s_hill_player_view *player_get_2bd0(long player_index)
 	return (s_hill_player_view *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_hill_player_view));
 }
 
-// Picks a hill from a random starting point, skipping the excluded hill, or returns -1 if none qualifies.
+// The deterministic seed picks a starting slot. The search wraps around, skips the excluded hill
+// and returns -1 if the map offers no other hill.
 // @retail 0x2bd0b0
 long hill_choose_next(long excluded)
 {
@@ -79,6 +75,8 @@ long hill_choose_next(long excluded)
 	return result;
 }
 
+// Clears the hill state at offset 0xfc in the match. Marker types 11 through 18 map to hill
+// indices 0 through 7. Each index enters the list once, in order of first appearance.
 // @retail 0x2bd140
 bool c_hill_game_engine::v23()
 {
@@ -91,6 +89,7 @@ bool c_hill_game_engine::v23()
 	for (short i = 0; i < globals->marker_count; i++)
 	{
 		s_marker_entry const *const entry = &globals->marker_entries[i];
+        /* The extra indirection matches the original's code. */
         s_marker_entry const *const *entry_reference = &entry;
         short type = (*entry_reference)->key_a;
 
@@ -114,7 +113,7 @@ bool c_hill_game_engine::v23()
 	return true;
 }
 
-/* the state as v25 sets it */
+/* The move timer follows the polygon and the eight team counters in g_hill_game_state. */
 struct s_hill_move_state
 {
 	byte unknown000[0x1a0];
@@ -122,6 +121,7 @@ struct s_hill_move_state
 	long time_to_move;
 };
 
+// Each round starts at hill zero. The move interval is in seconds, with zero for a fixed hill.
 // @retail 0x2bd200
 bool c_hill_game_engine::v25()
 {
@@ -133,6 +133,7 @@ bool c_hill_game_engine::v25()
 	return true;
 }
 
+// Sends the opening announcement only to the player whose machine just became ready.
 // @retail 0x2bd260
 void c_hill_game_engine::v28(long a)
 {
@@ -146,7 +147,7 @@ void c_hill_game_engine::v28(long a)
 void hill_marker(long local_player, s_hill_polygon *hill);
 bool player_iterator_next(long *iterator);
 
-/* a player iterator: the current player before the iterator (0x19f240) */
+/* player_iterator_next writes the current player just before the record pool iterator. */
 struct s_hill_player_iterator
 {
 	s_hill_player_view *player;
@@ -155,7 +156,7 @@ struct s_hill_player_iterator
 	long absolute_index;
 };
 
-/* whether the engine counts the two teams as friends */
+/* Despite the helper's name, p27 returns true for enemies. */
 static inline bool game_engine_teams_friendly_2bd0(short team, short other_team)
 {
 	bool result = false;
@@ -168,8 +169,7 @@ static inline bool game_engine_teams_friendly_2bd0(short team, short other_team)
 	return result;
 }
 
-/* the hill's marker, and in team games the markers of the other teams'
-   players */
+/* Draws the hill marker for this view. A local player with a unit also sees teammate markers. */
 // @retail 0x2bd820
 void c_hill_game_engine::v36(long local_player)
 {
@@ -209,6 +209,7 @@ void c_hill_game_engine::v36(long local_player)
 	}
 }
 
+// Counts uninterrupted ticks in the hill. Clients (mode 4) get the occupant mask from the host.
 // @retail 0x2bd2c0
 void c_hill_game_engine::v37(long player_index)
 {
@@ -227,7 +228,7 @@ void c_hill_game_engine::v37(long player_index)
 	}
 }
 
-// Returns a mask of teams represented by active players in the supplied player mask.
+// Each bit of the input selects a player slot. Occupants on the same team share one output bit.
 // @retail 0x2bd330
 long hill_get_team_mask(word player_mask)
 {
@@ -253,8 +254,8 @@ long hill_get_team_mask(word player_mask)
 bool player_iterator_next_with_unit(long *iterator);
 bool game_engine_is_team_game();
 
-/* announces a change of the teams on the hill: one team alone on it, or a
-   team that was alone there joined by others */
+/* Announces sole control or a change from sole control to a contested hill.
+   No announcement plays if the same teams remain or everyone leaves. */
 // @retail 0x2bd460
 void hill_announce_control_change(long before_players, long after_players)
 {
@@ -324,6 +325,7 @@ void hill_announce_control_change(long before_players, long after_players)
 
 void hill_queue_ring(s_hill_polygon *hill);
 
+// Only complete pairs of markers can form the closed ring, with at least two pairs required.
 // @retail 0x2bd240
 void c_hill_game_engine::v35(long unused)
 {
@@ -335,6 +337,8 @@ void c_hill_game_engine::v35(long unused)
 void __stdcall game_engine_globals_mark_changed(dword mask);
 void hill_update_scores();
 
+// Scores the current occupants before moving the hill. The host marks changes to the player mask
+// with 0x40 and requests a hill update with 0x20 even if the timer finds no other hill.
 // @retail 0x2bd680
 void c_hill_game_engine::v40()
 {
@@ -363,7 +367,7 @@ void c_hill_game_engine::v40()
             s_hill_move_state *state = (s_hill_move_state *)g_hill_game_state;
             if (--state->time_to_move <= 0)
             {
-                /* Keep the timer store before the following state read. */
+                /* The timer write precedes the hill index read to match the original's code. */
                 *(volatile long *)&state->time_to_move = g_current_game_options->mode_setting * g_game_time_globals->ticks_per_second;
                 long next = hill_choose_next(*(volatile long *)&state->hill_index);
                 if (next == NONE)

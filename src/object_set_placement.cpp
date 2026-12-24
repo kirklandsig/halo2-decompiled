@@ -1,7 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* OBJECT_SET_PLACEMENT.CPP: moving an object: its position and orientation are
-   set (a position outside the world bounds is refused for an unparented
-   object), its physics and partition entries follow. */
+/* Moves an object: sets its position and orientation, and its physics, nodes and clusters follow. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -35,7 +33,10 @@ void __stdcall object_add_to_clusters(long object_index, long location);
 void __stdcall object_refresh_nodes_and_bounds(long object_index);
 void havok_object_sync_body_placement(long object_index, bool position_unchanged, bool force);
 
-// Moves and turns an object, with its physics, nodes and clusters; false if the position is off the world.
+// Moves and turns an object; position and forward may each be null to leave that part alone. An object
+// without a parent cannot go beyond 32768 units on any axis: the position is then refused and the result is
+// false, but the rest is still done. update refreshes nodes and bounds, physics moves the physics body, and
+// keep_partition leaves the object's cluster entries alone.
 // @retail 0xb7430
 bool __stdcall object_set_placement(long object_index, point3f const *position, vector3f const *forward,
 	vector3f const *up, s_location const *location, bool update, bool physics, bool force, bool keep_partition)

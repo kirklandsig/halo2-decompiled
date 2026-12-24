@@ -1,19 +1,17 @@
+/* Signing a local player slot in and out, with a player profile and with an online user
+   (player_slot_sign_in.cpp). */
 #ifndef PLAYER_SLOT_SIGN_IN_H
 #define PLAYER_SLOT_SIGN_IN_H
-
-/* PLAYER_SLOT_SIGN_IN.H: the profile and Live user a player
-   slot signs in with (player_slot_sign_in.cpp) */
 
 #include <xtl.h>
 #include <xonline.h>
 #include "screen_widgets.h"
 #include "globals.h"
 
-/* told whether a player slot signed in */
+/* Is called with the player slot and whether it has signed in. */
 typedef void (__stdcall *player_sign_in_callback)(long player, bool signed_in);
 
-/* the profile a player slot signs in with (0x264 bytes, at +0x208 of each
-   player slot) */
+/* The profile and online user a player slot signs in with (0x264 bytes, at +0x208 of the slot). */
 struct s_player_slot_profile
 {
 	s_player_slot_profile();
@@ -36,11 +34,11 @@ struct s_player_slot_profile
 	XONLINE_USER user;
 	dword value258;
 	player_sign_in_callback callback;
-	/* the online task under way: 1 signs in, 2 signs out */
+	/* the online task that is running: 1 signs in, 2 signs out */
 	long task_type;
 };
 
-/* a player slot as the sign in sees it */
+/* The fields of a player slot that signing in uses. */
 struct s_player_slot_sign_in_view
 {
 	dword flags0 : 4;
@@ -52,7 +50,7 @@ struct s_player_slot_sign_in_view
 	byte unknown46c[0xc70 - 0x46c];
 };
 
-/* a player slot's value at +4 (NONE when no player has the slot) */
+/* The session user of a player slot, NONE when no player has the slot. */
 struct s_player_slot_view_04
 {
 	byte unknown00[4];
@@ -60,12 +58,13 @@ struct s_player_slot_view_04
 	byte unknown08[0xc70 - 8];
 };
 
+/* Returns the sign-in profile of a player slot. */
 inline s_player_slot_profile *player_slot_profile_get(long player)
 {
 	return &((s_player_slot_sign_in_view *)g_player_slots)[player].profile;
 }
 
-/* the next controller after this one (NONE after the last) */
+/* Returns the controller after a controller, or NONE after the last and for NONE. */
 inline long next_controller_index(long index)
 {
 	long next = NONE;

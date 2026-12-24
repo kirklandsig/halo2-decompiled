@@ -1,4 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
+/* Reads what an animation stores beside its node transforms: how the whole object moves and turns in each
+   frame, its position keys, and the nodes that it moves. The file also finds the transforms of an object with
+   a physics model, and holds the memory of the sound permutation history. */
 #include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
@@ -7,6 +10,9 @@
 #include "globals.h"
 #include "real_math_types.h"
 
+/* An object's transforms and the tags of its model. owner_indices holds the object's index and that of its
+   physics component, model_references the indices of the model and physics model tags and the model tag's
+   data. node_indices points to the physics model tag's data. */
 struct s_physics_node_matrices
 {
 	byte owner_indices[8];
@@ -19,7 +25,8 @@ struct s_physics_node_matrices
 
 transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
 
-// Gets the root transform, node matrices and model references for an object with a physics model.
+// Gets the root transform, node matrices and model references of an object; false when it has no physics
+// model.
 // @retail 0x20a9a0
 bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index)
 {
@@ -56,6 +63,8 @@ byte *g_sound_permutation_history;
 dword g_sound_permutation_history_saved_address;
 void *g_sound_permutation_history_allocation;
 
+/* The sizes of the parts of an animation's data. The parts follow each other in this order: static data,
+   animated data, static node flags, animated node flags, movement data, position keys. */
 struct s_anim_header
 {
 	signed char static_node_flags_size;
@@ -67,6 +76,8 @@ struct s_anim_header
 	long animated_data_size;
 };
 
+/* An animation's data and its count of frames. type says what the movement of a frame holds: 1 is i and j, 2
+   is i, j and the turn, 3 is i, j, k and the turn. */
 struct s_anim_data
 {
 	byte *base;
@@ -84,14 +95,14 @@ struct real_vector2d_copy
 	real i, j;
 };
 
-
-PRIVATE __forceinline void animation_copy_movement_vector(vector3f *arg_0, byte const *arg_1)
+PRIVATE __forceinline void animation_copy_movement_vector(vector3f *destination, byte const *source)
 {
-	((dword *)arg_0)[0] = ((dword const *)arg_1)[0];
-	((dword *)arg_0)[1] = ((dword const *)arg_1)[1];
-	((dword *)arg_0)[2] = ((dword const *)arg_1)[2];
+	((dword *)destination)[0] = ((dword const *)source)[0];
+	((dword *)destination)[1] = ((dword const *)source)[1];
+	((dword *)destination)[2] = ((dword const *)source)[2];
 }
 
+// Reads the movement of one frame; w gets the turn. What the type does not hold stays zero.
 // @retail 0x20aa70
 void s_anim_data::movement_get(vector3f *out, long index_, real *w)
 {
@@ -124,7 +135,9 @@ void s_anim_data::movement_get(vector3f *out, long index_, real *w)
 		break;
 	}
 }
-// Averages translation over frame intervals and turn over frames, leaving a single sample unchanged.
+
+// Averages the movement of all frames; w gets the turn. The translation is divided by the frames less one,
+// but the turn by all of them. The movement of a single frame stays as it is.
 // @retail 0x20ab60
 void animation_compute_average_movement(s_anim_data *data, vector3f *sum, real *w)
 {
@@ -185,7 +198,8 @@ void animation_compute_average_movement(s_anim_data *data, vector3f *sum, real *
 	}
 }
 
-// Reads the frame position and its change to the next frame, leaving the change zero at the last frame.
+// Reads the position of a frame into a and its change to the next frame into b. The change is zero at the
+// last frame, and both are zero for an animation without position keys.
 // @retail 0x20ad40
 void animation_sample_position_key(s_anim_data *data, vector3f *a, vector3f *b, long index)
 {
@@ -207,7 +221,8 @@ void animation_sample_position_key(s_anim_data *data, vector3f *a, vector3f *b, 
 	}
 }
 
-// Adds nodes with static or animated rotation, translation or scale to the destination mask.
+// Adds the nodes whose rotation, translation or scale the animation sets to a mask. The node flags are three
+// masks of equal size, one for each of the three.
 // @retail 0x20adf0
 void animation_merge_node_flags(s_anim_data *data, byte *dest)
 {
@@ -239,7 +254,9 @@ void animation_merge_node_flags(s_anim_data *data, byte *dest)
 		}
 	}
 }
-// Reserves game state space and allocates a separate buffer for sound permutation history and timers.
+
+// Reserves space for the sound permutation history in the game state, counted in its size and checksum, and
+// allocates the buffer that is really used beside it.
 // @retail 0x20aee0
 void sound_permutation_history_initialize(void)
 {
@@ -270,7 +287,7 @@ void sound_permutation_history_dispose(void)
 	g_sound_permutation_history = NULL;
 }
 
-// Clears the used permutations, previous choices and sound timers for a new map.
+// Forgets the permutations that were played, the last choices and the sound timers, for a new map.
 // @retail 0x20af90
 void sound_permutation_history_reset(void)
 {

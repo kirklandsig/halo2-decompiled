@@ -1,4 +1,7 @@
 // @flags /O2 /Gr
+/* Carries the players and machines of the running game over into the options of the next one, as when a
+   campaign goes on to its next level. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
@@ -13,6 +16,7 @@ struct s_player_bytes12
 	byte data[12];
 };
 
+/* the start of a player in g_player_records */
 struct s_player_settings_source
 {
 	short salt;
@@ -29,6 +33,7 @@ struct s_player_settings_source
 	byte settings[0x90];
 };
 
+/* A player in the options of a game (0xe4 bytes). flag is set for a player who has left the game. */
 struct s_player_settings_entry
 {
 	bool valid;
@@ -42,6 +47,8 @@ struct s_player_settings_entry
 	byte unknownac[0xe4 - 0xac];
 };
 
+/* The machines of the running game, in g_local_player_assignments. occupied_machine_slots has a bit for
+   each of the 16 addresses of 6 bytes in settings; address is that of the local machine. */
 struct s_player_settings_globals
 {
 	byte unknown00[0x2c];
@@ -51,6 +58,7 @@ struct s_player_settings_globals
 	s_player_bytes6 address;
 };
 
+/* the options of a game, with the same machine fields and the players */
 struct s_player_settings_snapshot
 {
 	byte unknown00[0x268];
@@ -62,11 +70,8 @@ struct s_player_settings_snapshot
 	s_player_settings_entry players[16];
 };
 
-/* Retail reloads the players pool after the bitmap iteration. Reading the
-   pool into a local before the find, and using that local for both the find
-   and the record lookup, gives that reload; never read g_player_records through a
-   volatile pointer (it takes the global's address, and 13 matches were lost
-   that way). */
+/* Stores the machines and up to 16 players of the running game in the options of another one. The pool of
+   players is read again for each player to match the original's code. */
 // @retail 0x152450
 void game_options_store_players(s_player_settings_snapshot *snapshot)
 {

@@ -1,12 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
-/* MATCHMAKING_PLAYER_LEVELS.CPP: the matchmaking state's check of the players' rank
-   values (retail builds it with conditional moves, so apart from the session
-   states in session_states.cpp) */
+/* The party host collects levels and ratings for the selected hopper and checks that every machine
+   has its maps. The search uses the lowest, highest and average levels of the party. */
 
 #include "base_definitions.h"
 #include "session_states.h"
 
-// Collects the level and rating of each player and works out the lowest, highest and average level.
+// A missing level or rating delays the search. A change to the roster or a failed map check ends it.
+// The host also stops matchmaking if no player has a level once all the ratings are in.
 // @retail 0x72540
 void matchmaking_update_player_levels(c_session_state_matchmaking *state)
 {
@@ -26,6 +26,8 @@ void matchmaking_update_player_levels(c_session_state_matchmaking *state)
 					if (index != NONE)
 					{
 						long &rank = ratings->ranks[index];
+						// The low two bits hold the guest number.
+						// Guests do not count toward the party's levels.
 						if (!(player->user_flags & 3))
 						{
 							if (rank == NONE || ratings->values[index] == NONE)

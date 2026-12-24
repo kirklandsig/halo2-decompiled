@@ -1,7 +1,5 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the two constructors of a list of
-// shapes: from an array of shapes, and from a description holding the
-// shapes and, when there are as many, a second array paired with them.
+// A physics shape list takes a reference to each nonnull child supplied in an array or description.
 #include "physics_shape_list.h"
 
 // @retail 0x2fc320
@@ -11,6 +9,7 @@ c_physics_shape_list::c_physics_shape_list(c_havok_reference_counted **shapes, l
 	((c_havok_shape_list_storage *)this)->havok_shape_list_set_children((c_havok_referenced_object **)shapes, count, 0);
 }
 
+// Unless every child has a corresponding filter, the list uses null filters throughout.
 // @retail 0x2fc390
 c_physics_shape_list::c_physics_shape_list(s_havok_shape_list_info const *lists) :
 	c_shape_query_base(lists->shape_info)

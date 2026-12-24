@@ -1,8 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* OUT_OF_BAND_PACKETS.CPP: the message gateway's outgoing packet: the messages
-   written for one address collect in a bit stream until the gateway sends
-   them through the link as one out-of-band packet (for the
-   observer, 0x784a0) */
+/* The message gateway, which carries messages outside of any connection. The messages for one address
+   collect in a bit stream until the gateway sends them through the link as one out-of-band packet, and a
+   packet that arrives is taken apart into its messages again. In a packet a 1 bit stands before each
+   message and a 0 bit after the last. */
 
 #include "base_definitions.h"
 #include "bitstream.h"
@@ -34,8 +34,7 @@ struct s_network_message_gateway
 	s_bitstream outgoing_packet;
 };
 
-/* ends a written stream: its size in bytes, rounded up to the stream's
-   alignment */
+/* Ends a written stream and sets its size in bytes, rounded up to the stream's alignment. */
 static inline void stream_finish_writing(s_bitstream *stream)
 {
 	long size_in_bytes = (stream->bit_position + 7) / 8;
@@ -46,6 +45,7 @@ static inline void stream_finish_writing(s_bitstream *stream)
 	stream->mode = 2;
 }
 
+// Sends the collected packet, if there is one.
 // @retail 0x7b330
 void network_message_gateway_send_pending_messages(s_network_message_gateway *gateway)
 {
@@ -58,6 +58,8 @@ void network_message_gateway_send_pending_messages(s_network_message_gateway *ga
 	}
 }
 
+// Sends the collected packet now if it is for this address. network_observer_channel_forget_address calls
+// this before it drops the address.
 // @retail 0x7b390
 void network_message_gateway_send_pending_messages_to_address(s_network_message_gateway *gateway, s_network_address_and_port const *address)
 {
@@ -73,6 +75,8 @@ void network_message_gateway_send_pending_messages_to_address(s_network_message_
 bool network_message_read_header(s_bitstream *stream, long *type, c_network_message_type_table const *collection, long *size);
 void network_message_write_header(s_bitstream *stream, long type, long size);
 
+/* Starts writing a stream. The tests of the mode always find 1 here; they are written this way to match the
+   original's code. A stream that is read (mode 3 or 4) fails when it starts with 'debg'. */
 static __forceinline void gateway_stream_begin(s_bitstream *stream)
 {
 	stream->byte_alignment = 1;
@@ -98,7 +102,9 @@ static __forceinline void gateway_stream_begin(s_bitstream *stream)
 	}
 }
 
-// Adds a message to the packet for an address, first sending the packet if it is full or for another.
+// Adds a message to the packet for an address, first sending the packet if it is full or for another
+// address. object is the gateway and destination a pointer to the address. A message that does not fit into
+// an empty packet of 0x518 bytes is dropped and the result is false.
 // @retail 0x7b140
 bool __stdcall network_message_of_band_queue(void *object, long destination, long type, long size, void *message)
 {
@@ -147,6 +153,9 @@ bool __stdcall network_message_of_band_queue(void *object, long destination, lon
 	return result;
 }
 
+// Passes each message of a received packet to the dispatcher, if there is one. Returns false when the
+// packet starts with 'debg' or holds a message that cannot be decoded; the messages before that one have
+// been passed on by then.
 // @retail 0x7afd0
 bool s_network_message_gateway::read_packet(const s_network_address_and_port *address, s_bitstream *stream)
 {

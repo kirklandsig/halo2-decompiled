@@ -1,14 +1,15 @@
 #ifndef HAVOK_CAPSULE_TRIANGLE_H
 #define HAVOK_CAPSULE_TRIANGLE_H
-// Havok (third-party physics library): the object kept for a pair of shapes
-// one of which is a triangle: the triangle's edge and area measures, and
-// three indices that start out unset.
+// Havok (third-party physics library): the agents kept for a capsule and a triangle, in either order. An
+// agent holds the ids of up to three contacts and the measures of the triangle, which are worked out once.
 #include "havok_agent_queries.h"
 #include "shape_pair_queries.h"
 #include <stddef.h>
 #include <xmmintrin.h>
 #include "havok_transform_agent.h"
 
+// The scale factors of a triangle. Edge i lies opposite corner i. The double area is the length of the cross
+// product of two edges.
 struct s_havok_triangle_measures
 {
 	float inverse_edge_lengths[3];
@@ -18,13 +19,15 @@ struct s_havok_triangle_measures
 
 void __cdecl havok_triangle_get_normalization_factors(__m128 const *vertices, s_havok_triangle_measures *measures);
 
-// a shape whose three corners start at its 16th byte
+// a triangle shape, of which only the three corners are used here
 struct s_havok_capsule_query_triangle
 {
 	char field_0[0x10];
 	__m128 vertices[3];
 };
 
+// The agent of a capsule and a triangle, in that order. A contact id of 0xffff means that there is no
+// contact.
 class c_havok_capsule_triangle_agent : public c_shape_pair_queries
 {
 public:
@@ -33,8 +36,8 @@ public:
 	unsigned short third_contact_id;
 	s_havok_triangle_measures measures;
 
-	__forceinline c_havok_capsule_triangle_agent(s_havok_capsule_query_triangle const **triangle, long arg_3) :
-		c_shape_pair_queries(arg_3)
+	__forceinline c_havok_capsule_triangle_agent(s_havok_capsule_query_triangle const **triangle, long manager) :
+		c_shape_pair_queries(manager)
 	{
 		first_contact_id = 0xffff;
 		second_contact_id = 0xffff;
@@ -56,6 +59,8 @@ public:
 	virtual void cleanup();
 
 protected:
+	// The same queries for c_havok_triangle_capsule_agent, which overrides the virtual functions and calls
+	// these with the two sides exchanged.
 	void havok_capsule_triangle_agent_penetrations(void const *a, void const *b, void const *input, void *collector)
 	{
 		c_havok_capsule_triangle_agent::get_penetrations(a, b, input, collector);
@@ -70,12 +75,13 @@ protected:
 	}
 };
 
-// the same with the two shapes the other way round
+// The agent of a triangle and a capsule, in that order. Its queries exchange the two sides and turn the
+// results back.
 class c_havok_triangle_capsule_agent : public c_havok_capsule_triangle_agent
 {
 public:
-	__forceinline c_havok_triangle_capsule_agent(s_havok_capsule_query_triangle const **triangle, long arg_3) :
-		c_havok_capsule_triangle_agent(triangle, arg_3)
+	__forceinline c_havok_triangle_capsule_agent(s_havok_capsule_query_triangle const **triangle, long manager) :
+		c_havok_capsule_triangle_agent(triangle, manager)
 	{
 	}
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector);

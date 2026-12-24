@@ -1,10 +1,10 @@
 // @flags /O2 /Gr
+/* A behavior that finishes as soon as it is evaluated (3). */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 
-/* slot type 3 */
-
-// Always reports that the current behavior has finished.
+// Always reports that the current behavior has finished. The rally group uses it as well.
 // @retail 0x1b2d90
 short __stdcall actor_behavior_evaluate_finish(long actor_index, s_slot *slot, bool active)
 {

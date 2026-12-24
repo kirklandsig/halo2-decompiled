@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* LINK_ENDPOINTS_AND_ROUTES.CPP: the network link: its transport endpoints, its routes to
-   the connections, its traffic statistics, and the packets it sends and
-   receives */
+/* The packet link routes game data and voice to connections. The message gateway
+   uses a separate endpoint for out-of-band packets. The link tracks payload bytes
+   and total traffic on the wire in both directions. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -15,6 +15,7 @@
 
 #define MAXIMUM_LINK_ROUTES 16
 
+/* A fixed network time gives each packet in a batch the same timestamp in milliseconds. */
 static inline dword network_time_now(void)
 {
 	if (g_network_time_is_fixed)
@@ -31,7 +32,7 @@ static inline void transport_endpoint_free(s_transport_endpoint *endpoint)
 		GetLastError();
 }
 
-/* a window of timed samples */
+/* The network observer keeps separate windows of packet loss and congestion samples. */
 struct s_network_samples
 {
 	long count;
@@ -45,6 +46,8 @@ struct s_network_samples
 	long elapsed;
 };
 
+/* A route stores the connection's local sequence number in kind. An unreachable host
+   leaves the route pending until the next connection update. */
 struct s_link_route
 {
 	long connection_index;
@@ -54,6 +57,8 @@ struct s_link_route
 	s_network_address_and_port address;
 };
 
+/* The packet type is the endpoint index. Endpoint 0 carries remote connection traffic,
+   1 and 2 carry loopback traffic and 3 carries out-of-band messages. */
 struct s_link_packet
 {
 	long type;
@@ -66,8 +71,7 @@ struct s_link_packet
 	byte extra[0x200];
 };
 
-/* what the link hands the out-of-band packets it receives to (the message
-   gateway) */
+/* The message gateway reads packets that arrive without a connection. */
 class c_out_of_band_packet_consumer
 {
 public:
@@ -95,7 +99,6 @@ public:
 	s_network_statistics m_wire_received;
 };
 
-// Holds the four endpoints of the network, the routes to the connections and the traffic counts.
 // @retail 0x81310
 c_packet_link::c_packet_link()
 {
@@ -107,7 +110,6 @@ c_packet_link::c_packet_link()
 	m_out_of_band_consumer = 0;
 }
 
-/* clears a direction's traffic */
 static inline void network_statistics_reset(s_network_statistics *statistics)
 {
 	statistics->packets = 0;
@@ -119,6 +121,7 @@ static inline void network_statistics_reset(s_network_statistics *statistics)
 	memset(&statistics->total, 0, sizeof(statistics->total));
 }
 
+// The link divides the interval in milliseconds into 20 periods and scales totals to rates per second.
 // @retail 0x92870
 void network_statistics_initialize(s_network_statistics *statistics, long interval)
 {
@@ -128,6 +131,8 @@ void network_statistics_initialize(s_network_statistics *statistics, long interv
 	network_statistics_reset(statistics);
 }
 
+// The running total covers completed periods. If more than 20 whole periods have passed,
+// the link drops the history but keeps the current sample.
 // @retail 0x928e0
 void network_statistics_update(s_network_statistics *statistics)
 {
@@ -173,6 +178,7 @@ void network_samples_reset(s_network_samples *samples)
 	samples->elapsed = 0;
 }
 
+// The elapsed time is the age in milliseconds of the sample being replaced.
 // @retail 0x92a30
 void network_samples_add(s_network_samples *samples, long value)
 {
@@ -185,8 +191,8 @@ void network_samples_add(s_network_samples *samples, long value)
 	samples->index = (samples->index + 1) % samples->count;
 }
 
-/* allocates an endpoint, binds it to the port and configures it; keeps it in
-   endpoint_out on success and releases it otherwise */
+/* The endpoint binds to all local IPv4 addresses in nonblocking mode.
+   A failed setup releases the endpoint and leaves endpoint_out untouched. */
 // @retail 0x92ae0
 bool network_link_open_endpoint(long type, word port, bool broadcast, s_transport_endpoint **endpoint_out)
 {
@@ -202,6 +208,7 @@ bool network_link_open_endpoint(long type, word port, bool broadcast, s_transpor
 		if (broadcast)
 			success = success && transport_endpoint_set_option(endpoint, 2, true);
 	}
+	/* The repeated endpoint test matches the original's code. */
 	if (endpoint)
 	{
 		if (success)
@@ -233,6 +240,7 @@ void network_link_close(c_packet_link *link)
 	link->m_open = false;
 }
 
+// All four endpoints must open together. Only the message gateway on port 1001 can broadcast.
 // @retail 0x92bf0
 bool network_link_open(c_packet_link *link)
 {
@@ -248,6 +256,8 @@ bool network_link_open(c_packet_link *link)
 	return link->m_open;
 }
 
+// The link starts a two-second traffic window in each direction. Initialization returns true
+// even if the endpoints fail to open. Only m_open records that result.
 // @retail 0x92a90
 bool network_link_initialize(c_packet_link *link)
 {
@@ -260,13 +270,15 @@ bool network_link_initialize(c_packet_link *link)
 	return true;
 }
 
-/* whether two addresses are the same */
+/* Routes match the address bytes alone. The endpoint determines the port. */
 static inline bool link_address_match(s_network_address_and_port const *a, s_network_address_and_port const *b)
 {
 	short length = a->address_length > b->address_length ? b->address_length : a->address_length;
 	return a->address_length > 0 && a->address_length == b->address_length && memcmp(a, b, length) == 0;
 }
 
+// Both ends of a loopback connection have the same address. Endpoint 1 receives packets
+// for the end with flag 0x80 and endpoint 2 for the end with flag 0x40.
 // @retail 0x92e50
 long network_link_find_route(c_packet_link *link, long kind, s_network_address_and_port const *address)
 {
@@ -310,6 +322,8 @@ inline long network_link_find_connection(c_packet_link *link, long kind, s_netwo
 	return result;
 }
 
+// Adding the same connection twice succeeds. A different connection can replace one at
+// the same address and loopback end only if its local sequence number differs.
 // @retail 0x92d10
 bool network_link_add_route(c_packet_link *link, long connection_index, long kind, s_network_address_and_port const *address)
 {
@@ -356,10 +370,10 @@ void network_link_close_connections(c_packet_link *link)
 	link->m_route_count = 0;
 }
 
-/* a connection's update */
 void __stdcall link_connection_update(s_link_connection *connection);
 
-/* updates the routes' connections and closes those whose route was dropped */
+/* Each connection gets its update before the link acts on an unreachable host.
+   A connection still open at that point closes with reason 9. */
 // @retail 0x93090
 void network_link_update_connections(c_packet_link *link)
 {
@@ -377,7 +391,8 @@ void network_link_update_connections(c_packet_link *link)
 	}
 }
 
-// Writes a packet as sent: the payload size, the payload and the extra data, or the payload alone.
+// Connection packets start with a two-byte payload length. Voice data follows the payload.
+// Out-of-band packets carry just the payload.
 // @retail 0x93590
 void c_packet_link::flatten_link_packet(s_link_packet const *packet, long *size, byte *buffer, long buffer_size) const
 {
@@ -395,7 +410,8 @@ void c_packet_link::flatten_link_packet(s_link_packet const *packet, long *size,
 	}
 }
 
-// Splits received bytes into payload and extra data; false if the sizes do not fit.
+// The receiving endpoint determines the format. A missing length or a part too large for
+// its buffer makes the packet invalid.
 // @retail 0x93610
 bool c_packet_link::split_link_packet(long size, byte const *buffer, s_link_packet *packet) const
 {
@@ -431,13 +447,11 @@ bool c_packet_link::split_link_packet(long size, byte const *buffer, s_link_pack
 	return result;
 }
 
-/* the transport protocol a packet goes out on */
 static inline long link_packet_protocol(long type)
 {
 	return type != 3 ? 3 : 2;
 }
 
-/* the bytes a transport protocol adds to each packet */
 static inline long transport_protocol_overhead(long protocol)
 {
 	long overhead = 0;
@@ -456,6 +470,8 @@ static inline long transport_protocol_overhead(long protocol)
 	return overhead;
 }
 
+// The wire size estimate includes transport overhead and rounds only the payload up to
+// a multiple of eight bytes. The link counts the voice bytes at their actual length.
 // @retail 0x936c0
 long network_link_packet_size(s_link_packet const *packet)
 {
@@ -475,6 +491,8 @@ static inline bool link_address_is_loopback(s_network_address_and_port const *ad
 	return result;
 }
 
+// The destination port always matches the local endpoint's port. A send result of -1 means
+// the host is unreachable, so the link marks the route for network_link_update_connections.
 // @retail 0x93730
 void network_link_send_to(c_packet_link *link, long endpoint_index, s_network_address_and_port const *address, long size, byte const *buffer)
 {
@@ -509,6 +527,8 @@ void network_link_send_to(c_packet_link *link, long endpoint_index, s_network_ad
 	}
 }
 
+// Traffic counts exclude loopback. The link counts outgoing packets before applying the
+// 1304-byte send limit, so even an oversized packet can contribute to the totals.
 // @retail 0x932f0
 void network_link_send_packet(c_packet_link *link, s_link_packet const *packet)
 {
@@ -533,6 +553,8 @@ static inline bool network_link_packet_set_payload(s_link_packet *packet, s_bits
 	return true;
 }
 
+// The optional size_out receives the estimated wire size even if the send fails.
+// A stream too large for the packet's payload buffer gives zero.
 // @retail 0x93100
 void network_link_send_out_of_band(c_packet_link *link, s_bitstream const *stream, s_network_address_and_port const *address, long *size_out)
 {
@@ -550,6 +572,8 @@ void network_link_send_out_of_band(c_packet_link *link, s_bitstream const *strea
 		*size_out = result;
 }
 
+// Each end of a loopback connection sends to the other end's receiving port.
+// A packet can carry voice data even when there is no game data.
 // @retail 0x931a0
 void network_link_send_connection_packet(c_packet_link *link, long connection_index, s_bitstream const *stream, long extra_size, void const *extra, long *size_out)
 {
@@ -594,11 +618,9 @@ done:
 		*size_out = result;
 }
 
-/* src/link_connection.cpp */
 bool link_connection_read_packet(s_link_connection *connection, s_bitstream *stream, long packet_size, bool out_of_band);
 void __stdcall voice_receive_packet(void const *data, long size);
 
-/* a stream over data that is read */
 static inline void stream_set_data(s_bitstream *stream, void const *data, long size)
 {
 	stream->byte_alignment = 1;
@@ -610,6 +632,8 @@ static inline void stream_set_data(s_bitstream *stream, void const *data, long s
 	stream->error = false;
 }
 
+// Out-of-band packets go straight to the gateway. A connection needs a matching route
+// before it can receive either the game payload or the voice data that follows it.
 // @retail 0x933f0
 void network_link_receive_packet(c_packet_link *link, s_link_packet const *packet)
 {
@@ -651,6 +675,8 @@ void network_link_receive_packet(c_packet_link *link, s_link_packet const *packe
 	}
 }
 
+// After each packet the search starts again at endpoint zero. A full pass without a packet
+// from a valid address ends the receive loop.
 // @retail 0x92f80
 void network_link_receive(c_packet_link *link)
 {

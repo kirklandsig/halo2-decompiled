@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a shape's closest point to a query,
-// turned into world space by the body's rotation and handed to a collector
-// when the shape finds one (without the body's key, unlike havok_shape_report_hit).
+// The ray collector receives the nearest sphere hit before its cutoff fraction.
+// The body rotation takes the surface normal into world space.
+
 #include "sphere_set_shape.h"
 
 struct s_havok_multisphere_collected_hit
@@ -32,6 +32,8 @@ public:
 	long early_out;
 };
 
+// find_point writes the normal into hit.point and the sphere index into hit.field_10.
+// Unlike havok_shape_report_hit, this keeps the sphere index instead of copying the body's key.
 // @retail 0x2fc980
 void c_sphere_set_shape::collect_hit(void const *query, s_havok_multisphere_ray_body const *body, c_havok_multisphere_hit_collector *collector) const
 {

@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* VISIBLE_GEOMETRY_ADD.CPP: adding an entry to the visibility list (built with SSE,
-   apart from its neighbours in render_visibility_lists.cpp) */
+/* Adds entries to the list of visible geometry (g_material_records_storage.visible_geometry_entries), from which the renderer draws.
+   An entry is a cluster or a geometry instance of the level, or a section of an object's model. */
 
 #include "cluster_mask_storage.h"
 #include "material_records_storage.h"
@@ -22,9 +22,6 @@
 #include "render_view_records.h"
 #include "floor_to_long.h"
 
-
-
-
 struct s_bit_vector_pool;
 dword *visibility_allocate_bit_vector(long bit_count, s_bit_vector_pool *data);
 long real_floored_to_long(real value);
@@ -35,10 +32,15 @@ void *visible_geometry_get_section_info(short index, bool instance);
 long visible_geometry_get_lightmap_kind(long object_tag, long tag, long index);
 __declspec(noinline) void *visible_geometry_get_section_data(short index, bool instance, bool load);
 
-/* retail inlines real_floored_to_long's body (include/floor_to_long.h) at the first two uses in
-   visible_geometry_add */
-
-// Adds a section to the visible geometry list with its material, detail and screen bounds; returns its index.
+// Adds an entry and returns its index, or NONE when the list has its 850 entries or the geometry is not
+// loaded. geometry is the section or cluster, tag the render model, or NONE for the level, key the handle of
+// the matrices, category the number of nodes, material the region of the model and object its cached state.
+// mask is the cluster mask of the item, or for a cluster its place in the query, and mode the opacity.
+// object_index is a material that replaces those of the model, not an object. intensity is the size on the
+// screen in pixels, of which a quarter is kept as the weight. group is the depth group for see-through
+// drawing, or NONE; its bounds on the screen are those of the sphere, or without limit (outside) or empty
+// (whole). first_opacity is the strength of a camouflage pass (first_component) and second_opacity that of an
+// overlay.
 // @retail 0x2cbf0
 short visible_geometry_add(long geometry, dword flags,
     long tag, dword key, long category, short instance, long material, byte *object, short mask, byte mode,
@@ -106,6 +108,7 @@ short visible_geometry_add(long geometry, dword flags,
         }
         real scaled = intensity * 0.25f;
         long value;
+        // The mix of floor_to_long_inline and real_floored_to_long matches the original's code.
         if (floor_to_long_inline(scaled) < 0) value = 0;
         else if (floor_to_long_inline(scaled) > 255) value = 255;
         else value = real_floored_to_long(scaled);
@@ -138,6 +141,8 @@ short visible_geometry_add(long geometry, dword flags,
         {
             if (!g_material_records_storage.positions.state->active)
                 ++g_material_records_storage.positions.previous;
+            // Flag 0x40 asks for a test of each part. Without room for the bits of the parts, all count as
+            // visible.
             if (entry->render_flags & 0x40)
             {
                 section = (byte *)visible_geometry_get_section_info((short)index, (bool)((entry->render_flags >> 12) & 1));

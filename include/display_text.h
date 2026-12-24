@@ -1,14 +1,13 @@
-/* DISPLAY_TEXT.H: the text cutscene_draw_subtitle shows from the scenario's string list
-   (the state at +0x18 of g_cutscene_globals), as display_text_get_alpha (0x13cbb0)
-   reads it */
+/* The subtitle on the screen, as display_text_get_alpha reads it. cutscene_draw_subtitle passes it the part
+   of g_cutscene_globals that starts at offset 0x18. */
 #ifndef DISPLAY_TEXT_H
 #define DISPLAY_TEXT_H
 
 #include <stddef.h>
 #include "base_definitions.h"
 
-/* the shown string, and how long it has been shown (it fades in over the
-   first 1.5) */
+/* The first four bytes are the string handle of the subtitle. age is the time it has left, in seconds: it
+   counts down to 0, and the subtitle fades out in the last 1.5 seconds. */
 struct s_display_text
 {
 	byte unknown00[4];

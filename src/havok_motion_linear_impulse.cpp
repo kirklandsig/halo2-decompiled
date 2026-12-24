@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
+// A linear impulse changes the world velocity by the impulse times the inverse mass.
+
 #include "motion_dispatch.h"
-// Havok (third-party physics library): adding a vector scaled by the value
-// at +0x2c.
 #include <xmmintrin.h>
 
 // @retail 0x319910

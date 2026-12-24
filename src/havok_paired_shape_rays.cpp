@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): two queries passed on to the object
-// held at +0x10.
+// A paired shape sends ray tests and hit collection to its second shape.
 
 #include "paired_shape.h"
 
@@ -8,8 +7,7 @@ typedef s_shape_query_body s_2fe1a0_input;
 
 class c_havok_pair_ray_target;
 
-// the body a query is built on: the shape it hit, its key, where it sits and
-// the body it was made from
+// The child query keeps the parent body, its placement and its shape key.
 class c_havok_pair_ray_body
 {
 public:

@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* ONLINE_MATCH_ATTRIBUTES.CPP: the Live matchmaking attributes
-   (include/online_attributes.h): the search parameters built from a search's
-   ranges, the session attributes built from its properties, and the
-   properties read back from a search result */
+/* Converts between the game's match data and the attribute lists that the online matchmaking service works
+   with: the parameters of a search, the attributes a session is listed with, and the properties read back
+   from a session that was found. The structures are in online_attributes.h. */
 
 #include "base_definitions.h"
 #include "online_attributes.h"
@@ -10,7 +9,7 @@
 #include <xonline.h>
 #include <string.h>
 
-/* the attributes of a search result: seven integers */
+/* the types of the attributes in a search result: seven 64-bit integers */
 const XONLINE_ATTRIBUTE_SPEC g_online_match_attribute_spec_table[7] =
 {
 	{ X_ATTRIBUTE_DATATYPE_INTEGER, sizeof(ULONGLONG) },
@@ -22,13 +21,13 @@ const XONLINE_ATTRIBUTE_SPEC g_online_match_attribute_spec_table[7] =
 	{ X_ATTRIBUTE_DATATYPE_INTEGER, sizeof(ULONGLONG) },
 };
 
-/* the seven integer properties of a search result, as longs */
+/* the seven properties of a found session */
 struct s_long7
 {
 	long v[7];
 };
 
-/* the seven properties of a search result from its seven parsed attributes */
+/* Shortens the seven 64-bit attributes of a found session to its properties. */
 // @retail 0xb4a40
 void online_match_properties_from_attributes(s_long7 *properties, const __int64 *attributes)
 {
@@ -42,7 +41,9 @@ void online_match_properties_from_attributes(s_long7 *properties, const __int64 
 	properties->v[6] = (long)attributes[6];
 }
 
-/* the twelve search parameters of a search: two values, an optional minimum and maximum, and seven flags, of which the one for its count (one to seven, or eight and more) is set; returns their count */
+/* Fills the twelve parameters of a search and returns their number: the playlist, the party's average level,
+   the lowest and highest level, and eight flags for party sizes of 1 to 7 and of 8 or more. Only the flag of
+   the party's own size is set. A parameter that does not limit the search gets the null type. */
 // @retail 0xb4a90
 long online_match_search_build_parameters(s_entry_pair *parameters, const s_range_input *input)
 {
@@ -77,8 +78,7 @@ long online_match_search_build_parameters(s_entry_pair *parameters, const s_rang
 	}
 	parameters[3].changed = 0;
 	i = 1;
-	/* parameters 4 to 10 through a pointer at their value; an indexed loop
-	   does not match */
+	/* Parameters 4 to 10, through a pointer to their value. Written this way to match the original's code. */
 	long *value = (long *)&parameters[4].value;
 	do
 	{
@@ -111,7 +111,9 @@ long online_match_search_build_parameters(s_entry_pair *parameters, const s_rang
 	return 12;
 }
 
-/* the fifteen session attributes of a session's properties: six values, the flags, and each of the flags' first seven bits and whether any other is set; returns their count */
+/* Fills the fifteen attributes a session is listed with and returns their number: its six values, the mask of
+   party sizes that still fit, and that mask again as eight flags for 1 to 7 players and for 8 or more, which
+   the flags of a search are compared with. Attribute id 4 is not used. */
 // @retail 0xb4b80
 long online_match_session_build_attributes(long count, s_property_entry *attributes, const s_property_input *properties)
 {

@@ -1,13 +1,13 @@
+// The broad phase selects a listener for each ordered pair of collidable kinds.
+// All 64 slots initially point to the same listener, which ignores additions and removals.
+// The allocator uses tag 0x22 for the table and its embedded listener.
+
 #ifndef HAVOK_PAIR_DISPATCH_H
 #define HAVOK_PAIR_DISPATCH_H
-// Havok (third-party physics library): a table of 64 slots that all start out
-// pointing at the empty object it keeps after them (0x372a40 builds it); its
-// blocks come from the allocator with tag 0x22.
 #include "pair_island_recorder.h"
 
 void __cdecl havok_pair_dispatch_table_free(void *block);
 
-// the empty object kept after the slots
 struct s_havok_null_pair_listener : c_havok_broadphase_pair_listener
 {
 	virtual void slot_1(void const *) {}
@@ -36,6 +36,8 @@ public:
 
 	c_havok_pair_dispatch_table();
 	~c_havok_pair_dispatch_table();
+
+	// The upper three bits of the six-bit index select the row and the lower three select the column.
 	void havok_broadphase_set_pair_listener(int index, void *value)
 	{
 		slots[index >> 3][index & 7] = value;

@@ -1,7 +1,9 @@
+// @flags /O2 /arch:SSE /Gr
+/* How an object takes over a position, axes and velocities that came over the network, in the way that
+   simulation_object_choose_correction chose: put there at once, or steered there by its velocities. */
+
 #include "base_definitions.h"
 #include "globals.h"
-
-// @flags /O2 /arch:SSE /Gr
 
 bool biped_is_moving_freely(long index);
 transform4x3f *object_compute_world_transform(long index, transform4x3f *matrix);
@@ -13,8 +15,6 @@ void __stdcall object_change_velocities_and_wake(long index, vector3f const *lin
 void simulation_object_move_at_once(long index, point3f const *position, vector3f const *forward,
 	vector3f const *up, vector3f const *linear, vector3f const *angular);
 
-// Keep this draft disabled: its matrix-query caller changes object_compute_world_transform's
-// nested matrix4x3_from_position_and_axes convention and loses the existing object_compute_world_transform match.
 point3f *object_get_world_position(long index, point3f *result);
 bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excluded_component, long filter);
 
@@ -49,9 +49,11 @@ public:
 
 extern real g_havok_contact_margin;
 
-
-
-// The selection result must be supplied by the caller in addition to mode.
+// Corrects the motion of an object. selection comes from simulation_object_choose_correction, called with
+// the same mode: 0 does nothing, 1 moves the object at once, 2 changes its velocities so that it gets there
+// by itself. A biped that moves freely is not steered. In mode 2, the motion that a player's machine sends,
+// a velocity counts only if it differs enough: the square of the difference must be over 0.06 (linear) or
+// 0.01 (angular). Any of the pointers may be null, and the object then keeps what it has.
 // @retail 0xaa260
 void simulation_object_correct_motion(long selection, long object_index, vector3f const *linear, long mode,
 	point3f const *position, vector3f const *forward, vector3f const *up, vector3f const *angular)
@@ -111,8 +113,6 @@ void simulation_object_correct_motion(long selection, long object_index, vector3
 	}
 }
 
-
-
 bool simulation_unit_is_local_on_client(long object_index, long flag);
 struct s_location;
 void simulation_object_smooth_from_position(long object_index, vector3f const *position);
@@ -121,7 +121,9 @@ void simulation_object_clear_smoothing(long object_index);
 void object_set_position_and_axes(long object_index, point3f const *position, vector3f const *forward,
     vector3f const *up, s_location const *location, bool unknown);
 
-// Moves an object at once to a received motion, and smooths how it is shown when the move is small.
+// Moves an object at once to a received motion. A biped that moves by less than 1 unit is shown on its way
+// from the old place to the new one, unless it is attached to something or a player of this client controls
+// it. Any of the pointers may be null.
 // @retail 0xaab40
 void simulation_object_move_at_once(long object_index, point3f const *position, vector3f const *forward,
     vector3f const *up, vector3f const *linear, vector3f const *angular)

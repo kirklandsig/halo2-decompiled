@@ -1,16 +1,18 @@
+// @flags /O2 /arch:SSE /Gr
+/* Chooses the side to which an actor dives out of the way of a hazard. */
+
 #include "base_definitions.h"
 #include "ai_actor.h"
 #include "path_sector_traces.h"
 #include "vector_products.h"
 
-// @flags /O2 /arch:SSE /Gr
-
 union vector2f;
 extern vector2f *g_real_math_unit_i2d;
-real normalize2d(point2f *arg_0);
-bool actor_can_evade_along_direction(long arg_0, point2f const *arg_1, real arg_2,
-    real arg_3, bool *arg_4, s_path_trace_result *arg_5);
+real normalize2d(point2f *v);
+bool actor_can_evade_along_direction(long actor_index, point2f const *direction, real distance,
+    real vertical_distance, bool *vertical_out, s_path_trace_result *trace);
 
+/* The squared distance from a point to the nearest point of a segment. */
 PRIVATE __forceinline real point_segment_squared_distance(point3f const *point, point3f const *start, vector3f const *segment)
 {
     real result;
@@ -32,109 +34,114 @@ PRIVATE __forceinline real point_segment_squared_distance(point3f const *point, 
     return result;
 }
 
-PRIVATE __forceinline real vector2f_normalize_get_length(point2f *arg_0)
+/* Normalizes the vector and returns its length. One shorter than 0.0001 stays as it is and counts as 0. */
+PRIVATE __forceinline real vector2f_normalize_get_length(point2f *v)
 {
-    real local_0 = (real)sqrt(arg_0->y * arg_0->y + arg_0->x * arg_0->x);
-    if (!(fabs(local_0) < 0.0001f))
+    real length = (real)sqrt(v->y * v->y + v->x * v->x);
+    if (!(fabs(length) < 0.0001f))
     {
-        real local_1 = 1.0f / local_0;
-        arg_0->x = local_1 * arg_0->x;
-        arg_0->y = local_1 * arg_0->y;
-        return local_0;
+        real inverse_length = 1.0f / length;
+        v->x = inverse_length * v->x;
+        v->y = inverse_length * v->y;
+        return length;
     }
     return 0.0f;
 }
 
-// Traces both possible dives and favors the side that clears the projected path of the threat.
+// Tests a dive to either side of the heading and picks the side: 0 left, 1 right, 4 if both are equally good,
+// NONE if neither is possible. Returns true if the dive ends outside the hazard's path or one of two possible
+// sides is better. The heading points against the hazard's motion, or toward a hazard slower than 1. The
+// distance comes from the unit's tag; if it is 0, the heading is left unset. No drop is allowed, so
+// is_over_drop is always false.
 // @retail 0x1a83e0
-bool __stdcall actor_choose_dive_side(long arg_0, short *arg_1, real *arg_2, point2f *arg_3, bool *arg_4)
+bool __stdcall actor_choose_dive_side(long actor_index, short *side, real *distance, point2f *heading, bool *is_over_drop)
 {
-    s_actor_view *local_0 = actor_get(arg_0);
-    byte *local_1 = g_tag_instances[ai_object_get(local_0->unit_index)->definition_index & 0xffff].bytes;
-    bool local_3 = false;
-    bool local_4 = false;
-    short local_5 = NONE;
-    real local_2 = *(real *)(local_1 + 0x124);
-    point2f local_6;
-    if (local_2 > 0.0f)
+    s_actor_view *actor = actor_get(actor_index);
+    byte *unit_tag = g_tag_instances[ai_object_get(actor->unit_index)->definition_index & 0xffff].bytes;
+    bool clears_path = false;
+    bool ends_over_drop = false;
+    short dive_side = NONE;
+    real dive_distance = *(real *)(unit_tag + 0x124);
+    point2f dive_heading;
+    if (dive_distance > 0.0f)
     {
-        local_6.x = -local_0->hazard_velocity.i;
-        local_6.y = -local_0->hazard_velocity.j;
-        if (vector2f_normalize_get_length(&local_6) < 1.0f)
+        dive_heading.x = -actor->hazard_velocity.i;
+        dive_heading.y = -actor->hazard_velocity.j;
+        if (vector2f_normalize_get_length(&dive_heading) < 1.0f)
         {
-            local_6.x = local_0->hazard_position.x - local_0->position.x;
-            local_6.y = local_0->hazard_position.y - local_0->position.y;
-            if (normalize2d(&local_6) == 0.0f)
+            dive_heading.x = actor->hazard_position.x - actor->position.x;
+            dive_heading.y = actor->hazard_position.y - actor->position.y;
+            if (normalize2d(&dive_heading) == 0.0f)
             {
-                local_6 = *(point2f const *)&local_0->forward;
-                if (normalize2d(&local_6) == 0.0f)
-                    local_6 = *(point2f const *)g_real_math_unit_i2d;
+                dive_heading = *(point2f const *)&actor->forward;
+                if (normalize2d(&dive_heading) == 0.0f)
+                    dive_heading = *(point2f const *)g_real_math_unit_i2d;
             }
         }
-        vector3f local_7;
-        vector3d_from_points3d(&local_0->hazard_position, (point3f const *)((byte *)local_0 + 0x388), &local_7);
-        point3f local_8;
-        point3f local_9;
-        vector3f local_10;
-        vector3f local_11;
-        local_10.i = 0.0f - local_6.y;
-        local_10.j = local_6.x;
-        local_10.k = 0.0f;
-        local_11.i = local_6.y;
-        local_11.j = 0.0f - local_6.x;
-        local_11.k = 0.0f;
-        point_offset_along_vector(&local_0->position, &local_10, local_2, &local_8);
-        point_offset_along_vector(&local_0->position, &local_11, local_2, &local_9);
-        bool local_12;
-        bool local_13;
-        s_path_trace_result local_14;
-        bool local_15 = actor_can_evade_along_direction(arg_0, (point2f const *)&local_10, local_2, 0.0f, &local_12, &local_14);
-        real local_16 = (real)sqrt(point_segment_squared_distance(&local_8, &local_0->hazard_position, &local_7));
-        bool local_17 = local_15 && local_16 > local_0->hazard_radius;
-        bool local_18 = actor_can_evade_along_direction(arg_0, (point2f const *)&local_11, local_2, 0.0f, &local_13, &local_14);
-        real local_19 = (real)sqrt(point_segment_squared_distance(&local_9, &local_0->hazard_position, &local_7));
-        bool local_20 = local_18 && local_19 > local_0->hazard_radius;
-        if (local_15)
+        vector3f hazard_path;
+        vector3d_from_points3d(&actor->hazard_position, (point3f const *)((byte *)actor + 0x388), &hazard_path);
+        point3f left_end;
+        point3f right_end;
+        vector3f left_direction;
+        vector3f right_direction;
+        left_direction.i = 0.0f - dive_heading.y;
+        left_direction.j = dive_heading.x;
+        left_direction.k = 0.0f;
+        right_direction.i = dive_heading.y;
+        right_direction.j = 0.0f - dive_heading.x;
+        right_direction.k = 0.0f;
+        point_offset_along_vector(&actor->position, &left_direction, dive_distance, &left_end);
+        point_offset_along_vector(&actor->position, &right_direction, dive_distance, &right_end);
+        bool is_left_over_drop;
+        bool is_right_over_drop;
+        s_path_trace_result trace;
+        bool can_dive_left = actor_can_evade_along_direction(actor_index, (point2f const *)&left_direction, dive_distance, 0.0f, &is_left_over_drop, &trace);
+        real left_clearance = (real)sqrt(point_segment_squared_distance(&left_end, &actor->hazard_position, &hazard_path));
+        bool is_left_clear = can_dive_left && left_clearance > actor->hazard_radius;
+        bool can_dive_right = actor_can_evade_along_direction(actor_index, (point2f const *)&right_direction, dive_distance, 0.0f, &is_right_over_drop, &trace);
+        real right_clearance = (real)sqrt(point_segment_squared_distance(&right_end, &actor->hazard_position, &hazard_path));
+        bool is_right_clear = can_dive_right && right_clearance > actor->hazard_radius;
+        if (can_dive_left)
         {
-            if (local_18)
+            if (can_dive_right)
             {
-                real local_21 = local_16 - local_19;
-                if (local_12 > local_13 || local_17 > local_20 || local_21 > 0.3f)
+                real clearance_difference = left_clearance - right_clearance;
+                if (is_left_over_drop > is_right_over_drop || is_left_clear > is_right_clear || clearance_difference > 0.3f)
                 {
-                    local_5 = 0;
-                    local_4 = local_12;
-                    local_3 = true;
+                    dive_side = 0;
+                    ends_over_drop = is_left_over_drop;
+                    clears_path = true;
                 }
-                else if (local_13 > local_12 || local_20 > local_17 || local_21 < -0.3f)
+                else if (is_right_over_drop > is_left_over_drop || is_right_clear > is_left_clear || clearance_difference < -0.3f)
                 {
-                    local_5 = 1;
-                    local_4 = local_13;
-                    local_3 = true;
+                    dive_side = 1;
+                    ends_over_drop = is_right_over_drop;
+                    clears_path = true;
                 }
                 else
                 {
-                    local_5 = 4;
-                    local_4 = local_12;
-                    local_3 = local_17;
+                    dive_side = 4;
+                    ends_over_drop = is_left_over_drop;
+                    clears_path = is_left_clear;
                 }
             }
             else
             {
-                local_5 = 0;
-                local_4 = local_12;
-                local_3 = local_17;
+                dive_side = 0;
+                ends_over_drop = is_left_over_drop;
+                clears_path = is_left_clear;
             }
         }
-        else if (local_18)
+        else if (can_dive_right)
         {
-            local_5 = 1;
-            local_4 = local_13;
-            local_3 = local_20;
+            dive_side = 1;
+            ends_over_drop = is_right_over_drop;
+            clears_path = is_right_clear;
         }
     }
-    *arg_1 = local_5;
-    *arg_2 = local_2;
-    *arg_4 = local_4;
-    *arg_3 = local_6;
-    return local_3;
+    *side = dive_side;
+    *distance = dive_distance;
+    *is_over_drop = ends_over_drop;
+    *heading = dive_heading;
+    return clears_path;
 }

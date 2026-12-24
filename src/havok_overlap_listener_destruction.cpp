@@ -1,8 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
-/* HAVOK_OVERLAP_LISTENER_DESTRUCTION.CPP: the deleting destructor of an object made of the
-   sized reference base (vtable 0x452c30, freed to the allocator at
-   g_havok_memory_allocator with the size in its first word) and a second interface base
-   at +8 (vtable 0x45a77c) */
+/* The world boundary listener can be deleted through its world removal interface at offset 8.
+   The reference base and removal interface have virtual tables at 0x452c30 and 0x45a77c respectively.
+   The allocator uses the size stored in the reference base to free the whole listener. */
 
 #include "boundary_overlap_listener.h"
 

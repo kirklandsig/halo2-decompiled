@@ -1,13 +1,13 @@
 // @flags /O2 /Gr /arch:SSE
-/* VECTOR_ANGLE_AND_PERPENDICULAR.CPP: angles between vectors */
+/* Angles between vectors, in radians, and vectors perpendicular to a given one. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "vector_magnitudes.h"
 #include <math.h>
 
-
-PRIVATE __forceinline real arccosine_pinned(real arg_0);
+// Returns the arc cosine; a value outside -1..1 is clamped first.
+PRIVATE __forceinline real arccosine_pinned(real cosine);
 
 // Returns the angle from one flat unit vector to another, negative when it turns clockwise.
 // @retail 0x11cc90
@@ -23,12 +23,13 @@ real vector2f_signed_angle_between(
 	return angle;
 }
 
-PRIVATE __forceinline real arccosine_pinned(real arg_0)
+PRIVATE __forceinline real arccosine_pinned(real cosine)
 {
-	return (real)acos(arg_0 < -1.f ? -1.f : arg_0 > 1.f ? 1.f : arg_0);
+	return (real)acos(cosine < -1.f ? -1.f : cosine > 1.f ? 1.f : cosine);
 }
 
-// Returns the angle between two flat vectors of any length, or 0 when one has no length.
+// Returns the angle between two flat vectors of any length, or 0 when one has no length. It works from
+// the cosine of twice the angle, which needs no square root.
 // @retail 0x11cd20
 real vector2f_angle_between(
 	vector2f const *a,
@@ -48,7 +49,8 @@ real vector2f_angle_between(
 	return result;
 }
 
-// Returns the angle between two vectors of any length, or 0 when one has no length.
+// Returns the angle between two vectors of any length, or 0 when one has no length. It works like
+// vector2f_angle_between.
 // @retail 0x11ce20
 real vector3f_angle_between(
 	vector3f const *a,
@@ -72,19 +74,21 @@ real vector3f_angle_between(
 // @retail 0x11cf50
 real unit_vector3f_angle_between(vector3f const *a, vector3f const *b)
 {
-	real local_0;
+	real angle;
 	if (((long const *)a)[0] == ((long const *)b)[0] && ((long const *)a)[1] == ((long const *)b)[1] && ((long const *)a)[2] == ((long const *)b)[2])
-		local_0 = 0.f;
+		angle = 0.f;
 	else
 	{
 		real d = a->k * b->k + a->j * b->j + a->i * b->i;
 		real c = d < -1.f ? -1.f : d > 1.f ? 1.f : d;
-		local_0 = arccosine_pinned(c);
+		angle = arccosine_pinned(c);
 	}
-	return local_0;
+	return angle;
 }
 
-// Gives some vector perpendicular to the one given, not normalized.
+// Gives some vector perpendicular to the one given, not normalized. The component with the smallest
+// absolute value becomes 0 and the other two change places, one with its sign turned, so the result is not
+// zero unless v is.
 // @retail 0x11d000
 vector3f *vector3f_get_any_perpendicular(
 	vector3f const *v,
@@ -114,7 +118,8 @@ vector3f *vector3f_get_any_perpendicular(
 	return out;
 }
 
-// Gives the up vector that goes with a forward vector and is as near to vertical as possible.
+// Gives the up vector that goes with a unit forward vector and is as near to vertical as possible. For a
+// vertical forward vector it is a horizontal one.
 // @retail 0x11d090
 vector3f *vector3f_get_up_for_forward(
 	vector3f const *v,
@@ -137,11 +142,11 @@ vector3f *vector3f_get_up_for_forward(
 		length = 0.f;
 	if (length == 0.f)
 		w = *g_real_math_forward3d;
-	real local_0 = w.i * v->j - v->i * w.j;
-	real local_1 = v->i * w.k - v->k * w.i;
-	real local_2 = v->k * w.j - w.k * v->j;
-	out->i = local_2;
-	out->j = local_1;
-	out->k = local_0;
+	real up_k = w.i * v->j - v->i * w.j;
+	real up_j = v->i * w.k - v->k * w.i;
+	real up_i = v->k * w.j - w.k * v->j;
+	out->i = up_i;
+	out->j = up_j;
+	out->k = up_k;
 	return out;
 }

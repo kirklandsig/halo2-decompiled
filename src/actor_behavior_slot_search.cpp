@@ -1,12 +1,13 @@
 // @flags /O2 /Gr
-/* ACTOR_BEHAVIOR_SLOT_SEARCH.CPP: iterating the entries of an actor's slot memory
-   (actor +0x194) of one type that have not expired */
+/* Walks the invitations to joint behaviors (ai_joint_behaviors.cpp) that an actor holds. It has room for
+   four, and each names a behavior type, a joint and the game time at which it expires. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
 
-// Returns the next unexpired invitation of the requested behavior type, or null when none remain.
+// Returns the next unexpired invitation of the requested behavior type, or null when none remain. The caller
+// sets block_or_type to the type and entry_index to NONE; entry_index is then the index of the invitation.
 // @retail 0x26f0c0
 s_slot_memory_entry *joint_next_unexpired_invitation(s_slot_entry_iterator *iterator)
 {

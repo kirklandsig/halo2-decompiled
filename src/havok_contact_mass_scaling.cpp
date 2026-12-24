@@ -1,19 +1,18 @@
 // @flags /O2 /arch:SSE /Gr
-/* HAVOK_CONTACT_MASS_SCALING.CPP: whether the ratio of two lengths lies outside the
-   allowed range */
+/* Contact mass scales limit the effect of extreme mass ratios. The game also converts
+   transforms and shader scroll speeds into the coordinates and velocities used for contacts. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
 #include <xmmintrin.h>
 
-/* the smallest allowed ratio (set at run time) */
 extern real const g_45df78;
 
-// retail sets this at start-up from the constant at 0x45df78
+// The minimum ratio takes its value at startup.
 real g_havok_minimum_mass_ratio = g_45df78;
 
-// Checks whether two masses of at least 0.001 have a ratio outside the allowed range.
+// Ignores masses below 0.001 and tests the ratio against the configured minimum and a maximum of 16.
 // @retail 0x181e90
 bool havok_mass_ratio_is_extreme(real numerator, real denominator)
 {
@@ -43,18 +42,20 @@ struct s_havok_motion_mass_view
 	real inverse_mass;
 };
 
-PRIVATE __forceinline real havok_body_get_mass(s_scale_owner const *arg_0)
+// A zero inverse mass also counts as zero for the ratio tests.
+PRIVATE __forceinline real havok_body_get_mass(s_scale_owner const *body)
 {
-	real local_0 = ((s_havok_motion_mass_view const *)arg_0->definition)->inverse_mass;
-	real local_1;
-	if (local_0 == 0.0f)
-		local_1 = 0.0f;
+	real reciprocal_mass = ((s_havok_motion_mass_view const *)body->definition)->inverse_mass;
+	real mass;
+	if (reciprocal_mass == 0.0f)
+		mass = 0.0f;
 	else
-		local_1 = 1.0f / local_0;
-	return local_1;
+		mass = 1.0f / reciprocal_mass;
+	return mass;
 }
 
-// Computes contact scales for two bodies, reducing only the first when their mass ratio exceeds limits.
+// Only the first scale decreases when the ratio falls outside the allowed range.
+// Ratios at or below 0.001 leave both scales unchanged.
 // @retail 0x181ee0
 void __cdecl havok_contact_compute_mass_scales(s_scale_owner const *a, s_scale_owner const *b, real *scale_a, real *scale_b)
 {
@@ -81,13 +82,14 @@ void __cdecl havok_contact_compute_mass_scales(s_scale_owner const *a, s_scale_o
 		}
 	}
 }
-/* a Havok transform: three rotation columns and a translation */
+
 struct s_havok_transform
 {
 	__m128 rotation[3];
 	__m128 translation;
 };
 
+// The separate stores match the original's code.
 static __forceinline void havok_vector4_set(__m128 *vector, real x, real y, real z, real w)
 {
 	*(real volatile *)&vector->m128_f32[0] = x;
@@ -96,7 +98,7 @@ static __forceinline void havok_vector4_set(__m128 *vector, real x, real y, real
 	*(real volatile *)&vector->m128_f32[3] = w;
 }
 
-// Copies the basis and position of a game matrix to a Havok transform without applying scale.
+// Copies the basis and position without applying the game matrix's scale.
 // @retail 0x181f80
 void havok_transform_from_matrix(s_havok_transform *transform, transform4x3f const *matrix)
 {
@@ -130,7 +132,7 @@ struct s_motion_globals_view
 
 bool shader_get_scroll_speeds(long tag, long index, real *first, real *second);
 
-// Converts shader scroll speeds into a surface velocity using the material basis vectors.
+// The surface moves opposite the shader scroll along each material basis vector.
 // @retail 0x181db0
 bool structure_get_surface_velocity(long index, vector3f *result)
 {

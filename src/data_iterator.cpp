@@ -1,13 +1,12 @@
 // @flags /O2 /Gr
-/* DATA_ITERATOR.CPP: the data iterator that remembers its current datum, used
-   all over the game */
+/* The step of a walk over the records in use of a record pool that also keeps the address of the current
+   record. */
 
 #include "base_definitions.h"
 #include "data_array.h"
 
-/* steps to the next used datum through the pool iterator's own step, as the player
-   iterators do; written this way its callers treat the call as one that may write
-   memory, which retail's 0x2c9a73 shows (it reads its guard's field again) */
+/* Steps to the next record in use and returns false after the last one. Written this way to match the
+   original's code, here and in the callers. */
 // @retail 0x6b380
 bool data_datum_iterator_next(s_data_datum_iterator *iterator)
 {

@@ -1,7 +1,7 @@
-/* SOUND_DRIVER.H: the DirectSound driver globals (g_sound_driver_globals, 0x2ad8 bytes in
-   the physical memory pool; src/sound_driver_voices_and_fades.cpp and src/sound_driver_channels.cpp,
-   both of retail's sound_driver_channels.cpp). movie_player.h views the same
-   globals for their DirectSound object. */
+/* The sound driver, the layer between the game's sounds and the sound device: its state, with the channels
+   that stream sounds, the voices that place them in the world, and the reverbs around the listener. The
+   driver's functions are in sound_driver_initialization.cpp, sound_driver_channels.cpp,
+   sound_driver_channel_properties.cpp and sound_driver_voices_and_fades.cpp. */
 
 #ifndef SOUND_DRIVER_H
 #define SOUND_DRIVER_H
@@ -18,8 +18,9 @@ enum
 	k_sound_driver_reverb_count = 2
 };
 
-/* a voice of the sound driver (0x3c bytes): its 3d buffer and the submix
-   buffer it plays into */
+/* A voice of the sound driver: the 3d buffer that places a sound in the world and, for the voices behind the
+   standard ones, a submix buffer that reads the same mix bin. Bit 0 of the flags is set while the listener is
+   under water, bit 1 while the buffer has the position and levels stored here. */
 struct s_sound_driver_voice
 {
 	dword input_mixbin;
@@ -33,7 +34,7 @@ struct s_sound_driver_voice
 	LPDIRECTSOUNDBUFFER submix;
 };
 
-/* the I3DL2 reverb of an environment (0x48 bytes) */
+/* the reverb of an environment; its levels are in decibels, its times in seconds */
 struct s_sound_driver_reverb
 {
 	byte unknown00[8];
@@ -52,7 +53,9 @@ struct s_sound_driver_reverb
 	byte unknown38[0x48 - 0x38];
 };
 
-/* the occlusion of an environment's reverb (0x10 bytes) */
+/* The directions from which the reverb of an environment comes: a range of angles in radians. From how
+   much of a speaker's half of the circle the range covers, sound_driver_end_frame works out the speaker's
+   volume, changed by scale and offset. */
 struct s_sound_driver_occlusion
 {
 	real minimum;
@@ -61,8 +64,8 @@ struct s_sound_driver_occlusion
 	real offset;
 };
 
-/* the effects processor (vtable 0x457140, instance g_sound_driver_effects; its methods
-   are in src/sound_stream_codecs.cpp) */
+/* the sends to the effects, as the driver sees them (g_sound_driver_effects, whose class c_sound_effects
+   is in sound_stream_codecs.cpp) */
 class c_sound_driver_effects
 {
 public:
@@ -71,6 +74,11 @@ public:
 	virtual void set_i3dl2(void *parameters, long unused) = 0;
 };
 
+/* The state of the driver. The channels stand in three groups by the type of their stream (first_channel and
+   last_channel): mono, stereo and WMA. effect_levels_a, effect_levels_b and effect_settings together are the
+   settings of the effect sends (s_sound_effect_settings in sound_stream_codecs.cpp), and effect_mixbins,
+   effect_buffers_a and effect_buffers_b are their buffers (s_sound_effect_buffers there). submix_buffers are
+   the four speakers of each reverb. */
 struct s_sound_driver_globals
 {
 	bool is_initialized;
@@ -115,7 +123,7 @@ struct s_sound_driver_globals
 	dword last_reset_count;
 };
 
-/* the effect parameters the driver sends to the effects processor */
+/* the parameters of the effect sends; when dirty is set, they are sent at the end of the frame */
 struct s_sound_effect_parameters
 {
 	bool dirty;
@@ -138,6 +146,7 @@ extern s_sound_effect_parameters g_sound_driver_effect_parameters;
 struct s_bink_sound_settings;
 extern s_bink_sound_settings *g_sound_driver_globals;
 
+/* movie_player.h declares the pointer for the few fields that the movie player reads */
 #define SOUND_DRIVER_GLOBALS ((s_sound_driver_globals *)g_sound_driver_globals)
 
 #endif

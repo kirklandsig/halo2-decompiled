@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): giving a reference-counted object's
-// block back to the allocator, with the size the object keeps at +4.
+// Havok returns query volume storage to the allocator with tag 0x2c and the block size
+// recorded four bytes into the object.
+
 #include "physics_allocator.h"
 
 struct s_havok_volume_allocation_header
@@ -10,7 +11,6 @@ struct s_havok_volume_allocation_header
 	short reference_count;
 };
 
-// Returns a query volume block to the allocator using its recorded allocation size.
 // @retail 0x30b620
 void __cdecl havok_query_volume_free_block(s_havok_volume_allocation_header *object)
 {

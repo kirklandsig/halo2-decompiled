@@ -1,25 +1,28 @@
+// The game makes room in the simulation world for a new entity and can request
+// that the entity start asleep.
+
 #include "base_definitions.h"
 #include "havok_components.h"
 // @flags /O2 /arch:SSE /Gr
 
 extern long g_havok_world_entity_count;
 extern hkWorld *g_physics_simulation_world;
-/* havok_recover_pending_islands stays declared ahead of havok_enforce_entity_limit: link-time code generation walks callees in this
-   order, and havok_evict_object, havok_memory_relieve_pressure and havok_enforce_entity_limit match only with
-   it (see havok_evict_object's comment) */
-void havok_recover_pending_islands();
-void havok_enforce_entity_limit(long arg_0);
 
-// Makes room if necessary, inserts the entity into the world and optionally activates it.
+// The declarations stay in this order to match the original's code.
+void havok_recover_pending_islands();
+void havok_enforce_entity_limit(long component_index);
+
+// At 850 entities, eviction reduces the count to 846 or fewer and spares the incoming component.
+// Despite its name, activate queues deactivation for an active island with a valid index.
 // @retail 0x1c39c0
-void __stdcall havok_world_add_entity(void *arg_0, bool arg_1)
+void __stdcall havok_world_add_entity(void *entity, bool starts_asleep)
 {
- void *const *local_0 = &arg_0;
+ void *const *entity_address = &entity;
  if (g_havok_world_entity_count >= 0x352)
-  havok_enforce_entity_limit(havok_entity_property_get((hkEntity *)*local_0, 0x2001));
+  havok_enforce_entity_limit(havok_entity_property_get((hkEntity *)*entity_address, 0x2001));
  ++g_havok_world_entity_count;
- g_physics_simulation_world->entity_world_insert((hkEntity *)*local_0);
- if ((byte)arg_1 && ((c_physics_body_island_view *)*local_0)->m_motion->m_type == 1)
-  ((c_physics_body_island_view *)*local_0)->activate();
+ g_physics_simulation_world->entity_world_insert((hkEntity *)*entity_address);
+ if ((byte)starts_asleep && ((c_physics_body_island_view *)*entity_address)->m_motion->m_type == 1)
+  ((c_physics_body_island_view *)*entity_address)->activate();
  havok_recover_pending_islands();
 }

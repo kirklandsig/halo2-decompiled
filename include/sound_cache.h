@@ -1,6 +1,6 @@
-/* SOUND_CACHE.H: the sound cache (src/sound_cache.cpp): sound data
-   chunks are paged into cache pages, and g_sound_cache_entries tracks one 16-byte entry per
-   page */
+/* The sound cache (sound_cache.cpp), which keeps the chunks of sound data that are in use or were used lately
+   in memory. Each chunk takes a block of the cache's allocator and the entry of g_sound_cache_entries with
+   the same index. */
 
 #ifndef SOUND_CACHE_H
 #define SOUND_CACHE_H
@@ -8,15 +8,17 @@
 #include "base_definitions.h"
 #include "data_array.h"
 
-/* a chunk of sound data in the cache file (12 bytes) */
+/* a chunk of sound data in the map's cache file (12 bytes) */
 struct s_sound_chunk
 {
 	dword file_offset;
 	dword size_flags;	/* the low 30 bits are the size */
-	long cache_index;	/* the cache entry (g_sound_cache_entries) holding the chunk, or NONE */
+	long cache_index;	/* the cache entry that holds the chunk, or NONE */
 };
 
-/* an entry of g_sound_cache_entries (16 bytes) */
+/* An entry of g_sound_cache_entries (16 bytes). loaded is set by the file read when it is done, used when the
+   loaded chunk is first asked for. An entry with a lock_count or a reference_count stays in the cache.
+   owner is the tag index of the sound for which the chunk was loaded. */
 struct s_sound_cache_entry
 {
 	short salt;
@@ -29,7 +31,8 @@ struct s_sound_cache_entry
 	s_sound_chunk *chunk;
 };
 
-/* an entry of the cache page array (24 bytes) */
+/* a block of the cache's allocator (s_physical_block in physical_memory.h, 24 bytes); offset is its first
+   page */
 struct s_sound_cache_page
 {
 	byte unknown00[8];
@@ -38,7 +41,8 @@ struct s_sound_cache_page
 	dword last_used;
 };
 
-/* the cache page allocator */
+/* The allocator of the cache's memory, as the cache reads it (s_physical_object in physical_memory.h). A page
+   has 1 << page_shift bytes, and time is a clock that advances once a frame. */
 struct s_sound_cache_allocator
 {
 	byte unknown00[0x34];
@@ -52,9 +56,9 @@ extern s_record_pool *g_sound_cache_entries;
 extern dword g_sound_cache_memory;
 extern s_sound_cache_allocator *g_sound_cache_allocator;
 
-// Select the cache entry by the low half of the chunk handle.
+// the cache entry for a chunk's cache_index
 #define SOUND_CACHE_ENTRY(index) (&((s_sound_cache_entry *)g_sound_cache_entries->data)[(index) & 0xffff])
-// Select a page from the page pool owned by this cache.
+// the allocator's block for a chunk's cache_index
 #define SOUND_CACHE_PAGE(index) (&((s_sound_cache_page *)g_sound_cache_allocator->pages->data)[(index) & 0xffff])
 
 dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *chunk, dword flags);

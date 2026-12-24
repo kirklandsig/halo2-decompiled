@@ -1,10 +1,14 @@
+// @flags /O2 /Ob1 /arch:SSE /Gr
+// The step of the garbage collection that deletes swarms. g_object_garbage_collection_table has it among the
+// steps for a critical shortage of object memory.
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "data_array.h"
 #include "data_iterator.h"
-// @flags /O2 /Ob1 /arch:SSE /Gr
 
+// The swarm. swarm.h has it as s_swarm.
 struct s_swarm_collection_record
 {
 	short field_0;
@@ -18,9 +22,9 @@ extern s_record_pool *g_swarms;
 void actor_remove_and_adjust_drops(long actor_index);
 void __stdcall object_prepare_for_freeing(long object_index, bool unused);
 void __stdcall object_free_with_children(long object_index, bool detach);
-void __stdcall swarm_delete(long arg_0);
+void __stdcall swarm_delete(long swarm_handle);
 
-/* walks the swarms of g_swarms, only while the ai is active */
+// A walk over all swarms. It finds none while the ai is not active.
 struct s_swarm_datum_walk
 {
 	s_data_datum_iterator iterator;
@@ -37,7 +41,7 @@ static inline void swarm_datum_walk_new(s_swarm_datum_walk *walk)
 	}
 }
 
-/* the next swarm while the ai is active, or NULL */
+// Returns the next swarm, or NULL at the end.
 PRIVATE __forceinline s_swarm_collection_record *swarm_datum_walk_next(s_swarm_datum_walk *walk, bool active)
 {
 	s_swarm_collection_record *swarm = NULL;
@@ -51,43 +55,44 @@ PRIVATE __forceinline s_swarm_collection_record *swarm_datum_walk_next(s_swarm_d
 	return swarm;
 }
 
-// Removes eligible swarms in one pass and returns the combined count of their creatures.
+// Deletes, in one call, every swarm without an actor and every swarm whose actor has been deactivated (+0x10
+// is the time of that, NONE before), together with the actor. Returns the number of creatures that go.
 // @retail 0x1c8560
-long __stdcall garbage_delete_swarms(long arg_0, void *arg_1, long arg_2, bool *arg_3, void *arg_4, long arg_5)
+long __stdcall garbage_delete_swarms(long level, void *buffer, long size, bool *again, void *unused, long maximum)
 {
-	long local_0 = 0;
+	long deleted_creature_count = 0;
 	s_swarm_datum_walk swarms;
 	s_swarm_collection_record *swarm;
 
 	swarm_datum_walk_new(&swarms);
 	while ((swarm = swarm_datum_walk_next(&swarms, g_ai_shared_state->active)) != NULL)
 	{
-		long local_7 = swarm->actor_index;
-		if (local_7 != NONE)
+		long swarm_actor_index = swarm->actor_index;
+		if (swarm_actor_index != NONE)
 		{
-			s_actor_view *actor = actor_get(local_7);
+			s_actor_view *actor = actor_get(swarm_actor_index);
 			if (actor->receives_updates || *(long *)((byte *)actor + 0x10) == NONE)
 				continue;
 		}
-		local_0 += swarm->creature_count;
-		if (local_7 != NONE)
+		deleted_creature_count += swarm->creature_count;
+		if (swarm_actor_index != NONE)
 		{
-			s_actor_view *local_4 = actor_get(local_7);
-			long local_5 = local_4->unit_index;
-			long local_6 = *(long *)((byte *)local_4 + 0x1c);
-			actor_remove_and_adjust_drops(local_7);
-			if (local_5 != NONE)
+			s_actor_view *swarm_actor = actor_get(swarm_actor_index);
+			long actor_unit_index = swarm_actor->unit_index;
+			long actor_swarm_handle = *(long *)((byte *)swarm_actor + 0x1c);
+			actor_remove_and_adjust_drops(swarm_actor_index);
+			if (actor_unit_index != NONE)
 			{
-				object_prepare_for_freeing(local_5, true);
-				object_free_with_children(local_5, true);
+				object_prepare_for_freeing(actor_unit_index, true);
+				object_free_with_children(actor_unit_index, true);
 			}
-			else if (local_6 != NONE)
-				swarm_delete(local_6);
+			else if (actor_swarm_handle != NONE)
+				swarm_delete(actor_swarm_handle);
 		}
 		else
 			swarm_delete(swarms.walk_datum);
 	}
-	*arg_3 = false;
-	return local_0;
+	*again = false;
+	return deleted_creature_count;
 }
 

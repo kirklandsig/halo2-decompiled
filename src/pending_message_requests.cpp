@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* PENDING_MESSAGE_REQUESTS.CPP: the requests that send and receive messages through
-   the pending messages */
+/* The requests for files in online storage: they queue a message to send or receive the file
+   (pending_message_queue.cpp), check what arrived, tell the owner of the file, and try again after
+   a failure. */
 
 #include "base_definitions.h"
 #include "pending_messages.h"
@@ -11,6 +12,7 @@
 
 bool online_task_transfer_get_fraction_done(long index, real *result);
 
+// Computes the checksum of a downloaded file: all of it but the first four bytes, which hold the checksum.
 // @retail 0x812a0
 dword pending_message_payload_crc(const void *data, long size)
 {
@@ -19,6 +21,7 @@ dword pending_message_payload_crc(const void *data, long size)
 	return crc;
 }
 
+/* the start of a downloaded file; size counts the header too */
 struct s_pending_payload_header
 {
 	dword crc;
@@ -27,6 +30,9 @@ struct s_pending_payload_header
 	dword unknown0c;
 };
 
+/* the definition of a request's file, as read here. sent and received are called when a transfer has ended,
+   also without success; they return false to refuse the result. retry is called after a failure and returns
+   true when it has set default contents, so that no new try is needed. */
 struct s_pending_definition
 {
 	dword unknown00;
@@ -38,6 +44,9 @@ struct s_pending_definition
 	bool (__stdcall *received)(s_pending_message_header *header);
 };
 
+// Checks a downloaded file against its header, the request and the version of the definition. Returns 1 if it
+// is good: 8 is a wrong checksum, 9 a size that does not fit the request, 10 a damaged header, 11 an older
+// and 12 a newer version. For a request of kind 4 the file may be smaller than the buffer.
 // @retail 0x81230
 long pending_message_request_validate(s_pending_message_header *request, const s_pending_payload_header *payload, dword size)
 {
@@ -80,7 +89,8 @@ done:
 	return result;
 }
 
-/* how far the request's transfer has got */
+/* gets how much of the transfer is done, from 0 to 1 (0 while it waits in the queue); false when nothing is
+   queued for the request */
 // @retail 0x80f30
 bool pending_message_request_get_progress(s_pending_message_header *header, real *progress)
 {
@@ -97,7 +107,9 @@ bool pending_message_request_get_progress(s_pending_message_header *header, real
 	return result;
 }
 
-/* queues a request to receive a message */
+/* Queues a request to receive its file, for a controller (value10) and with the retry flags in value06.
+   Returns false when the request is busy. When its data is already there and is not the default contents,
+   nothing is queued and the result is true. */
 // @retail 0x80f70
 bool pending_message_request_receive(s_pending_message_header *header, long value10, s_pending_message_values values, long value06)
 {
@@ -126,7 +138,8 @@ bool pending_message_request_receive(s_pending_message_header *header, long valu
 	return result;
 }
 
-/* queues a request to send a message */
+/* Queues a request to send its file; the parameters are those of pending_message_request_receive. Returns
+   false when the request is busy. */
 // @retail 0x80ff0
 bool pending_message_request_send(s_pending_message_header *header, long value10, s_pending_message_values values, long value06)
 {
@@ -146,17 +159,20 @@ bool pending_message_request_send(s_pending_message_header *header, long value10
 	return result;
 }
 
+// Counts the failed requests that were queued again.
 long g_pending_message_retry_count;
 
-static __forceinline void request_flags_set_to(word *arg_0, word arg_1, bool arg_2)
+static __forceinline void request_flags_set_to(word *flags, word mask, bool is_set)
 {
-	if (arg_2)
-		*arg_0 |= arg_1;
+	if (is_set)
+		*flags |= mask;
 	else
-		*arg_0 &= ~arg_1;
+		*flags &= ~mask;
 }
 
-// Ends a request with its result, tells its owner, and queues it again if it failed.
+// Ends a request with its result and tells the owner of the file. After a failure the owner may set default
+// contents, else the request is queued again. An incomplete transfer (7) is queued again at once. Bit 0 of
+// the retry flags turns off this first repeat, bit 1 the later one.
 // @retail 0x81050
 void pending_message_request_finish(s_pending_message_header *header, long result)
 {
@@ -186,15 +202,15 @@ void pending_message_request_finish(s_pending_message_header *header, long resul
 	s_pending_definition *definition = (s_pending_definition *)header->transfer_definition;
 	if (definition)
 	{
-		short local_0 = *(short *)&header->last_operation_and_result;
+		short operation = *(short *)&header->last_operation_and_result;
 		old_flags |= header->flags & 4;
 		bool rejected = false;
-		if (local_0 == 2)
+		if (operation == 2)
 		{
 			if (definition->sent && !definition->sent(header))
 				rejected = true;
 		}
-		else if (local_0 == 1)
+		else if (operation == 1)
 		{
 			if (definition->received && !definition->received(header))
 				rejected = true;
@@ -239,7 +255,7 @@ retry:
 void __stdcall pending_message_finish(long index, long result);
 void texture_cache_take_back_block(long memory);
 
-// Cancels the transfer of a request whose memory is being released, and forgets the memory.
+// Called when the borrowed memory of a request is taken back: cancels its message and forgets the memory.
 // @retail 0x812d0
 void __stdcall pending_message_request_release_memory(void *allocation, s_pending_message_header *header)
 {
@@ -270,7 +286,9 @@ struct s_pending_message_storage : s_pending_message_header
 {
 };
 
-// Allocates memory for all a request may receive, trying for up to a second.
+// Borrows memory from the texture cache for the most that a request may receive (capacity), trying for up to
+// a second. Fails when the request already has memory, or when capacity is less than the 16 bytes of the
+// header.
 // @retail 0x80e10
 bool pending_message_request_allocate(s_pending_message_storage *request, void **output, long *size)
 {

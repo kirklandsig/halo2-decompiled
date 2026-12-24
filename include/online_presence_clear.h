@@ -1,10 +1,11 @@
 #ifndef ONLINE_PRESENCE_CLEAR_H
 #define ONLINE_PRESENCE_CLEAR_H
-
+/* Helpers for walking over the users of the four controllers. */
 #include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 
+/* a user's id, or null for no user */
 static inline XUID *online_user_get_xuid(XONLINE_USER *user)
 {
 	XUID *xuid = 0;
@@ -13,6 +14,7 @@ static inline XUID *online_user_get_xuid(XONLINE_USER *user)
 	return xuid;
 }
 
+/* the controller after this one, or NONE after the last */
 static inline long controller_index_next(long index)
 {
 	long next = NONE;

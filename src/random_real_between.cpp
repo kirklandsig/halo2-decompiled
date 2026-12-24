@@ -1,14 +1,5 @@
-/* RANDOM_REAL_BETWEEN.CPP: two header inline functions that retail keeps out of line
-in some callers: distance3d (0x3ea30) and random_real_between.
-
-The source's shape decides the match:
-- distance3d squares k, then j, then i: written i*i + j*j + k*k, the
-  compiler evaluates the operands in another order.
-- random_real_between takes the random value into a local first and returns the
-  sum through a (real) cast; without the cast, callers that keep the result
-  on the x87 stack fuse the lower bound's add (faddp) where retail adds and
-  pops it separately (looping_sound_choose_offset). LTCG also deletes its unused file and line
-  arguments, as in retail. */
+/* The distance between two points and a random number between two bounds. The order of the terms in
+   distance3d and the cast in random_real_between are written this way to match the original's code. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -41,7 +32,7 @@ inline real distance3d(
 	return square_root(v.k*v.k + v.j*v.j + v.i*v.i);
 }
 
-// Steps the seed and returns a random number between the two bounds.
+// Steps the seed and returns a random number between the two bounds. file and line have no effect.
 // @retail 0x259d0
 inline real random_real_between(
 	dword *seed,

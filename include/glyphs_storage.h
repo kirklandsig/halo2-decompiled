@@ -1,3 +1,6 @@
+/* The font bitmap and the ring of up to 512 characters that are drawn into it.
+   font_render_cache_add_character (render_device.cpp) adds a character and takes off the oldest ones that
+   are in its way. */
 #ifndef GLYPHS_STORAGE_H
 #define GLYPHS_STORAGE_H
 
@@ -6,12 +9,17 @@
 #include "font_render_cache.h"
 
 struct s_bitmap_view;
+
+/* the ring entry and the column of the next character; pair is both in one value */
 union s_font_render_cursor
 {
     dword pair;
     struct { short next, x; } fields;
 };
 
+/* The entries form a ring: those from oldest up to cursor.fields.next hold characters, and next is filled
+   next. The next character goes to cursor.fields.x and y in the bitmap, and line_height is the height of
+   the line it is on. The bitmap is 256 by 256 pixels. */
 struct s_glyphs_storage
 {
     byte active;

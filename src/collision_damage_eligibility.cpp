@@ -1,11 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* COLLISION_DAMAGE_ELIGIBILITY.CPP: whether objects are in a state that animation may
-   drive (collision_damage_object_is_eligible, collision_damage_pair_is_eligible) */
+/* Decides whether a collision may do damage: a biped in a melee lunge neither takes nor causes any. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 
+/* the part of an object read here; in a biped, state is the physics mode, and 6 is a melee lunge */
 struct s_animated_object
 {
 	byte unknown000[0x3dc];
@@ -26,7 +26,7 @@ static inline s_animated_object_header *animated_object_header_get(long object_i
 	return &((s_animated_object_header *)g_object_headers->data)[object_index & 0xffff];
 }
 
-/* a biped in state 6 */
+/* whether the object is a biped (type 0) in a melee lunge */
 static inline bool object_biped_in_state6(long object_index)
 {
 	s_animated_object_header *header = animated_object_header_get(object_index);
@@ -39,18 +39,19 @@ static inline bool object_biped_in_state6(long object_index)
 	return result;
 }
 
-// Allows collision damage unless the object is a biped in the melee lunge mode.
+// Allows collision damage unless the object is a biped in a melee lunge. The test of object_biped_in_state6
+// is written out here to match the original's code.
 // @retail 0x1dac00
 long collision_damage_object_is_eligible(long object_index)
 {
-	bool local_1 = false;
-	s_animated_object_header *local_0 = animated_object_header_get(object_index);
-	if (((1 << local_0->type) & 1) && local_0->object->state == 6)
-		local_1 = true;
-	return !local_1;
+	bool is_lunging = false;
+	s_animated_object_header *header = animated_object_header_get(object_index);
+	if (((1 << header->type) & 1) && header->object->state == 6)
+		is_lunging = true;
+	return !is_lunging;
 }
 
-// Allows damage between two objects only when neither is a lunging biped.
+// Allows damage between two objects unless one of them is a biped in a melee lunge.
 // @retail 0x1dac40
 long collision_damage_pair_is_eligible(long object_index, long other_object_index)
 {

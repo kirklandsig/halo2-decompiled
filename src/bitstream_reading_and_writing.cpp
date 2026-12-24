@@ -1,8 +1,7 @@
-/* BITSTREAM_READING_AND_WRITING.CPP: the bit stream module, the packet encoding every
-   network message codec uses: bit reads and writes, buffers, checkpoints,
-   and the direction, logarithmic real and wide string codecs built on them.
-   Retail never inlines these, hence /Ob1; the codecs that inline the small
-   helpers are in bitstream_vectors.cpp */
+// @flags /O2 /Ob1 /Gr /arch:SSE
+/* The bit stream that network messages are packed into: reading and writing numbers, flags and buffers, going
+   back to a saved position, and packing directions, orientations, reals on a logarithmic scale and strings.
+   The functions that expand the small helpers in place are in bitstream_vectors.cpp. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -12,9 +11,6 @@
 #include "x87_round.h"
 #include <math.h>
 #include <string.h>
-
-// @flags /O2 /Ob1 /Gr /arch:SSE
-
 
 // Tells whether the stream went past the end of its data or met an error.
 // @retail 0x1946f0
@@ -26,9 +22,8 @@ bool bitstream_has_failed(s_bitstream *stream)
 	return result;
 }
 
-/* pops the last saved bit position; while writing, a discard clears every bit
-   written since. A member of the stream: the byte index is `saved / 8` at each
-   use, which puts it ahead of the data pointer in both address sums. */
+/* Drops the last saved position. With discard the stream goes back to it, and a stream that is being written
+   also gets the bits after it cleared. The division saved / 8 is repeated to match the original's code. */
 // @retail 0x194710
 void s_bitstream::bitstream_pop_saved_position(bool discard)
 {
@@ -52,7 +47,7 @@ void s_bitstream::bitstream_pop_saved_position(bool discard)
 	}
 }
 
-// Sets the stream to read from its start, and fails it if the data starts with the marker of a checked stream.
+// Sets the stream to read from its start, and fails it if the data starts with k_debug_marker.
 // @retail 0x1947a0
 void bitstream_begin_reading(s_bitstream *stream)
 {
@@ -69,7 +64,8 @@ void bitstream_begin_reading(s_bitstream *stream)
 	stream->error = false;
 }
 
-// Writes a number in the given number of bits, and words a message when it does not fit.
+// Writes a number in the given number of bits. One that does not fit loses its high bits; the message about
+// it is made but goes nowhere.
 // @retail 0x1947e0
 void bitstream_write_number_checked(s_bitstream *stream, dword value, long bits)
 {
@@ -82,6 +78,7 @@ void bitstream_write_number_checked(s_bitstream *stream, dword value, long bits)
 	bitstream_write_number(stream, value, bits);
 }
 
+/* Computes the cross product of v and axis. */
 PRIVATE __forceinline void vector_basis_cross(vector3f const *v, vector3f const *axis, vector3f *out)
 {
 	real k = axis->j * v->i - v->j * axis->i;
@@ -92,7 +89,8 @@ PRIVATE __forceinline void vector_basis_cross(vector3f const *v, vector3f const 
 	out->k = k;
 }
 
-// Builds two unit vectors that are perpendicular to a direction and to each other.
+// Builds two unit vectors that are perpendicular to a direction and to each other. The world's forward or
+// left axis, whichever is less parallel to the direction, decides how they are turned.
 // @retail 0x194870
 real vector3f_build_perpendicular_axes(vector3f const *v, vector3f *a, vector3f *b)
 {
@@ -105,7 +103,8 @@ real vector3f_build_perpendicular_axes(vector3f const *v, vector3f *a, vector3f 
 	return vector3f_normalize_get_length(b);
 }
 
-// Computes the angle of a vector around a direction, measured from the direction's reference axis.
+// Computes the angle of the vector w around the direction v, from -pi to pi. It is measured from the first
+// axis that vector3f_build_perpendicular_axes gives for the direction.
 // @retail 0x1949b0
 real direction_get_roll_angle(vector3f const *v, vector3f const *w)
 {
@@ -114,7 +113,7 @@ real direction_get_roll_angle(vector3f const *v, vector3f const *w)
 	return (real)atan2(b.i * w->i + b.k * w->k + b.j * w->j, a.i * w->i + a.j * w->j + a.k * w->k);
 }
 
-// Turns the reference axis of a direction around it by an angle, which gives back the up vector.
+// Gets the up vector that has the given angle around a direction. This reverses direction_get_roll_angle.
 // @retail 0x194a10
 real direction_roll_to_up_vector(vector3f const *axis, real angle, vector3f *out)
 {
@@ -133,7 +132,8 @@ real direction_roll_to_up_vector(vector3f const *axis, real angle, vector3f *out
 	return vector3f_normalize_get_length(out);
 }
 
-// Writes a real between two bounds in the given number of bits, on a logarithmic scale.
+// Writes a real between two bounds in the given number of bits, on a logarithmic scale, so that small values
+// are kept more exactly than large ones. The bounds must be above 0.
 // @retail 0x194b60
 void bitstream_write_logarithmic_real(s_bitstream *stream, real value, real lo, real hi, long bits)
 {
@@ -144,7 +144,7 @@ void bitstream_write_logarithmic_real(s_bitstream *stream, real value, real lo, 
 	bitstream_write_number(stream, real_to_long(a / (b / (real)n)), bits);
 }
 
-// Writes a unit vector as the index of the nearest of the directions that can be encoded.
+// Writes a unit vector as the 17 bit index that direction_pack_unit_vector gives it.
 // @retail 0x194bc0
 void bitstream_write_direction(s_bitstream *stream, vector3f const *direction)
 {
@@ -158,7 +158,8 @@ void bitstream_write_direction(s_bitstream *stream, vector3f const *direction)
 	bitstream_write_number(stream, index, k_direction_bits);
 }
 
-// Reads a string of 16-bit characters up to its zero, and fails the stream if it does not end in time.
+// Reads a string of 16 bit characters up to its zero, at most count of them with the zero. A string that does
+// not end in time is cut off and fails the stream.
 // @retail 0x194fa0
 void bitstream_read_wide_string(s_bitstream *stream, word *buffer, long count)
 {
@@ -176,7 +177,7 @@ void bitstream_read_wide_string(s_bitstream *stream, word *buffer, long count)
 	}
 }
 
-// Reads a real between two bounds that was written on a logarithmic scale.
+// Reads a real that bitstream_write_logarithmic_real wrote with the same bounds and number of bits.
 // @retail 0x194ff0
 real bitstream_read_logarithmic_real(s_bitstream *stream, real lo, real hi, long bits)
 {
@@ -190,7 +191,8 @@ real bitstream_read_logarithmic_real(s_bitstream *stream, real lo, real hi, long
 	return lo;
 }
 
-// Reads a forward direction and the angle around it, and rebuilds the up vector.
+// Reads a forward and an up vector that bitstream_write_forward_and_up wrote: the direction, and the angle of
+// the up vector around it in steps of 1/254 of a turn.
 // @retail 0x195240
 void bitstream_read_forward_and_up(s_bitstream *stream, vector3f *up, vector3f *forward)
 {
@@ -209,21 +211,23 @@ void bitstream_read_forward_and_up(s_bitstream *stream, vector3f *up, vector3f *
 	direction_roll_to_up_vector(forward, angle, up);
 }
 
-// Tells whether two reals are less than one step apart on the logarithmic scale they are written on.
+// Tells whether two reals are less than one step apart on the logarithmic scale from lo to hi that the given
+// number of bits has. Negative values never match.
 // @retail 0x1952f0
-bool logarithmic_reals_match(real a1, real a2, real a3, real a4, long bits)
+bool logarithmic_reals_match(real value_a, real value_b, real lo, real hi, long bits)
 {
 	bool result = false;
-	if (a1 >= 0.f && a2 >= 0.f)
+	if (value_a >= 0.f && value_b >= 0.f)
 	{
 		long n = (1 << bits) - 1;
-		if (fabs(log(a2) - log(a1)) < (log(a4) - (real)log(a3)) / (real)n)
+		if (fabs(log(value_b) - log(value_a)) < (log(hi) - (real)log(lo)) / (real)n)
 			result = true;
 	}
 	return result;
 }
 
-// Tells whether two pairs of forward and up vectors are the same once written to a stream.
+// Tells whether two pairs of forward and up vectors are about the same once written to a stream. The angles
+// of the up vectors may differ by less than one step of 1/254 of a turn, also across the end of the turn.
 // @retail 0x195560
 bool forward_and_up_match(vector3f const *up_a, vector3f const *a, vector3f const *up_b, vector3f const *b)
 {
@@ -241,7 +245,7 @@ bool forward_and_up_match(vector3f const *up_a, vector3f const *a, vector3f cons
 	return result;
 }
 
-// Writes the given number of bits from a buffer, as far as there is room.
+// Writes bits from a buffer, as far as there is room. The position moves on by the full number of them.
 // @retail 0x1955d0
 void bitstream_write_buffer(s_bitstream *stream, void const *source, long bits)
 {
@@ -287,7 +291,8 @@ void bitstream_write_buffer(s_bitstream *stream, void const *source, long bits)
 	stream->bit_position += bits;
 }
 
-// Writes a number in the given number of bits, as far as there is room.
+// Writes a number in the given number of bits, as far as there is room. The position moves on by all of them.
+// The bits are added to what the buffer holds, so it must start out as zeros.
 // @retail 0x195720
 void bitstream_write_number(s_bitstream *stream, dword value, long count)
 {
@@ -316,7 +321,7 @@ void bitstream_write_number(s_bitstream *stream, dword value, long count)
 	stream->bit_position += count;
 }
 
-// Reads one bit as true or false.
+// Reads one bit as true or false. The test also lets the first bit after the end of the data through.
 // @retail 0x1957d0
 bool bitstream_read_flag(s_bitstream *stream)
 {
@@ -328,7 +333,8 @@ bool bitstream_read_flag(s_bitstream *stream)
 	return bit;
 }
 
-// Reads the given number of bits into a buffer, as far as there is data.
+// Reads the given number of bits into a buffer, as far as there is data. The unused bits of the last byte
+// become 0, and the bytes after it are kept.
 // @retail 0x195820
 void bitstream_read_buffer(s_bitstream *stream, void *destination, long bits)
 {
@@ -375,7 +381,7 @@ void bitstream_read_buffer(s_bitstream *stream, void *destination, long bits)
 	stream->bit_position += bits;
 }
 
-// Reads a number of the given number of bits.
+// Reads a number of the given number of bits. Bits past the end of the data read as 0.
 // @retail 0x1959c0
 dword bitstream_read_number(s_bitstream *stream, long count)
 {

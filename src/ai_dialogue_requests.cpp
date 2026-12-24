@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* AI_DIALOGUE_REQUESTS.CPP: events of an actor's unit */
+/* Requests for spoken lines on behalf of an actor or of a whole squad. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -7,6 +7,7 @@
 #include "slot_handler.h"
 #include "ai_dialogue_requests.h"
 
+/* the unit of an actor, as ai_dialogue_request_actor_line reads it */
 struct s_ai_dialogue_unit
 {
 	byte unknown000[0x12c];
@@ -23,7 +24,8 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 
 __declspec(noinline) bool ai_dialogue_request_actor_line(short type, long actor_index, s_ai_event_payload const *data, long target_index, long unknown);
 
-// Requests a line from the unit or sends the supplied message directly to the clump if no type is given.
+// Requests a line of the given type from the actor's unit. With type NONE it sends the message in data to
+// the actor's own clump instead, without a line. Returns false when the actor has no unit.
 // @retail 0x1fb7e0
 bool ai_dialogue_request_actor_line(short type, long actor_index, s_ai_event_payload const *data, long target_index, long unknown)
 {
@@ -48,7 +50,7 @@ bool ai_dialogue_request_actor_line(short type, long actor_index, s_ai_event_pay
 	return result;
 }
 
-/* the squads (g_squads, 0x98 bytes) as ai_dialogue_request_squad_line sees them */
+/* a squad (g_squads, 0x98 bytes), as ai_dialogue_request_squad_line reads it */
 struct s_ai_dialogue_squad
 {
 	byte unknown00[0x76];
@@ -56,8 +58,8 @@ struct s_ai_dialogue_squad
 	byte unknown77[0x98 - 0x77];
 };
 
-/* has the squad start an event, unless it is a greeting of a squad the
-   players are enemies of */
+// Requests a line for the squad as a whole, without naming a speaker. Lines 0x77 and 0x78 are refused for a
+// squad without a team or hostile to the players (team 1).
 // @retail 0x1fb8a0
 bool ai_dialogue_request_squad_line(long squad_index, short type)
 {

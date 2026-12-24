@@ -1,8 +1,6 @@
 // @flags /O1 /Oi /Gr /arch:SSE
-/* HUD_MARKER_PROJECTION.CPP: placing a marker list on the screen: projected inside
-   the view's ellipse it is drawn where it is (with an alternate look when
-   something blocks the line from the camera), outside it is pinned to the
-   ellipse's edge pointing at it */
+/* Places HUD markers over their targets. Targets outside the view's ellipse get a pointer
+   on its edge. Inside the ellipse, a blocked line of sight can change the marker's appearance. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -34,7 +32,8 @@ real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_mark
 long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_icon_placement const *placement, real offset);
 void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placement const *placement, real offset, long count);
 
-/* the unit of the view's local player (its outermost parent), NONE without one */
+/* Returns the root object to ignore in the sight test, or NONE if the viewer has no unit.
+   A vehicle carrying the viewer can be the root. */
 static __forceinline long marker_viewer_unit(void)
 {
 	long unit_index;
@@ -51,7 +50,8 @@ static __forceinline long marker_viewer_unit(void)
 	return unit_index;
 }
 
-// Projects a marker onto the HUD, pins offscreen targets to an ellipse and draws the pointer, icons and border.
+// Extra lift above the target is limited to 35 percent of the distance from the camera.
+// The pointer sets the offset for the icons and their border.
 // @retail 0x24e59f
 void __stdcall hud_marker_draw_list(s_marker_list *list)
 {
@@ -104,6 +104,7 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	}
 	else
 	{
+		// When projection fails, the camera axes still give the direction to the edge.
 		normalized.x = transformed.x;
 		normalized.y = 0.0f - transformed.y;
 		on_screen = false;
@@ -149,6 +150,7 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	placement.position.x = (real)g_render_view_storage.camera.left + placement.position.x;
 	placement.position.y = (real)g_render_view_storage.camera.top + placement.position.y;
 
+	// Over the first ten world units the scale drops from 24/32 to 16/32 in steps of 1/32.
 	real t = placement.camera_distance * 0.1f;
 	if (0.0f > t)
 		t = 0.0f;

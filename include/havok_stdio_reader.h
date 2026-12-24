@@ -1,14 +1,17 @@
+// The Havok file reader saves one file position so a caller can return to it without buffering the data.
 #ifndef HAVOK_STDIO_READER_H
 #define HAVOK_STDIO_READER_H
 #include <stdio.h>
 #include "havok_stream_reader.h"
+
 class c_havok_marked_reader : public c_havok_stream_reader
 {
 public:
 	long saved_position;
 	c_havok_marked_reader() : saved_position(-1) {}
 };
-// Retail table 0x411d5c. The inherited skip slot uses existing retail 2d9c80.
+
+// The virtual table at 0x411d5c uses c_havok_stream_reader::skip to read and discard bytes.
 class c_havok_stdio_reader : public c_havok_marked_reader
 {
 public:

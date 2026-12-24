@@ -1,10 +1,13 @@
+// @flags /O2 /arch:SSE /Gr
+// Creates one actor of a squad at one of the squad's starting locations or at a vehicle.
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_markers.h"
 #include "vector_magnitudes.h"
 
-// @flags /O2 /arch:SSE /Gr
-
+// A starting location of a squad in the scenario. character_type_index is an entry of the scenario's list of
+// characters, or NONE for the squad's own.
 struct s_squad_starting_location
 {
     long location_name;
@@ -17,53 +20,55 @@ struct s_squad_starting_location
     byte field_22[0x64 - 0x22];
 };
 
-vector2f *vector3f_get_yaw_and_pitch(vector2f *arg_0, vector3f const *arg_1);
+vector2f *vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const *vector);
 void objects_collect_garbage(void);
-long __stdcall actor_create_from_placement(long arg_0, long arg_1, s_squad_starting_location const *arg_2, bool arg_3);
+long __stdcall actor_create_from_placement(long character_index, long squad_index, s_squad_starting_location const *placement, bool substitute);
 
-// Spawns the selected character at the starting location or at a marker and stores the location name.
+// Creates the actor of a starting location and returns it, or NONE. When vehicle_index names an object with
+// the marker 0x700061d, the actor starts at that marker and faces along it. The character is the location's
+// own or else the squad's, and the squad may still replace it. The actor remembers the name of the location.
 // @retail 0x203780
-long squad_spawn_actor_at_location(long arg_0, short arg_1, short arg_2, bool arg_3)
+long squad_spawn_actor_at_location(long vehicle_index, short location_index, short squad_index, bool collect_garbage)
 {
-    long local_0 = NONE;
-    if (arg_1 != NONE)
+    long result = NONE;
+    if (location_index != NONE)
     {
-        byte *local_3 = *(byte **)((byte *)g_scenario + 0x164) + (word)arg_2 * 0x74;
-        s_squad_starting_location *local_4 = (s_squad_starting_location *)(*(byte **)(local_3 + 0x4c) + arg_1 * 0x64);
-        word local_5 = local_4->character_type_index;
-        short local_10;
-        if ((short)local_5 != NONE)
-            local_10 = (short)local_5;
+        byte *squad_definition = *(byte **)((byte *)g_scenario + 0x164) + (word)squad_index * 0x74;
+        s_squad_starting_location *location = (s_squad_starting_location *)(*(byte **)(squad_definition + 0x4c) + location_index * 0x64);
+        word location_character_type = location->character_type_index;
+        short character_type;
+        if ((short)location_character_type != NONE)
+            character_type = (short)location_character_type;
         else
-            local_10 = *(short *)(local_3 + 0x36);
-        if (local_10 >= 0 && local_10 < *(long *)((byte *)g_scenario + 0x178))
+            character_type = *(short *)(squad_definition + 0x36);
+        if (character_type >= 0 && character_type < *(long *)((byte *)g_scenario + 0x178))
         {
-            long *local_6 = (long *)(*(byte **)((byte *)g_scenario + 0x17c) + local_10 * 8);
-            if (local_6[1] != NONE)
+            long *character_entry = (long *)(*(byte **)((byte *)g_scenario + 0x17c) + character_type * 8);
+            if (character_entry[1] != NONE)
             {
-                s_squad_starting_location local_7;
-                s_squad_starting_location const *local_8;
-                s_object_marker local_9;
-                if (arg_0 != NONE && object_find_markers(arg_0, 0x700061d, &local_9, 1, false) > 0)
+                s_squad_starting_location vehicle_location;
+                s_squad_starting_location const *placement;
+                s_object_marker marker;
+                if (vehicle_index != NONE && object_find_markers(vehicle_index, 0x700061d, &marker, 1, false) > 0)
                 {
-                    local_7 = *local_4;
-                    local_7.position = local_9.matrix.position;
-                    local_7.output_index = NONE;
-                    vector3f_get_yaw_and_pitch(&local_7.facing, &local_9.matrix.forward);
-                    local_8 = &local_7;
+                    vehicle_location = *location;
+                    vehicle_location.position = marker.matrix.position;
+                    vehicle_location.output_index = NONE;
+                    vector3f_get_yaw_and_pitch(&vehicle_location.facing, &marker.matrix.forward);
+                    placement = &vehicle_location;
                 }
                 else
-                    local_8 = local_4;
-                if (arg_3)
+                    placement = location;
+                if (collect_garbage)
                     objects_collect_garbage();
-                long actor_index = actor_create_from_placement(local_6[1], arg_2, local_8, true);
+                long actor_index = actor_create_from_placement(character_entry[1], squad_index, placement, true);
                 if (actor_index != NONE)
                 {
-                    *(long *)(g_actors->data + (actor_index & 0xffff) * 0x888 + 0x38) = local_4->location_name;
-                    local_0 = actor_index;
+                    *(long *)(g_actors->data + (actor_index & 0xffff) * 0x888 + 0x38) = location->location_name;
+                    result = actor_index;
                 }
             }
         }
     }
-    return local_0;
+    return result;
 }

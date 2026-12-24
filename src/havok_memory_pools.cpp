@@ -1,10 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* HAVOK_MEMORY_POOLS.CPP: the memory Havok allocates from. One block of virtual
-   memory (g_havok_memory_block) holds the allocators, built in place: a fixed buffer, a
-   Havok pool, and two fixed buffers made when the pool runs short, one in
-   the ai's scratch buffers (g_havok_scratch_pool) and one in physical memory
-   (g_havok_physical_pool). The game's own c_havok_abstract_allocator (vtable 0x45378c, 0x147110 and on)
-   allocates from them. */
+/* Havok builds its startup and runtime allocators in one block of virtual memory.
+   When the runtime pool runs short, Havok can borrow the AI visibility buffer
+   and physical memory from the texture cache. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -12,14 +9,13 @@
 #include "game_havok_memory.h"
 #include "physical_memory.h"
 #include "timing_counters_and_fixups.h"
-/* retail has the texture cache's update in place in havok_physical_pool_get's retry loop */
+/* havok_physical_pool_get updates the cache inline after each of the first 90 failures at each size. */
 #include "texture_cache_update.h"
 #define PHYSICAL_MEMORY_UPDATE texture_cache_update_inlined
 #include "texture_cache_allocation_retry.h"
 #include <xtl.h>
 #include <new.h>
 
-/* the texture cache's physical memory (texture_cache_bitmaps.cpp) */
 extern s_physical_object *g_texture_cache_physical_memory;
 
 long __stdcall texture_cache_borrow_memory(long a, long b, long c, long d);
@@ -27,25 +23,21 @@ void texture_cache_update_frame(void);
 void texture_cache_take_back_block(long a);
 double timing_ticks_to_seconds(__int64 ticks);
 
-/* the havok system (havok_world.cpp and later) */
 void havok_stop_structure_simulation(void);
 void havok_start_structure_simulation(void);
 void __stdcall havok_report_statistics(long unknown);
 bool havok_evict_object(long attempt, bool active, bool any_object, bool even_if_unknown, long excluded_component_index);
 
-/* the block the allocators live in (havok_world.cpp) */
 extern void *g_havok_memory_block;
 
-/* the ai's scratch buffers (ai.cpp) */
 extern byte *g_visibility_query_buffer;
 extern bool g_visibility_query_buffer_borrowed;
 
-/* the fixed buffer in physical memory (havok_overflow_usage.cpp) */
 extern c_havok_fixed_memory *g_havok_physical_pool;
 
 #define HAVOK_SCRATCH_MEMORY_SIZE 0x452e8
 
-/* destroys an allocator built in place and clears its pointer */
+/* The allocator shares its storage with the other pools, so only its destructor runs here. */
 static inline void havok_allocator_dispose(c_havok_abstract_allocator **allocator)
 {
 	(*allocator)->~c_havok_abstract_allocator();
@@ -73,15 +65,11 @@ c_game_havok_memory::c_game_havok_memory()
 }
 
 c_game_havok_memory g_havok_game_allocator;
-
-/* the reference count of the game's Havok allocator g_havok_game_allocator: its field at +4, after its
-   table pointer (verified at g_havok_game_allocator: 0x45378c, then 1), which havok_memory_pools_initialize
-   increments at 0x146a97 */
 bool g_havok_rebuilding_simulation;
 bool g_havok_cleanup_in_progress;
 
-// Matches retail. The start-up allocator's memory lies right behind its header and is built in place there; that is why
-// this construction alone keeps the abstract allocator's table store (0x146a49).
+// The startup buffer begins immediately after its allocator in the shared block.
+// Only this construction writes the abstract allocator's table pointer, as in the original.
 // @retail 0x146a20
 void havok_memory_pools_initialize(void)
 {
@@ -90,9 +78,9 @@ void havok_memory_pools_initialize(void)
 	g_havok_memory_initialized = true;
 	g_havok_startup_pool = new (g_havok_memory_block) c_havok_fixed_memory(sizeof(s_havok_fixed_storage));
 	g_havok_runtime_pool = new ((byte *)g_havok_memory_block + 0x15040) c_havok_page_pool_allocator;
+	// The reference count follows the table pointer and starts at one.
 	(*(long *)((byte *)&g_havok_game_allocator + 4))++;
 }
-
 
 // Releases any overflow pools, destroys both main allocators and marks Havok memory inactive.
 // @retail 0x146ac0
@@ -114,9 +102,8 @@ void havok_memory_pools_dispose(void)
 	g_havok_memory_initialized = false;
 }
 
-
-/* a page aligned block of virtual memory: its size and the offset back to
-   the allocation sit before it */
+/* The two words before the aligned block hold its requested size and the
+   distance in bytes back to the original allocation. */
 static void virtual_memory_allocate_aligned(void **block_out, long size)
 {
 	void *result = NULL;
@@ -162,8 +149,9 @@ void havok_scratch_pool_initialize(void)
 	g_havok_scratch_pool = new ((byte *)g_havok_memory_block + 0x105410) c_havok_fixed_memory(buffer, size);
 }
 
-// Matches only while havok_evict_object keeps retail's link-time convention (AL for the active flag; see the comment
-// above it in src/havok_world.cpp).
+// At pressure level 2 or 3, try evicting inactive objects before allowing active ones.
+// A rebuild within the last ten game ticks suppresses another rebuild on the first failed eviction.
+// The original passes the active flag to havok_evict_object in AL.
 // @retail 0x146bf0
 void havok_memory_relieve_pressure(void)
 {
@@ -265,7 +253,7 @@ void havok_overflow_pools_dispose(void)
 	}
 }
 
-// Returns the physical overflow allocator, trying smaller blocks as needed to create it.
+// Borrow 8 MiB from the texture cache for overflow, halving the request on failure down to 1 MiB.
 // @retail 0x146e30
 c_havok_abstract_allocator *havok_physical_pool_get(void)
 {

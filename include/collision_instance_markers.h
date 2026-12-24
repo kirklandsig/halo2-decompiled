@@ -1,8 +1,12 @@
+/* Two shapes through which the physics engine reaches the instances of the level's geometry in a cluster: the
+   collection of all of them, and the marker that stands for a single one. */
+
 #ifndef COLLISION_INSTANCE_MARKERS_H
 #define COLLISION_INSTANCE_MARKERS_H
-
 #include "havok_bsp_surface_keys.h"
 
+/* The base of the shapes in this file. The queries that they do not support stop the program at a breakpoint
+   instruction. */
 struct c_havok_shape_collection_base : c_a
 {
     virtual void *v3();
@@ -10,6 +14,7 @@ struct c_havok_shape_collection_base : c_a
     static __forceinline __declspec(noreturn) void unsupported_query() { __asm { int 3 } __assume(0); }
 };
 
+/* what both shapes hold: a reference count of 1, a user value of 0 and the address of the level section */
 struct c_marker_base : c_havok_shape_collection_base
 {
     dword user_value;
@@ -32,7 +37,8 @@ struct c_marker_base : c_havok_shape_collection_base
 
 class c_collision_marker_callback;
 
-// The cluster holds the collection. Its factory constructs one marker in the caller's buffer.
+// All instances of a cluster as one shape collection. create builds the marker of one instance in the memory
+// of the caller.
 struct c_marker_collection : c_marker_base
 {
     dword cluster;
@@ -53,7 +59,7 @@ struct c_marker_collection : c_marker_base
     virtual long v14(long unused) { return 0; }
 };
 
-// The placed marker has its own descriptor and reports a hit through slot 9.
+// The marker of one instance. collision_marker_report_hit is the only query it answers.
 struct c_marker_collection::c_marker_object : c_marker_base
 {
     dword instance_index;

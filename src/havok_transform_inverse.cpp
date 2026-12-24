@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a transform set to the inverse of
-// another, and a transform multiplied in place by another.
+// Havok inverts rigid transforms and composes them in place.
 #include "havok_components.h"
 #include "havok_shape_extents.h"
 
@@ -14,6 +13,7 @@ public:
 	void set_transpose(const c_havok_transposed_matrix &other);
 };
 
+// The transposed rotation takes the negated translation back into local space.
 // @retail 0x2da3f0
 void hkTransform::transform_set_to_inverse(hkTransform const &t)
 {
@@ -25,6 +25,7 @@ void hkTransform::transform_set_to_inverse(hkTransform const &t)
 		_mm_mul_ps(m_rotation.m_col2.m_quad, _mm_shuffle_ps(p, p, 0xaa)));
 }
 
+// The copy preserves the left operand while composition overwrites its columns.
 // @retail 0x2da5d0
 void hkTransform::transform_compose_in_place(hkTransform const &b)
 {

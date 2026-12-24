@@ -1,17 +1,14 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the deleting destructor of an object
-// given back with tag 0x28, and an object with a motion filling its
-// description.
+// Filling a description from an existing rigid body, the reverse of havok_body_set_description.
+// Havok is a third-party physics library.
 #include "havok_body_motion_entity.h"
 #include "havok_motion_description.h"
 
-// Fills a description with entity properties, pose, velocities, mass, inertia, damping and deactivation mode.
+// Gives the body's block back to the allocator with the tag 0x28.
 // @retail 0x311570 deleting c_havok_rigid_body
 
-// fills the description from the object, then from its motion: its vectors,
-// its yes-or-no answer and whatever its ninth slot writes, the inverse of its
-// mass (none when the mass is 0), its counters, and whether the query lets it
-// (yes when there is none)
+// The motion keeps the inverse mass in the fourth component of its centre of mass. An inverse mass of 0 is
+// described as the mass 0. A body without a deactivator is described with the deactivator type 1.
 // @retail 0x3115a0
 void c_havok_body_motion_view::havok_body_get_description(s_havok_body_motion_description *description) const
 {

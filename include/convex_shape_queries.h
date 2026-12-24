@@ -1,3 +1,5 @@
+/* The base classes of the convex shapes of Havok (third-party physics library): what every shape can be asked
+   for (its kind, bounds, reach, vertices and the hit of a ray) and the small types that carry the answers. */
 #ifndef CONVEX_SHAPE_QUERIES_H
 #define CONVEX_SHAPE_QUERIES_H
 
@@ -5,8 +7,8 @@
 #include <xmmintrin.h>
 #include <stddef.h>
 
-/* a physics model's shape: c_a's header, 0x80 at +6 and the tag element
-   it belongs to (or 0) at +8 */
+/* A shape with a value of its user at +8: for a shape of a physics model the tag element it belongs to,
+   else 0. */
 struct c_model_shape : c_a
 {
 	union { long element; long user_value; };
@@ -41,7 +43,7 @@ struct s_havok_shape_vertex_layout
 	}
 };
 
-// A triangle's first corner and a box's half extents occupy the same vector.
+// The first vector after the header is the first corner of a triangle and the half extents of a box.
 struct c_shape_first_vector
 {
 	char header[0x10];
@@ -51,8 +53,8 @@ struct c_shape_first_vector
 	long *get_vertex_storage(long index);
 };
 
-// The convex shapes share the query interface, the tag word at +8 and the
-// radius at +0xc. Derived shapes provide the support vertex used by reach.
+// The convex shapes share the queries and the radius at +0xc, which is added around the shape. A derived
+// shape gives the support vertex, the one farthest along a direction, that reach works with.
 struct __declspec(novtable) c_convex_shape : c_model_shape
 {
 	union { float radius; long collision_radius; };

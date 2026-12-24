@@ -1,8 +1,10 @@
-#include "filter_storage.h"
 // @flags /O1 /Oi /arch:SSE /Gr
-/* WINDOW_CHANNELS.CPP: the window manager's screen channels: each holds the
-   current screen, the next one, the previous one and a pending request */
+/* The channels: the windows that show the user interface's screens, change from one screen to the next and
+   pass input to the focused widget. Besides the common base there are the main menu's background, the menu
+   windows with their history of screens, and the prompt and notices of the online service. The last part
+   draws a screen's widgets back to front. */
 
+#include "filter_storage.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include <new>
@@ -15,7 +17,7 @@
 
 /* ---- globals ---- */
 
-#if !GAME_BUILD // fields of the window manager in the whole game (globals.h)
+#if !GAME_BUILD // in the PC version, fields of the window manager (globals.h)
 char g_window_manager_shell_mode;
 extern dword g_window_manager_time_ms;
 real g_window_manager_near_depth;
@@ -43,10 +45,12 @@ void window_channel_load_menu_background(c_window_channel *channel);
 bool window_channel_can_accept_input(c_window_channel *channel);
 void window_channel_draw_screen(c_ui_screen *screen, long window);
 
+/* rounds to the nearest whole number */
 #define REAL_TO_LONG(x, result) __asm { fld x } __asm { fistp result }
 
 /* ---- the base channel ---- */
 
+// Starts with the shared index 4; window_manager_initialize gives each window its own.
 // @retail 0x234e43
 c_window_channel::c_window_channel() :
 	controller_slot_index(4),
@@ -94,6 +98,9 @@ void c_window_channel::dispose()
 	focus = 0;
 }
 
+// Builds the next screen, makes it the current one and starts the animations of both; the old screen stays as
+// the previous one until its closing animation ends. On a return to an earlier screen (bit 0 of the request's
+// type) the animations run backward and the focus kept in the request is restored.
 // @retail 0x234ebc
 void c_window_channel::update()
 {
@@ -139,6 +146,9 @@ void c_window_channel::update()
 		previous->v3();
 }
 
+// Draws the screens. While a screen has another window in use behind it, what is behind is first tinted and
+// blurred, as strongly as the screen has faded in. During a game (shell modes 0 and 1) nothing is blurred,
+// and the current screen tints the view even without another window, except for screen 0xd4.
 // @retail 0x234f8c
 void c_window_channel::render(long window)
 {
@@ -163,6 +173,7 @@ void c_window_channel::render(long window)
 		fading = true;
 	}
 
+	/* Written this way to match the original's code. */
 	bool tint = fading;
 	long widened_mode = mode;
 	long const *mode_reference = &widened_mode;
@@ -198,6 +209,7 @@ void c_window_channel::render(long window)
 	}
 	else
 	{
+		/* without the interface globals, a very dark blue at up to three quarters of full strength */
 		long alpha;
 		real value = (real)(fade * 191.25);
 		REAL_TO_LONG(value, alpha);
@@ -216,6 +228,8 @@ void c_window_channel::render(long window)
 		window_channel_draw_screen(next, window);
 }
 
+// Makes the screen the next one, with a copy of its request, and frees another that was waiting. Setting the
+// same screen again is safe.
 // @retail 0x23519d
 void c_window_channel::set_next(c_ui_screen *screen, s_screen_parameters *new_request)
 {
@@ -230,6 +244,7 @@ void c_window_channel::set_next(c_ui_screen *screen, s_screen_parameters *new_re
 	(s_screen_parameters &)request = *new_request;
 }
 
+// Goes back: closes the current screen, which must exist, unless it is closing already.
 // @retail 0x2351d4
 void c_window_channel::v7()
 {
@@ -237,6 +252,7 @@ void c_window_channel::v7()
 		current->widget_start_animation(2);
 }
 
+// Takes the screen out of the window and frees it. The focus is cleared if it was on the screen or in it.
 // @retail 0x2351ea
 void c_window_channel::remove(c_ui_screen *screen)
 {
@@ -254,6 +270,7 @@ void c_window_channel::remove(c_ui_screen *screen)
 	user_interface_memory_pool_return_block(screen);
 }
 
+// Frees the screens but keeps a request, marked by the type 0x7fff, to load the current one again.
 // @retail 0x2352d3
 void c_window_channel::v9()
 {
@@ -268,6 +285,7 @@ void c_window_channel::v9()
 	dispose();
 }
 
+// Loads the screen again that v9 kept a request for.
 // @retail 0x23531c
 void c_window_channel::v10()
 {
@@ -283,6 +301,7 @@ void c_window_channel::v10()
 
 /* ---- helpers the window manager calls ---- */
 
+/* the widget or its nearest ancestor that takes the user's input, or null */
 static __forceinline c_ui_widget *widget_parent_for_user(c_ui_widget *screen, long user)
 {
 	long users = 1 << user;
@@ -296,7 +315,8 @@ static __forceinline c_ui_widget *widget_parent_for_user(c_ui_widget *screen, lo
 	return screen;
 }
 
-// Routes input to the first focused widget or ancestor that accepts the user and consumes it during transitions.
+// Passes an event to the focused widget or its nearest ancestor that takes the user's input, and tells
+// whether it was handled. While the window cannot accept input, every event counts as handled.
 // @retail 0x23515d
 bool window_channel_dispatch_event(c_window_channel *channel, s_event *event)
 {
@@ -314,7 +334,7 @@ bool window_channel_dispatch_event(c_window_channel *channel, s_event *event)
 	return true;
 }
 
-// Checks that focus belongs to the current screen and that the screen is neither opening nor closing.
+// Checks that the focus is in the current screen and that this screen is neither opening nor closing.
 // @retail 0x235246
 bool window_channel_can_accept_input(c_window_channel *channel)
 {
@@ -328,7 +348,7 @@ bool window_channel_can_accept_input(c_window_channel *channel)
 	return result;
 }
 
-// Removes the previous screen from the window and clears its reference.
+// Frees the previous screen without waiting for its closing animation.
 // @retail 0x2352c0
 void window_channel_release_previous_screen(c_window_channel *channel)
 {
@@ -339,7 +359,8 @@ void window_channel_release_previous_screen(c_window_channel *channel)
 	}
 }
 
-// Clears focus or assigns it to an eligible widget on the current or pending screen.
+// Clears the focus or gives it to a screen or a widget. A widget that is neither in the current nor in the
+// next screen is ignored.
 // @retail 0x23536a
 void window_channel_set_focus(c_window_channel *channel, c_ui_screen *screen)
 {
@@ -361,9 +382,9 @@ void window_channel_close_current_screen(c_window_channel *channel)
 		screen->widget_start_animation(3);
 }
 
-/* ---- the transition channel ---- */
+/* ---- the main menu's background ---- */
 
-// Animates the menu background between states selected by the focused screen.
+// Starts without a state; a change between states takes 250 milliseconds.
 // @retail 0x234c64
 c_menu_background_channel::c_menu_background_channel()
 {
@@ -395,6 +416,10 @@ void c_menu_background_channel::dispose()
 	state = NONE;
 }
 
+// Fades the background with the screen that has the focus in the shared menu window. The state is 0 for none
+// or the start prompt (9), 1 for the main menu (6), 2 for level select (11), settings (19), sign-in (30) and
+// the Xbox Live menu (186), and 3 for all others. The background is hidden (scale 0) in states 0 and 1 and
+// shown (scale 1) in 2 and 3. It fades in on the way up to state 2 and fades out on the way down to state 1.
 // @retail 0x234ccd
 void c_menu_background_channel::update()
 {
@@ -474,7 +499,8 @@ void c_menu_background_channel::v10()
 	v2();
 }
 
-// Creates the shared background screen and builds it when the shell is in menu mode.
+// Creates and builds the background screen if the shell is in the main menu (mode 2). It becomes the current
+// screen at once, without an opening animation.
 // @retail 0x234dd1
 void window_channel_load_menu_background(c_window_channel *channel)
 {
@@ -497,9 +523,8 @@ void window_channel_load_menu_background(c_window_channel *channel)
 	}
 }
 
-/* ---- the queued channel ---- */
+/* ---- the channels with a history of screens ---- */
 
-// Saves screen requests and focus so a window can return to earlier screens.
 // @retail 0x23546b
 c_screen_history_channel::c_screen_history_channel()
 {
@@ -508,12 +533,12 @@ c_screen_history_channel::c_screen_history_channel()
 	preserves_history = false;
 }
 
-// Provides screen history for each controller menu and the shared menu.
 // @retail 0x234e33
 c_menu_window_channel::c_menu_window_channel()
 {
 }
 
+// Forgets the history without freeing it.
 // @retail 0x235486
 void c_screen_history_channel::clear()
 {
@@ -521,7 +546,7 @@ void c_screen_history_channel::clear()
 	c_window_channel::clear();
 }
 
-// Copies out the most recent screen request and frees its entry in the window history.
+// Takes the latest request out of the history, which must not be empty.
 // @retail 0x235626
 void window_channel_pop_request(c_screen_history_channel *channel, s_screen_parameters *request)
 {
@@ -531,7 +556,6 @@ void window_channel_pop_request(c_screen_history_channel *channel, s_screen_para
 	user_interface_memory_pool_return_block(queued);
 }
 
-// Removes and frees every saved screen request for the channel.
 // @retail 0x235647
 void window_channel_clear_history(c_screen_history_channel *channel)
 {
@@ -540,7 +564,7 @@ void window_channel_clear_history(c_screen_history_channel *channel)
 		window_channel_pop_request(channel, &request);
 }
 
-// Saves a screen ID and its reload request at the top of the window history.
+// Puts a request at the top of the history. The window argument is the ID of the screen that it loads.
 // @retail 0x2355ed
 void window_channel_push_request(c_screen_history_channel *channel, s_screen_parameters *request, long window)
 {
@@ -554,6 +578,7 @@ void window_channel_push_request(c_screen_history_channel *channel, s_screen_par
 	}
 }
 
+// Frees the screens and the history. After v9 the history is kept, once.
 // @retail 0x23548f
 void c_screen_history_channel::dispose()
 {
@@ -563,6 +588,8 @@ void c_screen_history_channel::dispose()
 	preserves_history = false;
 }
 
+// Sets the next screen and saves the current one, with its focus, in the history. Bit 1 of the new request's
+// type leaves the current screen out of the history; bit 2 does so too and clears the history.
 // @retail 0x2354aa
 void c_screen_history_channel::set_next(c_ui_screen *screen, s_screen_parameters *new_request)
 {
@@ -591,6 +618,8 @@ void c_screen_history_channel::v7()
 	v11(1);
 }
 
+// Goes back count screens. The request is loaded as a return (bit 0) that does not save the screen it
+// replaces (bit 1). With no history left, the current screen closes if closes_when_history_empty is set.
 // @retail 0x23553f
 void c_screen_history_channel::v11(short count)
 {
@@ -626,6 +655,8 @@ void c_screen_history_channel::v11(short count)
 	}
 }
 
+// Goes back to the screen with the ID given as window and returns how many screens back it was, or 0 if it is
+// not in the history.
 // @retail 0x2355bd
 short c_screen_history_channel::v12(long window)
 {
@@ -650,9 +681,8 @@ void c_screen_history_channel::v9()
 	c_window_channel::v9();
 }
 
-/* ---- 0x459a08 ---- */
+/* ---- the window in front, for dialogs such as the one to reconnect a controller ---- */
 
-// Holds the shared window that takes input first and shows controller reconnect dialogs.
 // @retail 0x235795
 c_priority_dialog_channel::c_priority_dialog_channel()
 {
@@ -668,9 +698,10 @@ void c_priority_dialog_channel::update()
 	c_window_channel::update();
 }
 
-/* ---- 0x459a34 ---- */
+/* ---- the online prompt and notices ---- */
 
-/* the screen transition's animation keys (none for NONE) */
+/* Gets the fade of the main menu's background as a widget animation: its two keyframes, their time together
+   in milliseconds (value) and a count whose sign is the direction to play them in. NONE gets no keyframes. */
 // @retail 0x234d9e
 void *c_menu_background_channel::get_transition(short index, long *value, short *count, short *frames)
 {
@@ -692,13 +723,11 @@ void *c_menu_background_channel::get_transition(short index, long *value, short 
 	return result;
 }
 
-// Hosts dialogs and waiting screens in a controller window or the shared window.
 // @retail 0x2357c9
 c_dialog_window_channel::c_dialog_window_channel()
 {
 }
 
-// Manages the online menu prompt and timed message notifications for four controllers.
 // @retail 0x2357d9
 c_online_notification_channel::c_online_notification_channel()
 {
@@ -708,7 +737,6 @@ c_online_notification_channel::c_online_notification_channel()
 	memset(slots, 0, sizeof(slots));
 }
 
-// Removes the online menu prompt screen if present and clears its reference.
 // @retail 0x235906
 void window_channel_hide_online_prompt(c_online_notification_channel *channel)
 {
@@ -719,7 +747,7 @@ void window_channel_hide_online_prompt(c_online_notification_channel *channel)
 	}
 }
 
-// Removes the notification screen and clears its message slots and polling timer.
+// If the notification screen is up, frees it and forgets the messages of all controllers.
 // @retail 0x2359a9
 void window_channel_clear_notifications(c_online_notification_channel *channel)
 {
@@ -754,7 +782,8 @@ inline char const *message_entry_get_name(s_entry const *entry)
 	return name;
 }
 
-/* opens the notification screen on a slot's message */
+/* Opens the notification screen on a slot's message, with the sender's name and an icon for the message's
+   type, unless the screen is open already. */
 // @retail 0x23591a
 void window_channel_show_notification(c_online_notification_channel *channel, long index)
 {
@@ -791,8 +820,8 @@ void window_channel_show_notification(c_online_notification_channel *channel, lo
 	}
 }
 
-/* keeps the notification screen up while a slot's time lasts, else opens
-   it on the first slot with a message */
+/* Keeps the notification screen up while any slot's time lasts, then closes it. With no screen up, opens it
+   on the first slot whose time has started. */
 // @retail 0x235abc
 void window_channel_update_notification(c_online_notification_channel *channel)
 {
@@ -844,7 +873,7 @@ void c_online_notification_channel::dispose()
 	c_window_channel::dispose();
 }
 
-// Loads the online menu prompt for signed-in users and starts its opening animation.
+// Loads the prompt for the online menu, for all users who are online, and starts its opening animation.
 // @retail 0x2358c3
 void window_channel_show_online_prompt(c_online_notification_channel *channel)
 {
@@ -856,7 +885,8 @@ void window_channel_show_online_prompt(c_online_notification_channel *channel)
 		screen->widget_start_animation(0);
 }
 
-// Shows and updates the online menu prompt while eligible and removes it when the menu is unavailable.
+// Shows the prompt for the online menu while the online service is connected, the window has no other screen,
+// no screen transition runs and the matchmaking stage is not 6 or 7; otherwise takes it away.
 // @retail 0x23586f
 void window_channel_update_online_prompt(c_online_notification_channel *channel)
 {
@@ -878,7 +908,8 @@ void window_channel_update_online_prompt(c_online_notification_channel *channel)
 bool online_is_logged_on();
 bool online_notification_receive(long controller_index, s_channel_message *message);
 
-/* a player slot: set when the user's messages changed */
+/* The parts of a player slot read here. messages_changed tells the user of new messages on the pause screen
+   until the online menu is opened. */
 struct s_player_slot_messages_changed_view
 {
 	dword flags0 : 5;
@@ -889,8 +920,8 @@ struct s_player_slot_messages_changed_view
 	byte unknown46e[0xc70 - 0x46e];
 };
 
-/* once a second, takes each live user's newest message: a newer one replaces
-   the slot's; a slot whose message went away is let go five seconds later */
+/* Once a second, takes a waiting notice for each user of the online service and keeps the message that was
+   sent last. Once a user has no more notices waiting, that message shows for five seconds. */
 // @retail 0x2359ce
 void window_channel_poll_notifications(c_online_notification_channel *channel)
 {
@@ -930,6 +961,7 @@ void window_channel_poll_notifications(c_online_notification_channel *channel)
 		}
 	}
 }
+
 // @retail 0x235816
 void c_online_notification_channel::update()
 {
@@ -952,7 +984,7 @@ void c_online_notification_channel::render(long window)
 
 /* ---- drawing the screens back to front ---- */
 
-// Collects up to 256 visible widgets from the tree with their depth and layer for drawing.
+// Collects the visible widgets of the tree for drawing, children before their parent, up to 256 of them.
 // @retail 0x23566a
 void __stdcall screen_collect_visible_widgets(c_ui_widget *screen, s_screen_sort_entry *entries, long *count)
 {
@@ -970,7 +1002,8 @@ void __stdcall screen_collect_visible_widgets(c_ui_widget *screen, s_screen_sort
 	}
 }
 
-// Orders widgets back to front, breaking near ties by layer and then by widget type.
+// Orders widgets back to front, for qsort: the greater depth first. Depths within 0.001 count as equal; then
+// the lower layer goes first, and in one layer the higher widget type.
 // @retail 0x2356d8
 int __cdecl screen_compare_widget_depth(void const *a, void const *b)
 {
@@ -1000,7 +1033,8 @@ int __cdecl screen_compare_widget_depth(void const *a, void const *b)
 	return result;
 }
 
-// Sorts visible widgets and draws those within the depth range between the two screen drawing callbacks.
+// Draws the screen's visible widgets back to front, leaving out those outside the window manager's depth
+// range. The screen's v22 runs before the widgets are drawn and its v23 after them.
 // @retail 0x2353a5
 void window_channel_draw_screen(c_ui_screen *screen, long window)
 {
@@ -1027,7 +1061,7 @@ void window_channel_draw_screen(c_ui_screen *screen, long window)
 
 long render_filter_blur(long value, real alpha, real first, real second, long mode, long index, long flags, long option, long unused, real scale, real offset);
 
-// Blurs the image behind the screens with a number of passes proportional to the fade.
+// Blurs the image behind the screens, with up to 3.75 passes as the fade goes from 0 to 1.
 // @retail 0x235756
 void window_channel_blur_background(real fade)
 {

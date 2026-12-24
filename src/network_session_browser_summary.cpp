@@ -1,7 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* NETWORK_SESSION_BROWSER_SUMMARY.CPP: the session browser's summary of the current game
-   session (the manager's session_a). The other queries on that session are in
-   src/session_local_users.cpp; this one is built with SSE code, as retail's is. */
+/* The session browser shows the party's name, open slots and players from the session
+   manager's session_a. During a multiplayer game the summary also includes scores and the round clock. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -12,10 +11,10 @@
 
 #define SESSION_STATE_IS_LIVE(state) ((state) > 2 && (state) <= 8)
 
-/* src/session_local_users.cpp */
 long network_session_interface_get_value_49a4(void);
 
-/* a 12-byte key compared from its last dword to its first (src/session_local_users.cpp) */
+/* The 12-byte sort key puts higher team scores first, then higher player scores.
+   The lower player index breaks a tie. */
 struct s_sort_key
 {
 	long low;
@@ -24,7 +23,7 @@ struct s_sort_key
 };
 bool __stdcall sort_key_less_than(const s_sort_key *a, const s_sort_key *b, void *context);
 
-/* the session's membership, from its value4c on (src/session_local_users.cpp) */
+/* This view starts at membership_version in the session record. */
 struct s_session_membership_view
 {
     long field_0;
@@ -100,13 +99,8 @@ struct s_summary_player_sort_entry
  s_summary_player player;
 };
 
-// Matches now that it is built with /arch:SSE in its own file (339 in src/session_local_users.cpp, whose flags lack it):
-// retail sets the summary's state with a conditional move (cmovne at 0x64fac), which this compiler emits only for
-// the SSE architecture. Retail also holds the session twice (ECX up to the map query, copied to EBX inside the
-// state test for the code after that call), so the body reads it into two locals: `current`, used up to the
-// query (state, type pointer, member index, membership, variant), and `session`, read again for what follows.
-// The membership's fields, the id and key through network_session_get_key and the switch on the mode in the
-// full-session arm are retail's loads and tests in retail's order.
+// The host builds this description for search replies and quality of service probes.
+// A session needs a network type and a live membership before it can appear in the browser.
 // @retail 0x64d70
 bool __stdcall network_session_build_browser_summary(s_session_browser_summary *output)
 {
@@ -117,6 +111,7 @@ bool __stdcall network_session_build_browser_summary(s_session_browser_summary *
   long state = current->state;
   if (state)
   {
+   // The second read of session_a matches the original code.
    c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.session_a;
    const long *type = &current->network_type;
    if (*type)
@@ -157,6 +152,7 @@ bool __stdcall network_session_build_browser_summary(s_session_browser_summary *
    memcpy(output->identity, membership->members[member_index].words, sizeof(output->identity));
    long maximum = 16;
    if (SESSION_STATE_IS_LIVE(session->state)) maximum = session->max_member_count;
+   // Once all machine slots are taken, the browser shows no openings even if player slots remain.
    if (membership->member_count >= maximum)
    {
     long used = membership->player_count;
@@ -231,6 +227,7 @@ bool __stdcall network_session_build_browser_summary(s_session_browser_summary *
    }
    if ((variant[0x48] & 1) && statistics)
    {
+    // A team with players appears even at zero points. A nonzero score keeps an empty team visible.
     output->team_mask = 0;
     for (long team = 0; team < 8; team++)
     {

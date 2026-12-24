@@ -1,10 +1,11 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): constructing a description with two
-// vectors, the second (1, 0, 0, 0), in place, and copying an object's
-// description out as a free function.
+// Havok (third-party physics library): the default description of a capsule, and copying the description of a
+// sphere out. The two are callbacks in g_havok_capsule_callback_table and g_havok_sphere_callback_table.
 #include <new>
 #include <xmmintrin.h>
 
+// The settings a capsule is built with: a user value (field_0), a radius (field_4) and the two ends of its
+// segment.
 struct s_havok_shape_description
 {
 	long field_0;
@@ -42,7 +43,8 @@ struct s_havok_capsule_description : s_havok_radius_description
 	}
 };
 
-// Constructs the default description of a capsule in the given memory.
+// Constructs a capsule description in the memory given, with the user value 0, the default radius
+// (g_havok_default_convex_radius) and a segment from the origin to (1, 0, 0).
 // @retail 0x2df380
 void __cdecl havok_capsule_type_init_description(void *memory)
 {
@@ -57,7 +59,7 @@ public:
 	void havok_sphere_get_description(s_havok_rounded_shape_values *out) const;
 };
 
-// Copies the description of a sphere out, as an operation of its type descriptor.
+// Copies the user value and the radius of a sphere into a description.
 // @retail 0x2df3e0
 void __cdecl havok_sphere_type_get_description(c_havok_sphere_source_view const *object, s_havok_rounded_shape_values *out)
 {

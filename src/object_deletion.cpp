@@ -1,13 +1,12 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* OBJECT_DELETION.CPP: taking an object out of the world: it is marked
-   hidden, detached from its parent's connections and its per-object state
-   (attachments, scenery, sounds, collision) is released. */
+/* The request to delete an object. The object is only marked here and lets go of what refers to it;
+   objects_finish_tick frees it at the end of the tick. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_queries.h"
 
-/* the four bytes after a long and a short at +0xa4 */
+/* The identifier that ties an object to its placement; the same as s_scenario_identifier_ab. */
 struct s_object_hide_identifier
 {
 	long unique_id;
@@ -51,7 +50,9 @@ static inline void object_identifier_clear(s_object_hide_identifier *identifier)
 	identifier->unique_id = -1;
 }
 
-// Hides an object, marks it to be deleted and releases its name, identifier and network entity.
+// Marks an object to be deleted, which also hides it. Its lights leave the map, it leaves the garbage list
+// and the list of carrying objects, and its scenario name, identifier, map item, network entity and blended
+// values are released.
 // @retail 0xb8540
 void __stdcall object_request_deletion(long object_index)
 {

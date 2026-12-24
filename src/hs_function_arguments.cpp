@@ -1,15 +1,13 @@
 // @flags /O2 /Gr
-/* HS_FUNCTION_ARGUMENTS.CPP: evaluates the arguments of a script function, one per
-   call, into the thread's current frame (script_thread_runner; the front end of lane
-   A's script functions) */
+/* A script function collects its arguments one at a time in the current stack frame.
+   A nested call can suspend evaluation, so the frame keeps both the results and the next argument. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 #include "hs.h"
 
-/* a frame of a thread's stack (hs_script_execution.cpp): its data follows the
-   size at +0xe */
+/* The frame's local storage starts at byte 0x0e, immediately after the size. */
 struct s_hs_macro_frame
 {
 	s_hs_macro_frame *next;
@@ -26,7 +24,7 @@ struct s_hs_macro_thread
 	byte unknown14[0x418 - 0x14];
 };
 
-/* an expression node (g_hs_expression_nodes, 20 bytes) */
+/* Each 20-byte node in g_hs_expression_nodes links to the next argument through next_index. */
 struct s_hs_macro_expression
 {
 	short salt;
@@ -42,7 +40,7 @@ struct s_hs_macro_expression
 extern s_record_pool *g_hs_threads;
 extern s_record_pool *g_hs_expression_nodes;
 
-void hs_thread_evaluate_expression(long thread_index, long *result, long expression_index); /* hs_script_execution.cpp */
+void hs_thread_evaluate_expression(long thread_index, long *result, long expression_index);
 
 static inline s_hs_macro_thread *hs_macro_thread_get(long thread_index)
 {
@@ -54,7 +52,8 @@ static inline s_hs_macro_expression *hs_macro_expression_get(long expression_ind
 	return (s_hs_macro_expression *)(g_hs_expression_nodes->data + (expression_index & 0xffff) * sizeof(s_hs_macro_expression));
 }
 
-/* room in the thread's current frame */
+/* hs_thread_run resets the frame size on each visit but leaves its data intact.
+   Reserving the same blocks in the same order recovers the previous values. */
 static inline void hs_frame_reserve_bytes(long thread_index, short size, void *&block)
 {
 	s_hs_macro_frame *frame = hs_macro_thread_get(thread_index)->frame;
@@ -62,7 +61,8 @@ static inline void hs_frame_reserve_bytes(long thread_index, short size, void *&
 	frame->size += size;
 }
 
-// Evaluates one argument per call and returns the array when the list ends or the next type differs.
+// Evaluates one matching argument and returns NULL. The caller gets the array on the visit
+// after the last argument or as soon as the next expression has a different type.
 // @retail 0x209d50
 long *__stdcall hs_evaluate_frame_collect_parameters(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {
@@ -71,6 +71,7 @@ long *__stdcall hs_evaluate_frame_collect_parameters(long thread_index, short pa
 
 	hs_frame_reserve_bytes(thread_index, parameter_count * sizeof(long), block);
 	long *result = (long *)block;
+	/* The volatile pointer matches the original's code. */
 	long *volatile arguments = result;
 
 	hs_frame_reserve_bytes(thread_index, sizeof(short), block);
@@ -82,6 +83,7 @@ long *__stdcall hs_evaluate_frame_collect_parameters(long thread_index, short pa
 	if (initialize)
 	{
 		argument_index = 0;
+		/* The call points to the function name, whose next node is the first argument. */
 		expression_index = hs_macro_expression_get(hs_macro_expression_get((*frame)->expression_index)->value)->next_index;
 	}
 	if (argument_index < parameter_count &&

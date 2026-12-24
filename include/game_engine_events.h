@@ -1,7 +1,5 @@
-/* GAME_ENGINE_EVENTS.H: a game engine event (game_engine_event_responses.cpp). An event
-   names a cause (a player and a team) and an effect (a player and a team);
-   the engines (game_engine_defaults.cpp, slayer_player_targets.cpp, juggernaut.cpp) build
-   one and send it. */
+/* The events of a multiplayer game, such as a captured flag or a new leader. The rules of the game types fill
+   one in and send it, and game_engine_event_responses.cpp shows and plays what belongs to it. */
 
 #ifndef GAME_ENGINE_EVENTS_H
 #define GAME_ENGINE_EVENTS_H
@@ -10,7 +8,10 @@
 #include "globals.h"
 #include "data_array.h"
 
-/* 0x24 bytes */
+/* An event has a cause and an effect, each a player and a team, or NONE. The types are 0 for all game types,
+   2 Slayer, 3 Capture the Flag, 4 Oddball, 6 King of the Hill, 8 Juggernaut, 9 Territories and 10 Assault;
+   subtype is the number of the event within its type. a is the only player to be told, or NONE for all
+   players, f a count that goes into the message, and g the number of a territory. */
 struct s_event
 {
 	long type;
@@ -24,11 +25,12 @@ struct s_event
 	short g;
 };
 
-/* the players (0x21c bytes each), as the events see them */
+/* A player, as the events see it. local_index is NONE for a player of another machine. respawn_ticks holds
+   seconds, in spite of its name. */
 struct s_event_player
 {
 	short unknown00;
-	word flags;             /* players_late_update tests its high byte */
+	word flags;
 	byte unknown04[0x28 - 0x4];
 	short local_index;
 	byte unknown2a[0x44 - 0x2a];
@@ -50,8 +52,8 @@ static inline s_event_player *event_player_get(long player_index)
 void simulation_event_send_game_engine(s_event *event);
 void game_engine_event_dispatch(s_event *event);
 
-/* the bodies of 0x19ebb0, 0x19ec10 and game_engine_event_send: game_engine_event_responses.cpp is built
-   /Ob1, so its own callers call them, but retail inlines them into 0x162d00 */
+/* Inline copies of game_engine_event_initialize, game_engine_event_set_effect_player and
+   game_engine_event_send, for the places where the original's code has no call. */
 inline void game_engine_event_initialize_inline(s_event *event, long type, long subtype)
 {
 	event->type = type;
@@ -71,6 +73,7 @@ inline void game_engine_event_set_effect_player_inline(s_event *event, long play
 	event->effect_team = event_player_get(player_index)->team;
 }
 
+/* A client (mode 4) sends nothing; it gets the events from the host. */
 inline void game_engine_event_send_inline(s_event *event)
 {
 	if (g_current_game_options->mode != 4)

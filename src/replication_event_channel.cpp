@@ -1,3 +1,6 @@
+// Sends queued events to one machine and dispatches received events.
+// The players on that machine supply the viewpoints used to rate outgoing changes.
+
 #include "base_definitions.h"
 #include <string.h>
 #include "globals.h"
@@ -27,26 +30,29 @@ bool c_replication_event_channel::v0()
 	return pending > 0;
 }
 
-static __forceinline long replication_node_get_age(s_replication_event_node const *arg_0)
+// Measures time in the queue in milliseconds using the current network clock.
+static __forceinline long replication_node_get_age(s_replication_event_node const *node)
 {
-    bool local_0 = g_network_time_is_fixed;
-    long local_1 = arg_0->time;
-    long local_2;
-    if (local_0)
-        local_2 = g_network_time_fixed_value;
+    bool fixed_time = g_network_time_is_fixed;
+    long queued_at = node->time;
+    long now;
+    if (fixed_time)
+        now = g_network_time_fixed_value;
     else
-        local_2 = GetTickCount();
-    return local_2 - local_1;
+        now = GetTickCount();
+    return now - queued_at;
 }
 
-static __forceinline void replication_node_get_priority(c_replication_event_channel *arg_0, s_replication_event_node *arg_1, long arg_2, real *arg_3, long *arg_4)
+static __forceinline void replication_node_get_priority(c_replication_event_channel *channel, s_replication_event_node *node, long observers, real *priority, long *size)
 {
-    s_replication_event_queue *local_0 = arg_0->owner;
-    local_0->manager->v4(arg_1, arg_2, arg_3, arg_4);
+    s_replication_event_queue *queue = channel->owner;
+    queue->manager->v4(node, observers, priority, size);
 }
 
+// Skips events already in flight and removes expired events for this player.
+// An event with no timeout can still expire if it remains irrelevant for too long.
 // @retail 0x970b0
-long c_replication_event_channel::v1(long a1, long max_count, void *entries)
+long c_replication_event_channel::v1(long observers, long max_count, void *entries)
 {
 	long count = 0;
 	s_replication_event_node *node = owner->head;
@@ -76,7 +82,8 @@ long c_replication_event_channel::v1(long a1, long max_count, void *entries)
 				else
 				{
 					real fraction;
-					replication_node_get_priority(this, node, a1, &fraction, (long *)&entries);
+					// Reuses the argument slot for the size in bits to match the original's code.
+					replication_node_get_priority(this, node, observers, &fraction, (long *)&entries);
 					long size = *(long *)&entries;
 					if (fraction > 0.0f)
 					{
@@ -87,9 +94,9 @@ long c_replication_event_channel::v1(long a1, long max_count, void *entries)
 						if (node->first_entity_index != NONE)
 							size += 14;
 						size++;
-						long local_0 = node->second_entity_index;
+						long second_handle = node->second_entity_index;
 						*(volatile long *)&entries = size;
-						if (local_0 != NONE)
+						if (second_handle != NONE)
 						{
 							size += 14;
 							*(volatile long *)&entries = size;
@@ -127,24 +134,26 @@ static __forceinline void sender_write_type(s_bitstream *stream, dword type)
 	bitstream_write_number(stream, type, 5);
 }
 
-static __forceinline void replication_node_write_data(c_replication_event_channel *arg_0, s_replication_event_node *arg_1, s_bitstream *arg_2)
+static __forceinline void replication_node_write_data(c_replication_event_channel *channel, s_replication_event_node *node, s_bitstream *stream)
 {
-    s_replication_event_queue *local_0 = arg_0->owner;
-    local_0->manager->v2(arg_1->definition_index, arg_1->size, arg_1->data, arg_2);
+    s_replication_event_queue *queue = channel->owner;
+    queue->manager->v2(node->definition_index, node->size, node->data, stream);
 }
 
-static __forceinline void replication_node_link_free(s_replication_packet_event_link *arg_0)
+static __forceinline void replication_node_link_free(s_replication_packet_event_link *link)
 {
-	long local_0;
-	if (!g_network_heap.allocator->allocator->get_info(arg_0, &local_0))
-		local_0 = NONE;
-	s_allocator_globals *local_1 = g_network_heap.allocator;
-	local_1->allocator->release(arg_0, NONE);
-	local_1->count--;
+	long info;
+	if (!g_network_heap.allocator->allocator->get_info(link, &info))
+		info = NONE;
+	s_allocator_globals *globals = g_network_heap.allocator;
+	globals->allocator->release(link, NONE);
+	globals->count--;
 }
 
+// Writes a five-bit event type, up to two entity references and the event data.
+// The event stays pending if the write would leave too few reserved bits.
 // @retail 0x97240
-void c_replication_event_channel::v3(s_replication_event_node *node, long a2, long a3, long key, s_bitstream *stream, long reserved_bits)
+void c_replication_event_channel::v3(s_replication_event_node *node, long entity_operation, long observers, long key, s_bitstream *stream, long reserved_bits)
 {
 	s_replication_packet_events *request = 0;
 	long const *items;
@@ -215,14 +224,15 @@ void c_replication_event_channel::v3(s_replication_event_node *node, long a2, lo
 	}
 }
 
-PRIVATE __forceinline long replication_event_read_data(c_replication_event_channel *arg_0, long arg_1, dword *arg_2, long *arg_3, dword *arg_4, s_bitstream *arg_5)
+PRIVATE __forceinline long replication_event_read_data(c_replication_event_channel *channel, long type, dword *references, long *produced, dword *data, s_bitstream *stream)
 {
-    s_replication_event_queue *local_0 = arg_0->owner;
-    return local_0->manager->v0(arg_1, arg_2, 1, arg_3, arg_4, arg_5);
+    s_replication_event_queue *queue = channel->owner;
+    return queue->manager->v0(type, references, 1, produced, data, stream);
 }
 
+// Reads events into separate blocks until a clear bit ends the channel.
 // @retail 0x974c0
-long c_replication_event_channel::v5(dword a1, s_bitstream *stream, long max_blocks, s_replication_receive_block *blocks, long *count_out)
+long c_replication_event_channel::v5(dword key, s_bitstream *stream, long max_blocks, s_replication_receive_block *blocks, long *count_out)
 {
 	long count = 0;
 	long error = 0;
@@ -230,11 +240,12 @@ long c_replication_event_channel::v5(dword a1, s_bitstream *stream, long max_blo
 		error = 2;
 	else
 	{
-		s_bitstream *local_0 = stream;
+		// Reuses the argument slots for the output cursor and item count to match the original's code.
+		s_bitstream *input = stream;
 		stream = (s_bitstream *)blocks;
 		for (;;)
 		{
-			if (!stream_read_bit(local_0))
+			if (!stream_read_bit(input))
 				break;
 			if (count >= max_blocks)
 			{
@@ -242,35 +253,35 @@ long c_replication_event_channel::v5(dword a1, s_bitstream *stream, long max_blo
 				break;
 			}
 
-			long type = bitstream_read_number(local_0, 5);
+			long type = bitstream_read_number(input, 5);
 			if (type < 0 || type >= 32)
 			{
 				error = 3;
 				break;
 			}
 
-			long *local_1 = (long *)&blocks;
-			*local_1 = 0;
+			long *item_count = (long *)&blocks;
+			*item_count = 0;
 			dword items[2];
 			dword data[2];
 			for (long i = 0; i < 2; i++)
 			{
-				if (stream_read_bit(local_0))
+				if (stream_read_bit(input))
 				{
-					dword low = bitstream_read_number(local_0, 10);
-					items[i] = low | ((byte)bitstream_read_number(local_0, 4) << 28);
+					dword low = bitstream_read_number(input, 10);
+					items[i] = low | ((byte)bitstream_read_number(input, 4) << 28);
 				}
 				else
 					items[i] = NONE;
 			}
 
-			error = replication_event_read_data(this, type, items, local_1, data, local_0);
+			error = replication_event_read_data(this, type, items, item_count, data, input);
 			if (error != 0)
 				break;
 
 			s_replication_receive_block *block = (s_replication_receive_block *)stream;
 			stream = (s_bitstream *)(block + 1);
-			long produced = *local_1;
+			long produced = *item_count;
 			(*(long volatile *)&count)++;
 			block->index = NONE;
 			block->definition_index = type;
@@ -284,25 +295,27 @@ long c_replication_event_channel::v5(dword a1, s_bitstream *stream, long max_blo
 	*count_out = count;
 	return error;
 }
+
+// Dispatches a received event with its entity references and payload.
 // @retail 0x97690
 void c_replication_event_channel::v6(s_replication_receive_block *block)
 {
-	s_replication_receive_block *volatile *local_0 = &block;
-	s_replication_receive_block *local_1 = *local_0;
-	owner->manager->v1(local_1->definition_index, (dword *)&local_1->event_references[0], local_1->count, (dword *)local_1->data);
+	s_replication_receive_block *volatile *block_address = &block;
+	s_replication_receive_block *received = *block_address;
+	owner->manager->v1(received->definition_index, (dword *)&received->event_references[0], received->count, (dword *)received->data);
 }
 
-PRIVATE __forceinline void replication_packet_events_free(s_replication_packet_events *arg_0)
+PRIVATE __forceinline void replication_packet_events_free(s_replication_packet_events *packet)
 {
-	long local_0;
-	if (!g_network_heap.allocator->allocator->get_info(arg_0, &local_0))
-		local_0 = NONE;
-	s_allocator_globals *local_1 = g_network_heap.allocator;
-	local_1->allocator->release(arg_0, NONE);
-	local_1->count--;
+	long info;
+	if (!g_network_heap.allocator->allocator->get_info(packet, &info))
+		info = NONE;
+	s_allocator_globals *globals = g_network_heap.allocator;
+	globals->allocator->release(packet, NONE);
+	globals->count--;
 }
 
-// Settles the events a packet carried: done if it arrived, waiting to be sent again if it was lost.
+// Requeues lost events for this player. Delivery releases an event once no other player needs it.
 // @retail 0x976f0
 void c_replication_event_channel::settle_packet_events(long key, bool flag)
 {
@@ -350,18 +363,20 @@ void c_replication_event_channel::settle_packet_events(long key, bool flag)
 	request_count--;
 	replication_packet_events_free(request);
 }
+
 // @retail 0x976c0
-void c_replication_event_channel::v7(void *a1)
+void c_replication_event_channel::v7(void *key)
 {
-	settle_packet_events((long)a1, true);
+	settle_packet_events((long)key, true);
 }
 
 // @retail 0x976d0
-void c_replication_event_channel::v8(long a1, bool a2)
+void c_replication_event_channel::v8(long key, bool is_delivered)
 {
-	settle_packet_events(a1, a2);
+	settle_packet_events(key, is_delivered);
 }
 
+// Collects up to four observers, using the fallback object when a player has no unit.
 // @retail 0x97830
 s_replication_observer_set *c_replication_relevance_source::v0()
 {
@@ -377,7 +392,7 @@ s_replication_observer_set *c_replication_relevance_source::v0()
 		s_game_options_view *options = g_current_game_options;
 		if (options != 0 && options->is_running != 0)
 		{
-			s_record_pool *local_1 = g_object_headers;
+			s_record_pool *headers = g_object_headers;
 			for (long i = 0; i < 4; i++)
 			{
 				s_replication_world_player *match = simulation_world_find_player_by_controller(table, &key, i);
@@ -392,7 +407,7 @@ s_replication_observer_set *c_replication_relevance_source::v0()
 						if (handle == NONE)
 							continue;
 					}
-					s_relevance_object_view *object = ((s_relevance_object_header *)local_1->data)[handle & 0xffff].object;
+					s_relevance_object_view *object = ((s_relevance_object_header *)headers->data)[handle & 0xffff].object;
 					sub.entries[sub.count].replicated_object_index = object->replicated_object_index;
 					sub.entries[sub.count].position = object->position;
 					sub.entries[sub.count].aim_goal = object->aim_goal;
@@ -411,15 +426,17 @@ s_replication_observer_set *c_replication_relevance_source::v0()
 	return &sub;
 }
 
+// Returns the controlled unit's relevance and update interval in milliseconds, or zeros without a unit.
 // @retail 0x979b0
-void c_replication_relevance_source::v1(long a1, long a2, real *a3, long *a4)
+void c_replication_relevance_source::v1(long control_index, long observers, real *relevance, long *update_interval)
 {
-	*a3 = 0.0f;
-	*a4 = 0;
-	long handle = simulation_world_get_controlled_unit(world->world, a1);
+	*relevance = 0.0f;
+	*update_interval = 0;
+	long handle = simulation_world_get_controlled_unit(world->world, control_index);
 	if (handle != NONE)
-		simulation_object_get_update_interval(handle, (s_relevance_observers const *)a2, a3, a4);
+		simulation_object_get_update_interval(handle, (s_relevance_observers const *)observers, relevance, update_interval);
 }
+
 // Checks whether an entity that this machine created is marked for deletion.
 // @retail 0x979f0
 bool replication_entity_is_being_deleted(s_event_relevance_source *world, long handle)
@@ -435,8 +452,10 @@ bool replication_entity_is_being_deleted(s_event_relevance_source *world, long h
 	}
 	return result;
 }
+
+// Requests reliable delivery if any channel has work. Otherwise the output flag stays unchanged.
 // @retail 0x97a30
-bool c_replication_packet_client::v2(bool *a1)
+bool c_replication_packet_client::v2(bool *is_reliable)
 {
 	bool result = false;
 	for (long i = 0; i < 3; i++)
@@ -445,14 +464,14 @@ bool c_replication_packet_client::v2(bool *a1)
 		if (child != 0 && child->v0())
 		{
 			result = true;
-			*a1 = result;
+			*is_reliable = result;
 		}
 	}
 	return result;
 }
 
 // @retail 0x97a70
-long c_replication_packet_client::v3(long a1, long a2)
+long c_replication_packet_client::v3(long capacity, long available)
 {
 	return total_reserved_bits;
 }

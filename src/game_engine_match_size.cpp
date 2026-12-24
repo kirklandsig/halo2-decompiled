@@ -1,10 +1,10 @@
 // @flags /O2 /Gr
-/* GAME_ENGINE_MATCH_SIZE.CPP: whether the game engine flag at +0xc10 of the
-   multiplayer globals is set. */
+/* Tells whether a multiplayer match is large, so that the effects can leave out parts of objects. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
+/* the multiplayer globals, down to the flag that game_engine_tick_gameplay sets in each tick */
 struct s_match_size_flags
 {
 	byte unknown00[0xc10];
@@ -14,7 +14,7 @@ struct s_match_size_flags
 
 __declspec(noinline) bool game_engine_is_large_match(void);
 
-// Returns whether the active game engine counted more than eight players in its last update.
+// Returns whether the match had more than eight players in its last tick.
 // @retail 0x163080
 bool game_engine_is_large_match(void)
 {

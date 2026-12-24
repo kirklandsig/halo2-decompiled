@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the destructor of an object built on
-// the reference object and two interfaces; it does nothing of its own.
+// Havok (third-party physics library): the destructor of the default collision filter. It takes down the
+// reference-counted base and the two filter interfaces that have destructors.
 #include "counted_reference_objects.h"
 #include "pair_filter_class.h"
 
@@ -17,7 +17,8 @@ class c_havok_collision_filter_bases : public c_havok_referenced_query_filter, p
 {
 };
 
-// runs the destructors of the object's bases one by one, without its own
+// Destroys the bases of the filter, the last one first. The filter itself has nothing to clean up.
+// havok_default_filter_destroy calls this and frees the memory.
 // @retail 0x30d280
 void __fastcall havok_collision_filter_destroy_bases(c_havok_collision_filter_bases *object)
 {

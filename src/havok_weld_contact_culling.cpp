@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): moving to the end of a range every
-// active entry whose surface fails the ray test, shrinking the range by one
-// each time.
+// The convex welder checks candidates against nearer contacts and points already in each
+// part's contact manifold. Hidden candidates move to the end of the array so the welder
+// can still refresh every part's manifold.
 #include <xmmintrin.h>
 
 struct s_havok_welded_contact_answer
@@ -19,7 +19,7 @@ struct s_havok_welding_surface_ray
 
 struct s_havok_weld_limits;
 
-// a vector copied as a whole
+// A swap copies all four components together, including the separation stored in a surface point.
 struct s_havok_weld_vector
 {
 	__m128 value;
@@ -53,6 +53,7 @@ struct s_havok_weld_candidate
 	long field_70;
 	long field_74;
 	long field_78;
+	// Only contacts from agents of kind 1 or 2 have state 1 and take part in the visibility test.
 	char state;
 	char field_7d;
 };
@@ -69,7 +70,8 @@ public:
 	int havok_weld_cull_hidden_contacts(s_havok_welding_surface_ray const *ray, s_havok_weld_range *entries, int first, int end, s_havok_weld_limits const *limits);
 };
 
-// returns the range's new end
+// The range starts at first and excludes end. The return value is the new end index.
+// After a swap the loop rechecks the current slot if it is still in range.
 // @retail 0x2fa0d0
 int c_havok_contact_welding_test::havok_weld_cull_hidden_contacts(s_havok_welding_surface_ray const *ray, s_havok_weld_range *entries, int first, int end, s_havok_weld_limits const *limits)
 {

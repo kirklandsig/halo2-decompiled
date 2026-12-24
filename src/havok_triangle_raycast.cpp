@@ -1,8 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a ray cast against a triangle: the
-// ray must cross the triangle's plane (or start on it) before the nearest hit
-// so far, at a point inside all three edges (with a small tolerance); the
-// hit's normal faces the ray's start and comes back normalized.
+// A ray can hit either side of a triangle. The test uses the plane and edges through the three
+// corners and ignores the triangle's collision radius.
 #include "triangle_shape.h"
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
@@ -14,7 +12,6 @@ struct s_havok_convex_ray_input
 	__m128 to;
 };
 
-// the dot product of two vectors' first three terms
 __forceinline float havok_triangle_raycast_dot3(__m128 const &a, __m128 const &b)
 {
 	__m128 const product = _mm_mul_ps(a, b);
@@ -33,8 +30,7 @@ __forceinline __m128 havok_triangle_raycast_cross3(__m128 const &a, __m128 const
 	return _mm_sub_ps(_mm_mul_ps(a_yzx, b_zxy), second);
 }
 
-// one over the square root of the first term, refined by a Newton step, in
-// all four terms
+// One Newton step refines the reciprocal square root of the first component for use in all four.
 __forceinline __m128 havok_triangle_raycast_inverse_sqrt(__m128 const &value)
 {
 	__m128 const estimate = _mm_rsqrt_ss(value);
@@ -43,7 +39,6 @@ __forceinline __m128 havok_triangle_raycast_inverse_sqrt(__m128 const &value)
 	return _mm_shuffle_ps(refined, refined, 0);
 }
 
-// a vector, which can be normalized in place
 struct s_havok_triangle_hit_normal
 {
 	__m128 value;
@@ -63,6 +58,9 @@ struct s_havok_convex_ray_output
 	float fraction;
 };
 
+// Only a crossing closer than the current hit counts. A ray that starts on the plane and leaves it
+// can hit at fraction zero. A ray that ends on the plane or lies in it misses.
+// The unit normal faces the ray's start. A start on the plane gets the reversed face normal.
 // @retail 0x2fcc80
 s_havok_convex_ray_result c_triangle_shape::cast_ray(s_havok_convex_ray_input const *input, s_havok_convex_ray_output *output) const
 {
@@ -82,6 +80,7 @@ s_havok_convex_ray_result c_triangle_shape::cast_ray(s_havok_convex_ray_input co
 		if (fraction < output->fraction)
 		{
 			float const length_squared = havok_triangle_raycast_dot3(normal, normal);
+			// Each edge allows a barycentric weight as low as -0.0001.
 			float const tolerance = length_squared * -0.0001f;
 			__m128 const f = _mm_set1_ps(fraction);
 			__m128 const point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, f), input->from), _mm_mul_ps(f, input->to));
@@ -103,6 +102,7 @@ s_havok_convex_ray_result c_triangle_shape::cast_ray(s_havok_convex_ray_input co
 						output->normal.value = normal;
 					}
 					output->normal.scale_to_unit_length();
+					// A shape collection replaces -1 with the key of the triangle it hit.
 					output->key = -1;
 					hit.value = true;
 					return hit;

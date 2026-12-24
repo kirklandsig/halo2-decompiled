@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* GAME_RESULTS_RECORD_AND_UPDATES.CPP: game speed (the input recording: counter clamps, the
-   snapshot of the input state into a record, and the packet codecs that
-   write a record's changes into a bit stream and merge them back) */
+/* The results of a multiplayer game: starting them, keeping them up to date and closing them, and the
+   updates in which the host sends the changes to the other machines. In the types used here a device is the
+   record of a player, an entry that of a team, and a group holds the counters of a player. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -10,6 +10,9 @@
 #include <string.h>
 #include <time.h>
 
+/* The name of each statistic, an unknown number, the lowest and highest value it is held to, and the number
+   of bits it is sent in. 0 to 44 are counted for each player and each team, 45 to 51 for each player and
+   category of damage, 52 and 53 for each pair of players, and 54 to 85 are the medals. */
 s_counter_bits g_game_results_statistic_table[86] =
 {
 	{ "games-played", 0, 0, 1, 1 },
@@ -102,7 +105,8 @@ s_counter_bits g_game_results_statistic_table[86] =
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-// Adds to a statistic of a player, a team or both, held within the limits of that statistic.
+// Adds to statistic b of player a, of team c or of both, held within the limits of that statistic. -1
+// leaves the player or the team out.
 // @retail 0x001967d0
 void game_results_add_statistic(long a, long c, long b, long delta)
 {
@@ -123,7 +127,8 @@ void game_results_add_statistic(long a, long c, long b, long delta)
 	}
 }
 
-// Sets a statistic of a player, a team or both, held within the limits of that statistic.
+// Sets statistic b of player a, of team c or of both, held within the limits of that statistic. -1 leaves the
+// player or the team out.
 // @retail 0x001968b0
 void game_results_set_statistic(long a, long c, long b, long value)
 {
@@ -144,7 +149,8 @@ void game_results_set_statistic(long a, long c, long b, long value)
 	}
 }
 
-// Reads a statistic of a player or a team, whether or not the results are final.
+// Reads statistic b of player a or of team c, whether or not the results are final. The team's is returned
+// when both are given.
 // @retail 0x00196960
 long game_results_peek_statistic(long a, long b, long c)
 {
@@ -210,7 +216,8 @@ bool game_results_counters_decode(s_bitstream *stream, s_input_counter *counters
 	return result;
 }
 
-/* writes an update (198540) into the bit stream */
+/* Writes an update (game_results_build_update) into the bit stream. The end time goes with the flag for final
+   results. A standing is sent one higher, so that -1 fits into its 5 bits. */
 // @retail 0x197680
 void game_results_update_encode(s_bitstream *stream, void *results)
 {
@@ -322,7 +329,7 @@ void game_results_update_encode(s_bitstream *stream, void *results)
 	}
 }
 
-/* reads a 16 bit signed value */
+/* reads a signed value of 16 bits */
 static inline short stream_read_short(s_bitstream *stream)
 {
 	long value = bitstream_read_number(stream, 16);
@@ -332,8 +339,8 @@ static inline short stream_read_short(s_bitstream *stream)
 	return (short)value;
 }
 
-/* reads an update (197680) from the bit stream; false when a counter is out
-   of its range or the stream ran out */
+/* Reads what game_results_update_encode wrote. False when a counter is above its highest value or the
+   stream ran out. */
 // @retail 0x197d80
 byte game_results_update_decode(s_bitstream *stream, void *results)
 {
@@ -471,9 +478,9 @@ bool game_results_counters_find_changes(s_input_counter *current, long count, s_
 	return changed;
 }
 
-/* builds the update that turns the previous record into the current one: the
-   changed values, and the whole device or entry when more than its active
-   flag and button (or value) changed */
+/* Builds the update that turns the previous record into the current one, with only the values that changed.
+   The record of a player is sent whole when more than the active flag and standing changed, that of a team
+   when more than those and the score changed. */
 // @retail 0x198540
 void __stdcall game_results_build_update(s_input_record const *previous, s_input_record const *current, s_input_update *update)
 {
@@ -598,11 +605,9 @@ static inline void game_results_counters_apply_changes(s_input_counter *counters
 	}
 }
 
-/* applies an update to a record. The three 16-element loops are flat like game_results_build_update's, and
-   every loop declares its own index in its header: the loop optimiser orders the terms of its strength-reduced
-   address sums by the numbers of its temporaries, which follow the count of symbols made ahead of them, and
-   retail's three sums (the first group loop's `[eax + edi]` and the entries block's `add edx, eax; lea eax,
-   [edx + ecx + 0xc6c]`) come out only with this count */
+/* Applies an update to a record. An update does not carry has_end_time, so the record keeps its own. The
+   counters of a pair of players are copied twice, and every loop declares its own index, to match the
+   original's code. */
 // @retail 0x001988e0
 void game_results_apply_update(s_input_record *record, s_input_update *update)
 {
@@ -686,7 +691,7 @@ void game_results_apply_update(s_input_record *record, s_input_update *update)
 	}
 }
 
-// Tells whether a player sorts after another: by a worse standing, or by a lower score when equal.
+// Tells whether player a comes after player b: by a worse standing, or by a lower score when those are equal.
 // @retail 0x00199010
 bool __stdcall game_results_player_is_ranked_below(long a, long b, const void *context)
 {
@@ -696,7 +701,7 @@ bool __stdcall game_results_player_is_ranked_below(long a, long b, const void *c
 	return result > 0;
 }
 
-// Tells whether a team sorts after another: by a worse standing, or by a lower score when equal.
+// Tells whether team a comes after team b: by a worse standing, or by a lower score when those are equal.
 // @retail 0x00199060
 bool __stdcall game_results_team_is_ranked_below(long a, long b, const void *context)
 {
@@ -706,10 +711,10 @@ bool __stdcall game_results_team_is_ranked_below(long a, long b, const void *con
 	return result > 0;
 }
 
-/* the sort routines (src/unknown_13dcd0.cpp); the third parameter is never read */
 #include "array_sort.h"
 
-/* lists the active devices and the active entries, each sorted */
+/* Lists the players and the teams that took part, each best first. Both lists are empty until the results are
+   final. */
 // @retail 0x1990b0
 void game_results_list_players_and_teams(long *devices, long *device_count, long *entry_count, long *entries)
 {
@@ -747,6 +752,8 @@ void game_results_list_players_and_teams(long *devices, long *device_count, long
 		*entry_count = 0;
 	}
 }
+
+/* the machines in the results record (the bytes from g_game_results.valid on) */
 struct s_address_table
 {
 	byte unknown00[0xdc24];
@@ -795,8 +802,7 @@ long game_results_find_machine(s_address_table *table, byte const *address)
 	return result;
 }
 
-
-// Gets a statistic of a player or a team once the results are final, or -1.
+// Gets statistic b of player a or of team c once the results are final, or -1.
 // @retail 0x1969a0
 long game_results_get_statistic(long a, long c, long b)
 {
@@ -808,14 +814,15 @@ long game_results_get_statistic(long a, long c, long b)
 	return result;
 }
 
-/* the results globals at 0x510cb0 hold the sixteen addresses of g_game_results.addresses */
+/* The same machines with all their bytes. Behind the address, byte 6 is set for a used place, 7 for a
+   connected machine, 8 for the host of the game and 9 for the host at its start. */
 struct s_results_globals_view
 {
 	byte unknown0000[0xdc24];
 	s_input_address addresses[16];
 };
 
-// Finds the machine in the results that hosts the game at present, or -1.
+// Finds the machine in the results that is marked as the host of the game, or -1.
 // @retail 0x199290
 long game_results_find_host_machine(byte *results)
 {
@@ -837,7 +844,7 @@ long game_results_find_host_machine(byte *results)
 	return result;
 }
 
-/* the results' view of the players: their machine's address slot */
+/* a player in the results record, with the place of the player's machine, 0xff for none */
 struct s_results_player_slot
 {
 	bool active;
@@ -851,18 +858,20 @@ struct s_results_players_view
 	s_results_player_slot players[16];
 };
 
-/* the machines' addresses (g_local_player_assignments + 0x30) and the players' machines */
+/* the addresses of the machines in the game */
 struct s_machine_addresses
 {
 	byte addresses[16][6];
 };
 
+/* the start of g_local_player_assignments */
 struct s_machine_table_view
 {
 	byte unknown00[0x30];
 	s_machine_addresses machines;
 };
 
+/* the start of a player in g_player_records */
 struct s_machine_player
 {
 	short salt;
@@ -870,6 +879,7 @@ struct s_machine_player
 	short machine_index;
 };
 
+/* the player with this index, or null when there is none */
 static inline s_machine_player *machine_player_try_get(long index)
 {
 	s_record_pool *data = g_player_records;
@@ -884,7 +894,8 @@ static inline s_machine_player *machine_player_try_get(long index)
 	return 0;
 }
 
-// Notes which machine each player is on, drops the machines without players and adds the new ones.
+// Notes which machine each player is on, removes the machines without players and adds those that are
+// missing.
 // @retail 0x199310
 void game_results_update_player_machines(byte *results)
 {
@@ -944,7 +955,8 @@ struct s_machine_address;
 long simulation_watcher_find_machine(s_simulation_world_owner const *watcher, s_machine_address const *address);
 long network_observer_find_channel_by_machine(s_network_observer *observer, long owner, s_session_machine_address const *address);
 
-/* the players and teams in the order of their ranks (0x6c bytes, filled by game_engine_build_standings) */
+/* The players and teams in the order of their ranks, filled by game_engine_build_standings (0x6c bytes). The
+   lowest bit of a rank marks a tie, and the rest is the number of players or teams ahead. */
 struct s_results_ranking
 {
 	long players[16];
@@ -955,7 +967,7 @@ struct s_results_ranking
 	short team_count;
 };
 
-/* a player's record in the game results (0xa4 bytes, sixteen from 0x511034) */
+/* a player's record in the results (0xa4 bytes) */
 struct s_game_results_player
 {
 	bool active;
@@ -974,8 +986,8 @@ struct s_game_results_player
 	byte unknowna1[3];
 };
 
-/* inline copies of game_engine_team_is_active (0x161e60) and of the team
-   score (statborg_get_team_score), which retail inlines here */
+/* This and the next function do the same as game_engine_team_is_active and statborg_get_team_score. They are
+   inline to match the original's code. */
 static __forceinline bool game_results_team_is_in_game(long team)
 {
 	bool result = false;
@@ -998,13 +1010,10 @@ static __forceinline long game_results_read_running_team_score(long team)
 	return result;
 }
 
-/* updates the game results: the active teams, the players' configurations,
-   the ranks and scores, and which machines are still connected */
-// The teams flag is re-read after every store into a player record or team entry, which MSVC does only when the
-// flag and the stored data are one object: the records are written through the results object's input entries
-// (the same bytes input_device() returns). Loop 1 is a while loop, both file-local team helpers are forced inline
-// (this function is their only caller), the rank loop's team is a short, and the third team-score read is the call
-// to 0x1587f0 that retail keeps out of line.
+/* Brings the results up to date, once a tick: the teams that take part, the names, looks and levels of the
+   players, the standings, the team scores, and the machines. The machine that runs this marks itself as the
+   host. The while loop, the short team number and the two ways to read a team's score match the original's
+   code. */
 // @retail 0x195ed0
 void game_results_update(void)
 {
@@ -1056,9 +1065,11 @@ void game_results_update(void)
 						}
 					}
 				}
+				/* statistic 0 counts the games played */
 				g_game_results.counters.groups[index][0].value = 1;
 			}
 		}
+		/* Bit 5 is set when the standings must be built again. */
 		if ((bool)((game_engine_multiplayer_state()->flags >> 5) & 1))
 		{
 			s_results_ranking ranking;
@@ -1083,6 +1094,7 @@ void game_results_update(void)
 		{
 			s_input_address *address = &g_game_results.addresses[index];
 
+			/* The bytes are explained at s_results_globals_view. */
 			if (address->data[6])
 			{
 				if (!memcmp(g_transport_and_bandwidth_globals.hardware_address, address->data, 6))
@@ -1116,9 +1128,9 @@ void game_results_update(void)
 	}
 }
 
-
-/* starts the game results: the host records its own address and the
-   results go to the session's link */
+/* Closes the results at the end of a game. In a multiplayer game (state 2) they are reported for the online
+   round if it is registered (status 2); any other round in progress is made to end early. The host also
+   uploads them, unless the game was cut short. The rows of the statistics screen are built last. */
 // @retail 0x196390
 void game_results_finish(void)
 {
@@ -1153,7 +1165,7 @@ void game_results_finish(void)
 	postgame_statistics_build_rows();
 }
 
-// Stops recording when the map is left, and closes results that are not final as cut short.
+// Stops recording when the map is left. Results that are not final yet are marked as incomplete and closed.
 // @retail 0x195e90
 void game_results_finish_incomplete(void)
 {
@@ -1171,7 +1183,8 @@ void game_results_finish_incomplete(void)
 	}
 }
 
-/* plays the record of one tick back into the input globals */
+/* Takes over a record received from the host as the results of this machine, and closes them once the
+   host's are final. Final results are not changed any more. */
 // @retail 0x1973f0
 void game_results_load_snapshot(s_input_record *record)
 {
@@ -1221,7 +1234,7 @@ void game_results_set_host_machine(long index)
 	}
 }
 
-/* retail calls game_results_set_host_machine here; LTCG inlines it in this build */
+// Stores the time the game ended. When no machine is marked as the host, this machine is.
 // @retail 0x196430
 void game_results_set_end_time(void)
 {
@@ -1236,8 +1249,7 @@ void game_results_set_end_time(void)
 	}
 }
 
-/* a player as the input record sees it: its identifier and the settings
-   the record keeps of it */
+/* a player in g_player_records: the identifier and the settings that the results keep */
 struct s_record_player
 {
 	short salt;
@@ -1247,7 +1259,7 @@ struct s_record_player
 	byte settings[0x90];
 };
 
-/* a device entry as the players' identifiers and settings fill it */
+/* a player's record in the results, as it is filled from the player's identifier and settings */
 struct s_record_device
 {
 	bool active;
@@ -1265,12 +1277,13 @@ struct s_counter_pair
 	s_input_counter counters[2];
 };
 
-/* the samples' two player indices (game_results_recording.cpp) */
+/* an event of the results as plain words */
 struct s_game_results_event_words
 {
 	dword data[9];
 };
 
+/* the same event (s_result_event in game_results_recording.cpp) with the indices of its two players */
 struct s_record_sample
 {
 	byte unknown00;
@@ -1278,7 +1291,7 @@ struct s_record_sample
 	byte unknown03[0x24 - 3];
 };
 
-
+/* the player with this index, or null when there is none */
 static inline s_record_player *record_player_try_get(long index)
 {
 	s_record_player *result = 0;
@@ -1298,18 +1311,10 @@ static inline bool record_identifier_equal(void const *a, void const *b)
 	return memcmp(a, b, 12) == 0;
 }
 
-// game_results_rearrange_players and the one results object (2026-12-05): with g_game_results.valid..g_game_results_machines
-// as one 0xdcd8-byte global, this function goes 0 -> 158 (the other users keep
-// their code). Retail tests the second player loop's `index != NONE` on a
-// separate counter (`cmp dword ptr [esp+0x14], 0xffffff5c`); our compiler keeps
-// that counter only while the records' base minus 0xa4 lies below the start of
-// the records' symbol, and inside one object folds the test into a pointer
-// compare against it. Taking the records from a symbol at 0x511034 matches
-// again, so retail reaches them through a symbol starting between 0x510fa1 and
-// 0x511034. The game build binds the pieces to one object instead
-// (include/game_results_object.h).
-/* the players changed: moves each player's devices, counters and samples
-   from the slot of its identifier to its own index */
+/* Called when the players of the game change: moves the record, statistics and events of each player to the
+   player's present index. A player is found again by identifier, and one who is not found starts anew with
+   empty statistics. Events of a player who is gone name player -1. An index that no player has keeps its
+   old record, but its statistics are cleared. */
 // @retail 0x196470
 void game_results_rearrange_players(void)
 {
@@ -1425,7 +1430,7 @@ void game_results_rearrange_players(void)
 	}
 }
 
-/* the players (0x21c bytes each): the unit and the dead unit */
+/* a player in g_player_records (0x21c bytes): the unit and the unit the player died in */
 struct s_results_player
 {
 	byte unknown00[0x2c];
@@ -1436,6 +1441,7 @@ struct s_results_player
 
 point3f *object_get_world_position(long object_index, point3f *result);
 
+/* the player's unit, else the dead one, or -1 */
 inline long results_player_unit(s_results_player const *player)
 {
 	long result = NONE;
@@ -1446,10 +1452,8 @@ inline long results_player_unit(s_results_player const *player)
 	return result;
 }
 
-
-
-/* where a player's unit, or its dead unit, is. Retail passes position on the
-   stack: reading it through its address keeps it there */
+/* Gets where a player's unit is, or the dead one when the player has none. False when there is neither. The
+   pointer to the parameter matches the original's code. */
 // @retail 0x1994d0
 bool player_get_body_position(long player_index, point3f *position)
 {
@@ -1466,9 +1470,10 @@ bool player_get_body_position(long player_index, point3f *position)
 
 	return result;
 }
+
 bool game_engine_team_is_active(long team);
 
-/* marks every active team as in the game */
+/* marks the teams that take part in the match; a team once marked stays so */
 // @retail 0x196780
 void game_results_mark_active_teams(void)
 {
@@ -1486,10 +1491,6 @@ void game_results_mark_active_teams(void)
 	}
 }
 
-// The no-argument retail entry needs a single shared results object.
-// The current split globals do not hold its sixteen player records.
-// This core body remains disabled until that storage has one valid binding.
-
 #include "matchmaking_hopper.h"
 #include "simulation_view_records.h"
 
@@ -1498,6 +1499,7 @@ bool matchmaking_hopper_is_party_limited(s_surface_description *p);
 bool matchmaking_hopper_has_teams(s_surface_description *p);
 void utf8_string_to_utf16_string(char const *source, word *destination, long destination_count);
 
+/* the machine address in a member of the session, 10 bytes from its start */
 static inline s_machine_address results_host_machine(byte const *address)
 {
 	return *(s_machine_address const *)(address + 0xa);
@@ -1519,7 +1521,7 @@ static inline bool results_machine_is_host(byte const *address)
 	return result;
 }
 
-/* whether the machine at this address has a connected channel */
+/* whether the machine at this address has a connected channel (state 7) */
 static inline bool results_machine_is_connected(byte const *address)
 {
 	bool result = false;
@@ -1535,7 +1537,9 @@ static inline bool results_machine_is_connected(byte const *address)
 	return result;
 }
 
-/* starts the game results: clears them and fills in the options, the players, the teams and the machines */
+/* Starts the results when a map begins: clears them and, in a multiplayer game, fills in the hopper, the
+   rules, the players, the teams and the machines from the options of the game. Recording starts too, except
+   in simulation mode 4, where the host sends the results. */
 // @retail 0x195a40
 void game_results_start(void)
 {
@@ -1604,7 +1608,8 @@ void game_results_start(void)
 						entry->standing = 0xff;
 						entry->value = 0;
 						memset(entry->identity, 0, sizeof(entry->identity));
-						/* an entry is three rows of four shorts; unknown04 is the third short of its first row */
+						/* The third short of an entry (unknown04) is the matchmaking level. It is written
+						   as part of a row of four shorts to match the original's code. */
 						long row = team * 3;
 						entry->matchmaking_rating = NONE;
 						((short (*)[4])g_game_results.teams)[row][2] = NONE;

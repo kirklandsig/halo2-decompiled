@@ -1,7 +1,5 @@
 // @flags /O2 /Gr
-/* GAME_STARTUP.CPP: allocates the 0x1200-byte game globals from the game
-   state, sets the floating-point control word, then runs every subsystem's
-   first callback */
+/* Starting the game's subsystems, once, when the program starts. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -13,7 +11,10 @@
 
 void game_state_allocate_storage(void);
 
-// Allocates the game globals from the game state and calls the startup function of every subsystem.
+// Takes the 0x1200 bytes of the game globals from the game state, so that they are part of every save, and
+// calls the startup function of every subsystem in the order of the table. The size goes into the checksum
+// of all allocations, by which a saved state of another layout is recognized. The floating point unit is
+// set to 53 bits of precision, rounding to nearest, with all exceptions masked.
 // @retail 0x137c20
 void game_start_subsystems(void)
 {

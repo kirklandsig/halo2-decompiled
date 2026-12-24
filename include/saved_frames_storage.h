@@ -1,3 +1,5 @@
+// The view stack has room for two frames of camera, projection and effect data for later use.
+
 #ifndef SAVED_FRAMES_STORAGE_H
 #define SAVED_FRAMES_STORAGE_H
 

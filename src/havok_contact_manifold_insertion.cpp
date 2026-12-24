@@ -1,13 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): cutting five contact points down to
-// the four that span the most: the point farthest from the first, the point
-// farthest from that, the point farthest from the line through those two, and
-// the point farthest from that; the one left over is handed back to its owner
-// and replaced by the last. And adding a contact point to the kept ones.
+// Each new contact updates a nearby point or gets its own ID. When a fifth point arrives,
+// the manifold keeps a spread of points across the contact area and returns unused IDs.
+
 #include <xmmintrin.h>
 #include "havok_contact_manifold.h"
 
-// the squared length of a vector's first three terms
 inline float havok_manifold_length_squared(__m128 v)
 {
 	__m128 squares = _mm_mul_ps(v, v);
@@ -16,7 +13,6 @@ inline float havok_manifold_length_squared(__m128 v)
 	return result;
 }
 
-// the cross product of two vectors' first three terms
 inline __m128 havok_manifold_cross3(__m128 const &a, __m128 const &b)
 {
 	return _mm_sub_ps(
@@ -24,9 +20,11 @@ inline __m128 havok_manifold_cross3(__m128 const &a, __m128 const &b)
 		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xd2), _mm_shuffle_ps(b, b, 0xc9)));
 }
 
-// Selects up to four widely spaced points from five and returns the discarded contact IDs to their owner.
+// Selects the point farthest from the first entry and then the point farthest from that one.
+// Next it picks the point farthest from their line and then the point farthest from that choice.
+// Coincident or collinear points can leave fewer than four selections.
 // @retail 0x302a10
-int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **points, void *arg_1, void *arg_2, c_havok_manifold_contact_owner *owner)
+int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **points, void *body_a, void *body_b, c_havok_manifold_contact_owner *owner)
 {
 	int count = 5;
 	bool used[5];
@@ -103,6 +101,7 @@ int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **point
 	}
 	used[best] = true;
 
+	// The last entry fills each discarded slot and must itself pass the selection test.
 	for (int i = 0; i < count;)
 	{
 		if (!used[i])
@@ -124,7 +123,7 @@ int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **point
 	return count;
 }
 
-// transforms a point by a 3x4 matrix of SSE columns (0x2da610)
+// The transform uses three rotation columns and a translation.
 struct c_transformed_point
 {
 	__m128 value;
@@ -133,7 +132,6 @@ struct c_transformed_point
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
-// where a body sits: two vectors, then its transform
 struct s_havok_contact_body_frame
 {
 	__m128 field_0;
@@ -160,8 +158,7 @@ struct s_havok_contact_merge_input
 	s_havok_contact_merge_tolerance const *tolerances;
 };
 
-// a new contact point: the points in the two bodies' frames, the separation,
-// the fraction between them, and the normal
+// The fraction runs from the point on body B to the point on body A in world space.
 struct s_havok_contact_candidate
 {
 	char unknown0[0x10];
@@ -173,9 +170,8 @@ struct s_havok_contact_candidate
 	__m128 normal;
 };
 
-// adds a contact point to a pair's kept points: one close to a kept point
-// with much the same normal replaces it; otherwise it is added, the owner
-// giving it an id, and five points are cut down to four
+// Reuses the nearest ID within tolerance if the difference between normals has length below 0.1.
+// The owner can reject a new contact by returning 0xffff.
 // @retail 0x302c70
 void __cdecl havok_contact_manifold_insert(void const *a, void const *b, void const *input, s_havok_contact_candidate const *candidate, c_havok_manifold_contact_owner *owner, s_havok_contact_manifold_point *points, int *count)
 {

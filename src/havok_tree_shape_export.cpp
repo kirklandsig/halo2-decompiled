@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): copying an object's description out,
-// as a free function.
+// The tree shape type uses this callback to export the user value, child collection and tree code.
+// Copying the description leaves both reference counts unchanged.
 
 struct s_havok_tree_shape_values;
 
@@ -10,7 +10,6 @@ public:
 	void havok_tree_shape_get_description(s_havok_tree_shape_values *out) const;
 };
 
-// Copies the user value, child collection and tree reference into the tree shape description.
 // @retail 0x2fdfd0
 void __cdecl havok_tree_type_get_description(c_havok_tree_shape_source_view const *object, s_havok_tree_shape_values *out)
 {

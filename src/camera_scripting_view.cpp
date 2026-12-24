@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* CAMERA_SCRIPTING_VIEW.CPP: the last used datum of a data array (it follows the
-   data array code of record_pool.cpp) and two object queries of the file
-   after it (0x16bd10..0x16cfa0) */
+/* Three functions of the scripted camera (cutscene_camera_motion.cpp has the others): its first person unit,
+   the root matrix of an object, and the change of its field of view. Also the search for the last element of
+   a data array. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -35,6 +35,7 @@ static inline long data_next_index_inlined(s_record_pool *data, long datum_index
 	return result;
 }
 
+// Returns the index of the last element in use of a data array, or NONE if it is empty.
 // @retail 0x16bc40
 long data_last_index(s_record_pool *data)
 {
@@ -60,7 +61,8 @@ long data_last_index(s_record_pool *data)
 struct s_object;
 s_object *object_try_get(long object_index, dword type_mask);
 
-/* the state at g_camera_scripting_globals (camera_lifecycle.cpp), as read here */
+/* the part of the scripted camera's state that camera_scripting_get_first_person_unit reads; mode 4 is the
+   view through the eyes of a unit */
 struct s_camera_scripting_object_view
 {
 	bool active;
@@ -73,7 +75,7 @@ struct s_camera_scripting_object_view
 struct s_unknown_78;
 extern s_unknown_78 *g_camera_scripting_globals;
 
-// Returns the unit through whose eyes the scripted camera looks, or -1.
+// Returns the unit through whose eyes the scripted camera looks, or NONE.
 // @retail 0x16c2b0
 long camera_scripting_get_first_person_unit(void)
 {
@@ -87,7 +89,7 @@ long camera_scripting_get_first_person_unit(void)
 
 extern transform4x3f *g_real_math_identity_matrix4x3;
 
-/* an object, as read here: the offset of its matrix at +0x116 */
+/* the field of an object that tells how far its node matrices are from its start */
 struct s_object_matrix_offset_view
 {
 	byte unknown000[0x116];
@@ -116,7 +118,8 @@ void object_get_root_matrix(long object_index, transform4x3f *matrix)
 	}
 }
 
-/* the field of view interpolation of the state at g_camera_scripting_globals */
+/* The change of the scripted camera's field of view, inside its state. The times are in seconds and the
+   angles in radians; current is the angle that the change starts from. */
 struct s_field_of_view_transition
 {
 	byte unknown00[4];
@@ -145,6 +148,7 @@ static inline bool real_is_finite(real value)
 	return (*(long *)&value & 0x7f800000) != 0x7f800000;
 }
 
+/* the field of view at this moment of the change; the default one outside a cutscene */
 __forceinline real field_of_view_current(s_field_of_view_transition *state)
 {
 	real current = g_camera_default_fov;
@@ -167,7 +171,8 @@ __forceinline real field_of_view_current(s_field_of_view_transition *state)
 	return current;
 }
 
-// Starts changing the scripted camera's field of view to an angle in degrees over a number of ticks.
+// Starts changing the scripted camera's field of view to an angle in degrees over a number of ticks, 30 to
+// the second. An angle outside the allowed range ends any change, and the default field of view applies.
 // @retail 0x16c740
 void __stdcall camera_scripting_set_field_of_view(real value, short ticks)
 {

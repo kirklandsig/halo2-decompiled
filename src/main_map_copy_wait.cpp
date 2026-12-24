@@ -1,4 +1,7 @@
 // @flags /O2 /Gr /GL-
+/* The map copy borrows its buffer from a temporary texture cache while the loading
+   screen runs. The game releases that heap before loading the map. */
+
 #include "base_definitions.h"
 #include "physical_memory_stages.h"
 
@@ -7,7 +10,8 @@ void texture_cache_initialize_for_new_map(void);
 void texture_cache_dispose_from_old_map(void);
 bool __stdcall map_request_and_wait(char const *map_name, long mode);
 
-// Starts a temporary texture cache, waits for the map copy and releases the memory stage.
+// Mode 2 keeps the loading screen and network active until the map is available
+// on the utility drive. Three failed copy attempts make the request return false.
 // @retail 0x18f100
 bool __stdcall main_wait_for_map_copy(char const *map_name)
 {

@@ -1,8 +1,10 @@
 // @flags /O2 /Op /arch:SSE /Gr
+/* Sets the states of the graphics device that several passes share: blend modes, the states for drawing a
+   shadow map and for comparing with it, and the sampler states of a texture stage. It also keeps the
+   factors by which the size of a thing on the screen decides how much detail its material gets. */
+
 #include "render_source_storage.h"
 #include "render_state_cache.h"
-/* RENDER_PASS_STATES.CPP: rasterizer render state helpers */
-
 #include "base_definitions.h"
 #include "reset_storage.h"
 #include "camera_storage.h"
@@ -21,15 +23,15 @@ dword g_render_cull_mode;
 byte g_render_shadow_multisample_enabled = 1;
 long g_4c1a14;
 byte g_509416;
-/* the cache-flush request flag: byte +0x27038 of the arena g_render_memory_arena (src/fullscreen_passes.cpp), inside the 0x20 bytes
-   after its field_2701c that its own code never names (retail's sorted_records_draw_begin reads and clears
-   0x4aeb48 = g_render_memory_arena + 0x27038, verified at 0x35ac4 and 0x35ad0) */
+/* The byte at 0x27038 of the render memory arena, inside its field_27020, asks for the processor's cache
+   to be written back to memory. Only sorted_records_draw_begin uses it. */
 struct s_render_memory_arena;
 extern s_render_memory_arena g_render_memory_arena;
 extern long g_render_main_target_index;
 void surface_select_with_viewport(short index, short element, bool use_depth);
 
-// Sets the render target and stipple state before the depth sorted records are drawn.
+// Selects the main render target and turns stippling on before the depth sorted records are drawn. It also
+// has the processor's cache written back if that was asked for.
 // @retail 0x35aa0
 void sorted_records_draw_begin(void)
 {
@@ -45,6 +47,8 @@ void sorted_records_draw_begin(void)
     D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 1);
 }
 
+// The operation, the destination factor and the source factor of each blend mode, in the numbers of the
+// graphics device. Modes 10 and 11 have none.
 dword const g_render_blend_operation_table[12] = {32774,32774,32774,32774,32779,32775,32776,32774,32774,32774,0xffffffff,0xffffffff};
 dword const g_render_blend_destination_factor_table[12] = {771,0,768,1,1,1,1,771,32770,32769,0xffffffff,0xffffffff};
 dword const g_render_blend_source_factor_table[12] = {770,774,774,1,1,1,1,1,32769,32770,0xffffffff,0xffffffff};
@@ -70,18 +74,24 @@ void render_state_set_blend_mode(short mode)
     }
 }
 
+// Kept out of line to match the original's code.
 #pragma auto_inline(off)
+
 // Writes the color of the vertices that follow, given as alpha, red, green, blue.
 // @retail 0x48010
 void immediate_vertex_set_color(real const *color)
 {
     D3DDevice_SetVertexData4f(9, color[1], color[2], color[3], color[0]);
 }
+
 #pragma auto_inline(on)
 
+/* The nine vertex shader constants, of four numbers each, for drawing into the shadow map and comparing
+   with it. Numbers 8 to 11 are the size and the depth range of the map, 32 to 35 the scale and the offset
+   of the window. */
 real g_shadow_map_vertex_constants[36];
-/* fields of entry 9 of the 0x98-byte entries at g_render_targets (src/render_targets.cpp), which retail's
-   shadow_map_fit_window writes in place: 0x4b50c4, 0x4b50d8, 0x4b5130, 0x4b5134 and 0x4b5144 */
+
+/* An entry of the table that render_targets.cpp keeps. Entry 9 is the shadow map. */
 struct s_render_target
 {
     byte unknown00[4];
@@ -103,7 +113,9 @@ PRIVATE real normalize(real value, real lower, real upper)
 	return (value - lower) / (upper - lower);
 }
 
-// Sets the constants that stretch a window of the view over the whole 512 by 512 shadow map.
+// Stretches a window of the view over the whole shadow map and sets the map to its full size of 512 by 512.
+// Both rectangles hold x0, x1, y0, y1. 0x1f1ff1ff is that size as render_target_set_size packs it. Bit 6 of
+// the view's flags tells light_shadow_receiver_pass_variant that the map has such a window.
 // @retail 0x494b0
 void shadow_map_fit_window(real const *window, real const *bounds)
 {
@@ -130,7 +142,8 @@ void shadow_map_fit_window(real const *window, real const *bounds)
 	D3DDevice_SetVertexShaderConstantFast(-56, g_shadow_map_vertex_constants, 9);
 }
 
-// Sets the depth clip, multisample and polygon offset states for drawing into the shadow map.
+// Sets the depth clip, multisample and polygon offset states for drawing into the shadow map. Bit 4 of the
+// view's flags stands for the shadow of a single object.
 // @retail 0x495e0
 void shadow_map_states_begin(void)
 {
@@ -192,7 +205,10 @@ struct s_cutscene_globals;
 extern s_cutscene_globals *g_cutscene_globals;
 real g_material_detail_scales[7];
 
-// Sets the factor of each detail level from the view height, used to pick a pass of a material by distance.
+// Sets the factors that turn the size of a thing on the screen into a part of the view's height, one for each
+// detail level of a material; material_choose_detail_pass compares the result with the limits of the
+// material's passes. At levels 1, 2 and 5 the size does not count. At level 6 it counts double while a
+// cutscene plays.
 // @retail 0x1beb0
 void material_detail_update_scales(void)
 {
@@ -208,7 +224,8 @@ void material_detail_update_scales(void)
         g_material_detail_scales[6] *= 2.0f;
 }
 
-// Sets a texture stage to border or wrap addressing and to point or linear filtering by two flags.
+// Sets the sampler states of a texture stage. Flag 1 gives border instead of wrap addressing, flag 2 point
+// instead of linear filtering. The flags are read through a pointer to match the original's code.
 // @retail 0x47ea0
 void texture_stage_set_sampler_flags(short stage, byte flags)
 {
@@ -246,8 +263,8 @@ extern byte *g_render_globals_definition;
 bool texture_stage_try_typed_bitmap(short stage, long tag, long fallback, short fallback_index, short index);
 bool texture_stage_try_tag_bitmap(long tag, short stage, short index);
 
-/* sets a texture stage's bitmap from the tag (or the default one), then its
-   sampler states unless the bitmap call reports a skip */
+/* Sets the bitmap of a texture stage from a tag, or the default bitmap for NONE, and then the sampler states.
+   Returns true, and leaves the sampler states alone, while the bitmap is not loaded. */
 // @retail 0x47fd0
 bool texture_stage_set_bitmap(long tag, short stage, short index, byte flags)
 {

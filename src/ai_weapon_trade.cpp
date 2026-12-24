@@ -1,13 +1,15 @@
+// @flags /O2 /Gr
+/* Tells the ai that an actor and a player have traded weapons. */
+
 #include "base_definitions.h"
 #include "globals.h"
-// @flags /O2 /Gr
 
-void __fastcall actor_on_weapon_trade(long arg_0, long arg_1, long arg_2, long arg_3);
+void __fastcall actor_on_weapon_trade(long actor_index, long old_weapon, long player_index, long new_weapon);
 
-// Notifies the actor of a weapon trade with a player if AI is active.
+// Lets the actor comment on the trade. new_weapon is NONE when the actor has got nothing in return.
 // @retail 0x1ca260
-void __stdcall ai_on_weapon_trade(long arg_0, long arg_1, long arg_2, long arg_3)
+void __stdcall ai_on_weapon_trade(long actor_index, long old_weapon, long player_index, long new_weapon)
 {
  if (g_ai_shared_state->active)
-  actor_on_weapon_trade(arg_0, arg_1, arg_2, arg_3);
+  actor_on_weapon_trade(actor_index, old_weapon, player_index, new_weapon);
 }

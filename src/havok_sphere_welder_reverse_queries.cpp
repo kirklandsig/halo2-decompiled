@@ -1,26 +1,25 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a second copy of havok_welder_reverse_closest_points's query: a
-// shape holding a tree of parts against the child of a wrapping shape, into
-// a collector of the nearest result; and a second copy of havok_welder_reverse_linear_cast's query.
+// The sphere welder handles closest point queries and linear casts with the collection first
+// by querying its child tree with the sphere first.
 #include "havok_wrapped_shape_queries.h"
 #include "havok_reversed_cast.h"
 #include "havok_flip_collectors.h"
 
 void __cdecl havok_tree_query_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
-// Finds closest points on the wrapped child with the sphere first and flips the contacts back.
+// The value argument points to the caller's collector. The wrapper swaps the bodies and reverses
+// the contact normal before passing on each point.
 // @retail 0x2facf0
 void __cdecl havok_sphere_welder_reverse_proximity(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, long value)
 {
-	/* the caller's collector, wrapped in the one that turns what the
-	   swapped query finds back (retail table 0x412970) */
+	/* The point collector uses the table at 0x412970 in the original. */
 	c_havok_flip_point_collector collector((c_havok_collision_point_collector *)value);
 	s_havok_child_query_body child(a, a->placement, (s_havok_child_shape_wrapper const *)a->shape);
 	havok_tree_query_closest_points(b, &child, input, &collector);
 }
 
-// a second copy of havok_welder_reverse_linear_cast: the query with the first side replaced by the
-// child of the shape that wraps it, and the two sides the other way round
+// The cast runs in the opposite direction. Both collectors use the original direction to report hits
+// in the caller's frame.
 // @retail 0x2fad70
 void __cdecl havok_sphere_welder_reverse_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {

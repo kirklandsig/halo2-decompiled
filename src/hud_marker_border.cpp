@@ -1,10 +1,15 @@
 // @flags /O1 /Oi /Gr /arch:SSE
+// A HUD marker can frame one or two icons above its pointer. The frame leaves a gap
+// for the pointer in the middle of its bottom edge.
+
 #include "base_definitions.h"
 #include "hud_marker_icons.h"
 #include "globals.h"
 #include "view_context_storage.h"
 
-// Draws corners and edges around one or two onscreen icons, leaving a gap below for the pointer.
+// The b1 flag requests a border and b0 keeps it from fading. Only onscreen markers get a border.
+// The pointer height supplies the vertical offset. Each icon gets 32 scaled pixels of width,
+// but the border stays two pixels thick.
 // @retail 0x24f0fc
 void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placement const *placement, real offset, long count)
 {
@@ -29,12 +34,14 @@ void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placeme
 	g_interface_draw_inputs.secondary_marker_color = *(point3f const *)&list->secondary_color;
 	g_interface_draw_inputs.value18 = 0.0f;
 	g_interface_draw_inputs.marker_fill_fraction = list->fill_fraction;
+	// The repeated test of hidden matches the original's code.
 	if (list->b0)
 		g_interface_draw_inputs.marker_opacity = g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * list->alpha;
 	else if (placement->hidden)
 		g_interface_draw_inputs.marker_opacity = 0.0f;
 	else
 		g_interface_draw_inputs.marker_opacity = (1.0f - placement->fade) * g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * list->alpha;
+	// The top half of the bitmap supplies all four corners. The bottom half supplies the edges.
 	box2f bounds;
 	bounds.x0 = 0.0f;
 	bounds.x1 = 1.0f;

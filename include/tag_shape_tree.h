@@ -1,3 +1,6 @@
+// The tree shape of a physics model tag: a list of child shapes and the tree that finds the children a query
+// touches. physics_model_construct_shapes (src/physics_model_shapes.cpp) constructs it inside the tag.
+
 #ifndef TAG_SHAPE_TREE_H
 #define TAG_SHAPE_TREE_H
 
@@ -11,7 +14,8 @@ struct s_surface_key_array;
 struct c_query_transform;
 struct s_query_bounds;
 
-// The tag builder resolves the child key and installs the tree's code.
+// In the tag as it is loaded, child_key names the list of children. The constructor with arguments replaces
+// it with a pointer to the list and sets the tree's code. The one without arguments keeps both as they are.
 struct c_shape_tree_members : c_model_shape
 {
 	union

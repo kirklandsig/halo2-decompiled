@@ -1,3 +1,7 @@
+// @flags /O1 /Oi /Gr
+/* The screen that writes an Xbox Live message, with a text and a voice recording, and sends it to the chosen
+   players. The message is a friend request, a clan or game invitation, or a plain message. */
+
 #include <string.h>
 #include "base_definitions.h"
 #include <xtl.h>
@@ -8,11 +12,6 @@
 #include "window_channels.h"
 #include "online_message_entries.h"
 #include "xbox_live_message_send_screen.h"
-
-// @flags /O1 /Oi /Gr
-
-/* XBOX_LIVE_MESSAGE_SEND_SCREEN.CPP: the screen that writes an Xbox Live
-   message (text and voice) and sends it to the chosen players */
 
 struct s_message;
 void screen_parameters_initialize(s_message *message, word a, dword *id, short b, long c, long d, long e);
@@ -36,13 +35,13 @@ long online_message_send_to_users(s_state_block *block, long controller_index, X
 long online_message_send_to_gamertag(s_state_block *block, long controller_index, const char *gamertag);
 c_ui_screen *__stdcall voice_message_record_screen_load(s_screen_parameters *parameters);
 
-/* the voice message being recorded: its size, data and length (the voice
-   recording screen fills them in) */
+/* the voice message being recorded: its size in bytes, its data and its length in milliseconds, which the
+   voice recording screen fills in */
 dword g_voice_message_size;
 byte g_voice_message_data[0x499a];
 dword g_voice_message_length;
 
-/* makes the screen for a message of this type */
+/* Makes the screen for a message of a type and puts it in its window. to_gamertag sends to a typed name. */
 // @retail 0x2b8045
 c_ui_screen *xbox_live_message_send_screen_new(s_screen_parameters *parameters, long type, bool to_gamertag)
 {
@@ -58,7 +57,7 @@ c_ui_screen *xbox_live_message_send_screen_new(s_screen_parameters *parameters, 
 	return screen;
 }
 
-/* the screen's load procedures, one per type and recipient */
+/* The screen's load procedures: one for each type, and for types 1 and 2 another one for a typed name. */
 // @retail 0x2b8099
 c_ui_screen *__stdcall xbox_live_message_send_screen_load_type1(s_screen_parameters *parameters)
 {
@@ -95,7 +94,7 @@ c_ui_screen *__stdcall xbox_live_message_send_screen_load_type4(s_screen_paramet
 	return xbox_live_message_send_screen_new(parameters, 4, false);
 }
 
-/* the load procedure that makes this screen again */
+/* Returns the load procedure that makes this screen again. */
 // @retail 0x2b80f9
 screen_load_proc c_xbox_live_message_send_screen::get_load_proc()
 {
@@ -120,7 +119,6 @@ screen_load_proc c_xbox_live_message_send_screen::get_load_proc()
 	return 0;
 }
 
-/* the screen, with the list as its menu */
 // @retail 0x2b8143
 c_xbox_live_message_send_screen::c_xbox_live_message_send_screen(long a, long b, word user_flags) :
 	c_screen_with_menu(0xd7, a, b, user_flags, &list),
@@ -133,6 +131,7 @@ c_xbox_live_message_send_screen::c_xbox_live_message_send_screen(long a, long b,
 // @retail 0x2b8186 deleting c_xbox_live_message_send_screen
 // @retail 0x2b81a4 destructor c_xbox_live_message_send_screen
 
+/* Swallows all input once the message is sent. */
 // @retail 0x2b81b9
 bool c_xbox_live_message_send_screen::v10(s_widget_event *event)
 {
@@ -141,6 +140,8 @@ bool c_xbox_live_message_send_screen::v10(s_widget_event *event)
 	return c_ui_screen::v10(event);
 }
 
+/* Updates the title, the text and the recording's meter, which is full at 15 seconds. Once the message is
+   sent, the screen closes when the online task has ended. */
 // @retail 0x2b81cb
 void c_xbox_live_message_send_screen::v3()
 {
@@ -207,7 +208,7 @@ void c_xbox_live_message_send_screen::v3()
 	}
 }
 
-/* adds the send item, and the text and voice items when the user is online */
+/* Clears the last voice recording and adds the items. Only a user who may use voice gets text and voice. */
 // @retail 0x2b7b48
 c_xbox_live_message_send_list::c_xbox_live_message_send_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -239,7 +240,7 @@ c_xbox_live_message_send_list::c_xbox_live_message_send_list(word user_flags) :
 
 // @retail 0x2b7c6a deleting c_xbox_live_message_send_list
 
-/* frees the message block when it was not sent */
+/* Frees the message block if it was not sent. */
 // @retail 0x2b7c86
 c_xbox_live_message_send_list::~c_xbox_live_message_send_list()
 {
@@ -250,6 +251,7 @@ c_xbox_live_message_send_list::~c_xbox_live_message_send_list()
 	}
 }
 
+/* Makes the message block when the list is loaded. */
 // @retail 0x2b7cd8
 void c_xbox_live_message_send_list::v1()
 {
@@ -269,7 +271,7 @@ void c_xbox_live_message_send_list::v1()
 	((c_widget *)this)->c_widget::v9();
 }
 
-/* the items' texts */
+/* Sets an item's text. */
 // @retail 0x2b7d00
 void c_xbox_live_message_send_list::v20(c_ui_widget *widget, long index)
 {
@@ -284,7 +286,7 @@ void c_xbox_live_message_send_list::v20(c_ui_widget *widget, long index)
 	list_item_set_table_text(this, widget, table, 0, 3);
 }
 
-/* runs the chosen item, unless the message is already sent */
+/* Runs the chosen item, or only plays a sound if the message is already sent or nobody is logged on. */
 // @retail 0x2b7d40
 void c_xbox_live_message_send_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -312,7 +314,7 @@ void c_xbox_live_message_send_list::handle_item(s_controller_reference **control
 	}
 }
 
-/* lets the user write the text, starting from the default one */
+/* Opens the keyboard on the text, which starts as the default one if it is empty. */
 // @retail 0x2b7da6
 void c_xbox_live_message_send_list::open_text_editor(s_controller_reference **controller)
 {
@@ -329,7 +331,7 @@ void c_xbox_live_message_send_list::open_text_editor(s_controller_reference **co
 	virtual_keyboard_open((*controller)->controller_index, 0xe, text, 0x100);
 }
 
-/* opens the voice recording screen */
+/* Drops the last recording and opens the voice recording screen, if the controller's user can talk. */
 // @retail 0x2b7de4
 void xbox_live_message_send_record_voice(s_controller_reference **controller)
 {
@@ -357,7 +359,8 @@ void xbox_live_message_send_record_voice(s_controller_reference **controller)
 	}
 }
 
-/* sends the message */
+/* Sends the message to the opener's players, the typed name or the selected player. The online task then owns
+   the block, so the list forgets it. */
 // @retail 0x2b7e69
 void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 {
@@ -428,7 +431,7 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 	((c_xbox_live_message_send_screen *)get_screen())->sent = true;
 }
 
-/* the text a message of this type starts with */
+/* Sets the text a message of this type starts with. */
 // @retail 0x2b7fc5
 void c_xbox_live_message_send_list::set_default_text()
 {

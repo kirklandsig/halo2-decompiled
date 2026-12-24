@@ -1,3 +1,6 @@
+// The convex hull shape of the physics library: the points and planes of the hull, and the functions that
+// answer queries about its bounds, its support points and the rays that hit it.
+
 #ifndef CONVEX_HULL_SHAPE_H
 #define CONVEX_HULL_SHAPE_H
 
@@ -9,6 +12,7 @@ struct s_havok_hull_vertex_layout;
 struct s_havok_first_shape_vertex;
 struct s_havok_hull_coordinate_rows;
 
+// whether a ray hits the hull
 class c_havok_hull_ray_result
 {
 public:
@@ -18,7 +22,8 @@ public:
 	char value;
 };
 
-/* Placement reconstruction preserves the saved counts and capacities. */
+// The blocks of points. The constructor with a pointer leaves the count and the capacity as they are in
+// memory, because the shapes of a physics model are constructed on top of their saved data.
 struct s_shape_vertex_storage
 {
 	void *data;
@@ -28,6 +33,7 @@ struct s_shape_vertex_storage
 	s_shape_vertex_storage(void *storage) : data(storage) {}
 };
 
+// The planes of the hull; its constructors work in the same way.
 struct s_shape_plane_storage
 {
 	void *data;
@@ -36,8 +42,9 @@ struct s_shape_plane_storage
 	s_shape_plane_storage(void *storage) : data(storage) {}
 };
 
-// Four vertices share a block of x, y and z coordinates. Up to three
-// such blocks fit in the shape itself. The plane array follows the count.
+// The points lie in blocks of four: their x, their y and their z coordinates. inline_vertices has room for
+// three blocks in the shape itself. extent is half the size of the box around the points, and center its
+// middle.
 struct c_shape_array_members : c_model_shape
 {
 	float radius;

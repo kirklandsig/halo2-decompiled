@@ -1,9 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a description built with no owner, an
-// empty array that owns nothing and its flag set.
+// Entity and query volume descriptions share these defaults for the collision shape,
+// filter, broad phase type and property list.
 #include "havok_world_object_descriptions.h"
 
-// Describes the shape, broadphase type, collision filter and properties of a world object.
+// Broad phase type 1 identifies an entity. The high bit of the capacity marks the property
+// list as having no storage to free.
 // @retail 0x315b50
 s_havok_world_object_description::s_havok_world_object_description()
 {

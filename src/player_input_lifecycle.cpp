@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* PLAYER_INPUT_LIFECYCLE.CPP: a lifecycle callback (entry 10, dispose) */
+/* Sets up the preferences and states of the four gamepads when the game starts, and
+   clears them when it ends. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -8,7 +9,7 @@
 
 byte g_input_gamepad_globals[0x6f * 4];
 
-// Clears the gamepad preferences, button states, connection flags and input timer on shutdown.
+// Clears the preferences, button states and connection flags of the gamepads and the input timer.
 // @retail 0x217c20
 void player_input_clear_all(void)
 {
@@ -25,14 +26,14 @@ struct s_gamepad_preferences
 	bool unknown1b;
 };
 void input_preferences_set_defaults(s_gamepad_preferences *preferences);
-#if !GAME_BUILD // a field of the input record in the whole game (globals.h)
+#if !GAME_BUILD // in the PC version this is a field of g_input_gamepad_globals (globals.h)
 extern dword g_input_gamepad_change_grace_start_time;
 #endif
 
-/* retail calls the defaults routine, which sits in a translation unit built
-   without automatic inlining */
+/* Written this way to match the original's code: input_preferences_set_defaults is called, not expanded. */
 #pragma inline_depth(0)
-// Applies default settings to four gamepads, records connections and starts the input timer.
+
+// Gives the four gamepads their default settings, notes which are connected and starts the input timer.
 // @retail 0x217bc0
 void input_gamepad_state_initialize(void)
 {

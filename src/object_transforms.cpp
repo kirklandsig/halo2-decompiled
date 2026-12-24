@@ -1,3 +1,8 @@
+// @flags /O2 /Ob1 /arch:SSE /Gr
+/* Where an object is and how its nodes stand: its matrix in the world, its velocities, the clusters of the
+   map it is in, searches for objects near a point, and the step from an animation pose to the node matrices.
+   Also the defaults for placing a new object, and the two scripted lights. */
+
 #include "object_lifecycle.h"
 #include "object_tag_definitions.h"
 #include "base_definitions.h"
@@ -9,7 +14,6 @@
 #include <string.h>
 #include <xmmintrin.h>
 
-// @flags /O2 /Ob1 /arch:SSE /Gr
 #include "object_masks_storage.h"
 #include "slot_handler.h"
 #include "sample_mask_storage.h"
@@ -18,6 +22,11 @@
 #include "partition_colliding_storage.h"
 #include "partition_noncolliding_storage.h"
 
+/* An object as this file reads it. The object ends in blocks of varying size, reached through offsets from
+   its start, NONE when it has no such block: at +0x10e the orientations it blends from, at +0x112 its node
+   orientations, at +0x116 its node matrices and at +0x12a its animation state. Bits of the flags at +0x04:
+   9: it is among the collidable objects of a cluster; 10: it is mirrored; 29: its node orientations are left
+   alone instead of being animated; 30: some of its nodes were skipped when it was last animated. */
 struct s_object_transform_view
 {
 	long definition_index;
@@ -45,7 +54,8 @@ int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const
 
 inline transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
 
-// Builds an object's matrix in the world from its position and axes and the parent node it is on.
+// Builds an object's matrix in the world from its position and axes and the parent node it is on. The
+// object's scale and mirroring are not in it; object_build_root_matrix handles those.
 // @retail 0xba160
 transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix)
 {
@@ -81,6 +91,7 @@ struct s_velocity_object_header
 
 void simulation_entity_mark_changed(long index, dword mask);
 
+// Stores the velocities that are given and returns the update flags for them: 0x10 linear, 0x20 angular.
 static __forceinline dword object_velocity_write(s_velocity_object *object, vector3f const *linear, vector3f const *angular)
 {
     dword mask = 0;
@@ -97,7 +108,8 @@ static __forceinline dword object_velocity_write(s_velocity_object *object, vect
     return mask;
 }
 
-// Stores an object's linear and angular velocity and marks them for sending over the network.
+// Stores an object's linear and angular velocity, either of which may be NULL to stay as it is, and marks
+// them for sending over the network unless skip_update is set.
 // @retail 0xb7740
 void object_store_velocities(long object_index, vector3f const *linear_velocity,
 	vector3f const *angular_velocity, bool skip_update)
@@ -158,6 +170,7 @@ void __stdcall object_physics_add_to_world(long object_index)
 	object[0xc0] |= 0x40;
 }
 
+/* an attachment in an object's definition; value is its marker name */
 struct s_object_named_value
 {
 	byte unknown00[8];
@@ -165,6 +178,7 @@ struct s_object_named_value
 	byte unknown0c[0x18 - 0xc];
 };
 
+/* the attachments block of an object's definition */
 struct s_object_named_values
 {
 	byte unknown00[0x94];
@@ -204,7 +218,8 @@ struct s_object_link_entry
 	long next;
 };
 
-// Returns the next cluster of a walk over the clusters an object is in, or -1.
+// Returns the next cluster of a walk over the clusters an object is in, or -1. Like the other
+// walks here, it loads the following entry into the cache ahead of time.
 // @retail 0xb8b20
 short object_cluster_walk_advance(s_object_link_iterator *iterator)
 {
@@ -269,10 +284,6 @@ void object_build_cluster_record(long object_index, s_object_partition_record_ab
 	record->radius = object->radius;
 }
 
-
-
-
-
 void cluster_partition_update_payload(s_cluster_partition *partition, long reference_index, long data_index, long payload_size, void const *payload);
 
 inline void object_refresh_cluster_record(long object_index);
@@ -287,12 +298,12 @@ void object_refresh_cluster_record(long object_index)
     {
         s_object_partition_record_ab record;
         object_build_cluster_record(object_index, &record);
-        // The existing whole partition storage has the same three-pointer layout.
         cluster_partition_update_payload((s_cluster_partition *)&g_partition_colliding_storage,
             *(long *)((byte *)object + 0x60), object_index, sizeof(record), &record);
     }
 }
 
+/* one object in the list of a cluster, with the record kept for it there */
 struct s_partition_object_link_ab
 {
 	long salt;
@@ -301,6 +312,7 @@ struct s_partition_object_link_ab
 	s_object_partition_record_ab record;
 };
 
+/* the record of an object in a cluster (s_object_partition_record_ab) as the walks return it */
 struct s_object_cluster_reference
 {
 	byte type;
@@ -315,6 +327,7 @@ struct s_object_cluster_iterator
 	long next;
 };
 
+// Returns the object a walk over the objects of a cluster is at, with its record, and moves the walk on.
 static __forceinline long object_cluster_next_ab(s_record_pool *array, s_object_cluster_iterator *iterator, s_object_cluster_reference **record)
 {
 	long result;
@@ -352,7 +365,7 @@ long cluster_next_collidable_object(s_object_cluster_reference **record, s_objec
     return object_cluster_next_ab((s_record_pool *)g_partition_colliding_storage.data_references, iterator, record);
 }
 
-// Starts a walk over the objects without a collision model in a cluster and returns the first, or -1.
+// Starts a walk over the objects without collision in a cluster and returns the first, or -1.
 // @retail 0xb8a10
 long cluster_first_noncollidable_object(long cluster_index, s_object_cluster_reference **record, s_object_cluster_iterator *iterator)
 {
@@ -360,6 +373,7 @@ long cluster_first_noncollidable_object(long cluster_index, s_object_cluster_ref
 	return object_cluster_next_ab((s_record_pool *)g_partition_noncolliding_storage.data_references, iterator, record);
 }
 
+/* the data an object is created from (0xc4 bytes) */
 struct s_placement_defaults_ab
 {
 	long tag_index;
@@ -405,7 +419,8 @@ s_object *object_try_get(long object_index, dword type_mask);
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
-// Fills the data for creating an object with defaults, taking team and player from the source object.
+// Fills the data for creating an object with defaults. object_index is the object that creates it, or NONE: a
+// biped or vehicle passes on its team and player. Without an owner the owner fields are NONE.
 // @retail 0xb7930
 void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner)
 {
@@ -453,6 +468,7 @@ void object_placement_set_defaults(void *data, long tag_index, long object_index
 	placement->has_location = 0;
 }
 
+/* an object type definition: where the scenario keeps the placements of the type (offsets into g_scenario) */
 struct s_scenario_type_ab
 {
 	byte unknown00[0xa];
@@ -469,7 +485,8 @@ struct s_scenario_block_ab
 
 #define SCENARIO_TYPE_AB(type) ((s_scenario_type_ab *)g_object_type_definition_table[type])
 
-// Finds the scenario's placement entry that an identifier names, and its index, or NULL.
+// Finds the scenario's placement entry that an identifier names, and its index, or NULL. Only identifiers of
+// source 0 and 1 name a placement.
 // @retail 0xb7a40
 void *__stdcall scenario_find_placed_object(s_scenario_identifier_ab const *identifier, long *index_out)
 {
@@ -517,7 +534,8 @@ static inline void identity_transform_ab(transform4x3f *matrix)
     matrix->position.z = 0.0f;
 }
 
-// Builds a matrix from position, axes, scale and mirroring, below a parent matrix if there is one.
+// Builds a matrix from position, axes, scale and mirroring, below a parent matrix if there is one. The
+// parent's scale only moves the object: its size and mirroring do not pass to the object.
 // @retail 0xbdc40
 void object_build_root_matrix(point3f const *position, vector3f const *forward, vector3f const *up, real scale, bool mirrored, transform4x3f const *parent, bool parent_mirrored, transform4x3f *out)
 {
@@ -528,7 +546,7 @@ void object_build_root_matrix(point3f const *position, vector3f const *forward, 
     translation.position = *position;
     rotation.scale = 1.0f;
     rotation.forward = *forward;
-    vector3f const *f = forward; /* the first row reads the forward axis through its own pointer */
+    vector3f const *f = forward; /* Written this way to match the original's code. */
     rotation.left.i = up->j * f->k - f->j * up->k;
     rotation.left.j = forward->i * up->k - up->i * forward->k;
     rotation.left.k = forward->j * up->i - forward->i * up->j;
@@ -589,9 +607,10 @@ void object_build_root_matrix(point3f const *position, vector3f const *forward, 
 #include "cluster_marks_storage.h"
 short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters);
 
-/* collects up to maximum_count objects of the masked types whose bounding
-   spheres meet the sphere at position: the colliding and the noncolliding
-   cluster lists of every cluster the sphere reaches, each object once */
+/* Collects the objects whose bounding spheres meet the sphere at position, each once, and returns their
+   number; it stops when maximum_count are found. Bit 0 of mask asks for the collidable objects and bit 1 for
+   the others; type_mask has one bit for each object type; 0 means all in both. Only the clusters the sphere
+   reaches from the one in location are searched, at most 512, and with a radius of 0 only that one. */
 // @retail 0xbb050
 short __stdcall objects_search_by_radius(long mask, dword type_mask, void const *location, point3f const *position, real radius, long *objects, short maximum_count)
 {
@@ -686,9 +705,8 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 struct s_render_model_default_nodes;
 bool __stdcall object_find_named_value(long object_index, long name, real *value);
 
-/* a walk over the graph's block at +0x44 (the shape of the block +0x3c
-   iterator s_graph_iterator3c): the current element's animation, the name
-   its value is read under and how that value is applied */
+/* a walk over the function animations of an animation graph: the current animation, the name of the object
+   value that drives it, and how (kind 0: the value picks the frame; kind 1: the value is the weight) */
 struct s_graph_iterator44
 {
 	c_animation_in_graph animation_id;
@@ -698,8 +716,9 @@ struct s_graph_iterator44
 	short next_index;
 };
 
-/* samples each animation of the state's graph block +0x44 into the
-   orientations, positioned by an object value or by the game time */
+/* Adds to the orientations the animations of the graph that a named value of the object drives. The value
+   either picks the frame (0 the first, 1 the last), or is the weight of an animation that repeats by the game
+   time; the object index is added to that time, so objects of one kind do not move in step. */
 // @retail 0xbd970 standard
 void __stdcall object_apply_function_animations(long object_index, s_render_model_default_nodes *render_model, s_animation_state *state, long node_mask, long node_count, byte *orientations)
 {
@@ -748,7 +767,8 @@ void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
 quaternionf *quaternion_from_matrix3x3(matrix3x3 const *matrix, quaternionf *out);
 void orientation_from_matrix4x3(transform4x3f const *matrix, rigid_transform_scaled *out);
 
-// Turns an object's node matrices back into orientations relative to each node's parent.
+// Turns an object's node matrices back into orientations relative to each node's parent, so that an animation
+// can go on from where physics left the nodes. node_mask is a bit vector of the nodes to do; 0 means all.
 // @retail 0xbfa40
 void object_orientations_from_matrices(long object_index, long node_mask)
 {
@@ -806,7 +826,8 @@ struct s_blend_counter;
 void animation_blend_node_orientations(s_blend_counter const *p, long count, dword const *mask, s_blend_orientation const *targets,
     s_blend_orientation *orientations);
 
-// Samples an object's animation and overlays into node orientations and blends from the last pose.
+// Samples an object's animation and function animations into node orientations, lets its types adjust them,
+// and blends from the last pose while a blend is on. node_mask is a bit vector of nodes; 0 means all.
 // @retail 0xbdb60
 void object_sample_animation_pose(long object_index, s_render_model_default_nodes *render_model, s_animation_state *state,
     long node_mask, long node_count, byte *orientations)
@@ -845,7 +866,8 @@ bool __stdcall havok_object_apply_impulse(long object_index, long node_index, po
 void object_wake_with_parents(long object_index);
 void object_request_late_update(long object_index);
 
-// Applies an impulse at a point of an object, wakes it and stores the velocities that result.
+// Applies an impulse at a point of an object, wakes it and stores the velocities that result. The object that
+// moves and is woken is the root of the objects the hit one is attached to.
 // @retail 0xb7880
 void __stdcall object_apply_impulse(long object_index, long node_index, point3f const *point,
     vector3f const *impulse, vector3f const *angular_impulse)
@@ -872,7 +894,8 @@ bool __stdcall object_set_placement(long object_index, point3f const *position, 
 void __stdcall object_request_deletion(long object_index);
 void object_wake_with_parents(long object_index);
 
-// Moves an object to a position, forward and up, and deletes it when it cannot be placed there.
+// Moves an object to a position, forward and up, each of which may be NULL to stay as it is, and deletes it
+// when it cannot be placed there. A network client (mode 4) keeps its copies of the host's objects.
 // @retail 0xb75a0
 inline void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
     s_location const *location, bool unknown)
@@ -924,14 +947,13 @@ void unit_eyes_look_at_target(long object_index, dword const *node_mask, long co
 void __stdcall matrix4x3_to(transform4x3f *out, rigid_transform_scaled const *orientation);
 
 
-/* samples and overlays an object's node orientations and rebuilds its matrices, when it has any */
-// Single exit; the awake test through 0xbfc90 and the bit-30 clear through 0xbfe20; the bit-29 and +0x34b tests
-// read the object again through its header, as retail does; `result` ahead of the header, `model` ahead of `state`,
-// `sample` ahead of the mask copy and `final_matrices` after it, and the render node count read in the loop test. Each
-// is needed for the match (any one undone scores 3 to 280).
 bool object_is_settling_after_creation(long object_index);
 void dword_flag_set(dword *flags, long bit, bool value);
-// Samples nodes skipped before and adds a unit's overlays, and returns the matrices to draw with.
+// Returns the node matrices to draw an object with. When a model section about to be drawn needs nodes that
+// object_nodes_build_from_pose skipped, they are sampled now, into input_matrices. A unit's overlay
+// animations are added to a copy in g_matrices_storage, so they show on screen only. The nodes parameter
+// holds the section drawn for each region of the model, 0xff for none.
+// The object is read again through its header in places to match the original's code.
 // @retail 0xbd610
 transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_index, byte const *nodes,
 	transform4x3f const *input_matrices)
@@ -1010,7 +1032,8 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 }
 
 #include <math.h>
-/* the point and direction scripted_lighting_set_secondary_light sets in the list at g_object_globals */
+/* The scripted lights are part of the object globals: at +0x1c lies the lighting that all objects set to use
+   scripted lighting are drawn with. This view shows the secondary light in it. */
 struct s_scripted_secondary_light
 {
 	byte unknown00[0x54];
@@ -1025,8 +1048,8 @@ PRIVATE __forceinline void vector3f_negate(vector3f const *vector, vector3f *res
 	result->k = 0.0f - vector->k;
 }
 
-/* sets the direction to the reverse of the one two angles in degrees give,
-   and sets the point */
+/* Sets the secondary scripted light. a and b are a pitch and a yaw in degrees, and the reverse of the
+   direction they give is stored; c, d and e are the light's color, kept in the field called point. */
 // @retail 0xbc070
 void __stdcall scripted_lighting_set_secondary_light(real a, real b, real c, real d, real e)
 {
@@ -1041,7 +1064,7 @@ void __stdcall scripted_lighting_set_secondary_light(real a, real b, real c, rea
 }
 
 
-/* the second point and direction scripted_lighting_set_primary_light sets in the same list */
+/* the primary scripted light in the same lighting; its color, too, is in the field called point */
 struct s_scripted_primary_light
 {
 	byte unknown00[0x28];
@@ -1054,8 +1077,8 @@ struct s_scripted_primary_light
 	short unknown6c;
 };
 
-/* the same for the second direction, which it also copies to 0x28; sets the
-   floats at 0x34 and 0x38 to 0.8 and the word at 0x6c to NONE */
+/* Sets the primary scripted light from the same values. Its direction is also the one kept in direction_copy,
+   with a length and a shadow intensity of 0.8. */
 // @retail 0xbbfc0
 void __stdcall scripted_lighting_set_primary_light(real a, real b, real c, real d, real e)
 {
@@ -1077,12 +1100,11 @@ void havok_object_set_velocity(long object_index, void *linear, void *angular, b
 void __stdcall object_set_physics_at_rest(long object_index, bool disabled);
 void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
 
-
-
 #if 1
 #include "animation_state.h"
 #include "quaternion_and_segment_math.h"
 
+// Bit 0 is set when g_sample_mask_storage is first needed.
 dword g_object_animation_sample_mask_initialized;
 extern real_quaternion_transform *g_real_math_identity_transform;
 void __stdcall havok_component_update_node_matrices(byte *component, dword *mask, real amount);
@@ -1106,7 +1128,10 @@ void __stdcall matrix4x3_to(transform4x3f *out, rigid_transform_scaled const *or
 bool simulation_object_get_smoothed_position(long index, vector3f *position);
 bool simulation_object_get_smoothed_orientation(long index, vector3f *up, vector3f *forward);
 
-// Computes an object's node matrices from its animation pose, placement and parent, except physics nodes.
+// Computes an object's node matrices from its animation pose, placement and parent. Nodes that physics moves
+// get their matrices from the physics bodies instead, and a biped whose ragdoll has come to rest (2 at
+// +0x34b) keeps all its matrices. Nodes in the model's mask at +0xa4 are not animated here; flag 30 of the
+// object notes that, and object_nodes_complete_for_rendering samples them when they are drawn.
 // @retail 0xbd090
 void __stdcall object_nodes_build_from_pose(long object_index)
 {
@@ -1197,7 +1222,8 @@ void __stdcall object_nodes_build_from_pose(long object_index)
                     point3f position_result;
                     if (simulation_object_get_smoothed_position(object_index, (vector3f *)&position_result)) position = position_result;
                     vector3f forward_result, up_result;
-                    // simulation_object_get_smoothed_orientation's first output vector goes to the one read from +0x70
+                    // The function calls its first result up and its second forward, but the first is used as
+                    // the forward axis here.
                     if (simulation_object_get_smoothed_orientation(object_index, &forward_result, &up_result))
                     {
                         forward = forward_result;
@@ -1239,7 +1265,6 @@ void __stdcall object_nodes_build_from_pose(long object_index)
     }
 }
 #endif
-
 
 __declspec(align(16)) s_orientations_storage g_orientations_storage;
 

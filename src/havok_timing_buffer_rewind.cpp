@@ -1,9 +1,8 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): copies one library setting over another.
+// Havok reuses the timing buffer by moving the write cursor back to the start without erasing the marks.
 
 #include "havok_timing_buffer.h"
 
-// Sets the write position of the timing marks back to the start of their buffer.
 // @retail 0x2d8890
 void __cdecl havok_timing_buffer_clear()
 {

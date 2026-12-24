@@ -1,21 +1,19 @@
 // @flags /O2 /GL-
-/* HAVOK_PAGE_POOL_ALLOCATOR.CPP: Havok's pool memory (c_havok_page_pool_allocator,
-   vtable 0x457620; havok_memory_pools.h). Blocks up to 0x2000 bytes come from
-   per-size-class free lists, refilled from 0x2000-byte pages; each block
-   handed out by allocate or allocate_aligned carries a 16-byte header */
+/* Havok pools blocks of up to 8192 bytes on free lists grouped by size.
+   Small blocks share pages across size classes. Larger blocks use a page per batch. */
 
 #include "base_definitions.h"
 #include "havok_memory_pools.h"
 #include "havok_text_stream.h"
 
-/* frees a block too large for the pool (havok_pool_on_oversized_free jumps to 0x1edf40's int 3 in retail) */
+/* The default handler for an oversized free triggers a breakpoint. */
 void __cdecl havok_pool_on_oversized_free(void *address)
 {
 	__asm int 3
 }
 void (__cdecl *g_havok_pool_oversized_free_handler)(void *address) = havok_pool_on_oversized_free;
 
-/* the pool keeps no statistics: says so on the stream */
+/* The text report says statistics are disabled even though method7 returns pool counters. */
 // @retail 0x22c720
 void c_havok_page_pool_allocator::method6(long unknown)
 {
@@ -23,7 +21,7 @@ void c_havok_page_pool_allocator::method6(long unknown)
 		"Statistics are disabled, please enable them in hkbase/config/hkConfigMemoryStats.h\n");
 }
 
-/* a block with a header: its size, its memory class and a marker */
+/* A 16-byte header before the returned address holds a marker, the requested size and the memory class. */
 // @retail 0x22c740
 void *c_havok_page_pool_allocator::allocate(long size, long memory_class)
 {
@@ -46,7 +44,8 @@ void c_havok_page_pool_allocator::deallocate(void *address)
 	deallocate16(header, header[1] + 16, header[2]);
 }
 
-/* as allocate, aligned; the header's last word is the block's offset */
+/* The stored size includes the alignment allowance. The last header word gives the byte offset
+   from the original block to the aligned address so deallocate_aligned can recover the block. */
 // @retail 0x22c7b0
 void *c_havok_page_pool_allocator::allocate_aligned(long alignment, long size, long memory_class)
 {
@@ -72,12 +71,8 @@ void c_havok_page_pool_allocator::deallocate_aligned(void *address)
 	deallocate16((char *)address - header[-1], header[-3] + 16, header[-2]);
 }
 
-/* takes a block from its size class's free list; an empty list gets the
-   rest of the current page (up to 0x100 bytes of blocks) or, for a large
-   class, a whole new page */
-// a block of a size class whose free list is empty: cut from the current
-// page (the rest of a small class's share going to its free list) or from a
-// fresh page; none when the pages are used up
+/* Take one block and put the rest of the batch on the free list. Stop once the batch covers
+   256 bytes or the next block would reach the page limit. The last 64 bytes stay unused. */
 static __forceinline void *havok_pool_refill_small_class(c_havok_page_pool_allocator *pool, long size_class)
 {
 	long class_size;
@@ -122,6 +117,7 @@ static __forceinline void *havok_pool_refill_small_class(c_havok_page_pool_alloc
 	return result;
 }
 
+/* Split a fresh page among blocks of one size and return the first block. */
 static __forceinline void *havok_pool_refill_large_class(c_havok_page_pool_allocator *pool, long size_class)
 {
 	long class_size;
@@ -150,6 +146,8 @@ static __forceinline void *havok_pool_refill_large_class(c_havok_page_pool_alloc
 	return 0;
 }
 
+/* Requests up to 512 bytes use the small size table. Larger requests use 1024-byte steps.
+   If all 118 pages are taken and a refill fails, the in-use count still includes the request. */
 // @retail 0x22c830
 void *c_havok_page_pool_allocator::allocate16(long size, long memory_class)
 {
@@ -176,7 +174,8 @@ void *c_havok_page_pool_allocator::allocate16(long size, long memory_class)
 	}
 	return 0;
 }
-/* returns a block to its size class's free list */
+
+/* A freed block holds the link to the next free block in its first word. */
 // @retail 0x22ca00
 void c_havok_page_pool_allocator::deallocate16(void *address, long size, long memory_class)
 {
@@ -202,7 +201,8 @@ void c_havok_page_pool_allocator::deallocate16(void *address, long size, long me
 	}
 }
 
-/* fills four longs: the pages' size, the bytes in use, and two counters */
+/* The four results are total page bytes including overhead, bytes in use rounded to class sizes,
+   and the last two pool counters. */
 // @retail 0x22ca70
 void c_havok_page_pool_allocator::method7(long unknown)
 {

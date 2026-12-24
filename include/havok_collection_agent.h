@@ -1,8 +1,8 @@
 #ifndef HAVOK_COLLECTION_AGENT_H
 #define HAVOK_COLLECTION_AGENT_H
-// Havok (third-party physics library): a list of child objects, each kept
-// with its key, for a shape that hands out its children by key (constructor
-// 0x2ec680, refresh havok_collection_agent_update_filter).
+// Havok (third-party physics library): the collision agent of a shape collection and another shape. An agent
+// is what the library keeps for a pair of shapes from one query to the next; this one keeps an agent for each
+// child of the collection.
 #include <xmmintrin.h>
 #include "havok_shape_list_agent.h"
 
@@ -12,7 +12,7 @@ struct s_havok_collection_child_buffer
 	__m128 storage[16];
 };
 
-// a shape holding children it hands out by key
+// a shape collection, which hands out its children by key; next_key gives -1 after the last one
 class c_havok_keyed_shape_collection
 {
 public:
@@ -38,7 +38,7 @@ struct s_havok_keyed_child_agent
 	c_havok_list_child_agent *child;
 };
 
-// an array that starts out in the room for four children held inside it
+// an array of child agents with room for four inside it, which takes memory from the allocator only for more
 struct s_havok_keyed_agent_array
 {
 	ELEMENTS_2D91D0_MEMBERS(s_havok_keyed_child_agent)
@@ -50,7 +50,7 @@ struct s_havok_keyed_agent_array
 		size = 0;
 		capacity_and_flags = 0x80000004;
 	}
-	// a new last element, the array grown first when full
+	// adds an element at the end and returns it for the caller to fill
 	s_havok_keyed_child_agent &added_slot()
 	{
 		if (size == (capacity_and_flags & 0x7fffffff))
@@ -74,25 +74,21 @@ struct s_havok_keyed_agent_array
 	}
 };
 
-// the two sides of a query and what the queries fill in (havok_collection_agent_cleanup's file and
-// 0x2ec820's)
+// The two sides of a query and what a query fills in. havok_collection_queries.cpp and
+// havok_collection_swapped_agent.cpp define them.
 struct s_havok_collection_query_side;
 struct s_havok_early_out_collector;
 struct s_havok_collection_contact_output;
 struct s_havok_collection_cast_query;
 
-// Retail's table 0x412b60 (verified at 0x412b60): the deleting destructor
-// (0x2eca20), the four queries passed on to the object of every child
-// (havok_collection_agent_penetrations, havok_collection_agent_closest_points, havok_collection_agent_linear_cast, havok_collection_agent_collect_contacts), the collection's shared release
-// (havok_collection_agent_cleanup, also slot 5 of the multisphere agents' tables), the shared
-// "not symmetric" answer (0x2fe820) and the refresh (havok_collection_agent_update_filter).
+// The agent for a shape collection as the first shape. It passes each query on to the agents of its children,
+// with the child in place of the collection. manager is the contact manager that all of them share.
 class c_havok_collection_agent : public c_havok_collection_agent_base
 {
 public:
 	s_havok_keyed_agent_array children;
 
-	// the index of the child kept with the key, or -1 (the count read once,
-	// the children reached through the list)
+	// the index of the entry kept for the key, or -1
 	long index_of_key(long key) const
 	{
 		long const count = children.size;
@@ -106,12 +102,13 @@ public:
 		return -1;
 	}
 
-	c_havok_collection_agent(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context, long arg_3);
+	c_havok_collection_agent(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context, long manager);
 
-	virtual void havok_collection_agent_penetrations(s_havok_collection_query_side const *body, s_havok_collection_query_side const *arg_1, void const *arg_2, s_havok_early_out_collector *collector);
-	virtual void havok_collection_agent_closest_points(s_havok_collection_query_side const *body, s_havok_collection_query_side const *arg_1, void const *arg_2, void *arg_3);
-	virtual void havok_collection_agent_linear_cast(s_havok_collection_query_side const *body, s_havok_collection_query_side const *arg_1, s_havok_collection_cast_query const *arg_2, void *arg_3, void *arg_4);
-	virtual void havok_collection_agent_collect_contacts(s_havok_collection_query_side const *body, s_havok_collection_query_side const *arg_1, void const *arg_2, s_havok_collection_contact_output *arg_3);
+	virtual void havok_collection_agent_penetrations(s_havok_collection_query_side const *body, s_havok_collection_query_side const *other, void const *input, s_havok_early_out_collector *collector);
+	virtual void havok_collection_agent_closest_points(s_havok_collection_query_side const *body, s_havok_collection_query_side const *other, void const *input, void *collector);
+	// start_collector may be 0; it takes the closest points at the start of the path
+	virtual void havok_collection_agent_linear_cast(s_havok_collection_query_side const *body, s_havok_collection_query_side const *other, s_havok_collection_cast_query const *query, void *collector, void *start_collector);
+	virtual void havok_collection_agent_collect_contacts(s_havok_collection_query_side const *body, s_havok_collection_query_side const *other, void const *input, s_havok_collection_contact_output *contact_output);
 	virtual void cleanup();
 	virtual void is_symmetric(bool *result) { *result = false; }
 	virtual void havok_collection_agent_update_filter(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context);

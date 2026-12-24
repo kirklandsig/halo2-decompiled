@@ -1,9 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* SIMULATION_OBJECT_CORRECTION_CHOICE.CPP: the destructor of a reference object (vtable 0x452c1c)
-   whose enable/disable virtual is the library's c_a::v2 (0x2d7240), over a
-   base (vtable 0x452c30) that frees itself to the allocator at g_havok_memory_allocator with
-   the size it keeps in its first word; and simulation_object_choose_correction, which selects how an
-   object updates toward a target position */
+/* How an object is brought to a position that came over the network: at once, by its physics, or not at all.
+   The file also has the destructor of the counted objects that the physics shapes are built on, one of which
+   is needed here for a single test. */
 
 #include "base_definitions.h"
 #include "bit_vector.h"
@@ -11,17 +9,16 @@
 #include "havok_bsp_surface_keys.h"
 #include "counted_reference_objects.h"
 
-// Provides naming and type information for objects that carry an allocation size and reference count.
 // @retail 0xa9f20 deleting c_reference_object
 
-// Provides naming and type information for objects that carry an allocation size and reference count.
+// Takes the object out of the registry of names if it has a name (bit 15 of the flags).
 // @retail 0xdc370
 c_reference_object::~c_reference_object()
 {
     if (flags & 0x8000)
     {
         flags &= 0x7fff;
-        /* the same object as the library's c_a, whose virtual retail calls directly */
+        // c_a is the same class under another name. The direct call matches the original's code.
         ((c_a *)(void *)this)->c_a::v2(false);
     }
 }
@@ -44,6 +41,7 @@ bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excl
 class c_part;
 struct s_pair_element;
 struct s_single_element;
+/* the lists of physics shapes of a definition; get_shape finds one of them by its place */
 struct s_part_table
 {
 	byte unknown00[0x20];
@@ -57,6 +55,7 @@ struct s_part_table
 	c_part *get_shape(long index);
 };
 
+/* the object fields read here; bit 27 of unit_flags is set when damage has flung a biped */
 struct s_corrected_object_view
 {
 	byte unknown000[0xb4];
@@ -65,12 +64,14 @@ struct s_corrected_object_view
 	dword unit_flags;
 };
 
+/* the definition of a biped, with its physics shapes */
 struct s_biped_shapes_definition_view
 {
 	byte unknown000[0x264];
 	s_part_table part_table;
 };
 
+/* a physics shape; v5 returns its kind, which is 7 for a capsule */
 class c_z_shape_view
 {
 public:
@@ -84,7 +85,16 @@ public:
 
 extern real g_havok_contact_margin;
 
-/* picks how object_index moves to position (0 = ignore, 1 = snap, 2 = physics) */
+/* Chooses how an object takes a received position: 0 not at all, 1 at once, 2 through its physics. mode says
+   where the position comes from:
+   0  the host's state of an object
+   1  the same for a unit that a player of this client controls: only a large error is corrected, at once
+   2  the motion that a player's machine sends for its own unit or vehicle: a large error is ignored
+   An error is large above 2 units, or 3 in mode 1; for a vehicle these are 5 and 8. In modes 0 and 2 an error
+   above 0.2, or 0.8 for a biped that moves freely and 1.5 for one that damage has flung, is corrected at
+   once. A smaller one is corrected through the physics if the object is a biped, a vehicle or a crate, and
+   else at once as well. An object that is attached to another one stays where it is. Except on a client, a
+   biped that would touch something at the new position goes there through its physics. */
 // @retail 0xa9f70
 long __stdcall simulation_object_choose_correction(long object_index, long mode, point3f const *position)
 {

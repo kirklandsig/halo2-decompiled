@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* BUNGIENET_USER_SETTINGS.CPP: the settings bungie.net keeps for a signed-in
-   user; each handler applies one to the user's controller */
+/* The settings that online storage keeps for a signed-in user, in the file bungienet_user.dat. The file is
+   requested after the sign-in, and the voice setting in it is applied to the user's controller. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,7 +9,7 @@
 #include <xonline.h>
 #include <string.h>
 
-/* what a handler is given */
+/* The request as the handlers see it. kind is its result: 1 success, others an error (pending_messages.h). */
 struct s_bungienet_user_request
 {
 	byte unknown00[0xe];
@@ -25,8 +25,8 @@ struct s_bungienet_user_handler
 	bungienet_user_handler handler;
 };
 
-/* the controllers' state (g_player_slots, 0xc70 bytes each); this file reads only
-   the voice setting at +0x204 */
+/* The part of a player slot (g_player_slots, 0xc70 bytes each) that this file uses: the voice setting. It is
+   0 until a setting is known, and 1 is the default. */
 struct s_controller_voice_view
 {
 	byte unknown000[0x204];
@@ -34,9 +34,9 @@ struct s_controller_voice_view
 	byte unknown208[0xc70 - 0x208];
 };
 
-
-/* The request header and its payload have separate lifetimes. */
 extern s_pending_message_header g_bungienet_user_settings_request;
+
+/* the downloaded file */
 struct s_user_settings_payload
 {
  dword header[4];
@@ -52,6 +52,8 @@ static inline s_controller_voice_view *controller_voice_view_get(long controller
 	return &((s_controller_voice_view *)g_player_slots)[controller_index];
 }
 
+// Gives the controller the default voice setting after a failed request, and announces the change. Returns
+// true: no new try is needed.
 // @retail 0x8c5b0
 bool __stdcall bungienet_user_voice_reset(s_bungienet_user_request *request)
 {
@@ -67,6 +69,7 @@ bool __stdcall bungienet_user_voice_reset(s_bungienet_user_request *request)
 	return true;
 }
 
+/* tells whether the downloaded settings are there */
 static inline bool bungienet_block_available(void)
 {
 	if (g_bungienet_user_settings_request.kind != 0 && (g_bungienet_user_settings_request.flags & 2))
@@ -74,11 +77,8 @@ static inline bool bungienet_block_available(void)
 	return false;
 }
 
-/* the voice setting a finished request leaves: the delivered block's when the request succeeded (kind 1) and the
-   block is available, the default otherwise. Kind 6 has an arm of its own that takes the same default, and nothing
-   else is left of it in retail: retail loads the kind into AX and compares it there (`mov ax, [ecx + 0xe]; cmp ax,
-   1`), which needs a second test of the kind (with one test the load folds into the compare, 95 bytes for 98). Any
-   second value gives the same bytes; retail does not show which one it was. */
+/* The voice setting after a finished request: the downloaded one if the request succeeded and the data is
+   there, the default otherwise. The separate test for kind 6 is there to match the original's code. */
 static inline long bungienet_user_voice_setting(short kind)
 {
 	long setting;
@@ -91,7 +91,7 @@ static inline long bungienet_user_voice_setting(short kind)
 	return setting;
 }
 
-/* applies a finished request's voice setting to its controller and notifies when it changed */
+/* Gives the controller the voice setting of a finished request and announces the change, if there is one. */
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
@@ -109,6 +109,8 @@ bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 	return true;
 }
 
+/* the definition of the file; the first handler is called after a failure, the second when a download has
+   ended */
 struct s_user_settings_definition
 {
  long kind;
@@ -138,6 +140,7 @@ static inline XUID *user_settings_identity(XONLINE_USER *user)
  return result;
 }
 
+/* the controller after index, or NONE after the last of the four */
 static __forceinline long user_settings_next_controller(long index)
 {
  long result;
@@ -152,6 +155,7 @@ static __forceinline long user_settings_next_controller(long index)
  return result;
 }
 
+/* requests the settings of a user, unless a request is under way */
 static __forceinline void user_settings_request(long controller, XUID *identity)
 {
  if (identity && g_bungienet_user_settings_request.state == 0)
@@ -162,7 +166,8 @@ static __forceinline void user_settings_request(long controller, XUID *identity)
  }
 }
 
-// Requests the stored settings of each signed-in user who has none yet; a guest gets the default.
+// Requests the settings of each signed-in user who has no voice setting yet. A guest gets the default. There
+// is one request for all, so while it runs other users get none.
 // @retail 0x8c660
 void bungienet_user_settings_request_all(void)
 {

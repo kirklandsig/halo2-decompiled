@@ -1,5 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* COMMAND_SCRIPT_TARGETING.CPP: what the command script being run looks at and aims at */
+/* The script commands that change the command script being run: what its actor looks and aims at, follows
+   and fires at, how it moves, waits and stands in formation, and the speed of its vehicle. Each writes the
+   order or a setting into the script's record; command_scripts.cpp carries it out. */
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -9,7 +11,8 @@
 #include "squads.h"
 #include <math.h>
 
-/* the radii of something the command script being run does, squared */
+/* Makes the actor follow the nearest player within b, while the script goes on as soon as there is one. a, b
+   and c are the distances that command_script_approach_object describes. */
 // @retail 0x276d50
 void command_script_start_player_follow(real a, real b, real c)
 {
@@ -26,6 +29,7 @@ void command_script_start_player_follow(real a, real b, real c)
 		script->follow_radius_squared = c * c;
 	}
 }
+
 inline void command_script_set_look(bool enable, short type, long index)
 {
 	long script_index = g_command_script_current_index;
@@ -51,7 +55,9 @@ inline void command_script_set_aim(bool enable, short type, long index)
 	}
 }
 
-// Sets the object and follow distances and lets the script continue once the target is in range.
+// Makes the actor follow, look at and aim at an object, while the script goes on once the object is within
+// b. a, b and c are the distances that command_script_approach_object describes. The volatile writes match
+// the original's code.
 // @retail 0x276c00
 void command_script_start_object_follow(long object_index, real a, real b, real c)
 {
@@ -83,6 +89,7 @@ void command_script_start_object_follow(long object_index, real a, real b, real 
 		}
 	}
 }
+
 // Enables or disables both looking and aiming at the specified script point.
 // @retail 0x276f80
 void command_script_target_point(bool enable, long point_index)
@@ -111,15 +118,15 @@ inline void command_script_set_look_at_object(bool enable, long object_index)
 long actor_find_player_to_watch(long actor_index);
 extern long g_command_script_current_actor_index;
 
-/* a command script of the array read once into a local (retail keeps the
-   array in ebp across the call to 276dd0) */
+/* As command_script_get, on a pool that the caller has read once. Written this way to match the original's
+   code. */
 inline s_command_script *command_script_pool_get(s_record_pool *scripts, long index)
 {
 	return &((s_command_script *)scripts->data)[index & 0xffff];
 }
 
-/* points the command script being run (look and aim) at what its actor would
-   look at (276dd0) */
+/* Makes the actor look and aim at the player that actor_find_player_to_watch gives, and stop both when there
+   is none or when disabled. */
 // @retail 0x276fd0
 void command_script_target_player(bool enable)
 {
@@ -157,8 +164,7 @@ void command_script_target_player(bool enable)
 	}
 }
 
-/* points the aim of the command script being run at what its actor would
-   look at (276dd0) */
+/* As command_script_target_player, for the aim alone. */
 // @retail 0x2770c0
 void command_script_aim_at_player(bool enable)
 {
@@ -191,7 +197,10 @@ void command_script_target_object(bool enable, long object_index)
 		command_script_set_aim(enable, 1, object_index);
 	}
 }
-// Orders movement for a given distance along a heading and selects a facing direction from the angle.
+
+// Orders a move of distance b along the heading a. c is the angle between the move and the direction that
+// the actor faces: up to 45 it faces forward (0), from 135 on backward (3), else to one side (1) or the
+// other (2). Both angles are in degrees.
 // @retail 0x277120
 void command_script_move_by_heading(real a, real b, real c)
 {
@@ -213,6 +222,7 @@ void command_script_move_by_heading(real a, real b, real c)
 			script->value_short = 3;
 	}
 }
+
 // Toggles scripted firing and sets the look target to the specified object when firing is enabled.
 // @retail 0x2771d0
 void command_script_fire_at_object(bool enable, long object_index)
@@ -232,7 +242,7 @@ void command_script_fire_at_object(bool enable, long object_index)
 	}
 }
 
-/* makes the command script being run wait a number of seconds */
+/* Makes the script wait. The order counts in ticks. */
 // @retail 0x277250
 void command_script_wait_seconds(real seconds)
 {
@@ -264,7 +274,7 @@ void command_script_fire_at_point(bool enable, long point_index)
 	}
 }
 
-/* the names of something the command script being run does */
+/* the names (string handles) of the animation modes that command_script_set_animation_mode offers */
 long g_command_script_animation_mode_table[7] = { 0x06000085, 0x06000084, 0x06000086, 0x04000089, 0x07000039, 0x070000c9, 0x0700002c };
 
 // Selects one of seven animation modes by index or clears the override for an invalid index.
@@ -282,7 +292,8 @@ void command_script_set_animation_mode(short index)
 	}
 }
 
-// Sets a formation order with a layout, an AI group and two point references.
+// Orders a formation: value is one of six layouts, index_a the ai index of the group, and index_b and
+// index_c are the script points that it moves from and to. The actor crouches from then on.
 // @retail 0x277620
 void command_script_set_formation(short value, long index_a, long index_b, long index_c)
 {
@@ -299,6 +310,7 @@ void command_script_set_formation(short value, long index_a, long index_b, long 
 	}
 }
 
+/* the actor's vehicle and what its steering remembers of the last tick; active is set for the driver */
 struct s_actor_vehicle_speed_view
 {
 	byte unknown000[0x266];
@@ -326,7 +338,9 @@ struct s_vehicle_speed_object_header
 
 void object_set_velocity_along_axes(long object_index, real forward_speed, real left_speed, real up_speed);
 
-/* sets the current actor's scripted speed and directional movement */
+/* Sends the vehicle that the current actor drives forward at a speed, which the script then keeps. The
+   throttle that the steering remembers (modes 3 and 5) becomes full forward or back, or none at a speed
+   below 1.5. */
 // @retail 0x277680
 void __stdcall command_script_set_vehicle_speed(real value)
 {

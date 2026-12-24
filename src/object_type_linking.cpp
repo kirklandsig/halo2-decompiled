@@ -1,12 +1,13 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* OBJECT_TYPE_LINKING.CPP: the object type definitions: the type of a tag, the
-   list of types their initialize runs through, and per-object-type event
-   dispatch (continued in unknown_108a90.cpp and unknown_108fd0.cpp) */
+/* The table of the 13 object types: finding the type of a tag, linking the types and the types they build on
+   in one list at startup, and calling the functions the types have for three events. The other events are in
+   object_dispatch_sse.cpp and object_dispatch.cpp. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_lifecycle.h"
 
+/* the event functions of an object type that this file calls; each may be NULL */
 struct s_object_type_structure_callbacks
 {
 	byte unknown00[0x20];
@@ -15,6 +16,8 @@ struct s_object_type_structure_callbacks
 	void (__stdcall *adjust_placement)(void *);
 };
 
+/* an object type definition; handlers holds the types it is built from, the most general first and itself
+   last, and ends with NULL */
 struct s_object_type_list_entry
 {
 	byte unknown00[4];
@@ -43,8 +46,7 @@ struct s_tag_group_entry
 	dword group_tag;
 };
 
-/* the first object type definition of the list the initialize runs through
-   (defined in object_lifecycle.cpp) */
+/* the head of the list that object_type_list_link builds */
 #define FIRST_OBJECT_TYPE_DEFINITION (*(s_object_type_list_entry **)&g_object_type_list)
 
 #define OBJECT_TYPE_DEFINITIONS ((s_object_type_list_entry **)g_object_type_definition_table)
@@ -54,6 +56,7 @@ struct s_tag_group_entry
 // @retail 0x1088a0
 long object_type_find_by_tag(long tag_index)
 {
+	// Written this way to match the original's code.
 	long const *tag_index_ptr = &tag_index;
 	dword group_tag = ((s_tag_group_entry *)&g_tag_instances[(short)*tag_index_ptr])->group_tag;
 
@@ -70,7 +73,9 @@ long object_type_find_by_tag(long tag_index)
 	return result;
 }
 
-// Links all object types and the types they build on in one list and runs their setup functions.
+// Links all object types and the types they build on in one list, each once, and runs their setup functions.
+// A type counts as linked when its next pointer is set. A type at the end of the list has none yet, so its
+// own handlers entry can link it to itself; the next link or the final NULL overwrites that.
 // @retail 0x1088e0
 void object_type_list_link(void)
 {
@@ -102,7 +107,7 @@ void object_type_list_link(void)
 	}
 }
 
-// Tells each of the object's types that a new part of the map is in use.
+// Tells each of the object's types that a new structure of the map is in use.
 // @retail 0x108960
 void object_dispatch_structure_loaded(long object_index)
 {
@@ -121,7 +126,7 @@ void object_dispatch_structure_loaded(long object_index)
 	}
 }
 
-// Tells each of the object's types that the current part of the map is about to go away.
+// Tells each of the object's types that the current structure of the map is about to go away.
 // @retail 0x1089d0
 void object_dispatch_structure_unloading(long object_index)
 {
@@ -140,7 +145,7 @@ void object_dispatch_structure_unloading(long object_index)
 	}
 }
 
-// Lets each type of the object to be created change its placement first.
+// Lets each type of an object that is about to be created change its placement, which starts with its tag.
 // @retail 0x108a40
 void object_dispatch_adjust_placement(long *placement)
 {

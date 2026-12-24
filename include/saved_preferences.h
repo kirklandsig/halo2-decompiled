@@ -1,5 +1,5 @@
-/* SAVED_PREFERENCES.H: the console's preferences in z:\preferences.dat
-   (saved_preferences.cpp) */
+/* The console stores cache settings, menu choices and bandwidth samples in z:\preferences.dat.
+   The first four names belong to controllers. The fifth identifies the last game variant. */
 #ifndef SAVED_PREFERENCES_H
 #define SAVED_PREFERENCES_H
 
@@ -44,7 +44,7 @@ typedef char assert_preferences_level[(offsetof(s_global_preferences, decaying_l
 typedef char assert_preferences_count[(offsetof(s_global_preferences, decaying_count) == 0x1f0) ? 1 : -1];
 typedef char assert_preferences_size[(sizeof(s_global_preferences) == 0x1fc) ? 1 : -1];
 
-/* global_preferences_globals */
+/* The saved copy holds the data for an asynchronous write while the menus edit the current copy. */
 struct s_global_preferences_globals
 {
 	bool initialized;
@@ -60,5 +60,6 @@ struct s_global_preferences_globals
 typedef char assert_current_preferences[(offsetof(s_global_preferences_globals, current) == 8) ? 1 : -1];
 
 extern s_global_preferences_globals global_preferences_globals;
+
 
 #endif

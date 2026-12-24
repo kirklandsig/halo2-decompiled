@@ -1,8 +1,9 @@
 // @flags /O2 /Gr
+/* The object system as a whole: starting and stopping it, emptying it between maps, the passes over all
+   objects in each game tick, and waking or removing objects as the active part of the map changes. */
 #include "object_masks_storage.h"
 #include "partition_colliding_storage.h"
 #include "partition_noncolliding_storage.h"
-/* OBJECT_LIFECYCLE.CPP: objects_system_shut_down (entry 27, dispose) */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -29,9 +30,9 @@ void __stdcall antennas_pool_forget(void);
 void __stdcall cloths_dispose(void);
 void liquids_dispose(void);
 
-/* in retail, g_object_widget_dispose_table is the unknown14 column of g_object_widget_type_table
-   (g_object_widget_type_table + 0x14, stride 0x38) */
-#if GAME_BUILD // the column of the table itself (object_widgets.cpp), so that no second copy can differ from it
+/* The shut down callback of each widget type. In the original this is not a table of its own but the
+   unknown14 column of g_object_widget_type_table. */
+#if GAME_BUILD // The PC version reads that column itself, so that no second copy can differ from it.
 struct s_widget_type;
 extern s_widget_type g_object_widget_type_table[3];
 #define g_object_widget_dispose_table ((s_callback_entry *)((byte *)g_object_widget_type_table + 0x14))
@@ -48,7 +49,9 @@ s_cluster_partition g_light_visibility_clusters;
 bool g_object_storage_needs_disposal;
 s_data_header_40 *g_object_memory;
 
-// Disposes of the object types, the object headers and memory and the object partitions.
+// Shuts down the widget types and object types, then lets go of the object headers, the object memory and the
+// cluster partitions. The headers and memory are freed only when g_object_storage_needs_disposal is set;
+// objects_system_create takes them from the game state and clears it.
 // @retail 0xb68c0
 void objects_system_shut_down(void)
 {
@@ -124,7 +127,9 @@ void objects_system_shut_down(void)
 	}
 }
 
-
+/* An object header. Its flags: 1 active, 2 awake, 4 to be updated again after physics, 8 update put off to
+   the end of the tick, 0x10 to be deleted, 0x20 attached to a parent in this tick, 0x40 entered in the
+   clusters of the map, 0x80 attached to a parent. */
 struct s_object_visibility_header_ab
 {
     short salt;
@@ -145,7 +150,8 @@ static __forceinline bool object_cluster_contains_ab(dword const *clusters, long
     return result;
 }
 
-// Tells whether an object is in one of the given clusters or is always active.
+// Tells whether an object is in one of the given clusters. An object marked as always active counts as
+// inside, and a machine may decide for itself.
 // @retail 0xb6d60
 bool object_is_in_clusters(long object_index, dword const *clusters)
 {
@@ -160,7 +166,6 @@ bool object_is_in_clusters(long object_index, dword const *clusters)
         return object_cluster_contains_ab(clusters, header->cluster);
     return result;
 }
-
 
 void object_widgets_on_map_load(void);
 void object_widgets_on_map_unload(void);
@@ -209,7 +214,7 @@ static inline void pool_invalidate_ab(void *data)
     if (pool->valid) pool->valid = false;
 }
 
-// Frees every object and closes the object and light tables when a map ends.
+// Frees every object and marks the object and light tables as not valid when a map ends.
 // @retail 0xb6ab0
 void objects_system_end_map(void)
 {
@@ -252,8 +257,7 @@ void __stdcall object_update_after_physics(long object_index);
 void platform_update_motion(long object_index, long entry_index);
 void weapons_fire_pending_shots();
 
-/* the data iterator's step over the object headers (g_object_headers) as retail
-   inlines it in this file: the next-used-index scan in its do/while form */
+/* Moves an iterator to the next object header in use; returns 0 when there is none left. */
 static __forceinline s_object_visibility_header_ab *visibility_header_step(s_record_pool_iterator *iterator)
 {
     s_record_pool *data = iterator->data;
@@ -274,7 +278,8 @@ static __forceinline s_object_visibility_header_ab *visibility_header_step(s_rec
     return result;
 }
 
-// Runs the update after the physics step on every object woken this tick, then fires the waiting shots.
+// Runs the update after the physics step on every object that asked for it in this tick, then fires the
+// waiting shots. Objects that carry others go first and have their motion recorded.
 // @retail 0xb7060
 void objects_update_after_physics()
 {
@@ -312,7 +317,8 @@ void __stdcall object_prepare_for_freeing(long object_index, bool flag);
 void __stdcall object_free_with_children(long object_index, bool flag);
 void objects_collect_garbage();
 
-// Updates every active and awake object in a tick, those that carry others first.
+// Updates every active and awake object in a tick, those that carry others first. Objects with header flag 8
+// (new ones, and items and projectiles on a moving platform) wait for objects_finish_tick.
 // @retail 0xb6f10
 void objects_run_tick_updates()
 {
@@ -391,7 +397,8 @@ bool simulation_object_is_client_copy(long object_index);
 void havok_component_contacts_mark1(long component_index);
 void havok_component_contacts_mark2(long component_index);
 
-// Activates the objects in the active clusters and deactivates or deletes those outside them.
+// Activates the objects in the active clusters and deactivates those outside them, or deletes them when they
+// are marked for that. A client leaves its copies of the host's objects as they are.
 // @retail 0xb6df0
 void __stdcall objects_update_active_clusters(dword const *previous, dword const *current, long count)
 {
@@ -443,14 +450,13 @@ struct s_object_lifecycle_ab
     void (__stdcall *clusters_changed)(dword const *previous, dword const *current, long count);
 };
 
-// The object's nine lifecycle slots, including the two unused slots.
+// The object system's entry points as the game calls them for each event; two events are not used.
 s_object_lifecycle_ab g_object_lifecycle_callback_table =
 {
     { objects_system_create, objects_system_shut_down, objects_system_begin_map, objects_system_end_map,
       objects_enter_structure_bsp, objects_leave_structure_bsp, 0, 0 },
     objects_update_active_clusters
 };
-
 
 bool object_or_parent_hidden(long object_index);
 bool object_root_is_in_clusters(long object_index);
@@ -466,10 +472,12 @@ void object_interpolated_values_clear_all(long object_index);
 
 void ai_report_weapon_noise(long unit_index, long priority, long value);
 
-// Lets the actors know of a shot by a unit, and notes the time of a loud one.
+// Lets the actors know of a shot by a biped or vehicle. The value is the loudness from the barrel's
+// definition; 2 is loud, and the time of such a shot is noted even when no unit fired it.
 // @retail 0xbfc30
 void unit_report_weapon_noise(long unit_index, long value, long priority)
 {
+    // The pointer matches the original's code.
     long const *priority_reference = &priority;
     if (unit_index != NONE)
     {
@@ -492,8 +500,6 @@ struct s_remove_object_header
     byte *object;
 };
 
-
-
 void object_widgets_initialize();
 void object_type_list_link();
 void lights_pool_create();
@@ -504,7 +510,8 @@ void cluster_partition_initialize(s_cluster_partition *partition, char const *na
 
 s_record_pool *data_new(char const *name, long maximum_count, long size, long alignment_bits, c_data_allocator *allocator);
 
-// Creates the object headers and memory, the object globals and names and the two object partitions.
+// Creates room for 2048 objects with 1 MB of memory for their data, the object globals, 640 scenario object
+// names, and the two cluster partitions, one for objects that collide and one for those that do not.
 // @retail 0xb67c0
 void objects_system_create()
 {
@@ -522,9 +529,6 @@ void objects_system_create()
     cluster_partition_initialize(&g_partition_colliding_storage, "collideable object", 0x14);
     cluster_partition_initialize(&g_partition_noncolliding_storage, "noncollideable object", 0x14);
 }
-
-
-
 
 s_partition_noncolliding_storage g_partition_noncolliding_storage;
 

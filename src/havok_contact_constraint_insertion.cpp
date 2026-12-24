@@ -1,7 +1,9 @@
 // @flags /O2 /GL-
-// Contact storage insertion and its material/notification path.
+// Havok (third-party physics library): adding a contact point to a contact constraint, with its properties,
+// its id and the solver space it needs.
 #include "havok_constraint_manager.h"
 
+// Adds one point at the end of the array, unset, and returns it. A full array at least doubles.
 static __forceinline s_havok_solver_contact_point *havok_constraint_append_contact_point(
 	s_havok_contact_constraint_prefix::point_array &points)
 {
@@ -17,7 +19,7 @@ static __forceinline s_havok_solver_contact_point *havok_constraint_append_conta
 	return points.data + index;
 }
 
-// room for at least `request` properties, at least twice the old room
+// Makes room for at least `request` properties. An array that grows at least doubles.
 static __forceinline void havok_contact_properties_reserve(contact_property_array *elements, long request)
 {
 	long const capacity = elements->capacity_and_flags & 0x7fffffff;
@@ -28,7 +30,7 @@ static __forceinline void havok_contact_properties_reserve(contact_property_arra
 	}
 }
 
-// copies `count` properties, the last first
+// Copies `count` properties, the last first, so that they can move up within one array.
 static __forceinline void havok_contact_properties_copy_backward(s_havok_contact_property *to,
 	s_havok_contact_property const *from, long count)
 {
@@ -38,15 +40,14 @@ static __forceinline void havok_contact_properties_copy_backward(s_havok_contact
 	}
 }
 
-// the property `offset` bytes into the storage
+// The property `offset` bytes into the storage. Written this way to match the original's code.
 static __forceinline s_havok_contact_property *havok_contact_property_at_offset(contact_property_array *elements, long offset)
 {
 	return (s_havok_contact_property *)((char *)elements->data + offset);
 }
 
-// makes room for `count` properties at `index`, the later ones moving up;
-// gives the first of them (the same insertion as havok_tree_agent_update_overlaps's: the outer test
-// against the capacity and the reserve's own test are both kept)
+// Opens a gap of `count` properties at `index`, moving the later ones up, and returns the first of the gap.
+// The capacity is tested here and again in havok_contact_properties_reserve, to match the original's code.
 static __forceinline s_havok_contact_property *havok_contact_properties_insert_space(contact_property_array *elements,
 	long index, long count)
 {
@@ -63,10 +64,11 @@ static __forceinline s_havok_contact_property *havok_contact_properties_insert_s
 	return havok_contact_property_at_offset(elements, offset);
 }
 
-// the property insert is written like havok_tree_agent_update_overlaps's (a capacity test around the
-// reserve helper, which tests again), which keeps the count in ecx across the
-// grow call as in retail; the gap is addressed by its byte offset, which is
-// reloaded after the move loop as in retail.
+// Adds a point, gives back pointers to it and to its cleared properties, and returns its id. The owner is
+// told how much more solver space the constraint needs: each point takes one row, and the second point also
+// brings the row for turning friction, which needs two points. A property with flags 1 is solved together
+// with the one before it, so the points form pairs. havok_contact_build reads only bit 4 of the solver flags,
+// which makes it compute the friction radius anew.
 // @retail 0x31be80
 long s_havok_contact_constraint_prefix::add(s_havok_solver_contact_point **point,
 	s_havok_contact_property **property)

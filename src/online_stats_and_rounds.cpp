@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* ONLINE_STATS_AND_ROUNDS.CPP: Xbox Live online tasks that follow the team
-   balancing (0x92220..0x927b0) */
+/* The online tasks that read and write statistics, and those that register an online round, extend it and
+   report its results. Each function that starts a task returns the task's index, or NONE. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -31,7 +31,7 @@ static inline s_online_operation_record *online_task_try_and_get(long task_index
 
 static __forceinline long online_task_allocate_if_logged_on();
 
-/* starts reading the given statistics */
+/* starts reading the given statistics; refused when one of them belongs to a guest or has no valid user */
 // @retail 0x92220
 long online_stats_read(word count, XONLINE_STAT_SPEC *specs)
 {
@@ -67,7 +67,7 @@ done:
 	return result;
 }
 
-/* retrieves the requested statistics */
+/* gets the statistics that a read task has received; the values go to the buffers that specs points at */
 // @retail 0x92330
 bool online_stats_read_result(long task_index, XONLINE_STAT_SPEC *specs, word count, byte *extra_buffer, word extra_size)
 {
@@ -88,13 +88,13 @@ long online_stats_write(XONLINE_STAT_SPEC const *specs, word count)
 	long task_index = online_task_new_if_logged_on();
 	if (task_index != NONE)
 	{
-		s_record_pool *local_0 = g_online_tasks;
-		long local_1 = task_index & 0xffff;
-		if (local_1 < local_0->high_water_index)
+		s_record_pool *pool = g_online_tasks;
+		long absolute_index = task_index & 0xffff;
+		if (absolute_index < pool->high_water_index)
 		{
-			byte *local_2 = local_0->data;
-			long local_3 = local_0->size;
-			s_online_operation_record *task = (s_online_operation_record *)(local_2 + local_3 * local_1);
+			byte *records = pool->data;
+			long record_size = pool->size;
+			s_online_operation_record *task = (s_online_operation_record *)(records + record_size * absolute_index);
 			if (task->salt != 0 && task->salt == (task_index >> 16))
 			{
 				HRESULT status = XOnlineStatWrite(count, specs, NULL, (PXONLINETASK_HANDLE)&task->handle);
@@ -115,6 +115,7 @@ long online_stats_write(XONLINE_STAT_SPEC const *specs, word count)
     return task_index;
 }
 
+/* tells whether the service accepted the statistics of a write task */
 // @retail 0x92450
 bool online_stats_write_succeeded(long task_index)
 {
@@ -131,6 +132,8 @@ bool online_stats_write_succeeded(long task_index)
 	return result;
 }
 
+/* starts registering this machine for an online round, which lasts for the given seconds. The task has the
+   type of a statistics read (0x12), like those of the report and the extension. */
 // @retail 0x924e0
 long online_round_register(bool free_for_all, XNKID const *session_id, ULONGLONG const *round_key, long seconds)
 {
@@ -160,29 +163,30 @@ long online_round_register(bool free_for_all, XNKID const *session_id, ULONGLONG
 	return task_index;
 }
 
-/* submits the completed round's statistics */
+/* the same as online_task_new_if_logged_on, repeated here to match the original's code */
 static __forceinline long online_task_allocate_if_logged_on()
 {
-    long local_0;
+    long task_index;
     if (online_logon_connected())
     {
-        local_0 = record_pool_allocate(g_online_tasks);
-        if (local_0 != NONE)
+        task_index = record_pool_allocate(g_online_tasks);
+        if (task_index != NONE)
         {
-            s_online_operation_record *local_1 = (s_online_operation_record *)g_online_tasks->data + (local_0 & 0xffff);
-            local_1->handle = 0;
-            local_1->type = NONE;
-            local_1->controller_index = NONE;
-            local_1->flags = 0;
+            s_online_operation_record *task = (s_online_operation_record *)g_online_tasks->data + (task_index & 0xffff);
+            task->handle = 0;
+            task->type = NONE;
+            task->controller_index = NONE;
+            task->flags = 0;
         }
     }
     else
-        local_0 = NONE;
-    return local_0;
+        task_index = NONE;
+    return task_index;
 }
 
-/* reports the round's statistics procedures for arbitration: every procedure's user must be
-   a valid account that is not a guest, and at most 1000 procedures are accepted */
+/* starts reporting the steps that change the statistics after a round. Every user in them must be valid
+   and no guest, and at most 1000 steps are accepted. The caller sets flag0 on the host's machine, and flag1
+   to leave the statistics out: then no step is sent. */
 // @retail 0x925c0
 long online_round_report(XNKID const *session_id, ULONGLONG const *round_key, long count, XONLINE_STAT_PROC const *procedures, bool flag0, bool flag1)
 {
@@ -225,7 +229,7 @@ done:
 	return task_index;
 }
 
-/* whether the task failed because the service is not available */
+/* tells whether the task failed with 0x8015b108; the caller does not end the online round for that error */
 // @retail 0x92750
 bool online_task_service_unavailable(long task_index)
 {
@@ -236,11 +240,12 @@ bool online_task_service_unavailable(long task_index)
 	return result;
 }
 
+/* starts extending a registered online round by the given seconds */
 // @retail 0x927b0
 long online_round_extend(XNKID const *session_id, ULONGLONG const *round_key, word seconds)
 {
 	long task_index = online_task_new_if_logged_on();
-	long local_0 = task_index;
+	long result = task_index;
 	if (task_index != NONE)
 	{
 		s_online_operation_record *task = online_task_try_and_get(task_index);
@@ -258,9 +263,9 @@ long online_round_extend(XNKID const *session_id, ULONGLONG const *round_key, wo
 			else
 			{
 				online_task_close(task_index);
-				local_0 = NONE;
+				result = NONE;
 			}
 		}
 	}
-	return local_0;
+	return result;
 }

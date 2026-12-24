@@ -1,8 +1,13 @@
+/* A HUD marker shares one screen position and scale across its pointer, icons and border.
+   The marker list selects a label for the pointer and border and an image for each icon. */
+
 #ifndef HUD_MARKER_ICONS_H
 #define HUD_MARKER_ICONS_H
 
 #include "map_marker_lists.h"
 
+/* The forward direction points down for a target inside the view and outward at the edge.
+   The hidden flag marks an edge placement. The alternate flag marks a blocked line of sight. */
 struct s_hud_marker_icon_placement
 {
 	real forward_i, forward_j;
@@ -17,6 +22,8 @@ struct s_hud_marker_icon_placement
 	real scale;
 };
 
+/* Each image needs a normal sequence. A missing alternate or hidden sequence suppresses
+   the icon when the target is behind an obstacle or outside the view, respectively. */
 struct s_hud_marker_icon_definition
 {
 	long unknown00;
@@ -48,6 +55,8 @@ struct s_hud_marker_definitions
 	s_hud_marker_icon_definition *images;
 };
 
+/* Sprite bounds are fractions of the bitmap's width and height. A whole bitmap instead
+   supplies its own pivot in pixels. */
 struct s_hud_marker_sprite
 {
 	byte unknown00[8];

@@ -1,9 +1,10 @@
 // @flags /O2 /GL-
+// This motion builds the 3 by 3 inverse inertia matrix in body coordinates. Despite its name,
+// inertia_world copies the diagonal without rotating it into world coordinates.
 #include "havok_diagonal_motion.h"
-// Havok (third-party physics library): a diagonal 3x3 matrix from three
-// values.
 #include <xmmintrin.h>
 
+// The third component passes through an integer to match the original's code.
 // @retail 0x31ab30
 void c_havok_diagonal_inertia_motion::inertia_world(__m128 *rows) const
 {

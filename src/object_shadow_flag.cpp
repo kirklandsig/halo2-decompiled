@@ -1,11 +1,11 @@
 // @flags /O2 /Ob1 /Gr
-/* OBJECT_SHADOW_FLAG.CPP */
+/* Turns the shadow of an object off and on. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_memory_and_update.h"
 
-/* the objects (a local view) */
+/* The parts of an object read here. */
 struct s_object_shadow_flag_view
 {
 	long definition_index;
@@ -24,7 +24,8 @@ struct s_object_definition_shadow_view
 	byte flags;
 };
 
-/* sets flag 16 of an object, which stays set while its definition has flag 0 */
+/* Sets or clears flag 16 of an object, which turns its shadow off. The flag cannot be cleared on an object
+   whose definition has flag 0, so such an object never casts a shadow. */
 // @retail 0xb9d70
 void object_set_shadow_disabled(long object_index, bool flag)
 {

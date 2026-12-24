@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): cleared matrices and copying a
-// source's state.
+// Fixed bodies supply zero velocities and inertia to the physics solver.
+// Keyframed bodies can copy the sweep of another motion while keeping zero inverse mass.
 #include "havok_motion_accessors.h"
 
 inline void havok_fixed_motion_clear_rows(__m128 *rows, __m128 zero)
@@ -19,8 +19,7 @@ __forceinline void c_havok_keyframed_motion::inertia(__m128 *rows) const
 	_mm_store_ps((float *)&rows[2], zero);
 }
 
-// clears the state: the kind, then the seven rows of zeros, the third row
-// first, as retail has them
+// Kind 2 marks a fixed body. Clearing the third row first matches the original code.
 // @retail 0x31a770
 void *c_havok_fixed_motion::write_state(s_havok_motion_step const *, __m128 const *, s_havok_motion_output *out)
 {
@@ -34,8 +33,7 @@ void *c_havok_fixed_motion::write_state(s_havok_motion_step const *, __m128 cons
 	return (char *)out + 0x80;
 }
 
-// The fixed motion writes one 0x80-byte result and advances past that
-// same record when reading it. The reader has no velocity to apply.
+// Reading and writing must advance by the same 128 bytes even though no velocity is applied.
 typedef char assert_fixed_motion_result_size[(sizeof(s_havok_motion_output) == 0x80) ? 1 : -1];
 
 void const *c_havok_fixed_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
@@ -43,6 +41,7 @@ void const *c_havok_fixed_motion::read_state(s_havok_motion_step const *step, fl
 	return next_result(step, scale, (char const *)result);
 }
 
+// Clearing the source leaves the previously copied centres and sweep radius in place.
 // @retail 0x31a7b0
 void c_havok_keyframed_motion::set_source(c_havok_keyframed_motion *new_source)
 {

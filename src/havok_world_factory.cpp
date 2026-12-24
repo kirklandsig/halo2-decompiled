@@ -1,11 +1,11 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): creates an object of 0x260 bytes from
-// its description, with a fixed size argument of 0x4f4c.
+// The world class descriptor uses this factory to build a physics world from its settings.
+// Havok is the third-party physics library that runs the simulation.
 #include "havok_world.h"
 
 typedef char assert_world_size[sizeof(c_havok_world) == 0x260 ? 1 : -1];
 
-// Allocates and constructs a physics world from the supplied settings.
+// The constructor checks the supplied version against 0x4f4c.
 // @retail 0x311140
 c_havok_world *__cdecl havok_world_create_from_description(s_havok_world_settings const &description)
 {

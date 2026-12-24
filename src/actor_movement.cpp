@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* ACTOR_MOVEMENT.CPP: an actor's movement update: it picks the path point or
-   the plane it moves toward, runs the mover for the kind of thing it drives,
-   notices when it stays in one place and chooses its movement speed */
+/* The movement update of an actor: it picks the direction to move in, runs the steering for the actor's
+   unit or the kind of vehicle it drives, notices when the actor stays in one place and decides whether
+   it crouches. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -15,20 +15,22 @@ void *actor_get_character_weapon_settings(long actor_index, long key);
 long character_movement_settings_get(long character_index);
 bool actor_behavior_queue_request(long index, short a, short b, long unknown, short c, short d, short e);
 void actor_update_idle_animation(long actor_index);
-void actor_vehicle_steer_by_arc(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
-	short *arg_4, real *arg_5, bool *arg_6, bool *arg_7, short arg_8);
-void __stdcall actor_update_forward_flight(long arg_0, long arg_1, vector3f *arg_2,
-	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8);
-void __stdcall actor_update_flight_movement(long arg_0, long arg_1, vector3f const *arg_2,
-	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8);
-void actor_update_strafing_vehicle(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
-	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8);
+void actor_vehicle_steer_by_arc(long actor_index, long vehicle_index, vector3f const *input, vector3f *facing_out,
+	short *axis_out, real *throttle_out, bool *is_blocked, bool *has_reached, short pass);
+void __stdcall actor_update_forward_flight(long actor_index, long vehicle_index, vector3f *input,
+	vector3f *facing_out, short *axis_out, vector3f *movement_out, bool *is_blocked, bool *has_reached, short pass);
+void __stdcall actor_update_flight_movement(long actor_index, long object_index, vector3f const *input,
+	vector3f *facing_out, short *axis_out, vector3f *movement_out, bool *is_blocked, bool *has_reached, short pass);
+void actor_update_strafing_vehicle(long actor_index, long vehicle_index, vector3f const *input, vector3f *facing_out,
+	short *axis_out, vector3f *movement_out, bool *is_blocked, bool *has_reached, short pass);
 void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *input, vector3f *movement_out,
 	short *type_out, vector3f *facing_out, bool *blocked);
 void __stdcall actor_update_biped_movement(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached);
 
-// Steers the actor or its vehicle toward the next path point and checks for a lack of progress.
+// Steers the actor or its vehicle toward the current path point, or along a direct movement if it has one,
+// and goes on to the next point as long as the steering reports the current one as reached. pass counts
+// these rounds; in round 0 the vehicle and flight steering saves its values of the last tick.
 // @retail 0x1f38c0
 void actor_update_movement(long actor_index)
 {
@@ -73,6 +75,7 @@ void actor_update_movement(long actor_index)
 		}
 	}
 
+	/* the steering modes are those that actor_refresh_movement_state sets */
 	do
 	{
 		switch (actor->steering_mode)
@@ -134,7 +137,8 @@ void actor_update_movement(long actor_index)
 	if (actor->has_reached_waypoint)
 		actor->is_moving = false;
 
-	/* counts the ticks the actor stays within 0.03 of where it was */
+	/* Counts the ticks in which the actor stays within 0.03 of where it was. After two seconds it counts as
+	   stuck, and the path searches get another exclusion mask (0 to 32). */
 	if (actor->is_moving)
 	{
 		vector3f delta;
@@ -168,6 +172,7 @@ void actor_update_movement(long actor_index)
 		actor->stuck_ticks = 0;
 	}
 
+	/* after more than five isolated searches, behavior 0x81 (path recovery) is offered for a second */
 	if (actor->isolated_search_count > 5)
 	{
 		actor_behavior_queue_request(actor_index, 0x81, (short)real_to_long((real)g_game_time_globals->ticks_per_second), 3, 1, 0x2f, 3);
@@ -177,6 +182,7 @@ void actor_update_movement(long actor_index)
 		actor->can_look_freely = false;
 
 	byte const *character = (byte const *)character_movement_settings_get(actor->character_index);
+	/* some characters never crouch, nor do passengers */
 	bool value = false;
 	if ((!character || !(*character & 0x40)) && !actor->is_passenger)
 	{

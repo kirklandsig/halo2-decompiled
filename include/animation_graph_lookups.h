@@ -1,11 +1,6 @@
-/* ANIMATION_GRAPH_LOOKUPS.H: the animation graph tag and the lookups of its
-   animations (src/clip_graph.cpp, 0x1dacb0..0x1ddea0).
-
-   An animation is named by a c_animation_in_graph: the graph it is in (NONE for the
-   graph itself, else an index into the graph's inheritance list) and its index
-   in that graph's animation block. An animation's data may sit in a streamed
-   resource of the graph (the cache of animation_cache.cpp); the lookups request
-   the resources of the animations they touch. */
+/* The animation graph tag, which holds the animations of a model, and the lookups of its animations
+   (src/animation_graph_lookups.cpp). An animation's data may sit in a streamed resource of the graph, which
+   src/animation_cache.cpp loads; the lookups request the resources of the animations they find. */
 
 #ifndef ANIMATION_GRAPH_LOOKUPS_H
 #define ANIMATION_GRAPH_LOOKUPS_H
@@ -15,6 +10,8 @@
 
 struct s_cache_resource;
 
+/* names an animation: the graph it is in (NONE for the graph itself, else an index into the graph's
+   inheritance list) and its index in that graph's animation block */
 struct c_animation_in_graph
 {
 	short graph_index;
@@ -26,14 +23,18 @@ struct c_animation_in_graph
 	bool valid() const { return index != NONE; }
 };
 
-/* a frame event of an animation (type 0 and 1 are the feet) */
+/* A frame event of an animation. Type 0 is the primary event (the damage of a melee attack), 1 the secondary
+   one (the end of the attack), 2 and 3 are the steps of the two feet, 5 to 8 mark where a transition to
+   another animation may start, 9 and 10 are other footsteps. In the visual_triggers of an animation the type
+   is an index into the graph's effects instead. */
 struct s_animation_event
 {
 	short type;
 	short frame;
 };
 
-/* the sizes of the parts of an animation's data (0x10 bytes) */
+/* The sizes in bytes of the parts of an animation's data (0x10 bytes). The static data comes first, then the
+   animated data, the static node flags, the animated node flags and the movement data. */
 struct s_animation_data_sizes
 {
 	char static_node_flags_size;
@@ -45,7 +46,7 @@ struct s_animation_data_sizes
 	long animated_data_size;
 };
 
-/* a sound event of an animation (8 bytes) */
+/* a sound event of an animation (8 bytes); sound is an index into the graph's entries */
 struct s_animation_sound_event
 {
 	short sound;
@@ -53,7 +54,12 @@ struct s_animation_sound_event
 	long marker_name;
 };
 
-/* an animation (0x6c bytes) */
+/* An animation (0x6c bytes).
+   frame_info_type is the format of the movement of each frame: 0 none, 1 x and y, 2 x, y and turn, 3 x, y, z
+   and turn.
+   internal_flags 0x10: the data is in the graph's resource resource_index at resource_offset, not at data.
+   Variants of one animation are linked: parent_animation is the first of them (NONE in the first itself),
+   next_animation the next one, and weight the upper end of the random numbers from 0 to 1 that choose it. */
 struct s_animation
 {
 	long name;
@@ -92,7 +98,8 @@ struct s_animation
 	struct s_object_space_parent_node *object_space_parent_nodes;
 };
 
-/* a graph the graph inherits from (0x20 bytes) */
+/* A graph the graph inherits from (0x20 bytes). The node map gives this graph's node for each node of the
+   other graph, and the flags are a bit vector of the nodes that have one. */
 struct s_graph_inheritance
 {
 	long group_tag;
@@ -105,7 +112,8 @@ struct s_graph_inheritance
 	long flags;
 };
 
-/* a blend screen (0x1c bytes) */
+/* a blend screen (0x1c bytes): how many frames an aiming animation has to each side, and the angle between
+   two of them */
 struct s_blend_screen
 {
 	long name;
@@ -131,7 +139,7 @@ struct s_graph_node
 	byte unknown0c[0x14];
 };
 
-/* the data of an animation as the codecs read it */
+/* the data of an animation as animation_sample_clip_nodes takes it */
 struct s_animation_data
 {
 	byte *data;
@@ -142,12 +150,13 @@ struct s_animation_data
 
 	s_animation_data() : data(NULL), sizes(NULL), node_count(0), frame_info_type(0) {}
 
-	/* unit_animation_layers.cpp */
+	/* defined in src/unit_animation_layers.cpp */
 	byte *get_animated_position_flags();
 	bool has_animated_position(short bit);
 };
 
-/* a sound or effect the graph's animations play (12 bytes): the graph's blocks at +0x14 and +0x1c */
+/* a sound or effect the graph's animations play (12 bytes): an element of the graph's entries (sounds) or
+   effects */
 struct s_graph_entry
 {
 	long group_tag;
@@ -163,8 +172,9 @@ struct s_graph_block
 	void *elements;
 };
 
-/* a group of variants of a weapon type's animation (0x14 bytes, the weapon
-   type's block at +0x1c) and its variants (0x14 bytes) */
+/* A transition from one animation of a weapon type to the animation of another mode and set (0x14 bytes).
+   event_kind is 0 for a transition that may start at any time, 1 to 4 for one that starts at a frame event of
+   type 5 to 8. */
 struct s_graph_variant
 {
 	byte unknown00[4];
@@ -177,6 +187,7 @@ struct s_graph_variant
 	c_animation_in_graph animation_id;
 };
 
+/* the transitions that start from the animation called name (0x14 bytes) */
 struct s_graph_variant_group
 {
 	byte unknown00[4];
@@ -188,7 +199,8 @@ struct s_graph_variant_group
 	s_graph_variant *variants;
 };
 
-/* an element of the graph's block at +0x3c (0x28 bytes) */
+/* A suspension animation of a vehicle (0x28 bytes): the marker the ray to the ground starts at and the travel
+   of the suspension, with a second set of distances for when the named damage region is damaged. */
 struct s_graph_element3c
 {
 	long unknown00;
@@ -203,7 +215,9 @@ struct s_graph_element3c
 	real damaged_compression_depth;
 };
 
-/* an element of the graph's block at +0x44 (0x14 bytes) */
+/* An animation driven by a named value of the object (0x14 bytes). The binding holds a short at +2, which is
+   0 if the value picks the frame and 1 if the animation runs by itself and the value is its weight, and the
+   name of the value at +4. */
 struct s_graph_element44
 {
 	long name;
@@ -211,7 +225,8 @@ struct s_graph_element44
 	byte function_binding[0xc];
 };
 
-/* the iterator of the graph's block at +0x3c (animation_graph_next_suspension) */
+/* the iterator over the graph's suspension animations (animation_graph_next_suspension), with the settings
+   of the current one */
 struct s_graph_iterator3c
 {
 	long marker_name;
@@ -234,7 +249,8 @@ struct s_graph_iterator3c
 	}
 };
 
-/* the first frame of an animation's node 0 (0x18 bytes): a quantized rotation, a position and a scale */
+/* the root node in the first frame of an animation (0x18 bytes): a quantized rotation, a position and a
+   scale */
 struct s_animation_first_frame
 {
 	short rotation[4];
@@ -242,8 +258,7 @@ struct s_animation_first_frame
 	real scale;
 };
 
-/* the yaw and pitch frames of an aiming screen (a blend screen without its
-   name) */
+/* the yaw and pitch frames of an aiming screen (an s_blend_screen without its name) */
 struct s_aiming_screen
 {
 	real right_yaw_per_frame;
@@ -256,8 +271,9 @@ struct s_aiming_screen
 	short up_frame_count;
 };
 
-/* an iterator over the pairs of a mode (animation_graph_next_mode_pair) or of a mode's
-   weapon class (animation_graph_next_weapon_pair), falling back to the "any" names */
+/* An iterator over the marker pairs of a mode (animation_graph_next_mode_pair) or of a mode's weapon class
+   (animation_graph_next_weapon_pair). a and b are the current pair, step says which of the names are
+   replaced by "any" at the moment. */
 struct s_graph_pair_iterator
 {
 	long a;
@@ -268,17 +284,20 @@ struct s_graph_pair_iterator
 	long weapon_class;
 };
 
-/* the graph tag */
+/* The graph tag. Its animations are found by mode, weapon class, weapon type and the name of the animation
+   (its set). Any of the first three falls back to the name "any" (0x30000d9). The found_ outputs may be null;
+   they receive the names the animation was found under. */
 struct s_graph_tag
 {
+	/* the transition from the animation called name to mode c and set d; g is its event_kind. a and b must
+	   equal the two unknown bytes of the s_graph_variant_group, e and f those of the s_graph_variant. */
 	c_animation_in_graph transition_find(long mode, long weapon_class, long weapon_type, long name, char a, char b, long c,
 		long d, char e, char f, char g);
 	c_animation_in_graph animation_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 		long *found_weapon_class, long *found_weapon_type);
 	c_animation_in_graph overlay_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 		long *found_weapon_class, long *found_weapon_type);
-	/* 0x1dd0b0: the animation of the given name here or in the graphs this
-	   one inherits from */
+	/* the animation of the given name here or in the graphs this one inherits from */
 	c_animation_in_graph animation_by_name(long name);
 	c_animation_in_graph animation_find(long mode, long weapon_class, long weapon_type, long set, long item_index,
 		long animation_index, long *found_mode, long *found_weapon_class, long *found_weapon_type);
@@ -328,8 +347,8 @@ inline s_animation *graph_animation_get(s_graph_tag *graph, long index)
 	return animation;
 }
 
-/* the graph an animation id's graph index names (inlined copies; the
-   out-of-line one is animation_graph_lookup_parent) */
+/* The graph at an index of the inheritance list, or null. The index must not be NONE, which is not caught.
+   animation_graph_lookup_parent is the same as a normal function. */
 inline s_graph_tag *graph_inherited_get(s_graph_tag *graph, long graph_index)
 {
 	s_graph_tag *result = NULL;
@@ -346,8 +365,8 @@ inline s_graph_tag *graph_inherited_get(s_graph_tag *graph, long graph_index)
 	return result;
 }
 
-/* the frame of an animation's first event of a type, or NONE (inlined
-   copies; the out-of-line one is animation_find_event_frame) */
+/* The frame of an animation's first event of a type, or NONE. animation_find_event_frame is the same as a
+   normal function. */
 inline short animation_event_frame_get(s_animation const *animation, long type)
 {
 	long i;
@@ -364,12 +383,12 @@ inline short animation_event_frame_get(s_animation const *animation, long type)
 	return NONE;
 }
 
-/* a binary search of a sorted block (sorted_array.cpp) */
+/* a binary search of a block sorted by the long at the start of each element (src/sorted_array.cpp) */
 struct s_sorted_array;
 void *__stdcall sorted_array_find_by_key(s_sorted_array *array, long key, long element_size);
 
-/* the animations of a weapon type (0x34 bytes): the resources they need
-   first and the rest */
+/* the animations of a weapon type (0x34 bytes), and the indices of the graph's resources they need: the
+   urgent ones first, then the rest */
 struct s_graph_weapon_type
 {
 	c_animation_in_graph variant_find(long name, char a, char b, long c, long d, char e, char f, char g);
@@ -389,14 +408,16 @@ struct s_graph_weapon_type
 	long *resources;
 };
 
-/* an entry of the graph's modes or of a mode's weapon classes (0x14 bytes):
-   its name, the block below it and a block of pairs */
+/* the names of two markers to bring together: a is on the unit or the first person arms, b on the unit's
+   target or the first person weapon */
 struct s_graph_pair
 {
 	long a;
 	long b;
 };
 
+/* an entry of the graph's modes or of a mode's weapon classes (0x14 bytes); its children are the weapon
+   classes of the mode or the weapon types of the class */
 struct s_graph_mode_entry
 {
 	long name;
@@ -413,14 +434,15 @@ struct s_graph_named_animation
 	c_animation_in_graph animation_id;
 };
 
-/* the animations of a weapon type's set (0xc bytes) and the lists of ids in
-   it */
+/* a list of animations in a set */
 struct s_graph_set_entry_item
 {
 	long count;
 	c_animation_in_graph *animation_ids;
 };
 
+/* a set of a weapon type whose animations are picked by two indices, the item and the animation in it
+   (0xc bytes) */
 struct s_graph_set_entry
 {
 	long name;
@@ -428,8 +450,8 @@ struct s_graph_set_entry
 	s_graph_set_entry_item *items;
 };
 
-/* the search of a graph's weapon types with the "any" names as fallbacks
-   (ai_assault_and_references.cpp) */
+/* The search of a graph's weapon types with the "any" names as fallbacks. The bits of step say which name is
+   replaced by "any": 1 the weapon type, 2 the weapon class, 4 the mode; the search ends at 8. */
 struct s_graph_weapon_type_iterator
 {
 	s_graph_tag *graph;
@@ -441,11 +463,12 @@ struct s_graph_weapon_type_iterator
 	s_graph_mode_entry *class_entry;
 };
 
+/* returns the next weapon type that exists, or null, and the names it was found under */
 s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *iterator, long *found_mode,
 	long *found_weapon_class, long *found_weapon_type);
 
-/* the animations of a mode, weapon class and weapon type (inlined copies;
-   the out-of-line one is animation_graph_find_weapon_type) */
+/* The animations of exactly this mode, weapon class and weapon type, or null.
+   animation_graph_find_weapon_type is the same as a normal function. */
 inline void *graph_weapon_type_get(s_graph_tag *graph, long mode, long weapon_class, long weapon_type)
 {
 	void *result = NULL;

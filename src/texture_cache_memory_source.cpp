@@ -1,4 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
+/* Lends blocks of the texture cache's memory to code that expects a memory source, like the voice engine. */
 #include "base_definitions.h"
 #include <xtl.h>
 #include "timing_counters_and_fixups.h"
@@ -10,6 +11,8 @@ void texture_cache_take_back_block(long a);
 
 c_resource_lock g_texture_cache_memory_source;
 
+// Borrows a block and returns its address, or 0 if the cache has no room for it within 0.1 seconds. handle is
+// the size in bytes.
 // @retail 0x18f260
 long c_resource_lock::method0(long handle)
 {

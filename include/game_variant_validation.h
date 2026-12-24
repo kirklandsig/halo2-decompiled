@@ -1,8 +1,7 @@
 #ifndef GAME_VARIANT_VALIDATION_H
 #define GAME_VARIANT_VALIDATION_H
-
-/* the game variant as the variant menus and the session pass it, its
-   defaults and its checks (game_variant_validation.cpp) */
+/* The game variant that the variant menus, the saved games and the network session pass around: its layout,
+   the ranges of its settings, its defaults for each game type and its checks. */
 
 #include "base_definitions.h"
 #include <stddef.h>
@@ -10,7 +9,7 @@
 #include <wchar.h>
 #include "globals.h"
 
-/* the settings of capture the flag (1) and assault (9) */
+/* The settings of capture the flag (engine type 1) and assault (9). Times are in seconds. */
 struct s_game_variant_flag_settings
 {
 	dword flags;          // 8 bits
@@ -23,7 +22,7 @@ struct s_game_variant_flag_settings
 	short bomb_fuse_time;     // 0..15 (assault)
 };
 
-/* the settings of oddball (3) */
+/* The settings of oddball (engine type 3). */
 struct s_game_variant_ball_settings
 {
 	dword flags;          // 3 bits
@@ -33,14 +32,15 @@ struct s_game_variant_ball_settings
 	short marker_mode;      // 0..3
 };
 
-/* the settings of king of the hill (4) and juggernaut (7) */
+/* The settings of king of the hill (engine type 4) and juggernaut (7). mode_parameter is the number of
+   seconds between moves of the hill (0..0x7fff), or the speed of the juggernaut (0..2). */
 struct s_game_variant_king_settings
 {
 	dword flags;          // 5 bits (king), 7 bits (juggernaut)
 	short mode_parameter;
 };
 
-/* the settings of territories (8) */
+/* The settings of territories (engine type 8). */
 struct s_game_variant_territories_settings
 {
 	short territory_count;      // 1..8
@@ -48,15 +48,17 @@ struct s_game_variant_territories_settings
 	short capture_time;      // 1..0x7fff
 };
 
-/* a game variant (0x130 bytes): its name, its game engine and flags, as the
-   variant menus, the session and the user interface pass it */
+/* A game variant (0x130 bytes): its name, its engine type, the settings that all game types share, and the
+   settings of its own game type in the union at the end. game_variant_fields.cpp tells what each setting and
+   each bit of rule_flags is for. */
 struct s_game_variant
 {
 	word flags;
 	byte unknown02;
 	char preset_text_index;
 	wchar_t name[0x20];
-	long engine_type; // 1..9
+	/* 1 capture the flag, 2 slayer, 3 oddball, 4 king of the hill, 7 juggernaut, 8 territories, 9 assault */
+	long engine_type;
 	union
 	{
 		dword rule_flags;    // 15 bits
@@ -114,8 +116,8 @@ bool game_variant_is_valid(s_game_variant *variant);
 
 void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
-/* the multiplayer globals tag the globals tag refers to: its first block
-   element holds the string list of the default variant names */
+/* The multiplayer globals tag that the globals tag refers to. Its first block element holds the string list
+   of the default variant names. */
 struct s_multiplayer_globals_element
 {
 	byte unknown00[0x1c];
@@ -128,10 +130,9 @@ struct s_multiplayer_globals
 	s_multiplayer_globals_element *elements;
 };
 
-/* fills a variant with the defaults of a variant type (0 slayer, 1 oddball,
-   2 juggernaut, 3 king of the hill, 4 capture the flag, 5 assault,
-   6 territories): the body of game_variant_initialize_defaults, which game_variant_find_by_name
-   inlines for slayer */
+/* Fills a variant with the defaults of a variant type: 0 slayer, 1 oddball, 2 juggernaut, 3 king of the hill,
+   4 capture the flag, 5 assault, 6 territories. These numbers are not the engine types. The body is in the
+   header because the original also has it expanded in place in other files. */
 __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *variant, long type)
 {
 	s_game_variant result;
@@ -185,7 +186,7 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 	result.name[0x1f] = 0;
 	result.engine_type = engine;
 	result.preset_text_index = -1;
-	/* capture the flag, assault and territories default to teams (flags48 bit 0) */
+	/* Capture the flag, assault and territories have teams by default (bit 0 of rule_flags). */
 	bool teams_by_default = type >= 4 && type <= 6;
 
 	if (teams_by_default)
@@ -196,6 +197,8 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 	{
 		result.rule_flags &= ~1;
 	}
+	/* On: motion sensor, map reset, tiebreaker, friendly fire, the three pickup flags and starting grenades.
+	   Off: camouflage, choosing no team, team switching, damage boost, damage resistance, respawn balance. */
 	result.rule_flags = (result.rule_flags & 0xffff8f9b) | 0xf9a;
 	result.round_limit = 0;
 	switch (type)

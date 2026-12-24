@@ -1,9 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* NETWORK_SOCKET.CPP: the winsock transport endpoint (Bungie's
-   socket_endpoint_part.cpp): its socket and options, binding,
-   connecting, and reading and writing packets (outside region;
-   decompiled for src/link_endpoints_and_routes.cpp, which calls it). The endpoint itself
-   is created by 0xb4d50 (src/unknown_0b49a0.cpp). */
+/* The transport sends packets to individual addresses and exchanges bytes with connected peers.
+   The first local or remote address selects the socket family for an endpoint
+   created by transport_endpoint_allocate. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -14,8 +12,8 @@
 
 bool transport_endpoint_open_for_type(s_transport_endpoint *endpoint, s_network_address_and_port const *address);
 
-/* a socket address: sockaddr_in for IPv4 (0x10 bytes), sockaddr_in6 for
-   IPv6 (0x1c bytes) */
+/* The socket address takes 16 bytes for IPv4 and 28 bytes for IPv6.
+   Both forms store the port and address in network byte order. */
 struct s_socket_address
 {
 	short family;
@@ -30,23 +28,12 @@ static inline word byte_swap_word(word value)
 	return (word)((value >> 8) | (value << 8));
 }
 
-/* a macro, not a function: retail's code reads the operand once per use and
-   the compiler merges the reads in an order an inline function's parameter
-   doesn't give */
+/* The macro preserves the order of reads in the original's code. */
 #define byte_swap_long(value) ((((value) & 0xff0000) | ((value) >> 16)) >> 8 | ((((value) << 16) | ((value) & 0xff00)) << 8))
 
 bool transport_address_to_socket_address(s_network_address_and_port const *address, long *sockaddr_length, s_socket_address *socket_address);
 
-/* Standard convention (the `standard` marker): retail takes the option on the
-   stack (`ret 4`).
-   1. With the marker the body matches byte for byte; without it LTCG passes
-      the option in eax.
-   2. Nothing in retail holds the function's address; its callers, 0xb4e00
-      and 0xb4e70, are LTCG code that pushes the option.
-   3. Tried: the function on its own in a /GL- file, which keeps the stack
-      argument but moves 0xb4e00's endpoint into esi (0xb4e00 then no longer
-      matches). The parameter's address is never taken, so there is no
-      address-taking idiom to try. */
+/* Callers pass the option number on the stack to match the original's code. */
 // @retail 0xb4da0 standard
 long __stdcall transport_endpoint_option_name(short option)
 {
@@ -69,6 +56,7 @@ long __stdcall transport_endpoint_option_name(short option)
 	}
 }
 
+// An unavailable option reads as zero, the same as an option that is turned off.
 // @retail 0xb4e00
 long transport_endpoint_get_option(s_transport_endpoint *endpoint, short option)
 {
@@ -86,6 +74,7 @@ long transport_endpoint_get_option(s_transport_endpoint *endpoint, short option)
 	return value;
 }
 
+// Option 5 takes the address of the option data. All other options take the value itself.
 // @retail 0xb4e70
 bool transport_endpoint_set_option(s_transport_endpoint *endpoint, short option, long value)
 {
@@ -107,7 +96,7 @@ bool transport_endpoint_set_option(s_transport_endpoint *endpoint, short option,
 	return result;
 }
 
-// Opens the endpoint's socket if needed and binds it to an address.
+// The packet link uses this to bind each socket to a local port before sending or receiving packets.
 // @retail 0xb4ed0
 bool transport_endpoint_open_at_local_address(s_transport_endpoint *endpoint, s_network_address_and_port const *address)
 {
@@ -171,7 +160,8 @@ bool transport_address_to_socket_address(s_network_address_and_port const *addre
 	return result;
 }
 
-// Receives bytes from the connected peer; -2 if none are waiting, -3 on an error.
+// A read returns the byte count, -2 if it would block or -3 on another error.
+// A zero-byte read from the peer clears the connection flags.
 // @retail 0xb4fa0
 short transport_endpoint_receive(s_transport_endpoint *endpoint, void *buffer, short length)
 {
@@ -189,7 +179,7 @@ short transport_endpoint_receive(s_transport_endpoint *endpoint, void *buffer, s
 
 __declspec(noinline) short transport_endpoint_send(s_transport_endpoint *endpoint, void const *buffer, short length);
 
-// Sends bytes to the connected peer; -2 if it would block, -1 if unreachable, -3 on another error.
+// A send returns the byte count, -2 if it would block, -1 if the host is unreachable or -3 on other errors.
 // @retail 0xb5000
 short transport_endpoint_send(s_transport_endpoint *endpoint, void const *buffer, short length)
 {
@@ -218,6 +208,7 @@ short transport_endpoint_send(s_transport_endpoint *endpoint, void const *buffer
 	return result;
 }
 
+// The address length selects the format. An unknown length clears the destination address.
 // @retail 0xb5560
 bool socket_address_to_transport_address(s_socket_address const *socket_address, long sockaddr_length, s_network_address_and_port *address)
 {
@@ -244,7 +235,8 @@ bool socket_address_to_transport_address(s_socket_address const *socket_address,
 	return result;
 }
 
-// Receives a packet and the address it came from; -2 if none is waiting, -3 on an error.
+// A packet read supplies the sender's address and returns the byte count.
+// It returns -2 if no packet is waiting or -3 on another error.
 // @retail 0xb5060
 short transport_endpoint_receive_from(s_transport_endpoint *endpoint, void *buffer, short length, s_network_address_and_port *address)
 {
@@ -269,7 +261,8 @@ short transport_endpoint_receive_from(s_transport_endpoint *endpoint, void *buff
 	return result;
 }
 
-// Sends a packet to an address; -2 if it would block, -1 if unreachable, -3 on another error.
+// A packet send returns the byte count, -2 if it would block, -1 if the host is unreachable
+// or -3 on another error.
 // @retail 0xb5110
 short transport_endpoint_send_to(s_transport_endpoint *endpoint, void const *buffer, short length, s_network_address_and_port const *address)
 {
@@ -290,8 +283,7 @@ short transport_endpoint_send_to(s_transport_endpoint *endpoint, void const *buf
 					result = -1;
 				else
 					result = -3;
-				/* a statement the release build compiles out (as in particle_emitter_update_emission):
-				   retail keeps the three arms apart, each with its own exit */
+				/* The empty loop preserves the three exits in the original's code. */
 				do {} while (false);
 			}
 			else
@@ -301,10 +293,11 @@ short transport_endpoint_send_to(s_transport_endpoint *endpoint, void const *buf
 	return result;
 }
 
-/* g_transport_connect_option_value: the value connect gives option 5 */
+/* Endpoint flag 0x40 requests this setting for option 5 before a connection starts. */
 long g_transport_connect_option_value;
 
-// Opens the endpoint's socket, makes it non-blocking and starts to connect it to an address.
+// A nonblocking connection can still be pending when this returns true.
+// The caller polls transport_endpoint_test_connection to check for completion.
 // @retail 0xb51b0
 bool transport_endpoint_begin_connection(s_transport_endpoint *endpoint, s_network_address_and_port const *address)
 {
@@ -334,6 +327,7 @@ done:
 	return result;
 }
 
+// A successful poll with connected still false means the connection is in progress.
 // @retail 0xb52b0
 bool transport_endpoint_test_connection(s_transport_endpoint *endpoint, bool *connected)
 {
@@ -364,7 +358,7 @@ bool transport_endpoint_test_connection(s_transport_endpoint *endpoint, bool *co
 	return result;
 }
 
-// Creates the endpoint's socket, if it has none, for its protocol and the family of an address.
+// A nonzero receive buffer size marks the socket as blocking, even when reusing an open socket.
 // @retail 0xb53e0
 bool transport_endpoint_open_for_type(s_transport_endpoint *endpoint, s_network_address_and_port const *address)
 {

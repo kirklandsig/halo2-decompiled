@@ -1,6 +1,6 @@
 // @flags /O1 /arch:SSE /Gr
-/* NEW_HUD_WIDGET_LAYOUT.CPP: hud drawing (built for size; the file continues past
-   0x22c000) */
+/* Prepares HUD widgets for drawing: the text of a text widget and its font, and the rotation, offset and
+   scale that a widget's functions give it. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -67,7 +67,9 @@ void hud_get_message_text(long string_handle, word *buffer);
 byte *record_pool_lookup(s_record_pool *data, long datum_index);
 void parse_text(word *string);
 
-// Formats a number, player name or HUD message and selects the widget font for the current layout.
+// Formats the text of a widget and selects its font for the current layout size. Flag 1 shows the value of a
+// HUD function as a number, kept to exactly two digits by flag 2 or three by flag 4. Flag 8 shows the name of
+// the player who talks. Without either flag the text is a HUD message.
 // @retail 0x22a871
 void new_hud_prepare_widget_text(s_text_widget const *widget, s_text_widget_state const *state,
 	color4f const *color, word *text, long *font)
@@ -131,13 +133,15 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_text_widget_stat
 
 bool text_string_is_ready(word const *string, long font);
 
-// Requests the characters of a text widget in the current font and reports whether all are ready.
+// Requests the characters of a text widget and reports whether all are ready. It asks for them in the font
+// that is set at the time, not in the one selected for the widget.
 // @retail 0x22a9bc
 bool new_hud_text_is_ready(s_text_widget const *widget, long unused,
 	s_text_widget_state const *state, color4f const *color)
 {
-	long const *local_0 = &unused;
-	(void)local_0;
+	/* Written this way to match the original's code. */
+	long const *unused_reference = &unused;
+	(void)unused_reference;
 	bool result = true;
 	if (widget->text && widget->font_tag != NONE)
 	{
@@ -201,7 +205,8 @@ static __forceinline void offset_widget_position(point2f *position, point2f cons
 	position->y += y;
 }
 
-// Evaluates HUD functions to rotate the widget axes, offset the position and scale the axes.
+// Evaluates the widget's functions to rotate its axes (flag 2), offset its position along the rotated axes
+// (flag 4) and scale the axes (flag 1).
 // @retail 0x22bcaf
 void new_hud_apply_widget_transform(s_widget_transform_block const *block, point2f *position,
 	point2f *axis_x, point2f *axis_y)

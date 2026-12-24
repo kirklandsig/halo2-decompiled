@@ -1,18 +1,18 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a box's half extents, its corner
-// furthest along a direction (w tags which corner), the corners for a list
-// of tags, and all eight corners (w holding the radius).
+// Havok (third-party physics library): gives the bounds and the corners of a box shape. A corner is named by
+// a tag of three bits.
 #include "box_shape.h"
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
-// the eight corners' signs, by tag (bit 0 x, bit 1 y, bit 2 z), w zero
+// The signs of the eight corners by tag. A set bit means the negative side: bit 0 of x, bit 1 of y, bit 2 of
+// z.
 static __declspec(align(16)) const float g_havok_box_tag_sign_table[8][4] = {
 	{1.0f, 1.0f, 1.0f, 0.0f}, {-1.0f, 1.0f, 1.0f, 0.0f}, {1.0f, -1.0f, 1.0f, 0.0f}, {-1.0f, -1.0f, 1.0f, 0.0f},
 	{1.0f, 1.0f, -1.0f, 0.0f}, {-1.0f, 1.0f, -1.0f, 0.0f}, {1.0f, -1.0f, -1.0f, 0.0f}, {-1.0f, -1.0f, -1.0f, 0.0f},
 };
 
-// the same signs with w one
+// the same signs with a fourth component of 1, which keeps the radius when a corner is made
 static __declspec(align(16)) const float g_havok_box_vertex_sign_table[8][4] = {
 	{1.0f, 1.0f, 1.0f, 1.0f}, {-1.0f, 1.0f, 1.0f, 1.0f}, {1.0f, -1.0f, 1.0f, 1.0f}, {-1.0f, -1.0f, 1.0f, 1.0f},
 	{1.0f, 1.0f, -1.0f, 1.0f}, {-1.0f, 1.0f, -1.0f, 1.0f}, {1.0f, -1.0f, -1.0f, 1.0f}, {-1.0f, -1.0f, -1.0f, 1.0f},
@@ -20,19 +20,22 @@ static __declspec(align(16)) const float g_havok_box_vertex_sign_table[8][4] = {
 
 void __cdecl havok_box_compute_transformed_bounds(void const *query, const __m128 *half_extents, float tolerance, void *out);
 
+// The first vertex is the corner on the positive side of every axis, which is the half extents themselves.
 // @retail 0x2fe410
 void c_shape_first_vector::get_first_vertex(__m128 *out) const
 {
 	*out = half_extents;
 }
 
-// the query against the box, its tolerance grown by the box's radius
+// Finds the bounds of the box under a transform, which is query. The box's radius is added to the tolerance.
 // @retail 0x2fe420
 void c_box_shape::get_bounds(void const *query, float tolerance, s_havok_convex_shape_bounds *out) const
 {
 	havok_box_compute_transformed_bounds(query, &half_extents, tolerance + *(const float *)&collision_radius, out);
 }
 
+// Gives the corner farthest along the direction. The fourth component is 0.5 (0x3f000000) with the corner's
+// tag in its lowest three bits.
 // @retail 0x2fe450
 void c_box_shape::get_support(const __m128 *direction, __m128 *out) const
 {
@@ -43,6 +46,7 @@ void c_box_shape::get_support(const __m128 *direction, __m128 *out) const
 	((unsigned long *)out)[3] = (_mm_movemask_ps(corner) & 7) | 0x3f000000;
 }
 
+// Gives the corners that the tags name, with each tag in the fourth component as get_support does it.
 // @retail 0x2fe490
 void c_box_shape::gather(const unsigned short *tags, int count, __m128 *out) const
 {
@@ -55,6 +59,8 @@ void c_box_shape::gather(const unsigned short *tags, int count, __m128 *out) con
 	}
 }
 
+// Gives all eight corners in the order of their tags, with the box's radius in the fourth component. They are
+// made two at a time to match the original's code.
 // @retail 0x2fe4f0
 __m128 *c_box_shape::get_vertices(__m128 *out) const
 {

@@ -1,13 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* GAME_ALLEGIANCES.CPP: alliances between teams
-
-LTCG dropped the last argument of game_allegiance_set (always false) and
-the bool * of game_allegiance_apply_team_provocation.
-
-Two team-by-team bit vectors hold the alliances: ally_bits (read by
-game_has_team_alliance) and peace_bits (game_is_team_hostile is its inverse). A
-broken alliance keeps its ally bit but loses its peace bit until enough
-time passes without incidents. */
+/* The alliances between the teams of a campaign, and what happens to the actors when one is made or broken.
+   Two bit vectors with a bit for each pair of teams hold them: ally_bits (game_has_team_alliance reads it)
+   and peace_bits (teams without it are hostile, see game_is_team_hostile). An alliance breaks after too
+   many incidents between the teams, such as the death of an ally. It then keeps its ally bit but loses its
+   peace bit until enough time passes without incidents. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -26,6 +22,9 @@ enum
 	_game_mode_multiplayer = 2
 };
 
+/* incidents counts the acts of one ally against the other. At incident_threshold the alliance breaks, and
+   every incident_decay_ticks one incident is forgotten; NONE turns either off. The provokes flags tell
+   which of the two teams can cause incidents. */
 struct s_team_alliance
 {
 	short team_a;
@@ -79,7 +78,7 @@ void game_allegiances_reset_for_map(void)
 	}
 }
 
-// Counts down incident timers and restores peace when the last incident expires.
+// Lets one incident of each alliance expire when its timer runs out. Peace returns with the last one.
 // @retail 0x1df500
 void game_allegiances_update(void)
 {
@@ -97,7 +96,8 @@ void game_allegiances_update(void)
 	}
 }
 
-// Checks whether two teams are enemies under the current game rules, including broken alliances.
+// Tells whether two teams are enemies, which includes allies whose alliance is broken. The game engine
+// decides it in multiplayer. A team that is NONE is everyone's enemy.
 // @retail 0x1df560
 bool game_is_team_hostile(short team_a, short team_b)
 {
@@ -127,7 +127,7 @@ bool game_is_team_hostile(short team_a, short team_b)
 	return result;
 }
 
-// Checks whether two teams are allies, including campaign allies who are temporarily hostile.
+// Tells whether two teams are allies, also while their alliance is broken.
 // @retail 0x1df5d0
 bool game_has_team_alliance(short team_a, short team_b)
 {
@@ -157,7 +157,7 @@ bool game_has_team_alliance(short team_a, short team_b)
 	return result;
 }
 
-/* allies whose alliance is broken */
+// Tells whether two campaign teams are allies whose alliance is broken at the moment.
 // @retail 0x1df640
 bool game_allegiance_has_hostile_allies(short team_a, short team_b)
 {
@@ -177,7 +177,8 @@ bool game_allegiance_has_hostile_allies(short team_a, short team_b)
 	return result;
 }
 
-// Creates or renews a campaign alliance, sets its incident rules and restores peace.
+// Makes a campaign alliance, or renews the one that the two teams have, with new rules and no
+// incidents. There is room for 8; a further one is not made.
 // @retail 0x1df6c0
 void game_allegiance_set(short team_a, short team_b, bool team_b_provokes, bool team_a_provokes,
 	short incident_threshold, short incident_decay_ticks)
@@ -219,7 +220,7 @@ void game_allegiance_set(short team_a, short team_b, bool team_b_provokes, bool 
 	}
 }
 
-// Removes a campaign alliance between two teams and reports whether it existed.
+// Ends a campaign alliance, so that the teams are enemies again. Returns false if they had none.
 // @retail 0x1df770
 bool game_allegiance_disband_team_alliance(short team_a, short team_b)
 {
@@ -246,11 +247,13 @@ bool game_allegiance_disband_team_alliance(short team_a, short team_b)
 	return result;
 }
 
-// Adjusts the incident count after a short cooldown and breaks the alliance at its threshold.
+// Counts an act of team_a against its ally team_b and returns true if that breaks the alliance. Kind 0
+// counts as one incident and kind 1 as three; kind 2 takes one off. Acts less than a fifth of a second
+// after the last one that counted are ignored.
 // @retail 0x1df820
 bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b, short incident_type)
 {
-	bool local_4 = false;
+	bool alliance_broken = false;
 	if (g_current_game_options->state == _game_mode_campaign)
 	{
 		s_game_allegiance_globals *globals = g_game_allegiance_globals;
@@ -262,7 +265,7 @@ bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b
 				allegiance->team_b == team_a && allegiance->team_a == team_b && allegiance->team_b_provokes)
 			{
 				s_game_time_globals *game_time = g_game_time_globals;
-				long local_3 = game_time->game_time;
+				long current_time = game_time->game_time;
 				short delta = 0;
 				real seconds = game_time->ticks_per_second * 0.2f;
 				long ticks;
@@ -273,9 +276,9 @@ bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b
 					fistp ticks
 				}
 
-				if (local_3 - allegiance->last_incident_time > ticks)
+				if (current_time - allegiance->last_incident_time > ticks)
 				{
-					allegiance->last_incident_time = local_3;
+					allegiance->last_incident_time = current_time;
 					switch (incident_type)
 					{
 					case 0: delta = 1; break;
@@ -289,19 +292,20 @@ bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b
 					{
 						game_allegiance_apply_change(allegiance, true, false);
 						ai_on_allegiance_changed(allegiance->team_a, allegiance->team_b, true, false);
-						local_4 = true;
-						goto local_5;
+						alliance_broken = true;
+						goto done;
 					}
-					goto local_5;
+					goto done;
 				}
 			}
 		}
 	}
-local_5:
-	return local_4;
+done:
+	return alliance_broken;
 }
 
-/* an incident between the teams restarts the decay of their grudge */
+// Starts the time until the next incident expires again, because a unit of team_a hurt one of its ally
+// team_b.
 // @retail 0x1df950
 void game_allegiance_restart_decay(short team_a, short team_b)
 {
@@ -322,7 +326,6 @@ void game_allegiance_restart_decay(short team_a, short team_b)
 	}
 }
 
-// Sets or clears one bit in a bit vector according to the supplied value.
 // @retail 0x1dfaa0
 PRIVATE void bit_vector_assign_bit(dword *vector, long bit, bool value)
 {
@@ -332,12 +335,7 @@ PRIVATE void bit_vector_assign_bit(dword *vector, long bit, bool value)
 		vector[bit >> 5] &= ~(1 << (bit & 31));
 }
 
-/* All 213 bytes match with the standard convention. Without this marker,
-   the same body takes the pointer in a register and returns ret 8.
-   Retail has no absolute reference to this address; its four callers
-   (game_allegiances_update, game_allegiance_set, game_allegiance_disband_team_alliance,
-   game_allegiance_apply_team_provocation) push all three arguments. Direct pointer copies, parameter references
-   and a force-inline helper all used ret 8. Keeping the earlier guard held ret 12 but gave 217 bytes. */
+// Breaks, restores or removes an alliance: sets its bits in both directions and tells the actors.
 // @retail 0x1df9c0 standard
 PRIVATE void __stdcall game_allegiance_apply_change(s_team_alliance *allegiance, bool broken, bool removed)
 {
@@ -363,8 +361,8 @@ PRIVATE void __stdcall game_allegiance_apply_change(s_team_alliance *allegiance,
 
 real __stdcall actor_score_target(long actor_index, long prop_index);
 
-/* the iterators of ai_clumps.cpp (clump_next_prop and clump_next_node
-   are copies of its own); this one also keeps the clump's datum index */
+/* A walk over all clumps that also keeps the index of the current one. clump_next_prop and clump_next_node
+   are copies of the functions in ai_clumps.cpp. */
 struct s_indexed_clump_walk
 {
 	s_clump *clump;
@@ -412,8 +410,9 @@ PRIVATE __forceinline s_clump_node *clump_next_node(s_iterator *iterator)
 	return node;
 }
 
-/* passes a change in the alliance of two teams on to the props each team's
-   clumps hold of the other team */
+// Passes a change in the alliance of two teams on to the actors: what each clump of one team knows about
+// members of the other (its props) turns hostile or friendly. An actor says a line when peace returns, and
+// the targets are scored again when it ends.
 // @retail 0x1c9830
 void __stdcall ai_on_allegiance_changed(short team_a, short team_b, bool broken, bool removed)
 {

@@ -1,12 +1,12 @@
+/* The main menu recreates a button press for the controller that chose Xbox Live
+   so it can resume that choice after account sign-in. */
+
 #ifndef MAIN_MENU_H
 #define MAIN_MENU_H
-/* MAIN_MENU.H: the data the main menu screen (src/main_menu.cpp) builds */
 
 #include "base_definitions.h"
 
-/* a button press the main menu makes for a controller to finish an Xbox Live
-   choice the screen was waiting for: an input event (s_widget_event) with its
-   source */
+/* The first three fields match s_widget_event. The source follows the button number. */
 struct s_main_menu_selection
 {
 	long type;

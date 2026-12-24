@@ -1,12 +1,7 @@
-/* DATA_ARRAY.H: the engine's data array (handle-addressed element pool;
-   src/record_pool.cpp). This is the one data-array type: g_online_tasks,
-   g_player_records, g_actors, g_prop_references, g_props, g_clumps and the object header data
-   g_object_headers are all views of it.
-
-   A data array is a 0x4c byte header, followed (when built in place) by the
-   element storage and an occupancy bitmap. A datum index is a 16-bit salt in
-   the high half and the absolute slot index in the low half; every element
-   starts with its own 16-bit salt (0 = free). */
+/* The record pool (src/record_pool.cpp): a fixed number of records of one size, found by datum index.
+   Players, actors, props and object headers, among others, are kept in such pools.
+   A datum index has the record's 16-bit salt in the upper half and its index in the lower. Every record
+   starts with its salt, which is 0 while the record is free. */
 
 #ifndef DATA_ARRAY_H
 #define DATA_ARRAY_H
@@ -15,7 +10,7 @@
 
 #define DATA_ARRAY_SIGNATURE 0x64407440
 
-/* the memory allocator a data array was built through (vtable at [0]) */
+/* where a pool gets its memory from and gives it back to */
 class c_data_allocator
 {
 public:
@@ -23,6 +18,11 @@ public:
 	virtual void deallocate(void *block) { }
 };
 
+/* The header of a pool. The records and the bitmap, with one bit for each record in use, follow it unless
+   uses_external_storage is set. The records start at a multiple of 1 << alignment_bits. valid is set once the
+   pool may be used. No record at or above high_water_index is in use, and the search for a free one starts at
+   first_free_index. next_salt goes from 0x8000 to 0xfffe and starts again. With initialize_to_bad set, free
+   records are filled with 0xba. */
 struct s_record_pool
 {
 	char name[0x20];
@@ -46,6 +46,8 @@ struct s_record_pool
 	dword *bitmap;
 };
 
+/* A walk over the records in use. The caller sets data, and index and datum_index to NONE, before the first
+   step. */
 struct s_record_pool_iterator
 {
 	s_record_pool *data;
@@ -53,7 +55,6 @@ struct s_record_pool_iterator
 	long index;
 };
 
-/* a datum index is a salt in the high half and the absolute index in the low half */
 s_record_pool *data_new(const char *name, long maximum_count, long size, long alignment_bits, c_data_allocator *allocator);
 void data_dispose(s_record_pool *data);
 void record_pool_initialize_in_place(s_record_pool *data, const char *name, long maximum_count, long size, long alignment_bits, c_data_allocator *allocator);
@@ -71,8 +72,8 @@ byte *datum_get_absolute(s_record_pool *data, long index);
 long index_to_datum_index(s_record_pool *data, long index);
 byte *record_pool_iterator_step(s_record_pool_iterator *iterator);
 
-/* an iteration over a data array that keeps a pointer to the current datum
-   (data_iterator.cpp) */
+/* A walk over a pool that also keeps the address of the current record (src/data_iterator.cpp). From data on
+   it has the same fields as s_record_pool_iterator. */
 struct s_data_datum_iterator
 {
 	byte *datum;
@@ -85,10 +86,8 @@ inline __declspec(noinline) bool data_datum_iterator_next(s_data_datum_iterator 
 long record_pool_next_used(s_record_pool *data, long datum_index);
 long record_pool_get_next_used_index(s_record_pool *data, long index);
 
-/* retail inlines data_new into its callers via LTCG; the out-of-line original
-   in record_pool.cpp needs /Ob1, which stops LTCG inlining it, so callers
-   that retail inlines it into use this copy. (data_dispose is already
-   inlinable: it lives in its own file, record_pool_dispose.cpp.) */
+/* The functions from here on repeat functions of record_pool.cpp, for callers in which the original's code
+   has them written out in place of a call. This one is data_new. */
 static inline s_record_pool *data_new_inlined(const char *name, long maximum_count, long size, long alignment_bits, c_data_allocator *allocator)
 {
 	long bitmap_size = ((maximum_count + 31) >> 5) * 4;
@@ -101,9 +100,8 @@ static inline s_record_pool *data_new_inlined(const char *name, long maximum_cou
 	}
 	return data;
 }
-/* likewise record_pool_get_next_used_index and record_pool_iterator_step
-   (record_pool.cpp), which retail inlines into callers built /Ob1 (ai.cpp,
-   havok_components.cpp) */
+
+/* record_pool_get_next_used_index: the first index in use at or after the given one, or NONE */
 static inline long data_next_absolute_index_inlined(s_record_pool *data, long index)
 {
 	long result = NONE;
@@ -123,6 +121,7 @@ static inline long data_next_absolute_index_inlined(s_record_pool *data, long in
 	return result;
 }
 
+/* record_pool_iterator_step with the search written out too */
 static inline byte *data_iterator_next_inlined(s_record_pool_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
@@ -144,8 +143,7 @@ static inline byte *data_iterator_next_inlined(s_record_pool_iterator *iterator)
 	return result;
 }
 
-/* likewise record_pool_iterator_step itself, which retail inlines into callers that
-   still call record_pool_get_next_used_index */
+/* record_pool_iterator_step with a call for the search */
 static inline byte *data_iterator_next_calling(s_record_pool_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
@@ -167,8 +165,7 @@ static inline byte *data_iterator_next_calling(s_record_pool_iterator *iterator)
 	return result;
 }
 
-/* likewise record_pool_lookup, which retail inlines into callers such as
-   ai_joint_behaviors.cpp's */
+/* record_pool_lookup: the record of a datum index, or null if it is free or has another salt */
 static inline byte *datum_get_inlined(s_record_pool *data, long datum_index)
 {
 	byte *result = 0;
@@ -192,8 +189,7 @@ static inline byte *datum_get_inlined(s_record_pool *data, long datum_index)
 	return result;
 }
 
-/* likewise datum_get_absolute (the datum at an absolute index, or NULL when
-   it is free), which retail inlines into callers such as multiplayer_score_tracking.cpp's */
+/* datum_get_absolute: the record at an index, or null if it is free */
 static inline byte *datum_get_absolute_inlined(s_record_pool *data, long index)
 {
 	byte *result = 0;
@@ -211,8 +207,7 @@ static inline byte *datum_get_absolute_inlined(s_record_pool *data, long index)
 	return result;
 }
 
-/* the inline copies of the datum index lookup and of the next used index
-   search (retail also calls record_pool_get_next_used_index) that LTCG places in callers */
+/* index_to_datum_index: the datum index of the record at an index, which is not checked to be in use */
 static inline long data_datum_index(s_record_pool *array, long index)
 {
 	long datum = NONE;
@@ -221,6 +216,7 @@ static inline long data_datum_index(s_record_pool *array, long index)
 	return datum;
 }
 
+/* record_pool_get_next_used_index again, with the bound tested in another order to match the original */
 static inline long data_find_index(s_record_pool *array, long index)
 {
 	long result = NONE;
@@ -238,6 +234,5 @@ static inline long data_find_index(s_record_pool *array, long index)
 	}
 	return result;
 }
-
 
 #endif

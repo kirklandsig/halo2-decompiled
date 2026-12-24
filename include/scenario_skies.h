@@ -1,7 +1,5 @@
-/* SCENARIO_SKIES.H: the scenario's sky block as read by the cluster sky lookup
-   (src/structure_cluster_portals.cpp, 0x14b360) and the sky lighting query
-   (src/object_surface_lighting.cpp, object_lighting_sample_sky): each entry is a tag reference whose tag
-   index names a sky tag. */
+/* The scenario stores a sky tag reference for each sky. Both cluster_get_sky and
+   object_lighting_sample_sky use this block. */
 
 #ifndef SCENARIO_SKIES_H
 #define SCENARIO_SKIES_H
@@ -10,7 +8,7 @@
 #include "globals.h"
 #include <stddef.h>
 
-/* one entry of the scenario's sky block: a tag reference, 8 bytes */
+/* Each sky reference occupies eight bytes. */
 struct s_scenario_sky_reference
 {
 	byte unknown00[4];
@@ -18,7 +16,6 @@ struct s_scenario_sky_reference
 };
 typedef char assert_scenario_sky_reference_size[(sizeof(s_scenario_sky_reference) == 8) ? 1 : -1];
 
-/* the scenario (g_scenario) as the sky lookups see it: its sky block and flags */
 struct s_scenario_skies_view
 {
 	byte unknown00[8];
@@ -30,7 +27,7 @@ struct s_scenario_skies_view
 typedef char assert_scenario_skies_view_count[(offsetof(s_scenario_skies_view, sky_count) == 8) ? 1 : -1];
 typedef char assert_scenario_skies_view_flags[(offsetof(s_scenario_skies_view, flags) == 0x12) ? 1 : -1];
 
-/* the tag data of a scenario sky, or NULL when the index or its tag is NONE */
+/* Return NULL for an out-of-range sky index or a sky with no tag. */
 __forceinline byte *sky_surface_data(short index)
 {
 	s_scenario_skies_view *scenario = (s_scenario_skies_view *)g_scenario;

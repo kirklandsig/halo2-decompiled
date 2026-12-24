@@ -1,12 +1,9 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): bringing a keyed list of child objects
-// up to date with its shape: a new object for each newly accepted child, the
-// kept object told about each child still accepted, and the object of each
-// child no longer accepted let go and taken out.
+// Havok (third-party physics library): bringing the child agents of a shape collection's agent into line
+// with the collision filter.
 #include "havok_collection_agent.h"
 
-// a child object: let go through its sixth slot, brought up to date through
-// its eighth
+// the agent of a child: release destroys it, and refresh passes the update on to it
 class c_havok_refreshable_child_agent
 {
 public:
@@ -20,7 +17,7 @@ public:
 	virtual void refresh(s_havok_list_child_body const *child, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context) {}
 };
 
-// makes room for one more child at the end, the array grown first when full
+// adds an entry at the end, which the caller fills
 static __forceinline void havok_collection_agent_append_child(s_havok_keyed_agent_array &children)
 {
 	if (children.size == (children.capacity_and_flags & 0x7fffffff))
@@ -30,7 +27,9 @@ static __forceinline void havok_collection_agent_append_child(s_havok_keyed_agen
 	children.size++;
 }
 
-// Creates, updates or removes the agent of each child according to the current filter.
+// Asks the filter about each child of the collection. A child newly accepted gets an agent, the agent of a
+// child still accepted is updated, and the agent of a child no longer accepted is released; the last entry
+// then takes its place. Unlike the constructor, this adds an entry even if the dispatcher makes no agent.
 // @retail 0x2ec3d0
 void c_havok_collection_agent::havok_collection_agent_update_filter(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context)
 {
@@ -52,12 +51,12 @@ void c_havok_collection_agent::havok_collection_agent_update_filter(s_havok_list
 			{
 				havok_collection_agent_append_child(children);
 				children.last_slot().key = key;
-				long arg_3 = contact_manager;
+				long manager = contact_manager;
 				s_havok_list_agent_dispatcher *table = context->dispatcher;
 				long first = ((c_havok_child_dispatch_shape *)child.key)->type();
 				long second = (*other)->type();
 				s_havok_list_agent_factory handler = table->handlers[first][second];
-				children.last_slot().child = handler(&child, other, context, arg_3);
+				children.last_slot().child = handler(&child, other, context, manager);
 			}
 			else
 			{

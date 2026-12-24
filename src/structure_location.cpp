@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* STRUCTURE_LOCATION.CPP: the location (leaf and cluster of the structure bsp) of
-   a point. */
+/* Finds where a point lies in the loaded structure bsp, the level's geometry: its leaf and its cluster. It
+   also forgets the scenario and the structure when the map is disposed of. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -10,7 +10,7 @@
 struct s_bsp3d;
 long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
-/* the structure bsp's collision bsp */
+/* the collision bsp of the loaded structure; g_structure_collision_bsp points at the same one */
 s_bsp3d *g_structure_bsp3d;
 
 struct s_slot_entry_list;
@@ -18,7 +18,7 @@ extern s_slot_entry_list *g_structure_collision_bsp;
 extern long g_loaded_scenario_datum;
 void cache_files_dispose_map(void);
 
-// Disposes the loaded map and forgets the scenario and structure that were in use.
+// Disposes of the loaded map and clears what pointed into it: the scenario, the globals and the structure.
 // @retail 0x11be50
 void scenario_release_and_structure(void)
 {
@@ -54,7 +54,8 @@ void location_from_leaf(s_location *location, long leaf_index)
 	location->bsp_index = g_scenario_loaded_structure;
 }
 
-// Fills in a location with the leaf and cluster of the structure that a point lies in.
+// Fills in a location with the leaf and cluster that a point lies in, both NONE outside the structure or
+// while none is loaded.
 // @retail 0x11bed0
 void location_find_for_position(s_location *location, point3f const *point)
 {

@@ -1,4 +1,7 @@
 // @flags /O2 /Ob1 /GL- /GX
+// Hinge constraints take their pivots and axes from the joint description.
+// Both free and limited hinges import these settings at construction.
+
 #include "havok_joint_descriptions.h"
 #include <stddef.h>
 
@@ -15,8 +18,7 @@ c_havok_limited_hinge::c_havok_limited_hinge(s_havok_limited_hinge_description c
 	import_fields(description);
 }
 
-// Importing fields is also valid on an existing, potentially derived object;
-// its validation call therefore dispatches through the virtual table.
+// An existing hinge can also import new settings, so validation uses the virtual method of its class.
 inline void c_havok_hinge::import_fields(s_havok_hinge_description const *description)
 {
 	pivot_a = description->pivot_a;

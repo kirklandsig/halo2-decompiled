@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* HAVOK_COMPONENT_IMPACT_LIST.CPP: what creates a havok contact impact, and the impact
-   list of a havok component (src/impacts.cpp) */
+/* Fills the description from which an impact is made, adds an impact to the list of its physics component,
+   and lets go of the impacts of a vehicle's friction point. The impacts themselves are in src/impacts.cpp. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,7 +9,7 @@
 #include "impacts.h"
 #include "havok_component_impact_list.h"
 
-/* a component's impacts (g_impact_arrays, 0x40 bytes) */
+/* the impacts of one component, a record of g_impact_arrays */
 struct s_havok_component_impacts
 {
 	short salt;
@@ -19,6 +19,9 @@ struct s_havok_component_impacts
 
 extern s_record_pool *g_impact_arrays;
 
+// The caller sets is_shared_sound afterwards if it wants it. unknown08 and unknown14 are the places of the
+// two rigid bodies in their components. type is a vehicle's friction point, else NONE. Without a shape both
+// parts of its key are NONE.
 // @retail 0x2055f0
 inline void impact_data_set(
 	s_impact_data *data,
@@ -56,6 +59,8 @@ inline void impact_data_set(
 	}
 }
 
+// Adds an impact to the component's list, which is made with the first one. Nothing here checks for room in
+// the list: havok_component_impact_make_room must have been called before.
 // @retail 0x205680
 void havok_component_impact_add(
 	s_havok_component *component,
@@ -89,7 +94,8 @@ void vehicle_release_contact_impacts(long const *object_index, long type, bool p
 
 long vehicle_update_contact_impact(long const *object_index, s_impact_data const *data, vector3f const *vector, real scale, bool flag);
 
-// Drops one reference from each active impact for the given friction point unless told to preserve them.
+// Takes one reference from each impact in use of a vehicle's friction point (type is its index). With
+// preserve set it does nothing. The first two lines match the original's code.
 // @retail 0x2079f0
 void vehicle_release_contact_impacts(long const *object_index, long type, bool preserve)
 {

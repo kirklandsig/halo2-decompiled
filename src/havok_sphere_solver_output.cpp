@@ -1,17 +1,18 @@
 // @flags /O2 /GL-
+// Sphere motion applies forces, gravity, torque and damping before the solver runs.
+// The same inverse inertia applies on every axis, so the solver can use the identity frame.
 #include "sphere_motion.h"
-// Havok (third-party physics library): one time step of the velocities of a
-// body whose inertia is the same about every axis, then its state written
-// out for the solver.
 #include <xmmintrin.h>
 
-// a vector of four copies of a float
 inline __m128 havok_sphere_solver_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
+// The step consumes the accumulated force and torque. Damping can stop motion but cannot reverse it.
+// The fourth component of the inverse inertia vector holds inverse mass. The return value points
+// to the next output slot.
 // @retail 0x319df0
 void *c_motion_solver_view::write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out)
 {

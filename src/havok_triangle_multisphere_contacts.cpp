@@ -1,13 +1,12 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a query between the two sides of a
-// pair run with the sides the other way round.
+// The triangle agent reuses the sphere set's contact update, which tracks one contact per sphere.
+// With the triangle first in the pair, the normals must point from the spheres towards the triangle.
 #include "havok_multisphere_triangle.h"
 #include "havok_agent_queries.h"
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
-// with the two sides the other way round, the normals of the hits it adds
-// flipped back
+// The collector can already hold hits from other pairs. Only the new contacts need their normals reversed.
 // @retail 0x2f88a0
 void c_havok_triangle_multisphere_agent::process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
 {

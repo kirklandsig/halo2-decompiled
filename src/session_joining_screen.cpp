@@ -1,7 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
-/* SESSION_JOINING_SCREEN.CPP: the screen shown while the game of a network
-   session is being joined (vtable 0x45a420, screen 0xe7): the session's state
-   and progress, with the music faded out in multiplayer */
+/* Screen 0xe7 shows the connection stage while the network simulation waits to start.
+   In multiplayer, all named sound classes fade out as the screen opens and back in
+   when it closes. Each fade takes one second. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,7 +9,6 @@
 #include "ui_widget_base.h"
 #include "game_loop.h"
 
-/* the music fades out while the screen shows */
 long ui_definition_get_screen_tag(long screen_id);
 bool widget_is_transitioning(c_widget *widget);
 long sound_gain_to_decibels(real gain);
@@ -17,7 +16,6 @@ void __stdcall sound_classes_fade_by_name(char const *name, long value_bits, rea
 bool simulation_is_waiting_to_run(void);
 void __stdcall session_join_get_progress(long *string_handle, real *progress);
 
-/* the joining screen (screen 0xe7) */
 class c_session_joining_screen : public c_ui_screen
 {
 public:
@@ -25,7 +23,7 @@ public:
 	~c_session_joining_screen();
 
 	virtual void v3();
-	/* folded with dialog_callback_accept (network_session_screens.cpp) */
+	/* The screen consumes input so the player cannot back out while the simulation waits. */
 	virtual bool v10(s_widget_event *event) { return true; }
 	virtual void v18(void *parameters);
 	virtual screen_load_proc get_load_proc();
@@ -39,7 +37,7 @@ screen_load_proc c_session_joining_screen::get_load_proc()
 	return session_joining_screen_load;
 }
 
-/* opens the screen as its own (type bit 2) */
+/* Bit 2 clears the window's screen history so Back cannot return to the previous menu. */
 // @retail 0x2521f8
 c_ui_screen *__stdcall session_joining_screen_load(s_screen_parameters *parameters)
 {
@@ -52,7 +50,6 @@ c_ui_screen *__stdcall session_joining_screen_load(s_screen_parameters *paramete
 	return screen;
 }
 
-/* fades the music out in multiplayer */
 // @retail 0x252237
 c_session_joining_screen::c_session_joining_screen(long a, long b, word user_flags) :
 	c_ui_screen(0xe7, a, b, user_flags)
@@ -66,7 +63,6 @@ c_session_joining_screen::c_session_joining_screen(long a, long b, word user_fla
 	}
 }
 
-/* fades the music back in */
 // @retail 0x25229e
 c_session_joining_screen::~c_session_joining_screen()
 {
@@ -81,8 +77,8 @@ c_session_joining_screen::~c_session_joining_screen()
 
 // @retail 0x252280 deleting c_session_joining_screen
 
-/* builds the screen from its definition (its slot 18 is shared by the screens
-   of 0x4549c0, 0x45a250, 0x45ac80 and 0x45bcd0) */
+/* The progress, join status, online task and online menu prompt screens use this same layout.
+   The unused definition lookup matches the original's code. */
 // @retail 0x2522d7
 void c_session_joining_screen::v18(void *parameters)
 {
@@ -100,7 +96,8 @@ void c_session_joining_screen::v18(void *parameters)
 	c_ui_widget::v1();
 }
 
-/* shows the search's state and progress, and leaves once it is over */
+/* The label follows the connection stage. The progress bar stays empty because
+   session_join_get_progress reports zero at every stage. */
 // @retail 0x252325
 void c_session_joining_screen::v3()
 {

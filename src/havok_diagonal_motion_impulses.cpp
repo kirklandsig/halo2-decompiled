@@ -1,18 +1,15 @@
 // @flags /O2 /GL-
+// Impulses change a body's velocity immediately. Accumulated forces and torque take effect when the
+// body advances its velocities or prepares a record for the solver.
 #include "havok_diagonal_motion.h"
-// Havok (third-party physics library): impulses on a body: one at a point,
-// changing both velocities, and a turning one, changing the angular velocity
-// through the inverse inertia held in the body's frame.
 #include <xmmintrin.h>
 
-// a vector of four copies of a float
 inline __m128 havok_diagonal_motion_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// a vector updated in place
 struct s_havok_body_velocity_vector
 {
 	__m128 value;
@@ -22,13 +19,11 @@ struct s_havok_body_velocity_vector
 	void scale(__m128 const &a) { value = _mm_mul_ps(a, value); }
 };
 
-// the step's length in time
 struct s_havok_velocity_step
 {
 	float delta_time;
 };
 
-// a 3x3 matrix set to the transpose of another (0x2da7a0)
 class c_havok_transposed_matrix
 {
 public:
@@ -37,9 +32,7 @@ public:
 	void set_transpose(const c_havok_transposed_matrix &other);
 };
 
-// a body's state as the solver takes it: a kind (2), a flag, the linear
-// velocity, the angular velocity in the body's frame, the inverse inertia,
-// the centre and the transposed axes
+// Solver records of kind 2 use world axes for linear velocity and body axes for angular velocity.
 struct s_havok_diagonal_solver_state
 {
 	char kind;
@@ -78,7 +71,7 @@ public:
 	s_havok_diagonal_solver_state *havok_diagonal_motion_write_solver_record(s_havok_velocity_step const *step, __m128 const *gravity, s_havok_diagonal_solver_state *out);
 };
 
-// Changes both velocities of a body by an impulse applied at a world point.
+// The offset from the centre of mass to the world point determines the angular impulse.
 // @retail 0x31ae70
 void c_havok_diagonal_body_dynamics::havok_diagonal_motion_apply_point_impulse(__m128 const *impulse, __m128 const *point)
 {
@@ -104,7 +97,8 @@ void c_havok_diagonal_body_dynamics::havok_diagonal_motion_apply_point_impulse(_
 		_mm_mul_ps(_mm_load_ps(axes[2].m128_f32), _mm_shuffle_ps(scaled, scaled, 0xaa)));
 	angular_velocity.add(turn);
 }
-// Changes the angular velocity by an angular impulse through the inverse inertia in body axes.
+
+// The inverse inertia acts along the body axes. The resulting change returns to world coordinates.
 // @retail 0x31af90
 void c_havok_diagonal_body_dynamics::havok_diagonal_motion_apply_angular_impulse(__m128 const *impulse)
 {
@@ -126,9 +120,8 @@ void c_havok_diagonal_body_dynamics::havok_diagonal_motion_apply_angular_impulse
 	angular_velocity.add(turn);
 }
 
-// one time step of the velocities: the gathered force and gravity added to
-// the linear velocity, the gathered torque applied as a turning impulse, and
-// both velocities damped (never below zero)
+// Gravity and force change linear velocity. A nonzero fourth component marks pending torque.
+// Both damping factors stop at zero so damping cannot reverse the motion.
 // @retail 0x31b1c0
 void c_havok_diagonal_body_dynamics::havok_diagonal_motion_integrate_forces(s_havok_velocity_step const *step, __m128 const *gravity)
 {
@@ -156,8 +149,9 @@ void c_havok_diagonal_body_dynamics::havok_diagonal_motion_integrate_forces(s_ha
 	}
 	angular_velocity.scale(havok_diagonal_motion_splat(angular_scale));
 }
-// the same time step, then the body's state written out for the solver;
-// gives back the space after it
+
+// This path applies the same force and damping step before writing the solver state.
+// It returns the first free record after the body.
 // @retail 0x31b300
 s_havok_diagonal_solver_state *c_havok_diagonal_body_dynamics::havok_diagonal_motion_write_solver_record(s_havok_velocity_step const *step, __m128 const *gravity, s_havok_diagonal_solver_state *out)
 {

@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an array of 16-byte entries giving
-// its storage back, as a free function.
+// The physics type system calls this function when it discards a sphere set description.
+// The array releases its storage only if the description owns it.
 
 class c_havok_multisphere_array_owner
 {
@@ -13,7 +13,6 @@ public:
 	void release();
 };
 
-// Releases owned sphere vectors when the sphere set description is discarded.
 // @retail 0x2fc640
 void __cdecl havok_multisphere_type_release_description(c_havok_multisphere_array_owner *array)
 {

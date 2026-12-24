@@ -1,8 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* HS_GAME_EVALUATORS.CPP: the evaluators of the script functions that call
-   into the game, each followed by its definition (an entry of the function
-   table g_hs_functions_table, named by its .rdata address). The comment above each
-   evaluator gives its index in the function table and its signature. */
+/* Game scripts use these evaluators to read and change game state. The signatures that follow them
+   give the result and argument types. Numbers in brackets are indices in g_hs_functions_table. */
 
 #include "base_definitions.h"
 #include "main_globals.h"
@@ -43,7 +41,8 @@
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 #define DEGREES_TO_RADIANS (3.14159265358979323846f / 180.0f)
 
-/* the objects (a local view; 0bad50 and 0bb760 keep their own) */
+/* These object fields let scripts test position, attachments and vitality.
+   The union exposes individual bits of the vitality flags. */
 struct s_object
 {
 	byte unknown00[4];
@@ -83,7 +82,7 @@ struct s_object_header
 
 s_object *object_try_get(long object_index, dword type_mask);
 
-/* the units and devices (views of the object data beyond s_object) */
+/* Unit and device fields follow the common object data. All offsets start at the beginning of the object. */
 struct s_unit
 {
 	byte unknown000[0x12c];
@@ -123,7 +122,7 @@ struct s_device
 	dword device_flags;
 };
 
-/* the device groups (g_device_groups, globals.h), 12 bytes each */
+/* Each entry in g_device_groups occupies 12 bytes. */
 struct s_device_group
 {
 	byte unknown00[4];
@@ -131,7 +130,7 @@ struct s_device_group
 	byte unknown08[4];
 };
 
-/* the object lists (12 bytes each) */
+/* Each 12-byte list header points to a chain of references in g_object_list_references. */
 struct s_object_list_datum
 {
 	byte unknown00[6];
@@ -141,7 +140,7 @@ struct s_object_list_datum
 
 s_record_pool *g_object_list_headers;
 
-/* the object globals (0bb760 keeps its own view) */
+/* Scripts share the lighting, animation and cleanup settings in g_object_globals. */
 struct s_object_list;
 extern s_object_list *g_object_globals;
 
@@ -159,10 +158,10 @@ struct s_object_globals_view
 	bool weapon_output_disabled;
 };
 
-/* a byte array of 0x4201 bytes (183c60) */
+/* The first of the 0x4201 bytes controls whether surfaces can break. */
 extern byte *g_breakable_surface_state;
 
-/* a state at g_camera_scripting_globals (1552e0) */
+/* The scripted camera can follow a unit and report how long a move has left. */
 struct s_unknown_78;
 extern s_unknown_78 *g_camera_scripting_globals;
 
@@ -177,7 +176,7 @@ struct s_hs_camera_state
 	long unit_index;
 };
 
-/* a state at g_cutscene_globals (13bf00) */
+/* Cutscene scripts control the letterbox, object placement and whether players can revert. */
 struct s_cutscene_globals;
 extern s_cutscene_globals *g_cutscene_globals;
 
@@ -192,8 +191,7 @@ struct s_hs_cutscene_state
 	bool requires_revert_check;
 };
 
-/* the timed effect globals g_timed_effect_globals (timed_effect.h) */
-
+/* Scripts can change the parameters in g_timed_effect_globals while a screen effect runs. */
 struct s_timed_effect_view
 {
 	byte current_parameters[0xac];
@@ -230,7 +228,7 @@ void timed_effect_set_bitmap(long tag_index);
 byte g_4b72b0;
 byte g_4b72b1;
 
-/* the input globals (g_input_globals, input_gamepads.cpp): the flags at +0..+2 */
+/* The first three bytes of g_input_globals include separate switches for input and controller feedback. */
 struct s_input_globals;
 extern s_input_globals g_input_globals;
 
@@ -241,7 +239,7 @@ struct s_input_globals_view
 	bool feedback_suppressed;
 };
 
-/* the globals of g_bloom_overrides */
+/* Scripts can override the bloom settings and request a return to the defaults. */
 struct s_bloom_overrides
 {
 	bool is_enabled;
@@ -262,7 +260,7 @@ struct s_bloom_overrides
 
 s_bloom_overrides *g_bloom_overrides;
 
-/* an ai data array (ai.cpp) of 0x28 byte elements */
+/* Each 0x28-byte entry in g_ai_flock_pool has its own switch for flock activity. */
 struct s_flock_activation_view
 {
 	byte unknown00[0xe];
@@ -272,7 +270,7 @@ struct s_flock_activation_view
 
 extern s_record_pool *g_ai_flock_pool;
 
-/* the script threads (0x418 bytes each, g_hs_threads of hs_evaluation.cpp) */
+/* Each script thread occupies 0x418 bytes in g_hs_threads. A negative wake time has a special meaning. */
 struct s_hs_thread_view
 {
 	byte unknown000[8];
@@ -287,13 +285,13 @@ enum
 	k_hs_sleep_command_script = -3
 };
 
-/* retail function not identified */
+/* A wake time of -3 makes the thread wait until its command script runs it again. */
 inline void hs_thread_set_sleep(long thread_index, long sleep_until)
 {
 	((s_hs_thread_view *)g_hs_threads->data)[thread_index & 0xffff].sleep_until = sleep_until;
 }
 
-/* returns a real from a script function; retail function not identified */
+/* A real result travels through the script frame as its raw bits. */
 inline void hs_return_real(long thread_index, real value)
 {
 	hs_thread_return_value(thread_index, *(long *)&value);
@@ -303,14 +301,14 @@ inline long game_seconds_to_ticks_round(real seconds)
 {
 	return real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
 }
+
 byte g_vehicle_ground_spray_enabled;
 bool g_campaign_modifiers_active[16];
 
-/* the hud state (24c7c1) */
 struct s_hud_state;
 extern s_hud_state *g_hud_state;
 
-/* the hud's script timer (at 0x1398; fields named by their hud offset) */
+/* The timer begins at offset 0x1398. The numbers in its field names are offsets in the HUD state. */
 struct s_hud_timer_view
 {
 	long time1398;
@@ -334,7 +332,7 @@ struct s_hud_state_view
 
 extern byte g_resource_loading_full_wait_requested;
 
-/* the clumps (26b230), 0x888 bytes each */
+/* The movement query reads the path status in each 0x888-byte actor record in g_actors. */
 struct s_clump_view
 {
 	byte unknown000[0x504];
@@ -344,7 +342,7 @@ struct s_clump_view
 	byte unknown50d[0x888 - 0x50d];
 };
 
-/* the globals of g_light_globals */
+/* Scripts can switch lights over time or disable their rendering separately. */
 struct s_light_globals
 {
 	bool is_switched_on;
@@ -363,8 +361,7 @@ long g_command_script_current_actor_index;
 
 long object_list_from_players(void);
 
-
-/* g_local_player_assignments (globals.h): two flags before its entries */
+/* These flags affect all four local player slots and precede their entries in g_local_player_assignments. */
 struct s_local_player_flags_view
 {
 	byte unknown00[5];
@@ -375,8 +372,7 @@ struct s_local_player_flags_view
 
 point3f g_screen_fade_color;
 
-/* the elements (0x18 bytes) of g_object_looping_sounds (globals.h), found by
-   looping_sound_find_by_tag */
+/* looping_sound_find_by_tag locates a 0x18-byte entry in g_object_looping_sounds. */
 struct s_looping_sound_script_view
 {
 	byte unknown00[4];
@@ -388,7 +384,7 @@ struct s_looping_sound_script_view
 
 long __stdcall looping_sound_find_by_tag(long value);
 
-/* a state at g_sound_effect_tracks (225a40) */
+/* A script can change the strength of the playing effect by matching its label. */
 struct s_sound_effect_tracks;
 extern s_sound_effect_tracks *g_sound_effect_tracks;
 
@@ -409,7 +405,7 @@ struct s_new_hud_visibility_view
 
 s_new_hud_visibility_view *g_new_hud_state;
 
-/* the view globals (24c7c1) */
+/* Tutorials and messages have separate visibility flags in g_hud_visibility_flags. */
 struct s_view_globals;
 extern s_view_globals *g_hud_visibility_flags;
 
@@ -420,7 +416,7 @@ struct s_hud_script_flags
 	bool messages_enabled;
 };
 
-/* a state at g_player_request_globals (1e6a40) */
+/* Scripts can override the text that appears when the player gets a hint. */
 struct s_player_request_globals;
 extern s_player_request_globals *g_player_request_globals;
 
@@ -432,7 +428,7 @@ struct s_player_hint_script_view
 	bool hints_enabled;
 };
 
-/* the vehicles (a view of the object data beyond s_object) */
+/* Vehicle fields use offsets from the start of the object, including the common object and unit data. */
 struct s_vehicle
 {
 	byte unknown000[0x3ac];
@@ -447,10 +443,9 @@ void hud_start_timed_message(short index);
 void hud_timer_start(short a, short b);
 void hud_timer_set_paused(bool flag);
 
-/* the object of an object name (0bb760) */
 long object_from_scenario_name(short name_index);
 
-/* the scenario's object names (g_scenario, globals.h), 0x24 bytes each */
+/* Each 0x24-byte scenario name identifies an object placement by type and index. */
 struct s_scenario_object_name
 {
 	char name[0x20];
@@ -467,7 +462,7 @@ struct s_scenario_object_names_view
 
 typedef void (__stdcall *hs_object_name_callback)(short name_index);
 
-// Creates the scenario object for a valid name if it is absent.
+// Creates the object at its scenario placement if the name is free.
 // @retail 0x29fd40
 void __stdcall object_create_for_name(short name_index)
 {
@@ -475,7 +470,7 @@ void __stdcall object_create_for_name(short name_index)
 		object_create_by_scenario_name(name_index, false);
 }
 
-// Creates a new instance even if an object already holds the scenario name.
+// Frees the scenario name for a new instance while leaving the old object in play.
 // @retail 0x29fd60
 void __stdcall object_force_named_creation(short name_index)
 {
@@ -483,7 +478,7 @@ void __stdcall object_force_named_creation(short name_index)
 		object_create_by_scenario_name(name_index, true);
 }
 
-// Deletes the named object unless tied to a player, then requests creation by name.
+// Requests deletion before creating a replacement. An object tied to a player keeps its name and survives.
 // @retail 0x29fd80
 void __stdcall object_recreate_by_name(short name_index)
 {
@@ -510,7 +505,7 @@ void __stdcall object_delete_by_name(short name_index)
 
 point3f *object_get_world_position(long object_index, point3f *result);
 
-/* the distance between two points (random_real_between.cpp keeps an out of line copy) */
+/* This is the inline form of distance3d. The order of the terms matches the original's code. */
 inline real distance3d_inline(point3f const *a, point3f const *b)
 {
 	vector3f v;
@@ -522,8 +517,8 @@ inline real distance3d_inline(point3f const *a, point3f const *b)
 
 bool trigger_volume_contains_point(long trigger_volume_index, point3f const *point);
 
-/* whether every (or any) object of an object list is inside a trigger
-   volume */
+/* Tests each object's center. An empty list passes the test for all and fails the test for any.
+   The repeated checks for NONE match the original's code. */
 // @retail 0x29f6c0
 bool trigger_volume_has_listed_objects(long list_index, short trigger_volume_index, bool all)
 {
@@ -550,7 +545,7 @@ done:
 	return result;
 }
 
-/* the players (g_player_records), 0x21c bytes each */
+/* Each 0x21c-byte player record names the unit the player currently controls. */
 struct s_hs_player_unit_view
 {
 	byte unknown000[0x2c];
@@ -560,6 +555,7 @@ struct s_hs_player_unit_view
 
 long object_list_create(void);
 
+/* The list count still increases if the reference pool is full. */
 inline void object_list_prepend_player_unit(long list_index, long object_index)
 {
 	s_object_list_datum *list = &((s_object_list_datum *)g_object_list_headers->data)[list_index & 0xffff];
@@ -575,7 +571,7 @@ inline void object_list_prepend_player_unit(long list_index, long object_index)
 	list->count++;
 }
 
-// Builds an object list of the units currently controlled by players.
+// Lists the players' units in reverse player order, skipping players without a unit.
 // @retail 0x29f480
 long object_list_from_players(void)
 {
@@ -594,15 +590,15 @@ long object_list_from_players(void)
 	return list_index;
 }
 
-PRIVATE __forceinline bool object_is_inside_volume(long arg_0, short arg_1)
+/* The point at offset 0x30 is the object's center. The pointer arithmetic matches the original's code. */
+PRIVATE __forceinline bool object_is_inside_volume(long object_index, short trigger_volume_index)
 {
-	s_object *local_0 = (s_object *)object_get(arg_0);
-	local_0 = (s_object *)((byte *)local_0 + 0x30);
-	return trigger_volume_contains_point(arg_1, (point3f const *)local_0);
+	s_object *object_data = (s_object *)object_get(object_index);
+	object_data = (s_object *)((byte *)object_data + 0x30);
+	return trigger_volume_contains_point(trigger_volume_index, (point3f const *)object_data);
 }
 
-/* moves the unit of every player outside a trigger volume to a cutscene
-   flag */
+/* Moves each player whose unit is outside the volume to the flag, facing in the flag's direction. */
 // @retail 0x29f5b0
 void players_teleport_outside_volume(short trigger_volume_index, short cutscene_flag_index)
 {
@@ -621,8 +617,7 @@ void players_teleport_outside_volume(short trigger_volume_index, short cutscene_
 	}
 }
 
-/* the distance from an object to the nearest object of an object list, -1
-   when there is none */
+/* Returns the distance to the nearest object in the list, or -1 for a missing target or an empty list. */
 // @retail 0x29fad0
 real objects_distance_to_object(long list_index, long object_index)
 {
@@ -647,7 +642,8 @@ real objects_distance_to_object(long list_index, long object_index)
 		return -1.0f;
 	return minimum_distance;
 }
-/* the scenario's cutscene flags (g_scenario, globals.h), 0x38 bytes each */
+
+/* Each 0x38-byte cutscene flag gives a position and a facing direction in the scenario. */
 struct s_scenario_cutscene_flag_view
 {
 	byte unknown00[0x24];
@@ -665,7 +661,6 @@ struct s_scenario_cutscene_flags_view
 
 bool unit_is_facing_point(long unit_index, point3f const *point, real angle);
 
-/* an object header with its type */
 struct s_hs_object_header
 {
 	short salt;
@@ -675,7 +670,8 @@ struct s_hs_object_header
 	s_object *object;
 };
 
-/* whether a unit sees an object (its head, or its center) within an angle */
+/* Checks whether a target lies within the given angle in degrees of the unit's facing. The test uses
+   the head marker for bipeds and vehicles and the center for other objects. It ignores obstacles. */
 // @retail 0x29f7a0
 bool unit_can_see_object(long object_index, long unit_index, real degrees)
 {
@@ -698,7 +694,8 @@ bool unit_can_see_object(long object_index, long unit_index, real degrees)
 	return result;
 }
 
-/* whether a unit of an object list sees an object within an angle */
+/* Reports whether any listed unit faces the object within the given angle in degrees.
+   The two facing tests keep a volatile result to match the original's code. */
 // @retail 0x29f850
 bool object_list_can_see_object(long list_index, long object_index, real degrees)
 {
@@ -718,7 +715,7 @@ bool object_list_can_see_object(long list_index, long object_index, real degrees
 	return result;
 }
 
-/* whether a unit of an object list sees a cutscene flag within an angle */
+/* Tests whether any listed unit faces the flag. An invalid flag or an empty list gives false. */
 // @retail 0x29f970
 bool object_list_can_see_flag(long list_index, short cutscene_flag_index, real degrees)
 {
@@ -742,8 +739,7 @@ bool object_list_can_see_flag(long list_index, short cutscene_flag_index, real d
 	return result;
 }
 
-/* the distance from a cutscene flag to the nearest object of an object
-   list, -1 when there is none */
+/* Returns the nearest listed object's distance from the flag, or -1 for an invalid flag or empty list. */
 // @retail 0x29fc00
 real objects_distance_to_flag(long list_index, short cutscene_flag_index)
 {
@@ -767,7 +763,8 @@ real objects_distance_to_flag(long list_index, short cutscene_flag_index)
 		return -1.0f;
 	return minimum_distance;
 }
-/* calls callback with each object name that contains string */
+
+/* Passes the index of each name containing the text to the callback. Matching is case sensitive. */
 // @retail 0x29ff60
 void scenario_visit_object_names(char const *string, hs_object_name_callback callback)
 {
@@ -780,11 +777,9 @@ void scenario_visit_object_names(char const *string, hs_object_name_callback cal
 	}
 }
 
-/* the references of the object lists (1dee80) */
 extern s_record_pool *g_object_list_references;
 
-
-/* the object at index in an object list, NONE past its end */
+/* Index zero and negative indices select the first object. An index past the end gives NONE. */
 // @retail 0x2a0280
 long object_list_get_element(long list_index, short index)
 {
@@ -798,7 +793,8 @@ long object_list_get_element(long list_index, short index)
 	return object_index;
 }
 
-/* sets the timer at +0x104 of an object, in seconds */
+/* A timed shield delay lasts at most 0x7ffe game ticks.
+   The next value, 0x7fff, stops recharge indefinitely. */
 // @retail 0x2a0310
 void object_delay_shield_recharge(long object_index, real seconds)
 {
@@ -810,7 +806,7 @@ void object_delay_shield_recharge(long object_index, real seconds)
 	}
 }
 
-/* the model of an object's definition (a local view) */
+/* The object's definition supplies the model used to look up damage regions by name. */
 struct s_object_definition_model_view
 {
 	byte unknown00[0x38];
@@ -822,8 +818,7 @@ struct s_object_definition_header_view
 	long definition_index;
 };
 
-
-/* sets the state of a region (by name) of an object's model */
+/* Changes the damage state only if the object's definition has a model. */
 // @retail 0x2a0380
 void object_set_named_region_state(long object_index, long region_name, short state)
 {
@@ -836,7 +831,8 @@ void object_set_named_region_state(long object_index, long region_name, short st
 	}
 }
 
-/* calls object_request_resources on each object of an object list */
+/* A true flag skips bitmaps for the listed objects and their children.
+   The separate calls match the original's code. */
 // @retail 0x2a03d0
 void object_list_request_resources(long list_index, bool flag)
 {
@@ -852,8 +848,7 @@ void object_list_request_resources(long list_index, bool flag)
 	}
 }
 
-/* the clusters of the structure bsp (g_loaded_level_section), 0xb0 bytes each, with their
-   predicted resources at +0x84 */
+/* Each 0xb0-byte cluster in g_loaded_level_section has a list of predicted resources at offset 0x84. */
 struct s_cluster_resource_view
 {
 	byte unknown00[0x84];
@@ -871,7 +866,7 @@ struct s_predicted_resource_block;
 bool predicted_resources_request(s_predicted_resource_block const *block, short mode);
 void location_find_for_position(s_location *location, point3f const *point);
 
-/* requests the predicted resources of the cluster a point is in */
+/* Requests resources other than bitmaps for the cluster containing the point. */
 // @retail 0x2a0470
 void cluster_request_resources_at_point(real x, real y, real z)
 {
@@ -898,7 +893,8 @@ extern s_data_header_40 *g_object_memory;
 void loop_compact(s_loop_allocator *loop);
 void objects_collect_garbage();
 
-/* deletes every object of a definition */
+/* Requests deletion of all objects that use the definition,
+   then collects garbage and compacts object memory. */
 // @retail 0x2a0580
 void objects_purge_tag_instances(long definition_index)
 {
@@ -920,7 +916,8 @@ void objects_purge_tag_instances(long definition_index)
 
 long effect_new_from_impact(point3f const *point, vector3f const *direction, vector3f const *normal, long tag_index, long mode, long deterministic);
 
-/* creates an effect at a cutscene flag, facing the flag's direction */
+/* Places the effect at the flag, facing along its yaw and pitch.
+   The extra reference to the position matches the original's code. */
 // @retail 0x2a05f0
 void effect_create_at_flag(long effect_index, short cutscene_flag_index)
 {
@@ -937,7 +934,7 @@ void effect_create_at_flag(long effect_index, short cutscene_flag_index)
 struct s_effect_owner;
 void effect_start_at_named_marker(s_effect_owner const *owner, long object_index, long marker_name, real scale_a, long tag_index, short unknown18, real scale_b, point3f const *origin, vector3f const *direction);
 
-/* creates an effect on a marker of an object */
+/* Starts the effect only if the object has the named marker. */
 // @retail 0x2a0650
 void effect_create_at_marker(long effect_index, long object_index, long marker_name)
 {
@@ -949,7 +946,7 @@ void effect_create_at_marker(long effect_index, long object_index, long marker_n
 	}
 }
 
-/* damage.cpp's damage data (0x88 bytes), as these script functions fill it */
+/* These are the fields scripts fill in a 0x88-byte damage event. */
 struct s_damage_data_view
 {
 	byte unknown00[0x1c];
@@ -962,11 +959,11 @@ struct s_damage_data_view
 };
 
 struct s_damage_event;
-void damage_event_initialize(s_damage_event *data, long definition_index); /* damage.cpp */
-long __stdcall damage_apply_in_radius(s_damage_event *data, long ignore_object_index); /* damage.cpp */
-void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short unknown0c, short region_entry_index, vector3f const *unknown14); /* damage.cpp */
+void damage_event_initialize(s_damage_event *data, long definition_index);
+long __stdcall damage_apply_in_radius(s_damage_event *data, long ignore_object_index);
+void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short unknown0c, short region_entry_index, vector3f const *unknown14);
 
-/* causes damage at a cutscene flag */
+/* Applies damage in a radius around the flag. In mode 4 the client leaves scripted damage to the host. */
 // @retail 0x2a06a0
 void damage_at_cutscene_flag(short cutscene_flag_index, long definition_index)
 {
@@ -984,7 +981,7 @@ void damage_at_cutscene_flag(short cutscene_flag_index, long definition_index)
 	}
 }
 
-/* damages an object */
+/* Places the hit at the object's world position without singling out a node or damage region. */
 // @retail 0x2a07c0
 void damage_apply_scripted_hit(long definition_index, long object_index)
 {
@@ -1000,7 +997,7 @@ void damage_apply_scripted_hit(long definition_index, long object_index)
 	}
 }
 
-/* damages every object of an object list */
+/* Applies a separate hit to each listed object, using its own position as the origin. */
 // @retail 0x2a0730
 void damage_apply_to_list(long definition_index, long list_index)
 {
@@ -1052,7 +1049,7 @@ static inline bool local_player_valid(long local_player_index)
 	return result;
 }
 
-/* damages the unit of every local player */
+/* Targets the units of the local players only. A client in mode 4 leaves damage to the host. */
 // @retail 0x2a0840
 void damage_local_player_units(long definition_index)
 {
@@ -1079,7 +1076,7 @@ void damage_local_player_units(long definition_index)
 	}
 }
 
-/* a view of a player slot (g_player_slots, globals.h) */
+/* Each player slot holds a copy of the profile and the index of the saved profile. */
 struct s_player_profile_view
 {
 	__int64 unknown000;
@@ -1101,7 +1098,7 @@ static inline s_player_slot_view *player_slot_get(long index)
 	return index != NONE ? (s_player_slot_view *)&g_player_slots[index] : NULL;
 }
 
-// Returns the campaign level selected in a signed-in profile, or one if there is no saved profile.
+// Returns the campaign level from the signed-in player's saved profile, or 1 if none is available.
 // @retail 0x2a0960
 long player_slot_get_selected_level(short index)
 {
@@ -1116,7 +1113,7 @@ long player_slot_get_selected_level(short index)
 	return result;
 }
 
-/* the script syntax nodes (209ae0), 20 bytes each */
+/* Each 20-byte script expression node keeps its source offset separately from its value. */
 extern s_record_pool *g_hs_expression_nodes;
 
 struct s_hs_syntax_node_view
@@ -1128,14 +1125,14 @@ struct s_hs_syntax_node_view
 	long value;
 };
 
-/* the scenario's script string data (g_scenario, globals.h) */
+/* The scenario supplies a common block of string data for the script expressions. */
 struct s_hs_scenario_strings_view
 {
 	byte unknown000[0x1b4];
 	long string_data;
 };
 
-/* points the string constants of the syntax nodes into the string data */
+/* Resolves each string literal's source offset to a pointer into the scenario's string data. */
 // @retail 0x2a09c0
 void hs_bind_string_literals(void)
 {
@@ -1152,8 +1149,7 @@ void hs_bind_string_literals(void)
 	}
 }
 
-/* a fade: its state, the current and target values, the state it goes to
-   and its rate; each change is recorded at g_weather_fade_record */
+/* Each change to the weather fade updates the copy in g_weather_fade_record when one is present. */
 struct s_fade_record
 {
 	long state;
@@ -1185,7 +1181,7 @@ inline void fade_record(void)
 	}
 }
 
-// Sets the rate for weather to rise from zero to the stored target over the given time.
+// If the weather is off, the fade rate takes it from zero to the stored target over the given seconds.
 // @retail 0x2a0aa0
 void weather_start_fade_in(real seconds)
 {
@@ -1199,7 +1195,7 @@ void weather_start_fade_in(real seconds)
 	fade_record();
 }
 
-// Sets the rate for the current weather strength to fall to zero over the given time.
+// Fades active weather from its current strength to zero over the given number of seconds.
 // @retail 0x2a0b20
 void weather_start_fade_out(real seconds)
 {
@@ -1213,7 +1209,7 @@ void weather_start_fade_out(real seconds)
 	fade_record();
 }
 
-// Clamps the desired weather strength and sets its rate of change unless weather is off.
+// Limits the strength to the range 0 to 1. While weather is off, the new target waits for the next fade.
 // @retail 0x2a0ba0
 void weather_set_fade_target(real seconds, real target)
 {
@@ -1232,7 +1228,8 @@ void weather_set_fade_target(real seconds, real target)
 	fade_record();
 }
 
-/* 25: boolean (boolean) */
+/* [25, 26] The argument collector evaluates one argument per call and returns NULL while it waits.
+   Once the arguments are ready, these calls negate a boolean or clamp a real between two bounds. */
 // @retail 0x2a0c40
 void __stdcall hs_evaluate_boolean_negation(short function_index, long thread_index, bool initialize)
 {
@@ -1248,13 +1245,11 @@ void __stdcall hs_evaluate_boolean_negation(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_boolean_negation_signature = { _hs_type_boolean, 0, hs_evaluate_boolean_negation, NULL, 1, { _hs_type_boolean } };
 
-/* real_pin of the math library; retail function not identified */
 inline real real_pin(real value, real lower, real upper)
 {
 	return value < lower ? lower : (value > upper ? upper : value);
 }
 
-/* 26: real (real, real, real) */
 // @retail 0x2a0c90
 void __stdcall hs_evaluate_real_clamp(short function_index, long thread_index, bool initialize)
 {
@@ -1269,7 +1264,7 @@ void __stdcall hs_evaluate_real_clamp(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_real_clamp_signature = { _hs_type_real, 0, hs_evaluate_real_clamp, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
 
-/* 28: object_list () */
+/* [28] Returns an object list of the units controlled by players, including remote players. */
 // @retail 0x2a0d10
 void __stdcall hs_evaluate_player_units(short function_index, long thread_index, bool initialize)
 {
@@ -1280,7 +1275,7 @@ extern s_hs_builtin_signature const g_hs_player_units_signature = { _hs_type_obj
 
 void kill_volume_clear_disable_flag(long index);
 
-/* 29: void (trigger_volume) */
+/* [29, 30] A set bit disables a kill volume. The trigger volume supplies the index of that bit. */
 // @retail 0x2a0d30
 void __stdcall hs_evaluate_kill_volume_enable(short function_index, long thread_index, bool initialize)
 {
@@ -1295,7 +1290,7 @@ void __stdcall hs_evaluate_kill_volume_enable(short function_index, long thread_
 
 extern s_hs_builtin_signature const g_hs_enable_kill_volume_signature = { _hs_type_void, 0, hs_evaluate_kill_volume_enable, NULL, 1, { _hs_type_trigger_volume } };
 
-/* the scenario's trigger volumes (g_scenario, globals.h), 0x44 bytes each */
+/* Each 0x44-byte trigger volume can refer to a kill volume or have NONE in its place. */
 struct s_scenario_trigger_volume
 {
 	byte unknown00[0x40];
@@ -1310,8 +1305,6 @@ struct s_scenario_trigger_volumes_view
 	s_scenario_trigger_volume *trigger_volumes;
 };
 
-
-/* 30: void (trigger_volume) */
 // @retail 0x2a0d70
 void __stdcall hs_evaluate_kill_volume_disable(short function_index, long thread_index, bool initialize)
 {
@@ -1333,7 +1326,8 @@ void __stdcall hs_evaluate_kill_volume_disable(short function_index, long thread
 
 extern s_hs_builtin_signature const g_hs_disable_kill_volume_signature = { _hs_type_void, 0, hs_evaluate_kill_volume_disable, NULL, 1, { _hs_type_trigger_volume } };
 
-/* 31: void (trigger_volume, cutscene_flag) */
+/* [31] The trigger volume selects which players stay put.
+   The cutscene flag gives the destination for the rest. */
 // @retail 0x2a0df0
 void __stdcall hs_players_teleport_outside_volume(short function_index, long thread_index, bool initialize)
 {
@@ -1348,7 +1342,7 @@ void __stdcall hs_players_teleport_outside_volume(short function_index, long thr
 
 extern s_hs_builtin_signature const g_hs_teleport_outside_players_signature = { _hs_type_void, 0, hs_players_teleport_outside_volume, NULL, 2, { _hs_type_trigger_volume, _hs_type_cutscene_flag } };
 
-/* 32: boolean (trigger_volume, object) */
+/* [32-34] The single-object, any and all tests use object centers. A missing object fails the first test. */
 // @retail 0x2a0e40
 void __stdcall hs_volume_has_object(short function_index, long thread_index, bool initialize)
 {
@@ -1374,7 +1368,6 @@ void __stdcall hs_volume_has_object(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_volume_has_object_signature = { _hs_type_boolean, 0, hs_volume_has_object, NULL, 2, { _hs_type_trigger_volume, _hs_type_object } };
 
-/* 33: boolean (trigger_volume, object_list) */
 // @retail 0x2a0ec0
 void __stdcall hs_volume_has_any(short function_index, long thread_index, bool initialize)
 {
@@ -1392,7 +1385,6 @@ void __stdcall hs_volume_has_any(short function_index, long thread_index, bool i
 
 extern s_hs_builtin_signature const g_hs_volume_has_any_signature = { _hs_type_boolean, 0, hs_volume_has_any, NULL, 2, { _hs_type_trigger_volume, _hs_type_object_list } };
 
-/* 34: boolean (trigger_volume, object_list) */
 // @retail 0x2a0f20
 void __stdcall hs_volume_has_all(short function_index, long thread_index, bool initialize)
 {
@@ -1410,7 +1402,7 @@ void __stdcall hs_volume_has_all(short function_index, long thread_index, bool i
 
 extern s_hs_builtin_signature const g_hs_volume_has_all_signature = { _hs_type_boolean, 0, hs_volume_has_all, NULL, 2, { _hs_type_trigger_volume, _hs_type_object_list } };
 
-/* 35: object_list (trigger_volume) */
+/* [35, 36] Both searches check up to 128 nearby objects. Only the second takes a mask of object types. */
 // @retail 0x2a0f80
 void __stdcall hs_evaluate_volume_objects(short function_index, long thread_index, bool initialize)
 {
@@ -1426,7 +1418,6 @@ void __stdcall hs_evaluate_volume_objects(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_volume_objects_signature = { _hs_type_object_list, 0, hs_evaluate_volume_objects, NULL, 1, { _hs_type_trigger_volume } };
 
-/* 36: object_list (trigger_volume, long_integer) */
 // @retail 0x2a0fc0
 void __stdcall hs_evaluate_typed_volume_objects(short function_index, long thread_index, bool initialize)
 {
@@ -1440,7 +1431,8 @@ void __stdcall hs_evaluate_typed_volume_objects(short function_index, long threa
 
 extern s_hs_builtin_signature const g_hs_typed_volume_objects_signature = { _hs_type_object_list, 0, hs_evaluate_typed_volume_objects, NULL, 2, { _hs_type_trigger_volume, _hs_type_long_integer } };
 
-/* 37: object (object_list, short) */
+/* [37-39] Script lists use zero-based indices. The stored count includes dead objects.
+   The living count skips objects whose body vitality is depleted. */
 // @retail 0x2a1010
 void __stdcall hs_evaluate_list_element(short function_index, long thread_index, bool initialize)
 {
@@ -1452,7 +1444,6 @@ void __stdcall hs_evaluate_list_element(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_list_element_signature = { _hs_type_object, 0, hs_evaluate_list_element, NULL, 2, { _hs_type_object_list, _hs_type_short_integer } };
 
-/* 38: short (object_list) */
 // @retail 0x2a1060
 void __stdcall hs_evaluate_list_count(short function_index, long thread_index, bool initialize)
 {
@@ -1472,7 +1463,6 @@ void __stdcall hs_evaluate_list_count(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_list_count_signature = { _hs_type_short_integer, 0, hs_evaluate_list_count, NULL, 1, { _hs_type_object_list } };
 
-/* retail function not identified */
 inline void object_globals_set_value_70(long index, real value)
 {
 	if (index >= 0 && index < NUMBEROF(((s_object_globals_view *)g_object_globals)->function_values))
@@ -1487,7 +1477,6 @@ inline void object_create_if_named(short name_index, bool flag)
 
 short object_list_get_survivor_count(long list_index);
 
-/* 39: short_integer (object_list) */
 // @retail 0x2a10d0
 void __stdcall hs_evaluate_living_count(short function_index, long thread_index, bool initialize)
 {
@@ -1503,7 +1492,7 @@ void __stdcall hs_evaluate_living_count(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_living_count_signature = { _hs_type_short_integer, 0, hs_evaluate_living_count, NULL, 1, { _hs_type_object_list } };
 
-/* 40: void (effect, cutscene_flag) */
+/* [40, 41] A script can place an effect at a cutscene flag or on a named object marker. */
 // @retail 0x2a1120
 void __stdcall hs_evaluate_flag_effect(short function_index, long thread_index, bool initialize)
 {
@@ -1518,7 +1507,6 @@ void __stdcall hs_evaluate_flag_effect(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_flag_effect_signature = { _hs_type_void, 0, hs_evaluate_flag_effect, NULL, 2, { _hs_type_effect, _hs_type_cutscene_flag } };
 
-/* 41: void (effect, object, string_handle) */
 // @retail 0x2a1170
 void __stdcall hs_evaluate_marker_effect(short function_index, long thread_index, bool initialize)
 {
@@ -1533,7 +1521,7 @@ void __stdcall hs_evaluate_marker_effect(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_marker_effect_signature = { _hs_type_void, 0, hs_evaluate_marker_effect, NULL, 3, { _hs_type_effect, _hs_type_object, _hs_type_string_id } };
 
-/* 42: void (damage, cutscene_flag) */
+/* [42-44] A hit at a flag affects an area. The object and list forms apply hits directly to their targets. */
 // @retail 0x2a11c0
 void __stdcall hs_evaluate_flag_damage(short function_index, long thread_index, bool initialize)
 {
@@ -1548,7 +1536,6 @@ void __stdcall hs_evaluate_flag_damage(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_flag_damage_signature = { _hs_type_void, 0, hs_evaluate_flag_damage, NULL, 2, { _hs_type_damage, _hs_type_cutscene_flag } };
 
-/* 43: void (damage, object) */
 // @retail 0x2a1210
 void __stdcall hs_evaluate_object_hurt_single_target(short function_index, long thread_index, bool initialize)
 {
@@ -1563,7 +1550,6 @@ void __stdcall hs_evaluate_object_hurt_single_target(short function_index, long 
 
 extern s_hs_builtin_signature const g_hs_single_target_hit_builtin = { _hs_type_void, 0, hs_evaluate_object_hurt_single_target, NULL, 2, { _hs_type_damage, _hs_type_object } };
 
-/* 44: void (damage, object_list) */
 // @retail 0x2a1260
 void __stdcall hs_evaluate_list_damage(short function_index, long thread_index, bool initialize)
 {
@@ -1578,7 +1564,8 @@ void __stdcall hs_evaluate_list_damage(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_list_damage_signature = { _hs_type_void, 0, hs_evaluate_list_damage, NULL, 2, { _hs_type_damage, _hs_type_object_list } };
 
-/* 46: void (object_name) */
+/* [46-48] Normal creation needs a free name. Forced creation keeps the
+   old object under a new identifier. Recreation first tries to delete it. */
 // @retail 0x2a12f0
 void __stdcall hs_evaluate_object_creation(short function_index, long thread_index, bool initialize)
 {
@@ -1593,7 +1580,6 @@ void __stdcall hs_evaluate_object_creation(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_object_creation_signature = { _hs_type_void, 0, hs_evaluate_object_creation, NULL, 1, { _hs_type_object_name } };
 
-/* 47: void (object_name) */
 // @retail 0x2a1340
 void __stdcall hs_evaluate_forced_creation(short function_index, long thread_index, bool initialize)
 {
@@ -1608,7 +1594,6 @@ void __stdcall hs_evaluate_forced_creation(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_forced_creation_signature = { _hs_type_void, 0, hs_evaluate_forced_creation, NULL, 1, { _hs_type_object_name } };
 
-/* 48: void (object_name) */
 // @retail 0x2a1390
 void __stdcall hs_evaluate_object_recreation(short function_index, long thread_index, bool initialize)
 {
@@ -1623,7 +1608,7 @@ void __stdcall hs_evaluate_object_recreation(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_object_recreation_signature = { _hs_type_void, 0, hs_evaluate_object_recreation, NULL, 1, { _hs_type_object_name } };
 
-/* 49: void (string) */
+/* [49-51] These apply the same three creation rules to every scenario name containing the supplied text. */
 // @retail 0x2a13e0
 void __stdcall hs_objects_create_by_substring(short function_index, long thread_index, bool initialize)
 {
@@ -1637,7 +1622,6 @@ void __stdcall hs_objects_create_by_substring(short function_index, long thread_
 }
 
 extern s_hs_builtin_signature const g_hs_create_by_substring_signature = { _hs_type_void, 0, hs_objects_create_by_substring, NULL, 1, { _hs_type_string } };
-/* 50: void (string) */
 // @retail 0x2a1430
 void __stdcall hs_objects_force_by_substring(short function_index, long thread_index, bool initialize)
 {
@@ -1651,7 +1635,6 @@ void __stdcall hs_objects_force_by_substring(short function_index, long thread_i
 }
 
 extern s_hs_builtin_signature const g_hs_force_substring_creation_signature = { _hs_type_void, 0, hs_objects_force_by_substring, NULL, 1, { _hs_type_string } };
-/* 51: void (string) */
 // @retail 0x2a1480
 void __stdcall hs_objects_recreate_by_substring(short function_index, long thread_index, bool initialize)
 {
@@ -1665,7 +1648,9 @@ void __stdcall hs_objects_recreate_by_substring(short function_index, long threa
 }
 
 extern s_hs_builtin_signature const g_hs_recreate_by_substring_signature = { _hs_type_void, 0, hs_objects_recreate_by_substring, NULL, 1, { _hs_type_string } };
-/* 52: void (object) */
+
+/* [52, 53] Deleting an object directly or by part of its name spares player units,
+   their attachments, their parents and items marked as held by a player. */
 // @retail 0x2a14d0
 void __stdcall hs_evaluate_object_deletion(short function_index, long thread_index, bool initialize)
 {
@@ -1682,7 +1667,6 @@ void __stdcall hs_evaluate_object_deletion(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_object_deletion_signature = { _hs_type_void, 0, hs_evaluate_object_deletion, NULL, 1, { _hs_type_object } };
 
-/* 53: void (string) */
 // @retail 0x2a1520
 void __stdcall hs_objects_delete_by_substring(short function_index, long thread_index, bool initialize)
 {
@@ -1696,7 +1680,9 @@ void __stdcall hs_objects_delete_by_substring(short function_index, long thread_
 }
 
 extern s_hs_builtin_signature const g_hs_delete_by_substring_signature = { _hs_type_void, 0, hs_objects_delete_by_substring, NULL, 1, { _hs_type_string } };
-/* 54: void () */
+
+/* [54, 55] Deletion by type affects unprotected root objects. NONE selects all types.
+   If vehicles are included, players get an exit request first. */
 // @retail 0x2a1570
 void __stdcall hs_objects_delete_all(short function_index, long thread_index, bool initialize)
 {
@@ -1706,14 +1692,12 @@ void __stdcall hs_objects_delete_all(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_delete_all_objects_signature = { _hs_type_void, 0, hs_objects_delete_all, NULL, 0 };
 
-/* retail function not identified */
 inline void object_disable_shadow_if_present(long object_index, bool flag)
 {
 	if (object_index != NONE)
 		object_set_shadow_disabled(object_index, flag);
 }
 
-/* 55: void (long_integer) */
 // @retail 0x2a1590
 void __stdcall hs_objects_purge_type_mask(short function_index, long thread_index, bool initialize)
 {
@@ -1728,7 +1712,7 @@ void __stdcall hs_objects_purge_type_mask(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_delete_by_type_signature = { _hs_type_void, 0, hs_objects_purge_type_mask, NULL, 1, { _hs_type_long_integer } };
 
-/* 56: void (object_definition) */
+/* [56] Deletion by definition also runs garbage collection immediately. */
 // @retail 0x2a15d0
 void __stdcall hs_objects_purge_tag_instances(short function_index, long thread_index, bool initialize)
 {
@@ -1745,7 +1729,7 @@ extern s_hs_builtin_signature const g_hs_delete_by_definition_signature = { _hs_
 
 void object_hide_or_show(long object_index, bool flag);
 
-/* 57: void (object, boolean) */
+/* [57] Hiding an object also removes its attached lights from the map until it is shown again. */
 // @retail 0x2a1610
 void __stdcall hs_evaluate_object_visibility(short function_index, long thread_index, bool initialize)
 {
@@ -1762,7 +1746,7 @@ void __stdcall hs_evaluate_object_visibility(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_object_visibility_signature = { _hs_type_void, 0, hs_evaluate_object_visibility, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
-/* 58: void (object, boolean) */
+/* [58] Passing true disables the shadow. An object whose definition forbids shadows cannot regain one. */
 // @retail 0x2a1660
 void __stdcall hs_evaluate_object_shadows(short function_index, long thread_index, bool initialize)
 {
@@ -1777,7 +1761,7 @@ void __stdcall hs_evaluate_object_shadows(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_object_shadows_signature = { _hs_type_void, 0, hs_evaluate_object_shadows, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
-/* 59: void (long, real) */
+/* [59] The four shared object values use indices 0 through 3. Values are limited to the range 0 to 1. */
 // @retail 0x2a16b0
 void __stdcall hs_object_set_global_value(short function_index, long thread_index, bool initialize)
 {
@@ -1794,7 +1778,8 @@ extern s_hs_builtin_signature const g_hs_set_global_value_signature = { _hs_type
 
 void object_interpolated_value_start(long object_index, long name, real value, real frames);
 
-/* 60: void (object, string_handle, real, real) */
+/* [60] Blends a named value over a duration in frames at 30 frames per second.
+   A new name takes its value immediately. */
 // @retail 0x2a1720
 void __stdcall hs_object_blend_named_value(short function_index, long thread_index, bool initialize)
 {
@@ -1809,14 +1794,13 @@ void __stdcall hs_object_blend_named_value(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_blend_named_value_signature = { _hs_type_void, 0, hs_object_blend_named_value, NULL, 4, { _hs_type_object, _hs_type_string_id, _hs_type_real, _hs_type_real } };
 
-/* retail function not identified */
 inline void unit_blend_channel_if_present(long unit_index, long name, real value, real time)
 {
 	if (unit_index != NONE)
 		unit_animation_channel_blend_set_by_name(unit_index, name, value, time);
 }
 
-/* 61: void (object, string_handle) */
+/* [61, 62] A script can clear one named value or all the values it has set on an object. */
 // @retail 0x2a1770
 void __stdcall hs_object_clear_named_value(short function_index, long thread_index, bool initialize)
 {
@@ -1831,7 +1815,6 @@ void __stdcall hs_object_clear_named_value(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_clear_named_value_signature = { _hs_type_void, 0, hs_object_clear_named_value, NULL, 2, { _hs_type_object, _hs_type_string_id } };
 
-/* 62: void (object) */
 // @retail 0x2a17c0
 void __stdcall hs_object_clear_all_values(short function_index, long thread_index, bool initialize)
 {
@@ -1847,7 +1830,8 @@ void __stdcall hs_object_clear_all_values(short function_index, long thread_inde
 extern s_hs_builtin_signature const g_hs_clear_object_values_signature = { _hs_type_void, 0, hs_object_clear_all_values, NULL, 1, { _hs_type_object } };
 
 void object_physics_flag_set(long object_index, bool flag);
-/* 63: void (object, boolean) */
+
+/* [63] Changing this flag rebuilds the object's physics component. */
 // @retail 0x2a1800
 void __stdcall hs_evaluate_object_physics(short function_index, long thread_index, bool initialize)
 {
@@ -1862,7 +1846,7 @@ void __stdcall hs_evaluate_object_physics(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_object_physics_signature = { _hs_type_void, 0, hs_evaluate_object_physics, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
-/* 64: void (object, boolean) */
+/* [64, 65] Bit 10 forces the object open. The wake command lets its physics bodies move again. */
 // @retail 0x2a1850
 void __stdcall hs_object_force_open(short function_index, long thread_index, bool initialize)
 {
@@ -1885,7 +1869,6 @@ extern s_hs_builtin_signature const g_hs_object_force_open_signature = { _hs_typ
 
 void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 
-/* 65: void (object) */
 // @retail 0x2a18d0
 void __stdcall hs_evaluate_object_resume_body_motion(short function_index, long thread_index, bool initialize)
 {
@@ -1902,7 +1885,7 @@ void __stdcall hs_evaluate_object_resume_body_motion(short function_index, long 
 
 extern s_hs_builtin_signature const g_hs_object_wake_signature = { _hs_type_void, 0, hs_evaluate_object_resume_body_motion, NULL, 1, { _hs_type_object } };
 
-/* 66: void (object, boolean) */
+/* [66] Bit 1 of the object's AI combat flags blocks firing. */
 // @retail 0x2a1920
 void __stdcall function_2a1920(short function_index, long thread_index, bool initialize)
 {
@@ -1923,7 +1906,7 @@ void __stdcall function_2a1920(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_actor_firing_block_signature = { _hs_type_void, 0, function_2a1920, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
-/* 67: void (object, boolean) */
+/* [67] Bit 0 restricts melee attacks independently of firing. */
 // @retail 0x2a19a0
 void __stdcall function_2a19a0(short function_index, long thread_index, bool initialize)
 {
@@ -1944,7 +1927,6 @@ void __stdcall function_2a19a0(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_actor_melee_restriction_signature = { _hs_type_void, 0, function_2a19a0, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
-/* retail function not identified */
 inline real object_get_body_vitality(long object_index)
 {
 	s_object *object = object_try_get(object_index, NONE);
@@ -1958,7 +1940,8 @@ inline real object_get_body_vitality(long object_index)
 	return result;
 }
 
-/* 69: real (object); 239: real (unit) */
+/* [69, 239] Body vitality is a fraction of the maximum.
+   Both forms return -1 for a missing object and zero for a depleted body. */
 // @retail 0x2a1a20
 void __stdcall hs_evaluate_body_vitality(short function_index, long thread_index, bool initialize)
 {
@@ -1974,7 +1957,6 @@ void __stdcall hs_evaluate_body_vitality(short function_index, long thread_index
 extern s_hs_builtin_signature const g_hs_object_body_vitality_signature = { _hs_type_real, 0, hs_evaluate_body_vitality, NULL, 1, { _hs_type_object } };
 extern s_hs_builtin_signature const g_hs_unit_body_vitality_signature = { _hs_type_real, 0, hs_evaluate_body_vitality, NULL, 1, { _hs_type_unit } };
 
-/* retail function not identified */
 inline real object_get_shield_vitality(long object_index)
 {
 	s_object *object = object_try_get(object_index, NONE);
@@ -1988,7 +1970,8 @@ inline real object_get_shield_vitality(long object_index)
 	return result;
 }
 
-/* 70: real (object); 240: real (unit) */
+/* [70, 240] An overcharged shield can exceed 1. A depleted body
+   reports zero shield vitality. A missing object or unit gives -1. */
 // @retail 0x2a1a90
 void __stdcall hs_evaluate_shield_vitality(short function_index, long thread_index, bool initialize)
 {
@@ -2004,7 +1987,8 @@ void __stdcall hs_evaluate_shield_vitality(short function_index, long thread_ind
 extern s_hs_builtin_signature const g_hs_object_shield_vitality_signature = { _hs_type_real, 0, hs_evaluate_shield_vitality, NULL, 1, { _hs_type_object } };
 extern s_hs_builtin_signature const g_hs_unit_shield_vitality_signature = { _hs_type_real, 0, hs_evaluate_shield_vitality, NULL, 1, { _hs_type_unit } };
 
-/* 71: void (object, real, real) */
+/* [71] Fades recent shield damage to a target over the given seconds,
+   up to 127 ticks. A target and duration of zero clear the fade. */
 // @retail 0x2a1b00
 void __stdcall hs_evaluate_object_fade(short function_index, long thread_index, bool initialize)
 {
@@ -2019,7 +2003,7 @@ void __stdcall hs_evaluate_object_fade(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_object_fade_signature = { _hs_type_void, 0, hs_evaluate_object_fade, NULL, 3, { _hs_type_object, _hs_type_real, _hs_type_real } };
 
-/* 72: void (object, boolean) */
+/* [72] The stored flag has the opposite sense. Bit 7 skips physics when the object detaches. */
 // @retail 0x2a1b50
 void __stdcall function_2a1b50(short function_index, long thread_index, bool initialize)
 {
@@ -2040,7 +2024,8 @@ void __stdcall function_2a1b50(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_physics_on_detach_signature = { _hs_type_void, 0, function_2a1b50, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
-/* 73: object (object) */
+/* [73, 74] The parent query gives NONE for a root object.
+   Attachment joins the second object to the first at the two named markers. */
 // @retail 0x2a1bd0
 void __stdcall hs_evaluate_object_parent(short function_index, long thread_index, bool initialize)
 {
@@ -2061,7 +2046,6 @@ extern s_hs_builtin_signature const g_hs_object_parent_signature = { _hs_type_ob
 long object_find_child_at_marker(long object_index, long marker_name);
 void object_attach_at_markers(long object_index, long marker_name, long other_object_index, long other_marker_name);
 
-/* 74: void (object, string_handle, object, string_handle) */
 // @retail 0x2a1c30
 void __stdcall hs_evaluate_object_attachment(short function_index, long thread_index, bool initialize)
 {
@@ -2076,7 +2060,7 @@ void __stdcall hs_evaluate_object_attachment(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_attach_objects_signature = { _hs_type_void, 0, hs_evaluate_object_attachment, NULL, 4, { _hs_type_object, _hs_type_string_id, _hs_type_object, _hs_type_string_id } };
 
-/* 75: object (object, string_handle) */
+/* [75] Returns the first child on the marker's node within one world unit of the marker, or NONE. */
 // @retail 0x2a1c80
 void __stdcall hs_evaluate_marker_child(short function_index, long thread_index, bool initialize)
 {
@@ -2094,7 +2078,7 @@ void object_detach_from_parent(long object_index);
 struct s_hs_object_parent_view { byte unknown00[0x14]; long parent_object_index; };
 struct s_hs_attachment_header { byte unknown00[8]; s_hs_object_parent_view *object; };
 
-/* 76: void (object, object) */
+/* [76] The second object detaches only if the first is its current parent. */
 // @retail 0x2a1cc0
 void __stdcall hs_evaluate_object_detachment(short function_index, long thread_index, bool initialize)
 {
@@ -2112,7 +2096,7 @@ void __stdcall hs_evaluate_object_detachment(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_detach_object_signature = { _hs_type_void, 0, hs_evaluate_object_detachment, NULL, 2, { _hs_type_object, _hs_type_object } };
 
-/* 77: void (object, real, short_integer) */
+/* [77] The scale change also applies to children. The duration uses 30 ticks per second. */
 // @retail 0x2a1d30
 void __stdcall hs_evaluate_object_scale(short function_index, long thread_index, bool initialize)
 {
@@ -2129,7 +2113,8 @@ extern s_hs_builtin_signature const g_hs_object_scale_signature = { _hs_type_voi
 
 void object_set_velocity_along_axes(long object_index, real a, real b, real c);
 
-/* 78: void (object, real) */
+/* [78, 79] The speeds use the object's forward, left and up axes.
+   The forward-only form clears the other two components. */
 // @retail 0x2a1d80
 void __stdcall hs_evaluate_forward_speed(short function_index, long thread_index, bool initialize)
 {
@@ -2144,7 +2129,6 @@ void __stdcall hs_evaluate_forward_speed(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_object_forward_speed_signature = { _hs_type_void, 0, hs_evaluate_forward_speed, NULL, 2, { _hs_type_object, _hs_type_real } };
 
-/* 79: void (object, real, real, real) */
 // @retail 0x2a1dd0
 void __stdcall hs_evaluate_local_velocity(short function_index, long thread_index, bool initialize)
 {
@@ -2159,7 +2143,7 @@ void __stdcall hs_evaluate_local_velocity(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_object_local_velocity_signature = { _hs_type_void, 0, hs_evaluate_local_velocity, NULL, 4, { _hs_type_object, _hs_type_real, _hs_type_real, _hs_type_real } };
 
-/* 80: void (object) */
+/* [80] Bit 17 marks the object for deletion when it becomes inactive. */
 // @retail 0x2a1e20
 void __stdcall function_2a1e20(short function_index, long thread_index, bool initialize)
 {
@@ -2180,7 +2164,8 @@ void __stdcall function_2a1e20(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_delete_on_deactivation_signature = { _hs_type_void, 0, function_2a1e20, NULL, 1, { _hs_type_object } };
 
-/* 82: boolean (object, string_handle) */
+/* [82, 83] Both check for missing markers of the given name.
+   The first reports whether any are missing and the second returns the count. */
 // @retail 0x2a1e80
 void __stdcall hs_object_has_missing_markers(short function_index, long thread_index, bool initialize)
 {
@@ -2200,7 +2185,6 @@ void __stdcall hs_object_has_missing_markers(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_has_missing_markers_signature = { _hs_type_boolean, 0, hs_object_has_missing_markers, NULL, 2, { _hs_type_object, _hs_type_string_id } };
 
-/* 83: short_integer (object, string_handle) */
 // @retail 0x2a1ee0
 void __stdcall hs_evaluate_missing_marker_count(short function_index, long thread_index, bool initialize)
 {
@@ -2218,7 +2202,7 @@ extern s_hs_builtin_signature const g_hs_missing_marker_count_signature = { _hs_
 
 void damage_apply_to_named_region(long object_index, long region_name, real damage);
 
-/* 84: void (object, string_handle, real) */
+/* [84] The damage amount is a fraction of the named region's vitality. */
 // @retail 0x2a1f40
 void __stdcall hs_evaluate_region_damage(short function_index, long thread_index, bool initialize)
 {
@@ -2233,7 +2217,8 @@ void __stdcall hs_evaluate_region_damage(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_region_damage_signature = { _hs_type_void, 0, hs_evaluate_region_damage, NULL, 3, { _hs_type_object, _hs_type_string_id, _hs_type_real } };
 
-/* 85: void (object, boolean) */
+/* [85, 86] A script or the model can protect an object from death.
+   The floor test accepts protected objects with body vitality at or below 0.0002. */
 // @retail 0x2a1f90
 void __stdcall hs_object_prevent_death(short function_index, long thread_index, bool initialize)
 {
@@ -2256,7 +2241,6 @@ extern s_hs_builtin_signature const g_hs_object_prevent_death_signature = { _hs_
 
 bool object_is_at_vitality_floor(long object_index);
 
-/* 86: boolean (object) */
 // @retail 0x2a2010
 void __stdcall hs_object_is_at_floor(short function_index, long thread_index, bool initialize)
 {
@@ -2272,7 +2256,7 @@ void __stdcall hs_object_is_at_floor(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_vitality_floor_test_signature = { _hs_type_boolean, 0, hs_object_is_at_floor, NULL, 1, { _hs_type_object } };
 
-/* 87: void () */
+/* [87, 88] Both defer collection until an update. The last request decides whether to force it. */
 // @retail 0x2a2060
 void __stdcall hs_evaluate_garbage_collection(short function_index, long thread_index, bool initialize)
 {
@@ -2284,7 +2268,6 @@ void __stdcall hs_evaluate_garbage_collection(short function_index, long thread_
 
 extern s_hs_builtin_signature const g_hs_garbage_collection_signature = { _hs_type_void, 0, hs_evaluate_garbage_collection, NULL, 0 };
 
-/* 88: void () */
 // @retail 0x2a2080
 void __stdcall hs_evaluate_forced_collection(short function_index, long thread_index, bool initialize)
 {
@@ -2296,7 +2279,6 @@ void __stdcall hs_evaluate_forced_collection(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_forced_collection_signature = { _hs_type_void, 0, hs_evaluate_forced_collection, NULL, 0 };
 
-/* retail function not identified */
 inline void object_globals_set_point_1c(real x, real y, real z)
 {
 	s_object_globals_view *globals = (s_object_globals_view *)g_object_globals;
@@ -2305,7 +2287,8 @@ inline void object_globals_set_point_1c(real x, real y, real z)
 	globals->ambient_color.z = z;
 }
 
-/* 89: void () */
+/* [89] Each tick selects one of 30 groups of abandoned items,
+   bodies and debris to check. Mode 4 leaves cleanup to the host. */
 // @retail 0x2a20a0
 void __stdcall hs_evaluate_abandoned_cleanup(short function_index, long thread_index, bool initialize)
 {
@@ -2317,7 +2300,7 @@ extern s_hs_builtin_signature const g_hs_abandoned_object_cleanup_signature = { 
 
 void object_list_set_damage_enabled(long list_index, bool can_take_damage);
 
-/* 90: void (object_list) */
+/* [90, 91] The damage switch also applies to objects attached by the listed objects' model variants. */
 // @retail 0x2a20c0
 void __stdcall hs_objects_disable_damage(short function_index, long thread_index, bool initialize)
 {
@@ -2332,7 +2315,6 @@ void __stdcall hs_objects_disable_damage(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_objects_disable_damage_signature = { _hs_type_void, 0, hs_objects_disable_damage, NULL, 1, { _hs_type_object_list } };
 
-/* 91: void (object_list) */
 // @retail 0x2a2100
 void __stdcall hs_objects_enable_damage(short function_index, long thread_index, bool initialize)
 {
@@ -2347,7 +2329,8 @@ void __stdcall hs_objects_enable_damage(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_objects_enable_damage_signature = { _hs_type_void, 0, hs_objects_enable_damage, NULL, 1, { _hs_type_object_list } };
 
-/* 92: void (object, boolean) */
+/* [92, 93] An object can stay opaque at any distance.
+   A separate flag excludes it from collision tests that check the flag. */
 // @retail 0x2a2140
 void __stdcall hs_object_disable_fading(short function_index, long thread_index, bool initialize)
 {
@@ -2364,7 +2347,6 @@ extern s_hs_builtin_signature const g_hs_disable_distance_fading_signature = { _
 
 void object_set_collision_exclusion(long object_index, bool flag);
 
-/* 93: void (object, boolean) */
 // @retail 0x2a2190
 void __stdcall hs_evaluate_collision_exclusion(short function_index, long thread_index, bool initialize)
 {
@@ -2379,7 +2361,8 @@ void __stdcall hs_evaluate_collision_exclusion(short function_index, long thread
 
 extern s_hs_builtin_signature const g_hs_object_collision_exclusion_signature = { _hs_type_void, 0, hs_evaluate_collision_exclusion, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
-/* 94: void (object, boolean) */
+/* [94, 95] An object can belong to every cluster when connected to the map.
+   Scripted lighting overrides local lighting independently of cluster membership. */
 // @retail 0x2a21e0
 void __stdcall hs_object_use_all_clusters(short function_index, long thread_index, bool initialize)
 {
@@ -2394,7 +2377,6 @@ void __stdcall hs_object_use_all_clusters(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_object_all_clusters_signature = { _hs_type_void, 0, hs_object_use_all_clusters, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
-/* 95: void (object, boolean) */
 // @retail 0x2a2230
 void __stdcall hs_evaluate_scripted_lighting(short function_index, long thread_index, bool initialize)
 {
@@ -2409,7 +2391,8 @@ void __stdcall hs_evaluate_scripted_lighting(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_object_scripted_lighting_signature = { _hs_type_void, 0, hs_evaluate_scripted_lighting, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
-/* 96: void (real, real, real, real, real) */
+/* [96-98] The two directional lights take pitch and yaw in degrees,
+   then three color components. The ambient light takes just the color. */
 // @retail 0x2a2280
 void __stdcall hs_evaluate_primary_light(short function_index, long thread_index, bool initialize)
 {
@@ -2424,7 +2407,6 @@ void __stdcall hs_evaluate_primary_light(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_primary_light_signature = { _hs_type_void, 0, hs_evaluate_primary_light, NULL, 5, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
 
-/* 97: void (real, real, real, real, real) */
 // @retail 0x2a22d0
 void __stdcall hs_evaluate_secondary_light(short function_index, long thread_index, bool initialize)
 {
@@ -2439,7 +2421,6 @@ void __stdcall hs_evaluate_secondary_light(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_secondary_light_signature = { _hs_type_void, 0, hs_evaluate_secondary_light, NULL, 5, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
 
-/* 98: void (real, real, real) */
 // @retail 0x2a2320
 void __stdcall hs_lighting_set_ambient(short function_index, long thread_index, bool initialize)
 {
@@ -2454,7 +2435,6 @@ void __stdcall hs_lighting_set_ambient(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_ambient_light_signature = { _hs_type_void, 0, hs_lighting_set_ambient, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
 
-/* retail function not identified */
 inline void object_set_shield_fraction(long object_index, real fraction)
 {
 	if (object_index != NONE)
@@ -2465,7 +2445,7 @@ inline void object_set_shield_fraction(long object_index, real fraction)
 	}
 }
 
-/* 99: void (object_list); 100: void (object_list) */
+/* [99, 100] Both entries request textures along with the other resources for each object and its children. */
 // @retail 0x2a2380
 void __stdcall hs_objects_preload_with_textures(short function_index, long thread_index, bool initialize)
 {
@@ -2481,7 +2461,7 @@ void __stdcall hs_objects_preload_with_textures(short function_index, long threa
 extern s_hs_builtin_signature const g_hs_preload_objects_signature = { _hs_type_void, 0, hs_objects_preload_with_textures, NULL, 1, { _hs_type_object_list } };
 extern s_hs_builtin_signature const g_hs_preload_objects_alias_signature = { _hs_type_void, 0, hs_objects_preload_with_textures, NULL, 1, { _hs_type_object_list } };
 
-/* 101: void (object_list) */
+/* [101] Skips bitmaps throughout each object's hierarchy. */
 // @retail 0x2a23c0
 void __stdcall hs_objects_preload_without_textures(short function_index, long thread_index, bool initialize)
 {
@@ -2499,7 +2479,8 @@ extern s_hs_builtin_signature const g_hs_objects_nontexture_preload_signature = 
 struct s_predicted_resource_block;
 bool predicted_resources_request(s_predicted_resource_block const *block, short mode);
 
-/* 102: void (object_definition) */
+/* [102-104] The definition supplies the resource list.
+   Entries 102 and 104 include bitmaps and 103 skips them. */
 // @retail 0x2a2400
 void __stdcall hs_definition_predict_resources(short function_index, long thread_index, bool initialize)
 {
@@ -2516,7 +2497,6 @@ void __stdcall hs_definition_predict_resources(short function_index, long thread
 
 extern s_hs_builtin_signature const g_hs_preload_definition_signature = { _hs_type_void, 0, hs_definition_predict_resources, NULL, 1, { _hs_type_object_definition } };
 
-/* 103: void (object_definition) */
 // @retail 0x2a2470
 void __stdcall hs_definition_preload_without_textures(short function_index, long thread_index, bool initialize)
 {
@@ -2533,7 +2513,7 @@ void __stdcall hs_definition_preload_without_textures(short function_index, long
 
 extern s_hs_builtin_signature const g_hs_definition_nontexture_preload_signature = { _hs_type_void, 0, hs_definition_preload_without_textures, NULL, 1, { _hs_type_object_definition } };
 
-/* 105: void (object, cutscene_flag) */
+/* [105, 106] Both apply the cutscene flag's facing. Only the first moves the object to the flag. */
 // @retail 0x2a24e0
 void __stdcall hs_evaluate_object_place_at_flag(short function_index, long thread_index, bool initialize)
 {
@@ -2548,7 +2528,6 @@ void __stdcall hs_evaluate_object_place_at_flag(short function_index, long threa
 
 extern s_hs_builtin_signature const g_hs_place_at_flag_builtin = { _hs_type_void, 0, hs_evaluate_object_place_at_flag, NULL, 2, { _hs_type_object, _hs_type_cutscene_flag } };
 
-/* 106: void (object, cutscene_flag) */
 // @retail 0x2a2530
 void __stdcall hs_evaluate_object_orientation(short function_index, long thread_index, bool initialize)
 {
@@ -2563,7 +2542,7 @@ void __stdcall hs_evaluate_object_orientation(short function_index, long thread_
 
 extern s_hs_builtin_signature const g_hs_object_orientation_signature = { _hs_type_void, 0, hs_evaluate_object_orientation, NULL, 2, { _hs_type_object, _hs_type_cutscene_flag } };
 
-/* 107: void (object, real) */
+/* [107] The fraction is clamped between 0 and 1 before it scales maximum vitality. */
 // @retail 0x2a2580
 void __stdcall hs_evaluate_shield_fraction(short function_index, long thread_index, bool initialize)
 {
@@ -2578,7 +2557,7 @@ void __stdcall hs_evaluate_shield_fraction(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_set_shield_fraction_signature = { _hs_type_void, 0, hs_evaluate_shield_fraction, NULL, 2, { _hs_type_object, _hs_type_real } };
 
-/* 108: void (object, real) */
+/* [108, 109] The first delay uses seconds. The second sets the shield timer to 0x7fff so it never expires. */
 // @retail 0x2a2610
 void __stdcall hs_evaluate_shield_stun(short function_index, long thread_index, bool initialize)
 {
@@ -2593,7 +2572,6 @@ void __stdcall hs_evaluate_shield_stun(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_shield_stun_signature = { _hs_type_void, 0, hs_evaluate_shield_stun, NULL, 2, { _hs_type_object, _hs_type_real } };
 
-/* 109: void (object) */
 // @retail 0x2a2660
 void __stdcall hs_object_suspend_shield_recharge(short function_index, long thread_index, bool initialize)
 {
@@ -2610,14 +2588,14 @@ void __stdcall hs_object_suspend_shield_recharge(short function_index, long thre
 
 extern s_hs_builtin_signature const g_hs_suspend_shield_recharge_signature = { _hs_type_void, 0, hs_object_suspend_shield_recharge, NULL, 1, { _hs_type_object } };
 
-/* the body of 0x20b100, which draws from the second seed of g_random_seeds */
+/* Like sound_random_range, this excludes the upper bound. Sound uses the second seed in g_random_seeds. */
 inline short random_short_from_seed(dword *seed, short lower, short upper)
 {
 	*seed = *seed * 0x19660d + 0x3c6ef35f;
 	return lower + (short)(((upper - lower) * (*seed >> 16)) >> 16);
 }
 
-/* 110: void (object, string_handle, string_handle) */
+/* [110] A region name of zero selects every region. A permutation name of zero hides the selected regions. */
 // @retail 0x2a26c0
 void __stdcall hs_evaluate_object_select_region_variant(short function_index, long thread_index, bool initialize)
 {
@@ -2634,7 +2612,7 @@ void __stdcall hs_evaluate_object_select_region_variant(short function_index, lo
 
 extern s_hs_builtin_signature const g_hs_set_region_permutation_signature = { _hs_type_void, 0, hs_evaluate_object_select_region_variant, NULL, 3, { _hs_type_object, _hs_type_string_id, _hs_type_string_id } };
 
-/* 111: void (object, string_handle, model_state) */
+/* [111] Looks up the region in the object's model before changing its damage state. */
 // @retail 0x2a2710
 void __stdcall hs_evaluate_region_state(short function_index, long thread_index, bool initialize)
 {
@@ -2649,7 +2627,7 @@ void __stdcall hs_evaluate_region_state(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_set_region_state_signature = { _hs_type_void, 0, hs_evaluate_region_state, NULL, 3, { _hs_type_object, _hs_type_string_id, _hs_type_model_state } };
 
-/* 112: boolean (object_list, object, real) */
+/* [112, 113] These tests use an angle in degrees and succeed if any listed unit faces the object or flag. */
 // @retail 0x2a2760
 void __stdcall hs_units_can_see_object(short function_index, long thread_index, bool initialize)
 {
@@ -2665,7 +2643,6 @@ void __stdcall hs_units_can_see_object(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_can_see_object_signature = { _hs_type_boolean, 0, hs_units_can_see_object, NULL, 3, { _hs_type_object_list, _hs_type_object, _hs_type_real } };
 
-/* 113: boolean (object_list, cutscene_flag, real) */
 // @retail 0x2a27c0
 void __stdcall hs_units_can_see_flag(short function_index, long thread_index, bool initialize)
 {
@@ -2681,7 +2658,7 @@ void __stdcall hs_units_can_see_flag(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_can_see_flag_signature = { _hs_type_boolean, 0, hs_units_can_see_flag, NULL, 3, { _hs_type_object_list, _hs_type_cutscene_flag, _hs_type_real } };
 
-/* 114: real (object_list, object) */
+/* [114, 115] Both queries return the distance to the nearest list member, or -1 if there is no valid pair. */
 // @retail 0x2a2820
 void __stdcall hs_evaluate_object_distance(short function_index, long thread_index, bool initialize)
 {
@@ -2693,7 +2670,6 @@ void __stdcall hs_evaluate_object_distance(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_object_distance_signature = { _hs_type_real, 0, hs_evaluate_object_distance, NULL, 2, { _hs_type_object_list, _hs_type_object } };
 
-/* 115: real (object_list, cutscene_flag) */
 // @retail 0x2a2870
 void __stdcall hs_evaluate_flag_distance(short function_index, long thread_index, bool initialize)
 {
@@ -2705,7 +2681,8 @@ void __stdcall hs_evaluate_flag_distance(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_flag_distance_signature = { _hs_type_real, 0, hs_evaluate_flag_distance, NULL, 2, { _hs_type_object_list, _hs_type_cutscene_flag } };
 
-/* 117: void (real, real, real) */
+/* [117, 118] A point selects a cluster's predicted resources without bitmaps.
+   A shader request includes bitmaps. */
 // @retail 0x2a28c0
 void __stdcall hs_evaluate_cluster_resources(short function_index, long thread_index, bool initialize)
 {
@@ -2720,7 +2697,6 @@ void __stdcall hs_evaluate_cluster_resources(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_cluster_resources_signature = { _hs_type_void, 0, hs_evaluate_cluster_resources, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
 
-/* 118: void (shader) */
 // @retail 0x2a2910
 void __stdcall hs_evaluate_shader_resources(short function_index, long thread_index, bool initialize)
 {
@@ -2744,8 +2720,7 @@ D3DTexture *texture_cache_bitmap_get_texture(s_bitmap_data *bitmap, dword flags,
 struct D3DTexture;
 D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flags, real bias);
 
-/* a bitmap of a bitmap tag (0x74 bytes; texture_cache_bitmaps.cpp's
-   s_bitmap_data) */
+/* Each 0x74-byte entry in a bitmap tag has the layout of s_bitmap_data. */
 struct s_hs_bitmap_cache_view
 {
 	byte unknown00[0xe];
@@ -2767,7 +2742,8 @@ struct s_hs_bitmap_group_view
 
 extern long g_texture_cache_frame_index;
 
-/* asks the texture cache for every bitmap of a bitmap tag it has not got */
+/* Checks each image in the tag and requests missing textures.
+   A texture marked for a later frame needs no check. */
 // @retail 0x2a04f0
 void texture_cache_request_bitmap_group(long bitmap_index)
 {
@@ -2791,7 +2767,7 @@ void texture_cache_request_bitmap_group(long bitmap_index)
 	}
 }
 
-/* 119: void (bitmap) */
+/* [119] A single bitmap tag can request textures for several images. */
 // @retail 0x2a2970
 void __stdcall hs_evaluate_bitmap_resources(short function_index, long thread_index, bool initialize)
 {
@@ -2806,7 +2782,7 @@ void __stdcall hs_evaluate_bitmap_resources(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_bitmap_resources_signature = { _hs_type_void, 0, hs_evaluate_bitmap_resources, NULL, 1, { _hs_type_bitmap } };
 
-/* 123: object_list () */
+/* [123] Returns the current game engine's list of objective objects. */
 // @retail 0x2a29b0
 void __stdcall hs_evaluate_objective_list(short function_index, long thread_index, bool initialize)
 {
@@ -2815,7 +2791,8 @@ void __stdcall hs_evaluate_objective_list(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_objective_list_signature = { _hs_type_object_list, 0, hs_evaluate_objective_list, NULL, 0 };
 
-/* 124: short (short, short) */
+/* [124, 125] Script random numbers use the first, deterministic seed in g_random_seeds.
+   For increasing bounds the integer range excludes the upper bound and the real range includes it. */
 // @retail 0x2a29d0
 void __stdcall hs_evaluate_random_short(short function_index, long thread_index, bool initialize)
 {
@@ -2831,7 +2808,7 @@ void __stdcall hs_evaluate_random_short(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_random_short_signature = { _hs_type_short_integer, 0, hs_evaluate_random_short, NULL, 2, { _hs_type_short_integer, _hs_type_short_integer } };
 
-/* random_real_between (random_real_between, random_real_between.cpp) on the first seed of g_random_seeds */
+/* The calculation is the same as random_real_between with the deterministic seed. */
 inline real real_random_range(real lower, real upper)
 {
 	dword *seed = &g_random_seeds->deterministic_seed;
@@ -2839,7 +2816,6 @@ inline real real_random_range(real lower, real upper)
 	return lower + (upper - lower) * ((real)(*seed >> 16) * (1.0f / 65535.0f));
 }
 
-/* 125: real (real, real) */
 // @retail 0x2a2a50
 void __stdcall hs_evaluate_random_real(short function_index, long thread_index, bool initialize)
 {
@@ -2854,7 +2830,8 @@ void __stdcall hs_evaluate_random_real(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_random_real_signature = { _hs_type_real, 0, hs_evaluate_random_real, NULL, 2, { _hs_type_real, _hs_type_real } };
 
-/* 126: void () */
+/* [126, 127] The reset restores gravity and both densities and clears the medium velocity.
+   The scale always multiplies the default gravity, so repeated calls do not compound. */
 // @retail 0x2a2ad0
 void __stdcall hs_evaluate_physics_reset(short function_index, long thread_index, bool initialize)
 {
@@ -2869,7 +2846,6 @@ void __stdcall hs_evaluate_physics_reset(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_physics_reset_signature = { _hs_type_void, 0, hs_evaluate_physics_reset, NULL, 0 };
 
-/* 127: void (real) */
 // @retail 0x2a2b30
 void __stdcall hs_evaluate_gravity_scale(short function_index, long thread_index, bool initialize)
 {
@@ -2884,7 +2860,6 @@ void __stdcall hs_evaluate_gravity_scale(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_gravity_scale_signature = { _hs_type_void, 0, hs_evaluate_gravity_scale, NULL, 1, { _hs_type_real } };
 
-/* retail function not identified */
 inline void physics_set_medium_velocity(real i, real j, real k)
 {
 	s_physics_globals *globals = g_physics_globals;
@@ -2893,7 +2868,7 @@ inline void physics_set_medium_velocity(real i, real j, real k)
 	globals->vector.k = k;
 }
 
-/* 128: void (real, real, real) */
+/* [128] The three components give the velocity of the surrounding medium. */
 // @retail 0x2a2b80
 void __stdcall hs_evaluate_physics_velocity(short function_index, long thread_index, bool initialize)
 {
@@ -2908,7 +2883,7 @@ void __stdcall hs_evaluate_physics_velocity(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_medium_velocity_signature = { _hs_type_void, 0, hs_evaluate_physics_velocity, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
 
-/* 129: void (real) */
+/* [129] Suspends ground adhesion for up to five seconds, measured from the current game tick. */
 // @retail 0x2a2be0
 void __stdcall hs_evaluate_physics_timeout(short function_index, long thread_index, bool initialize)
 {
@@ -2927,7 +2902,7 @@ void __stdcall hs_evaluate_physics_timeout(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_physics_timeout_signature = { _hs_type_void, 0, hs_evaluate_physics_timeout, NULL, 1, { _hs_type_real } };
 
-/* 136: void (boolean) */
+/* [136, 137] Restoring all surfaces also sets the switch that lets them break again. */
 // @retail 0x2a2c70
 void __stdcall hs_surfaces_enable_breaking(short function_index, long thread_index, bool initialize)
 {
@@ -2942,7 +2917,6 @@ void __stdcall hs_surfaces_enable_breaking(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_surface_breaking_signature = { _hs_type_void, 0, hs_surfaces_enable_breaking, NULL, 1, { _hs_type_boolean } };
 
-/* 137: void () */
 // @retail 0x2a2cb0
 void __stdcall hs_surfaces_restore_all(short function_index, long thread_index, bool initialize)
 {
@@ -2954,7 +2928,9 @@ extern s_hs_builtin_signature const g_hs_restore_surfaces_signature = { _hs_type
 
 bool recorded_animation_start(long unit_index, short recording_index, long flags);
 
-/* 138: boolean (unit, cutscene_recording) */
+/* [138-140] A unit can play one recording at a time.
+   Flag 8 requests deletion at the end unless the unit is tied to a player.
+   Flag 0x10 fixes a vehicle in place at the end. The volatile reads match the original's code. */
 // @retail 0x2a2ce0
 void __stdcall hs_unit_play_recording(short function_index, long thread_index, bool initialize)
 {
@@ -2970,7 +2946,6 @@ void __stdcall hs_unit_play_recording(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_unit_play_recording_signature = { _hs_type_boolean, 0, hs_unit_play_recording, NULL, 2, { _hs_type_unit, _hs_type_cutscene_recording } };
 
-/* 139: boolean (unit, cutscene_recording) */
 // @retail 0x2a2d40
 void __stdcall hs_unit_play_then_delete(short function_index, long thread_index, bool initialize)
 {
@@ -2986,7 +2961,6 @@ void __stdcall hs_unit_play_then_delete(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_recording_delete_unit_signature = { _hs_type_boolean, 0, hs_unit_play_then_delete, NULL, 2, { _hs_type_unit, _hs_type_cutscene_recording } };
 
-/* 140: boolean (vehicle, cutscene_recording) */
 // @retail 0x2a2da0
 void __stdcall hs_vehicle_play_then_freeze(short function_index, long thread_index, bool initialize)
 {
@@ -3002,7 +2976,7 @@ void __stdcall hs_vehicle_play_then_freeze(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_recording_freeze_vehicle_signature = { _hs_type_boolean, 0, hs_vehicle_play_then_freeze, NULL, 2, { _hs_type_vehicle, _hs_type_cutscene_recording } };
 
-/* 141: void (unit) */
+/* [141] Marks playback as finished so the next update can apply the end flags and release the recording. */
 // @retail 0x2a2e00
 void __stdcall hs_unit_stop_recording(short function_index, long thread_index, bool initialize)
 {
@@ -3020,7 +2994,7 @@ void __stdcall hs_unit_stop_recording(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_unit_stop_recording_signature = { _hs_type_void, 0, hs_unit_stop_recording, NULL, 1, { _hs_type_unit } };
 
-/* 142: short_integer (unit) */
+/* [142] Returns the recording's remaining time in frames at 30 per second, or zero without a recording. */
 // @retail 0x2a2e50
 void __stdcall hs_evaluate_recording_frames(short function_index, long thread_index, bool initialize)
 {
@@ -3036,7 +3010,7 @@ void __stdcall hs_evaluate_recording_frames(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_recording_frames_left_signature = { _hs_type_short_integer, 0, hs_evaluate_recording_frames, NULL, 1, { _hs_type_unit } };
 
-/* 143: boolean (boolean) */
+/* [143] Returns the new light rendering setting to the script. */
 // @retail 0x2a2ea0
 void __stdcall hs_lights_set_enabled(short function_index, long thread_index, bool initialize)
 {
@@ -3056,7 +3030,8 @@ extern s_hs_builtin_signature const g_hs_set_lights_enabled_signature = { _hs_ty
 
 void object_camera_set(long object_index, long string_handle, real seconds);
 
-/* 144: void (object, string_handle, real) */
+/* [144, 145] The object camera follows a named marker until cleared.
+   The field of view is in degrees from 10 to 160. Zero leaves it unchanged. */
 // @retail 0x2a2f00
 void __stdcall hs_evaluate_object_camera(short function_index, long thread_index, bool initialize)
 {
@@ -3071,7 +3046,6 @@ void __stdcall hs_evaluate_object_camera(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_set_object_camera_signature = { _hs_type_void, 0, hs_evaluate_object_camera, NULL, 3, { _hs_type_object, _hs_type_string_id, _hs_type_real } };
 
-/* 145: void () */
 // @retail 0x2a2f50
 void __stdcall hs_object_camera_clear(short function_index, long thread_index, bool initialize)
 {
@@ -3085,7 +3059,8 @@ extern s_hs_builtin_signature const g_hs_clear_object_camera_signature = { _hs_t
 
 void object_shadow_marker_set(long key, long value, bool add, real x);
 
-/* 146: void (boolean, object, string_handle, real) */
+/* [146] Adds or removes a marker for finer shadows within the given radius.
+   Up to 16 objects can have one marker each. */
 // @retail 0x2a2f80
 void __stdcall hs_shadow_marker_set(short function_index, long thread_index, bool initialize)
 {
@@ -3104,7 +3079,8 @@ long scenery_get_animation_frames_left(long object_index);
 
 bool scenery_animation_begin(long object_index, long animation_name, short frame, long other_object_index, bool a, bool b, long animation_graph_index);
 
-/* 184: void (scenery, clip_graph, string_handle) */
+/* [184-188] Scenery animations start at frame zero unless a frame is supplied.
+   The relative forms play once or loop using another object as the reference. */
 // @retail 0x2a2fd0
 void __stdcall hs_scenery_play_animation(short function_index, long thread_index, bool initialize)
 {
@@ -3119,7 +3095,6 @@ void __stdcall hs_scenery_play_animation(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_scenery_play_animation_signature = { _hs_type_void, 0, hs_scenery_play_animation, NULL, 3, { _hs_type_scenery, _hs_type_animation_graph, _hs_type_string_id } };
 
-/* 185: void (scenery, clip_graph, string_handle) */
 // @retail 0x2a3020
 void __stdcall hs_scenery_loop_animation(short function_index, long thread_index, bool initialize)
 {
@@ -3134,7 +3109,6 @@ void __stdcall hs_scenery_loop_animation(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_scenery_loop_animation_signature = { _hs_type_void, 0, hs_scenery_loop_animation, NULL, 3, { _hs_type_scenery, _hs_type_animation_graph, _hs_type_string_id } };
 
-/* 186: void (scenery, clip_graph, string_handle, object) */
 // @retail 0x2a3070
 void __stdcall hs_scenery_play_relative(short function_index, long thread_index, bool initialize)
 {
@@ -3149,7 +3123,6 @@ void __stdcall hs_scenery_play_relative(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_scenery_play_relative_signature = { _hs_type_void, 0, hs_scenery_play_relative, NULL, 4, { _hs_type_scenery, _hs_type_animation_graph, _hs_type_string_id, _hs_type_object } };
 
-/* 187: void (scenery, clip_graph, string_handle, object) */
 // @retail 0x2a30c0
 void __stdcall hs_scenery_loop_relative(short function_index, long thread_index, bool initialize)
 {
@@ -3164,7 +3137,6 @@ void __stdcall hs_scenery_loop_relative(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_scenery_loop_relative_signature = { _hs_type_void, 0, hs_scenery_loop_relative, NULL, 4, { _hs_type_scenery, _hs_type_animation_graph, _hs_type_string_id, _hs_type_object } };
 
-/* 188: void (scenery, clip_graph, string_handle, short_integer) */
 // @retail 0x2a3110
 void __stdcall hs_scenery_play_from_frame(short function_index, long thread_index, bool initialize)
 {
@@ -3181,7 +3153,8 @@ extern s_hs_builtin_signature const g_hs_scenery_start_frame_signature = { _hs_t
 
 void scenery_play_default_animation(long object_index);
 
-/* 189: void (scenery) */
+/* [189, 190] Scripts can restore the default animation or read the frames left.
+   The count reaches zero two frames before the end. */
 // @retail 0x2a3170
 void __stdcall hs_scenery_restore_default(short function_index, long thread_index, bool initialize)
 {
@@ -3196,7 +3169,6 @@ void __stdcall hs_scenery_restore_default(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_scenery_default_animation_signature = { _hs_type_void, 0, hs_scenery_restore_default, NULL, 1, { _hs_type_scenery } };
 
-/* 190: short_integer (scenery) */
 // @retail 0x2a31b0
 void __stdcall hs_evaluate_scenery_frames_left(short function_index, long thread_index, bool initialize)
 {
@@ -3218,7 +3190,7 @@ void hud_start_timed_message(short index);
 void hud_timer_start(short a, short b);
 void hud_timer_set_paused(bool flag);
 
-/* 192: void (unit, boolean) */
+/* [192] Controls whether a living unit exports a value of 1. */
 // @retail 0x2a3200
 void __stdcall hs_unit_export_alive(short function_index, long thread_index, bool initialize)
 {
@@ -3233,7 +3205,8 @@ void __stdcall hs_unit_export_alive(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_unit_export_alive_signature = { _hs_type_void, 0, hs_unit_export_alive, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
 
-/* 193: void (unit, boolean, real) */
+/* [193] The boolean selects whether camouflage fades in or out.
+   The fade takes the given seconds or one game tick, whichever is longer. */
 // @retail 0x2a3250
 void __stdcall hs_unit_fade_camouflage(short function_index, long thread_index, bool initialize)
 {
@@ -3248,7 +3221,7 @@ void __stdcall hs_unit_fade_camouflage(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_unit_fade_camouflage_signature = { _hs_type_void, 0, hs_unit_fade_camouflage, NULL, 3, { _hs_type_unit, _hs_type_boolean, _hs_type_real } };
 
-/* 194: void (unit) */
+/* [194, 195] Parking and unparking play separate animations on the unit. */
 // @retail 0x2a32a0
 void __stdcall hs_unit_unpark(short function_index, long thread_index, bool initialize)
 {
@@ -3263,7 +3236,6 @@ void __stdcall hs_unit_unpark(short function_index, long thread_index, bool init
 
 extern s_hs_builtin_signature const g_hs_unit_unpark_signature = { _hs_type_void, 0, hs_unit_unpark, NULL, 1, { _hs_type_unit } };
 
-/* 195: void (unit) */
 // @retail 0x2a32e0
 void __stdcall hs_unit_park(short function_index, long thread_index, bool initialize)
 {
@@ -3278,7 +3250,8 @@ void __stdcall hs_unit_park(short function_index, long thread_index, bool initia
 
 extern s_hs_builtin_signature const g_hs_unit_park_signature = { _hs_type_void, 0, hs_unit_park, NULL, 1, { _hs_type_unit } };
 
-/* 196: void (unit) */
+/* [196, 197] Bit 5 requests a normal kill and bit 6 suppresses the death reaction.
+   Both wake the unit and its parents to process the request. */
 // @retail 0x2a3320
 void __stdcall hs_unit_request_kill(short function_index, long thread_index, bool initialize)
 {
@@ -3300,7 +3273,6 @@ void __stdcall hs_unit_request_kill(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_unit_request_kill_signature = { _hs_type_void, 0, hs_unit_request_kill, NULL, 1, { _hs_type_unit } };
 
-/* 197: void (unit) */
 // @retail 0x2a3390
 void __stdcall hs_unit_kill_without_reaction(short function_index, long thread_index, bool initialize)
 {
@@ -3322,7 +3294,7 @@ void __stdcall hs_unit_kill_without_reaction(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_unit_reactionless_kill_signature = { _hs_type_void, 0, hs_unit_kill_without_reaction, NULL, 1, { _hs_type_unit } };
 
-/* 198: boolean (unit) */
+/* [198] Only a living unit performing the surprise action passes this test. */
 // @retail 0x2a3400
 void __stdcall hs_unit_is_surprised(short function_index, long thread_index, bool initialize)
 {
@@ -3338,7 +3310,7 @@ void __stdcall hs_unit_is_surprised(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_unit_is_surprised_signature = { _hs_type_boolean, 0, hs_unit_is_surprised, NULL, 1, { _hs_type_unit } };
 
-/* 199: short_integer (unit) */
+/* [199] Reports the time left in ticks at 30 per second, counting the last two ticks as zero. */
 // @retail 0x2a3450
 void __stdcall hs_evaluate_unit_animation_time(short function_index, long thread_index, bool initialize)
 {
@@ -3358,7 +3330,7 @@ extern s_hs_builtin_signature const g_hs_unit_animation_time_signature = { _hs_t
 
 void unit_end_scripted_animation(long unit_index, long field_7c);
 
-/* 200: void (unit) */
+/* [200] Ending a scripted animation restores the unit's model graph and weapon idle states. */
 // @retail 0x2a34d0
 void __stdcall hs_unit_stop_animation(short function_index, long thread_index, bool initialize)
 {
@@ -3375,7 +3347,8 @@ extern s_hs_builtin_signature const g_hs_unit_stop_animation_signature = { _hs_t
 
 bool unit_start_scripted_animation(long unit_index, long animation_graph_index, long animation_name, bool flag, long object_index, bool b);
 
-/* 201: boolean (unit, clip_graph, string_handle, boolean) */
+/* [201-204] The boolean controls interpolation for both single and looping playback.
+   The relative forms also take the object that supplies the reference pose. */
 // @retail 0x2a3520
 void __stdcall hs_unit_play_animation(short function_index, long thread_index, bool initialize)
 {
@@ -3395,7 +3368,6 @@ void __stdcall hs_unit_play_animation(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_unit_play_animation_signature = { _hs_type_boolean, 0, hs_unit_play_animation, NULL, 4, { _hs_type_unit, _hs_type_animation_graph, _hs_type_string_id, _hs_type_boolean } };
 
-/* 202: boolean (unit, clip_graph, string_handle, boolean) */
 // @retail 0x2a3590
 void __stdcall hs_unit_loop_animation(short function_index, long thread_index, bool initialize)
 {
@@ -3415,7 +3387,6 @@ void __stdcall hs_unit_loop_animation(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_unit_loop_animation_signature = { _hs_type_boolean, 0, hs_unit_loop_animation, NULL, 4, { _hs_type_unit, _hs_type_animation_graph, _hs_type_string_id, _hs_type_boolean } };
 
-/* 203: boolean (unit, clip_graph, string_handle, boolean, object) */
 // @retail 0x2a3600
 void __stdcall hs_unit_play_relative(short function_index, long thread_index, bool initialize)
 {
@@ -3436,7 +3407,6 @@ void __stdcall hs_unit_play_relative(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_unit_play_relative_signature = { _hs_type_boolean, 0, hs_unit_play_relative, NULL, 5, { _hs_type_unit, _hs_type_animation_graph, _hs_type_string_id, _hs_type_boolean, _hs_type_object } };
 
-/* 204: boolean (unit, clip_graph, string_handle, boolean, object) */
 // @retail 0x2a3670
 void __stdcall hs_unit_loop_relative(short function_index, long thread_index, bool initialize)
 {
@@ -3459,7 +3429,7 @@ extern s_hs_builtin_signature const g_hs_unit_loop_relative_signature = { _hs_ty
 
 bool unit_list_play_scripted_animation(long list_index, long animation_graph_index, long animation_name, bool flag);
 
-/* 205: boolean (object_list, clip_graph, string_handle, boolean) */
+/* [205] Ignores objects that are not units. After the first failure no further units start the animation. */
 // @retail 0x2a36e0
 void __stdcall hs_units_play_animation(short function_index, long thread_index, bool initialize)
 {
@@ -3477,7 +3447,8 @@ extern s_hs_builtin_signature const g_hs_units_play_animation_signature = { _hs_
 
 bool unit_start_scripted_animation_at_frame(long unit_index, long animation_graph_index, long animation_name, bool flag, short value);
 
-/* 206: boolean (unit, clip_graph, string_handle, boolean, short_integer) */
+/* [206, 207] The starting frame counts from zero at 30 frames per second.
+   The playback test checks the unit's current animation state. */
 // @retail 0x2a3740
 void __stdcall hs_unit_play_from_frame(short function_index, long thread_index, bool initialize)
 {
@@ -3493,7 +3464,6 @@ void __stdcall hs_unit_play_from_frame(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_unit_start_frame_signature = { _hs_type_boolean, 0, hs_unit_play_from_frame, NULL, 5, { _hs_type_unit, _hs_type_animation_graph, _hs_type_string_id, _hs_type_boolean, _hs_type_short_integer } };
 
-/* 207: boolean (unit) */
 // @retail 0x2a37a0
 void __stdcall hs_unit_is_playing_animation(short function_index, long thread_index, bool initialize)
 {
@@ -3509,7 +3479,8 @@ void __stdcall hs_unit_is_playing_animation(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_unit_animation_playing_signature = { _hs_type_boolean, 0, hs_unit_is_playing_animation, NULL, 1, { _hs_type_unit } };
 
-/* 208: void (boolean) */
+/* [208, 209] These switches hold the final animation pose and filter sound curves.
+   A cutscene turns both on at the start and off at the end. */
 // @retail 0x2a37f0
 void __stdcall function_2a37f0(short function_index, long thread_index, bool initialize)
 {
@@ -3524,7 +3495,6 @@ void __stdcall function_2a37f0(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_animation_hold_end_signature = { _hs_type_void, 0, function_2a37f0, NULL, 1, { _hs_type_boolean } };
 
-/* 209: void (boolean) */
 // @retail 0x2a3840
 void __stdcall function_2a3840(short function_index, long thread_index, bool initialize)
 {
@@ -3539,7 +3509,7 @@ void __stdcall function_2a3840(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_sound_curve_filter_signature = { _hs_type_void, 0, function_2a3840, NULL, 1, { _hs_type_boolean } };
 
-/* 210: void (unit, boolean) */
+/* [210] Setting bit 1 keeps the unit's controls from being reset each tick. */
 // @retail 0x2a3890
 void __stdcall hs_unit_set_active(short function_index, long thread_index, bool initialize)
 {
@@ -3560,7 +3530,6 @@ void __stdcall hs_unit_set_active(short function_index, long thread_index, bool 
 
 extern s_hs_builtin_signature const g_hs_unit_set_active_signature = { _hs_type_void, 0, hs_unit_set_active, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
 
-/* retail function not identified */
 inline short unit_get_value_138(long unit_index)
 {
 	s_unit *unit = (s_unit *)object_try_get(unit_index, 3);
@@ -3570,7 +3539,7 @@ inline short unit_get_value_138(long unit_index)
 	return result;
 }
 
-/* 211: short (unit) */
+/* [211] Returns the team index, or NONE if the object is missing or is not a unit. */
 // @retail 0x2a3910
 void __stdcall hs_evaluate_unit_team(short function_index, long thread_index, bool initialize)
 {
@@ -3586,7 +3555,6 @@ void __stdcall hs_evaluate_unit_team(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_unit_team_signature = { _hs_type_short_integer, 0, hs_evaluate_unit_team, NULL, 1, { _hs_type_unit } };
 
-/* retail function not identified */
 inline bool unit_test_flag12(long unit_index)
 {
 	bool result = true;
@@ -3595,7 +3563,7 @@ inline bool unit_test_flag12(long unit_index)
 	return result;
 }
 
-/* 212: void (unit, boolean) */
+/* [212] Disables a biped's turning animation while it stands still. */
 // @retail 0x2a3970
 void __stdcall hs_unit_disable_stationary_turn(short function_index, long thread_index, bool initialize)
 {
@@ -3610,7 +3578,7 @@ void __stdcall hs_unit_disable_stationary_turn(short function_index, long thread
 
 extern s_hs_builtin_signature const g_hs_unit_stationary_turn_signature = { _hs_type_void, 0, hs_unit_disable_stationary_turn, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
 
-/* 213: void (unit, boolean) */
+/* [213, 214] Bit 12 blocks player entry. The query also reports entry blocked for a missing vehicle. */
 // @retail 0x2a39c0
 void __stdcall hs_vehicle_allow_player_entry(short function_index, long thread_index, bool initialize)
 {
@@ -3625,7 +3593,6 @@ void __stdcall hs_vehicle_allow_player_entry(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_vehicle_player_entry_signature = { _hs_type_void, 0, hs_vehicle_allow_player_entry, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
 
-/* 214: boolean (unit) */
 // @retail 0x2a3a10
 void __stdcall hs_vehicle_is_entry_blocked(short function_index, long thread_index, bool initialize)
 {
@@ -3641,7 +3608,6 @@ void __stdcall hs_vehicle_is_entry_blocked(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_vehicle_entry_blocked_signature = { _hs_type_boolean, 0, hs_vehicle_is_entry_blocked, NULL, 1, { _hs_type_unit } };
 
-/* retail function not identified */
 inline bool unit_has_index_1fc(long unit_index)
 {
 	bool result = false;
@@ -3650,7 +3616,8 @@ inline bool unit_has_index_1fc(long unit_index)
 	return result;
 }
 
-/* 215: void (unit, boolean) */
+/* [215] In a campaign the restriction blocks damage from teams other
+   than the players' team. Damage without an owner still counts. */
 // @retail 0x2a3a80
 void __stdcall hs_unit_restrict_damage(short function_index, long thread_index, bool initialize)
 {
@@ -3667,7 +3634,8 @@ extern s_hs_builtin_signature const g_hs_unit_restrict_damage_signature = { _hs_
 
 void unit_animation_channel_blend_set(long object_index, short channel, real value, real time);
 
-/* 216: void (unit, vehicle, string_handle) */
+/* [216] The unit leaves its current seat before trying the first free,
+   compatible seat with the given label. It may end up without a seat. */
 // @retail 0x2a3ad0
 void __stdcall hs_unit_enter_seat(short function_index, long thread_index, bool initialize)
 {
@@ -3682,7 +3650,7 @@ void __stdcall hs_unit_enter_seat(short function_index, long thread_index, bool 
 
 extern s_hs_builtin_signature const g_hs_unit_enter_seat_signature = { _hs_type_void, 0, hs_unit_enter_seat, NULL, 3, { _hs_type_unit, _hs_type_vehicle, _hs_type_string_id } };
 
-/* 217: void (unit, string_handle) */
+/* [217] Any seat with the label enables boarding. The current seat determines which seat the unit boards. */
 // @retail 0x2a3b20
 void __stdcall hs_unit_board_next_seat(short function_index, long thread_index, bool initialize)
 {
@@ -3697,7 +3665,8 @@ void __stdcall hs_unit_board_next_seat(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_unit_boarding_request_signature = { _hs_type_void, 0, hs_unit_board_next_seat, NULL, 2, { _hs_type_unit, _hs_type_string_id } };
 
-/* 218: void (unit, short_integer) */
+/* [218-220] Selecting a channel by index or name blends to full weight in one second.
+   A custom blend takes a weight and a duration in ticks at 30 per second. */
 // @retail 0x2a3b70
 void __stdcall hs_unit_select_channel(short function_index, long thread_index, bool initialize)
 {
@@ -3713,7 +3682,6 @@ void __stdcall hs_unit_select_channel(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_unit_indexed_channel_signature = { _hs_type_void, 0, hs_unit_select_channel, NULL, 2, { _hs_type_unit, _hs_type_short_integer } };
 
-/* 219: void (unit, string_handle) */
 // @retail 0x2a3bd0
 void __stdcall hs_unit_select_named_channel(short function_index, long thread_index, bool initialize)
 {
@@ -3728,7 +3696,6 @@ void __stdcall hs_unit_select_named_channel(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_unit_named_channel_signature = { _hs_type_void, 0, hs_unit_select_named_channel, NULL, 2, { _hs_type_unit, _hs_type_string_id } };
 
-/* 220: void (unit, string_handle, real, short_integer) */
 // @retail 0x2a3c30
 void __stdcall hs_unit_blend_named_channel(short function_index, long thread_index, bool initialize)
 {
@@ -3743,7 +3710,7 @@ void __stdcall hs_unit_blend_named_channel(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_unit_blend_channel_signature = { _hs_type_void, 0, hs_unit_blend_named_channel, NULL, 4, { _hs_type_unit, _hs_type_string_id, _hs_type_real, _hs_type_short_integer } };
 
-/* 221: void (unit, boolean) */
+/* [221] A unit needs both eye nodes to follow the first local player's camera. */
 // @retail 0x2a3ca0
 void __stdcall hs_unit_follow_player_gaze(short function_index, long thread_index, bool initialize)
 {
@@ -3758,7 +3725,8 @@ void __stdcall hs_unit_follow_player_gaze(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_unit_follow_gaze_signature = { _hs_type_void, 0, hs_unit_follow_player_gaze, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
 
-/* 222: boolean (unit) */
+/* [222-224] A parent seat index means the unit is seated.
+   The vehicle tests accept a single unit or a list, and a label of NONE matches any seat. */
 // @retail 0x2a3ce0
 void __stdcall hs_unit_is_seated(short function_index, long thread_index, bool initialize)
 {
@@ -3774,7 +3742,6 @@ void __stdcall hs_unit_is_seated(short function_index, long thread_index, bool i
 
 extern s_hs_builtin_signature const g_hs_unit_is_seated_signature = { _hs_type_boolean, 0, hs_unit_is_seated, NULL, 1, { _hs_type_unit } };
 
-/* 223: boolean (vehicle, string_handle, object_list) */
 // @retail 0x2a3d50
 void __stdcall hs_seat_has_listed_unit(short function_index, long thread_index, bool initialize)
 {
@@ -3790,7 +3757,6 @@ void __stdcall hs_seat_has_listed_unit(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_seat_list_test_signature = { _hs_type_boolean, 0, hs_seat_has_listed_unit, NULL, 3, { _hs_type_vehicle, _hs_type_string_id, _hs_type_object_list } };
 
-/* 224: boolean (vehicle, string_handle, unit) */
 // @retail 0x2a3db0
 void __stdcall hs_unit_is_in_seat(short function_index, long thread_index, bool initialize)
 {
@@ -3806,7 +3772,7 @@ void __stdcall hs_unit_is_in_seat(short function_index, long thread_index, bool 
 
 extern s_hs_builtin_signature const g_hs_seat_has_unit_signature = { _hs_type_boolean, 0, hs_unit_is_in_seat, NULL, 3, { _hs_type_vehicle, _hs_type_string_id, _hs_type_unit } };
 
-/* 225: void (unit, boolean) */
+/* [225] Bit 17 selects the unit's alternate camera. */
 // @retail 0x2a3e10
 void __stdcall function_2a3e10(short function_index, long thread_index, bool initialize)
 {
@@ -3823,7 +3789,8 @@ void __stdcall function_2a3e10(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_unit_alternate_camera_signature = { _hs_type_void, 0, function_2a3e10, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
 
-/* 226: void (unit) */
+/* [226, 227] The usual exit is mode 0. Mode 1 ejects the unit,
+   mode 2 ejects and kills it and mode 3 requests a quick dismount. */
 // @retail 0x2a3e90
 void __stdcall hs_unit_request_exit(short function_index, long thread_index, bool initialize)
 {
@@ -3846,7 +3813,6 @@ void __stdcall hs_unit_request_exit(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_unit_request_exit_signature = { _hs_type_void, 0, hs_unit_request_exit, NULL, 1, { _hs_type_unit } };
 
-/* 227: void (unit, short_integer) */
 // @retail 0x2a3f10
 void __stdcall hs_unit_exit_by_mode(short function_index, long thread_index, bool initialize)
 {
@@ -3863,7 +3829,7 @@ extern s_hs_builtin_signature const g_hs_unit_exit_mode_signature = { _hs_type_v
 
 void object_set_vitality_limits(long object_index, real *body_vitality, real *shield_vitality);
 
-/* 228: void (unit, real, real) */
+/* [228, 229] Sets maximum body and shield vitality for a unit or an object list. Dead objects stay dead. */
 // @retail 0x2a3f60
 void __stdcall hs_unit_set_health_limits(short function_index, long thread_index, bool initialize)
 {
@@ -3882,7 +3848,6 @@ void __stdcall hs_unit_set_health_limits(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_unit_health_limits_signature = { _hs_type_void, 0, hs_unit_set_health_limits, NULL, 3, { _hs_type_unit, _hs_type_real, _hs_type_real } };
 
-/* 229: void (object_list, real, real) */
 // @retail 0x2a3ff0
 void __stdcall hs_objects_set_health_limits(short function_index, long thread_index, bool initialize)
 {
@@ -3900,7 +3865,8 @@ extern s_hs_builtin_signature const g_hs_objects_health_limits_signature = { _hs
 void object_set_health_and_shield(long object_index, real body_vitality, real shield_vitality);
 void object_list_set_health_and_shield(long list_index, real body_vitality, real shield_vitality);
 
-/* 230: void (unit, real, real) */
+/* [230, 231] The amounts use the same units as the maximums.
+   The game stores them as fractions and treats a drop to zero health as death. */
 // @retail 0x2a4040
 void __stdcall hs_unit_set_vitality(short function_index, long thread_index, bool initialize)
 {
@@ -3915,7 +3881,6 @@ void __stdcall hs_unit_set_vitality(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_unit_set_vitality_signature = { _hs_type_void, 0, hs_unit_set_vitality, NULL, 3, { _hs_type_unit, _hs_type_real, _hs_type_real } };
 
-/* 231: void (object_list, real, real) */
 // @retail 0x2a4090
 void __stdcall hs_objects_set_vitality(short function_index, long thread_index, bool initialize)
 {
@@ -3930,7 +3895,8 @@ void __stdcall hs_objects_set_vitality(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_objects_set_vitality_signature = { _hs_type_void, 0, hs_objects_set_vitality, NULL, 3, { _hs_type_object_list, _hs_type_real, _hs_type_real } };
 
-/* 232: short_integer (object, unit_seat_mapping, object_list) */
+/* [232, 233] The seat mapping selects which seats to fill or empty.
+   The result counts the units that boarded or left. */
 // @retail 0x2a40e0
 void __stdcall hs_vehicle_load_units(short function_index, long thread_index, bool initialize)
 {
@@ -3946,7 +3912,6 @@ void __stdcall hs_vehicle_load_units(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_vehicle_load_units_signature = { _hs_type_short_integer, 0, hs_vehicle_load_units, NULL, 3, { _hs_type_object, _hs_type_unit_seat_mapping, _hs_type_object_list } };
 
-/* 233: short_integer (object, unit_seat_mapping) */
 // @retail 0x2a4140
 void __stdcall hs_vehicle_unload_units(short function_index, long thread_index, bool initialize)
 {
@@ -3962,7 +3927,7 @@ void __stdcall hs_vehicle_unload_units(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_vehicle_unload_units_signature = { _hs_type_short_integer, 0, hs_vehicle_unload_units, NULL, 2, { _hs_type_object, _hs_type_unit_seat_mapping } };
 
-/* 234: void (unit, string_handle) */
+/* [234] Stores the requested animation mode by name in the unit's animation control block. */
 // @retail 0x2a41a0
 void __stdcall function_2a41a0(short function_index, long thread_index, bool initialize)
 {
@@ -3982,7 +3947,6 @@ void __stdcall function_2a41a0(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_unit_animation_mode_signature = { _hs_type_void, 0, function_2a41a0, NULL, 2, { _hs_type_unit, _hs_type_string_id } };
 
-/* retail function not identified */
 inline long unit_get_index_248(long unit_index)
 {
 	s_unit *unit = (s_unit *)object_try_get(unit_index, 3);
@@ -3992,7 +3956,7 @@ inline long unit_get_index_248(long unit_index)
 	return result;
 }
 
-/* 235: void () */
+/* [235] Sends the melee request to the first local player's unit. */
 // @retail 0x2a4210
 void __stdcall hs_player_force_melee(short function_index, long thread_index, bool initialize)
 {
@@ -4004,7 +3968,8 @@ extern s_hs_builtin_signature const g_hs_player_force_melee_signature = { _hs_ty
 
 long object_list_new_from_riders(long object_index);
 
-/* 236: object_list (unit) */
+/* [236-238] The list includes direct riders only.
+   The driver and gunner queries each return a unit or NONE. */
 // @retail 0x2a4230
 void __stdcall hs_evaluate_vehicle_riders(short function_index, long thread_index, bool initialize)
 {
@@ -4016,7 +3981,6 @@ void __stdcall hs_evaluate_vehicle_riders(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_vehicle_riders_signature = { _hs_type_object_list, 0, hs_evaluate_vehicle_riders, NULL, 1, { _hs_type_unit } };
 
-/* 237: unit (unit) */
 // @retail 0x2a4270
 void __stdcall hs_evaluate_vehicle_driver(short function_index, long thread_index, bool initialize)
 {
@@ -4028,7 +3992,6 @@ void __stdcall hs_evaluate_vehicle_driver(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_vehicle_driver_signature = { _hs_type_unit, 0, hs_evaluate_vehicle_driver, NULL, 1, { _hs_type_unit } };
 
-/* retail function not identified */
 inline long unit_get_index_24c(long unit_index)
 {
 	s_unit *unit = (s_unit *)object_try_get(unit_index, 3);
@@ -4038,7 +4001,6 @@ inline long unit_get_index_24c(long unit_index)
 	return result;
 }
 
-/* 238: unit (unit) */
 // @retail 0x2a42c0
 void __stdcall hs_evaluate_vehicle_gunner(short function_index, long thread_index, bool initialize)
 {
@@ -4050,7 +4012,6 @@ void __stdcall hs_evaluate_vehicle_gunner(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_vehicle_gunner_signature = { _hs_type_unit, 0, hs_evaluate_vehicle_gunner, NULL, 1, { _hs_type_unit } };
 
-/* retail function not identified */
 inline short unit_get_count_23e(long unit_index)
 {
 	s_unit *unit = (s_unit *)object_try_get(unit_index, 3);
@@ -4060,7 +4021,7 @@ inline short unit_get_count_23e(long unit_index)
 	return result;
 }
 
-/* 241: short (unit) */
+/* [241] Adds the counts of both grenade types and returns zero for a missing unit. */
 // @retail 0x2a4310
 void __stdcall hs_evaluate_grenade_count(short function_index, long thread_index, bool initialize)
 {
@@ -4076,7 +4037,7 @@ void __stdcall hs_evaluate_grenade_count(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_unit_grenade_count_signature = { _hs_type_short_integer, 0, hs_evaluate_grenade_count, NULL, 1, { _hs_type_unit } };
 
-/* 243: boolean (unit, object_definition) */
+/* [243] Tests the weapons in hand. Entry 242 checks all four inventory slots. */
 // @retail 0x2a43e0
 void __stdcall hs_unit_has_weapon_equipped(short function_index, long thread_index, bool initialize)
 {
@@ -4092,7 +4053,8 @@ void __stdcall hs_unit_has_weapon_equipped(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_unit_weapon_equipped_signature = { _hs_type_boolean, 0, hs_unit_has_weapon_equipped, NULL, 2, { _hs_type_unit, _hs_type_object_definition } };
 
-/* 244: void (unit, short_integer) */
+/* [244, 245] These blend toward the second or first aiming
+   animation over the supplied number of ticks at 30 per second. */
 // @retail 0x2a4440
 void __stdcall hs_unit_use_second_aim(short function_index, long thread_index, bool initialize)
 {
@@ -4107,7 +4069,6 @@ void __stdcall hs_unit_use_second_aim(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_unit_second_aim_signature = { _hs_type_void, 0, hs_unit_use_second_aim, NULL, 2, { _hs_type_unit, _hs_type_short_integer } };
 
-/* 245: void (unit, short_integer) */
 // @retail 0x2a4490
 void __stdcall hs_unit_use_first_aim(short function_index, long thread_index, bool initialize)
 {
@@ -4122,7 +4083,7 @@ void __stdcall hs_unit_use_first_aim(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_unit_first_aim_signature = { _hs_type_void, 0, hs_unit_use_first_aim, NULL, 2, { _hs_type_unit, _hs_type_short_integer } };
 
-/* 247: void (object_list) */
+/* [247] Marks units so weapons and grenades disappear when dropped. The script cannot undo the mark here. */
 // @retail 0x2a44e0
 void __stdcall hs_units_delete_dropped_items(short function_index, long thread_index, bool initialize)
 {
@@ -4137,7 +4098,7 @@ void __stdcall hs_units_delete_dropped_items(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_units_delete_drops_signature = { _hs_type_void, 0, hs_units_delete_dropped_items, NULL, 1, { _hs_type_object_list } };
 
-/* 248: void (object_list, boolean) */
+/* [248] Suppressing hit reactions also prevents damage from pushing the listed units. */
 // @retail 0x2a4520
 void __stdcall hs_units_disable_hit_reactions(short function_index, long thread_index, bool initialize)
 {
@@ -4152,7 +4113,7 @@ void __stdcall hs_units_disable_hit_reactions(short function_index, long thread_
 
 extern s_hs_builtin_signature const g_hs_units_hit_reactions_signature = { _hs_type_void, 0, hs_units_disable_hit_reactions, NULL, 2, { _hs_type_object_list, _hs_type_boolean } };
 
-/* 249: void (unit, boolean) */
+/* [249] Setting or clearing bit 20 zeroes the unit's velocity. A biped also stops counting as airborne. */
 // @retail 0x2a4570
 void __stdcall function_2a4570(short function_index, long thread_index, bool initialize)
 {
@@ -4170,7 +4131,8 @@ extern s_hs_builtin_signature const g_hs_unit_stop_motion_signature = { _hs_type
 void weapon_trigger_set_forced_down(long weapon_index, long trigger_index, bool flag);
 void unit_apply_starting_profile(long unit_index, short starting_profile_index, bool a, bool b);
 
-/* 250: void (unit, starting_profile, boolean, boolean) */
+/* [250] The first boolean requests a reset of weapons, vitality and
+   grenades before applying the profile. The second goes to weapon creation. */
 // @retail 0x2a45c0
 void __stdcall hs_unit_apply_starting_profile(short function_index, long thread_index, bool initialize)
 {
@@ -4185,7 +4147,8 @@ void __stdcall hs_unit_apply_starting_profile(short function_index, long thread_
 
 extern s_hs_builtin_signature const g_hs_unit_starting_profile_signature = { _hs_type_void, 0, hs_unit_apply_starting_profile, NULL, 4, { _hs_type_unit, _hs_type_starting_profile, _hs_type_boolean, _hs_type_boolean } };
 
-/* 251: void (weapon, long_integer, boolean) */
+/* [251, 252] A script can hold down one weapon trigger by index.
+   The weapon output switch applies globally. */
 // @retail 0x2a4610
 void __stdcall hs_weapon_force_trigger(short function_index, long thread_index, bool initialize)
 {
@@ -4200,7 +4163,6 @@ void __stdcall hs_weapon_force_trigger(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_weapon_force_trigger_signature = { _hs_type_void, 0, hs_weapon_force_trigger, NULL, 3, { _hs_type_weapon, _hs_type_long_integer, _hs_type_boolean } };
 
-/* 252: void (boolean) */
 // @retail 0x2a4660
 void __stdcall hs_weapon_enable_output(short function_index, long thread_index, bool initialize)
 {
@@ -4215,7 +4177,7 @@ void __stdcall hs_weapon_enable_output(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_weapon_enable_output_signature = { _hs_type_void, 0, hs_weapon_enable_output, NULL, 1, { _hs_type_boolean } };
 
-/* 253: void (device, boolean) */
+/* [253] Only machines accept the lock override in bit 4. */
 // @retail 0x2a46b0
 void __stdcall hs_machine_override_lock_output(short function_index, long thread_index, bool initialize)
 {
@@ -4236,7 +4198,8 @@ void __stdcall hs_machine_override_lock_output(short function_index, long thread
 
 extern s_hs_builtin_signature const g_hs_machine_lock_override_signature = { _hs_type_void, 0, hs_machine_override_lock_output, NULL, 2, { _hs_type_device, _hs_type_boolean } };
 
-/* retail function not identified */
+/* Device fields use reversed names. The power query reads position and
+   the position query reads power. Both return zero for a missing device. */
 inline real device_get_power_or_zero(long device_index)
 {
 	real result = 0.0f;
@@ -4246,7 +4209,8 @@ inline real device_get_power_or_zero(long device_index)
 }
 
 void device_switch_power(long device_index, real value);
-/* 254: void (device, real) */
+
+/* [254, 255] Switching power changes the device immediately and requests the same value from its group. */
 // @retail 0x2a4730
 void __stdcall hs_device_change_power(short function_index, long thread_index, bool initialize)
 {
@@ -4261,7 +4225,6 @@ void __stdcall hs_device_change_power(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_device_change_power_signature = { _hs_type_void, 0, hs_device_change_power, NULL, 2, { _hs_type_device, _hs_type_real } };
 
-/* 255: real (device) */
 // @retail 0x2a4780
 void __stdcall hs_evaluate_device_power(short function_index, long thread_index, bool initialize)
 {
@@ -4276,7 +4239,6 @@ void __stdcall hs_evaluate_device_power(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_device_get_power_signature = { _hs_type_real, 0, hs_evaluate_device_power, NULL, 1, { _hs_type_device } };
 
-/* retail function not identified */
 inline real device_get_position_or_zero(long device_index)
 {
 	real result = 0.0f;
@@ -4286,7 +4248,9 @@ inline real device_get_position_or_zero(long device_index)
 }
 
 bool device_request_position(long device_index, real value);
-/* 256: boolean (device, real) */
+
+/* [256-258] The request reports whether the position group changed.
+   Setting a position immediately moves every device in the group. */
 // @retail 0x2a47f0
 void __stdcall hs_device_request_position(short function_index, long thread_index, bool initialize)
 {
@@ -4302,7 +4266,6 @@ void __stdcall hs_device_request_position(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_device_request_position_signature = { _hs_type_boolean, 0, hs_device_request_position, NULL, 2, { _hs_type_device, _hs_type_real } };
 
-/* 257: real (device) */
 // @retail 0x2a4850
 void __stdcall hs_evaluate_device_position(short function_index, long thread_index, bool initialize)
 {
@@ -4317,14 +4280,12 @@ void __stdcall hs_evaluate_device_position(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_device_get_position_signature = { _hs_type_real, 0, hs_evaluate_device_position, NULL, 1, { _hs_type_device } };
 
-/* retail function not identified */
 inline real device_group_get(long device_group_index)
 {
 	return ((s_device_group *)g_device_groups.groups->data)[device_group_index & 0xffff].value;
 }
 
 void device_snap_position(long device_index, real value);
-/* 258: void (device, real) */
 // @retail 0x2a48c0
 void __stdcall hs_device_snap_position(short function_index, long thread_index, bool initialize)
 {
@@ -4339,7 +4300,8 @@ void __stdcall hs_device_snap_position(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_device_snap_position_signature = { _hs_type_void, 0, hs_device_snap_position, NULL, 2, { _hs_type_device, _hs_type_real } };
 
-/* 259: real (device_group) */
+/* [259-261] Devices in a group share a target between 0 and 1.
+   The request uses only the group and value, ignoring its device argument. */
 // @retail 0x2a4910
 void __stdcall hs_evaluate_device_group_value(short function_index, long thread_index, bool initialize)
 {
@@ -4354,7 +4316,6 @@ void __stdcall hs_evaluate_device_group_value(short function_index, long thread_
 
 extern s_hs_builtin_signature const g_hs_device_group_value_signature = { _hs_type_real, 0, hs_evaluate_device_group_value, NULL, 1, { _hs_type_device_group } };
 
-/* 260: boolean (device, device_group, real) */
 // @retail 0x2a4970
 void __stdcall hs_device_group_request_value(short function_index, long thread_index, bool initialize)
 {
@@ -4371,7 +4332,6 @@ void __stdcall hs_device_group_request_value(short function_index, long thread_i
 extern s_hs_builtin_signature const g_hs_device_group_request_signature = { _hs_type_boolean, 0, hs_device_group_request_value, NULL, 3, { _hs_type_device, _hs_type_device_group, _hs_type_real } };
 
 void device_group_snap_value(long group_index, real value);
-/* 261: void (device_group, real) */
 // @retail 0x2a49d0
 void __stdcall hs_device_group_snap(short function_index, long thread_index, bool initialize)
 {
@@ -4386,7 +4346,7 @@ void __stdcall hs_device_group_snap(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_device_group_snap_signature = { _hs_type_void, 0, hs_device_group_snap, NULL, 2, { _hs_type_device_group, _hs_type_real } };
 
-/* 262: void (device, boolean) */
+/* [262-264] A door can operate from one side only. Automatic opening and closing have separate switches. */
 // @retail 0x2a4a20
 void __stdcall hs_machine_set_one_sided(short function_index, long thread_index, bool initialize)
 {
@@ -4403,7 +4363,6 @@ void __stdcall hs_machine_set_one_sided(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_machine_one_sided_signature = { _hs_type_void, 0, hs_machine_set_one_sided, NULL, 2, { _hs_type_device, _hs_type_boolean } };
 
-/* 263: void (device, boolean) */
 // @retail 0x2a4aa0
 void __stdcall hs_door_enable_auto_open(short function_index, long thread_index, bool initialize)
 {
@@ -4418,7 +4377,6 @@ void __stdcall hs_door_enable_auto_open(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_door_auto_open_signature = { _hs_type_void, 0, hs_door_enable_auto_open, NULL, 2, { _hs_type_device, _hs_type_boolean } };
 
-/* 264: void (device, boolean) */
 // @retail 0x2a4af0
 void __stdcall hs_door_enable_auto_close(short function_index, long thread_index, bool initialize)
 {
@@ -4434,7 +4392,9 @@ void __stdcall hs_door_enable_auto_close(short function_index, long thread_index
 extern s_hs_builtin_signature const g_hs_door_auto_close_signature = { _hs_type_void, 0, hs_door_enable_auto_close, NULL, 2, { _hs_type_device, _hs_type_boolean } };
 
 void device_group_set_single_change(long group_index, bool flag);
-/* 265: void (device_group, boolean) */
+
+/* [265] Sets whether the group can change only once.
+   This also clears the change history and wakes its devices. */
 // @retail 0x2a4b40
 void __stdcall hs_device_group_limit_changes(short function_index, long thread_index, bool initialize)
 {
@@ -4449,7 +4409,8 @@ void __stdcall hs_device_group_limit_changes(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_device_group_limit_signature = { _hs_type_void, 0, hs_device_group_limit_changes, NULL, 2, { _hs_type_device_group, _hs_type_boolean } };
 
-/* 266: boolean (device, string_handle, real) */
+/* [266, 267] A script can select a named position or power animation.
+   The position channel also takes a blend time in seconds. */
 // @retail 0x2a4b90
 void __stdcall hs_device_select_position_animation(short function_index, long thread_index, bool initialize)
 {
@@ -4467,7 +4428,6 @@ extern s_hs_builtin_signature const g_hs_device_position_animation_signature = {
 
 bool device_change_power_animation(long device_index, long name);
 
-/* 267: boolean (device, string_handle) */
 // @retail 0x2a4bf0
 void __stdcall hs_device_select_power_animation(short function_index, long thread_index, bool initialize)
 {
@@ -4485,7 +4445,8 @@ extern s_hs_builtin_signature const g_hs_device_power_animation_signature = { _h
 
 void device_position_motion_start(long device_index, real a, real b, real c, real d, bool flag);
 
-/* 268: void (device, real, real, real, real, boolean) */
+/* [268, 269] Both channels take a target, duration and times to speed up and slow down.
+   Position can keep its current velocity. Each channel needs a selected animation. */
 // @retail 0x2a4c50
 void __stdcall hs_device_animate_position(short function_index, long thread_index, bool initialize)
 {
@@ -4502,7 +4463,6 @@ extern s_hs_builtin_signature const g_hs_device_animate_position_signature = { _
 
 void device_power_motion_start(long device_index, real a, real b, real c, real d);
 
-/* 269: void (device, real, real, real, real) */
 // @retail 0x2a4cb0
 void __stdcall hs_device_animate_power(short function_index, long thread_index, bool initialize)
 {
@@ -4517,7 +4477,8 @@ void __stdcall hs_device_animate_power(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_device_animate_power_signature = { _hs_type_void, 0, hs_device_animate_power, NULL, 5, { _hs_type_device, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
 
-/* 278: void (boolean) */
+/* [278-280] Scripts can suspend and resume AI,
+   check whether it is running and separately allow grenade use. */
 // @retail 0x2a4d00
 void __stdcall hs_ai_set_enabled(short function_index, long thread_index, bool initialize)
 {
@@ -4532,7 +4493,6 @@ void __stdcall hs_ai_set_enabled(short function_index, long thread_index, bool i
 
 extern s_hs_builtin_signature const g_hs_ai_set_enabled_signature = { _hs_type_void, 0, hs_ai_set_enabled, NULL, 1, { _hs_type_boolean } };
 
-/* 279: boolean () */
 // @retail 0x2a4d40
 void __stdcall hs_ai_is_enabled(short function_index, long thread_index, bool initialize)
 {
@@ -4543,7 +4503,6 @@ void __stdcall hs_ai_is_enabled(short function_index, long thread_index, bool in
 
 extern s_hs_builtin_signature const g_hs_ai_is_enabled_signature = { _hs_type_boolean, 0, hs_ai_is_enabled, NULL, 0 };
 
-/* 280: void (boolean) */
 // @retail 0x2a4d70
 void __stdcall hs_ai_allow_grenades(short function_index, long thread_index, bool initialize)
 {
@@ -4558,7 +4517,8 @@ void __stdcall hs_ai_allow_grenades(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_ai_allow_grenades_signature = { _hs_type_void, 0, hs_ai_allow_grenades, NULL, 1, { _hs_type_boolean } };
 
-/* 281: void (boolean) */
+/* [281] The global AI permission for vocalizations is
+   cleared at the start of a cutscene and restored at the end. */
 // @retail 0x2a4dc0
 void __stdcall function_2a4dc0(short function_index, long thread_index, bool initialize)
 {
@@ -4575,14 +4535,14 @@ extern s_hs_builtin_signature const g_hs_ai_allow_vocalizations_signature = { _h
 
 bool game_allegiance_disband_team_alliance(short team_a, short team_b);
 
-/* the checks around game_allegiance_disband_team_alliance; retail function not identified */
+/* Both teams must be specified to disband an alliance. */
 inline void allegiance_remove(short team_a, short team_b)
 {
 	if (team_a != NONE && team_b != NONE)
 		game_allegiance_disband_team_alliance(team_a, team_b);
 }
 
-/* the unit of the first actor an ai index names; retail function not identified */
+/* Only the first actor in the selection supplies a unit. An empty selection gives NONE. */
 inline long ai_get_unit(long ai_index)
 {
 	long unit_index = NONE;
@@ -4597,7 +4557,7 @@ inline long ai_get_unit(long ai_index)
 	return unit_index;
 }
 
-/* 284: object (ai); 285: unit (ai) */
+/* [284, 285] The same unit index serves as an object result or a unit result. */
 // @retail 0x2a4e10
 void __stdcall hs_evaluate_ai_unit(short function_index, long thread_index, bool initialize)
 {
@@ -4612,7 +4572,8 @@ extern s_hs_builtin_signature const g_hs_ai_get_unit_signature = { _hs_type_unit
 void ai_attach_unit_to_squad(long unit_index, long squad_index);
 void ai_attach_list_to_squad(long list_index, long squad_index);
 
-/* 286: void (unit, ai) */
+/* [286-289] Attaching a unit gives it an actor in the selected squad.
+   Detaching releases the actor. Both operations also accept a list. */
 // @retail 0x2a4e80
 void __stdcall hs_ai_attach_unit(short function_index, long thread_index, bool initialize)
 {
@@ -4627,7 +4588,6 @@ void __stdcall hs_ai_attach_unit(short function_index, long thread_index, bool i
 
 extern s_hs_builtin_signature const g_hs_ai_attach_unit_signature = { _hs_type_void, 0, hs_ai_attach_unit, NULL, 2, { _hs_type_unit, _hs_type_ai } };
 
-/* 287: void (object_list, ai) */
 // @retail 0x2a4ed0
 void __stdcall hs_ai_attach_list(short function_index, long thread_index, bool initialize)
 {
@@ -4642,7 +4602,6 @@ void __stdcall hs_ai_attach_list(short function_index, long thread_index, bool i
 
 extern s_hs_builtin_signature const g_hs_ai_attach_list_signature = { _hs_type_void, 0, hs_ai_attach_list, NULL, 2, { _hs_type_object_list, _hs_type_ai } };
 
-/* 288: void (unit) */
 // @retail 0x2a4f20
 void __stdcall hs_ai_detach_unit(short function_index, long thread_index, bool initialize)
 {
@@ -4663,7 +4622,6 @@ void __stdcall hs_ai_detach_unit(short function_index, long thread_index, bool i
 
 extern s_hs_builtin_signature const g_hs_ai_detach_unit_signature = { _hs_type_void, 0, hs_ai_detach_unit, NULL, 1, { _hs_type_unit } };
 
-/* 289: void (object_list) */
 // @retail 0x2a4f90
 void __stdcall hs_ai_detach_list(short function_index, long thread_index, bool initialize)
 {
@@ -4680,7 +4638,7 @@ extern s_hs_builtin_signature const g_hs_ai_detach_list_signature = { _hs_type_v
 
 void ai_spawn_selection(long ai_index);
 
-/* 290: void (ai) */
+/* [290] A starting location spawns one actor. A squad or group selects whole squads to spawn. */
 // @retail 0x2a4fd0
 void __stdcall hs_ai_spawn(short function_index, long thread_index, bool initialize)
 {
@@ -4697,7 +4655,8 @@ extern s_hs_builtin_signature const g_hs_ai_spawn_signature = { _hs_type_void, 0
 
 void squad_spawn(short value, long type, short a, bool b, bool c);
 
-/* 291: void (ai, short_integer) */
+/* [291] Only a squad and a positive count cause a spawn.
+   Every index other than NONE still becomes the last spawn selection. */
 // @retail 0x2a5010
 void __stdcall hs_ai_spawn_counted(short function_index, long thread_index, bool initialize)
 {
@@ -4721,7 +4680,7 @@ extern s_hs_builtin_signature const g_hs_ai_spawn_counted_signature = { _hs_type
 
 void ai_spawn_aboard_transports(long ai_index, long other_ai_index);
 
-/* 292: void (ai, ai) */
+/* [292] Spawns the first selection aboard the second squad's vehicles. */
 // @retail 0x2a5080
 void __stdcall hs_ai_spawn_aboard(short function_index, long thread_index, bool initialize)
 {
@@ -4736,7 +4695,8 @@ void __stdcall hs_ai_spawn_aboard(short function_index, long thread_index, bool 
 
 extern s_hs_builtin_signature const g_hs_ai_spawn_aboard_signature = { _hs_type_void, 0, hs_ai_spawn_aboard, NULL, 2, { _hs_type_ai, _hs_type_ai } };
 
-/* 293: void (ai, boolean) */
+/* [293, 294] The floor test requires every selected unit and swarm creature
+   to be protected from death and out of health. An empty selection passes. */
 // @retail 0x2a50d0
 void __stdcall hs_ai_prevent_death(short function_index, long thread_index, bool initialize)
 {
@@ -4751,7 +4711,6 @@ void __stdcall hs_ai_prevent_death(short function_index, long thread_index, bool
 
 extern s_hs_builtin_signature const g_hs_ai_prevent_death_signature = { _hs_type_void, 0, hs_ai_prevent_death, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
 
-/* 294: boolean (ai) */
 // @retail 0x2a5120
 void __stdcall hs_ai_is_at_floor(short function_index, long thread_index, bool initialize)
 {
@@ -4769,7 +4728,7 @@ extern s_hs_builtin_signature const g_hs_ai_vitality_floor_signature = { _hs_typ
 
 void ai_kill_selected_actors(long ai_index, bool flag);
 
-/* 295: void (ai) */
+/* [295, 296] Both kill the selected actors' units and swarms. The second suppresses death reactions. */
 // @retail 0x2a5170
 void __stdcall hs_ai_kill(short function_index, long thread_index, bool initialize)
 {
@@ -4784,7 +4743,6 @@ void __stdcall hs_ai_kill(short function_index, long thread_index, bool initiali
 
 extern s_hs_builtin_signature const g_hs_ai_kill_signature = { _hs_type_void, 0, hs_ai_kill, NULL, 1, { _hs_type_ai } };
 
-/* 296: void (ai) */
 // @retail 0x2a51c0
 void __stdcall hs_ai_kill_without_reaction(short function_index, long thread_index, bool initialize)
 {
@@ -4799,7 +4757,8 @@ void __stdcall hs_ai_kill_without_reaction(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_ai_reactionless_kill_signature = { _hs_type_void, 0, hs_ai_kill_without_reaction, NULL, 1, { _hs_type_ai } };
 
-/* 297: void (ai) */
+/* [297-299] A script can erase a selection or all squads.
+   Allowing cleanup instead makes actors eligible for removal when out of view. */
 // @retail 0x2a5210
 void __stdcall hs_ai_erase(short function_index, long thread_index, bool initialize)
 {
@@ -4816,7 +4775,6 @@ extern s_hs_builtin_signature const g_hs_ai_erase_signature = { _hs_type_void, 0
 
 void ai_remove_squad_actors(long a, bool b);
 
-/* 298: void () */
 // @retail 0x2a5250
 void __stdcall hs_ai_erase_all(short function_index, long thread_index, bool initialize)
 {
@@ -4826,7 +4784,6 @@ void __stdcall hs_ai_erase_all(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_ai_erase_all_signature = { _hs_type_void, 0, hs_ai_erase_all, NULL, 0 };
 
-/* 299: void (ai, boolean) */
 // @retail 0x2a5270
 void __stdcall hs_ai_allow_cleanup(short function_index, long thread_index, bool initialize)
 {
@@ -4841,7 +4798,7 @@ void __stdcall hs_ai_allow_cleanup(short function_index, long thread_index, bool
 
 extern s_hs_builtin_signature const g_hs_ai_allow_cleanup_signature = { _hs_type_void, 0, hs_ai_allow_cleanup, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
 
-/* 302: void (ai, boolean) */
+/* [302, 303] Hearing can be suppressed for whole squads. Sight can also be suppressed for one actor. */
 // @retail 0x2a52c0
 void __stdcall hs_ai_set_deaf(short function_index, long thread_index, bool initialize)
 {
@@ -4856,7 +4813,6 @@ void __stdcall hs_ai_set_deaf(short function_index, long thread_index, bool init
 
 extern s_hs_builtin_signature const g_hs_ai_set_deaf_signature = { _hs_type_void, 0, hs_ai_set_deaf, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
 
-/* 303: void (ai, boolean) */
 // @retail 0x2a5310
 void __stdcall hs_ai_suppress_perception(short function_index, long thread_index, bool initialize)
 {
@@ -4871,7 +4827,8 @@ void __stdcall hs_ai_suppress_perception(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_ai_suppress_perception_signature = { _hs_type_void, 0, hs_ai_suppress_perception, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
 
-/* 304: void (ai, ai) */
+/* [304, 305] These calls give actors five seconds of full awareness of
+   targets their clump already knows. Revealing an object requires a squad. */
 // @retail 0x2a5360
 void __stdcall hs_ai_reveal_actors(short function_index, long thread_index, bool initialize)
 {
@@ -4886,7 +4843,6 @@ void __stdcall hs_ai_reveal_actors(short function_index, long thread_index, bool
 
 extern s_hs_builtin_signature const g_hs_ai_reveal_actors_signature = { _hs_type_void, 0, hs_ai_reveal_actors, NULL, 2, { _hs_type_ai, _hs_type_ai } };
 
-/* 305: void (ai, object) */
 // @retail 0x2a53b0
 void __stdcall hs_ai_reveal_object(short function_index, long thread_index, bool initialize)
 {
@@ -4903,7 +4859,8 @@ extern s_hs_builtin_signature const g_hs_ai_reveal_object_signature = { _hs_type
 
 void ai_set_active_camouflage(long ai_index, bool flag);
 
-/* 306: void (ai, boolean) */
+/* [306, 307] These switches control active camouflage and
+   whether actors may approach their targets at close range. */
 // @retail 0x2a5400
 void __stdcall hs_ai_set_camouflage(short function_index, long thread_index, bool initialize)
 {
@@ -4918,7 +4875,6 @@ void __stdcall hs_ai_set_camouflage(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_ai_set_camouflage_signature = { _hs_type_void, 0, hs_ai_set_camouflage, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
 
-/* 307: void (ai, boolean) */
 // @retail 0x2a5450
 void __stdcall hs_ai_allow_close_approach(short function_index, long thread_index, bool initialize)
 {
@@ -4935,7 +4891,8 @@ extern s_hs_builtin_signature const g_hs_ai_close_approach_signature = { _hs_typ
 
 void ai_transfer_to_squad(long ai_index, long squad_index);
 
-/* 308: void (ai, ai) */
+/* [308] Transfers actors and vehicles to a squad. The top two bits of
+   a squad reference are zero and the low 16 bits hold the squad index. */
 // @retail 0x2a54a0
 void __stdcall hs_ai_transfer_squad(short function_index, long thread_index, bool initialize)
 {
@@ -4952,7 +4909,8 @@ void __stdcall hs_ai_transfer_squad(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_ai_transfer_squad_signature = { _hs_type_void, 0, hs_ai_transfer_squad, NULL, 2, { _hs_type_ai, _hs_type_ai } };
 
-/* 309: void (team, team) */
+/* [309, 310] Both teams must be specified. An alliance with the
+   player's team can break after five incidents caused by that team. */
 // @retail 0x2a54f0
 void __stdcall hs_ai_create_alliance(short function_index, long thread_index, bool initialize)
 {
@@ -4967,7 +4925,6 @@ void __stdcall hs_ai_create_alliance(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_ai_create_alliance_signature = { _hs_type_void, 0, hs_ai_create_alliance, NULL, 2, { _hs_type_team, _hs_type_team } };
 
-/* 310: void (team, team) */
 // @retail 0x2a5540
 void __stdcall hs_ai_remove_alliance(short function_index, long thread_index, bool initialize)
 {
@@ -4984,7 +4941,7 @@ extern s_hs_builtin_signature const g_hs_ai_remove_alliance_signature = { _hs_ty
 
 void ai_set_actors_braindead(long ai_index, bool flag);
 
-/* 311: void (ai, boolean) */
+/* [311, 312] Suspends or restores AI control for a selection of actors or a list of units. */
 // @retail 0x2a55a0
 void __stdcall hs_ai_disable_control(short function_index, long thread_index, bool initialize)
 {
@@ -5001,7 +4958,6 @@ extern s_hs_builtin_signature const g_hs_ai_actor_control_signature = { _hs_type
 
 void ai_set_list_braindead(long list_index, bool flag);
 
-/* 312: void (object_list, boolean) */
 // @retail 0x2a55f0
 void __stdcall hs_ai_disable_list_control(short function_index, long thread_index, bool initialize)
 {
@@ -5016,7 +4972,7 @@ void __stdcall hs_ai_disable_list_control(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_ai_list_control_signature = { _hs_type_void, 0, hs_ai_disable_list_control, NULL, 2, { _hs_type_object_list, _hs_type_boolean } };
 
-/* 313: void (object_list, boolean) */
+/* [313, 314] A script can make the AI ignore a list of units or give them higher priority as targets. */
 // @retail 0x2a5640
 void __stdcall hs_ai_ignore_units(short function_index, long thread_index, bool initialize)
 {
@@ -5031,7 +4987,6 @@ void __stdcall hs_ai_ignore_units(short function_index, long thread_index, bool 
 
 extern s_hs_builtin_signature const g_hs_ai_ignore_units_signature = { _hs_type_void, 0, hs_ai_ignore_units, NULL, 2, { _hs_type_object_list, _hs_type_boolean } };
 
-/* 314: void (object_list, boolean) */
 // @retail 0x2a5690
 void __stdcall hs_ai_boost_target_priority(short function_index, long thread_index, bool initialize)
 {
@@ -5050,7 +5005,7 @@ void ai_restore_vitality_and_grenades(long ai_index);
 
 void ai_relocate_disabled_units(long ai_index);
 
-/* 315: void (ai) */
+/* [315] Moves units whose actors cannot become active to nearby squad starting locations. */
 // @retail 0x2a56e0
 void __stdcall hs_ai_relocate_disabled(short function_index, long thread_index, bool initialize)
 {
@@ -5065,7 +5020,8 @@ void __stdcall hs_ai_relocate_disabled(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_ai_relocate_disabled_signature = { _hs_type_void, 0, hs_ai_relocate_disabled, NULL, 1, { _hs_type_ai } };
 
-/* 316: void (ai) */
+/* [316] Restores health and shields and replenishes grenades
+   up to a random count within the character's limits. */
 // @retail 0x2a5720
 void __stdcall hs_ai_replenish(short function_index, long thread_index, bool initialize)
 {
@@ -5080,7 +5036,7 @@ void __stdcall hs_ai_replenish(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_ai_replenish_signature = { _hs_type_void, 0, hs_ai_replenish, NULL, 1, { _hs_type_ai } };
 
-/* 317: void (ai, boolean) */
+/* [317] Keeps the selected squads active even outside the map's active clusters. */
 // @retail 0x2a5760
 void __stdcall hs_ai_keep_active(short function_index, long thread_index, bool initialize)
 {
@@ -5095,7 +5051,7 @@ void __stdcall hs_ai_keep_active(short function_index, long thread_index, bool i
 
 extern s_hs_builtin_signature const g_hs_ai_keep_active_signature = { _hs_type_void, 0, hs_ai_keep_active, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
 
-/* 318: void (unit, boolean) */
+/* [318] Only an unassigned actor accepts the change to flag00b. */
 // @retail 0x2a57b0
 void __stdcall function_2a57b0(short function_index, long thread_index, bool initialize)
 {
@@ -5110,7 +5066,7 @@ void __stdcall function_2a57b0(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_44c95c = { _hs_type_void, 0, function_2a57b0, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
 
-/* 321: void (ai, boolean) */
+/* [321] Toggles aggressive pursuit for the selected actors. */
 // @retail 0x2a5800
 void __stdcall hs_ai_enable_pursuit(short function_index, long thread_index, bool initialize)
 {
@@ -5127,7 +5083,8 @@ extern s_hs_builtin_signature const g_hs_ai_enable_pursuit_signature = { _hs_typ
 
 void ai_set_squad_team(long ai_index, short team);
 
-/* 322: void (ai, team) */
+/* [322] Changes the team of entire squads, including their actors,
+   units and swarms. A single actor cannot be reassigned this way. */
 // @retail 0x2a5850
 void __stdcall hs_ai_set_team(short function_index, long thread_index, bool initialize)
 {
@@ -5142,7 +5099,7 @@ void __stdcall hs_ai_set_team(short function_index, long thread_index, bool init
 
 extern s_hs_builtin_signature const g_hs_ai_set_team_signature = { _hs_type_void, 0, hs_ai_set_team, NULL, 2, { _hs_type_ai, _hs_type_team } };
 
-/* 324: boolean (ai) */
+/* [324] Evaluates the AI argument and always returns false. */
 // @retail 0x2a58a0
 void __stdcall function_2a58a0(short function_index, long thread_index, bool initialize)
 {
@@ -5160,7 +5117,8 @@ extern s_hs_builtin_signature const g_44c9d0 = { _hs_type_boolean, 0, function_2
 
 short ai_get_combatant_count(long ai_index);
 
-/* 325: short_integer (ai) */
+/* [325, 326] The combatant count includes only units in combat.
+   The population count includes all selected units. */
 // @retail 0x2a58f0
 void __stdcall hs_evaluate_ai_combatants(short function_index, long thread_index, bool initialize)
 {
@@ -5176,7 +5134,6 @@ void __stdcall hs_evaluate_ai_combatants(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_ai_combatants_signature = { _hs_type_short_integer, 0, hs_evaluate_ai_combatants, NULL, 1, { _hs_type_ai } };
 
-/* 326: short_integer (ai) */
 // @retail 0x2a5940
 void __stdcall hs_evaluate_ai_population(short function_index, long thread_index, bool initialize)
 {
@@ -5192,7 +5149,8 @@ void __stdcall hs_evaluate_ai_population(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_ai_population_signature = { _hs_type_short_integer, 0, hs_evaluate_ai_population, NULL, 1, { _hs_type_ai } };
 
-/* 327: real (ai) */
+/* [327, 328] The first result is the number of units per actor. The second is
+   average vitality, with 1 for full health. Both give zero when there are no actors. */
 // @retail 0x2a59a0
 void __stdcall hs_ai_units_per_actor(short function_index, long thread_index, bool initialize)
 {
@@ -5211,7 +5169,6 @@ void __stdcall hs_ai_units_per_actor(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_ai_population_ratio_signature = { _hs_type_real, 0, hs_ai_units_per_actor, NULL, 1, { _hs_type_ai } };
 
-/* 328: real (ai) */
 // @retail 0x2a5a10
 void __stdcall hs_evaluate_ai_vitality(short function_index, long thread_index, bool initialize)
 {
@@ -5227,7 +5184,8 @@ void __stdcall hs_evaluate_ai_vitality(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_ai_vitality_signature = { _hs_type_real, 0, hs_evaluate_ai_vitality, NULL, 1, { _hs_type_ai } };
 
-/* 329: short_integer (ai) */
+/* [329, 330] Squad counts separate swarm creatures from other units.
+   A single actor counts as one in either mode. */
 // @retail 0x2a5a70
 void __stdcall hs_ai_count_swarm_creatures(short function_index, long thread_index, bool initialize)
 {
@@ -5243,7 +5201,6 @@ void __stdcall hs_ai_count_swarm_creatures(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_ai_swarm_count_signature = { _hs_type_short_integer, 0, hs_ai_count_swarm_creatures, NULL, 1, { _hs_type_ai } };
 
-/* 330: short_integer (ai) */
 // @retail 0x2a5ad0
 void __stdcall hs_ai_count_nonswarm_units(short function_index, long thread_index, bool initialize)
 {
@@ -5261,7 +5218,7 @@ extern s_hs_builtin_signature const g_hs_ai_nonswarm_count_signature = { _hs_typ
 bool game_is_team_hostile(short team_a, short team_b);
 bool game_has_team_alliance(short team_a, short team_b);
 
-/* game_has_team_alliance and game_is_team_hostile together; retail function not identified */
+/* An alliance counts as broken if the teams still have an alliance but have become hostile. */
 inline bool allegiance_broken(short team_a, short team_b)
 {
 	bool result = false;
@@ -5270,7 +5227,7 @@ inline bool allegiance_broken(short team_a, short team_b)
 	return result;
 }
 
-/* 331: object_list (ai) */
+/* [331] Builds a list that includes both the actors' units and their swarm creatures. */
 // @retail 0x2a5b30
 void __stdcall hs_evaluate_ai_objects(short function_index, long thread_index, bool initialize)
 {
@@ -5284,7 +5241,7 @@ void __stdcall hs_evaluate_ai_objects(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_ai_objects_signature = { _hs_type_object_list, 0, hs_evaluate_ai_objects, NULL, 1, { _hs_type_ai } };
 
-/* 332: boolean (team, team) */
+/* [332] A missing team or a disbanded alliance gives a false result. */
 // @retail 0x2a5b70
 void __stdcall hs_alliance_is_broken(short function_index, long thread_index, bool initialize)
 {
@@ -5302,7 +5259,7 @@ extern s_hs_builtin_signature const g_hs_alliance_is_broken_signature = { _hs_ty
 
 void ai_assign_orders(long ai_index, short index);
 
-/* 333: void (ai, short_integer) */
+/* [333] Assigns scenario orders to a squad or squad group. */
 // @retail 0x2a5c10
 void __stdcall hs_ai_assign_orders(short function_index, long thread_index, bool initialize)
 {
@@ -5317,7 +5274,7 @@ void __stdcall hs_ai_assign_orders(short function_index, long thread_index, bool
 
 extern s_hs_builtin_signature const g_hs_ai_assign_orders_signature = { _hs_type_void, 0, hs_ai_assign_orders, NULL, 2, { _hs_type_ai, _hs_type_ai_orders } };
 
-/* 334: short_integer (ai) */
+/* [334] Adds the spawn counts of all squads in the selection. */
 // @retail 0x2a5c60
 void __stdcall hs_ai_spawn_count(short function_index, long thread_index, bool initialize)
 {
@@ -5333,7 +5290,8 @@ void __stdcall hs_ai_spawn_count(short function_index, long thread_index, bool i
 
 extern s_hs_builtin_signature const g_hs_ai_spawn_count_signature = { _hs_type_short_integer, 0, hs_ai_spawn_count, NULL, 1, { _hs_type_ai } };
 
-/* 335: ai (object) */
+/* [335] Returns an AI reference to the controlling actor.
+   Starting location 999 of squad 999 stands for no actor. */
 // @retail 0x2a5cb0
 void __stdcall hs_ai_from_object(short function_index, long thread_index, bool initialize)
 {
@@ -5349,7 +5307,7 @@ extern s_hs_builtin_signature const g_hs_ai_from_object_signature = { _hs_type_a
 
 bool ai_named_trigger_is_true(char const *name, long ai_index);
 
-/* 336: boolean (string, ai) */
+/* [336] A named trigger can be tested for a squad or squad group. A missing trigger gives false. */
 // @retail 0x2a5cf0
 void __stdcall hs_ai_is_trigger_true(short function_index, long thread_index, bool initialize)
 {
@@ -5365,7 +5323,7 @@ void __stdcall hs_ai_is_trigger_true(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_ai_trigger_test_signature = { _hs_type_boolean, 0, hs_ai_is_trigger_true, NULL, 2, { _hs_type_string, _hs_type_ai } };
 
-/* 337: boolean (); 722: boolean () */
+/* [337, 722] Both queries always return false. */
 // @retail 0x2a5d50
 void __stdcall function_2a5d50(short function_index, long thread_index, bool initialize)
 {
@@ -5379,11 +5337,9 @@ extern s_hs_builtin_signature const g_44e874 = { _hs_type_boolean, 0, function_2
 
 long g_command_script_current_index;
 
-/* the command script setters below stand in for the script commands' own
-   setters, which retail inlines into each evaluator. Which retail function
-   each call mirrors is not identified, except that
-   command_script_set_point(1, index, 0.0f) is command_script_move_to_point. */
-
+/* These helpers write orders and persistent settings to the current command script.
+   Type 1 with zero speed gives the same order as command_script_move_to_point.
+   The high 16 bits of a point reference select the set and the low 16 select the point. */
 inline void command_script_set_point(short type, long index, real value)
 {
 	long script_index = g_command_script_current_index;
@@ -5564,7 +5520,8 @@ inline long ai_index_get_starting_location_vehicle(long ai_index)
 	return vehicle_index;
 }
 
-/* 339: vehicle (ai) */
+/* [339, 340] The first query finds the vehicle an actor rides.
+   The second requires a starting location and finds the vehicle placed there. */
 // @retail 0x2a5d70
 void __stdcall hs_ai_actor_transport(short function_index, long thread_index, bool initialize)
 {
@@ -5576,7 +5533,6 @@ void __stdcall hs_ai_actor_transport(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_ai_actor_transport_signature = { _hs_type_vehicle, 0, hs_ai_actor_transport, NULL, 1, { _hs_type_ai } };
 
-/* 340: vehicle (ai) */
 // @retail 0x2a5db0
 void __stdcall hs_ai_starting_vehicle(short function_index, long thread_index, bool initialize)
 {
@@ -5590,7 +5546,7 @@ void __stdcall hs_ai_starting_vehicle(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_ai_starting_vehicle_signature = { _hs_type_vehicle, 0, hs_ai_starting_vehicle, NULL, 1, { _hs_type_ai } };
 
-/* 341: boolean (vehicle, string_handle, boolean) */
+/* [341, 342] The boolean reserves or releases a seat by label or all seats in the vehicle. */
 // @retail 0x2a5e00
 void __stdcall hs_ai_reserve_seat(short function_index, long thread_index, bool initialize)
 {
@@ -5606,7 +5562,6 @@ void __stdcall hs_ai_reserve_seat(short function_index, long thread_index, bool 
 
 extern s_hs_builtin_signature const g_hs_ai_reserve_seat_signature = { _hs_type_boolean, 0, hs_ai_reserve_seat, NULL, 3, { _hs_type_vehicle, _hs_type_string_id, _hs_type_boolean } };
 
-/* 342: boolean (vehicle, boolean) */
 // @retail 0x2a5e60
 void __stdcall hs_ai_reserve_all_seats(short function_index, long thread_index, bool initialize)
 {
@@ -5622,7 +5577,8 @@ void __stdcall hs_ai_reserve_all_seats(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_reserve_all_seats_signature = { _hs_type_boolean, 0, hs_ai_reserve_all_seats, NULL, 2, { _hs_type_vehicle, _hs_type_boolean } };
 
-/* 343: void (ai, unit, unit_seat_mapping) */
+/* [343-346] Boarding makes actors go to the vehicle. Loading puts them directly in the seats.
+   The closest actor chooses first, with an optional seat mapping to limit the choice. */
 // @retail 0x2a5ec0
 void __stdcall hs_ai_board_selected_seats(short function_index, long thread_index, bool initialize)
 {
@@ -5637,7 +5593,6 @@ void __stdcall hs_ai_board_selected_seats(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_ai_board_seats_signature = { _hs_type_void, 0, hs_ai_board_selected_seats, NULL, 3, { _hs_type_ai, _hs_type_unit, _hs_type_unit_seat_mapping } };
 
-/* 344: void (ai, unit) */
 // @retail 0x2a5f10
 void __stdcall hs_ai_board_vehicle(short function_index, long thread_index, bool initialize)
 {
@@ -5652,7 +5607,6 @@ void __stdcall hs_ai_board_vehicle(short function_index, long thread_index, bool
 
 extern s_hs_builtin_signature const g_hs_ai_board_vehicle_signature = { _hs_type_void, 0, hs_ai_board_vehicle, NULL, 2, { _hs_type_ai, _hs_type_unit } };
 
-/* 345: void (ai, unit, unit_seat_mapping) */
 // @retail 0x2a5f60
 void __stdcall hs_ai_load_selected_seats(short function_index, long thread_index, bool initialize)
 {
@@ -5667,7 +5621,6 @@ void __stdcall hs_ai_load_selected_seats(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_ai_load_seats_signature = { _hs_type_void, 0, hs_ai_load_selected_seats, NULL, 3, { _hs_type_ai, _hs_type_unit, _hs_type_unit_seat_mapping } };
 
-/* 346: void (ai, unit) */
 // @retail 0x2a5fb0
 void __stdcall hs_ai_load_vehicle(short function_index, long thread_index, bool initialize)
 {
@@ -5682,7 +5635,7 @@ void __stdcall hs_ai_load_vehicle(short function_index, long thread_index, bool 
 
 extern s_hs_builtin_signature const g_hs_ai_load_vehicle_signature = { _hs_type_void, 0, hs_ai_load_vehicle, NULL, 2, { _hs_type_ai, _hs_type_unit } };
 
-/* 347: short_integer (ai) */
+/* [347] Returns the number of actors sent to board their squads' vehicles. */
 // @retail 0x2a6000
 void __stdcall hs_ai_board_squad_vehicles(short function_index, long thread_index, bool initialize)
 {
@@ -5698,7 +5651,7 @@ void __stdcall hs_ai_board_squad_vehicles(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_ai_squad_boarding_signature = { _hs_type_short_integer, 0, hs_ai_board_squad_vehicles, NULL, 1, { _hs_type_ai } };
 
-/* 348: void (ai, unit_seat_mapping) */
+/* [348, 349] The seat mapping limits which riders leave. Omitting it selects all seats. */
 // @retail 0x2a6050
 void __stdcall hs_ai_exit_selected_seats(short function_index, long thread_index, bool initialize)
 {
@@ -5713,7 +5666,6 @@ void __stdcall hs_ai_exit_selected_seats(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_ai_exit_seats_signature = { _hs_type_void, 0, hs_ai_exit_selected_seats, NULL, 2, { _hs_type_ai, _hs_type_unit_seat_mapping } };
 
-/* 349: void (ai) */
 // @retail 0x2a60a0
 void __stdcall hs_ai_exit_vehicles(short function_index, long thread_index, bool initialize)
 {
@@ -5730,7 +5682,7 @@ extern s_hs_builtin_signature const g_hs_ai_exit_vehicles_signature = { _hs_type
 
 __declspec(noinline) bool vehicle_is_overturned(long object_index);
 
-/* 350: boolean (vehicle) */
+/* [350, 351] A missing vehicle fails the rollover test. Request 0x21 asks to turn a vehicle upright. */
 // @retail 0x2a60f0
 void __stdcall hs_vehicle_is_overturned(short function_index, long thread_index, bool initialize)
 {
@@ -5751,7 +5703,6 @@ void __stdcall hs_vehicle_is_overturned(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_vehicle_is_overturned_signature = { _hs_type_boolean, 0, hs_vehicle_is_overturned, NULL, 1, { _hs_type_vehicle } };
 
-/* 351: void (vehicle) */
 // @retail 0x2a6150
 void __stdcall hs_vehicle_request_flip(short function_index, long thread_index, bool initialize)
 {
@@ -5771,7 +5722,7 @@ void __stdcall hs_vehicle_request_flip(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_vehicle_request_flip_signature = { _hs_type_void, 0, hs_vehicle_request_flip, NULL, 1, { _hs_type_vehicle } };
 
-/* 352: short_integer (ai) */
+/* [352] Returns the highest alert level in the selection, or zero if there are no actors. */
 // @retail 0x2a61b0
 void __stdcall hs_ai_maximum_alertness(short function_index, long thread_index, bool initialize)
 {
@@ -5800,7 +5751,8 @@ inline bool flock_set_active_named(long name, bool active)
 	return result;
 }
 
-/* 353: boolean (string_handle) */
+/* [353, 354] Activation and deactivation require an existing flock.
+   Both return whether the name was found. */
 // @retail 0x2a6200
 void __stdcall hs_flock_activate(short function_index, long thread_index, bool initialize)
 {
@@ -5816,7 +5768,6 @@ void __stdcall hs_flock_activate(short function_index, long thread_index, bool i
 
 extern s_hs_builtin_signature const g_hs_flock_activate_signature = { _hs_type_boolean, 0, hs_flock_activate, NULL, 1, { _hs_type_string_id } };
 
-/* 354: boolean (string_handle) */
 // @retail 0x2a6270
 void __stdcall hs_flock_deactivate(short function_index, long thread_index, bool initialize)
 {
@@ -5834,7 +5785,7 @@ extern s_hs_builtin_signature const g_hs_flock_deactivate_signature = { _hs_type
 
 bool flock_create_by_name(long name);
 
-/* 355: boolean (string_handle) */
+/* [355, 356] Creation and deletion use scenario flock names. Deleting a flock also removes its members. */
 // @retail 0x2a62e0
 void __stdcall hs_flock_create(short function_index, long thread_index, bool initialize)
 {
@@ -5864,7 +5815,6 @@ inline bool flock_delete_named(long name)
 	return result;
 }
 
-/* 356: boolean (string_handle) */
 // @retail 0x2a6330
 void __stdcall hs_flock_delete(short function_index, long thread_index, bool initialize)
 {
@@ -5880,7 +5830,7 @@ void __stdcall hs_flock_delete(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_flock_delete_signature = { _hs_type_boolean, 0, hs_flock_delete, NULL, 1, { _hs_type_string_id } };
 
-/* 358: boolean (ai) */
+/* [358] Returns whether the actor's unit accepts the request to take cover. */
 // @retail 0x2a6390
 void __stdcall hs_ai_request_cover(short function_index, long thread_index, bool initialize)
 {
@@ -5900,7 +5850,8 @@ bool ai_dialogue_play_object_line(long object_index, long line_name, real *durat
 
 short ai_play_vocalization(long ai_index, long line_name);
 
-/* 359: real (ai, string_handle) */
+/* [359-361] The first selected actor can speak a line or address a player.
+   An object can also supply the voice. Each call returns the number of ticks at 30 per second as a real. */
 // @retail 0x2a63e0
 void __stdcall hs_ai_speak(short function_index, long thread_index, bool initialize)
 {
@@ -5917,7 +5868,6 @@ extern s_hs_builtin_signature const g_hs_ai_speak_signature = { _hs_type_real, 0
 
 short ai_speak_to_player(long ai_index, long line_name);
 
-/* 360: real (ai, string_handle) */
 // @retail 0x2a6440
 void __stdcall hs_ai_address_player(short function_index, long thread_index, bool initialize)
 {
@@ -5932,7 +5882,6 @@ void __stdcall hs_ai_address_player(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_ai_address_player_signature = { _hs_type_real, 0, hs_ai_address_player, NULL, 2, { _hs_type_ai, _hs_type_string_id } };
 
-/* 361: real (object, string_handle) */
 // @retail 0x2a64a0
 void __stdcall hs_object_speak(short function_index, long thread_index, bool initialize)
 {
@@ -5955,7 +5904,6 @@ extern s_hs_builtin_signature const g_hs_object_speak_signature = { _hs_type_rea
 
 bool ai_scene_try_start(long name, short command_script_index, long ai_index, long ai_index2, long ai_index3);
 
-/* starts a scene when it is named */
 inline bool ai_scene_start(long name, long command_script_index, long ai_index, long ai_index2, long ai_index3)
 {
 	bool result = false;
@@ -5964,7 +5912,8 @@ inline bool ai_scene_start(long name, long command_script_index, long ai_index, 
 	return result;
 }
 
-/* 362: boolean (string_handle, ai_command_script, ai) */
+/* [362-364] A named scene pairs a command script with one,
+   two or three AI selections. A missing name gives false. */
 // @retail 0x2a6530
 void __stdcall hs_ai_start_solo_scene(short function_index, long thread_index, bool initialize)
 {
@@ -5980,7 +5929,6 @@ void __stdcall hs_ai_start_solo_scene(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_ai_solo_scene_signature = { _hs_type_boolean, 0, hs_ai_start_solo_scene, NULL, 3, { _hs_type_string_id, _hs_type_ai_command_script, _hs_type_ai } };
 
-/* 363: boolean (string_handle, ai_command_script, ai, ai) */
 // @retail 0x2a65a0
 void __stdcall hs_ai_start_pair_scene(short function_index, long thread_index, bool initialize)
 {
@@ -5996,7 +5944,6 @@ void __stdcall hs_ai_start_pair_scene(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_ai_pair_scene_signature = { _hs_type_boolean, 0, hs_ai_start_pair_scene, NULL, 4, { _hs_type_string_id, _hs_type_ai_command_script, _hs_type_ai, _hs_type_ai } };
 
-/* 364: boolean (string_handle, ai_command_script, ai, ai, ai) */
 // @retail 0x2a6610
 void __stdcall hs_ai_start_trio_scene(short function_index, long thread_index, bool initialize)
 {
@@ -6012,7 +5959,7 @@ void __stdcall hs_ai_start_trio_scene(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_ai_trio_scene_signature = { _hs_type_boolean, 0, hs_ai_start_trio_scene, NULL, 5, { _hs_type_string_id, _hs_type_ai_command_script, _hs_type_ai, _hs_type_ai, _hs_type_ai } };
 
-/* 365: void (ai, ai_command_script) */
+/* [365-367] The script can replace each selected actor's queue, go to the end or take the front position. */
 // @retail 0x2a6680
 void __stdcall hs_ai_replace_scripts(short function_index, long thread_index, bool initialize)
 {
@@ -6027,7 +5974,6 @@ void __stdcall hs_ai_replace_scripts(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_ai_replace_scripts_signature = { _hs_type_void, 0, hs_ai_replace_scripts, NULL, 2, { _hs_type_ai, _hs_type_ai_command_script } };
 
-/* 366: void (ai, ai_command_script) */
 // @retail 0x2a66d0
 void __stdcall hs_ai_enqueue_script(short function_index, long thread_index, bool initialize)
 {
@@ -6042,7 +5988,6 @@ void __stdcall hs_ai_enqueue_script(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_ai_enqueue_script_signature = { _hs_type_void, 0, hs_ai_enqueue_script, NULL, 2, { _hs_type_ai, _hs_type_ai_command_script } };
 
-/* 367: void (ai, ai_command_script) */
 // @retail 0x2a6720
 void __stdcall hs_ai_push_script(short function_index, long thread_index, bool initialize)
 {
@@ -6057,7 +6002,7 @@ void __stdcall hs_ai_push_script(short function_index, long thread_index, bool i
 
 extern s_hs_builtin_signature const g_hs_ai_push_script_signature = { _hs_type_void, 0, hs_ai_push_script, NULL, 2, { _hs_type_ai, _hs_type_ai_command_script } };
 
-/* 368: void (ai_command_script, ai, ai) */
+/* [368, 369] Two or three participants share one thread in a joint command script. */
 // @retail 0x2a6770
 void __stdcall hs_ai_run_pair_script(short function_index, long thread_index, bool initialize)
 {
@@ -6072,7 +6017,6 @@ void __stdcall hs_ai_run_pair_script(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_ai_pair_script_signature = { _hs_type_void, 0, hs_ai_run_pair_script, NULL, 3, { _hs_type_ai_command_script, _hs_type_ai, _hs_type_ai } };
 
-/* 369: void (ai_command_script, ai, ai, ai) */
 // @retail 0x2a67c0
 void __stdcall hs_ai_run_trio_script(short function_index, long thread_index, bool initialize)
 {
@@ -6087,7 +6031,8 @@ void __stdcall hs_ai_run_trio_script(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_ai_trio_script_signature = { _hs_type_void, 0, hs_ai_run_trio_script, NULL, 4, { _hs_type_ai_command_script, _hs_type_ai, _hs_type_ai, _hs_type_ai } };
 
-/* 370: boolean (ai, ai_command_script) */
+/* [370-372] A queued script may already be running. Both tests accept any matching actor,
+   but the queue length is available only for an individual actor. */
 // @retail 0x2a6810
 void __stdcall hs_ai_is_script_running(short function_index, long thread_index, bool initialize)
 {
@@ -6103,7 +6048,6 @@ void __stdcall hs_ai_is_script_running(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_ai_script_running_signature = { _hs_type_boolean, 0, hs_ai_is_script_running, NULL, 2, { _hs_type_ai, _hs_type_ai_command_script } };
 
-/* 371: boolean (ai, ai_command_script) */
 // @retail 0x2a6870
 void __stdcall hs_ai_has_queued_script(short function_index, long thread_index, bool initialize)
 {
@@ -6119,7 +6063,6 @@ void __stdcall hs_ai_has_queued_script(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_ai_script_queued_signature = { _hs_type_boolean, 0, hs_ai_has_queued_script, NULL, 2, { _hs_type_ai, _hs_type_ai_command_script } };
 
-/* 372: short_integer (ai) */
 // @retail 0x2a68d0
 void __stdcall hs_ai_script_count(short function_index, long thread_index, bool initialize)
 {
@@ -6137,7 +6080,8 @@ extern s_hs_builtin_signature const g_hs_ai_script_count_signature = { _hs_type_
 
 bool joint_command_script_set_leader(short participant_index, long joint_index);
 
-/* 373: void (string_handle) */
+/* [373, 374] The joint script hands its thread to another participant by role or index.
+   The caller yields so the selected participant can continue. */
 // @retail 0x2a6920
 void __stdcall hs_command_select_role(short function_index, long thread_index, bool initialize)
 {
@@ -6153,7 +6097,6 @@ void __stdcall hs_command_select_role(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_command_select_role_signature = { _hs_type_void, 1, hs_command_select_role, NULL, 1, { _hs_type_string_id } };
 
-/* 374: void (short_integer) */
 // @retail 0x2a6980
 void __stdcall hs_command_select_participant(short function_index, long thread_index, bool initialize)
 {
@@ -6178,7 +6121,8 @@ void __stdcall hs_command_select_participant(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_command_select_participant_signature = { _hs_type_void, 1, hs_command_select_participant, NULL, 1, { _hs_type_short_integer } };
 
-/* 375: void (ai) */
+/* [375-377] Transferring the current script can replace the
+   new actor's queue or put the script at the front or back. */
 // @retail 0x2a6a10
 void __stdcall hs_command_transfer_replace(short function_index, long thread_index, bool initialize)
 {
@@ -6194,7 +6138,6 @@ void __stdcall hs_command_transfer_replace(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_command_transfer_replace_signature = { _hs_type_void, 1, hs_command_transfer_replace, NULL, 1, { _hs_type_ai } };
 
-/* 376: void (ai) */
 // @retail 0x2a6a70
 void __stdcall hs_command_transfer_push(short function_index, long thread_index, bool initialize)
 {
@@ -6210,7 +6153,6 @@ void __stdcall hs_command_transfer_push(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_command_transfer_push_signature = { _hs_type_void, 1, hs_command_transfer_push, NULL, 1, { _hs_type_ai } };
 
-/* 377: void (ai) */
 // @retail 0x2a6ad0
 void __stdcall hs_command_transfer_enqueue(short function_index, long thread_index, bool initialize)
 {
@@ -6226,7 +6168,8 @@ void __stdcall hs_command_transfer_enqueue(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_command_transfer_enqueue_signature = { _hs_type_void, 1, hs_command_transfer_enqueue, NULL, 1, { _hs_type_ai } };
 
-/* 378: void (point_reference) */
+/* [378-383] These flight orders accept an optional arrival radius. Type 15 flies to a point,
+   type 17 also turns toward a second point and type 16 allows the actor to fly through the destination. */
 // @retail 0x2a6b30
 void __stdcall hs_command_approach_point(short function_index, long thread_index, bool initialize)
 {
@@ -6242,7 +6185,6 @@ void __stdcall hs_command_approach_point(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_command_approach_point_signature = { _hs_type_void, 1, hs_command_approach_point, NULL, 1, { _hs_type_point_reference } };
 
-/* 379: void (point_reference, real) */
 // @retail 0x2a6bc0
 void __stdcall hs_command_approach_with_radius(short function_index, long thread_index, bool initialize)
 {
@@ -6258,7 +6200,6 @@ void __stdcall hs_command_approach_with_radius(short function_index, long thread
 
 extern s_hs_builtin_signature const g_hs_command_approach_radius_signature = { _hs_type_void, 1, hs_command_approach_with_radius, NULL, 2, { _hs_type_point_reference, _hs_type_real } };
 
-/* 380: void (point_reference, point_reference) */
 // @retail 0x2a6c50
 void __stdcall hs_command_approach_and_turn(short function_index, long thread_index, bool initialize)
 {
@@ -6274,7 +6215,6 @@ void __stdcall hs_command_approach_and_turn(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_command_approach_turn_signature = { _hs_type_void, 1, hs_command_approach_and_turn, NULL, 2, { _hs_type_point_reference, _hs_type_point_reference } };
 
-/* 381: void (point_reference, point_reference, real) */
 // @retail 0x2a6ce0
 void __stdcall hs_command_approach_turn_radius(short function_index, long thread_index, bool initialize)
 {
@@ -6290,7 +6230,6 @@ void __stdcall hs_command_approach_turn_radius(short function_index, long thread
 
 extern s_hs_builtin_signature const g_hs_approach_turn_radius_signature = { _hs_type_void, 1, hs_command_approach_turn_radius, NULL, 3, { _hs_type_point_reference, _hs_type_point_reference, _hs_type_real } };
 
-/* 382: void (point_reference) */
 // @retail 0x2a6d70
 void __stdcall hs_command_approach_exact(short function_index, long thread_index, bool initialize)
 {
@@ -6306,7 +6245,6 @@ void __stdcall hs_command_approach_exact(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_command_approach_exact_signature = { _hs_type_void, 1, hs_command_approach_exact, NULL, 1, { _hs_type_point_reference } };
 
-/* 383: void (point_reference, real) */
 // @retail 0x2a6e00
 void __stdcall hs_command_approach_exact_radius(short function_index, long thread_index, bool initialize)
 {
@@ -6322,7 +6260,8 @@ void __stdcall hs_command_approach_exact_radius(short function_index, long threa
 
 extern s_hs_builtin_signature const g_hs_approach_exact_radius_signature = { _hs_type_void, 1, hs_command_approach_exact_radius, NULL, 2, { _hs_type_point_reference, _hs_type_real } };
 
-/* 384: void (point_reference) */
+/* [384-387] Ground movement stops at the point unless a speed is given for passing it.
+   A second point supplies the direction of travel through the first. */
 // @retail 0x2a6e90
 void __stdcall hs_command_move_to_point(short function_index, long thread_index, bool initialize)
 {
@@ -6338,7 +6277,6 @@ void __stdcall hs_command_move_to_point(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_command_move_point_signature = { _hs_type_void, 1, hs_command_move_to_point, NULL, 1, { _hs_type_point_reference } };
 
-/* 385: void (point_reference, real) */
 // @retail 0x2a6f20
 void __stdcall hs_command_move_at_speed(short function_index, long thread_index, bool initialize)
 {
@@ -6354,7 +6292,6 @@ void __stdcall hs_command_move_at_speed(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_command_move_speed_signature = { _hs_type_void, 1, hs_command_move_at_speed, NULL, 2, { _hs_type_point_reference, _hs_type_real } };
 
-/* 386: void (point_reference, point_reference) */
 // @retail 0x2a6fb0
 void __stdcall hs_command_move_facing_point(short function_index, long thread_index, bool initialize)
 {
@@ -6370,7 +6307,6 @@ void __stdcall hs_command_move_facing_point(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_command_move_facing_signature = { _hs_type_void, 1, hs_command_move_facing_point, NULL, 2, { _hs_type_point_reference, _hs_type_point_reference } };
 
-/* 387: void (point_reference, point_reference, real) */
 // @retail 0x2a7040
 void __stdcall hs_command_move_facing_speed(short function_index, long thread_index, bool initialize)
 {
@@ -6386,7 +6322,8 @@ void __stdcall hs_command_move_facing_speed(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_move_facing_speed_signature = { _hs_type_void, 1, hs_command_move_facing_speed, NULL, 3, { _hs_type_point_reference, _hs_type_point_reference, _hs_type_real } };
 
-/* 388: void (point_reference, point_reference) */
+/* [388, 389] Order 3 turns toward the second point after arrival.
+   Order 19 lets the script continue while the actor moves. */
 // @retail 0x2a70d0
 void __stdcall hs_command_move_then_turn(short function_index, long thread_index, bool initialize)
 {
@@ -6402,7 +6339,6 @@ void __stdcall hs_command_move_then_turn(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_command_move_turn_signature = { _hs_type_void, 1, hs_command_move_then_turn, NULL, 2, { _hs_type_point_reference, _hs_type_point_reference } };
 
-/* 389: void (point_reference) */
 // @retail 0x2a7160
 void __stdcall hs_command_start_move(short function_index, long thread_index, bool initialize)
 {
@@ -6420,7 +6356,7 @@ extern s_hs_builtin_signature const g_hs_command_start_move_signature = { _hs_ty
 
 void command_script_move_to_nearest(long point_reference);
 
-/* 390: void (point_reference) */
+/* [390] Only the point set matters here. The actor moves to the nearest point in the set. */
 // @retail 0x2a71e0
 void __stdcall hs_command_move_to_nearest(short function_index, long thread_index, bool initialize)
 {
@@ -6436,7 +6372,7 @@ void __stdcall hs_command_move_to_nearest(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_command_move_nearest_signature = { _hs_type_void, 1, hs_command_move_to_nearest, NULL, 1, { _hs_type_point_reference } };
 
-/* 391: boolean () */
+/* [391] Movement here means the current actor has a valid path with route status 1. */
 // @retail 0x2a7240
 void __stdcall hs_command_is_moving(short function_index, long thread_index, bool initialize)
 {
@@ -6455,7 +6391,8 @@ void __stdcall hs_command_is_moving(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_command_is_moving_signature = { _hs_type_boolean, 0, hs_command_is_moving, NULL, 0 };
 
-/* 392: void (boolean, point_reference) */
+/* [392-394] Aiming uses target type 2 for a script point and type 1 for an object.
+   The player form chooses a player to watch. */
 // @retail 0x2a72a0
 void __stdcall hs_command_aim_at_point(short function_index, long thread_index, bool initialize)
 {
@@ -6470,7 +6407,6 @@ void __stdcall hs_command_aim_at_point(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_command_aim_point_signature = { _hs_type_void, 0, hs_command_aim_at_point, NULL, 2, { _hs_type_boolean, _hs_type_point_reference } };
 
-/* 393: void (boolean) */
 // @retail 0x2a7310
 void __stdcall hs_command_aim_at_player(short function_index, long thread_index, bool initialize)
 {
@@ -6485,7 +6421,6 @@ void __stdcall hs_command_aim_at_player(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_command_aim_player_signature = { _hs_type_void, 0, hs_command_aim_at_player, NULL, 1, { _hs_type_boolean } };
 
-/* 394: void (boolean, object) */
 // @retail 0x2a7350
 void __stdcall hs_command_aim_at_object(short function_index, long thread_index, bool initialize)
 {
@@ -6500,7 +6435,6 @@ void __stdcall hs_command_aim_at_object(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_command_aim_object_signature = { _hs_type_void, 0, hs_command_aim_at_object, NULL, 2, { _hs_type_boolean, _hs_type_object } };
 
-/* retail function not identified */
 inline void command_script_look_at_point(bool enable, long point_index)
 {
 	long script_index = g_command_script_current_index;
@@ -6516,7 +6450,6 @@ inline void command_script_look_at_point(bool enable, long point_index)
 	}
 }
 
-/* retail function not identified */
 inline void command_script_look_at_object(bool enable, long object_index)
 {
 	long script_index = g_command_script_current_index;
@@ -6532,7 +6465,7 @@ inline void command_script_look_at_object(bool enable, long object_index)
 	}
 }
 
-/* 395: void (boolean, point_reference) */
+/* [395-397] These commands set both the look target and the aim target. */
 // @retail 0x2a73c0
 void __stdcall hs_command_target_point(short function_index, long thread_index, bool initialize)
 {
@@ -6547,7 +6480,6 @@ void __stdcall hs_command_target_point(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_command_target_point_signature = { _hs_type_void, 0, hs_command_target_point, NULL, 2, { _hs_type_boolean, _hs_type_point_reference } };
 
-/* 396: void (boolean) */
 // @retail 0x2a7410
 void __stdcall hs_command_target_player(short function_index, long thread_index, bool initialize)
 {
@@ -6562,7 +6494,6 @@ void __stdcall hs_command_target_player(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_command_target_player_signature = { _hs_type_void, 0, hs_command_target_player, NULL, 1, { _hs_type_boolean } };
 
-/* 397: void (boolean, object) */
 // @retail 0x2a7450
 void __stdcall hs_command_target_object(short function_index, long thread_index, bool initialize)
 {
@@ -6577,7 +6508,7 @@ void __stdcall hs_command_target_object(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_command_target_object_signature = { _hs_type_void, 0, hs_command_target_object, NULL, 2, { _hs_type_boolean, _hs_type_object } };
 
-/* 398: void (boolean, point_reference) */
+/* [398-400] Looking at a point, player or object also turns the actor to face it and lowers the weapon. */
 // @retail 0x2a74a0
 void __stdcall hs_command_look_at_point(short function_index, long thread_index, bool initialize)
 {
@@ -6592,7 +6523,6 @@ void __stdcall hs_command_look_at_point(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_command_face_point_signature = { _hs_type_void, 0, hs_command_look_at_point, NULL, 2, { _hs_type_boolean, _hs_type_point_reference } };
 
-/* 399: void (boolean) */
 // @retail 0x2a7520
 void __stdcall hs_command_look_at_player(short function_index, long thread_index, bool initialize)
 {
@@ -6618,7 +6548,6 @@ void __stdcall hs_command_look_at_player(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_command_face_player_signature = { _hs_type_void, 0, hs_command_look_at_player, NULL, 1, { _hs_type_boolean } };
 
-/* 400: void (boolean, object) */
 // @retail 0x2a75a0
 void __stdcall hs_command_look_at_object(short function_index, long thread_index, bool initialize)
 {
@@ -6633,7 +6562,8 @@ void __stdcall hs_command_look_at_object(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_command_face_object_signature = { _hs_type_void, 0, hs_command_look_at_object, NULL, 2, { _hs_type_boolean, _hs_type_object } };
 
-/* 401: void (real, real, real) */
+/* [401] Takes a heading, a travel distance and a facing
+   angle relative to the move. Both angles use degrees. */
 // @retail 0x2a7620
 void __stdcall hs_command_move_by_heading(short function_index, long thread_index, bool initialize)
 {
@@ -6649,7 +6579,7 @@ void __stdcall hs_command_move_by_heading(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_command_move_heading_signature = { _hs_type_void, 1, hs_command_move_by_heading, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
 
-/* 402: void (real) */
+/* [402] Converts the wait in seconds to game ticks before suspending the thread. */
 // @retail 0x2a7690
 void __stdcall hs_command_wait(short function_index, long thread_index, bool initialize)
 {
@@ -6665,7 +6595,8 @@ void __stdcall hs_command_wait(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_command_wait_signature = { _hs_type_void, 1, hs_command_wait, NULL, 1, { _hs_type_real } };
 
-/* 403: void (boolean) */
+/* [403-405] The firing switch can stand alone.
+   Supplying an object or point also sets the look target when firing starts. */
 // @retail 0x2a76f0
 void __stdcall hs_command_set_firing(short function_index, long thread_index, bool initialize)
 {
@@ -6682,7 +6613,6 @@ void __stdcall hs_command_set_firing(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_command_set_firing_signature = { _hs_type_void, 0, hs_command_set_firing, NULL, 1, { _hs_type_boolean } };
 
-/* 404: void (boolean, object) */
 // @retail 0x2a7750
 void __stdcall hs_command_fire_at_object(short function_index, long thread_index, bool initialize)
 {
@@ -6697,7 +6627,6 @@ void __stdcall hs_command_fire_at_object(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_command_object_fire_signature = { _hs_type_void, 0, hs_command_fire_at_object, NULL, 2, { _hs_type_boolean, _hs_type_object } };
 
-/* 405: void (boolean, point_reference) */
 // @retail 0x2a7790
 void __stdcall hs_command_fire_at_point(short function_index, long thread_index, bool initialize)
 {
@@ -6712,7 +6641,7 @@ void __stdcall hs_command_fire_at_point(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_command_point_fire_signature = { _hs_type_void, 0, hs_command_fire_at_point, NULL, 2, { _hs_type_boolean, _hs_type_point_reference } };
 
-/* 406: void (real) */
+/* [406] A positive speed overrides the actor's speed. Zero or a negative value releases the override. */
 // @retail 0x2a77d0
 void __stdcall hs_command_set_speed(short function_index, long thread_index, bool initialize)
 {
@@ -6727,7 +6656,7 @@ void __stdcall hs_command_set_speed(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_command_set_speed_signature = { _hs_type_void, 0, hs_command_set_speed, NULL, 1, { _hs_type_real } };
 
-/* 407: void (point_reference, short) */
+/* [407] Order 5 sends a grenade toward the script point. */
 // @retail 0x2a7850
 void __stdcall hs_command_throw_grenade(short function_index, long thread_index, bool initialize)
 {
@@ -6743,7 +6672,7 @@ void __stdcall hs_command_throw_grenade(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_command_throw_grenade_signature = { _hs_type_void, 1, hs_command_throw_grenade, NULL, 2, { _hs_type_point_reference, _hs_type_short_integer } };
 
-/* 408: void (real, real) */
+/* [408, 409] A jump takes either an angle in degrees and a speed or separate forward and upward speeds. */
 // @retail 0x2a78e0
 void __stdcall hs_command_jump_by_angle(short function_index, long thread_index, bool initialize)
 {
@@ -6759,7 +6688,6 @@ void __stdcall hs_command_jump_by_angle(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_command_jump_angle_signature = { _hs_type_void, 1, hs_command_jump_by_angle, NULL, 2, { _hs_type_real, _hs_type_real } };
 
-/* 409: void (real, real) */
 // @retail 0x2a7970
 void __stdcall hs_command_jump_velocity(short function_index, long thread_index, bool initialize)
 {
@@ -6775,7 +6703,7 @@ void __stdcall hs_command_jump_velocity(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_command_jump_velocity_signature = { _hs_type_void, 1, hs_command_jump_velocity, NULL, 2, { _hs_type_real, _hs_type_real } };
 
-/* 410: void (short) */
+/* [410] Order 11 waits for the unit to leave animation state 14. */
 // @retail 0x2a7a00
 void __stdcall function_2a7a00(short function_index, long thread_index, bool initialize)
 {
@@ -6791,7 +6719,8 @@ void __stdcall function_2a7a00(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_command_dialogue_wait_signature = { _hs_type_void, 1, function_2a7a00, NULL, 1, { _hs_type_short_integer } };
 
-/* 411: void (sound) */
+/* [411-413] The first optional factor multiplies the wait time for the sound.
+   The second scales playback. Both default to 1. */
 // @retail 0x2a7a80
 void __stdcall hs_command_play_sound(short function_index, long thread_index, bool initialize)
 {
@@ -6811,7 +6740,6 @@ void __stdcall hs_command_play_sound(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_command_play_sound_signature = { _hs_type_void, 1, hs_command_play_sound, NULL, 1, { _hs_type_sound } };
 
-/* 412: void (sound, real) */
 // @retail 0x2a7b00
 void __stdcall hs_command_play_timed_sound(short function_index, long thread_index, bool initialize)
 {
@@ -6831,7 +6759,6 @@ void __stdcall hs_command_play_timed_sound(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_command_timed_sound_signature = { _hs_type_void, 1, hs_command_play_timed_sound, NULL, 2, { _hs_type_sound, _hs_type_real } };
 
-/* 413: void (sound, real, real) */
 // @retail 0x2a7b80
 void __stdcall hs_command_play_scaled_sound(short function_index, long thread_index, bool initialize)
 {
@@ -6851,9 +6778,9 @@ void __stdcall hs_command_play_scaled_sound(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_command_scaled_sound_signature = { _hs_type_void, 1, hs_command_play_scaled_sound, NULL, 3, { _hs_type_sound, _hs_type_real, _hs_type_real } };
 
-void sound_impulse_slot_fade_and_release(long datum_index); /* object_looping_sound_playback.cpp */
+void sound_impulse_slot_fade_and_release(long datum_index);
 
-/* 414: void (sound) */
+/* [414] Fades the sound, releases its slot and yields to the command script. */
 // @retail 0x2a7c00
 void __stdcall hs_command_stop_sound(short function_index, long thread_index, bool initialize)
 {
@@ -6869,7 +6796,8 @@ void __stdcall hs_command_stop_sound(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_command_stop_sound_signature = { _hs_type_void, 1, hs_command_stop_sound, NULL, 1, { _hs_type_sound } };
 
-/* 415: void (clip_graph, string_handle, real, boolean) */
+/* [415, 416] The wait is a multiple of the animation length and is zero if playback fails.
+   Stopping an animation leaves the script free to continue. */
 // @retail 0x2a7c60
 void __stdcall hs_command_play_animation(short function_index, long thread_index, bool initialize)
 {
@@ -6885,7 +6813,6 @@ void __stdcall hs_command_play_animation(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_command_play_animation_signature = { _hs_type_void, 1, hs_command_play_animation, NULL, 4, { _hs_type_animation_graph, _hs_type_string_id, _hs_type_real, _hs_type_boolean } };
 
-/* 416: void () */
 // @retail 0x2a7cd0
 void __stdcall hs_command_stop_animation(short function_index, long thread_index, bool initialize)
 {
@@ -6897,7 +6824,7 @@ extern s_hs_builtin_signature const g_hs_command_stop_animation_signature = { _h
 
 bool ai_dialogue_play_actor_line(long line_name, long actor_index, long script_index, real *duration);
 
-/* 417: void (string_handle) */
+/* [417] The current actor speaks the named line. The thread yields even if there is no actor. */
 // @retail 0x2a7cf0
 void __stdcall hs_command_speak(short function_index, long thread_index, bool initialize)
 {
@@ -6916,7 +6843,7 @@ void __stdcall hs_command_speak(short function_index, long thread_index, bool in
 
 extern s_hs_builtin_signature const g_hs_command_speak_signature = { _hs_type_void, 1, hs_command_speak, NULL, 1, { _hs_type_string_id } };
 
-/* 418: void (short) */
+/* [418] A selector of 1 requests a silent kill. */
 // @retail 0x2a7d70
 void __stdcall hs_command_kill_actor(short function_index, long thread_index, bool initialize)
 {
@@ -6934,7 +6861,7 @@ extern s_hs_builtin_signature const g_hs_command_kill_actor_signature = { _hs_ty
 
 void command_script_teleport_actor(long point_reference, long facing_point_reference);
 
-/* 419: void (point_reference, point_reference) */
+/* [419] Moves the actor to the first point and faces it toward the second. Both points must be valid. */
 // @retail 0x2a7df0
 void __stdcall hs_command_teleport_actor(short function_index, long thread_index, bool initialize)
 {
@@ -6949,7 +6876,7 @@ void __stdcall hs_command_teleport_actor(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_command_teleport_actor_signature = { _hs_type_void, 0, hs_command_teleport_actor, NULL, 2, { _hs_type_point_reference, _hs_type_point_reference } };
 
-/* 421: void (short_integer) */
+/* [421] Indices 0 through 6 select an animation mode. Other values clear the override. */
 // @retail 0x2a7e40
 void __stdcall hs_command_set_animation_mode(short function_index, long thread_index, bool initialize)
 {
@@ -6964,7 +6891,8 @@ void __stdcall hs_command_set_animation_mode(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_command_animation_mode_signature = { _hs_type_void, 0, hs_command_set_animation_mode, NULL, 1, { _hs_type_short_integer } };
 
-/* 422: void (boolean) */
+/* [422, 423] The timed crouch uses the reciprocal of the duration as its speed.
+   Durations at or below 0.0001 leave the speed unchanged. */
 // @retail 0x2a7e80
 void __stdcall hs_command_crouch(short function_index, long thread_index, bool initialize)
 {
@@ -6981,7 +6909,6 @@ void __stdcall hs_command_crouch(short function_index, long thread_index, bool i
 
 extern s_hs_builtin_signature const g_hs_command_crouch_signature = { _hs_type_void, 0, hs_command_crouch, NULL, 1, { _hs_type_boolean } };
 
-/* 423: void (boolean, real) */
 // @retail 0x2a7ee0
 void __stdcall hs_command_timed_crouch(short function_index, long thread_index, bool initialize)
 {
@@ -6996,7 +6923,8 @@ void __stdcall hs_command_timed_crouch(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_command_timed_crouch_signature = { _hs_type_void, 0, hs_command_timed_crouch, NULL, 2, { _hs_type_boolean, _hs_type_real } };
 
-/* 420: void (long, short); 424: void (real) */
+/* [420, 424] Both calls evaluate their arguments and yield without issuing an order.
+   One takes two integers and the other takes a real. */
 // @retail 0x2a7f60
 void __stdcall hs_command_yield(short function_index, long thread_index, bool initialize)
 {
@@ -7012,7 +6940,7 @@ void __stdcall hs_command_yield(short function_index, long thread_index, bool in
 extern s_hs_builtin_signature const g_hs_command_yield_integers_signature = { _hs_type_void, 1, hs_command_yield, NULL, 2, { _hs_type_long_integer, _hs_type_short_integer } };
 extern s_hs_builtin_signature const g_hs_command_yield_real_signature = { _hs_type_void, 1, hs_command_yield, NULL, 1, { _hs_type_real } };
 
-/* 425: void (vehicle) */
+/* [425, 426] The actor enters the specified vehicle or runs the selected behavior while the thread waits. */
 // @retail 0x2a7fc0
 void __stdcall hs_command_enter_vehicle(short function_index, long thread_index, bool initialize)
 {
@@ -7028,7 +6956,6 @@ void __stdcall hs_command_enter_vehicle(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_command_enter_vehicle_signature = { _hs_type_void, 1, hs_command_enter_vehicle, NULL, 1, { _hs_type_vehicle } };
 
-/* 426: void (ai_behavior) */
 // @retail 0x2a8040
 void __stdcall hs_command_run_behavior(short function_index, long thread_index, bool initialize)
 {
@@ -7044,7 +6971,8 @@ void __stdcall hs_command_run_behavior(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_command_run_behavior_signature = { _hs_type_void, 1, hs_command_run_behavior, NULL, 1, { _hs_type_ai_behavior } };
 
-/* 427: void (short_integer, ai, point_reference, point_reference) */
+/* [427] Orders a group into one of six formations between two script points.
+   The actor also starts crouching. */
 // @retail 0x2a80c0
 void __stdcall hs_command_set_formation(short function_index, long thread_index, bool initialize)
 {
@@ -7060,7 +6988,7 @@ void __stdcall hs_command_set_formation(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_command_set_formation_signature = { _hs_type_void, 1, hs_command_set_formation, NULL, 4, { _hs_type_short_integer, _hs_type_ai, _hs_type_point_reference, _hs_type_point_reference } };
 
-/* 428: void (point_reference) */
+/* [428] Order 21 deploys a weapon at a script point. */
 // @retail 0x2a8130
 void __stdcall hs_command_deploy(short function_index, long thread_index, bool initialize)
 {
@@ -7076,7 +7004,9 @@ void __stdcall hs_command_deploy(short function_index, long thread_index, bool i
 
 extern s_hs_builtin_signature const g_hs_command_deploy_signature = { _hs_type_void, 1, hs_command_deploy, NULL, 1, { _hs_type_point_reference } };
 
-/* 429: void (object, real, real, real) */
+/* [429-432] The distances set where to stop and how far the target may stray
+   from the start before and after arrival. Approach orders wait for arrival.
+   Follow orders let the script continue once the target is in range. */
 // @retail 0x2a81b0
 void __stdcall hs_command_approach_object(short function_index, long thread_index, bool initialize)
 {
@@ -7092,7 +7022,6 @@ void __stdcall hs_command_approach_object(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_command_approach_object_signature = { _hs_type_void, 1, hs_command_approach_object, NULL, 4, { _hs_type_object, _hs_type_real, _hs_type_real, _hs_type_real } };
 
-/* 430: void (object, real, real, real) */
 // @retail 0x2a8220
 void __stdcall hs_command_follow_object(short function_index, long thread_index, bool initialize)
 {
@@ -7108,7 +7037,6 @@ void __stdcall hs_command_follow_object(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_command_follow_object_signature = { _hs_type_void, 1, hs_command_follow_object, NULL, 4, { _hs_type_object, _hs_type_real, _hs_type_real, _hs_type_real } };
 
-/* 431: void (real, real, real) */
 // @retail 0x2a8290
 void __stdcall hs_command_approach_player(short function_index, long thread_index, bool initialize)
 {
@@ -7124,7 +7052,6 @@ void __stdcall hs_command_approach_player(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_command_approach_player_signature = { _hs_type_void, 1, hs_command_approach_player, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
 
-/* 432: void (real, real, real) */
 // @retail 0x2a8300
 void __stdcall hs_command_follow_player(short function_index, long thread_index, bool initialize)
 {
@@ -7142,7 +7069,7 @@ extern s_hs_builtin_signature const g_hs_command_follow_player_signature = { _hs
 
 void command_script_clear_follow_target(long cs_index);
 
-/* 433: void () */
+/* [433] Clears the current follow target before yielding to the command script. */
 // @retail 0x2a8370
 void __stdcall hs_command_stop_following(short function_index, long thread_index, bool initialize)
 {
@@ -7154,7 +7081,7 @@ void __stdcall hs_command_stop_following(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_command_stop_following_signature = { _hs_type_void, 1, hs_command_stop_following, NULL, 0 };
 
-/* 434: void (boolean) */
+/* [434, 435] The actor can ignore obstacles or turn in flight at a scale set by the script. */
 // @retail 0x2a83b0
 void __stdcall hs_command_ignore_obstacles(short function_index, long thread_index, bool initialize)
 {
@@ -7171,7 +7098,6 @@ void __stdcall hs_command_ignore_obstacles(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_command_ignore_obstacles_signature = { _hs_type_void, 0, hs_command_ignore_obstacles, NULL, 1, { _hs_type_boolean } };
 
-/* 435: void (boolean, real) */
 // @retail 0x2a8410
 void __stdcall hs_command_override_flight_turn(short function_index, long thread_index, bool initialize)
 {
@@ -7186,7 +7112,7 @@ void __stdcall hs_command_override_flight_turn(short function_index, long thread
 
 extern s_hs_builtin_signature const g_hs_command_flight_turn_signature = { _hs_type_void, 0, hs_command_override_flight_turn, NULL, 2, { _hs_type_boolean, _hs_type_real } };
 
-/* 436: void (real) */
+/* [436] Sets the vehicle's forward speed immediately and keeps that speed as the script's override. */
 // @retail 0x2a8480
 void __stdcall hs_command_set_vehicle_speed(short function_index, long thread_index, bool initialize)
 {
@@ -7201,7 +7127,7 @@ void __stdcall hs_command_set_vehicle_speed(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_command_vehicle_speed_signature = { _hs_type_void, 0, hs_command_set_vehicle_speed, NULL, 1, { _hs_type_real } };
 
-/* 437: void (boolean) */
+/* [437] The actor requests boost on each update while this setting is on. */
 // @retail 0x2a84c0
 void __stdcall hs_command_boost(short function_index, long thread_index, bool initialize)
 {
@@ -7218,7 +7144,8 @@ void __stdcall hs_command_boost(short function_index, long thread_index, bool in
 
 extern s_hs_builtin_signature const g_hs_command_boost_signature = { _hs_type_void, 0, hs_command_boost, NULL, 1, { _hs_type_boolean } };
 
-/* 438: void (boolean) */
+/* [438-440] Alert and damage can each end a command script.
+   An alert limit of 10 disables the alert level cutoff. */
 // @retail 0x2a8520
 void __stdcall hs_command_end_on_alert(short function_index, long thread_index, bool initialize)
 {
@@ -7235,7 +7162,6 @@ void __stdcall hs_command_end_on_alert(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_command_alert_exit_signature = { _hs_type_void, 0, hs_command_end_on_alert, NULL, 1, { _hs_type_boolean } };
 
-/* 439: void (boolean) */
 // @retail 0x2a8580
 void __stdcall hs_command_end_on_damage(short function_index, long thread_index, bool initialize)
 {
@@ -7252,7 +7178,6 @@ void __stdcall hs_command_end_on_damage(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_command_damage_exit_signature = { _hs_type_void, 0, hs_command_end_on_damage, NULL, 1, { _hs_type_boolean } };
 
-/* 440: void (short) */
 // @retail 0x2a85e0
 void __stdcall hs_command_set_alert_limit(short function_index, long thread_index, bool initialize)
 {
@@ -7269,7 +7194,8 @@ void __stdcall hs_command_set_alert_limit(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_command_alert_limit_signature = { _hs_type_void, 0, hs_command_set_alert_limit, NULL, 1, { _hs_type_short_integer } };
 
-/* 441: void (boolean) */
+/* [441-443] Allowing targeting also allows looking.
+   Disabling targeting leaves looking unchanged. Movement has its own permission. */
 // @retail 0x2a8640
 void __stdcall hs_command_allow_targeting(short function_index, long thread_index, bool initialize)
 {
@@ -7284,7 +7210,6 @@ void __stdcall hs_command_allow_targeting(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_command_allow_targeting_signature = { _hs_type_void, 0, hs_command_allow_targeting, NULL, 1, { _hs_type_boolean } };
 
-/* 442: void (boolean) */
 // @retail 0x2a86b0
 void __stdcall hs_command_allow_looking(short function_index, long thread_index, bool initialize)
 {
@@ -7301,7 +7226,6 @@ void __stdcall hs_command_allow_looking(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_command_allow_looking_signature = { _hs_type_void, 0, hs_command_allow_looking, NULL, 1, { _hs_type_boolean } };
 
-/* 443: void (boolean) */
 // @retail 0x2a8710
 void __stdcall hs_command_allow_movement(short function_index, long thread_index, bool initialize)
 {
@@ -7318,7 +7242,8 @@ void __stdcall hs_command_allow_movement(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_command_allow_movement_signature = { _hs_type_void, 0, hs_command_allow_movement, NULL, 1, { _hs_type_boolean } };
 
-/* 444: void (boolean) */
+/* [444, 445] Permission to speak and suppression of
+   vocalizations are separate flags on the current script. */
 // @retail 0x2a8770
 void __stdcall function_2a8770(short function_index, long thread_index, bool initialize)
 {
@@ -7335,7 +7260,6 @@ void __stdcall function_2a8770(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_command_allow_vocalizations_signature = { _hs_type_void, 0, function_2a8770, NULL, 1, { _hs_type_boolean } };
 
-/* 445: void (boolean) */
 // @retail 0x2a87d0
 void __stdcall function_2a87d0(short function_index, long thread_index, bool initialize)
 {
@@ -7352,7 +7276,8 @@ void __stdcall function_2a87d0(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_command_suppress_vocalizations_signature = { _hs_type_void, 0, function_2a87d0, NULL, 1, { _hs_type_boolean } };
 
-/* 446: void (style) */
+/* [446, 447] The script can override the actor's style and alertness.
+   Only alertness values 0 through 4 change the override. */
 // @retail 0x2a8830
 void __stdcall hs_command_set_style(short function_index, long thread_index, bool initialize)
 {
@@ -7367,7 +7292,6 @@ void __stdcall hs_command_set_style(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_command_set_style_signature = { _hs_type_void, 0, hs_command_set_style, NULL, 1, { _hs_type_style } };
 
-/* 447: void (short) */
 // @retail 0x2a88a0
 void __stdcall function_2a88a0(short function_index, long thread_index, bool initialize)
 {
@@ -7382,7 +7306,7 @@ void __stdcall function_2a88a0(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_command_override_alertness_signature = { _hs_type_void, 0, function_2a88a0, NULL, 1, { _hs_type_short_integer } };
 
-/* 448: void (boolean) */
+/* [448] Controls whether the actor retries its path during the current command script. */
 // @retail 0x2a8910
 void __stdcall hs_command_retry_path(short function_index, long thread_index, bool initialize)
 {
@@ -7401,7 +7325,7 @@ extern s_hs_builtin_signature const g_hs_command_retry_path_signature = { _hs_ty
 
 void __stdcall camera_scripting_set_enabled(byte value);
 
-/* 449: void (boolean) */
+/* [449] Gives camera control to the script or releases it. */
 // @retail 0x2a8970
 void __stdcall hs_camera_toggle_control(short function_index, long thread_index, bool initialize)
 {
@@ -7418,7 +7342,7 @@ extern s_hs_builtin_signature const g_hs_camera_toggle_control_signature = { _hs
 
 void camera_scripting_set_point(short camera_point_index, short value, long object_index);
 
-/* 450: void (cutscene_camera_point, short_integer) */
+/* [450, 451] Camera moves use ticks at 30 per second. The destination can be relative to an object. */
 // @retail 0x2a89b0
 void __stdcall hs_camera_set_point(short function_index, long thread_index, bool initialize)
 {
@@ -7433,7 +7357,6 @@ void __stdcall hs_camera_set_point(short function_index, long thread_index, bool
 
 extern s_hs_builtin_signature const g_hs_camera_set_point_signature = { _hs_type_void, 0, hs_camera_set_point, NULL, 2, { _hs_type_cutscene_camera_point, _hs_type_short_integer } };
 
-/* 451: void (cutscene_camera_point, short_integer, object) */
 // @retail 0x2a8a00
 void __stdcall hs_camera_set_relative_point(short function_index, long thread_index, bool initialize)
 {
@@ -7450,7 +7373,8 @@ extern s_hs_builtin_signature const g_hs_camera_relative_point_signature = { _hs
 
 void camera_scripting_start_animation(long animation_graph_index, long animation_name, long unit_index, short cutscene_flag_index);
 
-/* 452: void (clip_graph, string_handle) */
+/* [452, 453] A unit can synchronize the camera to its scripted animation.
+   A cutscene flag places the camera animation in the scene. */
 // @retail 0x2a8a50
 void __stdcall hs_camera_play_animation(short function_index, long thread_index, bool initialize)
 {
@@ -7465,7 +7389,6 @@ void __stdcall hs_camera_play_animation(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_camera_animation_signature = { _hs_type_void, 0, hs_camera_play_animation, NULL, 2, { _hs_type_animation_graph, _hs_type_string_id } };
 
-/* 453: void (clip_graph, string_handle, unit, cutscene_flag) */
 // @retail 0x2a8aa0
 void __stdcall hs_camera_play_relative_animation(short function_index, long thread_index, bool initialize)
 {
@@ -7482,7 +7405,8 @@ extern s_hs_builtin_signature const g_hs_camera_relative_animation_signature = {
 
 void camera_scripting_frame_request_resources(long animation_graph_index, long animation_name, long unit_index, short cutscene_flag_index, long value);
 
-/* 454: void (clip_graph, string_handle, unit, cutscene_flag, long_integer) */
+/* [454, 455] Requests resources visible from a future animation
+   frame or a fixed camera point before the camera gets there. */
 // @retail 0x2a8af0
 void __stdcall hs_camera_predict_frame(short function_index, long thread_index, bool initialize)
 {
@@ -7499,7 +7423,6 @@ extern s_hs_builtin_signature const g_hs_camera_predict_frame_signature = { _hs_
 
 void camera_scripting_point_request_resources(short camera_point_index);
 
-/* 455: void (cutscene_camera_point) */
 // @retail 0x2a8b40
 void __stdcall hs_camera_predict_point(short function_index, long thread_index, bool initialize)
 {
@@ -7514,7 +7437,8 @@ void __stdcall hs_camera_predict_point(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_camera_predict_point_signature = { _hs_type_void, 0, hs_camera_predict_point, NULL, 1, { _hs_type_cutscene_camera_point } };
 
-/* 456: void (unit) */
+/* [456] Camera mode 4 uses the specified unit's first-person view.
+   A missing unit leaves the camera unchanged. */
 // @retail 0x2a8b80
 void __stdcall hs_camera_use_first_person(short function_index, long thread_index, bool initialize)
 {
@@ -7535,7 +7459,7 @@ void __stdcall hs_camera_use_first_person(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_camera_first_person_signature = { _hs_type_void, 0, hs_camera_use_first_person, NULL, 1, { _hs_type_unit } };
 
-/* 459: short () */
+/* [459] Returns the camera move's remaining time in ticks at 30 per second. */
 // @retail 0x2a8bd0
 void __stdcall hs_evaluate_camera_duration(short function_index, long thread_index, bool initialize)
 {
@@ -7547,7 +7471,8 @@ void __stdcall hs_evaluate_camera_duration(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_camera_duration_signature = { _hs_type_short_integer, 0, hs_evaluate_camera_duration, NULL, 0 };
 
-/* 460: void (real, short_integer) */
+/* [460] Changes the field of view in degrees over a duration in ticks at 30 per second.
+   An invalid angle restores the default view. */
 // @retail 0x2a8c20
 void __stdcall hs_camera_set_view_angle(short function_index, long thread_index, bool initialize)
 {
@@ -7564,7 +7489,8 @@ extern s_hs_builtin_signature const g_hs_camera_view_angle_signature = { _hs_typ
 
 void camera_scripting_pan_to_point(short camera_point_index, short value);
 
-/* 461: void (cutscene_camera_point, short_integer) */
+/* [461] Pans at constant speed from the last camera point.
+   A duration of zero or less cuts straight to the new point. */
 // @retail 0x2a8c70
 void __stdcall hs_camera_pan_to_point(short function_index, long thread_index, bool initialize)
 {
@@ -7581,7 +7507,8 @@ extern s_hs_builtin_signature const g_hs_camera_constant_pan_signature = { _hs_t
 
 void camera_scripting_pan_between_points(short a, short b, short c, short d, real e, short f, real g);
 
-/* 462: void (cutscene_camera_point, cutscene_camera_point, short_integer, short_integer, real, short_integer, real) */
+/* [462] Cuts to the first point and pans to the second. Total, acceleration and deceleration
+   times use ticks at 30 per second. The starting and ending speeds are fractions of peak speed. */
 // @retail 0x2a8cc0
 void __stdcall hs_camera_pan_between_points(short function_index, long thread_index, bool initialize)
 {
@@ -7596,7 +7523,8 @@ void __stdcall hs_camera_pan_between_points(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_camera_profiled_pan_signature = { _hs_type_void, 0, hs_camera_pan_between_points, NULL, 7, { _hs_type_cutscene_camera_point, _hs_type_cutscene_camera_point, _hs_type_short_integer, _hs_type_short_integer, _hs_type_real, _hs_type_short_integer, _hs_type_real } };
 
-/* 468: game_difficulty () */
+/* [468, 469] Both queries return 1 outside the campaign. In a campaign the first
+   raises any difficulty below 1 to 1, and the second returns the selected difficulty. */
 // @retail 0x2a8d30
 void __stdcall hs_game_difficulty_clamped(short function_index, long thread_index, bool initialize)
 {
@@ -7616,7 +7544,6 @@ done:
 
 extern s_hs_builtin_signature const g_hs_game_clamped_difficulty_signature = { _hs_type_game_difficulty, 0, hs_game_difficulty_clamped, NULL, 0 };
 
-/* 469: game_difficulty () */
 // @retail 0x2a8d70
 void __stdcall hs_evaluate_game_difficulty(short function_index, long thread_index, bool initialize)
 {
@@ -7631,7 +7558,8 @@ void __stdcall hs_evaluate_game_difficulty(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_game_difficulty_signature = { _hs_type_game_difficulty, 0, hs_evaluate_game_difficulty, NULL, 0 };
 
-/* 470: void (object) */
+/* [470-472] Scripts can focus the game on an object or on the cluster containing a camera point.
+   A missing object or a point outside the map clears the focus. */
 // @retail 0x2a8dc0
 void __stdcall hs_game_focus_object(short function_index, long thread_index, bool initialize)
 {
@@ -7658,7 +7586,6 @@ extern s_hs_builtin_signature const g_hs_game_focus_object_signature = { _hs_typ
 
 void game_focus_point_set(short point_index);
 
-/* 471: void (cutscene_camera_point) */
 // @retail 0x2a8e30
 void __stdcall hs_game_focus_point(short function_index, long thread_index, bool initialize)
 {
@@ -7673,7 +7600,6 @@ void __stdcall hs_game_focus_point(short function_index, long thread_index, bool
 
 extern s_hs_builtin_signature const g_hs_game_focus_point_signature = { _hs_type_void, 0, hs_game_focus_point, NULL, 1, { _hs_type_cutscene_camera_point } };
 
-/* 472: void () */
 // @retail 0x2a8e70
 void __stdcall hs_game_clear_focus(short function_index, long thread_index, bool initialize)
 {
@@ -7683,7 +7609,7 @@ void __stdcall hs_game_clear_focus(short function_index, long thread_index, bool
 
 extern s_hs_builtin_signature const g_hs_game_clear_focus_signature = { _hs_type_void, 0, hs_game_clear_focus, NULL, 0 };
 
-/* 473: void () */
+/* [473] Resets zoom for all four local player slots. */
 // @retail 0x2a8e90
 void __stdcall hs_players_reset_zoom(short function_index, long thread_index, bool initialize)
 {
@@ -7698,7 +7624,8 @@ void __stdcall hs_players_reset_zoom(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_players_reset_zoom_signature = { _hs_type_void, 0, hs_players_reset_zoom, NULL, 0 };
 
-/* 474: void (boolean) */
+/* [474, 475] Local players share the control switch.
+   A separate flag allows looking while other controls are disabled. */
 // @retail 0x2a8ee0
 void __stdcall hs_players_enable_control(short function_index, long thread_index, bool initialize)
 {
@@ -7713,7 +7640,6 @@ void __stdcall hs_players_enable_control(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_players_enable_control_signature = { _hs_type_void, 0, hs_players_enable_control, NULL, 1, { _hs_type_boolean } };
 
-/* 475: void (boolean) */
 // @retail 0x2a8f30
 void __stdcall function_2a8f30(short function_index, long thread_index, bool initialize)
 {
@@ -7728,7 +7654,8 @@ void __stdcall function_2a8f30(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_player_look_only_signature = { _hs_type_void, 0, function_2a8f30, NULL, 1, { _hs_type_boolean } };
 
-/* 476: boolean () */
+/* [476, 477] Any player can satisfy either test, but the
+   flashlight or camouflage must have reached full strength. */
 // @retail 0x2a8f80
 void __stdcall hs_player_has_flashlight_on(short function_index, long thread_index, bool initialize)
 {
@@ -7739,7 +7666,6 @@ void __stdcall hs_player_has_flashlight_on(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_player_flashlight_query_signature = { _hs_type_boolean, 0, hs_player_has_flashlight_on, NULL, 0 };
 
-/* 477: boolean () */
 // @retail 0x2a8fa0
 void __stdcall hs_player_is_fully_camouflaged(short function_index, long thread_index, bool initialize)
 {
@@ -7750,7 +7676,7 @@ void __stdcall hs_player_is_fully_camouflaged(short function_index, long thread_
 
 extern s_hs_builtin_signature const g_hs_player_camouflage_query_signature = { _hs_type_boolean, 0, hs_player_is_fully_camouflaged, NULL, 0 };
 
-/* 478: boolean (boolean) */
+/* [478] The script receives the requested setting. The stored bit blocks looking when set. */
 // @retail 0x2a8fc0
 void __stdcall hs_player_enable_look(short function_index, long thread_index, bool initialize)
 {
@@ -7769,7 +7695,7 @@ void __stdcall hs_player_enable_look(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_player_enable_look_signature = { _hs_type_boolean, 0, hs_player_enable_look, NULL, 1, { _hs_type_boolean } };
 
-/* 479: void () */
+/* [479] Clears the action history and suppression flags. Locks for buttons still held survive this reset. */
 // @retail 0x2a9020
 void __stdcall hs_player_reset_actions(short function_index, long thread_index, bool initialize)
 {
@@ -7781,7 +7707,7 @@ void __stdcall hs_player_reset_actions(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_player_reset_actions_signature = { _hs_type_void, 0, hs_player_reset_actions, NULL, 0 };
 
-/* 480: boolean () */
+/* [480-487] These tests read actions recorded since the last reset. Checking an action leaves its bit set. */
 // @retail 0x2a9040
 void __stdcall hs_player_has_requested_jump(short function_index, long thread_index, bool initialize)
 {
@@ -7792,7 +7718,6 @@ void __stdcall hs_player_has_requested_jump(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_player_jump_query_signature = { _hs_type_boolean, 0, hs_player_has_requested_jump, NULL, 0 };
 
-/* 481: boolean () */
 // @retail 0x2a9070
 void __stdcall hs_player_has_trigger_input(short function_index, long thread_index, bool initialize)
 {
@@ -7803,7 +7728,6 @@ void __stdcall hs_player_has_trigger_input(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_player_trigger_query_signature = { _hs_type_boolean, 0, hs_player_has_trigger_input, NULL, 0 };
 
-/* 482: boolean () */
 // @retail 0x2a90a0
 void __stdcall hs_player_has_requested_grenade(short function_index, long thread_index, bool initialize)
 {
@@ -7814,7 +7738,6 @@ void __stdcall hs_player_has_requested_grenade(short function_index, long thread
 
 extern s_hs_builtin_signature const g_hs_player_grenade_throw_signature = { _hs_type_boolean, 0, hs_player_has_requested_grenade, NULL, 0 };
 
-/* 483: boolean () */
 // @retail 0x2a90d0
 void __stdcall hs_player_has_toggled_light(short function_index, long thread_index, bool initialize)
 {
@@ -7825,7 +7748,6 @@ void __stdcall hs_player_has_toggled_light(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_player_light_toggle_signature = { _hs_type_boolean, 0, hs_player_has_toggled_light, NULL, 0 };
 
-/* 484: boolean () */
 // @retail 0x2a9100
 void __stdcall hs_player_has_requested_zoom(short function_index, long thread_index, bool initialize)
 {
@@ -7836,7 +7758,6 @@ void __stdcall hs_player_has_requested_zoom(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_player_zoom_request_signature = { _hs_type_boolean, 0, hs_player_has_requested_zoom, NULL, 0 };
 
-/* 485: boolean () */
 // @retail 0x2a9130
 void __stdcall hs_player_has_switched_weapon(short function_index, long thread_index, bool initialize)
 {
@@ -7847,7 +7768,6 @@ void __stdcall hs_player_has_switched_weapon(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_player_weapon_switch_signature = { _hs_type_boolean, 0, hs_player_has_switched_weapon, NULL, 0 };
 
-/* 486: boolean () */
 // @retail 0x2a9160
 void __stdcall hs_player_has_switched_grenade(short function_index, long thread_index, bool initialize)
 {
@@ -7858,7 +7778,6 @@ void __stdcall hs_player_has_switched_grenade(short function_index, long thread_
 
 extern s_hs_builtin_signature const g_hs_player_grenade_switch_signature = { _hs_type_boolean, 0, hs_player_has_switched_grenade, NULL, 0 };
 
-/* 487: boolean () */
 // @retail 0x2a9190
 void __stdcall hs_player_has_requested_melee(short function_index, long thread_index, bool initialize)
 {
@@ -7869,7 +7788,8 @@ void __stdcall hs_player_has_requested_melee(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_player_melee_query_signature = { _hs_type_boolean, 0, hs_player_has_requested_melee, NULL, 0 };
 
-/* 488: boolean () */
+/* [488-490] Checking interaction, confirm or cancel also blocks that input.
+   A held button stays blocked after the script resets the action flags until the player releases it. */
 // @retail 0x2a91c0
 void __stdcall hs_player_has_primary_interaction(short function_index, long thread_index, bool initialize)
 {
@@ -7883,7 +7803,6 @@ void __stdcall hs_player_has_primary_interaction(short function_index, long thre
 
 extern s_hs_builtin_signature const g_hs_player_primary_interaction_signature = { _hs_type_boolean, 0, hs_player_has_primary_interaction, NULL, 0 };
 
-/* 489: boolean () */
 // @retail 0x2a9200
 void __stdcall hs_player_has_confirm_input(short function_index, long thread_index, bool initialize)
 {
@@ -7897,7 +7816,6 @@ void __stdcall hs_player_has_confirm_input(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_player_confirm_query_signature = { _hs_type_boolean, 0, hs_player_has_confirm_input, NULL, 0 };
 
-/* 490: boolean () */
 // @retail 0x2a9240
 void __stdcall hs_player_has_cancel_input(short function_index, long thread_index, bool initialize)
 {
@@ -7911,7 +7829,8 @@ void __stdcall hs_player_has_cancel_input(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_player_cancel_query_signature = { _hs_type_boolean, 0, hs_player_has_cancel_input, NULL, 0 };
 
-/* 491: boolean () */
+/* [491-494] In the input record, yaw measures up and down and
+   pitch measures left and right. Positive values mean up and left. */
 // @retail 0x2a9280
 void __stdcall hs_player_has_positive_yaw(short function_index, long thread_index, bool initialize)
 {
@@ -7922,7 +7841,6 @@ void __stdcall hs_player_has_positive_yaw(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_player_positive_yaw_signature = { _hs_type_boolean, 0, hs_player_has_positive_yaw, NULL, 0 };
 
-/* 492: boolean () */
 // @retail 0x2a92b0
 void __stdcall hs_player_has_negative_yaw(short function_index, long thread_index, bool initialize)
 {
@@ -7933,7 +7851,6 @@ void __stdcall hs_player_has_negative_yaw(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_player_negative_yaw_signature = { _hs_type_boolean, 0, hs_player_has_negative_yaw, NULL, 0 };
 
-/* 493: boolean () */
 // @retail 0x2a92e0
 void __stdcall hs_player_has_positive_pitch(short function_index, long thread_index, bool initialize)
 {
@@ -7944,7 +7861,6 @@ void __stdcall hs_player_has_positive_pitch(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_player_positive_pitch_signature = { _hs_type_boolean, 0, hs_player_has_positive_pitch, NULL, 0 };
 
-/* 494: boolean () */
 // @retail 0x2a9310
 void __stdcall hs_player_has_negative_pitch(short function_index, long thread_index, bool initialize)
 {
@@ -7955,7 +7871,7 @@ void __stdcall hs_player_has_negative_pitch(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_player_negative_pitch_signature = { _hs_type_boolean, 0, hs_player_has_negative_pitch, NULL, 0 };
 
-/* 495: boolean () */
+/* [495, 496] Bits 10 through 13 cover the four look directions. Bits 14 through 17 cover movement. */
 // @retail 0x2a9340
 void __stdcall hs_player_has_looked(short function_index, long thread_index, bool initialize)
 {
@@ -7966,7 +7882,6 @@ void __stdcall hs_player_has_looked(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_player_look_query_signature = { _hs_type_boolean, 0, hs_player_has_looked, NULL, 0 };
 
-/* 496: boolean () */
 // @retail 0x2a9370
 void __stdcall hs_player_has_moved(short function_index, long thread_index, bool initialize)
 {
@@ -7977,7 +7892,7 @@ void __stdcall hs_player_has_moved(short function_index, long thread_index, bool
 
 extern s_hs_builtin_signature const g_hs_player_movement_query_signature = { _hs_type_boolean, 0, hs_player_has_moved, NULL, 0 };
 
-/* 497: boolean () */
+/* [497, 498] The input record uses the left and right trigger fields for the Start and Back buttons. */
 // @retail 0x2a93a0
 void __stdcall hs_player_has_left_trigger(short function_index, long thread_index, bool initialize)
 {
@@ -7988,7 +7903,6 @@ void __stdcall hs_player_has_left_trigger(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_player_left_trigger_signature = { _hs_type_boolean, 0, hs_player_has_left_trigger, NULL, 0 };
 
-/* 498: boolean () */
 // @retail 0x2a93d0
 void __stdcall hs_player_has_right_trigger(short function_index, long thread_index, bool initialize)
 {
@@ -8004,7 +7918,8 @@ real player_control_get_look_pitch(void);
 extern real const g_45dcdc;
 real g_player_look_test_pitch = g_45dcdc;
 
-/* 499: boolean () */
+/* [499, 500] These test the first local player's actual view angle above or below the horizon.
+   The default threshold is 15 degrees in either direction. */
 // @retail 0x2a9400
 void __stdcall hs_player_is_looking_up(short function_index, long thread_index, bool initialize)
 {
@@ -8015,7 +7930,6 @@ void __stdcall hs_player_is_looking_up(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_player_looking_up_signature = { _hs_type_boolean, 0, hs_player_is_looking_up, NULL, 0 };
 
-/* 500: boolean () */
 // @retail 0x2a9430
 void __stdcall hs_player_is_looking_down(short function_index, long thread_index, bool initialize)
 {
@@ -8026,13 +7940,13 @@ void __stdcall hs_player_is_looking_down(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_player_looking_down_signature = { _hs_type_boolean, 0, hs_player_is_looking_down, NULL, 0 };
 
-/* 501: void () */
 inline void flag_set(dword &flags, long bit, bool value)
 {
 	flags = value ? (flags | FLAG(bit)) : (flags & ~FLAG(bit));
 }
 
-// Locks vertical look and lets yaw input go in the positive direction only.
+// [501, 502] Both block horizontal turning. The input code forces the vertical component,
+// called yaw here, to be positive or negative. Positive takes precedence if both flags are set.
 // @retail 0x2a9470
 void __stdcall hs_player_force_positive_yaw(short function_index, long thread_index, bool initialize)
 {
@@ -8045,7 +7959,6 @@ void __stdcall hs_player_force_positive_yaw(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_force_positive_yaw_signature = { _hs_type_void, 0, hs_player_force_positive_yaw, NULL, 0 };
 
-/* 502: void () */
 // @retail 0x2a94b0
 void __stdcall hs_player_force_negative_yaw(short function_index, long thread_index, bool initialize)
 {
@@ -8058,7 +7971,7 @@ void __stdcall hs_player_force_negative_yaw(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_force_negative_yaw_signature = { _hs_type_void, 0, hs_player_force_negative_yaw, NULL, 0 };
 
-/* 503: void () */
+/* [503] Releases both horizontal directions. The action reset clears the forced vertical direction. */
 // @retail 0x2a94f0
 void __stdcall hs_player_unlock_pitch(short function_index, long thread_index, bool initialize)
 {
@@ -8070,7 +7983,7 @@ void __stdcall hs_player_unlock_pitch(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_player_unlock_pitch_signature = { _hs_type_void, 0, hs_player_unlock_pitch, NULL, 0 };
 
-/* 504: boolean () */
+/* [504, 505] The zoom field records vertical stick input before the player's look inversion is applied. */
 // @retail 0x2a9520
 void __stdcall hs_player_has_positive_zoom(short function_index, long thread_index, bool initialize)
 {
@@ -8081,7 +7994,6 @@ void __stdcall hs_player_has_positive_zoom(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_player_positive_zoom_signature = { _hs_type_boolean, 0, hs_player_has_positive_zoom, NULL, 0 };
 
-/* 505: boolean () */
 // @retail 0x2a9550
 void __stdcall hs_player_has_negative_zoom(short function_index, long thread_index, bool initialize)
 {
@@ -8092,7 +8004,7 @@ void __stdcall hs_player_has_negative_zoom(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_player_negative_zoom_signature = { _hs_type_boolean, 0, hs_player_has_negative_zoom, NULL, 0 };
 
-/* 510: short () */
+/* [510] Returns the index of the currently loaded structure. */
 // @retail 0x2a95c0
 void __stdcall hs_evaluate_current_bsp(short function_index, long thread_index, bool initialize)
 {
@@ -8103,7 +8015,8 @@ void __stdcall hs_evaluate_current_bsp(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_current_bsp_signature = { _hs_type_short_integer, 0, hs_evaluate_current_bsp, NULL, 0 };
 
-/* sets the point g_screen_fade_color and starts the timer of g_camera_effects_globals */
+/* Stores the color in g_screen_fade_color and starts the timer in g_camera_effects_globals.
+   Scripts count 30 ticks per second and the timer counts game ticks. */
 inline void point_timer_start(real x, real y, real z, short script_ticks)
 {
 	g_screen_fade_color.x = x;
@@ -8118,7 +8031,8 @@ void screen_fade_from_color(real x, short seconds, real y, real z);
 
 void game_time_clock_blend_rates(real initial_speed, real speed, real duration);
 
-/* 530: void (real, real, real) */
+/* [530] Blends from the initial game speed to the target over seconds of real time.
+   Both speeds are limited to the range 0.2 to 5. */
 // @retail 0x2a95f0
 void __stdcall hs_game_ramp_speed(short function_index, long thread_index, bool initialize)
 {
@@ -8133,7 +8047,8 @@ void __stdcall hs_game_ramp_speed(short function_index, long thread_index, bool 
 
 extern s_hs_builtin_signature const g_hs_game_speed_ramp_signature = { _hs_type_void, 0, hs_game_ramp_speed, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
 
-/* 552: void (real, real, real, short_integer) */
+/* [552, 553] Fades from or to the supplied red, green and blue values.
+   The duration is in thirtieths of a second. */
 // @retail 0x2a9640
 void __stdcall hs_screen_fade_from_color(short function_index, long thread_index, bool initialize)
 {
@@ -8148,7 +8063,6 @@ void __stdcall hs_screen_fade_from_color(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_fade_from_color_signature = { _hs_type_void, 0, hs_screen_fade_from_color, NULL, 4, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_short_integer } };
 
-/* 553: void (real, real, real, short) */
 // @retail 0x2a9690
 void __stdcall hs_screen_fade_to_color(short function_index, long thread_index, bool initialize)
 {
@@ -8163,7 +8077,8 @@ void __stdcall hs_screen_fade_to_color(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_fade_to_color_signature = { _hs_type_void, 0, hs_screen_fade_to_color, NULL, 4, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_short_integer } };
 
-/* 554: void () */
+/* [554, 555] Starting a cutscene takes control from players, silences AI, deletes projectiles
+   and shows the letterbox. Ending it restores control and voices and clears the screen effects. */
 // @retail 0x2a9740
 void __stdcall hs_cutscene_begin(short function_index, long thread_index, bool initialize)
 {
@@ -8173,7 +8088,6 @@ void __stdcall hs_cutscene_begin(short function_index, long thread_index, bool i
 
 extern s_hs_builtin_signature const g_hs_cutscene_begin_signature = { _hs_type_void, 0, hs_cutscene_begin, NULL, 0 };
 
-/* 555: void () */
 // @retail 0x2a9760
 void __stdcall hs_cutscene_end(short function_index, long thread_index, bool initialize)
 {
@@ -8183,7 +8097,7 @@ void __stdcall hs_cutscene_end(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_cutscene_end_signature = { _hs_type_void, 0, hs_cutscene_end, NULL, 0 };
 
-/* 556: void () */
+/* [556, 557] These switches let players revert during a cutscene or revoke that permission. */
 // @retail 0x2a9780
 void __stdcall hs_cutscene_allow_revert(short function_index, long thread_index, bool initialize)
 {
@@ -8193,7 +8107,6 @@ void __stdcall hs_cutscene_allow_revert(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_cutscene_allow_revert_signature = { _hs_type_void, 0, hs_cutscene_allow_revert, NULL, 0 };
 
-/* 557: void () */
 // @retail 0x2a97a0
 void __stdcall hs_cutscene_block_revert(short function_index, long thread_index, bool initialize)
 {
@@ -8203,7 +8116,8 @@ void __stdcall hs_cutscene_block_revert(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_cutscene_block_revert_signature = { _hs_type_void, 0, hs_cutscene_block_revert, NULL, 0 };
 
-/* 558: void (boolean) */
+/* [558, 559] The usual switch lets the letterbox fade.
+   The immediate form also sets the fade to its endpoint. */
 // @retail 0x2a97c0
 void __stdcall hs_cutscene_set_letterbox(short function_index, long thread_index, bool initialize)
 {
@@ -8218,7 +8132,6 @@ void __stdcall hs_cutscene_set_letterbox(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_cutscene_set_letterbox_signature = { _hs_type_void, 0, hs_cutscene_set_letterbox, NULL, 1, { _hs_type_boolean } };
 
-/* 559: void (boolean) */
 // @retail 0x2a9810
 void __stdcall hs_cutscene_snap_letterbox(short function_index, long thread_index, bool initialize)
 {
@@ -8236,7 +8149,8 @@ void __stdcall hs_cutscene_snap_letterbox(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_cutscene_snap_letterbox_signature = { _hs_type_void, 0, hs_cutscene_snap_letterbox, NULL, 1, { _hs_type_boolean } };
 
-/* 560: void (cutscene_title) */
+/* [560, 561] The optional delay before a title appears is in seconds.
+   A title is dropped when all four slots are occupied. */
 // @retail 0x2a9870
 void __stdcall hs_cutscene_show_title(short function_index, long thread_index, bool initialize)
 {
@@ -8251,7 +8165,6 @@ void __stdcall hs_cutscene_show_title(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_cutscene_show_title_signature = { _hs_type_void, 0, hs_cutscene_show_title, NULL, 1, { _hs_type_cutscene_title } };
 
-/* 561: void (cutscene_title, real) */
 // @retail 0x2a98c0
 void __stdcall hs_cutscene_schedule_title(short function_index, long thread_index, bool initialize)
 {
@@ -8266,7 +8179,7 @@ void __stdcall hs_cutscene_schedule_title(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_cutscene_schedule_title_signature = { _hs_type_void, 0, hs_cutscene_schedule_title, NULL, 2, { _hs_type_cutscene_title, _hs_type_real } };
 
-/* 562: void (boolean) */
+/* [562] Controls whether object placement is skipped during the cutscene. */
 // @retail 0x2a9910
 void __stdcall hs_cutscene_skip_object_placement(short function_index, long thread_index, bool initialize)
 {
@@ -8283,7 +8196,7 @@ extern s_hs_builtin_signature const g_hs_cutscene_skip_placement_signature = { _
 
 void cutscene_subtitle_show(long string_handle, real seconds);
 
-/* 563: void (string_handle, real) */
+/* [563] A subtitle stays up for the requested number of seconds, then fades out over another 1.5 seconds. */
 // @retail 0x2a9960
 void __stdcall hs_cutscene_show_subtitle(short function_index, long thread_index, bool initialize)
 {
@@ -8298,7 +8211,7 @@ void __stdcall hs_cutscene_show_subtitle(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_cutscene_show_subtitle_signature = { _hs_type_void, 0, hs_cutscene_show_subtitle, NULL, 2, { _hs_type_string_id, _hs_type_real } };
 
-/* 566: void () */
+/* [566] Finishing a campaign map records progress and requests the next map or the main menu. */
 // @retail 0x2a99b0
 void __stdcall hs_game_finish(short function_index, long thread_index, bool initialize)
 {
@@ -8310,7 +8223,7 @@ extern s_hs_builtin_signature const g_hs_game_finish_signature = { _hs_type_void
 
 void game_revert_countdown_set(bool start);
 
-/* 567: void (boolean) */
+/* [567] Starts or stops the five-second countdown to the last checkpoint. */
 // @retail 0x2a99d0
 void __stdcall hs_game_set_revert_countdown(short function_index, long thread_index, bool initialize)
 {
@@ -8325,7 +8238,7 @@ void __stdcall hs_game_set_revert_countdown(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_game_revert_countdown_signature = { _hs_type_void, 0, hs_game_set_revert_countdown, NULL, 1, { _hs_type_boolean } };
 
-/* 568: void () */
+/* [568] Requests a revert with cinematic music and revert sounds preserved. */
 // @retail 0x2a9a10
 void __stdcall hs_game_request_revert(short function_index, long thread_index, bool initialize)
 {
@@ -8337,7 +8250,7 @@ void __stdcall hs_game_request_revert(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_game_request_revert_signature = { _hs_type_void, 0, hs_game_request_revert, NULL, 0 };
 
-/* 569: boolean () */
+/* [569] Only a cooperative campaign passes this test. */
 // @retail 0x2a9a30
 void __stdcall hs_game_is_campaign_shared(short function_index, long thread_index, bool initialize)
 {
@@ -8349,7 +8262,7 @@ void __stdcall hs_game_is_campaign_shared(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_game_shared_campaign_signature = { _hs_type_boolean, 0, hs_game_is_campaign_shared, NULL, 0 };
 
-/* 570: boolean () */
+/* [570] Returns flag130 from the current game options, regardless of game mode. */
 // @retail 0x2a9a70
 void __stdcall function_2a9a70(short function_index, long thread_index, bool initialize)
 {
@@ -8360,7 +8273,8 @@ void __stdcall function_2a9a70(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_44dc70 = { _hs_type_boolean, 0, function_2a9a70, NULL, 0 };
 
-/* starts stage of the sequence g_checkpoint_sequence_globals, unless it is already past it */
+/* A request only advances the checkpoint sequence.
+   Repeating the same stage leaves its timer and safety checks intact. */
 inline void sequence_start_stage(long stage)
 {
 	if (g_checkpoint_sequence_globals.stage < stage)
@@ -8372,7 +8286,8 @@ inline void sequence_start_stage(long stage)
 	}
 }
 
-/* 571: void (boolean) */
+/* [571] A change in the light switch starts a timed transition.
+   Repeating the setting leaves its start time intact. */
 // @retail 0x2a9aa0
 void __stdcall hs_lights_set_switch(short function_index, long thread_index, bool initialize)
 {
@@ -8393,7 +8308,7 @@ void __stdcall hs_lights_set_switch(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_lights_set_switch_signature = { _hs_type_void, 0, hs_lights_set_switch, NULL, 1, { _hs_type_boolean } };
 
-/* asks for a core save to be loaded */
+/* Queues a saved game file for loading by the main loop. The stored name is always terminated. */
 inline void core_load_name(char const *name)
 {
 	main_globals.core_load_pending = true;
@@ -8401,7 +8316,7 @@ inline void core_load_name(char const *name)
 	main_globals.core_file_name[sizeof(main_globals.core_file_name) - 1] = 0;
 }
 
-/* 576: void () */
+/* [576, 577] The default save file is named "core". Scripts can also supply a file name. */
 // @retail 0x2a9b20
 void __stdcall hs_game_load_default_core(short function_index, long thread_index, bool initialize)
 {
@@ -8411,7 +8326,6 @@ void __stdcall hs_game_load_default_core(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_load_default_core_signature = { _hs_type_void, 0, hs_game_load_default_core, NULL, 0 };
 
-/* 577: void (string) */
 // @retail 0x2a9b50
 void __stdcall hs_game_load_named_core(short function_index, long thread_index, bool initialize)
 {
@@ -8426,7 +8340,8 @@ void __stdcall hs_game_load_named_core(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_load_named_core_signature = { _hs_type_void, 0, hs_game_load_named_core, NULL, 1, { _hs_type_string } };
 
-/* 585: boolean () */
+/* [585-587] The first query tests whether the game can save and the last checks for combat.
+   Entry 586 checks only for projectiles and dead local players. Either blocks the checkpoint. */
 // @retail 0x2a9bb0
 void __stdcall hs_checkpoint_can_save(short function_index, long thread_index, bool initialize)
 {
@@ -8437,7 +8352,6 @@ void __stdcall hs_checkpoint_can_save(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_checkpoint_can_save_signature = { _hs_type_boolean, 0, hs_checkpoint_can_save, NULL, 0 };
 
-/* 586: boolean () */
 // @retail 0x2a9bd0
 void __stdcall hs_checkpoint_is_projectile_clear(short function_index, long thread_index, bool initialize)
 {
@@ -8449,7 +8363,6 @@ void __stdcall hs_checkpoint_is_projectile_clear(short function_index, long thre
 
 extern s_hs_builtin_signature const g_hs_checkpoint_projectile_check_signature = { _hs_type_boolean, 0, hs_checkpoint_is_projectile_clear, NULL, 0 };
 
-/* 587: boolean () */
 // @retail 0x2a9c10
 void __stdcall hs_checkpoint_is_combat_clear(short function_index, long thread_index, bool initialize)
 {
@@ -8460,7 +8373,8 @@ void __stdcall hs_checkpoint_is_combat_clear(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_checkpoint_combat_check_signature = { _hs_type_boolean, 0, hs_checkpoint_is_combat_clear, NULL, 0 };
 
-/* 588: void () */
+/* [588-591] A normal checkpoint request waits up to eight seconds for safety. Stage 0 cancels it, stage
+   2 waits indefinitely and stage 3 skips safety checks. All save stages here wait for cutscenes to end. */
 // @retail 0x2a9c30
 void __stdcall hs_checkpoint_request(short function_index, long thread_index, bool initialize)
 {
@@ -8470,7 +8384,6 @@ void __stdcall hs_checkpoint_request(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_checkpoint_request_signature = { _hs_type_void, 0, hs_checkpoint_request, NULL, 0 };
 
-/* 589: void () */
 // @retail 0x2a9c70
 void __stdcall hs_checkpoint_cancel(short function_index, long thread_index, bool initialize)
 {
@@ -8480,7 +8393,6 @@ void __stdcall hs_checkpoint_cancel(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_checkpoint_cancel_signature = { _hs_type_void, 0, hs_checkpoint_cancel, NULL, 0 };
 
-/* 590: void () */
 // @retail 0x2a9c90
 void __stdcall hs_checkpoint_wait_until_safe(short function_index, long thread_index, bool initialize)
 {
@@ -8490,7 +8402,6 @@ void __stdcall hs_checkpoint_wait_until_safe(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_checkpoint_wait_signature = { _hs_type_void, 0, hs_checkpoint_wait_until_safe, NULL, 0 };
 
-/* 591: void () */
 // @retail 0x2a9cd0
 void __stdcall hs_checkpoint_force(short function_index, long thread_index, bool initialize)
 {
@@ -8500,7 +8411,8 @@ void __stdcall hs_checkpoint_force(short function_index, long thread_index, bool
 
 extern s_hs_builtin_signature const g_hs_checkpoint_force_signature = { _hs_type_void, 0, hs_checkpoint_force, NULL, 0 };
 
-/* 592: boolean () */
+/* [592, 593] A checkpoint is pending during the sequence or while a map save is requested.
+   It is current only if its saved game time matches this tick. */
 // @retail 0x2a9d10
 void __stdcall hs_checkpoint_is_pending(short function_index, long thread_index, bool initialize)
 {
@@ -8514,7 +8426,6 @@ void __stdcall hs_checkpoint_is_pending(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_checkpoint_is_pending_signature = { _hs_type_boolean, 0, hs_checkpoint_is_pending, NULL, 0 };
 
-/* 593: boolean () */
 // @retail 0x2a9d40
 void __stdcall hs_checkpoint_is_current(short function_index, long thread_index, bool initialize)
 {
@@ -8544,7 +8455,8 @@ inline void looping_sound_set_scale(long tag_index, real scale)
 }
 
 void sound_definition_request_first_chunk(long definition_index);
-/* 595: void (sound) */
+
+/* [595] Requests only the first chunk so the sound can start before all its data is loaded. */
 // @retail 0x2a9d70
 void __stdcall hs_sound_request_first_chunk(short function_index, long thread_index, bool initialize)
 {
@@ -8559,7 +8471,8 @@ void __stdcall hs_sound_request_first_chunk(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_sound_preload_signature = { _hs_type_void, 0, hs_sound_request_first_chunk, NULL, 1, { _hs_type_sound } };
 
-/* 597: void (sound, object, real) */
+/* [597-599] The basic sound and the labeled permutation use default gains.
+   The version with explicit gains converts each one to decibels before playback. */
 // @retail 0x2a9e00
 void __stdcall hs_sound_play_impulse(short function_index, long thread_index, bool initialize)
 {
@@ -8574,10 +8487,9 @@ void __stdcall hs_sound_play_impulse(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_sound_play_impulse_signature = { _hs_type_void, 0, hs_sound_play_impulse, NULL, 3, { _hs_type_sound, _hs_type_object, _hs_type_real } };
 
-/* a gain (0..1) as decibels, returned as the bits of a real (sound_gain_curves.cpp) */
+/* Converts a linear gain from 0 to 1 into decibels from -64 to 0 and returns the bits of the result. */
 long sound_gain_to_decibels(real gain);
 
-/* 598: void (sound, object, real, real, real) */
 // @retail 0x2a9e60
 void __stdcall hs_sound_play_with_gains(short function_index, long thread_index, bool initialize)
 {
@@ -8595,7 +8507,6 @@ void __stdcall hs_sound_play_with_gains(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_sound_impulse_gains_signature = { _hs_type_void, 0, hs_sound_play_with_gains, NULL, 5, { _hs_type_sound, _hs_type_object, _hs_type_real, _hs_type_real, _hs_type_real } };
 
-/* 599: void (sound, object, real, string_handle) */
 // @retail 0x2a9ed0
 void __stdcall hs_sound_play_labeled_impulse(short function_index, long thread_index, bool initialize)
 {
@@ -8615,7 +8526,8 @@ long sound_impulse_get_remaining_ticks(long datum_index, long seconds);
 void looping_sound_stop_by_tag(long tag_index);
 void looping_sound_stop_tag_quickly(long tag_index);
 
-/* 600: long_integer (sound) */
+/* [600-602] Remaining time is in thirtieths of a second. The interval starts with playback
+   and comes from the tag, a script duration in the same units or the playing permutation. */
 // @retail 0x2a9f30
 void __stdcall hs_sound_time_left(short function_index, long thread_index, bool initialize)
 {
@@ -8627,7 +8539,6 @@ void __stdcall hs_sound_time_left(short function_index, long thread_index, bool 
 
 extern s_hs_builtin_signature const g_hs_sound_time_left_signature = { _hs_type_long_integer, 0, hs_sound_time_left, NULL, 1, { _hs_type_sound } };
 
-/* 601: long_integer (sound, long_integer) */
 // @retail 0x2a9f70
 void __stdcall hs_sound_interval_remaining(short function_index, long thread_index, bool initialize)
 {
@@ -8645,12 +8556,11 @@ void __stdcall hs_sound_interval_remaining(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_sound_interval_remaining_signature = { _hs_type_long_integer, 0, hs_sound_interval_remaining, NULL, 2, { _hs_type_sound, _hs_type_long_integer } };
 
-void sound_impulse_slot_fade_and_release(long datum_index); /* object_looping_sound_playback.cpp */
-void sound_play_at_camera_angle(long tag_index, real angle, real scale); /* sound_script_playback.cpp */
+void sound_impulse_slot_fade_and_release(long datum_index);
+void sound_play_at_camera_angle(long tag_index, real angle, real scale);
 
 long sound_impulse_permutation_time_left(long sound_index);
 
-/* 602: long_integer (sound) */
 // @retail 0x2a9fe0
 void __stdcall hs_sound_permutation_time_left(short function_index, long thread_index, bool initialize)
 {
@@ -8662,7 +8572,7 @@ void __stdcall hs_sound_permutation_time_left(short function_index, long thread_
 
 extern s_hs_builtin_signature const g_hs_sound_permutation_time_signature = { _hs_type_long_integer, 0, hs_sound_permutation_time_left, NULL, 1, { _hs_type_sound } };
 
-/* 603: void (sound) */
+/* [603] Fades out the sound with this tag and frees its playback slot. */
 // @retail 0x2aa020
 void __stdcall hs_sound_end_tagged(short function_index, long thread_index, bool initialize)
 {
@@ -8677,7 +8587,8 @@ void __stdcall hs_sound_end_tagged(short function_index, long thread_index, bool
 
 extern s_hs_builtin_signature const g_hs_sound_end_impulse_signature = { _hs_type_void, 0, hs_sound_end_tagged, NULL, 1, { _hs_type_sound } };
 
-/* 604: void (sound, real, real) */
+/* [604] The angle is in degrees from the first local player's camera direction.
+   The sound plays at its minimum distance. */
 // @retail 0x2aa060
 void __stdcall hs_sound_play_at_angle(short function_index, long thread_index, bool initialize)
 {
@@ -8692,7 +8603,8 @@ void __stdcall hs_sound_play_at_angle(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_sound_angular_playback_signature = { _hs_type_void, 0, hs_sound_play_at_angle, NULL, 3, { _hs_type_sound, _hs_type_real, _hs_type_real } };
 
-/* 606: void (looping_sound, object, real) */
+/* [606-608] A loop can play on an object. The normal stop lets
+   the loop end and the quick stop requests a ten-millisecond fade. */
 // @retail 0x2aa0f0
 void __stdcall hs_looping_sound_start(short function_index, long thread_index, bool initialize)
 {
@@ -8707,7 +8619,6 @@ void __stdcall hs_looping_sound_start(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_looping_sound_start_signature = { _hs_type_void, 0, hs_looping_sound_start, NULL, 3, { _hs_type_looping_sound, _hs_type_object, _hs_type_real } };
 
-/* 607: void (looping_sound) */
 // @retail 0x2aa140
 void __stdcall hs_looping_sound_request_normal_loop_end(short function_index, long thread_index, bool initialize)
 {
@@ -8722,7 +8633,6 @@ void __stdcall hs_looping_sound_request_normal_loop_end(short function_index, lo
 
 extern s_hs_builtin_signature const g_hs_looping_sound_stop_signature = { _hs_type_void, 0, hs_looping_sound_request_normal_loop_end, NULL, 1, { _hs_type_looping_sound } };
 
-/* 608: void (looping_sound) */
 // @retail 0x2aa180
 void __stdcall hs_looping_sound_stop_quickly(short function_index, long thread_index, bool initialize)
 {
@@ -8737,7 +8647,7 @@ void __stdcall hs_looping_sound_stop_quickly(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_looping_sound_fadeout_signature = { _hs_type_void, 0, hs_looping_sound_stop_quickly, NULL, 1, { _hs_type_looping_sound } };
 
-/* 609: void (looping_sound, real) */
+/* [609, 610] A running loop accepts a scale from 0 to 1. Bit 4 selects its alternate playback. */
 // @retail 0x2aa1c0
 void __stdcall hs_looping_sound_set_scale(short function_index, long thread_index, bool initialize)
 {
@@ -8765,7 +8675,6 @@ inline void looping_sound_set_flag4(long tag_index, bool value)
 	}
 }
 
-/* 610: void (looping_sound, boolean) */
 // @retail 0x2aa240
 void __stdcall hs_looping_sound_set_alternate(short function_index, long thread_index, bool initialize)
 {
@@ -8786,7 +8695,8 @@ inline void sound_classes_fade_script_ticks(char const *name, real gain, short t
 	sound_classes_fade_by_name(name, *(long *)gain_reference, (real)ticks * (1.0f / 30.0f));
 }
 
-/* 615: void (string, real, short_integer) */
+/* [615, 616] Fades every sound class whose name contains the supplied text.
+   The target is linear gain or decibels and the duration is in ticks at 30 per second. */
 // @retail 0x2aa2c0
 void __stdcall hs_sound_class_fade_gain(short function_index, long thread_index, bool initialize)
 {
@@ -8802,7 +8712,6 @@ void __stdcall hs_sound_class_fade_gain(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_sound_class_gain_signature = { _hs_type_void, 0, hs_sound_class_fade_gain, NULL, 3, { _hs_type_string, _hs_type_real, _hs_type_short_integer } };
 
-/* 616: void (string, real, short) */
 // @retail 0x2aa330
 void __stdcall hs_sound_class_fade_decibels(short function_index, long thread_index, bool initialize)
 {
@@ -8817,7 +8726,7 @@ void __stdcall hs_sound_class_fade_decibels(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_sound_class_decibels_signature = { _hs_type_void, 0, hs_sound_class_fade_decibels, NULL, 3, { _hs_type_string, _hs_type_real, _hs_type_short_integer } };
 
-/* 617: void (string, boolean) */
+/* [617] Controls ambience ducking for every sound class whose name contains the supplied text. */
 // @retail 0x2aa3a0
 void __stdcall hs_sound_class_set_ducking(short function_index, long thread_index, bool initialize)
 {
@@ -8832,9 +8741,10 @@ void __stdcall hs_sound_class_set_ducking(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_sound_class_ducking_signature = { _hs_type_void, 0, hs_sound_class_set_ducking, NULL, 2, { _hs_type_string, _hs_type_boolean } };
 
-void sound_effect_start_script_track(long label); /* sound_effect_tracks.cpp */
+void sound_effect_start_script_track(long label);
 
-/* 619: void (string_handle, real) */
+/* [619, 620] Starting an effect uses only the label and ignores the supplied scale.
+   A later scale change applies only if the same effect is playing. */
 // @retail 0x2aa3f0
 void __stdcall hs_sound_effect_start(short function_index, long thread_index, bool initialize)
 {
@@ -8849,7 +8759,6 @@ void __stdcall hs_sound_effect_start(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_sound_effect_start_signature = { _hs_type_void, 0, hs_sound_effect_start, NULL, 2, { _hs_type_string_id, _hs_type_real } };
 
-/* 620: void (string_handle, real) */
 // @retail 0x2aa430
 void __stdcall hs_sound_effect_set_scale(short function_index, long thread_index, bool initialize)
 {
@@ -8868,7 +8777,8 @@ extern s_hs_builtin_signature const g_hs_sound_effect_scale_signature = { _hs_ty
 
 void vehicle_set_fixed_motion(long vehicle_index, bool set);
 
-/* 621: void (vehicle, boolean) */
+/* [621] Switching fixed motion rebuilds the vehicle's physics bodies.
+   Fixed motion bypasses the usual update for that vehicle type. */
 // @retail 0x2aa480
 void __stdcall hs_vehicle_set_fixed_motion(short function_index, long thread_index, bool initialize)
 {
@@ -8883,7 +8793,7 @@ void __stdcall hs_vehicle_set_fixed_motion(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_vehicle_fixed_motion_signature = { _hs_type_void, 0, hs_vehicle_set_fixed_motion, NULL, 2, { _hs_type_vehicle, _hs_type_boolean } };
 
-/* 622: long (vehicle) */
+/* [622] Returns the vehicle's value_3ac field, or zero when there is no vehicle. */
 // @retail 0x2aa4c0
 void __stdcall function_2aa4c0(short function_index, long thread_index, bool initialize)
 {
@@ -8901,7 +8811,8 @@ void __stdcall function_2aa4c0(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_44e06c = { _hs_type_long_integer, 0, function_2aa4c0, NULL, 1, { _hs_type_vehicle } };
 
-/* 623: void (unit) */
+/* [623] Only bipeds accept this request. Bit 6 requests death without a reaction.
+   Unit flag 27 also marks a hit on a lethal region. */
 // @retail 0x2aa520
 void __stdcall hs_biped_request_ragdoll_death(short function_index, long thread_index, bool initialize)
 {
@@ -8927,7 +8838,8 @@ void __stdcall hs_biped_request_ragdoll_death(short function_index, long thread_
 
 extern s_hs_builtin_signature const g_hs_biped_ragdoll_death_signature = { _hs_type_void, 0, hs_biped_request_ragdoll_death, NULL, 1, { _hs_type_unit } };
 
-/* 624: void (real, real) */
+/* [624] Fades the whole HUD to the target opacity over the given seconds.
+   Zero seconds changes it immediately. */
 // @retail 0x2aa590
 void __stdcall hs_hud_fade(short function_index, long thread_index, bool initialize)
 {
@@ -8942,7 +8854,7 @@ void __stdcall hs_hud_fade(short function_index, long thread_index, bool initial
 
 extern s_hs_builtin_signature const g_hs_hud_fade_signature = { _hs_type_void, 0, hs_hud_fade, NULL, 2, { _hs_type_real, _hs_type_real } };
 
-/* 625: boolean (boolean) */
+/* [625-627] The HUD, tutorial and message switches each return the setting just applied. */
 // @retail 0x2aa5e0
 void __stdcall hs_hud_set_visible(short function_index, long thread_index, bool initialize)
 {
@@ -8960,7 +8872,6 @@ void __stdcall hs_hud_set_visible(short function_index, long thread_index, bool 
 
 extern s_hs_builtin_signature const g_hs_hud_visibility_signature = { _hs_type_boolean, 0, hs_hud_set_visible, NULL, 1, { _hs_type_boolean } };
 
-/* 626: boolean (boolean) */
 // @retail 0x2aa640
 void __stdcall function_2aa640(short function_index, long thread_index, bool initialize)
 {
@@ -8978,7 +8889,6 @@ void __stdcall function_2aa640(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_hud_enable_tutorials_signature = { _hs_type_boolean, 0, function_2aa640, NULL, 1, { _hs_type_boolean } };
 
-/* 627: boolean (boolean) */
 // @retail 0x2aa6a0
 void __stdcall hs_hud_enable_messages(short function_index, long thread_index, bool initialize)
 {
@@ -8996,7 +8906,8 @@ void __stdcall hs_hud_enable_messages(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_hud_enable_messages_signature = { _hs_type_boolean, 0, hs_hud_enable_messages, NULL, 1, { _hs_type_boolean } };
 
-/* 628: void (boolean) */
+/* [628, 629] Enabling the tutorial highlight starts the timer once.
+   The restart command only works while the highlight is on. */
 // @retail 0x2aa700
 void __stdcall hs_hud_set_tutorial_highlight(short function_index, long thread_index, bool initialize)
 {
@@ -9015,7 +8926,6 @@ void __stdcall hs_hud_set_tutorial_highlight(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_hud_tutorial_highlight_signature = { _hs_type_void, 0, hs_hud_set_tutorial_highlight, NULL, 1, { _hs_type_boolean } };
 
-/* 629: void () */
 // @retail 0x2aa770
 void __stdcall hs_hud_restart_tutorial_highlight(short function_index, long thread_index, bool initialize)
 {
@@ -9027,7 +8937,8 @@ void __stdcall hs_hud_restart_tutorial_highlight(short function_index, long thre
 
 extern s_hs_builtin_signature const g_hs_hud_highlight_restart_signature = { _hs_type_void, 0, hs_hud_restart_tutorial_highlight, NULL, 0 };
 
-/* 630: void (boolean) */
+/* [630-632] Selecting hint text, using that text in place of
+   the usual hint and allowing hints are independent settings. */
 // @retail 0x2aa7a0
 void __stdcall hs_hud_override_hint(short function_index, long thread_index, bool initialize)
 {
@@ -9042,7 +8953,6 @@ void __stdcall hs_hud_override_hint(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_hud_hint_override_signature = { _hs_type_void, 0, hs_hud_override_hint, NULL, 1, { _hs_type_boolean } };
 
-/* 631: void (string_handle) */
 // @retail 0x2aa7f0
 void __stdcall hs_hud_set_hint_text(short function_index, long thread_index, bool initialize)
 {
@@ -9057,7 +8967,6 @@ void __stdcall hs_hud_set_hint_text(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_hud_hint_text_signature = { _hs_type_void, 0, hs_hud_set_hint_text, NULL, 1, { _hs_type_string_id } };
 
-/* 632: void (boolean) */
 // @retail 0x2aa840
 void __stdcall hs_hud_enable_hints(short function_index, long thread_index, bool initialize)
 {
@@ -9080,7 +8989,8 @@ inline void point_timer_set_point(real x, real y, real z)
 	state->point.z = z;
 }
 
-/* 633: void () */
+/* [633-635] The light or camouflage button hint and the crouch hint go to all local players.
+   The priority version of the button hint replaces any active hint. */
 // @retail 0x2aa890
 void __stdcall hs_hud_request_toggle_hint(short function_index, long thread_index, bool initialize)
 {
@@ -9090,7 +9000,6 @@ void __stdcall hs_hud_request_toggle_hint(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_hud_toggle_hint_signature = { _hs_type_void, 0, hs_hud_request_toggle_hint, NULL, 0 };
 
-/* 634: void () */
 // @retail 0x2aa8b0
 void __stdcall hs_hud_request_crouch_hint(short function_index, long thread_index, bool initialize)
 {
@@ -9100,7 +9009,6 @@ void __stdcall hs_hud_request_crouch_hint(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_hud_crouch_hint_signature = { _hs_type_void, 0, hs_hud_request_crouch_hint, NULL, 0 };
 
-/* 635: void () */
 // @retail 0x2aa8d0
 void __stdcall hs_hud_prioritize_toggle_hint(short function_index, long thread_index, bool initialize)
 {
@@ -9113,10 +9021,10 @@ extern s_hs_builtin_signature const g_hs_hud_priority_hint_signature = { _hs_typ
 void hud_nav_set_player_waypoint(long player_index, short type, short is_object, long object_index, real value);
 void hud_nav_remove_player_waypoint(long player_index, short is_object, long object_index);
 
-/* the player controlling a unit, NONE if none (player_lifecycle.cpp) */
+/* A unit without a controlling player gives NONE. */
 long unit_get_player_index(long unit_index);
 
-/* a navigation point of the player controlling a unit */
+/* Waypoints for units appear on the controlling player's HUD. */
 inline void unit_activate_nav_point(short type, long unit_index, short is_object, long object_index, real value)
 {
 	long player_index = unit_get_player_index(unit_index);
@@ -9131,7 +9039,8 @@ inline void unit_deactivate_nav_point(long unit_index, short is_object, long obj
 		hud_nav_remove_player_waypoint(player_index, is_object, object_index);
 }
 
-/* 636: void (navpoint, unit, cutscene_flag, real) */
+/* [636-639] A player or team can mark a cutscene flag or an object. The last value sets the height.
+   Each local player has four slots and a repeated target keeps its slot. */
 // @retail 0x2aa8f0
 void __stdcall hs_player_mark_flag(short function_index, long thread_index, bool initialize)
 {
@@ -9152,7 +9061,6 @@ void __stdcall hs_player_mark_flag(short function_index, long thread_index, bool
 
 extern s_hs_builtin_signature const g_hs_player_mark_flag_signature = { _hs_type_void, 0, hs_player_mark_flag, NULL, 4, { _hs_type_navpoint, _hs_type_unit, _hs_type_cutscene_flag, _hs_type_real } };
 
-/* 637: void (navpoint, unit, object, real) */
 // @retail 0x2aa970
 void __stdcall hs_player_mark_object(short function_index, long thread_index, bool initialize)
 {
@@ -9167,7 +9075,6 @@ void __stdcall hs_player_mark_object(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_player_mark_object_signature = { _hs_type_void, 0, hs_player_mark_object, NULL, 4, { _hs_type_navpoint, _hs_type_unit, _hs_type_object, _hs_type_real } };
 
-/* 638: void (navpoint, team, cutscene_flag, real) */
 // @retail 0x2aa9f0
 void __stdcall hs_team_mark_flag(short function_index, long thread_index, bool initialize)
 {
@@ -9182,7 +9089,6 @@ void __stdcall hs_team_mark_flag(short function_index, long thread_index, bool i
 
 extern s_hs_builtin_signature const g_hs_team_mark_flag_signature = { _hs_type_void, 0, hs_team_mark_flag, NULL, 4, { _hs_type_navpoint, _hs_type_team, _hs_type_cutscene_flag, _hs_type_real } };
 
-/* 639: void (navpoint, team, object, real) */
 // @retail 0x2aaa50
 void __stdcall hs_team_mark_object(short function_index, long thread_index, bool initialize)
 {
@@ -9197,7 +9103,7 @@ void __stdcall hs_team_mark_object(short function_index, long thread_index, bool
 
 extern s_hs_builtin_signature const g_hs_team_mark_object_signature = { _hs_type_void, 0, hs_team_mark_object, NULL, 4, { _hs_type_navpoint, _hs_type_team, _hs_type_object, _hs_type_real } };
 
-/* 640: void (unit, cutscene_flag) */
+/* [640-643] Removing a waypoint requires the same target and target kind used to create it. */
 // @retail 0x2aaab0
 void __stdcall hs_player_unmark_flag(short function_index, long thread_index, bool initialize)
 {
@@ -9216,7 +9122,6 @@ void __stdcall hs_player_unmark_flag(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_player_unmark_flag_signature = { _hs_type_void, 0, hs_player_unmark_flag, NULL, 2, { _hs_type_unit, _hs_type_cutscene_flag } };
 
-/* 641: void (unit, object) */
 // @retail 0x2aab10
 void __stdcall hs_player_unmark_object(short function_index, long thread_index, bool initialize)
 {
@@ -9231,7 +9136,6 @@ void __stdcall hs_player_unmark_object(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_player_unmark_object_signature = { _hs_type_void, 0, hs_player_unmark_object, NULL, 2, { _hs_type_unit, _hs_type_object } };
 
-/* 642: void (team, cutscene_flag) */
 // @retail 0x2aab70
 void __stdcall hs_team_unmark_flag(short function_index, long thread_index, bool initialize)
 {
@@ -9246,7 +9150,6 @@ void __stdcall hs_team_unmark_flag(short function_index, long thread_index, bool
 
 extern s_hs_builtin_signature const g_hs_team_unmark_flag_signature = { _hs_type_void, 0, hs_team_unmark_flag, NULL, 2, { _hs_type_team, _hs_type_cutscene_flag } };
 
-/* 643: void (team, object) */
 // @retail 0x2aabc0
 void __stdcall hs_team_unmark_object(short function_index, long thread_index, bool initialize)
 {
@@ -9261,7 +9164,8 @@ void __stdcall hs_team_unmark_object(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_team_unmark_object_signature = { _hs_type_void, 0, hs_team_unmark_object, NULL, 2, { _hs_type_team, _hs_type_object } };
 
-/* 651: void (real, real, real) */
+/* [651, 652] Camera shake has separate translation and rotation.
+   The rotation arguments are yaw, pitch and roll in degrees. */
 // @retail 0x2aac10
 void __stdcall hs_camera_shake_set_translation(short function_index, long thread_index, bool initialize)
 {
@@ -9283,7 +9187,6 @@ inline void point_timer_set_angles(real yaw, real pitch, real roll)
 	g_camera_effects_globals->angles[2] = roll * DEGREES_TO_RADIANS;
 }
 
-/* 652: void (real, real, real) */
 // @retail 0x2aac70
 void __stdcall hs_camera_shake_set_rotation(short function_index, long thread_index, bool initialize)
 {
@@ -9304,7 +9207,7 @@ inline void rumble_set_shake_motors(real a, real b)
 	g_rumble_state->shake_right_motor = b;
 }
 
-/* 653: void (real, real) */
+/* [653] The two values drive the left and right controller motors during camera shake. */
 // @retail 0x2aace0
 void __stdcall hs_camera_shake_set_rumble(short function_index, long thread_index, bool initialize)
 {
@@ -9329,7 +9232,8 @@ inline void point_timer_set_value(long value, real seconds)
 	g_camera_effects_globals->fade_duration_ticks = ticks;
 }
 
-/* 654: void (real, real) */
+/* [654, 655] Starting a shake sets its strength and fade time.
+   Both fades take seconds and run in game ticks. */
 // @retail 0x2aad30
 void __stdcall hs_camera_shake_fade_in(short function_index, long thread_index, bool initialize)
 {
@@ -9344,7 +9248,6 @@ void __stdcall hs_camera_shake_fade_in(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_camera_shake_start_signature = { _hs_type_void, 0, hs_camera_shake_fade_in, NULL, 2, { _hs_type_real, _hs_type_real } };
 
-/* 655: void (real) */
 // @retail 0x2aadb0
 void __stdcall hs_camera_shake_fade_out(short function_index, long thread_index, bool initialize)
 {
@@ -9363,7 +9266,8 @@ void __stdcall hs_camera_shake_fade_out(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_camera_shake_stop_signature = { _hs_type_void, 0, hs_camera_shake_fade_out, NULL, 1, { _hs_type_real } };
 
-/* 664: void () */
+/* [664-666] Clearing the HUD affects all message queues. Tutorial messages
+   require tutorials to be enabled. The timed message countdown includes the fade. */
 // @retail 0x2aae20
 void __stdcall hs_hud_clear_messages(short function_index, long thread_index, bool initialize)
 {
@@ -9373,7 +9277,6 @@ void __stdcall hs_hud_clear_messages(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_hud_clear_messages_signature = { _hs_type_void, 0, hs_hud_clear_messages, NULL, 0 };
 
-/* 665: void (hud_text_notice) */
 // @retail 0x2aae40
 void __stdcall hs_hud_set_tutorial(short function_index, long thread_index, bool initialize)
 {
@@ -9388,7 +9291,6 @@ void __stdcall hs_hud_set_tutorial(short function_index, long thread_index, bool
 
 extern s_hs_builtin_signature const g_hs_hud_set_tutorial_signature = { _hs_type_void, 0, hs_hud_set_tutorial, NULL, 1, { _hs_type_hud_message } };
 
-/* 666: void (hud_text_notice) */
 // @retail 0x2aae90
 void __stdcall hs_hud_start_message(short function_index, long thread_index, bool initialize)
 {
@@ -9403,7 +9305,8 @@ void __stdcall hs_hud_start_message(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_hud_start_message_signature = { _hs_type_void, 0, hs_hud_start_message, NULL, 1, { _hs_type_hud_message } };
 
-/* 667: void (short, short) */
+/* [667, 668] Both times use minutes and seconds. Starting the countdown
+   also enables and unpauses it. The secondary time is stored separately. */
 // @retail 0x2aaee0
 void __stdcall hs_hud_start_timer(short function_index, long thread_index, bool initialize)
 {
@@ -9418,7 +9321,6 @@ void __stdcall hs_hud_start_timer(short function_index, long thread_index, bool 
 
 extern s_hs_builtin_signature const g_hs_hud_timer_start_signature = { _hs_type_void, 0, hs_hud_start_timer, NULL, 2, { _hs_type_short_integer, _hs_type_short_integer } };
 
-/* 668: void (short, short) */
 // @retail 0x2aaf30
 void __stdcall hs_hud_set_secondary_time(short function_index, long thread_index, bool initialize)
 {
@@ -9442,7 +9344,8 @@ __forceinline void hud_set_position(short x, short y, short corner)
 	((s_hud_state_view *)g_hud_state)->timer.corner13a4 = PIN(corner, 0, 4);
 }
 
-/* 669: void (short, short, hud_corner) */
+/* [669] Positions the timer by horizontal and vertical offsets from a corner.
+   The corner index is limited to 0 through 4. */
 // @retail 0x2aaf90
 void __stdcall hs_hud_position_timer(short function_index, long thread_index, bool initialize)
 {
@@ -9457,7 +9360,8 @@ void __stdcall hs_hud_position_timer(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_hud_timer_position_signature = { _hs_type_void, 0, hs_hud_position_timer, NULL, 3, { _hs_type_short_integer, _hs_type_short_integer, _hs_type_hud_corner } };
 
-/* 670: void (boolean) */
+/* [670, 671] Enabling the countdown and pausing it are independent.
+   A pause stores the remaining ticks so the same start time can be used on resumption. */
 // @retail 0x2ab010
 void __stdcall hs_hud_enable_timer(short function_index, long thread_index, bool initialize)
 {
@@ -9472,7 +9376,6 @@ void __stdcall hs_hud_enable_timer(short function_index, long thread_index, bool
 
 extern s_hs_builtin_signature const g_hs_hud_timer_enable_signature = { _hs_type_void, 0, hs_hud_enable_timer, NULL, 1, { _hs_type_boolean } };
 
-/* 671: void (boolean) */
 // @retail 0x2ab060
 void __stdcall hs_hud_pause_timer(short function_index, long thread_index, bool initialize)
 {
@@ -9487,13 +9390,14 @@ void __stdcall hs_hud_pause_timer(short function_index, long thread_index, bool 
 
 extern s_hs_builtin_signature const g_hs_hud_timer_pause_signature = { _hs_type_void, 0, hs_hud_pause_timer, NULL, 1, { _hs_type_boolean } };
 
-/* the ticks left on the hud's script timer */
+/* The running timer can go below zero once the elapsed game ticks exceed the duration. */
 static inline short hud_timer_ticks_left(const s_hud_timer_view *timer)
 {
 	return timer->ticks139c - (short)(g_game_time_globals->game_time - timer->time1398);
 }
 
-/* 672: short () */
+/* [672] A disabled countdown reports zero. The timer returns NONE
+   unchanged and converts other results to ticks at 30 per second. */
 // @retail 0x2ab0a0
 void __stdcall hs_hud_timer_remaining(short function_index, long thread_index, bool initialize)
 {
@@ -9520,8 +9424,8 @@ void __stdcall hs_hud_timer_remaining(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_hud_timer_remaining_signature = { _hs_type_short_integer, 0, hs_hud_timer_remaining, NULL, 0 };
 
-/* the evaluator of the script functions that do nothing in this build (68
-   and some 300 others share it) */
+/* [68] This evaluator serves 297 entries. It returns zero without
+   evaluating arguments, even when the signature lists them. */
 // @retail 0x2ab130
 void __stdcall hs_evaluate_no_operation(short function_index, long thread_index, bool initialize)
 {
@@ -9530,7 +9434,7 @@ void __stdcall hs_evaluate_no_operation(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_44b588 = { _hs_type_void, 0, hs_evaluate_no_operation, NULL, 0 };
 
-/* 704: void (short, real) */
+/* [704] The effect has four color channels numbered 0 through 3. Other indices have no effect. */
 // @retail 0x2ab140
 void __stdcall hs_effect_set_channel_scale(short function_index, long thread_index, bool initialize)
 {
@@ -9551,7 +9455,7 @@ void __stdcall hs_effect_set_channel_scale(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_effect_channel_scale_signature = { _hs_type_void, 0, hs_effect_set_channel_scale, NULL, 2, { _hs_type_short_integer, _hs_type_real } };
 
-/* 705: void (boolean) */
+/* [705] First use clears the current parameters. Later calls can reuse them by passing false. */
 // @retail 0x2ab1a0
 void __stdcall hs_effect_begin(short function_index, long thread_index, bool initialize)
 {
@@ -9575,7 +9479,8 @@ void __stdcall hs_effect_begin(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_effect_begin_signature = { _hs_type_void, 0, hs_effect_begin, NULL, 1, { _hs_type_boolean } };
 
-/* 706: void (real, real, real, real, real, real, real) */
+/* [706] A focus distance separates near and far blur. Each layer takes an initial value,
+   a target and a duration in seconds. A negative duration leaves that layer alone. */
 // @retail 0x2ab210
 void __stdcall hs_effect_start_depth_blur(short function_index, long thread_index, bool initialize)
 {
@@ -9602,7 +9507,7 @@ inline void timed_effect_start_fade(real seconds, real value)
 	}
 }
 
-/* 707: void (real) */
+/* [707, 708] Fades the saved frame over the given seconds on the frame clock. The default exponent is 1. */
 // @retail 0x2ab270
 void __stdcall hs_effect_fade_saved_frame(short function_index, long thread_index, bool initialize)
 {
@@ -9617,7 +9522,6 @@ void __stdcall hs_effect_fade_saved_frame(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_effect_frame_fade_signature = { _hs_type_void, 0, hs_effect_fade_saved_frame, NULL, 1, { _hs_type_real } };
 
-/* 708: void (real, real) */
 // @retail 0x2ab2f0
 void __stdcall hs_effect_fade_with_exponent(short function_index, long thread_index, bool initialize)
 {
@@ -9632,7 +9536,7 @@ void __stdcall hs_effect_fade_with_exponent(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_effect_fade_exponent_signature = { _hs_type_void, 0, hs_effect_fade_with_exponent, NULL, 2, { _hs_type_real, _hs_type_real } };
 
-/* 709: void () */
+/* [709] Clears timed effects and marks the screen copy in render target 18 for release. */
 // @retail 0x2ab370
 void __stdcall hs_effect_reset(short function_index, long thread_index, bool initialize)
 {
@@ -9648,7 +9552,7 @@ void __stdcall hs_effect_reset(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_effect_reset_signature = { _hs_type_void, 0, hs_effect_reset, NULL, 0 };
 
-/* 710: void (real) */
+/* [710, 711] A clip distance of zero keeps the usual near or far limit. */
 // @retail 0x2ab3b0
 void __stdcall hs_effect_set_near_depth(short function_index, long thread_index, bool initialize)
 {
@@ -9665,7 +9569,6 @@ void __stdcall hs_effect_set_near_depth(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_effect_near_depth_signature = { _hs_type_void, 0, hs_effect_set_near_depth, NULL, 1, { _hs_type_real } };
 
-/* 711: void (real) */
 // @retail 0x2ab400
 void __stdcall hs_effect_set_far_depth(short function_index, long thread_index, bool initialize)
 {
@@ -9695,7 +9598,8 @@ inline void timed_effect_start_blend(real a, real b, real seconds)
 	}
 }
 
-/* 712: void (real, real, real) */
+/* [712] Starts a blend between two values.
+   The last argument gives the duration in seconds on the frame clock. */
 // @retail 0x2ab450
 void __stdcall hs_effect_start_blend(short function_index, long thread_index, bool initialize)
 {
@@ -9710,7 +9614,8 @@ void __stdcall hs_effect_start_blend(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_effect_start_blend_signature = { _hs_type_void, 0, hs_effect_start_blend, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
 
-/* 713: void (bitmap) */
+/* [713, 714] Selecting a bitmap enables it if the tag has type 2 and contains an image.
+   A script can also enable the previously selected bitmap. */
 // @retail 0x2ab4e0
 void __stdcall hs_effect_set_bitmap(short function_index, long thread_index, bool initialize)
 {
@@ -9725,7 +9630,6 @@ void __stdcall hs_effect_set_bitmap(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_effect_set_bitmap_signature = { _hs_type_void, 0, hs_effect_set_bitmap, NULL, 1, { _hs_type_bitmap } };
 
-/* 714: void () */
 // @retail 0x2ab520
 void __stdcall hs_effect_enable_bitmap(short function_index, long thread_index, bool initialize)
 {
@@ -9754,7 +9658,8 @@ inline void timed_effect_set_colors(real red0, real green0, real blue0, real alp
 	}
 }
 
-/* 715: void (real, real, real, real, real, real, real, real) */
+/* [715, 716] The custom colors each take red, green, blue and alpha in that order.
+   Disabling them keeps both colors stored. */
 // @retail 0x2ab540
 void __stdcall hs_effect_set_colors(short function_index, long thread_index, bool initialize)
 {
@@ -9769,7 +9674,6 @@ void __stdcall hs_effect_set_colors(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_effect_set_colors_signature = { _hs_type_void, 0, hs_effect_set_colors, NULL, 8, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
 
-/* 716: void () */
 // @retail 0x2ab600
 void __stdcall hs_effect_disable_colors(short function_index, long thread_index, bool initialize)
 {
@@ -9781,7 +9685,7 @@ void __stdcall hs_effect_disable_colors(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_effect_disable_colors_signature = { _hs_type_void, 0, hs_effect_disable_colors, NULL, 0 };
 
-/* 718: void (boolean, boolean) */
+/* [718] The first argument sets g_4b72b0 and the second sets g_4b72b1. */
 // @retail 0x2ab670
 void __stdcall function_2ab670(short function_index, long thread_index, bool initialize)
 {
@@ -9797,8 +9701,8 @@ void __stdcall function_2ab670(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_set_paired_flags_signature = { _hs_type_void, 0, function_2ab670, NULL, 2, { _hs_type_boolean, _hs_type_boolean } };
 
-/* the evaluator of the script functions with arguments that do nothing in
-   this build (27, 81, 300, 319, 323, 579, 719, 723 and 781 share it) */
+/* [27, 81, 300, 319, 323, 579, 719, 723, 781] These calls discard their
+   inputs after evaluation, so argument expressions still take effect. */
 // @retail 0x2ab6c0
 void __stdcall hs_evaluate_discard_evaluated_inputs(short function_index, long thread_index, bool initialize)
 {
@@ -9810,7 +9714,8 @@ void __stdcall hs_evaluate_discard_evaluated_inputs(short function_index, long t
 
 extern s_hs_builtin_signature const g_hs_discard_string_signature = { _hs_type_void, 0, hs_evaluate_discard_evaluated_inputs, NULL, 1, { _hs_type_string } };
 
-/* 726: void (boolean) */
+/* [726, 727] Inverted look belongs to the first local player.
+   Changing it requests a profile save. The query returns false without a controller. */
 // @retail 0x2ab700
 void __stdcall hs_player_invert_look(short function_index, long thread_index, bool initialize)
 {
@@ -9825,7 +9730,6 @@ void __stdcall hs_player_invert_look(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_player_invert_look_signature = { _hs_type_void, 0, hs_player_invert_look, NULL, 1, { _hs_type_boolean } };
 
-/* 727: boolean () */
 // @retail 0x2ab740
 void __stdcall hs_player_is_look_inverted(short function_index, long thread_index, bool initialize)
 {
@@ -9836,7 +9740,7 @@ void __stdcall hs_player_is_look_inverted(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_is_look_inverted_signature = { _hs_type_boolean, 0, hs_player_is_look_inverted, NULL, 0 };
 
-/* 729: long (short) */
+/* [729] The player slot selects a saved campaign level. The result defaults to level 1. */
 // @retail 0x2ab760
 void __stdcall hs_player_selected_level(short function_index, long thread_index, bool initialize)
 {
@@ -9848,7 +9752,8 @@ void __stdcall hs_player_selected_level(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_player_selected_level_signature = { _hs_type_long_integer, 0, hs_player_selected_level, NULL, 1, { _hs_type_short_integer } };
 
-/* 750: void () */
+/* [750-752] The five objectives use states 0 for hidden, 1 for visible and 2 for complete.
+   Revealing or completing objectives includes the supplied index. Only indices 0 through 4 are valid. */
 // @retail 0x2ab7a0
 void __stdcall hs_objectives_reset(short function_index, long thread_index, bool initialize)
 {
@@ -9860,7 +9765,6 @@ extern s_hs_builtin_signature const g_hs_objectives_reset_signature = { _hs_type
 
 void mission_objectives_reveal_through(long index);
 
-/* 751: void (long_integer) */
 // @retail 0x2ab7d0
 void __stdcall hs_objectives_reveal_through(short function_index, long thread_index, bool initialize)
 {
@@ -9875,7 +9779,6 @@ void __stdcall hs_objectives_reveal_through(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_objectives_reveal_through_signature = { _hs_type_void, 0, hs_objectives_reveal_through, NULL, 1, { _hs_type_long_integer } };
 
-/* 752: void (long) */
 // @retail 0x2ab810
 void __stdcall hs_objectives_complete_through(short function_index, long thread_index, bool initialize)
 {
@@ -9895,7 +9798,7 @@ void __stdcall hs_objectives_complete_through(short function_index, long thread_
 
 extern s_hs_builtin_signature const g_hs_objectives_complete_through_signature = { _hs_type_void, 0, hs_objectives_complete_through, NULL, 1, { _hs_type_long_integer } };
 
-/* 753: void (boolean) */
+/* [753] A true argument suppresses controller feedback while leaving input available. */
 // @retail 0x2ab880
 void __stdcall hs_disable_controller_rumble(short function_index, long thread_index, bool initialize)
 {
@@ -9913,7 +9816,7 @@ extern s_hs_builtin_signature const g_hs_disable_controller_rumble_signature = {
 bool attract_mode_movie_path(char *path, char const *name);
 void bink_playback_open_movie(char const *name, dword flags);
 
-/* 779: void () plays the credits movie */
+/* [779] Plays the credits movie if the game can find its path. */
 // @retail 0x2ab8c0
 void __stdcall hs_movie_play_credits(short function_index, long thread_index, bool initialize)
 {
@@ -9927,7 +9830,7 @@ void __stdcall hs_movie_play_credits(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_movie_play_credits_signature = { _hs_type_void, 0, hs_movie_play_credits, NULL, 0 };
 
-/* 780: long_integer () */
+/* [780] Returns the time left in the movie in ticks at 30 per second, or zero without an open movie. */
 // @retail 0x2ab910
 void __stdcall hs_movie_ticks_remaining(short function_index, long thread_index, bool initialize)
 {
@@ -9936,7 +9839,7 @@ void __stdcall hs_movie_ticks_remaining(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_movie_ticks_remaining_signature = { _hs_type_long_integer, 0, hs_movie_ticks_remaining, NULL, 0 };
 
-/* stops an interpolator; retail function not identified */
+/* Stops a named interpolator without losing its current value and returns its index or NONE. */
 inline long interpolator_stop(long name)
 {
 	long index = NONE;
@@ -9946,9 +9849,10 @@ inline long interpolator_stop(long name)
 	return index;
 }
 
-long object_list_from_children(long object_index, long definition_index); /* object_children_list.cpp */
+long object_list_from_children(long object_index, long definition_index);
 
-/* 836: object_list (object, object_definition) */
+/* [836] Lists descendants of the supplied object, excluding the object itself.
+   A definition of NONE accepts all descendants. */
 // @retail 0x2ab980
 void __stdcall hs_object_list_children(short function_index, long thread_index, bool initialize)
 {
@@ -9962,7 +9866,7 @@ void __stdcall hs_object_list_children(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_object_list_children_signature = { _hs_type_object_list, 0, hs_object_list_children, NULL, 2, { _hs_type_object, _hs_type_object_definition } };
 
-/* sets an interpolator's value; retail function not identified */
+/* Setting a value also activates the interpolator. A missing name gives NONE. */
 inline long interpolator_set(long name, real value)
 {
 	long index = NONE;
@@ -9975,7 +9879,8 @@ inline long interpolator_set(long name, real value)
 	return index;
 }
 
-/* 847: long_integer (string_handle, real, real) */
+/* [847, 848] Moves a named interpolator toward a target over the given seconds.
+   The eased version follows a cosine curve. Both return the index or NONE. */
 // @retail 0x2ab9c0
 void __stdcall hs_interpolator_start(short function_index, long thread_index, bool initialize)
 {
@@ -9989,7 +9894,6 @@ void __stdcall hs_interpolator_start(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_interpolator_start_signature = { _hs_type_long_integer, 0, hs_interpolator_start, NULL, 3, { _hs_type_string_id, _hs_type_real, _hs_type_real } };
 
-/* 848: long_integer (string_handle, real, real) */
 // @retail 0x2aba10
 void __stdcall hs_interpolator_start_eased(short function_index, long thread_index, bool initialize)
 {
@@ -10003,7 +9907,8 @@ void __stdcall hs_interpolator_start_eased(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_interpolator_start_eased_signature = { _hs_type_long_integer, 0, hs_interpolator_start_eased, NULL, 3, { _hs_type_string_id, _hs_type_real, _hs_type_real } };
 
-/* 849: long_integer (string_handle) */
+/* [849, 850] Resuming shifts both endpoint times by the pause
+   length so the interpolation continues where it stopped. */
 // @retail 0x2aba60
 void __stdcall hs_interpolator_stop(short function_index, long thread_index, bool initialize)
 {
@@ -10017,7 +9922,6 @@ void __stdcall hs_interpolator_stop(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_interpolator_stop_signature = { _hs_type_long_integer, 0, hs_interpolator_stop, NULL, 1, { _hs_type_string_id } };
 
-/* 850: long_integer (string_handle) */
 // @retail 0x2abac0
 void __stdcall hs_interpolator_resume(short function_index, long thread_index, bool initialize)
 {
@@ -10031,7 +9935,8 @@ void __stdcall hs_interpolator_resume(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_interpolator_resume_signature = { _hs_type_long_integer, 0, hs_interpolator_resume, NULL, 1, { _hs_type_string_id } };
 
-/* 851: boolean (string_handle); 852: boolean (string_handle) */
+/* [851, 852] Both tests always return false.
+   A successful lookup still remembers the name for the next toggle. */
 // @retail 0x2abb00
 void __stdcall hs_interpolator_is_defined(short function_index, long thread_index, bool initialize)
 {
@@ -10048,7 +9953,7 @@ void __stdcall hs_interpolator_is_defined(short function_index, long thread_inde
 extern s_hs_builtin_signature const g_hs_interpolator_is_defined_signature = { _hs_type_boolean, 0, hs_interpolator_is_defined, NULL, 1, { _hs_type_string_id } };
 extern s_hs_builtin_signature const g_hs_interpolator_is_defined_alias = { _hs_type_boolean, 0, hs_interpolator_is_defined, NULL, 1, { _hs_type_string_id } };
 
-/* 853: long_integer (string_handle, real) */
+/* [853] Sets the current value immediately and returns the interpolator index or NONE. */
 // @retail 0x2abb50
 void __stdcall hs_interpolator_set_value(short function_index, long thread_index, bool initialize)
 {
@@ -10065,7 +9970,8 @@ extern s_hs_builtin_signature const g_hs_interpolator_set_value_signature = { _h
 
 real scenario_ramp_current_value(long name, bool flag);
 
-/* 854: real (string_handle, boolean) */
+/* [854-856] For the current, starting or target value, passing true
+   applies the interpolator's function. A missing name gives zero. */
 // @retail 0x2abbc0
 void __stdcall hs_interpolator_current_value(short function_index, long thread_index, bool initialize)
 {
@@ -10096,7 +10002,6 @@ inline real scenario_ramp_initial_output(long name, bool flag)
 	return value;
 }
 
-/* 855: real (string_handle, boolean) */
 // @retail 0x2abc10
 void __stdcall hs_interpolator_start_value(short function_index, long thread_index, bool initialize)
 {
@@ -10127,7 +10032,6 @@ inline real interpolator_get_target_value(long name, bool flag)
 	return value;
 }
 
-/* 856: real (string_handle, boolean) */
 // @retail 0x2abca0
 void __stdcall hs_interpolator_target_value(short function_index, long thread_index, bool initialize)
 {
@@ -10144,7 +10048,8 @@ void __stdcall hs_interpolator_target_value(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_interpolator_target_value_signature = { _hs_type_real, 0, hs_interpolator_target_value, NULL, 2, { _hs_type_string_id, _hs_type_boolean } };
 
-/* 857: real (string_handle) */
+/* [857, 858] Accumulated input and progress are separate. Progress measures
+   elapsed time as a fraction of the duration and includes easing when enabled. */
 // @retail 0x2abd30
 void __stdcall hs_interpolator_accumulated_input(short function_index, long thread_index, bool initialize)
 {
@@ -10158,7 +10063,6 @@ extern s_hs_builtin_signature const g_hs_interpolator_accumulated_input_signatur
 
 real scenario_ramp_progress(long name);
 
-/* 858: real (string_handle) */
 // @retail 0x2abd80
 void __stdcall hs_interpolator_progress(short function_index, long thread_index, bool initialize)
 {
@@ -10174,7 +10078,7 @@ void __stdcall hs_interpolator_progress(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_interpolator_progress_signature = { _hs_type_real, 0, hs_interpolator_progress, NULL, 1, { _hs_type_string_id } };
 
-/* 859: real (string_handle) */
+/* [859, 860] Start and end times use game time in seconds. A missing interpolator gives zero. */
 // @retail 0x2abdd0
 void __stdcall hs_interpolator_start_time(short function_index, long thread_index, bool initialize)
 {
@@ -10186,7 +10090,6 @@ void __stdcall hs_interpolator_start_time(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_interpolator_start_time_signature = { _hs_type_real, 0, hs_interpolator_start_time, NULL, 1, { _hs_type_string_id } };
 
-/* 860: real (string_handle) */
 // @retail 0x2abe20
 void __stdcall hs_interpolator_end_time(short function_index, long thread_index, bool initialize)
 {
@@ -10212,7 +10115,8 @@ inline real interpolator_convert_value(long name, real value_in, bool flag)
 	return value;
 }
 
-/* 861: real (string_handle, real, boolean) */
+/* [861] Passes the supplied value through the named function only if requested.
+   A missing name gives zero either way. */
 // @retail 0x2abe70
 void __stdcall hs_interpolator_convert_value(short function_index, long thread_index, bool initialize)
 {
@@ -10231,7 +10135,8 @@ extern s_hs_builtin_signature const g_hs_interpolator_convert_value_signature = 
 
 real scenario_ramp_value_at_fraction(long name, real value, bool flag);
 
-/* 862: real (string_handle, real, boolean) */
+/* [862-864] Samples the ramp at a fraction of its duration, an absolute game time or a delay from
+   its current time. Times are in seconds. A true final argument applies the function to the sample. */
 // @retail 0x2abf00
 void __stdcall hs_interpolator_at_fraction(short function_index, long thread_index, bool initialize)
 {
@@ -10249,7 +10154,6 @@ extern s_hs_builtin_signature const g_hs_interpolator_at_fraction_signature = { 
 
 real scenario_ramp_value_at_time(long name, real value, bool flag);
 
-/* 863: real (string_handle, real, boolean) */
 // @retail 0x2abf60
 void __stdcall hs_interpolator_at_time(short function_index, long thread_index, bool initialize)
 {
@@ -10267,7 +10171,6 @@ extern s_hs_builtin_signature const g_hs_interpolator_at_time_signature = { _hs_
 
 real scenario_ramp_value_after(long name, real value, bool flag);
 
-/* 864: real (string_handle, real, boolean) */
 // @retail 0x2abfc0
 void __stdcall hs_interpolator_after_delay(short function_index, long thread_index, bool initialize)
 {
@@ -10283,7 +10186,7 @@ void __stdcall hs_interpolator_after_delay(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_interpolator_after_delay_signature = { _hs_type_real, 0, hs_interpolator_after_delay, NULL, 3, { _hs_type_string_id, _hs_type_real, _hs_type_boolean } };
 
-/* 865: void () */
+/* [865, 866] Resuming all interpolators shifts the times of only the ones that were stopped. */
 // @retail 0x2ac020
 void __stdcall hs_interpolators_stop_all(short function_index, long thread_index, bool initialize)
 {
@@ -10293,7 +10196,6 @@ void __stdcall hs_interpolators_stop_all(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_interpolators_stop_all_signature = { _hs_type_void, 0, hs_interpolators_stop_all, NULL, 0 };
 
-/* 866: void () */
 // @retail 0x2ac040
 void __stdcall hs_interpolators_resume_all(short function_index, long thread_index, bool initialize)
 {
@@ -10303,7 +10205,8 @@ void __stdcall hs_interpolators_resume_all(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_interpolators_resume_all_signature = { _hs_type_void, 0, hs_interpolators_resume_all, NULL, 0 };
 
-/* 867: void () */
+/* [867] Moves the last interpolator looked up to 1 if its value
+   is below 0.5, or to 0 otherwise. The change takes two seconds. */
 // @retail 0x2ac060
 void __stdcall hs_interpolator_toggle_last(short function_index, long thread_index, bool initialize)
 {
@@ -10313,7 +10216,8 @@ void __stdcall hs_interpolator_toggle_last(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_interpolator_toggle_last_signature = { _hs_type_void, 0, hs_interpolator_toggle_last, NULL, 0 };
 
-/* 869: void (real) */
+/* [869-871] Fade times are in seconds, with a minimum of 0.0001.
+   The strength command takes the duration first and the target strength second. */
 // @retail 0x2ac080
 void __stdcall hs_weather_fade_in(short function_index, long thread_index, bool initialize)
 {
@@ -10328,7 +10232,6 @@ void __stdcall hs_weather_fade_in(short function_index, long thread_index, bool 
 
 extern s_hs_builtin_signature const g_hs_weather_fade_in_signature = { _hs_type_void, 0, hs_weather_fade_in, NULL, 1, { _hs_type_real } };
 
-/* 870: void (real) */
 // @retail 0x2ac0c0
 void __stdcall hs_weather_fade_out(short function_index, long thread_index, bool initialize)
 {
@@ -10343,7 +10246,6 @@ void __stdcall hs_weather_fade_out(short function_index, long thread_index, bool
 
 extern s_hs_builtin_signature const g_hs_weather_fade_out_signature = { _hs_type_void, 0, hs_weather_fade_out, NULL, 1, { _hs_type_real } };
 
-/* 871: void (real, real) */
 // @retail 0x2ac100
 void __stdcall hs_weather_set_strength(short function_index, long thread_index, bool initialize)
 {
@@ -10358,7 +10260,8 @@ void __stdcall hs_weather_set_strength(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_weather_set_strength_signature = { _hs_type_void, 0, hs_weather_set_strength, NULL, 2, { _hs_type_real, _hs_type_real } };
 
-/* 873: void (object, string_handle, string_handle) */
+/* [873] Attaches a new weapon at the supplied object and weapon markers.
+   The first local player with a living unit supplies the preferred weapon type. */
 // @retail 0x2ac150
 void __stdcall hs_object_attach_player_weapon(short function_index, long thread_index, bool initialize)
 {
@@ -10375,7 +10278,8 @@ extern s_hs_builtin_signature const g_hs_attach_player_weapon_signature = { _hs_
 
 void object_children_reattach(long object_index, long a, long b, long c);
 
-/* 874: void (object, string_handle, string_handle, string_handle) */
+/* [874] Moves children from the first marker's node to
+   the second marker, using the third marker on each child. */
 // @retail 0x2ac1a0
 void __stdcall hs_object_reattach_children(short function_index, long thread_index, bool initialize)
 {
@@ -10390,7 +10294,7 @@ void __stdcall hs_object_reattach_children(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_object_reattach_children_signature = { _hs_type_void, 0, hs_object_reattach_children, NULL, 4, { _hs_type_object, _hs_type_string_id, _hs_type_string_id, _hs_type_string_id } };
 
-/* 875: void (boolean) */
+/* [875] Controls ground spray from vehicles with a driver. */
 // @retail 0x2ac1f0
 void __stdcall hs_vehicle_enable_spray(short function_index, long thread_index, bool initialize)
 {
@@ -10407,7 +10311,8 @@ extern s_hs_builtin_signature const g_hs_vehicle_enable_spray_signature = { _hs_
 
 void hud_message_show_once(long value);
 
-/* 876: void (long_integer) */
+/* [876, 877] Showing a message once also enables its campaign modifier.
+   The query accepts indices 0 through 14 and returns false outside the campaign. */
 // @retail 0x2ac230
 void __stdcall hs_hud_show_message_once(short function_index, long thread_index, bool initialize)
 {
@@ -10422,7 +10327,6 @@ void __stdcall hs_hud_show_message_once(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_hud_message_once_signature = { _hs_type_void, 0, hs_hud_show_message_once, NULL, 1, { _hs_type_long_integer } };
 
-/* 877: boolean (long) */
 // @retail 0x2ac270
 void __stdcall hs_hud_has_shown_message(short function_index, long thread_index, bool initialize)
 {
@@ -10441,7 +10345,6 @@ extern s_hs_builtin_signature const g_hs_hud_message_shown_signature = { _hs_typ
 struct s_sound_driver_volumes;
 void sound_driver_set_volumes(s_sound_driver_volumes const *volumes);
 
-/* retail function not identified */
 inline void looping_sound_set_volumes(real a, real b, real c, real d, long e, real f)
 {
 	s_looping_sound_globals *globals = g_object_looping_sound_globals;
@@ -10455,7 +10358,8 @@ inline void looping_sound_set_volumes(real a, real b, real c, real d, long e, re
 	sound_driver_set_volumes((s_sound_driver_volumes const *)globals->gains);
 }
 
-/* 878: void (real, real, real, real, long_integer, real) */
+/* [878] The sound driver limits each of the four gains to the range 0 to 1.
+   The last two arguments set the filter cutoff and gain. */
 // @retail 0x2ac2f0
 void __stdcall hs_sound_set_global_volumes(short function_index, long thread_index, bool initialize)
 {
@@ -10470,7 +10374,7 @@ void __stdcall hs_sound_set_global_volumes(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_sound_set_volumes_signature = { _hs_type_void, 0, hs_sound_set_global_volumes, NULL, 6, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_long_integer, _hs_type_real } };
 
-/* 879: void () */
+/* [879] Reloading the sound effects stops voice processing if it is running. */
 // @retail 0x2ac380
 void __stdcall hs_sound_reload_effects(short function_index, long thread_index, bool initialize)
 {
@@ -10480,7 +10384,7 @@ void __stdcall hs_sound_reload_effects(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_sound_reload_effects_signature = { _hs_type_void, 0, hs_sound_reload_effects, NULL, 0 };
 
-/* 880: void () */
+/* [880] Stage 4 allows a checkpoint to be saved during a cutscene. */
 // @retail 0x2ac3a0
 void __stdcall hs_checkpoint_request_during_cutscene(short function_index, long thread_index, bool initialize)
 {
@@ -10490,7 +10394,7 @@ void __stdcall hs_checkpoint_request_during_cutscene(short function_index, long 
 
 extern s_hs_builtin_signature const g_hs_cutscene_checkpoint_request_signature = { _hs_type_void, 0, hs_checkpoint_request_during_cutscene, NULL, 0 };
 
-/* 881: void () */
+/* [881] Requests a revert check for the cutscene. */
 // @retail 0x2ac3e0
 void __stdcall hs_cutscene_require_revert_check(short function_index, long thread_index, bool initialize)
 {
@@ -10500,7 +10404,7 @@ void __stdcall hs_cutscene_require_revert_check(short function_index, long threa
 
 extern s_hs_builtin_signature const g_hs_cutscene_revert_check_signature = { _hs_type_void, 0, hs_cutscene_require_revert_check, NULL, 0 };
 
-/* 882: void (boolean) */
+/* [882] Controls whether looping sounds can be heard during cutscenes. */
 // @retail 0x2ac400
 void __stdcall hs_sound_allow_cutscene_loops(short function_index, long thread_index, bool initialize)
 {
@@ -10515,7 +10419,7 @@ void __stdcall hs_sound_allow_cutscene_loops(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_sound_cutscene_loops_signature = { _hs_type_void, 0, hs_sound_allow_cutscene_loops, NULL, 1, { _hs_type_boolean } };
 
-/* 883: void (real) */
+/* [883] Limits the screen gamma setting to the range 0 to 5. */
 // @retail 0x2ac450
 void __stdcall hs_screen_set_gamma(short function_index, long thread_index, bool initialize)
 {
@@ -10536,7 +10440,8 @@ void structure_bsp_request_resources(short bsp_index, long index, bool sections)
 
 void render_model_request_resources(long render_model_index, long value);
 
-/* 884: void (render_model, long_integer) */
+/* [884] A section index of NONE requests every section of the model.
+   The request also covers bitmaps used by the model's shaders. */
 // @retail 0x2ac4b0
 void __stdcall hs_model_request_resources(short function_index, long thread_index, bool initialize)
 {
@@ -10551,7 +10456,8 @@ void __stdcall hs_model_request_resources(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_model_request_resources_signature = { _hs_type_void, 0, hs_model_request_resources, NULL, 2, { _hs_type_render_model, _hs_type_long_integer } };
 
-/* 885: void (level_section, long_integer, boolean) */
+/* [885, 886] These apply to the loaded structure only. The resource request selects a cluster or,
+   with the flag set, an instance definition. The color request selects a cluster. */
 // @retail 0x2ac500
 void __stdcall hs_structure_request_resources(short function_index, long thread_index, bool initialize)
 {
@@ -10568,7 +10474,6 @@ extern s_hs_builtin_signature const g_hs_structure_request_resources_signature =
 
 void lightmap_request_vertex_colors(short bsp_index, long cluster_index);
 
-/* 886: void (level_section, long_integer) */
 // @retail 0x2ac550
 void __stdcall hs_lightmap_request_vertex_colors(short function_index, long thread_index, bool initialize)
 {
@@ -10583,7 +10488,7 @@ void __stdcall hs_lightmap_request_vertex_colors(short function_index, long thre
 
 extern s_hs_builtin_signature const g_hs_lightmap_vertex_colors_signature = { _hs_type_void, 0, hs_lightmap_request_vertex_colors, NULL, 2, { _hs_type_structure_bsp, _hs_type_long_integer } };
 
-/* a bitmap tag's bitmaps (0x74 bytes each) */
+/* The bitmap tag stores its images in an array of 0x74-byte entries. */
 struct s_bitmap_data;
 
 struct s_bitmap_group_view
@@ -10595,7 +10500,7 @@ struct s_bitmap_group_view
 
 bool texture_cache_bitmap_request(s_bitmap_data *bitmap);
 
-/* 887: void (bitmap, long_integer) */
+/* [887] Requests one image from the tag. The caller must supply a valid image index. */
 // @retail 0x2ac5a0
 void __stdcall hs_bitmap_request_image(short function_index, long thread_index, bool initialize)
 {
@@ -10615,7 +10520,7 @@ void __stdcall hs_bitmap_request_image(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_bitmap_request_image_signature = { _hs_type_void, 0, hs_bitmap_request_image, NULL, 2, { _hs_type_bitmap, _hs_type_long_integer } };
 
-/* 888: long () */
+/* [888] This query always returns 55. */
 // @retail 0x2ac600
 void __stdcall function_2ac600(short function_index, long thread_index, bool initialize)
 {
@@ -10624,7 +10529,8 @@ void __stdcall function_2ac600(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_44f504 = { _hs_type_long_integer, 0, function_2ac600, NULL, 0 };
 
-/* 889: void (boolean) */
+/* [889, 890] Bloom overrides apply during cutscenes. The next bloom pass in
+   a cutscene handles a reset request by clearing and disabling the overrides. */
 // @retail 0x2ac620
 void __stdcall hs_bloom_enable_overrides(short function_index, long thread_index, bool initialize)
 {
@@ -10639,7 +10545,6 @@ void __stdcall hs_bloom_enable_overrides(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_bloom_enable_overrides_signature = { _hs_type_void, 0, hs_bloom_enable_overrides, NULL, 1, { _hs_type_boolean } };
 
-/* 890: void (boolean) */
 // @retail 0x2ac660
 void __stdcall hs_bloom_request_reset(short function_index, long thread_index, bool initialize)
 {
@@ -10654,7 +10559,8 @@ void __stdcall hs_bloom_request_reset(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_bloom_request_reset_signature = { _hs_type_void, 0, hs_bloom_request_reset, NULL, 1, { _hs_type_boolean } };
 
-/* 891: void (real) */
+/* [891-895] A value of -1 leaves a bloom setting unchanged by the script. The renderer limits
+   the pass count to nonnegative values and the other four settings to the range 0 to 1. */
 // @retail 0x2ac6b0
 void __stdcall hs_bloom_set_passes(short function_index, long thread_index, bool initialize)
 {
@@ -10669,7 +10575,6 @@ void __stdcall hs_bloom_set_passes(short function_index, long thread_index, bool
 
 extern s_hs_builtin_signature const g_hs_bloom_set_passes_signature = { _hs_type_void, 0, hs_bloom_set_passes, NULL, 1, { _hs_type_real } };
 
-/* 892: void (real) */
 // @retail 0x2ac700
 void __stdcall hs_bloom_set_distortion(short function_index, long thread_index, bool initialize)
 {
@@ -10684,7 +10589,6 @@ void __stdcall hs_bloom_set_distortion(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_bloom_set_distortion_signature = { _hs_type_void, 0, hs_bloom_set_distortion, NULL, 1, { _hs_type_real } };
 
-/* 893: void (real) */
 // @retail 0x2ac750
 void __stdcall hs_bloom_set_strength(short function_index, long thread_index, bool initialize)
 {
@@ -10699,7 +10603,6 @@ void __stdcall hs_bloom_set_strength(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_bloom_set_strength_signature = { _hs_type_void, 0, hs_bloom_set_strength, NULL, 1, { _hs_type_real } };
 
-/* 894: void (real) */
 // @retail 0x2ac7a0
 void __stdcall hs_bloom_set_falloff(short function_index, long thread_index, bool initialize)
 {
@@ -10714,7 +10617,6 @@ void __stdcall hs_bloom_set_falloff(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_bloom_set_falloff_signature = { _hs_type_void, 0, hs_bloom_set_falloff, NULL, 1, { _hs_type_real } };
 
-/* 895: void (real) */
 // @retail 0x2ac7f0
 void __stdcall hs_bloom_set_scale(short function_index, long thread_index, bool initialize)
 {
@@ -10729,7 +10631,8 @@ void __stdcall hs_bloom_set_scale(short function_index, long thread_index, bool 
 
 extern s_hs_builtin_signature const g_hs_bloom_set_scale_signature = { _hs_type_void, 0, hs_bloom_set_scale, NULL, 1, { _hs_type_real } };
 
-/* 896: void (boolean) */
+/* [896, 897] Source blending reduces bloom in bright areas.
+   Discarding the destination makes the result replace the view. */
 // @retail 0x2ac840
 void __stdcall hs_bloom_set_blending(short function_index, long thread_index, bool initialize)
 {
@@ -10744,7 +10647,6 @@ void __stdcall hs_bloom_set_blending(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_bloom_set_blending_signature = { _hs_type_void, 0, hs_bloom_set_blending, NULL, 1, { _hs_type_boolean } };
 
-/* 897: void (boolean) */
 // @retail 0x2ac890
 void __stdcall hs_bloom_set_preserve(short function_index, long thread_index, bool initialize)
 {
@@ -10759,7 +10661,7 @@ void __stdcall hs_bloom_set_preserve(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_bloom_set_preserve_signature = { _hs_type_void, 0, hs_bloom_set_preserve, NULL, 1, { _hs_type_boolean } };
 
-/* 898: void (boolean) */
+/* [898] The bloom reset clears flag1a. The bloom pass does not read it. */
 // @retail 0x2ac8e0
 void __stdcall function_2ac8e0(short function_index, long thread_index, bool initialize)
 {
@@ -10774,7 +10676,7 @@ void __stdcall function_2ac8e0(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_bloom_unused_flag_signature = { _hs_type_void, 0, function_2ac8e0, NULL, 1, { _hs_type_boolean } };
 
-/* 899: void (real) */
+/* [899, 900] The glow mask scale and blur offset default to 1 and 0.4. A value of -1 keeps the default. */
 // @retail 0x2ac930
 void __stdcall hs_bloom_set_alpha(short function_index, long thread_index, bool initialize)
 {
@@ -10789,7 +10691,6 @@ void __stdcall hs_bloom_set_alpha(short function_index, long thread_index, bool 
 
 extern s_hs_builtin_signature const g_hs_bloom_set_alpha_signature = { _hs_type_void, 0, hs_bloom_set_alpha, NULL, 1, { _hs_type_real } };
 
-/* 900: void (real) */
 // @retail 0x2ac980
 void __stdcall hs_bloom_set_offset(short function_index, long thread_index, bool initialize)
 {
@@ -10804,7 +10705,7 @@ void __stdcall hs_bloom_set_offset(short function_index, long thread_index, bool
 
 extern s_hs_builtin_signature const g_hs_bloom_set_offset_signature = { _hs_type_void, 0, hs_bloom_set_offset, NULL, 1, { _hs_type_real } };
 
-/* 901: void () */
+/* [901] Requests a three-frame wait for geometry and textures. Multiplayer skips the wait. */
 // @retail 0x2ac9d0
 void __stdcall hs_resources_request_wait(short function_index, long thread_index, bool initialize)
 {
@@ -10814,7 +10715,7 @@ void __stdcall hs_resources_request_wait(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_resources_request_wait_signature = { _hs_type_void, 0, hs_resources_request_wait, NULL, 0 };
 
-/* 902: void () */
+/* [902] Suppresses the sound environment refresh for one update. The update then clears the flag. */
 // @retail 0x2ac9f0
 void __stdcall hs_sound_skip_environment_refresh(short function_index, long thread_index, bool initialize)
 {
@@ -10824,7 +10725,8 @@ void __stdcall hs_sound_skip_environment_refresh(short function_index, long thre
 
 extern s_hs_builtin_signature const g_hs_sound_skip_refresh_signature = { _hs_type_void, 0, hs_sound_skip_environment_refresh, NULL, 0 };
 
-/* 906: void () */
+/* [906, 907] These switches control object shadows during cutscenes.
+   Outside a cutscene the shadow test always passes. */
 // @retail 0x2aca10
 void __stdcall hs_cutscene_disable_object_shadows(short function_index, long thread_index, bool initialize)
 {
@@ -10834,7 +10736,6 @@ void __stdcall hs_cutscene_disable_object_shadows(short function_index, long thr
 
 extern s_hs_builtin_signature const g_hs_cutscene_disable_shadows_signature = { _hs_type_void, 0, hs_cutscene_disable_object_shadows, NULL, 0 };
 
-/* 907: void () */
 // @retail 0x2aca30
 void __stdcall hs_cutscene_enable_object_shadows(short function_index, long thread_index, bool initialize)
 {
@@ -10844,7 +10745,7 @@ void __stdcall hs_cutscene_enable_object_shadows(short function_index, long thre
 
 extern s_hs_builtin_signature const g_hs_cutscene_enable_shadows_signature = { _hs_type_void, 0, hs_cutscene_enable_object_shadows, NULL, 0 };
 
-/* 45: void (damage) */
+/* [45] Only units belonging to local players receive the scripted hit. */
 // @retail 0x2a12b0
 void __stdcall hs_players_damage_local(short function_index, long thread_index, bool initialize)
 {
@@ -10859,9 +10760,10 @@ void __stdcall hs_players_damage_local(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_local_player_damage_signature = { _hs_type_void, 0, hs_players_damage_local, NULL, 1, { _hs_type_damage } };
 
-bool unit_has_weapon_definition(long unit_index, long definition_index); /* units.cpp */
+bool unit_has_weapon_definition(long unit_index, long definition_index);
 
-/* 242: boolean (unit, object_definition) */
+/* [242] Searches all four weapon slots for the definition,
+   including weapons the unit is carrying in reserve. */
 // @retail 0x2a4380
 void __stdcall hs_unit_has_weapon_in_inventory(short function_index, long thread_index, bool initialize)
 {
@@ -10884,7 +10786,8 @@ extern s_hs_builtin_signature const g_hs_unit_has_weapon_signature = { _hs_type_
 
 void main_ask_to_change_bsp(short field_0_3);
 
-/* 508: void (short_integer); 509: void (level_section) */
+/* [508, 509] Accepts a numeric index or a structure reference.
+   Selecting the current structure cancels a pending switch. */
 // @retail 0x2a9580
 void __stdcall hs_structure_request_switch(short function_index, long thread_index, bool initialize)
 {
@@ -10900,9 +10803,9 @@ void __stdcall hs_structure_request_switch(short function_index, long thread_ind
 extern s_hs_builtin_signature const g_hs_bsp_switch_index_signature = { _hs_type_void, 0, hs_structure_request_switch, NULL, 1, { _hs_type_short_integer } };
 extern s_hs_builtin_signature const g_hs_bsp_switch_reference_signature = { _hs_type_void, 0, hs_structure_request_switch, NULL, 1, { _hs_type_structure_bsp } };
 
-void looping_sound_definition_request_first_chunks(long definition_index); /* looping_sound_preload.cpp */
+void looping_sound_definition_request_first_chunks(long definition_index);
 
-/* 605: void (looping_sound) */
+/* [605] Requests the first sound chunk for every track in the loop. */
 // @retail 0x2aa0b0
 void __stdcall hs_looping_sound_preload(short function_index, long thread_index, bool initialize)
 {
@@ -10917,9 +10820,10 @@ void __stdcall hs_looping_sound_preload(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_looping_sound_preload_signature = { _hs_type_void, 0, hs_looping_sound_preload, NULL, 1, { _hs_type_looping_sound } };
 
-void timed_effect_value_start(long index, real value, real duration); /* timed_effect_values.cpp */
+void timed_effect_value_start(long index, real value, real duration);
 
-/* 717: void (long_integer, real, real) */
+/* [717] The index selects one of 32 timed values.
+   Zero seconds sets both endpoints to the new value immediately. */
 // @retail 0x2ab620
 void __stdcall hs_effect_animate_value(short function_index, long thread_index, bool initialize)
 {
@@ -10934,9 +10838,9 @@ void __stdcall hs_effect_animate_value(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_effect_animate_value_signature = { _hs_type_void, 0, hs_effect_animate_value, NULL, 3, { _hs_type_long_integer, _hs_type_real, _hs_type_real } };
 
-void sound_driver_set_mixbin_headroom(long mixbin, long headroom); /* sound_driver_channels.cpp */
+void sound_driver_set_mixbin_headroom(long mixbin, long headroom);
 
-/* 782: void (long_integer, long_integer) */
+/* [782] Valid output channels run from 0 through 31. Headroom is limited to 0 through 7. */
 // @retail 0x2ab930
 void __stdcall hs_sound_set_mixbin_headroom(short function_index, long thread_index, bool initialize)
 {
@@ -10951,8 +10855,7 @@ void __stdcall hs_sound_set_mixbin_headroom(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_sound_mixbin_headroom_signature = { _hs_type_void, 0, hs_sound_set_mixbin_headroom, NULL, 2, { _hs_type_long_integer, _hs_type_long_integer } };
 
-
-/* 908: void (clip_graph, string_handle) */
+/* [908] Looks up the named animation if the graph is present and discards the result. */
 // @retail 0x2aca50
 void __stdcall hs_animation_lookup(short function_index, long thread_index, bool initialize)
 {
@@ -10969,9 +10872,9 @@ void __stdcall hs_animation_lookup(short function_index, long thread_index, bool
 
 extern s_hs_builtin_signature const g_hs_animation_lookup_signature = { _hs_type_void, 0, hs_animation_lookup, NULL, 2, { _hs_type_animation_graph, _hs_type_string_id } };
 
-void sound_play_multiple(long tag_index, long object_index, real scale, long count); /* sound_script_playback.cpp */
+void sound_play_multiple(long tag_index, long object_index, real scale, long count);
 
-/* 596: void (sound, object, real, long_integer) */
+/* [596] Starts the requested number of sounds on the object, or without a position if the object is NONE. */
 // @retail 0x2a9db0
 void __stdcall hs_sound_play_multiple(short function_index, long thread_index, bool initialize)
 {

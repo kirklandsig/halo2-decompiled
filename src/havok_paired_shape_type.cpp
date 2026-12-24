@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): returns the address of a static
-// object in .data.
+// A paired shape has its own type descriptor and takes its bounds from the first shape.
+// The base query derives its reach in a given direction from the shape bounds.
 #include "descriptor_callbacks.h"
 #include "paired_shape.h"
 #include "shape_bounds_projection.h"
@@ -16,7 +16,7 @@ struct s_havok_paired_shape_type
 };
 
 s_havok_paired_shape_type g_havok_paired_shape_type = {
-	c_havok_type_descriptor(0, (long)&g_havok_shape_base_type, g_havok_paired_shape_callback_table, 0xc, 0, 0, 0, 0) // verified at 0x378fb0
+	c_havok_type_descriptor(0, (long)&g_havok_shape_base_type, g_havok_paired_shape_callback_table, 0xc, 0, 0, 0, 0)
 };
 
 // @retail 0x2fe0b0

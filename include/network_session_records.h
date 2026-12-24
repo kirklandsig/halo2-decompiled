@@ -1,7 +1,6 @@
-/* NETWORK_SESSION_RECORDS.H: the network session object (at least 0x78a8 bytes; the state of
-   the session is at +0x741c). The state machine (session_states.cpp), the
-   getters of network_session_parameters_get.cpp and the setters of network_session_parameters_set.cpp all
-   work on this one type. Only the fields they touch are named. */
+/* A network session tracks the machines in a party or match and the players on each machine.
+   The host sends changes to the membership and game settings separately. The session keeps
+   a copy of each so it can send just the changes to peers that have the previous version. */
 
 #ifndef NETWORK_SESSION_RECORDS_H
 #define NETWORK_SESSION_RECORDS_H
@@ -13,7 +12,7 @@
 
 #define MAXIMUM_PLAYERS_PER_SESSION 16
 
-/* the session options (session_options.cpp): the settings a session is created with */
+/* The game roster identifies each machine by six bytes from its session member identity. */
 struct s_session_machine
 {
 	byte address[6];
@@ -44,6 +43,7 @@ struct s_session_player
 	byte unknown99[0xe4 - 0x99];
 };
 
+/* The game starts with the selected map, rules and roster. Each machine adds its own address. */
 struct s_session_options
 {
 	long type;
@@ -73,7 +73,7 @@ struct s_session_id
 	long b;
 };
 
-/* a session's parameters (0xc8 bytes): also a member's properties */
+/* Each member reports 0xc8 bytes of properties, including its map progress and connection quality. */
 struct s_session_parameters
 {
 	wchar_t name[16];
@@ -83,12 +83,14 @@ struct s_session_parameters
 	long downstream_bandwidth;
 	long estimated_bandwidth;
 	long address_translation_mode;
+	/* The reachability mask precedes three round-trip times in milliseconds.
+	   They give the minimum, average and maximum across the other machines. */
 	byte member_latency[16];
 	long hopper_map_status[16];
 	long online_round_status;
 };
 
-/* the update that carries the session parameters that changed */
+/* Each flag covers a group of member properties. A clear flag leaves that group unchanged. */
 struct s_session_parameters_update
 {
 	bool name_changed;
@@ -113,7 +115,7 @@ struct s_session_parameters_update
 	long online_round_status;
 };
 
-/* one of the session's 0x10c-byte member records */
+/* Each 0x10c-byte member record maps up to four local slots to indices in the session's player list. */
 struct s_session_member
 {
 	dword words[9];
@@ -146,17 +148,19 @@ struct s_long_pair
 	long b;
 };
 
+/* The game roster starts with a machine mask followed by six-byte addresses in member order. */
 struct s_unknown_108
 {
 	long data[27];
 };
 
+/* The player part of the roster holds 16 records of type s_session_player. */
 struct s_unknown_3648
 {
 	long data[0x390];
 };
 
-/* a player's properties (0x90 bytes) */
+/* The player's requested settings and the host's assigned settings each occupy 0x90 bytes. */
 struct s_player_properties
 {
 	wchar_t name[32];
@@ -177,7 +181,7 @@ struct s_player_properties
 };
 
 #pragma pack(push, 1)
-/* one of the session's 0x13c-byte player records: an Xbox Live user id first */
+/* The first 12 bytes of each 0x13c-byte player record identify the user by online ID and flags. */
 struct s_network_session_player
 {
 	unsigned __int64 user_id;
@@ -190,7 +194,7 @@ struct s_network_session_player
 	long voice_flags;
 };
 
-/* the per-member state at +0x72dc (0x14 bytes) */
+/* The table at offset 0x72dc uses 0x14 bytes per member to track its channel and last updates. */
 struct s_network_session_member_state
 {
 	byte is_initialized;
@@ -203,7 +207,8 @@ struct s_network_session_member_state
 	long join_time;
 };
 
-/* a reserved place in the session (0x24 bytes; network_session_reservation_find.cpp) */
+/* Each reservation occupies 0x24 bytes. It holds a slot until the player joins.
+   The timeout is in milliseconds. NONE keeps the reservation from expiring. */
 struct s_network_session_reservation
 {
 	bool active;
@@ -238,6 +243,7 @@ public:
 	byte unknown35[3];
 	long key_index;
 	long uses_local_addresses;
+	/* The host's index is member_index. The leader can change lobby settings from another machine. */
 	long member_index;
 	long pending_host_index;
 	bool has_membership_error;
@@ -247,6 +253,7 @@ public:
 	long member_count;
 	s_session_member members[16];
 	long player_count;
+	/* Member indices are consecutive. Player indices can have gaps, so each occupied slot has a bit. */
 	dword player_mask;
 	s_network_session_player players[16];
 	long baseline_membership_version;
@@ -317,8 +324,10 @@ public:
 	byte unknown5e24[4];
 	long baseline_parameters_version;
 	byte data5e2c[0x72d8 - 0x5e2c];
+	/* The host can move this machine to a new index when another member leaves. */
 	long current_member;
 	s_network_session_member_state member_states[16];
+	/* The session state at offset 0x741c determines how to read the data that follows. */
 	long state;
 	union
 	{
@@ -342,13 +351,14 @@ public:
 	long value7660;
 	long mode_ack_start_time;
 	s_network_session_reservation reservations[16];
+	/* The listener at offset 0x78a8 handles join requests and receives departure notices. */
 	class c_network_session_listener *listener;
 	bool has_clock_offset;
 	byte unknown78ad[3];
 	long clock_offset_ticks;
 	long creation_time;
 
-	/* getters (network_session_parameters_get.cpp) */
+	/* The map, roster and game ID are available only in a live session. */
 	byte get_value_49c4();
 	long get_value_49c8();
 	byte *get_data_4a00();
@@ -356,7 +366,7 @@ public:
 	bool get_values_4d08(long *a, long *b, byte **c);
 	__int64 get_values_4da0();
 
-	/* setters (network_session_parameters_set.cpp) */
+	/* Only the host writes these settings directly. */
 	bool set_value_4994(long value);
 	bool set_values_4da0(long a, long b);
 	bool clear_value_49c4();
@@ -365,24 +375,22 @@ public:
 	bool set_data_4999(const s_long_pair *data);
 	bool set_value_5e20(long value);
 
-	/* state query (online_mutelist.cpp) */
 	bool is_session_host();
 
-	/* leaves the session (network_session_host_and_peers.cpp) */
 	void leave(bool immediately);
 };
 #pragma pack(pop)
 
-/* a member's identity: the first 0x24 bytes of its record */
+/* A member keeps the same 0x24-byte identity at the start of its record even if its index changes. */
 struct s_session_member_identity
 {
 	dword words[9];
 };
 
-/* the session states (0x7420, 0x1f8 bytes) */
+/* All session states share the storage that starts at offset 0x7420. */
 #define SESSION_STATE_DATA_SIZE 0x1f8
 
-/* enters a session state: clears the state block and copies in the new state's data */
+/* The new state may use less space than the previous one, so the entire block starts clear. */
 static inline void network_session_enter_state_with_data(c_network_game_session *session, long state, void const *data, long size)
 {
 	memset(&session->state_payload, 0, SESSION_STATE_DATA_SIZE);
@@ -390,7 +398,6 @@ static inline void network_session_enter_state_with_data(c_network_game_session 
 	session->state = state;
 }
 
-/* src/network_session_host_and_peers.cpp */
 inline void network_session_leave(c_network_game_session *session, bool immediately)
 {
 	session->leave(immediately);

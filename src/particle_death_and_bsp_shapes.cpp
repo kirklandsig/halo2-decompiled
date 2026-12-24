@@ -1,3 +1,7 @@
+// @flags /O2 /Gr
+// What happens when a particle dies, and the building of the physics shapes of a collision BSP in the memory
+// that its tag keeps for them.
+
 #include "base_definitions.h"
 #include "effects.h"
 #include "havok_reference.h"
@@ -6,13 +10,13 @@
 #include "tag_shape_tree.h"
 #include <new>
 
-// @flags /O2 /Gr
-
 struct s_particle_impact;
 struct s_particle_velocity_view;
 void particle_trigger_effect(s_particle_velocity_view const *particle, long definition_index, dword group, long tag_index,
 	s_particle_impact const *impact);
 
+// The particle's tag interface as far as it is needed here: v2 gives the group and v3 the index of the tag
+// that is started when the particle dies.
 class c_particle_death_effect_view
 {
 public:
@@ -28,7 +32,8 @@ struct s_particle_emitter_count
 	short particle_count;
 };
 
-// Triggers the death effect if present, clears the particle link and decreases the live count.
+// Starts the particle's death effect if its tag has one, clears its link to the next particle and lowers the
+// emitter's count. The caller unlinks and releases the particle.
 // @retail 0x248340
 void particle_on_death(s_particle_system_datum *system, s_particle_velocity_view *particle,
 	s_particle_emitter_count *emitter)
@@ -43,11 +48,12 @@ void particle_on_death(s_particle_system_datum *system, s_particle_velocity_view
 	--emitter->particle_count;
 }
 
-/* the block whose count collision_bsp_construct_shapes tests (+0x28) */
+/* the collision BSP the shapes are built for */
 typedef s_count_owner s_havok_bsp_shape_source;
 
-/* the three reference-counted objects collision_bsp_construct_shapes builds in place: each base
-   starts its count at 1, and each object ends up flagged 0x80 */
+/* The three shapes that collision_bsp_construct_shapes builds: the collection of the BSP's surfaces, the
+   search tree over that collection, and a wrapper around the tree. Each starts with a reference count of
+   0x80. */
 typedef c_count_interface c_object_246c60_a;
 
 typedef c_physics_model_shape_tree c_object_246c60_b;
@@ -63,8 +69,9 @@ public:
 
 __declspec(noinline) void collision_bsp_construct_shapes(long unknown, void *block);
 
-/* builds the three objects of a 0x70-byte storage block when the block has
-   entries */
+/* Builds the shapes of a collision BSP if it has any surfaces. unknown is the address of the 0x70 bytes of
+   storage, with the collection at 0, the wrapper at 0x40, the tree at 0x50 and the address of the tree's code
+   at 0x68; block is the BSP. */
 // @retail 0x246c60
 void collision_bsp_construct_shapes(long unknown, void *block)
 {

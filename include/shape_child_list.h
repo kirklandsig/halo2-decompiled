@@ -1,3 +1,6 @@
+// A list groups child shapes into one collision shape. Each child's index serves as its key
+// for ray tests and other queries on the list.
+
 #ifndef SHAPE_CHILD_LIST_H
 #define SHAPE_CHILD_LIST_H
 
@@ -5,6 +8,8 @@
 #include "impacts.h"
 
 struct s_vehicle_sphere_set_child;
+
+// Loading a physics model replaces each child's shape key with a pointer to the shape.
 struct s_list_child
 {
 	union { s_physics_model_shape_key key; void *shape; };
@@ -28,7 +33,6 @@ struct s_havok_child_bounds_array
 
 typedef s_havok_shape_collection_bounds s_havok_shape_list_bounds;
 
-// A child array can occupy the four inline entries or point to external storage.
 struct s_havok_list_shape_base : c_havok_shape_collection
 {
 	s_havok_list_shape_base() : user_value(0) {}
@@ -41,6 +45,8 @@ struct s_havok_indexed_child_shape
 	long collision_filter;
 };
 
+// The child array can use the four entries in the list or a separate block.
+// When the high bit of capacity_and_flags is set, the list does not own that memory.
 struct s_shape_child_storage
 {
 	union
@@ -70,14 +76,22 @@ public:
 
 	virtual void *v3();
 	virtual long slot_5() const { return 10; }
+
+	// The list must contain at least one child. The bounds start with that child's box
+	// and expand to include the others.
 	virtual void get_bounds(__m128 const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
 	virtual long first_key() const { return 0; }
 	virtual dword next_key(dword index) const { return next((int)index); }
+
+	// The list returns the existing child and leaves the caller's storage untouched.
 	virtual void const *make_shape(dword index, void *storage) const;
+
+	// The collision filter for a child uses the same key as the shape.
 	virtual long slot_14(long index) const;
 	virtual void const *havok_shape_list_get_child(long index) const;
 	virtual void slot_16(long) {}
 
+	// The key after the last child is -1.
 	int next(int index) const;
 };
 

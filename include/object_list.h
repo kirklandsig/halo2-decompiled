@@ -1,6 +1,5 @@
-/* OBJECT_LIST.H: g_object_carrier_list, the list of moving objects whose velocity carries
-   the objects attached to them (defined in src/object_list.cpp, queried in
-   src/moving_platform_velocity.cpp), and the point velocity of such an object */
+/* The list of moving objects that carry what stands on them, such as platforms, with their motion in the
+   current tick, and the velocity of a point on such an object. */
 
 #ifndef OBJECT_LIST_H
 #define OBJECT_LIST_H
@@ -8,7 +7,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-/* an object of the list (0xe8 bytes) */
+/* the motion of one object of the list, as platform_update_motion records it */
 struct s_object_list_entry
 {
 	byte unknown00[0xc];
@@ -22,6 +21,7 @@ struct s_object_list_entry
 	byte unknowne6[0xe8 - 0xe6];
 };
 
+/* entries[i] belongs to object_indices[i]; locked is true while a map is loaded */
 struct s_object_list_state
 {
 	s_object_list_entry entries[32];
@@ -32,9 +32,8 @@ struct s_object_list_state
 
 extern s_object_list_state *g_object_carrier_list;
 
-/* the velocity at point of a body moving about center with the given linear
-   and angular velocities: linear + angular x (point - center); the cross
-   product is computed in full before result is written */
+/* The velocity at a point of a body that moves and turns about center: linear + angular x (point - center).
+   The cross product is computed in full before result is written. */
 static inline void carrier_point_velocity(point3f const *center, vector3f const *linear,
 	vector3f const *angular, point3f const *point, vector3f *result)
 {

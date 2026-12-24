@@ -1,4 +1,4 @@
-/* ACTOR_PATH_SETTINGS.H: an actor's path settings (src/actor_path_settings.cpp) */
+/* What an actor may path through (src/actor_path_settings.cpp). */
 
 #ifndef ACTOR_PATH_SETTINGS_H
 #define ACTOR_PATH_SETTINGS_H

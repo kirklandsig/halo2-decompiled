@@ -1,5 +1,7 @@
 #ifndef PALETTE_CACHE_STORAGE_H
 #define PALETTE_CACHE_STORAGE_H
+// The device palettes of the current level's lightmaps, 32 at most. lightmap_palettes_load fills them and
+// lightmap_palette_select sets one on a texture stage.
 
 #include <stddef.h>
 #include "base_definitions.h"

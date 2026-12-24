@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* SCENARIO_LIGHT_FIXTURES.CPP: scenario placement for light fixtures.
-   See docs/scenario_light_fixtures.md for the original-object mapping. */
+/* The light fixture placement callback applies the scenario's color, intensity and cone angles to the
+   new fixture. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -31,7 +31,6 @@ struct s_scenario_light_fixture_view
 	real cutoff_angle;
 };
 
-// Copies the color, intensity and cone angles of a light fixture from its scenario placement.
 // @retail 0x11bdc0
 void __stdcall light_fixture_place_from_scenario(long object_index, s_scenario_light_fixture_view *placement)
 {
@@ -43,8 +42,7 @@ void __stdcall light_fixture_place_from_scenario(long object_index, s_scenario_l
 	fixture->cutoff_angle = placement->cutoff_angle;
 }
 
-/* Actual light fixture type definition at g_object_type_light_fixture: callbacks through
-   placement, then the type list (object, device, light fixture). */
+/* Light fixtures inherit the object and device callbacks. */
 struct s_light_fixture_type_definition_view
 {
 	char const *name;

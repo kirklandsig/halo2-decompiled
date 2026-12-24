@@ -1,12 +1,11 @@
 // @flags /O1 /Oi /arch:SSE /Gr /GL-
-/* WINDOW_CHANNEL_INPUT.CPP: the window channel's input tests, built without
-   link-time code generation: retail keeps their thiscall convention (this in
-   ecx, the index on the stack) where LTCG would move this into a register */
+/* Tests of which controllers the focused widget of a window channel takes input from. They have a file and
+   flags of their own because the original passes their arguments in the standard way for methods. */
 
 #include "base_definitions.h"
 #include "window_channels.h"
 
-// Checks whether the focused widget accepts the specified user or all users.
+// Checks whether the focused widget takes the user's input. A widget for all users has every bit set.
 // @retail 0x235276
 bool c_window_channel::window_channel_has_user(long user_index)
 {
@@ -17,7 +16,7 @@ bool c_window_channel::window_channel_has_user(long user_index)
 	return result;
 }
 
-// Checks whether the focused widget explicitly includes the controller, ignoring the all-users mask.
+// Checks whether the focused widget names this controller; a widget for all users does not count.
 // @retail 0x235294
 bool c_window_channel::window_channel_is_controller_required(long controller)
 {

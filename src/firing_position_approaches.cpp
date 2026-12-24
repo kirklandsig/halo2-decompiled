@@ -1,64 +1,70 @@
+// @flags /O2 /arch:SSE /Gr
+/* Two helpers for the way to a firing position: where an actor has to stand to take a cover pose there, and
+   which flight points belong to the area of the position. */
+
 #include "base_definitions.h"
 #include "path_point_positions.h"
 #include "slot_handler.h"
 #include <string.h>
-// @flags /O2 /arch:SSE /Gr
 
-bool path_build_animation_start_transform(long arg_0, long arg_1, long arg_2, point3f const *arg_3,
-	vector3f const *arg_4, transform4x3f *arg_5);
-bool path_find_reachable_sector(point3f const *arg_0, point3f const *arg_1, long arg_2, long *arg_3);
+bool path_build_animation_start_transform(long object_index, long mode, long set, point3f const *position,
+	vector3f const *forward, transform4x3f *out);
+bool path_find_reachable_sector(point3f const *origin, point3f const *target, long sector_index, long *output_sector);
 
-// Adjusts a cover point for the chosen animation and returns its start point and sector if reachable.
+// Finds where the actor has to stand to start its cover animation (pose_type 1 to 3, each with an alternate
+// one) when that is placed at cover_point. False when it has no such animation or the way there from origin
+// is blocked. Without an actor the point is cover_point itself. The two outputs are optional.
 // @retail 0x29da40
-bool __stdcall firing_position_find_cover_start(long arg_0, s_path_node_position const *arg_1, long arg_2,
-	short arg_3, bool arg_4, point3f const *arg_5, vector3f const *arg_6,
-	s_path_node_position *arg_7, long *arg_8)
+bool __stdcall firing_position_find_cover_start(long actor_index, s_path_node_position const *origin, long sector_index,
+	short pose_type, bool alternate, point3f const *cover_point, vector3f const *cover_direction,
+	s_path_node_position *start_point_out, long *sector_out)
 {
-	bool local_0 = false;
-	long local_1;
-	switch (arg_3)
+	bool result = false;
+	long mode;
+	switch (pose_type)
 	{
-	case 1: local_1 = arg_4 ? 0x10000229 : 0x110001b4; break;
-	case 2: local_1 = arg_4 ? 0x1100022a : 0x120001b5; break;
-	case 3: local_1 = arg_4 ? 0x0b0006c4 : 0x0c0006c3; break;
-	default: goto local_5;
+	case 1: mode = alternate ? 0x10000229 : 0x110001b4; break;
+	case 2: mode = alternate ? 0x1100022a : 0x120001b5; break;
+	case 3: mode = alternate ? 0x0b0006c4 : 0x0c0006c3; break;
+	default: goto done;
 	}
-	if (local_1 != NONE)
+	if (mode != NONE)
 	{
-		point3f local_2;
-		transform4x3f local_3;
-		bool local_8 = true;
-		if (arg_0 != NONE)
+		point3f start_point;
+		transform4x3f start_transform;
+		bool has_start = true;
+		if (actor_index != NONE)
 		{
-			s_actor_view *local_7 = actor_get(arg_0);
-			if (path_build_animation_start_transform(local_7->unit_index, local_1, 0x5000049, arg_5, arg_6, &local_3))
-				local_2 = local_3.position;
+			s_actor_view *actor = actor_get(actor_index);
+			if (path_build_animation_start_transform(actor->unit_index, mode, 0x5000049, cover_point, cover_direction, &start_transform))
+				start_point = start_transform.position;
 			else
-				local_8 = false;
+				has_start = false;
 		}
 		else
-			local_2 = *arg_5;
-		if (local_8)
+			start_point = *cover_point;
+		if (has_start)
 		{
-			local_2.z = arg_5->z;
-			long local_4;
-			if (path_find_reachable_sector(&arg_1->point, &local_2, arg_2, &local_4))
+			start_point.z = cover_point->z;
+			long reached_sector;
+			if (path_find_reachable_sector(&origin->point, &start_point, sector_index, &reached_sector))
 			{
-				if (arg_7)
+				if (start_point_out)
 				{
-					arg_7->point = local_2;
-					arg_7->output_index = arg_1->output_index;
+					start_point_out->point = start_point;
+					start_point_out->output_index = origin->output_index;
 				}
-				if (arg_8)
-					*arg_8 = local_4;
-				local_0 = true;
+				if (sector_out)
+					*sector_out = reached_sector;
+				result = true;
 			}
 		}
 	}
-local_5:
-	return local_0;
+done:
+	return result;
 }
 
+/* access_state is 0 while the way to the point is untested, then 1 for clear or 2 for blocked. */
 struct s_flight_point_candidate
 {
 	short group_index;
@@ -85,6 +91,7 @@ struct s_flight_group_directory
 	s_flight_group_descriptor *groups;
 };
 
+/* An area of a zone. The first number of a link is the flight group. */
 struct s_firing_area_path_links
 {
 	byte field_0[0x80];
@@ -101,17 +108,19 @@ struct s_firing_zone_area_table
 
 long pathfinding_get_current_block(void);
 
-__forceinline bool path_flight_group_is_marked(dword const *arg_0, long arg_1)
+__forceinline bool path_flight_group_is_marked(dword const *marks, long group_index)
 {
-	return (arg_0[arg_1 >> 5] & (1 << (arg_1 & 31))) != 0;
+	return (marks[group_index >> 5] & (1 << (group_index & 31))) != 0;
 }
 
-__forceinline void path_mark_flight_group(dword *arg_0, short const &arg_1)
+__forceinline void path_mark_flight_group(dword *marks, short const &group_index)
 {
-	arg_0[arg_1 >> 5] |= 1 << (arg_1 & 31);
+	marks[group_index >> 5] |= 1 << (group_index & 31);
 }
 
-// Adds untested points from flight groups linked to a firing area until the list reaches 30 entries.
+// Adds the points of the flight groups that are linked to a firing area, until the list has 30. The area is
+// range_index in the scenario's zone block_index. It stops altogether at the first group that is in the list
+// already, so the groups linked after that one are left out. marked_groups has a bit for each of 64 groups.
 // @retail 0x29db90
 void path_collect_area_flight_points(s_flight_point_list *list, short block_index, short range_index)
 {
@@ -120,35 +129,35 @@ void path_collect_area_flight_points(s_flight_point_list *list, short block_inde
 		byte *scenario = (byte *)g_scenario;
 		if (block_index < 0 || block_index >= *(long *)(scenario + 0x168))
 			return;
-		s_firing_zone_area_table *local_0 = &(*(s_firing_zone_area_table **)(scenario + 0x16c))[block_index];
-		if (range_index >= 0 && range_index < local_0->area_count)
+		s_firing_zone_area_table *zone = &(*(s_firing_zone_area_table **)(scenario + 0x16c))[block_index];
+		if (range_index >= 0 && range_index < zone->area_count)
 		{
-			byte *local_1 = (byte *)pathfinding_get_current_block();
-			if (local_1 && *(long *)(local_1 + 0x6c) > 0)
+			byte *pathfinding = (byte *)pathfinding_get_current_block();
+			if (pathfinding && *(long *)(pathfinding + 0x6c) > 0)
 			{
-				s_flight_group_directory *local_2 = *(s_flight_group_directory **)(local_1 + 0x70);
-				dword local_3[2];
-				memset(local_3, 0, sizeof(local_3));
-				s_firing_area_path_links *local_4 = &local_0->areas[range_index];
-				for (short local_5 = 0; local_5 < local_4->link_count; local_5++)
+				s_flight_group_directory *directory = *(s_flight_group_directory **)(pathfinding + 0x70);
+				dword marked_groups[2];
+				memset(marked_groups, 0, sizeof(marked_groups));
+				s_firing_area_path_links *area = &zone->areas[range_index];
+				for (short link_index = 0; link_index < area->link_count; link_index++)
 				{
-					short *local_6 = local_4->links[local_5];
-					short local_7 = *local_6;
-					if (!path_flight_group_is_marked(local_3, local_7))
+					short *link = area->links[link_index];
+					short linked_group = *link;
+					if (!path_flight_group_is_marked(marked_groups, linked_group))
 					{
-						path_mark_flight_group(local_3, local_7);
-						for (short local_8 = 0; local_8 < list->point_count; local_8++)
+						path_mark_flight_group(marked_groups, linked_group);
+						for (short i = 0; i < list->point_count; i++)
 						{
-							if (list->points[local_8].group_index == local_7)
+							if (list->points[i].group_index == linked_group)
 								return;
 						}
-						if (local_7 >= 0 && local_7 < local_2->group_count)
+						if (linked_group >= 0 && linked_group < directory->group_count)
 						{
-							s_flight_group_descriptor *local_9 = &local_2->groups[local_7];
-							for (short local_10 = 0; local_10 < local_9->point_count; local_10++)
+							s_flight_group_descriptor *group = &directory->groups[linked_group];
+							for (short index_in_group = 0; index_in_group < group->point_count; index_in_group++)
 							{
-								list->points[list->point_count].group_index = *local_6;
-								list->points[list->point_count].point_index = local_10;
+								list->points[list->point_count].group_index = *link;
+								list->points[list->point_count].point_index = index_in_group;
 								list->points[list->point_count].access_state = 0;
 								list->point_count++;
 								if (list->point_count >= 30)

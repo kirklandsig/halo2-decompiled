@@ -1,9 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a convex shape made from a list of
-// points and a list of planes: the points kept four to a block, each block
-// holding the four x, then the four y, then the four z (the last block padded
-// with copies of the last point), with the box around them as a centre and
-// half extents.
+// A convex hull stores its planes and packs its vertices in groups of four, with each coordinate
+// in a separate vector. The centre and half extents describe the box around the vertices.
 #include "allocated_hull_shape.h"
 
 void __cdecl havok_compute_strided_point_bounds(const void *points, long count, long stride, void *output);
@@ -18,8 +15,7 @@ struct s_havok_hull_creation_info
 	s_havok_hull_plane_view planes;
 };
 
-// the points, `stride` bytes apart, kept in blocks of four, and the box
-// around them
+// The stride is in bytes. Copies of the last vertex fill any unused lanes in the final block.
 // @retail 0x2fdaa0
 void c_shape_arrays::havok_hull_set_vertices(float const *points, long stride, long count)
 {

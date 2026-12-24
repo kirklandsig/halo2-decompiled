@@ -1,4 +1,7 @@
 // @flags /O2 /Ob1 /Gr
+// The game uploads match results over HTTP. The connection can pause between updates
+// while it sends a multipart request or waits for the server's DONE reply.
+
 #include "transaction_storage.h"
 #include "base_definitions.h"
 #include <stdarg.h>
@@ -32,6 +35,7 @@ struct s_small_index
 	long count;
 };
 
+// The fixed-size formatters reserve the last byte for a terminator even when the text is too long.
 // @retail 0x000b66c0
 char *csprintf_1024(char *buffer, const char *format, ...)
 {
@@ -52,7 +56,6 @@ char *csprintf_256(char *buffer, const char *format, ...)
 	return buffer;
 }
 
-// Counts the characters of a string, up to 255.
 // @retail 0x000b6720
 unsigned long string_length_255(const char *string)
 {
@@ -65,14 +68,14 @@ unsigned long string_length_255(const char *string)
 	return length;
 }
 
-// Tells whether an animation channel has both an animation graph and an animation.
+// A channel needs both a graph and an animation within that graph.
 // @retail 0x000b6760
 inline bool animation_channel_has_animation(const s_index_pair *pair)
 {
 	return pair->index != NONE && pair->animation_index != NONE;
 }
 
-// Tells whether an animation state has a graph and its first channel has an animation.
+// Only the first channel supplies the base animation. The state also needs its own graph.
 // @retail 0x000b6780
 bool animation_state_has_animation(const s_index_triple *triple)
 {
@@ -81,7 +84,7 @@ bool animation_state_has_animation(const s_index_triple *triple)
 
 __declspec(noinline) short havok_component_main_body_index(const s_small_index *data);
 
-// Gets the index of the component's main rigid body, or -1 if it has none.
+// An index outside the component's rigid body array counts as NONE.
 // @retail 0x000b67a0
 inline short havok_component_main_body_index(const s_small_index *data)
 {
@@ -91,7 +94,6 @@ inline short havok_component_main_body_index(const s_small_index *data)
 	return NONE;
 }
 
-// Tells whether two strings are the same.
 // @retail 0xb6190
 byte string_is_equal(char const *a, char const *b)
 {
@@ -117,6 +119,7 @@ struct s_text512_ab
     bool copy_range(long start, long count, char *destination) const;
 };
 
+// The result is an offset from the start of the response, even when the search starts later.
 // @retail 0xb61d0
 long s_text512_ab::find(long start, char const *substring) const
 {
@@ -139,12 +142,8 @@ static __forceinline char *upload_copy_ab(char *destination, char const *source,
 	return destination;
 }
 
-// Matched as a const member of the text record (as find 0xb61d0 is), with http_response_check_done declaring its buffer
-// as that record. The text is a plain `this` (no volatile): it stays a stack argument reloaded at the scan and at the
-// sum. The clamp is written as one ternary; as an `if` after `count++` the text stays in a register. The member call
-// evaluates the text after start, which is the second call's `lea ecx, [esi + 4]` before `push edx`, while the add still
-// lands in start's EDI. As a free function, (start, string, ...) matched here but cost http_response_check_done 2; (string, start, ...)
-// summed into EAX.
+// The copy succeeds only for a nonempty range already present in the response.
+// The destination needs room for one more byte to terminate the text.
 // @retail 0xb6220
 bool s_text512_ab::copy_range(long start, long count, char *destination) const
 {
@@ -155,6 +154,7 @@ bool s_text512_ab::copy_range(long start, long count, char *destination) const
 		long length = (long)string_length_512_ab(string);
 		if (start + count <= length)
 		{
+			// The size calculation is written this way to match the original's code.
 			count = count + 1 > 0x200 ? 0x200 : count + 1;
 			start += (long)string;
 			upload_copy_ab(destination, (char const *)start, count);
@@ -164,7 +164,6 @@ bool s_text512_ab::copy_range(long start, long count, char *destination) const
 	return result;
 }
 
-// Formats a string into a buffer of 16 characters.
 // @retail 0xb6290
 char *csprintf_16(char *buffer, char const *format, ...)
 {
@@ -183,14 +182,13 @@ struct s_upload_file_ab
     dword position;
 };
 
-
-
-// Empties an upload and gives it the default content type and file name.
+// A new upload has a default file name and content type but no data source yet.
 // @retail 0xb62b0
 s_upload_ab *http_upload_initialize(s_upload_ab *upload)
 {
     char *content_type = upload->content_type;
     char *filename = upload->filename;
+    // The volatile stores keep the original's order of writes.
     char volatile &path = upload->path[0];
     path = 0;
     char volatile &header = upload->header[0];
@@ -220,7 +218,7 @@ static __forceinline bool upload_seek_ab(s_upload_file_ab *file)
     return result;
 }
 
-// Sets an upload, and the file it reads from, back to the start; false if the file cannot be moved.
+// The request position resets even if the file fails to rewind. A failed seek returns false.
 // @retail 0xb6570
 bool http_upload_rewind(s_upload_ab *upload)
 {
@@ -238,7 +236,8 @@ bool http_upload_rewind(s_upload_ab *upload)
     return result;
 }
 
-// Builds the request header, the part header and the ending that go around the uploaded data.
+// Content-Length covers the part header, the data and the closing boundary.
+// The request header itself counts only toward the total bytes to send.
 // @retail 0xb65f0
 void http_upload_build_headers(s_upload_ab *upload)
 {
@@ -261,7 +260,8 @@ void http_upload_build_headers(s_upload_ab *upload)
 
 static char g_http_content_length_header[] = "Content-Length: ";
 
-// Finds the body of a response by its content length and tells whether the server answered DONE.
+// The parser expects Content-Length to be the last header, with a blank line before the body.
+// It returns true once it can copy the entire nonempty body. Only an exact DONE sets complete.
 // @retail 0xb5f10
 bool http_response_check_done(char const *response, bool *complete)
 {
@@ -294,6 +294,8 @@ bool http_response_check_done(char const *response, bool *complete)
     return result;
 }
 
+/* The upload starts at byte 48 of the connection. The result uploader fills that same
+   storage through g_online_result_upload_connection before opening the connection. */
 struct s_http_connection_ab
 {
     s_network_address_and_port address;
@@ -323,10 +325,9 @@ bool transport_endpoint_begin_connection(s_transport_endpoint *endpoint, s_netwo
 
 bool transport_address_is_set(s_network_address_and_port const *address);
 
-/* points the connection at an IPv4 address and port and opens its endpoint;
-   on success counts the attempt and keeps the request path */
-// The endpoint local for the three clearing stores beside `connection->endpoint` for the flag and the
-// open call, and the open result tested twice, are retail's code shape: kept only with the byte match.
+/* The caller supplies the IPv4 address and port in network byte order. The game counts the
+   attempt and saves the path as soon as the connection starts, even when it is still pending.
+   The optional flag asks the transport to apply option 5 before connecting. */
 // @retail 0xb5d40
 bool s_http_connection_ab::connect(long address, word port, char const *path, bool flag)
 {
@@ -338,6 +339,7 @@ bool s_http_connection_ab::connect(long address, word port, char const *path, bo
     csprintf_16(connection->hostname, "%d.%d.%d.%d", (byte)address, (byte)(address >> 8), (byte)(address >> 16), (byte)(address >> 24));
     if (transport_address_is_set(&connection->address))
     {
+        // The local endpoint pointer and repeated test of opened match the original's code.
         s_transport_endpoint *endpoint = connection->endpoint;
         endpoint->socket = NONE;
         endpoint->flags = 0;
@@ -358,7 +360,7 @@ bool s_http_connection_ab::connect(long address, word port, char const *path, bo
     return false;
 }
 
-// Closes the connection if it is open and sets its upload back to the start.
+// Closing prepares the upload for a retry. The connection closes even if the rewind fails.
 // @retail 0xb5e40
 bool __stdcall http_connection_close(void *block)
 {
@@ -375,7 +377,6 @@ bool __stdcall http_connection_close(void *block)
     return result;
 }
 
-// Closes the connection when the network transport shuts down.
 // @retail 0xb6180
 bool __stdcall http_connection_on_transport_shutdown(void *block)
 {
@@ -384,10 +385,8 @@ bool __stdcall http_connection_on_transport_shutdown(void *block)
 
 void transport_register_transition_functions(transport_transition_function startup, transport_transition_function shutdown, transport_transition_function reset, void *context);
 
-/* an idle connection, with its close (http_connection_on_transport_shutdown) registered as a transport shutdown
-   function; retail expands transport_register_transition_functions (src/transport.cpp) here.
-   Retail's only caller is the dynamic initializer of the upload connection g_online_result_upload_connection
-   (src/online_storage.cpp), 0x376bf0, which passes the connection in edi */
+/* At startup g_online_result_upload_connection registers a shutdown callback so the
+   transport can close an unfinished upload. The connection starts idle. */
 // @retail 0xb5cd0
 s_http_connection_ab::s_http_connection_ab()
 {
@@ -401,6 +400,8 @@ s_http_connection_ab::s_http_connection_ab()
 
 short transport_endpoint_receive(s_transport_endpoint *endpoint, void *buffer, short length);
 
+// A read that would block (-2) leaves the upload pending. The response can grow to 511 bytes.
+// The upload fails if the body differs from DONE or the buffer fills before the body is complete.
 // @retail 0xb60e0
 bool s_http_connection_ab::receive(bool *complete)
 {
@@ -433,9 +434,9 @@ bool http_upload_read_next(s_upload_ab *upload, byte *buffer, long maximum, long
 
 short transport_endpoint_send(s_transport_endpoint *endpoint, void const *buffer, short length);
 
-/* sends the upload a buffer at a time until everything is out (then waits for the response) or the
-   endpoint would block. A would-block leaves the loop with the result still false: the test after the
-   loop tells it from completion and rewinds the position past the buffer that was not sent. */
+/* A short send leaves the position at the first unsent byte. If the send would block (-2),
+   the loop exits with result still false so the next update retries the whole buffer.
+   Only a complete request moves the connection on to the response. */
 // @retail 0xb6000
 bool s_http_connection_ab::send()
 {
@@ -481,7 +482,8 @@ return_exit:
 
 bool transport_endpoint_test_connection(s_transport_endpoint *endpoint, bool *connected);
 
-// Carries the connection on: waits for it to open, sends, then receives; closes it at the end or on failure.
+// Each update handles one phase of the upload. A true return with complete still false
+// means the caller should poll again. Failure and a DONE reply both close the connection.
 // @retail 0xb5e90
 bool http_connection_update(s_http_connection_ab *connection, bool *complete)
 {

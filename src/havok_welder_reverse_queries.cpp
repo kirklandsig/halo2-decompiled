@@ -1,28 +1,26 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a query of a shape holding a tree of
-// parts against the child of a wrapping shape, into a collector of the
-// nearest result; and a query with the child of a wrapping shape and the
-// other side the other way round.
+// The contact welder handles distance and sweep queries with the wrapped tree first.
+// The tree search takes the child of the wrapper as its second body.
 #include "havok_wrapped_shape_queries.h"
 #include "havok_reversed_cast.h"
 #include "havok_flip_collectors.h"
 
 void __cdecl havok_tree_query_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
-// Finds closest points on the wrapped tree with the bodies reversed and flips the hits back.
+// The value argument points to the caller's collector. Each hit moves along its normal
+// to the opposite body, and the normal reverses. The tree search uses the caller's
+// updated distance limit for subsequent hits.
 // @retail 0x2f9950
 void __cdecl havok_welder_reverse_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, long value)
 {
-	/* the caller's collector, wrapped in the one that turns what the
-	   swapped query finds back (retail table 0x412970) */
+	/* The original uses the point collector table at 0x412970. */
 	c_havok_flip_point_collector collector((c_havok_collision_point_collector *)value);
 	s_havok_child_query_body child(a, a->placement, (s_havok_child_shape_wrapper const *)a->shape);
 	havok_tree_query_closest_points(b, &child, input, &collector);
 }
 
-// the query with the first side replaced by the child of the shape that wraps
-// it, and the two sides the other way round: its direction turned around, and
-// each collector wrapped in one that turns its results back
+// Swapping the bodies reverses the cast direction. Both collectors use the original direction
+// to put hits back in the caller's frame. The optional second collector gets contacts at the start.
 // @retail 0x2f99d0
 void __cdecl havok_welder_reverse_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {

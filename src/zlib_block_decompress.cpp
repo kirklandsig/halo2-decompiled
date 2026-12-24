@@ -1,6 +1,5 @@
 // @flags /O2 /Gr /arch:SSE
-/* ZLIB_BLOCK_DECOMPRESS.CPP: unpacking a compressed data block (zlib_block_decompress); its own
-   file because retail compares floats with fcomi here (/arch:SSE) */
+/* Unpacking of a data block in the format that zlib_block_compress writes. */
 
 #include "base_definitions.h"
 #include "physical_memory.h"
@@ -17,7 +16,9 @@ typedef void *(__stdcall *block_allocate)(void *, long, long);
 typedef void (__stdcall *block_free)(void *, void *);
 long __stdcall zlib_unpack_buffer(byte *destination, long *destination_size, byte const *source, long source_size, block_allocate allocate, block_free release, void *opaque);
 
-// Unpacks a compressed block and returns its unpacked size; false if there is no memory or it is damaged.
+// Unpacks a compressed block and returns its unpacked size; false if there is no memory or it is damaged. The
+// destination must have room for the size in the block's header. The original passes the size of the whole
+// block for the data behind the header, which is four bytes too many.
 // @retail 0x199740
 bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination, long *decompressed_size)
 {

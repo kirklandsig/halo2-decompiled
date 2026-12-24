@@ -1,6 +1,6 @@
 // @flags /O1 /arch:SSE /Gr
-/* WIDGET_BUTTONS_AND_TEXT.CPP: the button widget (type 3, vtable 0x45a628), and the
-   texts and buttons a screen's definition describes */
+/* The push button of the menus (widget type 3): how it is drawn, takes the focus and reacts to a press. Also
+   the functions that set up text and button widgets from the definition of their screen. */
 
 #include "base_definitions.h"
 #include "screen_widgets.h"
@@ -20,7 +20,7 @@ void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
 void ui_draw_rectangle_outline(short_rectangle2d const *rectangle, real depth,
     short_rectangle2d const *screen, color4f const *color);
 
-/* a bitmap tag: its bitmaps */
+/* the number of bitmaps in a bitmap tag */
 struct s_button_bitmap_group
 {
 	byte unknown00[0x44];
@@ -28,7 +28,6 @@ struct s_button_bitmap_group
 };
 void ui_definition_get_subtitle_text(long type, word *buffer);
 
-// Draws a button label and sprite, updates focus and calls the registered actions when pressed.
 // @retail 0x253c8b
 c_menu_push_button::c_menu_push_button(short valuef8, word user_flags) :
 	c_ui_widget(3, user_flags),
@@ -37,18 +36,17 @@ c_menu_push_button::c_menu_push_button(short valuef8, word user_flags) :
 {
 }
 
-// Returns the text object owned by a widget or the character array owned by a text buffer.
+// The destructors of the button have no code of their own.
 // @retail 0x237623 deleting c_menu_push_button
 // @retail 0x19b8b1 destructor c_menu_push_button
 
-// Returns the text object owned by a widget or the character array owned by a text buffer.
 // @retail 0x237607
 c_ui_text_base *c_menu_push_button::widget_get_text_buffer()
 {
 	return &text;
 }
 
-// Looks up the requested string on the containing screen and assigns it to the text widget.
+// Shows a string of the screen's string list on the button; without a screen the text stays.
 // @retail 0x2541b2
 void c_menu_push_button::widget_text_set_from_screen(long string_handle)
 {
@@ -70,7 +68,8 @@ void c_menu_push_button::widget_text_set_from_screen(long string_handle)
 
 /* ---- the texts a screen's definition describes ---- */
 
-/* shows a text of the definition in the widget */
+/* Sets a text widget up from a text of the screen's definition: string, colour, font, bounds and layer. An
+   editable text (flag 3) gets a cursor at its start, font 1 and the interface's typewriter_text_scale. */
 // @retail 0x253765
 void widget_text_apply_definition(c_label_widget_base *widget, short index, s_text_block const *definition)
 {
@@ -126,7 +125,8 @@ void widget_text_apply_definition(c_label_widget_base *widget, short index, s_te
 	text_string_is_ready(widget->widget_get_text_buffer()->widget_get_text_buffer(), font);
 }
 
-/* shows a text with these bounds, colour and font in the widget */
+/* Sets the look and the bounds of a text widget, without a string. value04 is the animation index. The layer
+   is left unset, so the widget gets a chance value, as in the original. */
 // @retail 0x2538a6
 void widget_text_set_style(c_label_widget_base *widget, short value04, short font, short flags, color4f const *color, s_widget_bounds const *bounds)
 {
@@ -142,7 +142,7 @@ void widget_text_set_style(c_label_widget_base *widget, short value04, short fon
 	widget_text_apply_definition(widget, NONE, &definition);
 }
 
-/* the subtitle shows the user's gamertag */
+/* shows the interface's text for a type of subtitle */
 // @retail 0x253bc9
 void widget_text_set_subtitle(c_long_label_widget *widget, long subtitle_type)
 {
@@ -156,7 +156,7 @@ void widget_text_set_subtitle(c_long_label_widget *widget, long subtitle_type)
 	}
 }
 
-/* the button's definition in its screen's first pane */
+/* the button's definition in the first pane of its screen, or 0 */
 // @retail 0x253cc8
 s_button_block *widget_button_get_definition(c_menu_push_button *button)
 {
@@ -175,8 +175,8 @@ s_button_block *widget_button_get_definition(c_menu_push_button *button)
 	return result;
 }
 
-/* draws the button: its definition's sprite, offset from its bounds, then its text (or, when
-   the global outline flag is set, its index inside an outline) */
+/* Draws the button: the sprite of its definition, offset from its bounds, and then its text. While
+   debug_display_flags[2] of g_window_manager is set, its index inside an outline takes the text's place. */
 // @retail 0x253ea8
 void c_menu_push_button::v4(long screen_rect_address)
 {
@@ -232,7 +232,8 @@ void c_menu_push_button::v4(long screen_rect_address)
         widget_text_draw(widget_get_text_buffer(), &rectangle, &rectangle, depth, alpha, screen);
 }
 
-/* shows the button as its definition describes it */
+/* Sets the button up as its definition describes it, or with an empty white text if it has none. Bits 0 and 1
+   of text_flags each keep one pair of directions from moving the focus off the button. */
 // @retail 0x253cff
 void widget_button_apply_definition(c_menu_push_button *button)
 {
@@ -297,7 +298,7 @@ void widget_button_apply_definition(c_menu_push_button *button)
 	button->text.setup(buffer, font, &color, (short)value14, NONE, justification, NONE);
 }
 
-/* the value of the button's definition */
+/* the intro delay of the button's definition */
 // @retail 0x2540d3
 long c_menu_push_button::v6()
 {
@@ -309,6 +310,8 @@ long c_menu_push_button::v6()
 void delegate_broadcast_widget_activation(void *list, s_event **event, long *key);
 void ui_play_sound(long sound);
 
+// Colours the text, in the title colour of the interface while the button has the focus and else as its
+// definition says, and updates the button.
 // @retail 0x253e24
 void c_menu_push_button::v3()
 {
@@ -348,6 +351,9 @@ void c_menu_push_button::v3()
 	c_ui_widget::v3();
 }
 
+// Handles an input event. A press of button 0 or 12 calls the button's handlers. The directions 1 and 2 move
+// the focus to the previous widget and 3 and 4 to the next, unless navigation_block_flags stops them: bit 0
+// for 1 and 3, bit 1 for 2 and 4. Every other event goes to the parent.
 // @retail 0x2540e8
 bool c_menu_push_button::v10(s_widget_event *event)
 {
@@ -404,6 +410,7 @@ bool c_menu_push_button::v10(s_widget_event *event)
 	return true;
 }
 
+// Gets the bitmap to draw: the second, if there is one, while the button has the focus, and else the first.
 // @retail 0x254173
 long c_menu_push_button::v17()
 {
@@ -422,7 +429,7 @@ long c_menu_push_button::v17()
 	return 0;
 }
 
-/* sets the text when its characters are in the font's cache */
+/* sets the text if the font cache has all its characters; until then the old text stays */
 // @retail 0x253af2
 void widget_text_set_cached_string(c_ui_widget *widget, word *string)
 {
@@ -432,7 +439,7 @@ void widget_text_set_cached_string(c_ui_widget *widget, word *string)
 	}
 }
 
-/* the text's definition in its screen's current pane */
+/* the text's definition in the current pane of its screen, or 0 */
 // @retail 0x253c06
 s_text_block *widget_text_get_definition(c_ui_widget *text)
 {
@@ -453,7 +460,7 @@ s_text_block *widget_text_get_definition(c_ui_widget *text)
 
 s_screen_definition *screen_get_definition(c_ui_screen *screen);
 
-/* shows a string id of a value block of the screen's definition */
+/* shows one of the strings that a value block of the screen's definition lists */
 // @retail 0x253c3a
 void widget_text_show_block_string(long block_index, long index, c_label_widget_base *widget)
 {

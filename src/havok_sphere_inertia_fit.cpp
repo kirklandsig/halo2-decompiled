@@ -1,14 +1,14 @@
 // @flags /O2 /GL-
+// Sphere motion uses the largest diagonal entry of the inertia tensor for all three axes.
+// Each row of the 3 by 3 tensor occupies four floats.
 #include "sphere_motion.h"
-// Havok (third-party physics library): keeps the reciprocal of the largest
-// diagonal element of a 3x3 matrix stored in rows of four floats (0 when
-// that element is not positive).
 
 inline float havok_sphere_inertia_maximum(float a, float b)
 {
 	return a > b ? a : b;
 }
 
+// A nonpositive maximum gives zero inverse inertia.
 // @retail 0x319a50
 void c_havok_sphere_motion::set_inertia(float const *rows)
 {

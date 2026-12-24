@@ -1,8 +1,7 @@
+// Collision queries report overlapping pairs or contact points to collectors.
+// When a query swaps the two bodies, a flip collector restores the caller's order.
 #ifndef HAVOK_FLIP_COLLECTORS_H
 #define HAVOK_FLIP_COLLECTORS_H
-// Havok (third-party physics library): the collectors a query reports to,
-// and the "flip" collectors that pass on what a query of two bodies taken the
-// other way round finds, seen from the original side.
 #include "havok_referenced_objects.h"
 #include <float.h>
 #include <xmmintrin.h>
@@ -10,8 +9,7 @@
 struct s_havok_child_query_body;
 struct s_havok_sphere_capsule_body;
 
-// a point found between two bodies: its position (w = distance), its normal
-// (pointing from the second body to the first) and the two bodies
+// The fourth position component holds the distance. The normal points from body B to body A.
 struct s_havok_collision_point
 {
 	__m128 position;
@@ -20,7 +18,7 @@ struct s_havok_collision_point
 	s_havok_child_query_body const *body_b;
 };
 
-// collects pairs of bodies found overlapping (retail table 0x455580)
+// An overlap collector can stop the search after a pair. Its virtual table is at 0x455580.
 class c_havok_collision_body_pair_collector
 {
 public:
@@ -39,7 +37,7 @@ public:
 	union { bool early_out; bool can_stop_early; };
 };
 
-// collects points found between two bodies (retail table 0x453b70)
+// A point collector can shorten the search by lowering its limit. Its virtual table is at 0x453b70.
 class c_havok_collision_point_collector
 {
 public:
@@ -54,7 +52,7 @@ public:
 	float early_out;
 };
 
-// passes a pair on with its two bodies swapped (retail table 0x412980)
+// This collector reverses each pair before forwarding it. Its virtual table is at 0x412980.
 class c_havok_flip_body_pair_collector : public c_havok_collision_body_pair_collector
 {
 public:
@@ -66,7 +64,7 @@ public:
 	c_havok_collision_body_pair_collector *collector;
 };
 
-// passes a point on seen from the other body (retail table 0x412970)
+// This collector moves the point along the normal and reverses the normal. Its virtual table is at 0x412970.
 class c_havok_flip_point_collector : public c_havok_collision_point_collector
 {
 public:
@@ -77,7 +75,7 @@ public:
 	c_havok_collision_point_collector *collector;
 };
 
-// the same for a point found casting along a direction (retail table 0x412978)
+// For a cast, the point moves along the cast direction. The virtual table is at 0x412978.
 class c_havok_flip_cast_collector : public c_havok_collision_point_collector
 {
 public:

@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
-/* SESSION_SEARCHES.CPP: the two searches of the session manager (g_session_searches):
-   each holds two online tasks; the first one also knows the matchmaking
-   state */
+/* The session manager sets up and releases two online listings. The first advertises the
+   match during matchmaking and the second advertises the party in the session browser. */
 
 #include "base_definitions.h"
 #include "session_states.h"
@@ -27,6 +26,7 @@ static inline void session_search_initialize(c_helper_a *search, s_session_owner
 	search->is_initialized = true;
 }
 
+// Closing the creation and update tasks leaves any pending deletion alone.
 static inline void session_search_dispose(c_helper_a *search)
 {
 	if (search->lc != NONE)

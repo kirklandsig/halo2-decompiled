@@ -1,11 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
-/* EQUIPMENT.CPP: equipment placement and pickup sounds.
-   See docs/equipment.md for the original-object mapping. */
+/* Equipment, one of the kinds of items: its object type, its placement from the scenario and its pickup
+   sounds. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 
+/* the fields of an equipment object that this file uses; height is the z of its position */
 struct s_equipment_object_view
 {
 	long definition_index;
@@ -60,7 +61,8 @@ struct s_equipment_definition_view
 void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 long sound_play_nonspatial(real scale, long tag_index);
 
-// Sets rest, acceleration, cleanup and shadow flags and raises equipment slightly unless placed at rest.
+// Applies the scenario's flags to equipment that was just placed. Placed equipment is never cleaned up as
+// garbage and casts no shadow. Unless it is placed at rest, it starts 0.05 world units higher.
 // @retail 0xf8090
 void __stdcall equipment_apply_scenario_placement(long equipment_index, s_scenario_equipment_view *placement)
 {
@@ -80,7 +82,7 @@ void __stdcall equipment_apply_scenario_placement(long equipment_index, s_scenar
 		equipment->height += 0.05f;
 }
 
-// Looks up the pickup sound through a live equipment object and plays it if present.
+// Plays the pickup sound of an equipment object, if its tag has one.
 // @retail 0xf8110
 void equipment_play_object_pickup_sound(long equipment_index)
 {
@@ -91,7 +93,7 @@ void equipment_play_object_pickup_sound(long equipment_index)
 		sound_play_nonspatial(1.0f, definition->pickup_sound_index);
 }
 
-// Plays the pickup sound directly from the supplied equipment definition if it has one.
+// Plays the pickup sound of an equipment tag, if it has one.
 // @retail 0xf8160
 void equipment_play_tag_pickup_sound(long equipment_definition_index)
 {
@@ -101,9 +103,8 @@ void equipment_play_tag_pickup_sound(long equipment_definition_index)
 		sound_play_nonspatial(1.0f, definition->pickup_sound_index);
 }
 
-/* The actual equipment type definition at g_object_type_equipment: callbacks through its
-   placement callback, then the type list (object, item, equipment).
-   Retail calls the placement slot with the stdcall ABI. */
+/* The object type definition of equipment: the size of its datum in bytes, its callbacks, of which only the
+   placement from the scenario is set, and the types it consists of: object, item and equipment. */
 struct s_equipment_type_definition_view
 {
 	char const *name;

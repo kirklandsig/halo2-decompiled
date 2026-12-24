@@ -1,3 +1,7 @@
+// @flags /O2 /arch:SSE /Gr
+/* Before physics, moving platforms wake nearby objects and mark them as riders.
+   After physics, each platform records how far it moved and turned so riders can follow it. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
@@ -6,8 +10,6 @@
 #include "vector_products.h"
 #include "normalize3d.h"
 #include "object_tag_definitions.h"
-
-// @flags /O2 /arch:SSE /Gr
 
 struct s_carried_object
 {
@@ -70,7 +72,7 @@ void object_set_position_and_axes(long object_index, point3f const *point, vecto
 
 bool object_move_with_platform(long object_index, vector3f *delta, bool rotate, vector3f *velocity);
 
-/* the time globals' tick count as a real */
+/* This rate converts motion over one tick to world units per second. */
 static inline real game_time_ticks_as_real(void)
 {
 	s_game_time_globals *globals = g_game_time_globals;
@@ -79,6 +81,7 @@ static inline real game_time_ticks_as_real(void)
 	return rate;
 }
 
+// Only the root of an attachment chain moves directly with the platform.
 static __forceinline bool carried_object_motion_apply(long object_index, vector3f *delta, bool rotate, vector3f *velocity)
 {
 	s_carried_object_header *headers = (s_carried_object_header *)g_object_headers->data;
@@ -105,6 +108,7 @@ static __forceinline bool carried_object_motion_apply(long object_index, vector3
 						object_compute_world_transform(object_index, &matrix);
 						if (rotate && TEST_FIELD_BIT(definition->rotates_riders))
 						{
+							// Rotate only the rider's relative velocity.
 							transform4x3f moved;
 							vector3f previous_velocity;
 							matrix4x3_concatenate(&motion->transform, &matrix, &moved);
@@ -124,6 +128,7 @@ static __forceinline bool carried_object_motion_apply(long object_index, vector3
 						}
 						else
 						{
+							// Avoid counting the platform's movement twice.
 							point3f moved;
 							transform4x3f_apply_point(&motion->transform, &matrix.position, &moved);
 							vector3f displacement;
@@ -153,7 +158,9 @@ static __forceinline bool carried_object_motion_apply(long object_index, vector3
 	return result;
 }
 
-// Moves an object along with the platform that carries it and gives the velocity it gains; false if none does.
+// On success, delta receives the platform's velocity at the rider. If the platform turns the
+// rider, velocity receives the rider's rotated relative velocity. Otherwise the rider keeps
+// its facing and velocity receives the value from before the displacement correction.
 // @retail 0x109a00
 bool object_move_with_platform(long object_index, vector3f *delta, bool rotate, vector3f *velocity)
 {
@@ -172,10 +179,12 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 void object_wake_with_parents(long object_index);
 void object_request_late_update(long object_index);
 
-// Marks the active objects near a moving platform as carried by it and wakes them.
+// The first platform to find a rider keeps it for this tick. Weapons, equipment, garbage and
+// projectiles (mask 0x3c) wait for the late update so they can use the platform's new motion.
 // @retail 0x109580
 void platform_mark_carried_objects(long object_index)
 {
+	// Taking the address here matches the original's code.
 	(void)&object_index;
 	long objects[1024];
 	s_record_pool *pool = g_object_headers;
@@ -309,7 +318,7 @@ PRIVATE inline void carrier_body_angular_velocity_get(s_carrier_body const *body
 	}
 }
 
-/* a - b; result may be either input */
+/* Either input can also hold the difference. */
 static __forceinline void vector3f_subtract(vector3f const *a, vector3f const *b, vector3f *result)
 {
 	result->i = a->i - b->i;
@@ -317,8 +326,8 @@ static __forceinline void vector3f_subtract(vector3f const *a, vector3f const *b
 	result->k = a->k - b->k;
 }
 
-/* the entry's motion since its previous sample: the current transform composed with the previous
-   one's inverse, its axes made orthonormal again */
+/* The current transform times the inverse of the previous one maps a rider's old pose to its
+   new pose. Rebuilding the perpendicular unit axes keeps the rotation from distorting the rider. */
 static __forceinline void carrier_motion_delta_update(s_carrier_motion *entry)
 {
 	transform4x3f inverse;
@@ -335,13 +344,13 @@ static __forceinline void carrier_motion_delta_update(s_carrier_motion *entry)
 	vector3f_normalize_get_length(&entry->transform.left);
 }
 
-/* the component's rigid body, through the shared getter, as this file's view of it */
 PRIVATE inline s_carrier_body *carrier_component_body(s_carrier_component const *component, long body_index)
 {
 	return (s_carrier_body *)havok_component_rigid_body_get(body_index, (s_havok_component const *)component);
 }
 
-// Records a platform's transform, velocities and center, and how it moved since the last record.
+// The first body marked with flag 0x10 takes precedence over the component's default body.
+// One sample makes the entry active. Two consecutive samples give a valid change in pose.
 // @retail 0x109660
 void platform_update_motion(long object_index, long entry_index)
 {

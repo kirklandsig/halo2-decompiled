@@ -1,10 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
+/* Draws what is not a player's view of the world: the interface that covers the whole screen, frames that
+   hold only the interface or a single color, and the scenes with models that menus show in a rectangle.
+   Each pushes a view on the view stack, draws and pops it again. */
+
 #include "saved_frames_storage.h"
 #include "timed_effect.h"
 #include "projection_storage.h"
 #include "view_context_storage.h"
-/* RENDER_SINGLE_VIEWS.CPP: nested view setup and auxiliary rendering */
-
 #include "base_definitions.h"
 #include "camera_storage.h"
 #include "globals.h"
@@ -54,7 +56,7 @@ void lights_update_distance_fades(void);
 void __stdcall render_view_passes(long first, bool second, bool enabled, bool fourth,
     long fifth, long sixth, real value);
 
-/* Store each existing view fragment within its declared object. */
+/* Copies a camera into the current view, field by field. Nothing calls it. */
 PRIVATE __forceinline void store_current_view(byte const *view)
 {
     g_render_view_storage.camera.position = *(point3f const *)view;
@@ -81,6 +83,7 @@ PRIVATE __forceinline void store_current_view(byte const *view)
     g_render_view_storage.camera.offset_y = *(real const *)(view + 0x70);
 }
 
+/* Copies a projection into the current view. Nothing calls it. */
 PRIVATE __forceinline void store_current_projection(byte const *projection)
 {
     g_render_view_storage.projection.camera = *(s_camera const *)projection;
@@ -93,7 +96,9 @@ PRIVATE __forceinline void store_current_projection(byte const *projection)
     g_render_view_storage.projection.scale.y = *(real const *)(projection + 0xbc);
 }
 
-// Draws the full-screen interface over the players' views: scene bars, split-screen lines and windows.
+// Draws the interface that covers the whole screen over the players' views: the cutscene overlay, the lines
+// between split screens and the windows. The source holds its mode, a camera at 0x0c and the camera of the
+// frame at 0x80. Only in mode 1 is the screen not cleared to black first.
 // @retail 0x2c790
 void __stdcall render_interface_view(byte const *source)
 {
@@ -111,7 +116,7 @@ void __stdcall render_interface_view(byte const *source)
     frame.index = NONE;
     g_saved_frames_storage.frames[saved_index] = frame;
     view_stack_activate_frame(&g_saved_frames_storage.frames[saved_index]);
-    /* retail stores the view's mode to the stack and never reads it back */
+    /* Written this way to match the original's code. */
     long volatile unused_view_mode = *(long const *)source;
     cutscene_draw_overlay();
     split_screen_draw_dividers();
@@ -121,7 +126,8 @@ void __stdcall render_interface_view(byte const *source)
 
 typedef void (__stdcall *t_aux_view_callback)(void *context);
 
-// Draws a whole frame of one color (black by default) and lets a callback draw on it.
+// Draws a whole frame of one color and lets a callback draw on it. The color comes in position, as red, green
+// and blue in x, y and z; without one the frame is black.
 // @retail 0x2ca00
 void render_frame_with_callback(point3f const *position, t_aux_view_callback callback, void *context)
 {
@@ -155,7 +161,8 @@ void render_frame_with_callback(point3f const *position, t_aux_view_callback cal
     render_device_unbind_resources();
 }
 
-// Draws a whole frame that holds only the interface, with the movie behind it when one plays.
+// Draws a whole frame that holds only the interface, with the movie behind it when one plays. The source is
+// laid out as for render_interface_view.
 // @retail 0x2c8a0 standard
 void __stdcall render_interface_frame(byte const *source)
 {
@@ -190,7 +197,9 @@ void __stdcall render_interface_frame(byte const *source)
     g_render_active_frame_mode = 0;
 }
 
-// Draws the scene from a given camera into a rectangle of the screen, for models shown in the interface.
+// Draws the scene from a given camera into a rectangle of the screen, for models shown in the interface. The
+// names of two parameters are crossed: up is the direction in which the camera looks, forward is what is up
+// for it. angle is the field of view.
 // @retail 0x2c560
 void render_scene_in_rectangle(short left, short top, short right, short bottom,
     vector3f const *up, real angle, vector3f const *forward, point3f const *position)
@@ -202,7 +211,7 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
     *(vector3f *)(frame.view + 0xc) = *up;
     *(point3f *)frame.view = *position;
     frame.view[0x24] = false;
-    /* the two clip distances are reals: read them as such (retail copies them with movss) */
+    /* The two clip distances hold reals, though they are declared as dwords. */
     *(real *)(frame.view + 0x40) = *(real const *)&g_render_default_near_clip;
     *(real *)(frame.view + 0x44) = *(real const *)&g_render_default_far_clip;
     *(real *)(frame.view + 0x28) = angle;

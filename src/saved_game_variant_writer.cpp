@@ -1,4 +1,6 @@
 // @flags /O1 /Oi /Gr
+// Each asynchronous save keeps a copy of the variant in the request until the write finishes.
+
 #include "base_definitions.h"
 #include "game_variant_validation.h"
 #include "saved_game_file_tasks.h"
@@ -6,34 +8,36 @@
 
 class c_saved_game_request_group;
 struct s_storage_request;
-s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_group *arg_0, byte arg_1);
-void __stdcall saved_game_request_free(void *arg_0);
-void saved_game_show_progress(long arg_0, s_storage_request *arg_1, long arg_2);
-bool game_variant_store_async(long arg_0, s_game_variant *arg_1, s_saved_game_file_task *arg_2);
-bool game_variant_store(s_game_variant *arg_0, long arg_1);
+s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_group *slots, byte option);
+void __stdcall saved_game_request_free(void *pointer);
+void saved_game_show_progress(long controller, s_storage_request *request, long title);
+bool game_variant_store_async(long file_index, s_game_variant *variant, s_saved_game_file_task *task);
+bool game_variant_store(s_game_variant *variant, long file_index);
 
-// Copies a game variant into a save request and falls back to a synchronous save if no request remains.
+// If allocation fails, the game saves synchronously. A standalone save also retries
+// synchronously if the write fails to start. Otherwise its progress screen handles cleanup.
+// Grouped saves leave cleanup to the batch even when the write fails to start.
 // @retail 0x215367
-void __stdcall saved_game_store_variant(long arg_0, long arg_1, void *arg_2, long arg_3)
+void __stdcall saved_game_store_variant(long controller, long file_index, void *variant, long slots)
 {
-    s_storage_request *local_0 = NULL;
-    s_storage_request *local_2 = saved_game_request_allocate((c_saved_game_request_group *)arg_3, 2);
-    local_0 = local_2;
-    if (local_2)
+    s_storage_request *pending_request = NULL;
+    s_storage_request *request = saved_game_request_allocate((c_saved_game_request_group *)slots, 2);
+    pending_request = request;
+    if (request)
     {
-        s_game_variant *local_1 = (s_game_variant *)((byte *)local_2 + 0x114);
-        memcpy(local_1, arg_2, sizeof(*local_1));
-        if (game_variant_store_async(arg_1, local_1, (s_saved_game_file_task *)local_2))
+        s_game_variant *variant_copy = (s_game_variant *)((byte *)request + 0x114);
+        memcpy(variant_copy, variant, sizeof(*variant_copy));
+        if (game_variant_store_async(file_index, variant_copy, (s_saved_game_file_task *)request))
         {
-            if (!arg_3)
-                saved_game_show_progress(arg_0, local_2, 0x13000714);
+            if (!slots)
+                saved_game_show_progress(controller, request, 0x13000714);
         }
-        else if (!arg_3)
+        else if (!slots)
         {
-            saved_game_request_free(local_2);
-            local_0 = NULL;
+            saved_game_request_free(request);
+            pending_request = NULL;
         }
     }
-    if (!local_0)
-        game_variant_store((s_game_variant *)arg_2, arg_1);
+    if (!pending_request)
+        game_variant_store((s_game_variant *)variant, file_index);
 }

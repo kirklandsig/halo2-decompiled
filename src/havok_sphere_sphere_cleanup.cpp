@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): handing back an id when one is held,
-// then destroying itself through the first virtual slot.
+// The sphere pair agent returns its contact ID to the owner before freeing itself.
+// An ID of 0xffff means the agent holds no contact.
 
 #include "sphere_pair_agent.h"
 

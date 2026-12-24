@@ -1,10 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* HAVOK_CONVEX_SHAPE_TEST.CPP: Havok shape queries */
+// The game uses the shape kind to decide which shapes support direct convex collision tests.
 
 #include "base_definitions.h"
 
-/* Havok's collision shape: the virtual slots the game calls (the others are
-   placeholders) */
 class hkShape
 {
 public:
@@ -16,7 +14,6 @@ public:
 	virtual long kind_code(void) const { return 0; }
 };
 
-// Checks whether the shape kind supports direct convex collision tests.
 // @retail 0x182180
 bool havok_shape_is_convex(hkShape const *shape)
 {

@@ -1,3 +1,6 @@
+// Supplies the inputs that the properties of particle systems vary with: ages, random numbers, the scales of
+// the effect, the view and the game time.
+
 #include "base_definitions.h"
 #include "frame_storage.h"
 #include "effects.h"
@@ -5,6 +8,7 @@
 
 // @flags /O2 /arch:SSE /Gr
 
+// The part of a particle that the inputs read.
 struct s_particle_input_state
 {
 	byte field_00[8];
@@ -17,89 +21,92 @@ struct s_particle_input_state
 	real rotation_phase;
 };
 
+inline vector3f *vector3f_normalize_in_place(vector3f *vector);
 
-inline vector3f *vector3f_normalize_in_place(vector3f *arg_0);
-
-PRIVATE __forceinline real particle_wrap_view_phase(real arg_0)
+// Both functions below wrap a number of turns to the range from 0 to 1.
+PRIVATE __forceinline real particle_wrap_view_phase(real phase)
 {
-	real local_0 = arg_0 - (real)real_truncate(arg_0);
-	if (local_0 < 0.f)
-		local_0 += 1.f;
-	return local_0;
+	real wrapped_phase = phase - (real)real_truncate(phase);
+	if (wrapped_phase < 0.f)
+		wrapped_phase += 1.f;
+	return wrapped_phase;
 }
 
-PRIVATE __forceinline real particle_wrap_rotation(real const *arg_0)
+PRIVATE __forceinline real particle_wrap_rotation(real const *rotation)
 {
-	long local_0 = real_truncate(*arg_0);
-	real local_1 = *arg_0 - (real)local_0;
-	if (local_1 < 0.f)
-		local_1 += 1.f;
-	return local_1;
+	long whole_turns = real_truncate(*rotation);
+	real wrapped_rotation = *rotation - (real)whole_turns;
+	if (wrapped_rotation < 0.f)
+		wrapped_rotation += 1.f;
+	return wrapped_rotation;
 }
 
-PRIVATE __forceinline real particle_evaluate_input(long arg_0, void *arg_1, void *arg_2, void const *arg_3)
+// Inputs 0 to 3, 11, 14 and 15 come from the particle, 4 to 6, 9 and 10 from the system, 7 and 16 from the
+// location, 12 and 13 from the particle and the view, 8 from the game time. An input is 0 when its source is
+// missing, but 9 and 10 need a system.
+PRIVATE __forceinline real particle_evaluate_input(long input_index, void *system_data, void *location_data, void const *particle_data)
 {
-	real local_0 = 0.f;
-	s_particle_input_state const *local_1 = (s_particle_input_state const *)arg_3;
-	s_particle_system_datum *local_2 = (s_particle_system_datum *)arg_1;
-	byte const *local_5 = (byte const *)arg_2;
-	switch (arg_0)
+	real result = 0.f;
+	s_particle_input_state const *particle = (s_particle_input_state const *)particle_data;
+	s_particle_system_datum *system = (s_particle_system_datum *)system_data;
+	byte const *location = (byte const *)location_data;
+	switch (input_index)
 	{
-	case 0:
-		if (local_1) local_0 = local_1->normalized_age;
+	case 0: // the particle's age, 0 to 1
+		if (particle) result = particle->normalized_age;
 		break;
-	case 1:
-		if (local_1) local_0 = local_1->system_age_at_birth;
+	case 1: // the system's age when the particle was made
+		if (particle) result = particle->system_age_at_birth;
 		break;
-	case 2:
+	case 2: // four random numbers of the particle, 0 to 1: inputs 2, 3, 14 and 15
 	case 3:
-		if (local_1)
+		if (particle)
 		{
-			long channel_index = arg_0 - 2;
-			word channel = local_1->random_channels[channel_index];
-			local_0 = channel * (1.f / 65535.f);
+			long channel_index = input_index - 2;
+			word channel = particle->random_channels[channel_index];
+			result = channel * (1.f / 65535.f);
 		}
 		break;
 	case 14:
 	case 15:
-		if (local_1)
+		if (particle)
 		{
-			long channel_index = arg_0 - 12;
-			word channel = local_1->random_channels[channel_index];
-			local_0 = channel * (1.f / 65535.f);
+			long channel_index = input_index - 12;
+			word channel = particle->random_channels[channel_index];
+			result = channel * (1.f / 65535.f);
 		}
 		break;
-	case 4:
-		if (local_2) local_0 = local_2->normalized_age;
+	case 4: // the system's age, 0 to 1
+		if (system) result = system->normalized_age;
 		break;
-	case 5:
+	case 5: // the system's two random numbers
 	case 6:
-		if (local_2)
+		if (system)
 		{
-			real const *values = (real const *)local_2;
-			long value_index = arg_0 + 5;
-			local_0 = values[value_index];
+			real const *values = (real const *)system;
+			long value_index = input_index + 5;
+			result = values[value_index];
 		}
 		break;
-	case 7:
-		if (local_5) local_0 = *(real const *)(local_5 + 0x1c);
+	case 7: // the location's distance fade
+		if (location) result = *(real const *)(location + 0x1c);
 		break;
-	case 8:
+	case 8: // the game time in seconds
 		{
 			s_game_time_globals *time_globals = g_game_time_globals;
 			long ticks = time_globals->game_time;
 			real rate = time_globals->rate;
-			local_0 = (real)ticks * rate;
+			result = (real)ticks * rate;
 		}
 		break;
-	case 9:
+	case 9: // the two scales of the effect: inputs 9 and 10
 		{
-			long effect_index = local_2->effect_index;
+			long effect_index = system->effect_index;
 			if (effect_index != NONE)
 			{
 				s_effect_datum *effects = (s_effect_datum *)g_effects->data;
 				s_effect_datum *effect = &effects[effect_index & 0xffff];
-				local_0 = effect->scale_a;
+				result = effect->scale_a;
 			}
 			else
 				return 0.f;
@@ -107,56 +114,56 @@ PRIVATE __forceinline real particle_evaluate_input(long arg_0, void *arg_1, void
 		break;
 	case 10:
 		{
-			long effect_index = local_2->effect_index;
+			long effect_index = system->effect_index;
 			if (effect_index != NONE)
 			{
 				s_effect_datum *effects = (s_effect_datum *)g_effects->data;
 				s_effect_datum *effect = &effects[effect_index & 0xffff];
-				local_0 = effect->scale_b;
+				result = effect->scale_b;
 			}
 			else
 				return 0.f;
 		}
 		break;
-	case 11:
-		if (local_1) local_0 = particle_wrap_rotation(&local_1->rotation_phase);
+	case 11: // the particle's rotation, in turns
+		if (particle) result = particle_wrap_rotation(&particle->rotation_phase);
 		break;
-	case 12:
-		if (local_1 && local_5)
+	case 12: // the rotation times the cosine of the angle between the view and the direction to the particle
+		if (particle && location)
 		{
-			vector3f local_3;
-			point3f const *position = &local_1->position;
-			local_3.i = position->x - g_frame_storage.camera.position.x;
-			local_3.j = position->y - g_frame_storage.camera.position.y;
-			local_3.k = position->z - g_frame_storage.camera.position.z;
-			vector3f_normalize_in_place(&local_3);
-			local_0 = particle_wrap_view_phase(dot3f(&local_3, &g_frame_storage.camera.forward) * local_1->rotation_phase);
+			vector3f view_direction;
+			point3f const *position = &particle->position;
+			view_direction.i = position->x - g_frame_storage.camera.position.x;
+			view_direction.j = position->y - g_frame_storage.camera.position.y;
+			view_direction.k = position->z - g_frame_storage.camera.position.z;
+			vector3f_normalize_in_place(&view_direction);
+			result = particle_wrap_view_phase(dot3f(&view_direction, &g_frame_storage.camera.forward) * particle->rotation_phase);
 		}
 		break;
-	case 13:
-		if (local_1 && local_5)
+	case 13: // the same with the direction to the left of the camera
+		if (particle && location)
 		{
-			vector3f local_3;
-			vector3f local_4;
-			point3f const *position = &local_1->position;
-			local_3.i = position->x - g_frame_storage.camera.position.x;
-			local_3.j = position->y - g_frame_storage.camera.position.y;
-			local_3.k = position->z - g_frame_storage.camera.position.z;
-			cross3f(&g_frame_storage.camera.up, &g_frame_storage.camera.forward, &local_4);
-			vector3f_normalize_in_place(&local_3);
-			local_0 = particle_wrap_view_phase((local_4.k * local_3.k + local_4.j * local_3.j + local_4.i * local_3.i) * local_1->rotation_phase);
+			vector3f view_direction;
+			vector3f camera_left;
+			point3f const *position = &particle->position;
+			view_direction.i = position->x - g_frame_storage.camera.position.x;
+			view_direction.j = position->y - g_frame_storage.camera.position.y;
+			view_direction.k = position->z - g_frame_storage.camera.position.z;
+			cross3f(&g_frame_storage.camera.up, &g_frame_storage.camera.forward, &camera_left);
+			vector3f_normalize_in_place(&view_direction);
+			result = particle_wrap_view_phase((camera_left.k * view_direction.k + camera_left.j * view_direction.j + camera_left.i * view_direction.i) * particle->rotation_phase);
 		}
 		break;
-	case 16:
-		if (local_5) local_0 = local_5[3] * (1.f / 255.f);
+	case 16: // the location's random number, 0 to 1
+		if (location) result = location[3] * (1.f / 255.f);
 		break;
 	}
-	return local_0;
+	return result;
 }
 
-// Returns one input for a particle property using the supplied system, location and particle.
+// Returns one input of the particle properties; particle_evaluate_input above says what each one is.
 // @retail 0x248df0
-real particle_get_property_input(long arg_0, void *arg_1, void *arg_2, void const *arg_3)
+real particle_get_property_input(long input_index, void *system, void *location, void const *particle)
 {
-	return particle_evaluate_input(arg_0, arg_1, arg_2, arg_3);
+	return particle_evaluate_input(input_index, system, location, particle);
 }

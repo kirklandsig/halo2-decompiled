@@ -1,8 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* PARTY_AND_MATCH_SESSIONS.CPP: the session manager (g_session_lifecycle_state): its state
-   machine (the states at 0x52738c..0x527fd8, the owner at 0x527334), the
-   game session (session_a) and the other session (session_b).
-   Everything is one struct global, s_session_states (party_and_match_sessions.h). */
+
+/* The session manager (g_session_lifecycle_state): it hosts, joins and leaves the party's session (session_a)
+   and the match session (session_b) and tells the rest of the game which session it is in. The states are
+   listed at s_session_states (include/party_and_match_sessions.h). */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -17,8 +17,8 @@ s_session_states g_session_lifecycle_state;
 long matchmaking_get_stage(c_session_state_matchmaking *state);
 bool matchmaking_get_player_counts(c_session_state_matchmaking *state, long *players, long *maximum, long *minimum);
 
-/* the manager state as the matchmaking queries read it (network_session_manager_matchmaking_stage
-   gives the same to the menus) */
+/* the matchmaking step, 5 while a match starts, 0 outside matchmaking;
+   network_session_manager_matchmaking_stage gives the same to the menus */
 static __forceinline long network_session_manager_get_state(void)
 {
 	long result = 0;
@@ -30,7 +30,8 @@ static __forceinline long network_session_manager_get_state(void)
 	return result;
 }
 
-// Gets the match session's players, maximum and minimum, while matchmaking gathers players.
+// Gets the number of players in the match session, its maximum and its minimum, in that order, through a, b
+// and c, which are pointers held in a long. Returns false unless matchmaking is gathering players.
 // @retail 0x594a0
 bool __stdcall network_session_manager_player_counts(long a, long b, long c)
 {
@@ -47,13 +48,11 @@ bool __stdcall network_session_manager_player_counts(long a, long b, long c)
 	return result;
 }
 
-/* the online round (0x510514..0x510547): the session being tracked is its session id; when that session changes,
-   the flags are set */
+/* The online round belongs to one session. When that session is left, the round has to end early. */
 #include "online_round_state.h"
 
-/* src/online_mutelist.cpp, src/network_session_leader_query.cpp, src/network_session_manager_state.cpp */
-/* the current and the other session, when they exist: retail inlines these
-   here but calls them out of line from other files */
+/* The party's session and the match session, if they exist. Other files call
+   network_session_manager_get_party and network_session_manager_get_match instead. */
 static inline bool session_manager_get_session_a(c_network_game_session **session)
 {
 	bool result = false;
@@ -103,6 +102,7 @@ bool network_session_manager_get_match(c_network_game_session **session)
 {
 	return session_manager_get_session_b(session);
 }
+
 dword network_session_manager_current_state(void);
 
 /* src/session_local_users.cpp, src/matchmaking_hopper_list.cpp */
@@ -120,6 +120,7 @@ bool network_session_request_mode_acknowledge(c_network_game_session *session);
 
 #define PIN(value, lower, upper) ((value) < (lower) ? (lower) : ((value) > (upper) ? (upper) : (value)))
 
+/* makes the online round, if there is one, end early and without statistics */
 static inline void session_tracking_changed(void)
 {
 	if (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state)
@@ -148,28 +149,32 @@ bool network_session_manager_is_joining(void)
 	return result;
 }
 
-PRIVATE __forceinline void network_session_can_lead_join(const c_network_game_session *arg_0, bool *arg_1)
+/* Sets can_lead when there is no session, or when this machine leads a live one. A session in any other state
+   leaves it as it is. */
+PRIVATE __forceinline void network_session_can_lead_join(const c_network_game_session *session, bool *can_lead)
 {
-	long local_0 = arg_0->state;
-	if (!local_0)
-		*arg_1 = true;
-	else if (local_0 > 2 && local_0 <= 8)
-		*arg_1 = arg_0->current_member == arg_0->leader_index;
+	long session_state = session->state;
+	if (!session_state)
+		*can_lead = true;
+	else if (session_state > 2 && session_state <= 8)
+		*can_lead = session->current_member == session->leader_index;
 }
 
+// Asks the joining state to cancel a join under way, if this machine leads the party or has none.
 // @retail 0x59280
 void network_session_manager_check_joining_leader(void)
 {
 	if (g_session_lifecycle_state.initialized && g_session_lifecycle_state.state == 5 && !g_session_lifecycle_state.state_joining.join_result)
 	{
 		c_network_game_session *session = g_session_lifecycle_state.state_joining.owner->session_a;
-		bool local_0 = false;
-		network_session_can_lead_join(session, &local_0);
-		if (local_0)
+		bool can_lead = false;
+		network_session_can_lead_join(session, &can_lead);
+		if (can_lead)
 			g_session_lifecycle_state.state_joining.is_cancel_requested = true;
 	}
 }
 
+// Returns whether there is a party session that this machine has not begun to leave.
 // @retail 0x59330
 bool network_session_manager_session_unready(void)
 {
@@ -183,6 +188,7 @@ bool network_session_manager_session_unready(void)
 	return result;
 }
 
+// Makes the online round end early if it belongs to this session, which is about to be left.
 // @retail 0x598f0
 void network_session_check_tracking(c_network_game_session *session)
 {
@@ -200,11 +206,9 @@ void session_owner_update(s_session_owner_view *owner);
 void session_listing_store_id(c_helper_a *helper);
 c_network_game_session *network_session_manager_find_session(s_network_session_list *manager, s_session_id const *id);
 
-/* Retail reads the round state again after the session lookup and before it sets the flags. The round state is one object
-   (online_round_state.h) whose session id member's address the lookup (0x75800) receives, so the compiler cannot
-   prove that the call leaves the object unchanged. */
-// Roasted-Codes (#1527 comment, 2026-11-26; fast reduced-image scores): the tracking globals defined in
-// src/online_session_and_ratings.cpp with externs here 20 (the reread stays folded); a `const bool &` on the first test 19.
+// Updates the current state and the two searches. Makes the online round end early, but with statistics, once
+// its session is gone. The round's state is tested twice to match the original's code (studied by
+// Roasted-Codes).
 // @retail 0x59940
 void network_session_manager_update(void)
 {
@@ -226,6 +230,7 @@ void network_session_manager_update(void)
 	}
 }
 
+// Leaves the party's session. With close it ends at once, without it the session is left in the regular way.
 // @retail 0x59360
 void network_session_manager_leave_session_a(bool close)
 {
@@ -240,6 +245,7 @@ void network_session_manager_leave_session_a(bool close)
 	}
 }
 
+// Leaves the match session. With close it ends at once, without it the session is left in the regular way.
 // @retail 0x593a0
 void network_session_manager_leave_session_b(bool close)
 {
@@ -254,7 +260,7 @@ void network_session_manager_leave_session_b(bool close)
 	}
 }
 
-/* called by game_state_module_callbacks.cpp under its old name */
+/* Closes both sessions and goes to the state without a session at once, not with the next update. */
 // @retail 0x593e0
 void network_session_manager_reset(void)
 {
@@ -284,6 +290,7 @@ void network_session_manager_reset(void)
 	g_session_lifecycle_state.is_changing_state = false;
 }
 
+// Returns whether the party's session is live and offline (network type 0).
 // @retail 0x59470
 bool network_session_manager_session_a_established(void)
 {
@@ -293,6 +300,7 @@ bool network_session_manager_session_a_established(void)
 	return false;
 }
 
+// Returns the mode of matchmaking. Once a match has begun (2), the start-match state holds it.
 // @retail 0x594f0
 long network_session_manager_get_match_mode(void)
 {
@@ -310,16 +318,18 @@ static inline long session_get_value49f8(c_network_game_session *session)
 	return result;
 }
 
+// Returns the status that the party's session reports to the lobby, or 1 when there is no live session.
 // @retail 0x59500
 long network_session_manager_get_value49f8(void)
 {
-	long local_0 = 1;
+	long status_code = 1;
     c_network_game_session *session = session_manager_session_a();
 	if (session_state_is_live(session))
-        local_0 = session_get_value49f8(session);
-    return local_0;
+        status_code = session_get_value49f8(session);
+    return status_code;
 }
 
+// Clears the status that the party's session reports, if this machine leads the party. value is not used.
 // @retail 0x59530
 void network_session_manager_set_value49f8(long value)
 {
@@ -344,6 +354,7 @@ static inline long session_get_established_value49ac(c_network_game_session *ses
 	return result;
 }
 
+// Returns the seconds left before the match starts, or NONE when no countdown runs.
 // @retail 0x59590
 long network_session_manager_get_value49ac(void)
 {
@@ -353,6 +364,7 @@ long network_session_manager_get_value49ac(void)
 	return result;
 }
 
+// Asks the party's session to stop matchmaking, which also ends the online round early.
 // @retail 0x595e0
 void network_session_manager_request_mode_acknowledge(void)
 {
@@ -363,36 +375,42 @@ void network_session_manager_request_mode_acknowledge(void)
 	}
 }
 
-PRIVATE __forceinline void network_session_manager_request_lobby(c_network_game_session *arg_0, bool *arg_1)
+/* the volatile read matches the original's code */
+PRIVATE __forceinline void network_session_manager_request_lobby(c_network_game_session *session, bool *is_requested)
 {
-	if (network_session_parameters_set_mode(arg_0, 1))
-		*arg_1 = true;
+	if (network_session_parameters_set_mode(session, 1))
+		*is_requested = true;
 	else
-		*arg_1 = *(volatile bool *)arg_1;
+		*is_requested = *(volatile bool *)is_requested;
 }
 
+// Asks the party to go back to the pre-game lobby (mode 1). Returns true if it was asked or is there already,
+// false if there is no session or this machine does not lead the party.
 // @retail 0x59610
 bool network_session_manager_set_mode(void)
 {
 	bool result = false;
-	long local_0 = g_session_lifecycle_state.state;
-	if (!local_0)
-		goto local_1;
-	if (local_0 == 1)
-		goto local_2;
+	long manager_state = g_session_lifecycle_state.state;
+	if (!manager_state)
+		goto done;
+	if (manager_state == 1)
+		goto already_in_lobby;
 	{
 		c_network_game_session *session = session_manager_session_a();
 		if (!network_session_local_is_leader(session))
-			goto local_1;
+			goto done;
 		network_session_manager_request_lobby(session, &result);
-		goto local_1;
+		goto done;
 	}
-local_2:
+already_in_lobby:
 	result = true;
-local_1:
+done:
 	return result;
 }
 
+// Gets the session that counts in the current state: the party's up to and while joining, the match's from
+// the start of a match on. While matchmaking it is the match's as soon as there is one, unless the hopper
+// limits the party.
 // @retail 0x596d0
 bool network_session_manager_get_session(c_network_game_session **session)
 {
@@ -438,6 +456,7 @@ bool network_session_manager_get_session(c_network_game_session **session)
 	return result;
 }
 
+// Gets the match session or, if there is none, the party's.
 // @retail 0x59780
 bool network_session_manager_get_any_session(c_network_game_session **session)
 {
@@ -447,6 +466,7 @@ bool network_session_manager_get_any_session(c_network_game_session **session)
 	return result;
 }
 
+// Gets the party's session if this machine hosts it online (network type 1).
 // @retail 0x59840
 bool network_session_manager_get_hosted_session(c_network_game_session **session)
 {
@@ -464,8 +484,9 @@ bool network_session_manager_get_hosted_session(c_network_game_session **session
 	return result;
 }
 
-/* a value of the session's properties: a kind and the values it uses, each
-   pinned to its range */
+/* How far matchmaking has come. kind 1 is searching, 2 is gathering players, with the seconds left for it, 3
+   is waiting, with the seconds left until the start, 4 is waiting for members to be ready. Each kind sets its
+   own fields, held to their range, and clears the rest. */
 struct s_session_property_value
 {
 	long kind;
@@ -538,6 +559,8 @@ void session_searches_dispose(void);
 #define SESSION_OWNER ((s_session_owner *)&g_session_lifecycle_state.state)
 #define SESSION_STATE(state) ((s_session_state_view *)&(state))
 
+// Sets up the client, the owner, the ten states and the searches. unknown40 is the out of band sender,
+// unknown44 the channel monitor and unknown2c the session list.
 // @retail 0x58ee0
 bool network_session_manager_initialize(long unknown40, long unknown44, void *unknown2c, c_network_game_session *session_a, c_network_game_session *session_c, c_network_game_session *session_b)
 {
@@ -566,6 +589,8 @@ bool network_session_manager_initialize(long unknown40, long unknown44, void *un
 	return true;
 }
 
+// Takes down all that network_session_manager_initialize set up and answers the join requests that still
+// wait.
 // @retail 0x590b0
 void network_session_manager_dispose(void)
 {
@@ -589,6 +614,7 @@ void network_session_manager_dispose(void)
 	g_session_lifecycle_state.initialized = false;
 }
 
+// Starts to join a session by its target, with the given users. An online round ends early.
 // @retail 0x59200
 void network_session_manager_join(const void *target, long count, const void *entries, bool flag)
 {
@@ -596,6 +622,7 @@ void network_session_manager_join(const void *target, long count, const void *en
 	g_session_lifecycle_state.state_joining.session_state_joining_begin_by_id(flag, target, count, entries);
 }
 
+// Starts to join a session that a search found, with the given users. An online round ends early.
 // @retail 0x59230
 void network_session_manager_join_description(const s_session_description *description, long count, const void *entries)
 {
@@ -608,6 +635,8 @@ bool __stdcall network_session_host(c_network_game_session *session, long mode, 
 
 void network_session_interface_update_session(c_network_game_session *session);
 
+// Hosts a new party session if there is none. mode is the network type: 0 offline, 1 online, 2 system link.
+// kid and key are the id and key of an existing session, or NULL to make new ones.
 // @retail 0x59890 standard
 bool __stdcall network_session_manager_host_session(long mode, const XNKID *kid, const XNKEY *key)
 {

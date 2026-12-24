@@ -1,13 +1,15 @@
 // @flags /O2 /Ob1 /GL- /GX
-// A binary file stream: writing, closing on failure, flushing and seeking.
+// Havok writes binary files through standard I/O and closes only the files it owns.
 #include "havok_stdio_writer.h"
-// Writes and flushes a standard I/O file and tracks whether the stream owns it.
+
 // @retail 0x2d7aa0
 c_havok_stdio_writer::c_havok_stdio_writer(const char *name)
 	: owns_file(true)
 {
 	file = fopen(name, "wb");
 }
+
+// A partial write leaves the stream open. A write of zero bytes detaches the file.
 // @retail 0x2d7ad0
 int c_havok_stdio_writer::write(const void *data, int count)
 {
@@ -22,6 +24,7 @@ int c_havok_stdio_writer::write(const void *data, int count)
 	}
 	return 0;
 }
+
 // @retail 0x2d7b10
 void c_havok_stdio_writer::close()
 {
@@ -31,6 +34,7 @@ void c_havok_stdio_writer::close()
 	}
 	file = 0;
 }
+
 // @retail 0x2d7b40
 void c_havok_stdio_writer::flush_stream()
 {
@@ -39,22 +43,25 @@ void c_havok_stdio_writer::flush_stream()
 		fflush(file);
 	}
 }
+
 // @retail 0x2d7b50
 s_havok_stream_status c_havok_stdio_writer::status()
 {
 	return file != 0;
 }
+
 // @retail 0x2d7b70
 long c_havok_stdio_writer::seek(long offset, long origin)
 {
 	return fseek(file, offset, origin) != 0;
 }
+
 // @retail 0x2d7b90
 long c_havok_stdio_writer::tell()
 {
 	return ftell(file);
 }
-// Writes and flushes a standard I/O file and tracks whether the stream owns it.
+
 // @retail 0x2d7bd0
 c_havok_stdio_writer::~c_havok_stdio_writer()
 {
@@ -64,4 +71,5 @@ c_havok_stdio_writer::~c_havok_stdio_writer()
 	}
 	file = 0;
 }
+
 // @retail 0x2d7ba0 deleting c_havok_stdio_writer

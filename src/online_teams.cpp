@@ -1,3 +1,8 @@
+// @flags /O2 /Gr
+/* The online tasks for clans, which the online service calls teams, and their members: create or delete a
+   team, answer an invitation, set a member's rank, remove a member, list the members, and get the results of
+   the lists. Each function that starts a task returns the task's index, or NONE. */
+
 #include "base_definitions.h"
 #include <string.h>
 #include <xtl.h>
@@ -6,15 +11,7 @@
 #include "globals.h"
 #include "online_tasks.h"
 
-// @flags /O2 /Gr
-
-/* ONLINE_TEAMS.CPP: the online tasks of the teams (clans) and their
-   members: create a team (type 0x18), delete it (0x19), answer an invitation
-   (0x1d), set a member's rank (0x1e), remove a member (0x1f) and list the
-   members (0x20), and the results of the enumerations (UI lane; the open
-   range next to 0xabc70) */
-
-/* online_task_try_get with the salt taken first */
+/* the same as online_task_try_get, but it takes the salt first to match the original's code */
 static inline s_online_operation_record *online_task_try_get_salted(long task_index)
 {
 	s_online_operation_record *result = 0;
@@ -67,7 +64,7 @@ long online_team_delete(XUID const *team, long controller_index)
 	return task_index;
 }
 
-/* answer: 0 no, 1 yes, 2 never */
+/* answers the invitation to a team; answer: 0 no, 1 yes, 2 never */
 // @retail 0xabfa0
 long online_team_answer_recruit(XUID const *team, long controller_index, long answer)
 {
@@ -112,7 +109,9 @@ long online_team_answer_recruit(XUID const *team, long controller_index, long an
 	return task_index;
 }
 
-/* the game keeps a member's rank (0..3) where Live keeps the privileges */
+/* Sets a member's rank, 0 to 3. The game keeps the rank in the member's privileges field, and it is turned
+   into the service's privilege bits here: 0x10 from rank 1 on, 0xc more from rank 2 on, all bits for rank
+   3. */
 // @retail 0xac360
 long online_team_member_set_rank(long controller_index, XUID const *team, XONLINE_TEAM_MEMBER const *member)
 {
@@ -186,8 +185,8 @@ long online_team_member_remove(long controller_index, XUID const *team, XUID con
 	return task_index;
 }
 
-/* the teams a user belongs to, once the enumeration has a result: count
-   holds the room in teams and comes back with the number found */
+/* gets the teams of a user as soon as the task has results: count holds the room in teams and comes back
+   with the number found */
 // @retail 0xabd00
 void online_teams_enumerate_get_results(long task_index, DWORD *count, XUID *teams)
 {
@@ -207,7 +206,7 @@ void online_teams_enumerate_get_results(long task_index, DWORD *count, XUID *tea
 	*count = result;
 }
 
-/* a team's details, once the enumeration has a result */
+/* gets the details of a team as soon as the task has results, otherwise zeros */
 // @retail 0xabdb0
 void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *details)
 {
@@ -225,7 +224,7 @@ void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *de
 	}
 }
 
-/* creates a team with the user as its first member, with every privilege */
+/* creates a team with the user as its first member, who gets every privilege */
 // @retail 0xabe60
 long online_team_create(long controller_index, XONLINE_TEAM_PROPERTIES const *properties)
 {
@@ -258,7 +257,6 @@ long online_team_create(long controller_index, XONLINE_TEAM_PROPERTIES const *pr
 	return task_index;
 }
 
-/* lists a team's members */
 // @retail 0xac110
 long online_team_members_enumerate(long controller_index, XUID const *team)
 {
@@ -287,7 +285,8 @@ long online_team_members_enumerate(long controller_index, XUID const *team)
 	return task_index;
 }
 
-/* a team's members, once the enumeration is done */
+/* gets the members of a team once the task is finished: count holds the room in members and comes back
+   with the number found */
 // @retail 0xac1b0
 void online_team_members_enumerate_get_results(long task_index, DWORD *count, XUID *members)
 {
@@ -302,8 +301,8 @@ void online_team_members_enumerate_get_results(long task_index, DWORD *count, XU
 	*count = result;
 }
 
-/* a member's details, with the privileges turned back into the game's rank
-   (online_team_member_set_rank's inverse) */
+/* gets the details of a member once the task is finished, otherwise zeros, and turns the privileges back
+   into the game's rank (the reverse of online_team_member_set_rank) */
 // @retail 0xac250
 void online_team_member_get_details(long task_index, XUID const *user_id, XONLINE_TEAM_MEMBER *member)
 {

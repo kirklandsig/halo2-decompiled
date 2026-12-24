@@ -1,10 +1,16 @@
 #ifndef RENDER_STATE_STORAGE_H
 #define RENDER_STATE_STORAGE_H
 
+/* The state of the visibility tests, which count how many pixels of a lens flare or a water plane can be
+   seen. Despite its name it holds no render states of the graphics device. */
+
 #include <stddef.h>
 #include "base_definitions.h"
 #include "visibility_slot.h"
 
+/* active says whether tests run in this frame, can_read_visibility whether their results are read as well.
+   frame is the last frame with tests, frames the last one whose results each player's view has read.
+   player_index is the player whose view is drawn, or NONE, and only that player's slots are used. */
 struct s_render_state_storage
 {
     byte active;

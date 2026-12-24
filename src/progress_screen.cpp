@@ -1,10 +1,12 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* A progress screen driven by a polling callback (vtable 0x45ac80). */
+/* The screen that shows the progress of a task, such as saving a game. It asks a callback in every
+   update how far the task is, shows a text and a bar, and closes itself when the task is done. */
 
 #include "base_definitions.h"
 #include "screen_widgets.h"
 #include "ui_widget_base.h"
 
+/* Reports on the task: returns 1 when it is done, and may set the text to show and the fraction done. */
 typedef long (__stdcall *progress_screen_poll)(void *context, long *description, real *fraction, long *error);
 typedef void (__stdcall *progress_screen_cleanup)(void *context);
 
@@ -41,7 +43,9 @@ screen_load_proc c_progress_screen::get_load_proc()
 class c_campaign_options_list;
 typedef bool (__stdcall *campaign_progress_poll)(c_campaign_options_list *list, long unused, real *fraction, long *error);
 
-// Opens a progress screen for the selected users and sets its title, callbacks and context.
+// Opens a progress screen in window channel 1 and gives it its callbacks. a is the window's index in the
+// channel, user_flags has one bit for each controller that the screen is for, and b is the cleanup callback
+// or 0. list is handed to both callbacks.
 // @retail 0x2acab4
 void __stdcall progress_screen_show(long a, long user_flags, long string_handle, campaign_progress_poll progress, long b, c_campaign_options_list *list)
 {
@@ -52,6 +56,7 @@ void __stdcall progress_screen_show(long a, long user_flags, long string_handle,
 	screen->configure(string_handle, (progress_screen_poll)progress, (progress_screen_cleanup)b, list);
 }
 
+// A fraction of -1 means that the task has not reported one yet; the bar is hidden then.
 // @retail 0x2acaf3
 c_progress_screen::c_progress_screen(long a, long b, word user_flags) :
 	c_ui_screen(0xee, a, b, user_flags),
@@ -91,6 +96,8 @@ inline bool progress_fraction_visible(real const *fraction)
 	return false;
 }
 
+// Updates the screen: polls the task until it is done, then runs the cleanup callback once and starts the
+// closing animation (type 3). The text and the bar follow what the task reported last.
 // @retail 0x2acbc7
 void c_progress_screen::v3()
 {
@@ -119,6 +126,7 @@ void c_progress_screen::v3()
 	}
 }
 
+// Swallows every button press (event type 5), so that the player cannot leave the screen.
 // @retail 0x2acc8c
 bool c_progress_screen::v10(s_widget_event *event)
 {
@@ -128,6 +136,7 @@ bool c_progress_screen::v10(s_widget_event *event)
 	return handled_event_flag;
 }
 
+// Runs the cleanup callback if the screen goes away before the task is done.
 // @retail 0x2acc9c
 c_progress_screen::~c_progress_screen()
 {
@@ -135,7 +144,8 @@ c_progress_screen::~c_progress_screen()
 		cleanup(context);
 }
 
-/* Shared screen-layout setup; identical overrides fold together. */
+/* Builds the screen from its definition, with one pane that has neither buttons nor a list. The unused
+   volatile local is there to match the original's code. */
 void c_progress_screen::v18(void *parameters)
 {
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);

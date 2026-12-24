@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* GAME_MAP_BEGIN.CPP: entering a game: the floating-point control word,
-   the game options, then the subsystems' game-initialize callbacks */
+/* Entering a game: a map has been loaded, and every subsystem gets ready for it. game_map_end is the
+   opposite. */
 
 #include "game_subsystem_callbacks.h"
 #include "globals.h"
@@ -10,14 +10,16 @@ struct s_game_options;
 
 void game_options_apply(s_game_options const *options);
 
+/* An entry of g_game_subsystem_callback_table, seen from its third callback, the one for the start of a
+   map. The casts below are written this way to match the original's code. */
 struct s_subsystem_map_begin_entry
 {
 	void (*on_map_begin)(void);
 	dword field_4[8];
 };
 
-
-// Stores the game options and calls the new map function of every subsystem.
+// Stores the game options and calls the new map function of every subsystem. First it sets the floating-point
+// unit to 53 bits of precision, rounding to nearest and no exceptions.
 // @retail 0x137ca0
 void __stdcall game_map_begin(s_game_options const *options)
 {

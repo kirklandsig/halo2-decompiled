@@ -1,7 +1,5 @@
-/* NETWORK_ADDRESS_CHECKS.H: the network address (src/network_address_checks.cpp holds
-   transport_address_to_secure_xnet_ip, transport_address_is_set and transport_address_is_equal;
-   src/network_address_checks.cpp keeps its own copy of the structure, which it predates). An IPv4 address is a
-   dword, an IPv6 one eight words; the length (4 or 16) sits at +0x12. */
+/* The transport uses one address format for IPv4 and IPv6 endpoints.
+   Callers can compare the addresses alone or include the ports. */
 
 #ifndef NETWORK_ADDRESS_CHECKS_H
 #define NETWORK_ADDRESS_CHECKS_H
@@ -14,6 +12,8 @@ enum
 	k_ipv6_address_length = 16
 };
 
+/* The length at offset 0x12 counts only the address bytes, four for IPv4 or sixteen for IPv6.
+   The checks in network_address_checks.cpp use a separate copy of this layout. */
 struct s_network_address_and_port
 {
 	union

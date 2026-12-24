@@ -1,4 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
+/* The drawing of a frame from its views down to the passes that cover a whole view: the fog by depth and in
+   drifting sheets, the brightness curve, the screen transition, the picture around the crosshair and copies
+   between render targets. It also holds the light that the structure's light samples give to objects. */
+
 #include "cluster_mask_storage.h"
 #include "render_state_cache.h"
 #include "timed_effect.h"
@@ -36,6 +40,8 @@ struct s_interface_function_values
     vector3f fill_light_axis;
 };
 
+/* The context a model is drawn with: its object, the callback that gives the shaders their input values, and
+   its light. */
 struct s_interface_function_context
 {
     long index;
@@ -184,7 +190,9 @@ extern s_cutscene_globals *g_cutscene_globals;
 s_render_player_view g_render_object_camera_player_view;
 dword g_render_object_camera_view_initialized;
 
-// Draws the view from the object camera, if one is set, and copies it to its render target.
+// Draws the view from the object camera, if one is set, and copies it to its render target. Returns true if
+// it did. Unless a cutscene is playing, the camera is forgotten afterward and has to be set again for each
+// frame.
 // @retail 0x25820
 bool render_object_camera_view(s_render_player_view const *source)
 {
@@ -274,7 +282,9 @@ struct s_bucket_source
 	} entries[1];
 };
 
-/* one entry of the 0x68 byte table at g_light_transfer_objects */
+/* An object that is lit in this frame: its index (key) and the handle of its lighting in the render memory.
+   For each section of its model, data_offset is the place of the lighting in reals and data_count the
+   number of nodes, at most two. scale is the direction of the light. */
 struct s_table_entry
 {
 	long key;
@@ -299,8 +309,7 @@ extern bool g_light_samples_animated;
 void spherical_harmonics_interpolate(real const *first, real const *second, long size, real t, real *out);
 real *spherical_harmonics_rotate(real *result, real const *rotation, real const *coefficients, unsigned long order);
 
-/* whether the structure's lighting sample set exists and belongs to the
-   current bsp */
+/* Tells whether there are light samples and they belong to the current structure bsp. */
 static inline bool structure_has_matching_samples(void)
 {
     byte const *structure = (byte const *)g_level_baked_lighting;
@@ -309,7 +318,8 @@ static inline bool structure_has_matching_samples(void)
         *(long const *)(*(byte const **)(structure + 0x84) + 4) == *(long const *)((byte *)g_loaded_level_section + 8);
 }
 
-/* Lighting coefficients and the rotation applied to each sample. */
+/* A light sample: the light at a position as nine coefficients for each color, and the axis and angle that it
+   turns by in each frame. */
 struct s_structure_light_sample
 {
     point3f position;
@@ -334,7 +344,10 @@ struct s_structure_light_samples_view
 
 typedef char assert_22850_samples[(offsetof(s_structure_light_samples_view, samples) == 0x3c) ? 1 : -1];
 
-/* Rotate the lighting coefficients for each sample, then select or blend the current samples. */
+// Prepares the light for a new frame: forgets the objects that were lit in the last one and turns the light
+// of each sample that has a turning angle. If the samples are the steps of a cycle, the current light is
+// blended from the two samples around the present point of the cycle; its length is the real at 0x34 of the
+// lighting.
 // @retail 0x22850
 void light_samples_update(void)
 {
@@ -417,7 +430,8 @@ void __stdcall render_interface_view(byte const *source);
 void havok_overflow_pools_dispose(void);
 void havok_scratch_pool_initialize(void);
 
-// Draws a frame: resets the frame memory, then draws each player view and the interface view.
+// Draws a frame: empties the render memory, then draws each view; a view with a mode other than 0 is one of
+// the interface. The scratch pool of the physics is given back while this runs.
 // @retail 0x2b5d0
 void draw_all_views(long mode, long count, long players, long layout, s_render_frame_view const *source)
 {
@@ -462,7 +476,7 @@ void draw_all_views(long mode, long count, long players, long layout, s_render_f
 	g_render_active_frame_mode = 0;
 }
 
-// Clears the memory that is handed out during a frame, and its counts.
+// Clears the render memory, which is handed out in pieces during a frame, and its counts.
 // @retail 0x1d660
 void render_memory_initialize(void)
 {
@@ -535,9 +549,7 @@ real distance_sq3f(
 	return sum;
 }
 
-/* `inline` on the definition: none of retail's 25 calls of 0x24590 keeps a scratch register live
-   across it, which is what a caller sees for an inline function called out of line
-   (biped_request_vehicle_airborne_dialogue matches) */
+// The definition is inline to match the code of its callers in the original.
 // @retail 0x24590
 inline real magnitude3d(
 	vector3f const *v)
@@ -595,7 +607,8 @@ void exposure_histogram_normalize(
 	}
 }
 
-/* the depth terms of screen_quad_get_vertex_position, inlined with x == 1 */
+/* Gives the depth (out[2]) and the depth without perspective (out[3]) of a point at distance x, each from 0
+   to 16777215, the range of the 24 bit depth buffer. */
 __inline void clip_depth_terms(
 	real *out,
 	real x)
@@ -621,7 +634,10 @@ __inline void clip_depth_terms(
 	out[3] = w;
 }
 
-// Gives the position and texture coordinate of a corner of the 64 by 48 brightness picture.
+// This and the other functions ending in _vertex are callbacks of screen_quad_draw. They give the value of
+// one attribute of a corner, or false if it has none: mode 0 is the position and 1 to 4 the texture
+// coordinates. bounds is left, right, top and bottom, and t the place in it from 0 to 1. This one is for
+// the brightness picture of 64 by 48 pixels.
 // @retail 0x24860
 bool __stdcall exposure_sample_vertex(
 	long mode,
@@ -685,6 +701,7 @@ void screen_quad_get_vertex_position(real const *a, real const *b, real *out, re
 // @retail 0x26710
 bool __stdcall fog_layers_vertex(long mode, real const *bounds, real const *t, real *out, long unused)
 {
+	/* The addresses are taken to match the original's code. */
 	(void)&mode;
 	(void)&bounds;
 	(void)&t;
@@ -765,6 +782,7 @@ bool __stdcall fog_sheets_blend_vertex(long mode, real const *bounds, real const
 // @retail 0x27960
 bool __stdcall fog_sheets_composite_vertex(long mode, real const *bounds, real const *t, real *out, long unused)
 {
+	/* The addresses are taken to match the original's code. */
 	(void)&mode;
 	(void)&bounds;
 	(void)&t;
@@ -804,7 +822,7 @@ bool __stdcall fog_sheets_composite_vertex(long mode, real const *bounds, real c
 	}
 }
 
-/* the table entry whose key matches, or NONE */
+/* Returns the place of an object in g_light_transfer_objects, or NONE. */
 __inline long find_table_entry(
 	long key)
 {
@@ -870,6 +888,7 @@ void *light_transfer_get_vertex_stream(long key, s_light_transfer_definition *de
 	return NULL;
 }
 
+// Returns the data of a piece of render memory from its handle, or null for a handle that names none.
 // @retail 0x1d6b0
 real *table_entry_data(
 	long handle)
@@ -912,14 +931,15 @@ void light_transfer_set_shader_constants(
 	D3DDevice_SetVertexShaderConstant(-26, data, vectors);
 }
 
-/* a sample location: a matrix index (stored as a real) and four weights */
+/* The lighting data of a corner: the index of a block of 16 reals, kept as a real, and four weights. */
 struct s_sample_point
 {
 	real index;
 	real weight[4];
 };
 
-// Works out the light color at a point in a triangle of a lit object, and the scaled light direction.
+// Works out the light color at a point in a triangle of a lit object, each part from 0 to 1. scale_out gets
+// the direction of the light, shortened to 0.8. Returns false if the object is not lit in this frame.
 // @retail 0x241c0
 bool light_transfer_sample_triangle(
 	long key,
@@ -997,7 +1017,7 @@ struct s_block_layout
 	short columns;
 };
 
-/* dot product of two 3x3 blocks stored as nine reals */
+/* The dot product of two rows of nine numbers. */
 PRIVATE __forceinline real block_dot_product9(real const *a, real const *b)
 {
 	real result;
@@ -1068,6 +1088,7 @@ struct s_exposure_range
     real smoothed_low, smoothed_high, smoothed_average;
 };
 
+/* Moves a smoothed value 16 percent of the way to a new one. Both branches are the same in the original. */
 PRIVATE __forceinline real histogram_blend(real previous, real value)
 {
     real result;
@@ -1079,6 +1100,8 @@ PRIVATE __forceinline real histogram_blend(real previous, real value)
 }
 
 // Finds the lowest, highest and average brightness in the histogram and moves the smoothed values to them.
+// The highest leaves out the brightest hundredth of the pixels. The test for the lowest is true at once, so
+// it is always 0, as is its smoothed value; the smoothed highest stays between 0.7 and 1.
 // @retail 0x24c70
 void exposure_histogram_measure_range(real const *histogram, s_exposure_range *range)
 {
@@ -1147,7 +1170,8 @@ struct s_render_target
 };
 extern s_render_target g_render_targets[39];
 
-// Runs once the brightness picture is drawn: counts its pixels and measures their range.
+// Called back when the graphics device has drawn the brightness picture: counts its pixels and measures their
+// range.
 // @retail 0x24970
 void __cdecl exposure_histogram_read_back(s_histogram_state *state)
 {
@@ -1454,6 +1478,8 @@ bool __stdcall fog_sheets_composite_begin(void *context)
     return true;
 }
 
+
+
 // Sets the states for drawing the screen again, tinted and displaced by the offset picture.
 // @retail 0x29080 standard
 bool __stdcall screen_transition_distort_begin(long context)
@@ -1615,7 +1641,7 @@ bool __stdcall exposure_curve_apply_begin(void *context)
 }
 
 
-/* the two colours after the filter buffer's flags */
+/* The start of the settings of the screen transition: four flags and two colors. */
 struct s_filter_colors
 {
     byte flags[4];
@@ -1683,7 +1709,8 @@ typedef bool (__stdcall *t_34770_vertex)(long, real const *, real const *, real 
 typedef void (__stdcall *t_34770_end)(long);
 bool __stdcall screen_quad_default_vertex(long mode, real const *bounds, real const *t, real *out, long unused);
 
-// Draws a rectangle as a grid of triangle strips, with callbacks for its states, vertices and end.
+// Draws a rectangle as a grid of columns by rows, so that the vertex callback can bend it. The callbacks are
+// those of screen_quad_draw.
 // @retail 0x34770
 void screen_grid_draw(t_34770_begin begin, real const *bounds,
     t_34770_vertex vertex, t_34770_end end, long columns, long rows, long user)
@@ -1731,7 +1758,8 @@ void screen_grid_draw(t_34770_begin begin, real const *bounds,
     if (end) end(user);
 }
 
-// Draws a rectangle, the view by default, with callbacks for its states, vertices and end.
+// Draws a rectangle, the whole view by default. begin sets the states and returns false to draw nothing,
+// vertex gives the attributes of each corner, and end is called afterward in any case. All three get user.
 // @retail 0x34420
 void screen_quad_draw(t_34770_begin begin, real const *bounds,
     t_34770_vertex vertex, t_34770_end end, long user)
@@ -1866,6 +1894,7 @@ void exposure_sample_draw(void)
 }
 
 extern byte g_transparent_objects_rendering;
+
 bool __stdcall fog_layers_begin(void *context);
 
 // Draws the fog over the view: layers by depth, or one plain color, as the fog mode asks.
@@ -1886,9 +1915,10 @@ void fog_layers_draw(void)
 byte g_fog_sheets_blend_requested, g_fog_sheets_draw_to_screen;
 bool texture_stage_bind_tag_bitmap(long tag, short index, short stage, real priority);
 
-/* the filter rows: an index word, then a colour per row */
 dword vertex_shader_select_global_variant(long mode, dword index, long slot_index);
 
+/* A row of g_filter_kernel_storage: the index of the sheet's bitmap, a fraction and the four weights, the
+   first three of them as a color. */
 struct s_filter_row
 {
     real index;
@@ -1985,7 +2015,7 @@ struct s_exposure_curve_state
 byte g_exposure_curve_table[2][3][256];
 extern long g_render_player_view_count;
 
-/* the surface's texture header, or NULL while it has no storage */
+/* Returns the texture of a render target, or null while the target has no memory. */
 static __forceinline void *surface_texture_get(long index)
 {
     s_render_target *entry = &g_render_targets[index];
@@ -1995,7 +2025,10 @@ static __forceinline void *surface_texture_get(long index)
     return result;
 }
 
-// Builds the curve that stretches the brightness range; in mode 2 also draws the screen through it.
+// Builds the curve that stretches the smoothed brightness range to the full one; outside mode 0 it bends
+// more the brighter the view is on average. In mode 1 with a single view the curve goes into
+// g_exposure_curve_table, else that table changes nothing. In mode 2 the screen is drawn through the curve
+// and copied back.
 // @retail 0x24ee0
 void exposure_curve_build(s_exposure_curve_state const *state, short mode)
 {
@@ -2061,7 +2094,8 @@ void exposure_curve_build(s_exposure_curve_state const *state, short mode)
 }
 
 #include "texture_stage_dimensions.h"
-#if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
+#if !GAME_BUILD // in the PC version these are entries of the render state table (render_state_cache.h)
+
 extern dword g_render_state_depth_function, g_render_state_depth_write_enabled;
 #endif
 bool render_target_get_size(long index, long *width, long *height);
@@ -2080,6 +2114,8 @@ struct s_screen_quad_parameters
     long count;
 };
 
+/* Sets the target, the blending and the depth test. With use_depth, a positive depth draws only where the
+   scene is no nearer than that, and a negative one only where it is nearer. */
 PRIVATE __forceinline void screen_quad_set_target_states(long target, long blend,
     dword color_write, bool use_depth, bool depth_write, real depth)
 {
@@ -2225,14 +2261,15 @@ struct s_exposure_state
     dword frame_count;
 };
 
-/* queues the histogram read-back on the push buffer */
+/* Has the graphics device call exposure_histogram_read_back once it has drawn everything up to this point. */
 static __forceinline void histogram_callback_insert(s_exposure_state *state)
 {
     D3DDevice_InsertCallback(D3DCALLBACK_WRITE, (D3DCALLBACK)exposure_histogram_read_back, (dword)state);
 }
 
 __declspec(noinline) void exposure_update(s_exposure_state *state, real *histogram, short mode);
-// Measures the screen brightness every eighth frame and rebuilds the tone curve, or resets the range.
+// Measures the brightness of the screen in every eighth frame and then rebuilds the curve that corrects it,
+// in mode 2 in every frame. A mode other than 1 to 3 resets the brightness range instead of measuring.
 // @retail 0x245c0
 void exposure_update(s_exposure_state *state, real *histogram, short mode)
 {
@@ -2365,7 +2402,9 @@ void texture_stage_bind_typed_bitmap(short stage, long fallback, long tag, short
 void texture_stage_state_write_direct(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 dword vertex_shader_select_global(long index);
 dword __cdecl pack_alpha(real alpha);
-// Draws a bitmap in the screen transition with a color and strength, on the screen or one of its targets.
+// Draws a bitmap in the screen transition with a color and strength, on the screen or one of the transition's
+// targets. Without rectangles it draws the whole bitmap in the middle of the 640 by 480 screen, moved down by
+// center_shift_y.
 // @retail 0x2a8d0
 void __stdcall screen_transition_draw_bitmap(long tag, long bitmap_index, real const *source,
     real const *destination, long center_shift_y, color3f const *color,
@@ -2503,7 +2542,6 @@ bool spherical_harmonics_evaluate_directional_light(vector3f const *direction, d
     real red, real green, real blue, real *red_result, real *green_result, real *blue_result);
 void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *source, real *red, real *green,
     real *blue, byte order, vector3f *direction, point3f const *position);
-/* the determinant of a 3x3 basis */
 static inline real basis_determinant(matrix3x3 const *basis)
 {
     real determinant = basis->left.k * basis->forward.j * basis->up.i;
@@ -2515,7 +2553,10 @@ static inline real basis_determinant(matrix3x3 const *basis)
     return determinant;
 }
 
-// The last parameter (the point the batch is drawn at) is never read.
+// Works out the lighting of an object, once in a frame, and keeps it in the render memory. Each section
+// gets the light of the samples at its nodes, or white light from straight above if there are no samples,
+// turned into the space of the node. At most 24 objects are lit in a frame. Returns false only if the
+// render memory is full. center is never read.
 // @retail 0x23690
 bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, long order, long object_index,
     s_render_model_matrix_set const *vertices, long count, byte const *indices, long tag, point3f const *center)
@@ -2622,8 +2663,8 @@ static inline real halve_coordinate(real value)
     return value * 0.5f;
 }
 
-/* a corner of the unit square, rotated by an angle and scaled, as a texture
-   coordinate pair in [0, 1] */
+/* Turns and scales a corner of the square from -1 to 1 and gives it as a texture coordinate, where the square
+   is 0 to 1. */
 static inline void texture_corner_rotate(real x, real y, real cosine, real sine,
     real scale, real *coordinates)
 {
@@ -2631,7 +2672,8 @@ static inline void texture_corner_rotate(real x, real y, real cosine, real sine,
     coordinates[1] = halve_coordinate((x * sine + y * cosine) * scale + 1.0f);
 }
 
-// draws two rotated, scaled layers of a bitmap tag over the viewport
+// Draws two bitmaps of a tag over each other in the middle of the screen, each with its own angle, size and
+// opacity.
 // @retail 0x29b00
 void __stdcall screen_transition_draw_rotating_layers(long tag, long first_bitmap, real first_alpha,
     real first_angle, real first_scale, long second_bitmap, real second_alpha,
@@ -2741,6 +2783,9 @@ D3DTexture *bitmap_get_texture_wait(s_bitmap_view *bitmap, real priority);
 bool texture_stage_bind_bitmap(short stage, s_bitmap_element *bitmap, real priority);
 #include "texture_stage_storage.h"
 
+
+/* A strip of screen_transition_draw_scrolling_strips. y is the height of its top edge above the middle
+   of the screen in pixels, and speed the bitmap widths it moves in a second. */
 struct s_scrolling_strip
 {
     long y;
@@ -2748,7 +2793,7 @@ struct s_scrolling_strip
     long unused;
 };
 
-// draws five full-width strips textured with the tag's bitmaps, each scrolled by the game time
+// Draws the bitmaps of a tag as five strips across the whole screen that scroll with the game time.
 // @retail 0x2a2f0
 void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
 {
@@ -2796,6 +2841,7 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
         for (long i = 0; i < sizeof(records) / sizeof(records[0]); ++i)
         {
             byte *definition = g_tag_instances[definition_index].bytes;
+            /* The sizes reuse the memory of the parameters to match the original's code. */
             real &height = *(real *)&tag;
             real &width = alpha;
             height = 1.0f;
@@ -2883,12 +2929,14 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
     }
 }
 
+
 __declspec(noinline) double __stdcall real_whole_part_below(real value);
 dword __cdecl pack_color4f(color4f const *color);
 
 
 #define FILTER_PIN(x) ((x) < 0.0f ? 0.0f : (x) > 1.0f ? 1.0f : (x))
 
+/* The output word of a combiner stage that multiplies its result by 1, 2 or 4, as exponent asks for. */
 PRIVATE __forceinline dword filter_output_shift(long exponent, long threshold)
 {
     return ((exponent > threshold + 1 ? 0x20 : exponent > threshold ? 0x10 : 0) << 12) | 0xd00;
@@ -2896,17 +2944,18 @@ PRIVATE __forceinline dword filter_output_shift(long exponent, long threshold)
 
 PRIVATE __forceinline dword filter_output_first_shift(long exponent)
 {
-    // retail only ever halves here; no 0x20 step for large exponents
+    // This stage has no step for a factor of 4.
     return ((exponent > 0 ? 0x10 : 0) << 12) | 0xd00;
 }
 
-/* the floored value clamped to a byte; mode zero floors its first test directly */
+/* The value rounded down and limited to 0 to 255. direct only changes how the first test rounds, to match the
+   original's code. */
 #define FILTER_QUANTIZED_BYTE(value, direct) \
     ((long)((direct) ? floor((double)(value)) : real_whole_part_below(value)) < 0 ? 0 : \
     (long)real_whole_part_below(value) > 255 ? 255 : (long)real_whole_part_below(value))
 
-/* blending and depth states of the filter passes; retail calls every one of these
-   state writes out of line, and each caller writes the depth bias itself */
+/* Sets the blending and depth states of a depth ramp, but for the depth bias, which each caller sets itself.
+   The pragmas match the original's code. */
 #pragma inline_depth(0)
 PRIVATE __forceinline void set_filter_blending(bool additive)
 {
@@ -2921,12 +2970,12 @@ PRIVATE __forceinline void set_filter_blending(bool additive)
 }
 #pragma inline_depth(255)
 
-/* programs the combiner stages that turn the depth interval [low, high] into a ramp for the given mode; false when
-   the interval is empty or cannot be represented */
-// The match depends on these forms: `result` declared after the mode switch, `offset` declared after `maximum`, the
-// clamped reciprocal read through `slope` from the clamp on, the stage-one input words written with the SDK's
-// combiner-input macro (no shared shifted local), and the three inner failures leaving through one label to the
-// function's only return.
+// Sets a pixel shader that compares the depth of the scene with a range of distances, low to high, and
+// turns it into a ramp from 0 to 1. mode is the use: 0 sprites, 1 the fog by depth, 2 the fog sheets, 3 a
+// layer of weather; configuration holds the colors and amounts for it. If the range is too short for the
+// precision of the depth, center keeps its middle, shift its far end and clip its near end. Returns false
+// if the range is empty or cannot be shown. depth_out gets the distance where the ramp starts. The order of
+// the declarations and the single way out match the original's code.
 // @retail 0x3a5c0
 bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, real high, long mode,
     bool center, bool shift, bool clip, bool skip_state, real *depth_out)
@@ -3222,6 +3271,7 @@ failure:
     return result;
 }
 
+
 void layered_fog_update();
 // Loads the fog color, ranges and plane of the view into the vertex shader, and moves the fog sheets.
 // @retail 0x25a10
@@ -3266,6 +3316,7 @@ void fog_set_shader_constants(byte const *state, point3f const *position, vector
     D3DDevice_SetRenderState(D3DRS_FOGCOLOR, g_render_state_cache[_render_state_fog_color]);
     layered_fog_update();
 }
+
 
 dword __cdecl pack_color4f(color4f const *color);
 
@@ -3374,6 +3425,7 @@ bool __stdcall fog_layers_begin(void *context)
     vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
+
 
 dword __cdecl pack_color4f(color4f const *color);
 
@@ -3524,7 +3576,6 @@ bool __stdcall fog_sheets_depth_begin(void *context)
 }
 
 
-// Construct a saved camera frame, then select and run its render passes.
 extern long g_render_world_view_count, g_render_view_stack_top, g_geometry_cache_missing_structure_count, g_effect_beam_queue_count;
 void __stdcall view_stack_activate_frame(s_saved_frame_view const *frame);
 void view_stack_pop();
@@ -3546,7 +3597,8 @@ void window_manager_render(long first, long second, c_render_window *window);
 struct s_view_camera_fields;
 void view_compute_projection_matrices(s_view_camera_fields const *view, box2f const *clip, byte *out);
 
-// Sets the state of a view, saves its frame and runs all the passes that draw the world and interface.
+// Sets the state of a view, puts its frame on the view stack and runs all the passes that draw the world and
+// the player's interface. While a movie plays, only the movie is drawn.
 // @retail 0x2ba10
 void render_world_view(s_render_camera_viewport const *view, long cluster, long player,
     byte const *camera, bool enabled, long leaf, bool invalid, vector3f const *sky_color,
@@ -3561,11 +3613,11 @@ void render_world_view(s_render_camera_viewport const *view, long cluster, long 
     g_render_view_storage.view_context.invalid = invalid;
     g_render_view_storage.view_context.local_user = object;
     g_render_view_storage.view_context.object_index = object_index;
-    ++*(dword *)&g_render_world_view_count; /* address-taken in retail: see above */
+    ++*(dword *)&g_render_world_view_count; /* this form matches the original's code */
     g_render_view_storage.view_context.kind = kind;
     g_render_view_storage.view_context.sky_index = sky_index;
     memcpy(&g_render_view_storage.view_context.mode, geometry, 0x120);
-    *(byte *)&g_render_view_storage.is_interface_scene = 0; /* address-taken in retail: see above */
+    *(byte *)&g_render_view_storage.is_interface_scene = 0; /* this form matches the original's code */
     memcpy(&g_render_view_storage.camera.position, view, 0x74);
     view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera.position, (box2f const *)sky_color, (byte *)&g_render_view_storage.projection.camera);
     first_person_render_models_update();

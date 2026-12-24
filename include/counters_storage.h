@@ -1,3 +1,5 @@
+/* The count of the display's vertical blanks: now, and at the last swap of the buffers. Each is a 64 bit
+   number in two halves. render_device_count_vblanks counts, and the main loop waits on it. */
 #ifndef COUNTERS_STORAGE_H
 #define COUNTERS_STORAGE_H
 

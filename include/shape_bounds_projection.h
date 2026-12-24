@@ -1,3 +1,6 @@
+// The default reach calculation projects the farthest corner of a shape's local bounding box
+// onto the given direction. It asks for the box with the identity transform and zero tolerance.
+
 #ifndef SHAPE_BOUNDS_PROJECTION_H
 #define SHAPE_BOUNDS_PROJECTION_H
 
@@ -15,7 +18,8 @@ public:
 	virtual void slot_3() {}
 	virtual void slot_4() {}
 	virtual void slot_5() {}
-	// the bounding box under a transform, grown by a tolerance
+
+	// Shapes supply their transformed bounding box expanded by the given tolerance.
 	virtual void slot_6(s_havok_bounds_transform const &transform, float tolerance, s_havok_local_bounds &out) const {}
 
 	float havok_shape_reach_from_bounds(__m128 const &direction) const;

@@ -1,12 +1,12 @@
 // @flags /O2 /Gr
-/* PHYSICAL_MEMORY_CANDIDATES.CPP: the physical memory allocator's
-   (physical_memory.h) choice between two blocks it could free */
+/* One of the ways in which the allocator of the caches (physical_memory.h) chooses between two places for a
+   new block. */
 
 #include "base_definitions.h"
 #include "physical_memory.h"
 
-/* the part of a candidate block (physical_memory_allocator_reserve's s_block_candidate) read here: the
-   allocator's clock when it was last used, and its pages */
+/* s_block_candidate of physical_memory.cpp, as read here: the allocator's clock when the blocks in the place
+   were last used, and its pages */
 struct s_physical_block_view
 {
 	byte unknown00[4];
@@ -15,8 +15,9 @@ struct s_physical_block_view
 	long pages;
 };
 
-/* whether block a should go before block b: the one used longer ago (by more
-   than 150 ticks, ages counting up to 300), else the smaller */
+/* Whether place a is a better choice than place b: the one whose last use is more than 150 ticks older, else
+   the smaller one. Ages above 300 ticks count as 300. The pragmas keep the function out of line, to match the
+   original's code. */
 #pragma auto_inline(off)
 // @retail 0x13d320
 bool physical_memory_candidate_is_better(s_physical_object const *physical, s_physical_block_view const *a, s_physical_block_view const *b)

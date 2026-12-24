@@ -1,22 +1,23 @@
-/* HILL_AND_TERRITORIES.H: the hill of the engine state at g_hill_game_state, which
-   hill_and_territories.cpp defines and hill_game_engine.cpp also sets. */
+/* King of the Hill uses the same 32 vertices to draw the ring and test players for scoring.
+   The polygon is the first part of the state at g_hill_game_state. */
 
 #ifndef HILL_AND_TERRITORIES_H
 #define HILL_AND_TERRITORIES_H
 
 #include "real_math_types.h"
 
-/* the hill: a polygon of 32 vertices on a closed spline through up to 16
-   markers, inside a circle and a height range */
+/* Pairs of scenario markers define a closed spline. The enclosing circle and height range
+   let the game reject distant players before it tests the edges of the polygon. */
 struct s_hill_polygon
 {
-	/* sets up the hill of the index (0x2bdc70, hill_and_territories.cpp) */
+	/* Hill indices 0 through 7 select marker types 11 through 18. NONE clears the hill. */
 	void hill_set(long index);
 
-	/* the markers (the spline's points) */
+	/* Each pair of marker indices supplies one segment, in scenario order. */
 	long ids[16];
-	/* the vertices each spline segment gets */
+	/* The step counts divide the 32 vertices among the segments. */
 	long steps[8];
+	/* This counts markers. A valid hill uses an even number from 4 through 16. */
 	long count;
 	point2f vertices[32];
 	real center_x;

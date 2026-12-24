@@ -1,6 +1,5 @@
-/* PROJECTION_OUTLINE.H: where a projection's view volume cuts the plane at distance 1, as a polygon at the end of the
-   projection's record (planar_camera_from_view and light_shape_build_projections fill it, portal_get_projection
-   copies it) */
+/* The outline of a view volume: the polygon in which it cuts the plane at distance 1 from the camera. The
+   cameras of planar_camera_from_view and the light projections of light_shape_build_projections have one. */
 
 #ifndef PROJECTION_OUTLINE_H
 #define PROJECTION_OUTLINE_H
@@ -13,8 +12,7 @@ struct s_projection_outline
 	point2f points[4];
 };
 
-/* the four corners of a rectangle, in order round it (expanded in planar_camera_from_view and
-   light_shape_build_projections) */
+/* The four corners of a rectangle, in order round it. */
 static inline void rectangle_corners(box2f const *rectangle, point2f *corners)
 {
 	corners[0].x = rectangle->x0;

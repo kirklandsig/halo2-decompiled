@@ -1,13 +1,15 @@
+// @flags /O2 /Gr
+// Script expressions and function returns share a table of type conversions.
+// Each of its 62 rows selects the requested type. The column selects the source type.
+
 #include "base_definitions.h"
 #include "hs.h"
-
-// @flags /O2 /Gr
 
 extern long *g_object_indices_by_name;
 long object_list_create(void);
 void object_list_prepend(long list_index, long object_index);
 
-// Looks up a scenario object name and returns a list containing that object, or -1 if absent.
+// A name in slots 0 through 639 can refer to one live object. An invalid or unassigned name returns -1.
 // @retail 0x20a130
 long __stdcall hs_cast_name_to_list(script_value value)
 {
@@ -24,7 +26,7 @@ long __stdcall hs_cast_name_to_list(script_value value)
 	return result;
 }
 
-// Creates a list containing the given object or returns -1 if there is no object.
+// A missing object gives a list index of -1 without allocating an empty list.
 // @retail 0x20a170
 long __stdcall hs_cast_create_singleton_list(long object_index)
 {
@@ -36,12 +38,6 @@ long __stdcall hs_cast_create_singleton_list(long object_index)
 	}
 	return result;
 }
-
-// Slots of the type cast table g_hs_type_cast_table; they start at zero, as in retail,
-// and hs_cast_table_initialize below stores these casts into them at run time (verified
-// at 0x20a1e9 and 0x20a25c: 0x4f7640 and 0x4f7658 are slots 31 * 62 + 50 and
-// 31 * 62 + 56 of the table at g_hs_type_cast_table). The names are the table's own slots.
-
 
 typedef long (__stdcall *t_runtime_cast)(long);
 extern t_runtime_cast g_hs_type_cast_table[0x3e * 0x3e];
@@ -58,14 +54,17 @@ int __stdcall hs_cast_truncate_float_to_int32(script_value value);
 int __stdcall hs_cast_sign_extend_integer(script_value value);
 script_value __stdcall hs_cast_narrow_integer(script_value value);
 
-// Registers the conversions to void, boolean, numeric and object list types in the script runtime.
+// The table starts empty. These entries handle void, boolean and numeric results, plus object lists
+// in row 31. That row accepts AI references (19), objects (50 through 55) and names (56 through 61).
 // @retail 0x20a1a0
 void hs_cast_table_initialize(void)
 {
     for (long i = 5; i < 62; i++)
         g_hs_type_cast_table[4 * 62 + i] = callback_return_zero;
+    // Numeric casts to boolean test for zero bits, so a real value of negative zero gives false.
     g_hs_type_cast_table[5 * 62 + 6] = (t_runtime_cast)hs_cast_number_to_boolean;
     g_hs_type_cast_table[5 * 62 + 8] = (t_runtime_cast)hs_cast_number_to_boolean;
+    // Enum values start at zero, but their real equivalents start at one.
     g_hs_type_cast_table[6 * 62 + 44] = (t_runtime_cast)hs_cast_one_based_enum_value;
     g_hs_type_cast_table[6 * 62 + 45] = (t_runtime_cast)hs_cast_one_based_enum_value;
     g_hs_type_cast_table[6 * 62 + 46] = (t_runtime_cast)hs_cast_one_based_enum_value;

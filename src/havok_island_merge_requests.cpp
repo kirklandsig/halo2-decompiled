@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): appends a pair of words to an object's
-// list.
+// The world queues connected bodies in pairs so it can merge their simulation islands later.
 #include "havok_growable_array.h"
 
 struct s_havok_island_merge_pair
@@ -20,7 +19,6 @@ public:
 	void havok_world_queue_island_merge(long first, long second);
 };
 
-// Queues two connected bodies so the world can merge their simulation islands.
 // @retail 0x30d160
 void c_havok_island_merge_queue::havok_world_queue_island_merge(long first, long second)
 {

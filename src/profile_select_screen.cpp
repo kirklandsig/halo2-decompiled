@@ -1,3 +1,7 @@
+// @flags /O1 /Oi /Gr
+/* The list of saved profiles, from which a controller signs in or picks a profile to edit, and the screen
+   that shows the focused profile's settings and appearance beside that list. */
+
 #include "base_definitions.h"
 #include "window_channels.h"
 #include "screen_widgets.h"
@@ -10,8 +14,8 @@
 #include <wchar.h>
 #include <string.h>
 
-// @flags /O1 /Oi /Gr
-
+/* A saved profile as the list keeps it while an item shows it: the profile's file index, a copy of its
+   settings (0x1e0 bytes from byte 4 on) and the name as it is displayed. */
 struct s_profile_list_cached_entry
 {
 	long index;
@@ -26,7 +30,8 @@ struct s_profile_list_cached_entry
 short player_slot_count_active(void);
 bool profile_edit_prompt_new_name(long controller, long type);
 
-// Chooses a profile creation mode from the list mode and active players, then prompts for a name.
+// Opens the keyboard on a name for a new profile. The type decides what follows: 1, when nobody is signed in
+// yet, signs the new profile in; 0, from the list for editing, and 2 open its settings.
 // @retail 0x24a2e7
 bool c_profile_selection_list_base::profile_list_prompt_new_name(long controller)
 {
@@ -36,7 +41,7 @@ bool c_profile_selection_list_base::profile_list_prompt_new_name(long controller
 	return profile_edit_prompt_new_name(controller, type);
 }
 
-// Finds the cached player appearance by profile file index, or returns null if absent.
+// Gets the colors, model and emblem of a cached profile by its file index, or null if it is not cached.
 // @retail 0x24a64d
 void *c_profile_selection_list_base::profile_list_get_appearance(long index)
 {
@@ -54,13 +59,14 @@ void *c_profile_selection_list_base::profile_list_get_appearance(long index)
 	return result;
 }
 
+/* a row of the list: the profile's file index, or NONE for the row that makes a new profile */
 struct s_profile_list_datum
 {
 	long field_00;
 	long index;
 };
 
-// Finds the cached profile for the focused row or returns null if no saved profile is selected.
+// Gets the cached copy of the focused profile, or null on the row for a new profile or without a copy.
 // @retail 0x24a763
 s_profile_list_cached_entry *profile_list_get_focused_entry(c_profile_selection_list_base *list)
 {
@@ -85,6 +91,7 @@ s_profile_list_cached_entry *profile_list_get_focused_entry(c_profile_selection_
 bool network_session_manager_session_unready(void);
 void widget_text_show_block_string(long block_index, long index, c_label_widget_base *widget);
 
+// Shows the second heading of the screen's definition while there is a party, otherwise the first.
 // @retail 0x24a7bf
 void c_profile_mode_screen::v19()
 {
@@ -98,7 +105,7 @@ void c_profile_mode_screen::v19()
 	c_ui_screen::v19();
 }
 
-// Checks whether the new profile item has focus and keeps the last result if no item has focus.
+// Tells whether the row for a new profile has the focus. Without a focused row the last answer stands.
 // @retail 0x24a855
 bool c_profile_select_screen::profile_select_is_new_entry()
 {
@@ -108,7 +115,7 @@ bool c_profile_select_screen::profile_select_is_new_entry()
 	return is_new_entry_focused;
 }
 
-// Caches and returns the focused profile entry, falling back to the cached copy when focus is absent.
+// Gets the focused profile and keeps a copy of it, which is the result while no saved profile has the focus.
 // @retail 0x24a828
 s_profile_list_cached_entry *c_profile_select_screen::profile_select_get_current_entry()
 {
@@ -126,6 +133,7 @@ void ascii_string_to_unicode(char const *source, word *destination, long maximum
 bool online_can_sign_in_automatically();
 void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count);
 
+// Shows a profile's name, colors and emblem in its item, or the text of the row for a new profile.
 // @retail 0x24a09b
 void c_profile_selection_list_base::v20(c_ui_widget *item, long)
 {
@@ -161,7 +169,7 @@ void c_profile_selection_list_base::v20(c_ui_widget *item, long)
 	}
 }
 
-// Builds the display name for a profile entry, optionally appending its tag in parentheses.
+// Gets the name to show for a cached profile. With append, its gamertag follows in parentheses if it has one.
 // @retail 0x24a691
 word const *c_profile_selection_list_base::profile_list_get_display_name(long index, bool append)
 {
@@ -196,6 +204,9 @@ void array_fill_sixteen_longs(long *values, long value);
 bool player_profile_load(long file_index, s_player_profile_settings *settings);
 word *saved_game_copy_file_title(long file_index, word *name);
 
+// Brings the cached profiles in line with the rows on show. Entries of rows that are gone are freed, and the
+// profiles of new rows are read into free ones. The profile being edited is copied from the edit each time. A
+// profile that cannot be read keeps empty settings and the name of its file.
 // @retail 0x24a52b
 void c_profile_selection_list_base::v24()
 {
@@ -256,10 +267,9 @@ void c_profile_selection_list_base::v24()
 	}
 }
 
-// Lists saved profiles and lets a controller select one for sign-in or editing.
 // @retail 0x249f0d abstract
-c_profile_selection_list_base::c_profile_selection_list_base(word arg_0) :
-	c_list_widget_with_items(arg_0),
+c_profile_selection_list_base::c_profile_selection_list_base(word user_flags) :
+	c_list_widget_with_items(user_flags),
 	requires_online_sign_in(0),
 	is_edit_mode(false),
 	is_delete_pending(false),
@@ -271,125 +281,128 @@ c_profile_selection_list_base::c_profile_selection_list_base(word arg_0) :
 	delegate_register(&item_handlers, &selection_callback);
 }
 
-void list_detach_children(c_ui_item_list *arg_0);
-void __stdcall saved_game_list_by_type(long arg_0, long arg_1, word *arg_2, long *arg_3, bool arg_4);
-bool player_slot_profile_in_use(long arg_0);
+void list_detach_children(c_ui_item_list *list);
+void __stdcall saved_game_list_by_type(long controller, long type, word *capacity, long *indices, bool include_cached);
+bool player_slot_profile_in_use(long profile_index);
 
-// Lists eligible saved profiles, adds the new profile option when allowed and clears the preview cache.
+// Fills the list with the saved profiles and empties the cached ones. For a sign-in, profiles in use are left
+// out and built-in ones are listed too. The row for a new profile comes first, but is missing in a party.
 // @retail 0x24a190
-void profile_list_rebuild(void *arg_0)
+void profile_list_rebuild(void *profile_list)
 {
-	c_profile_selection_list_base *local_0 = (c_profile_selection_list_base *)arg_0;
-	record_pool_release_all(local_0->data);
-	list_detach_children(local_0);
-	bool local_1 = !local_0->is_edit_mode;
-	word local_2 = 0x1000;
-	long local_3[0x1000];
-	long local_4 = 0;
-	long local_5 = 0;
-	c_ui_list_entry *local_6 = (c_ui_list_entry *)local_0->get_item_data();
-	long local_7 = local_0->get_item_count();
-	saved_game_list_by_type(local_0->get_controller_index(), 0, &local_2, local_3, local_1);
+	c_profile_selection_list_base *list = (c_profile_selection_list_base *)profile_list;
+	record_pool_release_all(list->data);
+	list_detach_children(list);
+	bool include_cached = !list->is_edit_mode;
+	word file_count = 0x1000;
+	long file_indices[0x1000];
+	long row_index = 0;
+	long i = 0;
+	c_ui_list_entry *items = (c_ui_list_entry *)list->get_item_data();
+	long item_count = list->get_item_count();
+	saved_game_list_by_type(list->get_controller_index(), 0, &file_count, file_indices, include_cached);
 	if (!network_session_manager_session_unready())
 	{
-		long local_8 = record_pool_allocate(local_0->data);
-		((s_profile_list_datum *)local_0->data->data)[local_8 & 0xffff].index = NONE;
-		if (local_7 > 0)
-			local_0->add_child(&local_6[0]);
-		local_4 = 1;
+		long datum_index = record_pool_allocate(list->data);
+		((s_profile_list_datum *)list->data->data)[datum_index & 0xffff].index = NONE;
+		if (item_count > 0)
+			list->add_child(&items[0]);
+		row_index = 1;
 	}
-	for (; local_5 < local_2; ++local_5)
+	for (; i < file_count; ++i)
 	{
-		if (local_0->is_edit_mode || !player_slot_profile_in_use(local_3[local_5]))
+		if (list->is_edit_mode || !player_slot_profile_in_use(file_indices[i]))
 		{
-			long local_8 = record_pool_allocate(local_0->data);
-			((s_profile_list_datum *)local_0->data->data)[local_8 & 0xffff].index = local_3[local_5];
-			if (local_4 < local_7)
-				local_0->add_child(&local_6[local_4]);
-			++local_4;
+			long datum_index = record_pool_allocate(list->data);
+			((s_profile_list_datum *)list->data->data)[datum_index & 0xffff].index = file_indices[i];
+			if (row_index < item_count)
+				list->add_child(&items[row_index]);
+			++row_index;
 		}
 	}
 	{
-		long local_11;
-		s_profile_list_cached_entry *local_9 = (s_profile_list_cached_entry *)local_0->get_items(&local_11);
-		for (long local_10 = 0; local_10 < local_11; ++local_10)
+		long entry_count;
+		s_profile_list_cached_entry *entries = (s_profile_list_cached_entry *)list->get_items(&entry_count);
+		for (long entry_index = 0; entry_index < entry_count; ++entry_index)
 		{
-			local_9[local_10].index = NONE;
-			memset((byte *)&local_9[local_10] + 4, 0, 0x1e0);
+			entries[entry_index].index = NONE;
+			memset((byte *)&entries[entry_index] + 4, 0, 0x1e0);
 		}
 	}
-	list_assign_initial_records((c_widget *)local_0);
+	list_assign_initial_records((c_widget *)list);
 }
 
 extern long g_profile_pending_delete_index;
 bool transport_is_started();
-void global_preferences_set_profile_name(long arg_0, wchar_t const *arg_1);
-bool __stdcall online_find_automatic_signin_user(long arg_0, XONLINE_USER *arg_1, char const *arg_2);
-bool online_user_requires_passcode(XONLINE_USER const *arg_0);
-c_ui_screen *__stdcall actions_screen_load_profile(s_screen_parameters *arg_0);
-c_ui_screen *__stdcall passcode_screen_load(s_screen_parameters *arg_0);
-c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *arg_0);
-bool __stdcall dialog_callback_delete_unreadable_profile(long arg_0);
+void global_preferences_set_profile_name(long index, wchar_t const *name);
+bool __stdcall online_find_automatic_signin_user(long controller, XONLINE_USER *user, char const *name);
+bool online_user_requires_passcode(XONLINE_USER const *user);
+c_ui_screen *__stdcall actions_screen_load_profile(s_screen_parameters *parameters);
+c_ui_screen *__stdcall passcode_screen_load(s_screen_parameters *parameters);
+c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameters);
+bool __stdcall dialog_callback_delete_unreadable_profile(long controller_index);
 
-// Starts profile creation, editing or sign-in for the chosen item and offers to delete an unreadable save.
+// Handles the choice of a row: makes a new profile, opens the actions for a profile, or signs the controller
+// in with it. An online sign-in first goes to the account picker or the passcode screen where one is needed.
+// A profile that cannot be read can be deleted.
 // @retail 0x24a30e
-void c_profile_selection_list_base::profile_list_on_selection(s_controller_reference **arg_0, long *arg_1)
+void c_profile_selection_list_base::profile_list_on_selection(s_controller_reference **controller, long *item)
 {
-	s_profile_list_datum *local_0 = (s_profile_list_datum *)record_pool_lookup(data, *arg_1);
-	if (local_0)
+	s_profile_list_datum *datum = (s_profile_list_datum *)record_pool_lookup(data, *item);
+	if (datum)
 	{
-		if (local_0->index == NONE)
+		if (datum->index == NONE)
 		{
-			if (profile_list_prompt_new_name((*arg_0)->controller_index) && !is_edit_mode)
+			if (profile_list_prompt_new_name((*controller)->controller_index) && !is_edit_mode)
 				window_manager_go_back(v11(), v12());
 		}
 		else
 		{
-			s_player_profile_settings local_1;
-			if (player_profile_load(local_0->index, &local_1))
+			s_player_profile_settings settings;
+			if (player_profile_load(datum->index, &settings))
 			{
 				if (is_edit_mode)
 				{
-					s_screen_parameters local_2;
-					local_2.field_c = 0;
-					profile_edit_begin((*arg_0)->controller_index, &local_1, local_0->index);
-					screen_parameters_initialize((s_message *)&local_2, 0, 0, 1 << (*arg_0)->controller_index, 3, 4, (long)actions_screen_load_profile);
-					c_ui_screen *local_3 = local_2.load(&local_2);
-					if (local_3)
+					s_screen_parameters actions_parameters;
+					actions_parameters.field_c = 0;
+					profile_edit_begin((*controller)->controller_index, &settings, datum->index);
+					screen_parameters_initialize((s_message *)&actions_parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)actions_screen_load_profile);
+					c_ui_screen *screen = actions_parameters.load(&actions_parameters);
+					if (screen)
 					{
-						*(long *)((byte *)local_3 + 0x614) = 0;
-						*(long *)((byte *)local_3 + 0x6a0) = 0;
+						*(long *)((byte *)screen + 0x614) = 0;
+						*(long *)((byte *)screen + 0x6a0) = 0;
 					}
 				}
 				else
 				{
-					s_player_slot_profile *local_4 = player_slot_profile_get((*arg_0)->controller_index);
-					local_4->initialize((*arg_0)->controller_index);
-					local_4->set_profile_index(local_0->index);
-					global_preferences_set_profile_name((*arg_0)->controller_index, (wchar_t const *)local_1.name);
+					s_player_slot_profile *player_slot = player_slot_profile_get((*controller)->controller_index);
+					player_slot->initialize((*controller)->controller_index);
+					player_slot->set_profile_index(datum->index);
+					global_preferences_set_profile_name((*controller)->controller_index, (wchar_t const *)settings.name);
 					if (requires_online_sign_in)
 					{
 						if (transport_is_started())
 						{
-							XONLINE_USER local_5 = {0};
-							if (online_find_automatic_signin_user((*arg_0)->controller_index, &local_5, (char const *)&local_1 + 0x48))
+							XONLINE_USER online_user = {0};
+							if (online_find_automatic_signin_user((*controller)->controller_index, &online_user, (char const *)&settings + 0x48))
 							{
-								local_4->user = local_5;
+								player_slot->user = online_user;
 							}
 							else
 							{
-								s_screen_parameters local_6;
-								local_6.field_c = 0;
-								screen_parameters_initialize((s_message *)&local_6, 6, 0, 1 << (*arg_0)->controller_index, 3, 4, (long)online_open_account_picker);
-								local_6.load(&local_6);
+								s_screen_parameters sign_in_parameters;
+								sign_in_parameters.field_c = 0;
+								screen_parameters_initialize((s_message *)&sign_in_parameters, 6, 0, 1 << (*controller)->controller_index, 3, 4, (long)online_open_account_picker);
+								sign_in_parameters.load(&sign_in_parameters);
 								return;
 							}
-							if (online_user_requires_passcode(&local_5))
+							if (online_user_requires_passcode(&online_user))
 							{
-								s_screen_parameters local_6;
-								local_6.field_c = 0;
-								screen_parameters_initialize((s_message *)&local_6, 6, 0, 1 << (*arg_0)->controller_index, 3, 4, (long)passcode_screen_load);
-								local_6.load(&local_6);
+								s_screen_parameters sign_in_parameters;
+								sign_in_parameters.field_c = 0;
+								screen_parameters_initialize((s_message *)&sign_in_parameters, 6, 0, 1 << (*controller)->controller_index, 3, 4, (long)passcode_screen_load);
+								sign_in_parameters.load(&sign_in_parameters);
 								return;
 							}
 						}
@@ -399,41 +412,41 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 							return;
 						}
 					}
-					local_4->sign_in(0);
+					player_slot->sign_in(0);
 					window_manager_go_back(v11(), v12());
 				}
 			}
 			else
 			{
-				g_profile_pending_delete_index = local_0->index;
+				g_profile_pending_delete_index = datum->index;
 				is_delete_pending = true;
-				dialog_choice_show(1, 0x77, 4, 1 << (*arg_0)->controller_index, dialog_callback_delete_unreadable_profile, 0, 0);
+				dialog_choice_show(1, 0x77, 4, 1 << (*controller)->controller_index, dialog_callback_delete_unreadable_profile, 0, 0);
 			}
 		}
 	}
 }
 
-void global_preferences_get_profile_index(long *arg_1, long arg_0);
+void global_preferences_get_profile_index(long *profile_index, long controller_index);
 
-// Selects the saved profile remembered for this controller if it appears in the list.
+// Focuses the profile that this controller used last, if the list has it.
 // @retail 0x249fcc
-void profile_list_focus_preferred(c_profile_selection_list_base *arg_0)
+void profile_list_focus_preferred(c_profile_selection_list_base *profile_list)
 {
-	long local_1;
-	c_profile_selection_list_base *local_0 = arg_0;
-	global_preferences_get_profile_index(&local_1, local_0->get_controller_index());
-	if (NONE != (long)local_1)
+	long preferred_index;
+	c_profile_selection_list_base *list = profile_list;
+	global_preferences_get_profile_index(&preferred_index, list->get_controller_index());
+	if (NONE != (long)preferred_index)
 	{
-		s_list_item_iterator local_2;
-		local_2.iterator.data = local_0->data;
-		local_2.iterator.index = NONE;
-		local_2.iterator.datum_index = NONE;
-		while (list_item_iterator_next(&local_2))
+		s_list_item_iterator item_iterator;
+		item_iterator.iterator.data = list->data;
+		item_iterator.iterator.index = NONE;
+		item_iterator.iterator.datum_index = NONE;
+		while (list_item_iterator_next(&item_iterator))
 		{
-			byte *local_3 = local_2.item;
-			if (((s_profile_list_datum *)local_3)->index == local_1)
+			byte *datum = item_iterator.item;
+			if (((s_profile_list_datum *)datum)->index == preferred_index)
 			{
-				local_0->select_datum(local_2.iterator.datum_index);
+				list->select_datum(item_iterator.iterator.datum_index);
 				break;
 			}
 		}
@@ -441,138 +454,142 @@ void profile_list_focus_preferred(c_profile_selection_list_base *arg_0)
 }
 
 // @retail 0x24a80d
-void c_profile_select_screen::v25(s_screen_focus *arg_0)
+void c_profile_select_screen::v25(s_screen_focus *focus)
 {
-	c_ui_screen::v25(arg_0);
+	c_ui_screen::v25(focus);
 	profile_list_focus_preferred(&profile_choices);
 }
 
 void model_widget_show_player(c_ui_model_view *widget, dword const *appearance, long type);
 
-// Shows the selected profile colors and emblem on its model and hides the model for the new profile row.
+// Shows a model widget with the profile's colors and emblem if it is of the profile's player model. The row
+// for a new profile hides it.
 // @retail 0x24a7ec
-void profile_select_update_model(dword const *arg_0, c_ui_model_view *arg_1, long arg_2, bool arg_3)
+void profile_select_update_model(dword const *appearance, c_ui_model_view *widget, long model_index, bool is_new_entry)
 {
-	if (arg_1)
+	if (widget)
 	{
-		if (arg_3)
-			arg_1->is_visible = false;
+		if (is_new_entry)
+			widget->is_visible = false;
 		else
-			model_widget_show_player(arg_1, arg_0, arg_2);
+			model_widget_show_player(widget, appearance, model_index);
 	}
 }
 
 struct s_player_profile;
 struct s_entry_b;
 struct s_localized_name;
-void player_profile_get_highest_key(s_player_profile *arg_0, long *arg_1, long *arg_2);
-long level_last_campaign_map(long arg_0);
-long level_next_campaign_map(long arg_0, long arg_1);
-s_entry_b *level_find_campaign_definition(long arg_0);
-wchar_t *localized_name_get(s_localized_name *arg_0);
-s_text_block *widget_text_get_definition(c_ui_widget *arg_0);
+void player_profile_get_highest_key(s_player_profile *profile, long *best_key, long *best_index);
+long level_last_campaign_map(long campaign_id);
+long level_next_campaign_map(long campaign_id, long map_id);
+s_entry_b *level_find_campaign_definition(long map_id);
+wchar_t *localized_name_get(s_localized_name *definition);
+s_text_block *widget_text_get_definition(c_ui_widget *widget);
 
+// Shows the focused profile: its name, appearance and model, its thumbstick layout (byte 0x105 of the entry)
+// and button layout (byte 0x104), the campaign level that comes next and the difficulty it was reached on.
+// The row for a new profile shows the default texts and no model.
 // @retail 0x24a886
 void c_profile_select_screen::v3()
 {
 	c_ui_widget::v3();
-	bool local_0 = profile_select_is_new_entry();
-	s_profile_list_cached_entry *local_1 = profile_select_get_current_entry();
-	dword local_2[4];
-	memcpy(local_2, local_1->appearance, sizeof(local_2));
-	s_widget_item local_3;
-	if (local_0)
+	bool is_new_entry = profile_select_is_new_entry();
+	s_profile_list_cached_entry *entry = profile_select_get_current_entry();
+	dword player_appearance[4];
+	memcpy(player_appearance, entry->appearance, sizeof(player_appearance));
+	s_widget_item layout;
+	if (is_new_entry)
 	{
-		local_3.shows_placeholder = true;
-		local_3.flags = 0x20;
+		layout.shows_placeholder = true;
+		layout.flags = 0x20;
 	}
 	else
 	{
-		local_3.display_text = (long)local_1->base_name;
-		memcpy(local_3.appearance, local_2, sizeof(local_2));
-		local_3.flags = 3;
+		layout.display_text = (long)entry->base_name;
+		memcpy(layout.appearance, player_appearance, sizeof(player_appearance));
+		layout.flags = 3;
 	}
-	widget_populate_item_groups(&local_3, this, 1);
+	widget_populate_item_groups(&layout, this, 1);
 	set_child_value6e(6, 3, false);
-	c_label_widget_base *local_4 = (c_label_widget_base *)find_child(6, 4, false);
-	if (local_4)
+	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 4, false);
+	if (text)
 	{
-		long local_5 = 0x7000001;
-		if (!local_0)
+		long shown_id = 0x7000001;
+		if (!is_new_entry)
 		{
-			switch (((byte *)local_1)[0x105])
+			switch (((byte *)entry)[0x105])
 			{
-			case 0: local_5 = 0x7000001; break;
-			case 1: local_5 = 0x80002f5; break;
-			case 2: local_5 = 0x60002f6; break;
-			case 3: local_5 = 0xf0002f7; break;
-			default: local_5 = 0; break;
+			case 0: shown_id = 0x7000001; break;
+			case 1: shown_id = 0x80002f5; break;
+			case 2: shown_id = 0x60002f6; break;
+			case 3: shown_id = 0xf0002f7; break;
+			default: shown_id = 0; break;
 			}
 		}
-		local_4->widget_text_set_from_screen(local_5);
-		local_4->is_visible = true;
+		text->widget_text_set_from_screen(shown_id);
+		text->is_visible = true;
 	}
-	local_4 = (c_label_widget_base *)find_child(6, 5, false);
-	if (local_4)
+	text = (c_label_widget_base *)find_child(6, 5, false);
+	if (text)
 	{
-		long local_5 = 0x7000001;
-		if (!local_0)
+		long shown_id = 0x7000001;
+		if (!is_new_entry)
 		{
-			switch (((byte *)local_1)[0x104])
+			switch (((byte *)entry)[0x104])
 			{
-			case 0: local_5 = 0x7000001; break;
-			case 1: local_5 = 0x90003e4; break;
-			case 2: local_5 = 0x50003e5; break;
-			case 3: local_5 = 0xb0003e6; break;
-			default: local_5 = 0; break;
+			case 0: shown_id = 0x7000001; break;
+			case 1: shown_id = 0x90003e4; break;
+			case 2: shown_id = 0x50003e5; break;
+			case 3: shown_id = 0xb0003e6; break;
+			default: shown_id = 0; break;
 			}
 		}
-		local_4->widget_text_set_from_screen(local_5);
-		local_4->is_visible = true;
+		text->widget_text_set_from_screen(shown_id);
+		text->is_visible = true;
 	}
-	local_4 = (c_label_widget_base *)find_child(6, 6, false);
-	if (local_4)
+	text = (c_label_widget_base *)find_child(6, 6, false);
+	if (text)
 	{
-		if (!local_0)
+		if (!is_new_entry)
 		{
-			long local_5, local_6;
-			player_profile_get_highest_key((s_player_profile *)((byte *)local_1 + 4), &local_5, &local_6);
-			if (local_5 != level_last_campaign_map(1))
-				local_5 = level_next_campaign_map(1, local_5);
-			if (local_5 != NONE)
+			long shown_id, unused_result;
+			player_profile_get_highest_key((s_player_profile *)((byte *)entry + 4), &shown_id, &unused_result);
+			if (shown_id != level_last_campaign_map(1))
+				shown_id = level_next_campaign_map(1, shown_id);
+			if (shown_id != NONE)
 			{
-				s_entry_b *local_7 = level_find_campaign_definition(local_5);
-				if (local_7)
+				s_entry_b *campaign_progress = level_find_campaign_definition(shown_id);
+				if (campaign_progress)
 				{
-					word *local_8 = (word *)localized_name_get((s_localized_name *)local_7);
-					local_4->widget_get_text_buffer()->set_text(local_8);
-					goto local_9;
+					word *level_name = (word *)localized_name_get((s_localized_name *)campaign_progress);
+					text->widget_get_text_buffer()->set_text(level_name);
+					goto level_text_done;
 				}
 			}
 		}
-		long local_10 = widget_text_get_definition(local_4)->string_handle;
-		local_4->widget_text_set_from_screen(local_10);
+		long default_string_handle = widget_text_get_definition(text)->string_handle;
+		text->widget_text_set_from_screen(default_string_handle);
 	}
-local_9:
-	local_4 = (c_label_widget_base *)find_child(6, 7, false);
-	if (local_4)
+level_text_done:
+	text = (c_label_widget_base *)find_child(6, 7, false);
+	if (text)
 	{
-		long local_5 = 0x60000b8;
-		if (!local_0)
+		long shown_id = 0x60000b8;
+		if (!is_new_entry)
 		{
-			long local_6, local_7;
-			player_profile_get_highest_key((s_player_profile *)((byte *)local_1 + 4), &local_6, &local_7);
-			switch (local_7)
+			long unused_result, campaign_progress;
+			player_profile_get_highest_key((s_player_profile *)((byte *)entry + 4), &unused_result, &campaign_progress);
+			switch (campaign_progress)
 			{
-			case 0: local_5 = 0x400028e; break;
-			case 1: local_5 = 0x60000b8; break;
-			case 2: local_5 = 0x600028f; break;
-			case 3: local_5 = 0x9000290; break;
+			case 0: shown_id = 0x400028e; break;
+			case 1: shown_id = 0x60000b8; break;
+			case 2: shown_id = 0x600028f; break;
+			case 3: shown_id = 0x9000290; break;
 			}
 		}
-		local_4->widget_text_set_from_screen(local_5);
+		text->widget_text_set_from_screen(shown_id);
 	}
-	set_child_value6e(8, 6, local_0);
-	profile_select_update_model(local_2, (c_ui_model_view *)find_child(7, 0, false), 0, local_0);
-	profile_select_update_model(local_2, (c_ui_model_view *)find_child(7, 1, false), 1, local_0);
+	set_child_value6e(8, 6, is_new_entry);
+	profile_select_update_model(player_appearance, (c_ui_model_view *)find_child(7, 0, false), 0, is_new_entry);
+	profile_select_update_model(player_appearance, (c_ui_model_view *)find_child(7, 1, false), 1, is_new_entry);
 }

@@ -1,9 +1,10 @@
 // @flags /O2 /GL-
-// Overflow stack pages save the previous four-word stack state before payload.
+// Havok extends its scratch stack with pages that save the previous four words of stack state.
 #include "havok_memory_pools.h"
 #include "globals.h"
 #include <string.h>
 
+// The first allocation follows the 16-byte header. Each page holds at least 4096 bytes of data.
 // @retail 0x2d7020
 void *c_havok_abstract_allocator::method9(long size)
 {
@@ -18,6 +19,7 @@ void *c_havok_abstract_allocator::method9(long size)
 	return payload;
 }
 
+// When the first allocation is released, the stack state identifies the page even without the block pointer.
 // @retail 0x2d7090
 void c_havok_abstract_allocator::method10(void *block, long size)
 {

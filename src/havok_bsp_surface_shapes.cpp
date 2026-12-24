@@ -1,4 +1,7 @@
-
+// @flags /O2 /arch:SSE /Gr
+// The physics shapes of the level's surfaces: the shape of a single surface, the collection of the surfaces
+// of a collision BSP, and the collection of the whole level with the searches for the children near a box or
+// a sphere. The keys of its children are explained in havok_bsp_surface_keys.cpp.
 #include "counted_shape_collection.h"
 #include "base_definitions.h"
 #include "globals.h"
@@ -22,9 +25,8 @@ struct c_transformed_point
 
 void __cdecl havok_compute_strided_point_bounds(const void *points, long count, long stride, void *output);
 
-// @flags /O2 /arch:SSE /Gr
-
-/* a shape holding an array of 16-byte aligned vertices starting at +0x20 */
+/* A collision BSP (s_shape_source) with its surfaces, edges and vertices. A surface knows the first of its
+   edges. An edge lies between two surfaces, and each of its arrays has one element for either side. */
 struct s_shape_surface
 {
 	word field_0;
@@ -64,6 +66,7 @@ struct s_shape_ray
 	point3f end;
 };
 
+/* fraction is the place of the hit on the ray. Before a test it is the limit that a hit must stay below. */
 struct s_shape_ray_result
 {
 	vector3f normal;
@@ -72,13 +75,16 @@ struct s_shape_ray_result
 	real fraction;
 };
 
-/* the hit flag ray_test returns by value (retail hands back the caller's pointer in EAX) */
+/* the answer of ray_test; a record and not a plain bool to match the original's code */
 struct s_ray_test_hit
 {
 	bool value;
 	s_ray_test_hit(bool hit) { value = hit; }
 };
 
+/* The shape of one collision surface, type 0x18: a polygon of up to eight vertices. value is the index of the
+   tag that has the surface's material, or NONE for the structure BSP, and material is the place of the
+   material there. kind is 1 for a surface of the structure BSP itself and 0 for any other. */
 struct c_vertex_shape : c_havok_sweep_radius_base
 {
 	long surface_index;
@@ -93,6 +99,7 @@ struct c_vertex_shape : c_havok_sweep_radius_base
 
 	__m128 *vertices() { return (__m128 *)this->vertices_raw; }
 
+	// Gives the memory back, although the allocator's function is named allocate.
 	static void operator delete(void *block)
 	{
 		g_havok_memory_allocator->allocate((long)block, ((c_a *)block)->flags, 0x22);
@@ -112,8 +119,7 @@ struct c_vertex_shape : c_havok_sweep_radius_base
 	virtual long slot_15() const { return -1; }
 };
 
-/* one of the shape's vertices as the physics library's four-real vector: its components are read and
-   written through the component accessor */
+/* A vertex of the shape as four reals. They are set through the accessor to match the original's code. */
 struct s_shape_vector4
 {
 	real components[4];
@@ -129,7 +135,7 @@ struct s_shape_vector4
 	}
 };
 
-/* the radius every vertex shape is made with (retail reads it from .data and only the constructor does) */
+/* the radius that the shape of every surface is given */
 real g_havok_bsp_polygon_margin = 0.01f;
 
 PRIVATE inline void shape_transform_point(const transform4x3f *matrix, const point3f *point, point3f *result)
@@ -146,8 +152,9 @@ PRIVATE inline void shape_transform_point(const transform4x3f *matrix, const poi
 	result->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
 }
 
-/* Retail keeps the radius load ahead of the member stores, as it does for a global whose address is taken, so
-   the base's argument is read through the global's address. */
+/* Builds the shape of a surface by going once around its edges. matrix, if there is one, moves the vertices.
+   The fourth component of a vertex is 0.5 with the number of the vertex in its lowest bits. The radius is
+   read through its address to match the original's code. */
 // @retail 0x1edd00
 c_vertex_shape::c_vertex_shape(s_shape_source *source, byte type, long data, long index,
 	long user_data, const transform4x3f *matrix) : c_havok_sweep_radius_base(*(real const *)&g_havok_bsp_polygon_margin)
@@ -184,6 +191,8 @@ c_vertex_shape::c_vertex_shape(s_shape_source *source, byte type, long data, lon
 short vector3f_get_dominant_axis(const vector3f *vector);
 bool polygon2d_is_point_inside(const point2f *points, short count, const point2f *point, real epsilon);
 
+// Returns the fraction of the ray at which it meets a plane, or 0 if it runs along the plane. along is the
+// whole length of the ray, and offset leads from a point of the plane to the start of the ray.
 static __forceinline real plane_ray_fraction(vector3f const *normal, vector3f const *along, vector3f const *offset)
 {
 	real dot = dot3f(normal, along);
@@ -195,6 +204,9 @@ static __forceinline real plane_ray_fraction(vector3f const *normal, vector3f co
 	return fraction;
 }
 
+// Tests a ray against the polygon, without regard to the radius. A hit must lie nearer than the fraction in
+// result, and replaces it. The plane comes from the first three vertices. Whether the point lies inside the
+// polygon is tested in two dimensions, without the axis that is largest in the normal.
 // @retail 0x1edf50
 s_ray_test_hit c_vertex_shape::ray_test(const s_shape_ray *ray, s_shape_ray_result *result)
 {
@@ -260,6 +272,7 @@ s_ray_test_hit c_vertex_shape::ray_test(const s_shape_ray *ray, s_shape_ray_resu
 	return found;
 }
 
+// Returns the bounds of the polygon after the transform. The expansion is not used.
 // @retail 0x1eded0
 void c_vertex_shape::get_bounds(const void *matrix, real expansion, void *output)
 {
@@ -269,6 +282,7 @@ void c_vertex_shape::get_bounds(const void *matrix, real expansion, void *output
 	havok_compute_strided_point_bounds(points, vertex_count, sizeof(c_transformed_point), output);
 }
 
+// Not supported: stops the program at a breakpoint.
 // @retail 0x1edf40
 void c_vertex_shape::slot_10()
 {
@@ -282,6 +296,7 @@ void c_vertex_shape::get_first_vertex(__m128 *out)
 	*out = vertices()[0];
 }
 
+// Returns the vertex that lies farthest along the direction.
 // @retail 0x1ee350
 void c_vertex_shape::get_supporting_vertex(const __m128 *direction, __m128 *out)
 {
@@ -312,6 +327,7 @@ void c_vertex_shape::gather_vertices(const word *indices, long count, __m128 *ou
 	}
 }
 
+/* the tag of a collision model, with its materials */
 struct s_tag_block_owner
 {
 	byte unknown00[0x5c];
@@ -325,6 +341,7 @@ struct s_tag_instance_ref
 	byte unknown0c[4];
 };
 
+/* A c_vertex_shape as read here: index is its material and tag_index its value. */
 struct s_lookup_source
 {
 	byte unknown00[0x18];
@@ -335,7 +352,9 @@ struct s_lookup_source
 
 short g_havok_default_material_index;
 
-// Looks up the surface material in a tag or the current BSP and falls back to the default material.
+// Returns the material of a surface's shape as an index into the materials of the globals tag. It is found
+// through the tag that the shape names, or else through the structure BSP. A shape without a material and
+// without a tag gets the default. The record and the comma expression are there to match the original's code.
 // @retail 0x1ee410
 short *havok_surface_get_material_index(const s_lookup_source *source, short *result)
 {
@@ -364,6 +383,7 @@ inline void havok_box_compute_bounds(__m128 const *matrix, __m128 const *extent,
 	havok_box_compute_bounds(matrix, extent, center, expansion, &output->lower);
 }
 
+// Returns the bounds of the collection's fixed box after the transform, grown by the expansion.
 // @retail 0x1ef040
 void bounded_shape_collection::get_bounds(const __m128 *matrix, real expansion, s_havok_shape_collection_bounds *output) const
 {
@@ -371,6 +391,7 @@ void bounded_shape_collection::get_bounds(const __m128 *matrix, real expansion, 
 		(const __m128 *)local_bounds, expansion, output);
 }
 
+// Returns the number of surfaces. The last one does not count if bit 4 of its flags is set.
 // @retail 0x1ee470
 long c_count_interface::child_count()
 {
@@ -404,12 +425,14 @@ dword c_count_interface::next_key(dword index) const
 	return NONE;
 }
 
+// Builds the shape of a surface in the caller's storage.
 // @retail 0x1ee4d0
 void const *c_count_interface::make_shape(dword index, void *storage) const
 {
 	return new (storage) c_vertex_shape((s_shape_source *)owner, 0, shape_value, index, 0, NULL);
 }
 
+// Does the same for a surface that matrix moves, and gives the shape a user value.
 // @retail 0x1ee500
 c_vertex_shape *c_count_interface::make_transformed_shape(long index, long user_data,
 	void *storage, const transform4x3f *matrix)
@@ -441,6 +464,7 @@ struct s_query_bounds
  __m128 minimum, maximum;
 };
 
+/* The search tree of a shape. Each search adds the keys of the children that it finds to the list. */
 struct c_surface_query_library
 {
  void query_sphere(const __m128 *sphere, s_surface_key_array *keys);
@@ -454,6 +478,7 @@ c_shape_owner *g_havok_bsp_shape_owner;
 
 // @retail 0x1ee530 deleting c_shape_owner
 
+// Drops the reference that this class itself holds on the collection.
 // @retail 0x1ee560
 c_shape_owner::~c_shape_owner()
 {
@@ -486,11 +511,14 @@ struct s_bounds_source
 	s_bounds_vertex *vertices;
 };
 
+// Stores half the size of the bounds along one axis. The destination is volatile to match the original's
+// code.
 PRIVATE __forceinline void bounds_half_extent_set(real maximum, real minimum, real volatile *destination)
 {
     *destination = (maximum - minimum) * 0.5f;
 }
 
+// Takes the bounds of the whole collection from the vertices of the structure's collision BSP.
 // @retail 0x1eed40
 c_shape_global_owner::c_shape_global_owner()
 {
@@ -519,7 +547,7 @@ c_shape_global_owner::~c_shape_global_owner()
 void havok_bsp_filter_surface_keys(s_surface_key_array *array, void *owner);
 bool havok_surface_key_is_active(void const *owner, dword key);
 
-/* the sphere a child query takes: a centre with the radius in its w lane */
+/* a sphere as the search takes it: the center, with the radius as fourth component */
 struct c_sphere_probe
 {
  __m128 value;
@@ -530,6 +558,7 @@ struct c_sphere_probe
  }
 };
 
+/* the search tree over the surfaces of an instance's geometry */
 struct c_instance_surface_query
 {
  virtual void v0() {}
@@ -546,6 +575,9 @@ struct c_instance_surface_query
  virtual void query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance, s_surface_key_array *keys) {}
 };
 
+/* The tag of the structure BSP (s_query_globals) with the definitions of its geometry (s_query_owner) and
+   their instances. shape is the storage that collision_bsp_construct_shapes fills: the collection of the
+   surfaces at 0, a wrapper around their search tree at 0x40 and the tree itself at 0x50. */
 struct s_query_instance
 {
  transform4x3f matrix;
@@ -570,6 +602,7 @@ struct s_query_globals
  s_query_instance *instances;
 };
 
+// Turns a transform of the game into one of the physics library. The scale is left out.
 PRIVATE __forceinline void query_transform(const transform4x3f *matrix, c_query_transform *output)
 {
  real *a = (real *)output;
@@ -585,6 +618,7 @@ PRIVATE __forceinline void query_transform(const transform4x3f *matrix, c_query_
  output->position = translation;
 }
 
+// Takes a key out of the list. The others keep their order.
 PRIVATE __forceinline void query_remove_key(s_surface_key_array *keys, long index)
 {
  --keys->count;
@@ -592,6 +626,8 @@ PRIVATE __forceinline void query_remove_key(s_surface_key_array *keys, long inde
   keys->keys[i] = keys->keys[i + 1];
 }
 
+// Turns the keys from first on, which are surfaces of one instance, into keys of the whole level (kind 5),
+// and takes out those that are not active.
 PRIVATE __forceinline void query_remap_keys(void const *owner, s_surface_key_array *keys, long first, long instance_index)
 {
  for (long i = first; i < keys->count; ++i)
@@ -602,6 +638,9 @@ PRIVATE __forceinline void query_remap_keys(void const *owner, s_surface_key_arr
  }
 }
 
+// Finds the active children of the level that a box may touch. extent is half the size of the box. The key of
+// an instance (kind 2) is replaced by keys of its surfaces, at the end of the list. An instance with more
+// than 0x2000 surfaces stays whole, because a key has only 13 bits for the surface.
 // @retail 0x1ee820
 void c_shape_owner::query_box(const c_query_transform *matrix, const __m128 *extent,
  real tolerance, s_surface_key_array *keys)
@@ -634,7 +673,9 @@ void c_shape_owner::query_box(const c_query_transform *matrix, const __m128 *ext
  }
 }
 
-// Collects surface keys for a sphere, optionally filtering them and expanding geometry instances into surfaces.
+// Finds the children of the level that a sphere may touch. The fourth component of sphere is its radius.
+// filter takes out keys that are not active, and expand_instances replaces instances by their surfaces, as
+// c_shape_owner::query_box does.
 // @retail 0x1ee5b0
 void havok_bsp_query_sphere(c_shape_owner *owner, const __m128 *sphere, bool expand_instances,
  bool filter, s_surface_key_array *keys)
@@ -671,6 +712,7 @@ void havok_bsp_query_sphere(c_shape_owner *owner, const __m128 *sphere, bool exp
  }
 }
 
+// Does the same as query_box for a box along the axes of the world, which is given by its corners.
 // @retail 0x1eea50
 void c_shape_owner::query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys)
 {
@@ -711,7 +753,6 @@ void c_shape_owner::query_bounds(const s_query_bounds *bounds, s_surface_key_arr
  }
 }
 
-
 // @retail 0x1ee800
 void c_shape_owner::query_sphere(const __m128 *sphere, s_surface_key_array *keys)
 {
@@ -731,6 +772,7 @@ struct s_physics_node_matrices
 bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index);
 extern long *g_havok_scenery_map;
 
+/* a shape that places another shape by a transform; child_transform.h has all of it */
 struct c_child_transform : c_havok_reference_counted
 {
  dword user;
@@ -742,7 +784,10 @@ struct c_child_transform : c_havok_reference_counted
  void havok_transform_shape_collect_hits(s_havok_child_ray const *ray, s_havok_child_collidable const *description, void *collector) const;
 };
 
-// Builds a transformed scenery shape from the collision or physics model selected by the surface key.
+// Builds the shape of scenery for a key of kind 4 or 3 in the caller's storage. Kind 4 takes the first BSP of
+// the collision model's permutation, placed by the object's first node. Kind 3 takes the first body of the
+// physics model's permutation, placed by the node of the body, or by the object if the body has no node. The
+// new shape takes a reference on the shape it places, which is dropped at once.
 // @retail 0x1ef070
 c_child_transform *havok_scenery_make_shape(dword key, void *storage)
 {
@@ -800,6 +845,8 @@ struct s_havok_transform;
 void havok_transform_from_matrix(s_havok_transform *transform, const transform4x3f *matrix);
 c_a *surface_empty_shape(void *storage);
 
+// Builds the child shape that a key names in the caller's storage. A key that is not active gives the empty
+// shape.
 // @retail 0x1ef950
 void const *c_shape_global_owner::make_shape(dword key, void *storage) const
 {
@@ -832,6 +879,10 @@ void const *c_shape_global_owner::make_shape(dword key, void *storage) const
  return surface_empty_shape(storage);
 }
 
+// From here on, functions use the code of another class, to match the original's code. The objects of both
+// classes have the same layout as far as that code reads them.
+
+// For a capsule this is its second end, which lies where a surface's shape has its first vertex.
 void c_part_c::get_first_vertex(__m128 *out) const
 {
 	((c_vertex_shape *)this)->c_vertex_shape::get_first_vertex(out);

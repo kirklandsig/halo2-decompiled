@@ -1,5 +1,6 @@
-/* LINK_CONNECTION.H: the connections (0xf8 bytes each, at g_link_connections) and
-   the two kinds of stream they own (src/link_connection.cpp) */
+/* A link routes packets to connections by address. Each connection can use a reliable stream
+   to track packet delivery and an unreliable stream to carry message fragments.
+   The simulation can attach more clients to share the same packets. */
 
 #ifndef LINK_CONNECTION_H
 #define LINK_CONNECTION_H
@@ -9,7 +10,7 @@
 #include "network_address_checks.h"
 #include "simulation_event_dispatch_and_controls.h"
 
-/* a link's list of connections (src/link_entries.cpp) */
+/* Each route stores a connection ID. Removing a route moves the last entry into its place. */
 struct s_link_entry
 {
 	long id;
@@ -25,31 +26,32 @@ struct s_link
 	s_link_entry entries[1];
 };
 
-/* the objects that read a connection's packets and hear about its messages
-   (src/link_connection.cpp) */
 class c_connection_client;
 class c_connection_owner;
 
-/* what a client handles: the bits of s_connection_handler::type */
+/* Each handler's type selects the operations its client takes part in. A priority client
+   can request a priority packet even when the other clients have no data. */
 enum e_connection_client_flags
 {
-	_connection_client_packets_flag = 0x1,        /* reads and writes packets */
-	_connection_client_delivered_flag = 0x4,      /* hears of delivered messages */
-	_connection_client_lost_flag = 0x8,           /* hears of lost messages */
-	_connection_client_can_close_flag = 0x10,     /* may ask to close the connection */
-	_connection_client_priority_flag = 0x20       /* its data makes a priority packet */
+	_connection_client_packets_flag = 0x1,
+	_connection_client_delivered_flag = 0x4,
+	_connection_client_lost_flag = 0x8,
+	_connection_client_can_close_flag = 0x10,
+	_connection_client_priority_flag = 0x20
 };
 
-/* s_link_connection::flags */
+/* The session observer requests both streams and the connection's own client with 0x38.
+   The two loopback bits distinguish opposite ends of a connection on the same machine. */
 enum e_link_connection_flags
 {
 	_link_connection_reliable_stream_flag = 0x8,
 	_link_connection_unreliable_stream_flag = 0x10,
 	_link_connection_own_client_flag = 0x20,
-	_link_connection_loopback_flags = 0xc0      /* kept only for a loopback address */
+	_link_connection_loopback_flags = 0xc0
 };
 
-/* s_link_connection::state */
+/* Closing a connection leaves its slot and streams available for reconnection.
+   Only disposal returns them to the free pools. */
 enum e_link_connection_state
 {
 	_link_connection_state_free,
@@ -60,7 +62,7 @@ enum e_link_connection_state
 	_link_connection_state_established
 };
 
-/* s_link_connection::timers */
+/* Timer 5 measures the time since the link last received voice data alongside a packet. */
 enum e_link_connection_timer
 {
 	_link_connection_timer_packet_sent,
@@ -79,8 +81,8 @@ struct s_connection_handler
 	c_connection_client *client;
 };
 
-/* the connection's class: its close callback and the clients every
-   connection of the class has */
+/* A simulation view supplies a close callback and up to four handlers. These clients
+   follow the connection's own clients when reading and writing packets. */
 struct s_connection_callback
 {
 	bool initialized;
@@ -90,7 +92,8 @@ struct s_connection_callback
 	long handler_count;
 	s_connection_handler handlers[4];
 	bool active;
-	bool include_all_clients;  /* every client takes part in packets, not only the packet clients */
+	/* When set, even clients without the packet flag take part in reading and writing. */
+	bool include_all_clients;
 };
 
 struct s_connection_counter
@@ -99,6 +102,7 @@ struct s_connection_counter
 	long high;
 };
 
+/* Each timer records network time in milliseconds and the last frame's vertical blank count. */
 struct s_connection_timer
 {
 	long time;
@@ -106,6 +110,8 @@ struct s_connection_timer
 	s_connection_counter counter;
 };
 
+/* The link list holds the routes. The link field points to the gateway for out-of-band messages.
+   The local and remote sequence numbers identify this handshake at each end. */
 struct s_link_connection
 {
 	s_link_connection();
@@ -115,9 +121,11 @@ struct s_link_connection
 	s_connection_config const *config;
 	long reliable_stream_index;
 	long stream_index;
+	/* The connection's own client sends one bit so the receiver can check whether both
+	   ends expect all clients to take part in this packet. */
 	c_link_connection_own_client own_client;
-	bool sent_to_all_clients;   /* the last packet written included every client */
-	bool read_by_all_clients;   /* the last packet read included every client */
+	bool sent_to_all_clients;
+	bool read_by_all_clients;
 	byte unknown1e[2];
 	long handler_count;
 	s_connection_handler handlers[3];
@@ -142,6 +150,8 @@ struct s_link_connection
 
 typedef char assert_link_connection_size[(sizeof(s_link_connection) == 0xf8) ? 1 : -1];
 
+/* In the outgoing fragment window, next is the newest sequence and end is the sequence
+   just before the oldest fragment. Their difference gives the number of occupied slots. */
 struct s_network_stream_window
 {
 	long unknown00;
@@ -150,8 +160,8 @@ struct s_network_stream_window
 	long end;
 };
 
-/* g_network_reliable_streams: the reliable streams (0x97c bytes), g_network_unreliable_streams: the streams
-   (0x2850 bytes) */
+/* Both streams share the fields through owner. Only the unreliable stream has the codec
+   table and outgoing window at the offsets shown here. */
 struct s_network_stream_header
 {
 	byte unknown00[4];
@@ -162,7 +172,8 @@ struct s_network_stream_header
 	s_network_stream_window window;
 };
 
-/* src/network_memory_dispose.cpp */
+/* The three pools have the same capacity. Each connection takes 0xf8 bytes, each reliable
+   stream takes 0x97c bytes and each unreliable stream takes 0x2850 bytes. */
 extern void *g_link_connections;
 extern void *g_network_reliable_streams;
 extern void *g_network_unreliable_streams;

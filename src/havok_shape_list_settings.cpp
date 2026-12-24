@@ -1,7 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): setting an object from a
-// description: its first value, and its entries' values when the counts
-// agree.
+// A shape list can take new collision filters from a description without replacing its children.
 
 struct c_havok_shape_user_value
 {
@@ -32,20 +30,20 @@ public:
 	s_havok_shape_filter_entry *entries;
 	int count;
 
-	void havok_shape_list_apply_filters(s_havok_shape_list_settings const *arg_0);
+	void havok_shape_list_apply_filters(s_havok_shape_list_settings const *description);
 };
 
-// Sets the user value and copies the supplied filters only when there is one per child.
+// The list always takes the supplied user value. A mismatched filter count leaves all filters intact.
 // @retail 0x2fc0e0
-void c_havok_shape_list_filters::havok_shape_list_apply_filters(s_havok_shape_list_settings const *arg_0)
+void c_havok_shape_list_filters::havok_shape_list_apply_filters(s_havok_shape_list_settings const *description)
 {
-	((c_havok_shape_user_value *)this)->havok_shape_set_user_value(&arg_0->user_value);
+	((c_havok_shape_user_value *)this)->havok_shape_set_user_value(&description->user_value);
 	int n = count;
-	if (arg_0->count == n)
+	if (description->count == n)
 	{
 		for (int i = 0; i < n; i++)
 		{
-			entries[i].value = arg_0->values[i];
+			entries[i].value = description->values[i];
 		}
 	}
 }

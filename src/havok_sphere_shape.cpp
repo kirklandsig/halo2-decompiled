@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): builds a radius-only object, from a
-// radius alone.
+// An allocated sphere shares the layout of a sphere stored in a tag.
+// Both use the same collision queries and store the radius at the same offset.
 #include "physics_part_tables.h"
 #include "havok_swept_shape.h"
 #include "havok_sphere_cast.h"
@@ -20,11 +20,10 @@ struct s_havok_sphere_vertex_layout
 	}
 };
 
-// The allocated sphere has the same radius and queries as the tag sphere.
 class c_havok_sphere_shape : public c_havok_sweep_radius_base
 {
 public:
-	c_havok_sphere_shape(real arg_0);
+	c_havok_sphere_shape(real sphere_radius);
 
 	REFERENCED_SIZED_DELETE(0x22)
 	virtual void *v3() { return ((c_part_a *)this)->c_part_a::v3(); }
@@ -62,8 +61,7 @@ public:
 typedef char assert_sphere_radius_offset[(offsetof(c_havok_sphere_shape, radius) == offsetof(c_part_a, radius)) ? 1 : -1];
 typedef char assert_sphere_size[(sizeof(c_havok_sphere_shape) == sizeof(c_part_a)) ? 1 : -1];
 
-// Represents a sphere of the given radius for collision queries.
 // @retail 0x2def90
-c_havok_sphere_shape::c_havok_sphere_shape(real arg_0) : c_havok_sweep_radius_base(arg_0)
+c_havok_sphere_shape::c_havok_sphere_shape(real sphere_radius) : c_havok_sweep_radius_base(sphere_radius)
 {
 }

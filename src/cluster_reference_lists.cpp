@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
-/* CLUSTER_REFERENCE_LISTS.CPP: cluster partitions (0x1cabc0..0x1caed0): for each
-   cluster a list of the things in it, and for each thing the list of the
-   clusters it touches ("cluster %s" and "%s cluster" data arrays) */
+/* Cluster partitions, which tell what is where in a level: for each cluster a list of the things in it, and
+   for each thing a list of the clusters it touches. Objects and lights each have their own. */
 
 #include "base_definitions.h"
 #include "data_array.h"
@@ -39,7 +38,7 @@ inline byte *cluster_partition_datum(s_record_pool *data, long index)
 	return data->data + (index & 0xffff) * data->size;
 }
 
-// Unlinks a member from every cluster it touches and releases the references in both directions.
+// Takes a thing out of every cluster it touches and releases the links in both directions.
 // @retail 0x1cae40
 void cluster_partition_remove(s_cluster_partition *partition, long data_index, long *first_cluster_reference)
 {
@@ -81,14 +80,15 @@ struct s_partition_location
 	short cluster_index;
 };
 
-/* in src/cluster_partition_insertion.cpp, which retail builds with SSE */
+/* in src/cluster_partition_insertion.cpp */
 void cluster_partition_add(dword const *bits, s_cluster_partition *partition, long data_index,
 	long *first_cluster_reference, point3f const *point, real radius, s_partition_location const *location,
 	long payload_size, void const *payload, bool *overflow);
 
 void reference_list_update_payload(s_record_pool *pool, long *head, long key, long size, void const *value);
 
-// Copies an updated member record into each cluster that contains it.
+// Copies a thing's new payload to its link in each cluster that it touches. reference_index is the first link
+// of the thing's own list.
 // @retail 0x1cadf0
 void cluster_partition_update_payload(s_cluster_partition *partition, long reference_index, long data_index, long payload_size, void const *payload)
 {
@@ -100,20 +100,21 @@ void cluster_partition_update_payload(s_cluster_partition *partition, long refer
 	}
 }
 
-
 void *game_state_reserve_block(char const *name, char const *type, long size);
 char *string_format_bounded(char *buffer, long maximum_count, char const *format, ...);
 s_record_pool *reference_list_create_pool(char const *name, long size, long count);
 
-PRIVATE __forceinline s_record_pool *cluster_reference_pool_create(long arg_0, long arg_1, char *arg_2, char const *arg_3, char const *arg_4)
+/* creates a pool of links; its name is made in label, which has room for 256 characters */
+PRIVATE __forceinline s_record_pool *cluster_reference_pool_create(long payload_size, long maximum_count, char *label, char const *label_format, char const *partition_name)
 {
- return reference_list_create_pool(string_format_bounded(arg_2, 0x100, arg_3, arg_4), arg_0, arg_1);
+ return reference_list_create_pool(string_format_bounded(label, 0x100, label_format, partition_name), payload_size, maximum_count);
 }
 
-// Allocates the cluster list heads and both reference pools for a partition.
+// Reserves the heads of the lists of 512 clusters, and a pool of 2048 links for each direction.
 // @retail 0x1cabc0
 void cluster_partition_initialize(s_cluster_partition *partition, char const *name, long payload_size)
 {
+	/* The addresses are taken to match the original's code. */
 	(void)&partition;
 	(void)&name;
 	(void)&payload_size;

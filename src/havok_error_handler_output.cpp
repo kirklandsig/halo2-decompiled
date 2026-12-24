@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the name of a file without the
-// folders in its path, whichever separator they use.
+// The default error handler extracts file names for location checks, looks up report IDs
+// and sends text to the error stream.
 #include "havok_string_operations.h"
 #include "havok_text_stream.h"
 #include "havok_default_error_handler.h"
@@ -21,6 +21,7 @@ public:
 
 #include "havok_stream_services.h"
 
+// The result points into the supplied path after the last slash or backslash.
 // @retail 0x2d7f70
 char const *c_havok_default_error_handler::file_name(char const *path) const
 {
@@ -35,7 +36,7 @@ char const *c_havok_default_error_handler::file_name(char const *path) const
 	return path;
 }
 
-// Writes a text to the error stream and flushes it.
+// Each write flushes the error stream immediately.
 // @retail 0x2d7fb0
 void c_havok_default_error_handler::havok_error_handler_write_text(char const *text) const
 {
@@ -43,7 +44,7 @@ void c_havok_default_error_handler::havok_error_handler_write_text(char const *t
 	havok_text_stream_flush_and_return((c_havok_flushed_text_stream *)reporter->slot_2()->havok_text_stream_write_string(text));
 }
 
-// Tells whether reports with this id are still shown.
+// An enabled ID can still be silenced at a particular source location.
 // @retail 0x2d7fe0
 s_havok_boolean_flag c_havok_default_error_handler::havok_error_handler_is_report_enabled(long id)
 {

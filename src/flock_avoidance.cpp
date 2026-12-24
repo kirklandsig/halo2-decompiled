@@ -1,10 +1,14 @@
+// @flags /O2 /arch:SSE /Gr
+/* How the members of a flock keep away from players and from the place of a recent disturbance, such as an
+   explosion or the death of a member. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 #include "real_math_types.h"
 #include "normalize3d.h"
-// @flags /O2 /arch:SSE /Gr
 
+/* A flock, as read here. nearby_player_mask has a bit for each player near the flock's volume. */
 struct s_flock_avoidance_state
 {
 	byte field_0[0x12];
@@ -14,6 +18,7 @@ struct s_flock_avoidance_state
 	short disturbance_ticks;
 };
 
+/* the flock's definition in the scenario, as read here */
 struct s_flock_avoidance_settings
 {
 	byte field_0[0x54];
@@ -24,101 +29,107 @@ struct s_flock_avoidance_settings
 	real avoidance_weight;
 };
 
-point3f *object_get_world_position(long arg_0, point3f *arg_1);
-real vector3f_normalize_get_length(vector3f *arg_0);
+point3f *object_get_world_position(long object_index, point3f *result);
+real vector3f_normalize_get_length(vector3f *vector);
 
 __forceinline real vector3f_magnitude(vector3f const *vector)
 {
 	return (real)sqrt(vector->i * vector->i + (vector->j * vector->j + vector->k * vector->k));
 }
 
-__forceinline real vector3f_normalize_with_length(vector3f *arg_0)
+// Normalizes a vector and returns its former length. One shorter than 0.0001 stays as it is and gives 0.
+__forceinline real vector3f_normalize_with_length(vector3f *vector)
 {
-	real local_0 = vector3f_magnitude(arg_0);
-	if (!(fabs(local_0) < 0.0001f))
-		vector3f_scale(arg_0, 1.0f / local_0, arg_0);
+	real length = vector3f_magnitude(vector);
+	if (!(fabs(length) < 0.0001f))
+		vector3f_scale(vector, 1.0f / length, vector);
 	else
-		local_0 = 0.0f;
-	return local_0;
+		length = 0.0f;
+	return length;
 }
 
-__forceinline void vector3f_accumulate_scaled(vector3f *arg_0, real arg_1, vector3f const *arg_2)
+// The order of the factors matches the original's code.
+__forceinline void vector3f_accumulate_scaled(vector3f *sum, real scale, vector3f const *vector)
 {
-	arg_0->i = arg_1 * arg_2->i + arg_0->i;
-	arg_0->j = arg_2->j * arg_1 + arg_0->j;
-	arg_0->k = arg_2->k * arg_1 + arg_0->k;
+	sum->i = scale * vector->i + sum->i;
+	sum->j = vector->j * scale + sum->j;
+	sum->k = vector->k * scale + sum->k;
 }
 
-// Computes a steering vector, strength and speed for moving away from players and recent disturbances.
+// Computes the way a flock member moves off from players and from a recent disturbance, how strongly, and how
+// fast. A player has full effect within the proximity radius (3 units if none is set) and none beyond twice
+// that. A disturbance does the same, with both its radius and its effect scaled by its strength. When nothing
+// is near, direction is zero and strength and speed are left as they were. The player mask is read as signed,
+// so with the bit of the 16th player set all players are ignored, as in the original.
 // @retail 0x294050
-void flock_compute_avoidance(s_flock_avoidance_state const *arg_0, s_flock_avoidance_settings const *arg_1, point3f const *arg_2,
-	vector3f *arg_3, real *arg_4, real *arg_5)
+void flock_compute_avoidance(s_flock_avoidance_state const *flock, s_flock_avoidance_settings const *definition, point3f const *member_position,
+	vector3f *direction, real *strength, real *speed)
 {
-	*arg_3 = *g_real_math_zero_vector3d;
-	real local_0 = 0.0f;
-	real local_1 = 3.0f;
-	if (arg_1->proximity_radius > 0.0f)
-		local_1 = arg_1->proximity_radius;
-	if (arg_0->nearby_player_mask > 0)
+	*direction = *g_real_math_zero_vector3d;
+	real strongest = 0.0f;
+	real avoidance_radius = 3.0f;
+	if (definition->proximity_radius > 0.0f)
+		avoidance_radius = definition->proximity_radius;
+	if (flock->nearby_player_mask > 0)
 	{
-		s_record_pool_iterator local_2;
-		local_2.data = g_player_records;
-		local_2.index = NONE;
-		byte *local_3;
-		while ((local_3 = data_iterator_next_inlined(&local_2)) != NULL)
+		s_record_pool_iterator player_iterator;
+		player_iterator.data = g_player_records;
+		player_iterator.index = NONE;
+		byte *player;
+		while ((player = data_iterator_next_inlined(&player_iterator)) != NULL)
 		{
-			long local_4 = *(long *)(local_3 + 0x2c);
-			if (local_4 != NONE)
+			long player_object_index = *(long *)(player + 0x2c);
+			if (player_object_index != NONE)
 			{
-				point3f local_5;
-				object_get_world_position(local_4, &local_5);
-				vector3f local_6;
-				vector3d_from_points3d(arg_2, &local_5, &local_6);
-				real local_7 = vector3f_normalize_with_length(&local_6);
-				real local_8;
-				if (local_1 > local_7)
-					local_8 = 1.0f;
-				else if (local_1 * 2.0f > local_7)
-					local_8 = (local_1 * 2.0f - local_7) / local_1;
+				point3f player_position;
+				object_get_world_position(player_object_index, &player_position);
+				vector3f player_offset;
+				vector3d_from_points3d(member_position, &player_position, &player_offset);
+				real player_distance = vector3f_normalize_with_length(&player_offset);
+				real player_force;
+				if (avoidance_radius > player_distance)
+					player_force = 1.0f;
+				else if (avoidance_radius * 2.0f > player_distance)
+					player_force = (avoidance_radius * 2.0f - player_distance) / avoidance_radius;
 				else
 					continue;
-				if (local_8 > 0.0f)
+				if (player_force > 0.0f)
 				{
-					vector3f_accumulate_scaled(arg_3, 0.0f - local_8, &local_6);
-					if (local_8 > local_0)
-						local_0 = local_8;
+					vector3f_accumulate_scaled(direction, 0.0f - player_force, &player_offset);
+					if (player_force > strongest)
+						strongest = player_force;
 				}
 			}
 		}
 	}
-	if (arg_0->disturbance_ticks > 0)
+	if (flock->disturbance_ticks > 0)
 	{
-		vector3f local_9;
-		vector3d_from_points3d(arg_2, &arg_0->disturbance_position, &local_9);
-		real local_10 = vector3f_normalize_get_length(&local_9);
-		real local_11 = arg_0->disturbance_strength * local_1;
-		real local_12 = 0.0f;
-		if (local_11 > local_10)
-			local_12 = 1.0f;
-		else if (local_11 * 2.0f > local_10)
-			local_12 = (local_11 * 2.0f - local_10) / local_11;
-		if (local_12 > 0.0f)
+		vector3f disturbance_offset;
+		vector3d_from_points3d(member_position, &flock->disturbance_position, &disturbance_offset);
+		real disturbance_distance = vector3f_normalize_get_length(&disturbance_offset);
+		real disturbance_radius = flock->disturbance_strength * avoidance_radius;
+		real disturbance_force = 0.0f;
+		if (disturbance_radius > disturbance_distance)
+			disturbance_force = 1.0f;
+		else if (disturbance_radius * 2.0f > disturbance_distance)
+			disturbance_force = (disturbance_radius * 2.0f - disturbance_distance) / disturbance_radius;
+		if (disturbance_force > 0.0f)
 		{
-			local_12 = arg_0->disturbance_strength * local_12;
-			vector3f_accumulate_scaled(arg_3, 0.0f - local_12, &local_9);
-			if (local_12 > local_0)
-				local_0 = local_12;
+			disturbance_force = flock->disturbance_strength * disturbance_force;
+			vector3f_accumulate_scaled(direction, 0.0f - disturbance_force, &disturbance_offset);
+			if (disturbance_force > strongest)
+				strongest = disturbance_force;
 		}
 	}
-	if (local_0 > 0.0f)
+	if (strongest > 0.0f)
 	{
-		vector3f_normalize_get_length(arg_3);
-		real local_13 = arg_1->avoidance_weight * local_0;
-		arg_3->i *= local_13;
-		arg_3->j *= local_13;
-		arg_3->k *= local_13;
-		*arg_4 = local_0;
-		real local_14 = local_0 > 1.0f ? 1.0f : local_0;
-		*arg_5 = (arg_1->maximum_speed - arg_1->minimum_speed) * local_14 + arg_1->minimum_speed;
+		vector3f_normalize_get_length(direction);
+		real direction_scale = definition->avoidance_weight * strongest;
+		direction->i *= direction_scale;
+		direction->j *= direction_scale;
+		direction->k *= direction_scale;
+		*strength = strongest;
+		real speed_fraction = strongest > 1.0f ? 1.0f : strongest;
+		*speed = (definition->maximum_speed - definition->minimum_speed) * speed_fraction + definition->minimum_speed;
 	}
 }

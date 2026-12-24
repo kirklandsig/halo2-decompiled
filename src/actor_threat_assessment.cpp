@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* ACTOR_THREAT_ASSESSMENT.CPP: the props an actor knows (0x265cb0..) */
+/* How an actor judges its situation: how well it hears and sees, how threatening each prop is and which one
+   it targets, how alert it is, and whether it stands in a friend's line of fire. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -20,7 +21,6 @@
 #include "player_queries.h"
 #include <string.h>
 
-
 __forceinline void object_get_forward(long object_index, vector3f *forward);
 point3f *object_get_world_position(long object_index, point3f *result);
 long game_time_seconds_to_ticks(real seconds);
@@ -29,7 +29,7 @@ long actor_resolve_object_prop(long object_index, long actor_index, bool create)
 void creature_get_head_position(long object_index, point3f *point);
 real vocalization_get_player_weight(long object_index);
 
-
+/* where an object is and how it moves; point is the place at which others look */
 struct s_object_motion_view
 {
 	point3f point;
@@ -39,7 +39,8 @@ struct s_object_motion_view
 	vector3f velocity;
 };
 
-// Gets the sight point and center of an object along with the location and velocity of its root.
+// Gets the sight point (the head of a unit or creature) and the center of an object, and the location and
+// velocity of its outermost parent.
 // @retail 0x2640c0
 void prop_sample_object_motion(long object_index, s_object_motion_view *result)
 {
@@ -65,7 +66,10 @@ void prop_sample_object_motion(long object_index, s_object_motion_view *result)
 		result->point = result->center;
 }
 
-// Requests a line about a target that has dealt repeated damage, once per target and only with multiple enemies.
+// Has the actor call out its target (line 0xb7) once per target. The target must have dealt damage of 2 or
+// more, each hit counted as 1 at most, must have been seen first more than eight seconds ago and must be
+// below threat level 9. The actor must know of at least two enemies, and vocalization_get_player_weight
+// must rate its unit above zero.
 // @retail 0x266540
 void actor_call_out_attacker(long actor_index)
 {
@@ -100,7 +104,10 @@ void *actor_get_character_melee_settings(long actor_index);
 void *actor_get_current_weapon_settings(long actor_index);
 long vehicle_find_player_rider(long object_index, long *rider_index);
 
-// Scores an enemy as a target by range, visibility, relative strength and whether it is already targeted.
+// Scores an enemy as a target. The score adds up its distance against the range of the actor's weapon, what
+// the actor knows of it, its strength advantage, a bonus for the current target and, for an actor in a
+// vehicle with a friendly player, how directly that player faces it. Zero for a prop that is no enemy,
+// is not noticed or has been dead for five seconds.
 // @retail 0x265d30
 real __stdcall actor_score_target(long actor_index, long prop_index)
 {
@@ -210,6 +217,7 @@ real __stdcall actor_score_target(long actor_index, long prop_index)
 void *actor_get_character_situation_entry(long actor_index);
 bool location_is_hard_to_see_in(s_location const *location);
 
+/* where an actor perceives from */
 struct s_perception_origin_view
 {
 	point3f point;
@@ -218,7 +226,11 @@ struct s_perception_origin_view
 	s_location location;
 };
 
-// Rates a sound using its type, the alertness and facing of the listener and the sound path between clusters.
+// Rates how well the actor hears a sound: 0 not at all, 2, or 3 for the sound types 3 and 4. The hearing
+// range of the character is full for sound type 2; type 3 carries 0.7 of it, type 1 0.45 and type 4 0.2. It
+// shrinks further for a sound from behind, for an actor that is not alert, in places that are hard to see
+// in and without a line of sight (mode neither 0 nor 1). The way through the clusters counts a third longer
+// than it is.
 // @retail 0x263ed0
 short actor_rate_audibility(long actor_index, s_perception_origin_view const *origin, point3f const *point,
 	s_location const *location, short type, short mode)
@@ -268,6 +280,9 @@ short actor_rate_audibility(long actor_index, s_perception_origin_view const *or
 	return result;
 }
 
+/* The sight part of the character's situation settings. distance_limit is the range of sight straight ahead
+   and far_rate the one at the angle far_distance. near_distance, far_distance and maximum_distance are
+   angles from straight ahead, in radians. */
 struct s_distance_rates_view
 {
 	byte flags;
@@ -279,7 +294,9 @@ struct s_distance_rates_view
 	real far_rate;
 };
 
-// Interpolates two sight ranges by horizontal angle and returns zero for both beyond the field of view.
+// Gives the two ranges of sight at an angle from straight ahead: primary, within which the actor sees
+// something at all, and the shorter secondary, within which it sees well. Both are zero beyond the field of
+// view. distance is the angle in radians, rate the range straight ahead and scale a factor for both.
 // @retail 0x263d70
 void actor_interpolate_sight_ranges(long actor_index, real distance, real rate, real scale, real *secondary, real *primary)
 {
@@ -348,7 +365,8 @@ PRIVATE inline real basis_dot3f(vector3f const *a, vector3f const *b)
 	return a->i * b->i + a->j * b->j + a->k * b->k;
 }
 
-// Computes two sight ranges for a direction, rejecting points over 30 degrees up or 45 degrees down.
+// Gives the two ranges of sight for a direction, with the axes of the eyes: forward, left and up. Both are
+// zero for more than 30 degrees up or 45 degrees down.
 // @retail 0x263740
 void actor_get_directional_sight_ranges(long actor_index, vector3f const *direction, vector3f const *axis_a,
 	vector3f const *axis_b, vector3f const *axis_c, real rate, real scale, real *secondary, real *primary)
@@ -372,8 +390,13 @@ short __stdcall unit_get_seat_list(long object_index, s_object_seat *seats, shor
 bool line_plane_intersection_parameter(point3f const *point, vector3f const *direction, plane3f const *plane, real *distance);
 real vector3f_normalize_get_length(vector3f *vector);
 
-// The occupant's object is read straight from the object pool, as this file's other pool lookups are; through
-// object_get the first seat cross's subtracted j-row product takes its two loads the other way round.
+// Rates how well the actor sees a point: 0 not at all, 1 barely, 2 well, 3 well and closer than 6 units.
+// mode is the rating of the line of sight: only 0 allows a good sight, 1 allows a bare one and the others
+// none. With an endpoint, the point first moves toward it up to the level of the eyes. Posture 0 cuts the
+// range to 0.3 and 1 to 0.7, unless bit 0 of the settings is set. A swarm, or any actor without use_facing,
+// sees equally far in all directions. An actor in a vehicle also sees what the players in it look at.
+// out_of_range is only ever set to true. The occupant is read straight from the object pool to match the
+// original's code.
 // @retail 0x263810
 short actor_rate_visual_detection(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range)
 {
@@ -490,8 +513,11 @@ short actor_rate_visual_detection(point3f const *origin, long actor_index, point
 	return result;
 }
 
+/* the alert state that each threat level asks for */
 short const g_actor_threat_alert_table[13] = { 1, 1, 2, 3, 4, 6, 7, 8, 8, 9, 9, 9, 9 };
+/* the lowest alert state for each state of the clump */
 short g_actor_clump_minimum_alertness_table[4] = { 0, 0, 2, 3 };
+/* the alert state that an actor does not fall below once it has reached it, by its variant's setting */
 short g_actor_variant_minimum_alertness_table[3] = { 1, 2, 3 };
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -499,7 +525,11 @@ short g_actor_variant_minimum_alertness_table[3] = { 1, 2, 3 };
 void *actor_get_character_variant(long actor_index);
 bool actor_behavior_queue_request(long index, short a, short b, long unknown, short c, short d, short e);
 
-// Adjusts alertness using threats, orders, group activity and time spent at the current level.
+// Sets the alert state. A command script can fix it. Otherwise it follows the greatest threat, but not
+// below what the clump, a hazard, the squad's order or the variant demands. Without a threat it falls to 3
+// and at once on to 2 (the original's time limit for that is 0, and the case goes on into the next one on
+// purpose), and after 15 seconds to 1. An actor that rises from below 2 to 3 or more may wait for a moment
+// first (behavior 7).
 // @retail 0x2662f0
 void actor_update_alert_state(long actor_index)
 {
@@ -596,7 +626,8 @@ update:
 		*(bool *)((byte *)actor + 0x8c) = true;
 }
 
-// Maps the alert and perception states to one of three levels used to determine how fast props are noticed.
+// Gives one of three tiers for how fast the actor notices props: 2 from alert state 3 on, else 1 from
+// activity mode 4 on, else 0.
 // @retail 0x263d30
 long actor_get_detection_tier(long actor_index)
 {
@@ -622,7 +653,7 @@ PRIVATE __forceinline s_prop_tracking_view *actor_tracked_prop_view(long prop_in
 	return result;
 }
 
-// Sets or clears the time of a failed approach to the prop and recalculates its target score.
+// Notes that the actor failed to reach the prop, or clears that note, and recalculates the target score.
 // @retail 0x265c30
 void prop_mark_unreachable(long prop_index, long actor_index, bool active)
 {
@@ -657,7 +688,10 @@ void actor_change_combat_focus(long prop_index, long actor_index)
 	}
 }
 
-// Rates a prop by recent damage, visibility, distance, facing and how well the actor remembers it.
+// Sets and returns the threat level of a prop: 0 none, 1 dead, 2 searched for in vain, 3 not at its last
+// known position, 4 remembered, 5 lost less than a second ago, 6 perceived, 7 seen within 12 units, 8 seen
+// facing the actor, 9 also fired lately, 10 also aims close to the actor, 11 seen within 1 unit, 12 has
+// just hit the actor.
 // @retail 0x267180
 short prop_update_threat_level(s_prop_datum *node)
 {
@@ -771,6 +805,7 @@ void actor_clear_recent_attacker_flags(long actor_index)
 	}
 }
 
+/* the ai settings in the globals: what counts as a strong character and as a powerful weapon */
 struct s_prop_thresholds
 {
 	byte unknown000[0x158];
@@ -799,9 +834,9 @@ struct s_object_activity_flags
 	word unused : 13;
 };
 
-/* the object's summed value: its actor's base (or, for a player, the settings' one), its seat's
-   value, the tag values of the two objects looked up for it and, when the actor's flag 0x225 is
-   set, the settings' second value */
+/* The strength of a unit in combat, zero for a dead one: the base value of its character, or of a player
+   from the globals, plus the values of its vehicle seat and its two weapons, plus a bonus from the globals
+   while its actor pursues aggressively. */
 // @retail 0x267370
 real unit_get_combat_strength(long object_index)
 {
@@ -870,7 +905,10 @@ void prop_update_strength_advantage(long actor_index, s_prop_datum *node, s_ai_p
 		view->strength_advantage = value;
 }
 
-// Rates how close a point is to a line of fire and optionally returns horizontal distance and offset.
+// Rates how close position is to the line of fire from point: 2 within 0.6 units to the side and a height
+// of -0.5 to 0.9, 1 within 1.1 units and -0.8 to 1.2, else 0. Only positions within 30 degrees of the line
+// count. distance receives the horizontal distance from point, unknown the way from position to the line;
+// both are optional. The volatile read matches the original's code.
 // @retail 0x267a80
 short ai_rate_firing_line_proximity(point3f const *point, vector3f const *direction, point3f const *position, real *distance, vector3f *unknown)
 {
@@ -943,7 +981,9 @@ real vector3f_normalize_get_length(vector3f *vector);
 struct s_node_view;
 s_node_view *actor_advance_contact_walk(s_iterator *iterator);
 
-// Gets an aim direction for an actor or a player who recently fired or faces a known enemy.
+// Gives the direction in which the unit behind a prop fires, and whether it does or may do so soon. A
+// player does after a shot in the last 2.5 seconds or while aiming within 60 degrees of an enemy that the
+// actor perceives or remembers. Swarms never do.
 // @retail 0x267840
 bool prop_get_firing_direction(long actor_index, long prop_index, vector3f *direction)
 {
@@ -1013,6 +1053,7 @@ bool actor_has_high_base_strength(long actor_index)
 	return result;
 }
 
+/* the weapons that a unit carries and which of them it holds */
 struct s_equipped_object_view
 {
 	long tag_index;
@@ -1022,9 +1063,8 @@ struct s_equipped_object_view
 	long objects[4];
 };
 
-/* The held-object lookup rereads the pool's data field. */
-
-// Checks whether the selected weapon of a unit meets the global weapon strength threshold.
+// Checks whether the selected weapon of a unit meets the global weapon strength threshold. The volatile
+// lookup is written this way to match the original's code.
 // @retail 0x2675f0
 bool unit_weapon_is_high_threat(long object_index)
 {
@@ -1043,9 +1083,9 @@ bool unit_weapon_is_high_threat(long object_index)
 	return result;
 }
 
-// Keep the prop lookup out of line in this accessor.
 #pragma inline_depth(0)
-// Returns the threat level of the current target or zero if there is no tracked target.
+// Returns the threat level of the current target or zero if there is no tracked target. The pragma matches
+// the original's code.
 // @retail 0x2684f0
 short actor_get_target_threat_level(s_actor_view *actor)
 {
@@ -1068,7 +1108,14 @@ void actor_remember_firing_position(long actor_index, s_reference reference, boo
 
 long game_time_clock_tick_count(void);
 
-// Smooths the threat response, checks for crossing friendly lines of fire and updates the perception state.
+// Updates the felt threat and the dangers from friendly fire. The felt threat of the target (+0x3d4) comes
+// from the globals by threat level, and at level 12 by how much the actor was hurt; smoothed_threat follows
+// it with a half-life of 0.25 seconds upward and 1 second downward. An alert actor on foot on the players'
+// side then checks the lines of fire of the friends it knows, unless a script, a pursuit, a retreat or a
+// melee attack keeps it busy. The flags are: +0x3dc in a player's line, +0x3dd walking into a player's
+// line, +0x3de in any friend's line, +0x3df a friend in the actor's own line. They are cleared 1.5 seconds
+// after the last contact with a player's line, +0x3dd already after 1 second. An actor that walks into a
+// player's line gives up its position and stops. At the end the alert state sets the activity mode.
 // @retail 0x267c50
 void actor_assess_friendly_fire_risk(long actor_index)
 {
@@ -1235,7 +1282,8 @@ bool prop_has_strong_actor(long node_index)
 	return result;
 }
 
-/* These wrappers read the handle after resolving the complete record address. */
+// Checks whether the unit behind a prop holds a weapon that meets the global strength threshold. The volatile
+// pointer matches the original's code.
 // @retail 0x267680
 bool prop_has_powerful_weapon(long node_index)
 {
@@ -1248,7 +1296,8 @@ bool prop_has_powerful_weapon(long node_index)
 	return result;
 }
 
-// Checks whether the actor controls a unit whose selected weapon meets the strength threshold.
+// Checks whether the actor's unit holds a weapon that meets the strength threshold. The volatile pointer
+// matches the original's code.
 // @retail 0x2676d0
 bool actor_has_powerful_weapon(long actor_index)
 {
@@ -1260,7 +1309,8 @@ bool actor_has_powerful_weapon(long actor_index)
 	return result;
 }
 
-// Estimates enemy attention from recent hits and which way the enemy faces, letting it decline slowly.
+// Estimates how much attention an enemy pays to the actor, from 0 to 1: 1 if it has just hit the actor,
+// less the further it turns away, 0 if it is not clearly seen. The value rises at once and declines slowly.
 // @retail 0x2672e0
 void prop_update_enemy_attention(s_prop_tracking_view *view, s_prop_node_view const *node)
 {
@@ -1284,7 +1334,6 @@ void prop_update_enemy_attention(s_prop_tracking_view *view, s_prop_node_view co
 	view->enemy_attention = value;
 }
 
-
 PRIVATE inline s_prop_tracking_view *countdown_prop_view(s_prop_datum *node)
 {
 	s_prop_tracking_view *result = NULL;
@@ -1297,7 +1346,8 @@ PRIVATE inline s_prop_tracking_view *countdown_prop_view(s_prop_datum *node)
 	return result;
 }
 
-// Updates event, death, recent damage and sight timers and clears expired events and attacker flags.
+// Advances the timers of a prop: the recent event, the time since death, the time since it hit the actor,
+// which counts as recent for 1.5 seconds, and the time in sight.
 // @retail 0x263670
 void prop_ref_tick_timers(s_prop_datum *node)
 {
@@ -1340,7 +1390,7 @@ void prop_ref_tick_timers(s_prop_datum *node)
 	}
 }
 
-
+/* the list of region damage of an object, as object_has_pending_region_damage reads it */
 struct s_prop_object_links_view
 {
 	byte unknown00[0x10a];
@@ -1367,7 +1417,8 @@ struct s_prop_object_link
 	byte unknown06[2];
 };
 
-/* The optional output pointer stays on the stack until the scan is complete. */
+// Checks whether a destroyed object has a damage response pending in one of its regions. output_index, if
+// given, receives the ticks that are left of the first one, or NONE.
 // @retail 0x2651e0
 bool object_has_pending_region_damage(long object_index, short *output_index)
 {
@@ -1404,8 +1455,9 @@ bool object_has_pending_region_damage(long object_index, short *output_index)
 	return result;
 }
 
-
-// Rates how directly a prop faces the actor using the angle and lateral distance from its line of aim.
+// Rates how directly a prop faces the actor: 0 within 7 degrees or with its line of aim passing within 0.5
+// units, 1 within 25 degrees or 1.5 units, 2 within 60 degrees, 3 within 90, 4 facing away. direction points
+// from the actor to the prop.
 // @retail 0x264260
 long prop_classify_facing(vector3f const *direction, vector3f const *facing, real distance)
 {
@@ -1429,9 +1481,10 @@ long prop_classify_facing(vector3f const *direction, vector3f const *facing, rea
 	return 4;
 }
 
-
 void *actor_get_character_situation_entry(long actor_index);
 
+/* How fast a prop is noticed, by detection tier and level of perception: 0 never, 1 to 3 in the time that the
+   character's situation settings give, 4 at once. */
 short const g_actor_prop_notice_rate_table[4][4] =
 {
 	{0, 0, 1, 3},
@@ -1446,7 +1499,8 @@ struct s_prop_rate_definition
 	real durations[3];
 };
 
-// Returns the fraction of detection completed per tick for this prop type, alert state and perception level.
+// Returns what a tick adds to the progress of noticing a prop, which is complete at 1. Allies, projectiles,
+// empty vehicles and enemies in vehicles are noticed at once. type is the level of perception, from 0 to 3.
 // @retail 0x2683f0
 real actor_get_prop_notice_increment(long actor_index, long node_index, short type)
 {
@@ -1566,7 +1620,12 @@ static inline bool project_movement(vector3f *velocity, vector3f const *directio
 	return true;
 }
 
-// Counts nearby allies and known enemies, selects a target, updates alertness and tracks player interactions.
+// Judges the situation: rates all props the actor knows, counts enemies and nearby allies, picks the target
+// with the highest score and updates the alert state. Two things about friendly players follow. The actor
+// remarks on it (lines 0xa8 and 0xa9) when a player who is not shooting keeps staring at it. In a vehicle
+// of type 0, 1 or 4 it also watches for a player on foot within 15 units who faces it and is near or comes
+// closer. That player loses its attention after four seconds without interest, or at once during the first
+// two.
 // @retail 0x266640
 void actor_assess_combat_situation(long actor_index)
 {
@@ -1771,7 +1830,8 @@ void actor_assess_combat_situation(long actor_index)
 struct s_actor_object_sample;
 bool swarm_sample_nearest_creature(long perception_index, point3f const *point, s_actor_object_sample *sample);
 
-// Gets the cached observer state of the actor or samples the swarm member nearest the given point.
+// Gets the place from which the actor perceives; for a swarm, that of the creature nearest to the given
+// point.
 // @retail 0x2641c0
 bool __stdcall actor_get_perception_origin(long actor_index, s_actor_perception_origin *sample, point3f const *point)
 {
@@ -1782,9 +1842,9 @@ bool __stdcall actor_get_perception_origin(long actor_index, s_actor_perception_
     return true;
 }
 
-// Keep actor_get_perception_origin out of line here: retail expands it only in actor_refresh_sight_and_memory.
+// The pragma keeps the calls out of line to match the original's code.
 #pragma inline_depth(0)
-// Updates one prop at once, using the observer chosen for its last known position.
+// Updates one prop at once, as perceived from the place that suits its last known position.
 // @retail 0x264210
 void actor_force_prop_update(long actor_index, long prop_ref_index)
 {

@@ -1,4 +1,8 @@
 // @flags /O2 /Gr
+/* Files in online storage: the tasks that upload and download them, from and to memory or a directory.
+   Also the upload of a game's results to a server of its own: the buffer, the connection, the choice of a
+   server and the repeated attempts. */
+
 #include "transaction_storage.h"
 #include "upload_storage.h"
 #include "base_definitions.h"
@@ -17,7 +21,8 @@ bool __stdcall http_connection_close(void *block);
 void online_result_registration_clear(void);
 void online_task_close(long task_index);
 
-// Allocates the upload buffer, of a size that depends on the stage of the program.
+// Allocates the upload buffer for a memory stage of the program: 40 KB up to stage 1, 1 KB in stages 2 and 3,
+// none after that.
 // @retail 0xb3d30
 void __stdcall online_result_upload_memory_initialize(long stage)
 {
@@ -69,11 +74,10 @@ void online_result_upload_finish(void)
 	g_online_result_cache.valid = false;
 }
 
-/* built with SSE in its own file, unknown_0b4050.cpp */
 void online_result_upload_record_failure(void);
 
-
-// Gets the total and received size of a finished download to memory, and flags the task if that fails.
+// Gets the total and received size of a finished download to memory, and marks the task as failed if that is
+// not possible. Always returns 0.
 // @retail 0xb45f0
 long online_storage_get_download_sizes(long task_index, dword *total_size, dword *received_size)
 {
@@ -86,14 +90,14 @@ long online_storage_get_download_sizes(long task_index, dword *total_size, dword
     return 0;
 }
 
-
 extern bool g_online_is_development_machine;
 extern wchar_t const g_online_storage_test_prefix_literal[] = L"test";
 wchar_t const *g_online_storage_test_prefix = g_online_storage_test_prefix_literal;
 void unicode_string_snprintf(word *buffer, long maximum_count, word const *format, ...);
 
-/* builds the server path of a file: the facility from the kind, then the title prefix, and the
-   owner's id passed as the user or team id */
+/* builds the server path of a file. Kind 0 is a file of the game itself, whose path starts with the build
+   number (0x2651), or with "test" on a development machine; kind 1 is a file of the user, and any other kind
+   one of the team that owner names. */
 // @retail 0xb4120
 bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t const *filename, wchar_t *destination_buffer, dword *path_size)
 {
@@ -168,14 +172,13 @@ struct s_http_connection_ab
     bool send();
 };
 
-/* the upload connection. Retail's dynamic initializer for it, 0x376bf0, constructs it and then
-   clears the 0x1c bytes after it (0x54760c-0x547627, g_upload_storage from 0x547610 on), so
-   in retail those are probably fields of one larger object */
+/* the connection that uploads game results. The original's start-up code constructs it and also clears the
+   0x1c bytes behind it, where g_upload_storage lies. */
 s_http_connection_ab g_online_result_upload_connection;
 
 #if GAME_BUILD
-/* the upload servers' port in network order: zero in the image, and only retail's start-up stores it.
-   verified at 0x376bc0 */
+/* the port of the upload servers in network byte order. The original's data holds zero, and its start-up code
+   stores this value; the PC version sets it here. */
 word g_online_result_upload_port = htons(1000);
 #else
 word g_online_result_upload_port;
@@ -225,7 +228,8 @@ bool online_result_service_connected();
 void online_result_cache_start();
 void online_result_cache_update();
 
-// Runs the pending upload: finds the servers, sends the data and gives up when the time is over.
+// Runs the pending upload: asks for the list of servers, then sends the data. The attempts end when the time
+// is over. When the connection to the online service comes or goes, all of it starts again.
 // @retail 0xb3de0
 void online_result_upload_update()
 {
@@ -264,6 +268,7 @@ void online_result_upload_update()
     }
 }
 
+/* the kind of storage, in the numbers of the online service: 4 the game's, 5 the user's, 3 the team's */
 static inline long storage_facility_ab(long kind)
 {
     switch (kind)
@@ -274,6 +279,8 @@ static inline long storage_facility_ab(long kind)
     }
 }
 
+/* the error kind for a failed start of a transfer: 2 to 5 for known errors, 1 for all others. The caller
+   turns it into the result of the pending message. */
 static __forceinline long storage_error_ab(HRESULT error)
 {
     switch (error)
@@ -300,7 +307,8 @@ static __forceinline long storage_error_ab(HRESULT error)
     }
 }
 
-// Starts the task that downloads a file from online storage to a directory; returns 0 or an error kind.
+// Starts the task that downloads a file from online storage to a directory; returns 0 or an error kind. The
+// address of controller is taken to match the original's code.
 // @retail 0xb4810
 long online_storage_download_to_file(long kind, long controller, struct _XUID owner, wchar_t const *filename, char const *directory, long *task_out)
 {
@@ -368,7 +376,9 @@ done:
     return result;
 }
 
-// Starts the task that uploads a file from a directory to online storage; returns 0 or an error kind.
+// Starts the task that uploads a file from a directory to online storage; returns 0 or an error kind. The
+// first two parameters stand in the other order than in the functions beside it, and the task gets the type
+// of a download to a file (0x2c).
 // @retail 0xb4670
 long online_storage_upload_from_file(long controller, long kind, struct _XUID owner, wchar_t const *filename, char const *directory, long *task_out)
 {
@@ -405,7 +415,8 @@ long online_storage_upload_from_file(long controller, long kind, struct _XUID ow
     return result;
 }
 
-// Starts the task that uploads a buffer to online storage; returns 0 or an error kind.
+// Starts the task that uploads a buffer to online storage; returns 0 or an error kind. The errors that give 5
+// in the other functions give 1 here.
 // @retail 0xb42b0
 long online_storage_upload_from_memory(long kind, long controller, struct _XUID owner, wchar_t const *filename, byte *buffer, dword size, long *task_out)
 {
@@ -454,10 +465,6 @@ long online_storage_upload_from_memory(long kind, long controller, struct _XUID 
     return result;
 }
 
-
-
-
-
 struct s_grs_source;
 struct s_packed_grs;
 struct s_packed_clc;
@@ -479,7 +486,9 @@ byte g_online_result_upload_blocked;
 bool zlib_block_compress(byte const *source, dword source_size, byte *destination, long *compressed_size, dword capacity, long level);
 bool http_upload_rewind(s_upload_ab *upload);
 
-// Compresses a block into the upload buffer and marks it to be sent, if no other upload is waiting.
+// Compresses a block into the upload buffer and marks it to be sent within two minutes, if no other upload is
+// waiting. kind is the size of the block in bytes, name the content type. The buffer starts with the total
+// size and the number 1.
 // @retail 0xb3ed0
 bool __stdcall online_result_upload_start(s_packed_clc const *data, long kind, char const *name)
 {

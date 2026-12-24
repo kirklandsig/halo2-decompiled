@@ -1,7 +1,9 @@
+// @flags /O2 /Ob1 /arch:SSE /Gr
+// The update of a particle location, a place in the world where a particle system emits: its fade by
+// distance, and the emitters it needs.
+
 #include "base_definitions.h"
 #include "effects.h"
-
-// @flags /O2 /Ob1 /arch:SSE /Gr
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
@@ -11,6 +13,7 @@ struct s_particle_emitter_offsets;
 struct s_cutscene_globals;
 extern s_cutscene_globals *g_cutscene_globals;
 
+/* a particle location; uses_view_transform is set for one on a first person model */
 struct s_particle_emission_location
 {
 	short field_0;
@@ -24,6 +27,8 @@ struct s_particle_emission_location
 	byte field_20[0x34 - 0x20];
 };
 
+/* A particle system definition, as far as its fade distances and its emitters (0xb8 bytes each). Particles
+   are seen between the near and far distances and fade in and out over the two ranges inside them. */
 struct s_particle_emission_settings
 {
 	byte field_0[0x18];
@@ -37,6 +42,7 @@ struct s_particle_emission_settings
 	byte *emitters;
 };
 
+/* a particle emitter */
 class c_particle_spawn_controller
 {
 public:
@@ -48,82 +54,85 @@ public:
 	matrix3x3 field_10;
 	point3f field_34;
 	point3f field_40;
-	void particle_emitter_update_emission(real arg_0, s_particle_system_datum *arg_1, s_particle_emitter_offsets *arg_2,
-		s_particle_spawn_inputs *arg_3, transform4x3f const *arg_4, dword arg_5);
+	void particle_emitter_update_emission(real time_step, s_particle_system_datum *particle_system, s_particle_emitter_offsets *emitter_definition,
+		s_particle_spawn_inputs *spawn_inputs, transform4x3f const *source_transform, dword color);
 };
 
-/* updates a particle location: its position, its fade over the viewers, then its chain of emitters,
-   allocating and linking any it lacks */
+/* Moves a particle location to the transform, works out its fade and updates one emitter for each emitter of
+   the definition, allocating and linking those that are missing. The fade is the largest one over the local
+   players; it is 1 on a first person model, for a system in the sky and while a cutscene plays. A viewer's
+   distance is multiplied by the ratio of the current field of view to the default one, so zooming in brings
+   the particles closer. The fade is also stored as input 7 of the particle properties. */
 // @retail 0x248970
-void particle_location_update_emitters(s_particle_location_datum *arg_0, bool arg_5, real arg_1, s_particle_system_datum *arg_2,
-	real *arg_3, transform4x3f const *arg_4)
+void particle_location_update_emitters(s_particle_location_datum *particle_location, bool is_first_person, real time_step, s_particle_system_datum *particle_system,
+	real *input_values, transform4x3f const *source_transform)
 {
-	s_particle_emission_location *local_20 = (s_particle_emission_location *)arg_0;
-	long head = local_20->first_emitter_index;
-	s_particle_emission_settings *local_1 = (s_particle_emission_settings *)arg_2->particle_system_lookup_source_block();
-	long child_count = local_1->emitter_count;
-	local_20->position = arg_4->position;
-	local_20->uses_view_transform = arg_5;
-	if (!arg_5)
+	s_particle_emission_location *location = (s_particle_emission_location *)particle_location;
+	long head = location->first_emitter_index;
+	s_particle_emission_settings *definition = (s_particle_emission_settings *)particle_system->particle_system_lookup_source_block();
+	long child_count = definition->emitter_count;
+	location->position = source_transform->position;
+	location->uses_view_transform = is_first_person;
+	if (!is_first_person)
 	{
-		local_20->distance_fade = 0.f;
-		for (long local_3 = 0; local_3 < *(short *)((byte *)g_local_player_assignments + 8); ++local_3)
+		location->distance_fade = 0.f;
+		for (long viewer_index = 0; viewer_index < *(short *)((byte *)g_local_player_assignments + 8); ++viewer_index)
 		{
-			s_player_state const *local_6 = 0;
-			if (local_3 != NONE && g_scenario_loaded_structure != NONE)
-				local_6 = (s_player_state const *)((byte const *)(g_camera_observer_cameras + local_3) + 0xb8);
+			s_player_state const *viewer = 0;
+			if (viewer_index != NONE && g_scenario_loaded_structure != NONE)
+				viewer = (s_player_state const *)((byte const *)(g_camera_observer_cameras + viewer_index) + 0xb8);
 			vector3f offset;
-			vector3d_from_points3d(&local_6->position, &local_20->position, &offset);
-			real local_10 = magnitude3d(&offset) * local_6->radius;
-			real local_11 = 0.f;
+			vector3d_from_points3d(&viewer->position, &location->position, &offset);
+			real view_distance = magnitude3d(&offset) * viewer->radius;
+			real fade = 0.f;
 			if (g_cutscene_globals && ((byte *)g_cutscene_globals)[5])
-				local_11 = 1.f;
-			else if (local_10 > local_1->near_distance && local_1->far_distance > local_10)
+				fade = 1.f;
+			else if (view_distance > definition->near_distance && definition->far_distance > view_distance)
 			{
-				if (local_1->near_fade_range + local_1->near_distance > local_10)
-					local_11 = (local_10 - local_1->near_distance) * local_1->near_fade_scale;
-				else if (local_10 > local_1->far_distance - local_1->far_fade_range)
-					local_11 = (local_1->far_distance - local_10) * local_1->far_fade_scale;
+				if (definition->near_fade_range + definition->near_distance > view_distance)
+					fade = (view_distance - definition->near_distance) * definition->near_fade_scale;
+				else if (view_distance > definition->far_distance - definition->far_fade_range)
+					fade = (definition->far_distance - view_distance) * definition->far_fade_scale;
 				else
-					local_11 = 1.f;
+					fade = 1.f;
 			}
-			local_20->distance_fade = MAX(local_20->distance_fade, MAX(local_11, TEST_FIELD_BIT(arg_2->is_in_sky) ? 1.f : 0.f));
+			location->distance_fade = MAX(location->distance_fade, MAX(fade, TEST_FIELD_BIT(particle_system->is_in_sky) ? 1.f : 0.f));
 		}
 	}
 	else
-		local_20->distance_fade = 1.f;
-	*(real *)((byte *)arg_3 + 0x1c) = local_20->distance_fade;
-	for (long local_14 = 0; local_14 < child_count; ++local_14)
+		location->distance_fade = 1.f;
+	*(real *)((byte *)input_values + 0x1c) = location->distance_fade;
+	for (long emitter_definition_index = 0; emitter_definition_index < child_count; ++emitter_definition_index)
 	{
-		s_record_pool *local_15 = g_particle_emitter_pool;
+		s_record_pool *emitter_pool = g_particle_emitter_pool;
 		if (head == NONE)
 		{
-			long child_index = record_pool_allocate(local_15);
+			long child_index = record_pool_allocate(emitter_pool);
 			if (child_index != NONE)
 			{
-				c_particle_spawn_controller *local_16 = DATUM(local_15, c_particle_spawn_controller, child_index);
-				local_16->next_index = NONE;
-				local_16->particle_count = 0;
-				local_16->first_particle_index = NONE;
-				local_16->emission_accumulator = 0.f;
+				c_particle_spawn_controller *new_emitter = DATUM(emitter_pool, c_particle_spawn_controller, child_index);
+				new_emitter->next_index = NONE;
+				new_emitter->particle_count = 0;
+				new_emitter->first_particle_index = NONE;
+				new_emitter->emission_accumulator = 0.f;
 			}
 			head = child_index;
 			if (head == NONE)
 				break;
-			c_particle_spawn_controller *local_17 = DATUM(local_15, c_particle_spawn_controller, head);
-			/* the salt is read ahead of the division, as particle_location_link_emitter does */
-			long const &salt = local_17->salt;
-			long const &ordinal = local_17 - (c_particle_spawn_controller *)local_15->data;
-			long local_18 = (salt << 16) | ordinal;
-			local_17->next_index = NONE;
-			if (local_20->first_emitter_index == NONE)
-				local_20->first_emitter_index = local_18;
-			if (local_20->last_emitter_index != NONE)
-				DATUM(local_15, c_particle_spawn_controller, local_20->last_emitter_index)->next_index = local_18;
-			local_20->last_emitter_index = local_18;
+			c_particle_spawn_controller *linked_emitter = DATUM(emitter_pool, c_particle_spawn_controller, head);
+			/* Written this way to match the original's code. */
+			long const &salt = linked_emitter->salt;
+			long const &ordinal = linked_emitter - (c_particle_spawn_controller *)emitter_pool->data;
+			long linked_index = (salt << 16) | ordinal;
+			linked_emitter->next_index = NONE;
+			if (location->first_emitter_index == NONE)
+				location->first_emitter_index = linked_index;
+			if (location->last_emitter_index != NONE)
+				DATUM(emitter_pool, c_particle_spawn_controller, location->last_emitter_index)->next_index = linked_index;
+			location->last_emitter_index = linked_index;
 		}
-		c_particle_spawn_controller *local_19 = DATUM(local_15, c_particle_spawn_controller, head);
-		local_19->particle_emitter_update_emission(arg_1, arg_2, (s_particle_emitter_offsets *)(local_1->emitters + local_14 * 0xb8), (s_particle_spawn_inputs *)arg_3, arg_4, arg_2->color);
-		head = local_19->next_index;
+		c_particle_spawn_controller *emitter = DATUM(emitter_pool, c_particle_spawn_controller, head);
+		emitter->particle_emitter_update_emission(time_step, particle_system, (s_particle_emitter_offsets *)(definition->emitters + emitter_definition_index * 0xb8), (s_particle_spawn_inputs *)input_values, source_transform, particle_system->color);
+		head = emitter->next_index;
 	}
 }

@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* CONTRAIL_POINTS.CPP: the contrails (entry 39 of the lifecycle table) */
+/* The contrails, the ribbons that attachments of moving objects draw behind them. A contrail adds points at
+   up to four markers of its object, one ribbon for each; the points age through the states of the contrail's
+   tag, move and disappear. contrail_rendering.cpp draws the ribbons. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -19,7 +21,9 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
 void contrail_emit_at_markers(long contrail_index, short count, bool force);
 void __stdcall contrail_age_and_move_points(long contrail_index, real dt);
 
-/* a contrail (g_contrails, 0x48 bytes) */
+/* An element of g_contrails. scale is the value of the object's function named marker_name, which also
+   switches the contrail on. point_indices has the newest point of each ribbon, u and v the scrolling of the
+   texture, and attachment_update_time the part of the tick that contrail_update has dealt with already. */
 struct s_contrail_datum
 {
 	short salt;
@@ -42,7 +46,9 @@ struct s_contrail_datum
 	long point_indices[4];
 };
 
-/* a contrail point (g_contrail_points, 0x38 bytes) */
+/* An element of g_contrail_points. Bits of flags: 1 the point is new and has not moved yet, 2 it is changing
+   from state_index to the next state, 4 its last state is over. state_time goes from 0 to 1 in each state or
+   change, by state_rate per second. next_index is the point added before this one. */
 struct s_contrail_point_datum
 {
 	short salt;
@@ -58,7 +64,9 @@ struct s_contrail_point_datum
 	long next_index;
 };
 
-/* the contrail tag ('cont') */
+/* The contrail tag. scale_flags tells which values the contrail's scale multiplies: 1 the rate of points, 2
+   the lowest velocity, 4 the range of velocities, 8 the cone, 0x10 the inherited velocity, 0x20 the frame
+   rate. In scroll_scale_flags 1 is the scrolling along u and 2 along v. */
 struct s_contrail_definition
 {
 	byte unknown00[2];
@@ -89,7 +97,9 @@ struct s_contrail_definition
 	struct s_contrail_point_state *states;
 };
 
-/* a state of the contrail points (0x40 bytes) */
+/* A state of the points: how long it lasts and how long the change to the next one takes, in seconds, each
+   at random from a range. In flags 1 and 2 let the point's scale change the start and the width of the
+   duration's range, 4 and 8 those of the transition's. */
 struct s_contrail_point_state
 {
 	real duration_lower;
@@ -191,7 +201,7 @@ static inline void contrails_make_valid(s_record_pool *data)
 	record_pool_release_all(data);
 }
 
-// Allocates the pools of contrails and contrail points.
+// Allocates the pools: 256 contrails and 1024 points.
 // @retail 0x17b7b0
 void contrails_pools_allocate(void)
 {
@@ -201,7 +211,7 @@ void contrails_pools_allocate(void)
 		contrails_pools_forget();
 }
 
-// Forgets the pools of contrails and contrail points.
+// Forgets the pools; their memory belongs to the game state.
 // @retail 0x17b850
 void contrails_pools_forget(void)
 {
@@ -215,7 +225,7 @@ void contrails_pools_forget(void)
 	}
 }
 
-// Empties the pools of contrails and contrail points and marks them as usable for a new map.
+// Empties the pools and marks them as usable for a new map.
 // @retail 0x17b870
 void contrails_pools_make_valid(void)
 {
@@ -223,7 +233,7 @@ void contrails_pools_make_valid(void)
 	contrails_make_valid(g_contrail_points);
 }
 
-// Marks the pools of contrails and contrail points as unusable when a map ends.
+// Marks the pools as unusable when a map ends.
 // @retail 0x17b8a0
 void contrails_pools_make_invalid(void)
 {
@@ -262,6 +272,7 @@ PRIVATE __forceinline s_contrail_datum *contrail_iterator_next(s_record_pool_ite
 	return result;
 }
 
+// Removes every point, and every contrail that no object holds any more. The others go on without points.
 // @retail 0x17b8c0
 void contrails_delete_all(void)
 {
@@ -291,6 +302,8 @@ void contrails_delete_all(void)
 	}
 }
 
+// Finds the leaf and cluster of every point again after another part of the level has been loaded. Points
+// outside of any cluster are left as they are.
 // @retail 0x17b940
 void contrails_update_locations(void)
 {
@@ -368,6 +381,8 @@ long contrail_create_for_attachment(long object_index, short marker_index, long 
 	return contrail_index;
 }
 
+// Adds the points of a part of a tick, at least one, between the updates of all contrails. With detach the
+// contrail lets go of its object, adds nothing more and goes away with its last point.
 // @retail 0x17bbd0
 void contrail_update(long contrail_index, bool detach, real dt)
 {
@@ -387,9 +402,10 @@ void contrail_update(long contrail_index, bool detach, real dt)
 	contrail->attachment_update_time += dt;
 }
 
-/* advances every contrail: refreshes its marker state, steps its bitmap frames by the elapsed time
-   (without a positive frame rate the time only accumulates), scrolls its texture and deletes it once it has
-   no points and no object */
+/* Updates every contrail once a frame: adds its points, steps its bitmap, scrolls its texture, ages its
+   points and deletes it once it has no points and no object. When it is switched on or off it adds a point
+   of scale 0, so that the ribbon narrows to nothing there. The bitmap steps only while the texture scrolls,
+   as in the original. */
 // @retail 0x17bc40
 void contrails_advance_frame(real dt)
 {
@@ -479,11 +495,12 @@ void contrails_advance_frame(real dt)
 
 __declspec(noinline) real contrail_random_value_scaled(dword flags, real scale, real lower, real upper, long bit);
 
-// Draws a random value from a range whose start and width a scale may change.
+// Draws a random value from a range. The scale multiplies the start of the range if the given bit of flags
+// is set, and its width if the next bit is.
 // @retail 0x17bef0
 real contrail_random_value_scaled(dword flags, real scale, real lower, real upper, long bit)
 {
-	/* only the low byte of the bit index is read, once */
+	/* Written this way to match the original's code. */
 	byte b = (byte)*(long const *)&bit;
 	real base = lower;
 	if (flags & (1 << b))
@@ -564,7 +581,8 @@ static inline real contrail_scale_if_enabled(word flags, word mask, real scale, 
 	return value;
 }
 
-// Adds points at each marker of a contrail, spreading several between the last point and the marker.
+// Adds count points at each marker of a contrail, spread evenly from the last point to the marker, or one if
+// there is no last point. Without force a marker that has not moved since then gets none.
 // @retail 0x17c0e0
 void contrail_emit_at_markers(long contrail_index, short count, bool force)
 {
@@ -638,7 +656,7 @@ void contrail_emit_at_markers(long contrail_index, short count, bool force)
 							point->position = position;
 							point->velocity.i = previous->velocity.i * s + point->velocity.i * t;
 							point->velocity.j = previous->velocity.j * s + point->velocity.j * t;
-							/* the k weights spelled out: retail multiplies the fraction into velocity.k in place */
+							/* The weights are written out again to match the original's code. */
 							point->velocity.k = previous->velocity.k * (1.0f - t) + point->velocity.k * ((real)j / (real)point_count);
 						}
 						point->next_index = contrail->point_indices[i];
@@ -651,7 +669,9 @@ void contrail_emit_at_markers(long contrail_index, short count, bool force)
 	}
 }
 
-// Steps the points of a contrail through their states, moves them and frees the expired ones at the end.
+// Steps the points of a contrail through their states, moves them by their state's physics and frees the
+// oldest ones whose last state is over. Such a point stays until the one after it is over too, because the
+// ribbon still reaches to it.
 // @retail 0x17c540
 void __stdcall contrail_age_and_move_points(long contrail_index, real dt)
 {

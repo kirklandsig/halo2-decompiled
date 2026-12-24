@@ -1,4 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
+/* Flying actors use four rays to steer around obstacles, slow down and push away from nearby surfaces. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
@@ -7,6 +9,7 @@
 #include "normalize3d.h"
 #include "vector_products.h"
 
+/* The character's vehicle settings give the maximum turn angle in degrees. */
 struct s_actor_flight_avoidance_settings
 {
 	byte field_0[0x14];
@@ -16,6 +19,7 @@ struct s_actor_flight_avoidance_settings
 	byte field_34[0x14];
 	real lookahead_distance;
 };
+
 struct s_collision_test_result
 {
 	long field_0;
@@ -29,170 +33,186 @@ struct s_collision_test_result
 };
 typedef char assert_collision_result_2922b0_size[(sizeof(s_collision_test_result) == 0x5c) ? 1 : -1];
 
-bool __stdcall collision_trace_line(long arg_0, point3f const *arg_1, vector3f const *arg_2,
-	long arg_3, long arg_4, s_collision_test_result *arg_5);
-real vector3f_normalize_get_length(vector3f *arg_0);
+bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
+	long ignore_object_index, long ignore_unit_index, s_collision_test_result *collision);
+real vector3f_normalize_get_length(vector3f *vector);
 extern real const g_44aed4;
 
-PRIVATE __forceinline real actor_flight_clamp_value(real arg_0, real arg_1, real arg_2)
+PRIVATE __forceinline real actor_flight_clamp_value(real value, real minimum, real maximum)
 {
-	if (arg_1 > arg_0)
-		arg_0 = arg_1;
-	else if (arg_0 > arg_2)
-		arg_0 = arg_2;
-	return arg_0;
-}
-PRIVATE __forceinline real actor_flight_compute_avoidance_angle(real arg_0, real arg_1, real arg_2, real *arg_3)
-{
-	*arg_3 = (real)sqrt((double)(0.0f > 1.0f - arg_0 / arg_1 ? 0.0f : 1.0f - arg_0 / arg_1));
-	return actor_flight_clamp_value(arg_2 * *arg_3, 0.0f, arg_2);
-}
-/* arg_0 turned about the unit axis arg_1 by the angle arg_2 in place */
-void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine); /* forced inline in src/biped_lunge_and_ragdoll.cpp */
-PRIVATE __forceinline void actor_flight_rotate_direction(vector3f *arg_0, vector3f const *arg_1, real arg_2)
-{
-	real s = (real)sin(arg_2);
-	real c = (real)cos(arg_2);
-	rotate_direction(arg_0, arg_1, s, c);
+	if (minimum > value)
+		value = minimum;
+	else if (value > maximum)
+		value = maximum;
+	return value;
 }
 
-// All four rays go through actor_flight_compute_avoidance_angle, which multiplies by the root it has just written out. The first two write it
-// into the ray length and the hit distance, the last two into a local of their own: that is what gives retail's
-// `angle * root` on the first two and `root * angle` on the last two, and retail's stack slots.
-// @retail 0x2922b0
-bool __stdcall actor_flight_avoid_obstacles(long arg_0, long arg_1, vector3f *arg_2,
-	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)
+// Turn strength starts at zero at the look-ahead distance and grows with the square root
+// of the fraction of that distance blocked by the obstacle.
+PRIVATE __forceinline real actor_flight_compute_avoidance_angle(real hit_distance, real lookahead, real maximum_angle, real *strength_out)
 {
-	bool local_0 = true;
-	s_slot_object_view *local_1 = (s_slot_object_view *)OBJECT_DATUM_GET(arg_1);
-	s_actor_flight_avoidance_settings const *local_2 = (s_actor_flight_avoidance_settings const *)actor_get_character_vehicle_entry(arg_0, local_1->tag_index);
-	vector3f local_3 = *arg_2;
-	real local_4 = g_44aed4;
-	*arg_5 = 0.0f;
-	bool local_5[4] = { false, false, false, false };
-	point3f local_13[4];
-	if (local_2->lookahead_distance > 0.0f)
+	*strength_out = (real)sqrt((double)(0.0f > 1.0f - hit_distance / lookahead ? 0.0f : 1.0f - hit_distance / lookahead));
+	return actor_flight_clamp_value(maximum_angle * *strength_out, 0.0f, maximum_angle);
+}
+
+void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine);
+
+// Turns the direction in place about a unit axis.
+PRIVATE __forceinline void actor_flight_rotate_direction(vector3f *direction, vector3f const *axis, real angle)
+{
+	real s = (real)sin(angle);
+	real c = (real)cos(angle);
+	rotate_direction(direction, axis, s, c);
+}
+
+// With uses_object_axes, the rays follow the object's facing and hits turn direction.
+// Otherwise the rays follow direction and leave it unchanged. Both modes give the push in object space.
+// The function returns false without turning if clearance falls below a tenth of the look-ahead distance.
+// @retail 0x2922b0
+bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index, vector3f *direction,
+	vector3f *avoidance_out, real *speed_scale_out, real *urgency_out, bool uses_object_axes)
+{
+	bool has_room = true;
+	s_slot_object_view *object = (s_slot_object_view *)OBJECT_DATUM_GET(object_index);
+	s_actor_flight_avoidance_settings const *settings = (s_actor_flight_avoidance_settings const *)actor_get_character_vehicle_entry(actor_index, object->tag_index);
+	vector3f steered_direction = *direction;
+	real nearest_distance = g_44aed4;
+	*urgency_out = 0.0f;
+	bool is_ray_blocked[4] = { false, false, false, false };
+	point3f ray_origins[4];
+	/* Without a positive look-ahead distance, only urgency_out changes. */
+	if (settings->lookahead_distance > 0.0f)
 	{
-		real local_6 = local_2->lookahead_distance;
-		arg_3->i = 0.0f;
-		arg_3->j = 0.0f;
-		arg_3->k = 0.0f;
-		vector3f local_7;
-		vector3f local_8;
-		vector3f local_9;
-		vector3f const *local_10;
-		vector3f const *local_11;
-		if (arg_6)
+		real lookahead = settings->lookahead_distance;
+		avoidance_out->i = 0.0f;
+		avoidance_out->j = 0.0f;
+		avoidance_out->k = 0.0f;
+		vector3f ray_forward;
+		vector3f ray_up;
+		vector3f left_axis;
+		vector3f const *forward_axis;
+		vector3f const *up_axis;
+		if (uses_object_axes)
 		{
-			local_10 = &local_1->forward;
-			local_11 = (vector3f const *)((byte *)local_1 + 0x7c);
-			cross3f_staged(local_11, local_10, &local_9);
+			forward_axis = &object->forward;
+			up_axis = (vector3f const *)((byte *)object + 0x7c);
+			cross3f_staged(up_axis, forward_axis, &left_axis);
 		}
 		else
 		{
-			local_7 = *arg_2;
-			if (vector3f_normalize_get_length(&local_7) == 0.0f) local_7 = *g_real_math_forward3d;
-			cross3f_staged(g_real_math_up3d, &local_7, &local_9);
-			if (vector3f_normalize_get_length(&local_9) == 0.0f) local_9 = *g_real_math_left3d;
-			cross3f_staged(&local_7, &local_9, &local_8);
-			if (vector3f_normalize_get_length(&local_8) == 0.0f) local_8 = *g_real_math_up3d;
-			local_10 = &local_7;
-			local_11 = &local_8;
+			ray_forward = *direction;
+			if (vector3f_normalize_get_length(&ray_forward) == 0.0f) ray_forward = *g_real_math_forward3d;
+			cross3f_staged(g_real_math_up3d, &ray_forward, &left_axis);
+			if (vector3f_normalize_get_length(&left_axis) == 0.0f) left_axis = *g_real_math_left3d;
+			cross3f_staged(&ray_forward, &left_axis, &ray_up);
+			if (vector3f_normalize_get_length(&ray_up) == 0.0f) ray_up = *g_real_math_up3d;
+			forward_axis = &ray_forward;
+			up_axis = &ray_up;
 		}
-		point3f local_12 = local_1->bounds_center;
-		*arg_4 = 1.0f;
-		vector3f_add_scaled((vector3f const *)&local_12, local_11, local_2->clearance_radius, (vector3f *)&local_13[0]);
-		vector3f_add_scaled((vector3f const *)&local_12, &local_9, local_2->clearance_radius, (vector3f *)&local_13[1]);
-		vector3f_add_scaled((vector3f const *)&local_12, local_11, -local_2->clearance_radius, (vector3f *)&local_13[2]);
-		vector3f_add_scaled((vector3f const *)&local_12, &local_9, -local_2->clearance_radius, (vector3f *)&local_13[3]);
-		real ray_length = local_2->clearance_radius + local_6;
-		real local_14[4] = { ray_length, ray_length, ray_length, ray_length };
-		real local_15[4];
-		s_collision_test_result local_16;
-		local_16.hit_material_index = NONE;
+		point3f center = object->bounds_center;
+		*speed_scale_out = 1.0f;
+		/* The rays start one clearance radius above, left of, below and right of the center, in that order. */
+		vector3f_add_scaled((vector3f const *)&center, up_axis, settings->clearance_radius, (vector3f *)&ray_origins[0]);
+		vector3f_add_scaled((vector3f const *)&center, &left_axis, settings->clearance_radius, (vector3f *)&ray_origins[1]);
+		vector3f_add_scaled((vector3f const *)&center, up_axis, -settings->clearance_radius, (vector3f *)&ray_origins[2]);
+		vector3f_add_scaled((vector3f const *)&center, &left_axis, -settings->clearance_radius, (vector3f *)&ray_origins[3]);
+		real ray_length = settings->clearance_radius + lookahead;
+		real ray_lengths[4] = { ray_length, ray_length, ray_length, ray_length };
+		real hit_distances[4];
+		s_collision_test_result collision;
+		collision.hit_material_index = NONE;
 		real hit_distance;
-		long local_17 = 0;
+		/* Here ray_work indexes the rays so opposing hits can be paired later. */
+		long ray_work = 0;
 		long remaining = 4;
 		do
 		{
-			vector3f local_18;
-			vector3f_scale(local_10, local_14[local_17], &local_18);
-			if (collision_trace_line(0x1808c2d, &local_13[local_17], &local_18, arg_1, NONE, &local_16))
+			/* axis_work spans the full ray. Hit distances exclude the extra radius at the front. */
+			vector3f axis_work;
+			vector3f_scale(forward_axis, ray_lengths[ray_work], &axis_work);
+			if (collision_trace_line(0x1808c2d, &ray_origins[ray_work], &axis_work, object_index, NONE, &collision))
 			{
-				hit_distance = local_14[local_17] * local_16.hit_fraction - local_2->clearance_radius;
-				if (0.1f > hit_distance / local_6)
+				hit_distance = ray_lengths[ray_work] * collision.hit_fraction - settings->clearance_radius;
+				if (0.1f > hit_distance / lookahead)
 				{
-					hit_distance = local_6 * 0.1f;
-					local_0 = false;
+					hit_distance = lookahead * 0.1f;
+					has_room = false;
 				}
-				local_15[local_17] = hit_distance;
-				local_5[local_17] = true;
-				if (local_4 > hit_distance) local_4 = hit_distance;
+				hit_distances[ray_work] = hit_distance;
+				is_ray_blocked[ray_work] = true;
+				if (nearest_distance > hit_distance) nearest_distance = hit_distance;
 			}
-			++local_17;
+			++ray_work;
 		} while (--remaining);
-		if (local_0)
+		if (has_room)
 		{
-			real local_18 = 0.0f;
-			real local_17 = 0.0f;
-			real local_19 = local_2->maximum_turn_angle > 0.0f ? local_2->maximum_turn_angle * 0.01745329238474369f : 1.5707963705062866f;
-			if (g_44aed4 > local_4)
+			/* axis_work holds the turn about the up axis and ray_work holds the turn about the left axis. */
+			real axis_work = 0.0f;
+			real ray_work = 0.0f;
+			/* A nonpositive limit allows a quarter turn. */
+			real maximum_angle = settings->maximum_turn_angle > 0.0f ? settings->maximum_turn_angle * 0.01745329238474369f : 1.5707963705062866f;
+			if (g_44aed4 > nearest_distance)
 			{
-				real ratio = local_4 / local_6;
-				*arg_4 = (1.0f / local_6) * local_4 * 0.7f + 0.3f;
+				/* As clearance shrinks, the speed scale falls from 1 toward 0.3 and urgency rises toward 1. */
+				real ratio = nearest_distance / lookahead;
+				*speed_scale_out = (1.0f / lookahead) * nearest_distance * 0.7f + 0.3f;
 				real clamped = actor_flight_clamp_value(ratio, 0.0f, 1.0f);
-				*arg_5 = 1.0f - clamped;
+				*urgency_out = 1.0f - clamped;
 			}
-			if (local_5[0])
+			if (is_ray_blocked[0])
 			{
-				local_17 = actor_flight_compute_avoidance_angle(local_15[0], local_6, local_19, &ray_length);
-				arg_3->k -= ray_length;
+				/* The first two strengths reuse distance variables to match the original's code. */
+				ray_work = actor_flight_compute_avoidance_angle(hit_distances[0], lookahead, maximum_angle, &ray_length);
+				avoidance_out->k -= ray_length;
 			}
-			if (local_5[1])
+			if (is_ray_blocked[1])
 			{
-				local_18 = -actor_flight_compute_avoidance_angle(local_15[1], local_6, local_19, &hit_distance);
-				arg_3->j -= hit_distance;
+				axis_work = -actor_flight_compute_avoidance_angle(hit_distances[1], lookahead, maximum_angle, &hit_distance);
+				avoidance_out->j -= hit_distance;
 			}
-			if (local_5[2])
-			{
-				real root;
-				local_17 -= actor_flight_compute_avoidance_angle(local_15[2], local_6, local_19, &root);
-				arg_3->k += root;
-			}
-			if (local_5[3])
+			if (is_ray_blocked[2])
 			{
 				real root;
-				local_18 += actor_flight_compute_avoidance_angle(local_15[3], local_6, local_19, &root);
-				arg_3->j += root;
+				ray_work -= actor_flight_compute_avoidance_angle(hit_distances[2], lookahead, maximum_angle, &root);
+				avoidance_out->k += root;
 			}
-			actor_flight_rotate_direction(&local_3, &local_9, local_17);
-			actor_flight_rotate_direction(&local_3, local_11, local_18);
+			if (is_ray_blocked[3])
+			{
+				real root;
+				axis_work += actor_flight_compute_avoidance_angle(hit_distances[3], lookahead, maximum_angle, &root);
+				avoidance_out->j += root;
+			}
+			actor_flight_rotate_direction(&steered_direction, &left_axis, ray_work);
+			actor_flight_rotate_direction(&steered_direction, up_axis, axis_work);
 		}
-		if (arg_6)
-			*arg_2 = local_3;
+		if (uses_object_axes)
+			*direction = steered_direction;
 		else
 		{
-			vector3f local_17;
-			vector3f_scale(local_10, arg_3->i, &local_17);
-			vector3f_add_scaled(&local_17, &local_9, arg_3->j, &local_17);
-			real up_scale = arg_3->k;
+			/* Convert the push to world space in ray_work, then project it onto the object's axes.
+			   axis_work supplies the object's left axis. */
+			vector3f ray_work;
+			vector3f_scale(forward_axis, avoidance_out->i, &ray_work);
+			vector3f_add_scaled(&ray_work, &left_axis, avoidance_out->j, &ray_work);
+			real up_scale = avoidance_out->k;
 			vector3f up_part;
-			up_part.i = local_11->i * up_scale;
-			up_part.j = local_11->j * up_scale;
-			up_part.k = local_11->k * up_scale;
-			vector3f_add(&local_17, &up_part, &local_17);
-			vector3f local_18;
-			local_11 = &local_1->forward;
-			local_10 = (vector3f const *)((byte *)local_1 + 0x7c);
-			cross3f_staged(local_10, local_11, &local_18);
-			vector3f_assign(arg_3,
-				local_1->forward.i * local_17.i + local_1->forward.j * local_17.j + local_1->forward.k * local_17.k,
-				local_18.i * local_17.i + local_18.j * local_17.j + local_18.k * local_17.k,
-				((vector3f const *)((byte *)local_1 + 0x7c))->i * local_17.i +
-					((vector3f const *)((byte *)local_1 + 0x7c))->j * local_17.j +
-					((vector3f const *)((byte *)local_1 + 0x7c))->k * local_17.k);
+			up_part.i = up_axis->i * up_scale;
+			up_part.j = up_axis->j * up_scale;
+			up_part.k = up_axis->k * up_scale;
+			vector3f_add(&ray_work, &up_part, &ray_work);
+			vector3f axis_work;
+			/* The axis pointers trade places to match the original's code. */
+			up_axis = &object->forward;
+			forward_axis = (vector3f const *)((byte *)object + 0x7c);
+			cross3f_staged(forward_axis, up_axis, &axis_work);
+			vector3f_assign(avoidance_out,
+				object->forward.i * ray_work.i + object->forward.j * ray_work.j + object->forward.k * ray_work.k,
+				axis_work.i * ray_work.i + axis_work.j * ray_work.j + axis_work.k * ray_work.k,
+				((vector3f const *)((byte *)object + 0x7c))->i * ray_work.i +
+					((vector3f const *)((byte *)object + 0x7c))->j * ray_work.j +
+					((vector3f const *)((byte *)object + 0x7c))->k * ray_work.k);
 		}
-		return local_0;
+		return has_room;
 	}
 	return true;
 }

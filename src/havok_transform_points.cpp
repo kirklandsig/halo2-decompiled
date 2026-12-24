@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): transforms a point or direction by a
-// 3x4 matrix of SSE columns, or by its inverse.
+// Havok converts points and directions between local and world space using a 3x4 transform.
+// The first three columns rotate both kinds of vector. The fourth translates only points.
 #include <xmmintrin.h>
 
 struct c_query_transform
@@ -40,6 +40,7 @@ void c_transformed_point::transform(const void *matrix, const __m128 *point)
 	value = _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
+// Both inverse operations transpose the rotation, so the three axes must be orthonormal.
 // @retail 0x2da660
 void c_query_point::inverse_transform(const c_query_transform *matrix, const __m128 *point)
 {

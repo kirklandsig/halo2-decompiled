@@ -1,12 +1,13 @@
-/* RECORDED_ANIMATION_VERSION_LAYOUTS.CPP: reading a recorded unit control from a recording, by
-   the field lists of each recording version */
+// @flags /O2 /Gr
+/* Reads the unit control that a recorded animation starts with. Each version of the control added fields, so
+   there is one list of fields for each version. This version is separate from the one that selects the reader
+   of the events in the recording. */
 
 #include "base_definitions.h"
 #include <string.h>
 
-// @flags /O2 /Gr
-
-/* how a type's bytes are swapped: its name, size and swap codes */
+/* How the bytes of a type are swapped: the name of the type, its size and its swap codes. The reader in this
+   file copies the bytes as they are and does not use it. */
 struct s_byte_swap_definition
 {
 	char const *name;
@@ -16,8 +17,8 @@ struct s_byte_swap_definition
 	long unknown10;
 };
 
-/* a field of the recorded control: its size in the recording and its offset
-   in the control (NONE when the field is skipped) */
+/* One field of the recorded control: its size in the recording and its offset in the control. A field with the
+   offset NONE is in the recording but is not copied; the size NONE ends a list. */
 struct s_recorded_field
 {
 	s_byte_swap_definition *definition;
@@ -41,7 +42,8 @@ extern char const g_byte_swap_real_vector3d_name[] = "real_vector3d";
 long g_recorded_animation_swap_codes_vector3d_table[3] = { -4, -4, -4 };
 s_byte_swap_definition g_recorded_animation_swap_def_vector3d = { g_byte_swap_real_vector3d_name, 12, g_recorded_animation_swap_codes_vector3d_table, 'bysw', 0 };
 
-/* the fields each recording version adds */
+/* Version 1: stance, aiming mode, control flags, weapon set, primary and secondary weapon slot, two unused
+   bytes, movement, and the facing, aiming and looking vectors. */
 s_recorded_field g_recorded_animation_control_v1_fields_table[12] =
 {
 	{ &g_recorded_animation_swap_def_byte, 4, 0 },
@@ -58,27 +60,31 @@ s_recorded_field g_recorded_animation_control_v1_fields_table[12] =
 	{ 0, NONE, NONE },
 };
 
+/* Version 2 adds the pull of the main trigger. */
 s_recorded_field g_recorded_animation_control_v2_fields_table[2] =
 {
 	{ &g_recorded_animation_swap_def_long, 4, 0x20 },
 	{ 0, NONE, NONE },
 };
 
+/* Version 3 adds the grenade index. */
 s_recorded_field g_recorded_animation_version_3_fields[2] =
 {
 	{ &g_recorded_animation_swap_def_word, 2, 0xa },
 	{ 0, NONE, NONE },
 };
 
+/* Version 4 adds the zoom level. */
 s_recorded_field g_recorded_animation_version_4_fields[2] =
 {
 	{ &g_recorded_animation_swap_def_word, 2, 0xc },
 	{ 0, NONE, NONE },
 };
 
+/* the lists by version, version 1 first */
 s_recorded_field *g_recorded_animation_version_fields_table[4] = { g_recorded_animation_control_v1_fields_table, g_recorded_animation_control_v2_fields_table, g_recorded_animation_version_3_fields, g_recorded_animation_version_4_fields };
 
-/* the recorded control (0x7c bytes), as the reader fills it */
+/* the unit control that the reader fills (0x7c bytes) */
 struct playback_unit_control_view
 {
 	byte unknown00[0xc];
@@ -86,7 +92,8 @@ struct playback_unit_control_view
 	byte unknown0e[0x7c - 0xe];
 };
 
-// Initializes unit controls, copies the fields stored by the recording version and advances the cursor.
+// Clears the control, fills it with the fields of all versions up to the recording's own and moves the cursor
+// past them. Version 0 is read as version 1. Recordings before version 4 have no zoom level and keep NONE.
 // @retail 0x2c4e10
 void recorded_animation_read_unit_control(playback_unit_control_view *control, byte const **cursor, byte version)
 {

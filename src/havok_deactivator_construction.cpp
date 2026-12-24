@@ -1,9 +1,11 @@
 // @flags /O2 /Ob1 /GL- /GX
+// The motion deactivator tracks position and rotation against strict and relaxed limits.
+// It uses the shape's squared radius to account for its size.
+
 #include "havok_joint_types.h"
 #include <float.h>
 
-// Mutable registration records in this group are 0x28 bytes apart. This
-// accessor returns the record without inspecting its opaque fields.
+// The writable type records are spaced 0x28 bytes apart.
 struct s_havok_deactivator_class { unsigned char opaque[0x28]; };
 s_havok_deactivator_class g_havok_motion_deactivator_type;
 
@@ -13,8 +15,8 @@ void *c_havok_motion_deactivator::v3() { return &g_havok_motion_deactivator_type
 // Destruction uses the shared reference teardown before freeing tag 0x26.
 // @retail 0x3146e0 deleting c_havok_motion_deactivator
 
-// Start both displacement histories outside the normal range and both
-// orientation histories at identity, then derive the scale from the shape.
+// Both histories start with positions outside the normal range and identity rotations.
+// The entity's shape supplies the squared radius.
 // @retail 0x314710
 c_havok_motion_deactivator::c_havok_motion_deactivator(hkEntity *entity)
 {

@@ -1,11 +1,12 @@
+// @flags /O2 /Gr
+// Saved games use localized labels for file types and the built-in player profile.
+
 #include "base_definitions.h"
 #include <string.h>
 
-// @flags /O2 /Gr
-
-// Defined inline though every caller calls it out of line: an inline callee carries no register-preservation
-// summary, so matchmaking_screen_update_gathering keeps the message in EDI across the call as retail does (matchmaking_screen_update_gathering 20 -> MATCH; the
-// lever is andrewnakas's, #1417).
+// The length stops at 255 even if the text has no terminator.
+// The inline declaration matches the original code in matchmaking_screen_update_gathering.
+// Credit goes to andrewnakas for this declaration.
 // @retail 0x217b70
 inline dword unicode_string_length_bounded(word const *text)
 {

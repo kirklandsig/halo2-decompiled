@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): handing back each of 8 ids that is
-// held, then deleting itself.
+// The multisphere agent returns its contact IDs to the contact manager before it deletes itself.
 
 #include "havok_multisphere_triangle.h"
 
@@ -25,7 +24,7 @@ public:
 	void havok_multisphere_triangle_agent_cleanup();
 };
 
-// Hands back each of the eight contact ids the agent holds and deletes the agent.
+// A slot containing 0xffff has no contact to release.
 // @retail 0x2f7ae0
 void c_havok_multisphere_cleanup_view::havok_multisphere_triangle_agent_cleanup()
 {

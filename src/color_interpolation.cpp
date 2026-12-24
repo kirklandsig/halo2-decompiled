@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* COLOR_INTERPOLATION.CPP: colour interpolation, in rgb or hsv */
+/* Blends two colors, channel by channel or by their hue, with or without a tint. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -8,13 +8,15 @@
 hsv3f *red_green_blue_to_hue(const color3f *rgb, hsv3f *hsv);
 color3f *hue_to_red_green_blue(const hsv3f *hsv, color3f *rgb);
 
+/* the flags of a blend: blend hue, saturation and value; go the long way round the circle of hues */
 enum
 {
 	_color_interpolation_hsv_bit = 0,
 	_color_interpolation_long_way_bit
 };
 
-// Blends two colors by a fraction, as red green blue or by hue, the short or the long way round.
+// Blends from the color a (t = 0) to the color b (t = 1). By hue, the blend goes the short way round the
+// circle of hues, or the long way if that flag is set too. result may be a or b.
 // @retail 0x131c20
 color3f *color_interpolate(color3f *result, color3f const *a, color3f const *b, dword flags, real t)
 {
@@ -58,9 +60,12 @@ color3f *color_interpolate(color3f *result, color3f const *a, color3f const *b, 
 	return result;
 }
 
+/* Written this way to match the original's code. */
 __declspec(noinline) color3f *color_interpolate_with_tint(color4f const *a, color4f const *b, dword flags, color3f *result, color3f const *tint, real t);
 
-// Blends two colors, then mixes in a tint by the blended alpha, or multiplies by it if both alphas are 0.
+// Blends two colors, then applies the tint, which may be null. The blended alpha tells how much of the
+// blended color stays; the rest is tint. If both alphas are 0 (at most 0.0001), the color is multiplied by
+// the tint.
 // @retail 0x131d60
 color3f *color_interpolate_with_tint(color4f const *a, color4f const *b, dword flags, color3f *result, color3f const *tint, real t)
 {

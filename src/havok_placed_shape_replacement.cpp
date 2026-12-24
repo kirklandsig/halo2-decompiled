@@ -1,7 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an object placed by a transform given
-// another shape: it takes a reference to the new one and drops the old one,
-// and in a world its bounds are brought up to date.
+// Replacing the shape of a query volume updates its bounds and overlaps if it belongs to a world.
 #include "placed_query_shape.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
@@ -12,7 +10,8 @@ public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
-// Retains the replacement shape, releases the old one and refreshes overlaps if the volume is in a world.
+// Taking the new reference first keeps the shape alive even if it replaces itself.
+// A cached shape retains one reference when the volume releases it.
 // @retail 0x30b780
 void c_havok_placed_query_shape::havok_placed_shape_replace(c_havok_query_volume_shape *shape)
 {
@@ -27,8 +26,7 @@ void c_havok_placed_query_shape::havok_placed_shape_replace(c_havok_query_volume
 		}
 		else
 		{
-			// the deleting destructor, first in the vtable, without the null
-			// test `delete` adds
+			// Calling the deleting destructor directly skips the null check to match the original code.
 			((c_havok_replaced_shape *)old)->destroy(1);
 		}
 	}

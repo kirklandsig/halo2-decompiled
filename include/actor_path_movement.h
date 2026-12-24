@@ -1,9 +1,7 @@
-/* ACTOR_PATH_MOVEMENT.H: the actor (0x888 bytes, g_actors) as the movement code of
-   0x1f0000..0x1fffff sees it. slot_handler.h's s_actor_view is the
-   slot handlers' view of the same element; the two are not folded together
-   yet because they disagree at two places: path[3] (0x59c..0x5b8) here covers
-   s_actor_view's unknown5ac..unknown5b6, and unknown6fe here lies inside
-   s_actor_view's dword unknown6fc. Elsewhere their offsets agree. */
+/* The actor (an element of g_actors, 0x888 bytes) as the code that moves it along its path sees it, and
+   the functions that follow and plan that path. s_actor_view (slot_handler.h) describes the same bytes.
+   The two differ at two places: path[3] here reaches over s_actor_view's blocking_object_index to
+   saved_link_count, and firing_state here lies inside its weapon_status_flags. */
 
 #ifndef ACTOR_PATH_MOVEMENT_H
 #define ACTOR_PATH_MOVEMENT_H
@@ -14,7 +12,7 @@
 #include "path_point_positions.h"
 #include "path.h"
 
-/* a point of the actor's path (0x1c bytes, from +0x548) */
+/* a point of the actor's path; there are four, 0x1c bytes each */
 struct s_actor_path_point
 {
 	s_path_node_position node;
@@ -141,7 +139,7 @@ inline s_actor_moving *actor_moving_get(long actor_index)
 	return (s_actor_moving *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_moving));
 }
 
-/* the objects: g_object_headers holds 12 byte headers with the object at +8 */
+/* an element of g_object_headers, which leads to the object */
 struct s_moving_object_header
 {
 	short salt;
@@ -163,7 +161,7 @@ inline s_moving_object *moving_object_get(long object_index)
 	return (s_moving_object *)((s_moving_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-/* actor_lifecycle.cpp: the radius within which the actor counts as arrived */
+/* the radius within which the actor counts as arrived (actor_lifecycle.cpp) */
 real actor_get_arrival_radius(long actor_index);
 
 /* actor_path_following.cpp */

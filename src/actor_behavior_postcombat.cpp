@@ -1,4 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
+/* What actors do after a fight. The postcombat group (type 0x62) and the allies group that follows it (0x63)
+   choose among visits to the body of an enemy (0x65) or an ally (0x64), regrouping with a clump member (0x66)
+   and holding position. Two triggers start an inspection (0x1c) and a grenade throw (0x1f). */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "data_array.h"
@@ -7,9 +11,8 @@
 #include "actor_path_settings.h"
 #include "actor_shared_records.h"
 
-/* slot types 0x64, 0x65 and 0x66, the slot groups 0x62 and 0x63, and the
-   slot tests 0x1c and 0x1f */
-
+/* The state of the body visits and of both groups with its slot header. In the postcombat group wait_ticks
+   counts the ticks since the start. */
 struct s_slot_64
 {
 	s_slot_header header;
@@ -27,8 +30,7 @@ struct s_slot_64
 	byte unknown30[0x40 - 0x30];
 };
 
-/* the same slot's block after its header (s_slot's unknownc), offsets 0xc
-   lower */
+/* The same state without the slot header. */
 struct s_slot_64_data
 {
 	long prop_index;
@@ -45,6 +47,7 @@ struct s_slot_64_data
 	byte unknown24[0x34 - 0x24];
 };
 
+/* The state of the regroup behavior with its slot header. */
 struct s_slot_66
 {
 	s_slot_header header;
@@ -104,7 +107,7 @@ short __stdcall actor_behavior_body_visit_evaluate(long actor_index, s_slot *slo
 	return result;
 }
 
-// Sends the actor to the recorded location of the body once its path sector is known.
+// Sends the actor to the recorded location of the body; fails if its path sector is not known.
 // @retail 0x1b3600
 bool __stdcall actor_behavior_body_visit_move(long actor_index, s_slot *slot)
 {
@@ -127,7 +130,7 @@ bool __stdcall actor_behavior_body_visit_move(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Returns priority three when the current target is an unclaimed enemy body.
+// Returns priority three when the current target is an enemy body (prop type 6) that no actor has claimed.
 // @retail 0x1b3670
 short __stdcall actor_behavior_enemy_body_priority(long actor_index)
 {
@@ -144,6 +147,7 @@ short __stdcall actor_behavior_enemy_body_priority(long actor_index)
 	return result;
 }
 
+/* The state of a body visit without the slot header. */
 struct s_actor_body_visit_state
 {
     long prop_index;
@@ -158,31 +162,31 @@ struct s_actor_body_visit_state
     real radius;
 };
 
-void __stdcall prop_update_path_location(long arg_0);
+void __stdcall prop_update_path_location(long prop_index);
 extern "C" void * __cdecl memset(void *, int, unsigned int);
 
 // Marks the enemy body as claimed and allows fifteen seconds to reach it and four to stay.
 // @retail 0x1b36e0
 bool __stdcall actor_behavior_enemy_body_start(long actor_index, s_slot *slot)
 {
-    s_actor_view *local_0 = actor_get(actor_index);
-    s_actor_body_visit_state *local_3 = (s_actor_body_visit_state *)((byte *)slot + 0xc);
-    s_prop_node_view *local_1 = prop_node_get(local_0->prop_index);
-    s_prop_state_view *local_2 = prop_node_state(local_1);
-    byte *local_4 = &object_get(local_1->object_index)->ai_flags;
-    *local_4 |= 1;
-    memset(local_3, 0, sizeof(*local_3));
-    local_3->timeout_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 15.0f);
-    local_3->wait_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 4.0f);
-    local_3->prop_index = local_0->prop_index;
-    local_3->radius = 1.5f;
-    prop_update_path_location(local_0->prop_index);
-    local_3->field_8 = 2;
-    local_3->destination = local_2->location;
-    long local_7 = *(long *)((byte *)local_2 + 0x44);
-    local_3->sector_index = local_7;
-    local_3->has_requested_line = false;
-    local_3->has_move_goal = false;
+    s_actor_view *actor = actor_get(actor_index);
+    s_actor_body_visit_state *state = (s_actor_body_visit_state *)((byte *)slot + 0xc);
+    s_prop_node_view *node = prop_node_get(actor->prop_index);
+    s_prop_state_view *body_state = prop_node_state(node);
+    byte *claim_flags = &object_get(node->object_index)->ai_flags;
+    *claim_flags |= 1;
+    memset(state, 0, sizeof(*state));
+    state->timeout_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 15.0f);
+    state->wait_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 4.0f);
+    state->prop_index = actor->prop_index;
+    state->radius = 1.5f;
+    prop_update_path_location(actor->prop_index);
+    state->field_8 = 2;
+    state->destination = body_state->location;
+    long body_sector_index = *(long *)((byte *)body_state + 0x44);
+    state->sector_index = body_sector_index;
+    state->has_requested_line = false;
+    state->has_move_goal = false;
     return true;
 }
 
@@ -202,8 +206,8 @@ short __stdcall actor_behavior_enemy_body_evaluate(long actor_index, s_slot *slo
 	return result;
 }
 
-/* (retail reads slot from its argument twice, once for the target and once
-   after the distance test: the parameter is volatile for that) */
+// Keeps the actor looking at the body. Within 1.5 units it raises its weapon, fires and calls out once.
+// The slot parameter is volatile to match the original's code.
 // @retail 0x1b3880
 void __stdcall actor_behavior_enemy_body_control(long actor_index, s_slot *volatile slot)
 {
@@ -252,7 +256,7 @@ void __stdcall actor_behavior_enemy_body_control(long actor_index, s_slot *volat
 	}
 }
 
-// Returns priority three for an unclaimed fallen ally within 3.5 units whose position is known.
+// Returns priority three for an unclaimed fallen ally (prop type 7) within 3.5 units that has been observed.
 // @retail 0x1b39e0
 short __stdcall actor_behavior_ally_body_priority(long actor_index)
 {
@@ -282,50 +286,50 @@ short __stdcall actor_behavior_ally_body_priority(long actor_index)
 bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot)
 {
     bool result = false;
-    s_actor_body_visit_state *local_0 = (s_actor_body_visit_state *)((byte *)slot + 0xc);
-    long local_1 = actor_get(actor_index)->first_prop_index;
-    long local_2 = NONE;
+    s_actor_body_visit_state *state = (s_actor_body_visit_state *)((byte *)slot + 0xc);
+    long next_prop_index = actor_get(actor_index)->first_prop_index;
+    long body_prop_index = NONE;
 
-    while (local_1 != NONE)
+    while (next_prop_index != NONE)
     {
-        s_prop_node_view *local_3 = prop_node_get(local_1);
-        long local_10 = local_1;
+        s_prop_node_view *node = prop_node_get(next_prop_index);
+        long candidate_prop_index = next_prop_index;
 
-        local_1 = local_3->next_index;
-        if (local_3->type != 7) continue;
-        if (!(local_3->distance < 3.5f)) continue;
-        if (prop_node_state(local_3)->observation_time == NONE) continue;
-        if (object_get(local_3->object_index)->ai_flags & 1) continue;
-        local_2 = local_10;
+        next_prop_index = node->next_index;
+        if (node->type != 7) continue;
+        if (!(node->distance < 3.5f)) continue;
+        if (prop_node_state(node)->observation_time == NONE) continue;
+        if (object_get(node->object_index)->ai_flags & 1) continue;
+        body_prop_index = candidate_prop_index;
         break;
     }
-    if (local_2 != NONE)
+    if (body_prop_index != NONE)
     {
-        s_prop_node_view *local_3 = prop_node_get(local_2);
-        s_prop_state_view *local_4 = prop_node_state(local_3);
-        byte *local_5 = &object_get(local_3->object_index)->ai_flags;
-        *local_5 |= 1;
-        memset(local_0, 0, sizeof(*local_0));
-        local_0->timeout_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 15.0f);
-        local_0->wait_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 4.0f);
-        local_0->prop_index = local_2;
-        local_0->radius = 1.0f;
-        prop_update_path_location(local_2);
-        local_0->field_8 = 2;
-        local_0->destination = local_4->location;
-        local_0->sector_index = *(long *)((byte *)local_4 + 0x44);
-        local_0->has_requested_line = false;
-        local_0->has_move_goal = false;
-        long local_8 = actor_get(actor_index)->unit_index;
-        if (local_8 != NONE)
-            vocalization_request(0x62, local_8, local_3->object_index, NONE, NONE, NULL);
+        s_prop_node_view *node = prop_node_get(body_prop_index);
+        s_prop_state_view *body_state = prop_node_state(node);
+        byte *claim_flags = &object_get(node->object_index)->ai_flags;
+        *claim_flags |= 1;
+        memset(state, 0, sizeof(*state));
+        state->timeout_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 15.0f);
+        state->wait_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 4.0f);
+        state->prop_index = body_prop_index;
+        state->radius = 1.0f;
+        prop_update_path_location(body_prop_index);
+        state->field_8 = 2;
+        state->destination = body_state->location;
+        state->sector_index = *(long *)((byte *)body_state + 0x44);
+        state->has_requested_line = false;
+        state->has_move_goal = false;
+        long speaker_index = actor_get(actor_index)->unit_index;
+        if (speaker_index != NONE)
+            vocalization_request(0x62, speaker_index, node->object_index, NONE, NONE, NULL);
         result = true;
     }
     return result;
 }
 
-
-// Chooses a child behavior and ends idle activity when the clump leaves its postcombat state.
+// Chooses a child behavior by priority. When the clump is no longer in its postcombat state (1), the group
+// ends as soon as the actor has nothing to do but hold its position (type 5).
 // @retail 0x1b3e20
 short __stdcall actor_behavior_postcombat_choose(long actor_index, short level, t_slot_choice_argument active)
 {
@@ -402,7 +406,7 @@ bool __stdcall actor_behavior_postcombat_start(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Switches to visiting allies and regrouping once the first postcombat phase is complete.
+// Switches to the allies group (type 0x63) once the first postcombat phase is complete.
 // @retail 0x1b4310
 short __stdcall actor_behavior_postcombat_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -414,7 +418,7 @@ short __stdcall actor_behavior_postcombat_evaluate(long actor_index, s_slot *slo
 	return result;
 }
 
-// Returns priority three for an eligible actor when its clump has just left combat.
+// Returns priority three when the clump is in its postcombat state and has_reached_firing_position is set.
 // @retail 0x1b4330
 short __stdcall actor_behavior_postcombat_priority(long actor_index)
 {
@@ -426,7 +430,7 @@ short __stdcall actor_behavior_postcombat_priority(long actor_index)
 	return result;
 }
 
-// Invalidates the stored destination sector when the postcombat behavior resets.
+// Forgets the stored destination sector when the actor's locations in the level are cleared.
 // @retail 0x1b4480
 void __stdcall actor_behavior_postcombat_reset(long actor_index, s_slot *slot)
 {
@@ -437,7 +441,8 @@ void __stdcall actor_behavior_postcombat_reset(long actor_index, s_slot *slot)
 
 long clump_classify_side_losses(long clump_index);
 
-// Chooses an initial action, requests a callout after eight seconds and schedules regrouping when idle.
+// Chooses a child and requests one callout after eight seconds. When the time is up and the actor only holds
+// its position, it lets the allies group follow. The volatile accesses match the original's code.
 // @retail 0x1b4390
 short __stdcall actor_behavior_postcombat_choose_initial(long actor_index, short level, t_slot_choice_argument active)
 {
@@ -454,6 +459,7 @@ short __stdcall actor_behavior_postcombat_choose_initial(long actor_index, short
 	}
 	if (state->wait_ticks >= g_game_time_globals->ticks_per_second * 8 && !state->has_requested_line && actor->clump_object_index != NONE)
 	{
+		/* The losses of the clump's side: 1 below a fifth, 2 four fifths or more, 0 between. */
 		short type;
 		switch ((short)clump_classify_side_losses(actor->clump_object_index))
 		{
@@ -481,7 +487,7 @@ bool __stdcall actor_behavior_postcombat_allies_start(long actor_index, s_slot *
 	return true;
 }
 
-// Selects inspection when the actor has the required character settings and a tracked target.
+// Selects the inspect behavior (type 0x23) when the character has search settings and the target is tracked.
 // @retail 0x1b44d0
 short __stdcall actor_behavior_inspect_trigger(long actor_index, s_slot *slot)
 {
@@ -495,7 +501,7 @@ short __stdcall actor_behavior_inspect_trigger(long actor_index, s_slot *slot)
 
 long g_actor_behavior_enemy_body_mask = 0x7fe;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_enemy_body_mask
+// The mask stays zero until g_actor_behavior_enemy_body_mask is copied in at start-up.
 s_slot_handler_2 g_actor_behavior_enemy_body =
 {
 	{
@@ -509,7 +515,7 @@ static c_slot_mask_initializer actor_enemy_body_initialize_mask(g_actor_behavior
 
 long g_actor_behavior_ally_body_mask = 0x7fe;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_ally_body_mask
+// The mask stays zero until g_actor_behavior_ally_body_mask is copied in at start-up.
 s_slot_handler_2 g_actor_behavior_ally_body =
 {
 	{
@@ -531,7 +537,7 @@ s_slot_handler_2 g_actor_behavior_regroup =
 	(t_slot_proc)actor_behavior_regroup_move, 0, slot_proc_nothing
 };
 
-/* the children of slot group 0x62 */
+/* The children of the postcombat group: the visit to an enemy body and holding position. */
 s_slot_child g_actor_behavior_postcombat_child_table[2] =
 {
 	{0x65, 0, -2, {0}, -1.0f, 0, 0},
@@ -540,7 +546,7 @@ s_slot_child g_actor_behavior_postcombat_child_table[2] =
 
 long g_actor_behavior_postcombat_mask = 0x1c0f;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_postcombat_mask
+// The mask stays zero until g_actor_behavior_postcombat_mask is copied in at start-up.
 s_slot_handler_1 g_actor_behavior_postcombat =
 {
 	{
@@ -552,7 +558,7 @@ s_slot_handler_1 g_actor_behavior_postcombat =
 };
 static c_slot_mask_initializer actor_postcombat_initialize_mask(g_actor_behavior_postcombat.head.mask, g_actor_behavior_postcombat_mask);
 
-/* the children of slot group 0x63 */
+/* The children of the allies group: the visit to an ally's body, regrouping and holding position. */
 s_slot_child g_actor_behavior_postcombat_allies_child_table[3] =
 {
 	{0x64, 0, NONE, {0}, 0.0f, 0, 0},
@@ -560,7 +566,7 @@ s_slot_child g_actor_behavior_postcombat_allies_child_table[3] =
 	{5, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
-// retail sets mask at start-up from the constant at g_actor_behavior_postcombat_mask
+// The mask stays zero until g_actor_behavior_postcombat_mask is copied in at start-up.
 s_slot_handler_1 g_actor_behavior_postcombat_allies =
 {
 	{
@@ -574,7 +580,7 @@ static c_slot_mask_initializer actor_postcombat_allies_initialize_mask(g_actor_b
 
 long g_actor_behavior_inspect_trigger_mask = 0x7fc;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_inspect_trigger_mask
+// The mask stays zero until g_actor_behavior_inspect_trigger_mask is copied in at start-up.
 s_slot_handler_0 g_actor_behavior_inspect_trigger =
 {
 	0x1c, 0, 0, -2, 0, actor_behavior_inspect_trigger
@@ -583,7 +589,7 @@ static c_slot_mask_initializer actor_inspect_trigger_initialize_mask(g_actor_beh
 
 long g_actor_behavior_grenade_probe_trigger_mask = 0x7f0;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_grenade_probe_trigger_mask
+// The mask stays zero until g_actor_behavior_grenade_probe_trigger_mask is copied in at start-up.
 s_slot_handler_0 g_actor_behavior_grenade_probe =
 {
 	0x1f, 0, 0, -2, 0, actor_behavior_grenade_probe_trigger
@@ -594,7 +600,7 @@ long character_movement_settings_get(long index);
 void actor_update_path_location(long actor_index);
 short actor_behavior_find_level(long owner_index, short type);
 
-// Walks to the closest reachable clump member that is not also looking for a partner.
+// Walks to the closest clump member that a path search of 10 units reaches and that is not itself regrouping.
 // @retail 0x1b3fd0
 bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot)
 {
@@ -666,7 +672,6 @@ bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot)
 	return result;
 }
 
-
 bool actor_plan_grenade_throw(long actor_index, s_path_node_position const *point, long target_index, bool unknown);
 void *actor_get_current_grenade_settings(long actor_index);
 
@@ -680,6 +685,7 @@ short __stdcall actor_behavior_grenade_probe_trigger(long actor_index, s_slot *s
         (object_index = actor->unit_index, !unit_animation_blocks_new_action(object_index)) && g_ai_shared_state->grenades_enabled)
     {
         s_prop_node_view *node = prop_node_get(actor->prop_index);
+/* The call is kept out of line to match the original's code. */
 #pragma inline_depth(0)
         s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_node *)node);
 #pragma inline_depth()

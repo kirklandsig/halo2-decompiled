@@ -1,11 +1,10 @@
 // @flags /O2 /Gr
-/* LOCAL_PLAYER_LOOKUP.CPP: the local player table (g_local_player_assignments): whether a local
-   player is in use, and its player index */
+/* Camera, sound and HUD code use these lookups to find the player assigned to a local user.
+   Both accept a slot from 0 to 3 or NONE for a missing slot. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
-// Returns whether the local user slot has a player assigned to it.
 // @retail 0x14ddc0
 bool local_player_is_active(long local_player_index)
 {
@@ -15,7 +14,7 @@ bool local_player_is_active(long local_player_index)
 	return result;
 }
 
-// Returns the player index for the local user slot, or -1 for a missing or unassigned slot.
+// A missing slot and an unassigned slot both give NONE.
 // @retail 0x14de70
 long player_get_index(long local_player_index)
 {

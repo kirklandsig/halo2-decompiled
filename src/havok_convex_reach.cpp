@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): how far an object with a radius
-// reaches along a direction: its support vertex's projection plus the
-// radius.
+// A convex shape's reach along a direction is the projection of its support vertex plus its radius.
+
 #include <xmmintrin.h>
 
 class c_havok_convex_reach_view

@@ -1,8 +1,10 @@
+// @flags /O2 /arch:SSE /Gr
+// Recording a new contact of the physics world in the component of an object, together with its impact, the
+// record that sounds and effects are made from.
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
 #include "impacts.h"
-// @flags /O2 /arch:SSE /Gr
 
 struct s_havok_material_body;
 struct s_havok_cd_body;
@@ -24,6 +26,8 @@ real impact_distance_squared_to_nearest_player(point3f const *, long);
 long impact_new(s_impact_data const *, long);
 void havok_component_impact_add(s_havok_component *, long);
 
+// A shape as this file sees it. Only the shape of a single collision surface, type 0x18, has the surface
+// index and flags.
 class c_havok_impact_shape_view
 {
 public:
@@ -39,85 +43,90 @@ public:
     char surface_flags;
 };
 
-PRIVATE __forceinline void havok_entity_get_body_indices(hkEntity *arg_0, long *arg_1, long *arg_2)
+// The entity's properties 0x2001 and 0x2002: the index of its component and of its body within that
+// component.
+PRIVATE __forceinline void havok_entity_get_body_indices(hkEntity *entity, long *component_index, long *rigid_body_index)
 {
-    *arg_1 = havok_entity_property_get(arg_0, 0x2001);
-    *arg_2 = havok_entity_property_get(arg_0, 0x2002);
+    *component_index = havok_entity_property_get(entity, 0x2001);
+    *rigid_body_index = havok_entity_property_get(entity, 0x2002);
 }
 
-// Adds and updates a contact, links an eligible impact and returns the contact index or -1.
+// Records a new contact in the component of own_body and returns its index there, or NONE. The component must
+// track contacts (flag 1) and not be marked as outside the world (outside_world_flags 1). is_second_body
+// turns the normal round. other_body need not belong to a component. The contact then counts as a user of an
+// impact: the matching one of this component, or a new one if the other component has none for the contact
+// either and there is room. An impact record is 0xa0 bytes long, with its count of users at +8.
 // @retail 0x277b80
-long __stdcall havok_component_record_contact_and_impact(void *arg_0, bool arg_1, real arg_2,
-    c_havok_contact_manager_view *arg_3, short arg_4, s_havok_material_body *arg_5, s_havok_material_body *arg_6,
-    hkEntity *arg_7, hkEntity *arg_8, c_havok_impact_shape_view **arg_9)
+long __stdcall havok_component_record_contact_and_impact(void *listener, bool is_second_body, real mass_scale,
+    c_havok_contact_manager_view *contact_manager, short contact_id, s_havok_material_body *own_side, s_havok_material_body *other_side,
+    hkEntity *own_body, hkEntity *other_body, c_havok_impact_shape_view **other_shape)
 {
-    
-    long local_0;
-    long local_1;
-    long local_2;
-    long local_3;
-    havok_entity_get_body_indices(arg_7, &local_0, &local_1);
-    havok_entity_get_body_indices(arg_8, &local_2, &local_3);
-    s_havok_component *local_4 = havok_component_get(local_0);
+    long component_index;
+    long rigid_body_index;
+    long other_component_index;
+    long other_rigid_body_index;
+    havok_entity_get_body_indices(own_body, &component_index, &rigid_body_index);
+    havok_entity_get_body_indices(other_body, &other_component_index, &other_rigid_body_index);
+    s_havok_component *component = havok_component_get(component_index);
     long result = NONE;
-    if (!TEST_FIELD_BIT(local_4->outside_world_flags & 1))
+    if (!TEST_FIELD_BIT(component->outside_world_flags & 1))
     {
-        long local_5;
-        s_havok_component *local_6 = local_2 == NONE ? NULL : havok_component_get(local_2);
-        long local_7 = local_6 ? local_6->object_index : NONE;
-        char local_12 = 0;
-        long local_13 = NONE;
-        c_surface_material_index local_9(g_havok_default_material_index);
-        c_surface_material_index local_8(g_havok_default_material_index);
-        real local_11 = 1.0f;
-        real local_10 = 0.0f;
-        havok_combine_contact_materials(&local_11, &local_10, &local_9.m_index, &local_8.m_index,
-            arg_5, arg_6, local_0, local_2);
-        if ((*arg_9)->havok_impact_get_shape_type() == 0x18)
+        long added_index;
+        s_havok_component *other_component = other_component_index == NONE ? NULL : havok_component_get(other_component_index);
+        long other_object_index = other_component ? other_component->object_index : NONE;
+        char other_surface_flags = 0;
+        long other_surface_index = NONE;
+        c_surface_material_index own_material(g_havok_default_material_index);
+        c_surface_material_index other_material(g_havok_default_material_index);
+        real friction = 1.0f;
+        real restitution = 0.0f;
+        havok_combine_contact_materials(&friction, &restitution, &own_material.m_index, &other_material.m_index,
+            own_side, other_side, component_index, other_component_index);
+        if ((*other_shape)->havok_impact_get_shape_type() == 0x18)
         {
-            local_13 = (*arg_9)->surface_index;
-            local_12 = (*arg_9)->surface_flags;
+            other_surface_index = (*other_shape)->surface_index;
+            other_surface_flags = (*other_shape)->surface_flags;
         }
-        long local_14 = havok_cd_body_shape_key_get((s_havok_cd_body const *)arg_6);
-        local_5 = NONE;
-        if (local_4->flags & 1)
-            local_5 = havok_component_contact_add(local_4, arg_4, *(void const **)&arg_2, local_14, local_13,
-                local_7, local_12, arg_7, arg_8, local_11, local_10, local_9.m_index, local_8.m_index);
-        result = local_5;
+        long other_shape_key = havok_cd_body_shape_key_get((s_havok_cd_body const *)other_side);
+        added_index = NONE;
+        if (component->flags & 1)
+            added_index = havok_component_contact_add(component, contact_id, *(void const **)&mass_scale, other_shape_key, other_surface_index,
+                other_object_index, other_surface_flags, own_body, other_body, friction, restitution, own_material.m_index, other_material.m_index);
+        result = added_index;
         if (result != NONE)
         {
-            s_havok_component_element48 *local_15 = &local_4->contacts.data[result];
-            havok_component_update_contact((s_havok_component_contact_view *)local_15, arg_3, true, arg_1, local_0,
-                havok_entity_property_2002_get(arg_7));
-            s_impact_data local_16;
-            impact_data_set(&local_16, true, local_0, local_1, local_9,
-                local_2, local_3, local_8, &local_15->position,
-                &local_15->normal, NONE, NULL);
-            long local_17 = havok_component_impact_find(local_4, (s_havok_impact_contact const *)&local_16, true);
-            if (local_17 == NONE)
+            s_havok_component_element48 *contact = &component->contacts.data[result];
+            havok_component_update_contact((s_havok_component_contact_view *)contact, contact_manager, true, is_second_body, component_index,
+                havok_entity_property_2002_get(own_body));
+            s_impact_data impact_data;
+            impact_data_set(&impact_data, true, component_index, rigid_body_index, own_material,
+                other_component_index, other_rigid_body_index, other_material, &contact->position,
+                &contact->normal, NONE, NULL);
+            long linked_impact_index = havok_component_impact_find(component, (s_havok_impact_contact const *)&impact_data, true);
+            if (linked_impact_index == NONE)
             {
-                if ((!local_6 || havok_component_impact_find(local_6,
-                    (s_havok_impact_contact const *)&local_16, false) == NONE)
-                    && impact_components_valid(local_16.component_a, local_16.component_b))
+                if ((!other_component || havok_component_impact_find(other_component,
+                    (s_havok_impact_contact const *)&impact_data, false) == NONE)
+                    && impact_components_valid(impact_data.component_a, impact_data.component_b))
                 {
-                    real local_18 = impact_distance_squared_to_nearest_player(&local_16.position, 1);
-                    if (havok_component_impact_make_room(local_16.rigid_body_index_a, local_4, local_18))
+                    real player_distance_squared = impact_distance_squared_to_nearest_player(&impact_data.position, 1);
+                    if (havok_component_impact_make_room(impact_data.rigid_body_index_a, component, player_distance_squared))
                     {
-                        local_17 = impact_new(&local_16, 1);
-                        havok_component_impact_add(local_4, local_17);
+                        linked_impact_index = impact_new(&impact_data, 1);
+                        havok_component_impact_add(component, linked_impact_index);
                     }
                 }
             }
-            if (local_17 != NONE)
+            if (linked_impact_index != NONE)
             {
-                byte *local_19 = (byte *)g_impacts->data + (local_17 & 0xffff) * 0xa0;
-                local_15->impact_index = local_17;
-                ++*(short *)(local_19 + 8);
+                byte *impact_record = (byte *)g_impacts->data + (linked_impact_index & 0xffff) * 0xa0;
+                contact->impact_index = linked_impact_index;
+                ++*(short *)(impact_record + 8);
             }
         }
     }
-    /* the first parameter is unused, but every caller passes it on the stack */
-    void *const *local_20 = &arg_0;
-    void *local_21 = *local_20;
+    // The listener is not used. These two lines are written this way to match the original's code.
+    void *const *listener_reference = &listener;
+    void *unused_listener = *listener_reference;
     return result;
 }

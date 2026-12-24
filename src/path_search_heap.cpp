@@ -1,3 +1,4 @@
+/* Sets up a path search and keeps the binary heap of its open nodes, the cheapest at entry 1. */
 #include "base_definitions.h"
 #include "globals.h"
 #include "path.h"
@@ -13,7 +14,9 @@ struct s_structure_bsp_path_view
 	void *pathfinding;
 };
 
-// Sets up the search with the current structure, source, movement settings and optional exclusions.
+// Prepares a search in the current structure. Without a location no link is left out. Without settings all of
+// them are zero, which allows no surface records, only the edges between sectors. The last parameter shares
+// its place in the state with the pointer to an avoidance cache, so 0 also means that there is none.
 // @retail 0x271300
 void path_search_initialize(s_path_search_state *state, s_path_location const *location, s_path_settings const *settings,
 	s_path_source const *source, long flags)
@@ -55,7 +58,7 @@ void path_search_initialize(s_path_search_state *state, s_path_location const *l
 	state->flight_point_count = 0;
 }
 
-// Moves a node above more expensive parents and updates the heap indices of all moved nodes.
+// Moves a heap entry up while its parent costs more, and keeps the heap index of each moved node right.
 // @retail 0x271e50
 PRIVATE void path_heap_sift_up(s_path_search_state *state, short index)
 {
@@ -82,7 +85,7 @@ PRIVATE void path_heap_sift_up(s_path_search_state *state, short index)
 	state->nodes[node].heap_index = index;
 }
 
-// Moves cheaper children up until the given node fits and updates the affected heap indices.
+// Moves a heap entry down while a child costs less, and keeps the heap index of each moved node right.
 // @retail 0x271ef0
 PRIVATE void path_heap_sift_down(s_path_search_state *state, short index)
 {

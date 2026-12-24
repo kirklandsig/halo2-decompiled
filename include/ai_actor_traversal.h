@@ -1,8 +1,8 @@
+/* The walk over all actors (g_actors), or only the active ones. The step is in actors.cpp. While the ai is
+   off, the start leaves the iterator unset and the step returns NULL. */
+
 #ifndef AI_ACTOR_TRAVERSAL_H
 #define AI_ACTOR_TRAVERSAL_H
-
-/* AI_ACTOR_TRAVERSAL.H: iterating the actors (g_actors); actor_iterator_advance is
-   actor_iterator_advance (actors.cpp), actor_iterator_initialize is inlined everywhere */
 
 #include "base_definitions.h"
 #include "data_array.h"

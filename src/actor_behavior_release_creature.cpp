@@ -1,11 +1,13 @@
 // @flags /O2 /Gr
-/* ACTOR_BEHAVIOR_RELEASE_CREATURE.CPP: slot handler 0x77 (handler at g_actor_behavior_release_creature) */
+/* The release creature behavior (type 0x77): the actor's biped moves on for two to four seconds, then a
+   creature leaves it and the biped is marked to die. The step that creates the creature is in
+   actor_behavior_release_creature_spawn.cpp. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_object_iterators.h"
 
-/* the slot state of handler 0x77 */
+/* what the behavior keeps in its slot; timer is the ticks left until the creature leaves */
 struct s_slot_77_state
 {
 	s_slot_header header;
@@ -28,7 +30,9 @@ s_slot_handler_2 g_actor_behavior_release_creature =
 	0, 0, actor_behavior_release_creature_update_movement
 };
 
-// Rates the behavior: 3 when the actor's unit is a biped with both of two object flags set.
+// Gives priority 3 when the actor's unit is a biped with bits 0 and 1 of its combat restrictions set.
+// Destroyed parts of the body set these bits, and a body that has both is of no use to a swarm
+// (prop_ref_is_usable_body).
 // @retail 0x256b00
 short __stdcall actor_behavior_release_creature_priority(long actor_index)
 {
@@ -58,7 +62,7 @@ bool __stdcall actor_behavior_release_creature_start(long actor_index, s_slot *s
 	return true;
 }
 
-// Makes the actor keep facing the way it faces.
+// Keeps the actor moving the way it faces, in animation mode 0x6000085.
 // @retail 0x257010
 void __stdcall actor_behavior_release_creature_update_movement(long actor_index, s_slot *slot)
 {

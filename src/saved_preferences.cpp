@@ -1,9 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* SAVED_PREFERENCES.CPP: the console's preferences, kept in
-   z:\preferences.dat: a signed block of 0x1e8 bytes loaded at startup and
-   written back asynchronously when it changes. The setters at global_preferences_set_profile_name,
-   global_preferences_set_game_variant_name, global_preferences_set_playlist and
-   global_preferences_set_solo_difficulty moved here from polygon_clip_and_projection.cpp. */
+/* The console loads signed preferences from z:\preferences.dat at startup.
+   Changes to the current settings are written asynchronously from a separate copy. */
 
 #include "base_definitions.h"
 #include "async.h"
@@ -17,7 +14,7 @@ bool signature_calculate_end(XCALCSIG_SIGNATURE *signature);
 
 extern HANDLE g_content_signature_handle;
 
-/* the preferences data that the signature covers */
+/* The signature covers 0x1e8 bytes starting with the version, excluding the signature itself. */
 #define PREFERENCES_DATA(preferences) (&(preferences)->version)
 #define k_preferences_data_size (sizeof(s_global_preferences) - sizeof(XCALCSIG_SIGNATURE))
 #define k_preferences_version 8
@@ -44,13 +41,15 @@ struct s_preferences_name_table
 	s_preferences_name_entry *entries;
 };
 
-// Reads the game variant chosen last, or fills in a default one; returns its file index or -1.
+// Looks up the last variant by name and returns its file index. If the lookup fails,
+// the buffer receives default Slayer settings and the function returns NONE.
 // @retail 0x120e70
 long __stdcall global_preferences_get_game_variant(byte *buffer)
 {
 	long file_index = NONE;
 	if (!game_variant_find_by_name((word const *)global_preferences_globals.current.names[4], (s_game_variant *)buffer, &file_index))
 	{
+		// The union aligns the default variant to match the original code.
 		union
 		{
 			s_game_variant value;
@@ -105,6 +104,7 @@ long __stdcall global_preferences_get_game_variant(byte *buffer)
 	return file_index;
 }
 
+// Waits for any pending write before saving newer changes and flushing the file.
 // @retail 0x120d80
 void global_preferences_flush(void)
 {
@@ -139,7 +139,6 @@ void global_preferences_get_profile_index(long *profile_index, long controller_i
 	player_profile_find_by_name(global_preferences_globals.current.names[controller_index], NULL, profile_index);
 }
 
-// Remembers the name of the game variant chosen last.
 // @retail 0x120e40
 void global_preferences_set_game_variant_name(wchar_t const *name)
 {
@@ -174,7 +173,6 @@ void global_preferences_set_solo_difficulty(long value)
 	global_preferences_globals.dirty = true;
 }
 
-// Gets the difficulty last chosen for the solo campaign, kept between 0 and 3.
 // @retail 0x1210a0
 void global_preferences_get_solo_difficulty(long *value)
 {
@@ -197,7 +195,6 @@ void global_preferences_set_lobby_difficulty(long value)
 	global_preferences_globals.dirty = true;
 }
 
-// Gets the campaign difficulty last chosen in the lobby, kept between 0 and 3.
 // @retail 0x121100
 void global_preferences_get_lobby_difficulty(long *value)
 {
@@ -205,7 +202,8 @@ void global_preferences_get_lobby_difficulty(long *value)
 		(global_preferences_globals.current.lobby_difficulty > 3 ? 3 : global_preferences_globals.current.lobby_difficulty);
 }
 
-// Signs the preferences and starts writing them to their file when they have changed.
+// Only changed data needs a new signature. Once the previous write finishes, the dirty flag
+// clears even if signing fails or the file is unavailable.
 // @retail 0x121120
 void global_preferences_write_if_changed(void)
 {
@@ -251,6 +249,8 @@ void global_preferences_set_defaults(void)
 	global_preferences_globals.dirty = true;
 }
 
+// Checks languages, menu choices and sample bounds. The variant name is terminated in the
+// supplied record, but the four profile names are terminated in the current settings.
 // @retail 0x121280
 void global_preferences_verify(s_global_preferences *preferences)
 {
@@ -272,6 +272,8 @@ void global_preferences_verify(s_global_preferences *preferences)
 	}
 }
 
+// A short read, a version mismatch or a bad signature restores defaults. If the file opened,
+// the game writes those defaults and resizes the file to one preferences record.
 // @retail 0x121350
 void global_preferences_initialize(void)
 {

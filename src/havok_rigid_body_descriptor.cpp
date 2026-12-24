@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): returns the address of a static
-// object in .data.
+// The Havok rigid body type descriptor links rigid bodies to their parent entity type and callbacks.
 #include "descriptor_callbacks.h"
 #include "havok_body_motion_entity.h"
 

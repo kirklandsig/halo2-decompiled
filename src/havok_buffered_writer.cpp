@@ -1,12 +1,12 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a buffered writing stream's
-// constructor, and its destructor, which flushes its buffer, lets go of the stream beneath it and
-// frees the buffer when it owns it.
+// Havok (third-party physics library): making a buffered writer over another stream, and destroying buffered
+// writers of either kind.
 #include "havok_buffered_writer.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
 
-// Accumulates bytes for another output stream or writes them into memory supplied by the caller.
+// Writes out what is left in the buffer, drops the reference to the stream and frees the buffer if it is the
+// writer's own. A stream that came with the cache file is never deleted.
 // @retail 0x2d9e40
 c_havok_buffered_writer::~c_havok_buffered_writer()
 {
@@ -33,12 +33,10 @@ c_havok_buffered_writer::~c_havok_buffered_writer()
 	}
 }
 
-// Accumulates bytes for another output stream or writes them into memory supplied by the caller.
 // @retail 0x2d9ed0 deleting c_havok_buffered_writer
 
-// a writer over a stream, which it holds a reference to, with a buffer of
-// its own
-// An inline logical-value constructor preserves the initialization boundary.
+// Takes a reference to the stream, if there is one, and allocates a buffer of capacity_ bytes, aligned to 64
+// bytes.
 // @retail 0x2d9f80
 c_havok_buffered_writer::c_havok_buffered_writer(c_havok_stream_writer *stream_, long capacity_)
 	: stream(stream_), owns_buffer(true)

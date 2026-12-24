@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* OBJECT_FUNCTION_LOOKUP.CPP: reading the value of a named object function (built with
-   SSE, apart from its neighbours in object_regions.cpp) */
+/* The value of an object's function by its name: one of the values that the object's types give, or a
+   function of the object's definition. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -41,6 +41,11 @@ struct s_tag_data
     long size;
     byte *address;
 };
+
+/* A function of an object definition, found by its output_name. input_name and enable_name are values that
+   the object's types give; enable_name, if any, must be on. scale_name, if any, is a value or another
+   function that scales the result. A threshold above 0 must be passed too. object_function_evaluate explains
+   the flags. */
 struct s_object_function_ab
 {
     dword flags;
@@ -61,7 +66,9 @@ bool object_dispatch_query_function_value(long object_index, long name, real *va
 bool object_interpolated_value_get(long object_index, long name, real *value, long *index);
 bool object_function_evaluate(s_object_function_ab const *function, long object_index, real *out);
 
-// Gets the value of an object's named function, asking its parent if need be; returns if it is on.
+// Gets the value of an object's named function and returns whether it is on. A value that a script blends
+// comes first, then the constants 1 and 0, the values of the object's types and the functions of its
+// definition. An object that its parent's model variant created asks the parent for a name it does not have.
 // @retail 0xbab40
 bool __stdcall object_find_named_value(long object_index, long name, real *value)
 {
@@ -72,16 +79,18 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
     s_object *object = headers[object_index & 0xffff].object;
     if ((bool)(((dword)object->physics_and_script_flags >> 9) & 1) && object_interpolated_value_get(object_index, name, value, &index))
         return true;
-    // found: the value came from the object itself (or there is none) and `enabled` is returned;
-    // otherwise the value is a constant and `result` is returned
+    // When found is set, the value is the object's own and `enabled` is returned; otherwise it is a constant
+    // and `result` is returned.
     bool found = true;
     bool result;
+    // no name, or the name of the constant 1
     if (name == 0 || name == 0x030005a6)
     {
         *value = 1.0f;
         result = true;
         found = false;
     }
+    // the name of the constant 0
     else if (name == 0x040005a7)
     {
         *value = 0.0f;

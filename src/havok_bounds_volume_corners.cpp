@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): copying out a pair of vectors.
+// Havok (third-party physics library): gives the corners of a box volume of the physics world, the lower one
+// first.
 #include "havok_bounds_volume.h"
 
 // @retail 0x30b110

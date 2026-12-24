@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* PLAYER_LIFECYCLE.CPP: the players subsystem entries (initialize, dispose,
-   initialize for new map, dispose from old map; the table at 0x441084) */
+/* The players of the game and the globals they share: their setup for each map, their link to machines, local
+   users and controllers, their units and respawning, their settings, and what happens to them in each tick,
+   from checking and applying their input to timers, boundaries and pickups. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,7 +12,7 @@
 #include "simulation_view_records.h"
 #include <string.h>
 
-/* the players globals (0x130 bytes; globals.h views them as s_index_table) */
+/* The globals the players share (0x130 bytes). globals.h declares them as s_index_table. */
 struct s_players_globals
 {
 	long player_count;
@@ -20,13 +21,15 @@ struct s_players_globals
 	short bound_gamepad_count;
 	long players_by_user[4];
 	long controller_player_indices[4];
-	/* the machines in the game: which are valid, and their addresses */
+	/* the machines in the game: a bit for each one that is present, and their addresses */
 	dword machine_valid_mask;
 	s_machine_address machine_addresses[16];
 	bool local_machine_valid;
 	s_machine_address local_machine_address;
 	byte unknown97;
 	long local_machine_index;
+	/* why the cooperative respawn waits: 0 nothing, 2 a cutscene, 3 the delay, 4 a unit that attacks or
+	   dies, 5 an enemy too close, 6 a teammate in the air, 8 a revert of the game */
 	short respawn_block_reason;
 	bool is_respawn_pending;
 	bool bypass_respawn_checks;
@@ -37,8 +40,7 @@ struct s_players_globals
 	byte unknownb0[0x130 - 0xb0];
 };
 
-/* set while a saved game is being restored: the map entries leave the
-   players alone */
+/* Set while the current map restarts. The players are then kept as they are. */
 bool g_main_map_restart_in_progress;
 
 void ai_players_reset(void);
@@ -80,7 +82,7 @@ void players_clear_storage_references(void)
 	}
 }
 
-// Resets player records, local mappings and AI player links unless a saved game is being restored.
+// Resets the player records, local mappings and AI player links for a new map. A map restart keeps them.
 // @retail 0x14b580
 void players_reset_on_map_load(void)
 {
@@ -102,7 +104,7 @@ void players_reset_on_map_load(void)
 	}
 }
 
-// Invalidates the player pool and clears player mappings and AI links unless restoring a saved game.
+// Invalidates the player pool and clears the mappings and AI player links. A map restart keeps them.
 // @retail 0x14b600
 void players_deactivate_on_map_unload(void)
 {
@@ -121,7 +123,7 @@ void players_deactivate_on_map_unload(void)
 
 #define PIN(value, lower, upper) ((value) < (lower) ? (lower) : ((value) > (upper) ? (upper) : (value)))
 
-/* the configuration of a player (0x90 bytes) */
+/* The settings a player brings into the game (0x90 bytes). */
 struct s_player_settings_block
 {
 	byte unknown00[0x44];
@@ -140,7 +142,7 @@ struct s_player_settings_block
 	long rating_points;
 };
 
-/* the scenario's starting profiles (0x34 bytes each) */
+/* A starting profile or starting location of the scenario (0x34 bytes each). */
 struct s_scenario_starting_profile_view
 {
 	byte unknown00[0x2c];
@@ -155,7 +157,8 @@ struct s_scenario_starting_profiles_view
 	s_scenario_starting_profile_view *starting_profiles;
 };
 
-/* the globals tag's player representations (0xbc bytes each) */
+/* A player model of the globals tag (0xbc bytes): the tag of its unit and the variant the unit is made
+   with. */
 struct s_player_representation
 {
 	byte unknown00[0xb4];
@@ -170,7 +173,7 @@ struct s_globals_representations_view
 	s_player_representation *representations;
 };
 
-/* the appearance of a player (at +0x84 in a player) */
+/* The appearance of a player, at +0x84 of its record. */
 struct s_player_appearance
 {
 	byte unknown00[4];
@@ -180,7 +183,7 @@ struct s_player_appearance
 	byte flags;
 };
 
-/* a player (0x21c bytes) */
+/* A player record (0x21c bytes). */
 struct s_player
 {
 	short salt;
@@ -227,7 +230,7 @@ struct s_player
 	byte unknown21a[2];
 };
 
-/* an object header (12 bytes; globals.h's g_object_headers) */
+/* An element of g_object_headers (12 bytes). */
 struct s_object_header_entry
 {
 	byte unknown00[8];
@@ -245,7 +248,7 @@ static inline s_player *player_get(long player_index)
 
 PRIVATE bool player_appearance_get_function_value(long name, s_player_appearance const *appearance, real *value);
 
-/* a copy of the game-has-teams test (game_engine_is_team_game), which retail inlines here */
+/* The same test as game_engine_is_team_game, as an inline function. */
 static inline bool game_has_teams()
 {
 	bool result = false;
@@ -256,6 +259,8 @@ static inline bool game_has_teams()
 	return result;
 }
 
+// Brings the settings of a player into their valid ranges. In a campaign the team is always 1 and the model
+// comes from the first starting profile that names one. A team that is not in the match becomes NONE.
 // @retail 0x14bc80
 void player_configuration_verify(s_player_settings_block *configuration)
 {
@@ -276,7 +281,7 @@ void player_configuration_verify(s_player_settings_block *configuration)
 				break;
 			}
 		}
-		/* retail stores the team before the representation */
+		/* Written this way to match the original's code, which stores the team first. */
 		*(char volatile *)&configuration->team_index = 1;
 		*(char volatile *)&configuration->representation_index = (char)representation_index;
 	}
@@ -320,6 +325,8 @@ void player_configuration_verify(s_player_settings_block *configuration)
 	}
 }
 
+// Gets a value of a player's appearance for a tag function, by the string id of the function's name. Without
+// a player the value is 0 and the result false.
 // @retail 0x14cca0
 bool player_get_function_value(long player_index, long name, real *value)
 {
@@ -337,6 +344,9 @@ bool player_get_function_value(long player_index, long name, real *value)
 	return found;
 }
 
+// Turns an appearance into the value of one named function: the emblem's foreground and background images as
+// fractions of 64 and 32, and its flags as 1 or 0 (reversed) or as 1 or -1. An unknown name gives 0, and the
+// result is true all the same.
 // @retail 0x14ccf0
 PRIVATE bool player_appearance_get_function_value(long name, s_player_appearance const *appearance, real *value)
 {
@@ -384,6 +394,7 @@ static inline long game_seconds_to_ticks_round(real seconds)
 	return result;
 }
 
+// Starts the three seconds after which missing players may respawn, unless a respawn is pending already.
 // @retail 0x14cd80
 void players_start_countdown(void)
 {
@@ -397,7 +408,7 @@ void players_start_countdown(void)
 	}
 }
 
-/* what a player's input aims at: a type and an index (8 bytes) */
+/* What a player's input aims at (8 bytes). Type 0 is no target; the valid types are 0 to 8. */
 struct s_player_action_target_reference
 {
 	long type;
@@ -410,7 +421,7 @@ struct s_player_action_target
 	long melee_target_index;
 };
 
-/* the block at 0x4c of a player's input (0xc bytes) */
+/* The targeting weights of a player's input (0xc bytes at +0x4c). Both scores are from 0 to 1. */
 struct s_player_action_unknown4c
 {
 	word flags;
@@ -419,7 +430,7 @@ struct s_player_action_unknown4c
 	real secondary_score;
 };
 
-/* the buttons of a player's input as bits */
+/* The buttons of a player's input as bits. */
 struct s_player_action_buttons
 {
 	dword crouch_requested : 1;
@@ -436,7 +447,7 @@ struct s_player_action_buttons
 	dword unknown29 : 3;
 };
 
-/* a unit's weapon set: an identifier and the slots of its two weapons */
+/* The weapons a unit is to hold: an identifier of the choice and the slots of its two weapons. */
 struct s_unit_weapon_set
 {
 	short identifier;
@@ -444,7 +455,9 @@ struct s_unit_weapon_set
 	char secondary_index;
 };
 
-/* the input of a player for one tick (0x5c bytes) */
+/* The input of a player for one tick (0x5c bytes). In flags, bits 0, 2 and 3 tell that the action input is
+   down, pressed or released in this tick, and bit 1 asks to use the target. Bits 4, 6 and 7 are the same
+   three for the action input of the second weapon, and bit 8 is the confirm button. */
 struct s_player_action
 {
 	union
@@ -507,6 +520,7 @@ static inline void player_action_unknown4c_clear(s_player_action_unknown4c *valu
 	value->secondary_score = 0.0f;
 }
 
+// Clears an action: no input, no target and no change of weapons, grenades or zoom.
 // @retail 0x14d040
 void player_action_initialize(s_player_action *action)
 {
@@ -546,7 +560,8 @@ static inline bool player_action_target_valid(s_player_action_target const *targ
 	return true;
 }
 
-// Checks the facing, movement, weapon choices, flags and target of a player action.
+// Tells whether an action may be applied: numbers finite and in range, slots that exist, and a target object
+// where the targeting weights need one.
 // @retail 0x14d0a0
 bool player_action_input_has_valid_values(s_player_action const *action)
 {
@@ -646,6 +661,8 @@ static inline void player_connection_changed(long player_index)
 	}
 }
 
+// Marks each player as connected or not by whether its machine is ready, and tells the game engine of
+// changes. A network client (mode 4) leaves the marks alone; they come from the host.
 // @retail 0x14d2a0
 void players_update_connections(void)
 {
@@ -682,6 +699,7 @@ void players_update_connections(void)
 	}
 }
 
+// Returns the first local user slot with a player, or NONE.
 // @retail 0x14dde0
 long players_first_active_local_player(void)
 {
@@ -699,11 +717,10 @@ long players_first_active_local_player(void)
 	return result;
 }
 
-/* out of line, as retail calls it from 0x1391ed, update_listener_doppler and ctf_objective_update; the callers
-   retail inlines it into use local_player_next_inline (globals.h) */
+/* Kept out of line to match the original's code; local_player_next_inline in globals.h is the inline copy. */
 __declspec(noinline) long players_next_active_local_player(long index);
 
-// Returns the next occupied local user slot, starting at the first for -1, or -1 if there are no more.
+// Returns the next local user slot with a player, starting at the first for NONE, or NONE after the last.
 // @retail 0x14de10
 long players_next_active_local_player(long index)
 {
@@ -729,6 +746,7 @@ long players_next_active_local_player(long index)
 	return result;
 }
 
+// Returns the full index, with its salt, of the player at a slot of the pool.
 // @retail 0x14de50
 long player_index_from_absolute_index(long index)
 {
@@ -744,6 +762,7 @@ struct s_unit_player_view
 	long player_index;
 };
 
+// Returns the player that controls a unit, or NONE if there is none or the object is not a unit.
 // @retail 0x14de90
 long unit_get_player_index(long unit_index)
 {
@@ -772,7 +791,7 @@ static inline byte *object_get_unchecked(long object_index)
 	return ((s_object_header_entry *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-// Finds the first player unit whose depleted shield blocks a checkpoint save.
+// Finds the first player unit with a depleted shield, which holds back a checkpoint.
 // @retail 0x14deb0
 bool __stdcall players_find_shield_depleted_unit(long *unit_index)
 {
@@ -793,7 +812,8 @@ bool __stdcall players_find_shield_depleted_unit(long *unit_index)
 	return false;
 }
 
-/* the fields of a unit, its vehicle and their root object read below */
+/* The fields read below of a unit, its vehicle and their root object. The object kind is 0 for a biped and 1
+   for a vehicle. */
 struct s_unit_vehicle_view
 {
 	long definition_index;
@@ -829,8 +849,8 @@ struct s_tag_instance_view
 	byte unknown0c[4];
 };
 
-/* the object of a player's unit; its read of the unit index stays a load of its own in
-   players_find_ungrounded_unit, apart from the walk's read of the same field */
+/* The object of a player's unit. Written this way to match the original's code, which reads the unit index
+   twice. */
 static inline s_unit_vehicle_view *player_unit_object(s_player *player)
 {
 	return (s_unit_vehicle_view *)object_get_unchecked(player->unit_index);
@@ -839,7 +859,8 @@ static inline s_unit_vehicle_view *player_unit_object(s_player *player)
 long object_get_controlling_parent(long object_index);
 bool biped_is_airborne(long object_index);
 
-// Finds a player unit or vehicle that blocks saving because it is airborne or outside the BSP.
+// Finds the first player unit that holds back a checkpoint because it is in the air or outside the BSP. For a
+// rider of an airborne vehicle that its riders can fall from, the index is that of the unit's parent object.
 // @retail 0x14df40
 bool __stdcall players_find_ungrounded_unit(long *unit_index)
 {
@@ -986,7 +1007,7 @@ void player_request_camouflage_flash(long player_index)
 	}
 }
 
-// Requests a two-second screen flash at half strength when a pickup restores local player health.
+// Requests a two-second screen flash at half strength for a local player whose health a pickup restores.
 // @retail 0x14ec00
 void player_request_healing_flash(long player_index)
 {
@@ -1064,8 +1085,8 @@ bool players_any_flashlight_is_on(void)
 }
 
 
-/* two tags of the player's representation (its +0xb4 one and its third-person one), from the clamped,
-   multiplayer-remapped representation index; NONE when the index is out of range */
+/* Gets the unit tag and the unit variant of the player's model, NONE for both when there is no such model.
+   Multiplayer has models of its own: 2 and 3 take the place of 0 and 1. Either result may be left out. */
 // @retail 0x14f040
 void player_get_representation(long player_index, long *field_b4, long *third_person)
 {
@@ -1120,9 +1141,8 @@ void player_get_representation(long player_index, long *field_b4, long *third_pe
 void player_control_set_unit(long player_index, long unit_index);
 void first_person_user_set_unit(long unit_index, long user_index, long representation_index);
 
-/* this and player_update_controller_binding keep retail's stack arguments (ret 8) when
-   declared __stdcall, unlike most functions under LTCG; perhaps because they
-   are self-recursive */
+/* Gives a player a local user slot, or takes it away for NONE, and points the controls and the first-person
+   view of the slot at the player's unit. A player that has another slot gives that up first. */
 // @retail 0x14f190
 void __stdcall player_set_local_user(long player_index, long user_index)
 {
@@ -1164,7 +1184,7 @@ void __stdcall player_set_local_user(long player_index, long user_index)
 	}
 }
 
-// Assigns or clears the local controller and updates the controller map and count.
+// Gives a player a local controller, or takes it away for NONE, and keeps the controller map and count right.
 // @retail 0x14f270
 void __stdcall player_update_controller_binding(long player_index, long controller_index)
 {
@@ -1216,7 +1236,7 @@ long player_choose_spawn_location(long player_index, long tag_index, bool determ
 bool game_engine_get_player_colors(s_player_appearance const *appearance, short team_index, color3f *colors);
 void __stdcall camera_observer_reset(void *player);
 
-/* the fields of a player (0x21c bytes) that giving it a unit uses */
+/* The fields of a player record that player_spawn_unit uses. */
 struct s_player_spawn_view
 {
 	short salt;
@@ -1248,7 +1268,7 @@ struct s_player_spawn_view
 	long effect_timers;
 };
 
-/* the creation data of a new object (0xc4 bytes; object_placement_set_defaults fills in the defaults) */
+/* The creation data of a new object (0xc4 bytes), first filled in by object_placement_set_defaults. */
 struct s_player_unit_placement
 {
 	byte unknown00[0xc];
@@ -1268,7 +1288,7 @@ struct s_player_unit_placement
 	byte unknownac[0xc4 - 0xac];
 };
 
-/* the scenario's starting profiles and starting locations */
+/* The starting profiles and starting locations of the scenario. */
 struct s_scenario_spawn_view
 {
 	byte unknown000[0x12];
@@ -1285,8 +1305,10 @@ static inline s_players_globals *players_get_globals()
 	return (s_players_globals *)g_local_player_assignments;
 }
 
-/* gives a player its unit (the unit kept for it, the unit waiting to be
-   reused, or a new unit at a starting location) and resets its spawn state */
+/* Gives a player a unit and resets its spawn state. In a campaign this is the unit kept for the player, if it
+   is still alive. Otherwise it is the reserved unit, moved to a starting location, or a new unit made there.
+   In multiplayer the unit gets the starting equipment; elsewhere a new unit gets a saved loadout or a
+   starting profile. A network client (mode 4) makes no unit and succeeds. */
 // @retail 0x14f2e0
 bool __stdcall player_spawn_unit(long player_index)
 {
@@ -1453,8 +1475,8 @@ bool __stdcall player_spawn_unit(long player_index)
 	return result;
 }
 
-/* sets the local machine: the players lose their local users and controllers,
-   and the local machine's players take theirs */
+/* Sets which machine is the local one, NULL for none. When that changes, all players lose their local users
+   and controllers, and the players of the local machine take theirs. */
 // @retail 0x14c880
 void players_set_local_machine(s_machine_address const *machine_address)
 {
@@ -1520,8 +1542,9 @@ i++; } while (i < 16); } }
 	}
 }
 
-/* buttons held since the last tick don't press again, and two flags latch
-   their presses and releases */
+/* Reduces held input to new input: a button of the mask 0x16100074 counts only in the tick it goes down, and
+   both action inputs get their pressed and released bits. After an action has used up one of them (bits 4
+   and 5 of the player's flags), that input does nothing until it is let go. */
 // @retail 0x14f6f0
 void player_action_update_latches(long player_index, s_player_action *action)
 {
@@ -1574,10 +1597,9 @@ struct s_unit_player_assignment
 	long previous_player_index;
 };
 
-/* moves a player to another unit (or to none): unlinks the old unit, links the new one and tells the player's
-   controls and first-person view. Each unit is looked up again after the calls for its +0xd4 notification, into a
-   pointer whose field is read at each use: a local holding the field's value instead rotates every later scratch
-   register by one. */
+/* Moves a player to another unit, or to none: unlinks the old unit, links the new one and tells the player's
+   controls and first-person view. In a match the new unit starts with the maximum shield. Each unit is
+   looked up twice to match the original's code. */
 // @retail 0x14cad0
 void player_set_unit(long player_index, long unit_index)
 {
@@ -1689,7 +1711,7 @@ bool object_change_color_store(long object_index, long index, point3f const *poi
 void __stdcall object_choose_tint_colors(long object_index, dword color_mask, color3f const *colors);
 bool game_engine_get_player_colors(s_player_appearance const *appearance, short team_index, color3f *colors);
 
-// Copies player appearance and colors to the object and sets its team if it is a unit.
+// Gives an object the emblem and colors of a player, and also the player's team if it is a biped or vehicle.
 // @retail 0x14bfc0
 void player_apply_object_appearance(long player_index, long object_index)
 {
@@ -1730,7 +1752,8 @@ static inline s_player *player_get_absolute(long index)
     return result;
 }
 
-// Swaps two player slots and updates the game engine and AI with the new player indices.
+// Swaps the players of two slots, either of which may be empty. Both get new indices, which are passed on to
+// the match statistics, the game engine and the AI.
 // @retail 0x14c320
 void players_swap_slots(long first, long second)
 {
@@ -1796,7 +1819,8 @@ void players_swap_slots(long first, long second)
     }
 }
 
-// Replaces the machine list, remaps players by machine address and disconnects those whose machines left.
+// Replaces the list of up to 16 machines. Players follow their machine's address to its new index, and the
+// players of machines that are gone leave the game.
 // @retail 0x14c630
 void players_set_machines(dword valid_mask, s_machine_address const *addresses)
 {
@@ -1894,7 +1918,8 @@ static __forceinline void player_configuration_apply(long player_index, dword co
         player_apply_object_appearance(player_index, player->unit_index);
 }
 
-// Verifies and stores the player settings, reports team changes and refreshes the unit appearance.
+// Stores the settings of a player, both as given and corrected, and tells the game engine when the team or
+// the handicap changes. The player's unit takes on the new appearance.
 // @retail 0x14be90
 void __stdcall player_set_configuration(long player_index, dword const *configuration)
 {
@@ -1916,7 +1941,8 @@ real spawn_point_score(point3f const *point, long player_index, bool determinist
     s_spawn_influence_list *list, dword *seed);
 bool spawn_point_has_room(long tag_index, point3f const *position);
 
-// Scores the starting locations and returns the best one that fits the player unit, or -1.
+// Returns the starting location with the best score that has room for the player's unit, or NONE. The random
+// part of the scores depends on the player's spawn counter, which goes up unless the caller keeps it.
 // @retail 0x14ef00
 long player_choose_spawn_location(long player_index, long tag_index, bool deterministic, bool preserve_counter)
 {
@@ -1949,7 +1975,8 @@ void cluster_predict_adjacent_resources(long cluster_index);
 extern "C" dword __stdcall GetTickCount();
 dword g_player_spawn_prediction_next_time;
 
-// Periodically requests resources near a likely local spawn point without advancing the spawn counter.
+// Loads the resources around a likely spawn point of a local player ahead of time, at most every 250
+// milliseconds.
 // @retail 0x14f0f0
 void player_predict_spawn_resources(long player_index)
 {
@@ -1989,7 +2016,8 @@ struct s_player_creation_record
 };
 #pragma pack(pop)
 
-// Sets up identity, machine, configuration and local controls for a new or returning player.
+// Fills in the record of a new or returning player: its identity, machine and settings, and its local user
+// and controller if it plays on this machine. With reuse set, the player counts as not having spawned yet.
 // @retail 0x14c090
 void __stdcall player_initialize_from_record(long index, bool reuse, s_player_creation_record const *record)
 {
@@ -2113,7 +2141,7 @@ point3f *object_get_world_position(long, point3f *);
 #include "unit_weapon_views.h"
 #include "units.h"
 
-/* the item flags of a weapon's definition read below */
+/* The flags of a weapon's tag that player_apply_unit_action reads. */
 struct s_weapon_definition_flags_view
 {
 	byte unknown000[0x12c];
@@ -2124,7 +2152,7 @@ struct s_weapon_definition_flags_view
 	dword unknown13 : 19;
 };
 
-/* a weapon a unit holds */
+/* A weapon that a unit holds. */
 struct s_held_weapon
 {
 	long definition_index;
@@ -2133,7 +2161,7 @@ struct s_held_weapon
 #define HELD_WEAPON_DEFINITION(object) \
 	((s_weapon_definition_flags_view *)g_tag_instances[((s_held_weapon *)(object))->definition_index & 0xffff].bytes)
 
-/* the unit fields player_apply_unit_action reads */
+/* The fields of a unit that player_apply_unit_action reads. */
 struct s_acting_unit
 {
 	long definition_index;
@@ -2157,7 +2185,7 @@ struct s_acting_unit
 	char grenade_type;
 };
 
-/* the globals tag's player control block */
+/* The sprint settings of the globals tag. The angle is in degrees. */
 struct s_player_control_settings
 {
 	byte unknown00[0x20];
@@ -2169,7 +2197,7 @@ struct s_player_control_settings
 	real maximum_throttle_angle;
 };
 
-/* the view entries of g_player_control_globals (0x94 bytes from +0x14) */
+/* The entry of a local user in g_player_control_globals (0x94 bytes each, from +0x14). */
 struct s_player_view_entry
 {
 	byte unknown00[0x28];
@@ -2199,6 +2227,7 @@ static __forceinline void player_clear_weapon_view(s_player *player)
 		view->index = NONE;
 	}
 }
+
 static __forceinline long player_round_ticks(real value)
 {
     long result;
@@ -2206,7 +2235,10 @@ static __forceinline long player_round_ticks(real value)
     __asm { fistp result }
     return result;
 }
-// Applies one tick of input to the unit, including weapon use, melee attacks, grenades and seat actions.
+
+// Applies one tick of input to the unit of a player: interactions, reloading, leaving a vehicle, power-ups,
+// melee attacks and grenades. Also counts the sprint of a player on foot outside multiplayer, and remembers
+// the target of a tracking weapon for five seconds after it is lost.
 // @retail 0x14f820
 void __stdcall player_apply_unit_action(long player_index, long unit_index, s_player_action *action)
 {
@@ -2516,10 +2548,7 @@ bool player_teleport_biped(long, long, point3f const *);
 struct s_cutscene_globals;
 extern s_cutscene_globals *g_cutscene_globals;
 
-/* data_datum_iterator_next (0x6b380), which retail inlines into players_update_respawn_countdown's first loop. The element's
-   address has a local of its own: retail computes it in a scratch register and copies it into the datum's register at
-   the end of the found arm, which keeps the address arithmetic out of the datum's range (the unit then outranks the
-   datum for the first callee-saved register). */
+/* Does the same as data_datum_iterator_next. The separate address is there to match the original's code. */
 static inline bool player_datum_iterator_next(s_data_datum_iterator *iterator)
 {
     s_record_pool *data = iterator->data;
@@ -2543,7 +2572,8 @@ static inline bool player_datum_iterator_next(s_data_datum_iterator *iterator)
     return datum != 0;
 }
 
-// Advances the cooperative respawn timer and tries to place missing players near a grounded teammate.
+// Counts down the cooperative respawn and, when nothing blocks it, spawns the missing players beside a
+// teammate who is not in the air. It stays pending until every missing player has a place.
 // @retail 0x14cdd0
 void players_update_respawn_countdown(void)
 {
@@ -2622,7 +2652,7 @@ struct s_damage_owner
 	short team;
 };
 
-/* a damage event (0x88 bytes) */
+/* The data of one act of damage (0x88 bytes). */
 struct s_damage_event
 {
 	long definition_index;
@@ -2693,9 +2723,11 @@ struct s_unit_damage_flags
 	word bit8 : 1;
 };
 
-/* each player's per-tick update. The expired-ticks arm ends with the body of rumble_reset_motor_levels (the
-   player's rumble entry cleared through one entry pointer): retail expands it there and calls it out
-   of line in the timer arm; with a call at both places our link inlines neither or both. */
+/* Updates every player late in the tick. A unit that stays outside the world for half a second dies, and a
+   player who blocks a teleporter is warned for three seconds and then damaged. The function also runs the
+   timers of the player, asks for a BSP switch when the unit is in a switch volume, and lets the player touch
+   nearby items. The rumble is cleared in place in one branch and by a call in the other to match the
+   original's code. */
 // @retail 0x14d8b0
 void players_late_update(void)
 {
@@ -2852,7 +2884,9 @@ void simulation_event_request_player_boot(long, long);
 void game_engine_boot_player(long);
 #include "main_globals.h"
 
-// Updates connections, spawns eligible players and applies valid input actions for the tick.
+// Runs the players for one tick: updates their connections, spawns those who may spawn (in random order in
+// multiplayer) and applies the input of each. A player without a unit can use the input to boot the teammate
+// who betrayed them.
 // @retail 0x14d3a0
 void __stdcall players_update_spawns_and_actions(byte const *input)
 {

@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): an entity set to a kind keeps it when
-// it already has that kind; kind 1 takes the shared object of that kind, and
-// kind 2 a new object (0x314710) built for the entity.
+// An entity can share a deactivator with other entities or track its own motion
+// to decide when it can stop simulating.
+
 #include "havok_reference.h"
 #include "havok_shared_deactivator.h"
 #include "havok_referenced_objects.h"
@@ -11,7 +11,6 @@ c_havok_shared_deactivator g_havok_shared_deactivator;
 
 class hkEntity;
 
-// the object an entity keeps for its kind, with the query of that kind
 class c_havok_deactivator_type : public c_havok_reference_counted
 {
 public:
@@ -24,13 +23,12 @@ public:
 	virtual long kind() { return 0; }
 };
 
-// the entity as the game's havok_body_set_deactivator sees it: it takes a reference to the new
-// object and drops the old one
+// The setter takes a reference to the replacement and releases the old deactivator.
 struct s_havok_body_deactivator_slot
 {
 	byte field_0[0x54];
 	c_havok_reference_counted *deactivator;
-	void havok_body_set_deactivator(c_havok_reference_counted *arg_0);
+	void havok_body_set_deactivator(c_havok_reference_counted *new_deactivator);
 };
 
 class c_havok_entity_deactivator_view : public s_havok_body_deactivator_slot
@@ -39,6 +37,8 @@ public:
 	void update(long value);
 };
 
+// A matching deactivator stays in place. Kind 1 uses the shared object, and kind 2 creates
+// a motion deactivator for this entity. Other values leave the selection unchanged.
 // @retail 0x311690
 void c_havok_entity_deactivator_view::update(long value)
 {

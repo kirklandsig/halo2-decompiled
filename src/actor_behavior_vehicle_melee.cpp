@@ -1,12 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
+/* The melee attack of a flying actor on a vehicle or on a target that sits in one (0x7c): the actor flies to
+   a point above the target and strikes when it is just over it. */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "actor_shared_records.h"
 #include <math.h>
 #include "actor_movement_goals.h"
 
-/* slot handler 0x7c (g_actor_behavior_vehicle_melee) */
-
+/* The state of the behavior. prop_index is the target; the times are game times. */
 struct s_slot_7c
 {
 	s_slot_header header;
@@ -20,9 +22,7 @@ struct s_slot_7c
 	byte unknown20[0x40 - 0x20];
 };
 
-/* the collision result this caller reserves: retail's object is 0x5c bytes with
-   its flag word at +0x24 (the shared declaration is 0x4c bytes, so the shared
-   declaration cannot describe this caller's output) */
+/* The result of a collision trace (s_collision_test_result), with the two fields used here. */
 struct s_melee_ground_hit
 {
 	byte unknown00[8];
@@ -32,7 +32,7 @@ struct s_melee_ground_hit
 	byte unknown26[0x5c - 0x26];
 };
 
-/* the prop state's position (actor_props.cpp) */
+/* The part of a prop's state used here. */
 struct s_prop_state_position
 {
 	long unknown00;
@@ -41,8 +41,7 @@ struct s_prop_state_position
 	long vehicle_index;
 };
 
-/* the object header (g_object_headers) as these callbacks read it: the object type
-   at +3 */
+/* An object's header in g_object_headers. Type 1 is a vehicle. */
 struct s_object_header_type_view
 {
 	byte unknown00[3];
@@ -51,7 +50,7 @@ struct s_object_header_type_view
 	byte *object;
 };
 
-/* (0, 0, -1), defined in vector_basis_and_quaternion.cpp */
+/* (0, 0, -1) */
 extern vector3f *g_real_math_down3d;
 
 real normalize2d(point2f *v);
@@ -91,7 +90,7 @@ PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 	return result;
 }
 
-// Tells whether the actor's unit has the two markers this attack needs.
+// Tells whether the model of the actor's unit has the two markers this attack needs.
 // @retail 0x1c0290
 bool actor_has_vehicle_melee_markers(long actor_index)
 {
@@ -115,15 +114,17 @@ bool actor_has_vehicle_melee_markers(long actor_index)
 	return result;
 }
 
-PRIVATE __forceinline real point2f_distance(point2f const *arg_0, point2f const *arg_1)
+PRIVATE __forceinline real point2f_distance(point2f const *a, point2f const *b)
 {
-	real local_0 = arg_0->x - arg_1->x;
-	real local_1 = arg_0->y - arg_1->y;
-	local_0 *= local_0;
-	return (real)sqrt(local_0 + local_1 * local_1);
+	real dx = a->x - b->x;
+	real dy = a->y - b->y;
+	dx *= dx;
+	return (real)sqrt(dx + dy * dy);
 }
 
-// Returns the priority for striking a target in a vehicle: in range, not too soon, and by chance.
+// Returns priority three when the target is a vehicle or sits in one, is in range, the last melee is long
+// enough ago (times[3]), and a random draw allows it. The range is measured over the ground. All limits are
+// the character's.
 // @retail 0x1c0300
 short __stdcall actor_behavior_vehicle_melee_priority(long actor_index)
 {
@@ -148,7 +149,9 @@ short __stdcall actor_behavior_vehicle_melee_priority(long actor_index)
 	return result;
 }
 
-// Ends when the target leaves its vehicle or gets away, or the attack takes too long.
+// Ends when the actor has another target, the target leaves its vehicle or gets out of range, the approach
+// takes longer than the character's limit, or the attack itself takes longer than 4 seconds. The behavior is
+// then not chosen again in the same decision. The volatile read matches the original's code.
 // @retail 0x1c04f0
 short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -161,8 +164,8 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 		s_prop_node_view *node = prop_node_get(actor->prop_index);
 		s_prop_state_position *prop = (s_prop_state_position *)prop_node_state(node);
 
-		long local_4 = actor->unit_index;
-		if (unit_animation_blocks_new_action(local_4))
+		long own_unit_index = actor->unit_index;
+		if (unit_animation_blocks_new_action(own_unit_index))
 		{
 			result = g_actor_behavior_result_continue;
 		}
@@ -175,9 +178,9 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 			result = g_actor_behavior_result_continue;
 			if (started)
 			{
-				int local_1 = g_game_time_globals->game_time;
-                long local_2 = game_seconds_to_ticks_round(4.0f);
-                if (local_1 - state->attack_start_time > local_2)
+				int now = g_game_time_globals->game_time;
+                long maximum_attack_ticks = game_seconds_to_ticks_round(4.0f);
+                if (now - state->attack_start_time > maximum_attack_ticks)
 				{
 					result = g_actor_behavior_result_none;
 				}
@@ -203,7 +206,9 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Moves the actor to a point above the target's vehicle and strikes when it is just over it.
+// Sends the actor to a point 2.5 units above the surface under the target, which is its vehicle if it sits in
+// one. Asks its unit to strike (request 0x1a) when it is within 2 units of the target over the ground and no
+// higher above it than the strike range.
 // @retail 0x1c0670
 bool __stdcall actor_behavior_vehicle_melee_move(long actor_index, s_slot *slot)
 {
@@ -273,7 +278,7 @@ bool __stdcall actor_behavior_vehicle_melee_move(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Notes the target and the time and resets the actor.
+// Notes the target and the time, and clears the actor's path and goal.
 // @retail 0x1c0430
 bool __stdcall actor_behavior_vehicle_melee_start(long actor_index, s_slot *slot)
 {
@@ -289,16 +294,17 @@ bool __stdcall actor_behavior_vehicle_melee_start(long actor_index, s_slot *slot
 	return true;
 }
 
-// Notes the time at which the actor's melee behavior ended, to space out the next one.
+// Notes the time at which the melee ended, to space out the next one. The behavior g_actor_behavior_melee
+// uses the same function.
 // @retail 0x1c04c0
 void __stdcall actor_behavior_melee_stop(long actor_index, s_slot *slot)
 {
 	actor_get(actor_index)->times[3] = g_game_time_globals->game_time;
 }
 
-PRIVATE __forceinline bool point2f_normalize_succeeds(point2f *arg_0)
+PRIVATE __forceinline bool point2f_normalize_succeeds(point2f *vector)
 {
-	return normalize2d(arg_0) > 0.0f;
+	return normalize2d(vector) > 0.0f;
 }
 
 PRIVATE __forceinline void actor_vehicle_melee_offset2d(point2f const *a, point2f const *b, point2f *out)
@@ -307,7 +313,8 @@ PRIVATE __forceinline void actor_vehicle_melee_offset2d(point2f const *a, point2
 	out->y = b->y - a->y;
 }
 
-// Sets the actor's attack control when over the target, else its rush flag when headed straight for it.
+// Requests an action of the unit (flag 0x2000) while the actor is over the target. On the way there it allows
+// the flight boost when the actor faces the target with a cosine above 0.9.
 // @retail 0x1c0a30
 void __stdcall actor_behavior_vehicle_melee_control(long actor_index, s_slot *slot)
 {
@@ -315,8 +322,8 @@ void __stdcall actor_behavior_vehicle_melee_control(long actor_index, s_slot *sl
 
 	if (state->is_within_horizontal_range)
 	{
-		s_actor_view *local_0 = actor_get(actor_index);
-		local_0->unit_action_requests = local_0->unit_action_requests | 0x2000;
+		s_actor_view *striking_actor = actor_get(actor_index);
+		striking_actor->unit_action_requests = striking_actor->unit_action_requests | 0x2000;
 	}
 	else
 	{
@@ -340,7 +347,7 @@ void __stdcall actor_behavior_vehicle_melee_control(long actor_index, s_slot *sl
 	}
 }
 
-// Clears the index the behavior keeps when what it refers to goes away.
+// Clears the target when that prop is removed. The retreat (0x3a) uses the same function for removed actors.
 // @retail 0x1c0b60
 void __stdcall actor_behavior_release_reference(long actor_index, s_slot *slot, long index)
 {

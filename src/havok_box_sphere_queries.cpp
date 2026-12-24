@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): passing a sphere and box query on,
-// and running it with the two sides swapped into a collector that only notes
-// whether there was a hit.
+// Havok (third-party physics library): the overlap tests of a sphere and a box in either order, and the
+// closest points of a box and a sphere. With the box first, the two sides are swapped and the results turned
+// back.
 #include "sphere_box_pair.h"
 #include "havok_reversed_collectors.h"
 #include "havok_reversed_cast.h"
@@ -11,16 +11,18 @@ class c_havok_sphere_box_overlap_collector;
 
 void __cdecl havok_sphere_box_penetrations(s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b, void const *input, c_havok_sphere_box_overlap_collector *collector);
 
+// passes each pair on to another collector with its two sides swapped back
 typedef c_havok_flip_body_pair_collector c_havok_box_sphere_swap_collector;
 
-// Reports the pair of the agent when the sphere and the box overlap.
+// Passes the pair to the collector when the sphere and the box overlap.
 // @retail 0x2f2500
 void c_havok_sphere_box_overlap::havok_sphere_box_agent_penetrations(s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b, void const *input, c_havok_sphere_box_overlap_collector *collector)
 {
 	havok_sphere_box_penetrations(a, b, input, collector);
 }
 
-// Runs the overlap test with the box and sphere swapped and reports the pair in its own order.
+// Passes the pair to the collector when the box and the sphere overlap. value is the address of the
+// collector.
 // @retail 0x2f2520
 void c_havok_sphere_box_overlap::havok_box_sphere_agent_penetrations(s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b, void const *input, long value)
 {
@@ -28,7 +30,7 @@ void c_havok_sphere_box_overlap::havok_box_sphere_agent_penetrations(s_havok_sph
 	havok_sphere_box_penetrations(b, a, input, (c_havok_sphere_box_overlap_collector *)&collector);
 }
 
-// Reports a box and a sphere that overlap, in that order, without keeping an agent.
+// The same test for a pair that has no agent.
 // @retail 0x2f2580
 void __cdecl havok_box_sphere_penetrations(s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b, void const *input, long value)
 {
@@ -36,7 +38,7 @@ void __cdecl havok_box_sphere_penetrations(s_havok_sphere_box_body const *a, s_h
 	havok_sphere_box_penetrations(b, a, input, (c_havok_sphere_box_overlap_collector *)&collector);
 }
 
-// the query with the two sides the other way round, its hits passed on as seen from the other side
+// Passes the contact of the box and the sphere to the collector when they are within the tolerance.
 // @retail 0x2f25e0
 void c_havok_box_sphere_agent::get_closest_points(void const *a, void const *b, void const *input, void *collector)
 {

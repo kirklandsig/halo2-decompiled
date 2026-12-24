@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): giving a reference-counted object's
-// block back to the allocator, with the size the object keeps at +4.
+// If construction of a Havok world fails, the matching delete operator returns its block
+// to the physics allocator using the size saved at offset 4.
 #include "physics_allocator.h"
 
 struct s_havok_world_allocation
@@ -10,7 +10,7 @@ struct s_havok_world_allocation
 	short reference_count;
 };
 
-// Returns the world block to the allocator using the size recorded on the object.
+// The world uses allocation tag 0x2a and records the block size in bytes.
 // @retail 0x311120
 void __cdecl havok_world_free_storage(s_havok_world_allocation *object)
 {

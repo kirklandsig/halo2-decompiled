@@ -1,5 +1,9 @@
-#include "base_definitions.h"
 // @flags /O2 /Gr
+/* The six cache files on the hard disk that maps are copied to: slot 0 holds the shared map, 1 the campaign
+   shared map, 2 the main menu, 3 a multiplayer map, and 4 and 5 campaign maps. Their paths, sizes and
+   headers, and the choice of the slot for a new copy. */
+
+#include "base_definitions.h"
 #include <string.h>
 #include "async.h"
 #include "map_tags_and_load_progress.h"
@@ -13,6 +17,8 @@ struct s_cache_file
 #include <stddef.h>
 #include "cache_file_table.h"
 
+// Returns the slot of a map that other maps depend on, or NONE: type 0 is the main menu, 1 the shared map and
+// 2 the campaign shared map. These are not the types of cache_file_choose_slot.
 // @retail 0x214c70
 long cache_file_slot_from_type(long type)
 {
@@ -33,6 +39,8 @@ long cache_file_slot_from_type(long type)
 	return result;
 }
 
+// Returns the cache file of a map that other maps depend on, or NULL. The types are those of the function
+// above.
 // @retail 0x214c30
 s_cache_file *cache_file_from_type(long type)
 {
@@ -46,6 +54,7 @@ s_cache_file *cache_file_from_type(long type)
 	return result;
 }
 
+/* the slots from first to last have files of size bytes */
 struct s_cache_file_limits
 {
 	long first;
@@ -80,7 +89,7 @@ static __forceinline s_cache_file_limits const *cache_file_limits_find(long inde
 	return result;
 }
 
-// The selection loop and other size checks inline this lookup.
+// Returns the size of the file of a slot, or 0.
 __forceinline long cache_file_size_limit(long index)
 {
 	long result = 0;
@@ -93,7 +102,7 @@ __forceinline long cache_file_size_limit(long index)
 	return result;
 }
 
-// The timestamp comparison calls this entry instead of inlining the lookup.
+// The same as cache_file_size_limit, but not inlined, to match the original's code.
 __declspec(noinline) long cache_file_size_limit_out_of_line(long index);
 
 // @retail 0x214c90
@@ -106,6 +115,7 @@ char const *g_map_slot_suffix = ".map";
 
 char *string_format_bounded(char *buffer, long maximum_count, char const *format, ...);
 
+// Writes the path of the file of a slot. Slots 0 and 1 are on drive z, the others on drive n.
 // @retail 0x214cc0
 void cache_file_path_from_slot(long index, char *path, long path_size)
 {
@@ -136,6 +146,7 @@ __forceinline s_cache_header *cache_file_get_header(s_cache_file *file)
 	return (s_cache_header *)file->header;
 }
 
+// Reads the map header of a slot's file and waits for it. Returns false if the header is not valid.
 // @retail 0x2149c0
 bool cache_file_header_read(long index)
 {
@@ -162,6 +173,7 @@ bool cache_file_header_read(long index)
 	return result;
 }
 
+/* the time when the map in a file was last used */
 __forceinline FILETIME const *cache_file_time(s_cache_file const *file)
 {
 	return (FILETIME const *)((byte const *)file + 0x150);
@@ -176,6 +188,9 @@ __forceinline FILETIME cache_file_current_time(void)
 
 __declspec(noinline) bool cache_file_slot_precedes(long first_index, long second_index);
 
+// Tells whether the second slot is a better choice to overwrite than the first. It is if its map was used
+// longer ago, if its file is larger, or if its time lies in the future. A first slot with a time in the
+// future stays the choice. An index of NONE is no slot, and any slot is better than that.
 // @retail 0x214ac0
 bool cache_file_slot_precedes(long first_index, long second_index)
 {
@@ -210,7 +225,9 @@ done:
 	return result;
 }
 
-
+// Chooses the slot that a new map is copied to, or NONE. Slots go by the type of the map: 0 campaign, 1
+// multiplayer, 2 main menu, 3 shared and 4 campaign shared. The file that the game reads now and files that
+// are too small are left out.
 // @retail 0x214b80
 long cache_file_choose_slot(short type, dword size)
 {

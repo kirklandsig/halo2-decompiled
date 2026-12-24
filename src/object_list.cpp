@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
-/* OBJECT_LIST.CPP: the object list (object_list.h): the objects whose
-   definition marks them as carrying other objects, kept in a game state
-   block of up to 32 */
+/* The list of the objects that carry others, such as moving platforms: up to 32 objects whose definition
+   marks them so, kept in the game state. */
 
 #include "object_dispatch.h"
 #include "crc.h"
@@ -11,7 +10,7 @@
 
 s_object_list_state *g_object_carrier_list;
 
-/* allocates the list's block from the game state */
+/* Takes the list's memory from the game state and adds its size to the checksum of the allocation sizes. */
 // @retail 0x109300
 void object_list_initialize(void)
 {
@@ -30,7 +29,7 @@ void object_list_dispose(void)
 	g_object_carrier_list = 0;
 }
 
-/* empties the list for a new map */
+/* Empties the list for a new map. */
 // @retail 0x109360
 void object_list_initialize_for_new_map(void)
 {
@@ -44,8 +43,7 @@ void object_list_dispose_from_old_map(void)
 	g_object_carrier_list->locked = false;
 }
 
-/* adds an object whose definition carries objects to the list, while there
-   is room */
+/* Adds an object to the list if its definition says that it carries others and there is room. */
 // @retail 0x109390
 void object_list_insert(long object_index)
 {
@@ -66,7 +64,8 @@ void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 void object_wake_with_parents(long object_index);
 void biped_on_platform_removed(long object_index);
 
-/* takes an object out of the list and lets go of the objects it carried */
+/* Takes an object out of the list and wakes the weapons, equipment, garbage and bipeds it carried. The last
+   object of the list fills the gap. */
 // @retail 0x109400
 void __stdcall object_list_erase(long object_index)
 {

@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): setting an object from a description,
-// as a free function.
+// The description callback updates a shape list's user value and collision filters in place.
 
 struct s_havok_shape_filter_entry
 {
@@ -23,10 +22,10 @@ public:
 	s_havok_shape_filter_entry *entries;
 	int count;
 
-	void havok_shape_list_apply_filters(s_havok_shape_list_settings const *arg_0);
+	void havok_shape_list_apply_filters(s_havok_shape_list_settings const *description);
 };
 
-// Sets the user value and copies filters when the description has one filter per child.
+// The child shapes stay in place. Filters change only if the description supplies one per child.
 // @retail 0x2fde20
 void __cdecl havok_shape_list_apply_description(c_havok_shape_list_filters *object, s_havok_shape_list_settings const *description)
 {

@@ -1,16 +1,16 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): returns its third argument offset
-// by 0x80 bytes; the first two arguments are unused. And the constructor of
-// the object whose vtable (0x4151b0) holds it.
+// Fixed motion keeps a body stationary while reserving a full record in the physics solver.
 #include "havok_motion_accessors.h"
 
+// The virtual table at 0x4151b0 uses read_state to skip the 128-byte result.
+// Neither the time step nor the scale affects the next position.
 // @retail 0x31a6a0
 char const *c_havok_fixed_motion::next_result(s_havok_motion_step const *, float, char const *base)
 {
     return base + 0x80;
 }
 
-// Keeps a body stationary and supplies zero velocities and inverse inertia to the solver.
+// Zero inverse mass and inverse inertia keep impulses from changing the motion.
 // @retail 0x31a6b0
 c_havok_fixed_motion::c_havok_fixed_motion(void const *position, void const *orientation)
 	: c_havok_keyframed_motion(position, orientation)

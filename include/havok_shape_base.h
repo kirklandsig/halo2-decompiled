@@ -1,12 +1,12 @@
+// Havok shapes store a user value at offset 8 after the reference count.
+// Rounded shapes also carry a radius. The rounded base has its virtual table at 0x455388.
+
 #ifndef HAVOK_SHAPE_BASE_H
 #define HAVOK_SHAPE_BASE_H
-// Havok (third-party physics library): reference-counted objects with a user
-// value at +8: a radius-carrying kind (vtable 0x455388) and two of its
-// derived kinds, and a kind that places a child object by a transform.
 #include "havok_referenced_objects.h"
 #include <xmmintrin.h>
 
-// the start of every kind's description
+// Each shape description begins with the user value.
 struct s_havok_shape_description_header
 {
 	long user_value;

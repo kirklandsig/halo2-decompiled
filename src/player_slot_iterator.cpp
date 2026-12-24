@@ -1,11 +1,10 @@
 // @flags /O1 /Ob2 /arch:SSE /Gr
-/* PLAYER_SLOT_ITERATOR.CPP: stepping through the four local player slots
-   (player_slots.h) */
+/* The step from one of the four local player slots to the next. */
 
 #include "base_definitions.h"
 #include "ui_widget_base.h"
 
-/* the slot after this one: 0 after NONE, NONE after the last */
+/* Returns the slot after a slot: the first after NONE, and NONE after the last. */
 // @retail 0x190262
 long player_slot_iterate_next(long index)
 {

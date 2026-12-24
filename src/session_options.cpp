@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* SESSION_OPTIONS.CPP: game session options (validate, compare, initialize) */
+/* The game checks the map, rules and roster before starting a session.
+   A local game builds its roster from up to four controllers. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -27,9 +28,9 @@ static inline dword string_length_bounded(const char *string, dword maximum_leng
 	return length;
 }
 
-/* whether a session's options are consistent: the header fields in range,
-   distinct machines, valid and distinct players on known machines, and a
-   player count the session type allows */
+/* Machines and active player IDs must be unique. A player who has left still counts toward
+   the session's player limit but must have an empty machine address. All other active
+   players must belong to a machine in the roster. */
 // @retail 0x138180
 bool __stdcall session_options_are_valid(const s_session_options *options)
 {
@@ -126,7 +127,8 @@ bool __stdcall session_options_are_valid(const s_session_options *options)
 	return result;
 }
 
-// Tells whether two options have the same map, type, tick rate, local players and type specific settings.
+// Two games must agree on the map, session type, tick rate and occupied local player indices.
+// Campaign games also compare difficulty and co-op play. Multiplayer games compare the rules.
 // @retail 0x1384a0
 bool __stdcall session_options_match(const s_session_options *a, const s_session_options *b)
 {
@@ -167,7 +169,7 @@ bool __stdcall session_options_match(const s_session_options *a, const s_session
 	return false;
 }
 
-// Compares two controller indices for sorting, with empty ones last.
+// Empty slots sort last even though NONE is less than any controller index.
 // @retail 0x138600
 int __cdecl controller_index_compare(const void *a, const void *b)
 {
@@ -198,7 +200,8 @@ static inline long controller_index_next(long index)
 	return next;
 }
 
-// Fills in the local machine and the given number of players, connected controllers first.
+// The game picks connected controllers first and fills any remaining places with unused indices.
+// It sorts the chosen indices before assigning players to slots on the local machine.
 // @retail 0x138640
 void __stdcall session_options_add_local_players(long count, s_session_options *options)
 {

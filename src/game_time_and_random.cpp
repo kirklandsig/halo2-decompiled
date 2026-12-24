@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* GAME_TIME_AND_RANDOM.CPP: the global random seed, random unit vectors and the game
-time globals */
+/* The clock of the game, which turns the real time of each frame into whole ticks and can run slower or
+   faster, and the random numbers: the seeds, the random directions and the spread around a direction. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -13,6 +13,7 @@ time globals */
 #include "normalize3d.h"
 #include "vector_products.h"
 
+/* directions spread over the whole sphere, from which random_unit_vector picks */
 vector3f g_random_unit_vector_table[1026] =
 {
 	{ { 0.0f, 0.0f, 1.0f } },
@@ -1043,6 +1044,9 @@ vector3f g_random_unit_vector_table[1026] =
 	{ { 0.994937003f, 0.0710669979f, -0.0710669979f } }
 };
 
+// Makes the two seeds in the game state. deterministic_seed always starts with the same number, as the
+// machines of a network game must draw the same numbers from it at every tick. seed starts with a number that
+// differs each time.
 // @retail 0x146240
 void random_initialize(void)
 {
@@ -1056,7 +1060,7 @@ void random_initialize(void)
 	g_random_seeds->seed = seed ^ time_seed;
 }
 
-// Combines the current time, system tick count and a random number into a seed.
+// Makes a seed that differs each time, from the time, the system's tick count and a random number.
 // @retail 0x1462b0
 dword random_seed_generate(void)
 {
@@ -1065,6 +1069,7 @@ dword random_seed_generate(void)
 	return seed;
 }
 
+// Picks a random direction from g_random_unit_vector_table and moves the seed on.
 // @retail 0x1462e0
 vector3f *random_unit_vector(dword *seed, vector3f *result)
 {
@@ -1074,10 +1079,11 @@ vector3f *random_unit_vector(dword *seed, vector3f *result)
 	return result;
 }
 
+// Turns a vector around an axis of length 1 by the angle with this sine and cosine, counterclockwise when
+// seen from the tip of the axis.
 PRIVATE inline void vector3d_apply_axis_rotation(vector3f *v, vector3f const *axis, real sine, real cosine)
 {
-	/* i, j, k: 0x146320 matches with any spelling of this sum, actor_sample_clear_direction only when j is read
-   ahead of k */
+	/* The order of this sum matches the original's code. */
 	real dot = v->i * axis->i + v->j * axis->j + v->k * axis->k;
 	real versine = 1.f - cosine;
 	real projection = dot * versine;
@@ -1089,6 +1095,8 @@ PRIVATE inline void vector3d_apply_axis_rotation(vector3f *v, vector3f const *ax
 	v->k = v->k * cosine + projection * axis->k - cross_k * sine;
 }
 
+// Turns forward by a random angle between min_angle and max_angle, in radians, to a random side. The result
+// may be the same vector as forward.
 // @retail 0x146320
 void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result)
 {
@@ -1118,6 +1126,7 @@ void game_time_globals_allocate(void)
 	memset(globals, 0, sizeof(s_game_time_globals));
 }
 
+// Starts the clock for a new map, at tick 0 and the normal speed.
 // @retail 0x1465b0
 void game_time_globals_initialize(void)
 {
@@ -1142,6 +1151,7 @@ void game_time_stop(void)
 	}
 }
 
+// Returns the game time in seconds, or 0 when the clock does not run.
 // @retail 0x146630
 real game_time_get_seconds(void)
 {
@@ -1161,6 +1171,7 @@ long game_time_clock_tick_count(void)
 	return g_game_time_globals->game_time;
 }
 
+/* Returns the ticks in a second of game time at a speed, to the nearest whole number. */
 static inline long game_time_speed_to_ticks(s_game_options_view *options, real speed)
 {
 	real ticks = (real)options->ticks_per_second / speed;
@@ -1174,7 +1185,8 @@ static inline long game_time_speed_to_ticks(s_game_options_view *options, real s
 	return result;
 }
 
-/* sets the game speed: the ticks per second follow from it */
+/* Sets the speed of the game, at least 0.01. The number of ticks in a real second stays the same; at a higher
+   speed each tick is longer, so that a second of game time has fewer of them. */
 static __forceinline void game_time_apply_speed(real speed)
 {
 	s_game_options_view *options = g_current_game_options;
@@ -1187,7 +1199,7 @@ static __forceinline void game_time_apply_speed(real speed)
 	globals->scale = (real)options->ticks_per_second / (real)ticks;
 }
 
-/* the fields of the game options and the g_cutscene_globals state read here */
+/* the fields of the game options that are read here */
 struct s_game_time_options_view
 {
 	byte unknown00[0xc];
@@ -1196,6 +1208,7 @@ struct s_game_time_options_view
 	bool is_running;
 };
 
+/* the start of g_cutscene_globals; unlimited is set while a cutscene plays */
 struct s_game_tick_limit_view
 {
 	byte unknown00[5];
@@ -1208,14 +1221,15 @@ extern s_cutscene_globals *g_cutscene_globals;
 #include "slot_handler.h"
 static __forceinline long real_to_long(real value);
 
-/* the number of ticks the network simulation allows (sets synchronous) */
+/* the number of ticks the network allows now; synchronous tells that they wait in a queue, sent by another
+   machine */
 long simulation_get_available_ticks(bool *synchronous);
 PRIVATE void game_time_set_speed_internal(real speed);
 
-/* advances the game time by a frame: the speed ramp, then the whole ticks
-   due, the fraction carried to the next frame */
-// Each case that lets the candidate through takes the count itself: retail's asynchronous compare jumps into the
-// synchronous chain's last branch, two copies of that assignment merged with the branch ahead of them.
+// Turns the real time of a frame, in seconds, into the ticks to run now and the game time they stand for. It
+// first moves a timed change of the speed on. The part of a tick that is left over waits for the next frame.
+// A frame runs at most 2 ticks, or up to 10 at a higher speed, except in a cutscene or when the ticks come
+// from another machine; time beyond a limit is lost. Both results may be NULL.
 // @retail 0x146660
 void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 {
@@ -1254,7 +1268,7 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 				unlimited = true;
 			}
 			long mode = options->mode;
-			/* modes 2 to 5 run on the network's ticks (the test game_mode_uses_network makes) */
+			/* The modes 2 to 5 use the network, as in game_mode_uses_network. */
 			bool networked = false;
 			if (mode >= 2 && mode <= 5)
 			{
@@ -1282,7 +1296,8 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 			elapsed_seconds = globals->scale * seconds;
 			ticks_elapsed = (real)globals->ticks_per_second * elapsed_seconds + globals->leftover_ticks;
 			long candidate_ticks = real_truncate(ticks_elapsed);
-			/* a synchronous game runs the candidate only when it is one tick short of the network's count */
+			/* With a queue, the ticks of the clock count only when they are one less than the ticks in the queue;
+			   else the whole queue runs. The repeated tests and assignments match the original's code. */
 			bool limited = true;
 			if (synchronous)
 			{
@@ -1335,7 +1350,9 @@ long game_time_is_paused(void)
 
 PRIVATE void game_time_set_speed_internal(real speed);
 
-// Clamps both speeds and applies the target immediately or starts a timed change from the initial speed.
+// Changes the speed of the game evenly from initial_speed to speed, over duration seconds of real time. Both
+// are kept between 0.2 and 5. Without a duration the speed changes at once, but a timed change that still
+// runs is not stopped and sets the speed again at the next frame.
 // @retail 0x146860
 void game_time_clock_blend_rates(real initial_speed, real speed, real duration)
 {

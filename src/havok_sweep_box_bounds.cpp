@@ -1,21 +1,23 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a size from a count of 24-byte
-// entries after a 0x24-byte header.
+// The sweep converts stored endpoint values back to world bounds and computes the space
+// needed for the non-cell entries.
+
 #include "havok_axis_sweep.h"
 
+// The size includes a 0x24-byte header and 24 bytes per element excluding grid cells.
 // @retail 0x2e0000
 long c_havok_sweep_size_view::entry_total() const
 {
 	return (element_count - cells_used) * 24 + 0x24;
 }
 
-// Computes the world bounds of a box from the values of its six endpoints.
 // @retail 0x2e0020
 void c_havok_axis_sweep::havok_sweep_get_box_bounds(s_havok_sweep_box const *element, s_havok_sweep_bounds *bounds)
 {
 	__m128 corner;
 #if GAME_BUILD
-	typedef double s_havok_sweep_inverse_scale; /* retail keeps the first two inverses on the float unit */
+	// The PC build uses double precision to match the x and y reciprocals held in FPU registers.
+	typedef double s_havok_sweep_inverse_scale;
 #else
 	typedef float s_havok_sweep_inverse_scale;
 #endif

@@ -1,4 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
+// Draws the motion sensor. The blips go into a small image of 64 by 64 pixels, the pulse and the mask are
+// drawn over them, and the finished image is drawn on the screen.
 #include "shader_storage.h"
 #include "render_state_cache.h"
 #include "view_context_storage.h"
@@ -11,48 +13,53 @@
 
 struct s_bitmap_view;
 struct s_bitmap_element;
-D3DTexture *bitmap_request_texture(s_bitmap_view *arg_0, real arg_1);
-bool texture_stage_bind_bitmap(short arg_0, s_bitmap_element *arg_1, real arg_2);
-void surface_select_with_viewport(short arg_0, short arg_1, bool arg_2);
-dword vertex_shader_select_global(long arg_0);
-void __stdcall vertex_shader_apply(void *arg_0);
-void combiner_program_set(D3DPIXELSHADERDEF const *arg_0);
+D3DTexture *bitmap_request_texture(s_bitmap_view *bitmap, real priority);
+bool texture_stage_bind_bitmap(short stage, s_bitmap_element *bitmap, real priority);
+void surface_select_with_viewport(short index, short element, bool use_depth);
+dword vertex_shader_select_global(long index);
+void __stdcall vertex_shader_apply(void *memory);
+void combiner_program_set(D3DPIXELSHADERDEF const *program);
 extern long g_render_main_target_index;
 extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
-#if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
+#if !GAME_BUILD // in the PC version render_state_cache.h makes these entries of its table
 extern dword g_render_state_depth_function;
+
 #endif
+
+/* True if the bitmaps of the blips were loaded when the image was started; else the sensor is not drawn. */
 byte g_motion_sensor_blips_ready;
+
 #include "texture_stage_storage.h"
 #include "texture_stage_dimensions.h"
-D3DTexture *bitmap_get_texture_wait(s_bitmap_view *arg_0, real arg_1);
+D3DTexture *bitmap_get_texture_wait(s_bitmap_view *bitmap, real priority);
 void texture_stages_apply(void);
-void texture_stage_bind_render_target(short arg_0, short arg_1);
-void device_state_write_cached(D3DRENDERSTATETYPE arg_0, dword arg_1);
-void texture_stage_state_write_direct(dword arg_0, D3DTEXTURESTAGESTATETYPE arg_1, dword arg_2);
-real new_hud_get_opacity(long arg_0);
+void texture_stage_bind_render_target(short stage, short index);
+void device_state_write_cached(D3DRENDERSTATETYPE state, dword value);
+void texture_stage_state_write_direct(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
+real new_hud_get_opacity(long user_index);
 extern long g_render_player_view_count;
 
-/* the tag index of one of the global interface tag references (src/interface.cpp) */
+/* Gets one of the interface tags that the globals list (interface.cpp). The motion sensor uses 7 for the
+   pulse, 8 for the mask, 12 for a normal blip and 13 for a blip that pulses. */
 long interface_globals_tag_at(short index);
 
-PRIVATE __forceinline s_bitmap_view *bitmap_tag_get_first_bitmap(long arg_0)
+PRIVATE __forceinline s_bitmap_view *bitmap_tag_get_first_bitmap(long tag_index)
 {
-	byte *local_0 = g_tag_instances[arg_0 & 0xffff].bytes;
-	s_bitmap_view *local_1 = NULL;
-	if (local_0 && *(long *)(local_0 + 0x44) > 0)
+	byte *bitmap_group = g_tag_instances[tag_index & 0xffff].bytes;
+	s_bitmap_view *first_bitmap = NULL;
+	if (bitmap_group && *(long *)(bitmap_group + 0x44) > 0)
 	{
-		local_1 = *(s_bitmap_view **)(local_0 + 0x48);
+		first_bitmap = *(s_bitmap_view **)(bitmap_group + 0x48);
 	}
-	return local_1;
+	return first_bitmap;
 }
 
-PRIVATE __forceinline void vertex_color_set_scaled(real arg_0, color3f const *arg_1)
+PRIVATE __forceinline void vertex_color_set_scaled(real scale, color3f const *color)
 {
-	real local_0 = arg_1->blue * arg_0;
-	real local_1 = arg_1->green * arg_0;
-	real local_2 = arg_1->red * arg_0;
-	D3DDevice_SetVertexData4f(5, local_2, local_1, local_0, 1.f);
+	real scaled_blue = color->blue * scale;
+	real scaled_green = color->green * scale;
+	real scaled_red = color->red * scale;
+	D3DDevice_SetVertexData4f(5, scaled_red, scaled_green, scaled_blue, 1.f);
 }
 
 #include "frame_storage.h"
@@ -64,12 +71,17 @@ void render_target_clear_full_screen(void);
 void __stdcall render_depth_planes_apply(real x, real y);
 
 #include <stddef.h>
+
+/* The pixel shader definition by the address of its first field. Written this way to match the original's
+   code. */
 typedef char assert_254200_offset[(offsetof(D3DPIXELSHADERDEF, PSAlphaInputs) == 0) ? 1 : -1];
 #define motion_sensor_blip_shader_base (&g_render_pixel_shader_definition.PSAlphaInputs)
 
 __declspec(noinline) void motion_sensor_begin_blips(void);
 
-// Clears the motion sensor's render target and sets the states its blips are drawn with.
+// Starts the image of the sensor: clears its render target and sets the states for the blips, whose colors
+// add up. If a bitmap of the blips is not loaded yet, g_motion_sensor_blips_ready stays false and nothing is
+// drawn.
 // @retail 0x254200
 void motion_sensor_begin_blips(void)
 {
@@ -127,56 +139,59 @@ void motion_sensor_begin_blips(void)
 
 #undef motion_sensor_blip_shader_base
 
-// Draws one blip as a textured square with its size, intensity and color.
+// Draws one blip as a square around a point of the sensor's image. scale dims the color, the square's sides
+// are four times size long, and pulse selects the bitmap of a blip that pulses.
 // @retail 0x254490
-void __stdcall motion_sensor_draw_blip_quad(point2f const *arg_0, real arg_1, real arg_2, color3f const *arg_3, bool arg_4)
+void __stdcall motion_sensor_draw_blip_quad(point2f const *point, real scale, real size, color3f const *color, bool pulse)
 {
-	s_bitmap_view *local_0 = bitmap_tag_get_first_bitmap(interface_globals_tag_at(12));
-	s_bitmap_view *local_1 = bitmap_tag_get_first_bitmap(interface_globals_tag_at(13));
-	if (bitmap_request_texture(local_0, 0.f) && bitmap_request_texture(local_1, 0.f))
+	s_bitmap_view *normal_bitmap = bitmap_tag_get_first_bitmap(interface_globals_tag_at(12));
+	s_bitmap_view *pulse_bitmap = bitmap_tag_get_first_bitmap(interface_globals_tag_at(13));
+	if (bitmap_request_texture(normal_bitmap, 0.f) && bitmap_request_texture(pulse_bitmap, 0.f))
 	{
-		s_bitmap_view *local_2 = arg_4 ? local_1 : local_0;
-		if (local_2)
+		s_bitmap_view *bitmap = pulse ? pulse_bitmap : normal_bitmap;
+		if (bitmap)
 		{
-			g_texture_stage_storage.textures[1][0] = bitmap_get_texture_wait(local_2, 0.f);
-			long local_8 = *(short *)((byte *)local_2 + 6);
-			long local_9 = *(short *)((byte *)local_2 + 4);
-			g_texture_stage_dimensions.width[0] = local_9;
-			g_texture_stage_dimensions.height[0] = local_8;
+			g_texture_stage_storage.textures[1][0] = bitmap_get_texture_wait(bitmap, 0.f);
+			long bitmap_height = *(short *)((byte *)bitmap + 6);
+			long bitmap_width = *(short *)((byte *)bitmap + 4);
+			g_texture_stage_dimensions.width[0] = bitmap_width;
+			g_texture_stage_dimensions.height[0] = bitmap_height;
 		}
 		if (g_motion_sensor_blips_ready)
 		{
-			real local_4 = arg_2 * 2.f;
-			point2f local_3 = *arg_0;
+			real half_side = size * 2.f;
+			point2f center = *point;
 			texture_stages_apply();
 			vertex_shader_apply(g_shader_storage.binding_cache);
 			device_state_write_cached(D3DRS_CULLMODE, 0);
 			device_state_write_cached(D3DRS_ZBIAS, 0);
 			D3DDevice::Begin(D3DPT_TRIANGLEFAN);
-			vertex_color_set_scaled(arg_1, arg_3);
+			vertex_color_set_scaled(scale, color);
 			static short const uv[4][2] = { {0, 0}, {1, 0}, {1, 1}, {0, 1} };
 			D3DDevice::SetVertexData2s(1, uv[0][0], uv[0][1]);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, local_3.x - local_4, local_3.y + local_4, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, center.x - half_side, center.y + half_side, 16777215.f, 16777215.f);
 			D3DDevice::SetVertexData2s(1, uv[1][0], uv[1][1]);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, local_3.x + local_4, local_3.y + local_4, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, center.x + half_side, center.y + half_side, 16777215.f, 16777215.f);
 			D3DDevice::SetVertexData2s(1, uv[2][0], uv[2][1]);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, local_3.x + local_4, local_3.y - local_4, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, center.x + half_side, center.y - half_side, 16777215.f, 16777215.f);
 			D3DDevice::SetVertexData2s(1, uv[3][0], uv[3][1]);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, local_3.x - local_4, local_3.y - local_4, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, center.x - half_side, center.y - half_side, 16777215.f, 16777215.f);
 			D3DDevice_End();
 		}
 	}
 }
 
-// Adds the sweep and the mask to the drawn blips, then draws the sensor on the screen at its center.
+// Draws the pulse, in the player's marker color, and the mask over the blips, then the finished image on the
+// screen around center, with the opacity of the HUD. A larger scale makes the pulse smaller. The image is 84
+// pixels wide on the screen, or 64 when the screen is split.
 // @retail 0x2548f0
-void __stdcall motion_sensor_finish_and_composite(point2f const *arg_0, real arg_1)
+void __stdcall motion_sensor_finish_and_composite(point2f const *center, real scale)
 {
-	s_bitmap_view *local_0 = bitmap_tag_get_first_bitmap(interface_globals_tag_at(7));
-	s_bitmap_view *local_1 = bitmap_tag_get_first_bitmap(interface_globals_tag_at(8));
+	s_bitmap_view *pulse_bitmap = bitmap_tag_get_first_bitmap(interface_globals_tag_at(7));
+	s_bitmap_view *mask_bitmap = bitmap_tag_get_first_bitmap(interface_globals_tag_at(8));
 	if (g_motion_sensor_blips_ready)
 	{
-		if (bitmap_request_texture(local_0, 0.f) && bitmap_request_texture(local_1, 0.f))
+		if (bitmap_request_texture(pulse_bitmap, 0.f) && bitmap_request_texture(mask_bitmap, 0.f))
 		{
 			device_state_write_cached(D3DRS_CULLMODE, 0x901);
 			device_state_write_cached(D3DRS_COLORWRITEENABLE, 0x10101);
@@ -185,7 +200,7 @@ void __stdcall motion_sensor_finish_and_composite(point2f const *arg_0, real arg
 			device_state_write_cached(D3DRS_ALPHATESTENABLE, 0);
 			device_state_write_cached(D3DRS_ZFUNC, 0x207);
 			device_state_write_cached(D3DRS_ZBIAS, 0);
-			texture_stage_bind_bitmap(0, (s_bitmap_element *)local_0, 0.f);
+			texture_stage_bind_bitmap(0, (s_bitmap_element *)pulse_bitmap, 0.f);
 			sampler_state_write(0, D3DTSS_ADDRESSU, 4);
 			sampler_state_write(0, D3DTSS_ADDRESSV, 4);
 			sampler_state_write(0, D3DTSS_BORDERCOLOR, 0x46000000);
@@ -216,17 +231,21 @@ void __stdcall motion_sensor_finish_and_composite(point2f const *arg_0, real arg
 			D3DDevice::Begin(D3DPT_TRIANGLEFAN);
 			D3DDevice_SetVertexData4f(5, color->red, color->green, color->blue, 1.f);
 			static point2f const corners[4] = { { 0.f, 0.f }, { 64.f, 0.f }, { 64.f, 64.f }, { 0.f, 64.f } };
-			D3DDevice::SetVertexData2f(1, arg_1 * 0.5f + 0.5f, 0.5f - arg_1 * 0.5f);
+			D3DDevice::SetVertexData2f(1, scale * 0.5f + 0.5f, 0.5f - scale * 0.5f);
 			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[0].x, corners[0].y, 16777215.f, 16777215.f);
-			D3DDevice::SetVertexData2f(1, 0.5f - arg_1 * 0.5f, 0.5f - arg_1 * 0.5f);
+			D3DDevice::SetVertexData2f(1, 0.5f - scale * 0.5f, 0.5f - scale * 0.5f);
 			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[1].x, corners[1].y, 16777215.f, 16777215.f);
+			// The inline_depth lines select which device calls are expanded in place, to match the original's
+			// code.
 			#pragma inline_depth(0)
-			D3DDevice_SetVertexData2f(1, 0.5f - arg_1 * 0.5f, arg_1 * 0.5f + 0.5f);
+			D3DDevice_SetVertexData2f(1, 0.5f - scale * 0.5f, scale * 0.5f + 0.5f);
 			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[2].x, corners[2].y, 16777215.f, 16777215.f);
-			D3DDevice_SetVertexData2f(1, arg_1 * 0.5f + 0.5f, arg_1 * 0.5f + 0.5f);
+			D3DDevice_SetVertexData2f(1, scale * 0.5f + 0.5f, scale * 0.5f + 0.5f);
 			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[3].x, corners[3].y, 16777215.f, 16777215.f);
 			D3DDevice_End();
-			texture_stage_bind_bitmap(0, (s_bitmap_element *)local_1, 0.f);
+
+			// The mask's alpha dims what is drawn so far.
+			texture_stage_bind_bitmap(0, (s_bitmap_element *)mask_bitmap, 0.f);
 			device_state_write_cached(D3DRS_SRCBLEND, 0);
 			device_state_write_cached(D3DRS_DESTBLEND, 0x302);
 #pragma inline_depth()
@@ -249,6 +268,8 @@ void __stdcall motion_sensor_finish_and_composite(point2f const *arg_0, real arg
 			D3DDevice_SetVertexData2f(1, 1.f, 1.f);
 			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[3].x, corners[3].y, 16777215.f, 16777215.f);
 			D3DDevice_End();
+
+			// The finished image is drawn on the screen.
 			surface_select_with_viewport((short)g_render_main_target_index, 0, true);
 			texture_stage_bind_render_target(0, 0x1d);
 			texture_stage_state_write_direct(0, D3DTSS_ADDRESSU, 3);
@@ -266,9 +287,9 @@ void __stdcall motion_sensor_finish_and_composite(point2f const *arg_0, real arg
 			texture_stage_state_write_direct(0, D3DTSS_ALPHAKILL, 0);
 			device_state_write_cached(D3DRS_SRCBLEND, 1);
 			device_state_write_cached(D3DRS_DESTBLEND, 0x303);
-			byte local_6 = (byte)(long)(new_hud_get_opacity(g_render_view_storage.view_context.local_user) * 255.f);
+			byte opacity = (byte)(long)(new_hud_get_opacity(g_render_view_storage.view_context.local_user) * 255.f);
 			memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
-			g_render_pixel_shader_definition.PSConstant0[0] = D3DCOLOR_ARGB(local_6, local_6, local_6, local_6);
+			g_render_pixel_shader_definition.PSConstant0[0] = D3DCOLOR_ARGB(opacity, opacity, opacity, opacity);
 			g_render_pixel_shader_definition.PSTextureModes = 1;
 			g_render_pixel_shader_definition.PSCombinerCount = 1;
 			g_render_pixel_shader_definition.PSRGBInputs[0] = 0x8010000;
@@ -279,19 +300,19 @@ void __stdcall motion_sensor_finish_and_composite(point2f const *arg_0, real arg
 			g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 8;
 			g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1800;
 			combiner_program_set(&g_render_pixel_shader_definition);
-			real local_7 = g_render_player_view_count > 1 ? 32.f : 42.f;
-			real const *point_x = &arg_0->x;
-			real const *point_y = &arg_0->y;
+			real half_size = g_render_player_view_count > 1 ? 32.f : 42.f;
+			real const *point_x = &center->x;
+			real const *point_y = &center->y;
 			texture_stages_apply();
 			D3DDevice_Begin(D3DPT_TRIANGLEFAN);
 			D3DDevice_SetVertexData2s(1, 0, 0);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, *point_x - local_7, *point_y - local_7, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, *point_x - half_size, *point_y - half_size, 16777215.f, 16777215.f);
 			D3DDevice_SetVertexData2s(1, 1, 0);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, *point_x + local_7, *point_y - local_7, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, *point_x + half_size, *point_y - half_size, 16777215.f, 16777215.f);
 			D3DDevice_SetVertexData2s(1, 1, 1);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, *point_x + local_7, *point_y + local_7, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, *point_x + half_size, *point_y + half_size, 16777215.f, 16777215.f);
 			D3DDevice_SetVertexData2s(1, 0, 1);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, *point_x - local_7, *point_y + local_7, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, *point_x - half_size, *point_y + half_size, 16777215.f, 16777215.f);
 			D3DDevice_End();
 			#pragma inline_depth(255)
 		}

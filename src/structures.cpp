@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* STRUCTURES.CPP: queries of the structure bsp's render geometry: the
-   lightmap triangle under a collision point */
+/* Finds the triangle of the level's or of an object's visible geometry at the point of a collision, and the
+   place of the point in it, so that the baked lighting there can be sampled (object_surface_lighting.cpp). */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -14,8 +14,8 @@ short scenery_get_lightmap_policy(long object_index);
 bool object_get_lightmap_models(long object_index, long *render_index, long *animation_index);
 extern vector3f *g_real_math_down3d;
 
-/* a range of a section's triangles: the cluster (or instance definition)
-   it is in, and its first triangle reference (8 bytes) */
+/* The triangles that cover one part of the collision geometry: count triangle references from first on, in
+   the geometry of the cluster. A collision gives the index of its range. */
 struct s_structure_surface_range
 {
 	short cluster_index;
@@ -23,8 +23,7 @@ struct s_structure_surface_range
 	long first;
 };
 
-/* a triangle reference: its first index in the section's strip, its
-   lightmap part, and its collision surface (8 bytes) */
+/* a triangle: its first index in the section's strip, its part of the lightmap and its collision surface */
 struct s_structure_triangle_reference
 {
 	word first_index;
@@ -32,7 +31,7 @@ struct s_structure_triangle_reference
 	long surface_index;
 };
 
-/* a collision bsp's surfaces, as read here: the plane first (8 bytes) */
+/* a surface of a collision bsp, of which only the plane is read here */
 struct s_structure_collision_surface
 {
 	short plane_index;
@@ -46,8 +45,7 @@ struct s_structure_collision_bsp
 	byte unknown08[0x40 - 0x08];
 };
 
-/* a section's vertices: the count and the data, at an offset in the
-   section's block (0x20 bytes) */
+/* the vertices of a section, which start at offset in data */
 struct s_structure_vertex_block
 {
 	word unknown00;
@@ -58,8 +56,8 @@ struct s_structure_vertex_block
 	byte unknown10[0x20 - 0x10];
 };
 
-/* a section of render geometry (0x44 bytes): its parts (the list
-   geometry_part_list_find_index searches), its strip indices and its vertices */
+/* A section of visible geometry: its parts, its strip indices and its vertices. geometry_part_list_find_index
+   reads its start as a list of parts. */
 struct s_structure_section
 {
 	long part_count;
@@ -73,8 +71,8 @@ struct s_structure_section
 	byte unknown40[4];
 };
 
-/* a cluster (0xb0 bytes) and an instanced geometry definition (0xc8 bytes)
-   both start their geometry the same way */
+/* A cluster and a definition of instanced geometry both keep their geometry in the same way:
+   section_cache_info is the block of the cache file that the first section is read from. */
 struct s_structure_cluster_view
 {
 	byte unknown00[0x28];
@@ -122,7 +120,9 @@ struct s_structure_bsp_view
 	s_structure_instance *instances;
 };
 
-/* a collision result, as read here */
+/* The result of a collision query, as read here. type is 1 for a hit on the level itself and 3 for one on an
+   instance of its geometry. Some fields are read by their offsets: the object at 0x40, its region at 0x44,
+   its node at 0x46, the key of its collision bsp at 0x48 and the flags of the surface at 0x58. */
 struct s_structure_collision_result
 {
 	long type;
@@ -136,7 +136,9 @@ struct s_structure_collision_result
 	long plane_index;
 };
 
-/* the lightmap triangle found */
+/* The triangle found. u and v are the weights of its second and third corner at the point. For a triangle of
+   an object, some fields are set by their offsets: the object at 8, its render model at 0xc, its animations
+   at 0x10, the section at 0x14, the region at 0x1c and the node of the last corner at 0x2c. */
 struct s_structure_lightmap_triangle
 {
 	long cluster_index;
@@ -157,7 +159,8 @@ bool structure_get_lightmap_triangle(s_structure_collision_result const *collisi
 bool __stdcall render_model_get_lightmap_triangle(s_structure_collision_result const *collision,
     long model_index, s_structure_lightmap_triangle *triangle);
 
-/* whether the current structure bsp is loaded and its collision usable */
+/* Whether there is a lightmap for the loaded structure bsp: its first entry must hold data, and the value at
+   4 in it must be the one that the structure has at 8. */
 static __forceinline bool structure_bsp_collision_available()
 {
     return g_level_baked_lighting && g_level_baked_lighting->count > 0 && g_loaded_level_section &&
@@ -165,7 +168,9 @@ static __forceinline bool structure_bsp_collision_available()
         *(long const *)((byte const *)g_level_baked_lighting->bsp + 4) == *(long const *)((byte const *)g_loaded_level_section + 8);
 }
 
-// Finds the model or structure triangle at a collision point for a lighting sample.
+// Finds the triangle at a collision point. On an object with lightmap models it is one of the object's render
+// model. For any other object the level is searched up to 1 unit straight below the point. Scenery whose
+// lightmap policy is not 2 gives nothing.
 // @retail 0x14b120
 bool lightmap_triangle_from_collision(s_structure_collision_result const *collision, void *surface)
 {
@@ -204,7 +209,7 @@ bool lightmap_triangle_from_collision(s_structure_collision_result const *collis
     return result;
 }
 
-/* a list of ranges (0x48 bytes each), as resource_requests.cpp defines it */
+/* the parts of a section, each a range of its strip indices (the same types as in resource_requests.cpp) */
 struct s_geometry_part_range
 {
 	byte unknown00[6];
@@ -223,13 +228,15 @@ void geometry_part_list_find_index(long value, s_geometry_part_list const *list,
 point3f *matrix4x3_unapply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
 bool point_is_on_triangle(point3f const *p, point3f const *a, point3f const *b, point3f const *c, real *u, real *v);
 
+/* Copies the position of a vertex. It fails if the section has no vertex data or the index is out of
+   range. */
 static inline bool structure_section_get_vertex(s_structure_section const *section, long index, point3f *point)
 {
 	s_structure_vertex_block const *block = &section->vertex_blocks[0];
 	point3f const *vertices = (point3f const *)(block->data + block->offset);
 
-	/* retail leaves the result unset on a miss: its three expanded calls share the
-	   flag's byte and only ever store true to it */
+	/* The original leaves the result unset on a failure. Its three calls are inlined, share one flag and only
+	   ever set it to true. */
 #if GAME_BUILD
 	bool result = false; /* the caller keeps the shared flag */
 #else
@@ -242,6 +249,10 @@ static inline bool structure_section_get_vertex(s_structure_section const *secti
 	}
 	return result;
 }
+
+// Finds the triangle at a collision with the level or with an instance of its geometry, reading the geometry
+// into memory first if needed. Of the triangles in the collision's range it takes the first whose surface
+// lies in the plane of the hit and which holds the point.
 // @retail 0x14ac60
 bool structure_get_lightmap_triangle(s_structure_collision_result const *collision, s_structure_lightmap_triangle *triangle)
 {
@@ -283,14 +294,14 @@ bool structure_get_lightmap_triangle(s_structure_collision_result const *collisi
 	}
 	else
 	{
-		/* a statement the release build compiles out: retail keeps this arm's join as
-		   its own block (the range is re-read there for the paths that skip type 1) */
+		/* An empty statement, written this way to match the original's code. */
 		do {} while (false);
 	}
 
 #if GAME_BUILD
-	/* retail's flag byte, one for all the corners of every surface and only ever set to true, and its three corners,
-	   which keep the surface before's points */
+	/* The original has one flag for the corners of all triangles and only ever sets it to true. Once a corner
+	   has been read, a later one that cannot be read keeps its point from the triangle before. The PC version
+	   spells this out. */
 	bool any_corner = false;
 	point3f vertices[3] = {};
 #endif
@@ -365,11 +376,15 @@ void object_get_region_arrays(long object_index, long *state_count, byte **state
 void render_model_read_vertex_position(s_mesh_vertex_source const *source, long index,
 	s_vertex_position_bounds const *bounds, point3f *point, long *node);
 
-/* the collision record's object index, re-read at each use as retail does (no local copy) */
+/* the object that was hit, read anew at each use to match the original's code */
 #define COLLISION_OBJECT_14A8E0 (*(long *)((byte const *)collision + 0x40))
 
-// The vertex-bounds read sits before the geometry-block call (retail reads it there and spills it) and the lookup's
-// address is a named pointer (retail keeps it in ESI for the second call); matched once point_is_on_triangle took the point first.
+// Finds the triangle of an object's render model at a collision. The section is the one that the hit region
+// shows now. The point is first moved with the hit node, from where the node is now to its place in the
+// model, since the vertices are stored that way. The triangle must belong to the hit node and lie in the
+// plane of the hit. The search for the part comes before part_offset is set, so it finds nothing and
+// part_index is always 0. The bounds are read early and lookup is used through a pointer to match the
+// original's code.
 // @retail 0x14a8e0
 bool __stdcall render_model_get_lightmap_triangle(s_structure_collision_result const *collision,
 	long model_index, s_structure_lightmap_triangle *triangle)
@@ -488,8 +503,12 @@ done:
 
 #undef COLLISION_OBJECT_14A8E0
 
-/* excluded holds whether the hit object is left out of the model query. Nothing reads its incoming
-   value (the only caller passes true); retail keeps the flag in BL and leaves the argument's slot alone. */
+/* Follows a line to what it hits first and finds the triangle there. With include_objects the line can hit
+   any object that has lightmap models, else only scenery and machines. Behind an object without such models
+   it goes on to the level. When a surface with flag 1 gives no triangle, the line is tried again from a start
+   moved by 2 percent of its length, at most twice. probe gets the start of the last try. Scenery is left out
+   as in lightmap_triangle_from_collision. The value passed for excluded is never read. The parameter only
+   serves as a variable, to match the original's code. */
 // @retail 0x14af40
 bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3f const *direction,
     long ignore_object_index, bool excluded, void *surface, point3f *probe)

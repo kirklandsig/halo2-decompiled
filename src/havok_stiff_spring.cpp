@@ -1,3 +1,4 @@
+// A stiff spring starts with its two anchor points at the rest distance.
 #include "base_definitions.h"
 #include "havok_components.h"
 // @flags /O2 /arch:SSE /Gr
@@ -15,27 +16,28 @@ struct s_havok_spring_anchors
  __m128 pivot_a;
  __m128 pivot_b;
  real rest_length;
- void havok_spring_anchors_initialize(hkRigidBody *arg_1, hkRigidBody *arg_2, const __m128 *arg_3, const __m128 *arg_4);
+ void havok_spring_anchors_initialize(hkRigidBody *first_body, hkRigidBody *second_body, const __m128 *first_pivot, const __m128 *second_pivot);
 };
 
-// Stores both bodies and local pivots and sets the spring length to their initial distance in world space.
+// The spring stores local pivots and uses their initial distance in world space as its rest length.
 // @retail 0x1ce8d0
-void s_havok_spring_anchors::havok_spring_anchors_initialize(hkRigidBody *arg_1, hkRigidBody *arg_2, const __m128 *arg_3, const __m128 *arg_4)
+void s_havok_spring_anchors::havok_spring_anchors_initialize(hkRigidBody *first_body, hkRigidBody *second_body, const __m128 *first_pivot, const __m128 *second_pivot)
 {
- hkRigidBody *const *local_5 = &arg_2;
- body_a = arg_1;
- body_b = *local_5;
- pivot_a = *arg_3;
- pivot_b = *arg_4;
- c_transformed_point local_0, local_1;
- local_0.transform(&arg_1->m_motion->m_transform, arg_3);
- local_1.transform(&(*local_5)->m_motion->m_transform, arg_4);
- __m128 local_2 = _mm_sub_ps(local_0.value, local_1.value);
- local_2 = _mm_mul_ps(local_2, local_2);
- __m128 local_3 = _mm_add_ss(_mm_shuffle_ps(local_2, local_2, 0x55), local_2);
- local_2 = _mm_add_ss(_mm_shuffle_ps(local_2, local_2, 0xaa), local_3);
- local_2 = _mm_sqrt_ss(local_2);
- real local_4;
- _mm_store_ss(&local_4, local_2);
- rest_length = local_4;
+ // Written this way to match the original's code.
+ hkRigidBody *const *second_body_slot = &second_body;
+ body_a = first_body;
+ body_b = *second_body_slot;
+ pivot_a = *first_pivot;
+ pivot_b = *second_pivot;
+ c_transformed_point world_a, world_b;
+ world_a.transform(&first_body->m_motion->m_transform, first_pivot);
+ world_b.transform(&(*second_body_slot)->m_motion->m_transform, second_pivot);
+ __m128 delta = _mm_sub_ps(world_a.value, world_b.value);
+ delta = _mm_mul_ps(delta, delta);
+ __m128 xy_squared = _mm_add_ss(_mm_shuffle_ps(delta, delta, 0x55), delta);
+ delta = _mm_add_ss(_mm_shuffle_ps(delta, delta, 0xaa), xy_squared);
+ delta = _mm_sqrt_ss(delta);
+ real distance;
+ _mm_store_ss(&distance, delta);
+ rest_length = distance;
 }

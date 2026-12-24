@@ -1,8 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a description's constructor (a
-// distance of 20 and a second distance of 5), creating the child-carrying
-// object from its own description, and copying an object's description out
-// as a free function.
+// The default sweep settings and type callbacks let the game create a swept shape
+// from a description and read its settings back.
 #include "havok_referenced_objects.h"
 
 struct s_havok_shape_description
@@ -33,7 +31,7 @@ struct s_havok_sweep_settings : s_havok_radius_description
 	s_havok_sweep_settings();
 };
 
-// Specifies the child shape and the two distances used by its sweep wrapper.
+// The default speed threshold is 20 and the reduction is 5. The caller supplies the child.
 // @retail 0x2dc030
 s_havok_sweep_settings::s_havok_sweep_settings()
 {
@@ -54,7 +52,6 @@ public:
 	c_havok_swept_shape(s_havok_swept_shape_description const &info);
 };
 
-// Creates a swept shape from its settings.
 // @retail 0x2dc060
 c_havok_swept_shape *__cdecl havok_swept_shape_create_from_settings(s_havok_swept_shape_description const &info)
 {
@@ -69,7 +66,6 @@ public:
 	void havok_swept_shape_get_settings(s_havok_swept_shape_values *out) const;
 };
 
-// Copies the settings of a swept shape out, as a callback of its type descriptor.
 // @retail 0x2dc0c0
 void __cdecl havok_swept_shape_export_settings(c_havok_swept_shape_values_view const *object, s_havok_swept_shape_values *out)
 {

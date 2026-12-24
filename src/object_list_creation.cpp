@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* OBJECT_LIST_CREATION.CPP: the script engine's object lists. A list (g_object_list_headers, 12
-   bytes each) heads a chain of references (g_object_list_references), each naming one object. */
+/* Making and filling the object lists that scripts work with. A list (g_object_list_headers) is the head of a
+   chain of references (g_object_list_references), each of which names one object. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -28,7 +28,7 @@ extern s_record_pool *g_object_list_references;
 
 void object_lists_garbage_collect(void);
 
-// Creates an empty list, retrying after garbage collection if the first allocation fails.
+// Creates an empty list. When there is no room it frees the lists that no script uses and tries once more.
 // @retail 0x1ded60
 long object_list_create(void)
 {
@@ -51,7 +51,7 @@ long object_list_create(void)
 	return list_index;
 }
 
-// Adds an object at the head if a link is available and increments the count even if allocation fails.
+// Adds an object at the head of a list. The count grows even when there is no free reference left for it.
 // @retail 0x1dedb0
 void object_list_prepend(long list_index, long object_index)
 {

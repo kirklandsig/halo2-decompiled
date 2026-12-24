@@ -1,3 +1,7 @@
+// @flags /O2 /arch:SSE /Gr
+/* Sets up a channel of the sound driver for a sound, and passes the sound's gain, routing and pitch on to the
+   sound device while it plays. */
+
 #include "bit_vector.h"
 #include "base_definitions.h"
 #include "sound_driver.h"
@@ -6,13 +10,15 @@
 #include <stdlib.h>
 #include <string.h>
 
-// @flags /O2 /arch:SSE /Gr
-
 struct s_looping_effect_playback;
 struct s_sound_channel_parameters;
 struct s_mixbin_list;
 
-/* what the game asks of a channel each update */
+/* What the game asks of a channel in each update. format is the index of the sound's sample rate (0 for
+   22050, 1 for 44100, 2 for 32000 samples a second) and pitch is in cents. source_mixed is set for a sound
+   with a mix bin of its own, and speaker_gains_set when speaker_gains take the place of the levels. The
+   other flags come from the sound class: flag1 for equal front levels, flag3 for direct speaker bins,
+   flag4 for a class of mode 1 and flag6 for a send at full gain (sound_voice_build_channel_properties). */
 struct s_looping_channel_properties
 {
 	dword unknown00;
@@ -48,7 +54,7 @@ struct s_looping_channel_properties
 	s_decibels speaker_gains[4];
 };
 
-/* a channel's stream (s_sound_stream), with the levels it was last given */
+/* a channel's stream (s_sound_stream), with the pitch and levels that it was last given */
 struct s_sound_channel
 {
 	byte voice_index;
@@ -73,7 +79,9 @@ struct s_sound_channel
 	c_sound_stream_codec *codec;
 };
 
-/* the levels the effects processor turns into mix bins */
+/* The levels from which the effect sends make a list of mix bins. The first two flags and speaker_sends say
+   which of the levels are set; flag2, flag3, flag4 and flag6 are flag1, flag3, flag4 and flag6 of the
+   properties. */
 struct s_sound_send_parameters
 {
 	union
@@ -99,6 +107,7 @@ struct s_sound_send_parameters
 	s_decibels speaker_gains[4];
 };
 
+/* the effect sends (c_sound_effects in sound_stream_codecs.cpp), with the methods that a channel uses */
 class c_channel_effects_view
 {
 public:
@@ -113,7 +122,8 @@ public:
 
 void sound_driver_apply_channel_effects(long channel_index, s_sound_channel_parameters const *parameters, bool force);
 
-/* silence again, the word whose address the gain takes when it is below the floor */
+/* silence for a gain below the floor; a second constant beside g_sound_silence_db, to match the original's
+   code */
 extern s_decibel_constant const g_sound_driver_channel_silence = { -64.0f };
 
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
@@ -124,15 +134,16 @@ PRIVATE inline real decibels_distance(real a, real b)
 {
 	return (real)fabs(b - a);
 }
-/* the same, the difference rounded to a real first: retail stores it (subss, movss, fld at +0x78)
-   where the levels are subtracted on the x87 stack (+0x1b5) */
+
+/* the same, with the difference stored in a variable first, to match the original's code */
 PRIVATE inline real decibels_change(real a, real b)
 {
 	real difference = a - b;
 
 	return (real)fabs(difference);
 }
-/* a gain held between silence and full */
+
+/* a gain held between silence (-64 decibels) and full (0) */
 PRIVATE inline s_decibels decibels_pin(s_decibels decibels)
 {
 	if (decibels.value < -64.0f)
@@ -165,8 +176,9 @@ PRIVATE inline s_decibels gain_to_decibels(real gain)
 	return decibels_pin(decibels);
 }
 
-/* a channel's update: its gain, the levels of its mix bins and its pitch go to the stream, or to the
-   voice's buffer and submix, only where they moved by a tenth of a decibel (1.5 for the pitch) */
+/* Brings a channel up to date with what the game asks: its gain, its levels and its pitch. They go to the
+   stream, or to the buffers of its voice if that is not one of the standard voices, and only where they have
+   changed by a tenth of a decibel or more (1.5 steps for the pitch). keep_pitch leaves the pitch alone. */
 // @retail 0x21fa80
 void sound_driver_channel_update(long channel_index, s_looping_channel_properties const *properties,
 	s_looping_effect_playback const *effects, bool keep_pitch)
@@ -277,7 +289,7 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 		{
 			DWORD status;
 
-			sound_mixbins_initialize(&unused_mixbins); /* never read, but retail sets it up (+0x4be) */
+			sound_mixbins_initialize(&unused_mixbins); /* set up but never used, as in the original */
 			s_sound_driver_voice *voice = &SOUND_DRIVER_GLOBALS->voices[properties->voice_index];
 			voice->buffer->GetVoiceProperties(&buffer_properties);
 			voice->submix->GetVoiceProperties(&submix_properties);
@@ -296,7 +308,6 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 
 				sound_mixbins_initialize(&mixbins);
 				effects_view->add_effect_sends(&parameters, false, surround, &mixbins);
-				/* a member: retail forms the address of mixbins again (+0x574) although ebp still holds it */
 				mixbins.set_on_buffer((s_mixbin_list *)&submix_properties, voice->submix);
 				voice->submix->GetStatus(&status);
 				if (!(status & DSBSTATUS_PLAYING))
@@ -325,6 +336,8 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 
 	if (!keep_pitch)
 	{
+		/* The pitch of the sound device has 4096 steps to an octave, and 0 is 48000 samples a second. base is
+		   the pitch of the sound's own sample rate. */
 		long base;
 		real cents;
 		long pitch;
@@ -341,7 +354,7 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 			base = -0x95c;
 			break;
 		default:
-			__assume(0); /* three formats; retail tests only for 0 and 1 */
+			__assume(0); /* there are only three sample rates */
 			break;
 		}
 		cents = properties->pitch * 3.41333334f + (real)base;
@@ -355,7 +368,9 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 	sound_driver_apply_channel_effects(channel_index, (s_sound_channel_parameters const *)effects, false);
 }
 
-// Sets the controller, pause state, envelope and output voice and applies the initial channel settings.
+// Gets a channel ready for a new sound: its envelope (a release of 0.1 seconds), its voice and all its
+// settings. A sound with a controller starts out paused, so that sound_driver_synchronize_controller_streams
+// can start it together with the others of that controller.
 // @retail 0x21f8a0
 void sound_driver_channel_prepare(long channel_index,s_looping_channel_properties const *properties,
 	s_looping_effect_playback const *effects)

@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* ZLIB_BLOCK_COMPRESS.CPP: compressed data blocks */
+/* Packing of data blocks, such as uploads and the game state for other machines. A packed block starts with
+   four bytes that hold the unpacked size, high byte first, and the zlib data follows. */
 
 #include "base_definitions.h"
 #include "physical_memory.h"
@@ -37,6 +38,8 @@ long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, byte 
 
 #include "texture_cache_allocation_retry.h"
 
+// Borrows memory from the texture cache for the packing. It updates the cache between the first 90 attempts
+// and then keeps trying until one second has passed since the start.
 static __forceinline s_loop_allocator *compression_pool_allocate(long size)
 {
     s_loop_allocator *result = NULL;
@@ -73,7 +76,8 @@ static __forceinline s_loop_allocator *compression_pool_allocate(long size)
 
 bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination, long *decompressed_size);
 
-/* compresses source into destination behind its byte-swapped size, using a pooled zlib allocator */
+/* Packs source into destination, which has room for capacity bytes. compressed_size gets the packed size with
+   the four bytes of the header. Fails without memory for the packing or if the result does not fit. */
 // @retail 0x1995a0
 bool zlib_block_compress(byte const *source, dword source_size, byte *destination, long *compressed_size, dword capacity, long level)
 {

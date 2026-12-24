@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): fills a contact from a plane: the
-// reversed normal, the distance, and a point and weight that depend on which
-// of the object's two flags is set.
+// The convex contact builder turns a separating plane and the closest features into a contact.
+// It reverses the plane normal and keeps the signed distance.
 #include <xmmintrin.h>
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
@@ -38,7 +37,8 @@ public:
 	void havok_convex_extract_contact(void *unused, s_havok_separating_plane *plane, s_havok_convex_contact *out) const;
 };
 
-// Copies the plane distance, reverses its normal and chooses a contact point and weight from the features.
+// A single vertex on the first shape takes priority. A vertex on the second shape projects along
+// the reversed normal. When neither feature is a vertex, the two shapes share the weight equally.
 // @retail 0x3032c0
 void c_havok_convex_contact_builder::havok_convex_extract_contact(void *unused, s_havok_separating_plane *plane, s_havok_convex_contact *out) const
 {

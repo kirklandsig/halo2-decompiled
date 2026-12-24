@@ -1,8 +1,8 @@
+// The broad phase stores grid entries and their index lists here. Physics entities
+// return their blocks to the allocator using tag 0x28 and the size stored at byte offset 4.
+
 #ifndef HAVOK_TAGGED_OBJECTS_H
 #define HAVOK_TAGGED_OBJECTS_H
-// Havok (third-party physics library): objects whose destructors are not
-// written yet, each giving its block back to the allocator with its own tag
-// when deleted (the size of the block is the word at +4).
 #include "havok_entity_registry.h"
 #include "havok_referenced_objects.h"
 #include "counted_reference_objects.h"
@@ -12,7 +12,7 @@
 struct s_havok_entity_allocation_header;
 void __cdecl havok_entity_free_block(s_havok_entity_allocation_header *block);
 
-// The short array owned by a grid entry gives its block back when destroyed.
+// The high bit of capacity tells the destructor to leave the index storage alone.
 struct s_havok_sweep_grid_indices
 {
 	short *data;
@@ -33,7 +33,7 @@ struct s_havok_sweep_grid_indices
 
 inline s_havok_sweep_grid_indices::s_havok_sweep_grid_indices() : data(0), size(0), capacity(0x80000000) {}
 
-// an entry of the object's block: two 2-byte values and an array of them
+// The low 16 bits of boundary_endpoint hold the endpoint ID and the high 16 bits hold its value.
 struct s_havok_sweep_grid_entry
 {
 	long boundary_endpoint;
@@ -49,13 +49,12 @@ class c_havok_physics_entity
 {
 public:
 	REFERENCED_NEW_WITH_RELEASE(0x28, s_havok_entity_allocation_header, havok_entity_free_block)
-	// built from a body's description (0x30beb0)
 	c_havok_physics_entity(s_havok_body_description const *description);
 	virtual ~c_havok_physics_entity();
 	ENTITY_REGISTRY_30BEB0
 };
 
-// an object of 0xe0 bytes made from a source (0x2fdcf0 builds it)
+// The 0xe0-byte hull shape stores vertices in groups of four.
 struct c_shape_arrays;
 typedef c_shape_arrays s_havok_convex_hull_shape;
 

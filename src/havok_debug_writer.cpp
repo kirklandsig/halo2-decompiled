@@ -1,4 +1,5 @@
 // @flags /O2 /GL-
+// The debug stream sends physics messages to both the debugger and standard output.
 #include <stdio.h>
 #include "havok_reference_base.h"
 #include "havok_buffered_writer.h"
@@ -12,7 +13,7 @@ void __cdecl havok_stream_free_block(void *object)
 		((c_havok_reference_base *)object)->memory_size, 0x15);
 }
 
-// Seven slots observed in the debug stream's retail table at 0x411d3c.
+// The original debug stream table at 0x411d3c has seven slots.
 class c_havok_debug_writer : public c_havok_reference_base
 {
 public:
@@ -39,6 +40,7 @@ public:
 
 #include "havok_stream_services.h"
 
+// Every stream ID opens a new debug writer.
 // @retail 0x2d76f0
 c_havok_debug_writer *c_havok_file_stream_factory::open(long stream_id)
 {
@@ -60,6 +62,8 @@ struct s_havok_debug_text_buffer
 	}
 };
 
+// The output calls need a terminating zero. The writer copies only blocks that lack one.
+// An embedded zero ends the visible text, but the writer still reports the full byte count.
 // @retail 0x2d7c00
 int c_havok_debug_writer::write(void const *data, int count)
 {

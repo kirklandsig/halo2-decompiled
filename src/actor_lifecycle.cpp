@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* ACTOR_LIFECYCLE.CPP: the radius within which an actor counts as arrived */
+/* The life of an actor: its creation from a placement, the strength and weapons of its unit, its update every
+   tick and its removal. Also what it caches about its unit, its reactions to damage, impulses and weapon
+   trades, its arrival radius and the search for actors near a point. */
 
 #include "base_definitions.h"
 #include "ai_dialogue_requests.h"
@@ -17,6 +19,7 @@
 
 long character_movement_settings_get(long index);
 
+/* the parts of the actor used here; a, b and c are the directions it faces, aims and looks in */
 struct s_actor_reset_view_x
 {
 	byte field_000[0x290];
@@ -36,7 +39,8 @@ struct s_actor_reset_view_x
 	vector3f output_looking;
 };
 
-// Clears movement and action controls and copies the current facing and aim into the new request.
+// Starts the controls for a new tick: no movement, no action and no trigger pulled, the default animation
+// mode, and the directions in which the actor faces, aims and looks now.
 // @retail 0x1e3860
 void actor_reset_unit_controls(long actor_index)
 {
@@ -52,14 +56,16 @@ void actor_reset_unit_controls(long actor_index)
 	actor->animation_mode = 0x6000086;
 }
 
-/* the actor's movement block of its character tag (character_movement_settings_get) */
+/* the movement settings of a character (character_movement_settings_get) */
 struct s_character_movement_view
 {
 	byte unknown0[8];
 	real arrival_radius;
 };
 
-// Returns the arrival radius from an override, vehicle or character settings, with a minimum of 0.2.
+// Returns how near the actor must come to count as arrived: its override if it has one, else the radius from
+// the settings for its vehicle or from its character, else 0.5 for a vehicle and 0.3 for others. It is never
+// less than 0.2.
 // @retail 0x1e3920
 real actor_get_arrival_radius(long actor_index)
 {
@@ -105,6 +111,9 @@ real actor_get_arrival_radius(long actor_index)
 	return 0.2f;
 }
 
+/* A search for the actors near a point: the walk over the clumps, the filter and the last actor found.
+   mode is a team, and type says which clumps count: 0 those that are not hostile to the team, 1 the
+   hostile ones, 2 all. */
 struct s_actor_point_request
 {
 	byte field_0[0x14];
@@ -123,6 +132,7 @@ struct s_actor_point_request
 	real squared_distance;
 };
 
+/* the part of a clump (g_clumps) that the search reads */
 struct s_actor_point_group
 {
 	long field_0;
@@ -136,6 +146,7 @@ struct s_actor_point_group
 
 bool game_is_team_hostile(short first, short second);
 
+// Moves the search on to the next clump. Returns NULL after the last one and while the AI is not active.
 PRIVATE __forceinline s_actor_point_group *actor_point_next_group(s_actor_point_request *request)
 {
 	s_actor_point_group *result = NULL;
@@ -164,7 +175,8 @@ PRIVATE __forceinline s_actor_point_group *actor_point_next_group(s_actor_point_
 	return result;
 }
 
-// Returns the next actor in range from a qualifying clump and records its index and squared distance.
+// Returns the next actor within the radius and records its index and squared distance, or returns NULL when
+// there is none left. A clump is skipped when its position is more than the radius plus 6 away.
 // @retail 0x1e47d0
 s_actor_moving *actor_find_next_nearby(s_actor_point_request *request)
 {
@@ -229,7 +241,8 @@ __forceinline void actor_point_iterator_initialize(s_record_pool_iterator *itera
 	}
 }
 
-// Starts a search for actors near a point with a radius and a team relationship filter.
+// Starts a search for actors near a point. mode is a team and type the filter, as s_actor_point_request has
+// them.
 // @retail 0x1e4770
 void actor_radius_iterator_initialize(s_actor_point_request *request, short mode, const point3f *point, short type, real radius)
 {
@@ -267,7 +280,8 @@ struct s_character_impulse_view
 	real threshold;
 };
 
-// Saves the strength and normalized direction of an impulse above the character reaction threshold.
+// Records the strength and unit direction of an impulse on the actor if it is above the threshold of its
+// character. An impulse without a direction counts as one along the world's forward axis.
 // @retail 0x1e28b0
 void actor_record_impulse(long actor_index, const vector3f *direction, real magnitude)
 {
@@ -288,7 +302,9 @@ __forceinline void actor_direction_between_points(const point3f *position, const
 	path_point_vector_from_world(position, target, direction);
 }
 
-// Gets a unit vector along the current movement or toward the destination if either is available.
+// Writes a unit vector along the current movement or, for an actor that stands still, toward the
+// destination of its path. Returns false for a swarm, without either of the two, or when the vector has no
+// length.
 // @retail 0x1e3370
 bool actor_get_movement_direction(long actor_index, void *unknown)
 {
@@ -317,8 +333,10 @@ done:
 
 short actor_behavior_find_level(long owner_index, short type);
 
+// Returns the direction in which the actor aims while it runs the combat group (type 14) against a target
+// that it tracks well. Returns false when that direction is zero. The helpers stay out of line here to
+// match the original's code.
 #pragma inline_depth(0)
-// Returns a nonzero aim vector when the actor is in combat and has a clearly tracked target.
 // @retail 0x1e1e50
 bool actor_get_firing_direction(long actor_index, vector3f *direction)
 {
@@ -338,7 +356,8 @@ bool actor_get_firing_direction(long actor_index, vector3f *direction)
 }
 #pragma inline_depth()
 
-
+/* the two kinds of turn an actor waits for, with the ticks since it last had each; update_first is the
+   actor's can_update_path */
 struct s_actor_periodic_view
 {
 	byte field_0[0x40];
@@ -350,6 +369,8 @@ struct s_actor_periodic_view
 	short second_ticks;
 };
 
+/* the same turns in the AI's global state: the longest wait left over from the tick before (threshold), the
+   longest so far in this tick (maximum), and whether this tick's turn is taken */
 struct s_ai_periodic_view
 {
 	byte field_0[6];
@@ -364,7 +385,9 @@ struct s_ai_periodic_view
 
 bool actor_can_update_path_location(long actor_index);
 
-// Advances two timers and grants overdue updates to at most one actor per timer each tick.
+// Hands out two kinds of turn, each to at most one actor per tick, the first being the turn to update the
+// path. A turn goes to an actor that has waited more than half a second and longer than any actor that was
+// left without one on the tick before. An actor in the air waits for the first kind without being counted.
 // @retail 0x1e3790
 void actor_schedule_periodic_updates(long actor_index)
 {
@@ -401,12 +424,14 @@ void actor_schedule_periodic_updates(long actor_index)
 	actor->update_second = second;
 }
 
+/* the jump height class in the character's movement settings */
 struct s_actor_height_definition
 {
 	byte field_0[0x1a];
 	short height_index;
 };
 
+/* the globals tag's height for each jump height class from 1 to 6 */
 struct s_height_table
 {
 	byte field_0[0x98];
@@ -420,7 +445,8 @@ struct s_height_globals
 	s_height_table *table;
 };
 
-// Computes the vertical speed for the configured jump height or returns a large value for unlimited height.
+// Returns the vertical speed for the jump height class of the character. Class 7 has no limit and gives
+// 100000, and class 0 gives 0.
 // @retail 0x1e20b0
 real actor_get_jump_speed(long actor_index)
 {
@@ -442,6 +468,8 @@ real actor_get_jump_speed(long actor_index)
 	return result;
 }
 
+/* The controls a unit takes for a tick: name is the animation mode, the two scales are the
+   triggers, and forward, first and second the directions to face, aim and look in. */
 struct s_actor_control_request
 {
 	long name;
@@ -458,6 +486,7 @@ struct s_actor_control_request
 	byte field_58[0x7c - 0x58];
 };
 
+/* the same controls as the actor holds them */
 struct s_actor_control_view
 {
 	byte field_0[8];
@@ -494,7 +523,8 @@ void unit_apply_control_state(long object_index, void *control);
 void __stdcall unit_set_active(long unit_index, bool active);
 void simulation_world_set_actor_control(c_simulation_world_state *world, long actor_index, const dword *state);
 
-// Applies the movement, aim and actions to the unit and forwards the controls to the simulation if needed.
+// Hands the actor's controls to its unit, and to the simulation world when the unit has an entry there. A
+// unit with a player is left alone unless a flag of the local player assignments is set.
 // @retail 0x1e4390
 void actor_apply_unit_controls(long actor_index)
 {
@@ -550,9 +580,13 @@ real normalize2d(point2f *vector);
 real unit_get_combat_strength(long object_index);
 
 
-/* refreshes the cached movement state of an actor: whether its head marker lies in its cluster's zone, the
-   vehicle it rides or is held by, and its forward, up and left vectors. Matches retail byte for byte; the
-   named output pointer of the second cross and the zone helper's plane pointer give retail's operand order. */
+/* Refreshes what the actor caches about its unit: its position and motion, whether its body marker lies
+   in its cluster's zone, the vehicle it is in and its part there (driver, gunner or passenger), whether
+   it flies or is in the air, its vitality and combat strength, and the directions it faces, aims and
+   looks in. A swarm takes its motion from its creatures.
+   The steering mode (+0x270) is 0 without a vehicle to drive and else follows from the vehicle's
+   definition: 2 and 4 for flying vehicles that can or can't move sideways, 3 for ground vehicles that
+   can, 5 for others that turn along arcs, 1 for the rest, which the actor does not steer. */
 // @retail 0x1e3b60
 void actor_refresh_movement_state(long actor_index)
 {
@@ -582,6 +616,7 @@ void actor_refresh_movement_state(long actor_index)
 		actor->vehicle_index = NONE;
 		*(short *)(actor_bytes + 0x270) = 0;
 		actor->weapon_holder_index = NONE;
+		/* the vehicle is the parent of the unit, or the unit itself */
 		long carrier = parent && *(byte *)(parent + 0xaa) == 1 ? parent_index :
 			*(byte *)(object + 0xaa) == 1 ? actor->unit_index : NONE;
 		if (carrier != NONE)
@@ -649,6 +684,7 @@ void actor_refresh_movement_state(long actor_index)
 			actor->sector_index = NONE;
 			actor_bytes[0x278] = 0;
 		}
+		/* a biped counts as airborne after 0.2 seconds in the air, unless it holds a pose */
 		actor->is_airborne = false;
 		if (*(byte *)(object + 0xaa) == 0 && actor->vehicle_index == NONE)
 		{
@@ -684,6 +720,7 @@ void actor_refresh_movement_state(long actor_index)
 		else
 			*(vector3f *)(actor_bytes + 0x29c) = *(vector3f *)(object + 0x168);
 		*(vector3f *)(actor_bytes + 0x2a8) = *(vector3f *)(object + 0x18c);
+		/* the left and up directions that go with the looking direction */
 		vector3f *left = (vector3f *)(actor_bytes + 0x2b4);
 		vector3f *forward = (vector3f *)(actor_bytes + 0x2c0);
 		cross3f_staged(g_real_math_up3d, (vector3f *)(actor_bytes + 0x2a8), left);
@@ -698,6 +735,7 @@ void actor_refresh_movement_state(long actor_index)
 	actor_bytes[0x2e0] = 0;
 }
 
+/* the part of a projectile definition that says how many of it may be attached before the unit reacts */
 struct s_actor_child_limit_view
 {
 	byte field_0[0xbc];
@@ -716,7 +754,11 @@ short ai_player_index_get(long player_index);
 void unit_animation_channel_blend_set(long object_index, short channel, real value, real time);
 bool actor_behavior_queue_request(long index, short a, short b, long unknown, short c, short d, short e);
 
-// Tracks the attacker and damage taken and requests a reaction when enough projectiles are attached.
+// Reacts to damage: starts to track the attacker, adds the damage to what that one has done (a fifth of it
+// for a player) and to the actor's total, and asks for dialogue line 3 at most once a second. An actor in a
+// vehicle that pays attention to the friendly player who hits it does so for 0.6 seconds more. Damage of
+// type 11 requests behavior 0xc (flee projectile) once the unit carries as many attached projectiles as the
+// first limited one allows.
 // @retail 0x1e2570
 void __stdcall actor_on_damage(long actor_index, word type, long object_index, real amount, long direction)
 {
@@ -774,7 +816,7 @@ void __stdcall actor_on_damage(long actor_index, word type, long object_index, r
 	if (amount > 0.0f)
 	{
 		long time = g_game_time_globals->game_time;
-		/* the interval test looks the actor up again (retail forms the actor pointer with a lea) */
+		/* the actor is looked up again to match the original's code */
 		if (*(long *)((byte *)actor_get(actor_index) + 0x308) == NONE
 			|| time - *(long *)((byte *)actor_get(actor_index) + 0x308) > g_game_time_globals->ticks_per_second)
 		{
@@ -825,7 +867,8 @@ void __stdcall actor_on_damage(long actor_index, word type, long object_index, r
 }
 
 #include "ai_dialogue_requests.h"
-// Compares the two weapon values and signals a better, worse or equal trade with the player.
+// Has the actor comment on a weapon trade with a player: line 0xbc when the new weapon has the higher value
+// in its definition, 0xbd when the old one has, 0xbe when they are equal. No weapon counts as 0.
 // @retail 0x1e18f0
 void __fastcall actor_on_weapon_trade(long actor_index, long old_weapon, long player_index, long new_weapon)
 {
@@ -857,9 +900,6 @@ void __fastcall actor_on_weapon_trade(long actor_index, long old_weapon, long pl
  else if (actor_get(actor_index)->unit_index != NONE)
   vocalization_request(0xbe, actor_get(actor_index)->unit_index, *(long *)(player + 0x2c), NONE, NONE, 0);
 }
-
-
-/* Actor equipment cleanup uses retail SSE arithmetic. */
 
 long character_vitality_settings_get(long character_index);
 long character_general_settings_get(long character_index);
@@ -895,8 +935,10 @@ void simulation_unit_begin_actor(long index);
 void __stdcall swarm_delete(long perception_index);
 void actor_initialize_unit_loadout(long primary_tag, long character_index, long unit_index, long secondary_tag, short grenade_type);
 
-
-// Creates a unit or swarm from a placement, applies squad defaults and returns the new actor index.
+// Creates a unit or a swarm from a placement, with an actor to control it, and returns the actor or NONE.
+// With substitute set the squad may replace the character, again and again, by the one its definition
+// names. The weapons and grenades come from the placement, else from the squad. An object that gets no
+// actor is deleted.
 // @retail 0x1e0850
 long __stdcall actor_create_from_placement(long character_index, long squad_index, s_squad_starting_location const *placement, bool substitute)
 {
@@ -969,6 +1011,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 			{
 				s_actor_view *actor = actor_get(actor_index);
 				if (data[0x1c] & 1) actor->alert_state = 0;
+				/* a distance to move straight ahead first */
 				if (*(real *)(data + 0x38) > 0.0f)
 				{
 					point3f position;
@@ -981,6 +1024,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 				}
 				if (actor->unit_index != NONE)
 				{
+					/* the unit starts in flight (2) or in vertical movement, facing backward (1) */
 					switch (*(short *)(data + 0x3e))
 					{
 					case 2:
@@ -1035,7 +1079,10 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 	return actor_index;
 }
 
-// Sets body and shield strength by difficulty and gives the unit its weapons and grenades.
+// Sets the body and shield strength of the unit and gives it its weapons and grenades. Difficulty 3 has
+// values of its own if either is set, difficulty 2 takes the mean of those and the normal ones, and
+// campaign modifier 12 doubles both. The number of grenades is random between the bounds of the character's
+// grenade settings.
 // @retail 0x1e04a0
 void actor_initialize_unit_loadout(long primary_tag, long character_index, long unit_index, long secondary_tag, short grenade_type)
 {
@@ -1142,7 +1189,8 @@ void actor_remove_and_adjust_drops(long actor_index);
 bool actor_can_update(long actor_index);
 void actor_refresh_movement_state(long actor_index);
 
-// Updates perception and behavior for one actor and directs its swarm or applies controls to its unit.
+// Runs one actor for a tick: what it knows, its decisions and its behaviors, then its swarm, or the movement,
+// aim and fire of its unit. An actor that actor_can_update has turned down (+0x6) does nothing.
 // @retail 0x1e34e0
 void actor_run_behavior_tick(long actor_index)
 {
@@ -1158,6 +1206,7 @@ void actor_run_behavior_tick(long actor_index)
 		actor_assess_combat_situation(actor_index);
 		actor_assess_friendly_fire_risk(actor_index);
 		actor_update_timers(actor_index);
+		/* the behaviors give their orders afresh each tick */
 		byte *current = (byte *)actor_get(actor_index);
 		memset(current + 0x41c, 0, 0x90);
 		*(long *)(current + 0x450) = NONE;
@@ -1184,7 +1233,9 @@ void actor_run_behavior_tick(long actor_index)
 	g_ai_current_actor_index = NONE;
 }
 
-// Schedules active actors, removes those marked for deletion and refreshes movement before behavior.
+// Updates all active actors for a tick. It starts the turns of actor_schedule_periodic_updates anew and flags
+// (+0x48) the next five actors in line. Then it removes the actors marked for deletion and refreshes the
+// movement state of the others, and only after that it runs their behaviors.
 // @retail 0x1e2f50
 void actor_update_all()
 {
@@ -1197,6 +1248,7 @@ void actor_update_all()
 	*(short *)(globals + 8) = 0;
 	*(short *)(globals + 0xc) = *(short *)(globals + 0xe);
 	*(short *)(globals + 0xe) = 0;
+	/* the five actors come after the last one flagged, going on from the start of the pool */
 	long last = 0;
 	short remaining = 5;
 	s_actor_iterator iterator;
@@ -1267,6 +1319,7 @@ void actor_update_all()
 		if (*(short *)(actor + 0x84) > 0) actor_run_behavior_tick(iterator.actor_index);
 }
 
+/* a placement as actor_create_from_placement reads it, with the fields of a squad's starting location */
 struct s_actor_position_state
 {
 	s_actor_position_state();
@@ -1291,7 +1344,9 @@ bool biped_has_stable_support(long unit_index);
 bool object_get_platform_velocity(long object_index, vector3f *velocity, bool required);
 void swarm_apply_impulse(long perception_index, vector3f const *velocity);
 
-// Spawns a character at the dying unit, inheriting its squad and passing velocity to a new swarm when able.
+// Creates an actor where a unit dies, in the squad of the unit's own actor, and returns it. For a swarm,
+// mode is the number of creatures (3 if it is not positive), and they take over the speed of the platform
+// on which the unit stood. An actor without a squad is activated at once.
 // @retail 0x1e0fe0
 long actor_spawn_on_unit_death(point3f const *point, long unit_index, long character_index, short mode)
 {
@@ -1360,7 +1415,9 @@ bool actor_update_bsp_locations(long actor_index);
 void squad_remove_actor(long actor_index, bool keep_count);
 void actor_add_to_unassigned_list(long actor_index);
 
-// Rejects actors with a missing swarm or invalid BSP location and sets whether the actor can update.
+// Decides whether the actor is updated this tick and keeps the answer at +0x6. A swarm actor whose swarm is
+// gone is removed. An actor that has no place in the structure BSP now loaded leaves its squad for the list
+// of unassigned actors and is deactivated.
 // @retail 0x1e35f0
 bool actor_can_update(long actor_index)
 {
@@ -1370,6 +1427,7 @@ bool actor_can_update(long actor_index)
 	if (actor_active && *(long *)((byte *)actor + 0x1c) == NONE)
 	{
 		long object_index = actor->unit_index;
+		/* written this way to match the original's code */
 		long const *other_field = (long *)((byte *)actor + 0x1c);
 		volatile long other_index = *other_field;
 		actor_remove_and_adjust_drops(actor_index);
@@ -1409,7 +1467,9 @@ public:
 	__declspec(noinline) void actor_remove_with_objects(bool preserve);
 };
 
-// Adjusts drops and removes the actor, then deletes its swarm or frees its unit immediately or by request.
+// Removes the actor and deletes its swarm or its unit. With preserve set the unit is freed at once,
+// otherwise it is only marked for deletion. The this pointer is the index of the actor: it is a member
+// function to match the original's calling convention.
 // @retail 0x1e2990
 void c_actor_removal::actor_remove_with_objects(bool preserve)
 {
@@ -1442,9 +1502,14 @@ void weapon_assign_ammunition_per_magazine(long weapon_index, short const *round
 void __stdcall actor_release_and_unlink(long actor_index, bool value);
 long actor_find_active_weapon(long actor_index);
 void *actor_get_current_weapon_settings(long actor_index);
-/* prepares an actor's unit and held weapons on detach: may set a drop delay,
-   resets grenades, scales weapon age and ammo, bumps the clump counter, and
-   clears the actor's active state */
+
+/* Removes the actor from its unit and settles what the unit leaves behind. A unit that dies in combat,
+   with its weapon drop timer running, may keep its buttons down (0x210000) and its weapon for 0.8 to 1.3
+   seconds more. The chance comes from the settings for its weapon, kept between 0.1 and 0.6; when the
+   actor pursues or aims at a target within 3 it is four times higher, but still at most 0.6. The unit may
+   lose its grenades, always when grenades are off and never with campaign modifier 9. Its weapons get a
+   random share of their ammunition, which campaign modifier 4 halves. The clump counts one more
+   casualty. */
 // @retail 0x1e2a90
 void actor_remove_and_adjust_drops(long actor_index)
 {

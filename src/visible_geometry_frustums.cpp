@@ -1,9 +1,12 @@
 // @flags /O2 /Gr /arch:SSE
+/* Finds the parts of an entry of the visible geometry list that lie in the view volumes of the current
+   visibility query. */
 #include "visible_geometry_frustums.h"
 #include "normalize3d.h"
 
 plane3f *matrix4x3_unapply_plane(transform4x3f const *matrix, plane3f const *plane, plane3f *out);
 
+/* the bounding sphere of a part, in the space of the model node transform_index */
 struct s_visibility_bound_record
 {
     point3f center;
@@ -12,7 +15,11 @@ struct s_visibility_bound_record
     byte padding[3];
 };
 
-// Marks the parts of an entry inside a section's view frustums, by its tree or by each part's bounding sphere.
+// Marks the parts of an entry that lie in the view volumes of one found cluster (section_index). Geometry
+// with a tree of its parts is searched through the tree. An instance in the camera's view uses a second,
+// coarser tree if there is one, which holds whole parts instead of subparts; the list of indices is then more
+// than twice as long as the number of subparts. Geometry without a tree belongs to an object, and the sphere
+// of each part is tested where the object's nodes have moved it.
 // @retail 0x44e90
 void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short section_index)
 {
@@ -34,6 +41,7 @@ void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short sec
         __declspec(align(16)) plane3f planes[6];
         s_visibility_plane_query query;
         s_visibility_plane_storage<1024> all_parts, visible_parts;
+        // The two scratch lists stay empty; the original has them too.
         s_visibility_plane_storage<2048> scratch_b, scratch_a;
         all_parts.list.indices = all_parts.indices;
         all_parts.list.capacity = (long)0x80000400;

@@ -1,4 +1,5 @@
-/* LOCATION_ZONES.H: the zones of the structure clusters (location_queries.cpp) */
+/* Structure clusters refer to zones that determine whether a point is submerged.
+   Actors, effects and location_point_is_submerged share this test. */
 
 #ifndef LOCATION_ZONES_H
 #define LOCATION_ZONES_H
@@ -35,9 +36,9 @@ struct s_location_zone_bsp
 	byte *entries;
 };
 
-/* whether a point lies in the zone of its location's cluster: anywhere in the cluster when the
-   zone byte's top bit is clear, otherwise below the zone's plane; the zone's index goes to
-   zone_index. location_point_is_submerged is this out of line; callers retail inlines it into use it directly */
+/* Apart from NONE, the low seven bits select the zone. A clear high bit includes the whole
+   cluster. A set high bit includes only points strictly below the plane.
+   On success, zone_index receives the zone's material index if requested. */
 __forceinline bool location_point_in_zone_inline(s_location const *location, point3f const *point, short *zone_index)
 {
 	bool result = false;

@@ -1,6 +1,6 @@
 // @flags /O1 /arch:SSE /Gr
-/* MAIN_MENU_MUSIC.CPP: the main menu's music: the screens that want it, the
-   looping sound that plays it, and how long it has been silent */
+/* The focused screen controls the main menu's looping music. The menu allows time
+   for silence before the attract movie or a campaign map starts. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -16,16 +16,14 @@ long map_location_progress_get(char const *map_name);
 long map_load_get_remaining_time(long mode, char const *map_name);
 s_entry_a *window_manager_get_campaign_map();
 
-/* cleared by the attract mode's idle timer (unknown_223976.cpp) a silence
-   time before it starts, so the music stops in time */
+/* The idle timer clears this flag one silence interval before the attract movie is due. */
 extern bool g_attract_mode_music_allowed;
 
-/* the user interface time (the window manager's) */
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
+#if !GAME_BUILD // The PC version keeps the interface clock in the window manager.
 extern dword g_window_manager_time_ms;
 #endif
 
-/* the music's looping sound tag, or NONE */
+/* Without the interface globals, the menu has no music tag and the silence interval is zero. */
 // @retail 0x235b46
 long main_menu_music_tag_index()
 {
@@ -39,7 +37,6 @@ long main_menu_music_tag_index()
 	return result;
 }
 
-/* how long the music stays silent (milliseconds) */
 // @retail 0x235ca9
 dword main_menu_music_silence_time()
 {
@@ -53,7 +50,6 @@ dword main_menu_music_silence_time()
 	return result;
 }
 
-/* starts the looping sound */
 // @retail 0x235b5d
 void main_menu_music_start(s_main_menu_music *music)
 {
@@ -65,7 +61,7 @@ void main_menu_music_start(s_main_menu_music *music)
 	}
 }
 
-/* stops the looping sound and notes when */
+/* The silence timer starts when the stop is requested. A second stop leaves that time intact. */
 // @retail 0x235b82
 void main_menu_music_stop(s_main_menu_music *music)
 {
@@ -77,7 +73,8 @@ void main_menu_music_stop(s_main_menu_music *music)
 	}
 }
 
-/* starts or stops the music as wanted, at most every six seconds */
+/* Once a change has a nonzero timestamp, the menu waits more than six seconds of
+   interface time before the next change. Brief visits to other screens can leave music playing. */
 // @retail 0x235b9c
 void main_menu_music_update_playing(s_main_menu_music *music)
 {
@@ -101,10 +98,11 @@ void main_menu_music_update_playing(s_main_menu_music *music)
 	}
 }
 
-/* the campaign screen wants the music unless its map is still being copied
-   and the copy will end within the silence time, or the map is open */
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
+
+/* The campaign screen requests silence when the remaining copy time falls within
+   the silence interval or the map is open. A longer copy leaves the previous choice intact. */
 // @retail 0x235c4a
 void main_menu_music_check_campaign(s_main_menu_music *music)
 {
@@ -122,17 +120,18 @@ void main_menu_music_check_campaign(s_main_menu_music *music)
 	}
 	switch (progress)
 	{
-	/* map location none, or copied (map_location_progress_get) */
+	/* Music stays available before a copy starts, after three failures or with no map selected. */
 	case 0:
 	case 3:
 		music->enabled = 1;
 		break;
-	/* queued or copying: the remaining copy time (milliseconds) */
+	/* A queued or active copy reports its remaining time in milliseconds. */
 	case 1:
 	{
 		long volatile silence_time = main_menu_music_silence_time();
 		long remaining_time = map_load_get_remaining_time(0, map_name);
 		long threshold = silence_time;
+		/* The barrier preserves the order of the reads to match the original's code. */
 		_ReadWriteBarrier();
 		if (remaining_time <= threshold)
 		{
@@ -140,16 +139,16 @@ void main_menu_music_check_campaign(s_main_menu_music *music)
 		}
 		break;
 	}
-	/* map location open */
+	/* The map is open. */
 	case 2:
 		music->enabled = 0;
 		break;
 	}
 }
 
-/* whether the current screen wants the music: only in the main menu's
-   scenario, on screens 6 and 9 (the ones the attract mode's idle timer
-   watches) and the campaign screen (0xd1) */
+/* In the menu scenario, the main menu and Press Start enable music. The game browser,
+   lobby and Xbox Live menu disable it. The campaign screen checks its map, and other
+   screens inherit the previous choice. Leaving the menu scenario disables music. */
 // @retail 0x235bfa
 void main_menu_music_check_screen(s_main_menu_music *music)
 {
@@ -177,8 +176,7 @@ void main_menu_music_check_screen(s_main_menu_music *music)
 	music->enabled = 0;
 }
 
-/* each frame (window manager): what the screen wants, unless the attract
-   mode is near, then start or stop */
+/* Each frame the attract timer can override the screen's request without changing it. */
 // @retail 0x235bdb
 void main_menu_music_update(s_main_menu_music *music)
 {
@@ -193,7 +191,8 @@ void main_menu_music_update(s_main_menu_music *music)
 	main_menu_music_update_playing(music);
 }
 
-/* whether the music has been silent for its silence time */
+/* The campaign waits until the screen disables music and the silence interval expires.
+   Stopping the loop for the attract movie alone leaves the screen's music enabled. */
 // @retail 0x235cbf
 bool main_menu_music_silence_done(s_main_menu_music *music)
 {
@@ -206,7 +205,8 @@ bool main_menu_music_silence_done(s_main_menu_music *music)
 	return false;
 }
 
-/* how far into its silence time the music is (0 to 1) */
+/* The fraction of the silence interval runs from 0 to 1 and accounts for 30 percent
+   of the campaign loading bar. Intervals of one millisecond or less contribute zero. */
 // @retail 0x235ce6
 real main_menu_music_silence_fraction(s_main_menu_music const *music)
 {

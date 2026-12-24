@@ -1,7 +1,10 @@
 // @flags /O2 /Gr
+/* The text for a place in the standings of a multiplayer game, as the results after a game show it. */
+
 #include "base_definitions.h"
 #include "globals.h"
 
+/* The part of the multiplayer globals tag that names the list of strings. */
 struct s_engine_label_list
 {
 	byte unknown00[0x1c];
@@ -16,7 +19,8 @@ struct s_engine_label_globals
 
 void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
-// Looks up the localized text for a player or team standing from first through sixteenth place.
+// Gets the localized text for a place: index 0 is the first place and 15 the sixteenth. For any other index
+// it looks up the string handle 0. Without the tag or its string list, the buffer stays as it is.
 // @retail 0x159050
 void game_engine_get_standing_text(long index, word *buffer)
 {

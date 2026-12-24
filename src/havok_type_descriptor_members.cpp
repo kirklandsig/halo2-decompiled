@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): two lists that continue a parent's
-// lists: indices below the parent's count go to the parent.
+// Havok numbers a type's items and members separately. Each list starts with inherited entries
+// in order from the root down and ends with the entries declared by this type.
+// Both counts include all ancestors, and callers must keep indices within those counts.
 #include "havok_type_descriptor.h"
 
 // @retail 0x2d95e0

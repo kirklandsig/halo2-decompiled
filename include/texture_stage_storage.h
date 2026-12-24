@@ -1,3 +1,5 @@
+/* What the renderer last gave the graphics device: the textures of its four texture stages and the color and
+   depth surfaces it draws to. The renderer compares with it to leave out changes that would do nothing. */
 #ifndef TEXTURE_STAGE_STORAGE_H
 #define TEXTURE_STAGE_STORAGE_H
 
@@ -5,9 +7,9 @@
 #include "base_definitions.h"
 #include "xtl.h"
 
-/* the texture stages ([0] the textures set on the device, [1] the textures
-   wanted) and the render target state after them: one block, since the stage
-   arrays are cleared by address (src/render_device.cpp) */
+/* textures[0] holds the textures set on the device, textures[1] those wanted for the next draw.
+   texture_stages_apply (src/render_device.cpp) steps from one row to the other by address, so the two rows
+   must lie side by side. target_flag is the flag given to render_target_bind_surfaces with the surfaces. */
 struct s_texture_stage_storage
 {
 	D3DBaseTexture *textures[2][4];

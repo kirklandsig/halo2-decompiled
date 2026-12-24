@@ -1,7 +1,5 @@
-/* REPLICATION_ENTITY_CHANNEL.H: the handle table class of the vtable at 0x450cd0 and the
-   aggregate of three of them (vtable 0x450cf4). This is the one declaration of
-   the handle table: replication_packet_client.cpp (init, release, mask), replication_entity_messages.cpp
-   (v3, v4, v6) and replication_entity_channel.cpp (the rest) all define its members. */
+/* Each channel tracks which entities one machine knows about and which changes still need delivery.
+   The channels share a handle table and keep separate records for packets awaiting acknowledgement. */
 
 #ifndef REPLICATION_ENTITY_CHANNEL_H
 #define REPLICATION_ENTITY_CHANNEL_H
@@ -11,8 +9,7 @@
 #include "globals.h"
 #include <stddef.h>
 
-/* the allocation retail inlines into every place that makes a node, item or
-   record (network_heap_allocate, built /Ob1, is the out-of-line copy) */
+/* A failed allocation gets one more attempt after the network heap is compacted. */
 inline void *allocator_globals_allocate(s_allocator_globals *globals, long size)
 {
 	void *block = globals->allocator->allocate(size, 0, 0);
@@ -26,7 +23,6 @@ inline void *allocator_globals_allocate(s_allocator_globals *globals, long size)
 	return block;
 }
 
-/* the matching release: hands the block back and uncounts it */
 inline void allocator_globals_release(s_allocator_globals *globals, void *block)
 {
 	globals->allocator->release(block, NONE);
@@ -34,13 +30,12 @@ inline void allocator_globals_release(s_allocator_globals *globals, void *block)
 		globals->count--;
 }
 
-/* the same allocation from the shared allocator globals */
 inline void *handle_allocate(long size)
 {
 	return allocator_globals_allocate(g_network_heap.allocator, size);
 }
 
-/* a 12-byte item of a node: a handle and what is pending for it (1 or 2) */
+/* Kind 1 tracks creation and kind 2 tracks deletion until the packet is settled. */
 struct s_handle_item
 {
 	long handle;
@@ -51,7 +46,7 @@ struct s_handle_item
 	static void *operator new(size_t size) { return handle_allocate(size); }
 };
 
-/* a 16-byte record of a node: x08 links the record that supersedes it */
+/* The mask identifies the fields sent for this handle. The link points to a later update. */
 struct s_handle_record
 {
 	long handle;
@@ -63,7 +58,7 @@ struct s_handle_record
 	static void *operator new(size_t size) { return handle_allocate(size); }
 };
 
-/* a 16-byte node: one per message in flight */
+/* Each packet in flight has one node for all its entity operations. */
 struct s_handle_node
 {
 	long handle;
@@ -72,17 +67,17 @@ struct s_handle_node
 	s_handle_node *next;
 };
 
-/* the owner of the peers table; slot 12 releases a handle */
+/* The owner reads and writes entity data and releases handles through v12. */
 class c_handle_owner
 {
 public:
-	virtual bool v0(long handle, dword a2, long a3, s_bitstream *stream, long a5, long *released) = 0;
-	virtual long v1(long handle, void *a2, void *a3, long a4, long *produced, void *a6, s_bitstream *stream) = 0;
-	virtual void v2(long handle, long a2, long a3, long a4, void *a5) = 0;
+	virtual bool v0(long handle, dword mask, long observers, s_bitstream *stream, long reserved_bits, long *released) = 0;
+	virtual long v1(long handle, void *creation_size, void *update_value, long max_items, long *produced, void *items, s_bitstream *stream) = 0;
+	virtual void v2(long handle, long creation_size, long update_value, long item_count, void *items) = 0;
 	virtual void v3(long handle, dword mask, long context, real *priority, long *size) = 0;
 	virtual void v4() = 0;
-	virtual bool v5(long handle, dword a2, long a3, s_bitstream *stream, long a5, long *released) = 0;
-	virtual long v6(long handle, void *a2, long a3, long *produced, void *a5, s_bitstream *stream) = 0;
+	virtual bool v5(long handle, dword mask, long observers, s_bitstream *stream, long reserved_bits, long *released) = 0;
+	virtual long v6(long handle, void *update_value, long max_items, long *produced, void *items, s_bitstream *stream) = 0;
 	virtual void v7() = 0;
 	virtual void v8(long handle, dword mask, dword time, long context, real *priority, long *size) = 0;
 	virtual void v9(long handle, long context, real *priority) = 0;
@@ -91,6 +86,8 @@ public:
 	virtual void v12(long handle) = 0;
 };
 
+/* Flag bits 1, 2 and 4 mark an occupied slot, pending deletion and local ownership.
+   Bit 8 marks the head of a chain and 0x10 marks the remaining members. */
 struct s_handle_peer
 {
 	union
@@ -111,8 +108,8 @@ struct s_handle_peer
 
 class c_replication_entity_channel;
 
-/* the replicated handles and the (up to 15) tables that send them
-   (replication_entity_table.cpp manages it) */
+/* Up to 15 channels share these handles. Each bit in a peer's mask marks a channel
+   that still needs to finish deleting the entity. */
 struct s_handle_peers
 {
 	c_handle_owner *owner;
@@ -133,7 +130,7 @@ struct s_handle_entry
 	word unknown12;
 };
 
-/* a block of v5 (the same 0x80 bytes as s_replication_receive_block in simulation_event_dispatch_and_controls.h) */
+/* The entity channel uses the same 128-byte receive block as the event and control channels. */
 struct s_handle_block_info
 {
 	long count;
@@ -156,7 +153,7 @@ struct s_handle_block
 	s_handle_block_data data;
 };
 
-/* a request v6 is asked about */
+/* These two fields start each received entity block. */
 struct s_replication_entity_request
 {
 	long kind;
@@ -165,29 +162,26 @@ struct s_replication_entity_request
 
 class c_replication_entity_channel;
 
-/* the object whose v0 gives the value every child is asked about */
+/* Each channel rates its candidates for the same set of observers. */
 class c_handle_source
 {
 public:
 	virtual long v0() = 0;
 };
 
-/* the vtable at 0x450cd0 (9 slots): v3 is 0x984d0, v4 0x98aa0, v5 0x98cf0,
-   v6 0x98fb0, v8 0x992d0 */
 class c_replication_entity_channel
 {
 public:
 	c_replication_entity_channel() : is_initialized(0) {}
 	~c_replication_entity_channel();
 	virtual bool v0();
-	virtual long v1(long a1, long max_count, void *entries);
-	// Trivial folded default; canonical 0x9a280 is marked in src/game_engine_defaults.cpp.
+	virtual long v1(long observers, long max_count, void *entries);
+	// Three zero bits end the entity messages in a packet.
 	virtual long v2() { return 3; }
-	virtual void v3(long a1, long a2, long a3, long a4, long a5, long a6);
-	virtual void v4(long a1, s_bitstream *stream);
-	virtual long v5(dword a1, s_bitstream *stream, long max_blocks, s_handle_block *blocks, long *count_out);
-	virtual void v6(s_replication_entity_request *a1);
-	// Trivial folded default; canonical callback_ignore_argument is marked in src/game_engine_defaults.cpp.
+	virtual void v3(long index, long operation, long observers, long key, long stream, long reserved_bits);
+	virtual void v4(long key, s_bitstream *stream);
+	virtual long v5(dword key, s_bitstream *stream, long max_blocks, s_handle_block *blocks, long *count_out);
+	virtual void v6(s_replication_entity_request *request);
 	virtual void v7(void *) {}
 	virtual void v8(long handle, bool flag);
 
@@ -203,7 +197,7 @@ public:
 	long bit;
 	s_handle_peers *table;
 	s_handle_node *head;
-	s_handle_node *node;	/* 0x1c */
+	s_handle_node *node;
 	long unknown20;
 	s_handle_entry entries[1024];
 	long first_active_index;

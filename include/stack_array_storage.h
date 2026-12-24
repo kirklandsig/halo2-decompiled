@@ -1,15 +1,15 @@
+// Havok (third-party physics library): an array of 0x100-byte buffers for building child shapes, and the
+// version of it that borrows its storage from the allocator's stack area.
+
 #ifndef STACK_ARRAY_STORAGE_H
 #define STACK_ARRAY_STORAGE_H
-
-// The unwind records for these stack arrays destroy the owned buffer after
-// returning the temporary stack block. The high capacity bit denotes storage
-// that the buffer itself must leave alone.
 
 struct s_havok_part_buffer
 {
 	char bytes[0x100];
 };
 
+// The top bit of the capacity marks storage that the array does not own and must not free.
 struct s_havok_part_buffer_array
 {
 	s_havok_part_buffer *data;
@@ -20,6 +20,7 @@ struct s_havok_part_buffer_array
 	~s_havok_part_buffer_array();
 };
 
+// Gives the borrowed block back when it is destroyed, before the array itself is.
 struct s_havok_part_buffer_stack : s_havok_part_buffer_array
 {
 	s_havok_part_buffer *stack_block;

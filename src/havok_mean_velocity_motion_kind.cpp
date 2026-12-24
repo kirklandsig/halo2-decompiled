@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): returns a constant.
-
+// Havok identifies motion that uses the solver's mean velocities as kind 5.
 #include "havok_diagonal_motion.h"
 
 // @retail 0x31a860

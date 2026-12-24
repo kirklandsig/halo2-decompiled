@@ -1,11 +1,11 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an object drops the cleared entries
-// from three of its lists, keeping the others in order.
+// Detaching a listener, constraint or action can leave a null entry in its list.
+// Compaction closes these gaps without changing the order of later callbacks.
 #include "havok_growable_array.h"
 
 ELEMENTS_2D91D0(s_havok_entity_reference_list, void *);
 
-// drops the null entries, keeping the others in order
+// Only entries after the first gap need to move.
 static __forceinline void havok_entity_compact_references(s_havok_entity_reference_list *list)
 {
 	long count = list->size;
@@ -42,21 +42,18 @@ public:
 	void havok_entity_compact_reference_lists();
 };
 
-// Removes cleared entries from the entity constraint list while preserving the order of the rest.
 // @retail 0x30d320
 void c_havok_entity_list_compactor::havok_entity_compact_constraints()
 {
 	havok_entity_compact_references(&first);
 }
 
-// Removes cleared entries from the entity action list while preserving the order of the rest.
 // @retail 0x30d390
 void c_havok_entity_list_compactor::havok_entity_compact_actions()
 {
 	havok_entity_compact_references(&second);
 }
 
-// Compacts the listener, constraint and action arrays without reordering the surviving entries.
 // @retail 0x30d400
 void c_havok_entity_list_compactor::havok_entity_compact_reference_lists()
 {

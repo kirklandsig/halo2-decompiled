@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* ONLINE_FRIENDS.CPP: the Live friends list (online task types 2 and 3),
-   friend requests and game invites, and the friend state as the game's
-   flags */
+/* The friends of an online account: the tasks that keep the friends list up to date, friend requests and game
+   invites, and what a friend is doing. A friend's state comes as the online service's flags; the game has
+   flags of its own for it (online_friend_state_get_flags). */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -13,6 +13,8 @@
 #include "online_tasks.h"
 #include "online_friends.h"
 
+// Starts the online task (type 2) that the friends list needs, or starts it again if it has finished or
+// failed. Returns the task or NONE.
 // @retail 0x8cc40
 long online_friends_startup(void)
 {
@@ -23,9 +25,9 @@ long online_friends_startup(void)
 	{
 		task = online_task_get_unchecked(task_index);
 		if (!task)
-			goto local_0;
+			goto done;
 		if (!(task->flags & 0x24))
-			goto local_0;
+			goto done;
 		online_task_restart(task_index);
 		task = online_task_get_unchecked(task_index);
 	}
@@ -33,7 +35,7 @@ long online_friends_startup(void)
 	{
 		task_index = online_task_new_if_logged_on();
 		if (task_index == NONE)
-			goto local_0;
+			goto done;
 		task = online_task_get_unchecked(task_index);
 	}
 
@@ -51,10 +53,11 @@ long online_friends_startup(void)
 			task_index = NONE;
 		}
 	}
-local_0:
+done:
 	return task_index;
 }
 
+// Starts the online task (type 3) that keeps a controller's friends list; the task or NONE.
 // @retail 0x8cce0
 long online_friends_enumerate(DWORD controller_index)
 {
@@ -81,6 +84,7 @@ long online_friends_enumerate(DWORD controller_index)
 	return task_index;
 }
 
+// Copies the friends that the task of online_friends_enumerate knows by now, and returns how many.
 // @retail 0x8cd60
 short online_friends_get_latest(long task_index, XONLINE_FRIEND *friends)
 {
@@ -95,6 +99,7 @@ short online_friends_get_latest(long task_index, XONLINE_FRIEND *friends)
 	return count;
 }
 
+// Takes a friend off the list. Of the friend's state only the flag for a received request is sent.
 // @retail 0x8cdf0
 void online_friends_remove(DWORD controller_index, const XONLINE_FRIEND *friend_)
 {
@@ -105,6 +110,7 @@ void online_friends_remove(DWORD controller_index, const XONLINE_FRIEND *friend_
 		XOnlineFriendsRemove(controller_index, &copy);
 }
 
+// Answers a friend request: 0 no, 1 yes, any other value blocks the sender.
 // @retail 0x8ce40
 void online_friends_answer_request(DWORD controller_index, const XONLINE_FRIEND *friend_, long answer)
 {
@@ -147,7 +153,9 @@ void online_friend_copy(const XONLINE_FRIEND *friend_, s_online_friend *result)
 	result->unknown1c = false;
 }
 
-/* a friend's Live state as the game's friend flags */
+/* Turns a friend's state into the game's friend flags: 0x1 online, 0x2 has voice, 0x4 playing, 0x8 can be
+   joined, 0x10 sent this player a friend request, 0x20 got one from this player, 0x80 sent a game invite,
+   0x40 that invite is for this game, 0x100 got a game invite and has not refused it. */
 // @retail 0x8cf00
 dword online_friend_state_get_flags(DWORD state, DWORD title_id)
 {
@@ -182,7 +190,8 @@ dword online_friend_state_get_flags(DWORD state, DWORD title_id)
 	return flags;
 }
 
-/* the game's friend flags as a Live friend state */
+/* Turns the game's friend flags back into a friend's state. Flag 0x400, an invite to a clan, counts as a
+   received friend request here. */
 // @retail 0x8cf80
 DWORD online_friend_flags_get_state(dword flags)
 {
@@ -209,8 +218,7 @@ DWORD online_friend_flags_get_state(dword flags)
 
 #define SESSION_STATE_IS_LIVE(state) ((state) > 2 && (state) <= 8)
 
-/* retail inlines network_session_interface_get_data_4999 (0x64cf0; its file
-   is built /Ob1) */
+/* the current game session while it is in one of the live states (3 to 8), or null */
 static inline c_network_game_session *online_session_get_live(void)
 {
 	c_network_game_session *result = 0;
@@ -241,31 +249,34 @@ static inline s_long_pair *online_session_get_data_4999(void)
 	return result;
 }
 
-/* invites a friend to the current game session (retail reads the session
-   id even when there is no session) */
+/* The identifier under which the current session is listed online, or null when it is not. Split in two, with
+   optimization switched off for the first part, to match the original's code. */
 #pragma optimize("g", off)
-PRIVATE __forceinline s_long_pair *friend_invite_get_session_id(c_network_game_session *arg_0, long arg_1)
+PRIVATE __forceinline s_long_pair *friend_invite_get_session_id(c_network_game_session *session, long session_state)
 {
- s_long_pair *local_0 = 0;
- if (arg_1 > 2 && arg_1 <= 8)
+ s_long_pair *session_id = 0;
+ if (session_state > 2 && session_state <= 8)
  {
-  bool local_1 = arg_0->has_listing_id;
-  if (local_1) local_0 = &arg_0->listing_id;
+  bool is_listed = session->has_listing_id;
+  if (is_listed) session_id = &session->listing_id;
  }
- return local_0;
+ return session_id;
 }
 #pragma optimize("", on)
 PRIVATE __forceinline s_long_pair *friend_invite_get_current_session_id(void)
 {
- s_long_pair *local_0 = 0;
+ s_long_pair *session_id = 0;
  if (g_session_lifecycle_state.initialized)
  {
-  c_network_game_session *local_1 = (c_network_game_session *)g_session_lifecycle_state.session_a;
-  long local_2 = local_1->state;
-  if (local_2) local_0 = friend_invite_get_session_id(local_1, local_2);
+  c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.session_a;
+  long session_state = session->state;
+  if (session_state) session_id = friend_invite_get_session_id(session, session_state);
  }
- return local_0;
+ return session_id;
 }
+
+/* Invites a friend to the current game session. The original does not check whether there is one: without a
+   session it reads the identifier through a null pointer. */
 // @retail 0x8cfe0
 void online_friends_game_invite(DWORD controller_index, XONLINE_FRIEND *friend_)
 {
@@ -276,6 +287,7 @@ void online_friends_game_invite(DWORD controller_index, XONLINE_FRIEND *friend_)
 	}
 }
 
+// Answers a game invite of a friend who is online: 0 yes, 1 no, 2 removes the invite.
 // @retail 0x8d050
 void online_friends_answer_game_invite(DWORD controller_index, const XONLINE_FRIEND *friend_, long answer)
 {
@@ -285,7 +297,7 @@ void online_friends_answer_game_invite(DWORD controller_index, const XONLINE_FRI
 		XOnlineFriendsAnswerGameInvite(controller_index, (XONLINE_FRIEND *)friend_, answers[answer]);
 }
 
-/* a game invite as the game keeps it (0x34 bytes) */
+/* a game invite as the game keeps it */
 #pragma pack(push, 1)
 struct s_online_game_invite
 {
@@ -298,13 +310,13 @@ struct s_online_game_invite
 };
 #pragma pack(pop)
 
-/* the online task screens (src/window_manager.cpp, src/friends_and_clan_lists.cpp) */
+/* the screens that wait for an online task */
 class c_online_task_screen;
 void online_task_screen_open(long controller_index, long task_index, long callback, long value, long context);
 void __stdcall online_task_screen_end_with_error(c_online_task_screen *screen);
 
-/* answers a game invite through an online task (type 37) that a task
-   screen waits on */
+/* Answers a game invite, also of someone who is no friend, through an online task (type 37) that a screen
+   waits for: 0 yes, 1 no, 2 never again. */
 // @retail 0x8d0b0
 void online_game_invite_answer(DWORD controller_index, const s_online_game_invite *invite, long answer)
 {
@@ -339,6 +351,7 @@ bool online_friend_is_in_this_title(const XONLINE_FRIEND *friend_)
 	return online_title_is_this_title(friend_->dwTitleID);
 }
 
+// Gets the name of the game a friend is in, in the console's language; empty when the friend is not online.
 // @retail 0x8d1a0
 void online_friend_get_title_name(const XONLINE_FRIEND *friend_, wchar_t *name, short name_length)
 {
@@ -350,6 +363,7 @@ void online_friend_get_title_name(const XONLINE_FRIEND *friend_, wchar_t *name, 
 	}
 }
 
+// Makes a friend record with only the identifier and the gamertag of an account.
 // @retail 0x8d1f0
 void online_friend_from_user(XONLINE_FRIEND *friend_, const XONLINE_USER *user)
 {
@@ -360,6 +374,8 @@ void online_friend_from_user(XONLINE_FRIEND *friend_, const XONLINE_USER *user)
 	gamertag[XONLINE_GAMERTAG_SIZE - 1] = 0;
 }
 
+/* What a friend does in this game. state is one of the six states that online_presence_build packs: 1 is the
+   menus, 5 the campaign and 6 a multiplayer game. Of the two times only one is set, the other is 0. */
 struct s_friend_presence_status
 {
 	long state;
@@ -369,7 +385,10 @@ struct s_friend_presence_status
 	word session_minutes;
 };
 
-// Decodes the state data a friend in this title publishes: activity, minutes and two small values.
+// Unpacks what online_presence_build packed for a friend who is in this game too; false when the friend is
+// not or the data does not start with 0xfcf1. The time is one byte: 0 to 126 is elapsed_minutes, 127 and more
+// is session_minutes, each in steps of 1 minute up to an hour, 5 up to 3 hours and 10 up to 10 hours. It is
+// rounded up to the end of its step.
 // @retail 0x8d230
 bool online_friend_get_presence_status(const XONLINE_FRIEND *friend_, s_friend_presence_status *status)
 {

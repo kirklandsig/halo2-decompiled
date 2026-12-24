@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* PHYSICS_POINT_MOTION.CPP: moves a point through a medium by dt, with up to three
-   bounces (docs/physics_point_motion.md); the flexible chains (antenna_simulate) and the
-   contrail points (contrail_age_and_move_points) call it */
+/* Moves a point through air or water for one time step, with up to three bounces. The nodes of antennas
+   (antenna_simulate) and the points of contrails (contrail_age_and_move_points) are moved by it. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -10,7 +9,8 @@
 #include "physics_globals.h"
 #include "physics_point_motion.h"
 
-/* the point's physics definition, as read here */
+/* The point's physics definition, as read here. flags: 2 collides with the level, 4 with fog planes, 8 and
+   0x10 are passed to the wind sampling (particle_direction_sample_cell), 0x20 takes away gravity. */
 struct s_point_mover_settings
 {
 	dword flags;
@@ -23,7 +23,6 @@ struct s_point_mover_settings
 	real restitution;
 };
 
-/* collision_trace_line's result (0x5c bytes; src/collision_queries.cpp) */
 struct s_collision_location
 {
 	long leaf_index;
@@ -31,6 +30,7 @@ struct s_collision_location
 	short bsp_index;
 };
 
+/* the result of collision_trace_line; type is 1 for the level's surface and 2 for a fog plane */
 struct s_collision_test_result
 {
 	long type;
@@ -53,7 +53,10 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 	long ignore_object_index, long ignore_unit_index, s_collision_test_result *collision);
 void location_find_for_position(s_location *location, point3f const *point);
 
-// Moves a point under buoyancy, wind drag and applied force, resolving up to three bounces per step.
+// Moves a point under buoyancy, wind drag and applied force, with up to three bounces. The mass and drag
+// grow with the radius. Without flag 1 the point is always in air, because
+// particle_direction_sample_location always answers false. physics_point_motion.h describes the parameters
+// and the result.
 // @retail 0x211060
 long physics_move_point(dword flags, void const *mover_settings, s_location *location, long cell_slot,
 	point3f *position, vector3f *velocity, vector3f const *force, vector3f *normal, short *material_type, real radius,
@@ -90,6 +93,8 @@ long physics_move_point(dword flags, void const *mover_settings, s_location *loc
 			medium_unknown4 = particle_direction_sample_location((byte const *)location, position->n, (byte)mode, &cell);
 		}
 
+		// The unit mass of the medium adds to the point's own. gravity_scale is (medium - point) / (medium + point)
+		// of the densities: -1 falls with full gravity, 0 floats, 1 rises.
 		real total_unit_mass;
 		real gravity_scale;
 		real coefficient;

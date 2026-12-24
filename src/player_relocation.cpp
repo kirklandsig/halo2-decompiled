@@ -1,7 +1,9 @@
+// @flags /O2 /arch:SSE /Gr
+/* Moves players to other places in the level: to a teammate when they respawn and to the others after a BSP
+   switch. A unit that fits nowhere is hidden and kept for the player's next spawn. */
+
 #include "base_definitions.h"
 #include "globals.h"
-
-// @flags /O2 /arch:SSE /Gr
 
 struct s_object;
 s_object *object_try_get(long object_index, dword type_mask);
@@ -11,7 +13,8 @@ bool vehicle_can_relocate_with_player(long unit_index);
 bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool detach);
 bool trigger_volume_contains_object(long object_index, long trigger_volume_index);
 
-// Requests an immediate vehicle exit if needed and tries to move the biped just above the destination.
+// Moves the biped of a player near a target object, or just above a position. It leaves its vehicle at once
+// if it is in one. Returns whether there was a place for it.
 // @retail 0x14e970
 bool player_teleport_biped(long player_index, long target_index, point3f const *position)
 {
@@ -32,7 +35,9 @@ bool player_teleport_biped(long player_index, long target_index, point3f const *
 	return result;
 }
 
-// Tries to move the player by vehicle or on foot after a BSP switch and queues a respawn if needed.
+// Brings a player to the target after a BSP switch: with the vehicle to the alternate position if there is
+// one and the vehicle allows it, otherwise on foot. If there is no place, a respawn without delay or checks
+// is asked for.
 // @retail 0x14e0f0
 void __stdcall player_relocate_on_bsp_switch(long player_index, long target_index, point3f const *position,
 	point3f const *alternate)
@@ -74,7 +79,7 @@ void __stdcall player_relocate_on_bsp_switch(long player_index, long target_inde
 struct s_motion_sensor_globals;
 extern s_motion_sensor_globals *g_motion_sensor_globals;
 
-/* The nine fixed placement offsets used around an attachment target. */
+/* The nine directions around a target object in which a place for the player is tried, in this order. */
 extern vector3f const g_player_teleport_offset_table[9] = {
     {1,0,0}, {0,1,0}, {0,-1,0},
     {0.7071067690849304f,-0.7071067690849304f,0},
@@ -110,7 +115,8 @@ static inline byte *attachment_object(long index)
     return *(byte **)(g_object_headers->data + (index & 0xffff) * 12 + 8);
 }
 
-// Detaches and hides the unit after a failed placement and saves it for the next spawn.
+// Takes the unit away from a player for whom there was no place, hides it and reserves it for the next spawn.
+// With a target, the target becomes the player's previous unit.
 // @retail 0x14ee20
 void player_reserve_unit_for_respawn(long player_index, long target_index)
 {
@@ -119,7 +125,7 @@ void player_reserve_unit_for_respawn(long player_index, long target_index)
     if (unit_index != NONE)
     {
         byte *unit = attachment_object(unit_index);
-        /* the unit becomes the player's previous one (+0x30) before it is detached */
+        /* the unit becomes the player's previous one before the player loses it */
         byte *record = g_player_records->data + (player_index & 0xffff) * 0x21c;
         *(long *)(record + 0x30) = *(long *)(record + 0x2c);
         player_set_unit(player_index, NONE);
@@ -137,7 +143,7 @@ void player_reserve_unit_for_respawn(long player_index, long target_index)
     }
 }
 
-/* a point at an offset in a frame, the offset scaled first */
+/* Returns the point at a scaled offset from the position of a frame, along the axes of the frame. */
 static inline void transform_offset_point(transform4x3f const *frame, real scale, vector3f const *offset, point3f *point)
 {
     real x = offset->i;
@@ -155,9 +161,12 @@ static inline void transform_offset_point(transform4x3f const *frame, real scale
     point->z = frame->up.k * z + frame->left.k * y + frame->forward.k * x + frame->position.z;
 }
 
-/* puts a player's unit at a free spot around a target object's root (the
-   table's offsets, then random spots near each), or at the position when
-   the target is its own root or there is none; whether that worked */
+/* Puts the unit of a player, or the vehicle it is in, at a free place. If the target rides on another object,
+   the places are the nine offsets around that object and up to eight random ones near each, first ignoring
+   the object and then not. Otherwise the place is at or near the position. A place inside a BSP switch volume
+   does not count. On success the unit stands still, faces like the target and takes over the motion of the
+   platform the target is on; otherwise it is reserved for the next spawn. With detach set, the player gets
+   flag bit 13, which starts an effect at the unit in players_late_update. */
 // @retail 0x14e200
 bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool detach)
 {

@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* AI_EVENT_DISPATCH.CPP: the clusters an event in one cluster reaches (with
-   event_dispatch_group's 0x1fbac0..0x1fc210) */
+/* Passes events (shots, explosions, messages between actors) on to the actors that can notice them: works out
+   which clumps an event reaches, who of their members hears it and how each of them reacts. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,15 +11,16 @@
 #include "ai_clumps.h"
 #include <string.h>
 
-/* the clusters near the last cluster asked about, one bit each */
+/* The clusters that hear g_ai_event_audible_source_cluster, one bit each. They are kept until another cluster
+   is asked about; ai.cpp resets that cluster. */
 dword g_ai_event_audible_clusters[0x10];
-extern short g_ai_event_audible_source_cluster; /* ai.cpp resets it */
+extern short g_ai_event_audible_source_cluster;
 
 #define MACRO_46A44D(count) (((count) + 31) >> 5)
 #define BIT_VECTOR_SIZE_IN_BYTES(count) (4 * MACRO_46A44D(count))
 
-/* the clusters that hear the cluster: not cut off from it, and nearer than
-   40 world units */
+// Returns the clusters in which an event in the given cluster can be heard: sound gets there and travels
+// less than 40 units.
 // @retail 0x1fb940
 dword *ai_event_get_audible_clusters(short cluster_index)
 {
@@ -51,7 +52,8 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 void joint_on_invitation_event(long actor_index, s_joint_header const *behavior);
 void actor_on_ally_death(long actor_index, long other_index, long prop_index);
 
-// Checks whether an actor other than the source can hear an event from its location.
+// Tells whether an actor hears an event. It must receive updates, be in the loaded part of the level and
+// not be the source itself. clusters may be NULL, which leaves out the test by cluster.
 // @retail 0x1fba10
 bool ai_event_actor_can_hear(long actor_index, long source_index, s_location const *location,
 	s_ai_unit_event const *event, dword const *clusters, point3f const *point)
@@ -80,7 +82,8 @@ struct s_actor_event_request
 	long target_index;
 };
 
-// Responds to target reports, invitations to joint behaviors and notifications of a nearby death.
+// Has an actor react to a message (the types are listed at s_ai_event_payload). The team test compares the
+// actor's team with itself, not with that of the source.
 // @retail 0x1fc160
 bool ai_event_apply_message(long actor_index, long source_index, s_actor_event_request const *request)
 {
@@ -120,7 +123,8 @@ bool ai_event_apply_message(long actor_index, long source_index, s_actor_event_r
 long actor_resolve_object_prop(long object_index, long actor_index, bool create);
 void actor_look_at_contact(long actor_index, long prop_index);
 
-// Updates the prop for a unit in physical contact and asks the actor to look at it.
+// Tells an actor that a unit is touching it. If the actor has a reference to the unit, it renews what it
+// knows of the unit, sets its notice of it to 3 and looks at it.
 // @retail 0x1fc210
 void __stdcall ai_event_on_unit_contact(long object_index, long actor_index)
 {
@@ -146,6 +150,7 @@ void __stdcall ai_event_on_unit_contact(long object_index, long actor_index)
 	}
 }
 
+/* a squad, as ai_event_deliver_to_actor reads it; flag bit 1 makes the squad deaf */
 struct s_event_squad
 {
 	byte unknown0[2];
@@ -157,7 +162,9 @@ void actor_look_at_event_source(long actor_index, long object_index);
 void actor_on_projectile_detonation(long actor_index, long prop_index);
 void actor_on_hearing_gunfire(long actor_index, long prop_index, long source_index);
 
-// Applies the event to an eligible actor, updating prop awareness or passing along a message.
+// Has an actor react to an event, unless its squad is deaf or it is in another part of the level.
+// prop_index is its reference to the object that made the event, or NONE. Projectile impacts (kind 2) have
+// no effect here.
 // @retail 0x1fbff0
 void ai_event_deliver_to_actor(long actor_index, long source_index, long object_index, long prop_index,
 	s_ai_unit_event const *event)
@@ -217,14 +224,16 @@ bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b
 point3f *object_get_world_position(long object_index, point3f *result);
 long object_get_root(long object_index);
 
-// Routes an event through a clump using its prop listeners or member list, or reports a team incident.
+// Brings an event to the members of a clump that receive updates and, with filter set, can hear it. If the
+// clump has a prop for the source, only actors with a reference to it are told, and nobody if the prop is
+// ignored. Message 1 is no event for actors: it reports an incident between two teams.
 // @retail 0x1fbe00
 void __stdcall ai_event_notify_clump(long clump_index, long source_index, long object_index,
 	bool filter, dword const *clusters, s_ai_unit_event const *event)
 {
 	s_actor_clump *clump = element_502420_get(clump_index);
-	s_object_header_view *local_0 = (s_object_header_view *)g_object_headers->data;
-	s_slot_object_view *object = (s_slot_object_view *)local_0[object_index & 0xffff].object;
+	s_object_header_view *headers = (s_object_header_view *)g_object_headers->data;
+	s_slot_object_view *object = (s_slot_object_view *)headers[object_index & 0xffff].object;
 	if (event->stimulus_kind == 0 && (event->data.message_type - 1) == 0)
 	{
 		game_allegiance_apply_team_provocation(*(short const *)((byte const *)event + 0xc),
@@ -237,7 +246,7 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_index, long o
 	object_get_world_position(object_index, &position);
 	s_location const *location = (s_location const *)((byte *)object + 0x28);
 	if (object->parent_index != NONE)
-		location = (s_location const *)((byte *)(s_slot_object_view *)local_0[object_get_root(object_index) & 0xffff].object + 0x28);
+		location = (s_location const *)((byte *)(s_slot_object_view *)headers[object_get_root(object_index) & 0xffff].object + 0x28);
 
 	long prop_index = clump_find_object_prop(clump_index, object_index);
 	if (prop_index != NONE)
@@ -285,12 +294,6 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_index, long o
 	}
 }
 
-// ai_event_dispatch (below) is live in every build with the signature retail reads, (long actor_index, long unit_index, short mode,
-// bool filter, event), in all declarations (ai_unit_death.cpp, 1ca130, 1ca690, 1fb7e0, 20d570); its callers no longer cast.
-// The body closes the call cycle ai_dialogue_request_actor_line -> ai_event_dispatch -> ai_event_deliver_to_actor -> ai_event_apply_message -> actor_update_object_knowledge -> actor_announce_heard_prop -> ai_dialogue_request_actor_line; the link's
-// walk entered it at ai_dialogue_request_actor_line, which then took /Gr's default convention and cost its callers (#578, r182/r184). It is now
-// listed first in tools/build.py's ENTRY_FIRST, so the walk enters the cycle here. MATCH: plain forms of mode 1's second
-// read of the actor's clump (separate ifs, a local, a bool, a ternary, a switch, casts, helpers) all keep the tested value.
 #include "player_queries.h"
 #include "object_queries.h"
 #include <math.h>
@@ -298,8 +301,7 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_index, long o
 s_ai_player *ai_player_get(long player_index);
 void flock_on_nearby_event(point3f const *point);
 
-/* the clumps an event reaches: a data iteration over g_clumps that runs only
-   while the ai is active */
+/* a walk over all clumps, which finds none while the ai is inactive */
 struct s_clump_walk
 {
 	s_data_datum_iterator iterator;
@@ -329,11 +331,11 @@ static inline s_actor_clump *clump_walk_step(s_clump_walk *iterator)
 	return clump;
 }
 
-/* a unit (and its actor, when it has one) makes an event: mode 0 tells the
-   members of the event's joint, mode 1 the actor's own clump, mode 2 and up
-   every clump within reach (30 units, 40 for events other than type 0, plus
-   6), skipping clumps of other teams below mode 3. With filter set, only
-   actors that can perceive the event from where they are hear it. */
+// Sends out an event made by a unit, and by its actor when it has one. Mode 0 tells the invited members of
+// the joint that the event names, mode 1 the actor's own clump, mode 2 and above every clump near enough:
+// the center within 36 units for messages, within 46 for other events. Mode 2 leaves out clumps that are
+// hostile to the team of the actor. With filter set, only actors that can hear the event from where they
+// are get it. A shot by a player is noted with its time, and an explosion also disturbs flocks.
 // @retail 0x1fbac0
 void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, bool filter,
 	s_ai_unit_event *event)
@@ -387,8 +389,7 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 	}
 	else if (mode == 1)
 	{
-		/* retail reads the actor's clump again for the call (volatile read); with the test's value
-		   kept instead, the actor pointer loses its register to the headers */
+		/* The clump is read a second time to match the original's code. */
 		if (actor && actor->clump_object_index != NONE)
 			ai_event_notify_clump(*(long volatile *)&actor->clump_object_index, actor_index, unit_index, filter, clusters, event);
 	}

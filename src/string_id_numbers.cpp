@@ -1,12 +1,11 @@
 // @flags /O2 /Gr
-/* STRING_ID_NUMBERS.CPP: the string ids of the numbers 0 to 100, which the
-   team name and default player name lookups pass to localized_text_copy. Moved
-   here from unknown_19fc70.cpp. */
+/* The string ids of the numbers 0 to 100. Texts that exist once for each number, such as the names of the
+   teams, are looked up with them. */
 
 #include "base_definitions.h"
 
-/* the string id of a number from 0 to 100, or 0 out of range: ids 0x30a to
-   0x36e, with the number of digits (1, 2 or 3) in the top byte */
+/* Returns the string id of a number from 0 to 100, or 0 out of range. The ids go from 0x30a to 0x36e, with
+   the number of digits (1, 2 or 3) in the top byte. */
 // @retail 0x19fd00
 long string_get_text_handle(long index)
 {

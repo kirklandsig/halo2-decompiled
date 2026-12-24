@@ -1,6 +1,6 @@
 // @flags /O1 /Gr
-/* SIGNIN_SCREEN.CPP: the screen where up to four users sign in (vtable
-   0x45a490, screen 0x1e); its mode says what it signs them in for */
+/* Up to four local players can sign in here, one per controller. The screen's mode
+   determines which game or menu the players enter when they continue. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -13,17 +13,19 @@
 
 long ui_definition_get_screen_tag(long screen_id);
 
+/* The virtual table for screen 0x1e is at 0x45a490 in the original. */
 class c_4way_signin_screen : public c_ui_screen
 {
 public:
 	c_4way_signin_screen(long a, long b, word user_flags);
 
-	/* A, B and start of the users signed in and not */
 	virtual bool v10(s_widget_event *event);
 	virtual void v3();
 	virtual void v18(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
+	/* Modes 0 and 1 start campaign and split-screen sessions. Modes 2 and 3 open the system link
+	   squad browser and the Xbox Live menu. Mode 4 joins a game by invitation. */
 	long mode;
 };
 
@@ -38,8 +40,10 @@ void model_widget_show_player(c_ui_model_view *widget, dword const *appearance, 
 void bitmap_widget_set_frame(s_picture_widget_view *widget, short index);
 void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count);
 
-/* retail calls everything here, the item array's constructor iterator included */
+/* The pragma keeps all calls separate, including item construction, to match the original's code. */
 #pragma inline_depth(0)
+// Each slot shows the signed-in player's name, model and online status or a prompt for the controller.
+// A disconnected controller always shows the empty slot, even if its profile is still signed in.
 // @retail 0x252554
 void c_4way_signin_screen::v3()
 {
@@ -77,6 +81,7 @@ void c_4way_signin_screen::v3()
             item->display_text = (long)&profile.data[2];
         }
         long name, connection, warning, live0, live1, live2, model0, model1, active_bitmap, missing_bitmap;
+        /* Labels, models and bitmaps each have their own numbering in the screen layout. */
         switch (controller)
         {
         case 0:
@@ -172,7 +177,6 @@ c_4way_signin_screen *signin_screen_new(s_screen_parameters *parameters)
 	return screen;
 }
 
-// Creates the sign in screen that goes on to a campaign session.
 // @retail 0x2524a8
 c_ui_screen *__stdcall signin_screen_load_campaign(s_screen_parameters *parameters)
 {
@@ -183,7 +187,6 @@ c_ui_screen *__stdcall signin_screen_load_campaign(s_screen_parameters *paramete
 	return screen;
 }
 
-// Creates the sign in screen that goes on to a split screen session.
 // @retail 0x25240c
 c_ui_screen *__stdcall signin_screen_load_split_screen(s_screen_parameters *parameters)
 {
@@ -194,7 +197,6 @@ c_ui_screen *__stdcall signin_screen_load_split_screen(s_screen_parameters *para
 	return screen;
 }
 
-// Creates the sign in screen that goes on to the system link squad browser.
 // @retail 0x252433
 c_ui_screen *__stdcall signin_screen_load_system_link(s_screen_parameters *parameters)
 {
@@ -205,7 +207,6 @@ c_ui_screen *__stdcall signin_screen_load_system_link(s_screen_parameters *param
 	return screen;
 }
 
-// Creates the sign in screen that goes on to the Xbox Live menu.
 // @retail 0x25245a
 c_ui_screen *__stdcall signin_screen_load_xbox_live(s_screen_parameters *parameters)
 {
@@ -216,7 +217,6 @@ c_ui_screen *__stdcall signin_screen_load_xbox_live(s_screen_parameters *paramet
 	return screen;
 }
 
-// Creates the sign in screen that goes on to join the game of an accepted invitation.
 // @retail 0x252481
 c_ui_screen *__stdcall signin_screen_load_join_invite(s_screen_parameters *parameters)
 {
@@ -227,6 +227,7 @@ c_ui_screen *__stdcall signin_screen_load_join_invite(s_screen_parameters *param
 	return screen;
 }
 
+// Returning to this screen from the window history restores the same sign-in mode.
 // @retail 0x252b2c
 screen_load_proc c_4way_signin_screen::get_load_proc()
 {
@@ -244,7 +245,7 @@ screen_load_proc c_4way_signin_screen::get_load_proc()
 	return signin_screen_load_join_invite;
 }
 
-/* builds the screen; no user is signing in yet */
+/* The screen starts with no game variant selected. Players choose profiles when they join. */
 // @retail 0x2524f8
 void c_4way_signin_screen::v18(void *parameters)
 {
@@ -269,7 +270,7 @@ short player_slot_count_active(void);
 bool online_is_logged_on();
 void player_slot_open_profile_screen(long controller, bool flag);
 
-/* back to the press start screen */
+/* The request to return to Press Start carries only the confirming controller's bit. */
 // @retail 0x252a32
 bool __stdcall signin_screen_back_confirmed(long controller)
 {
@@ -281,8 +282,8 @@ bool __stdcall signin_screen_back_confirmed(long controller)
 	return true;
 }
 
-/* A signs the controller in; B asks whether to go back when no one is
-   signed in */
+/* A or Start opens the profile list. An invitation or an active online connection selects online sign-in.
+   B or Back asks to return to Press Start only if nobody has signed in. */
 // @retail 0x252a67
 bool signin_screen_join_pressed(c_4way_signin_screen *screen, s_widget_event *event)
 {
@@ -315,8 +316,9 @@ void __stdcall online_message_join_invited_game(long controller_index, void *mes
 c_ui_screen *__stdcall xbox_live_menu_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall network_squad_browser_screen_load_system_link(s_screen_parameters *parameters);
 
-/* A goes on to what the screen signs the users in for; B leaves, or signs
-   the user out */
+
+/* A or Start continues to the selected game or menu. B or Back leaves the screen for the last player.
+   With several players signed in, a player can sign out only after their guests leave. */
 // @retail 0x25286d
 bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event *event)
 {
@@ -364,6 +366,7 @@ bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event
 			if (online_is_logged_on())
 			{
 				online_message_join_invited_game(event->controller_index, NULL, 0);
+				// The next press of A or Start opens the Xbox Live menu.
 				screen->mode = 3;
 			}
 			else
@@ -381,6 +384,7 @@ bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event
 	{
 		if (player_slot_count_active() == 1)
 		{
+			// Look for the Xbox Live menu first, then the main menu, in the window history.
 			if (!window_manager_return_to_screen(5, 4, 0xba) && !window_manager_return_to_screen(5, 4, 6))
 			{
 				window_manager_open_initial_screen(1);
@@ -418,6 +422,8 @@ bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event
 	return result;
 }
 
+// A dialog or progress screen on channel 1 blocks input here. Otherwise, button presses (type 5)
+// go to the join or continue handler according to the controller's sign-in state.
 // @retail 0x252ad7
 bool c_4way_signin_screen::v10(s_widget_event *event)
 {

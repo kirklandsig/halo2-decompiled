@@ -1,13 +1,12 @@
-/* HAVOK_REFERENCE.H: dropping a reference to a reference-counted Havok
-   object, as game code does it */
+/* Game code releases references to physics objects here. The cache owns objects in its loaded data. */
 
 #ifndef HAVOK_REFERENCE_H
 #define HAVOK_REFERENCE_H
 
 #include "base_definitions.h"
 
-/* a reference-counted Havok object: its deleting destructor first in its
-   vtable, its allocation size at +4 and its reference count at +6 */
+/* The deleting destructor occupies the first virtual slot. The allocation size is at offset 4
+   and the reference count is at offset 6. */
 class c_havok_reference_counted
 {
 public:
@@ -17,12 +16,10 @@ public:
 	short reference_count;
 };
 
-/* whether the address lies in the memory the cache file was loaded into
-   (havok_cache_residency.cpp) */
+/* This tests whether the address falls inside the loaded cache file. */
 bool __cdecl havok_object_is_cache_resident(long value);
 
-/* drops a reference, deleting the object with the last one; objects that
-   came with the cache file are never deleted, their count goes back to 1 */
+/* The last release deletes an ordinary object but restores a cached object to one reference. */
 __forceinline void havok_reference_remove(c_havok_reference_counted *object)
 {
 	object->reference_count--;

@@ -1,13 +1,11 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): pairs that begin and end, passed to
-// the world's dispatcher while an object collects what it hands back: its
-// list of 16-byte entries is copied through as the dispatcher goes, into a
-// stack array that then becomes the new list.
+// The broad phase sweeps the bounding boxes of an island's members to find overlaps that begin or
+// end. The island collects the resulting changes in a temporary list of 16-byte pair records.
 #include "havok_stack_arrays.h"
 #include "havok_timer_marks.h"
 #include "havok_growable_array.h"
 
-// orders each pair by the second words of its two objects, then the pairs
+// The dispatcher needs both the endpoints within each pair and the pairs themselves in key order.
 void __cdecl havok_broadphase_prepare_pair_list(s_havok_stack_pair_entry *pairs, long count);
 
 class c_havok_pair_filter_interface
@@ -16,13 +14,11 @@ public:
 	virtual void slot_0() {}
 };
 
-// a reference-counted object that is told of the pairs through its second
-// base
+// The dispatcher uses the second base to filter new pairs.
 class c_havok_referenced_pair_filter : public c_havok_referenced_object, public c_havok_pair_filter_interface
 {
 };
 
-// what the dispatcher hands the pairs to while it runs
 struct s_havok_pair_callback_interface
 {
 	void const *table;
@@ -34,7 +30,7 @@ public:
 	char unknown0[0x24];
 	s_havok_pair_callback_interface *handler;
 	char unknown28[0x100 - 0x28];
-	// the dispatcher's own handler, put back when a caller is done
+	// The dispatcher resumes using its own handler after the island finishes collecting changes.
 	s_havok_pair_callback_interface own_handler;
 
 	void set_handler(s_havok_pair_callback_interface *value) { handler = value; }
@@ -42,7 +38,6 @@ public:
 		long removed_count, c_havok_pair_filter_interface *listener);
 };
 
-// the world's collision tolerance
 struct s_havok_broad_phase_tolerance
 {
 	long field_0;
@@ -63,7 +58,6 @@ struct s_havok_broad_phase_world
 	s_havok_broad_phase_tolerance *get_tolerance() const { return tolerance; }
 };
 
-// one entry of the object's list
 struct s_havok_island_cache_entry
 {
 	long field_0;
@@ -85,7 +79,6 @@ struct s_havok_island_overlap_array
 struct s_havok_sweep_island_member;
 class c_havok_broad_phase_sweep;
 
-// what comes before the handler part of the object
 struct s_havok_pair_collector_prefix
 {
 	char unknown0[0x1c];
@@ -106,8 +99,8 @@ public:
 	long pending_count;
 	char unknown7c[0x98 - 0x7c];
 	s_havok_broad_phase_tolerance *tolerance;
-	// the entries still to be read, their end, and where the next one kept
-	// is written, while the dispatcher runs
+	// During dispatch, read and end delimit the unprocessed records. The write pointer advances through
+	// the stack buffer.
 	s_havok_island_cache_entry *read;
 	s_havok_island_cache_entry *end;
 	s_havok_island_cache_entry *write;
@@ -115,14 +108,13 @@ public:
 	void havok_island_update_pairs(s_havok_stack_pair_entry *added, long added_count, s_havok_stack_pair_entry *removed, long removed_count);
 };
 
-// the same object as the island's narrow phase knows it
 class c_havok_island_narrow_phase : public c_havok_island_pair_collector
 {
 public:
 	void havok_broad_phase_sweep_island(void const *step, void const *input);
 };
 
-// sets the entries from a number of others; the room is already there
+// The caller reserves enough space for all retained records before copying them back.
 inline void havok_island_replace_pair_records(s_havok_island_overlap_array &entries, s_havok_stack_vector_buffer const &from)
 {
 	s_havok_island_cache_entry *destination = entries.data;
@@ -135,7 +127,8 @@ inline void havok_island_replace_pair_records(s_havok_island_overlap_array &entr
 	}
 }
 
-// Sorts the pairs that began and ended and merges them into the pair list of the island.
+// The dispatcher skips pairs present in both sorted lists. The island handles the other changes
+// during dispatch and then copies any untouched records from the end of the old list.
 // @retail 0x3173f0
 void c_havok_island_pair_collector::havok_island_update_pairs(s_havok_stack_pair_entry *added, long added_count, s_havok_stack_pair_entry *removed, long removed_count)
 {
@@ -183,7 +176,6 @@ __forceinline void havok_broad_phase_add_timer(char const *label)
 		havok_timer_append_unchecked(label);
 }
 
-// a box around a member's shape
 struct s_havok_axis_sweep_box
 {
 	float minimum[4];
@@ -216,7 +208,7 @@ struct s_havok_sweep_shape_motion
 	long field_c;
 };
 
-// what the broad phase knows a member by
+// The broad phase uses this part of the collidable as its handle.
 struct s_havok_broad_phase_key
 {
 	long field_0;
@@ -232,8 +224,7 @@ struct s_havok_sweep_island_member
 	s_havok_sweep_collidable collidable;
 };
 
-// the broad phase: its sixth slot sweeps the members' boxes, giving the pairs
-// that begin and end
+// The sixth virtual slot reports the pairs that start or stop overlapping.
 class c_havok_broad_phase_sweep
 {
 public:
@@ -245,10 +236,8 @@ public:
 	virtual void sweep(s_havok_broad_phase_key **handles, s_havok_axis_sweep_box *bounds, long count, s_havok_stack_pair_array *added, s_havok_stack_pair_array *removed) {}
 };
 
-// the broad phase over the members (the first argument is the broad phase;
-// the second is not used): each member's box, grown by half the
-// world's tolerance, swept for the pairs that begin and end, the pairs kept
-// waiting added to those that begin, all passed on to be dispatched
+// The step argument supplies the broad phase. The input argument is unused. Each box gets half the
+// world's collision tolerance. Pending pairs join the new overlaps before dispatch.
 // @retail 0x3175e0
 void c_havok_island_narrow_phase::havok_broad_phase_sweep_island(void const *step, void const *input)
 {

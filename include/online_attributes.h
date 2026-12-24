@@ -1,6 +1,6 @@
-/* ONLINE_ATTRIBUTES.H: the views of XONLINE_ATTRIBUTE and of their inputs
-   that the attribute builders of src/online_match_attributes.cpp (0xb4a90,
-   0xb4b80) fill, shared with their callers in src/online_matchmaking.cpp */
+/* The values that matchmaking sends to the online service: the parameters of a search and the attributes of a
+   session, and what online_match_search_build_parameters and online_match_session_build_attributes build them
+   from. */
 
 #ifndef ONLINE_ATTRIBUTES_H
 #define ONLINE_ATTRIBUTES_H
@@ -8,18 +8,21 @@
 #include "base_definitions.h"
 
 struct _XONLINE_ATTRIBUTE_SPEC;
+/* the types of the seven attributes of a search result, all integers */
 extern _XONLINE_ATTRIBUTE_SPEC const g_online_match_attribute_spec_table[7];
 
-/* a search parameter: an XONLINE_ATTRIBUTE holding an integer, or the null
-   type for a parameter left out */
+/* One search parameter, as the online library expects it. attribute_id holds its type: integer, or null for a
+   parameter that is left out. */
 struct s_entry_pair
 {
-	long attribute_id;  /* X_ATTRIBUTE_DATATYPE_INTEGER or X_ATTRIBUTE_DATATYPE_NULL */
+	long attribute_id;
 	long changed;
 	__int64 value;
 };
 typedef char assert_entry_pair_size[(sizeof(s_entry_pair) == 0x10) ? 1 : -1];
 
+/* What a search looks for: two values that are always given, and an optional minimum, maximum and count. The
+   count becomes one of eight flags, for 1 to 7 and for 8 or more. */
 struct s_range_input
 {
 	long x;
@@ -32,7 +35,7 @@ struct s_range_input
 	long count;
 };
 
-/* a session attribute: an XONLINE_ATTRIBUTE holding an integer */
+/* one session attribute, as the online library expects it: its number and an integer */
 struct s_property_entry
 {
 	long attribute_id;
@@ -41,6 +44,8 @@ struct s_property_entry
 };
 typedef char assert_property_entry_size[(sizeof(s_property_entry) == 0x10) ? 1 : -1];
 
+/* The properties of a session that others can search for. Beside flags as a whole, each of its first seven
+   bits is sent as an attribute of its own, and one more says whether any higher bit is set. */
 struct s_property_input
 {
 	long v0;

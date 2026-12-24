@@ -1,8 +1,8 @@
 // @flags /O2 /GL- /GX
-// Closest-point query for the retained sphere/other-shape pairs.
+// Each child agent finds the closest points between its sphere and the other shape.
 #include "havok_multisphere_query.h"
 
-// Finds the closest points of each sphere through the agent kept for it.
+// The entry selects the sphere, but the child key counts down as the entries advance.
 // @retail 0x2e7f30
 void c_havok_multisphere_agent::havok_multisphere_agent_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
 {

@@ -1,11 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
+/* The search for a target that the actor has lost sight of (behavior group 0x22) and the return to a firing
+   position after it (type 0x27). The file also keeps the last five areas searched for each prop. */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "actor_firing_position_request.h"
 #include "firing_position_ownership.h"
 #include <string.h>
-
-/* slot group 0x22 and slot type 0x27 */
 
 short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, bool active);
 bool __stdcall actor_behavior_search_start(long actor_index, s_slot *slot);
@@ -14,7 +15,7 @@ short __stdcall actor_behavior_after_search_evaluate(long actor_index, s_slot *s
 bool __stdcall actor_behavior_start_reset_movement(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot);
 
-// Gives priority three for a tracked target out of sight whose search has not ended.
+// Priority 3 while the actor tracks a target that is out of sight and whose search is not over.
 // @retail 0x1b5a20
 short __stdcall actor_behavior_search_priority(long actor_index)
 {
@@ -32,7 +33,7 @@ short __stdcall actor_behavior_search_priority(long actor_index)
 	return result;
 }
 
-/* the state of slot group 0x22 */
+/* What the search group keeps in its slot. */
 struct s_slot_22
 {
 	s_slot_header header;
@@ -46,7 +47,8 @@ struct s_slot_22
 	byte unknown1c[0x40 - 0x1c];
 };
 
-/* the block of the actor's character tag actor_get_character_tracking_settings returns */
+/* The start of the character's tracking settings, as actor_get_character_tracking_settings returns them: the
+   bounds of the length of a search, in seconds. */
 struct s_character_search_duration
 {
 	dword flags;
@@ -59,7 +61,9 @@ bool clump_can_announce_search(long prop_index, long actor_index, long clump_ind
 
 void prop_search_finish(long prop_ref_index, short type, long actor_index);
 
-// Times the search and a callout and switches to repositioning once the search is over.
+// Finishes the search when its time is up, and then goes on to the after-search behavior (type 0x27) if that
+// may run. During the search the actor makes one call after a delay. The last test uses view without the
+// check for null, as in the original.
 // @retail 0x1b5aa0
 short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -95,7 +99,8 @@ short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, b
 	return result;
 }
 
-// Sets the search duration and optional callout delay and enables the available search actions.
+// Draws the length of the search, 8 seconds without settings, and a delay of two to four seconds before a
+// call if the target was ever seen. The result of the last call is not used, as in the original.
 // @retail 0x1b5c00
 bool __stdcall actor_behavior_search_start(long actor_index, s_slot *slot)
 {
@@ -129,7 +134,6 @@ bool __stdcall actor_behavior_search_start(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Clears the two actor flags set for a lost target search.
 // @retail 0x1b5dd0
 void __stdcall actor_behavior_search_stop(long actor_index, s_slot *slot)
 {
@@ -139,7 +143,7 @@ void __stdcall actor_behavior_search_stop(long actor_index, s_slot *slot)
 	actor->can_share_sightings = false;
 }
 
-// Resumes the search for a lost target if needed or ends repositioning on arrival.
+// Goes back to the search (type 0x22) when the target calls for one again, and ends on arrival.
 // @retail 0x1b5ee0
 short __stdcall actor_behavior_after_search_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -152,15 +156,16 @@ short __stdcall actor_behavior_after_search_evaluate(long actor_index, s_slot *s
 	return result;
 }
 
-// Allows the actor to play idle animations while stationary after a search.
+// Lets the actor play idle animations.
 // @retail 0x1b5fe0
 void __stdcall actor_behavior_after_search_control(long actor_index, s_slot *slot)
 {
 	actor_get(actor_index)->allows_idle_animation = true;
 }
 
-/* the elements of g_props (0xc4 bytes) keep the last 5 references they
-   were given */
+/* An element of g_props (0xc4 bytes) as the search history uses it: the last five areas searched for the
+   prop, in a ring, and the area that is searched now. An area is a zone of firing positions and an index in
+   it. */
 struct s_vehicle_charge_prop
 {
 	byte unknown00[0x3e];
@@ -178,7 +183,7 @@ inline s_vehicle_charge_prop *prop_get_search_history(long index)
 	return (s_vehicle_charge_prop *)(g_props->data + (index & 0xffff) * sizeof(s_vehicle_charge_prop));
 }
 
-// Adds the current search area to the five most recent for this target and clears the current selection.
+// Moves the area that is searched now, if any, into the history of the last five. Always returns true.
 // @retail 0x1b6010
 bool prop_search_record_area(long index)
 {
@@ -195,7 +200,8 @@ bool prop_search_record_area(long index)
 	return true;
 }
 
-// Checks whether the sector and area are among the last five tried for the target.
+// Tells whether an area is among the last five searched for the prop. unknown0 is the zone and unknown2 the
+// area in it. They are read through pointers to match the original's code.
 // @retail 0x1b6070
 bool prop_search_has_visited_area(long index, short unknown0, short unknown2)
 {
@@ -218,7 +224,8 @@ bool prop_search_has_visited_area(long index, short unknown0, short unknown2)
 	return result;
 }
 
-// Stores the current search area only if it is absent from the recent history.
+// Makes an area the one that is searched now, unless it is in the history. The parameters are those of
+// prop_search_has_visited_area.
 // @retail 0x1b60d0
 bool prop_search_set_new_area(long index, short unknown0, short unknown2)
 {
@@ -235,7 +242,8 @@ bool prop_search_set_new_area(long index, short unknown0, short unknown2)
 	return result;
 }
 
-/* the children of slot group 0x22 */
+/* The children of the search group: inspecting the last known place, asking for support, tracking, sharing
+   sightings and searching areas. */
 s_slot_child g_actor_behavior_search_child_table[5] =
 {
 	{0x23, 0, NONE, {0}, 0.0f, 0, 0},
@@ -245,9 +253,9 @@ s_slot_child g_actor_behavior_search_child_table[5] =
 	{0x26, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
+// Alert states 2 to 9, on foot or driving. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_search_mask = 0xffc;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_search_mask
 s_slot_handler_1 g_actor_behavior_target_search =
 {
 	{
@@ -259,9 +267,9 @@ s_slot_handler_1 g_actor_behavior_target_search =
 };
 static c_slot_mask_initializer actor_target_search_initialize_mask(g_actor_behavior_target_search.head.mask, g_actor_behavior_search_mask);
 
+// Alert states 0 to 6, on foot. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_after_search_mask = 0x47f;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_after_search_mask
 s_slot_handler_2 g_actor_behavior_after_search =
 {
 	{
@@ -273,7 +281,7 @@ s_slot_handler_2 g_actor_behavior_after_search =
 };
 static c_slot_mask_initializer actor_after_search_initialize_mask(g_actor_behavior_after_search.head.mask, g_actor_behavior_after_search_mask);
 
-// Finds a firing position and sends the actor there if it has no active movement order.
+// Finds a firing position and sends the actor there, unless it already has a path.
 // @retail 0x1b5f30
 bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot)
 {
@@ -298,7 +306,8 @@ bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot)
 short actor_behavior_choose_looping(long actor_index, long argument, short level);
 void prop_search_finish(long prop_ref_index, short type, long actor_index);
 
-// Selects a search action, starting over for a new target and ending the search if no action remains.
+// Chooses the next way to search, going through the children in a loop. Starts over for a new target or when
+// search_flags[2] of its view is set, and finishes the search when nothing is left to do.
 // @retail 0x1b5e00
 short __stdcall actor_behavior_search_choose(long actor_index, short level, t_slot_choice_argument active)
 {
@@ -322,7 +331,7 @@ short __stdcall actor_behavior_search_choose(long actor_index, short level, t_sl
 				view->search_flags[2] = 0;
 				state->header.child_index = NONE;
 			}
-			/* The choice helper consumes the complete argument slot. */
+			/* The whole word of the argument is passed on, not only its flag. */
 			result = actor_behavior_choose_looping(actor_index, *(long *)&active, level);
 			if (result == g_actor_behavior_result_none)
 				prop_search_finish(actor->prop_index, 0, actor_index);

@@ -1,13 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): removing a pair of collidables from a
-// cache of pairs: from the sorted pairs still being merged, or else from the
-// unsorted pairs of either collidable's island, or from the agents of an
-// island, ending each agent found.
+// A simulation island removes collision pairs as it merges its sorted agent records.
+// A pair may still be waiting for an agent on either body's island.
 
 class c_havok_collision_cache_island;
 class c_havok_island_pair_cache;
 
-// a collidable: its id orders the pairs
 class c_havok_pair_collidable
 {
 public:
@@ -28,7 +25,6 @@ public:
 	char unknown0[0x10];
 };
 
-// the entity a collidable belongs to
 class c_havok_pair_entity : public c_havok_pair_entity_prefix, public c_havok_pair_collidable
 {
 public:
@@ -60,14 +56,12 @@ public:
 	c_havok_agent_end_listener *owner;
 };
 
-// a pair of collidables
 struct s_havok_cached_pair_key
 {
 	c_havok_pair_collidable *first;
 	c_havok_pair_collidable *second;
 };
 
-// a pair with the agent that handles it
 struct s_havok_pair_agent_record
 {
 	c_havok_pair_collidable *first;
@@ -88,8 +82,7 @@ struct s_havok_pair_agent_list
 	int size;
 };
 
-// the pairs an island keeps: its agents' records, its unsorted pairs, and
-// the sorted pairs being merged
+// During a merge, next points to the first unread record and written to the next output slot.
 class c_havok_island_pair_cache
 {
 public:
@@ -117,7 +110,7 @@ class c_havok_collision_cache_island : public c_havok_pair_island_prefix, public
 {
 };
 
-// whether a record comes before a pair in the order of their ids
+// The merge orders pairs by the first collidable's ID and breaks ties with the second ID.
 inline bool havok_cached_pair_is_earlier(s_havok_pair_agent_record const *record, s_havok_cached_pair_key const *pair)
 {
 	if (record->first->id < pair->first->id)
@@ -131,13 +124,12 @@ inline bool havok_cached_pair_is_earlier(s_havok_pair_agent_record const *record
 	return record->second->id < pair->second->id;
 }
 
-// the island of a collidable's entity
 inline c_havok_collision_cache_island *havok_collidable_get_island(c_havok_pair_collidable *collidable)
 {
 	return static_cast<c_havok_pair_entity *>(collidable)->owner->island;
 }
 
-// ends an agent, and tells its owner
+// Save the owner before ending the agent so the notification needs no further access to the agent.
 inline void havok_cached_agent_end(c_havok_cached_pair_agent *agent)
 {
 	if (agent)
@@ -148,7 +140,8 @@ inline void havok_cached_agent_end(c_havok_cached_pair_agent *agent)
 	}
 }
 
-// Removes a collidable pair from the sorted, waiting or agent list that holds it and ends its agent.
+// Copy earlier records through to the output and skip the matching record, ending its agent.
+// If the unread records lack the pair, check both pending lists before searching the other island's agents.
 // @retail 0x316110
 void c_havok_island_pair_cache::havok_island_remove_pair(s_havok_cached_pair_key const *pair)
 {
@@ -169,12 +162,14 @@ void c_havok_island_pair_cache::havok_island_remove_pair(s_havok_cached_pair_key
 		}
 		{
 			s_havok_pair_agent_record *found = next;
+			// The extra references match the original's code.
 			s_havok_pair_agent_record *&ended = found;
 			havok_cached_agent_end(ended->agent);
 		}
 		next++;
 		return;
 	}
+	// Pending pairs are unsorted, so the last entry can fill the gap. Agent records keep their order.
 	c_havok_pair_collidable *first = pair->first;
 	c_havok_pair_collidable *const &second = pair->second;
 	{

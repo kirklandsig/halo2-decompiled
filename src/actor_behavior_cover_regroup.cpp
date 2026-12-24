@@ -1,22 +1,24 @@
 // @flags /O2 /arch:SSE /Gr
+/* The cover regroup behavior (type 0x36): two or three allies whose time in cover is almost over wait for
+   each other before they leave it. They act as a joint, whose leader invites the others
+   (ai_joint_behaviors.cpp). */
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_joint_behaviors.h"
-
-/* slot type 0x36 */
 
 short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *slot, bool active);
 long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_cover_regroup_invite(long actor_index, long leader_index, long a, long b);
 short actor_cover_get_remaining_ticks(long actor_index);
 
-/* the prop's view as slot type 0x36 reads it */
+/* the part of a prop's tracking view that this behavior reads */
 struct s_prop_view_36
 {
 	byte unknown00[0x2a];
 	bool is_recent_attacker;
 };
 
+/* what the behavior keeps in its slot; element_index is the index of the joint */
 struct s_slot_36
 {
 	s_slot_header header;
@@ -28,7 +30,7 @@ struct s_slot_36
 	byte unknown1e[0x40 - 0x1e];
 };
 
-/* a joint (an element of g_joint_states) as slot type 0x36 reads it */
+/* a joint (an element of g_joint_states); status: 0 invited, 1 withdrawn, 2 declined, 3 accepted */
 struct s_joint_participant_36
 {
 	long actor_index;
@@ -49,16 +51,16 @@ struct s_joint_36
 void joint_reject_participant(long joint_index, short participant_index);
 bool actor_ally_is_leaving_cover(long actor_index, long other_index, real *distance, short *ticks);
 
-
-PRIVATE __forceinline real point3f_distance(point3f const *arg_1, point3f const *arg_0)
+PRIVATE __forceinline real point3f_distance(point3f const *source_point, point3f const *target_point)
 {
 	vector3f v;
 
-	vector3d_from_points3d(arg_1, arg_0, &v);
+	vector3d_from_points3d(source_point, target_point, &v);
 	return (real)sqrt(v.k * v.k + v.j * v.j + v.i * v.i);
 }
 
-// Tells whether the other actor is within 4 and leaves cover within 4 seconds; gives both values.
+// Tells whether the other actor is within 4 and leaves cover within 4 seconds. Also gives its distance and
+// its ticks left in cover, which are 0x7fff when it is too far away or has no such timer.
 // @retail 0x1be9e0
 bool actor_ally_is_leaving_cover(long actor_index, long other_index, real *distance, short *ticks)
 {
@@ -82,7 +84,8 @@ bool actor_ally_is_leaving_cover(long actor_index, long other_index, real *dista
 	return result;
 }
 
-// Accepts the first invitation and declines the rest, or starts a joint of its own.
+// Accepts the first invitation and declines the rest, or starts a joint of its own. Returns the joint, or
+// NONE.
 // @retail 0x1bead0
 long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot)
 {
@@ -119,12 +122,12 @@ long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot)
 	return result;
 }
 
-/* invites the actor's clump members near enough, the nearest first */
 static __forceinline long real_to_long(real value);
 
-/* The status is g_actor_behavior_result_continue while the invitation is still running and g_actor_behavior_result_none once it is over. `waiting` is set only
-   where the block is left without a return and tested once at the end: retail's layout (each g_actor_behavior_result_none return at its
-   own test, the missing prop's next, the g_actor_behavior_result_continue return last) comes from that one tail test. */
+/* Goes on while the target is out of sight, is no recent attacker, and other actors are in the joint or may
+   still join. Here `accepted` counts the invited who may still join and `declined` those who have accepted.
+   When nobody is left to join, it waits 1.5 seconds and ends. `waiting` is written this way to match the
+   original's code. */
 // @retail 0x1beb70
 short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -199,7 +202,8 @@ short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *
 	return g_actor_behavior_result_continue;
 }
 
-// Invites clump members near the actor that leave cover soon, the nearest and soonest first.
+// Makes candidates of the clump members near the actor that leave cover soon and returns their number. The
+// nearest and soonest get the highest score.
 // @retail 0x1bee40
 short __stdcall actor_behavior_cover_regroup_invite(long actor_index, long leader_index, long a, long b)
 {
@@ -224,15 +228,16 @@ short __stdcall actor_behavior_cover_regroup_invite(long actor_index, long leade
 	}
 	return (short)count;
 }
-// Makes the actor look at its target when it can be seen, else at an ally in the joint.
+
+// Keeps the weapon lowered. The actor aims at its target while there is a clear line to its last known
+// position and that is not checked yet; otherwise it looks at the last of the other actors in the joint.
 // @retail 0x1bed40
 void __stdcall actor_behavior_cover_regroup_control(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
 	s_actor_view *actor = actor_get(actor_index);
 #if GAME_BUILD
-	// Retail looks the prop up without this test. An actor with no prop then
-	// reads outside the arrays, which a PC does not always have mapped, so the
-	// port would end there.
+	// The original has no such test and reads outside the prop array when the actor has no target. On a PC
+	// that memory is not always mapped, and the game would crash.
 	if (actor->prop_index == NONE)
 	{
 		actor->aiming_mode = 3;
@@ -271,9 +276,10 @@ void __stdcall actor_behavior_cover_regroup_control(long actor_index, s_slot *sl
 	actor->wants_weapon_lowered = true;
 }
 
+/* The actor states in which the behavior may run: bits 0 to 9 stand for the alert states, bits 10 to 12 for
+   an actor on foot, driving or riding along. It is copied into the handler at start-up. */
 long g_actor_behavior_cover_regroup_mask = 0x7f8;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_cover_regroup_mask
 s_slot_handler_2x g_actor_behavior_cover_regroup =
 {
 	{

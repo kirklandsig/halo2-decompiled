@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* MAIN_MAP_RESOURCES.CPP: saved game and map loading helpers: pushing the
-   physical memory heap, and the kind of a saved game */
+/* The game reserves memory for its subsystems according to the kind of game being played.
+   Each map gets a separate heap for its caches. The main menu loads as a map too. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,16 +11,18 @@
 #include "data_array.h"
 
 struct s_physical_object;
-void physical_memory_flush(s_physical_object *arg_0);
+void physical_memory_flush(s_physical_object *physical);
 extern s_physical_object *g_animation_cache_physical_memory;
 extern s_record_pool *g_animation_cache_loads;
 extern s_record_pool *g_animation_cache_requests;
 extern bool g_animation_cache_initialized;
 extern bool g_animation_cache_active;
 
+// State 0 has no map heap. Loading (1) leads to an active map (2), then closed caches (3).
+// The unloaded state (5) has a texture cache even though no map is loaded.
 long g_main_map_state;
 
-// Marks the map as loading and starts a new memory stage unless the current one is being reused.
+// A load that reuses the map heap also keeps its caches in main_map_activate_caches.
 // @retail 0x18ec20
 void main_map_enter_loading_state(bool keep)
 {
@@ -31,9 +33,9 @@ void main_map_enter_loading_state(bool keep)
 	}
 }
 
-void texture_cache_initialize_for_new_map(void); /* texture_cache_bitmaps.cpp */
+void texture_cache_initialize_for_new_map(void);
 
-/* starts the physical memory stage of a new map and the texture cache in it */
+/* The unloaded state still needs a texture cache for the interface. */
 // @retail 0x18ee60
 void main_map_enter_unloaded_state(void)
 {
@@ -42,7 +44,7 @@ void main_map_enter_unloaded_state(void)
 	g_main_map_state = 5;
 }
 
-/* one language's string table in the globals tag (0x1c bytes) */
+/* The globals tag has one 0x1c-byte string table per language. */
 struct s_main_game_string_table
 {
 	void *references;
@@ -59,9 +61,9 @@ struct s_main_game_string_tables
 };
 
 long language_from_console_setting(long value);
-void sound_cache_unload_map(void); /* sound_cache.cpp */
-void texture_cache_dispose_from_old_map(void); /* texture_cache_bitmaps.cpp */
-void geometry_cache_dispose_from_old_map(void); /* geometry_cache_blocks.cpp */
+void sound_cache_unload_map(void);
+void texture_cache_dispose_from_old_map(void);
+void geometry_cache_dispose_from_old_map(void);
 void animation_cache_deactivate(void);
 void cache_files_dispose_map(void);
 
@@ -80,7 +82,6 @@ static inline long current_language()
 	return g_game_language;
 }
 
-/* forgets the current language's string table of the globals tag */
 static inline void main_game_string_table_unload()
 {
 	s_main_game_string_table *table = &((s_main_game_string_tables *)g_globals_tag)->tables[current_language()];
@@ -93,9 +94,10 @@ static inline void main_game_string_table_unload()
 	}
 }
 
-/* unloads the map's caches and tags and pops its physical memory stage */
+/* The repeated cleanup and the limits on inlining match the original's code. */
 #pragma inline_depth(0)
-// Optionally unloads map caches and tags, then pops the map memory stage and resets the load state.
+// A failed load passes false to release the heap before the caches have become active.
+// A full unload first closes the caches and clears references to the scenario and its BSP.
 // @retail 0x18ed00
 void main_map_release_memory_stage(bool unload)
 {
@@ -105,18 +107,18 @@ void main_map_release_memory_stage(bool unload)
 		texture_cache_dispose_from_old_map();
 		geometry_cache_dispose_from_old_map();
 
-		long local_0 = g_game_language;
-		if (local_0 == NONE)
+		long language = g_game_language;
+		if (language == NONE)
 		{
 			g_game_language = language_from_console_setting(XGetLanguage());
-			local_0 = g_game_language;
+			language = g_game_language;
 		}
-		s_main_game_string_table *local_1 = &((s_main_game_string_tables *)g_globals_tag)->tables[local_0];
-		if (local_1->loaded)
+		s_main_game_string_table *table = &((s_main_game_string_tables *)g_globals_tag)->tables[language];
+		if (table->loaded)
 		{
-			local_1->references = NULL;
-			local_1->data = NULL;
-			local_1->loaded = false;
+			table->references = NULL;
+			table->data = NULL;
+			table->loaded = false;
 		}
 		animation_cache_deactivate();
 		cache_files_dispose_map();
@@ -143,27 +145,27 @@ static inline char *string_copy_bounded(char *destination, char const *source, d
 	return destination;
 }
 
-/* unloads the map's caches and forgets the map's name */
 #pragma inline_depth(0)
-// Disposes map caches, releases the current language table and clears the loaded map name.
+// Once the caches, language table and map name are clear, main_unload_current_map
+// can release the scenario and the map heap.
 // @retail 0x18edb0
 void main_map_unload_caches(void)
 {
 	sound_cache_unload_map();
 	texture_cache_dispose_from_old_map();
 	geometry_cache_dispose_from_old_map();
-	long local_0 = g_game_language;
-	if (local_0 == NONE)
+	long language = g_game_language;
+	if (language == NONE)
 	{
 		g_game_language = language_from_console_setting(XGetLanguage());
-		local_0 = g_game_language;
+		language = g_game_language;
 	}
-	s_main_game_string_table *local_1 = &((s_main_game_string_tables *)g_globals_tag)->tables[local_0];
-	if (local_1->loaded)
+	s_main_game_string_table *table = &((s_main_game_string_tables *)g_globals_tag)->tables[language];
+	if (table->loaded)
 	{
-		local_1->references = NULL;
-		local_1->data = NULL;
-		local_1->loaded = false;
+		table->references = NULL;
+		table->data = NULL;
+		table->loaded = false;
 	}
 	if (g_animation_cache_initialized && g_animation_cache_active)
 	{
@@ -180,6 +182,8 @@ void main_map_unload_caches(void)
 }
 #pragma inline_depth(255)
 
+/* main_change_map passes the start options here. The version field reads the game type
+   and the type field reads the simulation mode. */
 struct s_saved_game_header
 {
 	long version;
@@ -188,7 +192,8 @@ struct s_saved_game_header
 	bool is_cooperative;
 };
 
-// Selects the memory stage from the game type, simulation mode, cooperative play flag and online status.
+// Campaigns outside simulation modes 4 and 5 use stages 2 and 3 online or 4 and 5 offline.
+// The higher stage in each pair is for cooperative play. All other cases use stage 1.
 // @retail 0x18eeb0
 long game_memory_select_stage(s_saved_game_header const *header)
 {
@@ -217,7 +222,8 @@ struct s_callback_pair
 extern s_callback_pair g_game_memory_stage_callback_table[8];
 long g_game_memory_stage;
 
-// Replaces the memory stage and restarts its subsystems when the requested game needs a different stage.
+// Maps that use the same stage share the subsystem allocations. A change of stage
+// releases the old heap between the cleanup and startup callbacks.
 // @retail 0x18ef00
 void game_memory_switch_stage(s_saved_game_header const *header)
 {
@@ -249,7 +255,9 @@ void game_memory_switch_stage(s_saved_game_header const *header)
 		}
 	}
 }
-/* the options a game starts with (0x1118 bytes) */
+
+/* In the 0x1118-byte game options, the main menu uses the field named difficulty
+   to pass the reason for opening the menu to window_manager_open_initial_screen. */
 struct s_game_options
 {
 	long game_type;
@@ -269,7 +277,8 @@ void __stdcall window_manager_open_initial_screen(long value);
 void main_request_map_change(s_game_options const *options);
 
 #pragma inline_depth(0)
-// Queues the main menu map or opens the requested screen immediately if that map is already running.
+// The menu map starts with one local player. If the map is already running,
+// the window manager opens the requested screen immediately.
 // @retail 0x18f1c0
 void __stdcall main_menu_request(long reason)
 {
@@ -291,7 +300,6 @@ void __stdcall main_menu_request(long reason)
 }
 #pragma inline_depth(255)
 
-/* main_requests.cpp */
 extern bool g_main_map_change_pending;
 extern bool g_main_map_unload_requested;
 extern dword g_main_map_change_request_time;
@@ -299,7 +307,9 @@ s_game_options g_main_pending_game_options;
 
 void network_session_manager_reset(void);
 
-// Queues a map load or unload, records the request time and resets the network session when needed.
+// The request keeps a copy of the options for the main loop. Null options request an unload.
+// A running game or match keeps its session for another network game or for menu reasons
+// 2 through 6, which lead to the lobby or the postgame statistics.
 // @retail 0x18e790
 void main_request_map_change(s_game_options const *options)
 {
@@ -333,7 +343,7 @@ void game_options_set_defaults(s_game_options *options);
 void __stdcall session_options_add_local_players(long count, s_session_options *options);
 void __stdcall window_manager_open_initial_screen(long value);
 
-// Sets up the main menu map with one local player and the supplied reason for opening it.
+// Map failure recovery uses these options to enter the main menu with one local player.
 // @retail 0x18f170
 void main_menu_build_game_options(s_game_options *options, long value)
 {
@@ -355,7 +365,8 @@ extern long g_texture_cache_wait_frame_count;
 extern long g_texture_cache_frame_index;
 extern s_record_pool *g_sound_cache_entries;
 
-// Initializes caches and localized strings unless reused, then records the name of the loaded map.
+// A fresh map needs its own caches and the strings for the current language.
+// A reused map only needs its active state and path restored.
 // @retail 0x18ec60
 void main_map_activate_caches(bool keep, char const *map_name)
 {

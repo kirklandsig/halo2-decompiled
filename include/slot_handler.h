@@ -1,15 +1,7 @@
-/* SLOT_HANDLER.H: the actor slot handlers of 0x1b0000..0x1bffff.
-
-   g_actor_behavior_handler_table (actor_behavior.cpp) points at one handler per slot type. Each
-   handler is a static struct in the data of its own source file, next to
-   its callbacks; all callbacks take the actor index first and are called
-   through these structs, so they keep the standard __stdcall convention.
-
-   - kind 0 handlers are 0x14 bytes: the header and one test.
-   - kind 1 handlers are 0x4c bytes: a choice callback, then a count and an
-     array of child entries.
-   - kind 2 handlers are 0x4c bytes, three updates at the end; some (those
-     built on the shared callbacks at 0x26e4b0..0x26e710) are 0x70 bytes. */
+/* What the behaviors of actors are made of: the handlers, records of callbacks by which actor_behavior.cpp
+   and aim_assist_and_behavior_choice.cpp run each behavior type, and the views of actors, props, objects and
+   joints that the behavior files share. Each handler stands in the file of its behavior. All callbacks take
+   the actor index first and are __stdcall, since they are called through the handlers. */
 
 #ifndef SLOT_HANDLER_H
 #define SLOT_HANDLER_H
@@ -25,8 +17,7 @@
 #include "actor_movement_goals.h"
 #include <math.h>
 
-/* the slot header every handler state starts with (s_slot of slot_owner.h
-   is the whole 0x40 bytes) */
+/* the start of every behavior's slot; s_slot (slot_owner.h) is the whole slot of 0x40 bytes */
 struct s_slot_header
 {
 	short type;
@@ -44,7 +35,7 @@ typedef void (__stdcall *t_slot_notify)(long actor_index, s_slot *slot, bool act
 typedef void (__stdcall *t_slot_release)(long actor_index, s_slot *slot, long index);
 struct s_slot_target_list;
 typedef void (__stdcall *t_slot_list)(long actor_index, s_slot *slot, s_slot_target_list *list);
-/* The choice caller hands the evaluator its complete outgoing slot argument. */
+/* the last argument of a choose callback, in which the caller passes the address of the new slot's data */
 #if GAME_BUILD // some evaluators take the slot's address here, and a bool would pass one byte of it
 typedef long t_slot_choice_argument;
 #else
@@ -53,11 +44,13 @@ typedef bool t_slot_choice_argument;
 typedef short (__stdcall *t_slot_choose)(long actor_index, short level, t_slot_choice_argument active);
 typedef void (__stdcall *t_slot_proc4)(long actor_index, s_slot *slot, long a, long b);
 typedef short (__stdcall *t_slot_trigger)(long actor_index, s_slot *slot);
-/* the same callbacks as the query and evaluate procedures take them from the
-   action lists (aim_assist_and_behavior_choice.cpp): a plain argument in place of the flag */
+/* trigger and evaluate as aim_assist_and_behavior_choice.cpp calls them, with the argument of the choose
+   callback in place of the slot or the flag */
 typedef short (__stdcall *t_slot_query)(long actor_index, long argument);
 typedef short (__stdcall *t_slot_evaluate_argument)(long actor_index, s_slot *slot, long argument);
 
+/* A handler of kind 0, a trigger: it does nothing itself, but its callback gives the type of the behavior to
+   run now, or NONE. unknown8 and unknownc stand where s_slot_handler has its stamps. */
 struct s_slot_handler_0
 {
 	short index;
@@ -72,7 +65,7 @@ struct s_slot_handler_0
 	};
 };
 
-/* The other record fields are present at load. Startup copies only the mask. */
+/* sets the mask of a handler at startup; the other fields have their values from the start */
 struct c_slot_mask_initializer
 {
 	c_slot_mask_initializer(long &mask, long value)
@@ -81,8 +74,9 @@ struct c_slot_mask_initializer
 	}
 };
 
-/* the part all kind 1 and 2 handlers share; the handler table g_actor_behavior_handler_table
-   points at it */
+/* The start of every handler of kind 1 or 2, to which g_actor_behavior_handler_table points. index is the
+   behavior type, mask holds the actor states in which it may run, and wanted_type is the type of the group
+   it belongs to (actor_behavior_get_insert_level). */
 struct s_slot_handler
 {
 	short index;
@@ -109,9 +103,7 @@ struct s_slot_handler
 	long is_joint_behavior;
 };
 
-/* the handlers by slot type (actor_behavior.cpp) and what enables a type:
-   its handler's unknown8 differs from g_actor_behavior_decision_stamp, its mask covers g_actor_behavior_state_mask,
-   and its bit in g_actor_behavior_allowed_types is set (globals.h) */
+/* the handlers by behavior type (actor_behavior.cpp) */
 enum
 {
 	k_slot_type_count = 0x83
@@ -119,6 +111,8 @@ enum
 
 extern s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count];
 
+/* Tells whether a behavior type may run now: its handler is not marked with the decision stamp, its mask
+   covers the actor's state, and its bit in g_actor_behavior_allowed_types is set (globals.h). */
 inline bool slot_type_enabled(short type)
 {
 	s_slot_handler *handler = g_actor_behavior_handler_table[type];
@@ -128,7 +122,7 @@ inline bool slot_type_enabled(short type)
 		(bool)((g_actor_behavior_allowed_types[type >> 5] >> (type & 31)) & 1);
 }
 
-/* the game's deterministic random (g_random_seeds), inlined as Bungie's macros do */
+/* the next value, from 0 to 1, of the game's deterministic random sequence (g_random_seeds) */
 static inline real slot_random(void)
 {
 	dword *seed = &g_random_seeds->deterministic_seed;
@@ -144,11 +138,10 @@ static inline real slot_random_range(real lower, real upper)
 
 #include "x87_round.h"
 
-/* fullscreen_passes.cpp */
 real magnitude3d(vector3f const *v);
 
-/* an element (0xb4 bytes) of the block of the actor's tag, found by
-   actor_get_character_vehicle_entry (character_tag_accessors.cpp) */
+/* The settings of a character for one vehicle (0xb4 bytes). key is the tag index of the vehicle's definition,
+   by which actor_get_character_vehicle_entry (character_tag_accessors.cpp) finds them. */
 struct s_tag_element
 {
 	byte unknown00[4];
@@ -167,7 +160,10 @@ struct s_tag_element
 
 s_tag_element *actor_get_character_vehicle_entry(long owner_index, long key);
 
-/* a child entry of a kind 1 handler */
+/* A child of a group, with the layout of s_action_node (aim_assist_and_behavior_choice.h). One with flags set
+   may take over from a child that runs. unknown4 is the timer that holds the child back (an index into times
+   of s_actor_view, -2 to allow it only in the tick in which the group starts, or NONE), and unknown8 is how
+   many seconds must have passed on that timer. */
 struct s_slot_child
 {
 	short type;
@@ -179,6 +175,7 @@ struct s_slot_child
 	long unknown10;
 };
 
+/* a handler of kind 1, a group: choose picks one of its children */
 struct s_slot_handler_1
 {
 	s_slot_handler head;
@@ -187,7 +184,9 @@ struct s_slot_handler_1
 	s_slot_child *children;
 };
 
-/* a kind 1 handler built on the shared callbacks at 0x26e750..0x26e8a0 */
+/* A group that several actors run together, built on joint_initiate_b, joint_leave and joint_choose_behavior.
+   The added fields are those of s_joint_behavior_definition_b (ai_joint_behaviors.cpp): unknown5c and
+   unknown5e are the fewest and the most participants, unknown60 is how many seconds an invitation holds. */
 struct s_slot_handler_1x
 {
 	s_slot_handler_1 base;
@@ -200,6 +199,7 @@ struct s_slot_handler_1x
 	real unknown60;
 };
 
+/* a handler of kind 2, a behavior without children: the callbacks at its end let the actor act */
 struct s_slot_handler_2
 {
 	s_slot_handler head;
@@ -208,6 +208,10 @@ struct s_slot_handler_2
 	t_slot_proc on_control_update;
 };
 
+/* A behavior without children that several actors carry out together, built on joint_initiate, joint_leave,
+   joint_update, joint_activate and joint_deactivate. The added fields are those of
+   s_joint_behavior_definition (ai_joint_behaviors.cpp): unknown64 and unknown66 are the fewest and the most
+   participants, unknown68 is how many seconds an invitation holds. */
 struct s_slot_handler_2x
 {
 	s_slot_handler_2 base;
@@ -223,8 +227,8 @@ struct s_slot_handler_2x
 	long unknown6c;
 };
 
-/* the same without the last four bytes, which retail doesn't have: they are padding behind the other
-   handlers of this kind, but behind g_actor_behavior_vehicle_enter the next handler, g_actor_behavior_vehicle_exit, starts there */
+/* The same without the last four bytes. They are only padding behind the other handlers of this kind, but
+   behind g_actor_behavior_vehicle_enter the next handler, g_actor_behavior_vehicle_exit, starts there. */
 struct s_slot_handler_2x_6c
 {
 	s_slot_handler_2 base;
@@ -240,8 +244,8 @@ struct s_slot_handler_2x_6c
 };
 typedef char assert_slot_handler_2x_6c_size[(sizeof(s_slot_handler_2x_6c) == 0x6c) ? 1 : -1];
 
-/* the actor's recent slot entries (12 bytes each at +0x194), and the
-   iterator over those of one type (joint_next_unexpired_invitation) */
+/* an invitation to a joint behavior (memory in s_actor_view, s_joint_invitation in slot_owner.h); time is the
+   game time at which it expires */
 struct s_slot_memory_entry
 {
 	short type;
@@ -250,6 +254,8 @@ struct s_slot_memory_entry
 	long time;
 };
 
+/* Walks the actor's unexpired invitations to one behavior type, which is in reference.block_or_type.
+   reference.entry_index is NONE before the first one. */
 struct s_slot_entry_iterator
 {
 	long actor_index;
@@ -258,15 +264,14 @@ struct s_slot_entry_iterator
 
 s_slot_memory_entry *joint_next_unexpired_invitation(s_slot_entry_iterator *iterator);
 
-/* a location in the world (0x14 bytes; path_find_root_ground_point fills one) */
+/* a location in the world (path_find_root_ground_point fills one) */
 struct s_location_view
 {
 	s_path_node_position point;
 	long sector_index;
 };
 
-/* the 6 byte entries of the actor's table at +0x400 (s_reference and its
-   unset value g_firing_position_none are in globals.h) */
+/* an entry of firing_position_history in s_actor_view */
 struct s_reference_entry
 {
 	bool unknown0;
@@ -274,8 +279,10 @@ struct s_reference_entry
 	s_reference reference;
 };
 
-/* the list some kind 2x callbacks get (an element of g_joint_states): entries of
-   actor indices; the first entry's actor leads */
+/* A joint (an element of g_joint_states, joint_state in ai_joint_behaviors.cpp), as the callbacks of joint
+   behaviors get it. There is an entry for each participant, the leader first, whose type is the
+   participant's status. count is the state of the joint, and entry_count is how many participants have
+   accepted and not left. */
 struct s_slot_target_entry
 {
 	long unknown0;
@@ -305,7 +312,7 @@ struct s_slot_target_list
 	long end_point_index;
 };
 
-/* trivial callbacks; retail folds each with identical functions elsewhere */
+/* trivial callbacks for the handlers */
 static bool __stdcall slot_start_true(long actor_index, s_slot *slot)
 {
 	return true;
@@ -324,15 +331,16 @@ static void __stdcall slot_release_nothing(long actor_index, s_slot *slot, long 
 {
 }
 
-/* callbacks shared by several handlers (identical functions folded) */
+/* callbacks shared by several handlers */
 short __stdcall actor_behavior_priority_minimum(long actor_index);
 short __stdcall actor_behavior_evaluate_continue(long actor_index, s_slot *slot, bool active);
 short __stdcall actor_behavior_evaluate_finish(long actor_index, s_slot *slot, bool active);
 short __stdcall actor_behavior_choose_prioritized(long actor_index, short level, t_slot_choice_argument active);
 short __stdcall actor_behavior_priority_high(long actor_index);
 
-/* the prop data (actor_props.cpp): g_prop_references holds 0x3c byte nodes, whose
-   view (0x124 bytes in g_prop_trackings, from +0x70) prop_view_get_from_node returns */
+/* The props of an actor (actor_props.cpp): s_prop_node_view is an element of g_prop_references, and
+   s_prop_view_fields is what the actor keeps about a prop that it tracks (part of an element of
+   g_prop_trackings). prop_view_get_from_node returns NULL for a prop that is not tracked. */
 struct s_prop_tracking_view;
 struct s_prop_node;
 s_prop_tracking_view *prop_view_get_from_node(s_prop_node *node);
@@ -415,7 +423,7 @@ inline s_prop_state_view *prop_node_state(s_prop_node_view *node)
 	return (s_prop_state_view *)prop_state_get_from_ref((s_prop_datum *)node);
 }
 
-/* the objects: g_object_headers holds 12 byte headers with the object at +8 */
+/* the header of an object, an element of g_object_headers */
 struct s_object_header_view
 {
 	short salt;
@@ -482,7 +490,7 @@ inline s_slot_object_view *object_get(long object_index)
 
 struct s_checkpoint_unit_view;
 
-/* the unit an object index names, if it is one (type 0 or 1) */
+/* the unit with this object index, or NULL when the object is gone or is not a unit (type 0 or 1) */
 inline s_checkpoint_unit_view *unit_try_and_get(long object_index)
 {
 	s_object_header_view *header = (s_object_header_view *)datum_get_inlined(g_object_headers, object_index);
@@ -510,8 +518,7 @@ inline void object_get_forward(long object_index, vector3f *forward)
 		matrix_transform_vector(object_node_matrix(object_get(object->parent_index), object->parent_node), &object->forward, forward);
 }
 
-/* the game allegiance globals (game_allegiances.cpp): the peace bits are at
-   +0xc4 */
+/* the relations between teams (game_allegiances.cpp) */
 bool bit_vector_has_bit(const dword *flags, long bit);
 bool game_engine_is_opposing_team(short a, short b);
 bool game_is_team_hostile(short team_a, short team_b);
@@ -519,14 +526,16 @@ bool game_is_team_hostile(short team_a, short team_b);
 struct s_game_allegiance_globals;
 extern s_game_allegiance_globals *g_game_allegiance_globals;
 
+/* the part of g_game_allegiance_globals that team_is_enemy reads: a bit for each pair of teams at peace */
 struct s_allegiance_view
 {
 	byte unknown00[0xc4];
 	dword peace_bits[8];
 };
 
-/* a copy of game_is_team_hostile: retail inlines it in some
-   callers, but game_allegiances.cpp is /Ob1 */
+/* The same test as game_is_team_hostile, in a copy of its own to match the original's code. In the campaign
+   (state 1) teams are enemies unless they are at peace, in multiplayer (state 2) the game engine decides. A
+   team that is NONE is everyone's enemy. */
 static inline bool team_is_enemy(short team_a, short team_b)
 {
 	bool result = true;
@@ -555,8 +564,7 @@ static inline bool team_is_enemy(short team_a, short team_b)
 	return result;
 }
 
-/* the data arrays of 0xbc byte (g_joint_states) and 0x50 byte (g_clumps) elements
-   the handlers keep indices into (globals.h) */
+/* the target that the actors of a joint share */
 struct s_actor_joint_target
 {
 	long object_or_leader_index;
@@ -570,6 +578,7 @@ struct s_actor_joint_target
 	byte unknown16[2];
 };
 
+/* a joint (an element of g_joint_states), as the behaviors read its leader and target */
 struct s_actor_joint_state
 {
 	byte unknown00[4];
@@ -579,6 +588,7 @@ struct s_actor_joint_state
 	byte unknown98[0xbc - 0x98];
 };
 
+/* a clump of actors (an element of g_clumps), linked through next_index in s_actor_view */
 struct s_actor_clump
 {
 	byte unknown00[0x10];
@@ -590,11 +600,13 @@ struct s_actor_clump
 	byte unknown28[0x50 - 0x28];
 };
 
+/* the joint with this index */
 inline s_actor_joint_state *element_502424_get(long index)
 {
 	return (s_actor_joint_state *)(g_joint_states->data + (index & 0xffff) * sizeof(s_actor_joint_state));
 }
 
+/* the clump with this index */
 inline s_actor_clump *element_502420_get(long index)
 {
 	return (s_actor_clump *)(g_clumps->data + (index & 0xffff) * sizeof(s_actor_clump));
@@ -610,7 +622,7 @@ inline s_prop_view_fields *prop_node_view(s_prop_node_view *node)
 	return (s_prop_view_fields *)prop_view_get_from_node((s_prop_node *)node);
 }
 
-/* a target of the actor: a point or an object */
+/* a target of the actor: a point, a direction or an object */
 union u_actor_target
 {
 	point3f point;
@@ -621,7 +633,7 @@ union u_actor_target
 /* a point the actor moves to or aims at (16 bytes) */
 typedef s_path_node_position s_actor_point_target;
 
-/* the flags at +0x314 of the actor */
+/* the actor's part in regrouping after combat (actor_behavior_postcombat.cpp) */
 struct s_actor_flags314
 {
 	dword has_started_regrouping : 1;
@@ -629,17 +641,19 @@ struct s_actor_flags314
 	dword unknown : 30;
 };
 
-/* an entry of the actor's points at +0x53c (1ada70) */
+/* a step of the actor's path (path_entries in s_actor_view) */
 struct s_actor_point_entry
 {
 	byte unknown00[0xc];
 	s_path_node_position point;
 };
 
-/* the actor (0x888 bytes, g_actors) as the slot handlers see it */
+/* The actor (an element of g_actors, 0x888 bytes), as the behaviors see it. slots holds its running
+   behaviors, one for each level, and current is the deepest level in use. memory holds its invitations to
+   joint behaviors. times are the game times at which its timers were last set, or NONE; a child of a group
+   can wait for one of the timers (s_slot_child). */
 struct s_actor_view
 {
-	// BEGIN s_actor_view
 	byte unknown000[0x4 - 0x0];
 	short behavior_class;
 	byte unknown006[0x7 - 0x6];
@@ -647,7 +661,7 @@ struct s_actor_view
 	byte needs_reactivation;
 	bool receives_updates;
 	byte is_unassigned[0x18 - 0xa];
-	long unit_index;           /* the unit */
+	long unit_index;
 	byte perception_index[0x20 - 0x1c];
 	long next_actor_index;
 	short team;
@@ -656,7 +670,7 @@ struct s_actor_view
 	byte unknown034[0x40 - 0x34];
 	bool can_update_path;
 	byte unknown041[0x54 - 0x41];
-	long character_index;           /* the character */
+	long character_index;
 	long first_prop_index;
 	byte tracked_prop_indices[0x7c - 0x5c];
 	long clump_object_index;
@@ -673,7 +687,7 @@ struct s_actor_view
 	byte unknown192[0x194 - 0x192];
 	s_slot_memory_entry memory[4];
 	byte unknown1c4[0x1e8 - 0x1c4];
-	long times[14];            /* +0x1f4 (times[3]) and +0x1f8 (times[4]): 1f4 and 1f8 */
+	long times[14];
 	bool is_searching;
 	bool can_share_sightings;
 	byte is_retreat_blocked;
@@ -852,7 +866,7 @@ struct s_actor_view
 	byte path_destination_sector_index[0x524 - 0x520];
 	real path_destination_gap;
 	byte path_start[0x539 - 0x528];
-	char path_count;          /* the count of unknown53c (1ada70) */
+	char path_count;	/* how many of path_entries are in use */
 	char path_index;
 	byte unknown53b;
 	s_actor_point_entry path_entries[4];
@@ -871,7 +885,7 @@ struct s_actor_view
 	short movement_axis;
 	bool is_stuck;
 	byte unknown5d9;
-	short stuck_ticks;           /* ticks the actor has stayed near unknown5dc */
+	short stuck_ticks;	/* ticks in which the actor has stayed within 0.03 of stuck_reference_position */
 	point3f stuck_reference_position;
 	short isolated_search_count;
 	byte unknown5ea[0x5ec - 0x5ea];
@@ -930,19 +944,18 @@ struct s_actor_view
 	vector3f movement;
 	byte unknown820[0x858 - 0x820];
 	long first_command_script_index;
-	long command_script_index;  /* the command script it runs (actor_behavior_x87.cpp), or NONE */
+	long command_script_index;	/* the command script that the actor runs, or NONE */
 	byte unknown860[0x888 - 0x860];
-	// END s_actor_view
 };
 
 /* whether two references are the same (compared as one dword) */
 #define REFERENCE_EQUAL(a, b) (*(long *)&(a) == *(long *)&(b))
 
-/* the ai's scratch buffers (ai.cpp) */
+/* the ai's two scratch buffers (ai.cpp); get returns NULL when both are in use */
 byte *ai_scratch_buffer_get(void);
 void ai_scratch_buffer_release(byte *address);
 
-/* the slot whose state a callback works on, NULL when it is given none */
+/* the slot whose state a callback works on, or NULL; written this way to match the original's code */
 inline s_slot *slot_state_get(s_slot *slot)
 {
 	if (slot)
@@ -955,10 +968,8 @@ inline s_actor_view *actor_get(long actor_index)
 	return (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 }
 
-/* walks the actors of an element of g_clumps from its first_actor_index
-   through each actor's next_index; retail tests the next index at the loop
-   head (actor_behavior_vehicle_enter_invite) and keeps index below next_index on the stack
-   (actor_behavior_share_sightings_invite) */
+/* walks the actors of a clump: next_index starts as the clump's first_actor_index, and index is the actor
+   that element_502420_member_next returned last */
 struct s_clump_member_iterator
 {
 	long index;
@@ -978,11 +989,8 @@ inline s_actor_view *element_502420_member_next(s_clump_member_iterator *iterato
 	return member;
 }
 
-/* clears the actor's state at 0x4ac..0x5b6 (inlined by several start
-   callbacks). The movement fields at 0x4ac and 0x504 are cleared through a
-   second lookup of the actor, made with the first (one read of the data):
-   retail's stores to them stay after all the others (actor_behavior_regroup_start,
-   actor_behavior_vehicle_melee_start) */
+/* Clears the actor's movement goal and its path, for the start of a behavior. The second lookup of the actor
+   is there to match the original's code. */
 inline void actor_reset_state(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
@@ -997,7 +1005,7 @@ inline void actor_reset_state(long actor_index)
 	movement_actor->route_status = 0;
 }
 
-/* functions of the units, the vehicles and the objects that the actors' behaviours call */
+/* functions of other files that the behaviors call */
 
 long unit_seat_find_seated_child(long unit_index, short seat_index);
 bool __stdcall unit_animation_blocks_new_action(long unit_index);

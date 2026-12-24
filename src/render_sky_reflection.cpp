@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* RENDER_SKY_REFLECTION.CPP: the frame drawn again as seen in a horizontal mirror plane */
+/* The reflection of the sky on the water plane: the sky drawn a second time, as a horizontal mirror shows
+   it. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -19,7 +20,7 @@ void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
 void render_view_set_constants(bool scaled, byte const *camera, real const *projection, long mode);
 void sky_model_render(void);
 
-/* the frame's projection block (0x48568c, 0xc0 bytes): the view transform and its inverse first */
+/* The projection block of the frame, which starts with the view transform and its inverse. */
 struct s_reflection_projection
 {
 	transform4x3f transform;
@@ -27,8 +28,8 @@ struct s_reflection_projection
 	byte unknown68[0xc0 - 0x68];
 };
 
-/* Draws the frame into target 21 with the view reflected in the plane z = height, cleared to color first, then
-   restores the camera, the projection and the render target. */
+/* Clears render target 21 to the given color and draws the sky into it with the view reflected in the plane
+   z = height. Then the camera, the projection and the render target are set back. */
 // @retail 0x3bd00
 bool __stdcall render_sky_reflection(real height, dword color)
 {
@@ -44,7 +45,7 @@ bool __stdcall render_sky_reflection(real height, dword color)
 	if (g_frame_storage.scaled && !g_render_main_target_index)
 		render_target_clear_full_screen();
 	D3DDevice_Clear(0, NULL, 0xf0, color, 1.0f, 0);
-	/* the viewport rectangle: its x range, then its y range */
+	/* The view fills the whole target, which is 512 by 256. */
 	camera.left = 0;
 	camera.right = 512;
 	camera.top = 0;

@@ -1,4 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
+/* The geometry of view frustums: building one behind a rectangle of a camera, and projecting spheres, line
+   segments and other frustums onto a view. The file also holds the cells of the scoreboard, the search for
+   the next campaign map and the item list of the visibility query. */
+
 #include "projection_storage.h"
 #include "base_definitions.h"
 #include "camera_storage.h"
@@ -20,7 +24,9 @@ struct s_bitmap_quad_bounds { short top, left, bottom, right; };
 void new_hud_draw_player_icon(s_bitmap_quad_bounds const *bounds, long tag_index, long first, long second,
 	long text_index, real alpha);
 
-// Draws one of two bitmaps from the globals in an icon widget of a score row, at the widget's opacity.
+// Draws one of two bitmaps from the globals in an icon widget of a score row, at the widget's opacity. The
+// first character of the text, 0 or 1, chooses the bitmap, and any other draws nothing. The four bytes ahead
+// of the text are the index of the player whose colors the icon takes.
 // @retail 0x163400
 void score_row_draw_icon(s_text_widget_a const *widget)
 {
@@ -42,6 +48,7 @@ void score_row_draw_icon(s_text_widget_a const *widget)
 	}
 }
 
+// Formats a text into a buffer, which cuts it off after 0x4f characters.
 // @retail 0x163110
 s_text_buffer *text_buffer_format(s_text_buffer *buffer, const word *format, ...)
 {
@@ -52,6 +59,9 @@ s_text_buffer *text_buffer_format(s_text_buffer *buffer, const word *format, ...
 	return buffer;
 }
 
+// Fills in a cell with its rectangle, the colors of its background (color_a) and its text (color_b), and the
+// text. flag chooses the justification of the text. The four kinds of cell differ only in the length of the
+// text they hold.
 // @retail 0x163140
 void s_text_widget_a::initialize(const s_short_rectangle *rectangle, const color4f *color_a, const color4f *color_b, const word *text, long text_length, bool flag)
 {
@@ -124,6 +134,8 @@ void s_text_widget_d::initialize(const s_short_rectangle *rectangle, const color
 	valid = 1;
 }
 
+/* The game options as this search reads them. state 1 is a campaign game, position_a the campaign and
+   position_b the map. */
 struct s_loading_map_view
 {
 	long state;
@@ -133,7 +145,8 @@ struct s_loading_map_view
 	char name[256];
 };
 
-// Returns the path of the map that follows the current one in the campaign, or NULL.
+// Returns the path of the map that follows the current one in the campaign, or NULL. If the options do not
+// give the campaign, it is looked up by the name of the map.
 // @retail 0x163610
 char *campaign_get_next_map_path()
 {
@@ -168,6 +181,8 @@ char *campaign_get_next_map_path()
 	return result;
 }
 
+/* A list of items of the visibility query, each with four values in arrays of their own. longs_a holds the
+   index of the item, by which find looks it up. One place of the list always stays free. */
 class c_entry_list
 {
 public:
@@ -185,6 +200,7 @@ private:
 	short *shorts_d;
 };
 
+// The count is not set here; the visibility query clears it before it fills the list.
 // @retail 0x163c40
 c_entry_list::c_entry_list(long maximum_count)
 {
@@ -195,6 +211,7 @@ c_entry_list::c_entry_list(long maximum_count)
 	shorts_d = new short[maximum_count];
 }
 
+// Returns false if the list is full.
 // @retail 0x163c80
 bool c_entry_list::add(long a, short b, long c, short d)
 {
@@ -240,6 +257,9 @@ void c_entry_list::swap(short index0, short index1)
 	shorts_d[index1] = d;
 }
 
+/* A camera as the projection reads it. matrix goes from the world to the camera, which looks down its
+   negative z axis. near_plane_origin is the eye, and margin moves the near plane away from it. The record is
+   the s_planar_camera of render_queue.cpp. */
 struct s_view
 {
 	byte unknown00[4];
@@ -261,7 +281,7 @@ struct s_bounds3d
 	real x0, x1, y0, y1, z0, z1;
 };
 
-/* retail's points at the empty bounds at g_math_empty_bounds (src/camera_observer_motion.cpp) */
+/* the empty bounds (src/camera_observer_motion.cpp) from which the search for the extent of points starts */
 extern s_bounds3d g_math_empty_bounds;
 s_bounds3d *g_real_math_empty_bounds3d = &g_math_empty_bounds;
 
@@ -281,7 +301,9 @@ static void transform_point(const transform4x3f *matrix, const point3f *point, p
 	out->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
 }
 
-// Finds the rectangle and depth range a sphere covers in a view; false if it lies wholly behind the eye.
+// Finds the rectangle and the depth range a sphere covers in a view; false if it lies wholly behind the eye.
+// The rectangle is measured at a depth of 1, and a side that reaches 90 degrees from the view direction is
+// -10000 or 10000. The depths are negative and stay a little in front of the eye.
 // @retail 0x1650a0
 bool view_project_sphere(const s_view *view, const point3f *point, s_bounds3d *bounds, real radius)
 {
@@ -328,12 +350,17 @@ bool view_project_sphere(const s_view *view, const point3f *point, s_bounds3d *b
 	}
 	return result;
 }
+
 struct s_plane
 {
 	vector3f normal;
 	real d;
 };
 
+/* A view frustum. identifier is the index of its camera, plane_index the plane of the portal it goes through
+   or NONE, and rectangle its cross section at a depth of 1. The points are the far corners, in the order top
+   left, bottom left, top right and bottom right, and then the eye. The planes are left, right, bottom, top,
+   near and far, and their normals point outward. The directions go from the eye to the corners. */
 struct s_view_frustum
 {
 	long identifier;
@@ -348,6 +375,8 @@ struct s_view_frustum
 	vector3f directions[4];
 };
 
+/* The camera of s_view as frustum_build_from_camera reads it. matrix goes from the camera to the world, plane
+   is the near plane, if has_plane is set, and depth the distance of the far plane. */
 struct s_frustum_camera_view
 {
 	byte unknown00[0x38];
@@ -366,6 +395,8 @@ real vector3f_normalize_get_length(vector3f *vector);
 
 bool g_frustum_plane_error_warn_once = true;
 
+/* Moves a plane by a transform. The next two functions do the same and add up in another order, to match the
+   original's code. */
 PRIVATE inline void plane_transform_by_matrix(transform4x3f const *matrix, s_plane const *source, s_plane *plane)
 {
 	matrix_transform_vector(matrix, &source->normal, &plane->normal);
@@ -383,7 +414,6 @@ PRIVATE inline void plane_transform_by_matrix(transform4x3f const *matrix, s_pla
 	plane->d = distance;
 }
 
-/* the same transform, reading the matrix position and the normal through pointers */
 PRIVATE inline void plane_transform_by_reference(transform4x3f const *matrix, s_plane const *source, s_plane *plane)
 {
 	matrix_transform_vector(matrix, &source->normal, &plane->normal);
@@ -397,7 +427,7 @@ PRIVATE inline void plane_transform_by_reference(transform4x3f const *matrix, s_
 	plane->d = distance;
 }
 
-/* the same again, for the top and bottom planes, summing the normal's k term first */
+/* used for the top and bottom planes */
 PRIVATE inline void plane_transform_vertical(transform4x3f const *matrix, s_plane const *source, s_plane *plane)
 {
 	matrix_transform_vector(matrix, &source->normal, &plane->normal);
@@ -416,7 +446,8 @@ PRIVATE inline real plane_get_absolute_distance(s_plane const *plane, point3f co
 	return (real)fabs(plane->normal.k * point->z + plane->normal.j * point->y + plane->normal.i * point->x - plane->d);
 }
 
-// Builds the corners, bounds, planes and edge directions of the frustum behind a rectangle of a camera.
+// Builds the corners, bounds, planes and edge directions of the frustum behind a rectangle of a camera. The
+// rectangle is given at a depth of 1. Returns false if it is empty.
 // @retail 0x163db0
 bool frustum_build_from_camera(s_frustum_camera_view const *camera, long identifier, box2f const *rectangle, s_view_frustum *result)
 {
@@ -476,6 +507,8 @@ bool frustum_build_from_camera(s_frustum_camera_view const *camera, long identif
 		vector3d_from_points3d(&result->points[4], &result->points[1], &result->directions[1]);
 		vector3d_from_points3d(&result->points[4], &result->points[2], &result->directions[2]);
 		vector3d_from_points3d(&result->points[4], &result->points[3], &result->directions[3]);
+		/* Checks that each corner lies on its three planes and the eye on the four sides. The messages are
+		   not shown: a failure only clears g_frustum_plane_error_warn_once. */
 		char const *error = 0;
 		if (!(plane_get_absolute_distance(&result->planes[0], &result->points[1]) < 0.01f &&
 			plane_get_absolute_distance(&result->planes[2], &result->points[1]) < 0.01f &&
@@ -505,6 +538,7 @@ bool frustum_build_from_camera(s_frustum_camera_view const *camera, long identif
 	return valid;
 }
 
+/* the rectangle and the margin of a frustum, to which another one is clipped */
 struct s_projection_clip_bounds
 {
 	byte unknown00[0x10];
@@ -512,6 +546,8 @@ struct s_projection_clip_bounds
 	real margin;
 };
 
+/* the part of a view that a frustum covers: its rectangle and depths, and on request the hull of its
+   outline */
 struct s_projected_frustum
 {
 	s_bounds3d bounds;
@@ -550,16 +586,19 @@ PRIVATE inline real ray_get_plane_distance(point3f const *origin, vector3f const
 }
 
 bool view_clip_and_project_segments(s_view *view, real margin, const point3f *points, long point_count, point3f *projected_points, short *projected_count, s_bounds3d *bounds, bool use_plane0, bool use_plane1);
-void plane_flip(plane3f const *plane, plane3f *out); /* forced inline in src/collision_queries.cpp */
-void vector3f_negate(vector3f const *vector, vector3f *result); /* forced inline in src/object_transforms.cpp */
+void plane_flip(plane3f const *plane, plane3f *out);
+void vector3f_negate(vector3f const *vector, vector3f *result);
 long polygon2d_build_xy_hull(long count, point3f const *points, point2f *hull);
 
-// Projects the edges of a frustum to another view, clips the bounds and can make the outline's hull.
+// Projects the edges of a frustum onto another view and clips the bounds; false if nothing is left of them.
+// The frustum is a pyramid with 8 edges. If it goes through a portal, only the part beyond the portal's plane
+// counts, which has 12 edges.
 // @retail 0x1648d0
 bool frustum_project_onto_view(s_view_frustum const *source, s_view *view,
 	s_projection_clip_bounds const *clip, s_projected_frustum *result, bool make_hull)
 {
 	bool success = false;
+	/* The two arguments are used through pointers to match the original's code. */
 	s_projection_clip_bounds const * *clip_reference = &clip;
 	s_view * *view_reference = &view;
 	long pyramid_edges[8][2] = { {0, 1}, {1, 3}, {3, 2}, {2, 0}, {4, 0}, {4, 1}, {4, 2}, {4, 3} };
@@ -620,7 +659,9 @@ bool frustum_project_onto_view(s_view_frustum const *source, s_view *view,
 	return success;
 }
 
-/* clips line segments against the view's near and far planes, projects them and updates bounds */
+/* Clips line segments, each a pair of points, to the near plane (use_plane0) and the far plane (use_plane1)
+   of a view, projects what is left and finds its bounds. Returns false if nothing is left. There may be at
+   most 32 points. The projected points and their number are only stored if there is a place for them. */
 // @retail 0x1652e0
 bool view_clip_and_project_segments(s_view *view, real margin, const point3f *points, long point_count, point3f *projected_points, short *projected_count, s_bounds3d *bounds, bool use_plane0, bool use_plane1)
 {
@@ -669,6 +710,7 @@ bool view_clip_and_project_segments(s_view *view, real margin, const point3f *po
 			plane = &planes[1];
 		}
 
+		/* In spite of its name, outside is 1 for the points on the visible side of the plane. */
 		long i;
 		for (i = 0; i < point_count; i++)
 		{
@@ -749,7 +791,8 @@ bool view_clip_and_project_segments(s_view *view, real margin, const point3f *po
 	return !culled;
 }
 
-/* the colors of the connection bars: the frame, then good, fair and poor */
+/* The colors of the connection widget: black behind the bars, and the bars red for a poor, yellow for a fair
+   and green for a good connection. */
 struct s_default_color_view;
 extern s_default_color_view *g_color_argb_black;
 color4f *g_color_argb_red = (color4f *)&g_color_opaque_red;
@@ -758,7 +801,8 @@ color4f *g_color_argb_yellow = (color4f *)&g_color_opaque_yellow;
 
 void solid_rectangle_draw(s_short_rectangle const *rectangle, color4f const *color);
 
-/* draws a connection quality widget: a frame and one bar per quality step */
+/* Draws the quality of a player's connection as 1 to 6 bars on a black field. The first character of the
+   widget's text is the number of bars: from 4 on they are green, 2 and 3 are yellow and 1 is red. */
 // @retail 0x1634d0
 void connection_widget_draw(s_text_widget_c const *widget)
 {

@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a rotation's product of itself by the
-// transpose of another, then by that other again, through a temporary.
+// Havok rotates a tensor in place by multiplying it on the left by a rotation
+// and on the right by the transpose of that rotation.
+
 #include <xmmintrin.h>
 
 struct hkVector4
@@ -18,16 +19,16 @@ struct hkRotation
 struct s_havok_rotation_matrix
 {
 	hkRotation columns;
-	void havok_rotation_multiply(hkRotation const *arg_0, hkRotation const *arg_1);
-	void havok_rotation_multiply_by_transpose(hkRotation const *arg_0, hkRotation const *arg_1);
-	void havok_tensor_turn_by_rotation(hkRotation const *arg_0);
+	void havok_rotation_multiply(hkRotation const *left, hkRotation const *right);
+	void havok_rotation_multiply_by_transpose(hkRotation const *left, hkRotation const *right);
+	void havok_tensor_turn_by_rotation(hkRotation const *rotation);
 };
 
-// Multiplies this matrix by a rotation on the left and by its transpose on the right.
+// The temporary holds the tensor times the transposed rotation until the final multiplication.
 // @retail 0x2da9a0
-void s_havok_rotation_matrix::havok_tensor_turn_by_rotation(hkRotation const *arg_0)
+void s_havok_rotation_matrix::havok_tensor_turn_by_rotation(hkRotation const *rotation)
 {
 	s_havok_rotation_matrix temporary;
-	temporary.havok_rotation_multiply_by_transpose(&columns, arg_0);
-	havok_rotation_multiply(arg_0, &temporary.columns);
+	temporary.havok_rotation_multiply_by_transpose(&columns, rotation);
+	havok_rotation_multiply(rotation, &temporary.columns);
 }

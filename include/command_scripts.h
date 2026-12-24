@@ -1,4 +1,5 @@
-/* COMMAND_SCRIPTS.H: the command scripts (g_command_scripts) and the one being run */
+/* The record of a command script, the script that gives one actor its orders, as the script commands write
+   it, and the index of the script that is being run. command_scripts.cpp runs the scripts. */
 
 #ifndef COMMAND_SCRIPTS_H
 #define COMMAND_SCRIPTS_H
@@ -6,7 +7,9 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-/* the command scripts (0xd4 bytes each) and the one being run */
+/* An element of g_command_scripts. From type to second_reference it holds the present order, whose types are
+   listed at s_cs_order in command_scripts.cpp. The rest are settings that hold until the script changes
+   them. A target of type 1 is an object, one of type 2 a script point. */
 struct s_command_script
 {
 	byte unknown00[4];
@@ -77,6 +80,7 @@ struct s_command_script
 	byte unknownd1[3];
 };
 
+/* the script whose thread runs at the moment, or NONE */
 extern long g_command_script_current_index;
 
 inline s_command_script *command_script_get(long index)

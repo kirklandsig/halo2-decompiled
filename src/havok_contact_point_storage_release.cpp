@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an array of 32-byte entries giving
-// its storage back unless the top bit of its capacity is set.
+// The contact point array releases its storage in units of 32 bytes per point.
+// A set high bit in the capacity marks storage owned elsewhere.
+
 #include "contact_array_storage.h"
 
 // @retail 0x309930 destructor c_contact_point_storage

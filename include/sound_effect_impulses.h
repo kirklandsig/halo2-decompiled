@@ -1,5 +1,5 @@
-/* SOUND_EFFECT_IMPULSES.H: the impulse parameters of a sound effect (src/sound_effect_impulses.cpp),
-   which the driver's impulse buffers play (sound_driver_trigger_impulse, src/sound_driver_channels.cpp) */
+/* The impulse of a sound effect: a curve that one of the two impulse buffers of the sound driver plays.
+   sound_effect_get_impulse_parameters finds it in the tags and sound_driver_trigger_impulse plays it. */
 
 #ifndef SOUND_EFFECT_IMPULSES_H
 #define SOUND_EFFECT_IMPULSES_H
@@ -8,7 +8,9 @@
 
 struct s_tag_data;
 
-/* the impulse a sound effect plays (16 bytes) */
+/* What an impulse plays: index is the impulse buffer, 0 or 1. The impulse is not played unless mixbin is from
+   0 to 31. data points to the curve, a tag function; data_size is not read. identifier is the address of the
+   curve too; the buffer is filled again only when it changes. */
 struct s_looping_impulse_parameters
 {
 	short index;

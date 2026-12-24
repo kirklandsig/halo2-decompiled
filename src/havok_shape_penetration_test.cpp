@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): running a penetration query between
-// two shapes, timed.
+// The timed penetration search starts from a simplex of support points
+// and their pairwise differences in a common frame.
+
 #include <xmmintrin.h>
 #include "havok_timer_marks.h"
 
@@ -19,12 +20,14 @@ public:
 	long attempts;
 	long differences;
 
-	long havok_convex_query_penetration(long arg_0);
+	long havok_convex_query_penetration(long penetration);
 };
 
-// Runs a timed penetration search on two shapes from a supplied simplex and returns its status.
+// The search writes the direction, point and distance to penetration. Status 0 also covers
+// an empty first step. Status 1 means the hull ran out of room, and 2 means the simplex
+// could not grow or the hull failed repeatedly.
 // @retail 0x30a6b0
-long __cdecl havok_shapes_compute_penetration(long arg_0, long arg_1, s_havok_penetration_transform const *transform, long arg_3, long arg_4, long arg_5)
+long __cdecl havok_shapes_compute_penetration(long first_shape, long second_shape, s_havok_penetration_transform const *transform, long initial_simplex, long point_differences, long penetration)
 {
 	havok_timer_try_append("TtPenetration");
 	c_havok_convex_penetration_query query;
@@ -32,12 +35,12 @@ long __cdecl havok_shapes_compute_penetration(long arg_0, long arg_1, s_havok_pe
 	query.transform.rows[1] = transform->rows[1];
 	query.transform.rows[2] = transform->rows[2];
 	query.transform.rows[3] = transform->rows[3];
-	query.first = arg_0;
-	query.second = arg_1;
-	query.simplex = arg_3;
+	query.first = first_shape;
+	query.second = second_shape;
+	query.simplex = initial_simplex;
 	query.attempts = 0;
-	query.differences = arg_4;
-	long const result = query.havok_convex_query_penetration(arg_5);
+	query.differences = point_differences;
+	long const result = query.havok_convex_query_penetration(penetration);
 	havok_timer_try_append("Et");
 	return result;
 }

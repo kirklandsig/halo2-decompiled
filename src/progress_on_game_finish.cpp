@@ -1,19 +1,16 @@
 // @flags /O2 /arch:SSE /Gr
-/* PROGRESS_ON_GAME_FINISH.CPP: finishing the game. game_finish belongs with the rest
-   of the game code in game_loop.cpp, but it has to link after
-   network_session_client.cpp (sources link in name order): in game_loop.cpp, 15
-   network session functions (0x59360 to 0x942d0) take other register
-   conventions under LTCG and stop matching. So it keeps this file name. */
+/* What happens when a game ends: a campaign saves the players' progress and goes on to the next map, a
+   multiplayer game starts its finish countdown. game_finish stands apart from the rest of the game loop in
+   game_loop.cpp to match the original's code. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "game_loop.h"
 
-/* game_loop.cpp */
 void game_finish_countdown_start();
 
-/* player_slot_raise_level_reached (player_slot_state.cpp): raises the profile's key of the kind to
-   the value */
+/* The arguments are the player slot, the difficulty and the map: the slot's profile keeps the furthest map
+   reached on each difficulty. */
 void player_slot_raise_level_reached(long kind, long difficulty, long position);
 void main_request_profile_save(void);
 void campaign_advance_to_next_map(void);
@@ -23,7 +20,7 @@ static __forceinline bool game_loop_state_is(long state)
 	return g_current_game_options->state == state;
 }
 
-/* the profile key kind after this one, or NONE after the last (2) */
+/* The player slot after this one (0 to 3), or NONE after the last. */
 static __forceinline long game_finish_progress_kind_next(long kind)
 {
 	long next = NONE;
@@ -32,9 +29,9 @@ static __forceinline long game_finish_progress_kind_next(long kind)
 	return next;
 }
 
-/* finishes the game: a campaign raises the profile's progress keys to the
-   difficulty and position reached; a multiplayer game starts the finish
-   countdown */
+/* Finishes the running game. In a campaign the profile in each of the four player slots (the local called
+   kind) records the map just played (position_b) for the current difficulty, and the next map or, after the
+   last, the main menu is requested. */
 // @retail 0x1388e0
 void game_finish(void)
 {

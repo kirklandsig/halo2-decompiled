@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): returns a constant.
+// Collision dispatch identifies a shape with separate bounds and ray targets by kind 0x11.
 
 #include "paired_shape.h"
 

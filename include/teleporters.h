@@ -1,25 +1,23 @@
+/* The data that the multiplayer teleporters (src/teleporters.cpp) read. A teleporter is a pair of scenario
+   markers with the same key: an entrance (marker type 7) and an exit (marker type 8). The pairs are kept in
+   the state of the match (the teleporters of s_mp_globals, globals.h). */
+
 #ifndef TELEPORTERS_H
 #define TELEPORTERS_H
-
-/* TELEPORTERS.H: the data the multiplayer teleporters read. A teleporter is
-   a pair of scenario markers: an entrance (marker type 7) and an exit (marker
-   type 8) that share a key. The pairs live in the multiplayer globals
-   (s_mp_globals::teleporters, s_teleporter in globals.h). */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include <stddef.h>
 
-/* the bits of s_teleporter_player::flags the teleporters use; the network
-   code calls the first one "blocking-teleporter" */
+/* the bits of a player's flags that the teleporters use; the host sends the first one to the clients */
 enum e_teleporter_player_flags
 {
 	_teleporter_player_blocking_teleporter_bit = 2, /* stands on an exit someone tried to use */
 	_teleporter_player_near_entrance_bit = 7,       /* stands near a teleporter's entrance this tick */
-	_teleporter_player_teleported_bit = 8,          /* went through and has not left the entrance since */
+	_teleporter_player_teleported_bit = 8,          /* went through and has stayed near an entrance */
 };
 
-/* a player (0x21c bytes, the g_player_records data) as the teleporters see it */
+/* a player (an element of g_player_records) as the teleporters see it */
 struct s_teleporter_player
 {
 	short identifier;
@@ -46,7 +44,7 @@ typedef char assert_teleporter_player_local_index[(offsetof(s_teleporter_player,
 typedef char assert_teleporter_player_unit_index[(offsetof(s_teleporter_player, unit_index) == 0x2c) ? 1 : -1];
 typedef char assert_teleporter_player_size[(sizeof(s_teleporter_player) == 0x21c) ? 1 : -1];
 
-/* the iterator of player_iterator_next_with_unit (the players with a unit) */
+/* the iterator of player_iterator_next_with_unit, which steps through the players who have a unit */
 struct s_teleporter_player_iterator
 {
 	s_teleporter_player *player;
@@ -56,7 +54,7 @@ struct s_teleporter_player_iterator
 };
 typedef char assert_teleporter_player_iterator_size[(sizeof(s_teleporter_player_iterator) == 0x10) ? 1 : -1];
 
-/* an object (g_object_headers's object pointers) as the teleporters read it */
+/* an object as the teleporters read it */
 struct s_teleporter_object
 {
 	byte unknown00[0x14];
@@ -64,7 +62,7 @@ struct s_teleporter_object
 	byte unknown18[0x70 - 0x18];
 	vector3f forward;
 	byte unknown7c[0xaa - 0x7c];
-	byte type; /* units are types 0 and 1 */
+	byte type; /* 0 and 1 are units */
 	byte unknownab[0x13c - 0xab];
 	union
 	{
@@ -77,7 +75,7 @@ typedef char assert_teleporter_object_forward[(offsetof(s_teleporter_object, for
 typedef char assert_teleporter_object_type[(offsetof(s_teleporter_object, type) == 0xaa) ? 1 : -1];
 typedef char assert_teleporter_object_player[(offsetof(s_teleporter_object, player_index) == 0x13c) ? 1 : -1];
 
-/* an element (0xc bytes) of the object header data (g_object_headers) */
+/* an element of g_object_headers */
 struct s_teleporter_object_header
 {
 	byte unknown00[8];
@@ -85,8 +83,8 @@ struct s_teleporter_object_header
 };
 typedef char assert_teleporter_object_header_size[(sizeof(s_teleporter_object_header) == 0xc) ? 1 : -1];
 
-/* the deepest shape a point is in (s_shape_result, collision_shape_tests.cpp): the
-   object it belongs to comes first */
+/* the shape in which a point lies deepest (s_shape_result, collision_shape_tests.cpp), and the object it
+   belongs to, or NONE */
 struct s_teleporter_exit_shape
 {
 	long object_index;
@@ -94,7 +92,7 @@ struct s_teleporter_exit_shape
 };
 typedef char assert_teleporter_exit_shape_size[(sizeof(s_teleporter_exit_shape) == 0x30) ? 1 : -1];
 
-/* the multiplayer constants the teleporters read */
+/* the constants of the multiplayer globals that the teleporters read */
 struct s_teleporter_constants
 {
 	byte unknown00[4];
@@ -105,7 +103,7 @@ struct s_teleporter_constants
 typedef char assert_teleporter_constants_recharge[(offsetof(s_teleporter_constants, recharge_seconds) == 0x4) ? 1 : -1];
 typedef char assert_teleporter_constants_message[(offsetof(s_teleporter_constants, blocked_message) == 0xf8) ? 1 : -1];
 
-/* an element of the multiplayer globals tag's second block */
+/* the part of the multiplayer globals tag that points to the constants */
 struct s_teleporter_runtime
 {
 	byte unknown00[0x534];
@@ -113,8 +111,7 @@ struct s_teleporter_runtime
 };
 typedef char assert_teleporter_runtime_constants[(offsetof(s_teleporter_runtime, constants) == 0x534) ? 1 : -1];
 
-/* the multiplayer globals tag (g_tag_instances[g_globals_tag->index]) as the
-   teleporters read it */
+/* the multiplayer globals tag, whose index is in g_globals_tag, as the teleporters read it */
 struct s_teleporter_globals_definition
 {
 	byte unknown00[8];

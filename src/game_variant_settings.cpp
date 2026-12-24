@@ -1,14 +1,13 @@
 // @flags /O1 /Gr
-/* GAME_VARIANT_SETTINGS.CPP: lookups in the game variant settings tag: its
-   categories by id, its setting tags by setting index, and a setting's
-   options by value */
+/* Lookups in the game variant settings tag: its categories by id, its setting tags by setting index, and a
+   setting's options by value. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "ui_definition.h"
 #include "game_variant_settings.h"
 
-/* the game mode's game variant settings tag, or none */
+/* Finds the game variant settings tag of the current game mode, or NULL when the mode has none. */
 // @retail 0x236a7f
 s_game_variant_settings *game_variant_settings_table(void)
 {
@@ -20,7 +19,7 @@ s_game_variant_settings *game_variant_settings_table(void)
 	return result;
 }
 
-/* the setting tag that edits a setting index, searched in every category */
+/* Finds the setting tag that edits a setting index by searching every category; NULL when there is none. */
 // @retail 0x2369b3
 s_game_variant_setting_definition *game_variant_settings_find_setting(long setting_index)
 {
@@ -48,7 +47,7 @@ s_game_variant_setting_definition *game_variant_settings_find_setting(long setti
 	return result;
 }
 
-/* the category with an id */
+/* Finds the category with this id, or NULL. */
 // @retail 0x236a3a
 s_game_variant_setting_category *game_variant_settings_find_category(long category_id)
 {
@@ -68,7 +67,7 @@ s_game_variant_setting_category *game_variant_settings_find_category(long catego
 	return result;
 }
 
-/* a setting's option that stands for a value */
+/* Finds the option of a setting that stands for this value, or NULL. */
 // @retail 0x236aa9
 s_game_variant_setting_option *game_variant_setting_find_option(s_game_variant_setting_definition *setting, long value)
 {

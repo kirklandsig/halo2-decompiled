@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* INTERFACE_RECTANGLE.CPP: filling a screen rectangle with one colour, as a
-   quad drawn through the screen-space quad drawer (interface_quad_draw) */
+/* The interface draws solid rectangles for split-screen dividers and the black bars
+   above and below a cutscene. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -13,9 +13,9 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices);
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
-/* fills bounds with color (a packed ARGB colour) using the second bitmap of
-   the bitmap tag the global tag data names; nothing is drawn without a
-   scenario */
+
+/* All four corners use the same packed ARGB color and sample the top left of the second
+   bitmap in the fill tag. Without a loaded scenario the game skips the draw. */
 // @retail 0x13c050
 void interface_rectangle_fill(short_rectangle2d const *bounds, dword color)
 {
@@ -26,6 +26,7 @@ void interface_rectangle_fill(short_rectangle2d const *bounds, dword color)
 		s_interface_bitmap_tag *bitmap_tag = (s_interface_bitmap_tag *)g_tag_instances[entry->bitmap_tag_index & 0xffff].bytes;
 		real left = (real)bounds->left;
 		long top = bounds->top;
+		/* The barrier keeps these reads in the original order. */
 		_ReadWriteBarrier();
 		s_interface_bitmap *bitmaps = bitmap_tag->bitmaps;
 		point2f corners[4];

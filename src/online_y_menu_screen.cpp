@@ -1,7 +1,6 @@
 // @flags /O1 /arch:SSE /Gr
-/* ONLINE_Y_MENU_SCREEN.CPP: the online Y menu, its three tabs (the friends,
-   the players met and the recent players) and the user's pending online
-   messages */
+/* The online Y menu and its three tabs: the friends, the members of the user's clan and the recent players.
+   The menu also keeps the user's pending online messages for the lists of the tabs. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -47,7 +46,7 @@ static inline void widget_set_user_flags(c_ui_widget *widget, word user_flags)
 	widget->user_flags = user_flags;
 }
 
-/* a user's slot: set when the user's messages changed */
+/* The part of a player slot that tells that the user's messages have changed. */
 struct s_player_slot_messages_view
 {
 	byte unknown000[0x46d];
@@ -65,7 +64,8 @@ c_ui_screen *__stdcall online_y_menu_open(s_screen_parameters *parameters);
 
 /* ---- the tabs ---- */
 
-/* the tabs share the menu's screen kind */
+/* The tabs use the same screen definition as the menu, 0x1a while g_window_manager_shell_mode is 2 and else
+   0x1c. */
 // @retail 0x23148e abstract
 c_y_menu_tab_screen::c_y_menu_tab_screen(long a, long b, word user_flags) :
 	c_ui_screen(g_window_manager_shell_mode == 2 ? 0x1a : 0x1c, a, b, user_flags),
@@ -73,7 +73,8 @@ c_y_menu_tab_screen::c_y_menu_tab_screen(long a, long b, word user_flags) :
 {
 }
 
-/* a user's profile, as the tabs read it */
+/* A user's profile, as the tabs read it. voice_state is where the user hears voices: 1 the speakers, 3
+   voice off. voice_muted is the setting to appear offline (appear_offline in s_player_profile_settings). */
 struct s_y_menu_profile_view
 {
 	byte unknown000[0x14c];
@@ -84,7 +85,7 @@ struct s_y_menu_profile_view
 typedef char assert_y_menu_profile_view_size[(sizeof(s_y_menu_profile_view) == 0x1e0) ? 1 : -1];
 typedef char assert_y_menu_profile_voice_state[(offsetof(s_y_menu_profile_view, voice_state) == 0x14c) ? 1 : -1];
 
-/* a user's record: the gamertag first, a second name at +0x50 */
+/* What the session knows of a user; second_name is the name of the user's clan. */
 struct s_y_menu_record_view
 {
 	wchar_t gamertag[0x20];
@@ -97,14 +98,14 @@ struct s_y_menu_record_view
 typedef char assert_y_menu_record_view_size[(sizeof(s_y_menu_record_view) == 0x90) ? 1 : -1];
 typedef char assert_y_menu_record_second_name[(offsetof(s_y_menu_record_view, second_name) == 0x50) ? 1 : -1];
 
-/* a user's online status */
+/* A user's entry in the clan; state is the rank (clan_rank_get_name). */
 struct s_y_menu_status_view
 {
 	byte unknown00[0x1c];
 	long state;
 	byte unknown20[0x92 - 0x20];
 };
-/* 0x92 bytes of data, padded to 0x94 by the long */
+/* The data has 0x92 bytes; the long pads it to 0x94. */
 typedef char assert_y_menu_status_view_size[(sizeof(s_y_menu_status_view) == 0x94) ? 1 : -1];
 
 struct s_player_profile;
@@ -122,8 +123,10 @@ bool voice_port_can_talk(long port);
 void widget_item_set_value_range(long value, s_widget_item *item);
 void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count);
 
-/* shows the user: the gamertag with the online status (the players tab)
-   or the second name, and the voice and muted icons */
+/* Shows the user's gamertag with the rank in the clan (on the clan members tab) or the clan's name, and two
+   icons. muted_bitmap shows frame 0, online, unless the user appears offline. voice_bitmap shows frame 5
+   for voice through the speakers; else, only while the user can talk, 3 with voice switched off and 4 with
+   voice on. */
 // @retail 0x2314ce
 void c_y_menu_tab_screen::v3()
 {
@@ -211,15 +214,13 @@ void c_y_menu_tab_screen::v3()
 	}
 }
 
-/* the tabs only lay out their children (the players and recent players tabs
-   declare the same body, which folds onto this one) */
+/* The tabs only lay out their children. The original has this one function for all three. */
 // @retail 0x2312b4
 void c_y_menu_friends_screen::v18(void *parameters)
 {
 	c_ui_widget::v1();
 }
 
-/* the friends tab and its list */
 // @retail 0x23169c
 c_y_menu_friends_screen::c_y_menu_friends_screen(long a, long b, word user_flags) :
 	c_y_menu_tab_screen(a, b, user_flags),
@@ -228,12 +229,13 @@ c_y_menu_friends_screen::c_y_menu_friends_screen(long a, long b, word user_flags
 {
 }
 
-/* the players tab's destructors are the friends tab's */
+/* The original has the same destructors for the friends tab and the clan members tab. */
 // @retail 0x2318a0 deleting c_y_menu_friends_screen
 // @retail 0x2318bc destructor c_y_menu_friends_screen
 // @retail 0x2316d0 destructor c_y_menu_friends_list
 
-/* a press of X opens the friends options; back, B and start close the menu */
+/* X (button 2) opens the friends options, which fill the entries of the list; B (1), Y (3) and back (0xd)
+   close the menu. */
 // @retail 0x231703
 bool c_y_menu_friends_screen::v10(s_widget_event *event)
 {
@@ -269,7 +271,7 @@ bool c_y_menu_friends_screen::v10(s_widget_event *event)
 	return c_ui_screen::v10(event);
 }
 
-/* the players tab shows the user's online status */
+/* This tab shows the user's rank in the clan. */
 // @retail 0x231865
 c_y_menu_players_screen::c_y_menu_players_screen(long a, long b, word user_flags) :
 	c_y_menu_tab_screen(a, b, user_flags),
@@ -279,7 +281,8 @@ c_y_menu_players_screen::c_y_menu_players_screen(long a, long b, word user_flags
 	shows_online_status = true;
 }
 
-/* a press of X opens the clan options when a friend request is pending */
+/* X (button 2) opens the clan options when the user has a clan, and else only plays a sound; B (1), Y (3)
+   and back (0xd) close the menu. friend_request_get gets the user's clan. */
 // @retail 0x2318d1
 bool c_y_menu_players_screen::v10(s_widget_event *event)
 {
@@ -324,7 +327,6 @@ bool c_y_menu_players_screen::v10(s_widget_event *event)
 	return c_ui_screen::v10(event);
 }
 
-/* the recent players tab and its list */
 // @retail 0x23179c
 c_y_menu_recent_players_screen::c_y_menu_recent_players_screen(long a, long b, word user_flags) :
 	c_y_menu_tab_screen(a, b, user_flags),
@@ -337,7 +339,7 @@ c_y_menu_recent_players_screen::c_y_menu_recent_players_screen(long a, long b, w
 // @retail 0x231826 destructor c_y_menu_recent_players_screen
 // @retail 0x2317f0 destructor c_y_menu_recent_players_list
 
-/* back, B and start close the menu */
+/* B (button 1), Y (3) and back (0xd) close the menu. */
 // @retail 0x23183b
 bool c_y_menu_recent_players_screen::v10(s_widget_event *event)
 {
@@ -357,7 +359,7 @@ bool c_y_menu_recent_players_screen::v10(s_widget_event *event)
 
 /* ---- the menu ---- */
 
-/* loads the online Y menu */
+/* The load procedure of the online Y menu. */
 // @retail 0x231995
 c_ui_screen *__stdcall online_y_menu_open(s_screen_parameters *parameters)
 {
@@ -371,7 +373,8 @@ c_ui_screen *__stdcall online_y_menu_open(s_screen_parameters *parameters)
 	return screen;
 }
 
-/* the menu reserves the voice pool its tabs use */
+/* Creates the menu and the memory pool for voice mail, which is only needed while voice chat is not used in
+   full. */
 // @retail 0x2319d6
 c_online_y_menu_screen::c_online_y_menu_screen(long a, long b, word user_flags) :
 	c_ui_screen(g_window_manager_shell_mode == 2 ? 0x1a : 0x1c, a, b, user_flags),
@@ -385,7 +388,6 @@ c_online_y_menu_screen::c_online_y_menu_screen(long a, long b, word user_flags) 
 	voice_initialize_menu_pool();
 }
 
-/* frees the menu's voice pool */
 // @retail 0x231a7b
 c_online_y_menu_screen::~c_online_y_menu_screen()
 {
@@ -394,14 +396,13 @@ c_online_y_menu_screen::~c_online_y_menu_screen()
 
 // @retail 0x231a5d deleting c_online_y_menu_screen
 
-/* the menu's load proc */
 // @retail 0x2312bc
 screen_load_proc c_online_y_menu_screen::get_load_proc()
 {
 	return online_y_menu_open;
 }
 
-/* closing the menu clears the user and resets the friends list */
+/* Closes the menu: clears the menu's user and disposes of the friends and clan members lists. */
 // @retail 0x231c8c
 void c_online_y_menu_screen::v2()
 {
@@ -410,7 +411,7 @@ void c_online_y_menu_screen::v2()
 	friends_list_reset(true);
 }
 
-/* passes slot 17 on to the three tabs */
+/* Passes the call on to the three tabs. */
 // @retail 0x231ac4
 void c_online_y_menu_screen::v17()
 {
@@ -424,8 +425,8 @@ void c_online_y_menu_screen::v17()
 	tab->v17();
 }
 
-/* deletes the messages from players who are neither friends nor players met
-   (once, when the friends list is ready) */
+/* Deletes the plain messages (flag 0x10000) from players who are neither friends nor members of the user's
+   clan. */
 // @retail 0x231ca0
 void online_y_menu_delete_strangers_messages(s_entry *messages, long count, c_online_y_menu_screen *screen)
 {
@@ -442,7 +443,9 @@ void online_y_menu_delete_strangers_messages(s_entry *messages, long count, c_on
 	}
 }
 
-/* the current tab's icon shows which tab it is */
+/* Reads the lists and the messages again, sets the icon of the tab that shows (frame 0 the friends, 1 the
+   clan members, 2 the recent players), and once both lists are ready deletes the messages of strangers, one
+   time. */
 // @retail 0x231cea
 void c_online_y_menu_screen::v3()
 {
@@ -487,7 +490,8 @@ done:
 	c_ui_widget::v3();
 }
 
-/* the user's controller, the tabs and their lists, and the user's messages */
+/* Opens the menu for the first controller in the user flags: gives it to the tabs and their lists, lays the
+   tabs out, names the user to the window manager and reads the user's messages. */
 // @retail 0x231ae9
 void c_online_y_menu_screen::v18(void *parameters)
 {
@@ -541,7 +545,8 @@ void c_online_y_menu_screen::v18(void *parameters)
 		list->controller_index = controller;
 		list->user_flags = (word)(one << list->controller_index);
 	}
-	/* Preserve the write before the layout reuses this parameter slot. */
+	/* Written this way to match the original's code: the value goes into the parameter's place and is not
+	   used. */
 	*(void *volatile *)&parameters = (void *)ui_definition_get_screen_tag(screen_id);
 	{
 		s_screen_layout layout =

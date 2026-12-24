@@ -1,6 +1,5 @@
-/* SAVED_GAME_STORAGE.H: the saved game files (profiles, game variants and
-   playlists) on the hard disk and memory units, the cache that lists them
-   and the state the subsystem keeps (src/saved_game_storage.cpp) */
+/* The storage cache lists profiles, game variants and playlists on the hard disk and memory units.
+   A separate table keeps signed-in profiles available when the game releases the cache. */
 
 #ifndef SAVED_GAME_STORAGE_H
 #define SAVED_GAME_STORAGE_H
@@ -8,8 +7,8 @@
 #include <stddef.h>
 #include "base_definitions.h"
 
-/* what a saved game file holds; the low nibble of a file index. The values
-   index the file-name and type-name tables. */
+/* The low four bits of a file index select the file type. These values also index the tables
+   of storage names and localized labels. */
 enum e_saved_game_type
 {
 	_saved_game_type_profile,
@@ -26,13 +25,11 @@ enum e_saved_game_type
 
 	k_saved_game_file_type_count,
 
-	/* the game variant types run from slayer to territories */
 	k_saved_game_file_first_variant_type = _saved_game_type_slayer,
 	k_saved_game_file_last_variant_type = _saved_game_type_territories
 };
 
-/* one saved game found on a storage device: its directory and display name
-   (the display name carries the type's localized name as a prefix) */
+/* Each device entry pairs a directory with a display name that can include a localized type prefix. */
 struct s_saved_game_file_location
 {
 	char name[0x14];
@@ -51,8 +48,7 @@ enum
 	k_saved_game_location_count = 0x1000
 };
 
-/* a file that lives in memory instead of on a device (file index bit 21):
-   a profile (type 0) or a game variant */
+/* Bit 21 of the file index marks a built-in profile (type 0) or variant held in memory. */
 struct s_saved_game_builtin_file
 {
 	long type;
@@ -67,15 +63,14 @@ struct s_saved_game_location_table
 };
 typedef char assert_saved_game_location_table_size[(sizeof(s_saved_game_location_table) == 0x40004) ? 1 : -1];
 
-/* walks one storage device's list of files: get copies the current file's
-   location, and the caller advances the index */
+/* The iterator walks one device. The caller advances the index after copying each location. */
 struct s_saved_game_location_iterator
 {
 	s_saved_game_location_table *table;
 	long index;
 };
 
-/* copies the current file's location, false past the last */
+/* The copy fails past the last entry and leaves the destination unchanged. */
 inline bool saved_game_location_iterator_get(s_saved_game_location_iterator *iterator, s_saved_game_file_location *location)
 {
 	bool result = false;
@@ -88,9 +83,8 @@ inline bool saved_game_location_iterator_get(s_saved_game_location_iterator *ite
 	return result;
 }
 
-/* the cache g_saved_game_storage_cache points to, allocated by saved_game_cache_allocate: the built-in files,
-   the files found on the hard disk (memory unit 0), the generation stamped
-   into file indices, and a buffer for copying files */
+/* The hard disk is memory unit zero. File indices carry the cache generation so a new cache
+   can detect indices left over from the previous one. */
 struct s_saved_game_storage_cache
 {
 	long builtin_file_count;
@@ -104,16 +98,15 @@ typedef char assert_saved_game_storage_cache_locations[(offsetof(s_saved_game_st
 typedef char assert_saved_game_storage_cache_generation[(offsetof(s_saved_game_storage_cache, generation) == 0x4befc) ? 1 : -1];
 typedef char assert_saved_game_storage_cache_copy_buffer[(offsetof(s_saved_game_storage_cache, copy_buffer) == 0x4bf00) ? 1 : -1];
 
-/* The profile cache has one entry per file for up to 4 files (the lock follows the
-   fourth entry in the subsystem's state, 0x55c274) */
+/* The game saves each signed-in profile's location before releasing the cache. */
 struct s_saved_game_cached_profile
 {
-	/* a profile file a slot was signed in with */
 	void *file_index;
 	byte location[0x40];
 };
-/* the count and the entries are one structure: saved_game_forget_profile_index reads the count
-   again after copying an entry */
+
+/* The file lock follows the fourth entry. After moving an entry, saved_game_forget_profile_index
+   reads the count again from this table. */
 struct s_saved_game_profile_cache
 {
 	long count;
@@ -121,8 +114,8 @@ struct s_saved_game_profile_cache
 };
 typedef char assert_55c160_size[(sizeof(s_saved_game_profile_cache) == 0x114) ? 1 : -1];
 
-/* a saved-game file lock: free flag, the locked file's index and the owning
-   thread (handed out by address in src/saved_game_file_lock.cpp) */
+/* The lock records the file and owning thread. saved_game_file_acquire_lock returns
+   the address of the free flag. */
 struct s_saved_game_file_lock
 {
 	bool free;
@@ -131,33 +124,30 @@ struct s_saved_game_file_lock
 };
 typedef char assert_saved_game_file_lock_size[(sizeof(s_saved_game_file_lock) == 0xc) ? 1 : -1];
 
-/* the cache, NULL until saved_game_cache_allocate allocates it */
+/* The cache pointer stays NULL until saved_game_cache_allocate runs. */
 extern void *g_saved_game_storage_cache;
-/* the subsystem's state (0x55c030..0x55c284): one structure, which
-   saved_game_storage_initialize clears in one go (0x2156a9) */
+
+/* saved_game_storage_initialize clears this entire structure at once. */
 struct s_saved_game_storage_globals
 {
-	/* no code reads these first 0x11c bytes */
+	/* The game leaves the first 0x11c bytes unused. */
 	byte reserved[0x11c];
-	/* g_saved_game_storage_globals.is_idle: the flag the subsystem's dispose waits on */
+	/* Shutdown waits for storage to become idle. */
 	bool is_idle;
-	/* g_saved_game_storage_globals.is_initialized: set while the subsystem is initialized */
 	bool is_initialized;
 	/* Is true between the setup and the release of the saved game memory; nothing reads it */
 	byte is_memory_active;
 	/* Is true while the locations of signed-in profiles are kept because the file cache was released */
 	byte has_retained_locations;
-	/* g_saved_game_storage_globals.refresh_flags, bit 0: the hard disk's files need listing again */
+	/* Bit zero requests a fresh list of files on the hard disk. */
 	long refresh_flags;
-	/* the last error */
 	long last_error;
-	/* g_saved_game_storage_globals.type_names_index: the string list that holds the types' names, NONE when there is none */
+	/* NONE means that no map string list supplies the file type names. */
 	long type_names_index;
-	/* g_saved_game_storage_globals.next_cache_generation: the generation the next cache gets */
 	long next_cache_generation;
 	s_saved_game_profile_cache table;
 	s_saved_game_file_lock file_lock;
-	/* g_saved_game_storage_globals.language: the language new files' names are in */
+	/* New files use this language for their names. */
 	long language;
 };
 typedef char assert_saved_game_storage_globals_size[(sizeof(s_saved_game_storage_globals) == 0x254) ? 1 : -1];
@@ -165,10 +155,9 @@ typedef char assert_saved_game_storage_globals_table[(offsetof(s_saved_game_stor
 typedef char assert_saved_game_storage_globals_file_lock[(offsetof(s_saved_game_storage_globals, file_lock) == 0x244) ? 1 : -1];
 extern s_saved_game_storage_globals g_saved_game_storage_globals;
 
-/* the state's members by their retail addresses */
 
-/* written only by the subsystem's initialize (0x215690) and dispose (saved_game_storage_dispose),
-   which both clear it */
+
+/* Both startup and shutdown clear this record. Startup then sets the initialization flag. */
 struct s_saved_game_initialization_state
 {
 	dword field_0;
@@ -202,12 +191,11 @@ wchar_t const *saved_game_type_get_assault_name(long language);
 wchar_t const *saved_game_type_get_territories_name(long language);
 wchar_t const *saved_game_type_get_playlist_name(long language);
 
-/* writes a file's name: the type's localized name and ": " when the language
-   has one, then the display name (saved_game_format_display_name) */
+/* When a localized type name is available, the game prefixes the display name with
+   that label and the separator ": ". */
 bool saved_game_format_display_name(long type, wchar_t *name, wchar_t const *display_name, long language);
 
-/* a file name buffer, filled by saved_game_format_display_name (saved_game_file_allocate_disk_slot,
-   saved_game_file_remove_from_storage, saved_game_find_free_name, saved_game_name_is_available) */
+/* Slot allocation, file removal and checks for available names use the same formatted name. */
 struct s_saved_game_name
 {
 	word text[128];

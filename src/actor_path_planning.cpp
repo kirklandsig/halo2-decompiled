@@ -1,4 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
+/* Plans an actor's path to its movement goal, on the ground or through the air, and keeps track of how
+   the move goes. The route status is 0 without a path, 1 on the way, 2 arrived, 3 failed, and 4 at the
+   end of a path that stops short of the goal. */
 #include "base_definitions.h"
 #include "ai_clumps.h"
 #include "globals.h"
@@ -45,8 +48,8 @@ void actor_reset_movement_goal(long index)
 	s->path_status = 0;
 }
 
-/* inline: link-time code generation expands it at actor_behavior_cover_wait_evaluate's state test and keeps the
-   out-of-line copy for the other callers */
+/* Checks whether the actor has arrived at its goal. It is inline to match the original, where
+   actor_behavior_cover_wait_evaluate contains it. */
 // @retail 0x1f86f0
 inline bool actor_has_arrived(long index)
 {
@@ -70,7 +73,7 @@ void actor_record_path_failure(long index)
 	s->path_status = 3;
 }
 
-/* a request the movement code passes to the actor's unit (unit_request_dispatch) */
+/* the requests an arriving actor passes to its unit (unit_request_dispatch): face to land, turn to perch */
 struct s_moving_unit_request
 {
 	long type;
@@ -94,7 +97,10 @@ struct s_moving_unit_request
 bool squad_has_firing_position(long actor_index, s_reference reference, bool unknown);
 long character_general_settings_get(long index);
 
-/* the actor has arrived */
+/* Marks the actor as arrived. It has reached its firing position if that is no more than the arrival
+   radius plus 0.2 away, or if the goal was a cover pose. With the second argument set, a flying unit is
+   also told to take its perch (goal type 6) or to land (goal type 4), and the move has failed if it
+   can't. */
 // @retail 0x1f8780
 void actor_on_path_arrival(long actor_index, bool unknown)
 {
@@ -112,8 +118,8 @@ void actor_on_path_arrival(long actor_index, bool unknown)
 		{
 			real radius = actor_get_arrival_radius(actor_index);
 
-			s_path_node_position *local_1 = (s_path_node_position *)firing_position_resolve_reference(actor->unknown4b8_reference);
-			if (path_point_world_distance(local_1, &actor->position) <= radius + 0.2)
+			s_path_node_position *firing_position = (s_path_node_position *)firing_position_resolve_reference(actor->unknown4b8_reference);
+			if (path_point_world_distance(firing_position, &actor->position) <= radius + 0.2)
 				actor->has_reached_firing_position = true;
 		}
 		else if (actor->is_cover_goal)
@@ -139,7 +145,7 @@ void actor_on_path_arrival(long actor_index, bool unknown)
 				request.type = 0x2d;
 				request.turn.perch_pose = 0;
 				if (!firing_position_get_perch_target(actor->unknown4b8_reference, &request.turn.point, &request.turn.vector))
-					goto local_0;
+					goto request_failed;
 			}
 			else if (actor->goal_type == 4)
 			{
@@ -152,7 +158,7 @@ void actor_on_path_arrival(long actor_index, bool unknown)
 				}
 				request.type = 0x2f;
 				if (!firing_position_get_landing_target(actor->unknown4b8_reference, &request.face.point, &request.face.facing))
-					goto local_0;
+					goto request_failed;
 				request.face.facing = actor->forward;
 			}
 			else
@@ -165,7 +171,7 @@ void actor_on_path_arrival(long actor_index, bool unknown)
 				actor->has_reached_firing_position = true;
 				break;
 			}
-local_0:
+request_failed:
 			{
 				actor->has_valid_path = false;
 				actor->route_status = 3;
@@ -175,10 +181,12 @@ local_0:
 		}
 	}
 }
-/* the length of the rest of the actor's path */
+
+/* the barrier's pragmas around the function match the original's code */
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
-// Sums the distances from the actor through the remaining path points in world space.
+// Returns the length of the path that is left, from the actor through the remaining points, or 0 when the
+// actor is not on its way.
 // @retail 0x1f8940
 real actor_get_remaining_path_length(long actor_index)
 {
@@ -221,7 +229,8 @@ real actor_get_remaining_path_length(long actor_index)
 	return length;
 }
 #pragma function(_ReadWriteBarrier)
-/* the part of the vehicle's entry that sets the radius of the actor's path source */
+
+/* the radius a vehicle needs, in the character's settings for it */
 struct s_path_radius_element
 {
 	byte unknown00[0x14];
@@ -237,7 +246,9 @@ static inline void path_source_set_point(s_path_source *source, s_path_point con
 	source->start_node_index = unknown24;
 }
 
-/* where the actor's paths start: its position, or its vehicle's */
+/* Fills in where the actor's path searches start and how wide its way must be; a driver takes the radius
+   and the object from its vehicle. Special moves such as jumps cost the search 1 instead of 5 when the
+   actor is at least at alert state 3 and threat level 3. */
 // @retail 0x1f90f0
 void actor_initialize_path_source(long actor_index, s_path_source *source)
 {
@@ -280,8 +291,8 @@ void actor_initialize_path_source(long actor_index, s_path_source *source)
 real vector3f_normalize_get_length(vector3f *v);
 void axes_from_forward_and_up(vector3f const *in, vector3f const *up, vector3f *forward, vector3f *left, vector3f *out);
 
-/* the vector in the frame of the forward direction (forward, left, up), as
-   a unit vector; flat frames ignore the vertical */
+/* Writes a unit vector with the direction of vector in the frame of forward: i along it, j to the left, k up.
+   Without full_frame only the horizontal parts count and k is 0. */
 // @retail 0x1f8510
 void __stdcall actor_get_local_movement_direction(bool full_frame, vector3f const *vector, vector3f const *forward, vector3f *out)
 {
@@ -310,6 +321,7 @@ void __stdcall actor_get_local_movement_direction(bool full_frame, vector3f cons
 	}
 }
 
+/* the actor's movement goal (+0x4ac), whose type is mode, and the destination that is worked out from it */
 struct s_actor_path_plan
 {
 	short mode;
@@ -338,7 +350,7 @@ struct s_path_result_view;
 struct s_actor_flight_request;
 struct s_flight_reachability_cache;
 struct s_flight_path_result;
-/* a unit action state, returned by value through the caller's temporary */
+/* the pose mode of a unit's actions; it is a struct to match the original's code */
 struct s_unit_action_state
 {
 	short value;
@@ -364,8 +376,11 @@ struct s_actor_path_plan_view
 	byte unknown00[0x4ac];
 	s_actor_path_plan frame;
 };
-/* sets the frame's destination from its target (modes 2 to 7): false when the target is gone or the mode is
-   unknown; *direct is set when the mode asks for the direct route */
+
+/* Works out the destination of the goal: 2 a point in a path sector, 3 a point reached directly, 4 a firing
+   position, 5 one reached directly, 6 a perch, 7 a prop. Returns false when the target is gone or the type is
+   another. direct is set when the goal is to be reached through the air. For a perch that the character can't
+   use, the old destination stays. */
 static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *actor, short *route_mode, bool *direct)
 {
 	switch (((s_actor_path_plan_view *)actor)->frame.mode)
@@ -445,8 +460,11 @@ static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *
 	return true;
 }
 
-/* plans an actor's movement: stops an actor that may not move, leaves a path it is already on, and otherwise
-   sets the frame's destination, finds a route to it in the chosen mode and reports whether one was found */
+/* Plans the way to the actor's goal and returns whether the actor has one. A passenger loses its goal.
+   An actor that is told to stop, has no goal to go to, or has arrived and is still within three times
+   the arrival radius counts as having one. unknown is a path search already made for this actor, or 0 to
+   make one here. The route mode is 0 for a search over the path sectors, 1 for a flight and 2 for a step
+   straight to a perch; a perched unit that can take off flies. */
 // @retail 0x1f8a70
 bool __stdcall actor_plan_path(long actor_index, long unknown)
 {
@@ -553,6 +571,7 @@ bool __stdcall actor_plan_path(long actor_index, long unknown)
 							s_path_settings settings;
 							route_found = false;
 							actor_initialize_path_source(actor_index, &source);
+							/* the search ignores the object the actor goes to and keeps away from a hazard */
 							if (((s_actor_path_plan_view *)actor)->frame.root_index != NONE)
 								source.ignored_object_index = ((s_actor_path_plan_view *)actor)->frame.root_index;
 							if (actor->hazard_type > 0 && !actor->is_hazard_attached)

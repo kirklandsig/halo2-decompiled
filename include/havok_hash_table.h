@@ -1,7 +1,7 @@
+// The physics hash table uses linear probing. Its first mask + 1 words hold keys,
+// followed by the corresponding values in the same order. A zero key marks an empty slot.
 #ifndef HAVOK_HASH_TABLE_H
 #define HAVOK_HASH_TABLE_H
-// Havok (third-party physics library): an open-addressing table of keys
-// followed by their values; an empty key slot holds 0.
 
 struct s_havok_hash_index_validity
 {
@@ -21,7 +21,11 @@ public:
 	long mask;
 
 	~c_havok_hash_table();
+
+	// A missing key returns mask + 1, one past the last key slot.
 	unsigned long find(unsigned long key) const;
+
+	// Removal can move later entries in the same run to keep them reachable.
 	void havok_hash_table_remove_slot(unsigned long hole);
 	int first() const;
 	unsigned long word_at(int index) const;

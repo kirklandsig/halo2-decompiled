@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an object placed by a transform with
-// an array of its own, empty when built.
+// A query volume uses a transform to position its collision shape. Its list of overlapping
+// bodies starts empty.
 #include "placed_query_shape.h"
 #include "havok_bsp_surface_keys.h"
 
@@ -10,11 +10,14 @@ c_contact_query_transform_volume::c_contact_query_transform_volume(c_contact_que
 {
 }
 
+// The result is the full length of the registered name, even if the copy is shorter.
+// An unnamed volume returns zero.
 unsigned int c_contact_query_transform_volume::v1(char *buffer, unsigned int size)
 {
 	return ((c_a *)this)->c_a::v1(buffer, size);
 }
 
+// A null name removes the volume from the name registry.
 void c_contact_query_transform_volume::v2(char const *name)
 {
 	((c_a *)this)->c_a::v2(name);
@@ -25,6 +28,7 @@ void c_contact_query_transform_volume::v4(unsigned long unused)
 	((c_a *)this)->c_a::v4(unused);
 }
 
+// The two output vectors hold the minimum and maximum corners, expanded by the world's tolerance.
 void c_contact_query_transform_volume::get_bounds(__m128 *out) const
 {
 	c_havok_placed_query_shape::havok_query_shape_get_bounds((s_havok_query_volume_bounds *)out);
@@ -37,6 +41,7 @@ void c_contact_query_transform_volume::slot_9()
 	callback_empty();
 }
 
+// Replacing the shape also updates overlaps if the volume belongs to a world.
 void c_contact_query_transform_volume::set_shape(c_havok_query_volume_shape *shape)
 {
 	c_havok_placed_query_shape::havok_placed_shape_replace(shape);

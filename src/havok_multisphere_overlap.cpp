@@ -1,7 +1,9 @@
 // @flags /O2 /GL- /GX
+// An overlap query tests each sphere against the other body without keeping an agent.
+// The collector can stop the search after any sphere.
+
 #include "havok_multisphere_dispatch.h"
 
-// Tests a multisphere for overlap with another shape without a kept agent.
 // @retail 0x2e86e0
 void __cdecl havok_multisphere_query_penetrations(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *collector)
 {

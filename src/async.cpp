@@ -1,9 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* ASYNC.CPP: the asynchronous task queue: 150 task nodes on a free list and
-   a work list sorted by priority, each list guarded by a mutex, and a worker
-   thread that runs the tasks' callbacks. Moved here from polygon_clip_and_projection.cpp
-   (async_task_node_allocate, async_task_unlink, async_queue_start, async_count_pending_tasks) and
-   unknown_120ce0.cpp (async_task_set_priority). */
+/* The asynchronous task queue: 150 task nodes on a free list and a work list sorted by priority, each list
+   guarded by a mutex, and a worker thread that runs the callbacks of the tasks one after another. */
 
 #include "base_definitions.h"
 #include "async.h"
@@ -38,8 +35,8 @@ s_job_node *async_task_node_allocate(void)
 	return node;
 }
 
-/* inserts a task into the work list: before the first task it should run
-   ahead of, at the head when its priority is higher than the head's */
+/* Inserts a task into the work list, before the first task that it should run ahead of. It goes to the
+   head only if its priority is higher than the head's. The caller holds the list's mutex. */
 // @retail 0x120900
 void async_work_list_insert(s_job_node *node)
 {
@@ -76,6 +73,8 @@ void async_work_list_insert(s_job_node *node)
 	node->next = NULL;
 }
 
+/* Puts a filled node into the work list, wakes the worker thread and returns the task's number: the node's
+   index in the low 8 bits and a running counter above them. */
 // @retail 0x1209c0
 long async_task_queue(s_job_node *node)
 {
@@ -95,7 +94,7 @@ long async_task_queue(s_job_node *node)
 	return task_id;
 }
 
-// Takes a task out of the work list and marks its node as unused.
+// Takes a task out of the work list and marks its node as unused, which makes its number invalid.
 // @retail 0x120a30
 void async_task_unlink(s_job_node *node)
 {
@@ -159,7 +158,7 @@ bool async_category_has_tasks(long category)
 	return result;
 }
 
-// Queues a task with its callback, priority and category and returns its number; clears the done flag.
+// Clears the done flag, queues a copy of the task with its callback and returns its number.
 // @retail 0x120ba0
 inline long async_task_submit(long priority, s_async_task *task, long category, async_work_callback callback, bool volatile *done)
 {
@@ -191,6 +190,9 @@ inline long async_count_pending_tasks(void)
 
 __declspec(noreturn) void async_work_loop(void);
 
+/* The worker thread: runs the callback of the first task again and again. A callback returns 0 when it has
+   more to do; its task then stays in the list, and one with a higher priority can come before the next
+   step. Any other result ends the task, and only 1 sets its done flag. */
 // @retail 0x120c40
 void async_work_loop(void)
 {
@@ -230,7 +232,7 @@ unsigned long __stdcall async_thread_proc(void *parameter)
 	return 0;
 }
 
-// Changes the priority of a queued task and moves it to its new place; false if it is gone.
+// Changes the priority of a queued task and moves it to its new place. False if the task is gone.
 // @retail 0x120ce0
 bool async_task_set_priority(long job, long priority)
 {
@@ -260,12 +262,12 @@ bool async_task_set_priority(long job, long priority)
 	return result;
 }
 
-static __forceinline bool async_done_flag_read(bool volatile *arg_0)
+static __forceinline bool async_done_flag_read(bool volatile *done)
 {
-	return *arg_0;
+	return *done;
 }
 
-// Waits until a task's done flag is set, keeping the sound running meanwhile if asked.
+// Waits until a task's done flag is set. With idle, keeps the sound system running meanwhile.
 // @retail 0x120d50
 inline void async_wait_until_done(bool volatile *done, bool idle)
 {

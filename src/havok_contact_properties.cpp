@@ -1,4 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
+// Contact calculations use the motion of a point on a component's main body
+// and the material properties of the shape or entity it touches.
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
@@ -10,7 +13,8 @@ void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
 int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 extern transform4x3f *g_real_math_identity_matrix4x3;
 
-// Gets the main body transform and point velocity, reports the velocity change and saves the new sample.
+// Reports the change since the previous velocity sample and saves the current sample.
+// The returned rotation is always the identity on success, even after computing the relative rotation.
 // @retail 0x182020
 bool havok_component_sample_point_motion(long component_index, vector3f *previous_velocity, point3f const *point,
 	transform4x3f const *transform, transform4x3f *matrix, vector3f *velocity,
@@ -111,7 +115,8 @@ extern short g_havok_default_material_index;
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-// Looks up material, friction and restitution from a shape or its entity, with default values as fallback.
+// A swept shape uses its child for the material lookup. Shape data takes priority over entity data.
+// Values from 1 through 16 in the shape's user data are numbers and cannot supply a material pointer.
 // @retail 0x182b90
 void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 	real *friction, real *restitution, short *material)
@@ -128,8 +133,7 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 			if (index < globals->count)
 				properties = &globals->materials[index];
 		}
-		/* the material index of the shape, looked up into the upper half of a
-		   pair of shorts */
+		/* The lookup writes the second of two shorts to match the original's code. */
 		short material_indices[2];
 		*material = *havok_surface_get_material_index((s_lookup_source *)shape, &material_indices[1]);
 		*friction = properties->friction;

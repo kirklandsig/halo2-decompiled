@@ -1,8 +1,6 @@
-/* NETWORK_SESSION_DESCRIPTION.H: the description of a session that a host
-   publishes (0x714 bytes), which search replies and QoS probe data carry,
-   and its bit stream encoding (src/network_session_description.cpp). The
-   host fills one in network_session_build_browser_summary. include/party_and_match_sessions.h declares a
-   partial view of the same layout under the same name. */
+/* The host builds a 0x714-byte session description in network_session_build_browser_summary.
+   Search replies and quality of service probes carry its packed form. The joining code reads
+   the same layout through the shorter s_session_description in party_and_match_sessions.h. */
 
 #ifndef NETWORK_SESSION_DESCRIPTION_H
 #define NETWORK_SESSION_DESCRIPTION_H
@@ -20,7 +18,7 @@ enum
 	k_session_description_maximum_teams = 8
 };
 
-/* the first 12 bytes of a player's record, which identify the player */
+/* The first 12 bytes of a session player record identify that player. */
 struct s_session_player_identifier
 {
 	word words[6];
@@ -29,13 +27,14 @@ struct s_session_player_identifier
 struct s_session_description
 {
 	short version;
-	short unlisted;          /* the online search lists only descriptions with 0 */
+	short unlisted;          /* Online searches list the session only when this is zero. */
 	long protocol;
-	long build;              /* NONE or 1..0xfffe */
-	long compatible_build;   /* NONE or 1..0xfffe */
+	/* Both build numbers range from 1 to 0xfffe or hold NONE. */
+	long build;
+	long compatible_build;
 	short type;
 	short local;
-	short mode;              /* 0 public, 1 private, 2 private and closed */
+	short mode;              /* Mode 0 is public, 1 is private and 2 is private and closed. */
 	byte unknown16[2];
 	wchar_t name[32];
 	XNKID session_id;
@@ -49,10 +48,11 @@ struct s_session_description
 	short state;
 	long game_type;
 	long map;
-	long option;             /* NONE or 0..3 */
+	long option;             /* The difficulty ranges from 0 to 3 or is NONE. */
 	long map_variant;
 	bool teams;
 	byte unknownb1[3];
+	/* The round clock counts seconds played in mode 1 and seconds left in mode 2. */
 	long scoring_kind;
 	long score_limit;
 	short player_count;
@@ -62,10 +62,10 @@ struct s_session_description
 	long player_scores[k_session_description_maximum_players];
 	short player_teams[k_session_description_maximum_players];
 	s_player_appearance player_appearances[k_session_description_maximum_players];
-	dword team_mask;         /* the teams whose scores follow */
+	dword team_mask;         /* Each set bit selects a team score. */
 	long team_scores[k_session_description_maximum_teams];
 	bool optional_data_present;
-	byte optional_data[12];  /* sent only when the flag is set; the host leaves both zero */
+	byte optional_data[12];  /* The flag controls transmission. The host leaves both fields zero. */
 };
 
 typedef char assert_session_player_identifier_size[(sizeof(s_session_player_identifier) == 12) ? 1 : -1];

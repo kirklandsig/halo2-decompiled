@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* CTF_TOUCH_RETURN.CPP: a player touched a unit of another team (or, in
-   mode 9, of its own): an engine callback that scores it and reports it */
+/* What happens when a player touches a flag or bomb that lies on the ground, and the test whether a
+   multiplayer game turns the dynamic lights off. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,15 +11,19 @@ extern s_slot_table *g_ctf_objective_table;
 
 void game_results_add_statistic(long a, long c, long b, long delta);
 void game_results_add_medal(long b, long a, long delta);
-void ctf_return_objective_home(long object_index, bool arg_1);
+void ctf_return_objective_home(long object_index, bool skips_detonation);
 void ctf_warn_action_blocked(long player_index, bool flag);
 
-/* the team an event reports: none for team 8 */
+/* the team that an event names: none for the neutral slot 8 */
 static __forceinline long event_team(short team)
 {
 	return team == 8 ? NONE : team;
 }
 
+/* A player touches the item unit_index. Only the player's own flag can be returned, and in Assault (engine 9)
+   only the bomb of another team. If bit 2 of the engine flags allows returns by touch and the item is away
+   from home, it goes home, and the player gets the statistic, the medal and the message; without that option
+   there is only a warning. Neutral items (slot 8) stay where they are. */
 // @retail 0x241620 standard
 void c_game_engine_markers::v39(long player_index, long unit_index)
 {
@@ -55,10 +59,8 @@ void c_game_engine_markers::v39(long player_index, long unit_index)
 	}
 }
 
-/* whether the game engine lets lights draw: with respect_engine, a running
-   engine whose globals have bit 1 set turns them off; it lives here, not in
-   dynamic_lights.cpp, so that only link-time code generation inlines it into
-   light_prepare_for_render, as in retail */
+/* Tells whether the dynamic lights may be drawn. With respect_engine, a multiplayer game turns them off while
+   bit 1 of its state flags is set. This is not with the lights to match the original's code. */
 bool lights_engine_enabled(bool respect_engine)
 {
 	bool enabled = true;

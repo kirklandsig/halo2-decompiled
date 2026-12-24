@@ -1,9 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): whether a manifold of box contacts
-// still needs more: two-bit counters, one per box edge, of the contacts at
-// the edges of each box's corners, and the manifold marked done when no edge
-// was reached once only.
+// Havok (third-party physics library): decides whether the manifold of a pair of boxes needs more contacts.
+// It counts how many contacts touch each of the twelve edges of both boxes.
 
+// The key of a contact. For a corner on a face, kind is the face's axis (0 to 2 on the first box, 3 to 5 on
+// the second) and key the other box's corner in bits 4 to 6. For two edges, kind is the first box's edge and
+// key the second's, each with its axis in bits 0 to 3 and a corner in bits 4 to 6.
 struct s_havok_box_feature_contact
 {
 	unsigned short kind;
@@ -11,6 +12,7 @@ struct s_havok_box_feature_contact
 	unsigned short id;
 };
 
+// A flag passed by value.
 class c_havok_box_completion_flag
 {
 public:
@@ -28,10 +30,7 @@ public:
 	int count;
 	c_havok_box_completion_flag done;
 	void set_done(c_havok_box_completion_flag state) { done = state; }
-
 };
-
-
 
 class c_havok_box_manifold_completion
 {
@@ -39,7 +38,8 @@ public:
 	void havok_box_check_manifold_completion(c_havok_box_coverage_manifold *manifold, long first_flags, long second_flags);
 };
 
-// one more for edge `edge`'s two-bit counter, which stops at 2
+// Counts one more contact for an edge. The counters have two bits each and stop at 2. Edges 0 to 3 run along
+// x, 4 to 7 along y and 8 to 11 along z.
 inline void havok_box_increment_edge_count(long *counters, int edge)
 {
 	long const one = 1 << (edge * 2);
@@ -49,7 +49,8 @@ inline void havok_box_increment_edge_count(long *counters, int edge)
 	}
 }
 
-// the edges of a corner along the two or three axes other than `axis`
+// Counts a contact for the edges that meet at a corner, but not for the one along `axis`, the axis of the
+// face the corner is on.
 // @retail 0x3056a0
 static void __cdecl havok_box_count_corner_edges(int corner, long *counters, int axis)
 {
@@ -71,7 +72,7 @@ static void __cdecl havok_box_count_corner_edges(int corner, long *counters, int
 	}
 }
 
-// the edge of a corner along the axis in its low four bits
+// Counts a contact for the edge that a key names by its axis and a corner.
 // @retail 0x305730
 static void __cdecl havok_box_count_edge_contact(int edge_key, long *counters)
 {
@@ -94,7 +95,7 @@ static void __cdecl havok_box_count_edge_contact(int edge_key, long *counters)
 	}
 }
 
-// the axis a box's flags name: 0 for bit 4, else 1 for bit 5, else 2
+// Gives the axis that a mask of 0x10, 0x20 or 0x40 stands for.
 inline int havok_box_manifold_face_axis(long flags)
 {
 	int const bits = flags >> 4;
@@ -105,7 +106,9 @@ inline int havok_box_manifold_face_axis(long flags)
 	return (bits & 2) ? 1 : 2;
 }
 
-// Marks a manifold of at least three contacts complete if four are on faces or no edge is hit just once.
+// Marks a manifold of at least three contacts complete if four are on faces or no edge is touched just once.
+// first_flags and second_flags are the masks (0x10, 0x20 or 0x40) of the axis on which each box's face meets
+// the other box.
 // @retail 0x305790
 void c_havok_box_manifold_completion::havok_box_check_manifold_completion(c_havok_box_coverage_manifold *manifold, long first_flags, long second_flags)
 {

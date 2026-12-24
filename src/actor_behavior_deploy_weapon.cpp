@@ -1,4 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
+/* The behavior of an actor that carries a deployable weapon (0x82): it goes to a firing position marked for
+   this, or to a point given by its command script, sets the weapon up there and takes the seat that controls
+   it. */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "actor_shared_records.h"
@@ -7,8 +11,7 @@
 
 __forceinline s_firing_position *firing_position_get(long reference);
 
-/* slot handler 0x82 (g_actor_behavior_deploy_weapon), and the firing position search it uses */
-
+/* The state of the behavior. */
 struct s_slot_82
 {
 	s_slot_header header;
@@ -25,8 +28,7 @@ struct s_slot_82
 	byte unknown3a[0x40 - 0x3a];
 };
 
-/* the same slot's data block after the header (s_slot's unknownc), as
-   actor_behavior_deploy_weapon_evaluate reads it */
+/* The same state without the header. The excluded positions are those the actor could not reach. */
 struct s_slot_82_data
 {
 	bool was_deployment_accepted;
@@ -42,15 +44,14 @@ struct s_slot_82_data
 	byte unknown2e[0x34 - 0x2e];
 };
 
-/* the prop state as these callbacks read it: the position at +4 */
+/* The part of a prop's state used here. */
 struct s_prop_state_point
 {
 	long unknown00;
 	point3f position;
 };
 
-/* the object's tag as actor_behavior_deploy_weapon_evaluate reads it: the seats of the vehicle
-   (0xb0 bytes each) */
+/* A seat of the deployed weapon (0xb0 bytes), and the part of the weapon's tag that lists the seats. */
 struct s_vehicle_seat_view
 {
 	struct
@@ -69,11 +70,11 @@ struct s_vehicle_tag_view
 	s_vehicle_seat_view *seats;
 };
 
-/* the farthest a firing position may be from the actor */
+/* The farthest a firing position may be from the actor. */
 real g_actor_behavior_deploy_max_range = 25.0f;
 
-/* a point target's position: its point, or where path_node_point_to_world puts the
-   target of its type */
+/* The world position of a point target. A point with an output index is relative to a moving object; if it
+   cannot be converted, it is used as it is. */
 PRIVATE inline void actor_point_target_position(s_actor_point_target const *target, point3f *position)
 {
 	if (target->output_index == NONE || !path_node_point_to_world(target->output_index, &target->point, position))
@@ -82,7 +83,9 @@ PRIVATE inline void actor_point_target_position(s_actor_point_target const *targ
 	}
 }
 
-// Chooses a reachable firing position by path length, distance to the target and facing toward it.
+// Chooses a firing position for the weapon among the zones with flag 2 in the loaded structure. The cost is
+// the path length plus the distance to the target, times one to two as the position faces the target less
+// directly. Positions that face away from the target or cannot be reached are never chosen.
 // @retail 0x1c0b80
 bool actor_choose_deployment_position(long actor_index, long const *excluded, short excluded_count,
 	s_actor_point_target *target, long *unknown, long *reference)
@@ -234,7 +237,7 @@ void actor_deployment_set_script_point(s_slot_82 *state, long reference)
 	}
 }
 
-// Returns priority three when the actor has a deployable weapon and a target and can start placement.
+// Returns priority three when the actor has a deployable weapon and a target and is not in a close approach.
 // @retail 0x1c10a0
 short __stdcall actor_behavior_deploy_weapon_priority(long actor_index)
 {
@@ -253,15 +256,15 @@ short __stdcall actor_behavior_deploy_weapon_priority(long actor_index)
 bool __stdcall actor_behavior_deploy_weapon_start(long actor_index, s_slot *slot)
 {
 	s_slot_82 *state = (s_slot_82 *)slot_state_get(slot);
-	s_actor_view *local_2 = actor_get(actor_index);
-	s_actor_view *local_4 = actor_get(actor_index);
-	local_2->has_valid_path = false;
-	local_2->blocking_object_index = NONE;
-	local_2->obstacle_action = NONE;
-	local_4->path_exclusion_mask = 0;
-	local_4->saved_link_count = 0;
-	local_4->goal_type = 0;
-	local_4->route_status = 0;
+	s_actor_view *actor = actor_get(actor_index);
+	s_actor_view *movement_actor = actor_get(actor_index);
+	actor->has_valid_path = false;
+	actor->blocking_object_index = NONE;
+	actor->obstacle_action = NONE;
+	movement_actor->path_exclusion_mask = 0;
+	movement_actor->saved_link_count = 0;
+	movement_actor->goal_type = 0;
+	movement_actor->route_status = 0;
 	state->was_deployment_accepted = false;
 	state->deployed_weapon_index = NONE;
 	state->excluded_count = 0;
@@ -269,7 +272,9 @@ bool __stdcall actor_behavior_deploy_weapon_start(long actor_index, s_slot *slot
 	return true;
 }
 
-// Requests weapon deployment once aligned, then asks the unit to take the vacant seat on the weapon.
+// At the position, asks the unit to deploy its weapon (request 0x35) once it faces the chosen direction (a
+// cosine above 0.9). When the weapon stands, ends the behavior and asks the unit to enter its vacant
+// controlling seat (request 0x1c).
 // @retail 0x1c1160
 short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -347,7 +352,8 @@ short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Tries to reach the specified or best firing position and remembers up to four failed choices.
+// Sends the actor to the script's point or the best firing position. A position that cannot be reached is
+// excluded from the next choice; when four are excluded, the next failure ends the behavior.
 // @retail 0x1c1320
 bool __stdcall actor_behavior_deploy_weapon_move(long actor_index, s_slot *slot)
 {
@@ -420,7 +426,8 @@ void __stdcall actor_behavior_deploy_weapon_control(long actor_index, s_slot *sl
 	}
 }
 
-// Clears the object index saved in the behavior when that object goes away.
+// Clears the deployed weapon when that object goes away. The support of an ally (0xb) uses the same function:
+// it keeps the ally's index at the same place in its state.
 // @retail 0x1c1520
 void __stdcall actor_behavior_release_object(long actor_index, s_slot *slot, long index)
 {

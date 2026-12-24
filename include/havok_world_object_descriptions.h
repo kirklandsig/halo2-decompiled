@@ -1,9 +1,9 @@
+// Havok uses a common description for the collision settings and properties of entities
+// and query volumes. Entities add material and contact settings. Placed shapes add a transform.
+
 #ifndef HAVOK_WORLD_OBJECT_DESCRIPTIONS_H
 #define HAVOK_WORLD_OBJECT_DESCRIPTIONS_H
-// Havok (third-party physics library): an object holding a reference and an
-// array of 8-byte elements (the layout of 0x30b3a0's object) copies its
-// settings into a description and back (havok_world_object_get_description, havok_world_object_apply_properties); its derived
-// objects add their own fields after the base ones.
+
 #include "havok_growable_array.h"
 #include "havok_matrix_compare.h"
 #include <string.h>
@@ -19,7 +19,8 @@ struct s_havok_description_property_array
 	ELEMENTS_2D91D0_MEMBERS(s_havok_description_property)
 	s_havok_description_property &operator[](int index) { return data[index]; }
 	s_havok_description_property const &operator[](int index) const { return data[index]; }
-	// stores a copy of `value` after the last element, with room already made
+
+	// The caller must reserve space before appending a property.
 	void append_unchecked(s_havok_description_property const *value)
 	{
 		long index = size;
@@ -32,7 +33,7 @@ struct s_havok_description_property_array
 
 struct s_havok_world_object_description
 {
-	// no owner, an empty array that owns nothing, field_8 set (0x315b50)
+	// A new description has no shape, a zero filter, broad phase type 1 and an empty property list.
 	s_havok_world_object_description();
 
 	long collision_filter;
@@ -41,6 +42,7 @@ struct s_havok_world_object_description
 	s_havok_description_property_array pairs;
 };
 
+// These fields follow the layout of c_havok_world_shape_owner through its array of eight-byte properties.
 class c_havok_object_property_view
 {
 public:
@@ -52,21 +54,22 @@ public:
 	char unknown2c[0x30 - 0x2c];
 	s_havok_description_property_array pairs;
 
-	// fills the description from the object
+	// Export appends the object's properties, so the description must start with an empty list.
 	void havok_world_object_get_description(s_havok_world_object_description *description) const;
-	// sets the object from the description
+
+	// Applying a description replaces the filter and properties. The constructor sets the
+	// shape and broad phase type separately.
 	void havok_world_object_apply_properties(s_havok_world_object_description const *description);
 };
 
-// the object's motion (havok_body_get_description reads it) and something it asks a yes-or-no
-// question of
+// havok_body_get_description reads the body's motion and asks its deactivator for its type.
 class c_havok_motion_export_view;
 class c_havok_deactivator_kind_query;
 
-// an object that adds a byte and a word to the description
 struct s_havok_entity_description : s_havok_world_object_description
 {
-	// the byte set and the word -1 (0x315be0)
+	// Material kind defaults to 1 and contact delay to -1. The contact manager reads -1 as
+	// 65,535 ticks and uses the shorter of the two bodies' delays.
 	s_havok_entity_description();
 
 	unsigned char material_kind;
@@ -78,7 +81,7 @@ class c_havok_entity_configuration : public c_havok_object_property_view
 public:
 	c_havok_motion_export_view *motion;
 	char unknown40[0x44 - 0x40];
-	// the group the object is simulated in, if any
+	// The group points to the entity's simulation island or is null outside a world.
 	void *group;
 	unsigned char material_kind;
 	char unknown49[0x4c - 0x49];
@@ -92,23 +95,23 @@ public:
 	void havok_entity_apply_description(s_havok_entity_description const *description);
 };
 
-// a description that adds nothing it sets when built (0x315b80)
+// Query volumes inherit the world object defaults unchanged.
 struct s_havok_query_volume_description : s_havok_world_object_description
 {
 	s_havok_query_volume_description();
 };
 
-// a transform: three rotation columns and a translation
+// Three rotation columns and a translation place the query shape in the world.
 struct s_havok_query_transform
 {
 	s_havok_comparable_matrix rotation;
 	__m128 translation;
 
-	// whether the two are the same within a tolerance (0x312630)
+	// The tolerance applies separately to the x, y and z components of each column and the translation.
 	s_havok_matrix_comparison_result equal_within(s_havok_query_transform const &other, float tolerance) const;
 };
 
-// one that adds a transform, built as the identity (0x315ba0)
+// A placed shape starts with the identity transform.
 struct s_havok_placed_shape_description : s_havok_query_volume_description
 {
 	s_havok_placed_shape_description();

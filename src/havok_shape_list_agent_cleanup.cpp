@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): telling every listed object, then
-// destroying itself through the first virtual slot.
+// The list agent releases each child agent before it destroys itself through the first virtual slot.
 
 class c_havok_shape_list_releasable_child
 {
@@ -26,7 +25,6 @@ public:
 	void havok_shape_list_agent_cleanup();
 };
 
-// Releases every child agent of a shape list and then destroys the agent itself.
 // @retail 0x2eda00
 void c_havok_shape_list_cleanup_view::havok_shape_list_agent_cleanup()
 {

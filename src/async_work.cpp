@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
-/* ASYNC_WORK.CPP: asynchronous tasks that run a work function with a copy
-   of its parameters on the job thread (async.cpp). Moved here from
-   unknown_1a17b0.cpp. */
+/* Asynchronous tasks that run any function, with a copy of its parameters, on the worker thread of the
+   task queue (async.cpp). */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -10,18 +9,19 @@
 
 s_job_node *async_task_node_allocate(void);
 
-/* a work task's callback: runs the work function on its parameters */
+// The callback of a work task: runs the work function, whose result tells whether the task has finished.
 // @retail 0x1a17b0
 PRIVATE long __stdcall async_task_execute_work(s_async_task *task)
 {
 	return task->work.callback(task, task->work.parameters, task->work.parameters_size);
 }
 
-/* queues a work function with a copy of its parameters (at most the
-   task's room for them); *done turns true when it has run */
+/* Queues a work function with a copy of its parameters and returns the task's number. Parameters of more than
+   35 bytes do not fit: then nothing is queued and the result is undefined, as in the original. */
 // @retail 0x1a17d0
 long async_task_add_work(async_task_work_function callback, long parameters_size, void *parameters, long priority, bool volatile *done)
 {
+	// Written this way to match the original's code.
 	struct { s_async_task task; long unused; } frame;
 	s_async_task &task = frame.task;
 	long result;

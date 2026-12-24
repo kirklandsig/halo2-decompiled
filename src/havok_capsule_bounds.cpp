@@ -1,15 +1,15 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the bounding box of a segment with a
-// radius, placed by a transform.
+// Havok (third-party physics library): the bounding box of a capsule placed by a transform.
 #include "physics_part_tables.h"
 
+// three axes and a position
 struct s_havok_shape_transform
 {
 	__m128 axes[3];
 	__m128 position;
 };
 
-// a vector updated in place
+// one corner of a box, updated in place
 struct s_havok_bounds_corner
 {
 	__m128 value;
@@ -26,10 +26,8 @@ struct s_havok_shape_bounds
 	s_havok_bounds_corner upper;
 };
 
-// both ends placed by the transform, the box around them grown by the radius
-// and the tolerance
-// (the lower corner is finished before the upper one is started: with the
-// four steps interleaved the compiler stores the corners in the other order)
+// Places both ends of the segment and grows the box around them by the radius and the tolerance. The lower
+// corner is finished before the upper one is started to match the original's code.
 // @retail 0x2de0f0
 void c_part_c::get_bounds(s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const
 {

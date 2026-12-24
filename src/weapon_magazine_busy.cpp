@@ -1,9 +1,10 @@
 // @flags /O2 /Gr
-/* WEAPON_MAGAZINE_BUSY.CPP: object queries */
+/* Tells whether a weapon is busy with its magazines. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
+/* a magazine of the weapon; value is its state: 0 idle, 1 to 6 the steps of reloading and chambering */
 struct s_object_slot
 {
 	short value;

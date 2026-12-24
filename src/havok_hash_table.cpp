@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an open-addressing table of keys
-// followed by their values; an empty key slot holds 0.
+// The hash table stores all keys first, followed by their values in the same order.
+// A zero key marks an empty slot. Iteration ends at mask + 1.
 
 #include "havok_hash_table.h"
 
@@ -49,8 +49,7 @@ s_havok_hash_index_validity c_havok_hash_table::is_valid(int index) const
 	return s_havok_hash_index_validity(index <= mask);
 }
 
-// stores a value under a key, adding the key when it is new; doubles the
-// table first when it is half full
+// A half-full table doubles before the key search, even when the key already has a value.
 // @retail 0x2d92f0
 void c_havok_hash_table::havok_hash_table_insert(unsigned long key, unsigned long value)
 {

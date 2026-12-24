@@ -1,8 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* SOUND_PERMUTATION_TIMING.CPP: sound tag queries: the data sizes and durations of
-   permutations, pitch range choice and rate limits (part of retail's
-   sound_permutation_timing.cpp; src/sound_definition_bounds.cpp and src/sound_permutation_selection.cpp
-   hold more of it) */
+/* Answers questions about the definition of a sound: how many bytes and how much time its permutations
+   take, and which pitch range a pitch or a rate limit selects. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -14,15 +12,17 @@
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define PIN(value, lower, upper) ((lower) > (value) ? (lower) : ((value) > (upper) ? (upper) : (value)))
 
-/* the sound formats: a definition's sample rate, encoding (mono, stereo,
-   codec) and compression index these */
-const long g_sound_sample_rate_table[3] = { 22050, 44100, 32000 };	/* samples per second */
-const real g_sound_inverse_channel_count_table[3] = { 1.0f, 0.5f, 1.0f };	/* per encoding */
-const real g_sound_samples_per_byte_table[5] = { 0.5f, 1.77777779f, 0.5f, 0.5f, 1.0f };	/* samples per byte */
-const long g_sound_block_size_table[5] = { 2, 36, 2, 2, 1 };	/* bytes per block */
-const long g_sound_channel_count_table[3] = { 1, 2, 1 };	/* channels */
+/* The sound formats. The first table is by the sample_rate_index of a definition. The channel tables are by
+   type: mono, stereo, and a compressed stream that counts as one channel. The byte and block tables are by
+   format: 1 packs 64 samples into 36 bytes, 4 has one byte for each sample, and the others have two. */
+const long g_sound_sample_rate_table[3] = { 22050, 44100, 32000 };	/* per second */
+const real g_sound_inverse_channel_count_table[3] = { 1.0f, 0.5f, 1.0f };
+const real g_sound_samples_per_byte_table[5] = { 0.5f, 1.77777779f, 0.5f, 0.5f, 1.0f };
+const long g_sound_block_size_table[5] = { 2, 36, 2, 2, 1 };	/* bytes */
+const long g_sound_channel_count_table[3] = { 1, 2, 1 };
 
-/* a permutation (16 bytes) */
+/* A permutation of a pitch range. sample_count is a number of bytes (sound_permutation_duration). Its data is
+   split into chunks, which are loaded one by one. */
 struct s_sound_permutation
 {
 	byte unknown00[8];
@@ -31,7 +31,8 @@ struct s_sound_permutation
 	short chunk_count;
 };
 
-/* the sound globals' permutation and chunk tables */
+/* The sound globals, with the pitch bounds of the classes and of the playback parameters, the permutations
+   and the chunks. */
 struct s_sound_globals_permutations_view
 {
 	byte unknown00[4];
@@ -58,13 +59,14 @@ struct s_sound_globals_permutations_view
 
 #define SOUND_GLOBALS_PERMUTATIONS ((s_sound_globals_permutations_view *)g_sound_globals_definition)
 
-/* a pitch in cents to a playback rate */
+/* A pitch in cents as a playback rate: 0 is 1 and 1200 is 2. */
 static inline real sound_pitch_to_rate(long pitch)
 {
 	return (real)exp(pitch * 0.000577622675f);
 }
 
-/* the size of the first chunks of a permutation */
+/* The size in bytes of the first chunk_count chunks of a permutation. The low 30 bits of size_flags are the
+   size of a chunk. */
 // @retail 0x218ac0
 long sound_permutation_chunks_size(long chunk_count, s_sound_permutation const *permutation)
 {
@@ -77,7 +79,7 @@ long sound_permutation_chunks_size(long chunk_count, s_sound_permutation const *
 	return size;
 }
 
-/* the size of the whole blocks of sound data that play for a duration */
+/* The number of bytes that play for a duration in seconds, rounded down to whole blocks. */
 // @retail 0x218b00
 long sound_format_duration_to_bytes(long encoding, long compression, long sample_rate_index, real duration)
 {
@@ -87,8 +89,7 @@ long sound_format_duration_to_bytes(long encoding, long compression, long sample
 	return g_sound_channel_count_table[encoding] * g_sound_block_size_table[compression] * real_truncate(block_count);
 }
 
-/* the duration in milliseconds of a permutation's samples, played at the
-   pitch of its class and playback parameters */
+/* The pitch bounds of a class in the sound globals. */
 struct s_sound_class_pitch_bounds
 {
 	byte field_0[0x18];
@@ -97,6 +98,7 @@ struct s_sound_class_pitch_bounds
 	byte field_1c[0x38 - 0x1c];
 };
 
+/* The pitch bounds of playback parameters. */
 struct s_sound_playback_pitch_bounds
 {
 	byte field_0[8];
@@ -105,22 +107,26 @@ struct s_sound_playback_pitch_bounds
 	byte field_c[8];
 };
 
+/* The time in milliseconds that sample_count bytes of a sound play at the lower pitch bounds of its class
+   and its playback parameters, which is the longest they can take. permutation_set is the pitch range they
+   are in. */
 // @retail 0x218b80
 real sound_permutation_duration(s_sound_definition const *definition, s_sound_pitch_range const *permutation_set, long sample_count)
 {
 	s_sound_globals_permutations_view *globals = SOUND_GLOBALS_PERMUTATIONS;
-	s_sound_class_pitch_bounds const *local_1 = (s_sound_class_pitch_bounds const *)&globals->classes[definition->class_index];
-	s_sound_playback_pitch_bounds const *local_2 = (s_sound_playback_pitch_bounds const *)&globals->playback_parameters[definition->playback_index];
+	s_sound_class_pitch_bounds const *class_bounds = (s_sound_class_pitch_bounds const *)&globals->classes[definition->class_index];
+	s_sound_playback_pitch_bounds const *playback_bounds = (s_sound_playback_pitch_bounds const *)&globals->playback_parameters[definition->playback_index];
 	long natural_pitch = SOUND_GLOBALS_DEFINITIONS->pitch_bounds[permutation_set->bounds_index].natural_pitch;
-	short local_3 = local_1->pitch_lower;
-	long pitch = (short)(local_3 > local_1->pitch_upper ? local_1->pitch_upper : local_3) +
-		(short)(local_2->pitch_lower > local_2->pitch_upper ? local_2->pitch_upper : local_2->pitch_lower);
+	short class_pitch_lower = class_bounds->pitch_lower;
+	long pitch = (short)(class_pitch_lower > class_bounds->pitch_upper ? class_bounds->pitch_upper : class_pitch_lower) +
+		(short)(playback_bounds->pitch_lower > playback_bounds->pitch_upper ? playback_bounds->pitch_upper : playback_bounds->pitch_lower);
 	real rate = sound_pitch_to_rate(natural_pitch);
 	return rate * g_sound_samples_per_byte_table[(char)definition->format] * g_sound_inverse_channel_count_table[(char)definition->type] * sample_count * 1000.0f /
 		(g_sound_sample_rate_table[(char)definition->sample_rate_index] * sound_pitch_to_rate(pitch));
 }
 
-/* the duration in milliseconds of a permutation played at a pitch */
+/* The time in milliseconds that a permutation plays. The natural pitch cancels out, and a higher pitch
+   makes the time longer, not shorter, as in the original; the only caller gives 0. */
 // @retail 0x218ca0
 real sound_definition_permutation_duration(long definition_index, long pitch_range_index, long permutation_index, real pitch)
 {
@@ -132,7 +138,7 @@ real sound_definition_permutation_duration(long definition_index, long pitch_ran
 		(real)exp((pitch - SOUND_GLOBALS_DEFINITIONS->pitch_bounds[selected_range->bounds_index].natural_pitch) * 0.000577622675f);
 }
 
-/* the pitch range of a rate limit's stage, or 0 */
+/* The pitch range that a stage of the sound's rate limit plays from, or 0 if it names none. */
 // @retail 0x218f10
 short sound_definition_rate_limit_pitch_range(long stage_index, s_sound_definition const *definition)
 {
@@ -160,7 +166,7 @@ struct s_short_bounds
 	short upper;
 };
 
-/* a pitch range's bounds in cents (10 bytes) */
+/* The bounds of a pitch range (s_sound_pitch_bounds) as pairs. */
 struct s_sound_pitch_bounds_view
 {
 	short natural_pitch;
@@ -183,24 +189,25 @@ static inline bool sound_bounds_contain(s_short_bounds const *bounds, real value
 	return PIN(value, (real)bounds->lower, (real)bounds->upper) == value;
 }
 
-/* the pitch range a pitch plays in: the previous one while the pitch stays
-   in its playback bounds, else the first whose bounds hold the pitch, else
-   the nearest */
+/* The pitch range that a pitch plays in: the previous one while the pitch stays in its playback bounds,
+   else the first whose playback bounds hold it, else the one whose natural bounds are nearest. Ranges
+   without permutations do not count. previous may be NONE. */
 // @retail 0x218f50
 short sound_definition_choose_pitch_range(s_looping_playback_definition *playback_definition, short previous, real pitch)
 {
-	long local_0 = *(long const *)&previous;
+	// Written this way to match the original's code.
+	long previous_index = *(long const *)&previous;
 	s_sound_definition *definition = (s_sound_definition *)playback_definition;
 	long count = definition->pitch_range_count;
 	long best_index = NONE;
 
-	if ((short)local_0 != NONE && (short)local_0 < count)
+	if ((short)previous_index != NONE && (short)previous_index < count)
 	{
-		s_sound_pitch_range *permutation_set = sound_definition_pitch_range_get(definition, (short)local_0);
+		s_sound_pitch_range *permutation_set = sound_definition_pitch_range_get(definition, (short)previous_index);
 
 		if (sound_bounds_contain(&sound_pitch_bounds_get(permutation_set)->playback, pitch) && permutation_set->permutation_count > 0)
 		{
-			return (short)local_0;
+			return (short)previous_index;
 		}
 	}
 

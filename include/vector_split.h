@@ -1,12 +1,11 @@
-/* VECTOR_SPLIT.H: a vector taken apart along a unit normal (shared by projectile_resolve_collision and
-   object_shadow_bounds_extend) */
+/* Splits a vector into its part along a unit normal and the part perpendicular to it. */
 
 #ifndef VECTOR_SPLIT_H
 #define VECTOR_SPLIT_H
 
 #include "real_math_types.h"
 
-/* along: the part of vector along the unit normal; rest: what is left of it, perpendicular to the normal */
+/* along gets the part along the unit normal, rest what is left */
 static inline void vector3f_split_by_normal(vector3f const *vector, vector3f const *normal, vector3f *rest,
 	vector3f *along)
 {

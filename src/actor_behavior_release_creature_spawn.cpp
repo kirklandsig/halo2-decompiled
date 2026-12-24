@@ -1,3 +1,7 @@
+// @flags /O2 /Gr /arch:SSE
+/* The step of the release creature behavior (type 0x77) that creates the creature. The rest of the behavior
+   is in actor_behavior_release_creature.cpp. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
@@ -10,9 +14,7 @@
 #include <math.h>
 #include <stddef.h>
 
-// @flags /O2 /Gr /arch:SSE
-
-/* the placement a spawned creature starts from (filled by its constructor, 0x200e60) */
+/* the placement a spawned creature starts from; its constructor is in squad_management.cpp */
 struct s_actor_position_state
 {
 	s_actor_position_state();
@@ -38,7 +40,7 @@ real vector3f_normalize_get_length(vector3f *vector);
 real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
 long character_general_settings_get(long index);
 void swarm_iterator_new(s_swarm_iterator *iterator);
-long swarm_spawn_creature(long arg_0, long tag_index, long object_definition_index, s_swarm_placement const *placement, bool flag);
+long swarm_spawn_creature(long swarm_handle, long tag_index, long object_definition_index, s_swarm_placement const *placement, bool flag);
 long __stdcall actor_create_from_placement(long character_index, long squad_index, s_squad_starting_location const *placement, bool substitute);
 bool actor_change_activation(long actor_index, bool active);
 void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear, vector3f const *angular);
@@ -46,12 +48,13 @@ void swarm_creatures_set_object_flag(long perception_index, bool flag);
 void object_wake_with_parents(long object_index);
 real distance_sq3f(point3f const *a, point3f const *b);
 
+// Steps to the next swarm and returns its entry, or null at the end or while the ai is not active.
 static inline byte *actor_creature_release_next_swarm(s_swarm_iterator *iterator)
 {
 	byte *entry = NULL;
 	if (g_ai_shared_state->active)
 	{
-		/* one plain read of the parameter through its address: retail reads the activity byte again on every pass */
+		/* Written this way to match the original's code. */
 		s_swarm_iterator *const *reference = &iterator;
 		s_data_datum_iterator *records = (s_data_datum_iterator *)*reference;
 		if (data_datum_iterator_next(records))
@@ -61,13 +64,17 @@ static inline byte *actor_creature_release_next_swarm(s_swarm_iterator *iterator
 	return entry;
 }
 
-/* the flags word at +0x10a of an object */
+/* the damage flags of an object, at +0x10a */
 struct s_creature_release_flags
 {
 	word unknown0 : 6;
 	word should_die_without_reaction : 1;
 };
-// When its delay is up, launches a creature into a near swarm or as a new actor, and flags its own unit.
+
+// When the delay is up, launches the creature that the unit's tag names from the unit's marker, the way the
+// actor faces. A creature that lives in swarms joins the nearest swarm within 5 units; without one, or for
+// any other creature, a new actor is made in the same squad. The actor's own unit is then marked to die
+// without a reaction, even if no creature could be made.
 // @retail 0x256bd0
 short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slot *slot, bool active)
 {

@@ -1,10 +1,9 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): reads the first word of an 8-byte
-// entry of the array at offset 0xc.
+// A shape list uses the child index as a key to look up a shape directly.
 
 #include "shape_child_list.h"
 
-// Returns the child shape pointer at the specified list index.
+// The array pointer at offset 0xc leads to eight-byte entries with the child pointer first.
 // @retail 0x2fc1f0
 void const *c_havok_shape_list::havok_shape_list_get_child(long index) const
 {

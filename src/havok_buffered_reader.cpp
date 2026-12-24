@@ -1,13 +1,12 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): refilling a buffered stream's buffer
-// (keeping the bytes after a mark, when there is one, at the same offset
-// within a 512-byte block), and reading and skipping bytes in it.
+// Havok (third-party physics library): reading and skipping bytes in a buffered reader, and filling its
+// buffer again from the source.
 #include "havok_growable_array.h"
 #include "havok_string_operations.h"
 
 #include "havok_buffered_reader.h"
 
-// a yes-or-no result returned through a hidden pointer
+// a yes-or-no result; a record and not a plain bool to match the original's code
 struct s_havok_reader_state_flag
 {
 	bool value;
@@ -18,8 +17,7 @@ struct s_havok_reader_state_flag
 	}
 };
 
-// the stream beneath: whether it can still be read (slot 1), and reading
-// into a buffer (slot 2), which gives the number of bytes read
+// The source. slot_1 tells whether it can still be read, and read returns the number of bytes that it read.
 class c_havok_readable_source
 {
 public:
@@ -28,6 +26,7 @@ public:
 	virtual int read(void *buffer, int count) { return 0; }
 };
 
+// a c_havok_buffered_reader with its source as seen above
 class c_havok_buffered_reader_view
 {
 public:
@@ -37,17 +36,15 @@ public:
 	int position;
 	int end;
 	int capacity;
-	// where the bytes to keep start, -1 for none, and how many may be kept
 	int mark;
 	int mark_limit;
 
-	// refills the buffer; nonzero when nothing more could be read
 	int havok_buffered_reader_refill();
 };
 
-// the bytes after the mark are moved to the start of the block they lie in,
-// so that they end on a block boundary; the space that is left is then read
-// from the stream
+// Fills the buffer again after its bytes have been read. Returns nonzero if nothing more could be read. The
+// bytes since the mark are kept: they are moved to the front of the buffer, so that they end on a multiple of
+// 512 bytes, and the source fills the space behind them. A mark that lies too far back is dropped.
 // @retail 0x2d9850
 int c_havok_buffered_reader_view::havok_buffered_reader_refill()
 {
@@ -93,14 +90,12 @@ int c_havok_buffered_reader_view::havok_buffered_reader_refill()
 	return 0;
 }
 
-// The refill operation views only the underlying reader's status and read slots.
 inline int c_havok_buffered_reader::havok_buffered_reader_refill()
 {
 	return ((c_havok_buffered_reader_view *)this)->havok_buffered_reader_refill();
 }
 
-// copies `count` bytes out; returns how many were copied, fewer when the
-// stream ran out
+// Returns the number of bytes copied, which is less than count only if the source has run out.
 // @retail 0x2d9940
 int c_havok_buffered_reader::read(void *destination, int count)
 {
@@ -124,8 +119,9 @@ int c_havok_buffered_reader::read(void *destination, int count)
 	return count;
 }
 
-// skips `count` bytes; returns how many were skipped, fewer when the stream
-// ran out
+// Returns the number of bytes skipped, which is less than count only if the source has run out. Unlike read,
+// it does not move position to the end before it fills the buffer again, so a mark that is set then no longer
+// leads back to the right bytes.
 // @retail 0x2d99d0
 long c_havok_buffered_reader::skip(long count)
 {

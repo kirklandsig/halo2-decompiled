@@ -1,4 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
+/* Boarding the vehicle of a target to attack it (behavior 0x50): when to try it, the choice of a boarding
+   seat, the way there, and what the actor does once aboard. */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "real_math_types.h"
@@ -7,8 +10,9 @@
 #include "actor_path_movement.h"
 #include "unit_requests.h"
 
-/* slot type 0x50: boarding a vehicle; handler g_actor_behavior_vehicle_board */
-
+/* What the behavior keeps in its slot: the target, its vehicle, its seat (seat_index) and the boarding seat
+   for it (vehicle_seat_index). boarding is set once the actor has got into that seat, requested once it has
+   asked to go on into the target's seat. */
 struct s_slot_vehicle_board
 {
 	s_slot_header header;
@@ -24,8 +28,7 @@ struct s_slot_vehicle_board
 	byte unknown28[0x40 - 0x28];
 };
 
-/* s_slot_vehicle_board without the slot header: the slot's data block (s_slot::unknownc),
-   fields by block offset */
+/* The same state without the slot header. look_point holds a direction. */
 struct s_slot_50_data
 {
 	long prop_index;
@@ -40,7 +43,8 @@ struct s_slot_50_data
 	byte unknown1c[0x34 - 0x1c];
 };
 
-/* the block of the actor's character tag character_vehicle_settings_get returns */
+/* The character's settings for boarding, as character_vehicle_settings_get returns them. Bit 0 of flags
+   allows a vertical approach. */
 struct s_character_vehicle
 {
 	byte flags;
@@ -91,7 +95,8 @@ inline s_prop_view_fields *vehicle_board_prop_view_get(long tracking_index)
 	return view;
 }
 
-// Returns the priority for boarding the target's vehicle when it is near and slow enough.
+// Priority 3 when the target rides in a vehicle that is near and slow enough and has a boarding seat the
+// actor can take. An actor that cannot fire does so from any distance.
 // @retail 0x1bf990
 short __stdcall actor_behavior_vehicle_board_priority(long actor_index)
 {
@@ -129,7 +134,8 @@ short __stdcall actor_behavior_vehicle_board_priority(long actor_index)
 	return result;
 }
 
-// Has the actor get off again if it still sits in a boarding seat.
+// Has the actor get off if it still sits in a boarding seat, at once when the normal way out is refused, but
+// not while it changes to the target's seat.
 // @retail 0x1bfc30
 void __stdcall actor_behavior_vehicle_board_stop(long actor_index, s_slot *slot)
 {
@@ -152,10 +158,13 @@ void __stdcall actor_behavior_vehicle_board_stop(long actor_index, s_slot *slot)
 	}
 }
 
-PRIVATE __forceinline word actor_behavior_vehicle_board_status(long arg_0, s_slot *arg_1, bool arg_2)
+// Goes on while the target and its vehicle stay the same. Until the actor is aboard, the target must keep its
+// seat, the abort distance and 1.2 times the boarding speed. Once aboard, the behavior ends when the target
+// has left its seat after the request to change to it.
+PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index, s_slot *slot, bool active)
 {
-	s_actor_view *actor = actor_get(arg_0);
-	s_slot_vehicle_board *state = (s_slot_vehicle_board *)arg_1;
+	s_actor_view *actor = actor_get(actor_index);
+	s_slot_vehicle_board *state = (s_slot_vehicle_board *)slot;
 	short result = g_actor_behavior_result_none;
 
 	if (actor->prop_index == state->prop_index && state->vehicle_index != NONE)
@@ -180,7 +189,7 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long arg_0, s_slo
 				{
 					s_character_vehicle *character = (s_character_vehicle *)character_vehicle_settings_get(actor->character_index);
 
-					if (character && (!actor_can_fire(arg_0) || !(node->distance > character->boarding_abort_distance)))
+					if (character && (!actor_can_fire(actor_index) || !(node->distance > character->boarding_abort_distance)))
 					{
 						s_prop_state_view *s_actor_object_observation = prop_node_state(node);
 
@@ -194,7 +203,7 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long arg_0, s_slo
 						}
 					}
 				}
-				actor_reset_movement_goal(arg_0);
+				actor_reset_movement_goal(actor_index);
 				result = g_actor_behavior_result_none;
 			}
 			else if (unit->parent_index == state->vehicle_index && unit->seat_index == state->vehicle_seat_index)
@@ -229,16 +238,15 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long arg_0, s_slo
 	return result;
 }
 
-// Returns whether the boarding goes on or is over.
 // @retail 0x1bfd00
 short __stdcall actor_behavior_vehicle_board_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	return (short)actor_behavior_vehicle_board_status(actor_index, slot, active);
 }
 
+// Alert states 4 to 9, on foot or in a vehicle. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_vehicle_board_mask = 0x1ff0;
 
-// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_board_mask
 s_slot_handler_2 g_actor_behavior_vehicle_board =
 {
 	{
@@ -253,7 +261,8 @@ static c_slot_mask_initializer actor_vehicle_board_initialize_mask(g_actor_behav
 long character_movement_settings_get(long index);
 short vehicle_choose_boarding_seat(long actor_index, long object_index, short seat_index, bool vertical);
 
-// Chooses the boarding seat beside the target and notes the target, its vehicle and its seat.
+// Chooses the boarding seat for the target's seat and fails without one. The approach is vertical if the
+// character allows it and the actor flies or has bit 0x20 of its movement settings.
 // @retail 0x1bfb10
 bool __stdcall actor_behavior_vehicle_board_start(long actor_index, s_slot *slot)
 {
@@ -284,6 +293,7 @@ bool __stdcall actor_behavior_vehicle_board_start(long actor_index, s_slot *slot
     return result;
 }
 
+/* what actor_score_seat_approach reports about the way to a seat */
 struct s_boarding_approach
 {
     point3f point;
@@ -293,103 +303,106 @@ struct s_boarding_approach
     bool is_facing_seat;
     bool field_1e;
 };
-struct s_seat_approach_result;
-bool actor_score_seat_approach(long arg_0, long arg_1, short arg_2, bool arg_3,
-    bool arg_4, bool arg_5, s_seat_approach_result *arg_6);
-bool __stdcall vehicle_find_approach_point(long arg_0, long arg_1, point3f const *arg_2,
-    s_path_node_position *arg_3, long *arg_4, bool arg_5, bool *arg_6);
-bool actor_set_direct_point_goal(long arg_0, s_path_node_position const *arg_1, long arg_2, bool arg_3);
 
-// Brings the actor to the boarding seat, and once aboard throws the rider out or strikes.
+struct s_seat_approach_result;
+bool actor_score_seat_approach(long actor_index, long object_index, short seat_index, bool ignore_bonus,
+    bool ignore_reserved, bool vertical, s_seat_approach_result *out);
+bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, point3f const *point,
+    s_path_node_position *out_point, long *out_sector, bool vertical, bool *is_detour);
+bool actor_set_direct_point_goal(long actor_index, s_path_node_position const *point, long target_index, bool can_pass_through);
+
+// Brings the actor to the boarding seat and has it get in once it is close and faces the seat. Aboard, it
+// first asks to go on into the target's seat (request 0x1f), and after that strikes while the target still
+// sits there.
 // @retail 0x1bff80
-bool __stdcall actor_behavior_vehicle_board_move(long arg_0, s_slot *arg_1)
+bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 {
-    volatile bool local_5 = true;
-    s_actor_view *local_0 = actor_get(arg_0);
-    long local_2 = local_0->unit_index;
-    s_slot_object_view *local_3 = object_get(local_2);
-    s_slot_50_data *local_1 = (s_slot_50_data *)arg_1->local_variables;
-    s_slot_object_view *local_4 = object_get(prop_node_get(local_0->prop_index)->object_index);
-    if (local_1->boarding)
+    volatile bool result = true;
+    s_actor_view *actor = actor_get(actor_index);
+    long actor_unit_index = actor->unit_index;
+    s_slot_object_view *unit = object_get(actor_unit_index);
+    s_slot_50_data *state = (s_slot_50_data *)slot->local_variables;
+    s_slot_object_view *target = object_get(prop_node_get(actor->prop_index)->object_index);
+    if (state->boarding)
     {
-        if (local_3->parent_index == local_1->vehicle_index &&
-            local_3->seat_index == local_1->vehicle_seat_index)
+        if (unit->parent_index == state->vehicle_index &&
+            unit->seat_index == state->vehicle_seat_index)
         {
-            bool local_6 = local_4->parent_index == local_1->vehicle_index &&
-                local_4->seat_index == local_1->seat_index;
-            long local_7;
-            long local_8;
-            if (unit_animation_get_current_names(local_2, &local_7, &local_8))
+            bool is_target_seated = target->parent_index == state->vehicle_index &&
+                target->seat_index == state->seat_index;
+            long animation_mode;
+            long animation_action;
+            if (unit_animation_get_current_names(actor_unit_index, &animation_mode, &animation_action))
             {
-                if (local_8 != 0x400000c)
-                    return local_5;
-                if (!local_1->requested)
+                if (animation_action != 0x400000c)
+                    return result;
+                if (!state->requested)
                 {
-                    unit_request_by_type(local_2, 0x1f);
-                    local_1->requested = true;
-                    return local_5;
+                    unit_request_by_type(actor_unit_index, 0x1f);
+                    state->requested = true;
+                    return result;
                 }
-                if (!local_6)
-                    return local_5;
-                s_unit_request local_9;
-                local_9.type = 0x1a;
-                local_9.melee_animation.animation_variant = 0;
-                local_9.melee_animation.has_melee_facing = false;
-                if (unit_request_dispatch(local_2, &local_9))
-                    return local_5;
+                if (!is_target_seated)
+                    return result;
+                s_unit_request strike_request;
+                strike_request.type = 0x1a;
+                strike_request.melee_animation.animation_variant = 0;
+                strike_request.melee_animation.has_melee_facing = false;
+                if (unit_request_dispatch(actor_unit_index, &strike_request))
+                    return result;
             }
-            local_5 = false;
+            result = false;
         }
     }
-    else if (local_0->vehicle_index == NONE)
+    else if (actor->vehicle_index == NONE)
     {
-        s_boarding_approach local_10;
-        if (actor_score_seat_approach(arg_0, local_1->vehicle_index, local_1->vehicle_seat_index,
-            false, true, local_1->can_approach_vertically, (s_seat_approach_result *)&local_10))
+        s_boarding_approach approach;
+        if (actor_score_seat_approach(actor_index, state->vehicle_index, state->vehicle_seat_index,
+            false, true, state->can_approach_vertically, (s_seat_approach_result *)&approach))
         {
-            if (local_10.is_close && local_10.is_facing_seat)
+            if (approach.is_close && approach.is_facing_seat)
             {
-                s_unit_request local_11;
-                local_11.type = 0x1c;
-                local_11.vehicle_entry.object_index = local_1->vehicle_index;
-                local_11.vehicle_entry.seat_index = local_1->vehicle_seat_index;
-                local_11.vehicle_entry.skips_entry_animation = false;
-                local_11.vehicle_entry.forces_seat_entry = false;
-                if (!unit_request_dispatch(local_0->unit_index, &local_11))
-                    local_5 = false;
+                s_unit_request entry_request;
+                entry_request.type = 0x1c;
+                entry_request.vehicle_entry.object_index = state->vehicle_index;
+                entry_request.vehicle_entry.seat_index = state->vehicle_seat_index;
+                entry_request.vehicle_entry.skips_entry_animation = false;
+                entry_request.vehicle_entry.forces_seat_entry = false;
+                if (!unit_request_dispatch(actor->unit_index, &entry_request))
+                    result = false;
             }
             else
             {
-                if (local_0->can_update_path)
+                if (actor->can_update_path)
                 {
-                    bool local_12;
-                    s_path_node_position local_13;
-                    long local_14;
-                    bool local_15 = vehicle_find_approach_point(arg_0, local_1->vehicle_index, &local_10.point,
-                        &local_13, &local_14, local_1->can_approach_vertically, &local_12);
-                    if (local_15)
+                    bool is_detour;
+                    s_path_node_position destination;
+                    long sector_index;
+                    bool has_path = vehicle_find_approach_point(actor_index, state->vehicle_index, &approach.point,
+                        &destination, &sector_index, state->can_approach_vertically, &is_detour);
+                    if (has_path)
                     {
-                        if (local_1->can_approach_vertically)
-                            local_15 = actor_set_direct_point_goal(arg_0, &local_13, local_12 ? NONE : local_1->vehicle_index, false);
+                        if (state->can_approach_vertically)
+                            has_path = actor_set_direct_point_goal(actor_index, &destination, is_detour ? NONE : state->vehicle_index, false);
                         else
-                            local_15 = actor_set_point_goal(arg_0, &local_13, local_14, local_12 ? NONE : local_1->vehicle_index, false);
+                            has_path = actor_set_point_goal(actor_index, &destination, sector_index, is_detour ? NONE : state->vehicle_index, false);
                     }
-                    if (!local_15 && (local_0->is_flying || *(short *)((byte *)local_0 + 0x5b4) >= 0x20))
-                        local_5 = false;
+                    if (!has_path && (actor->is_flying || *(short *)((byte *)actor + 0x5b4) >= 0x20))
+                        result = false;
                 }
-                real local_17 = local_10.point.x - local_0->position.x;
-                real local_18 = local_10.point.y - local_0->position.y;
-                real distance_squared = local_17 * local_17;
-                distance_squared += local_18 * local_18;
+                real x_offset = approach.point.x - actor->position.x;
+                real y_offset = approach.point.y - actor->position.y;
+                real distance_squared = x_offset * x_offset;
+                distance_squared += y_offset * y_offset;
                 if ((real)sqrt(distance_squared) < 1.5f)
                 {
-                    local_1->has_look_point = true;
-                    local_1->look_point = *(point3f *)&local_10.direction;
+                    state->has_look_point = true;
+                    state->look_point = *(point3f *)&approach.direction;
                 }
                 else
-                    local_1->has_look_point = false;
+                    state->has_look_point = false;
             }
         }
     }
-    return local_5;
+    return result;
 }

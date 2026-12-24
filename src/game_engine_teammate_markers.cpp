@@ -1,11 +1,13 @@
+// @flags /O2 /arch:SSE /Gr
+/* The markers over the teammates of a player on the HUD, as the slayer game draws them. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "engine_peer.h"
 #include "multiplayer_mode_classes.h"
 #include "map_marker_lists.h"
 
-// @flags /O2 /arch:SSE /Gr
-
+/* A player of g_player_records, as the markers read it. */
 struct s_hud_marker_player_view
 {
 	byte field_0[0x2c];
@@ -23,41 +25,43 @@ struct s_hud_marker_player_iterator
 	long current_slot;
 };
 
-bool player_iterator_next(long *arg_0);
+bool player_iterator_next(long *iterator);
 
-PRIVATE __forceinline bool hud_marker_team_is_enemy(short arg_0, short arg_1)
+/* Asks the engine whether two teams are enemies; without an engine none are. */
+PRIVATE __forceinline bool hud_marker_team_is_enemy(short first_team, short second_team)
 {
-	bool local_0 = false;
-	c_engine_peer *local_1 = g_game_engine_table[g_multiplayer_match_state->engine_index];
-	if (local_1)
-		local_0 = local_1->p27(arg_0, arg_1);
-	return local_0;
+	bool is_enemy = false;
+	c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
+	if (engine)
+		is_enemy = engine->p27(first_team, second_team);
+	return is_enemy;
 }
 
+// Draws the markers of all other players on the team of a local player, while that player has a unit.
 // @retail 0x24dc60
-void c_kill_scoring_engine::v36(long arg_0)
+void c_kill_scoring_engine::v36(long local_player_index)
 {
-	if (arg_0 != NONE)
+	if (local_player_index != NONE)
 	{
-		long local_0 = g_local_player_assignments->entries[arg_0];
-		if (local_0 != NONE)
+		long viewer_index = g_local_player_assignments->entries[local_player_index];
+		if (viewer_index != NONE)
 		{
-			s_hud_marker_player_view *local_1 = (s_hud_marker_player_view *)(g_player_records->data + (local_0 & 0xffff) * sizeof(s_hud_marker_player_view));
-			if (local_1->unit_index != NONE)
+			s_hud_marker_player_view *viewer = (s_hud_marker_player_view *)(g_player_records->data + (viewer_index & 0xffff) * sizeof(s_hud_marker_player_view));
+			if (viewer->unit_index != NONE)
 			{
-				s_hud_marker_player_iterator local_2;
-				local_2.player_pool = g_player_records;
-				local_2.current_slot = NONE;
-				local_2.player_index = NONE;
-				while (player_iterator_next((long *)&local_2))
+				s_hud_marker_player_iterator iterator;
+				iterator.player_pool = g_player_records;
+				iterator.current_slot = NONE;
+				iterator.player_index = NONE;
+				while (player_iterator_next((long *)&iterator))
 				{
-					if (local_2.player_index != local_0)
+					if (iterator.player_index != viewer_index)
 					{
-						if (!hud_marker_team_is_enemy(local_2.player->team, local_1->team))
+						if (!hud_marker_team_is_enemy(iterator.player->team, viewer->team))
 						{
-							s_marker_list local_4;
-							if (player_marker_build(local_2.player_index, &local_4))
-								hud_marker_draw_list(&local_4);
+							s_marker_list marker_list;
+							if (player_marker_build(iterator.player_index, &marker_list))
+								hud_marker_draw_list(&marker_list);
 						}
 					}
 				}

@@ -1,8 +1,6 @@
-/* ONLINE_Y_MENU.H: the online Y menu (vtable 0x458e58), the screen a
-   press of Y opens on Xbox Live: three tabs (the friends, the players met and
-   the recent players), each a screen with one list, and the user's pending
-   online messages. The lists live in the screen_online_y_menu_*_list.cpp
-   files. */
+/* The online Y menu, the screen a press of Y opens on Xbox Live. It has three tabs (the friends, the
+   members of the user's clan and the recent players), each a screen with one list, and it holds the user's
+   pending online messages. */
 
 #ifndef ONLINE_Y_MENU_H
 #define ONLINE_Y_MENU_H
@@ -11,15 +9,13 @@
 #include "screen_widgets.h"
 #include "online_message_entries.h"
 
-/* the item sources of the friends and players lists are
-   g_online_player_data.field_4_4 and .field_8_2 */
+/* The friends list shows g_online_player_data.friends_list, the players list its clan_members_list. */
 #include "friends_and_clan_lists.h"
 
-/* set while a friends or players list exists outside the main menu */
+/* Set while a friends or players list exists outside the main menu; the texture cache reads it. */
 extern bool g_texture_cache_shared_data_preferred;
 
-/* the base of the friends and players lists (vtable 0x45b440; its slots 18,
-   19, 20 and 22 are pure in retail) */
+/* The base of the friends and players lists (vtable 0x45b440). */
 class c_y_menu_list : public c_list_widget_with_items
 {
 public:
@@ -28,14 +24,15 @@ public:
 
 	virtual void *get_item_data() = 0;
 	virtual long get_item_count() = 0;
+	/* fills in the widgets of one item */
 	virtual void v20(c_ui_widget *item, long index) = 0;
+	/* the user's pending online messages and their number */
 	virtual void *get_items(long *count) = 0;
 
 	long controller_index;
 };
 
-/* the friends list (vtable 0x45b3e0), and the players list (vtable 0x45b510)
-   with the same layout */
+/* The friends list (vtable 0x45b3e0). */
 class c_y_menu_friends_list : public c_y_menu_list
 {
 public:
@@ -59,6 +56,7 @@ public:
 	c_list_item_handler handler;
 };
 
+/* The list of the members of the user's clan (vtable 0x45b510), laid out like the friends list. */
 class c_y_menu_players_list : public c_y_menu_list
 {
 public:
@@ -67,23 +65,24 @@ public:
 	virtual void v1();
 	virtual void v3();
 	virtual void v20(c_ui_widget *item, long index);
-	/* folded with c_y_menu_friends_list's (online_y_menu_lists.cpp) */
+	/* the original has one copy of these three for both lists (online_y_menu_lists.cpp) */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 8; }
-	/* slot 22 is the friends list's too (folded in retail) */
 	virtual void *get_items(long *count);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
+	/* the gamertag typed into the virtual keyboard */
 	word name[0x10];
 	c_ui_list_entry items[8];
 	long item_count;
+	/* filled in by the clan options screen */
 	byte entries[100][0xc];
 	c_list_item_handler handler;
 };
 
-/* a recent player (0x58 bytes, copied from the player configuration cache):
-   its XUID (the id, then its flags) and gamertag */
+/* A recent player, copied from the player configuration cache: its XUID (the id, then its flags) and
+   gamertag. */
 struct s_recent_player
 {
 	dword xuid[2];
@@ -96,8 +95,7 @@ struct s_recent_player
 			dword xuid_flags;
 			word name[16];
 			byte unknown2c[0x56 - 0x2c];
-			/* the value the player's list item takes its range for
-			   (widget_item_set_value_range) */
+			/* the value widget_item_set_value_range takes for the player's list item */
 			signed char range_value;
 			byte unknown57;
 		};
@@ -105,16 +103,16 @@ struct s_recent_player
 };
 typedef char assert_recent_player_size[(sizeof(s_recent_player) == 0x58) ? 1 : -1];
 
-/* the recent players list (vtable 0x45b4a0) */
+/* The recent players list (vtable 0x45b4a0). */
 class c_y_menu_recent_players_list : public c_ui_item_list
 {
 public:
 	c_y_menu_recent_players_list(word user_flags);
 	virtual void v20(c_ui_widget *item, long index);
 
-	/* folded with c_actions_list's (settings_and_options_screens.cpp) */
+	/* the original shares the code of c_actions_list here */
 	virtual void *get_item_data() { return items; }
-	/* folded with c_y_menu_friends_list's (online_y_menu_lists.cpp) */
+	/* the original shares the code of c_y_menu_friends_list here */
 	virtual long get_item_count() { return 8; }
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -124,27 +122,27 @@ public:
 	c_list_item_handler handler;
 };
 
-/* the base of the three tabs (vtable 0x458d78; its slots 18 and 26 are pure in
-   retail) */
+/* The base of the three tabs (vtable 0x458d78). */
 class c_y_menu_tab_screen : public c_ui_screen
 {
 public:
 	c_y_menu_tab_screen(long a, long b, word user_flags);
 
-	/* shows the user: gamertag, status and voice */
+	/* shows the user: gamertag, clan and voice */
 	virtual void v3();
-	/* pure in retail's table; each tab lays out its children (0x2312b4) */
+	/* lays out the tab's children */
 	virtual void v18(void *parameters) = 0;
 	virtual screen_load_proc get_load_proc() = 0;
 
+	/* shows the user's rank in the clan beside the gamertag, not the clan's name */
 	bool shows_online_status;
 	s_text_256 text;
 };
 
-/* the create function of the screens that cannot be created (menu_screens.cpp) */
+/* The load procedure of the screens that cannot be created on their own; it makes no screen. */
 c_ui_screen *__stdcall screen_load_none(s_screen_parameters *parameters);
 
-/* the friends tab (vtable 0x458c98) */
+/* The friends tab (vtable 0x458c98). */
 class c_y_menu_friends_screen : public c_y_menu_tab_screen
 {
 public:
@@ -152,49 +150,44 @@ public:
 
 	virtual bool v10(s_widget_event *event);
 	virtual void v18(void *parameters);
-	/* the tabs cannot be created on their own (0x232d48, folded onto the postgame
-	   tab's in postgame_statistics.cpp) */
+	/* the original shares the code of c_postgame_team_standings_tab here, for all three tabs */
 	virtual screen_load_proc get_load_proc() { return screen_load_none; }
 
 	long controller_index;
 	c_y_menu_friends_list list;
 };
 
-/* the players tab (vtable 0x458ec8) */
+/* The clan members tab (vtable 0x458ec8). */
 class c_y_menu_players_screen : public c_y_menu_tab_screen
 {
 public:
 	c_y_menu_players_screen(long a, long b, word user_flags);
 
 	virtual bool v10(s_widget_event *event);
-	/* folded with the friends tab's (online_y_menu_screen.cpp) */
+	/* the original shares the code of the friends tab here */
 	virtual void v18(void *parameters) { c_ui_widget::v1(); }
-	/* the tabs cannot be created on their own (0x232d48, folded onto the postgame
-	   tab's in postgame_statistics.cpp) */
 	virtual screen_load_proc get_load_proc() { return screen_load_none; }
 
 	long controller_index;
 	c_y_menu_players_list list;
 };
 
-/* the recent players tab (vtable 0x458f38) */
+/* The recent players tab (vtable 0x458f38). */
 class c_y_menu_recent_players_screen : public c_y_menu_tab_screen
 {
 public:
 	c_y_menu_recent_players_screen(long a, long b, word user_flags);
 
 	virtual bool v10(s_widget_event *event);
-	/* folded with the friends tab's (online_y_menu_screen.cpp) */
+	/* the original shares the code of the friends tab here */
 	virtual void v18(void *parameters) { c_ui_widget::v1(); }
-	/* the tabs cannot be created on their own (0x232d48, folded onto the postgame
-	   tab's in postgame_statistics.cpp) */
 	virtual screen_load_proc get_load_proc() { return screen_load_none; }
 
 	long controller_index;
 	c_y_menu_recent_players_list list;
 };
 
-/* the tab bar (vtable 0x45b570): slot 1 remembers its first child */
+/* The tab bar (vtable 0x45b570). The tab that shows is its first child until left or right picks another. */
 class c_y_menu_tab_bar : public c_ui_widget
 {
 public:
@@ -207,7 +200,7 @@ public:
 	c_ui_widget *focused;
 };
 
-/* the online Y menu (vtable 0x458e58) */
+/* The online Y menu (vtable 0x458e58). */
 class c_online_y_menu_screen : public c_ui_screen
 {
 public:
@@ -220,8 +213,9 @@ public:
 	virtual void v18(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
-	/* whether the tab is the one that shows (out of line: y_menu_friends_list_is_current,
-	   y_menu_players_list_is_current and y_menu_recent_players_list_is_current) */
+	/* Tells whether the tab is the one that shows. The lists have functions of their own for it:
+	   y_menu_friends_list_is_current, y_menu_players_list_is_current and
+	   y_menu_recent_players_list_is_current. */
 	bool tab_is_current(c_ui_screen *tab)
 	{
 		return tab && tab == tab_bar.focused;
@@ -233,7 +227,7 @@ public:
 	c_y_menu_players_screen players;
 	c_y_menu_recent_players_screen recent_players;
 	byte unknown3664[4];
-	/* the user's pending online messages */
+	/* the user's pending online messages, 125 at most */
 	s_entry messages[0x7d];
 	long message_count;
 	bool strangers_messages_deleted;

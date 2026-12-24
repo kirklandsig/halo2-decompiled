@@ -1,5 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* ANIMATION_PLAYBACK_SAMPLING.CPP: the animation channels (0x1c62f0..0x1c7450) */
+/* The animation channels. A channel plays one animation of a graph at 30 frames per second times its rate: it
+   moves the current frame on, reports the sounds, effects and other events the animation passes, and samples
+   the frame onto a set of node transforms. The volatile reads and some locals here are written that way to
+   match the original's code. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -18,13 +21,14 @@ c_animation_channel::c_animation_channel()
 	reset();
 }
 
+// Empties the channel: no graph, no animation, frame 0, rate 1.
 // @retail 0x1c6340
 void c_animation_channel::reset()
 {
 	graph_tag_index = NONE;
-	short *local_0 = (short *)&animation_id;
-	local_0[0] = NONE;
-	local_0[1] = NONE;
+	short *id_parts = (short *)&animation_id;
+	id_parts[0] = NONE;
+	id_parts[1] = NONE;
 	frame_position = 0.0f;
 	delay_ticks = 0;
 	status_flags = 0;
@@ -57,13 +61,14 @@ c_animation_channel *c_animation_channel::copy_from(c_animation_channel const *o
 	return this;
 }
 
+// Does the same as reset, with the fields set in another order.
 // @retail 0x1c63f0
 void c_animation_channel::clear()
 {
 	graph_tag_index = NONE;
-	short *local_0 = (short *)&animation_id;
-	local_0[0] = NONE;
-	local_0[1] = NONE;
+	short *id_parts = (short *)&animation_id;
+	id_parts[0] = NONE;
+	id_parts[1] = NONE;
 	frame_position = 0.0f;
 	delay_ticks = 0;
 	status_flags = 0;
@@ -77,18 +82,21 @@ void c_animation_channel::clear()
 	source_kind = NONE;
 }
 
+// Starts an animation at frame 0 and rate 1. Without a graph or an animation it returns false and leaves the
+// channel as it was. unknown08, unknown0c, unknown0d and unknown0e become set_id, item_index, animation_index
+// and source_kind. Flag 0x8000 delays the start by two ticks.
 // @retail 0x1c6470
 bool c_animation_channel::set(long graph_tag_index, word flags, c_animation_in_graph animation_id, long unknown08,
 	char unknown0c, char unknown0d, char unknown0e)
 {
 	if (graph_tag_index != NONE && animation_id.index != NONE)
 	{
-		short *local_0 = (short *)&this->animation_id;
-		local_0[0] = NONE;
-		local_0[1] = NONE;
-		byte *local_1 = &this->delay_ticks;
-		local_1[0] = 0;
-		local_1[1] = 0;
+		short *id_parts = (short *)&this->animation_id;
+		id_parts[0] = NONE;
+		id_parts[1] = NONE;
+		byte *delay_and_status = &this->delay_ticks;
+		delay_and_status[0] = 0;
+		delay_and_status[1] = 0;
 		this->graph_tag_index = graph_tag_index;
 		this->animation_id = animation_id;
 		this->triggered_events = 0;
@@ -106,6 +114,7 @@ bool c_animation_channel::set(long graph_tag_index, word flags, c_animation_in_g
 	return false;
 }
 
+// Returns the graph the channel's animation is in: the channel's own, or one that graph inherits from.
 // @retail 0x1c6bb0
 s_graph_tag *c_animation_channel_get_graph(c_animation_channel const *channel)
 {
@@ -126,8 +135,8 @@ void c_animation_channel_data_get(c_animation_channel const *channel, s_animatio
 	animation_graph_get_codec_input(data, graph_tag_get(channel->graph_tag_index), animation_id);
 }
 
-/* the codecs' readers of an animation's data (animation_frame_motion.cpp, which
-   names s_animation_data s_anim_data) */
+/* the readers of an animation's movement and position data (src/animation_frame_motion.cpp); s_anim_data has
+   the layout of s_animation_data */
 struct s_anim_header;
 struct s_anim_data
 {
@@ -141,9 +150,8 @@ struct s_anim_data
 };
 void animation_sample_position_key(s_anim_data *data, vector3f *a, vector3f *b, long index);
 
-/* the sampling state the codecs' decoders read (animation_node_sampling.cpp,
-   animation_channel_decoders.cpp) */
-
+// Decodes one node's position at a frame, cut to a whole one. node_index counts only the nodes that have an
+// animated position (s_animation_data::has_animated_position).
 // @retail 0x1c73a0
 void c_animation_channel_node_position_get(c_animation_channel const *channel, point3f *position, real frame,
 	short node_index)
@@ -156,17 +164,19 @@ void c_animation_channel_node_position_get(c_animation_channel const *channel, p
 	c_animation_channel_data_get(channel, &data);
 	animated_data = data.data + data.sizes->static_data_size;
 	frame_index = real_truncate(frame);
-	long local_0 = *(volatile short const *)&node_index;
+	long translation_channel_index = *(volatile short const *)&node_index;
 	g_sampling_settings.frame_index = frame_index;
 	g_sampling_settings.next_frame_index = frame_index;
 	g_sampling_settings.codec_data = (s_animation_data *)animated_data;
 	g_sampling_settings.frame_fraction = 0.0f;
 	g_animation_decode_output = (s_animation_output *)&transform;
-	g_animation_translation_channel_index = local_0;
+	g_animation_translation_channel_index = translation_channel_index;
 	g_animation_codec_table[*animated_data].samplers[0].translation();
 	*position = transform.position;
 }
 
+// Reads how far the animation moves and turns (value) in one frame; zero without an animation. The local
+// struct is there to match the original's code.
 // @retail 0x1c6dc0
 void c_animation_channel_movement_get(c_animation_channel const *channel, vector3f *vector, real *value, long frame)
 {
@@ -190,6 +200,9 @@ void c_animation_channel_movement_get(c_animation_channel const *channel, vector
 	}
 }
 
+// Reads the animation's position at a frame into delta, and the change to the next frame's into position: the
+// two names are the wrong way around. Returns false without an animation. The local struct is there to match
+// the original's code.
 // @retail 0x1c6c80
 bool c_animation_channel_frame_sample(c_animation_channel const *channel, real frame, vector3f *position, vector3f *delta)
 {
@@ -216,6 +229,8 @@ bool c_animation_channel_frame_sample(c_animation_channel const *channel, real f
 
 #define PIN(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
 
+// Sets remaining_events to the types (as bits) of the frame events that are still ahead of the current frame
+// in the direction the animation plays.
 // @retail 0x1c69b0
 void c_animation_channel::update_events()
 {
@@ -257,7 +272,7 @@ void c_animation_channel::update_events()
 	}
 }
 
-// Looks up the current animation in the channel graph or returns null if the channel has no animation.
+// Returns the channel's animation and requests its data, or returns NULL if the channel has none.
 // @retail 0x1c6440
 s_animation *c_animation_channel::animation_channel_get_clip() const
 {
@@ -270,6 +285,7 @@ s_animation *c_animation_channel::animation_channel_get_clip() const
 	return animation;
 }
 
+// Moves to the last frame and marks the animation as ended (status flags 2 and 8).
 // @retail 0x1c6500
 void c_animation_channel::set_frame_last()
 {
@@ -285,6 +301,8 @@ void c_animation_channel::set_frame_last()
 	delay_ticks = 0;
 }
 
+// Moves to a frame, kept inside the animation, without reporting events. Status flag 2 tells whether the next
+// tick reaches the end.
 // @retail 0x1c6560
 void c_animation_channel::set_frame_position(real frame)
 {
@@ -305,6 +323,7 @@ void c_animation_channel::set_frame_position(real frame)
 	update_events();
 }
 
+// Moves to a fraction (0 to 1) of the animation, without reporting events.
 // @retail 0x1c6620
 void c_animation_channel::set_frame_ratio(real ratio)
 {
@@ -315,6 +334,8 @@ void c_animation_channel::set_frame_ratio(real ratio)
 	set_frame_position(PIN(frame, 0.0f, last_frame));
 }
 
+// Runs one tick: counts the start delay down, or else advances the animation if it is playing and neither
+// paused nor ended.
 // @retail 0x1c68c0
 void c_animation_channel::update(s_animation_state *state, animation_event_callback callback, long user)
 {
@@ -330,6 +351,7 @@ void c_animation_channel::update(s_animation_state *state, animation_event_callb
 	}
 }
 
+// Moves to a fraction (0 to 1) of the animation and reports the events on the way. Ends any start delay.
 // @retail 0x1c6920
 void c_animation_channel::set_frame_ratio_and_advance(real ratio, s_animation_state *state,
 	animation_event_callback callback, long user)
@@ -363,6 +385,7 @@ real c_animation_channel::get_frame_ratio() const
 	return result;
 }
 
+// Returns the length of the animation in seconds at rate 1, or 0 without one.
 // @retail 0x1c6ea0
 real c_animation_channel::get_duration() const
 {
@@ -375,6 +398,7 @@ real c_animation_channel::get_duration() const
 	return result;
 }
 
+// Returns the time in seconds of the animation's first event of type 0, or -1 if there is none.
 // @retail 0x1c6ee0
 real c_animation_channel::get_event_time() const
 {
@@ -392,6 +416,7 @@ real c_animation_channel::get_event_time() const
 	return result;
 }
 
+// Returns false if the channel's animation does not allow a blend into it (disables_blend_in).
 // @retail 0x1c7300
 bool c_animation_channel::is_unflagged0() const
 {
@@ -404,6 +429,7 @@ bool c_animation_channel::is_unflagged0() const
 	return result;
 }
 
+// Returns false if the channel's animation does not allow a transition offset (disables_transition_offset).
 // @retail 0x1c7340
 bool c_animation_channel::is_unflagged6() const
 {
@@ -416,7 +442,7 @@ bool c_animation_channel::is_unflagged6() const
 	return result;
 }
 
-/* the animation sampler and the node masks (animation_node_sampling.cpp) */
+/* the animation sampler and the node masks (src/animation_node_sampling.cpp) */
 void animation_graph_sample_frame(s_graph_tag *graph, c_animation_in_graph animation_id, long node_count, real frame, real weight,
 	s_graph_inheritance *inheritance, dword const *node_mask, real_quaternion_transform *transforms, bool interpolate);
 void node_mask_and(dword *mask, dword const *other);
@@ -425,6 +451,9 @@ extern dword g_animation_combined_node_mask[8];
 
 dword const *node_masks_combine(dword const *mask, dword const *other);
 
+// Samples the current frame onto the transforms by weight, limited to node_mask and to the graph's right
+// (flag 0x400) or left (0x800) arm. Interpolates with flag 0x40, or when playing at other than one frame a
+// tick. While the start is delayed, an animation of a type other than 0 only has its data requested.
 // @retail 0x1c6f60
 void c_animation_channel::sample(void const *render_model, real weight, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms, long unused6, long unused7)
@@ -473,7 +502,8 @@ void c_animation_channel::sample(void const *render_model, real weight, dword co
 	animation_graph_sample_frame(graph_tag_get(graph_tag_index), id, node_count, frame_position, weight, inheritance, mask, transforms,
 		interpolate);
 }
-/* the graph's sound or effect an animation's event names, or NULL */
+
+/* the sound or effect of the graph that an event refers to, or NULL for NONE */
 inline s_graph_entry *graph_sound_get(s_graph_tag *graph, long index)
 {
 	s_graph_entry *result = NULL;
@@ -496,6 +526,9 @@ inline s_graph_entry *graph_effect_get(s_graph_tag *graph, long index)
 	return result;
 }
 
+// Hands the events from the lower of two frames up to, but not including, the higher one to the callback, and
+// returns the types of the frame events as bits. Channel flags 0x80, 0x100 and 0x200 leave out the frame,
+// sound and effect events. frame_a above frame_b means the animation plays backwards.
 // @retail 0x1c7450
 long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword flags, real frame_a, real frame_b,
 	animation_event_callback callback, long user)
@@ -526,6 +559,7 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 					data.tag_index = NONE;
 					data.type = event->type;
 					data.flags = 0;
+					/* the name the object callbacks take as no marker */
 					data.marker_name = 0x600008a;
 					callback(user, frame, &data);
 				}
@@ -548,6 +582,8 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 
 				if (sound && sound->tag_index != NONE && callback)
 				{
+					/* Flag 2 needs channel flag 0x2000, and flag 4 needs 0x1000. Flag 0x10 is for playing
+					   forwards only, 0x20 for backwards only. The effects have the same flags. */
 					word sound_flags = sound->flags;
 					bool play;
 
@@ -639,6 +675,9 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 	return events;
 }
 
+// Moves the channel to a frame and reports the events passed. At the end a looping animation goes on from its
+// loop frame (status flag 4), with flag 0x20 as a new variant; any other animation stops (status flag 8). The
+// callback may start another animation on the channel, so the id is compared after each round of events.
 // @retail 0x1c66a0
 void __stdcall c_animation_channel_advance(c_animation_channel *channel, real frame, s_animation_state *state,
 	animation_event_callback callback, long user)
@@ -708,6 +747,8 @@ void __stdcall c_animation_channel_advance(c_animation_channel *channel, real fr
 	}
 }
 
+// Gives the animation's position at the current frame in delta, and its velocity per second in velocity.
+// Returns false without an animation.
 // @retail 0x1c6c00
 bool c_animation_channel::velocity_get(vector3f *delta, vector3f *velocity) const
 {
@@ -725,6 +766,7 @@ bool c_animation_channel::velocity_get(vector3f *delta, vector3f *velocity) cons
 	return result;
 }
 
+// Gives the animation's movement and turn (value) per second at the current frame; zero without an animation.
 // @retail 0x1c6d00
 void c_animation_channel::movement_rate_get(vector3f *vector, real *value) const
 {
@@ -745,8 +787,7 @@ void c_animation_channel::movement_rate_get(vector3f *vector, real *value) const
 	}
 }
 
-/* the samplers of an aiming screen and of a frame ratio, and the node masks'
-   combination (animation_node_sampling.cpp) */
+/* the samplers of an aiming screen and of a fraction of an animation (src/animation_node_sampling.cpp) */
 void animation_sample_aiming_screen(s_aiming_screen const *screen, s_graph_tag *graph, c_animation_in_graph animation_id, long node_count,
 	real yaw, real pitch, real weight, s_graph_inheritance *inheritance, dword const *node_mask,
 	real_quaternion_transform *transforms);
@@ -754,21 +795,23 @@ void animation_sample_by_ratio(s_graph_tag *graph, c_animation_in_graph animatio
 	s_graph_inheritance *inheritance, dword const *node_mask, real_quaternion_transform *transforms);
 dword const *node_masks_combine(dword const *mask, dword const *other);
 
-PRIVATE __forceinline dword const *animation_channel_get_node_mask(c_animation_channel const *arg_0)
+/* the graph's mask of the left (flag 0x800) or right (0x400) arm, or NULL without either flag */
+PRIVATE __forceinline dword const *animation_channel_get_node_mask(c_animation_channel const *channel)
 {
-	dword const *local_0 = NULL;
-	if (arg_0->flags & 0x800)
-		local_0 = graph_tag_get(arg_0->graph_tag_index)->left_arm_node_mask;
-	else if (arg_0->flags & 0x400)
-		local_0 = graph_tag_get(arg_0->graph_tag_index)->right_arm_node_mask;
-	return local_0;
+	dword const *graph_mask = NULL;
+	if (channel->flags & 0x800)
+		graph_mask = graph_tag_get(channel->graph_tag_index)->left_arm_node_mask;
+	else if (channel->flags & 0x400)
+		graph_mask = graph_tag_get(channel->graph_tag_index)->right_arm_node_mask;
+	return graph_mask;
 }
 
+// Samples the channel's aiming screen for a yaw and a pitch; does nothing if the animation has no screen.
 // @retail 0x1c7100
 void c_animation_channel::sample_aiming(real yaw, real pitch, real weight, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
 {
-	dword const *const *local_0 = &node_mask;
+	dword const *const *node_mask_address = &node_mask;
 	if (animation_id.index != NONE)
 	{
 		s_aiming_screen const *screen = (s_aiming_screen const *)animation_graph_get_aiming_screen(graph_tag_get(graph_tag_index), animation_id);
@@ -779,9 +822,9 @@ void c_animation_channel::sample_aiming(real yaw, real pitch, real weight, dword
 			dword const *mask = NULL;
 			s_graph_inheritance *inheritance;
 
-			if (graph_mask || *local_0)
+			if (graph_mask || *node_mask_address)
 			{
-				mask = node_masks_combine(graph_mask, *local_0);
+				mask = node_masks_combine(graph_mask, *node_mask_address);
 			}
 			inheritance = NULL;
 			if (animation_id.index != NONE && animation_id.graph_index != NONE)
@@ -795,6 +838,7 @@ void c_animation_channel::sample_aiming(real yaw, real pitch, real weight, dword
 	}
 }
 
+// Samples a fraction (0 to 1) of the animation, whatever the channel's current frame.
 // @retail 0x1c7200
 void c_animation_channel::sample_ratio(real ratio, real weight, long node_count, real_quaternion_transform *transforms,
 	dword const *node_mask)

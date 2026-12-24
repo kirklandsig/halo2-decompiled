@@ -1,19 +1,20 @@
-/* RECIPROCAL_NORMALIZE.H: normalizing a vector with the approximate reciprocal square root, which
-   the particle code (src/particle_motion_rules.cpp) and the character physics (src/character_motion_and_contacts.cpp)
-   expand inline; the squared lengths are summed statement by statement, in the order retail keeps */
+/* Scales vectors to unit length with the processor's approximate reciprocal square root, for the particles,
+   the character physics and the animation of units. A vector of length 0 stays as it is. The vector and the
+   direction functions differ only in the order in which they add the squares, to match the original's
+   code. */
 
 #ifndef RECIPROCAL_NORMALIZE_H
 #define RECIPROCAL_NORMALIZE_H
 
 #include "base_definitions.h"
 
-/* the approximate reciprocal square root, read from and written to memory */
+/* Returns the approximate reciprocal square root of a number. */
 PRIVATE __forceinline real inverse_sqrt_2b96(real squared)
 {
     real inverse;
     __asm
     {
-#if GAME_BUILD && defined(PORT_RSQRTSS_XMM0_FROM) /* the port's own routine: port/README.md, "Host differences" */
+#if GAME_BUILD && defined(PORT_RSQRTSS_XMM0_FROM) /* the PC version's own routine for this instruction */
         PORT_RSQRTSS_XMM0_FROM(squared)
 #else
         rsqrtss xmm0, squared

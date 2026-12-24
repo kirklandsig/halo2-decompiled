@@ -1,23 +1,16 @@
 #ifndef OBJECT_TYPES_21_1_H
 #define OBJECT_TYPES_21_1_H
 
-/* OBJECT_TYPES_21_1.H: the unit object type, the simulation entity
-   definitions "game-engine-player" and "breakable-surface-group", and the
-   simulation event definitions whose vtables sit at 0x4514e8, 0x4517a8,
-   0x4519f8 and 0x451ae0.
-
-   The entity definitions have 27 slots (a45d0, 2bcc80 and a5750 at slots
-   6..8); the event definitions have 12 (9bed0, a5750 and a size method at
-   slots 4..6; event_definitions.h). The two kinds are separate hierarchies
-   from the object types of simulation_objects.h. Slots that no decompiled function owns keep
-   empty placeholder bodies. */
+/* How units, multiplayer players and groups of breakable surfaces are kept the same on all machines of a
+   network game: one definition class for each, and the records they read and write. The base class of the
+   unit type is in simulation_objects.h; the events sent beside the entities are in event_definitions.h. */
 
 #include "base_definitions.h"
 #include "simulation_objects.h"
 #include "event_definitions.h"
 
-/* an entity as the entity definitions see it: the identifier, and the slot
-   the entity holds in the shared tables */
+/* an entity as the player and breakable surface definitions see it. The identifier has a 10-bit index and,
+   in its top four bits, a salt. A breakable surface group keeps its number (0 to 7) in slot. */
 struct s_entity_slot
 {
 	long id;
@@ -25,21 +18,22 @@ struct s_entity_slot
 	long slot;
 };
 
-/* something with a real at +0x14 */
+/* the part of a player's update that c_game_engine_player_entity_definition::v16 compares: the value is the
+   player's speed multiplier */
 struct s_float_holder
 {
 	byte unknown00[0x14];
 	real value;
 };
 
-/* the entity of the unit object type: the object index, and at +0x1c the
-   unit data whose identifier at +0x94 carries a 10-bit index and a salt */
+/* the state of a unit's entity, down to the identifier of the vehicle the unit is in */
 struct s_unit_entity_data
 {
 	byte unknown00[0x94];
 	long identifier;
 };
 
+/* the entity of a unit; object_index is NONE while the unit does not exist on this machine */
 struct s_unit_entity
 {
 	long entity_index;
@@ -49,6 +43,7 @@ struct s_unit_entity
 	s_unit_entity_data *data;
 };
 
+/* a player's colors and emblem, copied as four longs */
 struct s_long4
 {
 	long a;
@@ -57,7 +52,8 @@ struct s_long4
 	long d;
 };
 
-/* the state of a unit (0x24 bytes) */
+/* what another machine needs to create a unit (its creation data, 0x24 bytes). scenario_index is the unit's
+   placement in the scenario, or NONE; team_index is -1 or fits in four bits. */
 struct s_unit_entity_state
 {
 	long scenario_index;
@@ -69,7 +65,24 @@ struct s_unit_entity_state
 	short team_index;
 };
 
-/* the unit object type (vtable 0x451ae0 + 14*4) */
+/* What the numbered methods do, in all three classes:
+   v0 the number of the entity type; v1 its name; v2 the size of its state; v3 the size of its creation data;
+   v4 the number of update flags; v5 the update flags that may go with a creation;
+   v6 whether it is created for a machine without observers; v7 whether the entity has a live object;
+   v8 whether it can be created for the given observers now;
+   v9 the bits a creation takes; v10 a text about a creation; v11 the fewest bits an update takes;
+   v12 and v13 write and read the creation data; v14 and v15 write and read an update;
+   v16 whether two states are equal at the precision they are sent with (it clears what it compared);
+   v18 fills the creation data from the game; v19 makes the first state from the creation data;
+   v20 brings the state up to date with the game and gives the flags of what changed;
+   v21 passes on the entity's new identifier; v22 creates the thing in the game from received data;
+   v23 applies a received update; v24 removes it from the game; v25 whether the entity is valid.
+   In the player and breakable surface classes v26 is a text about an update. In the unit type
+   v26 fills the creation data, v27 collects the changes, v28 answers v6 (no if the unit's body is depleted),
+   v29 creates the unit, v31 applies an update, and v32 forgets the player, actor, vehicle and seat last
+   received. */
+
+/* the unit object type (vtable at 0x451b18) */
 class c_unit_type : public c_object_type_definition
 {
 public:
@@ -82,22 +95,23 @@ public:
 	virtual void v9(long a, long b, long *size);
 	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
 	virtual void v11(long a, long b, long c);
-	virtual void v12(long arg_0, s_entity_info *arg_1, long arg_2, s_bitstream *arg_3);
-	virtual bool v13(long arg_0, s_entity_info *arg_1, s_bitstream *arg_2);
-	virtual bool v14(long arg_0, long arg_1, long arg_2, long arg_3, long arg_4, long arg_5, long arg_6, long arg_7);
-	virtual bool v15(long arg_0, long arg_1, long arg_2, long arg_3, s_bitstream *arg_4);
-	virtual bool v16(long arg_0, long arg_1, long arg_2);
-	virtual bool v19(long arg_0, long arg_1, long arg_2, s_entity_data *arg_3);
+	virtual void v12(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
+	virtual bool v13(long data_size, s_entity_info *info, s_bitstream *stream);
+	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
+	virtual bool v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream);
+	virtual bool v16(long first_state, long second_state, long unused);
+	virtual bool v19(long data_size, long info, long state_size, s_entity_data *state);
 	virtual void v21(s_entity *entity);
 	virtual void v26(long index, long b, s_entity_state *state);
-	virtual long v27(long arg_0, long arg_1, long arg_2, long arg_3);
+	virtual long v27(long object_index, long requested_flags, long state_size, long state);
 	virtual bool v28(long index);
-	virtual long v29(long arg_0, s_entity_info *arg_1, long *arg_2, long arg_3, long arg_4);
-	virtual void v31(long arg_0, long arg_1, long arg_2, long arg_3);
+	virtual long v29(long data_size, s_entity_info *info, long *flags, long state_size, long state);
+	virtual void v31(long object_index, long flags, long state_size, long state);
 	virtual bool v32(long a);
 };
 
-/* the "game-engine-player" entity definition (vtable 0x4514e8) */
+/* a player of a multiplayer game: respawn time, speed, lives left and the like. The creation data is the
+   player's number, 0 to 15 (vtable at 0x4514e8). */
 class c_game_engine_player_entity_definition
 {
 public:
@@ -115,7 +129,7 @@ public:
 	virtual void v11(long a, long b, long *size);
 	virtual void v12(long a, void const *data, long c, s_bitstream *stream);
 	virtual bool v13(long a, void *data, s_bitstream *stream);
-	virtual bool v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8);
+	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
 	virtual bool v15(long a, dword *flags, long c, void *data, s_bitstream *stream);
 	virtual bool v16(s_float_holder *a, s_float_holder *b, long c);
 	virtual bool v17(long a, long b, long c) { return true; }
@@ -130,7 +144,8 @@ public:
 	virtual void v26(long a, dword *flags, long size, char *buffer);
 };
 
-/* the "breakable-surface-group" entity definition (vtable 0x4517a8) */
+/* a group of up to 32 breakable surfaces: its state is a mask with one bit for each surface that is
+   broken (vtable at 0x4517a8) */
 class c_breakable_surface_group_entity_definition
 {
 public:
@@ -148,7 +163,7 @@ public:
 	virtual void v11(long a, long b, long *size);
 	virtual void v12(long a, void const *data, long c, s_bitstream *stream);
 	virtual bool v13(long a, void *data, s_bitstream *stream);
-	virtual bool v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8);
+	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
 	virtual bool v15(long a, dword *flags, long c, void *data, s_bitstream *stream);
 	virtual bool v16(long a, long b, long c) { return true; }
 	virtual bool v17(long a, long b, long c) { return true; }

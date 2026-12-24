@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the bounding box of a set of spheres
-// (centre in the first three floats, radius in the fourth) placed by a
-// transform.
+// The bounding box encloses all spheres after the body transform and includes the requested
+// tolerance on every side. The first three floats hold the centre and the fourth holds the radius.
+
 #include "sphere_set_shape.h"
 
 struct s_havok_multisphere_transform
@@ -16,8 +16,6 @@ struct s_havok_multisphere_bounds
 	__m128 upper;
 };
 
-// every centre placed by the transform, the box around the spheres there,
-// grown by the tolerance
 // @retail 0x2fc890
 void c_sphere_set_shape::get_bounds(s_havok_multisphere_transform const *transform, float tolerance, s_havok_multisphere_bounds *out) const
 {

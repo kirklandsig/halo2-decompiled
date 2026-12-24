@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* SAVED_GAME_FILE_NAMES.CPP: saved game file types */
+/* Save types determine the file size and the localized prefix shown before each save name. */
 
 #include "base_definitions.h"
 #include "input_gamepads.h"
@@ -15,7 +15,7 @@ bool saved_game_format_display_name(long type, wchar_t *name, wchar_t const *dis
 char *string_format_bounded(char *buffer, long maximum_count, char const *format, ...);
 void unicode_string_snprintf(word *buffer, long maximum_count, word const *format, ...);
 
-/* writes the first free save game name into the buffer, if there is one */
+/* Tries Halo0001 through Halo4096 on the utility drive and returns the first name that fails to open. */
 // @retail 0x215f40
 bool __stdcall saved_game_find_free_name(long type, byte *buffer)
 {
@@ -73,7 +73,6 @@ bool saved_game_name_is_available(word *string, long type)
 
 __declspec(noinline) long saved_game_type_size_bytes(long type);
 
-/* the size of a saved game file of a type */
 // @retail 0x217480
 long saved_game_type_size_bytes(long type)
 {
@@ -95,7 +94,6 @@ bool unicode_string_list_has_string(long tag_index, long string_handle);
 void saved_game_get_localized_name(long string_handle_2, long language, word *buffer);
 word *unicode_string_append(word *destination, word const *source, long maximum_count);
 
-/* the text of a localized string, filled from the string list */
 struct s_localized_text
 {
 	word text[256];
@@ -108,7 +106,6 @@ struct s_localized_text
 
 // Prepends the localized type and a separator to the save name when the type text is available.
 // @retail 0x216da0
-
 bool saved_game_format_display_name(long type, wchar_t *name, wchar_t const *display_name, long language)
 {
 	(void)&display_name;

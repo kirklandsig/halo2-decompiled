@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an array of 80-byte entries giving
-// its storage back unless the top bit of its capacity is set.
+// The hull releases its array of 80-byte faces only when it owns the storage.
+// A set high bit in the capacity marks storage owned elsewhere.
+
 #include "physics_allocator.h"
 
 class c_havok_hull_face_buffer
@@ -13,7 +14,7 @@ public:
 	void release();
 };
 
-// The linked 80-byte array cleanup is the s_havok_hull_face_allocation destructor.
+// The destructor of s_havok_hull_face_allocation performs the same cleanup.
 void c_havok_hull_face_buffer::release()
 {
 	if ((capacity & 0x80000000) == 0)

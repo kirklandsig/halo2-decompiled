@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
-/* VECTOR_BASIS_AND_QUATERNION.CPP: vector and quaternion math */
+/* Sets of three axes, the limiting and splitting of vectors, and the basic operations on quaternions. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,16 +9,18 @@
 
 extern real const g_real_math_two_pi, g_math_real_pi;
 
-// retail sets this at start-up from the constant at g_real_math_two_pi
+// A full turn in radians. The original sets it at start-up from g_real_math_two_pi.
 real g_vector_full_turn_radians = g_real_math_two_pi;
-// retail sets this at start-up from the constant at g_math_real_pi
+// Half a turn in radians. The original sets it at start-up from g_math_real_pi.
 real g_vector_half_turn_radians = g_math_real_pi;
 vector3f *g_real_math_down3d = (vector3f *)&g_matrix4x3_negative_identity.up;
 
 real vector3f_normalize_get_length(vector3f *v);
 vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
 
-// Builds three perpendicular unit axes from a forward vector and a rough up vector.
+// Builds three perpendicular unit axes from a forward vector and a rough up vector; out gets the exact up
+// axis. A forward vector without length becomes the world's forward. If up has no length or lies along
+// forward, the world's up takes its place, or the world's forward when the forward vector is vertical.
 // @retail 0x11d180
 void axes_from_forward_and_up(
 	vector3f const *in,
@@ -46,7 +48,9 @@ void axes_from_forward_and_up(
 	vector3f_normalize_get_length(out);
 }
 
-// Turns a direction back to the edge of a cone around another if it lies outside; true if it did.
+// Limits the unit direction a to a cone around the unit direction b. If a lies outside, out gets the
+// direction on the edge of the cone nearest to it and the result is true. sine and cosine are those of the
+// angle between the cone's axis and its edge.
 // @retail 0x11d3b0
 bool vector3f_limit_to_cone(
 	vector3f const *a,
@@ -82,7 +86,8 @@ bool vector3f_limit_to_cone(
 	return true;
 }
 
-// Splits a vector into its part along a unit direction and the rest.
+// Splits the vector a into its part along the unit direction b (projection) and the rest (rejection). Either
+// output may be null.
 // @retail 0x11d580
 void vector3f_split_along_direction(
 	vector3f const *a,
@@ -127,7 +132,8 @@ void quaternion_make_unit(quaternionf *q)
 	}
 }
 
-// Builds the quaternion that turns one unit vector into another.
+// Builds the quaternion that turns the unit vector a into the unit vector b. For opposite vectors it is half
+// a turn about some perpendicular of a, and that axis is not scaled to length 1.
 // @retail 0x11d6a0
 void quaternion_from_two_directions(
 	quaternionf *out,
@@ -157,7 +163,8 @@ void quaternion_from_two_directions(
 	out->w = w;
 }
 
-// Turns a quaternion into an axis and an angle of at most half a turn.
+// Turns a quaternion into an axis and an angle of at most half a turn, in radians. For a larger angle it
+// gives the shorter turn about the opposite axis.
 // @retail 0x11d790
 void quaternion_get_angle_and_axis(
 	quaternionf const *q,
@@ -181,7 +188,7 @@ void quaternion_get_angle_and_axis(
 	}
 }
 
-// Multiplies two quaternions; the result may be either of them.
+// Multiplies two quaternions (a times b); out may be either of them.
 // @retail 0x11d820
 void quaternion_product(
 	quaternionf const *a,

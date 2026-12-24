@@ -1,9 +1,8 @@
+// When a linear cast swaps the two shapes, it reverses the direction of travel. The cast collector
+// converts hits back to the caller's frame.
+
 #ifndef HAVOK_REVERSED_CAST_H
 #define HAVOK_REVERSED_CAST_H
-// Havok (third-party physics library): a query for a pair of shapes passed on
-// with the two shapes the other way round (havok_transform_query_linear_cast_swapped, havok_transform_agent_linear_cast_swapped): the query's
-// direction turned around, and each collector wrapped in one that turns its
-// results back.
 #include "havok_flip_collectors.h"
 
 struct s_havok_swapped_cast_header
@@ -26,7 +25,7 @@ typedef c_havok_flip_cast_collector c_havok_reversed_cast_collector;
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
-// the query with its direction turned around
+// Reversing the cast leaves the minimum approach and extra tolerance unchanged.
 inline void havok_pair_reverse_cast_query(s_havok_swapped_cast_query *swapped, s_havok_swapped_cast_query const *query)
 {
 	swapped->header = query->header;

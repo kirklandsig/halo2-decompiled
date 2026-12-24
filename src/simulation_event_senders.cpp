@@ -1,16 +1,17 @@
+// @flags /O2 /arch:SSE /Gr
+/* Sends what happens in a distributed network game to its other machines as events. The host sends what it
+   decided to all or to one player, and a client asks the host to do what one of its players wants. Shots
+   and hits are in simulation_event_shots.cpp. */
+
 #include "base_definitions.h"
 #include "network_configuration_records.h"
 #include "globals.h"
 #include "game_engine_events.h"
 #include <string.h>
 
-// @flags /O2 /arch:SSE /Gr
-
-/* Sends a game engine event to the clients (as a simulation event of type 7,
-   with the player indices made absolute). */
-
 void __stdcall simulation_event_send_excluding_player(long a, long type, long b, long c, long size, void const *data, long d);
 
+/* Whether this machine sends the events that only the host sends: not in the client modes 2 and 4. */
 PRIVATE inline bool event_mode_sends(long mode)
 {
     switch (mode)
@@ -23,7 +24,8 @@ PRIVATE inline bool event_mode_sends(long mode)
     }
 }
 
-// Sends a game engine event to the clients, with the player indices made absolute.
+// Sends an event of the game engine from the host to the clients. Of each player index only the slot is
+// sent, without the salt.
 // @retail 0xa7c50
 void simulation_event_send_game_engine(s_event *event)
 {
@@ -62,7 +64,8 @@ void __stdcall game_engine_player_mark_changed(short index, dword mask)
 		simulation_entity_mark_changed(g_multiplayer_match_state->slots[index], mask);
 }
 
-// Marks the group of a breakable surface as changed, so that the host sends which surfaces are left.
+// Marks the group of a breakable surface as changed, so that the host sends which surfaces are left. a is
+// the number of the surface, b its instance, or NONE for the structure itself.
 // @retail 0xa8ee0
 void breakable_surface_mark_changed(long a, long b)
 {
@@ -75,13 +78,12 @@ void breakable_surface_mark_changed(long a, long b)
 	}
 }
 
-
 bool simulation_unit_is_local_on_client(long index, long which);
 bool simulation_unit_get_controlling_player(long index, long which, long *player_out);
 void __stdcall simulation_event_send_to_player(long player_index, long type, long count, long object_indices,
     long size, void const *data, long timeout);
 
-// Asks the host to let the unit of a local player turn a vehicle over.
+// Asks the host to let the unit of a local player (first) turn a vehicle (second) over.
 // @retail 0xa90e0
 void simulation_event_request_vehicle_flip(long first, long second)
 {
@@ -94,7 +96,7 @@ void simulation_event_request_vehicle_flip(long first, long second)
     }
 }
 
-// Asks the host to let the unit of a local player use a device.
+// Asks the host to let the unit of a local player (first) use a device (second).
 // @retail 0xa9180
 void simulation_event_request_device_touch(long first, long second)
 {
@@ -114,7 +116,8 @@ struct s_player_pair_event_data
     s_player_pair_event_data() { memset(&second, 0, sizeof(second)); }
 };
 
-// Asks the host to remove a player from the game at the wish of another.
+// Asks the host to remove a player (first) from the game because another player (second), whom the first
+// has betrayed, wants it.
 // @retail 0xa9400
 void simulation_event_request_player_boot(long first, long second)
 {
@@ -124,7 +127,7 @@ void simulation_event_request_player_boot(long first, long second)
     simulation_event_send_excluding_player(NONE, _simulation_event_player_boot, 0, 0, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_player_boot].send_timeout);
 }
 
-// Asks the host to let the unit of a local player enter a seat of a vehicle.
+// Asks the host to let the unit of a local player (first) enter a seat of a vehicle (second).
 // @retail 0xa9340
 void simulation_event_request_vehicle_entry(long first, long second, short seat)
 {
@@ -146,7 +149,8 @@ struct s_event_object_header
 };
 #define EVENT_OBJECT(index) (((s_event_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 
-// Sends that a vehicle does a trick: from the host to the others, or from the client that drives it.
+// Sends that a vehicle does a trick (1 a roll to the left, 2 a roll to the right, 3 a loop), from the host
+// to all but the driver, or from the client of the driver.
 // @retail 0xa9120
 void __stdcall simulation_event_send_vehicle_trick(long index, long trick)
 {
@@ -183,6 +187,8 @@ void simulation_event_request_vehicle_exit(long index)
     }
 }
 
+/* The data of a pickup event. type is 0 for a weapon, 1 for ammunition, 2 for a grenade, 3 for equipment
+   that acts at once and 4 for a teleporter whose exit is blocked. count is the number of rounds. */
 struct s_player_event_data
 {
     short type;
@@ -268,7 +274,8 @@ void simulation_event_send_pickup_powerup(long index, long definition)
 long simulation_object_get_owned_entity(long index);
 short weapon_get_special_kind(long index);
 
-// Asks the host to let the unit of a local player pick up a weapon in the given way.
+// Asks the host to let the unit of a local player pick up a weapon (target). value is the way to do it, 3
+// to 6, as for unit_pickup_request. The weapons that the unit holds now are sent too.
 // @retail 0xa8f10
 void simulation_event_request_weapon_pickup(long index, long target, short value)
 {
@@ -291,6 +298,8 @@ void simulation_event_request_weapon_pickup(long index, long target, short value
     }
 }
 
+/* The data of an event about a damage region. active is 1 if the permutation only plays the effect of its
+   delay, and 0 if it is destroyed. */
 struct s_region_event_data
 {
     long region;
@@ -299,7 +308,7 @@ struct s_region_event_data
     s_region_event_data() { memset(&permutation, 0, 8); }
 };
 
-// Sends that a damage region of an object was destroyed, with the permutation of the region.
+// Sends from the host that a permutation of a damage region is destroyed, or starts the delay before it.
 // @retail 0xa8360
 void simulation_event_send_section_damage(long index, long region, long permutation, long active)
 {
@@ -384,6 +393,8 @@ void simulation_event_request_grenade_release(long index, short value, point3f c
     }
 }
 
+/* The data for putting away or dropping a weapon. slot is the hand, 0 or 1. The inventory slot (selected)
+   and the tag of the weapon let the host see whether the hand still holds the same weapon. */
 struct s_slot_event_data
 {
     short slot;
@@ -446,7 +457,8 @@ struct s_position_event_data
     s_position_event_data() { memset(&position, 0, sizeof(position)); }
 };
 
-// Sends the effect that a flag shows at a position when it is captured or reset.
+// Sends from the host the effect that a flag shows at a position when it is captured (value 0) or returned
+// (1). Does nothing for other weapons.
 // @retail 0xa8040
 void simulation_event_send_weapon_effect(long index, long value, point3f const *position)
 {
@@ -462,7 +474,9 @@ void simulation_event_send_weapon_effect(long index, long value, point3f const *
     }
 }
 
-// Tells the player of a unit how many rounds the unit has picked up, and for which weapon.
+// Tells the player of a unit how many rounds the unit has picked up. The message names the item that the
+// rounds came from (first_definition) if that is a weapon, else the weapon that they are for
+// (second_definition).
 // @retail 0xa88a0
 void simulation_event_send_pickup_ammunition(long index, long first_definition, long second_definition, long count)
 {
@@ -482,6 +496,8 @@ void simulation_event_send_pickup_ammunition(long index, long first_definition, 
     }
 }
 
+/* The player who controls a unit, or for a vehicle its gunner, or NONE. The event is not sent to the
+   machine of this player, which has done the action itself. */
 PRIVATE __forceinline long event_player(long index)
 {
     long player = NONE;
@@ -527,7 +543,8 @@ struct s_short_event_data
     short value;
 };
 
-// Sends that a unit starts a melee attack on a target: from the host, or from the client of its player.
+// Sends that a unit starts a melee attack on a target, from the host or from the client of its player.
+// value is the kind of strike, 1 or 2.
 // @retail 0xa8cf0
 void __stdcall simulation_event_send_melee_start(long index, long target, long value)
 {
@@ -555,7 +572,8 @@ void __stdcall simulation_event_send_melee_start(long index, long target, long v
     }
 }
 
-// Sends that a unit starts to throw a grenade: from the host, or from the client of its player.
+// Sends that a unit starts to throw a grenade of its current type, from the host or from the client of its
+// player.
 // @retail 0xa8c10
 void __stdcall simulation_event_send_grenade_start(long index)
 {
@@ -598,7 +616,10 @@ struct s_object_event_data
 point3f *object_get_world_position(long object_index, point3f *position);
 void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
 
-// Sends the effect of a projectile with its place, direction and, if flagged, the material it hit.
+// Sends from the host the effects of a projectile that detonates, with its place and direction. In flags, 1
+// is a detonation in the open, 2 one while attached to something, 4 the effect on the material that was
+// hit, for which material and the normal of the surface (vector) are sent too, and 8 the sound of the
+// detonation.
 // @retail 0xa84e0
 void __stdcall simulation_event_send_projectile_effect(long index, short *material, vector3f const *vector, dword flags)
 {
@@ -640,7 +661,9 @@ struct s_attachment_event_data
     }
 };
 
-// Sends that a projectile sticks to an object or to the world, and at which point.
+// Sends from the host that a projectile sticks to an object (parent) or, for NONE, to the world, and at
+// which point. reference is the address of an s_location of 8 bytes, or null; then only the loaded
+// structure is sent.
 // @retail 0xa83e0
 void simulation_event_send_projectile_attached(long index, long parent, point3f const *point, short node, vector3f const *reference)
 {
@@ -669,6 +692,8 @@ void simulation_event_send_projectile_attached(long index, long parent, point3f 
     }
 }
 
+/* The data of a breakable surface damage event: first is the instance or NONE, second the number of the
+   breakable surface, and third the collision surface that was hit. */
 struct s_effect_event_data
 {
     long first;
@@ -683,7 +708,8 @@ struct s_effect_event_data
     long damage_definition_index;
 };
 
-// Sends the damage that broke a surface, with its position and direction.
+// Sends from the host the damage that broke a surface, for the effects. input is the s_damage_event. A
+// direction that is zero or points straight up is left out.
 // @retail 0xa87a0
 void simulation_event_send_surface_damage(long first, long second, long third, byte const *input)
 {
@@ -755,9 +781,10 @@ struct s_damage_event_data
     byte unknown35[3];
 };
 
+/* Limits a value to a range. */
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-/* the unit flags word at +0x10a that simulation_event_send_damage_aftermath tests */
+/* The flags of a unit at +0x10a. suppressed is set when its body is depleted. */
 struct s_unit_state_bit_view
 {
     byte unknown000[0x10a];
@@ -766,7 +793,9 @@ struct s_unit_state_bit_view
     word unknown3 : 13;
 };
 
-// Sends the damage an object took, when it pushes the object, hurts it or comes from another player.
+// Sends from the host the damage that an object took. It is sent for units and for objects of type 11, if
+// the damage pushes the object, hurts a living unit or comes from another player. The scales and the
+// amounts of damage are limited to what the event can hold.
 // @retail 0xa80f0
 void simulation_event_send_damage_aftermath(long index, s_damage_report const *report)
 {

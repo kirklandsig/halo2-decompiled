@@ -1,8 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): narrows an interval along a direction
-// by a point's projection: lowers the upper end when the point lies inside,
-// raises the lower end (by a small margin) when it lies below; 4 when the
-// interval is empty.
+// Hull clipping narrows an interval along a direction by projecting a point relative to the plane origin.
 #include <xmmintrin.h>
 
 class c_havok_hull_clipping_plane
@@ -15,7 +12,8 @@ public:
 	int havok_hull_clip_projection_interval(__m128 const *point, float *low, float *high) const;
 };
 
-// Clips the projection interval against a face plane and returns 4 if the interval becomes empty.
+// A projection above the lower bound can lower the upper bound (result 1). Otherwise the lower
+// bound can rise to the projection plus 0.00001 (result 2). An empty interval always returns 4.
 // @retail 0x30a770
 int c_havok_hull_clipping_plane::havok_hull_clip_projection_interval(__m128 const *point, float *low, float *high) const
 {

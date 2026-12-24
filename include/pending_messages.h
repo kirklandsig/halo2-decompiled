@@ -1,12 +1,12 @@
-/* PENDING_MESSAGES.H: the pending messages (pending_message_queue.cpp) and the
-   requests that queue them (pending_message_requests.cpp) */
+/* The requests for files in online storage (pending_message_requests.cpp) and the messages that are queued
+   for them (pending_message_queue.cpp). */
 
 #ifndef PENDING_MESSAGES_H
 #define PENDING_MESSAGES_H
 
 #include "base_definitions.h"
 
-/* three values a request carries with it */
+/* the online identity of the owner of the file, or zeros */
 struct s_pending_message_values
 {
 	long value0;
@@ -14,7 +14,18 @@ struct s_pending_message_values
 	long value2;
 };
 
-/* a request to send or receive a message */
+/* A request to send or receive a file.
+   transfer_definition: the address of the definition of the file.
+   flags: bit 1 the data is there, bit 2 the last download ended with result 6, bit 3 the data is the default
+   contents.
+   retry_flags: bit 0 an incomplete transfer is not repeated at once, bit 1 a failure is not followed by a new
+   try.
+   kind: 1 and 2 use a buffer of fixed size, 3 a file on the disk, 4 memory that is borrowed for the download,
+   capacity bytes at most.
+   state: 0 idle, 1 receiving, 2 sending.
+   last_operation_and_result: the low half is the state that ended last, the high half its result: 1 success,
+   2 to 6 an error of the online task, 7 incomplete, 8 wrong checksum, 9 wrong size, 10 damaged header, 11
+   older version, 12 newer version, 13 cancelled. */
 struct s_pending_message_header
 {
 	dword transfer_definition;
@@ -31,6 +42,7 @@ struct s_pending_message_header
 	long capacity;
 };
 
+/* a queued message; header is null in a free one, and task_index is NONE until the transfer starts */
 struct s_pending_message
 {
 	s_pending_message_header *header;

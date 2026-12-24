@@ -1,14 +1,13 @@
+// @flags /O2 /arch:SSE /Gr
+/* Scenario rules and game variants determine a player's starting weapons and grenade counts.
+   Map items and vehicles also use weighted choices from collections.
+   A scrolling band marks the edge of a hill or goal area. */
+
 #include "base_definitions.h"
 #include "camera_storage.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "engine_peer.h"
-
-// @flags /O2 /arch:SSE /Gr
-
-/* MULTIPLAYER_STARTING_WEAPONS.CPP: the multiplayer weapon choices (a weapon type names
-   one of the multiplayer globals' weapon references, or a random one) and
-   weighted random choices from a tag's list */
 
 struct s_tag_reference_view
 {
@@ -16,7 +15,6 @@ struct s_tag_reference_view
 	long index;
 };
 
-/* the multiplayer globals' weapon references */
 struct s_multiplayer_weapons
 {
 	s_tag_reference_view references[18];
@@ -34,8 +32,9 @@ struct s_multiplayer_globals_definition
 	s_multiplayer_runtime_globals *runtime;
 };
 
-/* the weapon of a weapon type: none, a random one other than the excluded
-   one, one of the globals' weapons, or the default */
+/* Setting 0 keeps the scenario weapon, 1 removes it and 3 through 20 select specific weapons.
+   Setting 2 draws only from settings 3 through 18 and retries missing or excluded weapons.
+   Unrecognized settings also keep the scenario weapon. */
 // @retail 0x19eda0
 long __stdcall multiplayer_weapon_from_setting(long default_weapon, char type, long excluded)
 {
@@ -140,6 +139,9 @@ real weighted_choices_total(s_weighted_choice_block *block)
 	return total;
 }
 
+// The result is an item tag or NONE for an empty collection. The optional output extra receives
+// the item's model choice. The draw uses the integer part of the total weight, and an exact
+// boundary belongs to the earlier choice.
 // @retail 0x19f1a0
 long weighted_choice_random(long tag_index, long *extra)
 {
@@ -177,8 +179,8 @@ long weighted_choice_random(long tag_index, long *extra)
 	return result;
 }
 
-/* the same code as above for the vehicle collections, which the linker folded into 0x19f1a0
-   (retail calls it from a separate block in game_engine_create_map_item); keep the two bodies identical */
+/* game_engine_create_map_item calls this version for vehicle collections. Its body stays
+   identical to weighted_choice_random so the two share code as in the original. */
 long weighted_vehicle_choice_random(long tag_index, long *extra)
 {
 	s_weighted_choice_block *block = (s_weighted_choice_block *)g_tag_instances[tag_index & 0xffff].bytes;
@@ -214,7 +216,6 @@ long weighted_vehicle_choice_random(long tag_index, long *extra)
 
 	return result;
 }
-
 
 struct s_weapon_rule_choice
 {
@@ -254,7 +255,8 @@ bool unit_has_weapon_definition(long unit_index, long definition_index);
 bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode);
 void __stdcall object_request_deletion(long object_index);
 
-// Strips a unit, gives it the starting weapons of the scenario and variant, and adjusts its grenade counts.
+// The first scenario rule for this game type replaces the unit's weapons with up to two distinct
+// choices. The variant can override either slot. The caller applies grenade limits afterward.
 // @retail 0x19ef40
 void __stdcall unit_give_starting_weapons(long unit_index, long *first_count, long *second_count)
 {
@@ -291,6 +293,7 @@ void __stdcall unit_give_starting_weapons(long unit_index, long *first_count, lo
                     }
                 }
             }
+            // A random primary comes last so the draw can exclude the secondary weapon.
             if (*((byte *)g_current_game_options + 0x212) == 2)
             {
                 weapons[1] = multiplayer_weapon_from_setting(weapons[1], *((char *)g_current_game_options + 0x213), NONE);
@@ -319,6 +322,7 @@ void __stdcall unit_give_starting_weapons(long unit_index, long *first_count, lo
                     }
                 }
             }
+            // Bit 0 clears both grenade counts. Bit 1 moves all grenades to the second type.
             if (rule->flags & 1)
             {
                 *first_count = 0;
@@ -386,8 +390,7 @@ PRIVATE inline long polygon_round_19f(real value)
     return result;
 }
 
-/* how far past its radius a hill's ring fades out, as a multiple of the radius (retail's .data float
-   at g_hill_ring_fade_radius_scale; only hill_ring_draw reads it) */
+/* The camera can travel another 1.5 radii beyond the edge before the ring disappears. */
 real g_hill_ring_fade_radius_scale = 1.5f;
 
 #include "shader_storage.h"
@@ -399,7 +402,8 @@ PRIVATE inline real planar_distance_19f(point2f const *a, point2f const *b)
     return (real)sqrt(x * x + y * y);
 }
 
-// Draws the upright band around a hill or goal area, fading as the camera gets farther away.
+// The ring is a vertical band. Horizontal distance from the camera to the center sets
+// the fade range, and distance to each vertex controls the opacity there.
 // @retail 0x19f680
 void hill_ring_draw(long tag, long group, long variant, long pass, void *context,
     point2f const *vertices, long count, point3f const *center, real radius,
@@ -455,6 +459,7 @@ void hill_ring_draw(long tag, long group, long variant, long pass, void *context
         vertex_shader_apply(g_shader_storage.binding_cache);
         texture_stages_apply();
         D3DDevice_Begin(D3DPT_TRIANGLESTRIP);
+        // A whole number of repeats closes the texture at the seam. It scrolls one repeat every two seconds.
         real repetitions = perimeter / (height * 1.2f);
         long rounded = polygon_round_19f(repetitions);
         real texture_scale = (real)(rounded < 2 ? 2 : polygon_round_19f(repetitions)) / perimeter;

@@ -1,12 +1,13 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* VECTOR3D_COMPRESSION.CPP: unit vectors packed into 32 bits (11, 11 and 10 bits)
-   for the sound code */
+/* Packs a unit vector into 32 bits and unpacks it again. The directions in which sounds point are stored
+   this way. i takes the low 11 bits, j the next 11 and k the top 10. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
 
 real vector3f_normalize_get_length(vector3f *v);
 
+/* rounds by the mode of the floating point unit, not toward zero as a cast does */
 static __forceinline long float_to_int_nearest(real value)
 {
 	long result;
@@ -21,11 +22,13 @@ static __forceinline long float_to_int_nearest(real value)
 
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
+/* maps the range minimum..maximum to the whole numbers 0..maximum_value */
 static inline long quantize_real(real value, real minimum, real maximum, long maximum_value)
 {
 	return float_to_int_nearest((value - minimum) * ((real)maximum_value / (maximum - minimum)));
 }
 
+/* the reverse of quantize_real; both ends of the range come back exactly */
 static inline real dequantize_real(long value, real minimum, real maximum, long maximum_value)
 {
 	if (value == 0)
@@ -39,6 +42,7 @@ static inline real dequantize_real(long value, real minimum, real maximum, long 
 	return ((real)value * maximum + (real)(maximum_value - value) * minimum) * (1.0f / maximum_value);
 }
 
+// Packs the vector. Components outside -1..1 are clamped first.
 // @retail 0x188dd0
 dword vector3d_compress(vector3f const *vector)
 {
@@ -52,15 +56,17 @@ dword vector3d_compress(vector3f const *vector)
 	return (((qk << 11) | qj) << 11) | qi;
 }
 
-__forceinline real vector3d_dequantize_component(long arg_0, real arg_1, real arg_2, long arg_3)
+/* the same as dequantize_real, written this way to match the original's code */
+__forceinline real vector3d_dequantize_component(long value, real minimum, real maximum, long maximum_value)
 {
-    real local_0;
-    if (arg_0 == 0) local_0 = arg_1;
-    else if (arg_0 >= arg_3) local_0 = arg_2;
-    else local_0 = ((real)arg_0 * arg_2 + (real)(arg_3 - arg_0) * arg_1) * (1.0f / arg_3);
-    return local_0;
+    real result;
+    if (value == 0) result = minimum;
+    else if (value >= maximum_value) result = maximum;
+    else result = ((real)value * maximum + (real)(maximum_value - value) * minimum) * (1.0f / maximum_value);
+    return result;
 }
 
+// Unpacks a vector and makes it unit length again, because the rounding changes its length.
 // @retail 0x188ea0
 vector3f *vector3d_decompress(dword compressed, vector3f *vector)
 {

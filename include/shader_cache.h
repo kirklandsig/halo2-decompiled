@@ -1,3 +1,6 @@
+// The vertex shader cache tracks the program, stream layouts and buffers for each draw.
+// The graphics device only needs the parts that have changed since the last draw.
+
 #ifndef SHADER_CACHE_H
 #define SHADER_CACHE_H
 #include "base_definitions.h"
@@ -42,9 +45,8 @@ extern byte const g_vertex_stream_descriptor_table[63][21];
 void vertex_streams_reset(void *memory);
 void __stdcall vertex_shader_apply(void *memory);
 
-// Makes one of the immediate vertex formats the first stream's wanted
-// descriptor, marks the descriptors changed when it differs from the current
-// one, and applies the cache.
+// Immediate draws use the first stream's layout without binding a vertex buffer.
+// Resetting the streams also clears the layouts from the previous draw.
 PRIVATE __forceinline void select_immediate_descriptor(long format)
 {
 	byte const *descriptor = g_vertex_stream_descriptor_table[format];

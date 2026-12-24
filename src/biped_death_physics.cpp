@@ -1,7 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* BIPED_DEATH_PHYSICS.CPP: a biped's physics changes to mode 3 (biped_on_death calls it
-   when the biped lands or is knocked down); a biped that biped_is_airborne accepts also
-   clears the two flags after the physics state (+0x3f8, +0x3f9) */
+/* Changes a biped to the physics of a fallen body (mode 3), when it dies or is knocked down. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -16,7 +14,8 @@ struct s_biped_death_physics_header
 void character_physics_set_mode(void *state, long mode);
 bool biped_is_airborne(long object_index);
 
-// Switches to death physics and clears two ragdoll flags if the biped is airborne.
+// For an airborne biped, also clears the ticks on the ground (+0x3f8) and in contact (+0x3f9) of the ragdoll
+// state. The change of the mode has already cleared both.
 // @retail 0xe5790
 void biped_set_death_physics(long object_index)
 {

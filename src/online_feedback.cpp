@@ -1,8 +1,9 @@
 // @flags /O2 /Ob1 /Gr
-/* ONLINE_FEEDBACK.CPP: player feedback (online task type 22) and the new
-   content check (type 13) */
+/* Sends feedback about another player, asks the online service whether it has new content to download, and
+   walks through the downloaded content on the hard disk. */
 
 #include "base_definitions.h"
+ // the whole game has g_window_manager.music_and_content_status[4] as a field of the window manager
 #include "window_channels.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -10,9 +11,12 @@
 #include <wchar.h>
 #include "online_tasks.h"
 
-/* set when the new content check finds new content */
+/* set when the online service has new content; online_tasks.cpp does so when the check has finished */
 bool g_online_offering_has_unseen_downloads;
 
+// Sends feedback about the player with the given identifier through an online task (type 22). kind is an
+// index into types: 0 and 1 are praise, the others complaints. The task disposes of itself when it is done
+// (flag 8).
 // @retail 0x8d3d0
 void online_feedback_send(const XUID *xuid, DWORD controller_index, long kind)
 {
@@ -49,6 +53,7 @@ void online_feedback_send(const XUID *xuid, DWORD controller_index, long kind)
 	}
 }
 
+// Starts the online task (type 13) that asks for new content; the task or NONE.
 // @retail 0x8d4d0
 long online_offering_check_new_content(void)
 {
@@ -76,16 +81,18 @@ long online_offering_check_new_content(void)
 	return task_index;
 }
 
-/* ---- the downloaded content on the hard disk (XFindFirstContent) ---- */
+/* ---- the downloaded content on the hard disk ---- */
 
-/* one content package: its directory and display name (0x204 bytes) */
+/* one content package */
 struct s_content_item
 {
 	char directory[MAX_PATH];
 	wchar_t display_name[MAX_CONTENT_DISPLAY_NAME];
 };
 
-/* set when a content enumeration fails for any reason other than running out */
+/* set when the search for content fails for any reason but that there is none or no more; the main menu then
+   shows an error */
+
 
 // @retail 0x8d550
 void content_item_from_find_data(const XCONTENT_FIND_DATA *data, s_content_item *item)
@@ -97,6 +104,7 @@ void content_item_from_find_data(const XCONTENT_FIND_DATA *data, s_content_item 
 	display_name[MAX_CONTENT_DISPLAY_NAME - 1] = 0;
 }
 
+// Finds the first content package and a handle to go on with; false and no handle when there is none.
 // @retail 0x8d5a0
 bool content_find_first(s_content_item *item, HANDLE *find_handle)
 {
@@ -116,6 +124,7 @@ bool content_find_first(s_content_item *item, HANDLE *find_handle)
 	return true;
 }
 
+// Finds the next content package. When there is none it closes the handle and returns false.
 // @retail 0x8d620
 bool content_find_next(HANDLE find_handle, s_content_item *item)
 {

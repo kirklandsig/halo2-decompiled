@@ -1,22 +1,17 @@
 #ifndef SIMULATION_OBJECTS_H
 #define SIMULATION_OBJECTS_H
 
-/* SIMULATION_OBJECTS.H: the object type definition class hierarchy.
-
-   Retail has one 36-slot vtable per object type (turret entity definition at
-   0x452788, vehicle at 0x4520f0, and others at 0x452030 and 0x451f68).
-   A slot that several vtables share is a method of the base
-   class c_object_type_definition; a slot only one vtable holds is an
-   override in that type's class. The methods are defined in
-   simulation_object_entities.cpp (turret and the shared methods it holds),
-   simulation_vehicle_entity.cpp (vehicle and the shared methods it holds) and
-   simulation_object_definition_default.cpp (slot 32), each exactly once. */
+/* How the objects of the game are kept the same on all machines of a network game: the base class of the
+   entity types that stand for objects, the turret and vehicle types, and the records that all of them share.
+   The other types are in object_types_21_1.h, which also explains the numbered methods, and
+   object_types_21_2.h. */
 
 #include "base_definitions.h"
 #include "bitstream.h"
 
-
-/* the object, as seen by this code */
+/* The object fields read here. type is the kind of object, from 0 for a biped to 12 for a creature.
+   placement_source is 2 for an object that was made during the game. network_entity_index is the object's
+   simulation entity, or NONE, and is_body_depleted is set when the object is dead. */
 struct s_object_view
 {
 	long definition_index;
@@ -55,6 +50,7 @@ struct s_object_view
 	word flag15 : 1;
 };
 
+/* an entry of the object table; the first byte of type_and_cluster is the type */
 struct s_object_header
 {
 	byte unknown00[2];
@@ -63,9 +59,10 @@ struct s_object_header
 	s_object_view *object;
 };
 
-/* the per-entity creation info: the definition index, and an identifier at
-   +0x10 (10 bits of index and 4 bits of salt). The vehicle type keeps 0x20
-   bytes of data there instead. */
+/* The creation data of an entity. placement_index is the object's placement in the scenario, or NONE. From
+   +0x10 on it depends on the type. A turret has the identifier of the entity it is mounted on (10 bits of
+   index, and 4 bits of salt at the top). Vehicles and generic objects have the name of the model's variant
+   there, sent from vehicle_data as 0x20 bits. A projectile has its player, its target and two flags. */
 struct s_entity_info
 {
 	long placement_index;
@@ -83,7 +80,7 @@ struct s_entity_info
 	};
 };
 
-/* the entity: field 8 is the object index once created */
+/* an entity; object_index is NONE while its object does not exist on this machine */
 struct s_entity
 {
 	long entity_index;
@@ -95,6 +92,7 @@ struct s_entity
 	s_entity_info *info;
 };
 
+/* the creation data once more, as v26 fills it in */
 struct s_entity_state
 {
 	long placement_index;
@@ -108,12 +106,15 @@ struct s_entity_state
 	long variant_or_parent_index;
 };
 
+/* The state of an entity. It starts with s_object_state (simulation_object_changes.cpp); block is the
+   smoothed motion, and what belongs to the type alone follows. */
 struct s_entity_data
 {
 	byte unknown00[0x68];
 	long block[10];
 };
 
+/* an entity as v10 gets it; definition_index is the number of its type */
 struct s_creation_request
 {
 	long entity_index;
@@ -122,6 +123,8 @@ struct s_creation_request
 	long object_index;
 };
 
+/* The base of the entity types of objects. Its methods handle what all objects have in common, and a type
+   overrides those that differ for it. */
 class c_object_type_definition
 {
 public:
@@ -139,7 +142,7 @@ public:
 	virtual void v11(long a, long b, long c);
 	virtual void v12(long a, s_entity_info *info, long c, s_bitstream *stream);
 	virtual bool v13(long a, s_entity_info *info, s_bitstream *stream);
-	virtual bool v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8);
+	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
 	virtual bool v15(long a, long b, long c, long d, s_bitstream *stream);
 	virtual bool v16(long a, long b, long c);
 	virtual bool v17(long a, long b, long c);
@@ -163,7 +166,8 @@ public:
 	virtual void v35(long a, s_entity_data *data, long *block);
 };
 
-/* the turret simulation entity definition (vtable 0x452788) */
+/* a turret that is mounted on another object. v29 does not create it but finds it among the children of that
+   object, and v30 keeps it as long as it is mounted (vtable at 0x452788). */
 class c_turret_entity_definition : public c_object_type_definition
 {
 public:
@@ -179,7 +183,7 @@ public:
 	virtual bool v30(long index);
 };
 
-/* the vehicle object type (vtable 0x4520f0) */
+/* a vehicle, for which nearly all methods of the base are right (vtable at 0x4520f0) */
 class c_vehicle_type : public c_object_type_definition
 {
 public:
@@ -189,13 +193,16 @@ public:
 	virtual void v36(long a, long b, long c, long d) {}
 };
 
-/* the library routines the entity code calls; none are decompiled yet */
+/* The functions that the methods call. A state, a stream or flags that are passed as a long are addresses.
+   The parameters of simulation_object_write_update are, in order: whether it is a creation, the requested
+   flags, the flags written, the state, the stream, whether to keep the position inside the world, and the
+   number of bits to leave free. */
 struct s_z_initial_state;
 class c_object_type_definition;
 bool simulation_object_build_initial_state(s_entity_info const *info, s_z_initial_state *state, c_object_type_definition const *definition);
 bool simulation_object_read_update(long a, long b, s_bitstream *stream, c_object_type_definition const *definition);
-/* object_minimum_update_bits: the base of the update sizes of the object types, from their
-   update flags; the definition asking is passed but unused */
+/* The flags of the parts of an object that wait to be sent. object_minimum_update_bits gives the size of the
+   smallest of the common parts; it does not use the definition. */
 struct s_object_update_flags
 {
 	dword flags;
@@ -206,8 +213,7 @@ long simulation_object_collect_changes(long a, long b, long c, c_object_type_def
 long simulation_entity_get_object(long a);
 void simulation_object_state_take_over(c_object_type_definition const *definition, long a, long b, long c);
 struct s_relevance_observers;
-/* simulation_entities_get_relevance (src/simulation_relevance.cpp): how relevant the entities are to the
-   observers, from their distance and whether an observer faces them */
+/* how relevant the entities are to the observers, 0 to 1, by their distance and by who faces them */
 real simulation_entities_get_relevance(long count, long const *entity_indices, real maximum_distance,
 	s_relevance_observers const *observers, bool *exact);
 char *string_format_bounded(char *buffer, long size, const char *format, ...);

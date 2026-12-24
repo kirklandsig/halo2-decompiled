@@ -1,12 +1,13 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
-/* RECORDED_ANIMATION_EVENT_DECODER.CPP: recorded input direction controllers.
-   The readers of the single fields and recorded_animation_add_byte_angles are in
-   recorded_animation_control_fields.cpp. */
+/* The decoder of recorded animations in the current format. A recording starts with the control state of the
+   unit and goes on with events, each with a delay in ticks, that change single fields of it.
+   recorded_animation_control_fields.cpp has the readers of the single fields. */
 
 #include "base_definitions.h"
 #include "unit_recording_playback.h"
 #include "real_math_types.h"
 
+/* Angles are in thousandths of half a turn. */
 struct s_recorded_animation_angle_delta
 {
 	short yaw;
@@ -19,7 +20,8 @@ struct s_recorded_animation_angles
 	short pitch;
 };
 
-// Adds signed 16-bit changes to yaw and pitch and wraps yaw when it passes either limit.
+// Adds changes of 16 bits to a yaw and a pitch. A yaw that passes 1000 or -1000 is changed by half a turn, as
+// in recorded_animation_add_byte_angles.
 // @retail 0x29ed40
 PRIVATE void recorded_animation_add_short_angles(s_recorded_animation_angle_delta const *data, s_recorded_animation_angles *controller)
 {
@@ -42,7 +44,8 @@ PRIVATE void recorded_animation_decode_direction(vector3f *vector, s_recorded_an
 	vector->k = (real)sin(pitch);
 }
 
-// The callback table stores four stack arguments for each event handler.
+/* The angles of the three directions of the unit. Turn events change them, and the vectors in the control
+   state are computed from them. */
 struct s_recorded_animation_directions
 {
     s_recorded_animation_angles facing;
@@ -50,6 +53,7 @@ struct s_recorded_animation_directions
     s_recorded_animation_angles looking;
 };
 
+/* The control state of the unit with the fields used here. */
 struct playback_unit_control_view
 {
     byte fields[0x28];
@@ -59,6 +63,8 @@ struct playback_unit_control_view
     byte fields4c[0x30];
 };
 
+/* The first byte of an event. The upper six bits are the type. The lower two tell how the delay is stored: 0
+   no delay, 1 one tick, 2 in the next byte, 3 in the next two bytes. */
 struct s_recorded_animation_event_header
 {
     byte type_and_time;
@@ -66,7 +72,8 @@ struct s_recorded_animation_event_header
 
 void recorded_animation_add_byte_angles(const char *data, short *controller);
 
-// Applies byte deltas to the first selected direction and copies its angles and vector to the others.
+// Turns the unit by changes of one byte. The event types 7 to 14 are a mask from 0 to 7: 1 facing, 2 aiming,
+// 4 looking. The first selected direction is turned and the other selected ones become equal to it.
 // @retail 0x29edc0
 PRIVATE void __stdcall recorded_animation_on_byte_turn(s_recorded_animation_directions *controller,
     playback_unit_control_view *control, s_recorded_animation_event_header const *header, byte const **cursor)
@@ -118,7 +125,8 @@ PRIVATE void __stdcall recorded_animation_on_byte_turn(s_recorded_animation_dire
     *cursor += 2;
 }
 
-// Applies 16-bit deltas to the first selected direction and copies its angles and vector to the others.
+// Turns the unit by changes of two bytes. The event types 15 to 22 are the mask of
+// recorded_animation_on_byte_turn from 0 to 7.
 // @retail 0x29ef20
 PRIVATE void __stdcall recorded_animation_on_short_turn(s_recorded_animation_directions *controller,
     playback_unit_control_view *control, s_recorded_animation_event_header const *header, byte const **cursor)
@@ -180,7 +188,7 @@ void __stdcall recorded_animation_on_movement(long a, byte *dest, long c, real *
 typedef void (__stdcall *animation_event_handler)(s_recorded_animation_directions *,
     playback_unit_control_view *, s_recorded_animation_event_header const *, byte const **);
 
-// Retail event dispatch table: type is the header's upper six bits.
+// The handlers by event type. Type 1 marks the end of the recording.
 animation_event_handler const g_recorded_animation_event_handlers_table[24] =
 {
     NULL,
@@ -212,7 +220,7 @@ animation_event_handler const g_recorded_animation_event_handlers_table[24] =
 void recorded_animation_read_unit_control(playback_unit_control_view *control,
     byte const **cursor, byte version);
 
-// Reads the initial unit controls and the three pairs of direction angles from the current recording format.
+// Reads the control state and the three pairs of angles with which a recording starts.
 // @retail 0x29f080
 void __stdcall recorded_animation_read_initial_state(s_recorded_animation_directions *controller,
     playback_unit_control_view *control, byte const **cursor, byte version)
@@ -222,7 +230,8 @@ void __stdcall recorded_animation_read_initial_state(s_recorded_animation_direct
     *cursor += sizeof(s_recorded_animation_directions);
 }
 
-// Applies due events, subtracts their delays and returns false at the exact tick of the end marker.
+// Applies the events that are due and takes their delays off the remaining ticks. Returns false when the end
+// of the recording is reached, which is on the exact tick of the end marker.
 // @retail 0x29f0c0
 bool __stdcall recorded_animation_apply_due_events(s_recorded_animation_directions *controller,
     playback_unit_control_view *control, long *remaining_ticks, byte const **cursor)
@@ -267,7 +276,8 @@ bool __stdcall recorded_animation_apply_due_events(s_recorded_animation_directio
     return true;
 }
 
-// Retail's current-format codec pair; the legacy pair starts at g_recorded_animation_legacy_version.
+// The two functions for the current format, version 4. g_recorded_animation_legacy_version has those for the
+// older versions.
 extern s_recorded_animation_version const g_recorded_animation_current_version =
 {
     recorded_animation_read_initial_state,

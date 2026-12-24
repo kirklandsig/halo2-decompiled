@@ -1,8 +1,9 @@
+// @flags /O2 /arch:SSE /Gr
+// Havok builds a rigid body from a component's collision shape, pose and physical properties.
 #include "base_definitions.h"
 #include "havok_components.h"
 #include "havok_shape_extents.h"
 #include <new>
-// @flags /O2 /arch:SSE /Gr
 
 class c_havok_block_allocator
 {
@@ -11,7 +12,7 @@ public:
  virtual void slot1() = 0;
  virtual void slot2() = 0;
  virtual void slot3() = 0;
- virtual void *havok_shape_create_swept_child(long arg_0, long arg_1) = 0;
+ virtual void *havok_shape_create_swept_child(long size, long memory_class) = 0;
 };
 
 class c_havok_shape_type
@@ -77,7 +78,7 @@ public:
  long field_0;
  word allocation_size;
  byte field_6[0x9a];
- c_havok_rigid_body(const s_havok_body_description *arg_0);
+ c_havok_rigid_body(const s_havok_body_description *description);
 };
 
 struct s_havok_object_motion_flags
@@ -88,52 +89,57 @@ struct s_havok_object_motion_flags
  word field_c2 : 10;
 };
 
-// Builds a rigid body with its collision filter and optionally folds the shape transform into the body pose.
+// Fixed objects force motion mode 7. Layer 10 shares filter group 0x802 even if the layer changes to 2.
+// Other bodies use the object slot plus one as their filter group.
 // @retail 0x1d70d0
-c_havok_rigid_body *havok_component_create_rigid_body(s_havok_component *arg_0, s_havok_shape_wrapper *arg_1, bool arg_2, bool arg_3,
- const hkVector4 *arg_4, real arg_5, real arg_6, const hkRotation *arg_7, real arg_8, long arg_9,
- const hkTransform *arg_10, long arg_11, bool arg_12, real arg_13, real arg_14)
+c_havok_rigid_body *havok_component_create_rigid_body(s_havok_component *component, s_havok_shape_wrapper *shape, bool fold_transform, bool keep_tree,
+ const hkVector4 *mass_center, real surface_friction, real surface_restitution, const hkRotation *inertia, real mass, long motion_kind,
+ const hkTransform *pose, long collision_layer, bool override_layer, real linear_drag, real angular_drag)
 {
- const hkRotation *const *local_8 = &arg_7;
- volatile long *local_9 = &arg_9;
- long local_0 = (arg_0->object_index & 0xffff) + 1;
- s_havok_body_description local_1;
- c_component_rotation local_2;
- local_2.set(arg_10->m_rotation);
- byte *local_3 = *(byte **)(g_object_headers->data + (arg_0->object_index & 0xffff) * 12 + 8);
- if (TEST_FIELD_BIT(((s_havok_object_motion_flags *)local_3)->has_fixed_motion)) *local_9 = 7;
- if (arg_11 == 10) local_0 = 0x802;
- ((s_havok_rotation_quaternion *)&local_2)->havok_quaternion_normalize();
- local_1.local_center_of_mass = *arg_4;
- local_1.friction = arg_5;
- local_1.restitution = arg_6;
- local_1.rotational_inertia_matrix = **local_8;
- local_1.inertial_mass = arg_8;
- local_1.position = arg_10->m_translation;
- local_1.collision_shape = arg_1;
- local_1.dynamics_mode = (byte)*local_9;
- local_1.rotation = local_2;
- local_1.collision_filter = (local_0 << 16) | (arg_12 ? 2 : arg_11);
- local_1.linear_damping = arg_13;
- local_1.angular_damping = arg_14;
- if (!arg_3 && local_1.collision_shape->havok_shape_get_kind() == 0x13)
-  local_1.collision_shape = local_1.collision_shape->wrapped_shape;
- if (arg_2 && local_1.collision_shape->havok_shape_get_kind() == 0x15)
+ // The indirect accesses match the original's code.
+ const hkRotation *const *inertia_source = &inertia;
+ volatile long *motion_override = &motion_kind;
+ long filter_group = (component->object_index & 0xffff) + 1;
+ s_havok_body_description description;
+ c_component_rotation orientation;
+ orientation.set(pose->m_rotation);
+ byte *object = *(byte **)(g_object_headers->data + (component->object_index & 0xffff) * 12 + 8);
+ if (TEST_FIELD_BIT(((s_havok_object_motion_flags *)object)->has_fixed_motion)) *motion_override = 7;
+ if (collision_layer == 10) filter_group = 0x802;
+ ((s_havok_rotation_quaternion *)&orientation)->havok_quaternion_normalize();
+ description.local_center_of_mass = *mass_center;
+ description.friction = surface_friction;
+ description.restitution = surface_restitution;
+ description.rotational_inertia_matrix = **inertia_source;
+ description.inertial_mass = mass;
+ description.position = pose->m_translation;
+ description.collision_shape = shape;
+ description.dynamics_mode = (byte)*motion_override;
+ description.rotation = orientation;
+ description.collision_filter = (filter_group << 16) | (override_layer ? 2 : collision_layer);
+ description.linear_damping = linear_drag;
+ description.angular_damping = angular_drag;
+ // The model builder keeps the tree wrapper (0x13) for fixed and keyframed bodies.
+ if (!keep_tree && description.collision_shape->havok_shape_get_kind() == 0x13)
+  description.collision_shape = description.collision_shape->wrapped_shape;
+ // Folding the transform wrapper (0x15) into the pose puts the body in the child's frame.
+ // Bit 6 marks the saved inverse, which also converts the center of mass to that frame.
+ if (fold_transform && description.collision_shape->havok_shape_get_kind() == 0x15)
  {
-  s_havok_shape_wrapper *local_4 = local_1.collision_shape;
-  local_1.collision_shape = local_4->wrapped_shape;
-  s_extent_transform local_5;
-  local_5.compose((const s_extent_transform *)arg_10, (const s_extent_transform *)&local_4->local_transform);
-  local_1.position.m_quad = local_5.rows[3];
-  local_1.rotation.set(*(hkRotation *)&local_5);
-  ((s_havok_rotation_quaternion *)&local_1.rotation)->havok_quaternion_normalize();
-  arg_0->flags |= 0x40;
-  arg_0->transform.transform_set_to_inverse(local_4->local_transform);
-  c_transformed_point local_6;
-  local_6.transform(&arg_0->transform, &local_1.local_center_of_mass.m_quad);
-  local_1.local_center_of_mass.m_quad = local_6.value;
+  s_havok_shape_wrapper *wrapper = description.collision_shape;
+  description.collision_shape = wrapper->wrapped_shape;
+  s_extent_transform child_pose;
+  child_pose.compose((const s_extent_transform *)pose, (const s_extent_transform *)&wrapper->local_transform);
+  description.position.m_quad = child_pose.rows[3];
+  description.rotation.set(*(hkRotation *)&child_pose);
+  ((s_havok_rotation_quaternion *)&description.rotation)->havok_quaternion_normalize();
+  component->flags |= 0x40;
+  component->transform.transform_set_to_inverse(wrapper->local_transform);
+  c_transformed_point child_center;
+  child_center.transform(&component->transform, &description.local_center_of_mass.m_quad);
+  description.local_center_of_mass.m_quad = child_center.value;
  }
- c_havok_rigid_body *local_7 = (c_havok_rigid_body *)((c_havok_block_allocator *)g_havok_memory_allocator)->havok_shape_create_swept_child(0xa0, 0x28);
- local_7->allocation_size = 0xa0;
- return new (local_7) c_havok_rigid_body(&local_1);
+ c_havok_rigid_body *storage = (c_havok_rigid_body *)((c_havok_block_allocator *)g_havok_memory_allocator)->havok_shape_create_swept_child(0xa0, 0x28);
+ storage->allocation_size = 0xa0;
+ return new (storage) c_havok_rigid_body(&description);
 }

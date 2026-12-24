@@ -1,10 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
+/* Chooses which permutation (variation) of a pitch range a sound plays next. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "sound_permutation_timing.h"
 
 struct s_animation_ref;
 
+/* A pitch range of a sound (s_permutation_set), as the accessors of sound_permutation_selection.cpp take it:
+   a is the permutation played last and b the pending one. s_animation_ref is the sound's definition. */
 struct s_animation_state
 {
 	byte unknown00[4];
@@ -26,8 +30,8 @@ void sound_permutation_set_used_mask(s_packed_value *value, s_animation_ref *ref
 short sound_choose_unused_permutation(s_set_ref *ref, short offset, dword *used_mask, short previous,
 	dword *seed, bool *all_used, bool mirror);
 
-/* picks a permutation for a set: the pending one if there is one, else a new one
-   from the unused mask, which it then stores back */
+/* Gives the pending permutation if there is one, which is one that was chosen before but was not loaded in
+   time (sound_playbacks_assign_voices). Else chooses one that was not used yet and marks it as used. */
 // @retail 0x219070
 short sound_pitch_range_next_permutation(short set_index, s_sound_definition const *definition)
 {

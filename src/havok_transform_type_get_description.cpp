@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): copying an object's description out,
-// as a free function.
+// The type descriptor uses this callback to copy the user value, child and placement from a transform shape.
+
 #include <xmmintrin.h>
 #include "havok_shape_extents.h"
 
@@ -24,7 +24,7 @@ public:
 	virtual void slot3() = 0;
 	virtual void slot4() = 0;
 	virtual void slot5() = 0;
-	virtual void slot6(s_extent_transform const *transform, long arg_1, long arg_2) = 0;
+	virtual void slot6(s_extent_transform const *transform, long tolerance, long bounds) = 0;
 };
 
 class c_havok_transform_shape_view
@@ -38,10 +38,9 @@ public:
 	__m128 field_40;
 
 	void havok_transform_shape_get_description(s_havok_transform_shape_values *out) const;
-	void havok_transform_shape_get_bounds(s_extent_transform const *transform, long arg_1, long arg_2);
+	void havok_transform_shape_get_bounds(s_extent_transform const *transform, long tolerance, long bounds);
 };
 
-// Copies the description of a transformed shape out, as an operation of its type descriptor.
 // @retail 0x2df4a0
 void __cdecl havok_transform_type_get_description(c_havok_transform_shape_view const *object, s_havok_transform_shape_values *out)
 {

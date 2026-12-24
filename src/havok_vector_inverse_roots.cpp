@@ -1,10 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): replacing x, y and z with the
-// reciprocals of their square roots, and clearing w.
+// The box overlap test uses reciprocal lengths to scale separations along the cross products of box edges.
 #include <math.h>
 #include <string.h>
 
-// Adds a small epsilon to x, y and z, replaces each with its reciprocal square root and clears w.
+// Each of x, y and z holds a squared length. Adding single-precision epsilon keeps the reciprocal
+// square root finite even for parallel edges. The fourth component is cleared.
 // @retail 0x305940
 void __cdecl havok_vector_inverse_sqrt_xyz(float *vector)
 {

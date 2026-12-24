@@ -1,4 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
+// Cloths: grids of up to 128 vertices that hang from markers of an object and move with it, pulled by gravity
+// and the wind. They are one of the widget types an object can have. cloth_pool.cpp has their pool.
+
 #include "shader_storage.h"
 #include "view_context_storage.h"
 #include "base_definitions.h"
@@ -14,8 +17,11 @@
 #include <math.h>
 #include <xtl.h>
 
+// A vertex has no velocity: it is the way from previous to position.
 struct s_surface_vertex { point3f position, previous; vector3f normal; };
 struct s_surface_attachment { short vertex, marker, unknown4; };
+// A cloth. origin and speed are those of its object in the last update, pinned has a bit for each vertex that
+// is held by a marker, and an attachment names such a vertex and the marker's index.
 struct s_surface_record
 {
 	short salt, unknown2;
@@ -29,7 +35,9 @@ struct s_surface_record
 	short attachment_count, unknown1256;
 };
 struct s_surface_rest_vertex { point3f position; real u, v; };
+// Two vertices that are held at a distance from each other.
 struct s_surface_link { long unknown0; long a : 16, b : 16; real length; long unknownc; };
+// The definition of a cloth. Bit 1 of flags sorts the markers along x instead of z.
 struct s_surface_definition
 {
 	word flags, unknown2;
@@ -65,6 +73,7 @@ static inline s_surface_object_header *surface_object_header(long index)
 	return (s_surface_object_header *)(g_object_headers->data + (index & 0xffff) * 12);
 }
 
+// Scales the horizontal part of a vector to length 1 and returns its old length, or 0 if it is almost zero.
 static inline real surface_normalize_horizontal(vector3f *v)
 {
 	real length = (real)sqrt(v->i*v->i + v->j*v->j);
@@ -99,7 +108,8 @@ void cloth_move_vertices(long);
 void __stdcall cloth_reset_to_rest_shape(long);
 void cloth_delete_if_owner_dead(long);
 
-// Moves every cloth on by a tick and deletes those of bipeds that have long been dead.
+// Moves every cloth on by a step, without regard to the elapsed time, and deletes those of objects that have
+// long been dead.
 // @retail 0x1168a0
 void __stdcall cloths_update(real elapsed)
 {
@@ -142,7 +152,7 @@ long __stdcall cloth_new(long tag_index, long object_index)
 	return result;
 }
 
-// Deletes the cloth of a biped that has been dead and not updated for ten seconds.
+// Deletes a cloth when its object is dead and has not moved in the physics for ten seconds.
 // @retail 0x117080
 void cloth_delete_if_owner_dead(long index)
 {
@@ -157,7 +167,7 @@ void cloth_delete_if_owner_dead(long index)
 	}
 }
 
-// Tells whether to draw a cloth: not when the viewing player wears it and sees in first person.
+// Tells whether to draw a cloth. It is not drawn in the first person view of the player whose unit wears it.
 // @retail 0x117100
 bool cloth_is_visible(long index)
 {
@@ -179,7 +189,9 @@ bool cloth_is_visible(long index)
 	return result;
 }
 
-// Spreads the markers of the object, sorted along one axis, over the first column of a cloth.
+// Pairs the markers of the object, at most six and sorted along an axis, with vertices spread evenly over the
+// first column of the cloth. False if the object has no such marker. The original gives only the first four
+// markers their own index, so a fifth or sixth one is taken for the first.
 // @retail 0x1171a0
 bool cloth_choose_attachments(long index)
 {
@@ -220,7 +232,7 @@ bool cloth_choose_attachments(long index)
 	return record->attachment_count > 0;
 }
 
-// Puts the rest shape of a new cloth at its object and lets it settle for a few steps.
+// Puts the rest shape of a new cloth at its object and lets it settle for five steps. False without a marker.
 // @retail 0x1173e0
 bool cloth_place_on_object(long object_index, long index)
 {
@@ -245,7 +257,8 @@ bool cloth_place_on_object(long object_index, long index)
 	return result;
 }
 
-// Computes the normal of each vertex of a cloth from the triangles around it.
+// Computes the normal of each vertex of a cloth from the triangles around it. The normals of the last tick
+// are not cleared first, so they still count a little.
 // @retail 0x117510
 void cloth_update_normals(long index)
 {
@@ -263,7 +276,7 @@ void cloth_update_normals(long index)
 		vector3d_from_points3d(&a->position, &b->position, &v);
 		vector3d_from_points3d(&a->position, &c->position, &u);
 		cross3f(&v, &u, &normal);
-		real length = normalize3d(&normal);   // unused in this build; retail's code needs the named result
+		real length = normalize3d(&normal);   // not used, but needed to match the original's code
 		vector3f_add(&a->normal, &normal, &a->normal);
 		vector3f_add(&b->normal, &normal, &b->normal);
 		vector3f_add(&c->normal, &normal, &c->normal);
@@ -272,7 +285,10 @@ void cloth_update_normals(long index)
 		if (normalize3d(&record->vertices[i].normal) == 0.0f) record->vertices[i].normal = *g_real_math_forward3d;
 }
 
-// Pulls the linked vertices of a cloth back to their rest distance, in more passes at higher speed.
+// Pulls the linked vertices of a cloth toward their rest distance, in 1 to 15 passes, more at a higher speed
+// of the object. Both vertices of a link move, or twice as far the one that is not pinned. The length comes
+// from halving the bits of its square, a rough square root. A correction of more than 2 units means that the
+// cloth is out of control: it goes back to its rest shape and the pass does not count.
 // @retail 0x117790
 void __stdcall cloth_solve_links(long index)
 {
@@ -319,7 +335,8 @@ void __stdcall cloth_solve_links(long index)
 	}
 }
 
-// Moves a cloth along with its object and pins its attached vertices to the object's markers.
+// Pins the attached vertices of a cloth to the markers of its object, and notes the object's place and speed.
+// After a jump of more than 0.4 units the whole cloth moves along and loses its own movement.
 // @retail 0x117a80
 void cloth_follow_object(long index)
 {
@@ -377,10 +394,12 @@ void vector3f_limit_steepness(vector3f const *input, vector3f *output, real angl
 }
 
 vector3f *random_unit_vector(dword *seed, vector3f *result);
-long game_time_clock_tick_count(void); /* src/game_time_and_random.cpp */
+long game_time_clock_tick_count(void);
 
-// The turn about the random axis is written out here. The two copies of the cosine, the order of the two-step cross terms and
-// the axis read partly through random_unit_vector's result are match-only.
+// Gives the wind on a cloth. All cloths share its direction, which turns about a random axis by up to 0.15
+// radians once a frame and stays at least 20 degrees away from straight up and down, and its strength, which
+// waves slowly with the time. The definition scales the result.
+// The turn is written out here in a strange order to match the original's code.
 // @retail 0x117dd0
 void cloth_get_wind(long index, vector3f *wind)
 {
@@ -410,8 +429,7 @@ void cloth_get_wind(long index, vector3f *wind)
 		g_cloth_wind_direction.j = g_cloth_wind_direction.j * cosine + projection * unit->j - cross_j * sine;
 		g_cloth_wind_direction.k = g_cloth_wind_direction.k * cosine + projection * unit->k - cross_k * sine;
 		vector3f_limit_steepness(&g_cloth_wind_direction, &g_cloth_wind_direction, 0.34906584f);
-		/* retail reloads the frame count after the call, as for an address-taken global (fade_list_update_entries,
-   particle_location_create) */
+		/* Read this way to match the original's code. */
 		g_cloth_wind_last_frame = *(dword const *)&g_render_frame_number;
 	}
 	real wave = (real)((cos((real)(time * 0.001)) * cos(time * 0.0006f) + (real)sin((real)(time * 0.005))) * cos(time * 0.0001f)) * 0.01f;
@@ -421,7 +439,10 @@ void cloth_get_wind(long index, vector3f *wind)
 	double strength = (fabs(g_cloth_wind_strength) + 0.0075f) * definition->wind_scale * 0.08000000566244125f;
 	wind->i = (real)(g_cloth_wind_direction.i * strength); wind->j = (real)(g_cloth_wind_direction.j * strength); wind->k = (real)(g_cloth_wind_direction.k * strength);
 }
-// Moves the loose vertices of a cloth by their speed, gravity and the wind.
+
+// Moves the loose vertices of a cloth by their own speed, less the damping, by gravity and by the wind.
+// tangent_drag takes away that share of the wind that blows along the surface. At an object speed of at least
+// 1.5 the vertices lose their own movement, so only the links pull the cloth along.
 // @retail 0x118140
 void cloth_move_vertices(long index)
 {
@@ -493,9 +514,9 @@ extern s_record_pool *g_object_lighting_cache_pool;
 long __stdcall object_cached_state_acquire(long);
 void texture_stages_apply();
 byte *g_render_globals_definition;
-// Render-state storage read by the two external state helpers.
-// Attribute pairs terminated by 255, as consumed by the retail state helper.
 
+/* c_particle_tag_interface (effects.h), of which only particle_get_material_parameters is used here. It gives
+   for a particle what the tag of another material points to at +0x24. */
 class c_surface_reference_view
 {
 public:
@@ -510,7 +531,9 @@ public:
 static inline byte *surface_tag(long index) { return g_tag_instances[index & 0xffff].bytes; }
 static inline byte *surface_pointer(byte *base, long offset) { return *(byte **)(base + offset); }
 
-// Draws both sides of a cloth with one pass of its material.
+// Draws both sides of a cloth with one pass of its material, the back with the normals turned around. A cloth
+// without a material uses the default one of the globals. The two tag groups tested are those of the
+// particles.
 // @retail 0x116b00
 void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long variant, long pass, long index, void *context)
 {
@@ -531,8 +554,6 @@ void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long var
 	if (kind == 0x5052544d || kind == 0x70727433)
 	{
 		c_particle_tag_interface *provider = particle_get_tag_interface(material_index);
-		// This slot returns a tag-reference pointer in retail. The existing
-		// interface leaves this slot untyped; keep its public declaration.
 		reference = ((c_surface_reference_view *)provider)->reference();
 	}
 	else reference = surface_pointer(surface_tag(material_index), 0x24);

@@ -1,19 +1,18 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a ray cast against a container of
-// parts: every part (or every part a filter on the ray accepts) is cast
-// against, and each hit records the part's key; bracketed by two marks in the
-// timing stream.
+// A ray cast against a shape collection shares one hit record among all children the filter accepts.
+// Timing marks bracket the whole cast.
+
 #include "havok_timer_marks.h"
 #include "havok_shape_collection.h"
 
-// what a cast fills in; the key of the part hit at +0x10
+// The hit record stores the child key at offset 0x10.
 struct s_havok_collection_ray_hit
 {
 	char unknown0[0x10];
 	long key;
 };
 
-// Casts a ray against eligible children and records the key of the child that updates the hit.
+// The cast continues after a hit. The key identifies the last child to update the record.
 // @retail 0x2fbb70
 c_havok_ray_test_result c_havok_shape_collection::havok_collection_cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const
 {

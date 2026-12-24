@@ -1,9 +1,11 @@
+// A segment cast finds where the segment first enters a sphere centred on the local origin.
+// The entry fraction includes zero and excludes one. A tangent counts as a miss.
 #ifndef HAVOK_SPHERE_CAST_H
 #define HAVOK_SPHERE_CAST_H
 #include <stddef.h>
 #include <xmmintrin.h>
 
-// The one-byte cast answer, returned through a hidden result pointer.
+// The cast returns its one-byte result through a hidden pointer.
 struct s_havok_sphere_cast_answer
 {
 	char value;
@@ -23,9 +25,7 @@ struct s_havok_sphere_ray_hit
 	float fraction;
 };
 
-// The public cast entry point's sphere prefix. Constructor and virtual
-// interfaces keep their existing public models; this view does not emit
-// a replacement vtable or redefine their classes.
+// The cast needs only the start of the sphere object through its radius.
 class c_havok_sphere_cast_view
 {
 public:

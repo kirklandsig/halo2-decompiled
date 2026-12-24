@@ -1,13 +1,15 @@
+// @flags /O2 /Ob1 /arch:SSE /Gr
+// Moving the emitters of a particle location along with the effect they belong to.
+
 #include "base_definitions.h"
 #include "effects.h"
-
-// @flags /O2 /Ob1 /arch:SSE /Gr
 
 struct s_particle_emitter_offsets;
 struct s_particle_emitter_frame;
 
 void particle_emitter_set_transform(s_particle_emitter_offsets *object, s_particle_emitter_frame *frame, transform4x3f const *source);
 
+/* a particle location; flags is not 0 when it belongs to a first person model */
 struct s_particle_location_frame_view
 {
 	short salt;
@@ -16,6 +18,7 @@ struct s_particle_location_frame_view
 	long first_emitter_index;
 };
 
+/* a particle system definition, as far as its emitters (0xb8 bytes each) */
 struct s_particle_emitter_table
 {
 	byte unknown00[0x30];
@@ -30,7 +33,9 @@ struct s_particle_emitter_link
 	byte unknown0c[0x4c - 0xc];
 };
 
-/* Updates the transforms of a location's chained particle emitters. */
+/* Gives every emitter of a location its new place from the transform and from the offset and angles of its
+   definition. The emitters are in the order of the definitions. field_b4 is true for a location on a first
+   person model. No particles are spawned here. */
 // @retail 0x248c60
 void particle_location_move_emitters(s_particle_location_datum *particle_location, s_particle_system_datum *particle_system,
 	transform4x3f const *matrix, bool field_b4)

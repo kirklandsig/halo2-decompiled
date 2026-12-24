@@ -1,11 +1,14 @@
+// @flags /O2 /arch:SSE /Gr
+// The launch of a creature that an effect has spawned.
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
-// @flags /O2 /arch:SSE /Gr
 
 struct s_swarm_spawn_slot;
 extern s_swarm_spawn_slot *g_swarm_spawn_slots;
 
+// The two speeds of a spawn slot.
 struct s_swarm_spawn_speed_range
 {
 	byte field_0[0x40];
@@ -14,6 +17,7 @@ struct s_swarm_spawn_speed_range
 	byte field_48[8];
 };
 
+// The object fields read here. nodes_offset is the offset of the node matrices in the object.
 struct s_swarm_launch_object
 {
 	byte field_0[0x14];
@@ -37,45 +41,48 @@ void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 void object_wake_with_parents(long object_index);
 void object_request_late_update(long object_index);
 
-__forceinline void swarm_rotate_launch_direction(transform4x3f const *arg_0, vector3f const *arg_1, vector3f *arg_2)
+// Turns a direction by the rotation of a matrix, without its scale.
+__forceinline void swarm_rotate_launch_direction(transform4x3f const *matrix, vector3f const *direction, vector3f *result)
 {
-	real local_0 = arg_1->i;
-	real local_1 = arg_1->j;
-	real local_2 = arg_1->k;
-	arg_2->i = arg_0->up.i * local_2 + arg_0->left.i * local_1 + arg_0->forward.i * local_0;
-	arg_2->j = arg_0->up.j * local_2 + arg_0->left.j * local_1 + arg_0->forward.j * local_0;
-	arg_2->k = arg_0->up.k * local_2 + arg_0->left.k * local_1 + arg_0->forward.k * local_0;
+	real x = direction->i;
+	real y = direction->j;
+	real z = direction->k;
+	result->i = matrix->up.i * z + matrix->left.i * y + matrix->forward.i * x;
+	result->j = matrix->up.j * z + matrix->left.j * y + matrix->forward.j * x;
+	result->k = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x;
 }
 
-// Sets the launch velocity on the object and its physics bodies and wakes it if the speed exceeds 0.01.
+// Gives a creature a velocity straight ahead, at a random speed between the two of its spawn slot. The
+// forward vector of an object with a parent is relative to the parent's node. At a speed above 0.01 the
+// object is woken.
 // @retail 0x2909b0
-void swarm_launch_spawned_creature(short arg_0, long arg_1)
+void swarm_launch_spawned_creature(short slot_index, long object_index)
 {
-	s_swarm_spawn_speed_range *local_0 = &((s_swarm_spawn_speed_range *)g_swarm_spawn_slots)[arg_0];
-	s_swarm_launch_object_header *local_1 = (s_swarm_launch_object_header *)g_object_headers->data;
-	s_swarm_launch_object *local_2 = local_1[arg_1 & 0xffff].instance;
-	vector3f local_3;
-	if (local_2->parent_index == NONE)
-		local_3 = local_2->forward;
+	s_swarm_spawn_speed_range *slot = &((s_swarm_spawn_speed_range *)g_swarm_spawn_slots)[slot_index];
+	s_swarm_launch_object_header *headers = (s_swarm_launch_object_header *)g_object_headers->data;
+	s_swarm_launch_object *object = headers[object_index & 0xffff].instance;
+	vector3f velocity;
+	if (object->parent_index == NONE)
+		velocity = object->forward;
 	else
 	{
-		s_swarm_launch_object *local_4 = local_1[local_2->parent_index & 0xffff].instance;
-		transform4x3f *local_5 = (transform4x3f *)((byte *)local_4 + local_4->nodes_offset) + local_2->parent_node_index;
-		swarm_rotate_launch_direction(local_5, &local_2->forward, &local_3);
+		s_swarm_launch_object *parent = headers[object->parent_index & 0xffff].instance;
+		transform4x3f *node_matrix = (transform4x3f *)((byte *)parent + parent->nodes_offset) + object->parent_node_index;
+		swarm_rotate_launch_direction(node_matrix, &object->forward, &velocity);
 	}
-	real local_6 = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, local_0->minimum_launch_speed, local_0->maximum_launch_speed);
-	local_3.i *= local_6;
-	local_3.j *= local_6;
-	local_3.k *= local_6;
-	object_store_velocities(arg_1, &local_3, NULL, false);
-	havok_object_set_velocity(arg_1, &local_3, NULL, 1);
-	real local_7 = local_3.k * local_3.k;
-	local_7 += local_3.j * local_3.j;
-	local_7 += local_3.i * local_3.i;
-	if (local_7 > 0.0001f)
+	real speed = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, slot->minimum_launch_speed, slot->maximum_launch_speed);
+	velocity.i *= speed;
+	velocity.j *= speed;
+	velocity.k *= speed;
+	object_store_velocities(object_index, &velocity, NULL, false);
+	havok_object_set_velocity(object_index, &velocity, NULL, 1);
+	real speed_squared = velocity.k * velocity.k;
+	speed_squared += velocity.j * velocity.j;
+	speed_squared += velocity.i * velocity.i;
+	if (speed_squared > 0.0001f)
 	{
-		object_set_physics_at_rest(arg_1, false);
-		object_wake_with_parents(arg_1);
-		object_request_late_update(arg_1);
+		object_set_physics_at_rest(object_index, false);
+		object_wake_with_parents(object_index);
+		object_request_late_update(object_index);
 	}
 }

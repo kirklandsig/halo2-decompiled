@@ -1,11 +1,15 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* ANIMATION_BLEND_COUNTER.CPP */
+/* The counter that times the blend from one animation pose to the next: it runs for a number of game ticks,
+   and its position gives the weight with which the nodes of two poses are mixed. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "globals.h"
 #include "real_math_types.h"
 
+/* A blend of count ticks. value goes up to count, or down to 0, by one each tick, and curve_type shapes the
+   weight that it gives (animation_blend_get_weight). Bit 0 of flag means up, bit 1 finished. A count of 0
+   means that there is no blend. */
 struct s_blend_counter
 {
 	char value;
@@ -13,17 +17,20 @@ struct s_blend_counter
 	char curve_type;
 	byte flag;
 };
+
+/* Written this way to match the original's code. */
 #pragma optimize("p", on)
-PRIVATE __forceinline real animation_blend_tick_fraction(real arg_0, real arg_1)
+PRIVATE __forceinline real animation_blend_tick_fraction(real value, real count)
 {
- return arg_0 / arg_1;
+ return value / count;
 }
 #pragma optimize("", on)
 
-
 static __forceinline long real_to_long(real value);
 
-// Sets the blend direction and duration in seconds, rescaling any existing progress to the new tick count.
+// Starts a blend of x seconds, upward if flag is set. One that is under way keeps its progress, scaled to the
+// new length, and goes on unchanged if direction and length are the same. The count is one less than the
+// number of ticks, at most 126, so a blend of one tick or less ends at once.
 // @retail 0x1d9240
 void animation_blend_counter_set(s_blend_counter *p, char flag, real x)
 {
@@ -79,8 +86,7 @@ void animation_blend_counter_set(s_blend_counter *p, char flag, real x)
 	}
 }
 
-/* advances the counter one tick towards its end (up when flag bit 0 is set,
-   down otherwise); false once it has finished */
+/* Moves the counter one tick toward its end; false if there is no blend or it has finished before. */
 // @retail 0x1d9320
 bool animation_blend_counter_advance(s_blend_counter *p)
 {
@@ -111,34 +117,32 @@ bool animation_blend_counter_advance(s_blend_counter *p)
 	return result;
 }
 
-/* the seconds the counter has left to run */
 // @retail 0x1d9430
 real animation_blend_seconds_remaining(s_blend_counter const *p)
 {
-	long local_0 = 0;
+	long remaining_ticks = 0;
 	real result = 0.0f;
 
 	if (p->count)
 	{
 		if (p->flag & 1)
 		{
-			local_0 = p->count - p->value;
+			remaining_ticks = p->count - p->value;
 		}
 		else
 		{
-			local_0 = p->value;
+			remaining_ticks = p->value;
 		}
-		result = (real)local_0 * g_game_time_globals->rate;
+		result = (real)remaining_ticks * g_game_time_globals->rate;
 	}
 	return result;
 }
 
 #define PIN(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
 
-/* 6t^5 - 15t^4 + 10t^3, clamped to [0, 1] */
 __declspec(noinline) inline real animation_blend_quintic_curve(real t);
 
-// Evaluates the quintic smoothstep polynomial and clamps the result to the unit interval.
+// Eases t in and out: 6t^5 - 15t^4 + 10t^3, clamped to [0, 1].
 // @retail 0x1d9670
 inline real animation_blend_quintic_curve(real t)
 {
@@ -151,8 +155,8 @@ inline real animation_blend_quintic_curve(real t)
 
 real smoothstep(real t);
 
-/* the counter's position through its curve: value / count shaped by the
-   counter's curve type, clamped to [0, 1] */
+/* The weight of the blend: value / count shaped by curve_type and clamped to [0, 1]. The types 1 and 2 ease
+   in and out (cubic and quintic), 3 and 4 only out (quadratic and cubic); any other is linear. */
 // @retail 0x1d9370
 real animation_blend_get_weight(s_blend_counter const *p)
 {
@@ -200,9 +204,8 @@ struct s_blend_orientation
 	real scale;
 };
 
-/* blends the nodes in the mask (all of them without one) from the targets
-   towards the orientations by the counter's position, renormalizing the
-   quaternions */
+/* Blends the nodes in the mask, or all of them without one, from targets toward orientations by the counter's
+   weight. The result replaces orientations, with its quaternions normalized again. */
 // @retail 0x1d9470
 void animation_blend_node_orientations(s_blend_counter const *p, long count, dword const *mask, s_blend_orientation const *targets, s_blend_orientation *orientations)
 {

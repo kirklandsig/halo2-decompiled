@@ -1,3 +1,6 @@
+/* The search for the visible parts of an entry of the visible geometry list: the geometry data of an entry,
+   and the lists that the search through its tree of parts fills in. */
+
 #ifndef VISIBLE_GEOMETRY_FRUSTUMS_H
 #define VISIBLE_GEOMETRY_FRUSTUMS_H
 
@@ -10,6 +13,7 @@ struct s_render_object_header
 	long *object;
 };
 
+/* what the search found, as visible_geometry_mark_subparts and visible_geometry_mark_parts take it */
 struct s_geometry_visibility_list
 {
 	dword *indices;
@@ -24,6 +28,8 @@ struct s_visibility_plane_query
     long count;
     plane3f *planes;
 };
+/* a list that the search fills in; the top bit of capacity is set while indices is storage of the caller's
+   own */
 struct s_visibility_query_list
 {
     dword *indices;
@@ -31,7 +37,8 @@ struct s_visibility_query_list
     long capacity;
 };
 
-/* frees a list's indices unless they are its own storage (the capacity's top bit set) */
+/* Frees the indices of a list, if they are not the caller's own storage. The allocator's function that is
+   called allocate here frees them. */
 PRIVATE __forceinline void release_visibility_list(s_visibility_query_list *list)
 {
     if (!(list->capacity & 0x80000000))
@@ -56,9 +63,8 @@ struct s_visibility_query_workspace
     };
 };
 
-
-/* the geometry data of a visible entry; shared by visible_geometry_mark_subparts, visible_geometry_mark_parts,
-   render_queue_add_visible_part and visible_entry_mark_parts_in_frustums */
+/* Returns the geometry data of an entry by its index: of a section of its model, of a cluster or, with render
+   flag 0x1000, of an instance. NULL if it is not loaded. */
 PRIVATE __forceinline byte *visible_entry_geometry(long index)
 {
 	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[index];
@@ -87,9 +93,8 @@ PRIVATE __forceinline byte *visible_entry_geometry(long index)
 	return data;
 }
 
-/* the geometry of an entry, as one result; entry_flags is the entry's first word,
-   which every caller has already read; shared by visible_entries_queue_parts,
-   visible_entry_mark_parts_in_sphere and visible_part_draw_record */
+/* The same for an entry whose render flags the caller has read already. There are two versions to match the
+   original's code. */
 PRIVATE __forceinline byte *visible_entry_geometry(s_visible_geometry_entry *entry, dword entry_flags)
 {
 	byte *data;

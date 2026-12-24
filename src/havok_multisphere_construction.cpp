@@ -1,10 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an object holding a copy of a list of
-// points, built from its description, and a triangle's description out as a
-// free function.
+// An allocated sphere set copies its spheres from a description and uses the same bounds and
+// ray tests as a sphere set in a physics model. This file also provides the triangle description callback.
+
 #include "allocated_primitive_shapes.h"
 
-// Stores up to eight sphere centers and radii in a single allocated collision shape.
+// The description supplies at most eight spheres. The constructor trusts its count.
 // @retail 0x2fca10
 c_havok_allocated_sphere_set::c_havok_allocated_sphere_set(s_havok_sphere_set_info const &info) : c_havok_shape_base(info)
 {
@@ -23,7 +23,7 @@ public:
 	void havok_triangle_export_description(s_havok_triangle_description *out) const;
 };
 
-// Copies the user value, radius and vertices of a triangle into its description.
+// The triangle description includes the user value, radius and all three vertices.
 // @retail 0x2fca60
 void __cdecl havok_triangle_type_get_description(c_havok_triangle_description_source const *object, s_havok_triangle_description *out)
 {

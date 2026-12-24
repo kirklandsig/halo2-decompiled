@@ -1,4 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
+// Antennas: flexible chains of nodes that hang from a marker of an object and swing as it moves. They are one
+// of the widget types an object can have (g_object_widget_type_table calls these functions).
+
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
@@ -11,7 +14,7 @@
 #include "axis_rotation.h"
 #include <math.h>
 
-// Layouts follow the pool and tag accesses in the retail callback group.
+// texture_scale fits the sprite of a segment to its length; it is 0 without a bitmap.
 struct s_chain_node
 {
 	point3f position;
@@ -21,6 +24,8 @@ struct s_chain_node
 	short unknown1e;
 };
 
+// An antenna. It has a node for each segment of its definition and one for the tip. A fixed one, with fewer
+// than two segments, does not swing. idle_ticks counts the ticks since antenna_catch_up was called for it.
 struct s_chain_record
 {
 	short salt;
@@ -108,14 +113,13 @@ void __stdcall antennas_activate()
 	record_pool_release_all(g_antennas);
 }
 
-// Marks the antenna pool as not valid.
 // @retail 0x115d70
 void __stdcall antennas_deactivate()
 {
 	g_antennas->valid = 0;
 }
 
-// Forgets the antenna pool.
+// Lets go of the antenna pool without freeing it.
 // @retail 0x115d80
 void __stdcall antennas_pool_forget()
 {
@@ -123,7 +127,8 @@ void __stdcall antennas_pool_forget()
 		g_antennas = 0;
 }
 
-// Creates an antenna on an object, with its nodes laid out along the segments of its definition.
+// Creates an antenna on an object, with its nodes in the rest shape of its definition. It starts at the
+// origin of the world, and antenna_follow_marker takes it to its object. Returns NONE if the pool is full.
 // @retail 0x115da0
 long __stdcall antenna_chain_create(long tag_index, long object_index)
 {
@@ -186,7 +191,8 @@ void __stdcall antenna_chain_release(long index)
 	record_pool_release(g_antennas, index);
 }
 
-// Runs three steps for an antenna that was not updated for a while, and marks it as in use.
+// Marks an antenna as in use. One that has stood still for more than five ticks first gets three steps of a
+// twentieth of a second, so that it does not start from its old shape.
 // @retail 0x116010
 void __stdcall antenna_catch_up(long unused, long index)
 {
@@ -204,14 +210,12 @@ void __stdcall antenna_catch_up(long unused, long index)
 	}
 }
 
-// Retail submits the empty ret-8 body at 0x24dc50. The same body is already
-// represented by a virtual method elsewhere; this ordinary callback needs
-// the two-argument function-pointer form used by the submission queue.
+// The callback that antenna_queue_draw gives to the queue. It is empty, so this file draws no antenna.
 PRIVATE void __stdcall chain_draw_empty(long, long)
 {
 }
 
-// Queues an antenna for sorted drawing at the place where it is attached.
+// Queues an antenna for sorted drawing at the place where it is attached, in render group 0 only.
 // @retail 0x116080
 void __stdcall antenna_queue_draw(short mode, long index)
 {
@@ -222,7 +226,8 @@ void __stdcall antenna_queue_draw(short mode, long index)
 	}
 }
 
-// Moves every antenna in use on by the elapsed time, at most a fifteenth of a second.
+// Moves every antenna on by the elapsed time, at most a fifteenth of a second. One that antenna_catch_up has
+// not marked for five ticks stands still.
 // @retail 0x1160c0
 void __stdcall antennas_chains_advance_all(real dt)
 {
@@ -244,8 +249,10 @@ void __stdcall antennas_chains_advance_all(real dt)
 	}
 }
 
-// Advances one flexible chain: each node is pulled toward its segment length from the previous node, blended with the
-// rest pose rotated to the incoming direction, and its velocity is taken from the move.
+// Moves an antenna on by dt seconds. Each node first moves by its own physics, then goes to a place between
+// two others: the one at the segment's length from the node before, and the one the rest shape would give it
+// when turned to the direction of the segment before. The higher the stiffness, the nearer it goes to the
+// second. The velocity of a node is what it has moved, divided by dt.
 // @retail 0x1161f0
 void __stdcall antenna_simulate(s_chain_record *record, s_chain_definition *definition, real dt)
 {
@@ -306,7 +313,8 @@ void __stdcall antenna_simulate(s_chain_record *record, s_chain_definition *defi
 	}
 }
 
-// Gets the place and direction of an antenna's marker, and shifts all its nodes after a large jump.
+// Gets the place and direction of the marker an antenna hangs from. If that has moved by more than 1 unit
+// along an axis since the last call, all nodes move with it, so that the antenna is not torn out of shape.
 // @retail 0x116750
 void antenna_follow_marker(s_chain_record *record, s_chain_definition *definition, s_location *location, point3f *origin, vector3f *direction)
 {

@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the deleting destructor of the object
-// holding a reference and an array of 8-byte elements (0x30b3a0).
+// The world shape owner releases its shape reference and then its property array.
+// The deleting destructor can also free the owner's storage.
+
 #include "havok_shape_owner.h"
 
 // @retail 0x30b590 deleting c_havok_world_shape_owner

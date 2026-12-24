@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* COLOR_CONVERSION.CPP: weighted accumulation, global table lookup, colour conversions */
+/* Color conversions (red, green and blue to hue, saturation and value and back, and packed colors to separate
+   channels), and two helpers of the fog: the weighted sum of layer settings and the planar fogs of a map. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -8,6 +9,8 @@
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 
+/* The weighted sum of fog layer settings: two colors, four values and the sum of the weights, by which the
+   total is divided at the end. remainder is the product of one minus each weight. */
 struct s_weighted_accumulator
 {
 	real a[3];
@@ -17,7 +20,8 @@ struct s_weighted_accumulator
 	real remainder;
 };
 
-// Adds two colors and four values of a fog layer to a sum, scaled by a weight kept between 0 and 1.
+// Adds the settings of a fog layer (the colors a and b and the values c0 to c3) to the sum with the weight t,
+// which is kept between 0 and 1.
 // @retail 0x1317a0
 void fog_accumulate_layer_settings(const real *a, const real *b, real c0, real c1, real c2, real c3, real t, s_weighted_accumulator *acc)
 {
@@ -43,6 +47,7 @@ void fog_accumulate_layer_settings(const real *a, const real *b, real c0, real c
 	acc->remainder *= 1.0f - t;
 }
 
+/* the part of the scenario that holds its planar fogs, 16 bytes each */
 struct s_color_table_globals
 {
 	byte unknown00[0x348];
@@ -50,7 +55,8 @@ struct s_color_table_globals
 	byte *table;
 };
 
-// Gets an entry of the scenario list of planar fogs by its index, or null if there is none.
+// Returns a planar fog of the scenario by its index, or null if there is none or no scenario is loaded. The
+// tag index of the fog is at +8 of the entry.
 // @retail 0x1318a0
 byte *scenario_get_planar_fog_entry(long index)
 {
@@ -64,7 +70,8 @@ byte *scenario_get_planar_fog_entry(long index)
 	return result;
 }
 
-// Converts a color from red, green and blue to hue, saturation and value, each from 0 to 1.
+// Converts a color from red, green and blue to hue, saturation and value, each from 0 to 1. The hue goes from
+// red (0) over green (1/3) and blue (2/3) back to red; it is 0 for a gray.
 // @retail 0x1318d0
 hsv3f *red_green_blue_to_hue(const color3f *rgb, hsv3f *hsv)
 {
@@ -109,7 +116,8 @@ hsv3f *red_green_blue_to_hue(const color3f *rgb, hsv3f *hsv)
 	return hsv;
 }
 
-// Converts a color from hue, saturation and value to red, green and blue.
+// Converts a color from hue, saturation and value to red, green and blue. The hue must be at least 0 and less
+// than 1: the switch has no case for anything else, unless the color is a gray.
 // @retail 0x131a00
 color3f *hue_to_red_green_blue(const hsv3f *hsv, color3f *rgb)
 {
@@ -146,6 +154,8 @@ color3f *hue_to_red_green_blue(const hsv3f *hsv, color3f *rgb)
 	return rgb;
 }
 
+// Unpacks a color of 8 bits per channel (from the highest byte: alpha, red, green, blue) into values from 0
+// to 1.
 // @retail 0x131b20
 color4f *unpack_color4f(dword pixel, color4f *color)
 {
@@ -156,6 +166,7 @@ color4f *unpack_color4f(dword pixel, color4f *color)
 	return color;
 }
 
+// The same without the alpha: the highest byte is ignored.
 // @retail 0x131bb0
 color3f *unpack_color3f(dword pixel, color3f *color)
 {

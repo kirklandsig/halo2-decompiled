@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* CHARACTER_ANIMATION_TRACKING.CPP: a tracked point (an aim or look target) and its
-   updates */
+/* Moves a character along with its animation instead of by its controls (the physics modes 4 and 5): the
+   velocity that keeps the body where the animation has it, and the checks on how far it strays. Also the
+   point that an actor aims from. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -47,13 +48,15 @@ static inline void local_rigid_body_linear_velocity_get(long rigid_body_index, s
 	}
 }
 
-/* where a point lies: two indices that the tracking copies together */
+/* the animation that moves the character: the indices of its graph and of the animation in it */
 struct s_tracking_location
 {
 	short graph_index;
 	short animation_index;
 };
 
+/* The state of physics modes 4 and 5: the position of the body, an offset to apply once, and the velocity and
+   the animation of the last update. is_vertical is set in mode 5. */
 struct s_tracked_point
 {
 	point3f point;
@@ -64,7 +67,8 @@ struct s_tracked_point
 	bool has_pending_offset;
 };
 
-// Starts tracking at the current position, clears past motion and records whether movement is vertical.
+// Starts moving a character by its animation from its present position. unknown tells whether the movement is
+// vertical. The stores through volatile pointers match the original's code.
 // @retail 0x1fc2f0
 void character_physics_begin_animation_tracking(s_tracked_point *tracked, point3f const *point, bool unknown)
 {
@@ -77,7 +81,9 @@ void character_physics_begin_animation_tracking(s_tracked_point *tracked, point3
 	*(volatile short *)&tracked->location.animation_index = NONE;
 }
 
-/* Updates an object's position from Havok state and adjusts its rigid-body linear velocity. */
+/* Ends the movement by animation. An object without a parent takes the position of its body. If the body
+   moves along the last velocity of the animation, and both speeds are above 1, it loses up to the speed of
+   the animation less 1 in that direction. */
 // @retail 0x1fc350
 void character_physics_end_animation_tracking(long object_index, s_tracked_point *tracked)
 {
@@ -126,25 +132,29 @@ void character_physics_end_animation_tracking(long object_index, s_tracked_point
 	}
 }
 
+/* the end of s_tracked_point */
 struct s_tracking_source
 {
 	byte unknown00[0x28];
 	bool is_vertical;
 };
 
+/* the vertical control in the input of the character physics */
 struct s_tracking_target
 {
 	byte unknown00[0xe4];
 	real vertical_control;
 };
 
+/* the start of the move that the character physics computes */
 struct s_tracking_result
 {
 	long unknown0;
 	long direction;
 };
 
-// Selects up, down or idle from the vertical control input when vertical motion is enabled.
+// Chooses the direction of the movement animation from the vertical control when the movement is vertical: 1
+// idle, 0xa up, 0xb down.
 // @retail 0x1fc620
 void character_physics_choose_vertical_direction(s_tracking_result *result, s_tracking_source const *source, s_tracking_target const *target)
 {
@@ -159,6 +169,8 @@ void character_physics_choose_vertical_direction(s_tracking_result *result, s_tr
 	}
 }
 
+/* The input of the character physics, as the tracking reads it: where the body is (physics_origin), and where
+   the animation has it, with what velocity and in which animation. */
 struct s_tracking_state
 {
 	byte unknown00[0x2c];
@@ -170,6 +182,7 @@ struct s_tracking_state
 	vector3f world_origin;
 };
 
+/* the move that the character physics computes, as the tracking writes it */
 struct s_tracking_output
 {
 	dword flags;
@@ -181,7 +194,8 @@ struct s_tracking_output
 	point3f point;
 };
 
-// Flags excessive drift during the same animation and applies any pending position offset once.
+// Sets bit 2 of the move's flags when the body is more than 0.1 from where the animation has it, unless the
+// animation has just changed. Then turns a pending offset into a new position, once.
 // @retail 0x1fc660
 void character_physics_check_animation_alignment(s_tracked_point *tracked, s_tracking_state const *state, s_tracking_output *output)
 {
@@ -203,7 +217,10 @@ void character_physics_check_animation_alignment(s_tracked_point *tracked, s_tra
 	}
 }
 
-/* the tracked velocity, its change limited to half a unit per second */
+/* Computes the velocity that brings the body to where the animation has it after the next tick. Within one
+   animation the result differs from the animation's own velocity by at most half a unit per second. Once
+   the difference is above that times the length of a tick, it is made exactly that large, even if less
+   would do. */
 // @retail 0x1fc4b0
 void character_physics_track_animation_motion(s_tracked_point *tracked, s_tracking_output *output, s_tracking_state const *state)
 {
@@ -219,7 +236,7 @@ void character_physics_track_animation_motion(s_tracked_point *tracked, s_tracki
 	vector3d_from_points3d(&state->physics_origin, (point3f const *)&velocity, &velocity);
 	local_scale3d(&velocity, (real)ticks, &velocity);
 	vector3d_from_points3d((point3f const *)&state->velocity, (point3f const *)&velocity, &delta);
-	(void)delta.i; /* no-code read: retail gives the i change its own register ahead of j and k; match-only form */
+	(void)delta.i; /* read without effect, to match the original's code */
 	real length_squared = length_sq3f(&delta);
 	limit = g_game_time_globals->rate * 0.5f;
 	if (!(limit * limit > length_squared) &&
@@ -242,6 +259,7 @@ void character_physics_track_animation_motion(s_tracked_point *tracked, s_tracki
 	tracked->location = state->location;
 }
 
+/* the weapons of a unit: the index of the one in use and the four it can carry */
 struct s_actor_aim_unit
 {
 	byte unknown000[0x212];
@@ -253,6 +271,7 @@ struct s_actor_aim_unit
 bool weapon_barrel_get_position(long weapon_index, short barrel_index, point3f *point);
 void unit_get_eye_position(long unit_index, point3f *position);
 
+/* gets the muzzle of the weapon that the unit uses; false without a weapon */
 PRIVATE inline bool actor_weapon_position(long unit_index, point3f *position)
 {
 	s_actor_aim_unit *unit = (s_actor_aim_unit *)object_get(unit_index);
@@ -268,7 +287,9 @@ PRIVATE inline bool actor_weapon_position(long unit_index, point3f *position)
 	return result;
 }
 
-/* Uses a weapon marker when available, otherwise the unit or actor origin. */
+/* Gets the point that an actor aims from: the muzzle of its weapon, or of the mounted weapon that it uses
+   (weapon_holder_index). Without a muzzle it is the eye of the unit at a mounted weapon, and otherwise the
+   position that the actor keeps of its unit. */
 // @retail 0x1fc710
 void actor_get_aim_origin(long actor_index, point3f *position)
 {

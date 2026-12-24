@@ -1,11 +1,12 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* SOUND_CLUSTER_AUDIBILITY.CPP: lookups in the structure bsp's audibility data. */
+/* Lookups in the level's audibility tables: how sound carries between clusters and through doors. The ai uses
+   them as well, to find out what its actors hear. */
 
 #include "base_definitions.h"
 #include <string.h>
 #include "sound_cluster_audibility.h"
 
-// Finds the audibility table entry for a door machine index or returns -1.
+// Returns the index that a door has in the audibility tables, from the index of its machine, or NONE.
 // @retail 0x249e20
 long sound_find_door_by_machine(s_structure_bsp_view *bsp, long index)
 {
@@ -26,7 +27,7 @@ long sound_find_door_by_machine(s_structure_bsp_view *bsp, long index)
 	return result;
 }
 
-// Returns which side of a door contains the listener cluster or -1 if neither side lists it.
+// Returns on which side of a door a cluster lies, 0 or 1, or NONE if it is on neither.
 // @retail 0x249e60
 long sound_door_get_cluster_side(long cluster_index, s_structure_bsp_view *bsp, long index)
 {
@@ -51,9 +52,7 @@ long sound_door_get_cluster_side(long cluster_index, s_structure_bsp_view *bsp, 
 	return result;
 }
 
-/* ---- the values kept for each pair of clusters ---- */
-
-/* the index of the pair (a, b), a < b, in a triangular table of n clusters */
+/* the index of the pair (a, b), with a below b, in a triangular table for n clusters */
 static inline long cluster_pair_index(long a, long b, long n)
 {
 	return (n - 1) * a - (a + 1) * a / 2 + b - 1;
@@ -77,8 +76,9 @@ static inline long cluster_maximum(long a, long b)
 	return result;
 }
 
-/* the byte the bsp keeps for a pair of clusters (bit 7: audible, the rest
-   a distance) */
+/* Returns the byte that a bsp without audibility tables has for a pair of clusters: bit 7 is set when no
+   sound carries between them, the rest is a distance of which 127 stands for 256 world units. A cluster
+   paired with itself gives 0. */
 // @retail 0x249ed0
 byte sound_get_packed_cluster_audibility(short cluster_a, short cluster_b, s_structure_bsp_view *bsp)
 {
@@ -97,7 +97,7 @@ byte sound_get_packed_cluster_audibility(short cluster_a, short cluster_b, s_str
 	return 0;
 }
 
-/* true when sound carries between two clusters */
+/* tells whether two clusters are cut off from each other, so that no sound carries between them */
 // @retail 0x249c20
 bool sound_cluster_pair_is_blocked(s_structure_bsp_view *bsp, long cluster_a, long cluster_b)
 {
@@ -122,7 +122,8 @@ bool sound_cluster_pair_is_blocked(s_structure_bsp_view *bsp, long cluster_a, lo
 	return result;
 }
 
-/* the two rows of cluster bits of an index (512 bits each at most) */
+/* Copies the cluster bits of the two sides of a door. Each buffer must have room for 512 bits; without
+   audibility tables both are cleared. */
 // @retail 0x249c90
 void sound_door_get_cluster_masks(s_structure_bsp_view *bsp, dword *bits_a, long index, dword *bits_b)
 {
@@ -144,7 +145,8 @@ void sound_door_get_cluster_masks(s_structure_bsp_view *bsp, dword *bits_a, long
 	}
 }
 
-/* the row of door bits of an index (128 bits at most) */
+/* Copies the door bits of a cluster into a buffer with room for 128 bits. Without audibility tables the
+   buffer is cleared, but in a level without doors it is left as it is. */
 // @retail 0x249d10
 void sound_cluster_get_door_mask(s_structure_bsp_view *bsp, dword *bits, long index)
 {
@@ -165,13 +167,13 @@ void sound_cluster_get_door_mask(s_structure_bsp_view *bsp, dword *bits, long in
 	}
 }
 
-/* the distance sound travels between two clusters */
-// The default is a ternary on the same test as the branch below: VC then loads both
-// constants before the branch, as retail does, and threads the repeated test.
+/* Returns how far sound travels between two clusters: 0 within one cluster, 256 at the most, which callers
+   take as out of hearing. In the table 0 stands for 0, 255 for 256, and the values between are spread over
+   the level's own range of distances. The test is repeated to match the original's code. */
 // @retail 0x249d60
 real sound_cluster_pair_distance(s_structure_bsp_view *bsp, long cluster_a, long cluster_b)
 {
-	real local_0 = cluster_a != cluster_b ? 255.0f : 0.0f;
+	real distance = cluster_a != cluster_b ? 255.0f : 0.0f;
 	if (cluster_a != cluster_b)
 	{
 		if (bsp->audibility_count > 0)
@@ -181,21 +183,21 @@ real sound_cluster_pair_distance(s_structure_bsp_view *bsp, long cluster_a, long
 			long high = cluster_maximum(cluster_a, cluster_b);
 			byte value = audibility->cluster_pair_distances[cluster_pair_index(low, high, bsp->cluster_count)];
 			if (value == 0)
-				local_0 = 0.0f;
+				distance = 0.0f;
 			else if (value == 0xff)
-				local_0 = 256.0f;
+				distance = 256.0f;
 			else
 			{
-				real local_1 = audibility->distance_lower;
-				real local_2 = audibility->distance_upper;
-				local_0 = (real)(value - 1) * (1.0f / 253.0f);
-				local_2 -= local_1;
-				local_0 *= local_2;
-				local_0 += local_1;
+				real lower = audibility->distance_lower;
+				real range = audibility->distance_upper;
+				distance = (real)(value - 1) * (1.0f / 253.0f);
+				range -= lower;
+				distance *= range;
+				distance += lower;
 			}
 		}
 		else
-			local_0 = (real)(sound_get_packed_cluster_audibility((short)cluster_a, (short)cluster_b, bsp) & ~0x80) * (256.0f / 127.0f);
+			distance = (real)(sound_get_packed_cluster_audibility((short)cluster_a, (short)cluster_b, bsp) & ~0x80) * (256.0f / 127.0f);
 	}
-	return local_0;
+	return distance;
 }

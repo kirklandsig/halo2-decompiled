@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an object whose pointer at +8 starts
-// empty.
+// The shared empty agent has no contact manager and reports no hits for any pair query.
 
 #include "empty_pair_agent.h"
 
@@ -16,7 +15,6 @@ public:
 	virtual void havok_phantom_agent_ignore_cast(long a, long b, long c, long d, long e);
 };
 
-// Accepts pair queries without reporting hits or releasing the shared agent on cleanup.
 // @retail 0x301a50
 c_havok_empty_pair_agent::c_havok_empty_pair_agent()
 {
@@ -42,6 +40,7 @@ void c_havok_empty_pair_agent::process_contacts(void const *a, void const *b, vo
 	((c_havok_pair_query_defaults *)this)->c_havok_pair_query_defaults::havok_phantom_agent_ignore_query((long)a, (long)b, (long)input, (long)collector);
 }
 
+// Pair lists call cleanup when they drop the agent, but other lists may still use it.
 void c_havok_empty_pair_agent::cleanup()
 {
 	callback_empty();

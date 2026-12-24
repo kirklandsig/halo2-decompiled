@@ -1,9 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): shifting every endpoint of a sorted
-// endpoint list by an offset given in world units: the offset is turned into
-// whole even steps per axis (and the offset those steps amount to is passed
-// back), and an endpoint pushed past either end of the range is clamped
-// there, its object noted in a list.
+// The sweep shifts sorted endpoints by a world offset and reports the shift it can apply.
+// It records the owner each time it clamps an endpoint.
 #include "havok_growable_array.h"
 #include "havok_axis_sweep.h"
 #include <xmmintrin.h>
@@ -29,7 +26,7 @@ struct s_havok_sweep_box_owner
 
 ELEMENTS_2D91D0(s_havok_clamped_owner_array, void *);
 
-// a float to an integer in the current rounding mode
+// Converts the scaled shift to an integer using the current rounding mode.
 __forceinline long havok_sweep_round_shift(float value)
 {
 	long result;
@@ -54,7 +51,8 @@ public:
 	void havok_sweep_shift_all_endpoints(__m128 const *offset, __m128 *applied, s_havok_clamped_owner_array *clamped);
 };
 
-// Shifts all endpoints by an offset in whole steps, clamps them and lists the owners of clamped boxes.
+// Clearing the low bit of each step preserves the distinction between lower and upper endpoints.
+// Endpoints already at either boundary stay fixed. The same owner can appear more than once.
 // @retail 0x2e1640
 void c_havok_endpoint_shifter::havok_sweep_shift_all_endpoints(__m128 const *offset, __m128 *applied, s_havok_clamped_owner_array *clamped)
 {

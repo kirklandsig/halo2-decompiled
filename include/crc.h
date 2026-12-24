@@ -1,4 +1,4 @@
-/* CRC.H: CRC-32 checksums */
+/* CRC-32 checksums: start one with crc32_begin, then add any number of buffers. */
 
 #ifndef CRC_H
 #define CRC_H

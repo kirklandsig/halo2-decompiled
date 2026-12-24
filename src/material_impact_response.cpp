@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* MATERIAL_IMPACT_RESPONSE.CPP: queries on the first local player, and the
-   lookups of the globals' block at +0x150 of g_globals_tag (0xb4 byte elements) */
+/* Global materials determine which sounds and effects play when objects touch a surface.
+   Materials can inherit responses from their parents. This file also reads the first local
+   player's look settings and pitch. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -44,7 +45,7 @@ static inline s_player_datum *player_get(long player_index)
 	return (s_player_datum *)g_player_records->data + (player_index & 0xffff);
 }
 
-// Checks whether the first local player has enabled inverted look on the controller.
+// The first local player's controller supplies the setting. Without a controller the result is false.
 // @retail 0x187ec0
 bool player_control_is_look_inverted(void)
 {
@@ -66,7 +67,7 @@ bool player_control_is_look_inverted(void)
 	return result;
 }
 
-// Returns the look pitch of the first local unit in radians, or zero without a unit.
+// The first local player's pitch is in radians above the horizontal, or zero without a unit.
 // @retail 0x187f30
 real player_control_get_look_pitch(void)
 {
@@ -93,13 +94,14 @@ real player_control_get_look_pitch(void)
 	return result;
 }
 
-/* the 0xb4 byte elements of the block at +0x150 of g_globals_tag */
+/* A material can supply seven sound variants and seven effect variants. */
 struct s_globals_element_value
 {
 	long value;
 	byte unknown04[4];
 };
 
+/* The material block at offset 0x150 in g_globals_tag holds records of 0xb4 bytes each. */
 struct s_globals_element
 {
 	long key;
@@ -119,7 +121,7 @@ struct s_globals_element_block_view
 	s_globals_element *elements;
 };
 
-/* an index into a tag block, returned through memory */
+/* The wrapper returns the block index through memory to match the original's code. */
 class c_block_index
 {
 public:
@@ -127,7 +129,7 @@ public:
 	short m_index;
 };
 
-// Finds the first material with the requested key in a supplied globals table and returns its index or -1.
+// The first matching material wins. A missing key returns NONE.
 // @retail 0x1885f0
 c_block_index global_material_find_index(s_globals_element_block_view const *globals, long key)
 {
@@ -156,26 +158,28 @@ static inline s_globals_element *globals_element_get(s_globals_element_block_vie
 }
 
 inline s_globals_element *global_material_get_by_key(long key);
-// Returns the global material with the given key, or null if the key is absent.
+
+// A missing key gives the same null result as an invalid material index.
 // @retail 0x188640
 s_globals_element *global_material_get_by_key(long key)
 {
 	s_globals_element_block_view *globals = (s_globals_element_block_view *)g_globals_tag;
 
-	long const *local_0 = &key;
-	c_block_index local_1 = global_material_find_index(globals, *local_0);
-	return globals_element_get(globals, local_1.m_index);
+	long const *key_ref = &key;
+	c_block_index material_index = global_material_find_index(globals, *key_ref);
+	return globals_element_get(globals, material_index.m_index);
 }
 
-// Returns a global material record or null if its index is outside the material table.
+// The 32-bit read of the 16-bit index matches the original's code.
 // @retail 0x188690
 s_globals_element *global_material_get_by_index(c_surface_material_index index)
 {
-	short const *local_0 = &index.m_index;
-	long local_1 = *(long const volatile *)local_0;
-	return globals_element_get((s_globals_element_block_view *)g_globals_tag, (short)local_1);
+	short const *index_field = &index.m_index;
+	long raw_index = *(long const volatile *)index_field;
+	return globals_element_get((s_globals_element_block_view *)g_globals_tag, (short)raw_index);
 }
-/* the entries of a seat's animations, by element of the globals block */
+
+/* Each entry pairs a surface material with up to two tags. Type 1 can add a tag from the material. */
 struct s_seat_animation_entry
 {
 	byte unknown00[4];
@@ -188,6 +192,7 @@ struct s_seat_animation_entry
 	byte unknown17;
 };
 
+/* Each event has separate lists of sounds and visual effects, in that order. */
 struct s_seat_animation
 {
 	byte unknown00[8];
@@ -203,8 +208,8 @@ struct s_seat_animations
 	s_seat_animation *animations;
 };
 
-/* the first of the animation's entries (by type) for the element or its nearest
-   parent that has one */
+/* Type 0 selects sounds and type 1 selects effects. The first entry for the hit material wins.
+   If it has none, the search tries its parents in order, nearest first. */
 // @retail 0x187fe0
 s_seat_animation_entry *material_effects_find_inherited_entry(long type, s_seat_animation const *animation, c_surface_material_index element_index)
 {
@@ -233,7 +238,8 @@ s_seat_animation_entry *material_effects_find_inherited_entry(long type, s_seat_
 	return result;
 }
 
-// Follows event fallbacks until a sound or effect list is populated, returning its index or -1.
+// An event falls back only when its entire sound or effect list is empty or absent.
+// The first event with entries supplies the index. If the chain runs out, the result is NONE.
 // @retail 0x188090
 long material_effects_resolve_event(long tag_index, long index, long type)
 {
@@ -251,21 +257,21 @@ long material_effects_resolve_event(long tag_index, long index, long type)
 				{
 					if (animation->first_count > 0)
 					{
-						goto local_0;
+						goto event_found;
 					}
 				}
 				else
 				{
 					if (animation->second_count > 0)
 					{
-						goto local_0;
+						goto event_found;
 					}
 				}
-				goto local_1;
-local_0:
+				goto try_fallback;
+event_found:
 				result = index;
 				break;
-local_1:;
+try_fallback:;
 			}
 
 			long next = NONE;
@@ -306,30 +312,30 @@ static inline s_seat_animation_entry *seat_animation_entry_find(long tag_index, 
 	return result;
 }
 
-// Finds a sound or effect in a tag using event fallbacks and the hit material hierarchy.
+// The event is chosen before the material search. A missing material cannot trigger another event.
 // @retail 0x188130
 s_seat_animation_entry *material_effects_find_tag_entry(long tag_index, long index, long type, short element_index)
 {
 	return seat_animation_entry_find(tag_index, index, type, element_index);
 }
 
-/* the requested entry from the first tag found on the element or its parents
-   that has one */
+/* Each source material can have its own response tag. The search visits the source and then
+   its parents, checking each tag for the hit material and its parents. */
 // @retail 0x1882d0
 s_seat_animation_entry *material_effects_find_source_response(long type, c_surface_material_index element_index, long index, c_surface_material_index entry_element_index)
 {
-	c_surface_material_index local_0 = element_index;
+	c_surface_material_index it = element_index;
 	s_seat_animation_entry *result = NULL;
 
-	while (globals_element_get((s_globals_element_block_view *)g_globals_tag, local_0.m_index) != NULL)
+	while (globals_element_get((s_globals_element_block_view *)g_globals_tag, it.m_index) != NULL)
 	{
-		s_globals_element *element = globals_element_get((s_globals_element_block_view *)g_globals_tag, local_0.m_index);
+		s_globals_element *element = globals_element_get((s_globals_element_block_view *)g_globals_tag, it.m_index);
 		long tag_index = element->tag_index;
 		if (tag_index != NONE)
 		{
 			result = seat_animation_entry_find(tag_index, index, type, entry_element_index.m_index);
 		}
-		local_0 = c_surface_material_index(element->parent_index);
+		it = c_surface_material_index(element->parent_index);
 		if (result)
 		{
 			break;
@@ -338,7 +344,7 @@ s_seat_animation_entry *material_effects_find_source_response(long type, c_surfa
 	return result;
 }
 
-// Returns the camera distance limit for playing a given kind of material effect.
+// The event sets the radius in world units. The distance check passes if any local camera is inside it.
 // @retail 0x188370
 real material_effects_get_distance_limit(long type)
 {
@@ -395,14 +401,15 @@ real material_effects_get_distance_limit(long type)
 
 bool camera_observer_is_near_point(long mode, point3f const *point, real radius);
 
-/* element_index starts the parent walk of material_effects_find_source_response's fallback lookup, and
-   entry_element_index (the fifth argument, which retail reads into esi) is
-   the element whose values and seat entries are looked up */
+/* Each output pair holds a sound and an effect, with NONE for missing tags. Each lookup tries the
+   supplied tag before the source material at element_index. The hit material at entry_element_index
+   supplies the variant even when the matching entry belongs to a parent. */
 // @retail 0x1883e0
 void material_effects_select_tags(long tag_index, bool ignore_distance, point3f const *point, c_surface_material_index element_index, c_surface_material_index entry_element_index, long index, long variant,
 	long *first_value04, long *second_value04, long *first_value, long *second_value, long *first_value0c, long *second_value0c)
 {
 	s_globals_element *element = globals_element_get((s_globals_element_block_view *)g_globals_tag, entry_element_index.m_index);
+	/* Rolling (13) uses the sliding sound (14) but looks up its own effect first. */
 	long first_index = index == 13 ? 14 : index;
 	long first04 = NONE;
 	long second04 = NONE;
@@ -498,14 +505,15 @@ void material_effects_select_tags(long tag_index, bool ignore_distance, point3f 
 	}
 }
 
-/* a block index of NONE, read where a function takes a block index */
+/* Passing NONE as the source material limits the search to the supplied tag. */
 short g_surface_material_none = NONE;
 
 dword vector3d_compress(vector3f const *vector);
 #include "effect_new_from_impact.h"
 long sound_play_relative_to_camera(s_sound_position const *position, long object_index, long tag_index, real scale);
 
-// Spawns the selected effects just off the surface and plays the selected sounds at the contact point.
+// Sounds and effects share a point 0.01 world units off the surface along its normal.
+// The effect_value argument points to the direction of impact. The scale applies only to the sounds.
 // @retail 0x188180
 void material_effects_play(long tag_index, long object_index, long index, long variant, c_surface_material_index entry_element_index,
 	point3f const *point, vector3f const *forward, long effect_value, s_location const *location, real scale)
@@ -584,13 +592,14 @@ struct s_unit_material_model
 	} *entries;
 };
 
-// Selects the living or dead biped material, falling back to the first model material or -1.
+// A biped uses its alternate material when its body is depleted. Other objects and bipeds without
+// a material use the first model entry, or NONE if there is no entry.
 // @retail 0x1886d0
 short *object_resolve_damage_material(long object_index, short *material_type)
 {
 	struct s_object_material_index { signed short material_index : 16; };
-	s_object_material_index local_1;
-	local_1.material_index = g_surface_material_none;
+	s_object_material_index resolved;
+	resolved.material_index = g_surface_material_none;
 	s_unit_material_object *object = ((s_unit_material_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	s_unit_material_definition *definition = (s_unit_material_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 
@@ -598,15 +607,15 @@ short *object_resolve_damage_material(long object_index, short *material_type)
 	{
 		if (TEST_FIELD_BIT(object->is_body_depleted))
 		{
-			local_1.material_index = definition->alternate_material_type;
+			resolved.material_index = definition->alternate_material_type;
 		}
 		else
 		{
-			local_1.material_index = definition->material_type;
+			resolved.material_index = definition->material_type;
 		}
-		if (local_1.material_index != g_surface_material_none)
+		if (resolved.material_index != g_surface_material_none)
 		{
-			goto local_0;
+			goto return_material;
 		}
 	}
 	if (definition->model_index != NONE)
@@ -614,10 +623,10 @@ short *object_resolve_damage_material(long object_index, short *material_type)
 		s_unit_material_model *model = (s_unit_material_model *)g_tag_instances[definition->model_index & 0xffff].bytes;
 		if (model->count)
 		{
-			local_1.material_index = model->entries->material_type;
+			resolved.material_index = model->entries->material_type;
 		}
 	}
-local_0:
-	*material_type = local_1.material_index;
+return_material:
+	*material_type = resolved.material_index;
 	return material_type;
 }

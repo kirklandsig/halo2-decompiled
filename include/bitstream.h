@@ -1,14 +1,15 @@
-/* BITSTREAM.H: the bit stream shared by the entity definitions (09a9f0,
-   09fe30) and the 0x450c94 classes (096e90, 0984d0), and by the network
-   message codecs: 195720 writes into it and 1959c0 reads from it. The
-   module itself is src/bitstream_vectors.cpp */
+/* The stream of bits that network messages, entities and events are packed into: numbers, flags and strings
+   take only as many bits as they need. The functions are in src/bitstream_reading_and_writing.cpp and
+   src/bitstream_vectors.cpp; the small ones have inline copies here, for the codecs that expand them in
+   place. */
 
 #ifndef BITSTREAM_H
 #define BITSTREAM_H
 
 #include "base_definitions.h"
 
-/* a bitstream: the data, its size in bytes, and the current bit position */
+/* A stream over a buffer. The position moves on even where there is no more room or data, so that a stream
+   that went past its end can be told from its position alone. */
 struct s_bitstream
 {
 	union
@@ -17,17 +18,17 @@ struct s_bitstream
 		dword *buffer;
 	};
 	long size_in_bytes;
-	long byte_alignment;
-	long mode;                 /* 1 is writing, 3 is reading */
+	long byte_alignment;       /* the size of what is written is rounded up to a multiple of this */
+	long mode;                 /* 0 none, 1 writing, 2 written, 3 and 4 reading, 5 read */
 	long bit_position;
 	bool error;
 	byte unknown15[3];
 	long checkpoint_count;
-	long checkpoints[4];       /* bit positions saved by the push, popped at 194710 */
-	long discarded_bit_count;
-	long rollback_count;
+	long checkpoints[4];       /* the bit positions that stream_save_position saved */
+	long discarded_bit_count;  /* the bits that the last discard took back */
+	long rollback_count;       /* the number of discards that took back written bits */
 
-	/* bitstream_pop_saved_position, src/bitstream_reading_and_writing.cpp: pops the last saved position */
+	/* drops the last saved position; with discard, the stream goes back to it */
 	void bitstream_pop_saved_position(bool discard);
 };
 
@@ -37,14 +38,10 @@ bool bitstream_read_flag(s_bitstream *stream);
 void bitstream_write_buffer(s_bitstream *stream, void const *source, long bits);
 void bitstream_read_buffer(s_bitstream *stream, void *destination, long bits);
 
-/* 0xb66f0, src/http_connection.cpp */
+/* prints into a buffer of 256 characters (src/http_connection.cpp) */
 char *csprintf_256(char *buffer, char const *format, ...);
 
-/* The small stream functions below have out-of-line copies in the module
-   (src/bitstream_reading_and_writing.cpp, src/bitstream_vectors.cpp), but the network message
-   codecs and the entity definitions have them expanded inline */
-
-/* reads one bit; 0x974c0 and 0x97240 inline it */
+/* Reads one bit (bitstream_read_flag). The test also lets the first bit after the end of the data through. */
 inline bool stream_read_bit(s_bitstream *stream)
 {
 	long position = stream->bit_position;
@@ -55,7 +52,7 @@ inline bool stream_read_bit(s_bitstream *stream)
 	return bit;
 }
 
-/* writes one bit (bitstream_write_flag) */
+/* Writes one bit (bitstream_write_flag). It only sets bits, so the buffer must start out as zeros. */
 inline void stream_write_bit(s_bitstream *stream, bool value)
 {
 	if ((stream->size_in_bytes << 3) - stream->bit_position >= 1 && value)
@@ -63,8 +60,7 @@ inline void stream_write_bit(s_bitstream *stream, bool value)
 	stream->bit_position++;
 }
 
-/* points a stream at a buffer, at its start (the streams built on the stack
-   set unknown08 to 1 first) */
+/* Points a stream at the start of a buffer. It leaves byte_alignment alone, which the caller sets. */
 inline void stream_set_buffer(s_bitstream *stream, void const *data, long size)
 {
 	stream->data = (byte *)data;
@@ -75,14 +71,15 @@ inline void stream_set_buffer(s_bitstream *stream, void const *data, long size)
 	stream->error = false;
 }
 
-/* saves the position, so that what is written after it can be taken back
-   (194710) or kept (the checkpoint count stepped back) */
+/* Saves the position, at most four deep. bitstream_pop_saved_position then takes back what was written after
+   it, or keeps it. */
 inline void stream_save_position(s_bitstream *stream)
 {
 	stream->checkpoints[stream->checkpoint_count++] = stream->bit_position;
 }
 
-/* writes a value that must fit in the given number of bits (bitstream_write_number_checked) */
+/* Writes a value that should fit in the given number of bits (bitstream_write_number_checked). The message
+   about one that does not fit is made but goes nowhere. */
 inline void stream_write_checked(s_bitstream *stream, dword value, long bits)
 {
 	if (bits < 32 && value >= (dword)(1 << bits))
@@ -94,8 +91,8 @@ inline void stream_write_checked(s_bitstream *stream, dword value, long bits)
 	bitstream_write_number(stream, value, bits);
 }
 
-/* whether a read ran past the end of the data or failed (bitstream_has_failed); forced
-   inline, as some of the decoders in src/simulation_message_codecs.cpp need */
+/* Tells whether the stream ran past the end of its data or failed (bitstream_has_failed). Forced inline to
+   match the original's code. */
 __forceinline bool stream_overflowed(s_bitstream *stream)
 {
 	bool result = stream->bit_position > (stream->size_in_bytes << 3);
@@ -104,8 +101,8 @@ __forceinline bool stream_overflowed(s_bitstream *stream)
 	return result;
 }
 
-/* reads a zero terminated string of at most count characters (bitstream_read_wide_string for
-   words); a string that does not end in time fails the stream */
+/* Reads a string of 16 bit characters up to its zero, at most count of them with the zero
+   (bitstream_read_wide_string). A string that does not end in time is cut off and fails the stream. */
 inline void read_word_string(s_bitstream *stream, word *buffer, long count)
 {
 	long i;
@@ -122,6 +119,7 @@ inline void read_word_string(s_bitstream *stream, word *buffer, long count)
 	}
 }
 
+/* The same for a string of 8 bit characters. */
 inline void read_byte_string(s_bitstream *stream, byte *buffer, long count)
 {
 	long i;
@@ -138,8 +136,8 @@ inline void read_byte_string(s_bitstream *stream, byte *buffer, long count)
 	}
 }
 
-/* the real a quantized value stands for (the event definitions in
-   src/simulation_unit_events.cpp, and bitstream_read_logarithmic_real on the logarithms of its bounds) */
+/* Returns the real that a quantized value stands for. The values 0 to maximum are spread evenly from
+   minimum_value to maximum_value. */
 static inline real event_dequantize_real(long value, long maximum, real minimum_value, real maximum_value)
 {
 	if (value == 0)

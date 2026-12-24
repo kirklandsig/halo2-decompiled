@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* PATH_SECTOR_TRACES.CPP: traces along a line across the sectors of the
-   pathfinding data, edge by edge */
+/* Traces along a straight line across the sectors of the pathfinding data, edge by edge: whether an actor can
+   walk from one point to another, how far, and what is in the way. Also finds the sector under a point. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -14,7 +14,8 @@
 
 bool path_location_has_blocked_edge(long node_index, s_path_location const *location);
 
-/* an edge as the traces read it: its flags, and the sectors on either side */
+/* An edge as the traces read it. Bits of flags: 7 a path location can leave the edge out, 9 crossing it into
+   a sector that does not face up is noted as the jump transition. sectors are those on its two sides. */
 struct s_sector_edge
 {
 	word vertices[2];
@@ -59,7 +60,7 @@ static inline void point_from_line2d(point2f const *point, vector2f const *vecto
 	result->y = vector->j * t + point->y;
 }
 
-/* starts walking the edges of a sector (and first those of its surfaces) */
+/* Starts walking the edges of a sector; with surfaces set, those of its surface records come first. */
 __forceinline void edge_iterator_new(s_edge_iterator *iterator, s_pathfinding_data const *pathfinding,
 	long sector_index, bool surfaces)
 {
@@ -76,10 +77,9 @@ __forceinline void edge_iterator_new(s_edge_iterator *iterator, s_pathfinding_da
 	iterator->count = 0;
 }
 
-/* where the trace crosses an edge of a sector, when the edge's two ends
-   (point0, point1) lie on either side of the trace's line (distance0 <= 0 <=
-   distance1): the sector beyond the edge, whether the trace is blocked there,
-   and the point and distance along the trace */
+/* Where the trace crosses an edge of a sector, if the edge's two ends (point0, point1) lie on either side of
+   the trace's line (distance0 <= 0 <= distance1): the sector beyond the edge, whether the trace is blocked
+   there, and the point and distance along the trace. */
 // @retail 0x26c380
 inline bool path_trace_edge_crossing(s_pathfinding_data const *pathfinding, point3f const *origin, bool forward,
 	long sector_index, long edge_index, vector3f const *direction, long *next_sector_index,
@@ -133,7 +133,10 @@ inline bool path_trace_edge_crossing(s_pathfinding_data const *pathfinding, poin
 	return success;
 }
 
-// Follows a direction across sector edges until blocked, out of range or in the target sector.
+// Follows a direction across sector edges until it is blocked, out of range or in the target sector. True
+// when it is blocked. Running out of range in another sector than the target counts as blocked at distance 0,
+// unless the next sector is the target and begins less than 0.01 beyond the range. After more than 200 edges,
+// or when a crossing lies more than 0.1 behind the last one, the trace ends as if nothing were in the way.
 // @retail 0x26c590
 bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *origin, long sector_index,
 	long target_sector_index, vector3f const *direction, real distance, s_path_location const *location,
@@ -332,8 +335,7 @@ done:
 	return success;
 }
 
-
-// Computes the line parameter at a plane crossing unless the direction is nearly parallel to the plane.
+// How far along the direction a line crosses a plane; false when the two are nearly parallel.
 // @retail 0x26d370
 bool line_plane_intersection_parameter(point3f const *point, vector3f const *direction, plane3f const *plane, real *distance)
 {
@@ -346,7 +348,8 @@ bool line_plane_intersection_parameter(point3f const *point, vector3f const *dir
 	return result;
 }
 
-/* Keep the local second component read separate from the first component store. */
+/* Normalizes a vector in place and returns its length, or 0 when that is below 0.0001.
+   Written this way to match the original's code. */
 PRIVATE inline real trace_normalize_direction(vector3f *vector)
 {
 	real distance = (real)sqrt(vector->i * vector->i + vector->j * vector->j + vector->k * vector->k);
@@ -364,7 +367,8 @@ PRIVATE inline real trace_normalize_direction(vector3f *vector)
 
 struct s_path_node_position;
 
-// Traces the horizontal segment between path points and records where it ends or meets a barrier.
+// Traces between two path points along the ground plane, without regard to their heights or to the object
+// nodes they may be relative to. True when something is in the way.
 // @retail 0x26c4e0
 bool path_trace_horizontal_segment(s_pathfinding_data *pathfinding, s_path_node_position const *start, long sector_index,
 	s_path_node_position const *end, long target_sector_index, long location, s_path_trace_result *trace)
@@ -380,7 +384,7 @@ bool path_trace_horizontal_segment(s_pathfinding_data *pathfinding, s_path_node_
 		&direction, distance, (s_path_location const *)location, trace);
 }
 
-// Checks whether a trace from the origin to the target encounters a blocked sector crossing.
+// Whether something is in the way from the origin to the target; false when they are the same point.
 // @retail 0x26cbe0
 bool path_is_segment_blocked(s_pathfinding_data const *pathfinding, point3f const *origin,
 	point3f const *target, long sector_index, long target_sector_index,
@@ -406,6 +410,7 @@ struct s_obstacle_hit
 	short group;
 };
 
+/* what stops a route: an edge (0xffff for none) or an obstacle with its group, and the sector it ends in */
 struct s_avoidance_trace
 {
 	real distance;
@@ -418,7 +423,11 @@ struct s_avoidance_trace
 bool obstacle_list_cast_ray(s_obstacle_list const *list, short ignore_index, point2f const *origin,
 	point2f const *direction, real radius, real maximum_distance, bool ignore_flagged, s_obstacle_hit *hit);
 
-// Tests the center and sides of a route and reports the nearest blocking edge or obstacle within range.
+// Tests a route of the given radius for the nearest edge or obstacle in its way: first along its center, then
+// along both sides, then against the obstacles. A hit on a side counts only when the center is blocked too or
+// when the way from there to the end is blocked. first skips the edges, stop_at_goal ignores what lies within
+// a radius of the end. Also true when the start has no sector or, unless first is set, one that does not face
+// up.
 // @retail 0x26ccb0
 bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, s_obstacle_list const *obstacles,
 	short ignored_obstacle, point2f const *origin, long sector, long target_sector, point2f const *direction,
@@ -495,6 +504,7 @@ bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, 
 	return hit;
 }
 
+/* the pathfinding data of the structure bsp */
 struct s_trace_structure_view
 {
 	byte unknown00[0xc4];
@@ -502,7 +512,8 @@ struct s_trace_structure_view
 	s_pathfinding_data *pathfinding;
 };
 
-// Checks for a clear horizontal path to the target and writes the destination sector on success.
+// Whether nothing is in the way to the target along the ground plane. output_sector then gets the sector that
+// the way ends in.
 // @retail 0x26d290
 bool path_find_reachable_sector(point3f const *origin, point3f const *target, long sector_index, long *output_sector)
 {
@@ -533,6 +544,8 @@ bool path_find_reachable_sector(point3f const *origin, point3f const *target, lo
 }
 
 struct s_collision_test_result;
+
+/* the start of a collision result, with the fields the ground lookup reads */
 struct s_path_collision
 {
     long type;
@@ -560,7 +573,10 @@ long pathfinding_find_contact_sector(long structure_index, long surface_index, l
 short path_get_object_node_index(long object_index, long a);
 bool path_node_point_from_world(short output_index, point3f const *point, point3f *out);
 
-// Casts opposite the supplied up vector and returns the hit sector and optional node or world point.
+// Finds the ground below a point: casts 4 units against the up direction, from half a unit above it, and
+// returns the sector that is hit, or NONE. The third parameter is an optional path point that gets the place
+// of the hit, relative to the object's node if that has a path node binding, or the point itself when nothing
+// is hit.
 // @retail 0x26d100
 long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long *unknown, s_collision_test_result *collision)
 {
@@ -618,12 +634,13 @@ struct s_downward_collision_result
     long field58;
 };
 
-// Traces vertically down to find the ground sector and an optional point relative to its supporting node.
+// Finds the sector straight below a point, with an optional path point for the place of the hit. The third
+// parameter is not used.
 // @retail 0x26d0e0
 long __stdcall path_find_sector_below(point3f const *point, s_path_node_position *output, long unused)
 {
     s_downward_collision_result collision;
-    // retail keeps the unused third parameter, so it returns with ret 4
+    // Written this way to match the original's code.
     long const *unused_reference = &unused;
     (void)unused_reference;
     *(short *)((byte *)&collision + 0x24) = NONE;

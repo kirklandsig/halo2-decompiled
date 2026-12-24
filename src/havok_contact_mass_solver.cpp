@@ -1,8 +1,9 @@
 // @flags /O2 /GL-
+// The contact builder temporarily scales both bodies' inverse masses and restores them immediately.
+// It records callbacks so the solver repeats the change and restoration for this contact.
+
 #include "havok_contact_modifiers.h"
 
-// Save both bodies' inverse masses, build using the requested scales, and
-// restore immediately as well as recording the corresponding solver callbacks.
 // @retail 0x315740
 void c_havok_mass_scaled_contact::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {

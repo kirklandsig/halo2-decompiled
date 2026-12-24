@@ -1,16 +1,14 @@
-#include "transport_and_player_cache.h"
 // @flags /O2 /Ob1 /Gr
-/* TRANSPORT_RANDOM.CPP: random bytes, from XNet once the transport has
-   started it (g_transport_and_bandwidth_globals.field_0), else from a generator seeded by the clock */
+/* Random bytes for identifiers of games and sessions. */
 
+#include "transport_and_player_cache.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include <stdlib.h>
 #include <time.h>
 
-
-
-/* fills a buffer with count random bytes */
+/* Fills a buffer with count random bytes. They come from the network library once the transport layer is
+   set up, before that from a simple generator seeded with the time. */
 // @retail 0x7ad80
 void transport_get_random_bytes(long count, byte *buffer)
 {
@@ -25,7 +23,7 @@ void transport_get_random_bytes(long count, byte *buffer)
 	for (long i = 0; i < count; i++)
 	{
 		seed = seed * 0x19660d + 0x3c6ef35f;
-		/* the high word scaled to a byte range */
+		/* the top byte of the seed */
 		buffer[i] = (byte)(((seed >> 16) * 256) >> 16);
 	}
 }

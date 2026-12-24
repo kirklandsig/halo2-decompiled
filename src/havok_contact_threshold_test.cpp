@@ -1,6 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): flagging an event whose value falls
-// below the threshold at +8.
+// The listener rejects a new contact when its signed separation falls below the threshold.
 
 #include "contact_threshold_listener.h"
 
@@ -21,7 +20,7 @@ struct s_havok_contact_threshold_event
 	long flagged;
 };
 
-// Marks a new contact as rejected when its signed separation is below the listener threshold.
+// Rejection also clears field_4 on the listener. A contact exactly at the threshold passes this test.
 // @retail 0x30c4d0
 void c_havok_contact_threshold_test::havok_contact_reject_below_threshold(s_havok_contact_threshold_event *event)
 {

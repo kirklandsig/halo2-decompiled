@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* REAL_MATH_VALIDITY.CPP: real math validity checks (vector3f_axes_are_orthonormal
-   calls both) */
+/* Checks that numbers, vectors, angles, motion states and player inputs have sound values, for
+   example when they come from the network. vector3f_limit_length shortens a vector instead. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -28,16 +28,15 @@ bool real_is_nearly_equal(real a, real b)
 	return real_value_is_finite(difference) && fabs(difference) < k_real_tolerance;
 }
 
-/* inline, so its callers assume it clobbers every xmm register, as retail's
-   simulation_object_read_update does when it reloads its zero constant after the call */
+// Tells whether all three components are finite. It is inline to match the original's code in its callers.
 // @retail 0xa7570
 inline bool vector3f_is_finite(vector3f const *vector)
 {
 	return real_value_is_finite(vector->i) && real_value_is_finite(vector->j) && real_value_is_finite(vector->k);
 }
 
-
-// Tells whether a yaw is within 0 to a full turn and a pitch within a quarter turn up or down.
+// Tells whether a yaw is between 0 and a full turn and a pitch is at most a quarter turn up or down, in
+// radians. values holds the yaw and then the pitch.
 // @retail 0xaba40
 bool facing_angles_are_valid(real const *values)
 {
@@ -48,10 +47,8 @@ bool facing_angles_are_valid(real const *values)
 	return false;
 }
 
-
-/* inline, so its callers assume it clobbers every xmm register and edx, as
-   character_physics_compute_walking_velocity does when it keeps its history in ebx and the offset on the stack
-   across this call */
+// Shortens a vector to a maximum length and returns true, or returns false if it is not longer than that. It
+// is inline to match the original's code in its callers.
 // @retail 0xa75d0
 inline bool __stdcall vector3f_limit_length(vector3f *vector, real maximum)
 {
@@ -67,7 +64,6 @@ inline bool __stdcall vector3f_limit_length(vector3f *vector, real maximum)
 	return false;
 }
 
-
 bool vectors_are_orthonormal(vector3f const *forward, vector3f const *up);
 
 struct s_z_transform_state
@@ -82,7 +78,8 @@ struct s_z_transform_state
 
 __declspec(noinline) bool motion_state_is_valid(s_z_transform_state const *state);
 
-// Tells whether a state names an entity and its position, axes and velocities are valid.
+// Tells whether a state has an identifier, finite position and velocities, and axes that are at right angles
+// and of unit length.
 // @retail 0xab9f0
 bool motion_state_is_valid(s_z_transform_state const *state)
 {
@@ -103,7 +100,6 @@ bool motion_state_is_valid(s_z_transform_state const *state)
 	return false;
 }
 
-
 struct s_z_input_state
 {
  real angles[2];
@@ -115,7 +111,9 @@ struct s_z_input_state
  short third;
 };
 
-// Tells whether the angles, movement, flags and weapon and grenade choices of an input lie in their limits.
+// Tells whether an input is within its limits: valid angles, movement from -1 to 1, only the low four flags,
+// and choices of -1 (none) or 0 to 3. The first two choices, the weapons, may not be the same slot; the third
+// is the grenade.
 // @retail 0xab510
 bool player_input_state_is_valid(s_z_input_state const *state)
 {

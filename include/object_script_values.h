@@ -1,7 +1,6 @@
-/* OBJECT_SCRIPT_VALUES.H: object values the script functions change: an object's
-   interpolated values (g_object_interpolated_values, set in object_interpolated_values.cpp) and its fade
-   (src/object_value_fades.cpp). The scripts' attachment helpers are in
-   object_attachments.cpp. */
+/* Object values that script functions change over time: the interpolated values of an object, kept in
+   g_object_interpolated_values and set in object_interpolated_values.cpp, and its fade, in
+   object_value_fades.cpp. */
 
 #ifndef OBJECT_SCRIPT_VALUES_H
 #define OBJECT_SCRIPT_VALUES_H
@@ -10,12 +9,11 @@
 #include <stddef.h>
 
 #ifndef NUMBEROF
-// Count elements while the array still has its declared size.
+// The number of elements of an array. It must not be used on a pointer.
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 #endif
 
-/* g_object_interpolated_values seen as its interpolated values: each entry blends one named value
-   of one object (object_interpolated_values.cpp) */
+/* Blends one named value of one object from its initial to its final value. */
 struct s_interpolated_value
 {
 	long name;
@@ -25,6 +23,7 @@ struct s_interpolated_value
 	long duration;
 };
 
+/* The contents of g_object_interpolated_values: the entries and the object each belongs to. */
 struct s_interpolated_values
 {
 	s_interpolated_value entries[32];
@@ -32,7 +31,7 @@ struct s_interpolated_values
 };
 typedef char assert_interpolated_values_size[(sizeof(s_interpolated_values) == 0x300) ? 1 : -1];
 
-/* the object (a view of the object data) */
+/* The parts of an object read here. */
 struct s_scripted_object
 {
 	byte unknown000[0xc0];
@@ -60,7 +59,7 @@ struct s_scripted_object_header
 	s_scripted_object *object;
 };
 
-// Read the object pointer from the slot used by the script.
+// The object with the given index, which must be valid.
 #define SCRIPTED_OBJECT_GET(index) (((s_scripted_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 
 void object_interpolated_value_clear(long object_index, long name);

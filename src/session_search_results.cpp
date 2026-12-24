@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
-/* SESSION_SEARCH_RESULTS.CPP: the sessions a search found
-   (include/session_search_results.h): fills an entry from a Live match
-   search result, and looks an entry up in the list */
+/* The session browser looks up games by slot in a shared list.
+   Empty slots and unlisted games return null without changing the indices of other games. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,10 +8,9 @@
 #include <xtl.h>
 #include <string.h>
 
-/* the session search globals (g_session_search_globals, shared with src/session_search_lists.cpp) */
 s_network_search_globals g_session_search_globals;
 
-/* fills an entry from a Live match search result, found now */
+/* The online search records the discovery time and host details before it probes the host. */
 // @retail 0xb3500
 void session_search_result_initialize(s_online_match_session_info const *match, s_session_search_result *entry)
 {
@@ -24,8 +22,8 @@ void session_search_result_initialize(s_online_match_session_info const *match, 
 	entry->address = match->address;
 }
 
-/* the entry at an index of the list, or none when it is unused or not of
-   kind 0 */
+/* The lookup can return a used slot of kind 0 before the probe finishes.
+   network_squad_browser_rebuild_items also checks reply_received and skips the local address. */
 // @retail 0xb35e0
 s_session_search_result *session_search_results_get(long index)
 {

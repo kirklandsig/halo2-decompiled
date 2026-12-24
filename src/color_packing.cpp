@@ -1,9 +1,11 @@
 // @flags /O2 /Gr /arch:SSE
-/* COLOR_PACKING.CPP: real color to pixel32 conversion */
+// Turns colors with components from 0 to 1 into 32 bit pixels: 8 bits each for alpha, red, green and blue,
+// with alpha on top. Nothing is clamped, so the caller keeps the components in range.
 
 #include "base_definitions.h"
 #include "real_math_types.h"
 
+// Packs an alpha, red, green and blue color. A component out of range spills into the other channels.
 // @retail 0x131e50
 dword __cdecl pack_color4f(const color4f *color)
 {
@@ -42,6 +44,7 @@ dword __cdecl pack_color4f(const color4f *color)
 	return pixel;
 }
 
+// Packs a color without alpha; the top byte of the pixel is 0. Each component keeps only its low 8 bits.
 // @retail 0x131ed0
 dword __cdecl pack_color3f(const color3f *color)
 {
@@ -74,7 +77,7 @@ dword __cdecl pack_color3f(const color3f *color)
 	return pixel;
 }
 
-// Packs an alpha and a color of three real components into a 32 bit pixel.
+// Packs an alpha and a color that are given apart.
 // @retail 0x131f40
 dword __cdecl pack_alpha_and_color3f(real alpha, const color3f *color)
 {
@@ -112,7 +115,7 @@ dword __cdecl pack_alpha_and_color3f(real alpha, const color3f *color)
 	return pixel;
 }
 
-// Packs an alpha into the top byte of a 32 bit pixel whose color is black.
+// Packs an alpha alone; the color is black.
 // @retail 0x131fc0
 dword __cdecl pack_alpha(real alpha)
 {

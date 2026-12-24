@@ -1,9 +1,12 @@
+/* Which decals have their vertices in each of the 1024 blocks of the decal vertex cache
+   (g_decal_vertex_cache), so that they can be deleted when their block is thrown out. */
 #ifndef HANDLES_STORAGE_H
 #define HANDLES_STORAGE_H
 
 #include <stddef.h>
 #include "base_definitions.h"
 
+/* the index of the first decal of the group in each block, or NONE */
 struct s_handles_storage
 {
     dword handles[1024];

@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* LOOPING_SOUND_TAG_LOOKUP.CPP: lookup in the tag-reference data array (g_object_looping_sounds) */
+/* Several object sounds can play the same tag. Bit 5 marks the instance that scripts
+   can stop, rescale or switch to its alternate tracks by tag. */
 
 #include "base_definitions.h"
 #include "data_array.h"
@@ -29,7 +30,7 @@ struct s_looping_sound_lookup_entry
 	byte unknown10[8];
 };
 
-// Finds the first loop marked active for the given tag, or returns -1.
+// Return the first marked instance in pool order, or NONE if the tag has no active instance.
 // @retail 0x18d1c0
 long __stdcall looping_sound_find_by_tag(long value)
 {

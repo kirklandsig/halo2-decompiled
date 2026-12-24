@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): queries between the two sides of a
-// pair passed on to the function that runs them, with the sides changed.
+// The collision tests expect the capsule first. When the triangle comes first, these queries
+// exchange the shapes and report contacts with normals pointing from the capsule to the triangle.
 #include "havok_capsule_triangle.h"
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
@@ -10,7 +10,7 @@ void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *in
 
 void __cdecl havok_capsule_triangle_closest_points(void const *a, void const *b, void const *input, void *collector);
 
-// the query with the two sides the other way round, its hits passed on as seen from the other side
+// The collector moves the closest point from the triangle to the capsule along the contact normal.
 // @retail 0x2f78b0
 void __cdecl havok_triangle_capsule_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
@@ -18,8 +18,9 @@ void __cdecl havok_triangle_capsule_closest_points(void const *a, void const *b,
 	havok_capsule_triangle_closest_points(b, a, input, &flipped);
 }
 
-// the query with the two sides the other way round: its direction turned
-// around, and each collector wrapped in one that turns its results back
+// Sweeping the triangle is equivalent to moving the capsule in the opposite direction.
+// Both collectors use the original direction to adjust hit positions. The optional second
+// collector receives contacts within tolerance at the start of the sweep.
 // @retail 0x2f7910
 void __cdecl havok_triangle_capsule_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {
@@ -38,8 +39,8 @@ void __cdecl havok_triangle_capsule_linear_cast(void const *a, void const *b, vo
 	}
 }
 
-// with the two sides the other way round, the normals of the hits it adds
-// flipped back
+// The update appends up to three contacts. Only their normals change sign, so earlier hits
+// in the same array keep their original orientation.
 // @retail 0x2f7a10
 void c_havok_triangle_capsule_agent::process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
 {

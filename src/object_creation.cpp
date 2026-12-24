@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* OBJECT_CREATION.CPP: creating an object from its placement data: the
-   header and object datum are allocated and filled, the per-object blocks
-   (nodes, regions, collision, animation) are sized, and the type's own
-   creation runs. */
+/* The creation of an object from its placement data: the header and the object's memory are allocated and
+   filled, the blocks for its nodes, regions, colors and animation are added, and the functions of its type
+   run. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -61,8 +60,7 @@ void object_set_vitality_limits(long object_index, real *body_vitality, real *sh
 
 #define TEST_BIT(flags, bit) ((bool)(((flags) >> (bit)) & 1))
 
-/* sets or clears one bit of a flags word (as in scenery.cpp and machine_object_type.cpp; the word one is word_flags_set of
-   bit_vector.h) */
+/* Sets or clears one bit of 32 flags; word_flags_set (bit_vector.h) does the same for 16. */
 static inline void flags_set_bit(dword *flags, long bit, bool value)
 {
 	if (value)
@@ -71,8 +69,10 @@ static inline void flags_set_bit(dword *flags, long bit, bool value)
 		*flags &= ~(1 << bit);
 }
 
-/* creates the object a placement describes and returns its index, NONE when it
-   cannot be created. Retail inlines object_hide_or_show and object_set_vitality_limits here. */
+/* Creates the object that a placement describes and returns its index, or NONE when it cannot be created. The
+   placement is the data that object_placement_set_defaults fills; s_placement_defaults_ab
+   (object_transforms.cpp) names its fields. An object that would be inactive from the start may be marked for
+   deletion at once; its index is returned all the same. */
 // @retail 0xb7b40
 long __stdcall object_new_from_placement(void *creation)
 {
@@ -99,9 +99,11 @@ long __stdcall object_new_from_placement(void *creation)
             header->type = *definition;
             *(long *)object = *(long *)placement;
             s_scenario_identifier_ab *identifier = (s_scenario_identifier_ab *)(object + 0xa4);
+            /* a placement without an identifier: the object gets the next unique id of the object globals */
             if (placement[0xb] == 0xff)
             {
-                long identifier_type = *(short *)definition; /* read before the counter moves, as retail does */
+                /* the type is read before the counter changes, to match the original's code */
+                long identifier_type = *(short *)definition;
                 *(long *)((byte *)g_object_globals + 0x18) += 1;
                 identifier->type = (char)identifier_type;
                 identifier->source = 2;
@@ -137,7 +139,7 @@ long __stdcall object_new_from_placement(void *creation)
             *(long *)(object + 0xc) = NONE;
             *(long *)(object + 0x10) = NONE;
             *(short *)(object + 0xac) = NONE;
-            *(char *)(object + 0xaf) = NONE; /* 0xaf and 0xb1 are signed bytes, as their readers have them */
+            *(char *)(object + 0xaf) = NONE; /* the map item; like the model variant at 0xb1, a signed byte */
             object[0x108] = 0xff;
             object[0x109] = 0xff;
             if (definition[2] & 1) *(dword *)(object + 4) |= 0x10000;
@@ -155,6 +157,7 @@ long __stdcall object_new_from_placement(void *creation)
             object[0xd8] = 0;
             *(short *)(object + 0xe0) = *(short *)(placement + 0xb0);
             *(short *)(object + 0xe2) = *(short *)(placement + 0xb2);
+            /* a new object stays awake for 6 ticks, except a machine or one made in the first 6 game ticks */
             if (!((1 << header->type) & 0x80) && g_game_time_globals->game_time >= 6) object[0xb3] = 6;
             else object[0xb3] = 0;
             long node_count = 1, region_count = 1, collision_count = 0;
@@ -176,6 +179,8 @@ long __stdcall object_new_from_placement(void *creation)
                     temporary.channels_clear_partial();
                 }
             }
+            /* in this order: attachments, damage states of the regions, base and current tint colors, node
+               matrices, region permutations, two sets of node orientations, and the animation state */
             bool allocated = object_memory_append(result, 0x11c, (word)(*(word *)(definition + 0x94) * 8), 0) &&
                 object_memory_append(result, 0x120, collision_count * 8, 0) &&
                 object_memory_append(result, 0x124, (word)(*(word *)(definition + 0xac) * 0x18), 0) &&
@@ -202,6 +207,9 @@ long __stdcall object_new_from_placement(void *creation)
                 object = (byte *)OBJECT_GET(result);
                 if (created)
                 {
+                    /* Bit 17 of the object's flags has an object deleted when it becomes inactive. Either of
+                       the placement flags 2 and 4 clears it while the object is entered in the clusters; it
+                       is set back below. */
                     bool hidden = TEST_BIT(*(dword *)(object + 4), 17);
                     if ((*(dword *)(placement + 0x18) & 2) || (*(dword *)(placement + 0x18) & 4)) flags_set_bit((dword *)(object + 4), 17, false);
                     object_set_variant(result, *(string_handle *)(placement + 0xc));
@@ -228,6 +236,7 @@ long __stdcall object_new_from_placement(void *creation)
                     visibility_slots_release_object(result);
                     flags_set_bit((dword *)(object + 4), 17, hidden);
                     object_list_insert(result);
+                    /* placement flag 2 keeps an inactive object, flag 4 only one that lies in no cluster */
                     if (TEST_BIT(*(dword *)(object + 4), 17) && !(header->flags & 1) && (byte)objects_are_connected_to_map() &&
                         !(*(dword *)(placement + 0x18) & 2) &&
                         (!(*(dword *)(placement + 0x18) & 4) || *(short *)(object + 0x2c) != NONE))

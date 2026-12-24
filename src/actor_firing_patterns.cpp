@@ -1,5 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* ACTOR_FIRING_PATTERNS.CPP: tests of an actor's combat state (+0x6fe, +0x722) */
+/* The parts of an actor's shooting that depend on its weapon: when a special attack is allowed, how long
+   the actor waits before and between bursts, the firing pattern blended for the moment, and the direction
+   of a shot. Also the check of a grenade's target. actor_firing_update.cpp runs the states of a burst. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,26 +11,29 @@
 #include "props.h"
 #include "vector_products.h"
 
-/* the prop view (actor_props.cpp) starts with its state */
 struct s_prop_tracking_view;
 s_prop_tracking_view *prop_view_get_by_index(long index);
 
+/* The start of a prop's tracking view; s_prop_view_fields calls this value threat_level. */
 struct s_combat_prop_view
 {
 	short state;
 };
 
-PRIVATE __forceinline bool actor_can_use_delayed_special(s_actor_moving *arg_0)
+// The test for special attack type 2: the actor shoots at nothing, its prop has a level of 4 or more, and
+// low_threat_ticks has reached 2.5 seconds.
+PRIVATE __forceinline bool actor_can_use_delayed_special(s_actor_moving *actor)
 {
-    bool local_0 = false;
-    s_combat_prop_view *local_1;
-    local_0 = arg_0->target_type == 0 && arg_0->prop_index != NONE &&
-        (local_1 = (s_combat_prop_view *)prop_view_get_by_index(arg_0->prop_index)) != 0 && local_1->state >= 4 &&
-        (real)arg_0->low_threat_ticks * g_game_time_globals->rate >= 2.5f;
-    return local_0;
+    bool result = false;
+    s_combat_prop_view *view;
+    result = actor->target_type == 0 && actor->prop_index != NONE &&
+        (view = (s_combat_prop_view *)prop_view_get_by_index(actor->prop_index)) != 0 && view->state >= 4 &&
+        (real)actor->low_threat_ticks * g_game_time_globals->rate >= 2.5f;
+    return result;
 }
 
-// Tests target tracking, elapsed time or mounted weapon use as required by the special attack type.
+// Tests whether a special attack may be tried. Type 1 needs a prop as the firing target with a level of 6 or
+// more, type 3 the same from a mounted weapon, and type 2 a quiet moment (actor_can_use_delayed_special).
 // @retail 0x1fdbf0
 bool actor_can_attempt_special_fire(long actor_index, short type)
 {
@@ -53,7 +58,8 @@ bool actor_can_attempt_special_fire(long actor_index, short type)
 	}
 	return result;
 }
-// Checks whether the actor has a target and is in the firing phase of a burst.
+
+// Tells whether the actor has a target and is in the middle of a burst (firing state 2).
 // @retail 0x1fdd90
 bool actor_is_firing_at_target(long actor_index)
 {
@@ -65,7 +71,7 @@ bool actor_is_firing_at_target(long actor_index)
 	return result;
 }
 
-/* the weapon object the actor holds (actor_unit_management.cpp) */
+/* the weapon object the actor holds */
 long actor_find_active_weapon(long actor_index);
 
 struct s_equipped_weapon_tag;
@@ -86,7 +92,7 @@ s_equipped_weapon_tag *actor_lookup_equipped_weapon_tag(long actor_index)
 	return result;
 }
 
-/* the seconds range of a character's combat behaviour */
+/* The weapon settings' range of seconds to wait before the first burst. */
 struct s_combat_delay
 {
 	byte unknown00[0x48];
@@ -96,7 +102,9 @@ struct s_combat_delay
 
 real game_lookup_difficulty_modifier(short column, short row);
 
-/* starts the actor's combat delay (+0x700, in ticks); false once it is engaged */
+// Starts the wait before the first burst: a random time from the weapon settings, times row 13 of the
+// difficulty table. An actor that is ordered to fire, or whose target has perception state 3 or more, does
+// not wait; the result is then false.
 // @retail 0x1fee20
 bool actor_start_initial_fire_delay(long actor_index, s_combat_delay const *delay)
 {
@@ -122,6 +130,7 @@ bool actor_start_initial_fire_delay(long actor_index, s_combat_delay const *dela
 
 real game_get_allegiance_modifier(short kind, short team);
 
+/* The wait between bursts, in seconds, in a firing pattern (s_combat_blend_values). */
 struct s_combat_wait_range
 {
 	byte unknown00[0x28];
@@ -129,7 +138,8 @@ struct s_combat_wait_range
 	real upper;
 };
 
-// Sets the wait between bursts from the random separation range and the team difficulty multiplier.
+// Sets the wait until the next burst: a random time from the range, times the difficulty modifier of the
+// team.
 // @retail 0x1fed70
 void actor_set_recovery_time(long actor_index, s_combat_wait_range const *range)
 {
@@ -150,7 +160,9 @@ struct s_aim_definition
 	dword flags;
 };
 
-// Gets the facing or constrained aim of the unit or the mount controlling its weapon.
+// Gets the direction the actor's weapon points in: the aim of its unit, or for a gunner that of the object
+// that holds the weapon, within the limits of its aim. A vehicle whose definition has flag bit 8 points
+// along its facing instead.
 // @retail 0x1fe120
 void actor_resolve_aim_direction(long actor_index, vector3f *direction)
 {
@@ -178,6 +190,9 @@ void actor_resolve_aim_direction(long actor_index, vector3f *direction)
 	unit_clamp_aim_direction(object_index, direction, false);
 }
 
+/* A firing pattern: how fast a weapon fires, how the aim follows and leads the target, where a burst starts
+   beside the target and how it returns, the times of a burst and of the wait after it, and the error of the
+   shots. */
 struct s_combat_blend_values
 {
 	real firing_rate;
@@ -207,7 +222,8 @@ struct s_combat_blend_block
 
 void *actor_get_character_weapon_extra(long actor_index, long key);
 
-// Copies the only firing pattern or blends the first two patterns for the current weapon.
+// Gives the firing pattern for the current weapon. With two or more patterns the first two are blended,
+// from the first at blend 0 to the second at 1. False when the character has no pattern for the weapon.
 // @retail 0x1fe1e0
 bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_values *out)
 {
@@ -225,10 +241,11 @@ bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_va
 			else
 			{
 				s_combat_blend_values const *upper = &block->values[1];
-				real local_0 = *(real const volatile *)&upper->firing_rate;
-				local_0 *= blend;
-				local_0 += lower->firing_rate * (1.0f - blend);
-				out->firing_rate = local_0;
+				/* Written this way to match the original's code. */
+				real blended_rate = *(real const volatile *)&upper->firing_rate;
+				blended_rate *= blend;
+				blended_rate += lower->firing_rate * (1.0f - blend);
+				out->firing_rate = blended_rate;
 				out->tracking_fraction = lower->tracking_fraction * (1.0f - blend) + upper->tracking_fraction * blend;
 				out->lead_fraction = lower->lead_fraction * (1.0f - blend) + upper->lead_fraction * blend;
 				out->origin_radius = lower->origin_radius * (1.0f - blend) + upper->origin_radius * blend;
@@ -253,10 +270,12 @@ bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_va
 bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy_radius, real friendly_radius, short *count_out);
 void *actor_get_current_grenade_settings(long actor_index);
 
-PRIVATE __forceinline bool actor_has_special_fire_target(long arg_0)
+// Tells whether the target is worth special attack type 3: any target in a vehicle, never a player on foot,
+// and any other only when at least three enemies are within 6 units of it.
+PRIVATE __forceinline bool actor_has_special_fire_target(long actor_index)
 {
 	bool result = true;
-	s_actor_view *actor = actor_get(arg_0);
+	s_actor_view *actor = actor_get(actor_index);
 	s_prop_node_view *node = prop_node_get(*(long *)((byte *)actor + 0x724));
 	s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)node);
 	if (state->vehicle_index != NONE)
@@ -265,12 +284,12 @@ PRIVATE __forceinline bool actor_has_special_fire_target(long arg_0)
 	if (prop[0x25])
 		return false;
 	short count = 0;
-	actor_is_blast_area_safe(arg_0, &state->position, 6.0f, 0.0f, &count);
+	actor_is_blast_area_safe(actor_index, &state->position, 6.0f, 0.0f, &count);
 	result = count >= 3;
 	return result;
 }
 
-// Requires a vehicle or enemy group for one special attack type and permits the other types.
+// Tests the target once more before a special attack is used; only type 3 has a condition.
 // @retail 0x1fdce0
 bool actor_can_commit_special_fire(long actor_index, short type)
 {
@@ -282,7 +301,8 @@ bool actor_can_commit_special_fire(long actor_index, short type)
 	return result;
 }
 
-// Updates the grenade target only if the grenade settings exist and allies are clear of the blast area.
+// Moves the target of the pending grenade throw, unless the actor has no grenade settings or an ally would
+// be in the blast.
 // @retail 0x1fef40
 bool actor_try_set_grenade_target(s_path_node_position const *target, long actor_index)
 {
@@ -310,7 +330,10 @@ bool actor_try_set_grenade_target(s_path_node_position const *target, long actor
 real vector3f_normalize_get_length(vector3f *v);
 vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
 
-// Supplies burst aim within 30 degrees of forward, along with spread, target object and optional speed.
+// Gives the direction of the next shot of a burst: the ballistic launch direction when there is one, with
+// its speed, else straight at the aim point. The shot stays within 30 degrees of where the weapon points.
+// Also gives the spread and the target object (NONE without a perceived target). In firing state 4 the
+// function succeeds but leaves the direction, the speed and the spread alone.
 // @retail 0x1fddd0
 bool actor_get_shot_aim(long actor_index, point3f const *origin, vector3f *direction,
     real *out_speed, real *out_spread, long *out_object)
@@ -363,14 +386,15 @@ bool actor_get_shot_aim(long actor_index, point3f const *origin, vector3f *direc
             *direction = forward;
             if (valid)
             {
+                /* the forward vector turned 30 degrees about the axis, toward the wanted direction */
                 real axis_i = axis.i;
-                real local_0 = (direction->k * axis.k + direction->j * axis.j + direction->i * axis_i) * 0.1339746117591858f;
-                real local_1 = direction->j * axis.k - direction->k * axis.j;
-                real local_2 = direction->k * axis_i - direction->i * axis.k;
-                real local_3 = direction->i * axis.j - direction->j * axis_i;
-                direction->i = local_0 * axis_i + direction->i * 0.8660253882408142f - local_1 * 0.5f;
-                direction->j = direction->j * 0.8660253882408142f + local_0 * axis.j - local_2 * 0.5f;
-                direction->k = direction->k * 0.8660253882408142f + local_0 * axis.k - local_3 * 0.5f;
+                real along_axis = (direction->k * axis.k + direction->j * axis.j + direction->i * axis_i) * 0.1339746117591858f;
+                real cross_i = direction->j * axis.k - direction->k * axis.j;
+                real cross_j = direction->k * axis_i - direction->i * axis.k;
+                real cross_k = direction->i * axis.j - direction->j * axis_i;
+                direction->i = along_axis * axis_i + direction->i * 0.8660253882408142f - cross_i * 0.5f;
+                direction->j = direction->j * 0.8660253882408142f + along_axis * axis.j - cross_j * 0.5f;
+                direction->k = direction->k * 0.8660253882408142f + along_axis * axis.k - cross_k * 0.5f;
             }
         }
         *out_spread = *(real *)(actor + 0x7bc);
@@ -395,7 +419,8 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
     long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
 extern vector3f *g_real_math_up3d;
 
-// Offsets the aim point in a random horizontal direction and shortens the offset at obstructions.
+// Moves the aim point by the distance in a random horizontal direction and stops 0.1 short of an obstacle.
+// The result is 1.5 units higher than the point given, unless something is in the way above it.
 // @retail 0x1fe410
 void actor_scatter_aim_point(point3f *point, real distance)
 {

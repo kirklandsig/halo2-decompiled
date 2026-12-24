@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
-/* SAVED_GAME_STORAGE.CPP: saved game files: the subsystem's initialization and
-   update, reading a file and waiting for it, the save image, the names of
-   the files the types are stored in and the types' localized names */
+/* Saved game storage keeps the hard disk listing current and supplies the file names,
+   localized labels and dashboard image used when saving games. */
 
 #include "base_definitions.h"
 #include "saved_game_storage.h"
@@ -18,25 +17,18 @@ void sound_system_update_while_waiting(void);
 bool file_ref_exists(s_file_path_record *file);
 char *string_append_suffix(char *string, const char *suffix);
 
-/* the subsystem's state, cleared in one go by saved_game_storage_initialize */
 s_saved_game_storage_globals g_saved_game_storage_globals;
 
 s_saved_game_initialization_state g_saved_game_storage_initialization;
 
-/* the subsystem's initialize (in the table in src/game_engine_shared_rules.cpp,
-   with saved_game_storage_dispose as its dispose): makes sure n:\sgf exists and resets the state */
-// The state from 0x55c030 to 0x55c284 is one structure (g_saved_game_storage_globals), cleared by retail's single 0x95-dword rep stosd
-// (0x2156a9); its table holds count + 4 entries, so the file lock and the language follow it. The g_saved_game_storage_initialization pair is
-// cleared by its own memset (two dword stores, 0x2156ad and 0x2156b3) and its flag is then set by a byte store.
-// get_current_language() is inline (0x2156cf..0x215713).
+/* The startup callback ensures that n:\sgf exists and resets storage for the current language.
+   Entry 9 of g_game_subsystem_callback_table pairs it with saved_game_storage_dispose. */
 // @retail 0x215690
 void saved_game_storage_initialize(void)
 {
     saved_game_storage_ensure_directory("n:\\sgf");
     memset(&g_saved_game_storage_globals, 0, sizeof(g_saved_game_storage_globals));
-    // g_saved_game_storage_globals.has_retained_locations and g_saved_game_storage_globals.is_memory_active are already zero after the memset; retail still stores them (0x2156d7, 0x2156fb).
-    // This source order of the stores (g_saved_game_storage_globals.has_retained_locations first) is what gives them retail's order in the object: writing
-    // them in retail's store order instead scores 28.
+    // The repeated clears of the retained and active flags follow this order to match the original code.
     g_saved_game_storage_globals.has_retained_locations = 0;
     g_saved_game_storage_globals.is_idle = true;
     memset(&g_saved_game_storage_initialization, 0, sizeof(g_saved_game_storage_initialization));
@@ -50,7 +42,7 @@ void saved_game_storage_initialize(void)
     g_saved_game_storage_globals.language = get_current_language();
 }
 
-/* lists the hard disk's files again when they have changed */
+/* A pending refresh waits until the cache is available. Device zero is the hard disk. */
 // @retail 0x215790
 void saved_game_storage_update(void)
 {
@@ -61,8 +53,8 @@ void saved_game_storage_update(void)
     }
 }
 
-/* reads a saved game file into a buffer and waits until the read is done;
-   a failed read leaves its error in g_saved_game_storage_globals.unknown124 */
+/* Despite its name, this function queues a write and keeps sound running while it waits.
+   If the task finishes unsuccessfully, g_saved_game_storage_globals.last_error receives its state. */
 // @retail 0x216240
 bool saved_game_file_read_synchronous(long file_index, void *buffer, long size, wchar_t *display_name)
 {
@@ -85,7 +77,6 @@ bool saved_game_file_read_synchronous(long file_index, void *buffer, long size, 
     return succeeded;
 }
 
-/* creates the directory at a path unless it already exists */
 // @retail 0x216440
 bool __stdcall saved_game_storage_ensure_directory(char const *path)
 {
@@ -103,8 +94,7 @@ bool __stdcall saved_game_storage_ensure_directory(char const *path)
 	return result;
 }
 
-/* the name of the file a saved game of a type is stored in, inside the
-   saved game's directory */
+/* Each save directory contains a data file named for its type. Invalid types use "unknown". */
 // @retail 0x216b60
 const char *saved_game_type_get_storage_name(long type)
 {
@@ -131,8 +121,7 @@ const char *saved_game_type_get_storage_name(long type)
 	return name;
 }
 
-/* the string id of a type's localized name, which prefixes the display
-   names of its files (saved_game_get_localized_name turns it into text) */
+/* saved_game_get_localized_name uses this ID to look up the prefix for a file's display name. */
 // @retail 0x216bd0
 long saved_game_type_get_name_id(long type)
 {
@@ -148,8 +137,7 @@ long saved_game_type_get_name_id(long type)
 	return name_id;
 }
 
-/* SaveImage.xbx: the image (an XPR texture resource) the dashboard shows
-   for a saved game variant */
+/* The dashboard displays this XPR texture from SaveImage.xbx for saved game variants. */
 PRIVATE byte const g_saved_game_image[4096] =
 {
 	0x58, 0x50, 0x52, 0x30, 0x00, 0x10, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x01, 0x00, 0x04, 0x00,
@@ -410,8 +398,7 @@ PRIVATE byte const g_saved_game_image[4096] =
 	0x07, 0x19, 0xa4, 0x08, 0xf8, 0xff, 0xff, 0xff, 0x06, 0x19, 0xa5, 0x08, 0xeb, 0xff, 0xff, 0xff,
 };
 
-/* writes the save image into a game variant's saved game directory; the
-   other types have none */
+/* Only game variants need a dashboard image. Other types succeed without writing a file. */
 // @retail 0x216f80
 bool saved_game_file_write_save_image(long type, s_saved_game_file_location *location)
 {
@@ -449,9 +436,8 @@ bool saved_game_file_write_save_image(long type, s_saved_game_file_location *loc
 		return false;
 	}
 }
-/* the types' names in each language; saved_game_get_localized_name picks one by the string id
-   saved_game_type_get_name_id gives */
 
+/* saved_game_get_localized_name selects one of these labels using the ID from saved_game_type_get_name_id. */
 // @retail 0x00217620
 wchar_t const *saved_game_type_get_profile_name(long language)
 {
@@ -738,7 +724,7 @@ wchar_t const *saved_game_type_get_playlist_name(long language)
 	}
 }
 
-/* the name of the built-in profile saved_game_add_default_profile adds */
+/* saved_game_add_default_profile uses this name for the built-in profile. */
 // @retail 0x217a20
 wchar_t const *saved_game_storage_get_default_profile_name(long language)
 {

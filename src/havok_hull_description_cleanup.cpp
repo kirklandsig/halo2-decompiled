@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): an object holding two arrays of
-// vectors: its destructor, which gives back the storage each array owns.
+// Destroying a hull description releases its vertex and plane arrays. Each array skips
+// the release if the high bit of its capacity marks storage it does not own.
+
 #include "havok_referenced_objects.h"
 #include <xmmintrin.h>
 
@@ -31,13 +32,12 @@ public:
 	~c_havok_hull_description_storage();
 };
 
-// Holds the user value, radius and two arrays released when the hull description is destroyed.
 // @retail 0x2fd170
 c_havok_hull_description_storage::~c_havok_hull_description_storage()
 {
 }
 
-// destroys one object in place, as a callback
+// This callback destroys the description in place. The caller retains the memory that holds it.
 // @retail 0x2fd200
 void __cdecl havok_hull_type_release_description(c_havok_hull_description_storage *object)
 {

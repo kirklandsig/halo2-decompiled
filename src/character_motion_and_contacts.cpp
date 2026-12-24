@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* CHARACTER_MOTION_AND_CONTACTS.CPP: character physics update input datum setters */
+/* The physics of a character by its mode: 1 walking, 2 flying, 3 ragdoll, 4 and 5 moved by its animation (5
+   vertically), 6 lunging. The functions here change the mode, call the code of the current mode, and fill in
+   the input of the contact test and of the next move. character_physics_move.cpp computes the move. */
 
 #include "base_definitions.h"
 #include "bit_vector.h"
@@ -42,7 +44,8 @@ void character_physics_end_animation_tracking(long object_index, s_tracked_point
 point3f *object_get_world_position(long object_index, point3f *result);
 void __stdcall havok_object_rebuild_component(long object_index, dword flags);
 
-/* Cleans up the previous state mode, initializes the new mode, and handles mode-transition updates. */
+/* Changes the physics mode of a character. The state starts with the mode, has the object at +4 and the
+   data of the mode from +0x10 on. Going into or out of the modes 3, 4 and 5 builds the physics body anew. */
 // @retail 0x1e54d0
 void character_physics_set_mode(void *state, long mode)
 {
@@ -122,7 +125,9 @@ void character_physics_set_mode(void *state, long mode)
 	}
 }
 
-// Updates ground contacts or the tracked body position for the current mode and remembers repeated support.
+// Finds what the character stands on, or notes the position of the body in the modes 4 and 5. When the object
+// found is the one already stored at +8 of the state, it is stored at +0xc as well. With none at +8, +0xc
+// becomes NONE too.
 // @retail 0x1e5a60
 void character_physics_update_contacts(void *physics, s_biped_physics_result *result, s_biped_physics_input const *input)
 {
@@ -154,6 +159,7 @@ struct s_physics_movement_definition
 	dword flags;
 };
 
+/* the state of a walking character, as the input takes it over */
 struct s_physics_movement_input
 {
 	byte field_0[0x2c];
@@ -164,6 +170,7 @@ struct s_physics_movement_input
 	vector3f vector;
 };
 
+/* s_biped_physics_output, as the walking and flight input fill it */
 struct s_physics_movement_output
 {
 	long field_0;
@@ -191,6 +198,7 @@ struct s_physics_movement_output
 	long airborne_acceleration;
 };
 
+/* how fast a player's character walks and crouches, from the globals tag */
 struct s_physics_movement_settings
 {
 	byte field_0[0x24];
@@ -213,7 +221,9 @@ struct s_physics_movement_globals
 	s_physics_movement_settings *settings;
 };
 
-// Builds ground movement input and blends standing and crouching speeds for the control direction.
+// Fills in the input for walking. If bit 2 of the definition's flags is set and the character is not
+// airborne, the control sets a velocity between the standing and the crouching speeds (crouch from 0 to 1);
+// limited allows only walking forward at one speed. mode is stored as has_external_force.
 // @retail 0x1e6120
 void character_physics_set_walking_input(s_biped_physics_output *output, void *physics,
 	bool airborne, bool limited, bool mode, real rate, real crouch)
@@ -269,6 +279,7 @@ void character_physics_select_flight_direction(const s_contact *contact, s_conta
 void character_physics_choose_vertical_direction(s_tracking_result *result, const s_tracking_source *source, const s_tracking_target *target);
 void biped_lunge_set_step_direction(s_unknown_object *object, s_unknown_output *output);
 
+/* the start of the move that the character physics computes */
 struct s_contact_dispatch_output
 {
 	long field_0;
@@ -276,7 +287,8 @@ struct s_contact_dispatch_output
 	bool forced;
 };
 
-// Selects the movement animation direction for the current mode, honoring a turn already ordered.
+// Chooses the direction of the movement animation for the current mode. Once the turn toward the facing goal
+// is finished (bit 5 of the input's flags), the direction is idle (1) and forced.
 // @retail 0x1e5b50
 void character_physics_select_animation_direction(const byte *state, s_contact_dispatch_output *output, const byte *contact)
 {
@@ -299,7 +311,6 @@ void character_physics_select_animation_direction(const byte *state, s_contact_d
 		}
 	}
 }
-
 
 struct s_character_physics_component
 {
@@ -356,6 +367,7 @@ struct s_source_a
 	long carrier_object_index;
 };
 
+/* a request of a player: the game time in ticks, the type (a) and the result (b) */
 struct s_time_entry
 {
 	long time;
@@ -363,12 +375,13 @@ struct s_time_entry
 	short b;
 };
 
-// Supplies the support normal or world up and the state flags for ragdoll motion.
+// Fills in the input for a ragdoll: the vector kept in the physics state if it has one, otherwise the world's
+// up. a tells whether the shape can expand, b whether it stays small.
 // @retail 0x1e67a0
 void character_physics_set_ragdoll_input(s_character_physics_component *component, s_character_physics_motion_input *datum, byte a, byte b)
 {
 	byte has_position = component->has_position;
-	/* the parameter itself moves on to the selected position */
+	/* The parameter itself takes the chosen address, to match the original's code. */
 	component = (s_character_physics_component *)&component->position;
 	if (!has_position)
 		component = (s_character_physics_component *)g_real_math_up3d;
@@ -378,7 +391,8 @@ void character_physics_set_ragdoll_input(s_character_physics_component *componen
 	datum->enabled = 1;
 }
 
-// Supplies the animation ID, body position, target point and velocity for animation tracking.
+// Fills in the input for movement by animation: the position of the body (p1), and the position (p2) and the
+// velocity (p3) that the animation has.
 // @retail 0x1e67f0
 void character_physics_set_tracking_input(s_character_physics_motion_input *datum, s_character_physics_component *component, c_animation_in_graph animation_id, point3f *p1, point3f *p2, point3f *p3)
 {
@@ -389,7 +403,8 @@ void character_physics_set_tracking_input(s_character_physics_motion_input *datu
 	datum->enabled = 1;
 }
 
-// Stores whether a lunge target is available along with its position, velocity and distance.
+// Fills in the input for a lunge: whether there is a target (a), its position (p1), its velocity (p2) and the
+// distance (v).
 // @retail 0x1e6850
 void character_physics_set_lunge_target(s_character_physics_motion_input *datum, byte a, point3f *p1, point3f *p2, real v)
 {
@@ -400,16 +415,18 @@ void character_physics_set_lunge_target(s_character_physics_motion_input *datum,
 	datum->enabled = 1;
 }
 
-// Collects the physics mode, component, flags, position, facing and controls for a contact test.
+// Fills in the input of the contact test: position (p1), facing (p2), control (p3), and b0 to b4 as the
+// bits 0 to 4 of the flags. b1 is set while the character is airborne. The caller sets is_valid once the
+// part for the mode is filled in as well.
 // @retail 0x1e68a0
-void character_physics_initialize_contact_input(s_character_physics_update_input_datum_a *datum, s_source_a *source, long a1, long a2, long a3, bool b0, bool b1, bool b2, bool b3, bool b4, point3f *p1, point3f *p2, point3f *p3)
+void character_physics_initialize_contact_input(s_character_physics_update_input_datum_a *datum, s_source_a *source, long settings_address, long component_index, long platform_index, bool b0, bool b1, bool b2, bool b3, bool b4, point3f *p1, point3f *p2, point3f *p3)
 {
 	datum->support_object_index = source->support_object_index;
 	datum->carrier_object_index = source->carrier_object_index;
-	datum->platform_object_index = a3;
+	datum->platform_object_index = platform_index;
 	long source_mode = source->mode;
-	datum->movement_settings = a1;
-	datum->havok_component_index = a2;
+	datum->movement_settings = settings_address;
+	datum->havok_component_index = component_index;
 	datum->physics_mode = source_mode;
 	datum->flags = 0;
 	datum->is_valid = 0;
@@ -423,7 +440,7 @@ void character_physics_initialize_contact_input(s_character_physics_update_input
 	datum->control = *p3;
 }
 
-// Replaces the oldest of four player request records with the current tick, request type and result.
+// Replaces the oldest of a player's last four requests with one of now, by its type (a) and result (b).
 // @retail 0x1e6980
 void player_request_history_record(s_time_entry *entries, short a, byte b)
 {
@@ -459,9 +476,10 @@ real magnitude3d(vector3f const *v);
 bool g_character_physics_flight_animation_enabled = true;
 bool g_character_flight_jitter_enabled;
 
-// The operand orders here follow the count of named locals and inlined calls: the speed is stored and read back,
-// the projection goes straight into the scaled add, the squared length is one expression and the jitter's 0.2
-// factor is applied per component (not through vector3f_scale); each of these is needed for the byte match.
+// Fills in the input for flying: the wanted velocity and the acceleration, both scaled by crouching
+// (blend), boost and the speed scale. Without control the deceleration takes the place of the acceleration.
+// The movement of the animation replaces the velocity along its direction. rate is the bank angle. The
+// speed that is stored and read back and the factors applied one by one match the original's code.
 // @retail 0x1e6360
 void character_physics_set_flight_input(s_biped_physics_output *output, real rate, long object_index, real blend)
 {
@@ -508,6 +526,8 @@ void character_physics_set_flight_input(s_biped_physics_output *output, real rat
  }
  if (g_character_flight_jitter_enabled)
  {
+  /* adds a push of up to a fifth of the speed limits that changes each tick, with a pattern of its own for
+     each character */
   long bits = g_game_time_globals->game_time * *(long *)((byte *)state + 0x18);
   vector3f offset;
   offset.i = (bits & 1) ? 1.0f : 0.0f;
@@ -535,6 +555,8 @@ void character_physics_set_flight_input(s_biped_physics_output *output, real rat
  }
 }
 
+/* The input of a character's next move. Bits of flags: 2 the character is airborne, 4 a biped is stunned, 5
+   the turn has reached the facing goal. */
 struct s_biped_physics_output
 {
  long mode;
@@ -565,9 +587,12 @@ struct s_biped_physics_output
  long material;
 };
 
+void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine);
 
-void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine); /* forced inline in src/biped_lunge_and_ragdoll.cpp */
-// The copies as memcpy, the named sine and cosine and the scale read in the call are match-only.
+// Fills in the input that all modes share and takes over the movement of the animation, except while landing.
+// The turn of the animation moves the forward vector, but with c and turning set it stops at the facing goal
+// (bit 5 of the flags). grounded is true while the character is airborne. The copies with memcpy match the
+// original's code.
 // @retail 0x1e5bb0
 void character_physics_initialize_movement_input(s_biped_physics_output *state, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
@@ -652,9 +677,8 @@ void character_physics_orient_walker(s_shape_state const *ground, vector3f *up, 
 void character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const *state, long *ticks);
 void biped_ragdoll_align_to_ground(vector3f *forward, vector3f *up, s_direction_rotation_input *input);
 
-/* parameter order from retail's call setups, which load the register
-   arguments last to first after pushing forward: biped_update_ragdoll_animation and creature_update load
-   output (EAX), up (ECX), then physics (EDX); biped_tick_movement_and_animation loads up before output */
+/* Turns the forward and up vectors of a character for its mode, and writes them in spite of the const. The
+   modes 4 to 6 leave them alone. The order of the parameters matches the calls in the original. */
 // @retail 0x1e5af0
 void character_physics_update_orientation(void *physics, vector3f const *forward, vector3f const *up, s_biped_physics_output *output)
 {

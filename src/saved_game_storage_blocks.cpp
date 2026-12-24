@@ -1,6 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* SAVED_GAME_STORAGE_BLOCKS.CPP: saved game file types and sizes in blocks on the
-   saved game drive (the user interface's block counts call these) */
+/* The interface reports save sizes and free space in 16 KB blocks on the saved game drive. */
 
 #include "base_definitions.h"
 #include "input_gamepads.h"
@@ -9,7 +8,7 @@
 
 char *string_format_bounded(char *buffer, long maximum_count, const char *format, ...);
 
-/* the saved game file type of a game variant's game engine */
+/* The engine number in a variant differs from the file type stored in its index. */
 // @retail 0x216a50
 long saved_game_file_type_from_variant(s_game_variant *variant)
 {
@@ -34,7 +33,7 @@ long saved_game_file_type_from_variant(s_game_variant *variant)
 	}
 }
 
-/* the saved game drive's letter, 0 when there is none; whether there is one */
+/* If the drive is unavailable, the letter is zero and the function returns false. */
 static inline bool saved_game_drive_get_letter(char *letter)
 {
 	if (g_input_globals.saved_game_drive.utility_drive)
@@ -62,8 +61,7 @@ static inline void saved_game_drive_root(char *root, long maximum_count)
 	}
 }
 
-/* the blocks a file of this size takes on the saved game drive (a block is
-   16 KB; a file takes six clusters more for its directory entries) */
+/* The estimate adds six clusters for directory entries before rounding up to whole 16 KB blocks. */
 // @retail 0x216c70
 long saved_game_file_size_in_blocks(long size)
 {
@@ -73,8 +71,8 @@ long saved_game_file_size_in_blocks(long size)
 	return (size + (long)XGetDiskClusterSize(root) * 6 + 0x3fff) / 0x4000;
 }
 
-/* the blocks a saved game file of this type takes: type 0 is a player
-   profile, types 1..9 game variants, the rest playlists */
+/* Type zero selects the profile size, types 1 through 9 use the variant size and higher types
+   use the playlist size. */
 // @retail 0x216c40
 long saved_game_file_type_size_in_blocks(long type)
 {
@@ -91,7 +89,7 @@ long saved_game_file_type_size_in_blocks(long type)
 	return saved_game_file_size_in_blocks(size);
 }
 
-/* whether the saved game drive has this many blocks free */
+/* The space check fails if the drive cannot report its available bytes. */
 // @retail 0x216ce0
 bool saved_game_storage_has_free_blocks(long blocks)
 {

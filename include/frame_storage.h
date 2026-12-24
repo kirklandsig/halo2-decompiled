@@ -1,3 +1,6 @@
+/* The view that is being rendered (g_frame_storage): its camera, its transforms and projection, its fog, the
+   flash over its picture and its exposure. */
+
 #ifndef FRAME_STORAGE_H
 #define FRAME_STORAGE_H
 
@@ -6,6 +9,9 @@
 #include "real_math_types.h"
 
 struct s_exposure_state;
+
+/* The camera: s_camera_storage with only the fields that the readers of the view need. angle is the vertical
+   field of view in radians. */
 struct s_frame_camera
 {
     point3f position;
@@ -22,8 +28,10 @@ struct s_frame_camera
 
 typedef char assert_frame_camera_size[(sizeof(s_frame_camera) == 0x74) ? 1 : -1];
 
-/* The saved frame is copied whole. The camera rectangle also has unsigned
-   readers, and the projection holds a transform beginning at +0x34. */
+/* view_stack_activate_frame copies a view into it in one piece, as the s_saved_frame_view that it was saved
+   as. The rectangle of the camera is there a second time with unsigned fields, which some readers use.
+   projection is an s_projection_storage: it starts with the transform from the world to the camera, and
+   transform is the one from the camera to the world. */
 struct s_frame_storage
 {
     union
@@ -58,7 +66,8 @@ struct s_frame_storage
                 };
             };
 
-            /* The 0x120 bytes copied from the view's frame records. */
+            /* The fog of the view, 0x120 bytes: the s_view_fog_state that fog_state_compute_for_view fills
+               in. tag_index is the tag of the fog sheets, or NONE. */
             long fog_mode;
             byte unknown150[0xc];
             byte is_sky_visible;
@@ -90,12 +99,12 @@ struct s_frame_storage
             real layers_fraction, first_layer_priority;
 
             byte unknown26c[4];
-            /* Says how the screen flash is blended with the view; 0 draws none */
+            /* the flash over the picture: how it is blended, 0 for no flash, and its strength and color */
             long flash_blend_mode;
-            /* Holds the strength of the screen flash, from 0 to 1 */
             real flash_amount;
             color4f flash_color;
             byte unknown288[8];
+            /* the exposure of the view, or NULL */
             s_exposure_state *state;
             byte unknown294[4];
         };

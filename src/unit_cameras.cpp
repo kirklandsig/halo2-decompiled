@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-#include "projection_storage.h"
-/* UNIT_CAMERAS.CPP: the cameras that follow a unit: the first person
-   camera, the camera of a unit's seat and the following camera
-   (0x23bc90..0x23cea0) */
+/* The cameras of a unit: the first person camera at its eye, and the following camera, which moves on a track
+   around the unit or its vehicle as the player looks up and down. Both fill the command that the camera
+   observer carries out (camera_observer_motion.cpp). */
 
+#include "projection_storage.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "vector_angles.h"
@@ -14,7 +14,7 @@
 struct s_object;
 s_object *object_try_get(long object_index, dword type_mask);
 
-/* a unit as its camera sees it */
+/* A unit as its cameras see it. forward is the direction it aims in. */
 struct s_camera_unit_view
 {
 	long tag_index;
@@ -31,7 +31,7 @@ struct s_camera_object_view
 	long tag_index;
 };
 
-/* a vehicle seat (0xb0 bytes) and the camera it gives its unit */
+/* a seat of a vehicle and the camera it gives the unit in it */
 struct s_camera_seat_view
 {
 	dword hides_occupant : 1;
@@ -46,6 +46,7 @@ struct s_camera_seat_view
 	byte camera[0xb0 - 0x60];
 };
 
+/* the definition of a vehicle: its seats */
 struct s_camera_vehicle_tag_view
 {
 	byte unknown000[0x1c8];
@@ -53,6 +54,7 @@ struct s_camera_vehicle_tag_view
 	s_camera_seat_view *seats;
 };
 
+/* the definition of a unit: its own camera */
 struct s_camera_unit_tag_view
 {
 	byte unknown00[0xd4];
@@ -65,7 +67,8 @@ struct s_camera_object_header_view
 	s_camera_unit_view *object;
 };
 
-/* the camera of the unit: its seat's when the seat has one, else its own */
+/* Returns the camera definition of a unit (an s_camera_track_list): that of its seat, if the seat is a
+   driver's, hides the unit or uses the third person view, else the unit's own. */
 // @retail 0x23c270
 void *camera_get_active(long unit_index)
 {
@@ -105,6 +108,9 @@ struct s_observer_command;
 void camera_command_make_valid(s_observer_command *command);
 extern real g_camera_default_fov;
 
+/* What a camera asks of the camera observer. Bit 0 of flags says that the command sets a view. timer is the
+   time in seconds that the change to it takes. A part of the view with its _changed byte set takes a time of
+   its own: constrained_timer goes with the offset from the position, input_timer with the direction. */
 struct s_camera_unit_command
 {
 	dword flags;
@@ -128,6 +134,7 @@ struct s_camera_unit_command
 	real input_timer;
 };
 
+/* turns a direction from the frame of the matrix into the world */
 PRIVATE __forceinline void camera_direction_to_world(transform4x3f const *matrix, vector3f const *direction, vector3f *result)
 {
 	real x = direction->i;
@@ -138,6 +145,7 @@ PRIVATE __forceinline void camera_direction_to_world(transform4x3f const *matrix
 	result->k = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x;
 }
 
+/* turns a direction from the world into the frame of the matrix */
 PRIVATE __forceinline void camera_direction_to_vehicle(transform4x3f const *matrix, vector3f *direction)
 {
 	real x = direction->i;
@@ -148,8 +156,9 @@ PRIVATE __forceinline void camera_direction_to_vehicle(transform4x3f const *matr
 	direction->k = matrix->up.k * z + matrix->up.j * y + matrix->up.i * x;
 }
 
-/* the unit's camera command: its eye, facing and up, from its seat's camera
-   marker or turned with the vehicle it rides */
+/* Fills a command with the first person view of a unit that looks along forward. If its seat says so, the
+   view is that of the vehicle's camera marker (0xf0000db). In another seat the up axis is found in the frame
+   of the vehicle, so that the view leans with it. Without a unit the command sets no view. */
 // @retail 0x23bd70
 void camera_build_first_person_command(long unit_index, vector3f const *forward, s_camera_unit_command *command)
 {
@@ -200,8 +209,8 @@ void camera_build_first_person_command(long unit_index, vector3f const *forward,
 	camera_command_make_valid((s_observer_command *)command);
 }
 
-/* the first person camera of the unit: its eye and facing, or its seat's
-   camera marker when the seat says so */
+/* Gets the first person view of a unit: its eye and the direction it aims in, or the place and direction of
+   the vehicle's camera marker (0xf0000db) if its seat says so. */
 // @retail 0x23bc90
 void camera_get_first_person_view(long unit_index, point3f *position, vector3f *forward)
 {
@@ -233,12 +242,14 @@ void camera_get_first_person_view(long unit_index, point3f *position, vector3f *
 	}
 }
 
+/* a reference to a camera track */
 struct s_view_path_tag
 {
 	dword group;
 	long index;
 };
 
+/* The camera definition of a unit or a seat: up to two tracks, of which the second one is the alternate. */
 struct s_camera_track_list
 {
 	byte unknown00[0x14];
@@ -246,6 +257,7 @@ struct s_camera_track_list
 	s_view_path_tag *tracks;
 };
 
+/* a point of a camera track: the place relative to the unit, and the direction the camera looks in there */
 struct s_camera_track_key
 {
 	point3f position;
@@ -279,6 +291,8 @@ PRIVATE __forceinline void camera_key_get_forward(quaternionf q, vector3f *out)
 	out->k = v.k * m + cz * (q.w * 2.f) + d * q.k;
 }
 
+/* The cubic curve through four directions that are step apart, the first one at start. The same calculation
+   as in point3d_interpolate_cubic. */
 PRIVATE __forceinline void camera_track_interpolate_direction(vector3f *out, vector3f const *p0, vector3f const *p1,
 	vector3f const *p2, vector3f const *p3, real start, real step, real time)
 {
@@ -299,6 +313,7 @@ PRIVATE __forceinline void camera_track_interpolate_direction(vector3f *out, vec
 	}
 }
 
+/* Written this way to match the original's code. */
 PRIVATE __forceinline long camera_track_get_key_count(s_camera_track_definition const *track)
 {
 	long count = track->count;
@@ -306,7 +321,7 @@ PRIVATE __forceinline long camera_track_get_key_count(s_camera_track_definition 
 	return kept;
 }
 
-/* the tag index of a camera's track: the clamped track's, NONE when there is none */
+/* the reference of a camera's track, or of its last one if the index is too high; null if it has no tracks */
 PRIVATE __forceinline s_view_path_tag *camera_track_get_reference(s_camera_track_list const *camera, long track)
 {
 	s_view_path_tag *reference = NULL;
@@ -318,7 +333,10 @@ PRIVATE __forceinline s_view_path_tag *camera_track_get_reference(s_camera_track
 	return reference;
 }
 
-// Interpolates position and forward direction from four keys of the selected or default camera track.
+// Gets the position and the direction at a time from 0 to 1 on a unit's camera track, or on the track of the
+// globals tag if the unit has none. The curve goes through the four keys around the time. Either output may
+// be null, but not for a track of fewer than four keys: the original then writes the default to both
+// unchecked.
 // @retail 0x23c300
 void camera_track_sample(s_camera_track_list const *camera, real time, point3f *position, vector3f *direction, bool alternate)
 {
@@ -354,7 +372,8 @@ void camera_track_sample(s_camera_track_list const *camera, real time, point3f *
 }
 
 struct s_observer_command;
-// Builds a first-person command using the current facing of the specified unit.
+
+// Fills a command with the first person view of a unit, in the direction that it aims in.
 // @retail 0x23c0e0
 void camera_build_unit_view_command(long object_index, s_observer_command *command)
 {
@@ -362,11 +381,12 @@ void camera_build_unit_view_command(long object_index, s_observer_command *comma
     camera_build_first_person_command(object_index, &unit->forward, (s_camera_unit_command *)command);
 }
 
-// Searches the selected track for the normalized time whose forward direction gives the requested pitch.
+// Finds the time on a camera track at which the camera looks up or down by the given angle in radians. The
+// search halves the track until it is within 0.001, and expects the pitch to rise along the track.
 // @retail 0x23c980
 real camera_track_find_pitch_time(s_camera_track_list const *camera, real angle, bool alternate)
 {
-    /* Keep the selector among the stack parameters. */
+    /* Written this way to match the original's code. */
     bool const *alternate_reference = &alternate;
     struct
     {
@@ -394,11 +414,11 @@ real player_control_zoomed_view_angle(long player_index);
 real g_camera_first_person_fov_scale = 1.f;
 extern real const g_math_degrees_to_radians, g_45e098;
 
-// retail sets these at start-up (0x3782a0, 0x3782c0) from the constants at
-// g_math_degrees_to_radians and 0x45e098: the first-person field of view's range, 1 to 110
-// degrees
+// The range of the field of view in first person, 1 to 110 degrees. Both are set when the game starts.
 real g_camera_minimum_field_of_view = g_math_degrees_to_radians;
 real g_camera_maximum_field_of_view = g_45e098;
+
+/* a player, with the unit it controls */
 struct s_camera_player_unit_view
 {
     byte unknown00[0x2c];
@@ -409,7 +429,10 @@ struct s_camera_player_unit_view
 bool local_player_is_active(long local_player_index);
 long player_get_index(long local_player_index);
 
-// Updates the first-person view from player angles and seat orientation and blends changes in field of view.
+// The update of the first person camera. The direction comes from the player's view angles, which are
+// relative to the seat for a unit in one. state holds the last field of view, and a change of it blends over
+// 0.18 seconds. input starts with the index of the local player. The two reals at 0x1c of the command shift
+// the view on the screen.
 // @retail 0x23c110
 void __stdcall camera_apply_player_look(void *state, void *input, s_observer_command *command)
 {
@@ -449,7 +472,9 @@ void __stdcall camera_apply_player_look(void *state, void *input, s_observer_com
     }
 }
 
-// Offsets the eye position along the camera track for the unit pitch and yaw and returns the unit facing.
+// Gets the following view of a unit: the point of its camera track that goes with its pitch, turned with it
+// and added to its eye, and the direction it aims in. Bit 17 of the unit's state flags picks the alternate
+// track.
 // @retail 0x23ca20
 void camera_get_follow_view(long unit_index, point3f *position, vector3f *forward)
 {
@@ -482,6 +507,8 @@ void camera_get_follow_view(long unit_index, point3f *position, vector3f *forwar
     position->z += offset.z;
 }
 
+/* What a player looks from, as player_control_get_camera finds it: the unit or, in a seat, the vehicle, the
+   seat, the camera definition and the point to look from. */
 struct s_player_control_camera
 {
     long unit_index;
@@ -492,6 +519,8 @@ struct s_player_control_camera
 };
 void player_control_get_camera(long player_index, s_player_control_camera *camera);
 
+/* What the following camera keeps between updates: the unit, seat and track it showed last, and the yaw and
+   pitch that the input has added to the player's own. */
 struct s_camera_follow_mode_state
 {
     bool initialized;
@@ -507,6 +536,8 @@ struct s_camera_follow_mode_state
     real pitch;
     real scale;
 };
+
+/* the input of a camera: the local player, whether it turns the camera, and by how much in radians */
 struct s_camera_follow_input
 {
     long user;
@@ -516,7 +547,10 @@ struct s_camera_follow_input
     real pitch;
 };
 
-// Updates the follow view from player input and track offsets, blending changes in unit, seat or track.
+// The update of the following camera. The pitch of the view picks the point on the camera track. The command
+// gets the distance of that point from the unit, and an offset with which the camera stands at the point at
+// that distance. A new unit, seat or track blends over half a second. constrained is set while one of the
+// first two control bits of the unit is; when it changes, the offset blends over at least half a second.
 // @retail 0x23cbb0
 void __stdcall camera_follow_update(void *state, void *input, s_observer_command *output)
 {

@@ -1,8 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* CACHE_TAG_INSTANCES.CPP: a tag's instance in the loaded cache file. Retail
-   inlines it into every caller (map_tags_and_load_progress.cpp's cache_tag_get_in_group,
-   cache_tag_get_in_group), so it has no address of its own; it lives in its own file so that LTCG inlines it
-   after it is compiled, as retail does. */
+/* The lookup of a tag in the table of tags of the loaded map. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -22,6 +19,7 @@ struct s_cache_tags_header_view
 	long instance_count;
 };
 
+// Returns the entry of a tag, or NULL if the index is out of range or belongs to another tag.
 s_cache_tag_instance *cache_tag_instance_get(long tag_index)
 {
 	s_cache_tag_instance *result = NULL;

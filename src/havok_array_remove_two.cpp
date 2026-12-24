@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): taking two entries out of an array,
-// keeping the order of the rest.
+// Havok (third-party physics library): taking the two endpoints of a box out of a sorted axis of the
+// three-axis sweep (havok_axis_sweep.h).
 
 class c_havok_endpoint_array_view
 {
@@ -11,6 +11,7 @@ public:
 	void remove_two(int first, int second);
 };
 
+// Removes the entries at two indices and keeps the order of the rest. `first` must be the lower index.
 // @retail 0x2dffa0
 void c_havok_endpoint_array_view::remove_two(int first, int second)
 {

@@ -1,6 +1,6 @@
-/* PLAYER_SLOTS.H: the four local player slots (g_player_slots, 0xc70 bytes each,
-   one per controller): the profile each slot is signed in with, its session
-   user, online user, identity and online tasks (player_slots.cpp) */
+/* The four local player slots (g_player_slots, 0xc70 bytes each), one per controller: the profile and the
+   online user a slot is signed in with, its network session user, and the clan of its online user. The
+   functions are in src/player_slots.cpp. */
 
 #ifndef PLAYER_SLOTS_H
 #define PLAYER_SLOTS_H
@@ -19,15 +19,15 @@
    (player_slot_iterator.cpp) */
 long player_slot_iterate_next(long index);
 
-/* the profile a slot is signed in with (0x1e0 bytes; a saved
-   s_player_profile_settings, copied here as raw dwords) */
+/* the profile a slot is signed in with (0x1e0 bytes): the s_player_profile_settings of screen_widgets.h,
+   as raw dwords because it is only copied and compared here */
 struct s_player_profile
 {
 	dword data[0x78];
 };
 typedef char assert_player_profile_size[(sizeof(s_player_profile) == 0x1e0) ? 1 : -1];
 
-/* the identity at +0x4e0 (0x6a2 bytes; valid when its xuid is not zero) */
+/* the clan of the slot's online user (0x6a2 bytes at +0x4e0); xuid is the clan's id, 0 without a clan */
 #pragma pack(push, 2)
 struct s_player_identity
 {
@@ -62,20 +62,20 @@ struct s_player_slot_view
 			dword profile_unsaved : 1;
 		};
 	};
-	/* the network session interface user the slot added (NONE for none) */
+	/* the network session user the slot added (NONE for none) */
 	long session_user_index;
-	/* the xuid the session user was added with */
+	/* the user id the session user was added with */
 	XUID xuid;
 	byte unknown14[4];
 	s_player_profile profile;
 	union
 	{
-		/* the profile's saved game file handle */
+		/* the file index of the saved profile, or NONE */
 		long profile_index;
 		struct
 		{
 			dword : 21;
-			/* the handle's flag bit (bit 13 above its type byte) */
+			/* the profile lives in memory instead of on a device (saved_game_storage.h) */
 			dword profile_index_flag : 1;
 		};
 	};
@@ -85,8 +85,9 @@ struct s_player_slot_view
 	byte unknown46c[0x470 - 0x46c];
 	XONLINE_USER user;
 	s_player_identity identity;
+	/* the online user's membership in the clan */
 	s_player_slot_blockb82 online_status;
-	/* the online tasks the slot started (NONE when idle) */
+	/* the online tasks that look up the clan and then its members (NONE when idle) */
 	long live_task;
 	long live_task2;
 	byte unknownc1c[0xc70 - 0xc1c];

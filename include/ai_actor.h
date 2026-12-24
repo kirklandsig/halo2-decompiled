@@ -1,7 +1,5 @@
-/* AI_ACTOR.H: the actor's unit object as behavior code
-   (0x1a8000..0x1affff) and the actor helpers it calls (0x1e1f20..0x1e9700)
-   see it, and those helpers. The actor itself is s_actor_view
-   (slot_handler.h). */
+/* What the behaviors of actors need beside the actor itself (s_actor_view, slot_handler.h): the object of a
+   unit or weapon as they read it, and the functions for the actor's weapon, boost and settings. */
 
 #ifndef AI_ACTOR_H
 #define AI_ACTOR_H
@@ -45,8 +43,8 @@ inline s_ai_object *ai_object_get(long object_index)
 	return ((s_ai_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-/* the enabled bits of the slot types (g_actor_behavior_allowed_types, globals.h) as the
-   screen callbacks test them, one bit at a time */
+/* which behavior types are allowed (g_actor_behavior_allowed_types, globals.h), one bit for each type;
+   peeking is type 0x2c and ramming type 0x53 */
 struct s_slot_type_bits
 {
 	dword word0;
@@ -60,8 +58,9 @@ struct s_slot_type_bits
 
 #define SLOT_TYPE_BITS ((s_slot_type_bits *)g_actor_behavior_allowed_types)
 
-/* the actor helpers (actor_unit_management.cpp, actor_state_and_controls.cpp,
-   character_tag_accessors.cpp, multiplayer_score_tracking.cpp) */
+/* the actor's functions (actor_unit_management.cpp, actor_state_and_controls.cpp, actors.cpp), the
+   character's settings (character_tag_accessors.cpp) and the campaign modifiers
+   (multiplayer_score_tracking.cpp) */
 long actor_find_active_weapon(long actor_index);
 bool actor_can_fire(long actor_index);
 void actor_set_boost(long actor_index, bool value);

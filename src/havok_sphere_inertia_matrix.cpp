@@ -1,7 +1,8 @@
 // @flags /O2 /GL-
+// Sphere motion uses the same inertia about every axis, so only the diagonal entries are nonzero.
+// The mass field here shares storage with inverse_inertia. Both queries put the reciprocal
+// of that stored value on the diagonal.
 #include "sphere_motion.h"
-// Havok (third-party physics library): a diagonal 3x3 matrix holding the
-// reciprocal of the value at +0x10.
 #include <xmmintrin.h>
 
 // @retail 0x319a20

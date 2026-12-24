@@ -1,4 +1,6 @@
 // @flags /O1 /arch:SSE /Gr
+/* Chooses the image of a hud bitmap widget, and plays and stops the warning sounds of the hud. */
+
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
@@ -18,7 +20,9 @@ struct s_new_hud_bitmap_widget
 	char sequences[3];
 };
 
-// Selects the image for the layout and player style and returns its index, dimensions and texture bounds.
+// Gets the image a bitmap widget shows: its index in the bitmap tag, its size in pixels and its part of the
+// texture. The layout size selects the sequence; the second image of a sequence, if it has one, is for the
+// second hud style. The index is NONE when there is no image, and the other results then keep their values.
 // @retail 0x22ae21
 void new_hud_get_widget_bitmap(long local_player_index, s_new_hud_bitmap_widget const *widget,
 	long *bitmap_index, long *width, long *height, box2f *bounds)
@@ -110,7 +114,9 @@ struct s_interface_sound_block
 	s_interface_sound_entry const *entries;
 };
 
-// Plays one-shot warnings and starts or stops sound loops according to the HUD state and player style.
+// Plays the warning sounds whose flags are in the hud's state. Tag group 'snd!' is a sound that plays once
+// each time its warning begins, 'lsnd' is a loop that runs until the warning ends. `sounds` holds the playing
+// sound of each entry and `playing` a bit for each entry whose warning is on.
 // @retail 0x22beb5
 void new_hud_apply_sound_flags(long local_player_index, dword state, s_interface_sound_block const *block,
 	long *sounds, word *playing)

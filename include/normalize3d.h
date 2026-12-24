@@ -1,4 +1,4 @@
-/* NORMALIZE3D.H: the vector scale and normalization several files expand inline */
+/* Scaling a vector and bringing it to unit length, as inline functions that several files use. */
 
 #ifndef NORMALIZE3D_H
 #define NORMALIZE3D_H
@@ -6,7 +6,7 @@
 #include "real_math_types.h"
 #include <math.h>
 
-/* v scaled by s into result (v and result may be the same vector) */
+/* Scales v by s into result, which may be v itself. */
 static __inline vector3f *vector3f_scale(vector3f const *v, real s, vector3f *result)
 {
 	result->i = s * v->i;
@@ -15,11 +15,11 @@ static __inline vector3f *vector3f_scale(vector3f const *v, real s, vector3f *re
 	return result;
 }
 
-/* scales v to unit length and returns its old length, or 0 for a vector too short to normalize */
+/* Scales v to unit length and returns its old length. A vector shorter than 0.0001 is kept and gives 0. */
 static __inline real normalize3d(vector3f *v)
 {
 #if GAME_BUILD
-	real m = (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k); /* no rounded sum: port/README.md, "Host differences" */
+	real m = (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k); /* on the PC, dot3f would round the sum first */
 #else
 	real m = (real)sqrt(dot3f(v, v));
 #endif

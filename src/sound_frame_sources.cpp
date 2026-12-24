@@ -1,4 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
+/* The part of the sound update that follows the game: listeners, ambience, sound effects and the looping
+   sounds of objects. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "local_cameras.h"
@@ -10,6 +13,10 @@ extern s_cutscene_globals *g_cutscene_globals;
 extern s_record_pool *g_object_looping_sounds;
 extern dword g_sound_audible_clusters[16];
 
+/* A looping sound, s_looping_sound in object_looping_sound_playback.cpp. attachment_kind: 1 follows an
+   object, 4 is detached; source_or_end_time is the object for kind 1 and the tick at which the sound ends, or
+   NONE, for kind 4. Bits of loop_flags: 0 under explicit control, 1 told to stop, 5 the active one of its
+   tag. Bit 0 of audibility_flags: was audible. */
 struct s_looping_sound_frame_view
 {
 	short salt;
@@ -47,22 +54,26 @@ struct s_sound_ambience_cutscene_view
 	bool is_playing;
 };
 
-void sound_listeners_update(bool arg_0);
-void sound_set_ambience(long arg_0);
+void sound_listeners_update(bool update_driver);
+void sound_set_ambience(long ambience_index);
 void sound_audible_clusters_update(void);
-void __stdcall sound_listener_update_environments(real arg_0);
-void __stdcall sound_effect_tracks_update(real arg_0);
+void __stdcall sound_listener_update_environments(real elapsed);
+void __stdcall sound_effect_tracks_update(real elapsed);
 void sound_impulse_update_unit_animations(void);
 void sound_effects_update(void);
-void __stdcall object_looping_sound_update(long arg_0);
-s_object *object_try_get(long arg_0, dword arg_1);
-long __stdcall looping_sound_find_by_tag(long arg_0);
-bool object_root_is_in_clusters(long arg_0);
+void __stdcall object_looping_sound_update(long datum_index);
+s_object *object_try_get(long object_index, dword type_mask);
+long __stdcall looping_sound_find_by_tag(long tag_index);
+bool object_root_is_in_clusters(long object_index);
 
+/* The pragma keeps the calls below out of line, to match the original's code. */
 #pragma inline_depth(0)
-// Refreshes listeners, ambience and effects, updates audible loops and drops loops whose owners are gone.
+// Runs once in a frame in which game time passes; elapsed is that time in seconds. The ambience is 0 during
+// a cutscene, 1 until ducking_end_time and NONE otherwise. A detached loop is told to stop at its end time. A
+// loop on an object is updated only while the object is in a cluster that a listener can hear, and is freed
+// if it is under explicit control and its object is gone.
 // @retail 0x18c060
-void __stdcall game_looping_sounds_update(real arg_0)
+void __stdcall game_looping_sounds_update(real elapsed)
 {
 	if (((s_sound_system_update_flags *)g_sound_system_globals)->initialized &&
 		((s_sound_system_update_flags *)g_sound_system_globals)->hardware_available &&
@@ -70,80 +81,81 @@ void __stdcall game_looping_sounds_update(real arg_0)
 		sound_listeners_update(false);
 
 	sound_audible_clusters_update();
-	sound_listener_update_environments(arg_0);
-	sound_effect_tracks_update(arg_0);
+	sound_listener_update_environments(elapsed);
+	sound_effect_tracks_update(elapsed);
 	sound_impulse_update_unit_animations();
-	long local_0 = NONE;
+	long ambience_index = NONE;
 	if (g_cutscene_globals && ((s_sound_ambience_cutscene_view *)g_cutscene_globals)->is_playing)
-		local_0 = 0;
+		ambience_index = 0;
 	else if (g_object_looping_sound_globals->ducking_end_time >= g_game_time_globals->game_time)
-		local_0 = 1;
-	sound_set_ambience(local_0);
+		ambience_index = 1;
+	sound_set_ambience(ambience_index);
 
-	s_data_datum_iterator local_2;
-	local_2.data = g_object_looping_sounds;
-	local_2.index = NONE;
-	s_looping_sound_frame_view *local_3;
+	s_data_datum_iterator iterator;
+	iterator.data = g_object_looping_sounds;
+	iterator.index = NONE;
+	s_looping_sound_frame_view *sound;
 	for (;;)
 	{
-		long local_9 = local_2.index + 1;
-		long local_10 = NONE;
-		s_record_pool *local_11 = local_2.data;
-		if (local_9 >= 0 && local_9 < local_11->high_water_index)
+		long candidate_index = iterator.index + 1;
+		long found_index = NONE;
+		s_record_pool *pool = iterator.data;
+		if (candidate_index >= 0 && candidate_index < pool->high_water_index)
 		{
-			long local_12 = local_11->high_water_index;
-			dword *local_13 = local_11->bitmap;
+			long index_limit = pool->high_water_index;
+			dword *used_bits = pool->bitmap;
 			do
 			{
-				if (local_13[local_9 >> 5] & (1 << (local_9 & 0x1f)))
+				if (used_bits[candidate_index >> 5] & (1 << (candidate_index & 0x1f)))
 				{
-					local_10 = local_9;
+					found_index = candidate_index;
 					break;
 				}
-				local_9++;
-			} while (local_9 < local_12);
+				candidate_index++;
+			} while (candidate_index < index_limit);
 		}
-		if (local_10 == NONE)
+		if (found_index == NONE)
 			break;
-		local_3 = (s_looping_sound_frame_view *)(local_11->data + local_11->size * local_10);
-		local_2.datum = (byte *)local_3;
-		local_2.index = local_10;
-		local_2.datum_index = (local_3->salt << 16) | local_10;
-		if (local_3->attachment_kind == 4 && local_3->source_or_end_time != NONE &&
-			local_3->source_or_end_time <= g_game_time_globals->game_time)
+		sound = (s_looping_sound_frame_view *)(pool->data + pool->size * found_index);
+		iterator.datum = (byte *)sound;
+		iterator.index = found_index;
+		iterator.datum_index = (sound->salt << 16) | found_index;
+		if (sound->attachment_kind == 4 && sound->source_or_end_time != NONE &&
+			sound->source_or_end_time <= g_game_time_globals->game_time)
 		{
-			((s_looping_sound_frame_view *)g_object_looping_sounds->data)[local_2.datum_index & 0xffff].flags |= 2;
+			((s_looping_sound_frame_view *)g_object_looping_sounds->data)[iterator.datum_index & 0xffff].flags |= 2;
 		}
-		if (local_3->attachment_kind != 1)
+		if (sound->attachment_kind != 1)
 		{
-			object_looping_sound_update(local_2.datum_index);
+			object_looping_sound_update(iterator.datum_index);
 		}
-		else if ((local_3->loop_flags & 1) && !object_try_get(local_3->source_or_end_time, (dword)NONE))
+		else if ((sound->loop_flags & 1) && !object_try_get(sound->source_or_end_time, (dword)NONE))
 		{
-			if (looping_sound_find_by_tag(local_3->tag_index) == local_2.datum_index)
+			/* If this is the active loop of its tag, the tag has none after this. */
+			if (looping_sound_find_by_tag(sound->tag_index) == iterator.datum_index)
 			{
-				long local_5 = local_3->tag_index;
-				long local_6 = looping_sound_find_by_tag(local_5);
-				if (local_6 != NONE)
+				long loop_tag = sound->tag_index;
+				long active_index = looping_sound_find_by_tag(loop_tag);
+				if (active_index != NONE)
 				{
-					s_looping_sound_frame_view *local_7 = (s_looping_sound_frame_view *)g_object_looping_sounds->data + (local_6 & 0xffff);
-					if (local_7->tag_index == local_5)
-						local_7->loop_flags &= ~0x20;
+					s_looping_sound_frame_view *active_sound = (s_looping_sound_frame_view *)g_object_looping_sounds->data + (active_index & 0xffff);
+					if (active_sound->tag_index == loop_tag)
+						active_sound->loop_flags &= ~0x20;
 				}
 			}
-			record_pool_release(g_object_looping_sounds, local_2.datum_index);
+			record_pool_release(g_object_looping_sounds, iterator.datum_index);
 		}
-		else if (object_root_is_in_clusters(local_3->source_or_end_time))
+		else if (object_root_is_in_clusters(sound->source_or_end_time))
 		{
-			s_location local_8;
-			object_get_root_location(local_3->source_or_end_time, &local_8);
-			if (local_8.cluster_index != NONE &&
-				(g_sound_audible_clusters[local_8.cluster_index >> 5] & (1 << (local_8.cluster_index & 0x1f))))
+			s_location location;
+			object_get_root_location(sound->source_or_end_time, &location);
+			if (location.cluster_index != NONE &&
+				(g_sound_audible_clusters[location.cluster_index >> 5] & (1 << (location.cluster_index & 0x1f))))
 			{
-				object_looping_sound_update(local_2.datum_index);
+				object_looping_sound_update(iterator.datum_index);
 			}
 			else
-				local_3->audibility_flags &= ~1;
+				sound->audibility_flags &= ~1;
 		}
 	}
 	((s_sound_system_update_flags *)g_sound_system_globals)->sources_updated = true;

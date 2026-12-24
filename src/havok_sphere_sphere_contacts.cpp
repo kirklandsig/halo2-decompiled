@@ -1,16 +1,13 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the contact between two spheres,
-// bracketed by two marks in the timing stream: when their centres are closer
-// than the sum of their radii and a tolerance, a contact point halfway
-// between their surfaces along the line of centres, its normal and distance,
-// kept under an id the owner hands out once; otherwise the id is handed back.
+// The sphere pair agent keeps one contact ID while the gap stays below the tolerance.
+// It returns the ID to the owner as soon as the gap reaches that limit.
 #include "sphere_pair_agent.h"
 #include "havok_timer_marks.h"
 #include "havok_growable_array.h"
 #include <xmmintrin.h>
 #include <math.h>
 
-// the direction used when the centres coincide
+// The positive x axis supplies the normal when the centres coincide.
 extern __declspec(align(16)) const float g_havok_identity_transform[16];
 
 struct s_havok_sphere_update_shape
@@ -38,8 +35,7 @@ struct s_havok_sphere_update_input
 	float tolerance;
 };
 
-// a contact: its point, with the distance in the fourth lane, its normal, and
-// its id
+// The fourth component of the position holds the signed gap between the surfaces.
 struct s_havok_sphere_kept_contact
 {
 	union
@@ -58,10 +54,8 @@ struct s_havok_sphere_update_results
 	s_havok_sphere_kept_contacts *contacts;
 };
 
-
-
-
-
+// The contact lies halfway between the two surfaces along the line of centres.
+// If the owner returns 0xffff for a new contact, the agent discards the result.
 // @retail 0x2efe60
 void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_update_body const *a, s_havok_sphere_update_body const *b, s_havok_sphere_update_input const *input, s_havok_sphere_update_results *results)
 {

@@ -1,17 +1,19 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an accessor that returns a small
-// descriptor by value (hidden return pointer).
+// Havok (third-party physics library): tells how the vertices of a box shape are laid out, and passes a ray
+// cast against the shape on to the function that runs it.
 
 #include "box_shape.h"
 
 typedef s_havok_shape_vertex_layout s_havok_box_vertex_layout;
 
+// A box has eight vertices of 0x10 bytes each.
 // @retail 0x2fe330
 s_havok_shape_vertex_layout c_box_shape::get_descriptor() const
 {
 	return s_havok_box_vertex_layout(8, 0x10, true);
 }
 
+// whether a cast hit
 struct s_havok_box_cast_result
 {
 	char value;
@@ -22,6 +24,7 @@ struct s_havok_box_cast_result
 struct s_havok_box_cast_segment;
 struct s_havok_box_ray_hit;
 
+// the box shape as the cast in src/havok_box_raycast.cpp sees it
 class c_havok_box_ray_query
 {
 public:

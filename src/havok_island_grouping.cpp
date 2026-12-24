@@ -1,4 +1,6 @@
 // @flags /O2 /Ob1 /GL-
+// An island can split when its bodies lose contact. A union-find table groups bodies that still
+// connect through pairs and supplies the body indices for each resulting island.
 #include "havok_island_groups.h"
 
 inline void havok_island_indices_reserve(s_havok_growable_array *array, long count)
@@ -34,7 +36,7 @@ inline s_havok_island_group_members &havok_island_append_group(s_havok_island_sp
 	return groups->data[count - 1];
 }
 
-// The constructor records the arrays; it does not initialize the third word.
+// The caller supplies both work arrays. The constructor leaves group_count unset.
 // @retail 0x3720a0
 c_havok_island_union_find::c_havok_island_union_find(s_havok_growable_array *parents_, s_havok_growable_array *scratch_)
 	: parents(parents_), scratch(scratch_) {}
@@ -43,8 +45,7 @@ c_havok_island_union_find::~c_havok_island_union_find()
 {
 }
 
-// Walks `top` up to its group's root, then points every entry on the path
-// at that root; the second walk, from the starting entry, ends there too.
+// The first walk finds the root. The second points every node on the path directly at it.
 __forceinline long c_havok_island_union_find::root(long top)
 {
 	long node = top;
@@ -59,8 +60,7 @@ __forceinline long c_havok_island_union_find::root(long top)
 	return node;
 }
 
-// Preserve the lower index as the root, rather than choosing by tree size.
-// Group export relies on encountering each root before the rest of its group.
+// The lower index becomes the root so that export visits it before any other member of its group.
 // @retail 0x3720c0
 long c_havok_island_union_find::join(long first, long second)
 {
@@ -68,7 +68,7 @@ long c_havok_island_union_find::join(long first, long second)
 	long right = root(second);
 	if (left != right)
 	{
-		// a root's entry holds minus its group's size
+		// Each root stores the negative of its group size.
 		long left_entry = ((long *)parents->data)[left];
 		long right_entry = ((long *)parents->data)[right];
 		if (left < right)
@@ -88,6 +88,7 @@ long c_havok_island_union_find::join(long first, long second)
 inline long *havok_island_indices_begin(s_havok_growable_array const &array) { return (long *)array.data; }
 inline long *havok_island_indices_end(s_havok_growable_array const &array) { return (long *)array.data + array.size; }
 
+// Path compression gives each body and each pair a direct reference to its final root.
 // @retail 0x372180
 void c_havok_island_union_find::compress_paths()
 {
@@ -106,7 +107,7 @@ void c_havok_island_union_find::compress_paths()
 			*current = ((long *)parents->data)[*current];
 }
 
-// Starts every body in a group of its own, then joins the groups of the two bodies in each pair.
+// Each body starts in a separate group. The scratch array records a root for each pair.
 // @retail 0x372200
 void c_havok_island_union_find::havok_island_group_linked_bodies(s_havok_growable_array const *pairs, long count)
 {
@@ -131,7 +132,8 @@ void c_havok_island_union_find::havok_island_group_linked_bodies(s_havok_growabl
 	group_count = 0;
 }
 
-// Export consumes the parent/scratch lists while retaining their capacity.
+// Export replaces each root's size with its output group index as it visits the bodies in order.
+// It clears both work arrays but keeps their storage.
 // @retail 0x372390
 void c_havok_island_union_find::havok_island_export_groups(s_havok_island_split_groups *groups)
 {

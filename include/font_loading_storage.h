@@ -1,3 +1,4 @@
+/* The storage of the open font files and their headers. */
 #ifndef FONT_LOADING_STORAGE_H
 #define FONT_LOADING_STORAGE_H
 

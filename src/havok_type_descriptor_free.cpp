@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): giving a reference-counted object's
-// block back to the allocator, with the size the object keeps at +4.
+// If construction of a Havok type descriptor fails, its block goes back to the allocator with tag 0x19.
+// The allocator needs the block size in bytes stored at offset 4.
 #include "physics_allocator.h"
 
 struct s_havok_type_descriptor_block
@@ -10,7 +10,6 @@ struct s_havok_type_descriptor_block
 	short reference_count;
 };
 
-// Gives the block of a type descriptor back to the allocator, with the size it keeps.
 // @retail 0x2da050
 void __cdecl havok_type_descriptor_free_block(s_havok_type_descriptor_block *object)
 {

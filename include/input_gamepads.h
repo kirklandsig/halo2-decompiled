@@ -1,4 +1,5 @@
-/* INPUT_GAMEPADS.H: the gamepad state input_gamepads.cpp keeps for each gamepad */
+/* The input system tracks button presses, stick positions and rumble for four gamepads.
+   It also keeps the drive letters of mounted memory units. */
 
 #ifndef INPUT_GAMEPADS_H
 #define INPUT_GAMEPADS_H
@@ -14,6 +15,8 @@ enum
 	k_gamepad_thumbstick_axis_count = 4
 };
 
+/* The button map indexes all 16 frame counts through values, with the analog buttons first.
+   The hold times in milliseconds follow in the same order. */
 struct s_input_controller_sample
 {
 	byte analog_buttons[k_gamepad_analog_button_count];
@@ -46,8 +49,8 @@ struct s_saved_game_drive
 	word unused : 15;
 };
 
-/* The input initializer clears 0x1b0 bytes and sets bit zero of the
-   mounted-storage mask. Saved-game paths use that bit for the utility drive. */
+/* At startup the game clears all 0x1b0 bytes and sets bit 0 of the storage mask for the utility drive.
+   Bits 1 through 8 correspond to the eight memory unit drive letters. */
 struct s_input_globals
 {
 	bool initialized;
@@ -88,6 +91,7 @@ typedef char assert_input_suppressed_state[(offsetof(s_input_globals, suppressed
 
 extern s_input_globals g_input_globals;
 
+/* A disconnected gamepad returns NULL. Suppressing input gives connected gamepads a blank sample. */
 s_input_controller_sample const *input_current_buttons_and_sticks(short gamepad_index);
 
 #endif

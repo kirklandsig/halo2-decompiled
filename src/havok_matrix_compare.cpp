@@ -1,12 +1,12 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): compares two 3x4 matrices of SSE
-// columns within a tolerance.
+// Havok tests whether any entry of a 3x3 matrix differs from its counterpart by more than the tolerance.
 #include "havok_matrix_compare.h"
 
-// every bit but the sign bit, in four lanes
+// The mask clears the sign bit of each difference to get its absolute value.
 extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4];
 #define havok_vector_absolute_mask g_havok_vector_absolute_value_mask
 
+// Only the first three lanes of each column count. A difference equal to the tolerance passes.
 // @retail 0x2da7f0
 s_havok_matrix_comparison_result s_havok_comparable_matrix::equal_within(s_havok_comparable_matrix const &other, float tolerance) const
 {

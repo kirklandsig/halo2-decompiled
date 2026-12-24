@@ -1,3 +1,7 @@
+// @flags /O2 /Ob1 /arch:SSE /Gr
+/* Each frame, the local player's gamepad input updates the view, weapon, grenade and zoom choices.
+   The action carries these choices and the stick, trigger and button inputs to the simulation. */
+
 #include "camera_modes.h"
 #include "base_definitions.h"
 #include "globals.h"
@@ -5,10 +9,11 @@
 #include "network_message_types.h"
 #include <math.h>
 #include <string.h>
-// @flags /O2 /Ob1 /arch:SSE /Gr
 
 struct s_cutscene_globals;
 extern s_cutscene_globals *g_cutscene_globals;
+
+/* Each record in g_player_records occupies 0x21c bytes. */
 struct s_player_control_user_binding
 {
     byte field_0[0x24];
@@ -16,6 +21,8 @@ struct s_player_control_user_binding
     short user_index;
     byte field_2a[0x21c - 0x2a];
 };
+
+/* Local player entries start at offset 0x14 in g_player_control_globals and occupy 0x94 bytes each. */
 struct s_player_control_action_state
 {
     long unit_index;
@@ -24,7 +31,7 @@ struct s_player_control_action_state
     byte field_a[6];
     real facing_yaw;
     real facing_pitch;
-    vector2f movement; /* a pair of angles */
+    vector2f movement; /* The stick axes are forward and left, in that order. */
     real main_fire_pressure;
     real offhand_fire_pressure;
     short weapon_set_identifier;
@@ -59,14 +66,18 @@ struct s_aim_target
     real primary_score;
     real secondary_score;
 };
+
+/* player_control_read_gamepad fills one sample per frame. */
 struct s_player_input_sample
 {
-    vector2f movement; /* a pair of angles */
+    vector2f movement; /* The stick axes are forward and left, in that order. */
     real main_fire_pressure;
     real offhand_fire_pressure;
     real yaw_delta;
     real pitch_delta;
     dword action_buttons;
+    /* Masks 1 and 2 cycle weapons and grenades. Masks 4 and 8 mark a zoom press and hold.
+       Mask 0x40 requests a lowered weapon. */
     byte request_flags;
     byte field_1d[3];
     word interaction_flags;
@@ -105,6 +116,7 @@ struct s_player_control_object_header
     s_player_control_unit_view *unit;
 };
 
+/* The packed fields occupy the 0x5c bytes of an s_player_action. */
 #pragma pack(push, 1)
 struct s_player_control_action_output
 {
@@ -132,88 +144,98 @@ struct s_player_control_interaction_targets
     dword field_4;
     dword field_8;
 };
-__forceinline void player_control_copy_interaction_targets(s_player_control_interaction_targets *arg_0, s_player_control_interaction_targets const *arg_1)
+__forceinline void player_control_copy_interaction_targets(s_player_control_interaction_targets *destination, s_player_control_interaction_targets const *source)
 {
-    *arg_0 = *arg_1;
+    *destination = *source;
 }
-void __stdcall player_control_read_gamepad(long arg_0, long arg_1, real arg_2, real arg_3, s_player_control_input_context *arg_4, s_player_input_sample *arg_5);
-void __stdcall player_find_interaction_target(long arg_0, void *arg_1);
-bool __stdcall window_manager_is_input_captured(long arg_0);
+void __stdcall player_control_read_gamepad(long controller_index, long user_index, real frame_seconds, real elapsed_seconds, s_player_control_input_context *input_context, s_player_input_sample *input_sample);
+void __stdcall player_find_interaction_target(long player_index, void *output);
+bool __stdcall window_manager_is_input_captured(long user_index);
 bool main_has_pending_request(void);
-short __stdcall unit_find_next_weapon_slot(long arg_0, long arg_1, short arg_2, short arg_3);
-short unit_find_unstowable_weapon_slot(long arg_0);
-short unit_grenades_left_of_type(long arg_0, short arg_1);
-bool unit_can_zoom(long arg_0);
-short unit_cycle_magnification(long arg_0, short arg_1);
-long camera_get_view_type(long arg_0);
-void __stdcall player_control_apply_look_delta(long arg_0, real arg_1, real arg_2);
-void player_action_initialize(s_player_action *arg_0);
+short __stdcall unit_find_next_weapon_slot(long unit_index, long state_name, short slot, short direction);
+short unit_find_unstowable_weapon_slot(long unit_index);
+short unit_grenades_left_of_type(long unit_index, short grenade_type);
+bool unit_can_zoom(long unit_index);
+short unit_cycle_magnification(long unit_index, short zoom_level);
+long camera_get_view_type(long user_index);
+void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta, real pitch_delta);
+void player_action_initialize(s_player_action *action);
 short unit_find_next_grenade_type(long unit_index, short grenade_type, short direction);
 bool cutscene_is_playing(void);
 vector2f *vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const *v);
 
+/* The inner call stays out of line to match the original's code. */
 #pragma inline_depth(0)
-static __forceinline void player_control_action_set_defaults(s_player_action *arg_0)
+static __forceinline void player_control_action_set_defaults(s_player_action *action)
 {
-    player_action_initialize(arg_0);
+    player_action_initialize(action);
 }
 #pragma inline_depth(8)
-// Updates view and equipment choices from gamepad input and fills the player action for this tick.
+
+// Reads the gamepad of a local player, updates its view and equipment choices and fills its action.
+// frame_seconds measures real time. elapsed_seconds follows the game speed.
 // @retail 0x186ab0
-void __stdcall player_control_build_action(long arg_0, real arg_1, real arg_2, s_player_action *arg_3)
+void __stdcall player_control_build_action(long acting_player_index, real frame_seconds, real elapsed_seconds, s_player_action *action)
 {
-    s_player_control_user_binding *local_0 = (s_player_control_user_binding *)g_player_records->data + (arg_0 & 0xffff);
-    s_player_control_action_state *local_1 = (s_player_control_action_state *)((byte *)g_player_control_globals + 0x14) + local_0->user_index;
-    s_player_control_input_context local_2;
-    s_player_input_sample local_3;
-    byte *local_5 = (byte *)g_globals_tag;
-    local_2.control_settings = *(byte **)(local_5 + 0xf4);
-    local_2.gamepad = NULL;
-    player_control_read_gamepad(local_0->controller_index, local_0->user_index, arg_1, arg_2, &local_2, &local_3);
-    byte reset = window_manager_is_input_captured(local_0->controller_index) | main_has_pending_request() | ((byte *)g_camera_modes.entries)[local_0->user_index * 0x140 + 0x56];
+    s_player_control_user_binding *player_record = (s_player_control_user_binding *)g_player_records->data + (acting_player_index & 0xffff);
+    s_player_control_action_state *control_state = (s_player_control_action_state *)((byte *)g_player_control_globals + 0x14) + player_record->user_index;
+    s_player_control_input_context input_context;
+    s_player_input_sample input_sample;
+    byte *control_input = (byte *)g_globals_tag;
+    input_context.control_settings = *(byte **)(control_input + 0xf4);
+    input_context.gamepad = NULL;
+    player_control_read_gamepad(player_record->controller_index, player_record->user_index, frame_seconds, elapsed_seconds, &input_context, &input_sample);
+    byte reset = window_manager_is_input_captured(player_record->controller_index) | main_has_pending_request() | ((byte *)g_camera_modes.entries)[player_record->user_index * 0x140 + 0x56];
+    /* When a menu captures input, a main loop request is pending or the camera blocks input,
+       only the confirm press survives in bit 8 of interaction_flags. */
     if (reset)
     {
-        bool local_4 = (local_3.interaction_flags >> 8) & 1;
-        memset(&local_3, 0, sizeof(local_3));
-        local_3.aim_target.primary_score = 0.0f;
-        local_3.aim_target.secondary_score = 0.0f;
-        local_3.aim_target.object_index = NONE;
-        local_3.aim_target.marker_index = NONE;
-        local_3.aim_target.player_index = NONE;
-        local_3.aim_target.flags = 0;
-        if (local_4)
-            local_3.interaction_flags |= 0x100;
+        /* action_data holds the confirm press here, then the unit, its header and finally the action. */
+        bool action_data = (input_sample.interaction_flags >> 8) & 1;
+        memset(&input_sample, 0, sizeof(input_sample));
+        input_sample.aim_target.primary_score = 0.0f;
+        input_sample.aim_target.secondary_score = 0.0f;
+        input_sample.aim_target.object_index = NONE;
+        input_sample.aim_target.marker_index = NONE;
+        input_sample.aim_target.player_index = NONE;
+        input_sample.aim_target.flags = 0;
+        if (action_data)
+            input_sample.interaction_flags |= 0x100;
         else
-            local_3.interaction_flags &= ~0x100;
+            input_sample.interaction_flags &= ~0x100;
     }
-    if (local_1->unit_index != NONE)
+    if (control_state->unit_index != NONE)
     {
-        s_player_control_unit_view *local_4 = ((s_player_control_object_header *)g_object_headers->data)[local_1->unit_index & 0xffff].unit;
-        if (local_1->weapon_set_identifier != local_4->weapon_set_identifier)
-            *(long *)&local_1->weapon_set_identifier = *(long *)&local_4->weapon_set_identifier;
-        byte request_flags = local_3.request_flags;
-        bool local_5 = (request_flags & 1) != 0;
-        char local_6 = local_1->main_hand_slot;
-        if (local_4->offhand_slot != NONE)
-            local_5 = false;
-        if (local_6 == NONE)
-            local_6 = local_4->current_weapon_index;
-        if (local_5 || local_6 == NONE)
-            local_1->main_hand_slot = (char)unit_find_next_weapon_slot(local_1->unit_index, NONE, local_6, local_5);
-        short local_7 = unit_find_unstowable_weapon_slot(local_1->unit_index);
-        if (local_7 != NONE && local_4->current_weapon_index != local_7)
+        s_player_control_unit_view *action_data = ((s_player_control_object_header *)g_object_headers->data)[control_state->unit_index & 0xffff].unit;
+        /* The weapon set identifier and both hand slots move together in one copy. */
+        if (control_state->weapon_set_identifier != action_data->weapon_set_identifier)
+            *(long *)&control_state->weapon_set_identifier = *(long *)&action_data->weapon_set_identifier;
+        byte request_flags = input_sample.request_flags;
+        /* Here control_input requests a weapon switch unless the other hand is occupied. */
+        bool control_input = (request_flags & 1) != 0;
+        char search_slot = control_state->main_hand_slot;
+        if (action_data->offhand_slot != NONE)
+            control_input = false;
+        if (search_slot == NONE)
+            search_slot = action_data->current_weapon_index;
+        if (control_input || search_slot == NONE)
+            control_state->main_hand_slot = (char)unit_find_next_weapon_slot(control_state->unit_index, NONE, search_slot, control_input);
+        /* Switching to a weapon that cannot be stowed clears the other hand. */
+        short unstowable_slot = unit_find_unstowable_weapon_slot(control_state->unit_index);
+        if (unstowable_slot != NONE && action_data->current_weapon_index != unstowable_slot)
         {
-            local_1->main_hand_slot = (char)local_7;
-            local_1->offhand_slot = NONE;
+            control_state->main_hand_slot = (char)unstowable_slot;
+            control_state->offhand_slot = NONE;
         }
-        if (local_1->main_hand_slot == local_1->offhand_slot && local_1->main_hand_slot != NONE)
-            local_1->offhand_slot = NONE;
-        if (!unit_grenades_left_of_type(local_1->unit_index, local_1->next_grenade_index))
-            local_1->next_grenade_index = local_4->next_grenade_index;
-        if ((request_flags & 2) || local_1->next_grenade_index == NONE || !unit_grenades_left_of_type(local_1->unit_index, local_1->next_grenade_index))
+        if (control_state->main_hand_slot == control_state->offhand_slot && control_state->main_hand_slot != NONE)
+            control_state->offhand_slot = NONE;
+        if (!unit_grenades_left_of_type(control_state->unit_index, control_state->next_grenade_index))
+            control_state->next_grenade_index = action_data->next_grenade_index;
+        /* Keep the current grenade type if it is the only one left. */
+        if ((request_flags & 2) || control_state->next_grenade_index == NONE || !unit_grenades_left_of_type(control_state->unit_index, control_state->next_grenade_index))
         {
-            s_player_control_unit_view const *unit = ((s_player_control_object_header *)g_object_headers->data)[local_1->unit_index & 0xffff].unit;
-            short start = local_1->next_grenade_index;
+            s_player_control_unit_view const *unit = ((s_player_control_object_header *)g_object_headers->data)[control_state->unit_index & 0xffff].unit;
+            short start = control_state->next_grenade_index;
             short result = NONE;
             if (start == NONE)
                 start = 0;
@@ -229,119 +251,126 @@ void __stdcall player_control_build_action(long arg_0, real arg_1, real arg_2, s
                 }
                 type = type == 1 ? 0 : (short)(index + 1);
             } while (type != start);
-            local_1->next_grenade_index = result;
+            control_state->next_grenade_index = result;
         }
+        /* A press goes to the next zoom level. If the button is then held for more than 15 frames, letting it
+           go brings the previous level back. */
         if (!cutscene_is_playing() && !(g_player_control_globals->look_restrictions & 1) &&
-            (!g_game_time_globals->active || !g_game_time_globals->is_paused) && !camera_get_view_type(local_0->user_index) &&
-            local_1->unit_index != NONE && unit_can_zoom(local_1->unit_index))
+            (!g_game_time_globals->active || !g_game_time_globals->is_paused) && !camera_get_view_type(player_record->user_index) &&
+            control_state->unit_index != NONE && unit_can_zoom(control_state->unit_index))
         {
             if (request_flags & 4)
             {
-                local_1->previous_zoom_level = local_1->desired_zoom_level;
-                local_1->desired_zoom_level = unit_cycle_magnification(local_1->unit_index, local_1->desired_zoom_level);
-                if (local_1->desired_zoom_level != NONE)
+                control_state->previous_zoom_level = control_state->desired_zoom_level;
+                control_state->desired_zoom_level = unit_cycle_magnification(control_state->unit_index, control_state->desired_zoom_level);
+                if (control_state->desired_zoom_level != NONE)
                 {
-                    local_1->is_zoom_held = true;
-                    local_1->zoom_hold_frame_count = 0;
+                    control_state->is_zoom_held = true;
+                    control_state->zoom_hold_frame_count = 0;
                 }
             }
             else if (request_flags & 8)
             {
-                if (local_1->is_zoom_held && local_1->zoom_hold_frame_count < 0x7f)
-                    local_1->zoom_hold_frame_count++;
+                if (control_state->is_zoom_held && control_state->zoom_hold_frame_count < 0x7f)
+                    control_state->zoom_hold_frame_count++;
             }
             else
             {
-                if (local_1->is_zoom_held && local_1->zoom_hold_frame_count > 0xf)
-                    local_1->desired_zoom_level = local_1->previous_zoom_level;
-                local_1->is_zoom_held = false;
+                if (control_state->is_zoom_held && control_state->zoom_hold_frame_count > 0xf)
+                    control_state->desired_zoom_level = control_state->previous_zoom_level;
+                control_state->is_zoom_held = false;
             }
         }
         else
         {
-            local_1->desired_zoom_level = NONE;
-            local_1->is_zoom_held = false;
+            control_state->desired_zoom_level = NONE;
+            control_state->is_zoom_held = false;
         }
-        if (!((byte *)g_camera_modes.entries)[local_0->user_index * 0x140 + 0x55])
-            player_control_apply_look_delta(local_0->user_index, local_3.yaw_delta, local_3.pitch_delta);
-        if (local_4->parent_index == NONE)
+        if (!((byte *)g_camera_modes.entries)[player_record->user_index * 0x140 + 0x55])
+            player_control_apply_look_delta(player_record->user_index, input_sample.yaw_delta, input_sample.pitch_delta);
+        if (action_data->parent_index == NONE)
         {
-            bool local_14 = false;
-            if ((bool)((*(dword *)&g_player_slots[local_0->controller_index] >> 4) & 1))
-                local_14 = (bool)((*(dword *)((byte *)&g_player_slots[local_0->controller_index] + 0x114) >> 3) & 1);
-            if (local_14 &&
-                (real)fabs((double)local_1->movement.i) > 0.5f && local_3.pitch_delta < 0.0001f && !local_1->has_aim_assist)
+            /* If the profile allows it, sustained forward or backward input past halfway can level
+               the view. Looking up or receiving aim assistance resets the delay. */
+            bool is_recentering_enabled = false;
+            if ((bool)((*(dword *)&g_player_slots[player_record->controller_index] >> 4) & 1))
+                is_recentering_enabled = (bool)((*(dword *)((byte *)&g_player_slots[player_record->controller_index] + 0x114) >> 3) & 1);
+            if (is_recentering_enabled &&
+                (real)fabs((double)control_state->movement.i) > 0.5f && input_sample.pitch_delta < 0.0001f && !control_state->has_aim_assist)
             {
-                long local_9 = local_1->recenter_frame_count + 1;
-                if (local_9 < 0) local_9 = 0;
-                else if (local_9 > 0x7f) local_9 = 0x7f;
-                local_1->recenter_frame_count = (char)local_9;
-                local_1->can_recenter_pitch = (short)(char)local_9 > *(short *)(local_2.control_settings + 0x6e);
+                long next_frame_count = control_state->recenter_frame_count + 1;
+                if (next_frame_count < 0) next_frame_count = 0;
+                else if (next_frame_count > 0x7f) next_frame_count = 0x7f;
+                control_state->recenter_frame_count = (char)next_frame_count;
+                control_state->can_recenter_pitch = (short)(char)next_frame_count > *(short *)(input_context.control_settings + 0x6e);
             }
             else
             {
-                local_1->recenter_frame_count = 0;
-                local_1->can_recenter_pitch = false;
+                control_state->recenter_frame_count = 0;
+                control_state->can_recenter_pitch = false;
             }
         }
         else
-            local_1->can_recenter_pitch = false;
+            control_state->can_recenter_pitch = false;
+        /* The first test is always true. It stays here to match the original's code. */
         if ((byte *)g_current_game_options + 8 && ((byte *)g_current_game_options)[0xd] != 3)
         {
+            /* Each press toggles the weapon. Melee, firing and throwing a grenade raise it. */
             bool toggle = false;
             if (request_flags & 0x40)
             {
-                if (!local_1->is_lower_button_held)
+                if (!control_state->is_lower_button_held)
                 {
                     toggle = true;
-                    local_1->is_lower_button_held = true;
+                    control_state->is_lower_button_held = true;
                 }
             }
             else
-                local_1->is_lower_button_held = false;
+                control_state->is_lower_button_held = false;
             if (toggle)
-                local_1->wants_weapon_lowered = !local_1->wants_weapon_lowered;
-            if ((local_3.action_buttons & 0x60) || (local_3.action_buttons & 0x4630200))
-                local_1->wants_weapon_lowered = false;
-            if (local_1->wants_weapon_lowered && local_4->parent_index == NONE)
-                local_3.action_buttons |= 0x4000;
+                control_state->wants_weapon_lowered = !control_state->wants_weapon_lowered;
+            if ((input_sample.action_buttons & 0x60) || (input_sample.action_buttons & 0x4630200))
+                control_state->wants_weapon_lowered = false;
+            if (control_state->wants_weapon_lowered && action_data->parent_index == NONE)
+                input_sample.action_buttons |= 0x4000;
         }
     }
-    player_find_interaction_target(arg_0, local_1->interaction_targets);
-    memcpy(local_1->aim_target, &local_3.aim_target, sizeof(local_1->aim_target));
-    local_1->action_buttons = local_3.action_buttons;
-    local_1->interaction_flags = local_3.interaction_flags;
-    local_1->movement = local_3.movement;
-    local_1->main_fire_pressure = local_3.main_fire_pressure;
-    local_1->offhand_fire_pressure = local_3.offhand_fire_pressure;
-    if (local_1->unit_index != NONE)
+    player_find_interaction_target(acting_player_index, control_state->interaction_targets);
+    memcpy(control_state->aim_target, &input_sample.aim_target, sizeof(control_state->aim_target));
+    control_state->action_buttons = input_sample.action_buttons;
+    control_state->interaction_flags = input_sample.interaction_flags;
+    control_state->movement = input_sample.movement;
+    control_state->main_fire_pressure = input_sample.main_fire_pressure;
+    control_state->offhand_fire_pressure = input_sample.offhand_fire_pressure;
+    if (control_state->unit_index != NONE)
     {
-        s_player_control_object_header *local_4 = (s_player_control_object_header *)g_object_headers->data + (local_1->unit_index & 0xffff);
-        if ((1 << local_4->object_type) & 1)
+        s_player_control_object_header *action_data = (s_player_control_object_header *)g_object_headers->data + (control_state->unit_index & 0xffff);
+        if ((1 << action_data->object_type) & 1)
         {
-            s_player_control_unit_view *object = local_4->unit;
+            s_player_control_unit_view *object = action_data->unit;
+            /* Bit 5 asks the view to match the biped's aim once. */
             if ((bool)((object->state_flags >> 5) & 1))
             {
-                vector3f_get_yaw_and_pitch((vector2f *)&local_1->facing_yaw, (vector3f const *)&object->aim_direction);
-                local_1->facing_yaw = (real)fmod((double)(local_1->facing_yaw + 6.2831854820251465f), 6.2831854820251465);
-                local_1->facing_pitch = (real)fmod((double)(local_1->facing_pitch + 9.424777984619141f), 6.2831854820251465) - 3.1415927410125732f;
+                vector3f_get_yaw_and_pitch((vector2f *)&control_state->facing_yaw, (vector3f const *)&object->aim_direction);
+                control_state->facing_yaw = (real)fmod((double)(control_state->facing_yaw + 6.2831854820251465f), 6.2831854820251465);
+                control_state->facing_pitch = (real)fmod((double)(control_state->facing_pitch + 9.424777984619141f), 6.2831854820251465) - 3.1415927410125732f;
                 object->state_flags &= ~0x20;
             }
         }
     }
-    player_control_action_set_defaults(arg_3);
-    s_player_control_action_output *local_4 = (s_player_control_action_output *)arg_3;
-    local_4->facing_yaw = local_1->facing_yaw;
-    local_4->facing_pitch = local_1->facing_pitch;
-    local_4->interaction_flags = local_1->interaction_flags;
-    local_4->action_buttons = local_1->action_buttons;
-    local_4->desired_weapons = *(long *)&local_1->weapon_set_identifier;
-    local_4->next_grenade_index = local_1->next_grenade_index;
-    local_4->desired_zoom_level = local_1->desired_zoom_level;
-    local_4->move_forward = local_1->movement.i;
-    local_4->move_left = local_1->movement.j;
-    local_4->main_fire_pressure = local_1->main_fire_pressure;
-    local_4->offhand_fire_pressure = local_1->offhand_fire_pressure;
-    *(s_player_control_interaction_targets *)local_4->interaction_targets = *(s_player_control_interaction_targets const *)local_1->interaction_targets;
-    memcpy(local_4->aim_target, local_1->aim_target, sizeof(local_4->aim_target));
+    player_control_action_set_defaults(action);
+    s_player_control_action_output *action_data = (s_player_control_action_output *)action;
+    action_data->facing_yaw = control_state->facing_yaw;
+    action_data->facing_pitch = control_state->facing_pitch;
+    action_data->interaction_flags = control_state->interaction_flags;
+    action_data->action_buttons = control_state->action_buttons;
+    action_data->desired_weapons = *(long *)&control_state->weapon_set_identifier;
+    action_data->next_grenade_index = control_state->next_grenade_index;
+    action_data->desired_zoom_level = control_state->desired_zoom_level;
+    action_data->move_forward = control_state->movement.i;
+    action_data->move_left = control_state->movement.j;
+    action_data->main_fire_pressure = control_state->main_fire_pressure;
+    action_data->offhand_fire_pressure = control_state->offhand_fire_pressure;
+    *(s_player_control_interaction_targets *)action_data->interaction_targets = *(s_player_control_interaction_targets const *)control_state->interaction_targets;
+    memcpy(action_data->aim_target, control_state->aim_target, sizeof(action_data->aim_target));
 }

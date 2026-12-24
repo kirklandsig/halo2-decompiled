@@ -1,14 +1,14 @@
-#include "camera_modes.h"
 // @flags /O2 /arch:SSE /Gr
+/* Chooses the camera of each local player and runs it: first person, following a unit in its seat, observing
+   without a unit of its own, the camera director's free camera, or the scripted camera. The command that the
+   camera gives goes on to the camera observer, which moves the view. */
+#include "camera_modes.h"
 #include "projection_storage.h"
-/* CAMERA_MODES.CPP: entry classification */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "local_players.h"
 #include <string.h>
-
-
 
 byte g_camera_director_scripting_enabled;
 
@@ -21,7 +21,8 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 
 void camera_update_player_mode(long local_index, bool reset);
 
-// Clears the seat state and restores first-person view for a new local player in normal play.
+// Puts a local player back into first person view and forgets the seat phase. Does nothing unless the camera
+// mode is 0.
 // @retail 0x155710
 void camera_reset_player_view(long index)
 {
@@ -32,14 +33,14 @@ void camera_reset_player_view(long index)
 	}
 }
 
-// Returns whether the local player is using the observer camera.
 // @retail 0x155d60
 bool camera_is_observer(long index)
 {
 	return g_camera_modes.entries[index].proc == camera_spectator_on_update;
 }
 
-// Classifies the current view as first-person, following, scripted or other.
+// Returns the kind of view of a local player: 0 first person, 1 following, 2 scripted, 3 any other. A first
+// person view counts as 3 until the transition to it is over.
 // @retail 0x155760
 long camera_get_view_type(long index)
 {
@@ -63,7 +64,7 @@ long camera_get_view_type(long index)
 	return result;
 }
 
-/* the camera defaults of the globals tag (g_globals_tag + 0xec) */
+/* how long the transition to each kind of camera takes, in seconds, from the globals tag */
 struct s_camera_defaults
 {
 	byte unknown00[8];
@@ -78,7 +79,8 @@ struct s_camera_globals_view
 	s_camera_defaults *defaults;
 };
 
-// Installs the camera update callback, resets its controls and optionally sets the default transition time.
+// Gives a local player's camera a new update routine. With use_defaults the transition lasts as long as the
+// globals tag says for that kind of camera; a time of zero there leaves the running transition as it is.
 // @retail 0x155dd0
 void camera_install_update_callback(long index, void *proc, bool use_defaults)
 {
@@ -111,7 +113,7 @@ void camera_install_update_callback(long index, void *proc, bool use_defaults)
 	}
 }
 
-/* the objects (g_object_headers) the camera code reads */
+/* the fields of a unit or vehicle that the camera code reads */
 struct s_camera_object
 {
 	long definition_index;
@@ -160,7 +162,9 @@ s_object *object_try_get(long object_index, dword type_mask);
 bool unit_animation_is_seat_entry(long object_index);
 long unit_animation_get_name(long object_index);
 
-// Selects first-person or following view from seat flags and records the seat animation phase.
+// Returns the view that suits a unit: 0 first person, 1 following. mode gets the seat phase: 0 not in a seat,
+// 1 getting in, 2 seated, 3 getting out. The phases 1 and 3 exist only for seats with a transition camera,
+// and both use the following view.
 // @retail 0x155810
 short camera_choose_unit_view(long unit_index, short *mode)
 {
@@ -210,7 +214,7 @@ done:
 	return result;
 }
 
-/* the state of the camera procs at +0x10 */
+/* the state of camera_follow_update, which starts at first_person_fov of the camera mode entry */
 struct s_camera_follow_state
 {
 	byte initialized;
@@ -230,7 +234,8 @@ struct s_camera_follow_state
 
 void camera_install_update_callback(long index, void *proc, bool use_defaults);
 
-// Switches between first-person and following cameras when the seat state changes or a reset is asked for.
+// Switches a local player between the first person and the following camera when the seat phase changes. With
+// force the camera is set up again in any case, and at once instead of with a transition.
 // @retail 0x155920
 void camera_update_seat_view(long local_index, bool force)
 {
@@ -283,10 +288,12 @@ void camera_update_seat_view(long local_index, bool force)
 struct s_unknown_78;
 extern s_unknown_78 *g_camera_scripting_globals;
 
-// Switches all local cameras to scripted control or restores the view appropriate to each unit.
+// Gives all local cameras to the scripted camera, or gives each player the view that suits its unit again.
+// The second byte of the scripted camera's state marks a new command.
 // @retail 0x155a30
 void __stdcall camera_scripting_set_enabled(byte value)
 {
+	/* Read through a pointer to match the original's code. */
 	byte const *value_reference = &value;
 	*g_camera_scripting_enabled = *value_reference;
 	for (long index = 0; index < 4; index++)
@@ -312,7 +319,7 @@ struct s_observer_state;
 void camera_director_initialize(s_view_state *state, long local_index);
 void camera_spectator_initialize(s_observer_state *observer, long local_index, long target);
 
-// Initializes the free or orbit camera when switching to it or when asked to reset it.
+// Gives a local player the camera of the camera director. Sets it up if it was not in use, or with force.
 // @retail 0x155d80
 void camera_activate_free_view(long local_index, bool force)
 {
@@ -324,7 +331,9 @@ void camera_activate_free_view(long local_index, bool force)
     }
 }
 
-// Resets to first person or chooses a unit or observer camera according to local player state.
+// With reset, returns to first person. Otherwise keeps the camera in step with the player: the view that
+// suits its unit, or the observer camera while it has none. Outside multiplayer a player that has not spawned
+// yet (bit 3 of the flags) does not observe. Nothing changes under scripted control or at game speed 0.
 // @retail 0x155c60
 void camera_update_player_mode(long local_index, bool reset)
 {
@@ -361,7 +370,8 @@ void camera_update_player_mode(long local_index, bool reset)
     }
 }
 
-// Starts an observer view for the player in a fatal fall and sets a two-second delay.
+// Lets the local player whose unit falls to its death watch it with the observer camera, which moves on to
+// another target after two seconds.
 // @retail 0x155b60
 void camera_start_fall_observer(long unit_index)
 {
@@ -381,6 +391,8 @@ void camera_start_fall_observer(long unit_index)
             s_observer_state *state = (s_observer_state *)&entry->first_person_fov;
             camera_spectator_initialize(state, local_index, NONE);
             *(real *)((byte *)state + 0x38) = 2.0f;
+            /* The steps of camera_install_update_callback, written out to match the original's code. The two
+               comparisons are never true. */
             g_camera_modes.entries[local_index].proc = camera_spectator_on_update;
             g_camera_modes.entries[local_index].value10c = 1.0f;
             g_camera_modes.entries[local_index].flag108 = 0;
@@ -401,6 +413,8 @@ void camera_start_fall_observer(long unit_index)
     }
 }
 
+/* How an input axis of the camera is set up: the indices of up to three inputs (-1 for none), their scale,
+   the value to start with and its limits. */
 struct s_camera_axis_defaults
 {
     long indices[3];
@@ -415,7 +429,8 @@ typedef char assert_camera_axis_defaults_size[(sizeof(s_camera_axis_defaults) ==
 extern real const g_4408a4, g_real_math_lowest_float, g_44aed4;
 s_camera_axis_defaults g_camera_axis_defaults_table[4] = { { { 5, 4, -1 }, 0.15f } };
 
-/* The first axis's indices and scale are in the image. Startup fills the rest. */
+/* The table itself holds only the indices and the scale of the first axis. This fills in the rest before the
+   game starts. */
 struct c_camera_axis_defaults_initializer
 {
     c_camera_axis_defaults_initializer()
@@ -440,8 +455,7 @@ struct c_camera_axis_defaults_initializer
 };
 static c_camera_axis_defaults_initializer initialize_camera_axis_defaults;
 
-/* The camera reads the initial value at +0x10 with an eight-word stride. */
-
+/* the state of an input axis, from +0x110 of the camera mode entry on */
 struct s_camera_axis_state
 {
     dword value;
@@ -449,7 +463,8 @@ struct s_camera_axis_state
     real target;
 };
 
-// Initializes all local camera modes and control axes and clears the scripted camera target.
+// Sets up the camera and the input axes of every local player and clears the scripted camera's mode and unit.
+// The mode is 0 here, so each camera starts in first person and the other cases never run.
 // @retail 0x155380
 void camera_modes_reset(void)
 {
@@ -491,6 +506,8 @@ void camera_modes_reset(void)
             case 3:
                 break;
             }
+            /* The initial values lie eight words apart in the table; walked this way to match the original's
+               code. */
             dword const *value = ((dword const (*)[8])&g_camera_axis_defaults_table[0].initial_value)[0];
             real *target = (real *)((byte *)entry + 0x118);
             long remaining = 4;
@@ -511,6 +528,9 @@ void camera_modes_reset(void)
     *object = NONE;
 }
 
+/* What a camera asks of the camera observer. Bit 0 of flags marks a command that sets the view. timer is the
+   blend time in seconds; a channel with a set bit 0 in channel_flags uses its own time instead. The channels
+   are position, offset and screen offset, then distance, field of view and orientation. */
 struct s_observer_command
 {
     dword flags;
@@ -530,10 +550,11 @@ struct s_camera_update_input
 };
 
 __declspec(noinline) void camera_observer_submit_command(long user_index, s_observer_command *command);
-// retail calls camera_activate_free_view from camera_modes_update; the build would inline it there
+// camera_modes_update calls camera_activate_free_view in the original, so it must not be expanded there.
 __declspec(noinline) void camera_activate_free_view(long local_index, bool force);
 
-// Runs the active camera for each local player, applies transition timing and submits the view command.
+// Runs the camera of each local player and hands its command to the camera observer. Only the first player in
+// the game runs the scripted camera. A camera that sets no view leaves the last command with bit 0 cleared.
 // @retail 0x1554b0
 void camera_modes_update(real elapsed)
 {
@@ -599,6 +620,8 @@ void camera_modes_update(real elapsed)
             {
                 if (entry->value != 0.0f)
                 {
+                    /* The last 0.2 seconds of a transition to first person are cut: position and distance
+                       are set at once. */
                     if (entry->value < 0.2f && entry->proc == camera_apply_player_look)
                     {
                         entry->value = 0.0f;
@@ -625,7 +648,8 @@ void camera_modes_update(real elapsed)
 void camera_get_first_person_view(long unit_index, point3f *position, vector3f *forward);
 void camera_get_follow_view(long unit_index, point3f *position, vector3f *forward);
 
-// Gets the unit camera position and direction and returns the selected view type.
+// Gets where the camera of a unit is and which way it looks, for the view that suits the unit. Returns that
+// view as camera_choose_unit_view does.
 // @retail 0x1557c0
 short camera_compute_pose(long unit_index, point3f *position, vector3f *forward)
 {

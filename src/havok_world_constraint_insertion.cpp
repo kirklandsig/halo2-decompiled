@@ -1,8 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): an owner taking in an object that
-// links two members: the link joins the group of its first member, or of its
-// second when the first is fixed, after the two members' groups are merged;
-// a group left inactive is handed on, and listeners hear of the link.
+// A constraint joins two bodies. The world assigns it to one simulation island and
+// queues a merge if the bodies belong to different islands and neither is fixed.
 
 class c_havok_owned_island_constraint;
 class c_havok_body_group;
@@ -31,14 +29,12 @@ public:
 	void havok_world_queue_island_merge(long first, long second);
 };
 
-// a member: the group it belongs to at +0x44
 struct s_havok_constraint_body_island
 {
 	char unknown0[0x44];
 	c_havok_island_membership *group;
 };
 
-// the object linking two members
 struct s_havok_world_constraint_link
 {
 	char unknown0[0xc];
@@ -46,10 +42,9 @@ struct s_havok_world_constraint_link
 	s_havok_constraint_body_island *second;
 };
 
-// the owner, as the game's callers declare it, and its layout
 struct s_havok_world_constraint_view
 {
-	void *havok_world_add_constraint(void *arg_0);
+	void *havok_world_add_constraint(void *constraint);
 };
 
 struct s_havok_constraint_world_islands
@@ -58,11 +53,13 @@ struct s_havok_constraint_world_islands
 	c_havok_island_membership *fixed_group;
 };
 
-// it returns the link
+// The first body's island takes the constraint unless it is the fixed island. In that case
+// the second body's island takes it. The world wakes the owning island if needed, notifies
+// listeners and returns the same constraint.
 // @retail 0x30d2b0
-void *s_havok_world_constraint_view::havok_world_add_constraint(void *arg_0)
+void *s_havok_world_constraint_view::havok_world_add_constraint(void *constraint)
 {
-	s_havok_world_constraint_link *link = (s_havok_world_constraint_link *)arg_0;
+	s_havok_world_constraint_link *link = (s_havok_world_constraint_link *)constraint;
 	c_havok_island_membership *first_group = link->first->group;
 	c_havok_island_membership *second_group = link->second->group;
 	if (first_group == ((s_havok_constraint_world_islands *)this)->fixed_group)

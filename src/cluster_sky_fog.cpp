@@ -1,17 +1,18 @@
 // @flags /O2 /arch:SSE /Gr
-/* CLUSTER_SKY_FOG.CPP */
+/* The fog that a cluster takes from a sky: which of the scenario's skies it is, and the fog of a sky in the
+   direction of the view. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
-/* the scenario's palette entries (8 bytes each): a tag reference */
+/* an element of the scenario's list of skies: a tag reference */
 struct s_scenario_palette_entry
 {
 	byte unknown00[4];
 	long tag_index;
 };
 
-/* the palette sources at +0x214 (0x44 bytes each) */
+/* one of the scenario's structures; flag bit 0 lets it name a sky for its clusters */
 struct s_palette_source_view
 {
 	byte unknown00[0x3c];
@@ -30,6 +31,7 @@ struct s_scenario_palette_view
 	s_palette_source_view *sources;
 };
 
+/* a cluster as read here: its own sky, and the one to use if it has none */
 struct s_palette_owner
 {
 	byte unknown00[0x6c];
@@ -38,13 +40,16 @@ struct s_palette_owner
 	char default_palette_index;
 };
 
+/* a sky tag as read here */
 struct s_palette_tag_view
 {
 	byte unknown00[0x10];
 	byte flags;
 };
 
-// Finds the sky tag a cluster takes its fog from: its own, its second choice, or that of the structure.
+// Finds the sky tag that a cluster takes its fog from: its own, its second choice unless that sky has flag
+// bit 4, or that of the structure. palette_index gets its number in the scenario's list. Both are -1 if there
+// is none.
 // @retail 0x130f60
 long cluster_choose_fog_sky(s_palette_owner const *owner, long *palette_index)
 {
@@ -59,7 +64,7 @@ long cluster_choose_fog_sky(s_palette_owner const *owner, long *palette_index)
 			s_scenario_palette_entry *entry = &scenario->palette[owner->palette_index];
 			*palette_index = owner->palette_index;
 			result = entry->tag_index;
-			goto local_1;
+			goto done;
 		}
 	}
 	else
@@ -71,7 +76,7 @@ long cluster_choose_fog_sky(s_palette_owner const *owner, long *palette_index)
 			{
 				*palette_index = owner->default_palette_index;
 				result = entry->tag_index;
-			goto local_1;
+			goto done;
 			}
 		}
 	}
@@ -91,7 +96,7 @@ long cluster_choose_fog_sky(s_palette_owner const *owner, long *palette_index)
 		}
 	}
 
-local_1:
+done:
 	return result;
 }
 
@@ -100,6 +105,8 @@ local_1:
 #include <math.h>
 #include <string.h>
 
+/* A sum of fogs, each multiplied by its weight; dividing by weight gives the average. remaining is the share
+   that the fogs added so far leave open. */
 struct s_fog_accumulator
 {
 	color3f color;
@@ -109,6 +116,9 @@ struct s_fog_accumulator
 	real weight;
 	real remaining;
 };
+
+/* A fog that is strongest up to angle_start away from its direction and gone at angle_end. The weights are
+   its shares in the three fogs of the sky. */
 struct s_fog_direction_sample
 {
 	color3f color;
@@ -129,6 +139,9 @@ struct s_fog_sample_set
 	long count;
 	s_fog_direction_sample *entries;
 };
+
+/* A direction with a fog of its own: samples[0] lies around it and samples[1] around the opposite side of the
+   horizon. The angles count when the direction is zero. */
 struct s_fog_direction
 {
 	vector3f direction;
@@ -147,6 +160,8 @@ struct s_fog_base_layer
 	real distance;
 	real height;
 };
+
+/* a sky tag as read here: its three base fogs and its directions */
 struct s_fog_direction_tag
 {
 	byte unknown00[0x48];
@@ -164,7 +179,7 @@ real vector3f_angle_between(vector3f const *a, vector3f const *b);
 __forceinline void fog_direction_from_angles(vector3f *out, s_fog_angles const *a)
 {
 #if GAME_BUILD
-	double pitch_cosine = cos(a->pitch); /* unrounded, as on retail's float unit */
+	double pitch_cosine = cos(a->pitch); /* not rounded to a real, as in the original */
 	out->i = (real)(cos(a->yaw) * pitch_cosine);
 	out->j = (real)(sin(a->yaw) * pitch_cosine);
 #else
@@ -174,6 +189,8 @@ __forceinline void fog_direction_from_angles(vector3f *out, s_fog_angles const *
 #endif
 	out->k = (real)sin(a->pitch);
 }
+
+/* the opposite of a direction, laid flat */
 __forceinline void fog_planar_opposite(vector3f *out, vector3f const *in)
 {
 	out->i = -in->i;
@@ -187,6 +204,8 @@ __forceinline void fog_color_add_scaled(color3f const *a, color3f const *b, real
 	result->green = a->green + b->green * scale;
 	result->blue = a->blue + b->blue * scale;
 }
+
+/* adds a fog with a weight, which is limited to 0 to 1 */
 __forceinline void fog_accumulate(s_fog_accumulator *out, color3f const *color, real intensity, real distance, real height, real weight)
 {
 	weight = weight < 0.0f ? 0.0f : (weight > 1.0f ? 1.0f : weight);
@@ -199,6 +218,7 @@ __forceinline void fog_accumulate(s_fog_accumulator *out, color3f const *color, 
 }
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
+/* adds a base fog whose distance counts as 0 and whose height counts as 1 */
 __forceinline void fog_accumulate_colored(s_fog_accumulator *out, s_fog_base_layer const *layer, real weight)
 {
 	fog_accumulate(out, &layer->color, layer->intensity, 0.0f, 1.0f, weight);
@@ -212,7 +232,9 @@ __forceinline void fog_accumulate_sample(s_fog_accumulator *out, s_fog_direction
 	fog_accumulate(out, &sample->color, sample->intensity, sample->distance, sample->height, weight);
 }
 
-// Works out the three fogs of a sky tag for a view direction, mixing in its directional samples by angle.
+// Works out the three fogs of a sky tag for a view direction: first those of the sky's directions, by the
+// angle to the view, then the base fogs for the share that is left. The first two share one such value, the
+// product of both. The results are sums that the caller has yet to divide by their weight.
 // @retail 0x131030
 void sky_get_fog_for_direction(long tag_index, vector3f const *view_direction, s_fog_accumulator *first, s_fog_accumulator *second, s_fog_accumulator *third)
 {

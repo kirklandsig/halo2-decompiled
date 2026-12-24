@@ -1,8 +1,7 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): an object holding a value, an array of
-// 12-byte elements and two vectors that start at the largest float, and a
-// kind derived from it; with their creation functions (which take the value
-// as their fourth argument).
+// A tree collision agent keeps one entry per child that overlaps the other shape's search box.
+// Each 12-byte entry pairs a child key with an agent. As the box moves, children that remain
+// in the box keep their agents across queries.
 #include "bounded_pair_queries.h"
 #include "havok_tree_agent_filter.h"
 #include "havok_agent_table.h"
@@ -10,40 +9,39 @@
 #include "havok_relative_bounds.h"
 #include "havok_growable_array.h"
 
-// Keeps agents for overlapping parts and updates their filters as the shape pair changes.
 // @retail 0x2e9530
 c_havok_bounded_pair_agent::~c_havok_bounded_pair_agent()
 {
 }
 
-// Keeps agents for overlapping parts and updates their filters as the shape pair changes.
 // @retail 0x2e95a0 deleting c_havok_bounded_pair_agent
 
-// Keeps agents for overlapping parts and updates their filters as the shape pair changes.
+// Both corners start at the largest finite float so the first query fills the cache.
 // @retail 0x2e95d0
 c_havok_bounded_pair_agent::c_havok_bounded_pair_agent(long value_) : c_havok_tree_agent_base(value_)
 {
 	minimum = maximum = _mm_set1_ps(3.402823466e+38f);
 }
 
-// Creates the agent for a tree shape against another shape.
+// The dispatcher passes the tree second. The agent saves only the fourth argument, the pair's
+// contact manager, for use when it creates child agents.
 // @retail 0x2e9620
-c_havok_bounded_pair_agent *__cdecl havok_tree_agent_create(long arg_0, long arg_1, long arg_2, long value)
+c_havok_bounded_pair_agent *__cdecl havok_tree_agent_create(long other, long tree, long input, long value)
 {
 	return new c_havok_bounded_pair_agent(value);
 }
 
+// The reversed agent receives the tree first. The common filter update expects it second.
 // @retail 0x2e9680
 void c_havok_reversed_bounded_agent::update_filter(s_havok_tree_body_view const *description, s_havok_tree_type_view **other, s_havok_tree_filter_context const *context)
 {
 	havok_tree_agent_update_filter(other, description, context);
 }
 
-// whether the kept objects are brought up to date in place (set) or rebuilt
-// into a new array (clear)
+// This flag selects in-place updates. With the flag clear, the agent builds a temporary list.
 bool g_havok_tree_update_in_place;
 
-// up to 128 keys kept in place, more in a block from the allocator
+// Up to 128 keys fit in the array itself. The high bit marks storage the array must not free.
 struct s_havok_overlapping_child_keys
 {
 	unsigned long *data;
@@ -61,8 +59,7 @@ struct s_havok_overlapping_child_keys
 	}
 };
 
-// a shape whose children sit in a tree: the keys of the children a box
-// overlaps (slot 12), and the collection that hands the children out
+// Slot 12 finds the child keys that overlap a box. The collection resolves each key to a shape.
 struct s_havok_tree_shape_view
 {
 	virtual void slot_0() {}
@@ -82,8 +79,6 @@ struct s_havok_tree_shape_view
 	s_havok_tree_child_collection const *container;
 };
 
-// one child of a side: its shape, its key, a placement and the side it
-// belongs to
 struct s_havok_tree_child_side
 {
 	s_havok_tree_type_view const *shape;
@@ -92,12 +87,11 @@ struct s_havok_tree_child_side
 	void const *parent;
 };
 
-// the query as it runs here: it hands back the object made for the pair
+// The factory passes the pair's contact manager to each new child agent.
 typedef s_havok_tree_child_agent *(__cdecl *t_havok_child_agent_factory)(void const *a, void const *b, void const *input, long value);
 
-// the collection that hands out a side's children, the child it last handed
-// out, and room for that child; a child's parent is the side given, and its
-// placement that side's
+// Successive children share the same parent and placement. The collection can reuse the buffer
+// for shapes it builds on demand.
 struct s_havok_tree_child_source
 {
 	s_havok_tree_child_collection const *container;
@@ -111,8 +105,8 @@ struct s_havok_tree_child_source
 	}
 };
 
-// a new object for a child: from the query when the filter accepts the
-// child, the empty one when it does not
+// The filter sees the child body here. A later filter update passes the tree body in its place.
+// A rejected child keeps its key and uses the shared empty agent.
 __forceinline s_havok_tree_child_agent *havok_tree_create_child_agent(void const *a, s_havok_tree_child_source *children,
 	s_havok_tree_filter_context const *context, unsigned long const *key, s_havok_pair_agent_factory query, long value)
 {
@@ -126,7 +120,7 @@ __forceinline s_havok_tree_child_agent *havok_tree_create_child_agent(void const
 	return (s_havok_tree_child_agent *)havok_get_empty_pair_agent();
 }
 
-// takes element `index` out, the later ones moving down over it
+// Closing the gap preserves the order of the remaining keys.
 __forceinline void havok_child_agents_remove(s_havok_child_agent_array *elements, s_havok_child_agent_entry const *at)
 {
 	s_havok_child_agent_entry *const data = elements->data;
@@ -137,7 +131,7 @@ __forceinline void havok_child_agents_remove(s_havok_child_agent_array *elements
 	}
 }
 
-// room for at least `request` elements, at least twice the old room
+// The array at least doubles its capacity whenever it grows.
 __forceinline void havok_child_agents_reserve(s_havok_child_agent_array *elements, int request)
 {
 	int const capacity = elements->capacity_and_flags & 0x7fffffff;
@@ -148,7 +142,7 @@ __forceinline void havok_child_agents_reserve(s_havok_child_agent_array *element
 	}
 }
 
-// copies `count` elements, the last first
+// Copying from the end allows the source and destination to overlap when a gap opens.
 __forceinline void havok_child_agents_copy_backward(s_havok_child_agent_entry *to, s_havok_child_agent_entry const *from, int count)
 {
 	for (int i = count - 1; i >= 0; i--)
@@ -157,7 +151,6 @@ __forceinline void havok_child_agents_copy_backward(s_havok_child_agent_entry *t
 	}
 }
 
-// copies `count` elements, the first first
 __forceinline void havok_child_agents_copy_forward(s_havok_child_agent_entry *to, s_havok_child_agent_entry const *from, int count)
 {
 	for (int i = 0; i < count; i++)
@@ -166,8 +159,7 @@ __forceinline void havok_child_agents_copy_forward(s_havok_child_agent_entry *to
 	}
 }
 
-// makes room for `count` elements at `index`, the later ones moving up;
-// gives the first of them
+// Insertion can move the array. The result points to the first new slot in the updated array.
 __forceinline s_havok_child_agent_entry *havok_child_agents_open_gap(s_havok_child_agent_array *elements, int index, int count)
 {
 	int const new_size = count + elements->size;
@@ -187,7 +179,7 @@ __forceinline void havok_child_agents_resize(s_havok_child_agent_array *elements
 	elements->size = count;
 }
 
-// gives up the array's storage when it owns it
+// The high bit marks storage owned by the caller, including temporary arrays on the allocator stack.
 __forceinline void havok_child_agents_free_storage(s_havok_child_agent_array *elements)
 {
 	if ((elements->capacity_and_flags & 0x80000000) == 0)
@@ -197,7 +189,7 @@ __forceinline void havok_child_agents_free_storage(s_havok_child_agent_array *el
 	}
 }
 
-// makes `to` a copy of `from`
+// The agent pointers remain valid after the temporary array releases its storage.
 __forceinline void havok_child_agents_assign(s_havok_child_agent_array *to, s_havok_child_agent_array const *from)
 {
 	if ((int)(to->capacity_and_flags & 0x7fffffff) < from->size)
@@ -210,7 +202,6 @@ __forceinline void havok_child_agents_assign(s_havok_child_agent_array *to, s_ha
 	havok_child_agents_copy_forward(to->data, from->data, from->size);
 }
 
-// sorts `size` keys from low to high
 __forceinline void havok_child_keys_sort_with_order(unsigned long *data, int size, s_havok_child_key_order order)
 {
 	if (size > 1)
@@ -226,9 +217,8 @@ __forceinline void havok_child_keys_sort(unsigned long *data, int size)
 	havok_child_keys_sort_with_order(data, size, s_havok_child_key_order());
 }
 
-// the kept objects brought up to date in place: the object of each key no
-// longer found let go and its element removed, then an element made for each
-// new key where it sorts
+// The first pass releases agents whose keys have disappeared. The second inserts new agents
+// at the positions of their keys in the query result.
 __forceinline void havok_child_agents_refresh_in_place(s_havok_child_agent_array *elements, s_havok_overlapping_child_keys *keys, void const *a,
 	s_havok_tree_child_source *children, s_havok_tree_filter_context const *context, s_havok_pair_agent_factory query, long value)
 {
@@ -244,6 +234,7 @@ __forceinline void havok_child_agents_refresh_in_place(s_havok_child_agent_array
 				key++;
 				continue;
 			}
+			// The key may have moved. Search the whole result before releasing its agent.
 			for (key = keys->data; key != keys_end; key++)
 			{
 				if ((unsigned long)entry->key == *key)
@@ -282,8 +273,8 @@ __forceinline void havok_child_agents_refresh_in_place(s_havok_child_agent_array
 	}
 }
 
-// the kept objects rebuilt into a new array in key order: an object kept for
-// each key still found, made for each new key, let go for each key gone
+// A merge of the two sorted lists keeps agents for matching keys, creates agents for new keys
+// and releases agents for keys that have left the search box.
 __forceinline void havok_child_agents_rebuild(c_havok_bounded_pair_agent *self, s_havok_overlapping_child_keys *keys, void const *a,
 	s_havok_tree_child_source *children, s_havok_tree_filter_context const *context, s_havok_pair_agent_factory query, long value)
 {
@@ -338,7 +329,7 @@ __forceinline void havok_child_agents_rebuild(c_havok_bounded_pair_agent *self, 
 	havok_child_agents_assign(&self->elements, &fresh);
 }
 
-// three axes and a position (0x2da4d0 makes one side's in the other's frame)
+// The inverse product expresses the second transform in the first transform's frame.
 struct c_query_transform
 {
 	__m128 axes[3];
@@ -346,14 +337,13 @@ struct c_query_transform
 	void inverse_product(const c_query_transform *a, const c_query_transform *b);
 };
 
-// where a side sits
 struct s_havok_tree_side_placement
 {
 	char unknown0[0x20];
 	c_query_transform transform;
 };
 
-// a shape that gives its bounds in a frame, widened by a tolerance (slot 6)
+// Slot 6 computes the shape's bounds in the given frame and expands them by the tolerance.
 struct s_havok_shape_bounds_interface
 {
 	virtual void slot_0() {}
@@ -365,8 +355,6 @@ struct s_havok_shape_bounds_interface
 	virtual void bounds_in(c_query_transform const *transform, float tolerance, s_havok_relative_bounds *bounds) const {}
 };
 
-// one side of a pair query: its shape, its key, its placement and the side
-// it belongs to
 struct s_havok_tree_pair_side
 {
 	void const *shape;
@@ -375,8 +363,6 @@ struct s_havok_tree_pair_side
 	void const *parent;
 };
 
-// the query's input as read here: its tolerance follows the dispatcher and
-// the filter
 struct s_havok_tree_query_tolerance
 {
 	void *dispatcher;
@@ -384,11 +370,10 @@ struct s_havok_tree_query_tolerance
 	float tolerance;
 };
 
-// whether the kept bounds may be kept: when set, bounds that moved less
-// than half the tolerance on every axis leave the kept objects as they are
+// Clearing this flag forces a new tree search even when the bounds have barely moved.
 bool g_havok_tree_agent_reuse_enabled = true;
 
-// every bit but the sign bit, in four lanes
+// The mask clears the sign bit in each of the four lanes.
 extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4];
 #define havok_vector_absolute_mask g_havok_vector_absolute_value_mask
 
@@ -397,7 +382,7 @@ struct s_havok_closeness_result
 	bool value;
 };
 
-// whether two corners lie within `limit` of each other on x, y and z
+// Only the three spatial coordinates count. A difference equal to the limit still passes.
 __forceinline s_havok_closeness_result havok_corner_is_within_limit(__m128 const &kept, __m128 fresh, float limit)
 {
 	__m128 difference = _mm_sub_ps(kept, fresh);
@@ -409,10 +394,9 @@ __forceinline s_havok_closeness_result havok_corner_is_within_limit(__m128 const
 	return close;
 }
 
-// the objects kept for the children of the second side's tree that the
-// first side's bounds (in the second side's frame, widened by one and a half
-// times the tolerance) overlap, brought up to date in key order; left as they
-// are while the bounds moved less than half the tolerance
+// The search box encloses the first shape in the tree's frame with a margin of 1.5 times the tolerance.
+// The extra half lets the agent reuse the previous result while both corners stay within
+// half the tolerance of their cached positions on each axis.
 // @retail 0x2e96a0
 void c_havok_tree_overlap_updater::havok_tree_agent_update_overlaps(void const *a, void const *b, void const *input, s_havok_pair_agent_factory query)
 {
@@ -458,8 +442,10 @@ void c_havok_tree_overlap_updater::havok_tree_agent_update_overlaps(void const *
 		}
 	}
 }
-// the objects kept for the children of the second side's tree that the
-// first side's bounds overlap, brought up to date in key order
+
+// A linear cast searches the tree with the first shape's bounds extended along the entire path.
+// Here the second body supplies the child shapes. New child bodies use the first body as their
+// parent and take its placement.
 // @retail 0x2e9d90
 void c_havok_tree_swept_updater::havok_tree_agent_update_swept_overlaps(void const *a, void const *b, void const *input, s_havok_pair_agent_factory query)
 {
@@ -484,15 +470,16 @@ void c_havok_tree_swept_updater::havok_tree_agent_update_swept_overlaps(void con
 		}
 		else
 		{
+			// This path sorts the keys a second time to match the original's code.
 			havok_child_keys_sort(keys.data, keys.size);
 			havok_child_agents_rebuild(self, &keys, a, &children, (s_havok_tree_filter_context const *)input, query, self->value);
 		}
 	}
 }
 
-// Creates the agent for a shape pair with a tree shape as the first shape.
+// The reversed agent swaps the bodies for each query and turns the results back into the caller's order.
 // @retail 0x2eb4e0
-c_havok_reversed_bounded_agent *__cdecl havok_tree_agent_create_swapped(long arg_0, long arg_1, long arg_2, long value)
+c_havok_reversed_bounded_agent *__cdecl havok_tree_agent_create_swapped(long tree, long other, long input, long value)
 {
 	return new c_havok_reversed_bounded_agent(value);
 }
@@ -501,17 +488,17 @@ struct s_havok_child_query_body;
 class c_havok_bounded_pair_agent;
 class c_havok_reversed_bounded_agent;
 struct s_havok_distance_query_input;
-c_havok_reversed_bounded_agent *__cdecl havok_tree_agent_create_swapped(long arg_0, long arg_1, long arg_2, long value);
+c_havok_reversed_bounded_agent *__cdecl havok_tree_agent_create_swapped(long tree, long other, long input, long value);
 void __cdecl havok_tree_query_penetrations_swapped(void const *a, void const *b, void const *input, void *collector);
 void __cdecl havok_tree_query_closest_points_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, long value);
 void __cdecl havok_tree_query_linear_cast_swapped(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-c_havok_bounded_pair_agent *__cdecl havok_tree_agent_create(long arg_0, long arg_1, long arg_2, long value);
+c_havok_bounded_pair_agent *__cdecl havok_tree_agent_create(long other, long tree, long input, long value);
 void __cdecl havok_tree_query_penetrations(void const *a, void const *b, void const *input, void *collector);
 void __cdecl havok_tree_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector);
 void __cdecl havok_tree_query_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
-// registers handlers for pairs of shape types, each pair both ways round
-// where the pair differs
+// The dispatcher pairs tree type 3 with every shape type in both orders. The wildcard -1 covers
+// types 1 through 31.
 // @retail 0x2eb540
 void __cdecl havok_tree_agent_register(s_havok_collision_dispatcher *table)
 {
@@ -531,10 +518,8 @@ void __cdecl havok_tree_agent_register(s_havok_collision_dispatcher *table)
 // @retail 0x2ebae0 destructor c_havok_reversed_bounded_agent
 
 #if GAME_BUILD
-// The whole game calls the object havok_tree_agent_create creates through its table.
-// Retail's (0x412a98) holds, after the destructor, havok_tree_agent_penetrations, havok_tree_agent_closest_points,
-// havok_tree_agent_linear_cast, havok_tree_agent_collect_contacts, havok_tree_agent_cleanup, 0x2fe820 and havok_tree_agent_update_filter; each entry here hands
-// the call to that function.
+// The PC game calls these seven methods through the agent's virtual table. They follow the
+// destructor in the same order as in the original table at 0x412a98.
 void c_havok_bounded_pair_agent::get_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
 	((c_havok_tree_penetration_query *)this)->havok_tree_agent_penetrations(a, b, input, collector);
@@ -560,6 +545,7 @@ void c_havok_bounded_pair_agent::cleanup()
 	havok_tree_agent_cleanup();
 }
 
+// The original symmetry check shares the code of c_havok_stream_writer::query, which reports false.
 void c_havok_bounded_pair_agent::is_symmetric(bool *result)
 {
 	*result = false;

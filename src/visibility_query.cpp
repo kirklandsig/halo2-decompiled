@@ -1,4 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
+/* The visibility query: finds the clusters of the level that a camera, a light or the shadow of an object
+   reaches, then the geometry instances, objects and lights in them, and hands the clusters and instances to
+   the list of visible geometry. */
 #include "object_masks_storage.h"
 #include "material_records_storage.h"
 #include "light_visibility_storage.h"
@@ -8,7 +11,6 @@
 #include "view_context_storage.h"
 #include "instance_marks_storage.h"
 #include "light_marks_storage.h"
-/* VISIBILITY_QUERY.CPP */
 
 #include "base_definitions.h"
 #include "visibility_storage.h"
@@ -34,12 +36,16 @@ bool visibility_cluster_is_visible(long index, s_visible_cluster_bits_view const
 	return (data->flags[index >> 5] & (1 << (index & 31))) != 0;
 }
 
+/* A found cluster: its index, and for up to six views the number of view volumes it is seen through and,
+   after those, the index of the first volume. */
 struct s_sort_entry
 {
 	short value;
 	byte frustum_ranges[0x1a - 2];
 };
 
+/* The found clusters of a query, as visibility_find_clusters_through_portals fills them in. The first short
+   is the number of views. order holds the places of the entries, sorted by cluster index. */
 struct s_sort_context
 {
 	byte unknown000[0xa6c];
@@ -49,7 +55,7 @@ struct s_sort_context
 	long order[0x200];
 };
 
-// Tells whether the first of two found clusters has the higher index; used to sort them.
+// Tells whether the first of two found clusters has the higher index, for the sort of the found clusters.
 // @retail 0x134950
 bool __stdcall visibility_cluster_sort_compare(long a, long b, void const *context)
 {
@@ -71,7 +77,8 @@ struct s_visibility_sphere_view
 short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters);
 #include "array_sort.h"
 
-// Fills the cluster list of a query with the clusters its sphere reaches from its own, and sorts it.
+// Fills the cluster list of a query with the clusters that its sphere reaches from its own cluster, and sorts
+// it. With a radius of 0 that is only its own cluster. Clusters found this way have no view volumes.
 // @retail 0x132d60
 void visibility_find_clusters_in_sphere(s_visibility_sphere_view *data)
 {
@@ -111,9 +118,9 @@ void visibility_find_clusters_in_sphere(s_visibility_sphere_view *data)
 	sorter.sort_4byte(data->context->order, data->context->count, visibility_cluster_sort_compare, data->context);
 }
 
-/* ---- bit vector pools ---- */
-
-/* the entry list of frustum_projection.cpp (its constructor and swap are there) */
+/* A list of found items; the functions that are missing here are in frustum_projection.cpp. longs_a holds the
+   index of the item, shorts_b its flags (visibility_pack_entry_flags) and shorts_d the index of its cluster
+   mask, or NONE for an item that needs none. longs_c is always 0. One place of the list always stays free. */
 class c_entry_list
 {
 public:
@@ -141,11 +148,7 @@ public:
 	short *shorts_d;
 };
 
-
-
-
-
-/* the records are 0x9c bytes each */
+/* the size in bytes of the record of an overlap between two view volumes */
 #define k_bit_vector_pool_record_size 0x9c
 
 struct s_frustum_set_view;
@@ -167,7 +170,8 @@ struct s_visible_light_view
 	byte unknown4a[0x110 - 0x4a];
 };
 
-// Adds a light to the query, if it is bright enough, not met yet in this pass and in reach.
+// Adds a light to the query, if it is bright enough, not met yet in this query and in reach. section_index is
+// the place of its cluster among the found ones, and visible skips the test of its sphere.
 // @retail 0x132a30
 void visibility_add_light(s_bit_vector_pool *data, long index, long section_index, bool visible)
 {
@@ -195,15 +199,17 @@ void visibility_add_light(s_bit_vector_pool *data, long index, long section_inde
 	}
 }
 
-PRIVATE __forceinline real point_get_distance_in_doubles(point3f const *arg_1, point3f const *arg_2)
+PRIVATE __forceinline real point_get_distance_in_doubles(point3f const *first_point, point3f const *second_point)
 {
-	double local_1 = (double)arg_1->x - arg_2->x;
-	double local_2 = (double)arg_1->y - arg_2->y;
-	double local_3 = (double)arg_1->z - arg_2->z;
-	return sqrt(local_3 * local_3 + local_2 * local_2 + local_1 * local_1);
+	double delta_x = (double)first_point->x - second_point->x;
+	double delta_y = (double)first_point->y - second_point->y;
+	double delta_z = (double)first_point->z - second_point->z;
+	return sqrt(delta_z * delta_z + delta_y * delta_y + delta_x * delta_x);
 }
 
-// Tells whether a sphere is in reach of the query, whether fully, and whether the filter knows its item.
+// Tells whether the sphere of an item is in reach of the query. contained says that it lies in reach as a
+// whole; for the camera, spheres with a radius of up to 2.5 pass as contained, which saves the test of their
+// parts. first and second are false when there is a filter and its list does not have the item.
 // @retail 0x132e60
 bool visibility_sphere_check_against_query(s_bit_vector_pool *data, point3f const *center, real radius,
 	c_entry_list *list, long index, short section, bool visible, bool *contained, bool *first, bool *second)
@@ -239,6 +245,7 @@ bool visibility_sphere_check_against_query(s_bit_vector_pool *data, point3f cons
 	return result;
 }
 
+/* A camera of a query (an s_planar_camera), with its near plane. */
 struct s_visibility_view_volume
 {
 	byte unknown00[0x74];
@@ -248,7 +255,9 @@ struct s_visibility_view_volume
 
 void location_find_for_position(s_location *location, point3f const *point);
 
-// Stores the view volumes, sphere, plane and filter of a query and chooses how it finds clusters.
+// Stores the cameras, sphere, plane and filter of a query and returns how it finds its clusters (query_type).
+// The camera with flag 0x80 goes by the visibility bits of the level. A query with a radius below 3 uses its
+// sphere, unless flag 0x100 is set.
 // @retail 0x132b80
 long visibility_query_begin(s_bit_vector_pool *data, long mode, s_visibility_view_volume const *frusta,
 	long cluster, long count, dword flags, void *filter, point3f const *center, real radius,
@@ -283,7 +292,8 @@ long visibility_query_begin(s_bit_vector_pool *data, long mode, s_visibility_vie
 	if (filter)
 	{
 		data->query_flags |= 1;
-		/* the counters are one total and two rows of six (see s_volume_overlap_records) */
+		/* The counters are an s_volume_overlap_records. Its first indices start at 0 and not at NONE, so
+		   visibility_volumes_clip_in_cluster never sets them. */
 		data->counters[0] = 0;
 		for (long i = 0; i < 6; i++)
 			data->counters[1 + i] = 0;
@@ -299,7 +309,8 @@ long visibility_query_begin(s_bit_vector_pool *data, long mode, s_visibility_vie
 	return data->query_type;
 }
 
-/* takes enough dwords from the pool for a bit vector of this many bits */
+/* Takes the memory for a number of bits from the query. When too little is left, the result is the start of
+   that memory, which is then shared. It is NULL only for no bits. */
 // @retail 0x1332b0
 dword *visibility_allocate_bit_vector(long bit_count, s_bit_vector_pool *data)
 {
@@ -317,7 +328,8 @@ dword *visibility_allocate_bit_vector(long bit_count, s_bit_vector_pool *data)
 	return result;
 }
 
-// Takes a new mask of 128 clusters from a query, sets the bit of one cluster and returns its index.
+// Takes a new mask of 128 found clusters from a query, sets the bit of one of them and returns the index of
+// the mask, or 0 when all 512 are taken.
 // @retail 0x134300
 long visibility_new_cluster_mask(s_bit_vector_pool *data, short bit)
 {
@@ -335,7 +347,7 @@ long visibility_new_cluster_mask(s_bit_vector_pool *data, short bit)
 	return 0;
 }
 
-// Empties the lists, cluster bits, bit vector pool and cluster masks of a query.
+// Empties the lists, the cluster bits, the memory for bit vectors and the cluster masks of a query.
 // @retail 0x1348e0
 void visibility_query_clear(s_bit_vector_pool *data)
 {
@@ -353,14 +365,16 @@ void visibility_query_clear(s_bit_vector_pool *data)
 	}
 }
 
-/* a bit field from seven flags */
+/* Packs the flags of a found item, in the order of the parameters: 0x1000 lit by the light, 0x2000 casts a
+   shadow, 0x400 in a cluster with the planar fog of the view, 0x200 belongs to the sky, 0x800 in reach as a
+   whole, 0x8000 behind the plane of the query and 0x4000 in front of it. */
 // @retail 0x132b10
 dword visibility_pack_entry_flags(bool d, bool c, bool f, bool g, bool e, bool a, bool b)
 {
 	return (b ? 0x4000 : 0) | (c ? 0x2000 : 0) | (d ? 0x1000 : 0) | (e ? 0x800 : 0) | (f ? 0x400 : 0) | (g ? 0x200 : 0) | (a ? 0x8000 : 0);
 }
 
-/* a 16 bit real: sign, ten bits of mantissa, then five of exponent */
+/* Unpacks a 16-bit real, which has the sign at the top, then ten bits of mantissa and five of exponent. */
 // @retail 0x135880
 inline real real_from_half_float(word value)
 {
@@ -369,13 +383,14 @@ inline real real_from_half_float(word value)
 		long bits;
 		real decoded_number;
 	};
-	long local_2 = value >> 15;
-	local_2 = (local_2 << 8) | ((value & 0x1f) + 0x70);
-	local_2 = (local_2 << 10) | ((value >> 5) & 0x3ff);
-	u_real_bits local_1;
-	local_1.bits = local_2 << 13;
-	return local_1.decoded_number;
+	long packed_bits = value >> 15;
+	packed_bits = (packed_bits << 8) | ((value & 0x1f) + 0x70);
+	packed_bits = (packed_bits << 10) | ((value >> 5) & 0x3ff);
+	u_real_bits result;
+	result.bits = packed_bits << 13;
+	return result.decoded_number;
 }
+
 // Allocates the four item lists and the records of a query by the given sizes.
 // @retail 0x134980
 void visibility_query_allocate(s_bit_vector_pool *data, s_bit_vector_pool_sizes const *sizes, void *context)
@@ -415,8 +430,8 @@ void visibility_query_free(s_bit_vector_pool *data)
 	data->records = NULL;
 }
 
-/* the two bit vector pools, each with a scratch buffer carved from one
-   virtual allocation (ai.cpp borrows the same buffer) */
+/* One allocation with the contexts of both queries. The ai and the physics borrow it while no query needs
+   it. */
 extern byte *g_visibility_query_buffer;
 
 // Allocates the shared buffer and the two queries, one for the camera and one for lights and shadows.
@@ -479,7 +494,7 @@ struct s_definition_object_header
 	s_found_object_tag_view *object;
 };
 
-/* moves the objects whose model has nodes to the front of the third list */
+/* Moves the objects whose render model has vertex lighting data to the front of the object list. */
 // @retail 0x134240
 void visibility_move_lit_models_first(s_bit_vector_pool *data)
 {
@@ -543,8 +558,8 @@ real cosine_transition_evaluate(real x)
 	return 0.0f > transition_cosine(x) ? 0.0f : (transition_cosine(x) > 1.0f ? 1.0f : transition_cosine(x));
 }
 
-/* which sides of the pool's plane a sphere touches (both when the plane is
-   off or the sphere crosses it) */
+/* Tells which sides of the query's plane a sphere touches. It is both when the sphere crosses the plane or
+   the query has none. */
 // @retail 0x132fd0
 void visibility_get_plane_sides(s_bit_vector_pool const *data, point3f const *center, bool *behind, bool *in_front, real radius)
 {
@@ -576,7 +591,9 @@ void visibility_get_plane_sides(s_bit_vector_pool const *data, point3f const *ce
 }
 
 
-/* the render flags of an entry from its own flags and the pool's */
+/* Turns the flags of a found item into render flags of the visible geometry: 0x1 all parts are visible, 0x2
+   lit, 0x4 casts a shadow, 0x10 behind the plane, 0x20 in front of it, 0x4000 the sky. In view mode 3 the
+   flags 0x80 and 0x100 depend on the view's planar fog and on whether the item lies in a cluster with it. */
 // @retail 0x1332f0
 dword visibility_get_geometry_flags(s_bit_vector_pool const *data, word flags)
 {
@@ -624,7 +641,9 @@ struct s_visibility_object_header
 	s_visibility_object *object;
 };
 
-// Adds an object in reach to the query, or marks one more cluster for an object that is already in it.
+// Adds an object in reach to the query, or marks one more cluster for an object that is already in it. flag_a
+// says that the cluster has the view's planar fog, and flag_b that the object belongs to the sky and needs no
+// test. An object with flag 0x10000 casts no shadow. Only objects with lightmap models get a cluster mask.
 // @retail 0x133050
 void visibility_add_object(s_bit_vector_pool *data, long object_index, short section, bool flag_a, bool flag_b)
 {
@@ -742,92 +761,95 @@ struct s_visibility_bsp
 	s_visible_instance *instances;
 };
 
-short visible_geometry_add(long arg_1, dword arg_3,
-    long arg_4, dword arg_5, long arg_6, short arg_2, long arg_7, byte *arg_8, short arg_9, byte arg_10,
-    void *arg_11, long arg_12, real arg_13, long arg_14, long arg_15,
-    bool arg_16, bool arg_17, bool arg_18, real arg_19, real arg_20,
-    real arg_21, word arg_22, point3f const *arg_23, real arg_24);
+short visible_geometry_add(long geometry, dword flags,
+    long tag, dword key, long category, short instance, long material, byte *object, short mask, byte mode,
+    void *context, long object_index, real intensity, long group, long group_type,
+    bool outside, bool whole, bool first_component, real first_opacity, real second_opacity,
+    real depth, word level, point3f const *position, real radius);
 
-// Adds each found cluster to the visible geometry list with its size on the screen.
+// Adds each found cluster to the visible geometry list with its size on the screen in pixels, taken from the
+// sphere around its box. A cluster nearer than 0.1 units counts as 0.1 units away.
 // @retail 0x133390
-void visibility_submit_clusters(s_bit_vector_pool const *arg_1)
+void visibility_submit_clusters(s_bit_vector_pool const *data)
 {
-	c_entry_list *local_1 = arg_1->lists[0];
-	for (long local_2 = 0; local_2 < local_1->count; local_2++)
+	c_entry_list *cluster_list = data->lists[0];
+	for (long list_index = 0; list_index < cluster_list->count; list_index++)
 	{
-		dword local_3 = visibility_get_geometry_flags(arg_1, local_1->shorts_b[(short)local_2]);
-		long local_4 = local_1->longs_a[(short)local_2];
-		short local_13 = ((signed char const *)arg_1->indices)[(short)local_4];
-		s_visible_cluster const *local_5 = &((s_visibility_bsp *)g_loaded_level_section)->clusters[local_4];
-		point3f local_6;
-		real_point3d_set(&local_6, (local_5->bounds[0][0] + local_5->bounds[0][1]) * 0.5f,
-			(local_5->bounds[1][0] + local_5->bounds[1][1]) * 0.5f,
-			(local_5->bounds[2][0] + local_5->bounds[2][1]) * 0.5f);
-		point3f local_15;
-		local_15.x = local_5->bounds[0][1];
-		local_15.y = local_5->bounds[1][1];
-		local_15.z = local_5->bounds[2][1];
-		vector3f local_7;
-		vector3d_from_points3d(&local_6, &local_15, &local_7);
-		real local_10 = sqrt(local_7.k * local_7.k + local_7.j * local_7.j + local_7.i * local_7.i);
-		real local_11 = local_6.y * g_render_view_storage.projection.camera.up.k + local_6.x * g_render_view_storage.projection.camera.right.k + local_6.z * g_render_view_storage.projection.camera.forward.k + g_render_view_storage.projection.camera.position.z;
-		if (!(local_11 >= 0.0f))
-			local_11 = 0.0f - local_11;
-		if (!(local_11 > 0.1f))
-			local_11 = 0.1f;
-		real local_12 = (g_render_view_storage.projection.scale.y / local_11) * local_10 * 2.0f;
-		visible_geometry_add(local_4, local_3 | 0x40, NONE, NONE, 0, NONE, 0, NULL,
-			local_13, 0xff, NULL, NONE, local_12, NONE, NONE, false, false,
+		dword geometry_flags = visibility_get_geometry_flags(data, cluster_list->shorts_b[(short)list_index]);
+		long cluster_index = cluster_list->longs_a[(short)list_index];
+		short found_index = ((signed char const *)data->indices)[(short)cluster_index];
+		s_visible_cluster const *cluster = &((s_visibility_bsp *)g_loaded_level_section)->clusters[cluster_index];
+		point3f center;
+		real_point3d_set(&center, (cluster->bounds[0][0] + cluster->bounds[0][1]) * 0.5f,
+			(cluster->bounds[1][0] + cluster->bounds[1][1]) * 0.5f,
+			(cluster->bounds[2][0] + cluster->bounds[2][1]) * 0.5f);
+		point3f corner;
+		corner.x = cluster->bounds[0][1];
+		corner.y = cluster->bounds[1][1];
+		corner.z = cluster->bounds[2][1];
+		vector3f extent;
+		vector3d_from_points3d(&center, &corner, &extent);
+		real bounding_radius = sqrt(extent.k * extent.k + extent.j * extent.j + extent.i * extent.i);
+		real view_depth = center.y * g_render_view_storage.projection.camera.up.k + center.x * g_render_view_storage.projection.camera.right.k + center.z * g_render_view_storage.projection.camera.forward.k + g_render_view_storage.projection.camera.position.z;
+		if (!(view_depth >= 0.0f))
+			view_depth = 0.0f - view_depth;
+		if (!(view_depth > 0.1f))
+			view_depth = 0.1f;
+		real screen_size = (g_render_view_storage.projection.scale.y / view_depth) * bounding_radius * 2.0f;
+		visible_geometry_add(cluster_index, geometry_flags | 0x40, NONE, NONE, 0, NONE, 0, NULL,
+			found_index, 0xff, NULL, NONE, screen_size, NONE, NONE, false, false,
 			false, 0.0f, 0.0f, 0.0f, 0, g_real_math_origin3d, 0.0f);
-		local_1 = arg_1->lists[0];
+		cluster_list = data->lists[0];
 	}
 }
 
-// Adds each found instance to the visible geometry list, faded out by its size on the screen.
+// Adds each found instance to the visible geometry list. It fades out as its size on the screen falls from 32
+// to 25 pixels, where instances with a radius below 0.13 count as 1.75 times as large. One that is gone gets
+// the flag 1 in the list.
 // @retail 0x133520
-void __stdcall visibility_submit_instances(s_bit_vector_pool *arg_1)
+void __stdcall visibility_submit_instances(s_bit_vector_pool *data)
 {
-	s_visibility_bsp *local_1 = (s_visibility_bsp *)g_loaded_level_section;
-	long local_2 = 0;
-	while (local_2 < arg_1->lists[3]->count)
+	s_visibility_bsp *bsp = (s_visibility_bsp *)g_loaded_level_section;
+	long list_index = 0;
+	while (list_index < data->lists[3]->count)
 	{
-		long local_4 = (short)arg_1->lists[3]->longs_a[(short)local_2];
-		s_visible_instance *local_5 = &local_1->instances[(short)local_4];
-		dword local_6 = visibility_get_geometry_flags(arg_1, arg_1->lists[3]->shorts_b[(short)local_2]);
-		point3f const *local_12 = &local_5->center;
-		real local_7 = local_12->z * g_render_view_storage.projection.camera.forward.k + local_12->y * g_render_view_storage.projection.camera.up.k + local_12->x * g_render_view_storage.projection.camera.right.k + g_render_view_storage.projection.camera.position.z;
-		if (!(local_7 >= 0.0f))
-			local_7 = 0.0f - local_7;
-		if (!(local_7 > 0.1f))
-			local_7 = 0.1f;
-		real local_9 = (local_5->radius / local_7) * g_render_view_storage.projection.scale.y * 2.0f;
-		short local_8 = arg_1->lists[3]->shorts_d[(short)local_2];
-		if (local_5->radius < 0.13f)
-			local_9 *= 1.75f;
-		real local_10 = (local_9 - 25.0f) * (1.0f / 7.0f);
-		if (0.0f > local_10)
-			local_10 = 0.0f;
+		long instance_index = (short)data->lists[3]->longs_a[(short)list_index];
+		s_visible_instance *instance = &bsp->instances[(short)instance_index];
+		dword geometry_flags = visibility_get_geometry_flags(data, data->lists[3]->shorts_b[(short)list_index]);
+		point3f const *bounds_center = &instance->center;
+		real view_depth = bounds_center->z * g_render_view_storage.projection.camera.forward.k + bounds_center->y * g_render_view_storage.projection.camera.up.k + bounds_center->x * g_render_view_storage.projection.camera.right.k + g_render_view_storage.projection.camera.position.z;
+		if (!(view_depth >= 0.0f))
+			view_depth = 0.0f - view_depth;
+		if (!(view_depth > 0.1f))
+			view_depth = 0.1f;
+		real screen_size = (instance->radius / view_depth) * g_render_view_storage.projection.scale.y * 2.0f;
+		short cluster_mask_index = data->lists[3]->shorts_d[(short)list_index];
+		if (instance->radius < 0.13f)
+			screen_size *= 1.75f;
+		real opacity = (screen_size - 25.0f) * (1.0f / 7.0f);
+		if (0.0f > opacity)
+			opacity = 0.0f;
 		else
 		{
-			real local_13 = local_10;
-			local_10 = 1.0f;
-			if (!(local_13 > 1.0f))
-				local_10 = local_13;
+			real unclamped_opacity = opacity;
+			opacity = 1.0f;
+			if (!(unclamped_opacity > 1.0f))
+				opacity = unclamped_opacity;
 		}
-		byte local_11 = (byte)(long)(local_10 * 255.0f);
-		if (!(arg_1->lists[3]->shorts_b[(short)local_2] & 0x800))
-			local_6 |= 0x40;
+		byte opacity_byte = (byte)(long)(opacity * 255.0f);
+		if (!(data->lists[3]->shorts_b[(short)list_index] & 0x800))
+			geometry_flags |= 0x40;
 		else
-			local_6 |= 1;
-		if (local_11 > 0)
+			geometry_flags |= 1;
+		if (opacity_byte > 0)
 		{
-			visible_geometry_add(0, local_6 | 0x1008, NONE, 0xffffffff, 0, local_4,
-				0, NULL, local_8, local_11, local_5, NONE, local_9, NONE, NONE,
-				false, false, false, 0.0f, 0.0f, 0.0f, 0, local_12, local_5->radius);
+			visible_geometry_add(0, geometry_flags | 0x1008, NONE, 0xffffffff, 0, instance_index,
+				0, NULL, cluster_mask_index, opacity_byte, instance, NONE, screen_size, NONE, NONE,
+				false, false, false, 0.0f, 0.0f, 0.0f, 0, bounds_center, instance->radius);
 		}
 		else
-			arg_1->lists[3]->shorts_b[(short)local_2] |= 1;
-		local_2++;
+			data->lists[3]->shorts_b[(short)list_index] |= 1;
+		list_index++;
 	}
 }
 
@@ -845,7 +867,7 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 	return false;
 }
 
-/* the instance list of the pool's filter, or NULL without a filter */
+/* the instance list of the query's filter, or NULL without a filter */
 static inline c_entry_list *visibility_filter_instance_list(s_bit_vector_pool const *data)
 {
 	if (!data->filter)
@@ -853,7 +875,9 @@ static inline c_entry_list *visibility_filter_instance_list(s_bit_vector_pool co
 	return *(c_entry_list **)((byte *)data->filter + 0x18);
 }
 
-// Adds the clusters of a query and the instances in them that are in reach to its lists.
+// Adds the found clusters, and the instances in them that are in reach, to the lists of a query. With a
+// filter, a cluster that has surfaces but is not in the filter's list is left out together with its
+// instances.
 // @retail 0x134390
 void __stdcall visibility_gather_clusters_and_instances(s_bit_vector_pool *data)
 {
@@ -966,6 +990,7 @@ struct s_visibility_link
 	long object_index;
 	long next;
 };
+/* Returns the object or light of a link and moves on to the next link; NONE at the end of the chain. */
 __forceinline long visibility_next(s_record_pool *pool, long *next)
 {
 	long result;
@@ -983,7 +1008,9 @@ __forceinline long visibility_next(s_record_pool *pool, long *next)
 	return result;
 }
 
-// Goes through the objects and lights of each found cluster and adds those in reach to the query.
+// Goes through the objects and lights of each found cluster and adds those in reach to the query. The camera
+// also gets the lights of the player's first person view that lie in no cluster. The objects in the cluster
+// of the view's sky belong to the sky and are always added.
 // @retail 0x132220
 void __stdcall visibility_gather_objects_and_lights(s_bit_vector_pool *data)
 {
@@ -1048,6 +1075,9 @@ void __stdcall visibility_gather_objects_and_lights(s_bit_vector_pool *data)
 	}
 }
 
+/* Where the view volumes of a query overlap those of its filter: the number of overlaps in all and for each
+   view of the query, the first one for each view, and the records, each with the overlap as seen in the
+   query's view. */
 struct s_volume_overlap_records
 {
 	long record_count;
@@ -1062,71 +1092,76 @@ struct s_projection_clip_bounds;
 struct s_projected_frustum;
 bool frustum_project_onto_view(s_view_frustum const *source, s_view *view, s_projection_clip_bounds const *clip, s_projected_frustum *result, bool make_hull);
 
-// Cuts the view volumes of two queries in one shared cluster with each other and records the overlaps.
+// Cuts the view volumes of a query and of its filter in one shared cluster with each other and records the
+// overlaps for one view of the query. Returns whether there was one, or false when the records are full. The
+// first volume of the filter is always taken from view 0, which is also the only one the caller asks for.
 // @retail 0x132780
-bool visibility_volumes_clip_in_cluster(s_sort_context const *arg_1, s_sort_context const *arg_2, long arg_3, long arg_4, long arg_5, long arg_6, long arg_7, s_volume_overlap_records *arg_8)
+bool visibility_volumes_clip_in_cluster(s_sort_context const *filter_context, s_sort_context const *query_context, long query_order, long filter_view, long maximum_count, long filter_order, long query_view, s_volume_overlap_records *overlaps)
 {
-	(void)&arg_1;
-	(void)&arg_2;
-	(void)&arg_3;
-	(void)&arg_4;
-	(void)&arg_5;
-	s_sort_entry const *local_1 = &arg_1->entries[arg_1->order[arg_6]];
-	s_sort_entry const *local_2 = &arg_2->entries[arg_2->order[arg_3]];
-	bool local_3 = false;
-	for (long local_4 = 0; local_4 < ((short const *)local_2)[arg_7 + 1]; local_4++)
+	// These statements do nothing but match the original's code.
+	(void)&filter_context;
+	(void)&query_context;
+	(void)&query_order;
+	(void)&filter_view;
+	(void)&maximum_count;
+	s_sort_entry const *filter_cluster = &filter_context->entries[filter_context->order[filter_order]];
+	s_sort_entry const *query_cluster = &query_context->entries[query_context->order[query_order]];
+	bool has_overlap = false;
+	for (long query_volume_index = 0; query_volume_index < ((short const *)query_cluster)[query_view + 1]; query_volume_index++)
 	{
-		byte const *local_5 = (byte const *)arg_2 + 0x1974 + (((short const *)local_2)[arg_7 + 7] + local_4) * 0x108;
-		for (long local_6 = 0; local_6 < ((short const *)local_1)[arg_4 + 1]; local_6++)
+		byte const *query_volume = (byte const *)query_context + 0x1974 + (((short const *)query_cluster)[query_view + 7] + query_volume_index) * 0x108;
+		for (long filter_volume_index = 0; filter_volume_index < ((short const *)filter_cluster)[filter_view + 1]; filter_volume_index++)
 		{
-			byte const *local_7 = (byte const *)arg_1 + 0x1974 + (((short const *)local_1)[7] + local_6) * 0x108;
-			if (arg_8->record_count >= arg_5)
+			byte const *filter_volume = (byte const *)filter_context + 0x1974 + (((short const *)filter_cluster)[7] + filter_volume_index) * 0x108;
+			if (overlaps->record_count >= maximum_count)
 				return false;
-			byte *local_8 = arg_8->projected_frustums + arg_8->record_count * 0x9c;
-			if (frustum_project_onto_view((s_view_frustum const *)local_7, (s_view *)((byte const *)arg_2 + 4 + *(long const *)local_5 * 0x1bc), (s_projection_clip_bounds const *)local_5, (s_projected_frustum *)local_8, false))
+			byte *record = overlaps->projected_frustums + overlaps->record_count * 0x9c;
+			if (frustum_project_onto_view((s_view_frustum const *)filter_volume, (s_view *)((byte const *)query_context + 4 + *(long const *)query_volume * 0x1bc), (s_projection_clip_bounds const *)query_volume, (s_projected_frustum *)record, false))
 			{
-				long local_9 = arg_8->record_count++;
-				*(long *)(local_8 + 0x94) = ((short const *)local_2)[arg_7 + 7] + local_4;
-				*(long *)(local_8 + 0x98) = arg_7;
-				if (arg_8->first_overlap_indices[arg_7] == NONE)
-					arg_8->first_overlap_indices[arg_7] = local_9;
-				arg_8->view_overlap_count[arg_7]++;
-				local_3 = true;
+				long record_index = overlaps->record_count++;
+				*(long *)(record + 0x94) = ((short const *)query_cluster)[query_view + 7] + query_volume_index;
+				*(long *)(record + 0x98) = query_view;
+				if (overlaps->first_overlap_indices[query_view] == NONE)
+					overlaps->first_overlap_indices[query_view] = record_index;
+				overlaps->view_overlap_count[query_view]++;
+				has_overlap = true;
 			}
 		}
 	}
-	return local_3;
+	return has_overlap;
 }
 
-// Walks the clusters that two queries share and records where their view volumes overlap.
+// Walks the clusters that a query shares with its filter and records where their view volumes overlap. Both
+// lists are sorted by cluster, so one walk through them is enough.
 // @retail 0x132900
-void visibility_intersect_queries(s_bit_vector_pool *arg_1, s_sort_context const *arg_2, s_sort_context const *arg_3)
+void visibility_intersect_queries(s_bit_vector_pool *data, s_sort_context const *query_context, s_sort_context const *filter_context)
 {
-	(void)&arg_1;
-	(void)&arg_3;
-	long local_1 = 0;
-	long local_2 = 0;
-	while (local_1 < arg_2->count && local_2 < arg_3->count)
+	// These statements do nothing but match the original's code.
+	(void)&data;
+	(void)&filter_context;
+	long query_order = 0;
+	long filter_order = 0;
+	while (query_order < query_context->count && filter_order < filter_context->count)
 	{
-		s_sort_entry const *local_3 = &arg_2->entries[arg_2->order[local_1]];
-		s_sort_entry const *local_4 = &arg_3->entries[arg_3->order[local_2]];
-		short local_6 = local_3->value;
-		if (local_4->value > local_6)
-			local_1++;
-		else if (local_4->value < local_6)
-			local_2++;
+		s_sort_entry const *query_cluster = &query_context->entries[query_context->order[query_order]];
+		s_sort_entry const *filter_cluster = &filter_context->entries[filter_context->order[filter_order]];
+		short cluster_index = query_cluster->value;
+		if (filter_cluster->value > cluster_index)
+			query_order++;
+		else if (filter_cluster->value < cluster_index)
+			filter_order++;
 		else
 		{
-			if (*(short const *)local_4->frustum_ranges > 0)
+			if (*(short const *)filter_cluster->frustum_ranges > 0)
 			{
-				for (long local_5 = 0; local_5 < *(short const *)arg_2; local_5++)
+				for (long query_view = 0; query_view < *(short const *)query_context; query_view++)
 				{
-					if (((short const *)local_3->frustum_ranges)[local_5] > 0)
-						visibility_volumes_clip_in_cluster(arg_3, arg_2, local_1, 0, *(short *)((byte *)arg_1 + 0x2ade), local_2, local_5, (s_volume_overlap_records *)((byte *)arg_1 + 0x2a98));
+					if (((short const *)query_cluster->frustum_ranges)[query_view] > 0)
+						visibility_volumes_clip_in_cluster(filter_context, query_context, query_order, 0, *(short *)((byte *)data + 0x2ade), filter_order, query_view, (s_volume_overlap_records *)((byte *)data + 0x2a98));
 				}
 			}
-			local_1++;
-			local_2++;
+			query_order++;
+			filter_order++;
 		}
 	}
 }
@@ -1135,7 +1170,10 @@ struct s_visible_cluster_collection;
 void __stdcall visibility_find_clusters_through_portals(long camera_count, byte *cameras, long cluster_index, s_visible_cluster_collection *collection);
 void visibility_find_potential_clusters(long cluster_index, s_visible_cluster_collection *collection, byte const *camera);
 
-// Runs a visibility query: finds the clusters, then the instances, objects and lights in reach.
+// Runs a visibility query and makes it the one whose results the renderer collects. mode is 0 for the camera,
+// 1 for a light and 2 for the shadow of an object; the last two share a query. frusta holds count cameras,
+// center and radius are the sphere of the query, and cluster is where it starts, or NONE to find it from the
+// center. flags are the query_flags of s_bit_vector_pool.
 // @retail 0x1320f0
 s_bit_vector_pool *visibility_query_run(long mode, long flags, byte const *frusta, long count,
 	byte const *center, real radius, void *filter, bool use_plane, real plane_offset, long cluster)

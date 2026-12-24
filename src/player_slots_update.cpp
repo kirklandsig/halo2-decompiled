@@ -1,4 +1,8 @@
 // @flags /O1 /Oi /arch:SSE /Gr
+
+// The regular update of the four local player slots: it passes the controllers' input on to the menus, notes
+// what is plugged in, and collects what the online service answers about the clans of the online users.
+
 #include "base_definitions.h"
 #include "globals.h"
 #include <xtl.h>
@@ -9,6 +13,9 @@
 extern dword g_window_manager_time_ms;
 #endif
 
+// A slot of g_player_slots. The low bits of flags tell what is there: bit 0 the controller, bits 1 and 2 a
+// memory unit in its first and second socket, bit 3 a player who can talk. team is the clan of the online
+// user and member their membership in it; the two tasks look these up.
 struct s_slot_update_view
 {
 	union
@@ -67,7 +74,10 @@ PRIVATE inline bool slot_update_connected(short index)
 	return g_input_globals.gamepads[index] != 0;
 }
 
-// Dispatches controller input, refreshes device flags and polls each slot for online team and member details.
+// Updates the menu input and the four slots. A waiting menu event goes first, one at each update; without one
+// the controllers are read, unless menu input is blocked. For each slot it refreshes the flags and polls the
+// clan lookup, which starts the lookup of the clan's members. A slot whose clan arrived sends its record to
+// the session.
 // @retail 0x18f62b
 void player_slots_update()
 {

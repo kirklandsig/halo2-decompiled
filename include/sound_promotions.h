@@ -1,12 +1,14 @@
-/* SOUND_PROMOTIONS.H: the sound globals' permutation sets and promotions, as
-   the sound source callbacks (sound_source_updates.cpp) and sound_permutation_sample_weight read them */
+/* The animation data that goes with a sound's permutations: byte samples and curves that move the unit
+   a sound plays on. The sound source callbacks (sound_source_updates.cpp) and
+   sound_permutation_sample_weight read them from the sound globals. */
 #ifndef SOUND_PROMOTIONS_H
 #define SOUND_PROMOTIONS_H
 
 #include "base_definitions.h"
 #include "geometry_cache.h"
 
-/* a sound tag, as the promotion code reads it */
+/* The fields of a sound tag that lead to its animation data. The class index selects one of the sound
+   classes; the promotion index is NONE for a sound without animation data. */
 struct s_sound_promotion_tag
 {
 	byte unknown00;
@@ -18,7 +20,8 @@ struct s_sound_promotion_tag
 	short promotion_index;
 };
 
-/* a run of byte samples and a run of entries in the promotion data */
+/* The two runs of one permutation, both in bytes from the start of the samples: its animation weights,
+   and the curves for unit_animation_apply_sound_curves. */
 struct s_sound_promotion_entry
 {
 	long sample_offset;
@@ -35,6 +38,7 @@ struct s_sound_promotion_data
 	s_sound_promotion_entry *entries;
 };
 
+/* The data is loaded as a block of the geometry cache. */
 struct s_sound_promotion
 {
 	long count;
@@ -42,6 +46,7 @@ struct s_sound_promotion
 	s_geometry_block_info block;
 };
 
+/* The run of permutations of one pitch range. */
 struct s_sound_permutation_set
 {
 	byte unknown00[8];
@@ -49,6 +54,7 @@ struct s_sound_permutation_set
 	short permutation_count;
 };
 
+/* The entry index selects the permutation's s_sound_promotion_entry. */
 struct s_sound_permutation
 {
 	byte unknown00[5];
@@ -66,7 +72,8 @@ struct s_sound_globals_promotion_view
 	s_sound_promotion *promotions;
 };
 
-/* what sound_permutation_apply_unit_curves hands unit_animation_apply_sound_curves: a run of promotion data */
+/* What sound_permutation_apply_unit_curves passes to unit_animation_apply_sound_curves: the curve bytes
+   of one permutation and their number. */
 struct s_sound_promotion_state
 {
 	long count;

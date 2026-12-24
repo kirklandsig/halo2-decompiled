@@ -1,5 +1,5 @@
-/* VOICE_MEMORY.H: the physical memory allocation used by the init callbacks
-   of the table at g_game_memory_stage_callback_table  */
+/* What the files need that take physical memory for a stage of the game: the pools and caches set up by the
+   callbacks of g_game_memory_stage_callback_table. */
 
 #ifndef VOICE_MEMORY_H
 #define VOICE_MEMORY_H

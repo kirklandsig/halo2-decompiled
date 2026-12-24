@@ -1,9 +1,10 @@
+// The collision dispatcher selects a handler by the two shape types.
+// Each table has 32 entries per row. Multisphere queries use the sphere type for the first index.
+
 #ifndef HAVOK_MULTISPHERE_DISPATCH_H
 #define HAVOK_MULTISPHERE_DISPATCH_H
 #include "havok_multisphere_query.h"
 
-// Dispatcher offsets and 32-wide type indexing are observed in the retail
-// calls. These are function tables, not additional object fields.
 struct s_havok_dispatch;
 typedef c_havok_child_agent *(__cdecl *havok_create_handler_proc)(s_havok_child_query_body const *, s_havok_child_query_body const *, s_havok_dispatch *const *, void *);
 typedef void (__cdecl *havok_query_handler_proc)(s_havok_child_query_body const *, s_havok_child_query_body const *, s_havok_dispatch *const *, void *);

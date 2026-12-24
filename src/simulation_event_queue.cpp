@@ -1,3 +1,8 @@
+// @flags /O2 /Ob1 /Gr
+/* The queue of the events that a distributed network game sends to its other machines, and the control of
+   players: how a player's action is stored and how the controls of players and actors reach the views of
+   the other machines. */
+
 #include "base_definitions.h"
 #include "data_array.h"
 #include "simulation_event_dispatch_and_controls.h"
@@ -6,8 +11,9 @@
 #include "network_message_types.h"
 #include <string.h>
 
-// @flags /O2 /Ob1 /Gr
-
+/* A player of the world (s_simulation_world_player). control_mode is 0 for a local player, but 1 on a
+   client of a distributed game; 3 for a remote player of a synchronous game; and in a distributed game 4
+   for a remote player on the host and 5 on a client. */
 struct s_simulation_controller
 {
 	long player_index;
@@ -31,12 +37,16 @@ static inline bool controller_world_is_authority(c_simulation_world_state *world
 	return world->state != 3 && world->state != 5;
 }
 
+// The call is kept out of line to match the original's code.
 #pragma inline_depth(0)
-static __forceinline void simulation_controller_clear_action(s_player_action *arg_0)
+static __forceinline void simulation_controller_clear_action(s_player_action *action)
 {
- player_action_initialize(arg_0);
+ player_action_initialize(action);
 }
 #pragma inline_depth(8)
+
+// Sets up the world's record of a player. field_00 is the player's slot, field_04 the full index of the
+// player and field_08 the control mode. A client counts its players as confirmed from the start.
 // @retail 0x84750
 void simulation_controller_initialize(s_simulation_controller *controller, c_simulation_world_state *world,
 	long field_00, long field_04, long field_08, const t_player_key *key, const s_machine_address *machine)
@@ -53,20 +63,25 @@ void simulation_controller_initialize(s_simulation_controller *controller, c_sim
 	simulation_controller_clear_action(&controller->action);
 }
 
+/* The event queue, with the event channel of each view. */
 struct s_replication_sender_view
 {
 	byte unknown00[0xc];
 	c_replication_event_channel *senders[15];
 };
 
+/* Frees a block. What it asks the allocator about the block first is not used, and is there to match the
+   original's code. */
 static __forceinline void release_block(void *block)
 {
-	long local_0;
-	if (!g_network_heap.allocator->allocator->get_info(block, &local_0))
-		local_0 = NONE;
+	long info;
+	if (!g_network_heap.allocator->allocator->get_info(block, &info))
+		info = NONE;
 	allocator_globals_release(g_network_heap.allocator, block);
 }
 
+// Gives an event to the channels of the views in the mask. If none of these views has a channel, the event
+// is taken out of the queue and freed.
 // @retail 0x89f20
 void replication_node_start(s_replication_event_node *node, s_replication_event_queue *owner, dword mask)
 {
@@ -117,6 +132,7 @@ void replication_node_start(s_replication_event_node *node, s_replication_event_
 	}
 }
 
+/* The actors of the world (s_simulation_world_actor): state is the index of the actor and handle its unit. */
 struct s_simulation_actor_slot_view
 {
 	long state;
@@ -149,7 +165,7 @@ long simulation_world_get_controlled_unit(void *table, long index)
 	return handle;
 }
 
-// Takes a node out of the list of its owner and frees it.
+// Takes an event out of the queue and frees it.
 // @retail 0x89e70
 void replication_node_remove(s_replication_event_queue *owner, s_replication_event_node *node)
 {
@@ -172,15 +188,17 @@ void replication_node_remove(s_replication_event_queue *owner, s_replication_eve
 	if (node != 0)
 		replication_node_free(node, 1);
 }
-/* frees a node and, when asked, the node itself */
+
+/* Frees a block. What it asks the allocator about the block first is not used, and is there to match the
+   original's code. */
 static __forceinline void free_block(void *block)
 {
-	long local_0;
-	g_network_heap.allocator->allocator->get_info(block, &local_0);
+	long info;
+	g_network_heap.allocator->allocator->get_info(block, &info);
 	allocator_globals_release(g_network_heap.allocator, block);
 }
 
-// Frees the data of a node and, when asked, the node itself.
+// Frees the data of an event and, with bit 0 of flags, the event itself.
 // @retail 0x89eb0
 s_replication_event_node *replication_node_free(s_replication_event_node *node, long flags)
 {
@@ -191,7 +209,7 @@ s_replication_event_node *replication_node_free(s_replication_event_node *node, 
 	return node;
 }
 
-/* adds a new node at the end of the owner's list */
+/* Adds an empty event at the end of the queue. Returns null if there is no memory. */
 // @retail 0x89df0
 s_replication_event_node *replication_node_new(s_replication_event_queue *owner)
 {
@@ -218,7 +236,7 @@ s_replication_event_node *replication_node_new(s_replication_event_queue *owner)
 	return 0;
 }
 
-/* gives a node a copy of some data */
+/* Gives an event a copy of its data. False if there is no memory. */
 // @retail 0x8b0a0
 bool replication_node_set_data(s_replication_event_node *node, long size, const void *source)
 {
@@ -234,6 +252,7 @@ bool replication_node_set_data(s_replication_event_node *node, long size, const 
 	return result;
 }
 
+/* A walk over the views of the world. mask has a bit for each type of view to visit. */
 struct s_view_iterator
 {
 	dword mask;
@@ -241,6 +260,7 @@ struct s_view_iterator
 };
 bool world_next_view(c_simulation_world_state *world, s_view_iterator *iterator, c_simulation_view **out);
 
+/* The event dispatcher, with the world, the queue, the definitions and the entities it works with. */
 struct s_event_distribution
 {
 	byte unknown00[8];
@@ -250,7 +270,8 @@ struct s_event_distribution
 	s_simulation_event_entity_table *entities;
 };
 
-// Queues an event about up to two entities for the established views of the machines in the mask.
+// Queues an event about up to two entities for the established views of the machines in the mask. If its
+// type says so (v4), the entities are not deleted on the other machines while the event is in the queue.
 // @retail 0x8b4d0
 void simulation_event_send_to_machines(s_event_distribution *distribution, long type, long entity_count,
 	const long *entities, dword machine_mask, long size, const void *data, long timeout)
@@ -305,7 +326,6 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 	}
 }
 
-
 struct s_object_relevance_result
 {
  real first;
@@ -313,6 +333,9 @@ struct s_object_relevance_result
  long object_index;
  long identifier;
 };
+
+/* A control (0x34 bytes): what the player or the actor of a unit does, in the form in which it is sent.
+   active has the triggers of both weapons that are held or charging. relevance is the aim target. */
 struct s_weapon_activity_result
 {
  byte unknown00[0x18];
@@ -325,7 +348,8 @@ struct s_weapon_activity_result
 void simulation_control_from_actor_state(const byte *input, s_weapon_activity_result *output, long object_index);
 void simulation_control_from_player_action(s_weapon_activity_result *output, const byte *input, long object_index);
 
-// Puts the controls of the masked actors in the updates of every distributed client view.
+// Hands the controls of the actors in the mask to the views of all clients of a distributed game. input has
+// a control state of 0x7c bytes for each actor. In a view, the actors come after the 16 players.
 // @retail 0x69b50
 void simulation_world_distribute_actor_controls(c_simulation_world_state *world, dword mask, const byte *input)
 {
@@ -354,8 +378,9 @@ void simulation_world_distribute_actor_controls(c_simulation_world_state *world,
  }
 }
 
-/* parameters in simulation_world_distribute_actor_controls's order: retail's caller sets the input up before
-   both pushes, as the last parameter */
+/* Hands the controls of the players in the mask to the views of the clients of a distributed game, except
+   to the player's own machine. input has an action of 0x5c bytes for each player. A player without a unit
+   is left out. */
 // @retail 0x69a00
 void simulation_world_distribute_player_controls(c_simulation_world_state *world, dword mask, const byte *input)
 {
@@ -403,7 +428,9 @@ struct s_player_object_motion
 bool simulation_player_get_motion(long player_index, s_player_object_motion *result);
 void bitstream_begin_reading(s_bitstream *stream);
 
-// Stores a new action of a player, rounded as if sent; a distributed client passes it to the authority.
+// Stores a new action of a player. A client of a distributed game (control modes 1 and 2) also sends it to
+// the authority, in mode 1 with the motion of the player's unit. Elsewhere the action is written and read
+// back, so that it is rounded in the same way as one that was sent.
 // @retail 0x847d0
 void simulation_controller_set_action(s_simulation_controller *controller, s_player_action *input)
 {
@@ -456,10 +483,7 @@ void simulation_controller_set_action(s_simulation_controller *controller, s_pla
  }
 }
 
-
 c_simulation_view *simulation_world_get_authority_view(c_simulation_world_state *world);
 c_simulation_view *simulation_world_find_view_by_address(c_simulation_world_state *world, const s_machine_address *address);
 void simulation_control_to_player_action(const s_weapon_activity_result *input, s_player_action *action);
 bool player_action_input_has_valid_values(const s_player_action *action);
-
-

@@ -1,7 +1,6 @@
 // @flags /O1 /Gr
-/* PAUSE_GAME.CPP: the campaign pause screen's list: resume, revert to the
-   last checkpoint, restart the level, the controller settings and quit,
-   with the dialogs that confirm the last two */
+/* The list of the campaign's pause screen: resume, revert to the last checkpoint, restart the level, open the
+   controller settings, and quit. A dialog asks before the level is restarted or the game is quit. */
 
 #include "base_definitions.h"
 #include "main_globals.h"
@@ -25,7 +24,7 @@ enum e_pause_game_item
 	k_pause_game_item_count
 };
 
-/* the dialogs' choices: quit the game, restart the level */
+/* The next two are called when the player confirms a dialog. The main loop acts on the flags they set. */
 // @retail 0x2323ab
 bool __stdcall pause_game_quit_confirmed(long controller_index)
 {
@@ -40,8 +39,7 @@ bool __stdcall pause_game_restart_level_confirmed(long controller_index)
 	return true;
 }
 
-/* reverts the game to its last checkpoint (main_globals.unknown6f, the
-   revert the main loop handles) and closes the screen */
+/* asks the main loop to revert the game to its last checkpoint, and closes the screen */
 // @retail 0x23216c
 void pause_game_list_choose_revert(c_ui_widget *screen)
 {
@@ -49,7 +47,7 @@ void pause_game_list_choose_revert(c_ui_widget *screen)
 	screen->start_animation(3);
 }
 
-/* asks whether to restart the level */
+/* opens the dialog that asks whether to restart the level, and closes the screen */
 // @retail 0x23217b
 void pause_game_list_choose_restart_level(c_ui_widget *screen, s_controller_reference **controller)
 {
@@ -57,7 +55,7 @@ void pause_game_list_choose_restart_level(c_ui_widget *screen, s_controller_refe
 	screen->start_animation(3);
 }
 
-/* opens the controller settings */
+/* opens the controller settings for the controller that chose them, and closes this screen */
 // @retail 0x2321ab
 void pause_game_list_choose_settings(c_ui_screen *screen, s_controller_reference **controller)
 {
@@ -73,7 +71,8 @@ void pause_game_list_choose_settings(c_ui_screen *screen, s_controller_reference
 	parameters.load(&parameters);
 }
 
-/* asks whether to quit the game (another dialog when several players are in it) */
+/* opens the dialog that asks whether to quit the game, and closes the screen; with more than one player it is
+   dialog 0xb7 in place of 0xa8 */
 // @retail 0x2321fc
 void pause_game_list_choose_quit(c_ui_widget *screen, s_controller_reference **controller)
 {
@@ -87,7 +86,7 @@ void pause_game_list_choose_quit(c_ui_widget *screen, s_controller_reference **c
 	screen->start_animation(3);
 }
 
-/* the list's handler: resume closes the screen */
+/* acts on the chosen item; resume only closes the screen */
 // @retail 0x231fe3
 void c_pause_game_list::handle_item(s_controller_reference **controller, long *item)
 {

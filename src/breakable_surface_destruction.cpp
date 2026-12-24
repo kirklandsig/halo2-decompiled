@@ -1,4 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
+/* Breaks the breakable surfaces of a level: finds the ones within reach of a damage event, decides from
+   damage and resistance whether a surface breaks, and carries out what follows from it. */
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
@@ -11,6 +13,7 @@ class c_havok_reference_counted;
 extern c_havok_reference_counted *g_havok_bsp_surface_shape;
 extern byte *g_breakable_surface_state;
 
+/* the parts of a damage event that the area damage reads */
 struct s_surface_blast_event
 {
 	long definition_index;
@@ -18,6 +21,7 @@ struct s_surface_blast_event
 	point3f origin;
 };
 
+/* the parts of the damage's tag that the area damage reads */
 struct s_breakable_surface_blast_settings
 {
 	byte field_0[4];
@@ -27,7 +31,7 @@ struct s_breakable_surface_blast_settings
 	real maximum_damage;
 };
 
-/* a four-float vector with its SSE view */
+/* a sphere, also as one four-part vector */
 union s_breakable_surface_query_sphere
 {
 	struct
@@ -40,6 +44,8 @@ union s_breakable_surface_query_sphere
 	__m128 quad;
 };
 
+/* The indices of the bounds that a query found. The highest bit of capacity_and_flags means that the list
+   does not own its memory. */
 struct s_breakable_surface_hit_list
 {
 	long *data;
@@ -48,16 +54,20 @@ struct s_breakable_surface_hit_list
 	~s_breakable_surface_hit_list()
 	{
 		if (!(capacity_and_flags & 0x80000000))
+			/* the slot that is named allocate releases a block in this allocator */
 			g_havok_memory_allocator->allocate((long)data, (capacity_and_flags & 0x7fffffff) * 4, 0x12);
 	}
 };
 
+/* a hit list with room for 0x200 hits of its own */
 struct s_breakable_surface_query_buffer
 {
 	s_breakable_surface_hit_list hits;
 	long bounds_indices[0x200];
 };
 
+/* The level's surface shape (g_havok_bsp_surface_shape) as this file uses it: only the last function is
+   called, the others keep its place in the table. */
 class c_breakable_surface_spatial_index
 {
 public:
@@ -74,6 +84,8 @@ public:
 	virtual void breakable_surface_query_sphere(s_breakable_surface_query_sphere const *, s_breakable_surface_hit_list *) {}
 };
 
+/* One breakable surface: the instanced geometry it belongs to (NONE for the structure itself), its bit among
+   the intact bits, its index in the collision bsp, and from field_8 on the box around it. */
 struct s_breakable_surface_bounds
 {
 	short instance_index;
@@ -98,59 +110,61 @@ struct s_breakable_surface_bounds_view
 void voice_fpu_enter(void);
 void voice_fpu_leave(void);
 long breakable_surface_is_intact(long index, long bit);
-void breakable_surface_try_shatter(long arg_0, long arg_1, s_damage_event *arg_2, long arg_3);
+void breakable_surface_try_shatter(long index, long bit, s_damage_event *input_data, long surface_index);
 
-// Queries a sphere around the damage origin and applies damage to each intact surface it finds.
+// Tries to break every intact breakable surface within the maximum radius of a damage event's origin. The
+// first byte of g_breakable_surface_state turns breakable surfaces on; damage whose tag has a damage of 0
+// breaks nothing.
 // @retail 0x184250
-void __stdcall breakable_surface_apply_area_damage(s_damage_event const *arg_0)
+void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 {
 	if (!*g_breakable_surface_state)
 		return;
-	s_surface_blast_event const *local_0 = (s_surface_blast_event const *)arg_0;
-	s_breakable_surface_blast_settings const *local_1 = (s_breakable_surface_blast_settings const *)g_tag_instances[local_0->definition_index & 0xffff].bytes;
-	if (local_1->minimum_damage == 0.0f && local_1->maximum_damage == 0.0f)
+	s_surface_blast_event const *blast_event = (s_surface_blast_event const *)damage;
+	s_breakable_surface_blast_settings const *blast_settings = (s_breakable_surface_blast_settings const *)g_tag_instances[blast_event->definition_index & 0xffff].bytes;
+	if (blast_settings->minimum_damage == 0.0f && blast_settings->maximum_damage == 0.0f)
 		return;
-	real local_2 = local_1->maximum_radius;
-	bool local_3 = false;
+	real blast_radius = blast_settings->maximum_radius;
+	bool any_surface_tried = false;
 	if (g_havok_bsp_surface_shape)
 	{
-		s_breakable_surface_query_sphere local_4;
-		local_4.x = local_0->origin.x;
-		local_4.y = local_0->origin.y;
-		local_4.z = local_0->origin.z;
-		local_4.radius = 0.0f;
+		s_breakable_surface_query_sphere query_center;
+		query_center.x = blast_event->origin.x;
+		query_center.y = blast_event->origin.y;
+		query_center.z = blast_event->origin.z;
+		query_center.radius = 0.0f;
 		{
-			s_breakable_surface_query_buffer local_5;
-			s_breakable_surface_hit_list &local_6 = local_5.hits;
-			local_6.data = local_5.bounds_indices;
-			local_6.size = 0;
-			local_6.capacity_and_flags = 0x80000200;
+			s_breakable_surface_query_buffer query_buffer;
+			s_breakable_surface_hit_list &hit_list = query_buffer.hits;
+			hit_list.data = query_buffer.bounds_indices;
+			hit_list.size = 0;
+			hit_list.capacity_and_flags = 0x80000200;
 			voice_fpu_enter();
-			real radius = local_2 < 0.0f ? 0.0f : local_2;
+			real radius = blast_radius < 0.0f ? 0.0f : blast_radius;
 			{
-				s_breakable_surface_query_sphere local_7;
-				local_7.quad = local_4.quad;
-				local_7.radius = radius;
-				((c_breakable_surface_spatial_index *)g_havok_bsp_surface_shape)->breakable_surface_query_sphere(&local_7, &local_6);
+				s_breakable_surface_query_sphere query_sphere;
+				query_sphere.quad = query_center.quad;
+				query_sphere.radius = radius;
+				((c_breakable_surface_spatial_index *)g_havok_bsp_surface_shape)->breakable_surface_query_sphere(&query_sphere, &hit_list);
 			}
 			voice_fpu_leave();
-			if (local_6.size > 0)
+			if (hit_list.size > 0)
 			{
 				s_breakable_surface_bounds_block const *block = &((s_breakable_surface_bounds_view *)g_loaded_level_section)->bounds;
-				for (long local_8 = 0; local_8 < local_6.size; local_8++)
+				for (long hit_index = 0; hit_index < hit_list.size; hit_index++)
 				{
-					s_breakable_surface_bounds *local_9 = &block->elements[local_6.data[local_8]];
-					long local_11 = local_9->intact_bit_index;
-					long local_10 = local_9->instance_index;
-					if ((bool)(byte)breakable_surface_is_intact(local_10, local_11))
+					s_breakable_surface_bounds *surface_bounds = &block->elements[hit_list.data[hit_index]];
+					long intact_bit = surface_bounds->intact_bit_index;
+					long geometry_instance = surface_bounds->instance_index;
+					if ((bool)(byte)breakable_surface_is_intact(geometry_instance, intact_bit))
 					{
-						breakable_surface_try_shatter(local_10, local_11, (s_damage_event *)arg_0, local_9->surface_index);
-						local_3 = true;
+						breakable_surface_try_shatter(geometry_instance, intact_bit, (s_damage_event *)damage, surface_bounds->surface_index);
+						any_surface_tried = true;
 					}
 				}
 			}
 		}
-		if (local_3)
+		if (any_surface_tried)
 		{
 			havok_set_tree_agent_reuse(s_havok_tree_reuse_flag(false));
 		}
@@ -249,7 +263,9 @@ void simulation_event_send_surface_damage(long first, long second, long third, b
 void breakable_surface_mark_changed(long first, long second);
 void havok_wake_objects_in_bounds(real const *bounds);
 
-// Tests damage against resistance and, if the surface breaks, clears its bit, plays effects and reports it.
+// Breaks an intact breakable surface with a chance of damage over resistance. index is the instanced
+// geometry, or NONE for the structure itself. A surface that breaks loses its bit, plays its effects, is
+// reported to the other machines and wakes the objects at its place.
 // @retail 0x184060
 void breakable_surface_try_shatter(long index, long bit, s_damage_event *input_data, long surface_index)
 {
@@ -273,6 +289,7 @@ void breakable_surface_try_shatter(long index, long bit, s_damage_event *input_d
 	real probability = damage_get_armor_multiplier(definition->group0, definition->group1, material->group0, material->group1);
 	probability *= scale;
 	probability /= *resistance;
+	/* Damage with the flag 0x100 breaks any surface with a resistance of up to 10, and none above it. */
 	if (TEST_FIELD_BIT((input->flags >> 8) & 1) ? 10.0f >= *resistance : probability >= random_draw_fraction((dword *)g_random_seeds))
 	{
 		dword *bits = (dword *)breakable_surface_intact_mask(index);

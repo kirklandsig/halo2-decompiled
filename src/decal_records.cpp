@@ -1,6 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
+/* The records of the decals: making them, keeping them in lists by layer and cluster, fading them, and
+   deleting them. The vertices of a decal are a block of the decal vertex cache, which deletes the oldest
+   decals when it needs room; some decals are marked to be kept from that. */
+
 #include "handles_storage.h"
-/* DECAL_RECORDS.CPP: the decals (entry 37 of the lifecycle table) */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -12,7 +15,12 @@
 
 D3DResource *g_decal_vertex_buffer;
 
-/* a decal (g_decals, 0x40 bytes) */
+/* A decal (g_decals, 0x40 bytes).
+   is_cache_protected, is_permanent  the vertex cache must not throw it out
+   cell_x, cell_y   its layer and its cluster; cell_y is NONE in the unassigned list
+   definition_index its block in the vertex cache
+   lifetime         in seconds, 0 for no end; it fades over the last fade_time of them
+   first_index      the first of its group, which is a decal and its copies in other clusters */
 struct s_decal_datum
 {
 	short salt;
@@ -50,7 +58,9 @@ struct s_decal_datum
 	long next_in_group_index;
 };
 
-/* the decal cells in the game state (g_decal_globals, 0x3c2c bytes) */
+/* The lists of decals in the game state (g_decal_globals, 0x3c2c bytes): one for each of the 7 layers and
+   each cluster, and one for the decals in no cluster. fading_count is the number of decals with
+   is_cache_protected. */
 struct s_decal_globals
 {
 	long cells[7][512];
@@ -61,8 +71,6 @@ struct s_decal_globals
 };
 
 s_decal_globals *g_decal_globals;
-
-/* the first decal of each decal definition (game_state_module_callbacks.cpp) */
 
 void crc32_add_bytes(dword *crc_reference, void const *buffer, long buffer_size);
 void decal_vertex_cache_initialize(void);
@@ -118,6 +126,7 @@ void decals_free_vertex_memory(void)
 	g_decal_vertex_cache->allocator->deallocate(g_decal_vertex_cache);
 }
 
+// Empties all lists and frees every decal for a new map.
 // @retail 0x17d2e0
 void decals_initialize_for_new_map(void)
 {
@@ -133,7 +142,8 @@ void decals_initialize_for_new_map(void)
 	record_pool_release_all(decals);
 }
 
-// Unmarks all kept and permanent decals, empties the vertex cache and closes the decal records.
+// Unmarks all kept and permanent decals, empties the vertex cache, which deletes them, and closes the
+// records.
 // @retail 0x17d330
 void decals_end_map(void)
 {
@@ -142,6 +152,7 @@ void decals_end_map(void)
 	g_decals->valid = false;
 }
 
+// Puts a decal at the start of the list of its layer (cell_x) and cluster (cell_y).
 // @retail 0x17ce00
 void decal_link(short cell_y, short cell_x, long decal_index)
 {
@@ -159,7 +170,8 @@ void decal_link(short cell_y, short cell_x, long decal_index)
 	*cell = decal_index;
 }
 
-// Makes a copy of a decal that belongs to the same group and links it into another cluster.
+// Makes a copy of a decal that belongs to the same group and links it into another cluster (cell_y). The
+// caller chains the copies by next_in_group_index.
 // @retail 0x17d100
 long __stdcall decal_copy_to_cluster(long cell_y, long source_index)
 {
@@ -184,6 +196,8 @@ long __stdcall decal_copy_to_cluster(long cell_y, long source_index)
 	return decal_index;
 }
 
+// Moves the decals of the unassigned list into the clusters that their positions lie in, when a part of the
+// level has been loaded. One that lies in no cluster stays in the list.
 // @retail 0x17d350
 void decals_update_locations(void)
 {
@@ -204,6 +218,7 @@ void decals_update_locations(void)
 				{
 					s_location cluster_location;
 					cluster_location.leaf_index = leaf_index;
+					// Written this way to match the original's code.
 					volatile short &cluster_index = cluster_location.cluster_index;
 					short cluster_value = ((s_decal_structure_bsp *)g_loaded_level_section)->leaves[leaf_index].cluster_index;
 					cluster_index = cluster_value;
@@ -317,6 +332,8 @@ void decals_clear_kept_marks(bool permanent)
 	}
 }
 
+// Takes the addresses of the masks of the clusters that were and that are active, and the number of clusters.
+// It draws nothing: it places and deletes the level's own decals. The references match the original's code.
 // @retail 0x17d5e0
 void __stdcall decals_render(long a, long b, long c)
 {
@@ -338,7 +355,9 @@ PRIVATE __forceinline s_decal_datum *decal_iterator_next(s_record_pool_iterator 
 	return datum;
 }
 
-// Unmarks kept decal groups at random until at most 128 are left; gives up after 100 passes.
+// Unmarks kept decal groups at random until at most 128 kept decals are left. In each pass a group has a
+// chance of 41 percent, or is always unmarked when it is in no cluster. Gives up and returns false after 100
+// passes.
 // @retail 0x17ce60
 bool decals_reduce_kept_count(void)
 {
@@ -353,6 +372,7 @@ bool decals_reduce_kept_count(void)
 		if (globals->fading_count <= 0x80)
 			return true;
 		s_decal_datum *decal = decal_iterator_next(&iterator);
+		// Written this way to match the original's code.
 		if (!(!decal))
 		{} else {
 			iterator.data = g_decals;
@@ -388,7 +408,10 @@ bool decals_reduce_kept_count(void)
 	return false;
 }
 
-// Creates a decal for a vertex cache block, marks some at random to be kept, and links it into its cluster.
+// Creates a decal for a block of the vertex cache (definition_index) and links it into its cluster.
+// decal_type is its layer. first_index is NONE for the first of a group, and one in ten of those is marked to
+// be kept. When more than 256 are kept, some are unmarked first; if that fails, there is no decal and the
+// result is NONE.
 // @retail 0x17cfa0
 long decal_create(long definition_index, long first_index, short cluster_index, short decal_type, bool permanent)
 {
@@ -626,6 +649,7 @@ void decals_delete_permanent_in_cluster(short cluster_index)
 	}
 }
 
+// Deletes a decal and the copies that follow it in its group.
 // @retail 0x17d810
 void decal_delete_group(long decal_index)
 {

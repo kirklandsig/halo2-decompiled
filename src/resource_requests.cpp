@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
+// Local cameras blend between commands and use their positions to predict which resources to load.
+// Cluster visibility and tag references guide requests for geometry, lighting, textures and sounds.
+
 #include "projection_storage.h"
 #include "first_person_storage.h"
-/* RESOURCE_REQUESTS.CPP: requests for the geometry blocks of the structure bsp
-   and of render models (geometry_cache.h), and two small initializers */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -20,7 +21,6 @@ bool geometry_block_touch_or_request(s_geometry_block_info *block);
 extern dword g_geometry_cache_memory;
 extern vector3f *g_real_math_up3d;
 
-/* a structure bsp, as read here */
 struct s_lightmap_color_block
 {
 	byte unknown00[0xc];
@@ -35,7 +35,7 @@ struct s_lightmap_color_reference
 	byte unknown4[8];
 };
 
-/* a bitmap reference of the structure bsp (4 bytes) */
+/* Each structure lightmap bitmap reference occupies four bytes. */
 struct s_lightmap_bitmap_reference
 {
 	short bitmap_index;
@@ -67,7 +67,7 @@ struct s_structure_bsp_checksum_view
 	long checksum;
 };
 
-/* the object with a geometry block at +0x28 and a result at +0x50 */
+/* The geometry block begins at offset 0x28 and its section data at offset 0x50. */
 struct s_structure_geometry_resource
 {
 	byte unknown00[0x28];
@@ -93,10 +93,6 @@ long structure_geometry_get_sections(s_structure_geometry_resource *resource)
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-/* lightmap_request_vertex_colors (one cluster's block request) is in lightmap_color_request.cpp: retail
-   calls it out of line, which needs an /Ob1 file */
-
-/* the render model sections, as read here */
 struct s_instance_geometry_definition_view
 {
 	byte unknown00[0x28];
@@ -129,7 +125,7 @@ bool structure_bsp_request_instance_geometry(long render_model_index, long permu
 	return geometry_block_touch_or_request(&section->block);
 }
 
-// Asks for the lightmap vertex colors of a placed object and tells whether they are loaded.
+// Requests the object's vertex colors. Missing or mismatched lightmaps count as ready.
 // @retail 0x16e890
 bool lightmap_request_object_colors(long index)
 {
@@ -149,7 +145,7 @@ bool lightmap_request_object_colors(long index)
 	return result;
 }
 
-// Asks for the lightmap vertex colors of a structure instance and tells whether they are loaded.
+// Requests the instance's vertex colors from the cluster named by its lightmap reference.
 // @retail 0x16e8f0
 bool lightmap_request_instance_colors(long index)
 {
@@ -169,7 +165,6 @@ bool lightmap_request_instance_colors(long index)
 	return result;
 }
 
-/* a 0x44 byte state cleared with the default vectors */
 struct s_camera_command_defaults_view
 {
 	byte unknown00[0x28];
@@ -195,11 +190,12 @@ bool g_resource_loading_structure_wait_requested;
 extern byte g_resource_loading_full_wait_requested;
 extern long g_geometry_cache_wait_frame_count;
 extern long g_geometry_cache_wait_mode;
-extern long g_geometry_cache_last_recovery_time; /* geometry_cache_blocks.cpp */
-extern long g_texture_cache_wait_frame_count; /* main_requests.cpp */
+extern long g_geometry_cache_last_recovery_time;
+extern long g_texture_cache_wait_frame_count;
 long g_texture_cache_wait_mode;
 
-// Turns a pending request into a few frames that wait for textures and geometry, except in network games.
+// Outside network games, a request makes the next three frames wait for geometry and textures.
+// A full wait takes precedence when both requests are pending.
 // @retail 0x16f200
 void resource_loading_start_requested_waits(void)
 {
@@ -232,7 +228,6 @@ void resource_loading_start_requested_waits(void)
 struct s_location;
 void location_find_for_position(s_location *location, point3f const *point);
 
-/* the state at g_cutscene_globals (13bf00), as read here */
 struct s_cutscene_running_view
 {
 	byte unknown0[5];
@@ -244,7 +239,8 @@ extern s_cutscene_globals *g_cutscene_globals;
 
 bool local_player_is_active(long local_player_index);
 
-// Finds the location of each local camera in the new structure and asks for a short wait for geometry.
+// Locates each active camera in the new structure. After play starts, a change outside a cutscene
+// also requests a short wait for geometry and textures.
 // @retail 0x16f120
 void camera_observer_cameras_enter_level_part(void)
 {
@@ -254,6 +250,7 @@ void camera_observer_cameras_enter_level_part(void)
 	{
 		if (local_player_is_active(user_index))
 		{
+			// The inline depth is set here to match the original's code.
 #pragma inline_depth(0)
 			location_find_for_position((s_location *)g_camera_observer_cameras[user_index].state.location, &g_camera_observer_cameras[user_index].state.position);
 #pragma inline_depth()
@@ -265,7 +262,6 @@ void camera_observer_cameras_enter_level_part(void)
 	}
 }
 
-/* a camera-like state: a point, a location and three vectors */
 struct s_camera_view_defaults
 {
 	point3f position;
@@ -299,6 +295,7 @@ void camera_view_set_defaults(s_camera_view_defaults *state)
 	state->scale_x = 0.0f;
 	state->scale_y = 0.0f;
 }
+
 struct s_visibility_portal_view
 {
 	short first_cluster;
@@ -318,7 +315,7 @@ struct s_visibility_cluster_view
 	byte unknown94[0xb0 - 0x94];
 };
 
-/* a bit table of rows of count bits each (cluster_get_closed_door_visibility) */
+/* Each visibility row has one bit per cluster and ends on a 32-bit boundary. */
 struct s_cluster_visibility_bits_view
 {
 	byte unknown00[0x54];
@@ -331,7 +328,7 @@ struct s_cluster_visibility_bits_view
 	s_visibility_cluster_view *clusters;
 };
 
-// Returns the clusters visible from a cluster with all doors shut, or the plain set if there is no such table.
+// Uses the second table for closed doors if present. Otherwise it returns the ordinary visibility row.
 // @retail 0x16e150
 dword *cluster_get_closed_door_visibility(s_cluster_visibility_bits_view const *table, short index)
 {
@@ -355,8 +352,8 @@ struct s_word_bit_iterator
 
 bool word_bit_iterator_next(s_word_bit_iterator *iterator, long *out);
 
-/* fills output with the clusters visible from a cluster: its own bits, widened through every
-   flagged portal until nothing changes */
+/* For clusters with flag 2, start with doors shut and add visibility through open portals with flag 4.
+   Repeat until no more clusters appear, keeping only those in the starting cluster's ordinary row. */
 // @retail 0x16de20
 void cluster_get_visible_clusters(short index, s_cluster_visibility_bits_view const *table, dword *output)
 {
@@ -415,7 +412,7 @@ void cluster_get_visible_clusters(short index, s_cluster_visibility_bits_view co
 		memcpy(output, base, bytes);
 }
 
-/* the cache flags (bit 4 forces every cluster test to pass) */
+/* Bit 4 makes every valid cluster pass the fog test. */
 struct s_cluster_fog_flags
 {
 	dword unknown0 : 4;
@@ -469,7 +466,8 @@ __forceinline s_cluster_fog_reference_view *prediction_cluster_get(s_structure_f
 	return result;
 }
 
-// Tells whether a cluster has fog, or has the given fog when one is named.
+// A value of NONE accepts any fog. The high bit of a fog reference selects a plane lookup
+// instead of a direct index into the scenario palette.
 // @retail 0x16e210
 bool cluster_contains_fog(long cluster_index, long value)
 {
@@ -516,7 +514,7 @@ bool cluster_contains_fog(long cluster_index, long value)
 	return result;
 }
 
-/* a local player's state (g_camera_observer_cameras, 0x358 bytes), as initialized here */
+/* Each local player has a 0x358-byte entry in g_camera_observer_cameras. */
 struct s_camera_observer
 {
 	dword signature;
@@ -553,7 +551,7 @@ void __stdcall camera_observer_reset(void *player_)
 	player->is_following_object = false;
 }
 
-/* the bitmaps of a bitmap tag (0x74 bytes each), as read here */
+/* Bitmap records in a tag occupy 0x74 bytes each. */
 struct s_bitmap_data;
 
 struct s_bitmap_tag_bitmaps_view
@@ -569,7 +567,7 @@ static inline s_bitmap_data *bitmap_group_bitmap(s_bitmap_tag_bitmaps_view *grou
 	return (s_bitmap_data *)(group->bitmaps + bitmap_index * 0x74);
 }
 
-// Asks for the lightmap bitmap of a cluster and tells whether it is loaded.
+// Requests the cluster bitmap. A missing bitmap or a lightmap for a different structure counts as ready.
 // @retail 0x16e7b0
 bool lightmap_request_cluster_bitmap(long index)
 {
@@ -594,7 +592,7 @@ bool lightmap_request_cluster_bitmap(long index)
 	return result;
 }
 
-// Asks for the lightmap bitmap of a structure instance and tells whether it is loaded.
+// Requests the instance bitmap only when the lightmap matches the current structure.
 // @retail 0x16e820
 bool lightmap_request_instance_bitmap(long index)
 {
@@ -619,7 +617,6 @@ bool lightmap_request_instance_bitmap(long index)
 	return result;
 }
 
-/* the geometry of a model-like tag, as read here */
 struct s_render_model_section_block_view
 {
 	byte unknown00[0x38];
@@ -649,7 +646,7 @@ struct s_render_model_geometry_view
 	s_render_model_section_block_view *sections;
 };
 
-// Asks for all sections of a render model, or in one mode only the first section of each permutation.
+// Mode 1 requests only the first section of each permutation. Other modes request every section.
 // @retail 0x16e950
 bool render_model_request_geometry(long tag_index, short mode)
 {
@@ -689,7 +686,6 @@ bool render_model_request_geometry(long tag_index, short mode)
 	return result;
 }
 
-/* the sound tables of the sound globals, as read here */
 struct s_sound_pitch_range_permutations_view
 {
 	byte unknown00[8];
@@ -771,7 +767,7 @@ void camera_observer_cameras_reset_all(void)
 	}
 }
 
-/* a list of ranges (0x48 bytes each) */
+/* Each geometry part describes an index range in a 0x48-byte record. */
 struct s_geometry_part_range
 {
 	byte unknown00[6];
@@ -786,7 +782,7 @@ struct s_geometry_part_list
 	s_geometry_part_range *ranges;
 };
 
-// Finds the part whose index range holds the given index, or -1, and the offset inside that part.
+// Reports the matching part and the offset within it. A miss sets the part to NONE and leaves offset alone.
 // @retail 0x16e1b0
 void geometry_part_list_find_index(long value, s_geometry_part_list const *list, long *unknown, long *range_index, long *offset)
 {
@@ -813,7 +809,7 @@ void geometry_part_list_find_index(long value, s_geometry_part_list const *list,
 	}
 }
 
-/* a resource a tag predicts it will need (8 bytes) */
+/* Each predicted resource takes eight bytes in the tag. */
 struct s_predicted_resource
 {
 	short type;
@@ -827,7 +823,7 @@ struct s_predicted_resource_block
 	s_predicted_resource *resources;
 };
 
-/* the clusters of a structure bsp tag (0xb0 bytes each) */
+/* Structure clusters occupy 0xb0 bytes each. */
 struct s_structure_cluster_geometry_view
 {
 	byte unknown00[0x28];
@@ -841,7 +837,8 @@ struct s_structure_bsp_geometry_view
 	s_structure_cluster_geometry_view *clusters;
 };
 
-// Asks for each resource on a list, as the mode allows, and tells whether all of them are loaded.
+// Mode 1 skips bitmaps, mode 2 predicts ordinary textures and mode 3 skips instance geometry.
+// Ordinary texture requests do not affect the result. All other requested resources must be ready.
 // @retail 0x16e5e0
 bool predicted_resources_request(s_predicted_resource_block const *block, short mode)
 {
@@ -916,7 +913,6 @@ bool predicted_resources_request(s_predicted_resource_block const *block, short 
 	return result;
 }
 
-/* the structure bsp, as structure_bsp_request_resources reads it */
 struct s_structure_cluster_resources_view
 {
 	byte unknown00[0x84];
@@ -963,8 +959,9 @@ void structure_bsp_request_resources(short bsp_index, long index, bool sections)
 		}
 	}
 }
-/* a model's geometry sections (0x5c bytes) and the materials whose shaders
-   name the bitmaps to predict (0x20 bytes), as render_model_request_resources reads them */
+
+/* Each model section occupies 0x5c bytes. The 0x20-byte materials point to shaders that list
+   the bitmaps to predict. */
 struct s_requested_model_section
 {
 	byte unknown00[0x38];
@@ -998,7 +995,7 @@ struct s_render_model_resources_view
 	s_render_model_extra_geometry *extras;
 };
 
-/* a shader's bitmap references (0xc bytes each) */
+/* Each shader bitmap reference occupies 12 bytes. */
 struct s_shader_bitmap_reference_view
 {
 	long bitmap_tag_index;
@@ -1027,7 +1024,8 @@ struct s_bitmap_tag_request_view
 
 long g_render_model_last_requested_tag = NONE;
 
-// Asks for one section of a render model, or for all, and for every bitmap its shaders use.
+// A section index of NONE requests all sections. Consecutive requests for the same model skip
+// the shader bitmap predictions and the extra geometry block.
 // @retail 0x16e330
 void render_model_request_resources(long tag_index, long section_index)
 {
@@ -1095,14 +1093,14 @@ void render_model_request_resources(long tag_index, long section_index)
 	}
 }
 
-/* a list of bitmap tags to predict (8 bytes each) */
+/* Each bitmap tag reference occupies eight bytes. */
 struct s_bitmap_tag_reference
 {
 	dword group_tag;
 	long bitmap_tag_index;
 };
 
-/* a tag's definition from its group and index (the group is not checked here) */
+/* The lookup uses only the low 16 bits of the index and ignores the tag group. */
 static inline void *bitmap_request_get_tag(dword group_tag, long tag_index)
 {
 	return g_tag_instances[tag_index & 0xffff].bytes;
@@ -1137,7 +1135,6 @@ void bitmap_references_request_textures(s_bitmap_tag_reference_list const *block
 	}
 }
 
-/* an observer command (observer code), as set here */
 struct s_observer_command
 {
 	dword flags;
@@ -1148,7 +1145,6 @@ struct s_observer_command
 	vector3f unknowna0;
 };
 
-/* a local player's observer (g_camera_observer_cameras), as read here */
 struct s_camera_observer_command_view
 {
 	byte unknown000[4];
@@ -1163,7 +1159,7 @@ void camera_command_make_valid(s_observer_command *command);
 
 __declspec(noinline) void camera_observer_submit_command(long user_index, s_observer_command *command);
 
-// Gives a local camera its next command after repairing it; the first command is carried out at once.
+// Validates the next camera command and clears the blend times on the first command.
 // @retail 0x16f190
 void camera_observer_submit_command(long user_index, s_observer_command *command)
 {
@@ -1181,7 +1177,7 @@ void camera_observer_submit_command(long user_index, s_observer_command *command
 	}
 }
 
-/* the variants of a tag's entries (0xc8 bytes each) */
+/* The structure stores one 0xc8-byte collision record per instance definition. */
 struct s_instance_collision_shape_view
 {
 	byte unknown00[0x70];
@@ -1219,7 +1215,6 @@ void structure_bsp_build_instance_shapes(long tag_index)
 	}
 }
 
-/* the observers' time step and its scale */
 real g_camera_observer_time_step;
 
 extern short g_camera_observer_curve_stride_table[6];
@@ -1247,7 +1242,7 @@ struct s_camera_observer_curves
 	byte unknown354[4];
 };
 
-// Fits a fifth degree curve to each camera channel so that it reaches its target smoothly in time.
+// Fits a fifth-degree curve to each camera channel with more than one time step left to blend.
 // @retail 0x16ff10
 void camera_observer_fit_curves(long user_index)
 {
@@ -1303,6 +1298,7 @@ void camera_observer_fit_curves(long user_index)
 		constant = next_constant;
 	}
 }
+
 real g_camera_observer_time_scale = 1.0f;
 
 struct s_bsp3d;
@@ -1350,7 +1346,8 @@ PRIVATE inline void camera_observer_transform_point(transform4x3f const *matrix,
 	point->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
 }
 
-// Takes over the new command: sets the blend times and changes frame if the followed object changed.
+// Updates six blend times, carrying over at most two seconds from an earlier blend.
+// When the camera changes which object it follows, it converts the saved motion to the new frame.
 // @retail 0x16f570
 void __stdcall camera_observer_accept_command(long user_index)
 {
@@ -1410,6 +1407,7 @@ void __stdcall camera_observer_accept_command(long user_index)
 		memcpy(state + 8, *(s_observer_command **)(state + 4), 0xac);
 	}
 }
+
 void camera_observer_advance(long user_index);
 
 void camera_observer_get_state_difference(real const *second, real const *first, real *out);
@@ -1439,6 +1437,7 @@ void camera_observer_advance(long user_index)
 		} while (--remaining);
 	}
 }
+
 void __stdcall camera_observer_build_view(long user_index);
 long camera_get_view_type(long user_index);
 void __stdcall camera_effects_apply_motion(long user_index, transform4x3f *matrix);
@@ -1454,7 +1453,8 @@ struct s_camera_fog_plane_reference
 	byte field_14[4];
 };
 
-// Moves a player view by its first person motion and camera shake, but not through walls.
+// Applies first-person motion and camera shake. Unless flag 0x10 disables the obstruction test,
+// the camera travels only 90 percent of the distance to a hit.
 // @retail 0x16ebf0
 void camera_observer_apply_effects(long user_index)
 {
@@ -1540,6 +1540,7 @@ void camera_observer_apply_effects(long user_index)
 	*((vector3f *)(state + 0xd8)) = forward;
 	*((vector3f *)(state + 0xe4)) = up;
 }
+
 void cluster_predict_visible_resources(long cluster_index);
 void cluster_predict_adjacent_resources(long cluster_index);
 
@@ -1566,7 +1567,7 @@ static inline bool local_user_exists(long user_index)
 	return g_local_player_assignments->entries[user_index] != NONE;
 }
 
-/* the location of a point, as location_find_for_position computes it */
+/* This follows location_find_for_position and clears all three indices if no structure is loaded. */
 static inline void camera_observer_find_location(s_location *location, point3f *point)
 {
 	if (g_scenario_loaded_structure == NONE)
@@ -1584,7 +1585,8 @@ static inline void camera_observer_find_location(s_location *location, point3f *
 	}
 }
 
-/* updates the local players' observers and predicts the cluster each looks from */
+/* Updates each local view before predicting resources from its final position. Outside cutscenes,
+   the first update after a reset predicts visible clusters and later updates predict adjacent ones. */
 // @retail 0x16f280
 void __stdcall camera_observer_update_all(real dt)
 {

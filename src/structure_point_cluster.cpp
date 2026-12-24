@@ -1,10 +1,12 @@
+// @flags /O2 /arch:SSE /Gr
+/* Finds the cluster of the level just above a point, for the ai's choice of positions. */
+
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
-// @flags /O2 /arch:SSE /Gr
 
 struct s_bsp3d;
-long bsp3d_find_leaf(s_bsp3d *arg_0, long arg_2, point3f *arg_1);
+long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
 struct s_structure_cluster_lookup_view
 {
@@ -14,24 +16,25 @@ struct s_structure_cluster_lookup_view
 	byte *bsp_leaves;
 };
 
-__forceinline point3f *point3d_offset_along_vector(point3f const *arg_0, vector3f const *arg_1, real arg_2, point3f *arg_3)
+__forceinline point3f *point3d_offset_along_vector(point3f const *point, vector3f const *vector, real distance, point3f *result)
 {
-	arg_3->x = arg_1->i * arg_2 + arg_0->x;
-	arg_3->y = arg_1->j * arg_2 + arg_0->y;
-	arg_3->z = arg_1->k * arg_2 + arg_0->z;
-	return arg_3;
+	result->x = vector->i * distance + point->x;
+	result->y = vector->j * distance + point->y;
+	result->z = vector->k * distance + point->z;
+	return result;
 }
 
+// Kept from being inlined to match the original's code.
 #pragma auto_inline(off)
-// Returns the cluster of the BSP leaf 0.1 units above a point, or -1 if outside the structure.
+// Returns the cluster of the bsp leaf that lies 0.1 units above a point, or NONE outside the structure.
 // @retail 0x272af0
-short __stdcall structure_find_cluster_above_point(s_match_globals *arg_0, point3f const *arg_1)
+short __stdcall structure_find_cluster_above_point(s_match_globals *structure, point3f const *point)
 {
-	short local_1 = NONE;
-	point3f local_0;
-	long local_2 = bsp3d_find_leaf(((s_structure_cluster_lookup_view *)arg_0)->bsp_tree, 0, point3d_offset_along_vector(arg_1, g_real_math_up3d, 0.1f, &local_0));
-	if (local_2 != NONE)
-		local_1 = *(short *)(((s_structure_cluster_lookup_view *)arg_0)->bsp_leaves + local_2 * 8);
-	return local_1;
+	short cluster_index = NONE;
+	point3f raised_point;
+	long leaf_index = bsp3d_find_leaf(((s_structure_cluster_lookup_view *)structure)->bsp_tree, 0, point3d_offset_along_vector(point, g_real_math_up3d, 0.1f, &raised_point));
+	if (leaf_index != NONE)
+		cluster_index = *(short *)(((s_structure_cluster_lookup_view *)structure)->bsp_leaves + leaf_index * 8);
+	return cluster_index;
 }
 #pragma auto_inline(on)

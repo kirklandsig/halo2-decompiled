@@ -1,9 +1,8 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): makes a new object over two lists of
-// shapes (0x2fc390).
+// The shape list factory builds a collision shape from a description of its children and filters.
 #include "physics_shape_list.h"
 
-// The descriptor returns the shared reference header at the start of the shape.
+// The caller receives a pointer to the reference header at the start of the new list.
 // @retail 0x2fde40
 c_havok_referenced_object *__cdecl havok_shape_list_create(s_havok_shape_list_info const *lists)
 {

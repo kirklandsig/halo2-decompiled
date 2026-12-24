@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): creates a kind of bounded object
-// (which takes the value as its fourth argument).
+// The dispatcher pairs a sphere (type 4) with a wrapped collection (type 20) in either order.
+// When the collection comes first, the agent reverses the queries and contact updates.
 #include "bounded_pair_queries.h"
 #include "havok_agent_table.h"
 
@@ -26,9 +26,8 @@ public:
 	}
 };
 
-// Creates a welding agent for a wrapped collection followed by a sphere.
 // @retail 0x2fb970
-c_havok_reversed_sphere_welder *__cdecl havok_reversed_sphere_welder_create(long arg_0, long arg_1, long arg_2, long value)
+c_havok_reversed_sphere_welder *__cdecl havok_reversed_sphere_welder_create(long wrapped_body, long sphere_body, long dispatcher, long value)
 {
 	return new c_havok_reversed_sphere_welder(value);
 }
@@ -37,17 +36,15 @@ struct s_havok_child_query_body;
 class c_havok_sphere_welder;
 class c_havok_reversed_sphere_welder;
 struct s_havok_distance_query_input;
-c_havok_sphere_welder *__cdecl havok_sphere_welder_create(long arg_0, long arg_1, long arg_2, long value);
+c_havok_sphere_welder *__cdecl havok_sphere_welder_create(long sphere_body, long wrapped_body, long dispatcher, long value);
 void __cdecl havok_welder_query_penetrations(void const *a, void const *b, void const *input, void *collector);
 void __cdecl havok_welder_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector);
 void __cdecl havok_welder_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-c_havok_reversed_sphere_welder *__cdecl havok_reversed_sphere_welder_create(long arg_0, long arg_1, long arg_2, long value);
+c_havok_reversed_sphere_welder *__cdecl havok_reversed_sphere_welder_create(long wrapped_body, long sphere_body, long dispatcher, long value);
 void __cdecl havok_sphere_welder_reverse_penetrations(void const *a, void const *b, void const *input, void *collector);
 void __cdecl havok_sphere_welder_reverse_proximity(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, long value);
 void __cdecl havok_sphere_welder_reverse_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
-// registers handlers for pairs of shape types, each pair both ways round
-// where the pair differs
 // @retail 0x2fb9d0
 void __cdecl havok_sphere_welder_register(s_havok_collision_dispatcher *table)
 {

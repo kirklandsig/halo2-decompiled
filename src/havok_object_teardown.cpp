@@ -1,3 +1,4 @@
+// World teardown detaches physics components from game objects and updates the count of attached objects.
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
@@ -37,7 +38,7 @@ struct s_havok_step_timing
 class c_havok_world_stepper
 {
 public:
- void havok_world_simulate_step(s_havok_step_timing const *arg_0);
+ void havok_world_simulate_step(s_havok_step_timing const *timing);
 };
 
 PRIVATE __forceinline void havok_object_uncount(long object_index)
@@ -50,16 +51,17 @@ PRIVATE __forceinline void havok_object_uncount(long object_index)
  }
 }
 
-PRIVATE __forceinline void havok_component_destroy_and_uncount(long arg_0)
+PRIVATE __forceinline void havok_component_destroy_and_uncount(long component_index)
 {
- s_havok_component *local_0 = havok_component_get(arg_0);
- long local_1 = local_0->object_index;
- local_0->~s_havok_component();
- record_pool_release(g_havok_components, arg_0);
- havok_object_uncount(local_1);
+ s_havok_component *component = havok_component_get(component_index);
+ long owner_index = component->object_index;
+ component->~s_havok_component();
+ record_pool_release(g_havok_components, component_index);
+ havok_object_uncount(owner_index);
 }
 
-// Releases queued references, clears pending pairs, removes object components and steps the world.
+// Teardown drains queued references, discards pending merges and makes up to three passes over the
+// objects while components remain. The world takes one last 10 ms step even if the pool still has entries.
 // @retail 0x1c2b10
 void havok_objects_detach_all()
 {
@@ -68,49 +70,50 @@ void havok_objects_detach_all()
  if (((s_havok_pending_pairs_view *)g_physics_simulation_world)->pending_merge_count > 0)
   ((s_havok_pending_pairs_view *)g_physics_simulation_world)->pending_merge_count = 0;
  {
-  long local_0 = 0;
-  while (local_0 < 3)
+  long pass = 0;
+  while (pass < 3)
   {
-   s_havok_object_iterator local_1;
-   local_1.walk_state.type_mask = NONE;
-   local_1.walk_state.object_index = NONE;
-   local_1.walk_state.signature = 0x86868686;
-   local_1.walk_state.flags = 0;
-   local_1.walk_state.index = 0;
-   s_object_table_cursor *iterator = &local_1.walk_state;
-   while ((local_1.current = object_advance_walk(iterator)) != NULL)
+   s_havok_object_iterator walk;
+   walk.walk_state.type_mask = NONE;
+   walk.walk_state.object_index = NONE;
+   walk.walk_state.signature = 0x86868686;
+   walk.walk_state.flags = 0;
+   walk.walk_state.index = 0;
+   s_object_table_cursor *iterator = &walk.walk_state;
+   while ((walk.current = object_advance_walk(iterator)) != NULL)
    {
-    long local_2 = iterator->object_index;
-    s_havok_object_activity_view *local_3 = (s_havok_object_activity_view *)havok_object_get(local_2);
-    bool local_4 = (bool)(((dword)local_3->world_state_bits >> 6) & 1);
-    if (local_4)
+    long handle = iterator->object_index;
+    s_havok_object_activity_view *activity = (s_havok_object_activity_view *)havok_object_get(handle);
+    // Bit 6 requests memory cleanup around removal and island recovery afterward.
+    bool recover_islands = (bool)(((dword)activity->world_state_bits >> 6) & 1);
+    if (recover_islands)
      havok_memory_relieve_pressure();
-    s_havok_object *local_5 = havok_object_get(local_2);
-    if (local_5->havok_component_index != NONE)
+    s_havok_object *object = havok_object_get(handle);
+    if (object->havok_component_index != NONE)
     {
-     havok_component_destroy_and_uncount(local_5->havok_component_index);
-     local_5->havok_component_index = NONE;
+     havok_component_destroy_and_uncount(object->havok_component_index);
+     object->havok_component_index = NONE;
     }
-    havok_object_uncount(local_2);
-    if (local_4)
+    havok_object_uncount(handle);
+    if (recover_islands)
     {
      havok_recover_pending_islands();
      havok_memory_relieve_pressure();
     }
    }
-   ++local_0;
+   ++pass;
    if (g_havok_components && g_havok_components->actual_count)
     continue;
    break;
   }
  }
  {
-  s_havok_step_timing local_7;
+  s_havok_step_timing timing;
   _control87(0x9001f, 0x8001f);
   _mm_setcsr(_mm_getcsr() | 0x1f80);
-  local_7.delta_time = 0.01f;
-  local_7.inverse_delta_time = 100.0f;
-  ((c_havok_world_stepper *)g_physics_simulation_world)->havok_world_simulate_step(&local_7);
+  timing.delta_time = 0.01f;
+  timing.inverse_delta_time = 100.0f;
+  ((c_havok_world_stepper *)g_physics_simulation_world)->havok_world_simulate_step(&timing);
   _mm_setcsr(_mm_getcsr() & 0xffffffc0);
  }
  _clearfp();

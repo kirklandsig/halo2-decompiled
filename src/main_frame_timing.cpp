@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
+/* The main loop measures frame time in vertical blanks and converts it to seconds.
+   It also keeps a millisecond clock that continues across wraps of the system tick count. */
+
 #include "counters_storage.h"
 #include "device_setup_storage.h"
-/* MAIN_FRAME_TIMING.CPP: the main loop's timing: the time it started, and the
-   lengths of the last 15 vertical blanks reported by the rasterizer */
-
 #include "base_definitions.h"
 #include "globals.h"
 #include "link_connection.h"
@@ -16,7 +16,7 @@ extern s_connection_counter g_main_time_last_frame_vblank_count;
 extern byte g_main_time_vblank_sync_overridden;
 extern byte g_main_time_vblank_sync_override;
 
-/* the tick count, carried past its wrap to 64 bits */
+/* The high half counts wraps of the 32-bit millisecond clock. */
 union u_tick_count
 {
 	__int64 value;
@@ -28,15 +28,14 @@ union u_tick_count
 };
 
 u_tick_count g_main_time_last_tick_count;
-/* the lengths of the last vertical blanks, a ring of 15 */
+
+/* The ring holds the last 15 intervals between buffer swaps, measured in vertical blanks. */
 struct s_vblank_history
 {
 	short next;
 	short counts[15];
 };
 
-/* the frame's interval in vertical blanks, the interval the game asks for,
-   whether a frame is due, and the vertical blank history */
 struct s_frame_timing
 {
 	short frame_interval;
@@ -48,6 +47,7 @@ struct s_frame_timing
 
 s_frame_timing g_frame_timing;
 
+// The display calls this on every vertical blank. Only a new buffer swap adds a sample.
 // @retail 0x12b2a0
 void __cdecl main_vblank_callback(D3DVBLANKDATA *data)
 {
@@ -60,7 +60,7 @@ void __cdecl main_vblank_callback(D3DVBLANKDATA *data)
 	}
 }
 
-// Starts the clock of the main loop and the count of vertical blanks.
+// The frame clock and the display callback start before the first frame.
 // @retail 0x12b070
 void main_frame_timing_reset(void)
 {
@@ -73,16 +73,16 @@ void main_frame_timing_reset(void)
 	memset(g_frame_timing.history.counts, 0, sizeof(g_frame_timing.history.counts));
 }
 
-/* the vertical blank count (game_state_memory.cpp) and the one of the last frame */
-
+/* The display updates the live count while the main loop waits. Network timers use
+   the last frame's scheduled end, which can still be ahead of the display. */
 #define VBLANK_COUNT (*(__int64 volatile *)&g_counters_storage.current)
 #define LAST_FRAME_VBLANK_COUNT (*(__int64 *)&g_main_time_last_frame_vblank_count)
 
 __int64 g_main_time_wait_begin_vblank_count;
 __int64 g_main_time_wait_end_vblank_count;
 
-/* waits for the vertical blank before the one the last frame asked for, and
-   notes whether a frame is due */
+/* The wait ends one blank before the target so the buffers can swap on the next blank.
+   Both samples include that next blank. A late frame leaves frame_due clear. */
 // @retail 0x12b2e0
 void main_time_wait_for_vblank(void)
 {
@@ -90,6 +90,7 @@ void main_time_wait_for_vblank(void)
 	short frames;
 
 	g_main_time_wait_begin_vblank_count = VBLANK_COUNT + 1;
+	// The repeated test matches the original's code.
 	if (VBLANK_COUNT < LAST_FRAME_VBLANK_COUNT - 1)
 	{
 		while (VBLANK_COUNT < LAST_FRAME_VBLANK_COUNT - 1)
@@ -109,7 +110,7 @@ void main_time_wait_for_vblank(void)
 	}
 }
 
-// Tells whether frames are timed to vertical blanks: an interval is set and a game is in progress.
+// Movie playback can override synchronization once a game is running with a display interval set.
 // @retail 0x12b3c0
 bool main_time_is_synced_to_vblank(void)
 {
@@ -125,8 +126,8 @@ bool main_time_is_synced_to_vblank(void)
 		{
 			return false;
 		}
-		short local_0 = g_current_game_options->is_running;
-		if (!local_0)
+		short game_running = g_current_game_options->is_running;
+		if (!game_running)
 		{
 			return false;
 		}
@@ -144,13 +145,14 @@ __int64 g_main_time_last_update_vblank_count;
 
 bool window_manager_main_menu_focused(void);
 
-/* the frame's timing: the vertical blank it ends on (no earlier than the
-   one the last frame asked for, plus the interval the game asks for), the
-   tick count, and the frame's length in seconds (at most 10) */
+/* The next interval starts at the later of the last target and the first blank after the wait.
+   If the display has passed the new target, its count takes precedence. The result is the
+   frame length in seconds, limited to the range 0 to 10. */
 // @retail 0x12b0e0
 real main_time_advance_frame(void)
 {
-	real local_0;
+	real frame_seconds;
+	// The two clock reads match the original's code.
 	dword now = GetTickCount();
 	__int64 target = LAST_FRAME_VBLANK_COUNT > g_main_time_wait_end_vblank_count ? LAST_FRAME_VBLANK_COUNT : g_main_time_wait_end_vblank_count;
 	__int64 next;
@@ -167,6 +169,7 @@ real main_time_advance_frame(void)
 	if (main_time_is_synced_to_vblank())
 	{
 		g_frame_timing.requested_interval = g_runtime_device_configuration.interval;
+		// Gameplay, the main menu and the Press Start screen all require at least two blanks.
 		if (g_current_game_options->is_running && (g_current_game_options->state != 3 || window_manager_main_menu_focused()))
 			g_frame_timing.requested_interval = g_frame_timing.requested_interval > 2 ? g_frame_timing.requested_interval : 2;
 		g_frame_timing.frame_interval = g_frame_timing.requested_interval;
@@ -180,14 +183,15 @@ real main_time_advance_frame(void)
 	if (VBLANK_COUNT > next)
 		next = VBLANK_COUNT;
 	rate = g_video_refresh_rate;
+	// The display runs at 50 or 60 Hz. An unknown rate defaults to 60 Hz.
 	if (rate <= 0)
 		rate = 60;
 	real frequency = rate;
 	elapsed = (real)(next - LAST_FRAME_VBLANK_COUNT) / frequency;
-	local_0 = 0.0f > elapsed ? 0.0f : (elapsed > 10.0f ? 10.0f : elapsed);
+	frame_seconds = 0.0f > elapsed ? 0.0f : (elapsed > 10.0f ? 10.0f : elapsed);
 	g_main_time_last_game_time = game_time;
 	LAST_FRAME_VBLANK_COUNT = next;
 	g_main_time_last_tick_count.value = ticks;
 	g_main_time_last_update_vblank_count = VBLANK_COUNT;
-	return local_0;
+	return frame_seconds;
 }

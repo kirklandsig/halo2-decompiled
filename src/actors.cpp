@@ -1,15 +1,14 @@
 // @flags /O2 /Gr
-/* ACTORS.CPP: the actor functions built without SSE code (the rest are in
-   src/actors_sse.cpp): an actor flag its unit mirrors, and the actor
-   iterator (12 callers, among them the props code's prop_tracking_reclaim_inactive) */
+/* An actor's flag for aggressive pursuit, which its unit mirrors, and the step of the walk over all actors
+   that the ai's code uses throughout. */
 
 #include "base_definitions.h"
 #include "ai_actor.h"
 #include "squads.h"
 #include "ai_actor_traversal.h"
 
-/* sets the actor's flag at +0x225; a unit actor (not a swarm) mirrors it in
-   its unit's flags (+0x134 bit 0x20) and clears its flag at +0x226 */
+/* Turns aggressive pursuit on or off. For an actor with a unit (not a swarm), flag 0x20 of the unit mirrors
+   it, and each change clears has_triggered_pursuit. */
 // @retail 0x1e4650
 void actor_set_aggressive_pursuit(long actor_index, bool value)
 {
@@ -31,7 +30,7 @@ void actor_set_aggressive_pursuit(long actor_index, bool value)
 	}
 }
 
-/* the next datum of the iterator's data array, kept in the iterator */
+/* steps to the next record and keeps it in the iterator; false at the end */
 static inline bool actor_data_iterator_next(s_actor_iterator *iterator)
 {
 	byte *datum = data_iterator_next_inlined(&iterator->iterator);
@@ -40,7 +39,8 @@ static inline bool actor_data_iterator_next(s_actor_iterator *iterator)
 	return datum != 0;
 }
 
-/* the next actor (only active ones if the iterator asks for them) */
+/* Returns the next actor, passing over the ones that are not active if the iterator asks for that, or NULL
+   at the end and while the ai is off. */
 // @retail 0x1e46c0
 void *actor_iterator_advance(s_actor_iterator *iterator)
 {

@@ -1,7 +1,6 @@
-/* TEXTURE_CACHE_UPDATE.H: the texture cache's per-frame update, the text of
-   texture_cache_update_frame (xbox_texture_cache_update.cpp). Retail calls texture_cache_update_frame from its
-   callers, but in havok_physical_pool_get's retry loop the text stands in place with its four
-   calls. */
+/* The texture cache's update for each frame, as an inline function. Most code calls
+   texture_cache_update_frame (src/xbox_texture_cache_update.cpp), but havok_physical_pool_get has the update
+   in place. */
 
 #ifndef TEXTURE_CACHE_UPDATE_H
 #define TEXTURE_CACHE_UPDATE_H
@@ -17,7 +16,8 @@ void texture_cache_load_predicted_bitmaps(void);
 void texture_cache_advance_frame(void);
 void texture_cache_update_scale(void);
 
-/* updates the locks and the loads, and every 200 milliseconds the scale */
+/* Updates the blocks that are lent out, loads predicted bitmaps and counts the frame. Every 200 milliseconds
+   it also updates the level bias. */
 static inline void texture_cache_update_inlined(void)
 {
 	texture_cache_update_locks();

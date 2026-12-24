@@ -1,4 +1,4 @@
-/* FILES.H: file references and file operations (src/files.cpp) */
+/* File references, which name a file or a directory by its path, and the operations on them (files.cpp). */
 
 #ifndef FILES_H
 #define FILES_H
@@ -7,6 +7,7 @@
 #include <xtl.h>
 #include <stddef.h>
 
+/* the characters "filo" */
 #define FILE_REFERENCE_SIGNATURE 0x66696c6f
 
 enum e_file_reference_flags
@@ -14,21 +15,22 @@ enum e_file_reference_flags
 	_file_reference_flag_is_file = 1 << 0 /* clear for a directory */
 };
 
-/* the flags of file_ref_open (open) */
+/* The flags of file_ref_open. Only the last one set of the four from temporary to sequential_scan has an
+   effect. */
 enum e_file_open_flags
 {
 	_file_open_flag_read = 1 << 0,
 	_file_open_flag_write = 1 << 1,
 	_file_open_flag_append = 1 << 2, /* starts at the end of the file */
 	_file_open_flag_share_read = 1 << 3, /* lets others read while it is open for writing */
-	_file_open_flag_silent = 1 << 4, /* a failure is not reported */
+	_file_open_flag_silent = 1 << 4, /* a failure leaves the system's last error as it is */
 	_file_open_flag_temporary = 1 << 5,
 	_file_open_flag_delete_on_close = 1 << 6,
 	_file_open_flag_random_access = 1 << 7,
 	_file_open_flag_sequential_scan = 1 << 8
 };
 
-/* why file_ref_open (open) failed */
+/* why file_ref_open failed */
 enum e_file_open_error
 {
 	_file_open_error_none = 0,
@@ -40,8 +42,8 @@ enum e_file_open_error
 	_file_open_error_unknown
 };
 
-/* a file reference: a path that names a file or a directory, and the open
-   file's handle and position */
+/* A file reference: a path that names a file or a directory. handle and position are those of the file while
+   it is open. */
 struct s_file_path_record
 {
 	dword signature; /* FILE_REFERENCE_SIGNATURE */

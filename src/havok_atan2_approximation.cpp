@@ -1,8 +1,11 @@
 // @flags /O2 /GL-
+// Havok (third-party physics library): a fast arctangent of two arguments, with which the hinge and ragdoll
+// constraints measure their angles.
 #include <math.h>
 
-// Quadrant-aware cubic approximation; coefficients and branch order come
-// from retail, rather than replacing it with the CRT's atan2 implementation.
+// The angle of the vector (x, y) in radians, from minus pi to pi. It is a cubic in the smaller coordinate
+// divided by the larger, and for vectors of about unit length it stays within 0.006 of the exact angle. The
+// small constant keeps the division safe when both are 0; the angle is then 0.
 // @retail 0x3725e0
 float __cdecl havok_approximate_atan2(float y, float x)
 {

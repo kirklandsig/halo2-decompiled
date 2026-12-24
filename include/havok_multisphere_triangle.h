@@ -1,3 +1,6 @@
+// Collision agents for a multisphere and a triangle cache the triangle's barycentric terms
+// and keep a contact ID for each sphere.
+
 #ifndef HAVOK_MULTISPHERE_TRIANGLE_H
 #define HAVOK_MULTISPHERE_TRIANGLE_H
 #include "havok_agent_queries.h"
@@ -7,7 +10,7 @@
 
 void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, float *out);
 
-// a shape whose three corners start at its 16th byte
+// The three corners begin at byte offset 16.
 struct s_havok_multisphere_triangle_corners
 {
 	char field_0[0x10];
@@ -18,11 +21,11 @@ class c_havok_multisphere_triangle_agent : public c_shape_pair_queries
 {
 public:
 	float terms[4];
-	// eight indices that start out unset
+	// Each of the eight slots holds a contact ID or 0xffff if the sphere has no contact.
 	unsigned short indices[8];
 
-	__forceinline c_havok_multisphere_triangle_agent(s_havok_multisphere_triangle_corners const **triangle, long arg_3) :
-		c_shape_pair_queries(arg_3)
+	__forceinline c_havok_multisphere_triangle_agent(s_havok_multisphere_triangle_corners const **triangle, long manager) :
+		c_shape_pair_queries(manager)
 	{
 		for (int i = 0; i < 8; i++)
 		{
@@ -53,12 +56,12 @@ protected:
 	}
 };
 
-// the same with the two shapes the other way round
+// This agent handles pairs with the triangle first.
 class c_havok_triangle_multisphere_agent : public c_havok_multisphere_triangle_agent
 {
 public:
-	__forceinline c_havok_triangle_multisphere_agent(s_havok_multisphere_triangle_corners const **triangle, long arg_3) :
-		c_havok_multisphere_triangle_agent(triangle, arg_3)
+	__forceinline c_havok_triangle_multisphere_agent(s_havok_multisphere_triangle_corners const **triangle, long manager) :
+		c_havok_multisphere_triangle_agent(triangle, manager)
 	{
 	}
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector);

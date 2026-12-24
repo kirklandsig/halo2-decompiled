@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): setting an object's value at +8, as
-// a free function.
+// This callback copies the first field of a shape description into the
+// shape's user value at offset 8.
 
 struct c_havok_shape_user_value
 {
@@ -10,7 +10,6 @@ struct c_havok_shape_user_value
 	void havok_shape_set_user_value(long const *value);
 };
 
-// Sets the shape user value from the first field of its description.
 // @retail 0x2fe250
 void __cdecl havok_shape_apply_user_value(c_havok_shape_user_value *object, long const *value)
 {

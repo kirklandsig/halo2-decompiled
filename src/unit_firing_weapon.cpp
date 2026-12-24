@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
-/* UNIT_FIRING_WEAPON.CPP: the weapon a unit fires: the weapon of the vehicle it
-   drives, else its own (an outside function firing position
-   evaluators call) */
+/* Finds the weapon a unit fires: that of the vehicle whose gunner it is, else its own. The scoring of firing
+   positions uses it for the range of the riders' weapons. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,7 +8,9 @@
 
 long __stdcall unit_find_usable_weapon(long object_index, long *holder_index);
 
-// Returns the weapon of a vehicle the unit drives if available, otherwise the weapon the unit holds.
+// Returns the weapon of the parent if that is a biped or a vehicle (types 0 and 1) and the unit is its
+// gunner, which driver_index holds here. Otherwise, or if no weapon is found there, returns the weapon the
+// unit holds.
 // @retail 0xe5280
 long unit_find_controlled_weapon(long unit_index)
 {

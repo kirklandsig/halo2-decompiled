@@ -1,11 +1,12 @@
 // @flags /O2 /Ob1 /Gr
-/* RECORD_POOL_PREVIOUS.CPP: walking a data array backwards (record_pool_next_used's
-   counterpart, used by the user interface lists) */
+/* Steps backwards through the records of a pool, the counterpart of record_pool_next_used in
+   record_pool.cpp. */
 
 #include "base_definitions.h"
 #include "data_array.h"
 
-// Returns the last record in use before the given one, or the last of all, or -1.
+// Returns the datum index of the last record in use before the given one, or the last of all for -1. Returns
+// -1 if there is none; the loop then also reads the place in front of the first record, with the same result.
 // @retail 0x16bcc0
 long record_pool_previous_used(s_record_pool *data, long datum_index)
 {

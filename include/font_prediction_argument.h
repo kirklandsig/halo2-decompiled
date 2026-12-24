@@ -1,3 +1,5 @@
+/* The type of the arguments of font_cache_predict_character. It is a structure around a long to match the
+   original's code. */
 #ifndef FONT_PREDICTION_ARGUMENT_H
 #define FONT_PREDICTION_ARGUMENT_H
 

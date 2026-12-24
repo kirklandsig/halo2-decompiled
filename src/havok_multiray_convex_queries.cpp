@@ -1,9 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a query of a shape made of rays
-// against a convex shape: each ray taken into the convex shape's frame and
-// cast against it, and each hit passed on in world space; and queries between
-// the two sides of a pair passed on to the function that runs them, with the
-// sides changed.
+// These queries cast a multiray shape against a convex shape without keeping an agent.
+// Both body orders share the same ray tests.
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
 #include "havok_reversed_cast.h"
@@ -13,14 +10,12 @@ void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *in
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
-// three axes and a position (0x2da4d0)
 struct c_query_transform
 {
 	__m128 axes[3];
 	__m128 position;
 	void inverse_product(const c_query_transform *a, const c_query_transform *b);
 
-	// a point placed by the transform
 	__m128 apply(__m128 const &p) const
 	{
 		__m128 z = _mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(p, p, 0xaa)), position);
@@ -29,7 +24,6 @@ struct c_query_transform
 		return _mm_add_ps(_mm_add_ps(x, y), z);
 	}
 
-	// a direction turned by the transform
 	__m128 rotate(__m128 const &d) const
 	{
 		__m128 z = _mm_mul_ps(axes[2], _mm_shuffle_ps(d, d, 0xaa));
@@ -39,7 +33,6 @@ struct c_query_transform
 	}
 };
 
-// where a body sits: two vectors, then its transform
 struct s_havok_multiray_query_placement
 {
 	__m128 field_0;
@@ -47,14 +40,13 @@ struct s_havok_multiray_query_placement
 	c_query_transform transform;
 };
 
-// a ray: its two ends, its length in the first end's fourth lane
+// The fourth component of the starting point holds the ray length.
 struct s_havok_multiray_query_ray
 {
 	__m128 from;
 	__m128 to;
 };
 
-// a shape made of rays
 struct s_havok_multiray_query_shape
 {
 	char unknown0[0x10];
@@ -62,7 +54,7 @@ struct s_havok_multiray_query_shape
 	long ray_count;
 };
 
-// a ray as a convex shape takes it
+// The convex shape takes both endpoints in its local frame.
 struct s_havok_multiray_query_cast_input
 {
 	__m128 from;
@@ -71,7 +63,6 @@ struct s_havok_multiray_query_cast_input
 	long filter;
 };
 
-// what a ray cast found: the normal, and how far along the ray
 struct s_havok_multiray_query_cast_output
 {
 	__m128 normal;
@@ -79,7 +70,7 @@ struct s_havok_multiray_query_cast_output
 	float fraction;
 };
 
-// whether a ray hit, given back through a hidden pointer
+// The cast returns the hit flag through a hidden result pointer.
 class c_havok_multiray_query_ray_hit
 {
 public:
@@ -111,8 +102,8 @@ struct s_havok_multiray_query_body
 	s_havok_multiray_query_body const *parent;
 };
 
-// a hit in world space: its point, with its distance in the fourth lane, its
-// normal, and the two sides
+// The point and normal use world coordinates. The fourth point component holds the signed
+// distance from the ray end, which is negative for a hit before the end.
 struct s_havok_multiray_query_contact
 {
 	__m128 point;
@@ -128,7 +119,7 @@ public:
 	virtual void add_hit(s_havok_multiray_query_contact const *hit) {}
 };
 
-// Casts each ray of a shape against a convex shape and passes on the hits without keeping an agent.
+// The collector receives one contact per ray that hits the convex shape.
 // @retail 0x2f8c20
 void __cdecl havok_multiray_convex_closest_points(void const *a_, void const *b_, void const *input, void *collector_)
 {
@@ -169,7 +160,7 @@ void __cdecl havok_multiray_convex_closest_points(void const *a_, void const *b_
 	havok_timer_try_append("Et");
 }
 
-// the query with the two sides the other way round, its hits passed on as seen from the other side
+// The collector flips each hit back into the caller's body order.
 // @retail 0x2f8e90
 void __cdecl havok_convex_multiray_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
@@ -177,8 +168,7 @@ void __cdecl havok_convex_multiray_closest_points(void const *a, void const *b, 
 	havok_multiray_convex_closest_points(b, a, input, &flipped);
 }
 
-// the query with the two sides the other way round: its direction turned
-// around, and each collector wrapped in one that turns its results back
+// Swapping the bodies reverses the cast direction. Both collectors convert hits back to the original order.
 // @retail 0x2f8ef0
 void __cdecl havok_convex_multiray_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {

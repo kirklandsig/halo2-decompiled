@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNIT_SCRIPT_QUERIES.CPP: whether a point is within a cone around a unit's
-   facing, seen from its head (units.cpp; an outside function script
-   functions need) */
+/* Two questions about units, asked by scripts and by the game's own rules: whether a unit looks toward a
+   point, and whether it carries a weapon of a given kind. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,7 +8,7 @@
 #include "object_markers.h"
 #include <math.h>
 
-/* the unit's facing vector (+0x18c) */
+/* the direction the unit looks in */
 struct s_unit_facing_view
 {
 	byte unknown000[0x18c];
@@ -24,7 +23,8 @@ struct s_unit_facing_header_view
 
 real vector3f_normalize_get_length(vector3f *v);
 
-// Tests whether a point lies in the cone extending from the head along the unit facing direction.
+// Tells whether a point lies less than an angle (in radians) away from the direction the unit looks in, seen
+// from its head (marker 0x4000095). Whether something is in the way is not tested.
 // @retail 0xcc2b0
 bool unit_is_facing_point(long unit_index, point3f const *point, real angle)
 {
@@ -49,7 +49,7 @@ bool unit_is_facing_point(long unit_index, point3f const *point, real angle)
 	return result;
 }
 
-/* the unit's weapons (+0x218) and a weapon's definition */
+/* the unit's four weapon slots */
 struct s_unit_weapon_slots_view
 {
 	byte unknown000[0x218];
@@ -67,7 +67,7 @@ struct s_unit_inventory_object_header
 	void *object;
 };
 
-/* whether a unit holds a weapon of the given definition */
+/* whether a unit carries a weapon of the given definition in any of its slots, in hand or not */
 // @retail 0xcd5c0
 bool unit_has_weapon_definition(long unit_index, long definition_index)
 {

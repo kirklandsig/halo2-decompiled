@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): three words read from the object at
-// +0x30, and a zero.
+// The first hull vertex comes from the first lane of each coordinate row and has a zero fourth
+// component. Support and indexed queries use the same blocks and encode the vertex index instead.
 
 #include "convex_hull_shape.h"
 
@@ -54,8 +54,7 @@ public:
 	void havok_hull_get_support_vertex(__m128 const *direction, __m128 *support) const;
 	void havok_hull_gather_indexed_vertices(unsigned short const *indices, int count, __m128 *vertices) const;
 
-	// a vertex by index, with its index in the fourth term tagged with the
-	// bits of 0.5
+	// The fourth component combines the vertex index with the bit pattern of 0.5.
 	void fetch_vertex(int index, __m128 *const &vertex) const
 	{
 		s_havok_support_vertex_block const *block = &blocks[index >> 2];

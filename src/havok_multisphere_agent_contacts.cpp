@@ -1,8 +1,8 @@
 // @flags /O2 /GL- /GX
-// Each child agent queries a temporary sphere at its world-space centre.
+// Each child agent collects contacts for a temporary sphere placed at its world centre.
 #include "havok_multisphere_query.h"
 
-// Collects the contacts of each sphere through the agent kept for it.
+// The entry selects the sphere, but the child key counts down as the entries advance.
 // @retail 0x2e7dc0
 void c_havok_multisphere_agent::havok_multisphere_agent_collect_contacts(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
 {

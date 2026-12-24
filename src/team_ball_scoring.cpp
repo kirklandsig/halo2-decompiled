@@ -1,3 +1,9 @@
+// @flags /O2 /arch:SSE /Gr
+/* The rules of the ball game (Oddball) for its balls: placing them at their home markers, bringing back those
+   left lying too long, and the points for the player who holds one. game_engine_defaults.cpp has the other
+   rules of this mode. The balls are kept in the list of objective items under the team numbers 0 to 2, so
+   team is the index of a ball in this file. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "multiplayer_mode_classes.h"
@@ -5,27 +11,19 @@
 #include "game_engine_events.h"
 #include "engine_object_definition.h"
 
-// @flags /O2 /arch:SSE /Gr
-
-/* TEAM_BALL_SCORING.CPP: the game engine whose vtable is at 0x45c7a8 (the second
-   engine object at g_ball_possession_engine_object): its slots 30..50, which multiplayer_mode_classes.h numbers
-   v0..v20 (its slots 0..28 are c_game_engine_derived's v22..v50 in
-   game_engine_defaults.cpp), and the helpers they use. The engine keeps up to three
-   marker indices in its state (g_oddball_game_state, defined by game_engine_defaults.cpp). */
-
 struct s_game_engine_data;
 extern s_game_engine_data *g_oddball_game_state;
 
-/* the engine's state, as these functions read it */
+/* the state of the ball game, with the values of up to three balls */
 struct s_oddball_state
 {
 	byte unknown00[0xc];
-	long markers[3];
-	/* each team's countdown to its next point while a player holds its
-	   item, and the points counted so far in this hold */
+	long markers[3]; /* the home markers, or NONE */
+	/* the ticks until the player who holds the ball gets the next point, or NONE while nobody holds it, and
+	   the points of this player since the ball was picked up */
 	char point_timers[3];
 	char point_tallies[3];
-	/* how long each team's item has been away from home */
+	/* how long the ball has been lying away from its home marker */
 	short ticks_away[3];
 };
 
@@ -33,15 +31,13 @@ long player_find_unit_item_of_type(long player_index, long type);
 bool game_engine_is_team_game();
 void game_results_add_player_counter(long player_index, bool by_team, long counter, long delta);
 
-/* the engine object (g_ball_possession_engine_object; the engine pointer array at g_kill_scoring_mode_engine
-   points at it) */
 c_ball_possession_engine g_ball_possession_engine_object;
-/* the engine pointer that start-up (0x378500) copies into g_game_engine_table */
+/* the pointer that is copied into g_game_engine_table when the game starts */
 c_game_engine *g_ball_possession_mode_engine = &g_ball_possession_engine_object;
 
 __declspec(noinline) bool oddball_get_home_position(point3f *position, long index);
 
-// Checks for a ball home marker and copies its position if requested.
+// Tells whether a ball has a home marker, and copies the marker's position if position is given.
 // @retail 0x2bc1b0
 bool oddball_get_home_position(point3f *position, long index)
 {
@@ -61,6 +57,9 @@ bool oddball_get_home_position(point3f *position, long index)
 	return marker_found_flag;
 }
 
+// A player was killed: the killer, the victim and whether it was a betrayal. Gives the killer statistic 0x1a
+// for killing a player who holds a ball and 0x19 for holding a ball during the kill. Betrayals and suicides
+// do not count.
 // @retail 0x2bcc10
 void c_ball_possession_engine::v0(long player_index, long other_player_index, bool flag, long)
 {
@@ -74,6 +73,8 @@ void c_ball_possession_engine::v0(long player_index, long other_player_index, bo
 	}
 }
 
+// Tells whether a player who holds a ball gets a bonus from the options of the game: 1 camouflage, 2 more
+// damage, 3 less damage taken. The general rules decide for the others.
 // @retail 0x2bcc90
 bool c_ball_possession_engine::v5(long player_index, long type)
 {
@@ -93,6 +94,8 @@ bool c_ball_possession_engine::v5(long player_index, long type)
 	return result;
 }
 
+// Chooses the status message of a player: 0xe for one who holds a ball, or NONE. Sets b to let the general
+// messages come first.
 // @retail 0x2bcd20
 long c_ball_possession_engine::v7(long player_index, byte *b)
 {
@@ -109,7 +112,7 @@ struct s_spawn_influence_list;
 s_team_entry *game_engine_find_team_entry(short team);
 void game_engine_return_objective(point3f const *point, long object_index);
 
-// Returns the team ball to the position of its home marker.
+// Moves a ball back to its home marker.
 // @retail 0x2bc340
 void oddball_return_ball_home(long team)
 {
@@ -136,7 +139,7 @@ struct s_oddball_spawn_placement
 	byte field_28[0xc4 - 0x28];
 };
 
-/* creates the team's item at its marker and sends the event for it */
+/* Creates a ball at its home marker, adds it to the objective items and sends event 4 (subtype 1). */
 // @retail 0x2bc1f0
 void oddball_spawn_ball(long team)
 {
@@ -176,6 +179,7 @@ struct s_oddball_position_view
 	point3f position;
 };
 
+// Adds two influences on the choice of spawn points, of types 6 and 5, around each ball of the game.
 // @retail 0x2bcd50
 void c_ball_possession_engine::v2(long unused, long list_pointer)
 {
@@ -203,7 +207,7 @@ bool item_is_below_kill_plane(long item_index);
 void game_results_record_objective_holder(long player_index, long value14, long value10);
 void oddball_award_carrier_point(long player_index);
 
-/* a team's item, as these functions read it (game_engine_find_team_entry's entries) */
+/* a ball in the list of objective items; player_index is the player who holds it, or NONE */
 struct s_oddball_team_entry
 {
 	long object_index;
@@ -212,7 +216,7 @@ struct s_oddball_team_entry
 	long player_index;
 };
 
-/* an item object, as oddball_update_ball reads it */
+/* the ball as an object, as oddball_update_ball reads it */
 struct s_oddball_return_view
 {
 	long definition_index;
@@ -223,15 +227,11 @@ struct s_oddball_return_view
 	byte item_flags;
 };
 
-/* updates a team's item each tick: how long it has been away from home, its
-   return home once it has waited too long, and the points of the player
-   holding it */
-// The state global is read at each use (retail reloads it after every call that can move it and
-// keeps no pointer across them), and the countdown is decremented through a pointer to its element
-// while the NONE test reads the field itself: retail loads the timer, decrements a copy of it in a
-// second register and tests that value copied back (`mov cl, al; dec cl; mov al, cl; test al, al`).
-// The timer's reset also goes through a pointer to its element, which keeps the reset's store ahead
-// of the tally's load as in retail.
+/* Updates a ball in every tick. A ball that lies away from its home for 40 seconds or falls below the kill
+   plane goes back there, with event 4 (subtype 4). The player who holds it gets a point each second, and
+   every fifth point in a row sends event 4 (subtype 5). Statistic 0x17 counts the points here and once more
+   in oddball_award_carrier_point. The state is read again at each use, and the timer is changed through
+   pointers, to match the original's code. */
 // @retail 0x2bc990
 void __stdcall oddball_update_ball(long team)
 {
@@ -257,7 +257,7 @@ void __stdcall oddball_update_ball(long team)
 			((s_oddball_state *)g_oddball_game_state)->ticks_away[team] = 0;
 		}
 
-		/* the item's object, read again for its definition */
+		/* The object is read a second time to match the original's code. */
 		s_oddball_return_view *current = (s_oddball_return_view *)((s_oddball_object_header *)g_object_headers->data)[entry->object_index & 0xffff].object;
 		byte *definition = g_tag_instances[current->definition_index & 0xffff].bytes;
 
@@ -304,7 +304,8 @@ void __stdcall oddball_update_ball(long team)
 	}
 }
 
-// Tries to award one point to the carrier and announces points remaining when the score changes.
+// Gives one point to the player who holds a ball while a round is running. If the score changed, the players
+// may hear how many points are left to win.
 // @retail 0x2bce70
 void oddball_award_carrier_point(long player_index)
 {

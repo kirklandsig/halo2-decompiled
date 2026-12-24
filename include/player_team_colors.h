@@ -1,12 +1,13 @@
+/* The colors of teams and players (src/player_team_colors.cpp). */
+
 #ifndef PLAYER_TEAM_COLORS_H
 #define PLAYER_TEAM_COLORS_H
-/* PLAYER_TEAM_COLORS.H: a player's colours (src/player_team_colors.cpp) */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-/* the appearance of a player (at +0x84 of a player): four colour indices
-   first */
+/* the appearance of a player (at +0x84 of a player record). colors are four indices for
+   player_color_from_index */
 struct s_player_appearance
 {
 	char colors[4];

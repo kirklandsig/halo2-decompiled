@@ -1,4 +1,4 @@
-/* OBJECT_ITERATOR.H: the iterator over the object table (object_iterator_new, object_advance_walk) */
+/* The walk over all objects: object_iterator_new starts it, object_advance_walk returns the next object. */
 
 #ifndef OBJECT_ITERATOR_H
 #define OBJECT_ITERATOR_H
@@ -7,6 +7,9 @@
 
 struct s_object;
 
+/* The state of a walk. It returns objects whose type has its bit in type_mask (1 << type; a mask of 0 stands
+   for all types) and whose header has all the given flags. index is the next header to look at, object_index
+   the object returned last. */
 struct s_object_table_cursor
 {
 	dword type_mask;

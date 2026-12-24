@@ -1,15 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* FLAGS_WRITER.CPP: the writer of optional fields (include/flags_writer.h):
-   each field is preceded by a bit saying whether it follows, and a field
-   that was discarded or no longer fits is rewound */
+/* The writer of optional fields (include/flags_writer.h). The network updates of objects, units, players and
+   the game engines use it to fill a packet with as many of their changed fields as fit. */
 
 #include "base_definitions.h"
 #include "bitstream.h"
 #include "flags_writer.h"
 
-
-/* starts a field: marks the stream's position and writes the field's bit,
-   set when the field was requested; returns whether the field follows */
+/* Starts a field and saves the stream's position before it. If the field was requested this writes its bit,
+   1, and returns true, and the caller then writes the field. flags_writer_end must follow in both cases. */
 // @retail 0xb56e0
 bool flags_writer_begin(s_flags_writer *writer, long index, char const *name)
 {
@@ -29,8 +27,9 @@ bool flags_writer_begin(s_flags_writer *writer, long index, char const *name)
 	return flag_slot_requested;
 }
 
-/* ends the current field: rewinds it when it was discarded or the stream
-   no longer has room for the bits reserved, and reserves one bit less */
+/* Ends the current field. If the caller gave it up, or the stream has less room left than the reserve, the
+   stream goes back to the position before the field. A field that is not written leaves its bit at 0, by
+   moving the stream on by one bit. */
 // @retail 0xb5760
 void flags_writer_end(s_flags_writer *writer)
 {

@@ -1,21 +1,18 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the contacts of a shape of several
-// spheres with a triangle: the triangle's corners and the spheres' centres
-// taken into the world, and each sphere close enough to the triangle passed
-// to the collector as a contact. The query is marked in the timing stream.
+// The multisphere agent reports a point on the rounded triangle for each sphere within tolerance.
+// It measures distances in world space using the triangle terms cached at creation.
+
 #include "havok_multisphere_triangle.h"
 #include "havok_timer_marks.h"
 #include "havok_triangle_distance.h"
 
-// three axes and a position (0x2da4d0)
 struct c_query_transform
 {
 	__m128 axes[3];
 	__m128 position;
 };
 
-// count points taken out of a transform's frame, one after another (each as
-// 0x2da610 does it, inlined here)
+// This applies the same local-to-world transformation as c_transformed_point::transform.
 __forceinline void __cdecl havok_multisphere_closest_place_points(c_query_transform const *m, __m128 *out, __m128 const *point, int count)
 {
 	while (--count >= 0)
@@ -30,7 +27,6 @@ __forceinline void __cdecl havok_multisphere_closest_place_points(c_query_transf
 	}
 }
 
-// where a body sits: two vectors, then its transform
 struct s_havok_multisphere_closest_placement
 {
 	__m128 field_0;
@@ -38,7 +34,6 @@ struct s_havok_multisphere_closest_placement
 	c_query_transform transform;
 };
 
-// a triangle with a radius
 struct s_havok_multisphere_closest_triangle
 {
 	void const *table;
@@ -48,7 +43,7 @@ struct s_havok_multisphere_closest_triangle
 	__m128 corners[3];
 };
 
-// spheres, each a centre with its radius in the fourth lane
+// The fourth component of each centre vector holds the sphere's radius.
 struct s_havok_multisphere_closest_shape
 {
 	void const *table;
@@ -58,8 +53,7 @@ struct s_havok_multisphere_closest_shape
 	__m128 spheres[8];
 };
 
-// one side of a query: a shape, the key of the part concerned, where it sits,
-// and the side it is a part of
+// The key identifies the part of the parent body used in this query.
 struct s_havok_multisphere_closest_body
 {
 	void const *shape;
@@ -75,8 +69,7 @@ struct s_havok_multisphere_closest_input
 	float tolerance;
 };
 
-// a contact: its point, with the separation in the fourth lane, its normal,
-// and the two sides
+// The fourth component of the contact point holds the signed separation. Overlap makes it negative.
 struct s_havok_multisphere_closest_contact
 {
 	__m128 point;
@@ -85,7 +78,6 @@ struct s_havok_multisphere_closest_contact
 	void const *b;
 };
 
-// takes the contacts a query finds
 class c_havok_multisphere_closest_collector
 {
 public:
@@ -93,8 +85,8 @@ public:
 	virtual void add_contact(s_havok_multisphere_closest_contact const *contact) {}
 };
 
-// an agent holding the terms that solve for a point's weights in the
-// triangle's plane (havok_triangle_prepare_barycentric_terms)
+// The query reports every sphere whose surface separation is below tolerance. The timer
+// covers both the transforms and the distance tests.
 // @retail 0x2f7f10
 void c_havok_multisphere_triangle_agent::get_closest_points(void const *a, void const *b, void const *input, void *collector)
 {

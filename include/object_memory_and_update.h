@@ -1,4 +1,4 @@
-/* OBJECT_MEMORY_AND_UPDATE.H: object flag setters of the script functions */
+/* The functions by which scripts set an object's flags: its shadow, fading, lighting and place in the map. */
 
 #ifndef OBJECT_MEMORY_AND_UPDATE_H
 #define OBJECT_MEMORY_AND_UPDATE_H

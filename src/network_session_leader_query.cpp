@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* NETWORK_SESSION_LEADER_QUERY.CPP: the current and the other session (the session
-   manager's session_a and session_b) as the menus query them */
+/* The menus check who leads the party and read the members and players of a session.
+   The party leader and the machine hosting the session can be different members. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -13,16 +13,17 @@ struct s_network_session_membership;
 
 #define SESSION_STATE_IS_LIVE(state) ((state) > 2 && (state) <= 8)
 
-PRIVATE __forceinline bool network_session_is_led_locally(const c_network_game_session *arg_0)
+PRIVATE __forceinline bool network_session_is_led_locally(const c_network_game_session *session)
 {
-	bool local_0 = false;
-	long local_1 = arg_0->state;
-	if (local_1 && SESSION_STATE_IS_LIVE(local_1))
-		local_0 = arg_0->current_member == arg_0->leader_index;
-	return local_0;
+	bool is_leader = false;
+	long session_state = session->state;
+	// The extra test for a nonzero state matches the original's code.
+	if (session_state && SESSION_STATE_IS_LIVE(session_state))
+		is_leader = session->current_member == session->leader_index;
+	return is_leader;
 }
 
-// Tells whether this machine leads the party's session.
+// Leadership here always refers to the party, even while a match is in progress.
 // @retail 0x592f0
 bool network_session_manager_is_leader(void)
 {
@@ -32,7 +33,7 @@ bool network_session_manager_is_leader(void)
 	return result;
 }
 
-// Returns the session's members and players, with the indices of this machine and of the host.
+// The returned block belongs to the session. The optional outputs give the local and host indices.
 // @retail 0x5a680
 s_network_session_membership *network_session_get_membership_block(c_network_game_session *session, long *current_member, long *member_index)
 {

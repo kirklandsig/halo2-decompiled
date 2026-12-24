@@ -1,7 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): removing a listener from an entity's
-// listener array; its entry is cleared (the array squeezes out cleared
-// entries later), or the entry before the array when it is not there.
+// These routines detach a contact observer and copy the current entity settings into a description.
 #include "havok_world_object_descriptions.h"
 
 class c_havok_entity_observer;
@@ -31,13 +29,14 @@ struct s_havok_entity_observer_view
 	s_havok_entity_observer_array listeners;
 };
 
-// the declaration game code calls (include/havok_components.h)
 class c_physics_body_island_view
 {
 public:
 	void entity_observer_detach(c_havok_entity_observer *listener);
 };
 
+// Detachment clears the slot in place. The caller must supply a registered observer.
+// A failed lookup returns -1, so the original code writes just before the array.
 // @retail 0x30bd50
 void c_physics_body_island_view::entity_observer_detach(c_havok_entity_observer *listener)
 {
@@ -46,7 +45,7 @@ void c_physics_body_island_view::entity_observer_detach(c_havok_entity_observer 
 	listeners.data[index] = 0;
 }
 
-// fills the description from the object, with the byte and the word it adds
+// The entity adds its material kind and contact delay in ticks to the world object description.
 // @retail 0x30bd90
 void c_havok_entity_configuration::havok_entity_get_description(s_havok_entity_description *description) const
 {

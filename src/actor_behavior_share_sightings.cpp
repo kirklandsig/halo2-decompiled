@@ -1,11 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
+/* The share sightings behavior (type 0x25): actors that search for the same target wait for each other in a
+   joint and leave it with the newest sighting and search direction that any of them had. */
+
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_joint_behaviors.h"
 #include "data_array.h"
 
-/* slot type 0x25 */
-
+/* what the behavior keeps in its slot; element_index is the index of the joint */
 struct s_slot_25
 {
 	s_slot_header header;
@@ -17,7 +19,7 @@ struct s_slot_25
 	byte unknown1e[0x40 - 0x1e];
 };
 
-/* where a prop was seen (0x18 bytes) */
+/* where to search for a prop: mode 0 near its last known position, mode 1 at a chosen point */
 struct s_prop_sighting
 {
 	short search_mode;
@@ -25,7 +27,7 @@ struct s_prop_sighting
 	dword unknown4[5];
 };
 
-/* the prop's view as slot type 0x25 reads it */
+/* the part of a prop's tracking view that this behavior reads */
 struct s_prop_view_25
 {
 	byte unknown00[0xc];
@@ -44,7 +46,8 @@ struct s_joint_participant_25
 	real score;
 };
 
-/* an element of g_joint_states (a joint) as slot type 0x25 uses it */
+/* A joint (an element of g_joint_states) as this behavior uses it. A participant with status 0 has not
+   answered its invitation yet. The two times are -1 until someone supplies a sighting or a direction. */
 struct s_shared_sighting_joint
 {
 	short salt;
@@ -70,9 +73,9 @@ bool clump_can_announce_search(long prop_index, long actor_index, long clump_ind
 
 static __forceinline long real_to_long(real value);
 
-// runs the slot 0x25 handler: it looks for the joint the actor's prop belongs to,
-// joins the slot's entries to it (declining the ones that do not match), allocates a
-// joint when there is none, and gives the slot a random number of frames.
+// Accepts the first invitation about the actor's target and declines the others, or starts a joint when there
+// is none, and returns the index of the joint. What the actor knows goes into the joint where it is newer.
+// The actor draws up to three seconds that it stays after the exchange is complete.
 // @retail 0x1b6120
 long __stdcall actor_behavior_share_sightings_join(long actor_index, s_slot *slot)
 {
@@ -158,10 +161,11 @@ long __stdcall actor_behavior_share_sightings_join(long actor_index, s_slot *slo
 	}
 	return joint_index;
 }
+
 short __stdcall actor_behavior_share_sightings_invite(long actor_index, long leader_index, long a, long b);
 short actor_behavior_find_level(long owner_index, short type);
 
-/* the state of slot type 0x22 another actor has */
+/* what the target search group (type 0x22) of another actor keeps in its slot */
 struct s_slot_22
 {
 	s_slot_header header;
@@ -170,7 +174,7 @@ struct s_slot_22
 	byte unknown1c[0x40 - 0x1c];
 };
 
-/* the elements of g_props (0xc4 bytes) as slot type 0x25 reads them */
+/* the part of a prop (an element of g_props) that this behavior uses */
 struct s_prop_search_callout_view
 {
 	byte unknown00[0x33];
@@ -183,7 +187,9 @@ inline s_prop_search_callout_view *prop_get_search_callout_view(long index)
 	return (s_prop_search_callout_view *)(g_props->data + (index & 0xffff) * sizeof(s_prop_search_callout_view));
 }
 
-// Waits for invited actors or a timeout and copies the latest group report to the actor when done.
+// Waits until no invited actor is left to answer, or for ten seconds, and then gives the actor the newest
+// sighting and direction of the joint. The others leave after their own delays. receives_updates is read from
+// this actor and not from the invited one, as in the original.
 // @retail 0x1b6450
 short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -272,7 +278,7 @@ short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot
 	return result;
 }
 
-/* invites the clump members whose slot 0x22 is at the actor's prop */
+// Invites the clump members that search for the same object (group 0x22) and returns how many there are.
 // @retail 0x1b6740
 short __stdcall actor_behavior_share_sightings_invite(long actor_index, long leader_index, long a, long b)
 {
@@ -315,14 +321,15 @@ short __stdcall actor_behavior_share_sightings_invite(long actor_index, long lea
 	}
 	return (short)count;
 }
-// Requests that the actor hold fire while sharing target information.
+
+// Has the actor lower its weapon while it waits.
 // @retail 0x1b6880
 void __stdcall actor_behavior_share_sightings_control(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
 	actor_get(actor_index)->wants_weapon_lowered = true;
 }
 
-// Clears the shared target when the corresponding object goes away.
+// Clears the shared target when that object is deleted.
 // @retail 0x1b68b0
 void __stdcall actor_behavior_share_sightings_release(long actor_index, s_slot *slot, long index)
 {
@@ -333,7 +340,8 @@ void __stdcall actor_behavior_share_sightings_release(long actor_index, s_slot *
 		element->target.partner_or_object_index = NONE;
 }
 
-// Clears the shared target on a location reset if the sighting refers to a specific point.
+// Clears the shared target when the locations stored for the current level geometry are cleared, if the joint
+// searches at a chosen point.
 // @retail 0x1b68f0
 void __stdcall actor_behavior_share_sightings_reset(long actor_index, s_slot *slot)
 {
@@ -344,6 +352,7 @@ void __stdcall actor_behavior_share_sightings_reset(long actor_index, s_slot *sl
 		element->target.partner_or_object_index = NONE;
 }
 
+/* a joint of two to ten actors, whose invitations expire after 150 seconds */
 s_slot_handler_2x g_actor_behavior_share_sightings =
 {
 	{

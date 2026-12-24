@@ -1,4 +1,6 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
+// The screen effects that scripts and cutscenes start: fades, a blur of the near and far parts of the view,
+// color changes and a fade from a saved picture of the screen. Most move from one value to another over time.
 #include "base_definitions.h"
 #include <string.h>
 #include "crc.h"
@@ -37,7 +39,9 @@ void timed_effect_initialize(void)
 	}
 }
 
-// Sets a focus distance and starts two blur amounts, each going from one value to another over its time.
+// Starts the depth blur. a is the distance that parts the near layer from the far one, at least 0. The near
+// blur goes from b to c in d seconds, the far blur from e to f in g seconds. A negative time leaves that blur
+// as it is.
 // @retail 0x1fc30
 void timed_effect_start_depth_blur(real a, real b, real c, real d, real e, real f, real g)
 {
@@ -67,7 +71,7 @@ void timed_effect_start_depth_blur(real a, real b, real c, real d, real e, real 
 	}
 }
 
-// Clears all timed effects and lets the screen copy they use be released.
+// Clears all timed effects and lets the screen copy they use (render target 18) be released.
 // @retail 0x1fcd0
 void timed_effect_reset(void)
 {
@@ -90,7 +94,7 @@ void timed_effect_finish_screen_capture(void)
 		g_timed_effect_globals->is_capture_requested = 0;
 }
 
-// Keeps a bitmap tag of the right type, with bitmaps in it, for the timed effect and turns it on.
+// Sets the bitmap of the effect and turns it on. A tag that is not of type 2 or holds no bitmaps is ignored.
 // @retail 0x204b0
 void timed_effect_set_bitmap(long tag_index)
 {
@@ -120,13 +124,16 @@ PRIVATE inline void timed_effect_interpolate_clamped(real a, real b, real t, rea
     *result = PIN((1.0f - t) * a + t * b, 0.0f, 1.0f);
 }
 
+// Replaces black with green.
 PRIVATE inline void timed_effect_point_fallback(point3f *point)
 {
     if (memcmp(point, g_color_rgb_black, sizeof(point3f)) == 0)
         *point = *g_color_rgb_green;
 }
 
-// Works out every timed effect for the current time and returns the state, or the argument if none is on.
+// Works out every effect for the time of the frame and returns the state, or the argument if the effects
+// are off. With more than one player view the single view strength is always 0. The depth blur is switched
+// off and cleared once both of its targets are 0 and their times have passed.
 // @retail 0x1fd20
 s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
 {
@@ -174,14 +181,14 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
             if (globals->far_blur_end_time != globals->far_blur_start_time)
                 fraction3 = (real)PIN((g_frame_parameters.time - globals->far_blur_start_time) / (globals->far_blur_end_time - globals->far_blur_start_time), 0.0, 1.0);
 
-            real v1 = (1.0f - fraction2) * globals->initial_near_blur + globals->target_near_blur * fraction2;
-            real v2 = (1.0f - fraction3) * globals->initial_far_blur + globals->target_far_blur * fraction3;
-            if (v1 > 0.0f || v2 > 0.0f)
+            real near_blur = (1.0f - fraction2) * globals->initial_near_blur + globals->target_near_blur * fraction2;
+            real far_blur = (1.0f - fraction3) * globals->initial_far_blur + globals->target_far_blur * fraction3;
+            if (near_blur > 0.0f || far_blur > 0.0f)
             {
                 globals->is_depth_blur_active = 1;
                 globals->depth_split_distance = globals->requested_focus_distance;
-                globals->near_blur_strength = v1;
-                globals->far_blur_strength = v2;
+                globals->near_blur_strength = near_blur;
+                globals->far_blur_strength = far_blur;
             }
         }
         else

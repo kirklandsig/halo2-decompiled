@@ -1,11 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
-// The speed math sits in the two inline helpers below, not in the body, because of the whole-program pass: a function
-// that itself declares a 16-aligned local (`__m128`) is marked before inlining, and the functions it calls then stop
-// taking arguments in ebx; the mark passes on through a callee built with /Ob1 to that callee's own callees. With the
-// `__m128` locals written in this body, havok_component_record_impact_speed (called here, an /Ob1 file) passed the mark on to 0x182b90, whose
-// fourth argument moved from ebx to the stack, and matched havok_component_record_impact_speed and havok_combine_contact_materials were lost (the earlier BLOCKED-BY
-// havok_get_contact_material). A helper's locals join this frame only after inlining: the body matches retail (frame aligned to 16 as in
-// retail, 600 of 600 bytes) and havok_get_contact_material keeps its ebx argument.
+// Deciding whether a contact is hard enough to count as an impact on a moving body, by its speed. The contact
+// speed limiter asks this and slows the body down when the answer is yes.
 #include "havok_components.h"
 
 struct s_havok_contact_alignment_test;
@@ -13,7 +8,7 @@ struct s_component_contact_pair;
 bool havok_contact_is_face_on(s_havok_contact_alignment_test *);
 void havok_component_record_impact_speed(s_component_contact_pair const *, s_havok_component *, real);
 
-/* an entity's property value written to an output slot (0 when it has no such property) */
+/* Writes the value of an entity's property, or 0 if it has no such property. */
 static __forceinline void havok_entity_property_out(hkEntity const *entity, dword key, long *out)
 {
     for (long i = 0; i < entity->m_property_count; i++)
@@ -27,7 +22,8 @@ static __forceinline void havok_entity_property_out(hkEntity const *entity, dwor
     *out = 0;
 }
 
-/* contact entity property lookup: moving entity's body index (0x2002) and opposing entity's component index (0x2001) */
+/* Looks up the moving entity's body index (property 0x2002) and the opposing entity's component index
+   (property 0x2001). Nothing reads the body index. Written this way to match the original's code. */
 struct s_contact_entity_lookup
 {
     long *moving_body_index;
@@ -41,7 +37,8 @@ struct s_contact_entity_lookup
     }
 };
 
-/* the length of a vector's first three components */
+/* The length of a vector's first three components. The vector math of this file sits in these two helpers and
+   not in the function below, to match the original's code. */
 static __forceinline void havok_vector_length3(hkVector4 const &vector, real *length)
 {
     __m128 squared = _mm_mul_ps(vector.m_quad, vector.m_quad);
@@ -51,7 +48,7 @@ static __forceinline void havok_vector_length3(hkVector4 const &vector, real *le
     _mm_store_ss(length, accumulated);
 }
 
-/* the length of the difference of two vectors (first three components) */
+/* The length of the difference of two vectors, over the first three components. */
 static __forceinline void havok_vector_distance3(hkVector4 const &a, hkVector4 const &b, real *length)
 {
     __m128 difference = _mm_sub_ps(a.m_quad, b.m_quad);
@@ -62,7 +59,12 @@ static __forceinline void havok_vector_distance3(hkVector4 const &a, hkVector4 c
     _mm_store_ss(length, sum);
 }
 
-/* decides whether a contact records an impact for the moving entity based on contact speed and object state */
+/* Tells whether the contact is an impact for the moving entity, and if so records the speed above `reduction`
+   in its component. The speed is the entity's own, or the relative one if that is lower and the opposing body
+   is not fixed (motion kind 7). It must be greater than `limit`. For a biped (object type 0 at +0xaa) whose
+   ragdoll_mode (+0x34b) is 0, the approach speed must be greater too, unless the contact is not face on. The
+   original looks up the moving entity's component a second time where the opposing one seems meant. So a
+   biped with the byte +0x3dd set never has an impact with a body that belongs to any component. */
 // @retail 0x279410
 bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pair, hkEntity *moving,
     hkEntity *opposing, real limit, real reduction, real approach)

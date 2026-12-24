@@ -1,9 +1,6 @@
-/* NETWORK_LIFECYCLE.H: the network lifecycle object at g_network_runtime_objects (0x1ea7c
-   bytes in the image, one global). Its constructor (0x815e0, src/network_lifecycle_object.cpp)
-   builds the link, the message gateway, the observer, the three sessions, the
-   simulation world, the world's watcher and the definition registry in place,
-   and its destructor (0x816f0) takes them apart; every other file reaches
-   them as members of g_network_runtime_objects. */
+/* The network and simulation share one set of objects in g_network_runtime_objects.
+   Network startup connects the link, message gateway and observer to three sessions.
+   The simulation takes its world, watcher and definition registry from this object. */
 
 #ifndef NETWORK_LIFECYCLE_H
 #define NETWORK_LIFECYCLE_H
@@ -81,15 +78,16 @@ struct s_network_message_gateway
 	s_bitstream outgoing_packet;
 };
 
-static __forceinline void network_gateway_initialize_bitstream(s_bitstream *arg_0, byte *arg_1)
+// The outgoing stream starts idle with byte alignment. The gateway sets the packet limit when it writes.
+static __forceinline void network_gateway_initialize_bitstream(s_bitstream *stream, byte *packet_storage)
 {
-	arg_0->byte_alignment = 1;
-	arg_0->size_in_bytes = 0x600;
-	arg_0->mode = 0;
-	arg_0->bit_position = 0;
-	arg_0->checkpoint_count = 0;
-	arg_0->error = false;
-	arg_0->data = arg_1;
+	stream->byte_alignment = 1;
+	stream->size_in_bytes = 0x600;
+	stream->mode = 0;
+	stream->bit_position = 0;
+	stream->checkpoint_count = 0;
+	stream->error = false;
+	stream->data = packet_storage;
 }
 
 class c_lifecycle_gateway : public s_network_message_gateway
@@ -119,14 +117,14 @@ public:
 	}
 };
 
-/* the three sessions' pointers (g_network_session_list) */
+/* The session manager reaches all three sessions through g_network_session_list. */
 struct s_network_session_list
 {
 	c_network_game_session *sessions[3];
 };
 
-/* what the link, the message table, the gateway, the observer and the
-   sessions are called by (read through g_session_message_dispatcher, src/network_startup.cpp) */
+/* Network startup points g_session_message_dispatcher at this context so the handler
+   can route messages from the gateway and connections to the sessions. */
 struct s_network_dispatch_context
 {
 	s_network_dispatch_context() : initialized(false) {}
@@ -154,15 +152,15 @@ public:
 	~c_lifecycle_session() {}
 };
 
-/* the world's watcher (vtable 0x450da0, src/simulation_entity_table.cpp), as the
-   world owner (s_simulation_world_owner) the simulation reaches it through */
+/* The simulation reads the watcher as s_simulation_world_owner to track players and machines
+   in the session. The watcher's virtual table starts at 0x450da0. */
 class c_lifecycle_watcher
 {
 public:
-	// 0x450da0 and 0x450da4: message_of_the_day_skip_retry, folded (`mov al, 1; ret 4`)
+	// The first two slots share the original code for message_of_the_day_skip_retry.
 	virtual bool slot0(long) { return true; }
 	virtual bool slot1(long) { return true; }
-	// 0x450da8: 0x843e0 (src/simulation_entity_table.cpp)
+	// The third slot always returns false.
 	virtual bool slot2(long a, long b);
 	virtual void slot3(long, long, long) {}
 	virtual void slot4(long) {}
@@ -181,8 +179,8 @@ public:
 	byte unknown10[0xc34 - 0x10];
 };
 
-/* the simulation definition registry's two tables (filled by simulation_initialize
-   through 0x82240) */
+/* simulation_initialize calls simulation_definitions_register to fill both tables.
+   The counts stay at NONE until registration finishes. */
 struct s_simulation_definition_registry
 {
 	s_simulation_definition_registry()
@@ -198,23 +196,25 @@ struct s_simulation_definition_registry
 	void *events[32];
 };
 
+/* The members occupy 0x1ea7c bytes. New connections share the link, message types, gateway
+   for out-of-band traffic and message handler at the start of this object. */
 class c_lifecycle_network
 {
 public:
 	c_lifecycle_network();
 	~c_lifecycle_network();
-	c_lifecycle_link link;                       /* +0x0: the link new connections join */
-	c_network_message_type_table collection;                    /* +0x588: the message types */
-	c_lifecycle_gateway gateway;                 /* +0xb28: what new connections send out-of-band messages through */
-	s_network_dispatch_context handler;                    /* +0x1188: the message handler new connections get */
-	s_network_observer observer;                 /* +0x11a0 */
+	c_lifecycle_link link;
+	c_network_message_type_table collection;
+	c_lifecycle_gateway gateway;
+	s_network_dispatch_context handler;
+	s_network_observer observer;
 	byte unknown60e0[8];
-	s_network_session_list session_list;         /* +0x60e8 */
+	s_network_session_list session_list;
 	byte unknown60f4[4];
-	c_lifecycle_session sessions[3];             /* +0x60f8 */
-	c_simulation_world_state world;                         /* +0x1cb20 */
-	c_lifecycle_watcher watcher;                 /* +0x1dd40 */
-	s_simulation_definition_registry registry;   /* +0x1e974 */
+	c_lifecycle_session sessions[3];
+	c_simulation_world_state world;
+	c_lifecycle_watcher watcher;
+	s_simulation_definition_registry registry;
 };
 
 typedef char lifecycle_link_size[(sizeof(c_lifecycle_link) == 0x588) ? 1 : -1];

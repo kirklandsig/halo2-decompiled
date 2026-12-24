@@ -1,14 +1,15 @@
 // @flags /O2 /GL-
+// Havok (third-party physics library): taking a contact point out of a contact constraint, and two small
+// functions that many other parts share.
 #include "havok_constraint_aggregate.h"
 #include "pair_symmetry.h"
-// Havok (third-party physics library): a function that gives back the object
-// it is passed (the constructor at 0x31bc60 calls it, and game code).
 
-// Returns the supplied object pointer without changing the object during initialization.
+// Returns the object it is given and changes nothing. s_havok_constraint_aggregate's constructor and game
+// code call it.
 // @retail 0x31bc70
-void *__fastcall havok_noop_constructor(void *arg_0)
+void *__fastcall havok_noop_constructor(void *object)
 {
-	return arg_0;
+	return object;
 }
 
 // Reports that a pair agent treats its two shapes alike by setting the result to true.
@@ -18,7 +19,7 @@ void __stdcall c_havok_pair_symmetry_query::havok_pair_agent_is_symmetric(bool *
 	*result = true;
 }
 
-// sizes that start at zero
+// The solver space that a removed point gives back, zero at first.
 struct s_havok_contact_size_reduction : s_havok_constraint_sizes
 {
 	s_havok_contact_size_reduction()
@@ -30,6 +31,11 @@ struct s_havok_contact_size_reduction : s_havok_constraint_sizes
 	}
 };
 
+// Removes the point with this id. The later properties move down by one, the points themselves do not, and
+// the ids of the later points follow. The id 0xff marks a free entry. The owner gets back the solver space of
+// one row, and also that of the row for turning friction when only one point is left. The property that moves
+// into the gap is no longer solved as a pair with the one before it (flags 0). havok_contact_build reads only
+// bit 4 of the solver flags, which makes it compute the friction radius anew.
 // @retail 0x31bc90
 void s_havok_contact_constraint_prefix::remove(unsigned short id)
 {

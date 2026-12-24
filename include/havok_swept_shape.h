@@ -1,9 +1,7 @@
+// A swept shape wraps a convex child and uses its radius. Contact queries can extend
+// the child along the body's motion over one time step.
 #ifndef HAVOK_SWEPT_SHAPE_H
 #define HAVOK_SWEPT_SHAPE_H
-// Havok (third-party physics library): an object around a child object with
-// a radius, which takes its radius from the child and keeps a distance and
-// its square, and a second distance with the square of how far it falls
-// short of the first.
 #include "counted_reference_objects.h"
 #include "havok_referenced_objects.h"
 #include <xmmintrin.h>
@@ -80,7 +78,7 @@ public:
 	virtual s_havok_swept_cast_answer find_point(void const *query, __m128 *out) const { s_havok_swept_cast_answer found = { false }; return found; }
 };
 
-// the description it is built from
+// The two distance fields specify the speed threshold and the amount to subtract from it.
 struct s_havok_swept_shape_description
 {
 	long user_value;
@@ -90,8 +88,7 @@ struct s_havok_swept_shape_description
 	float second_distance;
 };
 
-// Second copy of c_havok_shape_base on c_reference_object; can be folded into one
-// shared class later.
+// This base has the same layout as c_havok_shape_base.
 class c_havok_sweep_shape_base : public c_reference_object
 {
 public:
@@ -159,7 +156,9 @@ public:
 	virtual long slot_15() const { return -1; }
 	virtual void slot_16(long a, const s_havok_swept_ray_body *input, long c);
 
+	// Contact queries set this offset in the child's local frame.
 	__m128 sweep_offset;
+	// The two squares store the speed threshold squared and the reduced threshold squared.
 	float distance_squared;
 	float distance;
 	float second_distance;
@@ -167,8 +166,7 @@ public:
 	c_havok_sweep_radius_base *child;
 	long owner_body;
 
-	// the declaration game code calls (src/havok_swept_shape_creation.cpp)
-	c_havok_swept_shape(long arg_0, void *arg_1, float arg_2);
+	c_havok_swept_shape(long wrapped_shape, void *owner, float speed_threshold);
 	c_havok_swept_shape(s_havok_swept_shape_description const &info);
 };
 

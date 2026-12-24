@@ -1,11 +1,12 @@
-/* HS.H: the scripting system's value type, its types and the script
-   function definitions */
+/* The script interpreter uses type numbers to read values and convert arguments and results.
+   Each built-in function has a signature that tells the interpreter which evaluator to call. */
 
 #ifndef HS_H
 #define HS_H
 
 #include "base_definitions.h"
 
+/* A script value occupies one 32-bit slot. The type determines which bytes hold the value. */
 union script_value
 {
 	dword d;
@@ -20,6 +21,7 @@ enum
 	k_maximum_hs_function_parameters = 8
 };
 
+/* These numbers identify types in compiled expressions and index both axes of g_hs_type_cast_table. */
 enum e_hs_type
 {
 	_hs_type_unparsed = 0,
@@ -86,11 +88,11 @@ enum e_hs_type
 	_hs_type_scenery_name
 };
 
+/* The interpreter sets initialize on the first visit to a call and clears it when the call resumes. */
 typedef void (__stdcall *hs_evaluate_proc)(short function_index, long thread_index, bool initialize);
 
-/* a script function's definition (.rdata g_hs_sequence_signature onwards; retail sizes
-   each one to its parameters); the function table g_hs_functions_table points at one
-   per script function */
+/* The original signatures store only as many parameter types as each function takes.
+   This layout has room for up to eight. */
 struct s_hs_builtin_signature
 {
 	short return_type;
@@ -101,7 +103,7 @@ struct s_hs_builtin_signature
 	short parameter_types[k_maximum_hs_function_parameters];
 };
 
-/* the function table, defined beside hs_thread_return_value in hs_evaluation.cpp */
+/* The table in hs_evaluation.cpp starts with g_hs_sequence_signature at function index zero. */
 extern s_hs_builtin_signature *g_hs_functions_table[];
 
 inline s_hs_builtin_signature *hs_lookup_script_function(short function_index)

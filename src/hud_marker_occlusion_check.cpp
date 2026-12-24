@@ -1,8 +1,10 @@
+// @flags /O1 /Gr
+/* The HUD tests the line of sight to an onscreen marker only when an obstacle
+   could change one of its icons. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "map_marker_lists.h"
-
-// @flags /O1 /Gr
 
 struct s_marker_kind_entry
 {
@@ -19,7 +21,8 @@ struct s_marker_kinds_view
 	s_marker_kind_entry *entries;
 };
 
-/* Whether any marker uses different values for the two display states. */
+/* An icon with a normal sequence but no alternate still needs the test.
+   A blocked line of sight hides that icon. */
 // @retail 0x24e554
 bool hud_marker_has_occlusion_variant(s_marker_list const *list)
 {

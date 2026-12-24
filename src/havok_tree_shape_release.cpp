@@ -1,6 +1,5 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the destructor of a shape reference
-// that also holds a counted object, dropping one reference to it.
+// A tree shape releases its search tree here. The base destructor then releases the child collection.
 #include "havok_tree_shape.h"
 
 class c_havok_counted_tree

@@ -1,13 +1,11 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a member's ended pairs as it leaves:
-// the broad phase gives the pairs its removal ends; a member in a group hands
-// them to its group, and a fixed member has the dispatcher run them with a
-// handler that notes the groups they reach, each of which then takes its own
-// pending ended pairs.
+// The broad phase reports which overlaps end when an entity leaves the world.
+// A movable entity sends these pairs to its island. For a fixed entity, a temporary callback
+// records every affected island so each can process its own pending removals.
+
 #include "placed_query_shape.h"
 #include "pair_island_recorder.h"
 
-// a group's ended pairs waiting to be run, each a pair of words
 struct s_havok_ended_collision_pair
 {
 	long first;
@@ -16,7 +14,6 @@ struct s_havok_ended_collision_pair
 
 ELEMENTS_2D91D0(s_havok_ended_pair_batch, s_havok_ended_collision_pair);
 
-// a group: the pairs it gathers come before its own pending pairs
 class c_havok_island_pair_collector
 {
 public:
@@ -29,7 +26,6 @@ struct s_havok_island_pending_removals
 	s_havok_ended_pair_batch pending;
 };
 
-// the member's shape, and the broad phase's handle for it
 struct s_havok_broadphase_removal_body
 {
 	void *shape;
@@ -55,7 +51,7 @@ public:
 	void havok_broadphase_remove_entity(c_havok_indexed_island_entity *entity);
 };
 
-// Removes the entity from the broadphase and sends ended overlap pairs to the affected islands.
+// After callbacks run, the code reads the dispatcher again to restore its own handler.
 // @retail 0x30e140
 void c_havok_entity_remover::havok_broadphase_remove_entity(c_havok_indexed_island_entity *entity)
 {

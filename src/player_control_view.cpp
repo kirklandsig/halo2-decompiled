@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* PLAYER_CONTROL_VIEW.CPP: the per player control state (g_player_control_globals, allocated by
-   185ab0): flags, then four entries of 0x94 bytes, one per local player,
-   holding the unit, its facing and the pitch bounds */
+/* The control state of the local players (g_player_control_globals): which unit each one controls, where it
+   looks and aims, how far it may look up and down, and the flags by which scripts see and block the players'
+   actions. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -16,7 +16,7 @@ struct yaw_pitch2f
 	real pitch;
 };
 
-/* 0x44 of an entry (0x24 bytes) */
+/* what a local player aims at (0x24 bytes at +0x44 of an entry), with the scores of the choice */
 struct s_player_control_aim
 {
 	long object_index;
@@ -29,6 +29,7 @@ struct s_player_control_aim
 	real secondary_score;
 };
 
+/* the interaction target of a local player */
 struct s_player_control_target
 {
 	long a;
@@ -36,6 +37,7 @@ struct s_player_control_target
 	long c;
 };
 
+/* the control state of one local player (0x94 bytes) */
 struct s_player_control_entry
 {
 	long unit_index;
@@ -106,6 +108,7 @@ static inline s_player_control_globals *player_control_globals(void)
 	return (s_player_control_globals *)g_player_control_globals;
 }
 
+/* the record a handle stands for, or NULL if the slot is empty or holds another record by now */
 static inline byte *record_pool_lookup_checked(s_record_pool *data, long datum_index)
 {
 	byte *result = 0;
@@ -144,7 +147,7 @@ static __forceinline void player_control_entry_set_facing(s_player_control_entry
 	}
 }
 
-// Sets the local view from a forward vector and wraps negative yaw into a full turn.
+// Turns the view of a local player to a direction. The yaw is kept from 0 to a full turn.
 // @retail 0x1874b0
 void player_control_point_view(long player_index, vector3f const *forward)
 {
@@ -179,6 +182,8 @@ static inline void player_control_target_new(s_player_control_target *target)
 	target->c = NONE;
 }
 
+// Gives a local player another unit to control, or none. The control state starts anew: no targets and pitch
+// limits of 85.5 degrees, with the view and the equipment choices taken from the unit.
 // @retail 0x1872d0
 void player_control_set_unit(long player_index, long unit_index)
 {
@@ -248,8 +253,8 @@ struct s_player_control_unit
 	short seat_index;
 };
 
-/* the unit a player controls, the seat it sits in, the camera definition
-   it looks through and the point it looks from */
+/* The unit a player looks from, its seat, the camera definition it looks through and the point it looks from.
+   In a seat the unit is the vehicle. */
 struct s_player_control_camera
 {
 	long unit_index;
@@ -265,6 +270,8 @@ struct s_player_control_camera
 void unit_get_eye_position(long unit_index, point3f *position);
 point3f *object_get_center_of_mass(long object_index, point3f *result);
 
+// Finds what a local player looks from: its own unit's camera, or its seat's when it rides. The point is the
+// eye of its unit, or the vehicle's center of mass for a driver's seat with that flag.
 // @retail 0x1871e0
 void player_control_get_camera(long player_index, s_player_control_camera *camera)
 {
@@ -305,7 +312,7 @@ struct s_player_control_fov_definition
 };
 
 extern real g_camera_default_fov;
-real unit_zoom_level_scale(long unit_index, short field_240); /* unit_view_scaling.cpp */
+real unit_zoom_level_scale(long unit_index, short field_240);
 
 /* the field of view of a player's unit at its zoom level */
 struct s_player_control_fov
@@ -314,37 +321,38 @@ struct s_player_control_fov
 	real effective_angle;
 };
 
-// Returns the field of view at the current zoom, keeping the base angle if the result is out of range.
+// Returns the field of view of a local player at its zoom level, in radians. A zoomed angle that is not
+// between 1.8 and 178.2 degrees is ignored. Without a unit the result is the camera's default.
 // @retail 0x187130
 real player_control_zoomed_view_angle(long player_index)
 {
 	s_player_control_entry *entry = player_control_local_state(player_index);
-	s_player_control_fov local_0;
-	local_0.effective_angle = g_camera_default_fov;
+	s_player_control_fov view_angles;
+	view_angles.effective_angle = g_camera_default_fov;
 
 	if (entry->unit_index != NONE)
 	{
 		short field_240 = entry->desired_zoom_level;
 		s_player_control_unit *unit = PLAYER_CONTROL_UNIT(entry->unit_index);
-		local_0.base_angle = ((s_player_control_fov_definition *)g_tag_instances[unit->definition_index & 0xffff].data)->field_of_view;
+		view_angles.base_angle = ((s_player_control_fov_definition *)g_tag_instances[unit->definition_index & 0xffff].data)->field_of_view;
 		real magnification;
 
-		local_0.effective_angle = local_0.base_angle;
+		view_angles.effective_angle = view_angles.base_angle;
 		magnification = unit_zoom_level_scale(entry->unit_index, field_240);
 		if (magnification != 1.0f)
 		{
-			real zoomed = local_0.base_angle / magnification;
+			real zoomed = view_angles.base_angle / magnification;
 
 			if (zoomed > 0.031415928f && 3.1101768f > zoomed)
 			{
-				local_0.effective_angle = zoomed;
+				view_angles.effective_angle = zoomed;
 			}
 		}
 	}
-	return local_0.effective_angle;
+	return view_angles.effective_angle;
 }
 
-// Clears shared control flags, detaches all local units and marks the control state initialized.
+// Clears the script flags and the units of all local players, and marks the control state as set up.
 // @retail 0x185b00
 void player_control_reset_users(void)
 {
@@ -361,7 +369,7 @@ void player_control_reset_users(void)
 	globals->initialized = true;
 }
 
-// Interpolates a response table at the clamped input magnitude and restores the input sign.
+// Maps a stick position from -1 to 1 through a response curve of evenly spaced values, keeping its sign.
 // @retail 0x185b30
 real player_control_sample_response_curve(short count, real const *values, real t)
 {
@@ -391,7 +399,7 @@ real player_control_sample_response_curve(short count, real const *values, real 
 	return result;
 }
 
-// Returns the higher of the primary and secondary scores for the current aim target.
+// Returns the higher of the two scores of a local player's aim target.
 // @retail 0x187420
 real player_control_get_aim_score(long player_index)
 {
@@ -400,7 +408,7 @@ real player_control_get_aim_score(long player_index)
 	return globals->entries[player_index].aim.primary_score > globals->entries[player_index].aim.secondary_score ? globals->entries[player_index].aim.primary_score : globals->entries[player_index].aim.secondary_score;
 }
 
-// Returns the targeted player index if the player still has a unit, or -1 otherwise.
+// Returns the player a local player aims at, or -1 if there is none or that player has no unit any more.
 // @retail 0x187450
 long player_control_find_aimed_player(long player_index)
 {
@@ -420,7 +428,7 @@ long player_control_find_aimed_player(long player_index)
 	return result;
 }
 
-// Returns the local zoom level or -1 when no player is specified.
+// Returns the zoom level of a local player, or -1 when it is not zoomed or the index is -1.
 // @retail 0x187a40
 short player_control_current_magnification_index(long player_index)
 {
@@ -433,7 +441,7 @@ short player_control_current_magnification_index(long player_index)
 	return result;
 }
 
-// Resets aim for each local player targeting the deleted object.
+// Makes the local players that aim at an object which is being deleted forget it.
 // @retail 0x187a60
 void player_control_on_object_deleted(long datum_index)
 {
@@ -453,7 +461,7 @@ void player_control_on_object_deleted(long datum_index)
 	}
 }
 
-/* the actions a player's controls ask for in a tick */
+/* the bits of request_flags */
 struct s_player_action_flags1c
 {
 	dword bit0 : 1;
@@ -465,6 +473,7 @@ struct s_player_action_flags1c
 	dword unknown : 26;
 };
 
+/* the bits of interaction_flags */
 struct s_player_action_flags20
 {
 	word bit0 : 1;
@@ -474,6 +483,9 @@ struct s_player_action_flags20
 	word unknown : 12;
 };
 
+/* The input of a local player for a frame, as player_control_read_gamepad fills it. Here pitch is the turn to
+   the left or right, yaw the turn up or down, and zoom the vertical look stick without the player's inversion
+   setting. */
 struct s_player_action
 {
 	real throttle_i;
@@ -497,6 +509,7 @@ struct s_player_action
 	real zoom;
 };
 
+/* the frames the start (left) and back (right) buttons have been down */
 struct s_player_action_triggers
 {
 	byte unknown00[8];
@@ -507,6 +520,9 @@ struct s_player_action_triggers
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
+// Notes in action_mask what the player does, for scripts to ask about, then removes what scripts block. An
+// interaction, confirm or cancel stays blocked after a script took it until its button is let go. Scripts can
+// also force the view up or down and stop turns in any of the four directions.
 // @retail 0x187b30
 void player_control_update_action_flags(s_player_action *action, s_player_action_triggers const *triggers)
 {
@@ -668,6 +684,7 @@ extern real g_angle_wrap_period;
 extern real g_angle_wrap_limit;
 real vector3f_angle_between(vector3f const *a, vector3f const *b);
 
+/* the pitch settings of a camera definition: the angle the view returns to, and its limits */
 struct s_control_pitch_camera
 {
 	byte field_0[8];
@@ -676,6 +693,7 @@ struct s_control_pitch_camera
 	real maximum;
 };
 
+/* a seat's limits of turning, as angles from the direction of its marker */
 struct s_control_turn_seat
 {
 	byte field_0[8];
@@ -695,6 +713,7 @@ struct s_control_pitch_unit
 
 real magnitude3d(vector3f const *v);
 
+/* the angle from b to a, wrapped to within half a turn */
 PRIVATE inline real control_turn_difference(real a, real b)
 {
 	real difference = a - b;
@@ -721,7 +740,9 @@ PRIVATE inline void player_control_ease_pitch_limit(real target, real *value)
 	*value += control_pitch_pin(target - *value, -0.012271847f, 0.012271847f);
 }
 
-// Applies look changes within seat limits, eases pitch bounds and recenters the view as the unit moves.
+// Turns the view of a local player within the limits of its seat. The pitch limits of the camera are taken
+// over by at most 0.7 degrees a call. While the unit moves, the pitch drifts to the camera's target angle, or
+// to level when the player may recenter, at a rate that grows with the speed.
 // @retail 0x187510
 void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta, real pitch_delta)
 {
@@ -748,6 +769,8 @@ void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta
 			real to_upper = control_turn_difference(upper, entry->facing.yaw);
 			real from_lower = control_turn_difference(entry->facing.yaw, lower);
 			if (range < 0.0f) range += 6.2831855f;
+			/* A yaw outside the range goes to the nearer limit. The empty branch is written this way to match
+			   the original's code. */
 			if ((to_upper >= 0.0f && range > to_upper) ||
 				(from_lower >= 0.0f && range > from_lower))
 			{
@@ -772,6 +795,7 @@ void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta
 		{
 			minimum = definition->minimum;
 			maximum = definition->maximum;
+			/* in a vehicle that is not on its side the limits follow its slope along the view */
 			if (camera.seat_index != NONE && unit->up.k > 0.2f)
 			{
 				vector3f direction;

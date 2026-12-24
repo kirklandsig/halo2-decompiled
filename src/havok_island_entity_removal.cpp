@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): taking an entity out of an island's
-// unordered list (the last one takes its index), and out of an ordered list
-// (dropping the list's reference), telling the island in each case.
+// Removing an entity or constraint updates the simulation island's storage requirements and marks
+// the island for an update.
 #include "havok_referenced_objects.h"
 #include "havok_simulation_island.h"
 
@@ -67,7 +66,7 @@ public:
 	void havok_island_remove_entity(c_havok_indexed_island_entity *entity);
 };
 
-// Takes an entity out of its island, fills its slot with the last one and lowers the island usage.
+// The last entity takes the vacant slot and its index, so removal can change the order of entities.
 // @retail 0x316000
 void c_havok_entity_island::havok_island_remove_entity(c_havok_indexed_island_entity *entity)
 {
@@ -80,7 +79,8 @@ void c_havok_entity_island::havok_island_remove_entity(c_havok_indexed_island_en
 	dirty = true;
 }
 
-// Takes a constraint out of its island in order, lowers the solver usage and drops its reference.
+// Constraint removal preserves order and drops the island's reference. If that was the last
+// reference, a cached constraint keeps a count of one instead of being destroyed.
 // @retail 0x316060
 void c_havok_simulation_island::havok_island_remove_constraint(c_havok_indexed_island_entity *entity)
 {

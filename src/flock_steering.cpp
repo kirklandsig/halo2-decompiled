@@ -1,3 +1,7 @@
+// @flags /O2 /arch:SSE /Gr
+/* The steering of one member of a flock: the forces that act on it, added up in order of importance, and the
+   speed and heading that come of them. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
@@ -7,7 +11,6 @@
 #include "normalize3d.h"
 #include "vector_products.h"
 #include <math.h>
-// @flags /O2 /arch:SSE /Gr
 
 struct s_scenario_flock;
 struct s_flock_avoidance_state;
@@ -30,18 +33,18 @@ struct s_creature_control_request
     vector3f forward;
     vector3f up;
 };
-void creature_control_set_defaults(s_creature_control_request *arg_0);
-void creature_set_controlled(long arg_0, bool arg_1);
-void object_get_facing_in_world(long arg_0, vector3f *arg_1, vector3f *arg_2);
-point3f *object_get_world_position(long arg_0, point3f *arg_1);
-real vector3f_normalize_get_length(vector3f *arg_0);
-vector3f *vector3f_get_up_for_forward(vector3f const *arg_0, vector3f *arg_1);
-void flock_compute_boundary_steering(s_scenario_flock const *arg_0, point3f *arg_1,
-    real *arg_2, vector3f *arg_3, bool arg_4, bool *arg_5);
-void flock_compute_avoidance(s_flock_avoidance_state const *arg_0, s_flock_avoidance_settings const *arg_1,
-    point3f const *arg_2, vector3f *arg_3, real *arg_4, real *arg_5);
-void ai_update_wander_direction(s_ai_wander_state *arg_0, bool arg_1, real arg_2,
-    real arg_3, real arg_4, vector3f *arg_5);
+void creature_control_set_defaults(s_creature_control_request *request);
+void creature_set_controlled(long object_index, bool enabled);
+void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
+point3f *object_get_world_position(long object_index, point3f *result);
+real vector3f_normalize_get_length(vector3f *vector);
+vector3f *vector3f_get_up_for_forward(vector3f const *forward, vector3f *up);
+void flock_compute_boundary_steering(s_scenario_flock const *definition, point3f *point,
+    real *strength, vector3f *direction, bool horizontal_only, bool *moved);
+void flock_compute_avoidance(s_flock_avoidance_state const *flock, s_flock_avoidance_settings const *definition,
+    point3f const *member_position, vector3f *direction, real *strength, real *speed);
+void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real magnitude,
+    real minimum_time, real maximum_time, vector3f *result);
 extern s_record_pool *g_ai_flock_pool;
 
 struct s_flock_steering_view
@@ -56,6 +59,8 @@ struct s_flock_destination
     point3f position;
     real arrival_radius;
 };
+/* The flock's definition in the scenario. The distances are in world units and neighbor_half_angle is in
+   radians. */
 struct s_flock_steering_definition
 {
     byte field_0[0x14];
@@ -85,215 +90,223 @@ struct s_flock_member_steering
 };
 
 inline void flock_add_direction(vector3f const *axis, real scale, vector3f *direction);
-PRIVATE __forceinline void flock_cancel_opposing_wander(s_flock_member_steering *arg_0, vector3f const *arg_1)
+// Drops the wander directions that point against a direction the member has to take.
+PRIVATE __forceinline void flock_cancel_opposing_wander(s_flock_member_steering *member, vector3f const *direction)
 {
-    vector3f *current = &arg_0->wander_state.current;
-    vector3f *previous = &arg_0->wander_state.previous;
+    vector3f *current = &member->wander_state.current;
+    vector3f *previous = &member->wander_state.previous;
 
-    real projection = vector3d_dot_product_zyx(current, arg_1);
+    real projection = vector3d_dot_product_zyx(current, direction);
     if (projection < 0.0f)
         *current = *(vector3f *)g_real_math_origin3d;
-    projection = vector3d_dot_product_zyx(previous, arg_1);
+    projection = vector3d_dot_product_zyx(previous, direction);
     if (projection < 0.0f)
         *previous = *(vector3f *)g_real_math_origin3d;
 }
-PRIVATE __forceinline void flock_add_steering_force(vector3f *arg_0, vector3f *arg_1,
-    real *arg_2, real *arg_3)
+
+// Adds a force to the heading. All forces together may have a strength of 3, so a later one is cut to what is
+// left of that. Normalizes direction and lowers strength in place.
+PRIVATE __forceinline void flock_add_steering_force(vector3f *heading, vector3f *direction,
+    real *total_strength, real *strength)
 {
-    if (*arg_2 + *arg_3 > 3.0f) *arg_3 = 3.0f - *arg_2;
-    vector3f_normalize_get_length(arg_1);
-    flock_add_direction(arg_1, *arg_3, arg_0);
-    *arg_2 += *arg_3;
+    if (*total_strength + *strength > 3.0f) *strength = 3.0f - *total_strength;
+    vector3f_normalize_get_length(direction);
+    flock_add_direction(direction, *strength, heading);
+    *total_strength += *strength;
 }
 
 __forceinline void object_get_forward(long object_index, vector3f *forward);
 
-// Sets speed and heading for one member using neighbors, wandering, threats, boundaries and a destination.
+// Sets the speed and the heading of one member of a flock. The forces come in this order: wandering, the edge
+// of the flock's volume, threats, then keeping apart from neighbors, turning the way they face, moving to
+// their middle, and the destination. Those after the threats share what is left of a total strength of 3.
+// Neighbors are the members within neighbor_radius and the angle of view; if there are none, the member
+// hurries to the nearest one in view. A member at its destination is marked for deletion. When the total
+// stays below movement_threshold the member stands still; one that moves already goes on down to 0.7 of that.
 // @retail 0x294380
-void flock_member_update_steering(long arg_0, long arg_1)
+void flock_member_update_steering(long flock_index, long member_object_index)
 {
-    s_flock_steering_view *local_0 = &((s_flock_steering_view *)g_ai_flock_pool->data)[arg_0 & 0xffff];
-    s_flock_steering_definition *local_1 = &((s_scenario_flock_steering_view *)g_scenario)->flocks[local_0->definition_index];
-    s_slot_object_view *local_2 = object_get(arg_1);
-    s_flock_member_steering *local_3 = (s_flock_member_steering *)flock_object_get_member((s_flock_object *)local_2);
-    if (local_2->parent_index != NONE || !local_3) return;
-    point3f local_4;
-    real local_5 = 0.0f;
-    /* arg_1 reread from its stack slot: keeps arg_0 arriving in eax, as retail */
-    object_get_world_position(arg_1, &local_4);
-    vector3f local_6 = *g_real_math_zero_vector3d;
-    bool local_7 = !TEST_FIELD_BIT((((s_biped_movement const *)
-        (g_tag_instances[local_2->tag_index & 0xffff].bytes + 0xd4))->flags >> 4) & 1);
-    real local_8 = local_1->neighbor_radius * 0.5f;
-    point3f local_9 = *g_real_math_origin3d;
-    short local_15 = 0;
-    vector3f local_13 = *g_real_math_zero_vector3d;
-    vector3f local_14 = *g_real_math_zero_vector3d;
-    real local_10 = 3.402823466e38f;
-    point3f local_11;
-    real local_12 = local_1->base_speed;
-    real local_16 = 0.0f;
-    real local_17 = 0.0f;
-    real local_18 = 0.0f;
-    vector3f local_19;
-    vector3f_scale(&local_2->forward, local_1->forward_weight, &local_19);
-    local_6.i = 0.0f;
-    local_6.j = 0.0f;
-    local_6.k = 0.0f;
-    if (local_1->neighbor_radius > 0.0f)
+    s_flock_steering_view *flock = &((s_flock_steering_view *)g_ai_flock_pool->data)[flock_index & 0xffff];
+    s_flock_steering_definition *definition = &((s_scenario_flock_steering_view *)g_scenario)->flocks[flock->definition_index];
+    s_slot_object_view *creature = object_get(member_object_index);
+    s_flock_member_steering *member = (s_flock_member_steering *)flock_object_get_member((s_flock_object *)creature);
+    if (creature->parent_index != NONE || !member) return;
+    point3f member_position;
+    real total_strength = 0.0f;
+    object_get_world_position(member_object_index, &member_position);
+    vector3f movement = *g_real_math_zero_vector3d;
+    bool is_ground_creature = !TEST_FIELD_BIT((((s_biped_movement const *)
+        (g_tag_instances[creature->tag_index & 0xffff].bytes + 0xd4))->flags >> 4) & 1);
+    real half_neighbor_radius = definition->neighbor_radius * 0.5f;
+    point3f neighbor_position_sum = *g_real_math_origin3d;
+    short neighbor_count = 0;
+    vector3f alignment_direction = *g_real_math_zero_vector3d;
+    vector3f separation_direction = *g_real_math_zero_vector3d;
+    real nearest_distance = 3.402823466e38f;
+    point3f nearest_position;
+    real speed = definition->base_speed;
+    real alignment_strength = 0.0f;
+    real separation_strength = 0.0f;
+    real avoidance_speed = 0.0f;
+    vector3f heading;
+    vector3f_scale(&creature->forward, definition->forward_weight, &heading);
+    movement.i = 0.0f;
+    movement.j = 0.0f;
+    movement.k = 0.0f;
+    if (definition->neighbor_radius > 0.0f)
     {
-        s_flock_member_iterator local_20;
-        local_20.next_object_index = local_0->first_member_index;
-        local_20.object_index = NONE;
-        s_flock_object *local_21;
-        while ((local_21 = flock_member_iterator_next_inlined(&local_20)) != NULL)
+        s_flock_member_iterator neighbor_iterator;
+        neighbor_iterator.next_object_index = flock->first_member_index;
+        neighbor_iterator.object_index = NONE;
+        s_flock_object *neighbor_object;
+        while ((neighbor_object = flock_member_iterator_next_inlined(&neighbor_iterator)) != NULL)
         {
-            s_slot_object_view *local_22 = (s_slot_object_view *)local_21;
-            if (local_22 != local_2)
+            s_slot_object_view *neighbor = (s_slot_object_view *)neighbor_object;
+            if (neighbor != creature)
             {
-                point3f local_24;
-                object_get_world_position(local_20.object_index, &local_24);
-                vector3f local_25;
-                vector3d_from_points3d(&local_4, &local_24, &local_25);
-                real local_26 = vector3f_normalize_get_length(&local_25);
-                if (vector3d_dot_product_zyx(&local_25, &local_2->forward) > (real)cos(local_1->neighbor_half_angle))
+                point3f neighbor_position;
+                object_get_world_position(neighbor_iterator.object_index, &neighbor_position);
+                vector3f neighbor_offset;
+                vector3d_from_points3d(&member_position, &neighbor_position, &neighbor_offset);
+                real neighbor_distance = vector3f_normalize_get_length(&neighbor_offset);
+                if (vector3d_dot_product_zyx(&neighbor_offset, &creature->forward) > (real)cos(definition->neighbor_half_angle))
                 {
-                    if (local_1->neighbor_radius > local_26 && local_26 > 0.0f)
+                    if (definition->neighbor_radius > neighbor_distance && neighbor_distance > 0.0f)
                     {
-                        real local_27 = 1.0f / (local_26 * local_26);
-                        real local_28 = local_1->alignment_weight * local_27;
-                        flock_add_direction(&local_22->forward, local_28, &local_13);
-                        local_16 += local_28;
-                        if (local_1->separation_radius * local_1->separation_radius > local_26 * local_26)
+                        real inverse_distance_squared = 1.0f / (neighbor_distance * neighbor_distance);
+                        real neighbor_alignment = definition->alignment_weight * inverse_distance_squared;
+                        flock_add_direction(&neighbor->forward, neighbor_alignment, &alignment_direction);
+                        alignment_strength += neighbor_alignment;
+                        if (definition->separation_radius * definition->separation_radius > neighbor_distance * neighbor_distance)
                         {
-                            real local_29 = (local_27 - 1.0f / (local_1->separation_radius * local_1->separation_radius)) * local_1->separation_weight;
-                            flock_add_direction(&local_25, -local_29, &local_14);
-                            local_17 += local_29;
+                            real neighbor_separation = (inverse_distance_squared - 1.0f / (definition->separation_radius * definition->separation_radius)) * definition->separation_weight;
+                            flock_add_direction(&neighbor_offset, -neighbor_separation, &separation_direction);
+                            separation_strength += neighbor_separation;
                         }
-                        vector3f_add((vector3f *)&local_9, (vector3f *)&local_24, (vector3f *)&local_9);
-                        local_15++;
+                        vector3f_add((vector3f *)&neighbor_position_sum, (vector3f *)&neighbor_position, (vector3f *)&neighbor_position_sum);
+                        neighbor_count++;
                     }
-                    else if (local_10 > local_26)
+                    else if (nearest_distance > neighbor_distance)
                     {
-                        local_10 = local_26;
-                        local_11 = local_24;
+                        nearest_distance = neighbor_distance;
+                        nearest_position = neighbor_position;
                     }
                 }
             }
         }
     }
     vector3f wander_direction;
-    ai_update_wander_direction(&local_3->wander_state, local_7, local_1->wander_magnitude,
-        local_1->minimum_wander_time, local_1->maximum_wander_time, &wander_direction);
-    if (local_7)
+    ai_update_wander_direction(&member->wander_state, is_ground_creature, definition->wander_magnitude,
+        definition->minimum_wander_time, definition->maximum_wander_time, &wander_direction);
+    if (is_ground_creature)
     {
         real wander_strength = vector3f_normalize_get_length(&wander_direction);
         if (wander_strength > 0.0f)
         {
             if (wander_strength > 3.0f) wander_strength = 3.0f;
             vector3f_normalize_get_length(&wander_direction);
-            flock_add_direction(&wander_direction, wander_strength, &local_19);
-            local_5 = wander_strength;
+            flock_add_direction(&wander_direction, wander_strength, &heading);
+            total_strength = wander_strength;
         }
     }
     else
     {
-        vector3f_add(&wander_direction, &local_19, &local_19);
+        vector3f_add(&wander_direction, &heading, &heading);
     }
-    bool local_32 = false;
+    bool was_moved = false;
     vector3f avoid_direction;
     real avoid_strength;
-    flock_compute_boundary_steering((s_scenario_flock *)local_1, &local_4, &avoid_strength, &avoid_direction, local_7, &local_32);
-    flock_add_direction(&avoid_direction, avoid_strength, &local_19);
-    local_5 += avoid_strength;
-    if (local_32) object_set_position_and_axes(arg_1, &local_4, NULL, NULL, NULL, false);
-    if (avoid_strength > 0.0f) flock_cancel_opposing_wander(local_3, &avoid_direction);
-    else if (!local_7) local_19.k -= local_2->forward.k * local_1->leveling_weight;
+    flock_compute_boundary_steering((s_scenario_flock *)definition, &member_position, &avoid_strength, &avoid_direction, is_ground_creature, &was_moved);
+    flock_add_direction(&avoid_direction, avoid_strength, &heading);
+    total_strength += avoid_strength;
+    if (was_moved) object_set_position_and_axes(member_object_index, &member_position, NULL, NULL, NULL, false);
+    if (avoid_strength > 0.0f) flock_cancel_opposing_wander(member, &avoid_direction);
+    else if (!is_ground_creature) heading.k -= creature->forward.k * definition->leveling_weight;
     vector3f path_direction;
     real path_strength = 0.0f;
-    flock_compute_avoidance((s_flock_avoidance_state *)local_0, (s_flock_avoidance_settings *)local_1,
-        &local_4, &path_direction, &path_strength, &local_18);
+    flock_compute_avoidance((s_flock_avoidance_state *)flock, (s_flock_avoidance_settings *)definition,
+        &member_position, &path_direction, &path_strength, &avoidance_speed);
     if (path_strength > 0.0f)
     {
-        flock_add_direction(&path_direction, path_strength, &local_19);
-        local_5 += path_strength;
-        flock_cancel_opposing_wander(local_3, &path_direction);
+        flock_add_direction(&path_direction, path_strength, &heading);
+        total_strength += path_strength;
+        flock_cancel_opposing_wander(member, &path_direction);
     }
-    if (local_15 > 0)
+    if (neighbor_count > 0)
     {
-        if (local_5 < 3.0f)
+        if (total_strength < 3.0f)
         {
-            flock_add_steering_force(&local_19, &local_14, &local_5, &local_17);
-            if (local_5 < 3.0f)
+            flock_add_steering_force(&heading, &separation_direction, &total_strength, &separation_strength);
+            if (total_strength < 3.0f)
             {
-                flock_add_steering_force(&local_19, &local_13, &local_5, &local_16);
-                if (local_5 < 3.0f)
+                flock_add_steering_force(&heading, &alignment_direction, &total_strength, &alignment_strength);
+                if (total_strength < 3.0f)
                 {
-                    real centre_weight = local_1->cohesion_weight * (3.0f - local_5);
-                    point3f local_40;
-                    vector3f_scale((vector3f *)&local_9, 1.0f / local_15, (vector3f *)&local_40);
+                    real centre_weight = definition->cohesion_weight * (3.0f - total_strength);
+                    point3f centre_position;
+                    vector3f_scale((vector3f *)&neighbor_position_sum, 1.0f / neighbor_count, (vector3f *)&centre_position);
                     vector3f centre_offset;
-                    vector3d_from_points3d(&local_4, &local_40, &centre_offset);
-                    real local_35 = vector3f_normalize_get_length(&centre_offset);
-                    if (local_35 > local_1->cohesion_start_distance)
+                    vector3d_from_points3d(&member_position, &centre_position, &centre_offset);
+                    real centre_distance = vector3f_normalize_get_length(&centre_offset);
+                    if (centre_distance > definition->cohesion_start_distance)
                     {
-                        if (local_1->full_cohesion_distance > local_35)
-                            centre_weight *= (local_35 - local_1->cohesion_start_distance) / (local_1->full_cohesion_distance - local_1->cohesion_start_distance);
-                        flock_add_steering_force(&local_19, &centre_offset, &local_5, &centre_weight);
+                        if (definition->full_cohesion_distance > centre_distance)
+                            centre_weight *= (centre_distance - definition->cohesion_start_distance) / (definition->full_cohesion_distance - definition->cohesion_start_distance);
+                        flock_add_steering_force(&heading, &centre_offset, &total_strength, &centre_weight);
                     }
-                    if (local_35 > local_1->neighbor_radius) local_12 = local_1->maximum_speed;
-                    else if (local_35 > local_8)
-                        local_12 += (local_1->maximum_speed - local_12) * (local_35 - local_8) / (local_1->neighbor_radius - local_8);
+                    if (centre_distance > definition->neighbor_radius) speed = definition->maximum_speed;
+                    else if (centre_distance > half_neighbor_radius)
+                        speed += (definition->maximum_speed - speed) * (centre_distance - half_neighbor_radius) / (definition->neighbor_radius - half_neighbor_radius);
                 }
             }
         }
     }
-    else if (3.402823466e38f > local_10)
+    else if (3.402823466e38f > nearest_distance)
     {
         vector3f nearest_offset;
-        vector3d_from_points3d(&local_4, &local_11, &nearest_offset);
+        vector3d_from_points3d(&member_position, &nearest_position, &nearest_offset);
         vector3f_normalize_get_length(&nearest_offset);
-        flock_add_direction(&nearest_offset, local_1->cohesion_weight, &local_19);
-        local_12 = local_1->maximum_speed;
+        flock_add_direction(&nearest_offset, definition->cohesion_weight, &heading);
+        speed = definition->maximum_speed;
     }
-    else local_12 = local_1->base_speed;
-    if (local_3->destination_index >= 0 && local_3->destination_index < local_1->destination_count)
+    else speed = definition->base_speed;
+    if (member->destination_index >= 0 && member->destination_index < definition->destination_count)
     {
-        s_flock_destination *local_36 = &local_1->destinations[local_3->destination_index];
+        s_flock_destination *destination = &definition->destinations[member->destination_index];
         vector3f target_offset;
-        vector3d_from_points3d(&local_4, &local_36->position, &target_offset);
-        real local_37 = vector3f_normalize_get_length(&target_offset);
-        if (local_37 > 0.0f)
+        vector3d_from_points3d(&member_position, &destination->position, &target_offset);
+        real destination_distance = vector3f_normalize_get_length(&target_offset);
+        if (destination_distance > 0.0f)
         {
-            real local_38 = 1.0f;
-            if (local_36->arrival_radius > 0.0f) local_38 = local_36->arrival_radius;
-            if (local_38 > local_37) local_3->is_pending_deletion = true;
+            real arrival_distance = 1.0f;
+            if (destination->arrival_radius > 0.0f) arrival_distance = destination->arrival_radius;
+            if (arrival_distance > destination_distance) member->is_pending_deletion = true;
             else
             {
-                real target_strength = local_1->destination_weight;
-                if (local_5 < 3.0f) flock_add_steering_force(&local_19, &target_offset, &local_5, &target_strength);
+                real target_strength = definition->destination_weight;
+                if (total_strength < 3.0f) flock_add_steering_force(&heading, &target_offset, &total_strength, &target_strength);
             }
         }
     }
-    if (!(local_12 > local_18)) local_12 = local_18;
-    local_6.i = local_12;
-    if (local_7) { local_6.k = 0.0f; local_19.k = 0.0f; }
-    if (local_3->is_moving ? local_5 >= local_1->movement_threshold * 0.7f : local_5 >= local_1->movement_threshold)
+    if (!(speed > avoidance_speed)) speed = avoidance_speed;
+    movement.i = speed;
+    if (is_ground_creature) { movement.k = 0.0f; heading.k = 0.0f; }
+    if (member->is_moving ? total_strength >= definition->movement_threshold * 0.7f : total_strength >= definition->movement_threshold)
     {
-        if (vector3f_normalize_get_length(&local_19) == 0.0f) object_get_facing_in_world(arg_1, &local_19, NULL);
-        local_3->is_moving = true;
+        if (vector3f_normalize_get_length(&heading) == 0.0f) object_get_facing_in_world(member_object_index, &heading, NULL);
+        member->is_moving = true;
     }
     else
     {
-        local_6 = *g_real_math_zero_vector3d;
-        object_get_forward(arg_1, &local_19);
-        local_3->is_moving = false;
+        movement = *g_real_math_zero_vector3d;
+        object_get_forward(member_object_index, &heading);
+        member->is_moving = false;
     }
-    s_creature_control_request local_39;
-    creature_control_set_defaults(&local_39);
-    *(vector3f *)local_39.control = local_6;
-    local_39.forward = local_19;
-    vector3f_get_up_for_forward(&local_19, &local_39.up);
-    creature_set_controlled(arg_1, true);
-    *(s_creature_control_request *)((byte *)object_get(arg_1) + 0x13c) = local_39;
+    s_creature_control_request request;
+    creature_control_set_defaults(&request);
+    *(vector3f *)request.control = movement;
+    request.forward = heading;
+    vector3f_get_up_for_forward(&heading, &request.up);
+    creature_set_controlled(member_object_index, true);
+    *(s_creature_control_request *)((byte *)object_get(member_object_index) + 0x13c) = request;
 }

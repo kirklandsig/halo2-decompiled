@@ -1,12 +1,14 @@
-/* VECTOR_PRODUCTS.H: inline vector products and sums shared by several files */
+/* Products, sums and scalings of vectors in space, and the small constructions made from them: a rotation
+   matrix, a midpoint, a plane. Some appear twice with their terms in another order, because the original's
+   code sums them in that order. */
 
 #ifndef VECTOR_PRODUCTS_H
 #define VECTOR_PRODUCTS_H
 
 #include "real_math_types.h"
 
-/* the cross product a x b; the subtracted product is written b first, which gives retail's loads in
-   camera_observer_apply_effects */
+/* The cross product a x b; result must not be one of the inputs. The order of the factors matches the
+   original's code. */
 static inline void cross3f(vector3f const *a, vector3f const *b, vector3f *result)
 {
 	result->i = a->j * b->k - b->j * a->k;
@@ -14,8 +16,8 @@ static inline void cross3f(vector3f const *a, vector3f const *b, vector3f *resul
 	result->k = a->i * b->j - b->i * a->j;
 }
 
-/* the cross product a x b, every component computed before the stores, so
-   result may be either input */
+/* the cross product a x b with every component computed before the first is stored, so result may be either
+   input */
 static inline void cross3f_staged(vector3f const *a, vector3f const *b, vector3f *result)
 {
 	real k = a->i * b->j - a->j * b->i;
@@ -27,7 +29,7 @@ static inline void cross3f_staged(vector3f const *a, vector3f const *b, vector3f
 	result->k = k;
 }
 
-/* result = -vector (shared by light_shape_build_projections and particle_on_model_draw) */
+/* result may be the vector itself */
 static inline void vector3f_negate_ab(vector3f const *vector, vector3f *result)
 {
 	result->i = 0.0f - vector->i;
@@ -35,8 +37,7 @@ static inline void vector3f_negate_ab(vector3f const *vector, vector3f *result)
 	result->k = 0.0f - vector->k;
 }
 
-/* the dot product a . b summed i, then k, then j (the order vector3f_axes_are_orthonormal and
-   character_physics_compute_support_normal sum it in) */
+/* the dot product, summed i, then k, then j to match the original's code */
 static __forceinline real basis_dot_xzy(vector3f const *a, vector3f const *b)
 {
 	real result = a->i * b->i;
@@ -47,8 +48,7 @@ static __forceinline real basis_dot_xzy(vector3f const *a, vector3f const *b)
 	return result;
 }
 
-/* the dot product a . b summed k, then i, then j (the order render_queue_add_surface and lens_flare_draw_glow
-   sum a depth along the camera's forward axis in) */
+/* the dot product, summed k, then i, then j to match the original's code */
 static __forceinline real dot3f_kij(vector3f const *a, vector3f const *b)
 {
 	real result = a->k * b->k;
@@ -57,8 +57,7 @@ static __forceinline real dot3f_kij(vector3f const *a, vector3f const *b)
 	return result;
 }
 
-/* the triple product (a x b) . c: a and b turned about c, positive when b lies counterclockwise of a
-   (collision_bsp_add_edge and biped_update_facing expand it) */
+/* the triple product (a x b) . c, positive when b lies counterclockwise of a, seen from the tip of c */
 static inline real triple_product3f(vector3f const *a, vector3f const *b, vector3f const *c)
 {
 	vector3f cross;
@@ -67,8 +66,7 @@ static inline real triple_product3f(vector3f const *a, vector3f const *b, vector
 	return dot3f(&cross, c);
 }
 
-/* input scaled by a double factor, each component rounded back to real;
-   input and output may be the same vector */
+/* multiplies in double precision and rounds each component back to real; output may be the input */
 static inline vector3f *scale_vector_by_double(vector3f const *input, double scale, vector3f *output)
 {
 	output->i = scale * input->i;
@@ -77,8 +75,8 @@ static inline vector3f *scale_vector_by_double(vector3f const *input, double sca
 	return output;
 }
 
-/* the vector expressed in the axes of a matrix: forward, left and up scaled
-   by its components; vector and result may be the same */
+/* Rotates the vector by the matrix: the sum of the matrix's forward, left and up axes, scaled by i, j and k.
+   result may be the vector itself. */
 static inline void vector3f_rotate_into_axes(matrix3x3 const *matrix, vector3f const *vector, vector3f *result)
 {
 	vector3f copy;
@@ -102,7 +100,7 @@ static inline void vector3f_rotate_into_axes(matrix3x3 const *matrix, vector3f c
 	result->k = k;
 }
 
-/* the sum a + b; result may be either input */
+/* result may be either input */
 static __forceinline void vector3f_add(vector3f const *a, vector3f const *b, vector3f *result)
 {
 	result->i = a->i + b->i;
@@ -110,7 +108,6 @@ static __forceinline void vector3f_add(vector3f const *a, vector3f const *b, vec
 	result->k = a->k + b->k;
 }
 
-/* the point halfway between a and b */
 static inline void point3f_midpoint(point3f const *a, point3f const *b, point3f *result)
 {
 	result->x = (a->x + b->x) * 0.5f;
@@ -118,7 +115,7 @@ static inline void point3f_midpoint(point3f const *a, point3f const *b, point3f 
 	result->z = (a->z + b->z) * 0.5f;
 }
 
-/* a + b * scale, for a position or velocity moved along b; result may be either input */
+/* a + b * scale; result may be either input */
 static __forceinline void vector3f_add_scaled(vector3f const *a, vector3f const *b, real scale, vector3f *result)
 {
 	result->i = a->i + b->i * scale;
@@ -126,16 +123,15 @@ static __forceinline void vector3f_add_scaled(vector3f const *a, vector3f const 
 	result->k = a->k + b->k * scale;
 }
 
-
+/* (second - first) * scale, for points or vectors given as three reals */
 static __forceinline void scaled_difference3f(real const *first, real const *second, real scale, real *result)
 {
     for (long component = 0; component < 3; ++component)
         result[component] = (second[component] - first[component]) * scale;
 }
 
-/* the rotation of an angle about a unit axis, from the angle's sine and cosine; each product of two
-   components is stored in the matrix and then raised by the sine term there (camera_view_update_projection;
-   camera_shake_randomize_transform writes the same rotation out) */
+/* Builds the matrix that rotates about a unit axis by the angle whose sine and cosine are given. Each product
+   of two components is stored in the matrix first and changed there, to match the original's code. */
 static inline void rotation_from_axis_sine_cosine(matrix3x3 *matrix, vector3f const *axis, real sine, real cosine)
 {
 	vector3f squares;
@@ -161,7 +157,7 @@ static inline void rotation_from_axis_sine_cosine(matrix3x3 *matrix, vector3f co
 	matrix->left.k += sine_axis.i;
 }
 
-/* result = point + vector * t (shared by actor_choose_dive_side and lens_flare_draw_test_quad) */
+/* point + vector * t; result may be the point itself */
 static inline void point_offset_along_vector(point3f const *point, vector3f const *vector, real t, point3f *result)
 {
 	result->x = vector->i * t + point->x;
@@ -169,7 +165,7 @@ static inline void point_offset_along_vector(point3f const *point, vector3f cons
 	result->z = vector->k * t + point->z;
 }
 
-/* the plane through the point with the given normal */
+/* the plane through the point, held as its unit normal and its distance from the origin along that normal */
 static inline void plane3f_from_normal_and_point(plane3f *plane, vector3f const *normal, point3f const *point)
 {
 	plane->n = *normal;

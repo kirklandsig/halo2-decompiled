@@ -1,8 +1,6 @@
 // @flags /O2 /arch:SSE /Ob1 /Gr
-/* LIGHTMAP_COLOR_REQUEST.CPP: the request for one cluster's geometry block of the
-   current structure bsp. Retail calls it out of line from the script
-   function hs_lightmap_request_vertex_colors, so it sits in its own /Ob1 file apart from
-   resource_requests.cpp (which needs its own inlining). */
+/* Scripts use hs_lightmap_request_vertex_colors to request a cluster's baked vertex colors
+   from the geometry cache. Each cluster in the loaded structure BSP has its own block. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -10,7 +8,6 @@
 
 bool geometry_block_touch_or_request(s_geometry_block_info *block);
 
-/* the structure bsp's clusters (a local view, as in resource_requests.cpp) */
 struct s_lightmap_color_block_view
 {
 	byte unknown00[0xc];
@@ -27,7 +24,8 @@ struct s_lightmap_color_block_list_view
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-// Asks for one block of lightmap vertex colors if the given structure is the current one.
+// Requests for other structures or invalid clusters have no effect. If the block is
+// already loaded, the request marks it as recently used.
 // @retail 0x16e5a0
 void lightmap_request_vertex_colors(short bsp_index, long cluster_index)
 {

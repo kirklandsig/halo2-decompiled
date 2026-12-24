@@ -1,8 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* SOUND_IMPULSE_PLAYBACK.CPP: plays a looping sound slot's sound, positioned on an
-   object or not. Retail keeps the standard convention with all seven
-   arguments (callers push seven words, ret 0x1c), though the fourth and
-   fifth are unused. */
+/* Plays a sound once for a script or a line of dialogue, on an object or without a place, and keeps track of
+   it in one of the 16 slots for such sounds. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,6 +9,7 @@
 #include "object_markers.h"
 #include "local_cameras.h"
 
+/* the marker of a sound; s_sound_source_description in sound_play_requests.cpp names all fields */
 struct s_sound_source_description
 {
 	char value0;
@@ -31,14 +30,14 @@ long sound_platform_playback_from_label(long label);
 long sound_play_request(s_sound_request const *request, long tag_index);
 long sound_play_from_object(long object_index, long tag_index, long audible, s_sound_marker const *marker, s_sound_source_callbacks const *source, real scale, long platform_playback, char const *variant);
 
-/* plays a looping sound slot's sound: through a sound request when there is no object
-   and the sound is not positioned, else on the object (or at no object) with a source
-   description; stores the sound in the slot and gives its duration */
+/* Plays a sound in the slot of its tag. A sound without an object whose class does not position it plays
+   everywhere alike; any other plays at the head marker of the object, 0x4000095, if there is an object. scale
+   is limited to 0 to 1. label names the platform playback to use, or is NONE. If duration_address is not 0,
+   the length of the sound in seconds is written there, or 0 if it does not start. */
 // @retail 0x189cd0
 void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_index, real scale, long a, long b, long label, long duration_address)
 {
-	/* the fourth and fifth arguments are unused; taking their addresses keeps
-	   them on the stack as retail's seven-word convention has them */
+	/* a and b are not used. Their addresses are taken to match the original's code. */
 	long const *a_reference = &a;
 	long const *b_reference = &b;
 	real *duration = (real *)duration_address;

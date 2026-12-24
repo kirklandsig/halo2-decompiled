@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a ray cast against every body in a
-// list: the ray taken into each body's frame, then cast against its shape,
-// hits going to a callback.
+// Casting a ray against every body in the list of a box-shaped query volume. The game reaches it through
+// havok_bounded_ray_find_nearest, which keeps the ray inside the box. Havok is a third-party physics library.
 #include <xmmintrin.h>
 
 class c_query_callback;
@@ -21,8 +20,8 @@ struct s_havok_ray_body_motion
 
 struct s_havok_bounded_ray_body;
 
-// the ray as a shape receives it, in the shape's frame: its two ends, the
-// value passed along and the optional filter data
+// the ray as a shape receives it: its two ends in the shape's frame, the collision filter value and, when
+// asked for, the world's filter data
 struct s_havok_shape_local_ray
 {
 	s_havok_shape_local_ray() : filter_data(0) {}
@@ -45,7 +44,7 @@ public:
 	virtual void slot_6() {}
 	virtual void slot_7() {}
 	virtual void slot_8() {}
-	// a ray cast against the shape, hits going to a callback
+	// casts a ray against the shape and reports the hits to the callback
 	virtual void cast_ray(s_havok_shape_local_ray const *ray, s_havok_bounded_ray_body const *body, c_query_callback *callback) const {}
 };
 
@@ -56,8 +55,8 @@ struct s_havok_bounded_ray_body
 	s_havok_ray_body_motion const *motion;
 };
 
-// the ray as the game passes it (src/havok_contact_queries.cpp): its two ends,
-// whether to pass the filter data along, and a value passed along
+// The ray as the game passes it: its two ends, whether the shapes get the world's filter data, and the
+// collision filter value. havok_bounded_ray_find_nearest clears the flag and does not set the filter value.
 struct s_bounded_ray
 {
 	__m128 from;
@@ -66,12 +65,14 @@ struct s_bounded_ray
 	long collision_filter;
 };
 
+// the physics world, for its collision filter
 struct s_havok_ray_filter_owner
 {
 	char unknown0[0xd0];
 	char *filter;
 };
 
+// a box-shaped query volume with its list of bodies
 class c_bounded_query_world
 {
 public:
@@ -84,8 +85,7 @@ public:
 	void cast_ray(s_bounded_ray const *ray, c_query_callback *callback);
 };
 
-// a point taken into a transform's frame: the position subtracted, then the
-// transposed axes applied
+// Takes a point into the transform's frame: subtracts the position, then applies the transposed axes.
 static __forceinline __m128 havok_ray_endpoint_to_local(s_havok_ray_body_transform const &transform, __m128 const &point)
 {
 	__m128 c0 = transform.axes[0];
@@ -105,6 +105,7 @@ static __forceinline __m128 havok_ray_endpoint_to_local(s_havok_ray_body_transfo
 		_mm_mul_ps(row_2, _mm_shuffle_ps(offset, offset, 0xaa)));
 }
 
+// Each shape gets the ray in its own body's frame. A body without a shape is skipped.
 // @retail 0x30b130
 void c_bounded_query_world::cast_ray(s_bounded_ray const *ray, c_query_callback *callback)
 {

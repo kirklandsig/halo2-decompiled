@@ -1,10 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
+/* Turns rotations given as angles into the forward and up vectors of the same orientation. */
+
 #include "base_definitions.h"
 #include "vector_magnitudes.h"
 
 void matrix4x3_from_euler_angles(real a, real b, real c, transform4x3f *out);
 
-// Turns three rotation angles into a forward and an up vector.
+// Takes the three angles in the order of matrix4x3_from_euler_angles.
 // @retail 0x11df60
 void angles_get_forward_and_up(vector3f const *rotation,
 	vector3f *forward, vector3f *up)
@@ -15,7 +17,7 @@ void angles_get_forward_and_up(vector3f const *rotation,
 	*up = matrix.up;
 }
 
-// Turns a yaw and a pitch angle into a forward and an up vector.
+// The same for a yaw (i) and a pitch (j), with the third angle 0.
 // @retail 0x11dfb0
 void yaw_pitch_get_forward_and_up(vector3f *forward, vector3f *up,
 	vector2f const *rotation)

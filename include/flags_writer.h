@@ -1,6 +1,5 @@
-/* FLAGS_WRITER.H: writes a block of optional fields to a bitstream: each
-   field is preceded by a bit telling whether it follows, and a field that
-   no longer fits is rewound (src/flags_writer.cpp) */
+/* Writes a block of optional fields to a bitstream (src/flags_writer.cpp). A bit before each field tells
+   whether the field follows. One that no longer fits is taken back and only its bit, 0, is left. */
 
 #ifndef FLAGS_WRITER_H
 #define FLAGS_WRITER_H
@@ -8,6 +7,10 @@
 #include "base_definitions.h"
 #include "bitstream.h"
 
+/* requested to truncated have a bit for each field: requested by the caller, started, written, given up by
+   the caller, and left out for lack of space. space tells whether there was room for the block at all.
+   reserve_bits are the bits that must stay free after the block, and reserve adds one for the bit of each
+   field that is still to come. index and name are those of the current field. */
 struct s_flags_writer
 {
 	s_bitstream *stream;
@@ -26,6 +29,7 @@ struct s_flags_writer
 	long reserve;
 };
 
+/* Prepares a block of flag_count fields. requested has the bits of those that the caller wants to write. */
 inline void flags_writer_initialize(s_flags_writer *writer, s_bitstream *stream, long first_index, long flag_count,
 	dword requested, long reserve_bits)
 {

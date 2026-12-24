@@ -1,10 +1,9 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a reference-counted object's
-// constructor: it takes a reference to the object it is given, and points
-// its list's owner at itself.
+// A new object starts outside the physics world with its broad phase type set.
+// It retains its collision shape, if supplied, until destruction.
 #include "havok_world_object.h"
 
-// Retains a shape, initializes its broadphase type and links the property list back to the object.
+// The owner pointer lets collision callbacks find the world object from its collidable body.
 // @retail 0x30b340
 c_havok_world_object::c_havok_world_object(c_havok_referenced_object *object_, long value)
 	: owning_simulation(0), body(object_), handle(value)

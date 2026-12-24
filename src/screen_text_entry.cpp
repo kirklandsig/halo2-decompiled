@@ -1,9 +1,6 @@
 // @flags /O1 /arch:SSE /Gr
-/* SCREEN_TEXT_ENTRY.CPP: the virtual keyboard screen (vtable 0x459ba0), which
-   edits a string in place: opening it and handing it the string, its keys
-   (vtable 0x459b58), moving between them, typing and finishing. What the
-   string is (its type) decides the title, the checks the finished string must
-   pass and what finishing does with it. */
+/* The virtual keyboard edits names and messages in place. The entry type determines the prompt,
+   what text the keyboard accepts and what happens when the player chooses Done. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -14,6 +11,7 @@
 #include "slot_handler.h"
 #include "render_view_records.h"
 
+/* This pragma keeps the memory clears consistent with the original's code. */
 #pragma intrinsic(memset)
 #include <xtl.h>
 #include <xonline.h>
@@ -55,16 +53,12 @@ bool friend_request_get(s_friend_request *request);
 void dialog_show_profile_storage_error(long error, short controller_flags);
 bool gamertag_valid(word *string);
 
-/* a key of the virtual keyboard (vtable 0x459b58) */
 class c_keyboard_key_widget : public c_menu_push_button
 {
 public:
 	c_keyboard_key_widget();
 
-	/* a press of A types the key */
 	virtual bool v10(s_widget_event *event);
-	/* the four keys show their second frame while the keyboard's flags say
-	   so */
 	virtual long v17();
 };
 
@@ -72,7 +66,7 @@ enum
 {
 	k_keyboard_key_count = 0x2f,
 
-	/* the keys that do something other than type their text */
+	/* Keys 0 through 35 type their labels. These keys control editing and the keyboard layout. */
 	_keyboard_key_backspace = 0x24,
 	_keyboard_key_space,
 	_keyboard_key_left,
@@ -84,7 +78,6 @@ enum
 	_keyboard_key_extra
 };
 
-/* the keyboard screen */
 class c_virtual_keyboard_screen : public c_ui_screen
 {
 public:
@@ -93,7 +86,6 @@ public:
 	virtual void v3();
 	virtual void v4(long screen_rect_address);
 	virtual bool v10(s_widget_event *event);
-	/* builds the screen around its keys */
 	virtual void v18(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
@@ -114,31 +106,32 @@ public:
 	void update_string();
 	void create_team();
 
-	/* what the string is: a gamertag, a variant's name, ... */
+	/* The entry type selects the keyboard rules. A variant also has a file type for name checks. */
 	long type;
 	long save_type;
-	/* the string as it was */
+	/* Cancel restores this copy, taken before the keyboard shortens any names. */
 	word original[0x100];
-	/* the string being edited, the cursor and its maximum length */
+	/* The end pointer marks the insertion point. The length limit includes the terminator. */
 	word *string;
 	word *end;
 	short maximum_length;
-	/* the focused key's row and column */
+	/* The grid position determines which key has focus. */
 	short row;
 	short column;
-	/* the four keys of 0x29..0x2c that change the keys' texts */
+	/* Bits 0 to 3 track Shift, Accents, Symbols and Extra in key order (0x29 to 0x2c). */
 	short key_flags;
-	/* the string is selected: the first key replaces it */
+	/* While editing is true, the whole string is selected for replacement. */
 	bool editing;
 	c_keyboard_key_widget keys[k_keyboard_key_count];
-	/* the team task (a team's name) */
+	/* The message editor (type 14) ignores on-screen keys while a team task is pending. */
 	long team_task;
-	/* the team the clan screens create (its name, description, motto and
-	   url are typed here) */
+	/* Types 16 through 19 edit the clan's name, description, motto and URL in this record. */
 	XONLINE_TEAM_PROPERTIES team;
 };
 
-/* what each type needs of its string, and a check of its own */
+/* Each entry type combines character rules with an optional check for an available save name.
+   Bit 0 requires a letter or digit. Bit 1 allows only letters, digits and whitespace.
+   Bit 2 allows empty text. Bit 3 applies the gamertag rules. */
 struct s_keyboard_type
 {
 	dword flags;
@@ -174,8 +167,8 @@ const s_keyboard_type g_virtual_keyboard_type_rules_table[] =
 	{ 4, 0 }
 };
 
-/* the keys' texts: accented letters, symbols, symbols with shift, extra
-   symbols, capitals and small letters */
+/* Each layout maps key indices to localized labels. Keys 0x2d and 0x2e repeat the Symbols and Extra
+   labels but have no cells in the focus grid. */
 const long g_virtual_keyboard_accent_label_table[0x30] =
 {
 	0xb000463, 0xb000464, 0xd000465, 0xc000466, 0xc000467, 0xb000468, 0xd000469, 0xd00046a, 0xc00046b, 0xc00046c, 0xb000491, 0xb000492,
@@ -219,7 +212,7 @@ const long g_virtual_keyboard_lowercase_label_table[0x2f] =
 	0x900051d, 0x500051c, 0xa00051e, 0xb00051f, 0x4000517, 0x5000518, 0x9000519, 0x700051a, 0x700051b, 0x700051a, 0x700051b
 };
 
-/* the keys by row and column */
+/* Repeated key indices let wide keys such as Space and Backspace span several columns. */
 const char g_virtual_keyboard_key_grid_table[5][11] =
 {
 	{ 0x0, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0x2c },
@@ -229,11 +222,11 @@ const char g_virtual_keyboard_key_grid_table[5][11] =
 	{ 0x25, 0x25, 0x25, 0x25, 0x25, 0x25, 0x26, 0x26, 0x27, 0x27, 0x28 }
 };
 
-/* the characters a gamertag may hold */
 const wchar_t g_gamertag_allowed_letters[] = L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 wchar_t const *const g_gamertag_allowed_digits = L"0123456789";
 
-/* hands the keyboard the string to edit */
+/* Saves the original text for cancellation and selects the whole string. For a new clan (type 16),
+   a null buffer tells the keyboard to use its own name field. */
 // @retail 0x2381de
 void virtual_keyboard_set_string(c_virtual_keyboard_screen *keyboard, word *string, short maximum_length)
 {
@@ -247,10 +240,12 @@ void virtual_keyboard_set_string(c_virtual_keyboard_screen *keyboard, word *stri
 	unicode_string_copy(keyboard->original, string, 0x100);
 	keyboard->string = string;
 	length = wcslen((wchar_t *)string);
+	/* A variant copy loses the last two characters of its name if the name has at least three. */
 	if (keyboard->type == 7 && length > 2)
 	{
 		keyboard->string[length - 2] = 0;
 	}
+	/* The terminator leaves room for 16 characters in short fields and up to 149 in longer ones. */
 	if (keyboard->type >= 0 && (keyboard->type <= 11 || keyboard->type > 14 && keyboard->type <= 16))
 	{
 		keyboard->maximum_length = maximum_length > 17 ? 17 : maximum_length;
@@ -268,7 +263,8 @@ void virtual_keyboard_set_string(c_virtual_keyboard_screen *keyboard, word *stri
 	keyboard->editing = true;
 }
 
-/* opens the keyboard on a string */
+/* Opens the shared keyboard window for one controller. The caller's buffer stays in use until
+   the keyboard closes. */
 // @retail 0x238c21
 void virtual_keyboard_open(long controller, long type, word *name, long maximum_count)
 {
@@ -282,7 +278,8 @@ void virtual_keyboard_open(long controller, long type, word *name, long maximum_
 	virtual_keyboard_set_string(keyboard, name, (short)maximum_count);
 }
 
-/* the same, with a second value */
+/* The mode selects a new variant (5), a save (6) or a copy (7). The file type determines which
+   saved names can conflict with the proposed name. */
 // @retail 0x238c69
 void virtual_keyboard_open_for_variant(long controller, long mode, long type, word *name, long maximum_count)
 {
@@ -299,7 +296,7 @@ void virtual_keyboard_open_for_variant(long controller, long mode, long type, wo
 
 bool session_lobby_set_names(const word *machine_name, const word *session_name);
 
-/* the keyboard's string names a session to join */
+/* Sets the local session name. The keyboard closes even if networking is inactive. */
 // @retail 0x238922
 bool finish_session_name(c_virtual_keyboard_screen *keyboard)
 {
@@ -315,6 +312,8 @@ c_keyboard_key_widget::c_keyboard_key_widget() :
 
 // @retail 0x23763f destructor c_keyboard_key_widget
 
+/* A (button 0) presses the focused key. For a new variant or a copy, B (button 1) deletes the file
+   created before the keyboard opened, then passes the event to the screen. */
 // @retail 0x237797
 bool c_keyboard_key_widget::v10(s_widget_event *event)
 {
@@ -335,6 +334,7 @@ bool c_keyboard_key_widget::v10(s_widget_event *event)
 	return c_ui_widget::v10(event);
 }
 
+/* An active layout key keeps its second bitmap frame even after focus moves to another key. */
 // @retail 0x2377f6
 long c_keyboard_key_widget::v17()
 {
@@ -372,7 +372,7 @@ active:
 	return 1;
 }
 
-// Creates the virtual keyboard screen for the specified users and loads it with the screen parameters.
+// The caller sets the entry type and buffer after the screen joins the queue and before the window builds it.
 // @retail 0x23784f
 c_ui_screen *__stdcall virtual_keyboard_screen_load(s_screen_parameters *parameters)
 {
@@ -383,6 +383,7 @@ c_ui_screen *__stdcall virtual_keyboard_screen_load(s_screen_parameters *paramet
 	return screen;
 }
 
+/* The keyboard opens on channel a at window index b. Its initial grid position is Done. */
 // @retail 0x23788f
 c_virtual_keyboard_screen::c_virtual_keyboard_screen(long a, long b, word user_flags) :
 	c_ui_screen(0xa7, a, b, user_flags),
@@ -403,6 +404,7 @@ c_virtual_keyboard_screen::c_virtual_keyboard_screen(long a, long b, word user_f
 		keys[key].button_index = key;
 		keys[key].user_flags = user_flags;
 	}
+	/* Clearing the team twice matches the original's code. */
 	memset(&team, 0, sizeof(team));
 }
 
@@ -417,6 +419,8 @@ screen_load_proc c_virtual_keyboard_screen::get_load_proc()
 
 void virtual_keyboard_precache_key_glyphs(c_virtual_keyboard_screen *keyboard, long const *string_ids, long count);
 
+/* Builds one pane of keys and requests the glyphs for their labels. For fields that disallow
+   symbols, the visible Symbols and Extra buttons are copies that the player cannot select. */
 // @retail 0x237998
 void c_virtual_keyboard_screen::v18(void *parameters)
 {
@@ -456,7 +460,8 @@ void c_virtual_keyboard_screen::v18(void *parameters)
 	}
 }
 
-/* the title and the description say what the string is */
+/* Sets the prompt for this entry and moves focus to Done. Clan prompts also switch the edit buffer
+   to the corresponding field of the clan record. */
 // @retail 0x237a74
 void c_virtual_keyboard_screen::update_title()
 {
@@ -547,8 +552,8 @@ void c_virtual_keyboard_screen::v3()
 	c_ui_screen::v3();
 }
 
-/* moves the focus a step (1 up, 2 left, 3 down, 4 right) to the next
-   different key and returns it */
+/* Returns the next distinct key, wrapping at the edges of the grid. Directions 1, 2, 3 and 4 mean
+   up, left, down and right. */
 // @retail 0x237e06
 char c_virtual_keyboard_screen::move_focus(long direction)
 {
@@ -616,6 +621,8 @@ char c_virtual_keyboard_screen::move_focus(long direction)
 	return g_virtual_keyboard_key_grid_table[row][column];
 }
 
+/* Moving onto a layout key requests glyphs in advance. Start chooses Done. B and Back restore the
+   saved text up to the length limit before the screen handles the button press. */
 // @retail 0x237f2a
 bool c_virtual_keyboard_screen::v10(s_widget_event *event)
 {
@@ -656,6 +663,7 @@ shifted_labels:
 replace_labels:
 		virtual_keyboard_precache_key_glyphs(this, string_ids, k_keyboard_key_count);
 labels_done:
+		/* With bit 1 or 3 set in the entry rules, focus skips the hidden Symbols and Extra keys. */
 		if (g_virtual_keyboard_type_rules_table[type].flags & 0xa && (key == 0x2b || key == 0x2c))
 		{
 			key = move_focus(event->type);
@@ -665,6 +673,8 @@ labels_done:
 	}
 	else if (event->type == 5)
 	{
+		/* The triggers move the cursor and either stick button toggles Shift.
+		   X acts as Backspace and the white button inserts a space. */
 		if (event->param == 1 || event->param == 13)
 		{
 			if (string)
@@ -708,8 +718,8 @@ labels_done:
 	return result;
 }
 
-/* the checks of the type's string: 0 when it passes, 1 when it fails the
-   type's flags, 2 when it fails the type's own check */
+/* A result of 0 accepts the text. Done uses separate errors for a failed character rule (1)
+   and a failed name check (2). */
 // @retail 0x238114
 long c_virtual_keyboard_screen::check_string()
 {
@@ -744,7 +754,8 @@ long c_virtual_keyboard_screen::check_string()
 	return result;
 }
 
-/* a key is pressed: types its text or does what it does */
+/* A character key inserts as much of its label as fits. Done checks the text and leaves the
+   keyboard open behind an error dialog if the check fails. */
 // @retail 0x2382d6
 void c_virtual_keyboard_screen::press_key(short key)
 {
@@ -864,6 +875,7 @@ void c_virtual_keyboard_screen::press_key(short key)
 			{
 				word character = text[index];
 
+				/* A hollow square replaces each private-use character. */
 				if (unicode_character_is_private_use(character))
 				{
 					character = 0x25a1;
@@ -890,13 +902,13 @@ bool finish_variant_save(c_virtual_keyboard_screen *keyboard);
 bool finish_message_gamertag(c_virtual_keyboard_screen *keyboard);
 bool finish_friend_gamertag(c_virtual_keyboard_screen *keyboard);
 
-/* the keyboard types with no finish step of their own; retail's jump table
-   still lists them, so they keep their own (empty) case */
+/* The original jump table gives entries that need no further action their own empty case. */
 PRIVATE inline void finish_nothing(c_virtual_keyboard_screen *keyboard)
 {
 }
 
-/* the string is done: the type's finish, then the screen closes */
+/* A true result from the entry's handler starts the closing animation. Even a profile storage
+   error lets the keyboard close once the error dialog opens. */
 // @retail 0x238459
 void c_virtual_keyboard_screen::finish()
 {
@@ -958,7 +970,8 @@ void c_virtual_keyboard_screen::finish()
 	}
 }
 
-/* types a character at the cursor */
+/* Inserts a character at the cursor and releases Shift on success. A full buffer plays the error
+   sound and leaves Shift unchanged. */
 // @retail 0x238932
 bool c_virtual_keyboard_screen::insert(word character)
 {
@@ -994,7 +1007,7 @@ bool c_virtual_keyboard_screen::insert(word character)
 	return result;
 }
 
-/* the first key replaces the selected string */
+/* Typing or pressing Backspace clears the initial selection. Moving the cursor first keeps the text. */
 // @retail 0x2389c7
 void c_virtual_keyboard_screen::clear_if_selected()
 {
@@ -1009,7 +1022,8 @@ void c_virtual_keyboard_screen::clear_if_selected()
 	}
 }
 
-/* deletes the character before the cursor */
+/* With no selection, Backspace deletes the character to the left. The cursor sound plays even
+   at the start of the string. */
 // @retail 0x238a05
 void c_virtual_keyboard_screen::backspace()
 {
@@ -1028,7 +1042,6 @@ void c_virtual_keyboard_screen::backspace()
 	ui_play_sound(6);
 }
 
-/* moves the cursor a character left or right */
 // @retail 0x238a63
 void c_virtual_keyboard_screen::move_cursor(long direction)
 {
@@ -1094,7 +1107,8 @@ void c_virtual_keyboard_screen::toggle_extra()
 	update_keys();
 }
 
-/* gives the keys the texts of the keyboard's flags */
+/* Shift selects capital letters or a second set of symbols. Accents and Extra each use a single
+   layout and turn Shift off. */
 // @retail 0x238b4a
 void c_virtual_keyboard_screen::update_keys()
 {
@@ -1122,7 +1136,7 @@ void c_virtual_keyboard_screen::update_keys()
 	}
 }
 
-/* creates the team */
+/* Starts clan creation. The task screen waits for the result and refreshes the player's clan details. */
 // @retail 0x238bf1
 void c_virtual_keyboard_screen::create_team()
 {
@@ -1135,7 +1149,7 @@ void c_virtual_keyboard_screen::create_team()
 	}
 }
 
-/* shows the string in the screen's text */
+/* The keyboard layout uses the third text widget for the input and the fourth for instructions. */
 // @retail 0x238cba
 void c_virtual_keyboard_screen::update_string()
 {
@@ -1152,8 +1166,8 @@ void c_virtual_keyboard_screen::update_string()
 	}
 }
 
-/* a gamertag starts with a letter, holds letters, digits and single spaces
-   and doesn't end with a space */
+/* A gamertag has 1 to 15 characters and starts with an ASCII letter. The rest can contain ASCII
+   letters, digits and single spaces between words. */
 // @retail 0x238ce9
 bool gamertag_valid(word *string)
 {
@@ -1215,7 +1229,8 @@ done:
 	return result;
 }
 
-/* loads the keys' strings (precaching their characters) */
+/* Expands the localized key labels and asks the font cache for any missing glyphs in font 1.
+   The labels on screen stay unchanged. */
 // @retail 0x238de7
 void virtual_keyboard_precache_key_glyphs(c_virtual_keyboard_screen *keyboard, long const *string_ids, long count)
 {
@@ -1230,23 +1245,21 @@ void virtual_keyboard_precache_key_glyphs(c_virtual_keyboard_screen *keyboard, l
 	}
 }
 
-/* ---- the checks ---- */
-
-// Checks that the proposed name for a variant copy is available for its saved game type.
+// A copy needs an available name even if the player leaves the suggested name unchanged.
 // @retail 0x2380a6
 bool __stdcall virtual_keyboard_can_name_copy(c_virtual_keyboard_screen *keyboard)
 {
 	return saved_game_name_is_available(keyboard->string, keyboard->save_type);
 }
 
-// Checks that the entered name is available for a saved player profile.
+// Player profiles use saved game type 0.
 // @retail 0x2380c0
 bool __stdcall virtual_keyboard_can_name_profile(c_virtual_keyboard_screen *keyboard)
 {
 	return saved_game_name_is_available(keyboard->string, 0);
 }
 
-// Accepts the original variant name or checks that a changed name is available for the save type.
+// A variant can keep its original name. A changed name must be available for that save type.
 // @retail 0x2380d6
 bool __stdcall virtual_keyboard_can_name_variant(c_virtual_keyboard_screen *keyboard)
 {
@@ -1262,12 +1275,12 @@ bool __stdcall virtual_keyboard_can_name_variant(c_virtual_keyboard_screen *keyb
 	{
 		result = false;
 	}
+	/* Reading the low byte of the result matches the original's code. */
 	return *(bool *)&result;
 }
 
-/* ---- finishing ---- */
-
-/* a name request (0x78 bytes) */
+/* A type 3 request identifies a player by gamertag. It occupies the same 0x78 bytes as the
+   window manager's other player selections. */
 struct s_keyboard_name_request
 {
 	long type;
@@ -1275,6 +1288,7 @@ struct s_keyboard_name_request
 	byte unknown14[0x78 - 0x14];
 };
 
+/* Type 0 assigns the new profile to the controller and opens the profile editor. */
 // @retail 0x238537
 bool finish_profile_create(c_virtual_keyboard_screen *keyboard)
 {
@@ -1299,6 +1313,7 @@ bool finish_profile_create(c_virtual_keyboard_screen *keyboard)
 	return true;
 }
 
+/* Type 1 starts sign-in with the new profile. The player may need to choose an online account. */
 // @retail 0x2385d6
 bool finish_profile_create_1(c_virtual_keyboard_screen *keyboard)
 {
@@ -1318,6 +1333,7 @@ bool finish_profile_create_1(c_virtual_keyboard_screen *keyboard)
 	return true;
 }
 
+/* Type 2 opens the profile editor without assigning the new profile to the controller. */
 // @retail 0x238642
 bool finish_profile_create_2(c_virtual_keyboard_screen *keyboard)
 {
@@ -1341,6 +1357,7 @@ bool finish_profile_create_2(c_virtual_keyboard_screen *keyboard)
 	return true;
 }
 
+/* Type 3 assigns the new profile to the controller and ends editing immediately. */
 // @retail 0x2386c5
 bool finish_profile_create_3(c_virtual_keyboard_screen *keyboard)
 {
@@ -1361,6 +1378,8 @@ bool finish_profile_create_3(c_virtual_keyboard_screen *keyboard)
 	return true;
 }
 
+/* Bit 21 of the file index marks a built-in profile. The controller's saved name changes only
+   when its preferences refer to the profile being edited. */
 // @retail 0x238742
 bool finish_profile_rename(c_virtual_keyboard_screen *keyboard)
 {
@@ -1387,6 +1406,7 @@ bool finish_profile_rename(c_virtual_keyboard_screen *keyboard)
 	return true;
 }
 
+/* New variants and copies go to the variant editor after naming. Bit 21 marks a built-in variant. */
 // @retail 0x2387a5
 bool finish_variant_name(c_virtual_keyboard_screen *keyboard)
 {
@@ -1405,6 +1425,7 @@ bool finish_variant_name(c_virtual_keyboard_screen *keyboard)
 	return true;
 }
 
+/* Type 6 saves the pending edits along with the name, except for built-in variants. */
 // @retail 0x2387fe
 bool finish_variant_save(c_virtual_keyboard_screen *keyboard)
 {
@@ -1416,6 +1437,7 @@ bool finish_variant_save(c_virtual_keyboard_screen *keyboard)
 	return true;
 }
 
+/* Opens a friend request addressed to the typed gamertag. */
 // @retail 0x23882f
 bool finish_message_gamertag(c_virtual_keyboard_screen *keyboard)
 {
@@ -1434,6 +1456,7 @@ bool finish_message_gamertag(c_virtual_keyboard_screen *keyboard)
 	return true;
 }
 
+/* Opens a clan invitation to the typed gamertag only if the player has a clan. */
 // @retail 0x2388a1
 bool finish_friend_gamertag(c_virtual_keyboard_screen *keyboard)
 {
@@ -1459,11 +1482,12 @@ bool finish_friend_gamertag(c_virtual_keyboard_screen *keyboard)
 
 struct s_bitmap_element;
 s_bitmap_element *ui_get_cursor_bitmap(short frame_index, short sequence_index);
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
+#if !GAME_BUILD // On PC, globals.h reads the timer directly from the window manager to avoid a second copy.
 extern dword g_window_manager_time_ms;
 #endif
 
-/* Draws the text selection and the keyboard cursor. */
+/* Draws the selection and cursor after the text's initial delay and hides them while it closes.
+   The cursor fades in and out about once every 2.1 seconds. */
 // @retail 0x237c04
 void c_virtual_keyboard_screen::v4(long screen_rect_address)
 {
@@ -1494,7 +1518,7 @@ void c_virtual_keyboard_screen::v4(long screen_rect_address)
 		s_sprite_element *cursor = (s_sprite_element *)ui_get_cursor_bitmap(0, 0);
 		if (cursor)
 		{
-			// Reading the timer through a const pointer here keeps the comparison above in retail's operand order.
+			// The const pointer keeps the time comparison above in the original operand order.
 			real fade = (real)((cos(*(dword const *)&g_window_manager_time_ms * 0.003f) + 1.0f) * 0.5f);
 			fade *= animation.scale;
 			fade *= 255.0f;

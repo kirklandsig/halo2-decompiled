@@ -1,4 +1,6 @@
 // @flags /O2 /Gr
+// Tells whether a biped stands steadily on another object, such as a moving platform.
+
 #include "base_definitions.h"
 #include "globals.h"
 
@@ -8,7 +10,9 @@ struct s_biped_platform_header
     byte *unit;
 };
 
-// Checks for a recorded support object and either a platform flag or continued contact with that object.
+// +0x3e4 is the object that carries the biped, and +0x3e8 takes over its index when a contact update reports
+// the same object. The support is stable when +0x3e8 is set and either still equals +0x3e4 or a moving
+// platform carries the biped (bits 1 and 2 of the word at +0xc0).
 // @retail 0xe58e0
 bool biped_has_stable_support(long unit_index)
 {

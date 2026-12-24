@@ -1,4 +1,5 @@
-// The game allocator owns the aligned storage for its first stack page.
+// The allocator through which the physics library gets its memory from the game
+// (src/game_havok_memory.cpp). It owns the aligned storage for the first stack page of the library.
 #ifndef GAME_HAVOK_MEMORY_H
 #define GAME_HAVOK_MEMORY_H
 

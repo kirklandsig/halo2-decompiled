@@ -1,9 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* GAME_LOOP.CPP: the game's update (one frame, the ticks it runs, and one tick
-   that updates every subsystem in turn), queries on the game options
-   (g_current_game_options), the revert and finish countdowns, the cluster masks the game
-   keeps for the subsystems, and the d:\launch.txt script launch.
-   game_finish (0x1388e0) is in progress_on_game_finish.cpp: see there why */
+/* The update of the running game: the frames, the ticks in them and the order of the subsystems in a tick.
+   Also questions about the options of the game, the countdowns to a revert and to the end of a game, and
+   the masks of the map's clusters that are visible or active. game_finish is in
+   progress_on_game_finish.cpp. */
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -20,12 +19,11 @@
 #include <stdio.h>
 #include <string.h>
 
-/* 0x138800 (game_loop_status.cpp): whether a game is in progress */
 bool game_loop_running();
 
 /* ---- the update ---- */
 
-/* the seconds of the last frame the game updated */
+/* The length of the last frame that was not empty, in seconds. */
 real g_game_loop_frame_seconds;
 extern double g_render_time;
 void contrails_advance_frame(real seconds);
@@ -40,8 +38,9 @@ bool frame_buffers_create(void);
 void __stdcall camera_tumbling_axes_update(real seconds);
 void effects_advance_frame(real seconds);
 
-/* updates the game for a frame of the given seconds, and resets the device
-   when its configuration changed */
+/* Updates once in a frame, after its ticks, what does not wait for ticks: contrails, decals, looping
+   sounds, effects and the like. Sets the graphics device up again if its settings have changed. seconds is
+   the time that passed in the game, 0 if none did. */
 // @retail 0x137ed0
 void game_loop_frame_update(real seconds)
 {
@@ -66,13 +65,12 @@ void game_loop_frame_update(real seconds)
 	g_render_time += seconds;
 }
 
-/* main_has_pending_request (main_requests.cpp): whether the main loop has an event pending
-   that must stop the ticks */
+/* Whether the main loop has a request waiting that must stop the ticks. */
 bool main_has_pending_request(void);
 void game_loop_tick(void);
 
-/* runs up to tick_count ticks; when an event stops them early, takes the
-   ticks not run off the elapsed seconds */
+/* Runs the ticks of a frame. A request to the main loop stops them early; the time of the ticks that did
+   not run is then taken off elapsed_seconds. */
 // @retail 0x137f70
 void game_loop_run_ticks(long tick_count, real *elapsed_seconds)
 {
@@ -134,6 +132,7 @@ void camera_effects_update(void);
 void hud_tick_all_players(void);
 void resource_loading_start_requested_waits(void);
 
+/* Updates every subsystem for a tick, in a fixed order: input, AI and scripts come before the physics. */
 static __forceinline void game_loop_tick_update(s_simulation_block_data *block)
 {
 	players_update_spawns_and_actions((byte const *)block);
@@ -170,17 +169,16 @@ static __forceinline void game_loop_tick_update(s_simulation_block_data *block)
 	timer->elapsed_seconds += g_game_time_globals->rate;
 }
 
+/* Passes the update of the tick on to the other machines. Returns whether the game ran in this tick. */
 static __forceinline bool game_loop_tick_end(s_simulation_block_data *block)
 {
 	simulation_distribute_tick_update((byte *)block);
 	return block->bytes[0] != 0;
 }
 
-/* one game tick: reads the next input block, then updates every subsystem
-   in turn and advances the game time.
-   "standard" stops LTCG assuming an 8-aligned entry: it gives retail's frame
-   (0x4048) and late ebx/esi saves, and keeps simulation_world_set_catching_up, 0x137f70 and objects_finish_tick
-   matching */
+/* Runs one tick: gets its update (input and changes of players), applies it, updates the subsystems and
+   moves the game time on. The first byte after the number of the tick is 0 while the game does not run;
+   then only the update itself is applied. The floating-point unit is set as in game_map_begin. */
 // @retail 0x137fe0 standard
 void game_loop_tick(void)
 {
@@ -196,17 +194,16 @@ void game_loop_tick(void)
 
 /* ---- the game options ---- */
 
-
 void game_state_rollback_done();
 
-/* whether a campaign is running with the options' flag at +0x134 */
+/* Whether this is a cooperative campaign. */
 // @retail 0x138820
 bool game_has_two_players()
 {
 	return g_current_game_options->state == _game_state_campaign && g_current_game_options->is_cooperative;
 }
 
-/* whether the options' mode is 2 to 5 */
+/* Whether the game runs over the network (modes 2 to 5). */
 // @retail 0x138840
 bool game_mode_uses_network()
 {
@@ -219,8 +216,8 @@ bool game_mode_uses_network()
 	return result;
 }
 
-/* whether the options' mode is 4 (the copy retail expands in weapon_barrel_create_projectiles compares the
-   widened mode, which the switch keeps) */
+/* Whether this machine is a network client that leaves the outcome of events to the host (mode 4). The
+   switch is written this way to match the original's code. */
 // @retail 0x138880
 bool game_is_distributed_client()
 {
@@ -235,7 +232,7 @@ bool game_is_distributed_client()
 	return result;
 }
 
-/* whether the options' mode is not 4 */
+/* Whether this machine decides the outcome of events: every machine but a client in mode 4. */
 // @retail 0x138860
 bool game_decides_own_outcomes()
 {
@@ -257,7 +254,8 @@ static inline short game_active_difficulty()
 	return difficulty;
 }
 
-/* false in a campaign while g_campaign_modifiers_active[11] is set, or at difficulty 3 */
+/* Whether a dead player may come back while a teammate lives. Not on legendary (3), and not in a campaign
+   with modifier 11 on. */
 // @retail 0x1388a0
 bool game_allows_cooperative_respawn()
 {
@@ -266,8 +264,8 @@ bool game_allows_cooperative_respawn()
 	return !(state == _game_state_campaign && g_campaign_modifiers_active[11]) && game_options_difficulty(options) != 3;
 }
 
-/* starts or stops the countdown that reverts the game to its saved state
-   (main_globals.unknown6f, which the main loop's 12ba30 handles) */
+/* Starts or stops the countdown of five seconds to a return to the last checkpoint (main_perform_revert).
+   Does nothing if the countdown is already in that state. */
 // @retail 0x138960
 void game_revert_countdown_set(bool start)
 {
@@ -286,7 +284,7 @@ void game_revert_countdown_set(bool start)
 	}
 }
 
-/* starts the countdown that finishes the game */
+/* Starts the countdown of seven seconds to the end of a multiplayer game, once. */
 // @retail 0x1389c0
 void game_finish_countdown_start()
 {
@@ -299,18 +297,16 @@ void game_finish_countdown_start()
 	}
 }
 
-/* whether the finish countdown has run out */
+/* Whether the countdown to the end of the game has started and run out. */
 // @retail 0x138a10
 bool game_finish_countdown_done()
 {
 	return g_current_game_options->finish_countdown_started && g_current_game_options->finish_ticks_left == 0;
 }
 
-/* sound_classes_fade_on_finish (object_looping_sound_lifecycle.cpp): fades the ambient sound classes out */
 void sound_classes_fade_on_finish(void);
 
-/* counts the finish countdown down a tick, fading the sound out for its
-   last two seconds */
+/* Counts down to the end of the game by a tick. With two seconds left, the sounds begin to fade out. */
 // @retail 0x138eb0
 void game_finish_countdown_update()
 {
@@ -326,8 +322,8 @@ void game_finish_countdown_update()
 	}
 }
 
-/* in a campaign, runs the revert countdown while the players globals ask
-   for it and counts it down a tick; at zero, asks the main loop to revert */
+/* Runs the countdown to a revert in a campaign: while all players are dead, or in a cooperative game in
+   which the dead cannot come back, while any player is. At zero it asks the main loop to revert. */
 // @retail 0x138e40
 void game_revert_countdown_update()
 {
@@ -366,7 +362,8 @@ s_object *object_try_get(long object_index, dword type_mask);
 long object_get_root(long object_index);
 void location_find_for_position(s_location *location, point3f const *point);
 
-/* focuses the game on the cluster holding the scenario point, or on nothing */
+/* Focuses the game on the cluster that holds a camera point of the scenario. NONE, or a point outside the
+   map, ends the focus. */
 // @retail 0x138a40
 void game_focus_point_set(short point_index)
 {
@@ -389,8 +386,8 @@ void game_focus_point_set(short point_index)
 	}
 }
 
-/* the cluster the game focuses on: the focus object's or the focus
-   cluster, or NONE */
+/* Returns the cluster that the game focuses on, or NONE. For an object it is that of its outermost parent;
+   the focus ends when the object is gone. */
 // @retail 0x138ab0
 short game_focus_cluster_get()
 {
@@ -416,7 +413,8 @@ short game_focus_cluster_get()
 	return result;
 }
 
-/* stirs the game's random seed with the input's sticks */
+/* Makes the random numbers of a campaign depend on the players: draws 4 to 10 of them for each player with
+   input. How many depends on the signs of the yaw and pitch that the player faces. */
 // @retail 0x138db0
 void game_random_seed_stir(s_game_input_view const *input)
 {
@@ -452,10 +450,11 @@ void game_random_seed_stir(s_game_input_view const *input)
 		}
 	}
 }
+
 bool player_iterator_next(long *iterator);
 
-/* with at most 8 players and the options' value at +0x1130 under 3, true
-   for type 0, and for type 1 when that value is under 2 */
+/* Limits how many fallen bodies move at once: with more than 8 players none may start. Else a body of type
+   0 may start while fewer than three move, and one of type 1 while fewer than two do. */
 // @retail 0x138fa0
 bool game_can_start_ragdoll(long type)
 {
@@ -494,11 +493,11 @@ bool game_can_start_ragdoll(long type)
 
 	return result;
 }
+
 long __stdcall hs_thread_for_script_name(char const *name);
 void __stdcall hs_thread_wake(long index);
 
-/* reads the script name on the third line of d:\launch.txt and wakes that
-   script's thread */
+/* Starts the script whose name is on the third line of d:\launch.txt, if there is such a file and script. */
 // @retail 0x138f10
 void game_launch_file_wake_script(void)
 {
@@ -529,24 +528,21 @@ void game_launch_file_wake_script(void)
 
 /* ---- the cluster masks ---- */
 
-/* players_add_visible_clusters (player_interaction.cpp): ors the clusters the players (or only the
-   local players) see into the mask */
 void players_add_visible_clusters(dword *bits, bool local_only);
-/* 0x13e3e0 (bitset.cpp): destination = a | b, over bit_count bits */
 void bitset_or(dword const *a, dword const *b, dword *destination, long bit_count);
 long camera_scripting_cluster_get(void);
 
-/* both cluster mask functions match only with inline_depth(0) (without it
-   0x138b30 inlines its callees and grows from 224 to 257 bytes) */
+/* No inlining from here on, to match the original's code. */
 #pragma inline_depth(0)
-/* the clusters the players (or only the local players) see; on the main
-   menu the clusters the first local player's view sees; plus those the
-   scripted camera's cluster sees */
+
+/* Fills a mask of 16 dwords with the clusters that the players, or only the local ones, can see. On the
+   main menu it is what the camera of the first local player sees; without a local player or a loaded map
+   the original reads through a null pointer there. In a cutscene the clusters that the scripted camera sees
+   are added. */
 // @retail 0x138b30
 void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 {
-	/* taking the address of the unused third argument keeps retail's
-	   code; without it both functions differ */
+	/* written this way to match the original's code */
 	long const *unused_reference = &unused;
 	s_game_cluster_bsp *bsp = (s_game_cluster_bsp *)g_loaded_level_section;
 	memset(clusters, 0, 0x40);
@@ -589,11 +585,11 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 	}
 }
 
-/* ai_build_actor_cluster_mask (ai.cpp): the actors' clusters */
 bool ai_build_actor_cluster_mask(dword *mask, short count);
 
-/* recomputes the game options' cluster masks and tells each subsystem
-   (g_game_subsystem_callback_table) whose mask changed */
+/* Finds out which clusters of the map are visible and which are active, and tells every subsystem about a
+   change with the old and the new mask. Active are the visible clusters, those with actors, and those seen
+   from the cluster that the game focuses on. */
 // @retail 0x138c10
 void game_clusters_update(void)
 {

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* ACTOR_PATH_FOLLOWING.CPP: an actor following its path (the points at +0x548),
-   and the plane and limits it keeps to while moving */
+/* How an actor follows its path: aiming at the current point, going on to the next one and noticing that
+   it has arrived. Also directional moves and pauses that take the place of the path, the change of a
+   movement vector into another frame, and the idle animations. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,11 +12,12 @@
 #include "slot_handler.h"
 
 void ai_object_get_position(long object_index, point3f *position);
-/* retail inlines the object's forward lookup in actor_transform_movement_input */
+/* inlined in actor_transform_movement_input, as in the original */
 __forceinline void object_get_forward(long object_index, vector3f *forward);
 bool __stdcall actor_plan_path(long actor_index, long unknown);
 
-/* aims the actor at its current path point */
+/* Starts the actor moving toward its current path point. A flying actor is measured from its vehicle or unit,
+   the others from their own position. */
 // @retail 0x1f2fe0
 void actor_path_update_direction(long actor_index)
 {
@@ -51,7 +53,8 @@ void actor_path_update_direction(long actor_index)
 	}
 }
 
-/* moves on to the next path point; false at the end of the path */
+/* Goes on to the next path point; false at the end of the path. There the actor has arrived if the path is
+   complete; otherwise it stops with route status 4. */
 // @retail 0x1f3100
 bool actor_path_advance(long actor_index)
 {
@@ -81,7 +84,8 @@ bool actor_path_advance(long actor_index)
 	return result;
 }
 
-// Updates path planning and arrival, then aims at the current point or clears the movement request.
+// Plans the path again if the actor may update it and is on its way or has failed, checks for arrival, and
+// then aims at the current point. An actor that is not on its way stops and loses its path.
 // @retail 0x1f3190
 void actor_update_path_following(long actor_index)
 {
@@ -107,7 +111,9 @@ void actor_update_path_following(long actor_index)
 	}
 }
 
-/* whether the actor has reached its target point (+0x4ec) */
+/* Checks whether the actor is within the radius of its destination. An actor on foot that may pass
+   through has arrived once it crosses the end of the last part of its path. A vehicle that may pass
+   through has also arrived when it is up to 0.5 farther away and its driver moves away from the point. */
 // @retail 0x1f3230
 bool actor_has_reached_destination(long actor_index, real radius)
 {
@@ -183,8 +189,8 @@ bool actor_path_finish_on_arrival(long actor_index)
 		}
 		else
 		{
-			real local_0 = actor_get_arrival_radius(actor_index);
-			result = actor_has_reached_destination(actor_index, local_0);
+			real arrival_radius = actor_get_arrival_radius(actor_index);
+			result = actor_has_reached_destination(actor_index, arrival_radius);
 		}
 		if (result)
 			actor_on_path_arrival(actor_index, true);
@@ -193,9 +199,9 @@ bool actor_path_finish_on_arrival(long actor_index)
 	return result;
 }
 
-/* keeps the actor on the near side of a plane for some ticks */
-// The final product reads the point's x before multiplying by the plane's i,
-// preserving retail's scalar SSE operand order.
+// Makes the actor move along normal, instead of along its path, until it is more than distance beyond the
+// plane through point, is stuck, or the ticks have run out (NONE sets no time limit). The plane's d is
+// written this way to match the original's code.
 // @retail 0x1f34b0
 bool actor_start_directional_move(long actor_index, point3f const *point, vector3f const *normal, real distance, short ticks)
 {
@@ -211,7 +217,7 @@ bool actor_start_directional_move(long actor_index, point3f const *point, vector
 	return true;
 }
 
-// Supplies the movement direction until the actor passes the distance limit, runs out of time or gets stuck.
+// Gives the direction of the directional move and counts down its ticks, or ends the move and returns false.
 // @retail 0x1f3540
 bool actor_get_movement_override(long actor_index, vector3f *normal)
 {
@@ -253,7 +259,8 @@ bool actor_extend_movement_pause(long actor_index, short value)
 
 void axes_from_forward_and_up(vector3f const *in, vector3f const *up, vector3f *forward, vector3f *left, vector3f *out);
 
-// Converts a movement vector from the axes of the controlled object into the requested facing frame.
+// Converts a movement vector from the frame of the controlled object to that of the given forward direction.
+// Both frames take the world's up as their up direction.
 // @retail 0x1f3e40
 void __stdcall actor_transform_movement_input(long object_index, vector3f const *forward, vector3f *vector)
 {
@@ -287,7 +294,6 @@ void __stdcall actor_transform_movement_input(long object_index, vector3f const 
 	*vector = result;
 }
 
-
 #include "unit_requests.h"
 #include <string.h>
 void *actor_get_idle_animation_settings(long actor_index);
@@ -298,7 +304,9 @@ long game_time_seconds_to_ticks(real seconds);
 
 static __forceinline long real_to_long(real value);
 
-// Times random idle animation requests and stops the current idle animation when conditions change.
+// Plays an idle animation (0x600005f) at random intervals, whose bounds in seconds are in the settings, and
+// stops it when the actor may no longer idle. An actor idles only without a command script, below alert
+// state 6, and where its behavior allows it: at rest (+0x484) or while moving (+0x485).
 // @retail 0x1f3640
 void actor_update_idle_animation(long actor_index)
 {

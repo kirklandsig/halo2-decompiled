@@ -1,9 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): keeping a manifold's contacts up to
-// date: each contact's two points are taken into world space by their
-// bodies' transforms, and the contact is kept, as a world point between them
-// with its distance, while it is near enough and has not slid too far;
-// otherwise its id is given back and the last contact takes its place.
+// As bodies move, saved contact points can separate or slide past each other.
+// The manifold returns expired IDs to the owner and fills each gap with the last contact.
+
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 
@@ -14,7 +12,6 @@ struct s_havok_contact_transform
 	__m128 axes[3];
 	__m128 position;
 
-	// a point placed by the transform
 	__m128 apply(__m128 const &p) const
 	{
 		__m128 z = _mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(p, p, 0xaa)), position);
@@ -24,7 +21,6 @@ struct s_havok_contact_transform
 	}
 };
 
-// where a body sits: two vectors, then its transform
 struct s_havok_contact_placement
 {
 	__m128 field_0;
@@ -54,7 +50,7 @@ struct s_havok_manifold_refresh_input
 	s_havok_contact_slide_limit const *tolerance;
 };
 
-// a point whose fourth lane holds a weight, or an id in its low half
+// The first local point carries a weight. The second carries an ID in the low half of its fourth component.
 union s_havok_contact_point
 {
 	__m128 point;
@@ -69,7 +65,6 @@ union s_havok_contact_point
 	} lanes;
 };
 
-// a contact as kept: a point on each body in its own frame, and the normal
 struct s_havok_manifold_contact
 {
 	s_havok_contact_point first;
@@ -77,7 +72,7 @@ struct s_havok_manifold_contact
 	__m128 normal;
 };
 
-// a contact in world space, its distance in the point's fourth lane
+// The fourth component of the world point holds the signed separation.
 struct s_havok_world_contact
 {
 	s_havok_contact_point point;
@@ -95,7 +90,6 @@ public:
 	virtual void release_id(unsigned short id) {}
 };
 
-// the sum of a vector's first three terms
 inline float havok_manifold_sum_xyz(__m128 const &v)
 {
 	float sum;
@@ -103,14 +97,14 @@ inline float havok_manifold_sum_xyz(__m128 const &v)
 	return sum;
 }
 
-// a vector of four copies of a float
 inline __m128 havok_manifold_broadcast_distance(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// Appends valid contacts in world space and releases IDs for points outside the separation or slide limits.
+// Appends the weighted world point for each contact strictly inside the separation and slide limits.
+// The slide test measures the displacement left after removing motion along the normal.
 // @retail 0x302eb0
 void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *a, s_havok_manifold_body const *b, s_havok_manifold_refresh_input const *input, float minimum,
 	s_havok_manifold_contact *contacts, int *count, s_havok_world_contact_list **out_list, c_havok_contact_id_owner *ids)

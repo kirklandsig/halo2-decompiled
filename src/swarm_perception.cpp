@@ -1,8 +1,13 @@
+// @flags /O2 /arch:SSE /Gr
+// How one creature stands for a whole swarm: the one from whose place the swarm's actor perceives, and the
+// one that another actor tracks.
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "ai_object_iterators.h"
-// @flags /O2 /arch:SSE /Gr
 
+// The swarm data of a creature. swarm.h has it as s_object_ai_data. Bit 0x1 of the flags is set while the
+// creature has a parent.
 struct s_swarm_perception_member
 {
 	word attachment_flags;
@@ -19,99 +24,102 @@ struct s_swarm_observer_context
 };
 
 struct s_actor_object_sample;
-void actor_sample_object_motion(long arg_0, s_actor_object_sample *arg_1);
+void actor_sample_object_motion(long object_index, s_actor_object_sample *sample);
 
-__forceinline s_swarm_perception_member *swarm_get_perception_member(s_handler_object_view *arg_0)
+__forceinline s_swarm_perception_member *swarm_get_perception_member(s_handler_object_view *object)
 {
-	s_swarm_perception_member *local_0;
-	if (!arg_0->creature_controller_type)
-		local_0 = (s_swarm_perception_member *)((byte *)arg_0 + arg_0->ai_offset);
+	s_swarm_perception_member *member;
+	if (!object->creature_controller_type)
+		member = (s_swarm_perception_member *)((byte *)object + object->ai_offset);
 	else
-		local_0 = NULL;
-	return local_0;
+		member = NULL;
+	return member;
 }
 
-__forceinline s_handler_object_view *swarm_perception_iterator_next(s_ai_object_iterator *arg_0)
+// The inline form of swarm_creature_iterator_next.
+__forceinline s_handler_object_view *swarm_perception_iterator_next(s_ai_object_iterator *iterator)
 {
-	s_handler_object_view *local_0 = NULL;
-	if (arg_0->next_index != NONE)
+	s_handler_object_view *object = NULL;
+	if (iterator->next_index != NONE)
 	{
-		local_0 = handler_object_get(arg_0->next_index);
-		arg_0->index = arg_0->next_index;
-		s_swarm_perception_member *local_1;
-		if (!local_0->creature_controller_type && (local_1 = (s_swarm_perception_member *)((byte *)local_0 + local_0->ai_offset)) != NULL)
-			arg_0->next_index = local_1->next_creature_index;
+		object = handler_object_get(iterator->next_index);
+		iterator->index = iterator->next_index;
+		s_swarm_perception_member *member;
+		if (!object->creature_controller_type && (member = (s_swarm_perception_member *)((byte *)object + object->ai_offset)) != NULL)
+			iterator->next_index = member->next_creature_index;
 		else
-			arg_0->next_index = NONE;
+			iterator->next_index = NONE;
 	}
-	return local_0;
+	return object;
 }
 
-// Samples the motion of the creature closest to the given point and returns false if the swarm is empty.
+// Samples the motion of the creature nearest to a point. Returns false if the swarm is empty. The volatile
+// pointer, which nothing reads, matches the original's code.
 // @retail 0x28fa60
-bool swarm_sample_nearest_creature(long arg_0, point3f const *arg_1, s_actor_object_sample *arg_2)
+bool swarm_sample_nearest_creature(long swarm_handle, point3f const *point, s_actor_object_sample *sample)
 {
-	s_ai_object_iterator local_0;
-	s_perception_datum *volatile local_11 = perception_get(arg_0);
-	real local_1 = 3.4028234663852886e+38f;
+	s_ai_object_iterator iterator;
+	s_perception_datum *volatile swarm = perception_get(swarm_handle);
+	real nearest_distance_squared = 3.4028234663852886e+38f;
 	bool result = false;
-	local_0.next_index = perception_get(arg_0)->object_index;
-	dword local_2 = NONE;
-	s_handler_object_view *local_3;
-	while ((local_3 = swarm_perception_iterator_next(&local_0)) != NULL)
+	iterator.next_index = perception_get(swarm_handle)->object_index;
+	dword nearest_index = NONE;
+	s_handler_object_view *object;
+	while ((object = swarm_perception_iterator_next(&iterator)) != NULL)
 	{
-		s_swarm_perception_member *local_4 = swarm_get_perception_member(local_3);
-		real local_5 = arg_1->x - local_4->position.x;
-		real local_8 = local_5 * local_5;
-		real local_6 = arg_1->y - local_4->position.y;
-		local_8 += local_6 * local_6;
-		real local_7 = arg_1->z - local_4->position.z;
-		local_8 = local_8 + (local_7 * local_7);
-		if (local_1 > local_8)
+		s_swarm_perception_member *member = swarm_get_perception_member(object);
+		real offset_x = point->x - member->position.x;
+		real distance_squared = offset_x * offset_x;
+		real offset_y = point->y - member->position.y;
+		distance_squared += offset_y * offset_y;
+		real offset_z = point->z - member->position.z;
+		distance_squared = distance_squared + (offset_z * offset_z);
+		if (nearest_distance_squared > distance_squared)
 		{
-			local_1 = local_8;
-			local_2 = local_0.index;
+			nearest_distance_squared = distance_squared;
+			nearest_index = iterator.index;
 		}
 	}
-	if (NONE != local_2)
+	if (NONE != nearest_index)
 	{
-		actor_sample_object_motion(local_2, arg_2);
+		actor_sample_object_motion(nearest_index, sample);
 		result = true;
 	}
 	return result;
 }
 
-__forceinline real swarm_target_distance_squared(point3f const *arg_0, point3f const *arg_1)
+__forceinline real swarm_target_distance_squared(point3f const *observer_position, point3f const *creature_position)
 {
-	vector3f local_0 = { arg_0->x - arg_1->x, arg_0->y - arg_1->y, arg_0->z - arg_1->z };
-	real local_1 = local_0.k * local_0.k;
-	local_1 += local_0.i * local_0.i;
-	local_1 += local_0.j * local_0.j;
-	return local_1;
+	vector3f offset = { observer_position->x - creature_position->x, observer_position->y - creature_position->y, observer_position->z - creature_position->z };
+	real distance_squared = offset.k * offset.k;
+	distance_squared += offset.i * offset.i;
+	distance_squared += offset.j * offset.j;
+	return distance_squared;
 }
 
-// Chooses a nearby creature to track, favoring the current target if unattached and penalizing attached ones.
+// Chooses the creature of a swarm that an observer tracks: the nearest one, where a creature that rides a
+// parent counts as 1.5 times as far away as it is, and otherwise the one tracked so far as 0.6 times as far.
 // @retail 0x28fb50
-long swarm_choose_tracked_creature(long arg_0, s_swarm_observer_context const *arg_1, long arg_2)
+long swarm_choose_tracked_creature(long swarm_handle, s_swarm_observer_context const *observer, long tracked_index)
 {
-	long local_2 = NONE;
-	s_ai_object_iterator local_0;
-	local_0.next_index = perception_get(arg_0)->object_index;
-	real local_1 = 3.4028234663852886e+38f;
-	s_handler_object_view *local_3;
-	while ((local_3 = swarm_perception_iterator_next(&local_0)) != NULL)
+	long chosen_index = NONE;
+	s_ai_object_iterator iterator;
+	iterator.next_index = perception_get(swarm_handle)->object_index;
+	real chosen_distance_squared = 3.4028234663852886e+38f;
+	s_handler_object_view *object;
+	while ((object = swarm_perception_iterator_next(&iterator)) != NULL)
 	{
-		s_swarm_perception_member *local_4 = swarm_get_perception_member(local_3);
-		real local_8 = swarm_target_distance_squared(&arg_1->position, &local_4->position);
-		if (local_4->attachment_flags & 1)
-			local_8 *= 2.25f;
-		else if (local_0.index == arg_2)
-			local_8 *= 0.36000001430511475f;
-		if (local_1 > local_8)
+		s_swarm_perception_member *member = swarm_get_perception_member(object);
+		real distance_squared = swarm_target_distance_squared(&observer->position, &member->position);
+		if (member->attachment_flags & 1)
+			distance_squared *= 2.25f;
+		else if (iterator.index == tracked_index)
+			distance_squared *= 0.36000001430511475f;
+		if (chosen_distance_squared > distance_squared)
 		{
-			local_1 = local_8;
-			local_2 = local_0.index;
+			chosen_distance_squared = distance_squared;
+			chosen_index = iterator.index;
 		}
 	}
-	return local_2;
+	return chosen_index;
 }

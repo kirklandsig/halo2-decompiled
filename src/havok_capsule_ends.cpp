@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): setting an object from a
-// description: its first value and two vectors, each vector's last word
-// taken from the description's second value.
+// Havok (third-party physics library): setting a capsule from its description, and finding the end of a
+// capsule's segment that lies furthest along a direction.
 #include "physics_part_tables.h"
 
 struct c_havok_shape_user_value
@@ -12,6 +11,7 @@ struct c_havok_shape_user_value
 	void havok_shape_set_user_value(long const *value);
 };
 
+// the description of a capsule; the bits of the radius are copied as a whole number
 struct s_havok_capsule_input
 {
 	long user_value;
@@ -28,22 +28,24 @@ public:
 	__m128 endpoint_a;
 	__m128 endpoint_b;
 
-	void havok_capsule_set_description(s_havok_capsule_input const *arg_0);
+	void havok_capsule_set_description(s_havok_capsule_input const *description);
 };
 
-// Sets the user value and both end points of a capsule, with the radius kept beside each point.
+// Sets the user value and both end points, with the radius as the fourth term of each. The shape's own radius
+// is not set here.
 // @retail 0x2ddd00
-void c_havok_capsule_target_view::havok_capsule_set_description(s_havok_capsule_input const *arg_0)
+void c_havok_capsule_target_view::havok_capsule_set_description(s_havok_capsule_input const *description)
 {
-	((c_havok_shape_user_value *)this)->havok_shape_set_user_value(&arg_0->user_value);
-	endpoint_a = arg_0->endpoint_a;
-	((long *)&endpoint_a)[3] = arg_0->radius;
-	endpoint_b = arg_0->endpoint_b;
-	((long *)&endpoint_b)[3] = arg_0->radius;
+	((c_havok_shape_user_value *)this)->havok_shape_set_user_value(&description->user_value);
+	endpoint_a = description->endpoint_a;
+	((long *)&endpoint_a)[3] = description->radius;
+	endpoint_b = description->endpoint_b;
+	((long *)&endpoint_b)[3] = description->radius;
 }
 
-// the end of the segment furthest along a direction, its last word naming
-// which end it is
+// Gives the end of the segment furthest along the direction, the second end when both are equally far. The
+// fourth term is 0.5 (0x3f000000) with the end's offset from the first end, 0 or 0x10 bytes, in its low bits.
+// c_part_c::gather takes such an offset to find the end again.
 // @retail 0x2ddd30
 void c_part_c::get_support(__m128 const *direction, __m128 *out) const
 {

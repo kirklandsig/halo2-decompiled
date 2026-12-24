@@ -1,12 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_1DA540.CPP: the damage of havok collisions (0x1d96d0..) */
+/* Collisions can break level surfaces and damage objects. The object that takes the hit
+   sets the damage limits. A moving object can transfer force and give its owner credit. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
 
-/* an entry of the 16 collisions havok_component_apply_collision_damage gathers on its stack (0x94
-   bytes); it constructs them with the vector constructor iterator */
+/* havok_component_apply_collision_damage sets up 16 entries on the stack for surface hits.
+   Each 0x94-byte entry starts with a damage event. */
 #include "collision_damage_entry.h"
 
 struct s_collision_damage_object
@@ -83,6 +84,8 @@ PRIVATE __forceinline s_havok_component_element48 *collision_damage_contact_get(
 	return &component->contacts.data[index];
 }
 
+/* When the top three bits read 001, the low 16 bits name a level surface.
+   Otherwise they name a geometry instance and bits 16 through 28 select its surface. */
 PRIVATE __forceinline void collision_damage_location(dword key, long *instance, long *material, long *surface)
 {
 	long absolute_index = key & 0xffff;
@@ -108,8 +111,8 @@ struct s_collision_damage_material
 	short index;
 };
 
-/* fills a collision damage entry from one of an object's contacts when its
-   impulse is above 0.4 */
+/* A breakable surface needs a contact impulse above 0.4. The caller collects these hits
+   and tries to shatter the surfaces after it finishes scanning the contacts. */
 // @retail 0x1da550
 bool havok_collision_build_surface_damage(long object_index, long contact_index, s_collision_damage_entry *entry)
 {
@@ -117,8 +120,7 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 	s_havok_component *component = havok_component_get(object->component_index);
 	s_havok_component_element48 *contact = collision_damage_contact_get(component, contact_index);
 	bool result = false;
-	/* retail reads the impulse through the component again (it computes the
-	   component pointer and then drops it) */
+	/* The second lookup through the component matches the original's code. */
 	if (component->contacts.data[contact_index].impulse > 0.4f)
 	{
 		s_collision_damage_location location;
@@ -142,11 +144,7 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 	return result;
 }
 
-
-/* whether the component's last contact (unknown10) is more recent than 0.35 seconds. It stands here and not with the
-   other component functions of src/havok_components.cpp because that file is compiled with /Ob1: retail calls it twice
-   in havok_component_apply_collision_damage, keeping values in xmm1, xmm3 and xmm5 across the call, and expands
-   it at two other places there, so it was an ordinary function that the compiler was free to expand. */
+/* The last impact contributes extra speed for 0.35 seconds, rounded to whole ticks. */
 // @retail 0x1cfdf0
 bool havok_component_unknown10_recent(s_havok_component const *component)
 {
@@ -197,6 +195,7 @@ struct s_collision_damage_event
 	s_collision_damage_event() : material(NONE) {}
 };
 
+/* This copy of the time test matches the original's code. */
 PRIVATE inline bool collision_damage_recent_inlined(s_havok_component const *component)
 {
  long game_time = g_game_time_globals->game_time;
@@ -210,11 +209,14 @@ PRIVATE inline bool collision_damage_recent_inlined(s_havok_component const *com
  return game_time - component->last_impact_time < ticks;
 }
 
-// Scales damage by the higher impact speed, applies it to the object and clears any recent impact bonus.
+// The caller passes the object's speed in impulse and the strongest world and object impulses
+// in speed_b and speed_a. The larger impulse sets the damage multiplier. Speeds of 4 or less
+// require a recent impact.
 // @retail 0x1da9e0
 bool havok_collision_apply_speed_damage(long object_index, point3f const *position, real speed_b, real speed_a,
 	real impulse, bool use_owner, long owner_index)
 {
+	// Taking these addresses matches the original's code.
 	(void)&position;
 	(void)&impulse;
 	(void)&use_owner;
@@ -248,6 +250,7 @@ bool havok_collision_apply_speed_damage(long object_index, point3f const *positi
 					object_get_damage_owner(component->object_index, (s_damage_owner *)event.owner);
 				event.flags |= 0x100;
 				damage_apply_to_object((s_damage_event *)&event, component->object_index, NONE, NONE, NONE, NULL);
+				// After damage the extra speed lasts only through the current tick.
 				if (havok_component_unknown10_recent(component))
 					havok_component_unknown10_expire(component);
 				result = true;
@@ -285,7 +288,8 @@ real magnitude3d(vector3f const *vector);
 long collision_damage_pair_is_eligible(long object_index, long other_object_index);
 void biped_start_stun(long object_index);
 
-// Applies damage based on the speed and transfer factor of the striking object and credits its owner.
+// The striking object's speed and transfer factor determine how much force reaches the target.
+// Its owner gets credit. This path leaves the event position at the origin.
 // @retail 0x1da6d0
 bool havok_collision_apply_transferred_damage(point3f const *position, long object_index, real impulse, long other_object_index, real speed_b,
     real speed_a)
@@ -311,6 +315,8 @@ bool havok_collision_apply_transferred_damage(point3f const *position, long obje
                 if (speed >= 0.001f)
                     scale = (component->recent_impact_speed + speed) / speed;
             }
+            // For a hit between moving objects, impulse holds the target's speed.
+            // The caller passes zero here for a hit against a fixed or keyframed object.
             real maximum_speed = impulse > body_speed ? impulse : body_speed;
             if (!(1.5f > impulse && 1.5f > body_speed))
             {
@@ -340,6 +346,7 @@ bool havok_collision_apply_transferred_damage(point3f const *position, long obje
                         event.damage = lower > damage ? lower : damage > upper ? upper : damage;
                         object_get_damage_owner(component->object_index, (s_damage_owner *)event.owner);
                         event.owner_object = component->object_index;
+                        // The damage has both the collision flag (0x100) and the blast flag (1).
                         event.flags |= 0x101;
                         damage_apply_to_object((s_damage_event *)&event, object_index, NONE, NONE, NONE, NULL);
                     }
@@ -351,6 +358,7 @@ bool havok_collision_apply_transferred_damage(point3f const *position, long obje
                         if (havok_component_unknown10_recent(component))
                             havok_component_unknown10_expire(component);
                     }
+                    // A vehicle hit also stuns a biped.
                     if (definition->type == 0 && other_definition->type == 1)
                         biped_start_stun(object_index);
                     result = true;

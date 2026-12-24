@@ -1,17 +1,14 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a body's description as it is built:
-// at the origin, not turning or moving, a mass of one with the unit matrix
-// and no offset, and its default values.
+// A new Havok rigid body starts at rest at the origin with unit mass, identity rotation and inertia,
+// and its center of mass at the local origin.
 #include "havok_motion_description.h"
 
-// the rotation that turns nothing
 inline void havok_body_set_identity_rotation(__m128 &rotation)
 {
 	rotation = _mm_setzero_ps();
 	rotation.m128_f32[3] = 1.0f;
 }
 
-// the unit matrix
 inline void havok_body_set_identity_inertia(__m128 *rows)
 {
 	rows[0] = _mm_setzero_ps();
@@ -27,7 +24,6 @@ struct s_havok_body_description : s_havok_body_motion_description
 	s_havok_body_description();
 };
 
-// Specifies a rigid body shape, motion, transform, mass and properties for construction.
 // @retail 0x311340
 s_havok_body_description::s_havok_body_description()
 {
@@ -39,7 +35,7 @@ s_havok_body_description::s_havok_body_description()
 	inertial_mass = 1.0f;
 	local_center_of_mass = _mm_setzero_ps();
 	linear_damping = 0;
-	// floats, though the description copies them as words
+	// The description copies these floating-point values as whole words.
 	*(float *)&angular_damping = 0.05f;
 	*(float *)&friction = 0.5f;
 	*(float *)&restitution = 0.4f;

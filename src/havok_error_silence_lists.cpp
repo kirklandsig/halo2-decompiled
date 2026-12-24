@@ -1,7 +1,9 @@
 // @flags /O2 /GL-
-// Report-id values and report counts keyed by file name and line number.
+// The default error handler keeps separate lists of silenced report IDs and source locations.
+// Locations match by line number and file name, ignoring letter case.
 #include "havok_default_error_handler.h"
 
+// Both removal routines search backwards and return zero on success or one if the entry is missing.
 // @retail 0x2d8410
 int s_havok_silenced_report_ids::remove(long const &id)
 {
@@ -15,6 +17,8 @@ int s_havok_silenced_report_ids::remove(long const &id)
 	}
 	return 1;
 }
+
+// The caller supplies the value when this lookup creates an entry.
 // @retail 0x2d8460
 long *s_havok_silenced_report_ids::get(long const &id)
 {
@@ -31,6 +35,8 @@ long *s_havok_silenced_report_ids::get(long const &id)
 	entry.id = id;
 	return &entry.value;
 }
+
+// The result is null only when the location is absent. A count of zero still has an entry.
 // @retail 0x2d8280
 long *s_havok_silenced_locations::find(s_havok_source_location const &location)
 {
@@ -43,6 +49,8 @@ long *s_havok_silenced_locations::find(s_havok_source_location const &location)
 	}
 	return 0;
 }
+
+// A new entry keeps the file name pointer. The caller initializes the count.
 // @retail 0x2d85a0
 long *s_havok_silenced_locations::get(s_havok_source_location const &location)
 {
@@ -60,6 +68,7 @@ long *s_havok_silenced_locations::get(s_havok_source_location const &location)
 	entry.line = location.line;
 	return &entry.count;
 }
+
 // @retail 0x2d8700
 int s_havok_silenced_locations::remove(s_havok_source_location const &location)
 {

@@ -1,7 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
-/* CREATURE_OBJECT_TYPE.CPP: an object's forward vector in the world (the command
-   scripts' command_script_update_facing calls it). object_get_world_position (simulation_entity_create.cpp)
-   does the same for the position. */
+/* The creature object type: small creatures that a swarm or a flock controls. Creates and updates them,
+   chooses their animations, turns and moves them, and lets them strike an enemy in their path. Also gives the
+   facing of any object in the world. */
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -15,7 +15,7 @@
 #include "vector_products.h"
 #include "normalize3d.h"
 
-/* the object as this reads it */
+/* the word of creature flags at +0x12c */
 struct s_forward_flags
 {
 	union
@@ -35,6 +35,8 @@ struct s_forward_flags
 	};
 };
 
+/* The object fields that this file reads. frozen is the damage flag of a depleted body, so it is set for a
+   dead creature. mode is the physics mode: 1 walking, 2 flying, 3 a loose body. */
 struct s_forward_object
 {
 	long definition_index;
@@ -78,7 +80,7 @@ struct s_forward_object_header
 	s_forward_object *object;
 };
 
-// Tells whether the creature is still playing an animation that its control request asked for.
+// Tells whether the creature still plays an animation that its control request asked for.
 // @retail 0x118f70
 byte creature_is_playing_request(long object_index)
 {
@@ -89,7 +91,7 @@ byte creature_is_playing_request(long object_index)
 	return flags;
 }
 
-// Notes that the physics of another object acts on the creature, until its next update.
+// Notes that another object pushes the creature. The mark lasts until the creature's next update.
 // @retail 0x119250
 void creature_mark_pushed(long object_index)
 {
@@ -98,7 +100,6 @@ void creature_mark_pushed(long object_index)
 	flags->was_pushed = true;
 }
 
-/* sets or clears the given bits of an object's flags */
 PRIVATE __forceinline void forward_flags_set(s_forward_flags *flags, word mask, bool enabled)
 {
 	if (enabled)
@@ -146,7 +147,8 @@ struct s_creature_control_request
 
 __declspec(noinline) void creature_control_set_defaults(s_creature_control_request *request);
 
-// Clears a control request to its defaults: idle, facing forward and upright.
+// Sets a control request to its defaults: the default mode and the idle animation, facing along x and
+// upright.
 // @retail 0x118f90
 void creature_control_set_defaults(s_creature_control_request *request)
 {
@@ -157,7 +159,8 @@ void creature_control_set_defaults(s_creature_control_request *request)
 	request->up = *g_real_math_up3d;
 }
 
-// Picks the animation for the way a creature moves: rising, falling, idle or one of four directions.
+// Picks the animation for the way a creature moves. A walking or loose creature in the air rises or falls;
+// otherwise state is the direction of the move: 1 idle, 2 right, 3 left, 4 forward, 5 back.
 // @retail 0x119500
 void creature_choose_move_animation(long object_index, long state, s_creature_control_request *request)
 {
@@ -211,6 +214,7 @@ struct s_creature_turning_definition
 	byte settings[1];
 };
 
+/* the creature's up vector in the world, turned by its parent's node when it has a parent */
 PRIVATE __forceinline void creature_get_world_up(long object_index, vector3f *up)
 {
 	s_forward_object *object = ((s_forward_object_header *)g_object_headers->data)[object_index & 0xffff].object;
@@ -226,9 +230,12 @@ PRIVATE __forceinline void creature_get_world_up(long object_index, vector3f *up
 		up->k = matrix->up.k * k + matrix->left.k * j + matrix->forward.k * i;
 	}
 }
-/* object_up and object_forward are initialised eight local symbols apart on purpose (ahead of the zero velocity, and
-   ahead of the position block): the compiler orders each agreement's i product by the field pointer's symbol number
-   modulo 8, and retail's order (the local's component loaded first in both) needs both numbers at a multiple of 8 */
+
+/* Turns a creature toward the direction its control request asks for. A flying one (bit 4 of the definition's
+   flags) is steered by the flight physics. Any other turns with the definition's largest turn rate and
+   acceleration, or at once if both are zero; speed mode 1 scales the two. The up vector follows with twice
+   the acceleration. A turn too small to matter is not stored. The places where object_up and object_forward
+   are set are written this way to match the original's code. */
 // @retail 0x1197b0
 void creature_update_facing(long object_index)
 {
@@ -298,7 +305,8 @@ struct s_creature_physics_flags_view
 	dword flags;
 };
 
-// Adds an impulse to the creature's velocity, makes it spin when dead or loose, and wakes it.
+// Adds an impulse to the creature's velocity and wakes it. A dead one, a flying one and one with bit 3 of the
+// definition's flags also spins about the level axis across the impulse, at a random rate.
 // @retail 0x119020
 void creature_apply_impulse(long object_index, vector3f const *impulse)
 {
@@ -334,12 +342,15 @@ void creature_apply_impulse(long object_index, vector3f const *impulse)
 	}
 }
 
+/* the four walking animations: forward, back, left and right */
 PRIVATE __forceinline bool animation_name_is_directional_move(long name)
 {
 	return name == 0xa000014 || name == 0x9000015 || name == 0x9000016 || name == 0xa000017;
 }
 
-// Changes the mode and name of the creature's animation and blends into it.
+// Changes the mode and the name of the creature's animation; 0x7000101 keeps the current one. A change blends
+// for at most 0.267 seconds, or for the given time if that is shorter. The repeated value matches the
+// original's code.
 // @retail 0x119650
 bool creature_animation_set_state(long object_index, long mode, long set, real seconds, long flags)
 {
@@ -373,7 +384,8 @@ bool creature_animation_set_state(long object_index, long mode, long set, real s
 	return result;
 }
 
-// Starts the animation asked for if it differs from the current one or must be started again.
+// Starts the animation asked for if it differs from the current one, if none plays or if a restart is forced.
+// Without an idle animation in the graph the creature stops playing.
 // @retail 0x1195c0
 void creature_animation_apply_request(long object_index, s_creature_control_request const *request)
 {
@@ -451,7 +463,8 @@ struct s_creature_impact_damage_view
 	long alternate_effect_index;
 };
 
-// Damages the object that the creature clings to, with another effect while its shield is up.
+// Damages the object that the creature clings to. A target whose shield is up can get a damage effect of its
+// own.
 // @retail 0x11a140
 void creature_damage_parent(long object_index)
 {
@@ -474,8 +487,7 @@ void creature_damage_parent(long object_index)
 	}
 }
 
-/* the object's forward vector, turned by its parent's node when it has a
-   parent */
+/* the object's forward vector in the world, turned by its parent's node when it has a parent */
 // @retail 0x118e80
 void object_get_facing_vector(long object_index, vector3f *forward)
 {
@@ -507,27 +519,29 @@ void object_get_facing_vector(long object_index, vector3f *forward)
 }
 
 
-bool creature_get_pending_launch_velocity(long arg_0, point3f *arg_1);
-void __stdcall object_change_velocities_and_wake(long arg_0, vector3f const *arg_1, vector3f const *arg_2);
+bool creature_get_pending_launch_velocity(long object_index, point3f *velocity);
+void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
 
-// Gives a creature on the ground the velocity that its swarm has waiting for it, such as a leap.
+// Gives a creature on the ground the velocity that its swarm has waiting for it, such as a leap. Bit 4 of the
+// control flags at +0x144 allows it. True if the creature was launched.
 // @retail 0x118b10
-bool creature_apply_pending_velocity(long arg_0)
+bool creature_apply_pending_velocity(long object_index)
 {
-    s_forward_object *local_0 = ((s_forward_object_header *)g_object_headers->data)[arg_0 & 0xffff].object;
-    bool local_1 = false;
-    vector3f local_2;
-    if ((*((byte *)local_0 + 0x144) & 0x10) && !TEST_FIELD_BIT(local_0->flags.is_airborne)
-        && *(long *)((byte *)local_0 + 0x134) != NONE
-        && creature_get_pending_launch_velocity(arg_0, (point3f *)&local_2))
+    s_forward_object *creature = ((s_forward_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+    bool result = false;
+    vector3f velocity;
+    if ((*((byte *)creature + 0x144) & 0x10) && !TEST_FIELD_BIT(creature->flags.is_airborne)
+        && *(long *)((byte *)creature + 0x134) != NONE
+        && creature_get_pending_launch_velocity(object_index, (point3f *)&velocity))
     {
-        object_change_velocities_and_wake(arg_0, &local_2, NULL);
-        local_1 = true;
+        object_change_velocities_and_wake(object_index, &velocity, NULL);
+        result = true;
     }
-    return local_1;
+    return result;
 }
 
 
+/* the first part of an s_creature_control_request, as the animation update fills it in */
 struct s_creature_animation_request
 {
     long animation_mode;
@@ -538,128 +552,132 @@ struct s_creature_animation_request
     bool forces_restart;
 };
 
-void __stdcall object_play_animation_event(long arg_0, real arg_1, s_animation_frame_event const *arg_2);
-void creature_on_animation_end(long arg_0, long arg_1, long arg_2);
+void __stdcall object_play_animation_event(long user, real frame, s_animation_frame_event const *event);
+void creature_on_animation_end(long object_index, long mode, long set);
 
-// Advances the creature's animation and fills in which one is wanted next.
+// Advances the creature's animation and fills in which one is wanted next: the requested one (bit 0 of the
+// control flags at +0x144), the same again while a request still plays, or else one for the way it moves. A
+// request ends with its animation unless bit 2 keeps it. The name 0xc000043 is the death animation, after
+// which the pose is held. True while the creature is alive or an animation has just ended.
 // @retail 0x119380
-bool creature_animation_update(long arg_0, s_creature_animation_request *arg_1)
+bool creature_animation_update(long object_index, s_creature_animation_request *request)
 {
-    bool local_2 = false;
-    s_forward_object *local_0 = ((s_forward_object_header *)g_object_headers->data)[arg_0 & 0xffff].object;
-    s_animation_state *local_1 = (s_animation_state *)((byte *)local_0 + local_0->animation_state_offset);
-    memset(arg_1, 0, sizeof(*arg_1));
-    arg_1->animation_mode = 0x7000101;
-    arg_1->animation_name = 0x7000101;
-    if (local_1->channels[0].graph_tag_index != NONE && local_1->channels[0].animation_id.index != NONE)
+    bool result = false;
+    s_forward_object *creature = ((s_forward_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+    s_animation_state *animation = (s_animation_state *)((byte *)creature + creature->animation_state_offset);
+    memset(request, 0, sizeof(*request));
+    request->animation_mode = 0x7000101;
+    request->animation_name = 0x7000101;
+    if (animation->channels[0].graph_tag_index != NONE && animation->channels[0].animation_id.index != NONE)
     {
-        s_forward_object *local_3 = ((s_forward_object_header *)g_object_headers->data)[arg_0 & 0xffff].object;
-        long local_4 = local_1->current_set;
-        local_1->update(object_play_animation_event, arg_0,
-            (unsigned long)(long)*(short *)((byte *)local_3 + 0x110) >> 5,
-            (s_blend_orientation *)((byte *)local_3 + *(short *)((byte *)local_3 + 0x10e)),
-            (s_blend_orientation *)((byte *)local_3 + *(short *)((byte *)local_3 + 0x112)));
-        if ((local_1->channels[0].flags & 1) && !(local_1->channels[0].status_flags & 9)
-            && (local_1->channels[0].status_flags & 2))
+        s_forward_object *orientation_owner = ((s_forward_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+        long playing_set = animation->current_set;
+        animation->update(object_play_animation_event, object_index,
+            (unsigned long)(long)*(short *)((byte *)orientation_owner + 0x110) >> 5,
+            (s_blend_orientation *)((byte *)orientation_owner + *(short *)((byte *)orientation_owner + 0x10e)),
+            (s_blend_orientation *)((byte *)orientation_owner + *(short *)((byte *)orientation_owner + 0x112)));
+        if ((animation->channels[0].flags & 1) && !(animation->channels[0].status_flags & 9)
+            && (animation->channels[0].status_flags & 2))
         {
-            if (local_4 == 0xc000043)
+            if (playing_set == 0xc000043)
             {
-                local_0->flags.death_animation_finished = true;
-                local_1->flags |= 1;
+                creature->flags.death_animation_finished = true;
+                animation->flags |= 1;
             }
-            if (TEST_FIELD_BIT(local_0->flags.is_playing_request) && !TEST_FIELD_BIT(local_0->flags.keeps_request_active))
+            if (TEST_FIELD_BIT(creature->flags.is_playing_request) && !TEST_FIELD_BIT(creature->flags.keeps_request_active))
             {
-                *((byte *)local_0 + 0x12c) &= ~2;
-                arg_1->forces_restart = true;
-                if (*(long *)((byte *)local_0 + 0x134) != NONE)
-                    creature_on_animation_end(arg_0, local_1->active_stance, local_1->current_set);
+                *((byte *)creature + 0x12c) &= ~2;
+                request->forces_restart = true;
+                if (*(long *)((byte *)creature + 0x134) != NONE)
+                    creature_on_animation_end(object_index, animation->active_stance, animation->current_set);
             }
-            local_2 = true;
+            result = true;
         }
     }
-    if (!TEST_FIELD_BIT(local_0->frozen))
+    if (!TEST_FIELD_BIT(creature->frozen))
     {
-        arg_1->animation_mode = *(long *)((byte *)local_0 + 0x13c);
-        arg_1->animation_name = *(long *)((byte *)local_0 + 0x140);
-        word local_5 = *(word *)((byte *)local_0 + 0x144);
-        if (local_5 & 1)
+        request->animation_mode = *(long *)((byte *)creature + 0x13c);
+        request->animation_name = *(long *)((byte *)creature + 0x140);
+        word control_flags = *(word *)((byte *)creature + 0x144);
+        if (control_flags & 1)
         {
-            arg_1->has_explicit_request = true;
-            arg_1->field_a = (bool)((*((byte *)local_0 + 0x144) >> 1) & 1);
-            local_0->flags.is_playing_request = true;
+            request->has_explicit_request = true;
+            request->field_a = (bool)((*((byte *)creature + 0x144) >> 1) & 1);
+            creature->flags.is_playing_request = true;
             return true;
         }
-        if (TEST_FIELD_BIT(local_0->flags.is_playing_request) && !(local_5 & 4))
+        if (TEST_FIELD_BIT(creature->flags.is_playing_request) && !(control_flags & 4))
         {
-            arg_1->animation_name = local_1->current_set;
+            request->animation_name = animation->current_set;
             return true;
         }
-        arg_1->uses_move_animation = true;
-        local_2 = true;
+        request->uses_move_animation = true;
+        result = true;
     }
-    return local_2;
+    return result;
 }
 
 
-void character_physics_set_mode(void *arg_0, long arg_1);
-bool object_memory_append(long arg_0, long arg_1, short arg_2, long arg_3);
+void character_physics_set_mode(void *state, long mode);
+bool object_memory_append(long object_index, long block_offset, short size, long alignment_bits);
 
-// Sets up a new creature: its physics, control defaults, team, swarm data and first animation.
+// Sets up a new creature: its physics (mode 2 for a flying one, else 1 and in the air), control defaults,
+// team, first animation and the data block of its swarm or flock, whose type and size the placement gives. A
+// creature without an animation graph is refused. failed is set when there is no memory for the block. In the
+// campaign the team 0 or -1 of a placement stands for the team of the definition.
 // @retail 0x118510
-bool __stdcall creature_create(long arg_0, void const *arg_1, bool *arg_2)
+bool __stdcall creature_create(long object_index, void const *placement, bool *failed)
 {
-    s_forward_object *local_0 = ((s_forward_object_header *)g_object_headers->data)[arg_0 & 0xffff].object;
-    byte *local_1 = g_tag_instances[local_0->definition_index & 0xffff].bytes;
-    *(short *)((byte *)local_0 + 0x12e) = NONE;
-    *((byte *)local_0 + 0x130) = 0;
-    *((byte *)local_0 + 0x131) = 0;
-    local_0->turn = 0.0f;
-    byte *local_2 = (byte *)local_0 + 0x17c;
-    *(long *)(local_2 + 8) = NONE;
-    *(long *)(local_2 + 0xc) = NONE;
-    *(long *)(local_2 + 4) = arg_0;
-    *local_2 = 0;
-    if ((bool)((*(dword *)(local_1 + 0xd4) >> 4) & 1))
-        character_physics_set_mode(local_2, 2);
+    s_forward_object *creature = ((s_forward_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+    byte *definition = g_tag_instances[creature->definition_index & 0xffff].bytes;
+    *(short *)((byte *)creature + 0x12e) = NONE;
+    *((byte *)creature + 0x130) = 0;
+    *((byte *)creature + 0x131) = 0;
+    creature->turn = 0.0f;
+    byte *physics = (byte *)creature + 0x17c;
+    *(long *)(physics + 8) = NONE;
+    *(long *)(physics + 0xc) = NONE;
+    *(long *)(physics + 4) = object_index;
+    *physics = 0;
+    if ((bool)((*(dword *)(definition + 0xd4) >> 4) & 1))
+        character_physics_set_mode(physics, 2);
     else
     {
-        local_0->flags.value |= 0xa0;
-        character_physics_set_mode(local_2, 1);
+        creature->flags.value |= 0xa0;
+        character_physics_set_mode(physics, 1);
     }
-    *(short *)((byte *)local_0 + 0x206) = 0;
-    creature_control_set_defaults((s_creature_control_request *)((byte *)local_0 + 0x13c));
-    s_forward_object *local_3 = ((s_forward_object_header *)g_object_headers->data)[arg_0 & 0xffff].object;
-    bool local_4;
-    if (local_3->animation_state_offset != NONE)
-        local_4 = true;
+    *(short *)((byte *)creature + 0x206) = 0;
+    creature_control_set_defaults((s_creature_control_request *)((byte *)creature + 0x13c));
+    s_forward_object *animated_creature = ((s_forward_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+    bool result;
+    if (animated_creature->animation_state_offset != NONE)
+        result = true;
     else
-        local_4 = false;
-    if (local_4)
+        result = false;
+    if (result)
     {
-        short local_5 = *(short const *)((byte const *)arg_1 + 0xb4);
-        if (local_5 != NONE)
+        short controller_type = *(short const *)((byte const *)placement + 0xb4);
+        if (controller_type != NONE)
         {
-            *(long *)((byte *)local_0 + 0x134) = local_5;
-            local_4 = object_memory_append(arg_0, 0x138, *(short const *)((byte const *)arg_1 + 0xb6), 0) != 0;
-            local_0 = ((s_forward_object_header *)g_object_headers->data)[arg_0 & 0xffff].object;
+            *(long *)((byte *)creature + 0x134) = controller_type;
+            result = object_memory_append(object_index, 0x138, *(short const *)((byte const *)placement + 0xb6), 0) != 0;
+            creature = ((s_forward_object_header *)g_object_headers->data)[object_index & 0xffff].object;
         }
         else
-            *(long *)((byte *)local_0 + 0x134) = NONE;
-        if (local_4)
+            *(long *)((byte *)creature + 0x134) = NONE;
+        if (result)
         {
-            short local_6 = *(short const *)((byte const *)arg_1 + 0x64);
-            *(short *)((byte *)local_0 + 0x12e) = local_6;
-            if (g_current_game_options->state == 1 && (local_6 == 0 || local_6 == NONE))
-                *(short *)((byte *)local_0 + 0x12e) = *(short *)(local_1 + 0xc0);
-            creature_animation_set_state(arg_0, 0x7000001, 0x7000001, 0.0f, 2);
+            short team = *(short const *)((byte const *)placement + 0x64);
+            *(short *)((byte *)creature + 0x12e) = team;
+            if (g_current_game_options->state == 1 && (team == 0 || team == NONE))
+                *(short *)((byte *)creature + 0x12e) = *(short *)(definition + 0xc0);
+            creature_animation_set_state(object_index, 0x7000001, 0x7000001, 0.0f, 2);
         }
         else
-            *arg_2 = true;
+            *failed = true;
     }
-    return local_4;
+    return result;
 }
-
-
 
 
 struct s_havok_component;
@@ -687,95 +705,98 @@ struct s_creature_physics_result
     long field_c;
 };
 
-point3f *object_get_world_position(long arg_0, point3f *arg_1);
-long object_get_root(long arg_0);
-bool kill_volume_is_object_inside(long arg_0);
-bool havok_component_any_rigid_body_active(s_havok_component *arg_0);
-void character_physics_initialize_contact_input(s_character_physics_update_input_datum_a *arg_0, s_source_a *arg_1,
-    long arg_2, long arg_3, long arg_4, bool arg_5, bool arg_6, bool arg_7,
-    bool arg_8, bool arg_9, point3f *arg_10, point3f *arg_11, point3f *arg_12);
-void character_physics_update_contacts(void *arg_0, s_biped_physics_result *arg_1, s_biped_physics_input const *arg_2);
-// Reads the result of the creature's physics and decides whether it is in the air.
+point3f *object_get_world_position(long object_index, point3f *result);
+long object_get_root(long object_index);
+bool kill_volume_is_object_inside(long object_index);
+bool havok_component_any_rigid_body_active(s_havok_component *component);
+void character_physics_initialize_contact_input(s_character_physics_update_input_datum_a *datum, s_source_a *source,
+    long settings_address, long component_index, long platform_index, bool is_at_rest, bool is_airborne, bool keeps_ground,
+    bool recently_jumped, bool jumped_now, point3f *position, point3f *facing, point3f *control);
+void character_physics_update_contacts(void *physics, s_biped_physics_result *result, s_biped_physics_input const *input);
+
+// The second update of a tick, after the physics. Marks a creature in a kill volume to die, launches it if
+// its swarm asks for that, and tests its contacts for ground. Bit 0 of the contact flags means no ground. The
+// bytes at +0x130 and +0x131 count the ticks in a row without and with ground, up to 254. The creature counts
+// as airborne, or as landed again, after 0.15 seconds, or three times that with bit 3 of the definition's
+// flags; a launch makes it airborne at once.
 // @retail 0x118b80
-void __stdcall creature_late_update(long arg_0)
+void __stdcall creature_late_update(long object_index)
 {
-    s_forward_object_header *local_0 = (s_forward_object_header *)g_object_headers->data;
-    s_forward_object *local_1 = local_0[arg_0 & 0xffff].object;
-    long local_2 = *(long *)((byte *)local_1 + 0xb4);
-    if (local_2 != NONE)
+    s_forward_object_header *headers = (s_forward_object_header *)g_object_headers->data;
+    s_forward_object *creature = headers[object_index & 0xffff].object;
+    long component_index = *(long *)((byte *)creature + 0xb4);
+    if (component_index != NONE)
     {
-        s_havok_component *local_3 = (s_havok_component *)(g_havok_components->data + (local_2 & 0xffff) * 0xa0);
-        byte *local_4 = g_tag_instances[local_1->definition_index & 0xffff].bytes;
-        s_forward_object *local_5 = local_0[object_get_root(arg_0) & 0xffff].object;
-        if (!(*((byte *)local_5 + 0xc1) & 1) && kill_volume_is_object_inside(arg_0))
-            *((byte *)local_1 + 0x10a) |= 0x20;
-        point3f local_6;
-        object_get_world_position(arg_0, &local_6);
-        bool local_7 = creature_apply_pending_velocity(arg_0);
-        if (havok_component_any_rigid_body_active(local_3) || local_7
-            || !(bool)((*(word *)((byte *)local_1 + 0xc0) >> 6) & 1))
+        s_havok_component *component = (s_havok_component *)(g_havok_components->data + (component_index & 0xffff) * 0xa0);
+        byte *definition = g_tag_instances[creature->definition_index & 0xffff].bytes;
+        s_forward_object *root = headers[object_get_root(object_index) & 0xffff].object;
+        if (!(*((byte *)root + 0xc1) & 1) && kill_volume_is_object_inside(object_index))
+            *((byte *)creature + 0x10a) |= 0x20;
+        point3f position;
+        object_get_world_position(object_index, &position);
+        bool was_launched = creature_apply_pending_velocity(object_index);
+        if (havok_component_any_rigid_body_active(component) || was_launched
+            || !(bool)((*(word *)((byte *)creature + 0xc0) >> 6) & 1))
         {
-            word local_8 = *(word *)((byte *)local_1 + 0xc0);
-            long local_9;
-            if ((bool)((local_8 >> 2) & 1) || (bool)((local_8 >> 1) & 1))
-                local_9 = *(long *)((byte *)local_1 + 0xb8);
+            word state_flags = *(word *)((byte *)creature + 0xc0);
+            long platform_index;
+            if ((bool)((state_flags >> 2) & 1) || (bool)((state_flags >> 1) & 1))
+                platform_index = *(long *)((byte *)creature + 0xb8);
             else
-                local_9 = NONE;
-            s_creature_physics_input local_10;
-            s_creature_physics_result local_11;
-            byte *local_12 = local_4 + 0xd4;
-            byte *local_13 = (byte *)local_1 + 0x17c;
-            character_physics_initialize_contact_input((s_character_physics_update_input_datum_a *)&local_10,
-                (s_source_a *)local_13, (long)local_12, *(long *)((byte *)local_1 + 0xb4),
-                local_9, (bool)((local_8 >> 8) & 1), TEST_FIELD_BIT(local_1->flags.is_airborne), false,
-                false, local_7, &local_6,
-                (point3f *)&local_1->forward, (point3f *)&local_1->control);
-            if (!(bool)((*(dword *)local_12 >> 4) & 1))
+                platform_index = NONE;
+            s_creature_physics_input input;
+            s_creature_physics_result result;
+            byte *physics_definition = definition + 0xd4;
+            byte *physics = (byte *)creature + 0x17c;
+            character_physics_initialize_contact_input((s_character_physics_update_input_datum_a *)&input,
+                (s_source_a *)physics, (long)physics_definition, *(long *)((byte *)creature + 0xb4),
+                platform_index, (bool)((state_flags >> 8) & 1), TEST_FIELD_BIT(creature->flags.is_airborne), false,
+                false, was_launched, &position,
+                (point3f *)&creature->forward, (point3f *)&creature->control);
+            if (!(bool)((*(dword *)physics_definition >> 4) & 1))
             {
-                local_10.is_valid = true;
-                local_10.support_component_index = *(long *)((byte *)local_1 + 0x1a8);
-            }
-            else
-            {
-                local_10.is_valid = true;
-            }
-            character_physics_update_contacts(local_13, (s_biped_physics_result *)&local_11,
-                (s_biped_physics_input const *)&local_10);
-            if (local_11.contact_flags & 1)
-            {
-                long local_14 = *((byte *)local_1 + 0x130) + 1;
-                if (local_14 > 0xfe)
-                    local_14 = 0xfe;
-                *((byte *)local_1 + 0x130) = (byte)local_14;
-                *((byte *)local_1 + 0x131) = 0;
+                input.is_valid = true;
+                input.support_component_index = *(long *)((byte *)creature + 0x1a8);
             }
             else
             {
-                long local_15 = *((byte *)local_1 + 0x131) + 1;
-                *((byte *)local_1 + 0x130) = 0;
-                if (local_15 > 0xfe)
-                    local_15 = 0xfe;
-                *((byte *)local_1 + 0x131) = (byte)local_15;
+                input.is_valid = true;
             }
-            forward_flags_set(&local_1->flags, 0x100, (bool)(local_11.contact_flags & 1));
-            forward_flags_set(&local_1->flags, 0x80, (bool)(local_11.contact_flags & 1));
-            if (TEST_FIELD_BIT(local_1->flags.is_airborne))
+            character_physics_update_contacts(physics, (s_biped_physics_result *)&result,
+                (s_biped_physics_input const *)&input);
+            if (result.contact_flags & 1)
             {
-                real threshold_scale = (bool)((*(dword *)local_12 >> 3) & 1) ? 3.0f : 1.0f;
-                if (*((byte *)local_1 + 0x131) * g_game_time_globals->rate > threshold_scale * 0.15f)
-                    forward_flags_set(&local_1->flags, 0x20, false);
+                long airborne_ticks = *((byte *)creature + 0x130) + 1;
+                if (airborne_ticks > 0xfe)
+                    airborne_ticks = 0xfe;
+                *((byte *)creature + 0x130) = (byte)airborne_ticks;
+                *((byte *)creature + 0x131) = 0;
             }
             else
             {
-                real threshold_scale = (bool)((*(dword *)local_12 >> 3) & 1) ? 3.0f : 1.0f;
-                if (local_7 || *((byte *)local_1 + 0x130) * g_game_time_globals->rate > threshold_scale * 0.15f)
-                    forward_flags_set(&local_1->flags, 0x20, true);
+                long ground_ticks = *((byte *)creature + 0x131) + 1;
+                *((byte *)creature + 0x130) = 0;
+                if (ground_ticks > 0xfe)
+                    ground_ticks = 0xfe;
+                *((byte *)creature + 0x131) = (byte)ground_ticks;
+            }
+            forward_flags_set(&creature->flags, 0x100, (bool)(result.contact_flags & 1));
+            forward_flags_set(&creature->flags, 0x80, (bool)(result.contact_flags & 1));
+            if (TEST_FIELD_BIT(creature->flags.is_airborne))
+            {
+                real threshold_scale = (bool)((*(dword *)physics_definition >> 3) & 1) ? 3.0f : 1.0f;
+                if (*((byte *)creature + 0x131) * g_game_time_globals->rate > threshold_scale * 0.15f)
+                    forward_flags_set(&creature->flags, 0x20, false);
+            }
+            else
+            {
+                real threshold_scale = (bool)((*(dword *)physics_definition >> 3) & 1) ? 3.0f : 1.0f;
+                if (was_launched || *((byte *)creature + 0x130) * g_game_time_globals->rate > threshold_scale * 0.15f)
+                    forward_flags_set(&creature->flags, 0x20, true);
             }
         }
     }
 }
-
-
 
 struct s_biped_ground_collision;
 struct s_damage_event;
@@ -804,140 +825,146 @@ struct s_creature_damage_buffer
     byte field_4[0x84];
 };
 
-short __stdcall objects_search_by_radius(long arg_0, dword arg_1, void const *arg_2, point3f const *arg_3,
-    real arg_4, long *arg_5, short arg_6);
-bool game_is_team_hostile(short arg_0, short arg_1);
-bool collision_trace_single_object(long arg_0, s_biped_ground_collision *arg_1, long arg_2,
-    point3f const *arg_3, vector3f const *arg_4, long arg_5, long arg_6);
-void damage_event_initialize(s_damage_event *arg_0, long arg_1);
-void __stdcall object_get_damage_owner(long arg_0, s_damage_owner *arg_1);
-void __stdcall damage_apply_to_object(s_damage_event *arg_0, long arg_1, short arg_2, short arg_3, short arg_4, vector3f const *arg_5);
-void __stdcall damage_destroy_object(long arg_0);
-void object_set_position_and_axes(long arg_0, point3f const *arg_1, vector3f const *arg_2, vector3f const *arg_3,
-    s_location const *arg_4, bool arg_5);
-void __stdcall object_link_to_parent_node(long arg_0, long arg_1, short arg_2);
+short __stdcall objects_search_by_radius(long mask, dword type_mask, void const *location, point3f const *position,
+    real radius, long *objects, short maximum_count);
+bool game_is_team_hostile(short team, short other_team);
+bool collision_trace_single_object(long flags, s_biped_ground_collision *output, long object_index,
+    point3f const *point, vector3f const *vector, long ignore_object_index, long ignore_unit_index);
+void damage_event_initialize(s_damage_event *data, long definition_index);
+void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner);
+void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short region_index, short region_entry_index, vector3f const *normal);
+void __stdcall damage_destroy_object(long object_index);
+void object_set_position_and_axes(long object_index, point3f const *position, vector3f const *forward, vector3f const *up,
+    s_location const *location, bool force_body_sync);
+void __stdcall object_link_to_parent_node(long parent_index, long object_index, short node_index);
+
 static __inline real squared_length_jk(vector3f const *v)
 {
     real length_squared = v->j * v->j;
     length_squared += v->k * v->k;
     return length_squared;
 }
+
 static __inline void vector3f_negate(vector3f const *v, vector3f *r)
 {
     r->i = 0.0f - v->i;
     r->j = 0.0f - v->j;
     r->k = 0.0f - v->k;
 }
-// Damages the nearest enemy biped in the creature's path; the creature then dies, clings on or bounces.
+
+// Looks along the creature's velocity, 0.1 units farther than its radius, for the nearest living enemy biped
+// and damages it. A target whose shield is up can get a damage effect of its own (+0x174 of the definition).
+// By the definition's flags at +0xbc the creature then dies on a shield (bit 4) or attaches itself to the
+// node it hit (bit 5), where it does damage every 0.2 seconds. Otherwise it bounces off. True if it struck
+// something.
 // @retail 0x119c10
-long creature_strike_enemy_in_path(long arg_0)
+long creature_strike_enemy_in_path(long creature_index)
 {
-    s_forward_object *local_0 = ((s_forward_object_header *)g_object_headers->data)[arg_0 & 0xffff].object;
-    long local_1 = NONE;
-    vector3f local_2;
-    object_root_read_velocities(arg_0, &local_2, NULL);
-    real local_3 = (real)sqrt(squared_length_jk(&local_2) + local_2.i * local_2.i);
-    if (local_3 > 0.0001f)
+    s_forward_object *creature = ((s_forward_object_header *)g_object_headers->data)[creature_index & 0xffff].object;
+    long target_index = NONE;
+    vector3f velocity;
+    object_root_read_velocities(creature_index, &velocity, NULL);
+    real speed = (real)sqrt(squared_length_jk(&velocity) + velocity.i * velocity.i);
+    if (speed > 0.0001f)
     {
-        real local_4 = *(real *)((byte *)local_0 + 0x3c) + 0.1f;
-        real local_7;
-        long local_10;
-        long local_11;
-        long local_12;
-        point3f local_13;
-        vector3f local_14;
-        s_location local_15;
-        /* the scan's scope: its scaled velocity gives up its frame slot to the later output vector */
+        real reach = *(real *)((byte *)creature + 0x3c) + 0.1f;
+        real closest_fraction;
+        long target_region;
+        long target_node;
+        long target_surface;
+        point3f hit_point;
+        vector3f hit_normal;
+        s_location hit_location;
+        /* The search is a block of its own to match the original's code. */
         {
-            vector3f local_6;
-            real local_5 = local_4 / local_3;
-            vector3f_scale(&local_2, local_5, &local_6);
-            local_7 = 3.402823466e+38f;
-            long local_8[16];
-            long local_9 = objects_search_by_radius(1, 3, (byte *)local_0 + 0x28, &local_0->center, local_4, local_8, 16);
-            for (long local_16 = 0; local_16 < local_9; local_16++)
+            vector3f movement;
+            real velocity_scale = reach / speed;
+            vector3f_scale(&velocity, velocity_scale, &movement);
+            closest_fraction = 3.402823466e+38f;
+            long nearby_objects[16];
+            long nearby_count = objects_search_by_radius(1, 3, (byte *)creature + 0x28, &creature->center, reach, nearby_objects, 16);
+            for (long nearby_index = 0; nearby_index < nearby_count; nearby_index++)
             {
-                long local_17 = local_8[local_16];
-                s_forward_object *local_18 = ((s_forward_object_header *)g_object_headers->data)[local_17 & 0xffff].object;
-                if (!TEST_FIELD_BIT(local_18->frozen)
-                    && game_is_team_hostile(*(short *)((byte *)local_0 + 0x12e), *(short *)((byte *)local_18 + 0x138)))
+                long candidate_index = nearby_objects[nearby_index];
+                s_forward_object *candidate = ((s_forward_object_header *)g_object_headers->data)[candidate_index & 0xffff].object;
+                if (!TEST_FIELD_BIT(candidate->frozen)
+                    && game_is_team_hostile(*(short *)((byte *)creature + 0x12e), *(short *)((byte *)candidate + 0x138)))
                 {
-                    s_creature_path_collision local_19;
-                    local_19.material_type = NONE;
-                    if (collision_trace_single_object(0x1800038, (s_biped_ground_collision *)&local_19, local_17,
-                        &local_0->center, &local_6, NONE, NONE) && local_19.hit_kind == 4)
+                    s_creature_path_collision collision;
+                    collision.material_type = NONE;
+                    if (collision_trace_single_object(0x1800038, (s_biped_ground_collision *)&collision, candidate_index,
+                        &creature->center, &movement, NONE, NONE) && collision.hit_kind == 4)
                     {
-                        byte *local_20 = g_object_headers->data + (local_19.object_index & 0xffff) * 12;
-                        if (!local_20[3] && local_7 > local_19.hit_fraction)
+                        byte *hit_header = g_object_headers->data + (collision.object_index & 0xffff) * 12;
+                        if (!hit_header[3] && closest_fraction > collision.hit_fraction)
                         {
-                            local_1 = local_19.object_index;
-                            local_11 = local_19.node_index;
-                            local_10 = local_19.region_index;
-                            local_12 = local_19.bsp_surface_index;
-                            local_13 = local_19.point;
-                            local_14 = local_19.normal;
-                            local_15 = local_19.end_location;
-                            local_7 = local_19.hit_fraction;
+                            target_index = collision.object_index;
+                            target_node = collision.node_index;
+                            target_region = collision.region_index;
+                            target_surface = collision.bsp_surface_index;
+                            hit_point = collision.point;
+                            hit_normal = collision.normal;
+                            hit_location = collision.end_location;
+                            closest_fraction = collision.hit_fraction;
                         }
                     }
                 }
             }
         }
-        if (local_1 != NONE)
+        if (target_index != NONE)
         {
-            byte *local_21 = g_tag_instances[local_0->definition_index & 0xffff].bytes;
-            long local_22 = *(long *)(local_21 + 0x16c);
-            s_forward_object *local_23 = ((s_forward_object_header *)g_object_headers->data)[local_1 & 0xffff].object;
-            bool local_24 = false;
-            if (local_23->shield_vitality > 0.0f)
+            byte *definition = g_tag_instances[creature->definition_index & 0xffff].bytes;
+            long effect_index = *(long *)(definition + 0x16c);
+            s_forward_object *target = ((s_forward_object_header *)g_object_headers->data)[target_index & 0xffff].object;
+            bool dies_on_shield = false;
+            if (target->shield_vitality > 0.0f)
             {
-                local_24 = (bool)((*(dword *)(local_21 + 0xbc) >> 4) & 1);
-                if (*(long *)(local_21 + 0x174) != NONE)
-                    local_22 = *(long *)(local_21 + 0x174);
+                dies_on_shield = (bool)((*(dword *)(definition + 0xbc) >> 4) & 1);
+                if (*(long *)(definition + 0x174) != NONE)
+                    effect_index = *(long *)(definition + 0x174);
             }
-            if (local_22 != NONE)
+            if (effect_index != NONE)
             {
-                s_creature_damage_buffer local_25;
-                *(short *)((byte *)&local_25 + 0x7c) = NONE;
-                damage_event_initialize((s_damage_event *)&local_25, local_22);
-                object_get_damage_owner(arg_0, (s_damage_owner *)((byte *)&local_25 + 8));
-                *(s_location *)((byte *)&local_25 + 0x1c) = local_15;
-                *(point3f *)((byte *)&local_25 + 0x24) = local_13;
-                *(point3f *)((byte *)&local_25 + 0x30) = local_0->center;
-                damage_apply_to_object((s_damage_event *)&local_25, local_1, local_11, local_10, local_12, &local_14);
+                s_creature_damage_buffer damage;
+                *(short *)((byte *)&damage + 0x7c) = NONE;
+                damage_event_initialize((s_damage_event *)&damage, effect_index);
+                object_get_damage_owner(creature_index, (s_damage_owner *)((byte *)&damage + 8));
+                *(s_location *)((byte *)&damage + 0x1c) = hit_location;
+                *(point3f *)((byte *)&damage + 0x24) = hit_point;
+                *(point3f *)((byte *)&damage + 0x30) = creature->center;
+                damage_apply_to_object((s_damage_event *)&damage, target_index, target_node, target_region, target_surface, &hit_normal);
             }
-            if (local_24)
-                damage_destroy_object(arg_0);
-            else if ((bool)((*(dword *)(local_21 + 0xbc) >> 5) & 1))
+            if (dies_on_shield)
+                damage_destroy_object(creature_index);
+            else if ((bool)((*(dword *)(definition + 0xbc) >> 5) & 1))
             {
-                vector3f_negate(&local_14, &local_2);
-                vector3f local_26;
-                vector3f local_30;
-                axes_from_forward_and_up(&local_2, &local_0->up, &local_2, &local_26, &local_30);
-                object_set_position_and_axes(arg_0, &local_13, &local_2, &local_30, &local_15, false);
-                object_link_to_parent_node(local_1, arg_0, (short)local_11);
-                *((byte *)local_0 + 0x204) = (byte)real_to_long(g_game_time_globals->ticks_per_second * 0.2f);
+                vector3f_negate(&hit_normal, &velocity);
+                vector3f attached_left;
+                vector3f attached_up;
+                axes_from_forward_and_up(&velocity, &creature->up, &velocity, &attached_left, &attached_up);
+                object_set_position_and_axes(creature_index, &hit_point, &velocity, &attached_up, &hit_location, false);
+                object_link_to_parent_node(target_index, creature_index, (short)target_node);
+                *((byte *)creature + 0x204) = (byte)real_to_long(g_game_time_globals->ticks_per_second * 0.2f);
             }
             else
             {
-                real local_29 = (0.0f - dot3f(&local_14, &local_2)) * 1.7f;
-                if (0.4f > local_29)
-                    local_29 = 0.4f;
-                vector3f_add_scaled((vector3f const *)((byte *)local_0 + 0x88), &local_14, local_29, &local_2);
-                object_store_velocities(arg_0, &local_2, NULL, false);
-                havok_object_set_velocity(arg_0, &local_2, NULL, 1);
-                if (length_sq3f(&local_2) > 0.0001f)
+                real bounce_speed = (0.0f - dot3f(&hit_normal, &velocity)) * 1.7f;
+                if (0.4f > bounce_speed)
+                    bounce_speed = 0.4f;
+                vector3f_add_scaled((vector3f const *)((byte *)creature + 0x88), &hit_normal, bounce_speed, &velocity);
+                object_store_velocities(creature_index, &velocity, NULL, false);
+                havok_object_set_velocity(creature_index, &velocity, NULL, 1);
+                if (length_sq3f(&velocity) > 0.0001f)
                 {
-                    object_set_physics_at_rest(arg_0, false);
-                    object_wake_with_parents(arg_0);
-                    object_request_late_update(arg_0);
+                    object_set_physics_at_rest(creature_index, false);
+                    object_wake_with_parents(creature_index);
+                    object_request_late_update(creature_index);
                 }
             }
         }
     }
-    return local_1 != NONE;
+    return target_index != NONE;
 }
-
 
 #include "physics_globals.h"
 
@@ -964,114 +991,116 @@ struct s_creature_move_output
     byte field_30[0x40];
 };
 
-void character_physics_initialize_movement_input(s_biped_physics_output *arg_0, void *arg_1, void *arg_2, real arg_3,
-    long arg_4, long arg_5, void const *arg_6, long arg_7, bool arg_8, bool arg_9,
-    bool arg_10, bool arg_11, bool arg_12, bool arg_13, bool arg_14, bool arg_15,
-    real arg_16, real arg_17, vector3f const *arg_18, point3f const *arg_19,
-    vector3f const *arg_20, vector3f const *arg_21, vector3f const *arg_22,
-    vector3f const *arg_23, vector3f const *arg_24, long arg_25);
-void character_physics_set_flight_input(s_biped_physics_output *arg_0, real arg_1, long arg_2, real arg_3);
-void character_physics_update_orientation(void *arg_1, vector3f const *arg_3, vector3f const *arg_2, s_biped_physics_output *arg_0);
-void character_physics_set_walking_input(s_biped_physics_output *arg_0, void *arg_1, bool arg_3, bool arg_4, bool arg_5, real arg_2, real arg_6);
-void __stdcall character_physics_compute_move(s_biped_physics_move *arg_0, void *arg_1, s_biped_physics_output *arg_2);
+void character_physics_initialize_movement_input(s_biped_physics_output *state, void *physics, void *animation_state, real speed_scale,
+    long component_index, long object_index, void const *definition, long value, bool is_physics_active, bool is_turning,
+    bool stops_at_facing_goal, bool is_landing, bool is_at_rest, bool is_airborne, bool lacks_ground, bool is_stunned,
+    real gravity, real boost, vector3f const *control, point3f const *position,
+    vector3f const *forward, vector3f const *up, vector3f const *facing_goal,
+    vector3f const *facing, vector3f const *ground_velocity, long material);
+void character_physics_set_flight_input(s_biped_physics_output *output, real bank_angle, long object_index, real crouch);
+void character_physics_update_orientation(void *physics, vector3f const *forward, vector3f const *up, s_biped_physics_output *output);
+void character_physics_set_walking_input(s_biped_physics_output *output, void *physics, bool airborne, bool limited, bool has_external_force, real rate, real crouch);
+void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *physics, s_biped_physics_output *output);
 
 #include "object_velocities.h"
 
-// Updates a creature: animation, facing, movement, attacks and the countdown to its death.
+// Updates a creature: animation, facing, movement, attack and the countdowns. Bit 3 of the control flags at
+// +0x144 lets it strike an enemy in its path. While it clings to a parent, the byte at +0x204 counts down to
+// the next damage, 0.2 seconds each time. The word at +0x206 counts the ticks from its death to its
+// destruction. True if the creature needs more updates.
 // @retail 0x118700
-bool __stdcall creature_update(long arg_0)
+bool __stdcall creature_update(long object_index)
 {
-    s_forward_object *local_0 = ((s_forward_object_header *)g_object_headers->data)[arg_0 & 0xffff].object;
-    byte *local_1 = g_tag_instances[local_0->definition_index & 0xffff].bytes;
-    s_animation_state *local_2 = (s_animation_state *)((byte *)local_0 + local_0->animation_state_offset);
-    s_creature_move_input local_3;
-    *(short *)((byte *)&local_3 + 0x50) = NONE;
-    *(short *)((byte *)&local_3 + 0x52) = NONE;
-    bool local_4 = false;
-    if (*(long *)((byte *)local_0 + 0xb4) != NONE)
+    s_forward_object *creature = ((s_forward_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+    byte *definition = g_tag_instances[creature->definition_index & 0xffff].bytes;
+    s_animation_state *animation = (s_animation_state *)((byte *)creature + creature->animation_state_offset);
+    s_creature_move_input move_input;
+    *(short *)((byte *)&move_input + 0x50) = NONE;
+    *(short *)((byte *)&move_input + 0x52) = NONE;
+    bool is_active = false;
+    if (*(long *)((byte *)creature + 0xb4) != NONE)
     {
-        point3f local_5;
-        object_get_world_position(arg_0, &local_5);
-        if (local_0->flags.value & 1)
-            local_4 = true;
+        point3f position;
+        object_get_world_position(object_index, &position);
+        if (creature->flags.value & 1)
+            is_active = true;
         else
         {
-            creature_control_set_defaults((s_creature_control_request *)((byte *)local_0 + 0x13c));
-            local_0->requested_forward = local_0->forward;
-            local_0->requested_up = local_0->up;
+            creature_control_set_defaults((s_creature_control_request *)((byte *)creature + 0x13c));
+            creature->requested_forward = creature->forward;
+            creature->requested_up = creature->up;
         }
-        s_creature_animation_request local_6;
-        local_4 |= creature_animation_update(arg_0, &local_6);
-        if (local_0->parent_index == NONE)
-            creature_update_facing(arg_0);
-        vector3f local_7;
-        object_root_read_velocities(arg_0, &local_7, NULL);
-        byte *local_9 = (byte *)local_0 + 0x17c;
-        s_forward_flags object_flags = local_0->flags;
-        word local_10 = *(word *)((byte *)local_0 + 0xc0);
-        byte *local_8 = local_1 + 0xd4;
-        character_physics_initialize_movement_input((s_biped_physics_output *)&local_3, local_9, local_2, 1.0f,
-            *(long *)((byte *)local_0 + 0xb4), arg_0, local_8, 0xf,
-            (bool)((local_10 >> 6) & 1), false, true, false,
-            (bool)((local_10 >> 8) & 1), TEST_FIELD_BIT(object_flags.is_airborne),
+        s_creature_animation_request request;
+        is_active |= creature_animation_update(object_index, &request);
+        if (creature->parent_index == NONE)
+            creature_update_facing(object_index);
+        vector3f current_velocity;
+        object_root_read_velocities(object_index, &current_velocity, NULL);
+        byte *physics = (byte *)creature + 0x17c;
+        s_forward_flags object_flags = creature->flags;
+        word state_flags = *(word *)((byte *)creature + 0xc0);
+        byte *physics_definition = definition + 0xd4;
+        character_physics_initialize_movement_input((s_biped_physics_output *)&move_input, physics, animation, 1.0f,
+            *(long *)((byte *)creature + 0xb4), object_index, physics_definition, 0xf,
+            (bool)((state_flags >> 6) & 1), false, true, false,
+            (bool)((state_flags >> 8) & 1), TEST_FIELD_BIT(object_flags.is_airborne),
             (bool)((object_flags.value >> 8) & 1), false, g_physics_globals->gravity, 1.0f,
-            &local_0->control, &local_5, &local_0->forward, &local_0->up,
-            &local_0->forward, &local_0->forward, &local_7, 0);
-        if ((bool)((*(dword *)local_8 >> 4) & 1))
+            &creature->control, &position, &creature->forward, &creature->up,
+            &creature->forward, &creature->forward, &current_velocity, 0);
+        if ((bool)((*(dword *)physics_definition >> 4) & 1))
         {
-            character_physics_set_flight_input((s_biped_physics_output *)&local_3, local_0->turn, arg_0, 0.0f);
-            character_physics_update_orientation(local_9, &local_0->forward, &local_0->up, (s_biped_physics_output *)&local_3);
+            character_physics_set_flight_input((s_biped_physics_output *)&move_input, creature->turn, object_index, 0.0f);
+            character_physics_update_orientation(physics, &creature->forward, &creature->up, (s_biped_physics_output *)&move_input);
         }
         else
-            character_physics_set_walking_input((s_biped_physics_output *)&local_3, local_9, false, false, TEST_FIELD_BIT(local_0->flags.was_pushed), 0.0f, 0.0f);
-        s_creature_move_output local_11;
-        character_physics_compute_move((s_biped_physics_move *)&local_11, local_9, (s_biped_physics_output *)&local_3);
-        if ((bool)((*(dword *)local_8 >> 4) & 1))
+            character_physics_set_walking_input((s_biped_physics_output *)&move_input, physics, false, false, TEST_FIELD_BIT(creature->flags.was_pushed), 0.0f, 0.0f);
+        s_creature_move_output move;
+        character_physics_compute_move((s_biped_physics_move *)&move, physics, (s_biped_physics_output *)&move_input);
+        if ((bool)((*(dword *)physics_definition >> 4) & 1))
         {
-            local_0->forward = local_11.forward;
-            local_0->up = local_11.up;
-            character_physics_update_orientation(local_9, &local_0->forward, &local_0->up, (s_biped_physics_output *)&local_3);
+            creature->forward = move.forward;
+            creature->up = move.up;
+            character_physics_update_orientation(physics, &creature->forward, &creature->up, (s_biped_physics_output *)&move_input);
         }
-        bool local_13 = length_sq3f(&local_3.velocity) > 0.0f;
-        forward_flags_set(&local_0->flags, 0x10, local_13);
-        bool local_force = creature_is_moving(arg_0);
-        object_velocities_store(arg_0, &local_11.linear_velocity, NULL);
-        havok_object_set_velocity(arg_0, &local_11.linear_velocity, NULL, local_force);
-        creature_choose_move_animation(arg_0, local_11.direction, (s_creature_control_request *)&local_6);
-        creature_animation_apply_request(arg_0, (s_creature_control_request *)&local_6);
-        if (!TEST_FIELD_BIT(local_0->frozen) && (*((byte *)local_0 + 0x144) & 8)
-            && local_0->parent_index == NONE)
-            creature_strike_enemy_in_path(arg_0);
-        if (local_0->parent_index != NONE)
+        bool is_moving = length_sq3f(&move_input.velocity) > 0.0f;
+        forward_flags_set(&creature->flags, 0x10, is_moving);
+        bool local_force = creature_is_moving(object_index);
+        object_velocities_store(object_index, &move.linear_velocity, NULL);
+        havok_object_set_velocity(object_index, &move.linear_velocity, NULL, local_force);
+        creature_choose_move_animation(object_index, move.direction, (s_creature_control_request *)&request);
+        creature_animation_apply_request(object_index, (s_creature_control_request *)&request);
+        if (!TEST_FIELD_BIT(creature->frozen) && (*((byte *)creature + 0x144) & 8)
+            && creature->parent_index == NONE)
+            creature_strike_enemy_in_path(object_index);
+        if (creature->parent_index != NONE)
         {
-            if (!--*((char *)local_0 + 0x204))
+            if (!--*((char *)creature + 0x204))
             {
-                creature_damage_parent(arg_0);
-                *((char *)local_0 + 0x204) = (char)real_to_long(g_game_time_globals->ticks_per_second * 0.2f);
+                creature_damage_parent(object_index);
+                *((char *)creature + 0x204) = (char)real_to_long(g_game_time_globals->ticks_per_second * 0.2f);
             }
-            local_4 = true;
+            is_active = true;
         }
         else
-            *((char *)local_0 + 0x204) = NONE;
-        if (!TEST_FIELD_BIT(local_0->frozen) || !(*((byte *)local_0 + 0xc1) & 1))
+            *((char *)creature + 0x204) = NONE;
+        if (!TEST_FIELD_BIT(creature->frozen) || !(*((byte *)creature + 0xc1) & 1))
         {
-            *(long *)((byte *)local_0 + 0xbc) = g_game_time_globals->game_time;
-            object_request_late_update(arg_0);
-            local_4 = true;
+            *(long *)((byte *)creature + 0xbc) = g_game_time_globals->game_time;
+            object_request_late_update(object_index);
+            is_active = true;
         }
-        if (*(short *)((byte *)local_0 + 0x206))
+        if (*(short *)((byte *)creature + 0x206))
         {
-            if (--*(short *)((byte *)local_0 + 0x206) <= 0)
-                damage_destroy_object(arg_0);
-            local_4 = true;
+            if (--*(short *)((byte *)creature + 0x206) <= 0)
+                damage_destroy_object(object_index);
+            is_active = true;
         }
-        local_0->flags.was_pushed = false;
+        creature->flags.was_pushed = false;
     }
-    return local_4;
+    return is_active;
 }
 
-/* the creature object type's definition (retail g_object_type_creature): its callbacks
-   and its type list (object, then creature) */
+/* the record of the creature object type: its sizes, callbacks and type list (object, then creature) */
 struct s_creature_type_definition_view
 {
 	char const *name;

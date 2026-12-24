@@ -1,10 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a list of shapes' bounding box: the
-// union of every child's box.
+// A shape list combines its children's transformed bounding boxes into one box.
 #include <xmmintrin.h>
 
 #include "shape_child_list.h"
 
+// The list must contain at least one child because its box supplies the initial bounds.
 // @retail 0x2fc120
 void c_havok_shape_list::get_bounds(__m128 const *transform, float tolerance, s_havok_shape_list_bounds *out) const
 {

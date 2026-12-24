@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): returns the address of a static
-// object in .data.
+// All Havok type descriptors share a single descriptor for their own type.
+// It lives in the data section and its callbacks work with 32-byte description records.
 #include "havok_type_descriptor.h"
 #include "descriptor_callbacks.h"
 
@@ -13,10 +13,9 @@ struct s_havok_descriptor_own_type
 };
 
 s_havok_descriptor_own_type g_havok_descriptor_type = {
-	c_havok_type_descriptor(0, (long)&g_havok_base_type_descriptor, g_havok_type_descriptor_callback_table, 0x20, 0, 0, 0, 0) // verified at 0x378b60
+	c_havok_type_descriptor(0, (long)&g_havok_base_type_descriptor, g_havok_type_descriptor_callback_table, 0x20, 0, 0, 0, 0)
 };
 
-// Returns the type descriptor that describes type descriptors.
 // @retail 0x2da040
 s_havok_descriptor_own_type *c_havok_type_descriptor::havok_type_descriptor_get_own_type()
 {

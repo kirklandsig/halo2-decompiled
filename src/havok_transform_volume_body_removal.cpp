@@ -1,8 +1,7 @@
 // @flags /O2 /GL-
+// The transform query volume reports departing bodies to its listeners and removes them from its list.
+
 #include "havok_transform_query_volume.h"
-// Havok (third-party physics library): taking an entry out of an object's
-// list (its last entry fills the gap), telling every listener whether it was
-// there; entries whose first word is zero are ignored.
 
 class c_havok_volume_overlap_list;
 
@@ -70,7 +69,8 @@ public:
 	void havok_transform_volume_remove_body(s_havok_departing_volume_body *entry);
 };
 
-// Ignores shapeless bodies and notifies listeners whether the departing body was in the list before removal.
+// Ignore bodies without a shape. Listeners hear whether the body was present before the last entry
+// fills its place. A backward search removes only the last match.
 // @retail 0x30ba20
 void c_havok_volume_overlap_list::havok_transform_volume_remove_body(s_havok_departing_volume_body *entry)
 {

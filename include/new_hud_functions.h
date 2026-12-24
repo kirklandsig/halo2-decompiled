@@ -1,16 +1,15 @@
 #ifndef NEW_HUD_FUNCTIONS_H
 #define NEW_HUD_FUNCTIONS_H
 
-/* the values the hud's widgets and shaders read by name
-   (src/user_interface_hud_functions.cpp) */
+/* The hud functions: values that the widgets and shaders of the hud read by name, such as a color or the
+   opacity of what is being drawn. src/user_interface_hud_functions.cpp evaluates them. */
 
 #include <stddef.h>
 #include "base_definitions.h"
 #include "player_team_colors.h"
 
-/* the new hud globals (*g_new_hud_state), as the function evaluator reads them:
-   the player the hud shows, the appearance it falls back on when there is
-   none, and a value kept in 64ths */
+/* the parts of the hud's game state (g_new_hud_state) that new_hud_function_evaluate reads: the player whose
+   colors the hud uses, the appearance used when there is no such player, and a value kept in 64ths */
 struct s_new_hud_function_inputs
 {
 	byte unknown00[0x1b4];

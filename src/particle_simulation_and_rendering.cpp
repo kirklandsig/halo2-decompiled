@@ -1,9 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
+
+/* The particle systems that effects, breakable surfaces and other particles start (g_particle_system_pool):
+   how they are created, updated, queued for drawing and deleted. A system has locations, a location has
+   emitters and an emitter has particles. A particle can have systems of its own, the child systems. */
+
 #include "cluster_mask_storage.h"
 #include "view_context_storage.h"
-/* PARTICLE_SIMULATION_AND_RENDERING.CPP: the particle systems effects start (g_particle_system_pool) and
-   their particles, emitters and locations */
-
 #include "base_definitions.h"
 #include "bit_vector.h"
 #include "visibility_storage.h"
@@ -35,7 +37,7 @@ struct s_particle_bsp_view
 };
 
 void __stdcall particle_location_delete(long particle_location_index);
-long particle_location_create(void); /* particle_locations.cpp */
+long particle_location_create(void); /* src/particle_locations.cpp */
 void particle_system_link_location(s_particle_location_datum *particle_location, long *first_index, long *last_index);
 long particle_location_count_particles(s_particle_location_datum *particle_location);
 void particle_location_update_emitters(s_particle_location_datum *particle_location, bool field_b4, real unknown, s_particle_system_datum *particle_system, real *values, transform4x3f const *matrix);
@@ -45,13 +47,14 @@ void effect_add_event_slot(long effect_index, long unknown0, long unknown4);
 color3f *unpack_color3f(dword pixel, color3f *color);
 dword __cdecl pack_color3f(const color3f *color);
 
-/* the last time particle systems ran out */
+/* the game tick at which the system pool was found full, noted at most once a minute */
 long g_particle_pool_exhausted_time = -1000;
 void effect_remove_event_slot(long effect_index, long value);
 void particle_system_clear_locations(s_particle_system_datum *particle_system);
 bool particle_system_advance_tree(s_particle_system_datum *particle_system, real dt);
 void effect_remove_particle_system(long effect_index, long particle_system_index);
 
+/* what the render queue sorts a draw by */
 struct s_particle_sort_record
 {
 	long field_0;
@@ -65,11 +68,12 @@ struct s_particle_sort_record
 	long shader_context;
 };
 
-// Looks up the requested shader pass and fills its particle sort record.
+// Fills the sort record of a particle system for a shader pass. particle_system_queue_tree hands it to the
+// render queue. first is the entry of the material, second the stage and third the pass within the stage.
 // @retail 0x173cb0
 bool __stdcall particle_fill_sort_record(long tag_index, long unused, long first, long second, long third, short value, s_particle_sort_record *output)
 {
-	/* This callback is passed at 0x1748f2 with all seven arguments on the stack. */
+	/* The copies through pointers match the original's code, here and in the two other callbacks below. */
 	long const *tag_argument = &tag_index;
 	long const *unused_argument = &unused;
 	long const *first_argument = &first;
@@ -113,8 +117,12 @@ bool __stdcall particle_fill_sort_record(long tag_index, long unused, long first
 bool cluster_contains_fog(long cluster_index, long value);
 void fog_set_vertex_constants(bool enabled);
 
+// The pragmas around the function match the original's code.
 #pragma optimize("p", on)
-// Draws a particle location with fog adjusted for the system cluster and restores the view fog.
+
+// Draws a location (a) of a system in a shader pass (stage b, pass c). When the system's cluster does not
+// have the view's planar fog, that fog is off for the draw and the view's fog values are set again
+// afterwards.
 // @retail 0x174f80
 void particle_system_draw_with_cluster_fog(s_particle_system_datum *system, void *a, void *b, void *c)
 {
@@ -138,13 +146,14 @@ void particle_system_draw_with_cluster_fog(s_particle_system_datum *system, void
 }
 #pragma optimize("", on)
 
+/* the entry that a location gets in the transparent queue */
 struct s_particle_render_request
 {
 	s_particle_system_datum *system;
 	s_particle_location_datum *location;
 };
 
-// Draws the system and location saved in a transparent queue entry.
+// Draws the location saved in a transparent queue entry, at stage 15.
 // @retail 0x173c90
 void __stdcall particle_on_transparent_draw(s_particle_render_request const *request)
 {
@@ -153,7 +162,7 @@ void __stdcall particle_on_transparent_draw(s_particle_render_request const *req
 	particle_system_draw_with_cluster_fog(request->system, request->location, (void *)15, 0);
 }
 
-// Draws every location of the queued system for the requested material pass.
+// Draws every location of a queued system. first is the stage and second the pass; the rest is not used.
 // @retail 0x173d80
 void __stdcall particle_system_on_material_draw(long a, long b, long c, void *first, void *second, long system_index, void *unused)
 {
@@ -181,7 +190,8 @@ void __stdcall particle_system_on_material_draw(long a, long b, long c, void *fi
 	}
 }
 
-// Reports whether the system uses the sky scale for its emitters and particles.
+// Returns whether the system was last seen as part of the sky, where emitters and particles have the sky's
+// scale.
 // @retail 0x173b90
 long particle_system_is_in_sky(s_particle_system_datum *particle_system)
 {
@@ -198,6 +208,7 @@ void particle_allocate_pools(void)
 	g_particle_location_pool = data_new_inlined("particle_location", 0x100, sizeof(s_particle_location_datum), 0, g_game_state_allocator);
 }
 
+// After a change of the loaded structure, finds the cluster of each system again from its first location.
 // @retail 0x173ee0
 void particle_systems_update_locations(void)
 {
@@ -243,7 +254,7 @@ void particle_systems_update_locations(void)
 	}
 }
 
-// Releases the locations, child systems and effect slot before freeing the system.
+// Deletes a system with its particles and child systems and gives back its slot in the effect.
 // @retail 0x174180
 void __stdcall particle_system_destroy_tree(long particle_system_index)
 {
@@ -266,6 +277,7 @@ void __stdcall particle_system_destroy_tree(long particle_system_index)
 	record_pool_release(g_particle_system_pool, particle_system_index);
 }
 
+// Returns the first used slot of the pool at or after the index, or NONE.
 PRIVATE __forceinline long particle_system_find_used_slot(s_record_pool *data, long index)
 {
 	if (index >= 0)
@@ -285,7 +297,8 @@ PRIVATE __forceinline long particle_system_find_used_slot(s_record_pool *data, l
 	return NONE;
 }
 
-// Advances each root system and detaches and deletes systems that have finished.
+// Updates all systems, starting from those that belong to no particle, and deletes the ones that have
+// finished.
 // @retail 0x174990
 void __stdcall particle_systems_advance_roots(real dt)
 {
@@ -320,6 +333,7 @@ void __stdcall particle_systems_advance_roots(real dt)
 	}
 }
 
+// Adds a system to the end of a list, given by the indices of its first and last system.
 // @retail 0x175070
 void particle_system_link(s_particle_system_datum *particle_system, long *first_index, long *last_index)
 {
@@ -363,6 +377,7 @@ void particle_system_unlink(s_particle_system_datum *particle_system, long *firs
 	particle_system->previous_index = NONE;
 }
 
+// Sets the location of the system and of all its child systems.
 // @retail 0x175180
 void s_particle_system_datum::set_location(s_location const *location)
 {
@@ -378,7 +393,7 @@ void s_particle_system_datum::set_location(s_location const *location)
 	}
 }
 
-// Sums the live particle counts across all emitters at all locations of the system.
+// Counts the live particles of the system, without those of its child systems.
 // @retail 0x1753a0
 long particle_system_count_particles(s_particle_system_datum *particle_system)
 {
@@ -400,7 +415,7 @@ long particle_system_count_particles(s_particle_system_datum *particle_system)
 	return count;
 }
 
-// Frees all locations and their emitters and resets both ends of the location list.
+// Deletes all locations of the system, with their emitters and particles.
 // @retail 0x1753f0
 void particle_system_clear_locations(s_particle_system_datum *particle_system)
 {
@@ -417,7 +432,8 @@ void particle_system_clear_locations(s_particle_system_datum *particle_system)
 	particle_system->last_location_index = NONE;
 }
 
-// Computes the particle property inputs selected by a mask and stores them in the corresponding slots.
+// Works out the particle inputs whose bits are set in the mask, bit n for input n, and stores each at its
+// index. a is the system, b the location and c the particle. The assembly finds the lowest set bit.
 // @retail 0x173ba0
 void __stdcall particle_evaluate_inputs(dword mask, void *a, void *b, void const *c, real *values)
 {
@@ -434,6 +450,10 @@ void __stdcall particle_evaluate_inputs(dword mask, void *a, void *b, void const
 	}
 }
 
+/* The 17 particle inputs. A set bit in mask says that the value is up to date for the system, location and
+   particle. The inputs fall into groups by what they come from, and a change of the source clears the bits of
+   its group: 0x670 the system, 0x13080 the location, 0xf80f the particle. 0x107f0 is all that is not of the
+   particle. */
 struct s_particle_value_cache
 {
 	real values[17];
@@ -465,6 +485,8 @@ struct s_particle_motion_view
 	byte unknown34[0xc];
 };
 
+/* The part of an emitter's definition (0xb8 bytes) that sets how its particles look. Bits 0, 1 and 2 of flags
+   say that alpha, color and scale are the same for all particles; mask holds the inputs they need. */
 struct s_particle_emitter_appearance
 {
 	byte unknown00[0x48];
@@ -482,10 +504,8 @@ void particle_evaluate_color_property(s_particle_property const *property, real 
 real sky_get_scale(void);
 typedef void (__stdcall *t_particle_draw_callback)(s_particle_motion_view *, s_particle_value_cache *, point3f const *, vector3f const *, real, color4f const *, void *);
 
-
-// walks the location's emitters by index into the definition's emitter array; each emitter frame call takes the
-// location flag as a named bool and the emitter cast to its frame, and the motion vector is rotated in place through
-// a pointer to it passed as both the input and the output of matrix3x3_rotate_vector
+// Calls the callback for each particle at a location, with its position and velocity in the world, its scale
+// and its color. Particles that are kept in the space of their emitter are moved to the world first.
 // @retail 0x175610
 void particle_location_visit_particles(s_particle_value_cache *cache, s_particle_system_datum *system, s_particle_location_datum *location, t_particle_draw_callback callback, void *context)
 {
@@ -567,7 +587,7 @@ void particle_location_visit_particles(s_particle_value_cache *cache, s_particle
 	}
 }
 
-// Computes the requested particle inputs that the cache does not hold yet and marks them as held.
+// Brings the inputs in the mask up to date.
 // @retail 0x173c10
 void s_particle_value_cache::particle_inputs_ensure(dword mask)
 {
@@ -585,7 +605,8 @@ PRIVATE inline real particle_spawn_clamp_component(real const &value, real minim
 	return value < minimum ? minimum : value > maximum ? maximum : value;
 }
 
-// Emits one particle at the given position and velocity if both are within bounds.
+// Emits one particle at the given position and velocity, from the first location, which is created if needed.
+// Ignores positions beyond 100000 units and velocities beyond 100 units per second on any axis.
 // @retail 0x175430
 void __stdcall particle_system_emit_particle(s_particle_system_datum *system, point3f const *position, vector3f const *velocity)
 {
@@ -624,7 +645,8 @@ void __stdcall particle_system_emit_particle(s_particle_system_datum *system, po
 	}
 }
 
-// Creates a system from a valid definition and registers it with its effect when applicable.
+// Creates a system from its definition and notes it in its effect. Returns NONE when the definition has flag3
+// set, no particle tag or no emitters, when the effect has no free slot or when the pool is full.
 // @retail 0x173fd0
 long particle_system_create(s_effect_particle_system_definition *definition, long effect_index, long tag_index, short definition_index, long event_index)
 {
@@ -639,6 +661,7 @@ long particle_system_create(s_effect_particle_system_definition *definition, lon
 			{
 				s_particle_system_datum *particle_system = DATUM(g_particle_system_pool, s_particle_system_datum, particle_system_index);
 
+				/* the flags: is_emitting and simulates_particles */
 				*((word *)particle_system + 6) = 9;
 				if (TEST_FIELD_BIT(definition->stops_on_first_expiry))
 					particle_system->flag4 = true;
@@ -685,7 +708,8 @@ long particle_system_create(s_effect_particle_system_definition *definition, lon
 	return particle_system_index;
 }
 
-// Returns the block this system was made from, in an effect, a breakable surface or a parent particle.
+// Returns the definition this system was made from, in the tag of an effect, a breakable surface or the
+// particle that the system is attached to.
 // @retail 0x1751d0
 s_effect_particle_system_definition *s_particle_system_datum::particle_system_lookup_source_block()
 {
@@ -707,13 +731,16 @@ s_effect_particle_system_definition *s_particle_system_datum::particle_system_lo
 	return 0;
 }
 
-// Creates or reuses a location, updates its emitters from the transform and advances the spawn cursor.
+// Emits from the location that spawn points at, or from a new one, and moves spawn on to the next location.
+// spawn->unknown is the length of the step and spawn->scale the time before it, both in seconds. field_b4
+// says that the matrix is relative to the first person view.
 // @retail 0x175270
 void particle_system_emit_at_transform(s_particle_system_datum *particle_system, s_particle_system_spawn *spawn, transform4x3f const *matrix, bool field_b4)
 {
 	s_particle_value_cache cache;
 	s_particle_location_datum *particle_location;
 
+	/* the flags: is_emitting and has_current_emission */
 	*((word *)particle_system + 6) |= 0x101;
 	cache.mask = 0;
 	cache.system = 0;
@@ -745,10 +772,9 @@ void particle_system_emit_at_transform(s_particle_system_datum *particle_system,
 	spawn->location_index = particle_location->next_index;
 }
 
-/* sets a particle system's colour from its two packed colours: their product when multiplied and tinted, the
-   first colour when only multiplied, half the second when only tinted. The half tint is packed after the arms:
-   retail takes the product's pack argument before the half tint's (`mov ecx, eax; push ecx` there) and ends the
-   untinted path at the half tint's own epilogue. */
+/* Sets the system's color from two packed colors: their product when multiplied and tinted, the first when
+   only multiplied, half the second when only tinted; otherwise the color stays. The last test stands apart to
+   match the original's code. */
 // @retail 0x175a80
 void s_particle_system_datum::particle_system_set_tint(dword color_a, dword color_b, bool multiplied, bool tinted)
 {
@@ -792,6 +818,7 @@ public:
 	void particle_location_update_particles(s_particle_system_datum *system, real dt, byte *location);
 };
 
+/* The interface of a particle tag, read for the names that its attached systems are placed by. */
 class c_particle_tag_attachments
 {
 public:
@@ -806,7 +833,10 @@ public:
 	virtual long count() = 0;
 	virtual long const *names() = 0;
 };
-// Advances locations and child systems and reports whether the system should stay alive.
+
+// Updates the particles of a system and its child systems, which emit from the particle they are attached to.
+// Returns false when the system can be deleted. A system whose cluster is not visible loses its particles,
+// unless it persists offscreen.
 // @retail 0x174a30
 bool particle_system_advance_tree(s_particle_system_datum *particle_system, real dt)
 {
@@ -838,6 +868,8 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 		{
 			if (child->source_location_index != NONE && child->source_location_index < tag->count())
 			{
+				/* Two string ids stand for up and down. A child under any other name, or under none, faces
+				   against the motion of the particle. */
 				long name = names[child->source_location_index];
 				switch (name)
 				{
@@ -868,7 +900,7 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 				vector3f_get_any_perpendicular(&matrix.forward, &matrix.up);
 				cross3f(&matrix.forward, &matrix.up, &matrix.left);
 			}
-			(void)matrix.forward.k; /* no-code read: retail keeps forward.k live here; match-only form */
+			(void)matrix.forward.k; /* written this way to match the original's code */
 			matrix.position = *(point3f *)(particle + 0x1c);
 			matrix.scale = 1.0f;
 			dword color = particle_system->color;
@@ -893,10 +925,8 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 		TEST_FIELD_BIT(particle_system->is_emitting) || particle_system->first_child_index != NONE || particle_system->has_previous_emission;
 }
 
-
 #include <math.h>
 struct c_entry_list;
-
 
 extern dword g_render_frame_number;
 
@@ -913,7 +943,9 @@ struct s_sort_record;
 typedef bool (__stdcall *t_record_fill)(long, void *, long, long, long, void *, s_sort_record *);
 void render_queue_add_material(short, long, real, long, long, dword, dword, t_record_fill, dword, void *);
 
-// Checks visibility and distance, queues locations for drawing and repeats for child systems.
+// Queues the visible locations of a system and of its child systems for drawing. view_pass selects the
+// locations in the space of the first person view or the others; camera_relative says that positions are
+// relative to the camera; force_visible skips the visibility tests, for the menus.
 // @retail 0x174420
 void __stdcall particle_system_queue_tree(long system_index, bool view_pass, bool camera_relative, bool force_visible)
 {
@@ -937,7 +969,7 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
             long index = system->location_index;
             real bias = *(short *)definition->sort_depth_bias * 0.05f;
             matrix3x3 camera;
-            /* volatile: retail's load order for the rotation's products (0x17462c, 0x174675, 0x174692) needs this load */
+            /* The volatile read matches the original's code. */
             if (*(volatile bool *)&camera_relative)
             {
                 camera.forward = g_render_view_storage.camera.forward;
@@ -1002,9 +1034,11 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
                     }
                     if (draw)
                     {
+                        /* the bias moves only the sort position, along the view */
                         position.x += g_frame_storage.camera.forward.i * bias;
                         position.y += g_frame_storage.camera.forward.j * bias;
                         position.z += g_frame_storage.camera.forward.k * bias;
+                        /* bit 15 is the transparent stage; the others go to the render queue */
                         if (render_flags & 0x8000)
                             transparent_queue_add_callback(sizeof(request), &position, (t_1e4e0_callback)particle_on_transparent_draw, &request);
                         if (render_flags & ~0x8000)
@@ -1015,6 +1049,7 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
                         }
                     }
                 }
+                /* counted as seen, so that its particles are not removed */
                 else *(dword *)((byte *)request.location + 0x30) = g_render_frame_number;
                 index = request.location->next_index;
             }
@@ -1032,15 +1067,12 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
     }
 }
 
-
-
 long camera_get_view_type(long index);
 bool effect_is_on_user_unit(long effect_index, long value);
 
-// The owner (the effect's unknown58) is defaulted to NONE at the loop body's top and read only for a valid effect
-// index; same_view is the plain owner/view/availability conjunction, and the attachment query runs only when the
-// view is available. This gives retail's allocation: NONE and the owner share EBP, the effect index is in EDI, the
-// availability in BL, and same_view in its stack byte with 1 and 0 stored on the conjunction's two exits.
+// Queues the systems that the current view may see. With view_pass it takes only those on the viewer's own
+// first person weapon, without it all the others. While that weapon is zoomed, its systems are taken in both
+// calls if their definition asks for it, and in neither if not.
 // @retail 0x174220
 void __stdcall particle_systems_queue_for_view(bool view_pass)
 {

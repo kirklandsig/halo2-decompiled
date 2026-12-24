@@ -1,5 +1,7 @@
 #ifndef PALETTE_STORAGE_H
 #define PALETTE_STORAGE_H
+// The default device palette, made from g_bitmap_normal_palette_table when the renderer starts and set on all
+// four texture stages. It is put back on a stage that no longer needs a lightmap palette.
 
 #include <stddef.h>
 #include "base_definitions.h"

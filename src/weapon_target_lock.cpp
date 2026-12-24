@@ -1,11 +1,13 @@
+// @flags /O2 /arch:SSE /Gr
+/* The targets of weapons: what a unit may lock on to, the target a weapon was given, and whether a charged
+   shot may home on a target. The file also creates and frees the pool of the device groups. */
+
 #include "base_definitions.h"
 #include "x87_round.h"
 #include "real_math_types.h"
 #include "globals.h"
 #include "data_array.h"
 #include <string.h>
-
-// @flags /O2 /arch:SSE /Gr
 
 struct s_object_header
 {
@@ -16,6 +18,8 @@ struct s_object_header
 	byte *object;
 };
 
+/* A target marker of a model. Bit 0 of flags allows a lock on; bit 1 lets a charged shot home on the marker
+   while the target's shield is up, and bit 4 at any time. */
 struct s_entry
 {
 	byte unknown00[0x14];
@@ -30,6 +34,8 @@ struct s_entry_tag_data
 	s_entry *entries;
 };
 
+/* An object's definition. entry_tag_index is its model. For a biped, bit 1 of flags lets a charged shot home
+   on it while its shield is up, and bit 2 at any time. For a weapon, entries are its triggers. */
 struct s_parent_tag_data
 {
 	byte unknown00[0x38];
@@ -41,6 +47,7 @@ struct s_parent_tag_data
 	byte *entries;
 };
 
+/* what a unit aims at: the object and the target marker on its model; value must reach 1 for a lock on */
 struct s_slot
 {
 	long object_index;
@@ -76,6 +83,7 @@ struct s_entry_pair
 	long entry_index;
 };
 
+/* a trigger in a weapon's definition */
 struct s_entry_view
 {
 	byte unknown00[6];
@@ -148,7 +156,7 @@ bool weapon_get_recent_target(long object_index, long *out_index, byte *out_entr
 	return result;
 }
 
-// Tells whether a charged shot may home on the target, by its flags and whether its shield is up.
+// Tells whether a charged shot may home on the target, from the flags of the target and of its marker.
 // @retail 0x106320
 bool weapon_charged_shot_can_track(s_entry_pair *pair)
 {
@@ -188,7 +196,8 @@ bool weapon_charged_shot_can_track(s_entry_pair *pair)
 	return result;
 }
 
-// Tells whether the first trigger charges on a hold and, unless told to ignore it, is charged now.
+// Tells whether the first trigger charges when it is held and is charged now. With flag set it need not be
+// charged now.
 // @retail 0x106400
 bool weapon_has_charged_shot(long object_index, bool flag)
 {
@@ -209,6 +218,7 @@ bool weapon_has_charged_shot(long object_index, bool flag)
 	return result;
 }
 
+// Creates the pool of the device groups, which has room for 1024.
 // @retail 0x106460
 void device_groups_initialize()
 {

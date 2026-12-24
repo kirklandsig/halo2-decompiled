@@ -1,12 +1,12 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): starting a pair's search state: the
-// first object's support vertex towards the second's centre, and the
-// second's support vertex back towards that vertex, in the second's frame.
+// Havok starts a closest-point search with support vertices from both convex shapes.
+// The tree queries also read command streams to find the first and last leaf offsets.
+
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 #include "havok_text_stream.h"
 
-// the sign bit, in four lanes
+// The mask flips the sign in all four lanes.
 __declspec(align(16)) static const unsigned long direction_sign_mask[4] = {
 	0x80000000, 0x80000000, 0x80000000, 0x80000000
 };
@@ -29,7 +29,7 @@ struct s_havok_turned_direction
 	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 
-// a point whose fourth lane holds the vertex's id in its low half
+// The low 16 bits of the fourth lane hold the vertex ID.
 union s_havok_tagged_support_vertex
 {
 	__m128 point;
@@ -58,19 +58,18 @@ public:
 	virtual void support(__m128 const *direction, s_havok_tagged_support_vertex *out) const {}
 	virtual void slot_13() {}
 	virtual void centre(__m128 *out) const {}
-	/* slot 15 answers the closest-point search's corner limit (-1 for no limit, 1 for a
-	   sphere, 2 for a capsule, 3 for a triangle), not a truth value */
+	// The search uses a signed corner limit. A sphere returns 1, a capsule 2 and a triangle 3.
+	// A return value of -1 means there is no limit.
 	virtual signed char slot_15() const { return 0; }
 };
 
-// a triangle: three corners after a 16-byte header
+// The triangle's three corners follow a 16-byte header.
 struct s_havok_pair_search_triangle
 {
 	char unknown0[0x10];
 	__m128 corners[3];
 };
 
-// a point placed by a transform
 struct s_havok_transformed_triangle_corner
 {
 	__m128 value;
@@ -85,7 +84,6 @@ struct s_havok_transformed_triangle_corner
 	}
 };
 
-// the cross product of two vectors' first three terms
 inline __m128 havok_convex_seed_cross3(__m128 const &a, __m128 const &b)
 {
 	return _mm_sub_ps(
@@ -101,13 +99,16 @@ struct s_havok_convex_search_state
 	unsigned short fourth_id;
 	bool first_count;
 	unsigned char second_count;
-	signed char first_flag;   /* corner limits, read as signed counts by the search */
+	// The search reads both flags as signed corner limits.
+	signed char first_flag;
 	signed char second_flag;
 
 	void start(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform);
 	void havok_convex_start_triangle_search(c_havok_pair_support_shape const *first, s_havok_pair_search_triangle const *triangle, c_query_transform const *transform);
 };
 
+// Choose the first support vertex toward the second centre. In the second shape's frame,
+// choose its support vertex toward the first vertex. The two unused IDs are 0xffff.
 // @retail 0x2fefd0
 void s_havok_convex_search_state::start(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform)
 {
@@ -136,9 +137,8 @@ void s_havok_convex_search_state::start(c_havok_pair_support_shape const *first,
 	second_flag = second->slot_15();
 }
 
-// starting the search state of an object and a triangle: the triangle's
-// corners placed by the transform, its normal turned to face away from the
-// object's centre, and the object's support vertex against that normal
+// Transform all three corners into the first shape's frame. Turn the normal toward that shape's
+// centre and use it to select the support vertex. The corner IDs are byte offsets.
 // @retail 0x2ff0c0
 void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pair_support_shape const *first, s_havok_pair_search_triangle const *triangle, c_query_transform const *transform)
 {
@@ -174,8 +174,7 @@ void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pai
 	second_flag = 3;
 }
 
-// what reports a stream's errors: its second slot gives the stream to write
-// the message to, which also ends the report
+// The second slot supplies the stream for reporting and flushing command errors.
 class c_havok_output_stream_source
 {
 public:
@@ -190,7 +189,6 @@ struct c_havok_text_stream_flush_view
 	long havok_text_stream_flush_target();
 };
 
-// where a command stream stands: an offset, and a value the commands set
 struct s_havok_tree_position
 {
 	long offset;
@@ -199,7 +197,7 @@ struct s_havok_tree_position
 
 ELEMENTS_2D91D0(s_havok_tree_leaf_offsets, long);
 
-// the position as a copy that may be changed: the caller's at first
+// Keep the caller's position until the first write, then direct later changes to the same local copy.
 __forceinline s_havok_tree_position *havok_tree_get_writable_position(s_havok_tree_position const *&position, s_havok_tree_position &copy)
 {
 	if (position != &copy)
@@ -210,7 +208,7 @@ __forceinline s_havok_tree_position *havok_tree_get_writable_position(s_havok_tr
 	return &copy;
 }
 
-// a big-endian number of two, three or four bytes
+// The command stream stores multibyte operands in big-endian order.
 #define READ_2_2FF210(p) (((p)[0] << 8) + (p)[1])
 #define READ_3_2FF210(p) (((((p)[0] << 8) + (p)[1]) << 8) + (p)[2])
 #define READ_4_2FF210(p) (((((((p)[0] << 8) + (p)[1]) << 8) + (p)[2]) << 8) + (p)[3])
@@ -224,9 +222,8 @@ public:
 	void havok_tree_append_first_leaf(s_havok_tree_position const *position, unsigned char const *commands);
 };
 
-// runs a command stream until a command gives an offset, and adds the
-// position's offset plus that one to the list; commands before it skip their
-// operands or move the position
+// Follow the last branch at each split. At the leaf, add its offset to the running offset
+// and append the sum to the list.
 // @retail 0x2ff210
 void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_position const *position, unsigned char const *commands)
 {
@@ -299,8 +296,8 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 			commands = p + 5;
 			continue;
 		}
-		// the value in the first of four slots (retail writes the slot the
-		// command names, past the end for the other three)
+		// The command selects one of four slots. As in the original, slots 1 through 3
+		// fall beyond the single declared entry. Only the first value carries forward.
 		case 0x60:
 		case 0x61:
 		case 0x62:
@@ -359,7 +356,8 @@ found:
 	offsets->append(position->offset + offset);
 }
 
-// the same for a stream whose commands 0x10 to 0x2b have other operands
+// Follow the first branch at each split. Commands in the range 0x10 through 0x2b can select
+// different offsets from those used for the last leaf.
 // @retail 0x2ff570
 void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_position const *position, unsigned char const *commands)
 {
@@ -432,8 +430,8 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 			commands = p + 5;
 			continue;
 		}
-		// the value in the first of four slots (retail writes the slot the
-		// command names, past the end for the other three)
+		// The command selects one of four slots. As in the original, slots 1 through 3
+		// fall beyond the single declared entry. Only the first value carries forward.
 		case 0x60:
 		case 0x61:
 		case 0x62:
