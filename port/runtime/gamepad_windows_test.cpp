@@ -836,6 +836,22 @@ int main()
 		read_state(first) && g_state.Gamepad.bAnalogButtons[6] == 1 && g_state.Gamepad.bAnalogButtons[7] == 254 &&
 		g_state.Gamepad.sThumbLX == -32768 && g_state.Gamepad.sThumbLY == 32767 &&
 		g_state.Gamepad.sThumbRX == 1234 && g_state.Gamepad.sThumbRY == -4321);
+	/* and so at every place: the console's pad has the same numbers */
+	bool every = true;
+	for (long value = -32768; value <= 32767 && every; value++)
+	{
+		g_fake[1].left_x = (short)value;
+		g_fake[1].left_y = (short)(-1 - value);
+		g_fake[1].right_x = (short)(value ^ 0x5555);
+		g_fake[1].right_y = (short)(value ^ -0x5556);
+		g_fake[1].left_trigger = (unsigned char)(value & 0xff);
+		g_fake[1].right_trigger = (unsigned char)(255 - (value & 0xff));
+		every = read_state(first) && g_state.Gamepad.sThumbLX == value && g_state.Gamepad.sThumbLY == -1 - value &&
+			g_state.Gamepad.sThumbRX == (short)(value ^ 0x5555) && g_state.Gamepad.sThumbRY == (short)(value ^ -0x5556) &&
+			g_state.Gamepad.bAnalogButtons[6] == (value & 0xff) && g_state.Gamepad.bAnalogButtons[7] == 255 - (value & 0xff);
+	}
+	TEST_CHECK("XInputGetState", "every place of the sticks and of the triggers, one by one, is the library's number", every);
+	g_fake[1].right_x = 1234;
 	g_fake[1].left_trigger = 0;
 	g_fake[1].right_trigger = 0;
 

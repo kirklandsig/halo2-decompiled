@@ -3,9 +3,6 @@
    matchmaking screens) */
 
 #include "unknown_11c920.h"
-#if GAME_BUILD
-#include "unknown_234c64.h"
-#endif
 #include <xtl.h>
 #include <stdlib.h>
 #include <string.h>
@@ -2264,7 +2261,7 @@ void c_session_lobby_screen::function_250f3a(byte *data)
 long network_session_manager_get_value49f8(void);
 void network_session_manager_set_value49f8(long value);
 bool function_592f0(void);
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern dword g_54d5b8;
 #endif
 

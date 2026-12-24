@@ -3,7 +3,7 @@
    content check (type 13) (lane D) */
 
 #include "unknown_11c920.h"
-#if GAME_BUILD
+#if GAME_BUILD // for the window manager, of which the whole game has g_54e7f8 as a field
 #include "unknown_234c64.h"
 #endif
 #include <xtl.h>
@@ -88,7 +88,7 @@ struct s_content_item
 };
 
 /* set when a content enumeration fails for any reason other than running out */
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 bool g_54e7f8;
 #endif
 

@@ -201,14 +201,20 @@ struct XHVEngine
      than a quarter of a second old (voice_xhv_is_talking 0x551c0, which
      function_53750 0x53750 asks for the game's talker marks).
    - EnableProcessingMode and SetProcessingMode succeed and keep what they
-     are given. The game's table of modes (g_52731c) holds no values in a
-     build from source, so the engine cannot tell the modes apart and
-     does not try: the game itself drops the frames of a port that is off
-     or not allowed (function_53a20 0x53a20).
-   - SetVoiceMask, SetMixBinMapping, SetPlaybackPriority,
-     SetMaxPlaybackStreamsCount and SetCallbackInterface succeed and keep
-     what they are given. Only the callbacks are used: the headset plays
-     every talker at once, each as it was spoken.
+     are given. The game's table of modes (g_52731c) holds the library's
+     own objects on the console and four stand-ins in a build from source
+     (src/view_limits.cpp), so the engine reads nothing behind a mode:
+     the game itself drops the frames of a port that is off or not allowed
+     (function_53a20 0x53a20).
+   - SetVoiceMask keeps the mask of the player's profile (the game's table
+     of masks, g_43fe48), and what the port's microphone picks up is sent
+     changed by it: the pitch and the whisper are used. The first field
+     (0.95 in the one mask that does anything) is not, since nothing in
+     the game says what it did, and the last is off in both masks. The
+     listener's side needs nothing.
+   - SetMixBinMapping, SetPlaybackPriority, SetMaxPlaybackStreamsCount and
+     SetCallbackInterface succeed and keep what they are given. Only the
+     callbacks are used for a headset: it plays every talker at once.
    - Port 4 is the speakers. The game turns a talker on them
      with SetPlaybackPriority 0 and off with -1 (the only two values it
      gives), and gives the talker's mix bins for them with

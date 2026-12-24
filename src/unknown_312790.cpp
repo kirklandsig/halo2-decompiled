@@ -44,7 +44,7 @@ void *placed_shape_312800::v3()
 	return function_315b90();
 }
 
-#if GAME_BUILD
+#if GAME_BUILD // the slots placed_shape_312800.h declares for the whole game
 void function_175f40();
 
 void overlapped_312800::slot_9()

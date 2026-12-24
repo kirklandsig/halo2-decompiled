@@ -1980,7 +1980,7 @@ static int port_system_title(const char *text)
 		return 0;
 	if (!port_system_set_text)
 	{
-		port_window_note("the system has no call to set the window's title; the title shows no frame rate");
+		port_window_note("the system has no call to set the window's title; it stays as it is");
 		return 0;
 	}
 	if (port_system_elsewhere())

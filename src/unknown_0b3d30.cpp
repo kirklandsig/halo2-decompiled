@@ -170,7 +170,8 @@ struct s_http_connection_ab
 s_http_connection_ab g_546a8c;
 
 #if GAME_BUILD
-/* the upload servers' port in network order: zero in the image, stored at start-up. verified at 0x376bc0 */
+/* the upload servers' port in network order: zero in the image, and only retail's start-up stores it.
+   verified at 0x376bc0 */
 word g_546a80 = htons(1000);
 #else
 word g_546a80;

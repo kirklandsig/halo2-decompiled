@@ -845,7 +845,7 @@ void function_1c6b0(void *state);
 void __stdcall function_1c710(void *state);
 void function_1ccb0(long format);
 #define g_43f77a (g_43f408[42])
-#if !GAME_BUILD
+#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b8348;
 #endif
 byte g_470a2c;

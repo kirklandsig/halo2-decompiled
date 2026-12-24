@@ -7,9 +7,6 @@
    panes in unknown_22f6ca.cpp. */
 
 #include "unknown_11c920.h"
-#if GAME_BUILD
-#include "unknown_234c64.h"
-#endif
 #include "screen_widgets.h"
 #include "unknown_19b516.h"
 #include "globals.h"
@@ -268,7 +265,7 @@ void c_widget::function_230134(long string_handle, word *buffer)
 	}
 }
 
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern dword g_54d5b8;
 #endif
 bool window_manager_channel_window_in_use(long channel, long index);

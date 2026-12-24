@@ -142,8 +142,7 @@ void sound_sample(const struct sound_format *format, const struct sound_span *sp
         if (!offset && block->data != data) {
             /* A block's first frame is its header's predictor: read it
                without decoding, so interpolating across a block boundary
-               keeps the block in hand (both used to be decoded again for
-               every output frame there). */
+               keeps the block in hand. */
             out[0] = (int16_t)signed_word(data);
             out[1] = (int16_t)signed_word(data + 4 * (channels - 1));
             return;

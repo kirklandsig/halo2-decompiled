@@ -176,7 +176,94 @@ static void present(void)
 static bool backend_holds_expected(void)
 {
 	unsigned bytes = g_width * g_height * 4;
-	return port_backend_read_back_buffer(g_read, bytes) == bytes && memcmp(g_read, g_expected, bytes) == 0;
+	if (port_backend_read_back_buffer(g_read, bytes) != bytes)
+		return false;
+	for (DWORD i = 0; i < g_width * g_height; i++)
+		if (((DWORD const *)g_read)[i] != g_expected[i])
+		{
+			printf("at %lu, %lu: %08lx, not %08lx\n", (unsigned long)(i % g_width), (unsigned long)(i / g_width),
+				(unsigned long)((DWORD const *)g_read)[i], (unsigned long)g_expected[i]);
+			return false;
+		}
+	return true;
+}
+
+/* lines anywhere, of widths from an eighth of a pixel to 8, each in a
+   place of its own 80 pixels square, against the rule of graphics_raster.c's
+   port_line_triangles worked out here in whole numbers: the ends' places in
+   sixteenths of a pixel; a centre is the line's when it is between the two
+   lines square to it through its ends and no further from its middle than
+   half the width times (long + short / 2) / length. A centre nearer than a
+   64th of a pixel to a side is left as it was drawn: the rasteriser puts a
+   corner on a 256th */
+static void lines_by_rule(void)
+{
+	static struct { long x[2], y[2], eighths; } lines[48];
+	unsigned long wrong = 0, wanted = 0, near_side = 0;
+	DWORD seed = 0x1b873593u, lines_width, cull_mode;
+	clear_viewport(0, 0, 640, 480, 0xff000000);
+	D3DDevice_GetRenderState(D3DRS_LINEWIDTH, &lines_width);
+	D3DDevice_GetRenderState(D3DRS_CULLMODE, &cull_mode);
+	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0x901);
+	for (int i = 0; i < 48; i++)
+	{
+		long part[5];
+		for (int k = 0; k < 5; k++)
+		{
+			seed = seed * 1664525u + 1013904223u;
+			part[k] = (long)(seed >> 8);
+		}
+		lines[i].x[0] = (i % 8 * 80 + 8) * 16 + part[0] % 1024;
+		lines[i].y[0] = (i / 8 * 80 + 8) * 16 + part[1] % 1024;
+		lines[i].x[1] = (i % 8 * 80 + 8) * 16 + part[2] % 1024;
+		lines[i].y[1] = (i / 8 * 80 + 8) * 16 + part[3] % 1024;
+		lines[i].eighths = i < 16 ? 8 : 1 + part[4] % 64;
+		float width = (float)lines[i].eighths / 8.0f;
+		D3DDevice_SetRenderState(D3DRS_LINEWIDTH, *(DWORD *)&width);
+		D3DDevice_Begin(D3DPT_LINELIST);
+		/* (half a sixteenth past the place, which the cut takes off; the
+		   program adds half a pixel) */
+		for (int k = 0; k < 2; k++)
+			vertex((float)lines[i].x[k] / 16.0f - 0.46875f, (float)lines[i].y[k] / 16.0f - 0.46875f, 0xff80ff40);
+		D3DDevice_End();
+	}
+	D3DDevice_SetRenderState(D3DRS_LINEWIDTH, lines_width);
+	D3DDevice_SetRenderState(D3DRS_CULLMODE, cull_mode);
+	bool read = port_backend_read_back_buffer(g_read, 640 * 480 * 4) == 640 * 480 * 4;
+	for (int i = 0; i < 48; i++)
+	{
+		double dx = (double)(lines[i].x[1] - lines[i].x[0]), dy = (double)(lines[i].y[1] - lines[i].y[0]);
+		double across = dx < 0 ? -dx : dx, down = dy < 0 ? -dy : dy, square = dx * dx + dy * dy, length = __builtin_sqrt(square);
+		double side = (double)lines[i].eighths * (across > down ? across + down / 2 : down + across / 2);
+		for (long y = i / 8 * 80; y < i / 8 * 80 + 80; y++)
+			for (long x = i % 8 * 80; x < i % 8 * 80 + 80; x++)
+			{
+				double u = (double)(x * 16 + 8 - lines[i].x[0]), v = (double)(y * 16 + 8 - lines[i].y[0]);
+				double off = dx * v - dy * u, along = dx * u + dy * v;
+				DWORD drawn = ((DWORD const *)g_read)[y * 640 + x], *expected = &g_expected[y * 640 + x];
+				off = off < 0 ? -off : off;
+				bool in = off < side && along > 0 && along < square;
+				/* off, side and along are a distance in sixteenths times the length */
+				bool on_side = off < side + length / 4 && along > -length / 4 && along < square + length / 4 &&
+					(off > side - length / 4 || along < length / 4 || along > square - length / 4);
+				near_side += on_side;
+				wanted += in;
+				if (in)
+					*expected = 0xff80ff40;
+				if (on_side)
+					*expected = drawn;
+				else if (drawn != *expected)
+				{
+					if (!wrong)
+						printf("at line %d, %ld, %ld: %08lx, not %08lx\n", i, x, y, (unsigned long)drawn,
+							(unsigned long)*expected);
+					wrong++;
+				}
+			}
+	}
+	printf("lines by rule: %lu pixels, %lu on a side, %lu wrong\n", wanted, near_side, wrong);
+	TEST_CHECK("draw", "48 lines anywhere, an eighth of a pixel to 8 wide, have the pixels of the console's rule",
+		read && !wrong && wanted > 4000 && near_side < wanted / 10);
 }
 
 static bool memory_holds_expected(void)
@@ -313,6 +400,32 @@ int main()
 		D3DDevice_End();
 		expect_rectangle(400, 50, 440, 130, 0xffffffffu, 0xff708090);
 		TEST_CHECK("draw", "a triangle list, a strip and a fan fill their rectangles exactly", backend_holds_expected());
+		/* a strip of quads: one quad of four corners, then two quads of
+		   six, the corners two by two as function_37a60 gives them; a
+		   corner too few for a third quad draws nothing more */
+		{
+			draw_counts before = read_draw_counts();
+			D3DDevice_Begin((D3DPRIMITIVETYPE)9);
+			vertex(520, 50, 0xff203040);
+			vertex(560, 50, 0xff203040);
+			vertex(520, 90, 0xff203040);
+			vertex(560, 90, 0xff203040);
+			D3DDevice_End();
+			expect_rectangle(520, 50, 560, 90, 0xffffffffu, 0xff203040);
+			D3DDevice_Begin((D3DPRIMITIVETYPE)9);
+			vertex(570, 50, 0xff304050);
+			vertex(610, 50, 0xff304050);
+			vertex(570, 70, 0xff304050);
+			vertex(610, 70, 0xff304050);
+			vertex(570, 130, 0xff304050);
+			vertex(610, 130, 0xff304050);
+			vertex(570, 170, 0xff304050);
+			D3DDevice_End();
+			expect_rectangle(570, 50, 610, 130, 0xffffffffu, 0xff304050);
+			draw_counts after = read_draw_counts();
+			TEST_CHECK("draw", "strips of quads of 4 and of 7 vertices fill one quad and two, no pixel drawn twice",
+				backend_holds_expected() && after.undrawn == before.undrawn);
+		}
 		/* the position register (0) ends a vertex as the whole vertex
 		   (-1) does; the colour as four bytes is the colour word */
 		D3DDevice_Begin(D3DPT_QUADLIST);
@@ -361,10 +474,12 @@ int main()
 		expect_rectangle(0, 0, 20, 10, 0xffffffffu, 0xff0000ff);
 		TEST_CHECK("draw", "the viewport and the target's edges cut a draw", backend_holds_expected());
 		/* lines (function_1ee60's debug lines, the weather's streaks):
-		   each two triangles the line width wide across the line's major
-		   axis, so one pixel in each column a line more across than down
-		   crosses (each row, for one more down), from its start up to its
-		   end, whichever way it goes and whatever the cull mode */
+		   each a rectangle about the line, whichever way it goes and
+		   whatever the cull mode. The game's program puts whole
+		   coordinates at pixels' centres, and a centre right on the
+		   rectangle's left side is not drawn, on its right side it is
+		   (above and below: the top is, the bottom is not), so a line
+		   across from 10 to 100 has the columns 11 to 100 */
 		draw_counts before = read_draw_counts();
 		DWORD cull_mode;
 		D3DDevice_GetRenderState(D3DRS_CULLMODE, &cull_mode);
@@ -379,23 +494,23 @@ int main()
 		vertex(220, 290.25f, 0xffc04080);
 		vertex(160, 290.25f, 0xffc04080);
 		D3DDevice_End();
-		expect_rectangle(10, 300, 100, 301, 0xffffffffu, 0xff40c080);
+		expect_rectangle(11, 300, 101, 301, 0xffffffffu, 0xff40c080);
 		expect_rectangle(130, 280, 131, 330, 0xffffffffu, 0xff40c080);
-		expect_rectangle(160, 290, 220, 291, 0xffffffffu, 0xffc04080);
+		expect_rectangle(161, 290, 221, 291, 0xffffffffu, 0xffc04080);
 		TEST_CHECK("draw", "a list of lines one pixel wide: across, down and right to left (the cull mode leaves them), "
-			"from the start's pixel up to the end's", backend_holds_expected());
+			"without the pixel at the left end and with the one at the right", backend_holds_expected());
 		D3DDevice_Begin(D3DPT_LINESTRIP);
 		vertex(320, 300.25f, 0xff8080ff);
 		vertex(360, 300.25f, 0xff8080ff);
 		vertex(360, 340.25f, 0xff8080ff);
 		D3DDevice_End();
-		expect_rectangle(320, 300, 360, 301, 0xffffffffu, 0xff8080ff);
+		expect_rectangle(321, 300, 361, 301, 0xffffffffu, 0xff8080ff);
 		expect_rectangle(360, 301, 361, 341, 0xffffffffu, 0xff8080ff);
 		D3DDevice_Begin(D3DPT_LINELIST);
 		vertex(400, 300.25f, 0xff2050f0);
 		vertex(440, 320.25f, 0xff2050f0);
 		D3DDevice_End();
-		for (long k = 0; k < 40; k++)
+		for (long k = 1; k < 41; k++)
 			expect_rectangle(400 + k, 300 + (k + 1) / 2, 401 + k, 301 + (k + 1) / 2, 0xffffffffu, 0xff2050f0);
 		TEST_CHECK("draw", "a strip of lines turning a corner, and a slanting line: one pixel a column", backend_holds_expected());
 		width = 4.0f;
@@ -404,15 +519,27 @@ int main()
 		vertex(240, 320.25f, 0xffffff00);
 		vertex(300, 320.25f, 0xffffff00);
 		D3DDevice_End();
-		expect_rectangle(240, 319, 300, 323, 0xffffffffu, 0xffffff00);
+		expect_rectangle(241, 319, 301, 323, 0xffffffffu, 0xffffff00);
 		TEST_CHECK("draw", "a line four pixels wide (function_1ef70's width state): four rows", backend_holds_expected());
+		width = 2.0f;
+		D3DDevice_SetRenderState(D3DRS_LINEWIDTH, *(DWORD *)&width);
+		D3DDevice_Begin(D3DPT_LINELIST);
+		vertex(500, 300, 0xff00ffc0);
+		vertex(500, 340, 0xff00ffc0);
+		vertex(520, 300, 0xff00ffc0);
+		vertex(560, 300, 0xff00ffc0);
+		D3DDevice_End();
+		expect_rectangle(500, 300, 502, 340, 0xffffffffu, 0xff00ffc0);
+		expect_rectangle(521, 299, 561, 301, 0xffffffffu, 0xff00ffc0);
+		TEST_CHECK("draw", "lines two pixels wide whose sides lie on pixels' centres: the right side's column and not the "
+			"left's, the top's row and not the bottom's", backend_holds_expected());
 		width = 1.0f;
 		D3DDevice_SetRenderState(D3DRS_LINEWIDTH, *(DWORD *)&width);
 		D3DDevice_SetRenderState(D3DRS_CULLMODE, cull_mode);
 		draw_counts after = read_draw_counts();
-		TEST_CHECK("draw", "the four line draws drawn, none counted as not drawn (the drawing backend's, or the memory's)",
-			after.undrawn == before.undrawn && (drawing ? after.backend == before.backend + 4 :
-				after.software == before.software + 4));
+		TEST_CHECK("draw", "the five line draws drawn, none counted as not drawn (the drawing backend's, or the memory's)",
+			after.undrawn == before.undrawn && (drawing ? after.backend == before.backend + 5 :
+				after.software == before.software + 5));
 		/* points: each a square of its size around its place; the game's
 		   built-in program writes no point size, so one pixel each, the
 		   one whose centre the point holds */
@@ -461,13 +588,56 @@ int main()
 			expect_rectangle(99, 419, 102, 422, 0xffffffffu, 0xffe07010);
 			expect_rectangle(199, 419, 201, 421, 0xffffffffu, 0xffe07010);
 			expect_rectangle(296, 426, 305, 435, 0xffffffffu, 0xffe07010);
+			after = read_draw_counts();
+			TEST_CHECK("draw", "points of the program's point size (3, 2 and 9 pixels square), whatever the cull mode",
+				backend_holds_expected() && after.undrawn == before.undrawn &&
+				(drawing ? after.backend == before.backend + 2 : after.software == before.software + 2));
+			/* a size above the console's largest (63.875 pixels, the 511
+			   eighths its point size word holds) is drawn at the largest: 63
+			   pixels square around a pixel's centre, for 100 pixels as for
+			   100,000 (the weather's program gives a flake before the eye its
+			   size over its distance, so sizes without a bound), and 62 pixels
+			   stay 62 */
+			static float const large[3][3] = { { 500.5f, 400.5f, 100.0f }, { 580.5f, 400.5f, 100000.0f },
+				{ 400.0f, 400.0f, 62.0f } };
+			before = after;
+			D3DDevice_Begin(D3DPT_POINTLIST);
+			for (int i = 0; i < 3; i++)
+			{
+				D3DDevice_SetVertexDataColor(9, 0xff10c0f0);
+				D3DDevice_SetVertexData4f(3, large[i][2], 0.0f, 0.0f, 1.0f);
+				D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, large[i][0], large[i][1], 0.5f, 1.0f);
+			}
+			D3DDevice_End();
+			expect_rectangle(469, 369, 532, 432, 0xffffffffu, 0xff10c0f0);
+			expect_rectangle(549, 369, 612, 432, 0xffffffffu, 0xff10c0f0);
+			expect_rectangle(369, 369, 431, 431, 0xffffffffu, 0xff10c0f0);
+			after = read_draw_counts();
+			TEST_CHECK("draw", "points of a size above the console's largest (100 pixels and 100,000) drawn at the largest, "
+				"63 pixels square, and one of 62 pixels at its own", backend_holds_expected() &&
+				after.undrawn == before.undrawn &&
+				(drawing ? after.backend == before.backend + 1 : after.software == before.software + 1));
+			/* the widths and heights public pictures of the console's points
+			   have at a whole pixel's corner: an edge that lies on pixels'
+			   centres keeps them, but the right and the bottom one of a
+			   point one pixel large */
+			static struct { float size; long before, after; } const edges[5] =
+				{ { 1.0f, 1, 0 }, { 2.0f, 1, 1 }, { 3.0f, 2, 2 }, { 4.5f, 2, 2 }, { 5.0f, 3, 3 } };
+			D3DDevice_Begin(D3DPT_POINTLIST);
+			for (int i = 0; i < 5; i++)
+			{
+				D3DDevice_SetVertexDataColor(9, 0xff60a0ff);
+				D3DDevice_SetVertexData4f(3, edges[i].size, 0.0f, 0.0f, 1.0f);
+				D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, 20.0f + 20.0f * i, 460.0f, 0.5f, 1.0f);
+				expect_rectangle(20 + 20 * i - edges[i].before, 460 - edges[i].before, 20 + 20 * i + edges[i].after,
+					460 + edges[i].after, 0xffffffffu, 0xff60a0ff);
+			}
+			D3DDevice_End();
+			TEST_CHECK("draw", "points at a whole pixel's corner, 1, 2, 3, 4.5 and 5 pixels large: 1, 2, 4, 4 and 6 pixels a side",
+				backend_holds_expected());
 			use_game_program();
 		}
 		D3DDevice_SetRenderState(D3DRS_CULLMODE, cull_mode);
-		after = read_draw_counts();
-		TEST_CHECK("draw", "points of the program's point size (3, 2 and 9 pixels square), whatever the cull mode",
-			backend_holds_expected() && after.undrawn == before.undrawn &&
-			(drawing ? after.backend == before.backend + 2 : after.software == before.software + 2));
 		present();
 		TEST_CHECK("draw", "the second frame, byte for byte", shown_holds_expected());
 	}
@@ -490,6 +660,7 @@ int main()
 		quad(200, 320, 260, 360, 0xff808080);
 		expect_rectangle(200, 320, 260, 360, 0xffffffffu, 0xff808080);
 		TEST_CHECK("draw", "a draw after the game's own pixels keeps them around it", backend_holds_expected());
+		lines_by_rule();
 		present();
 		TEST_CHECK("draw", "the third frame, byte for byte", shown_holds_expected());
 	}

@@ -53,6 +53,8 @@ static void port_render_state_set(DWORD state, DWORD value)
 	port_push_run();
 	if (state < PORT_RENDER_STATE_COUNT)
 		D3D__RenderState[state] = value;
+	if (port_passed_asked())
+		port_passed_render_state(state, value);
 	/* the final combiner's constants, when the game sets them as states
 	   after the program (function_18ee0) */
 	if (state == D3DRS_PSFINALCOMBINERCONSTANT0)
@@ -129,6 +131,8 @@ void WINAPI port_D3DDevice_SetTextureStageState(DWORD stage, D3DTEXTURESTAGESTAT
 	port_push_run();
 	if (stage < PORT_TEXTURE_STAGES && (DWORD)state < 32)
 		D3D__TextureState[stage][state] = value;
+	if (port_passed_asked())
+		port_passed_stage_state(stage, (DWORD)state, value);
 }
 
 PORT_GFX_EXPORT(D3DDevice_GetTextureStageState, "_D3DDevice_GetTextureStageState@12");
@@ -143,6 +147,8 @@ PORT_GFX_EXPORT(D3DDevice_SetShaderConstantMode, "_D3DDevice_SetShaderConstantMo
 void WINAPI port_D3DDevice_SetShaderConstantMode(DWORD mode)
 {
 	port_graphics.shader_constant_mode = mode;
+	if (mode != 0x11 && port_passed_asked())
+		port_passed_other(PORT_PASSED_CONSTANT_MODE);
 }
 
 /* D3DDevice_SetPixelShader(handle): function_13cd0 clears the pixel
@@ -277,6 +283,8 @@ void WINAPI port_D3DDevice_SetScissors(DWORD count, BOOL exclusive, void const *
 	(void)rectangles;
 	port_graphics.scissor_count = count;
 	port_graphics.scissor_exclusive = exclusive;
+	if (count && port_passed_asked())
+		port_passed_other(PORT_PASSED_SCISSORS);
 }
 
 /* D3DDevice_SetDepthClipPlanes(near, far, flags): three game files pass

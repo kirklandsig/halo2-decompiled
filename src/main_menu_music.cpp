@@ -3,9 +3,6 @@
    looping sound that plays it, and how long it has been silent */
 
 #include "unknown_11c920.h"
-#if GAME_BUILD
-#include "unknown_234c64.h"
-#endif
 #include <xtl.h>
 #include "globals.h"
 #include "main_menu_music.h"
@@ -24,7 +21,7 @@ s_entry_a *function_148d61();
 extern bool g_4701b8;
 
 /* the user interface time (the window manager's) */
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern dword g_54d5b8;
 #endif
 

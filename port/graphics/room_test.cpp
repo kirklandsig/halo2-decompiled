@@ -569,5 +569,6 @@ int main(int count, char **words)
 		TEST_CHECK("room", "the program's word names a part", 0);
 	level_there(0);
 	printf("done %d\n", test_failures);
+	port_vulkan_end();
 	return test_failures != 0;
 }

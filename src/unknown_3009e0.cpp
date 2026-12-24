@@ -654,7 +654,7 @@ reached:
 	{
 		return;
 	}
-#if GAME_BUILD
+#if GAME_BUILD // a shape's vectors are built in here and need a 16-byte place, which another compiler gives only when asked
 	__declspec(align(16))
 #endif
 	char buffer[0x100];

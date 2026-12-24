@@ -120,7 +120,11 @@ struct s_biped
 	vector3f unknown18c;
 	byte unknown198[0x1b0 - 0x198];
 	vector3f control;
+#if GAME_BUILD
+	byte unknown1bc; /* the aiming mode: a recorded animation puts any number here */
+#else
 	bool unknown1bc;
+#endif
 	byte unknown1bd[0x1fc - 0x1bd];
 	short seat_index;
 	byte unknown1fe[0x212 - 0x1fe];
@@ -968,7 +972,11 @@ struct s_type_1e6529
 	byte unknown08[0x7c - 0x8];
 	short material_index;
 	byte unknown7e[0x84 - 0x7e];
+#if GAME_BUILD
+	byte unknown84; /* a kind of damage and two flags: see damage.cpp */
+#else
 	bool unknown84;
+#endif
 	byte unknown85[0x88 - 0x85];
 };
 

@@ -2607,39 +2607,35 @@ static void mode_events()
 	read_pad(g_pad);
 	TEST_CHECK("events", "the next read: nothing held", analog_is(0, 0, 0, 0, 0, 0, 0, 0) &&
 		g_state.Gamepad.wButtons == 0 && g_state.Gamepad.sThumbLX == 0 && g_state.Gamepad.sThumbLY == 0);
-	/* the title's cut (README.md "Where the events' time goes"): in a
-	   pause with answers every 20 ms the rates of 0.0 frames a second after
-	   the first are the title's text already, so they are given without
-	   asking the library, which keeps the same title. The
-	   pause's first rate may still count the frames before it, and when
-	   those took about a rate's second it can read as the title already
-	   does (55.0 twice), a rate that is not 0.0. So it waits for the
-	   pause's first rate of 0.0 and then for one more */
+	/* a pause with answers every 20 ms (README.md "While the game loads"):
+	   after a rate or two the title says that the game loads, and is then
+	   left alone until frames come */
 	port_window_read_status(&a);
-	double began = host_seconds(HOST_CLOCK_STEADY);
-	struct port_window_status zero = a;
-	bool zero_seen = false;
+	double began = host_seconds(HOST_CLOCK_STEADY), said = 0;
+	struct port_window_status first = a;
 	do
 	{
 		port_window_answer();
 		host_usleep(20000);
 		port_window_read_status(&b);
-		if (!zero_seen && events_ends_with(b.title, ", 0.0 frames a second"))
+		if (!said && events_ends_with(b.title, "): loading, please wait"))
 		{
-			zero_seen = true;
-			zero = b;
+			said = host_seconds(HOST_CLOCK_STEADY);
+			first = b;
 		}
-	} while (host_seconds(HOST_CLOCK_STEADY) - began < 9.0 && !(zero_seen && b.title_same > zero.title_same));
+	} while (host_seconds(HOST_CLOCK_STEADY) - began < 9.0 && !(said && host_seconds(HOST_CLOCK_STEADY) - said > 1.5));
 	const char *kept = g_get_title ? g_get_title(g_window_from_id(b.window_id)) : NULL;
-	printf("NOTE events: a pause with answers: %lu rates, %lu of them the title's text already (before the first of "
-		"0.0: %lu, %lu of those the title's text already); the title \"%s\", the library keeps \"%s\"\n",
-		b.title_updates - a.title_updates, b.title_same - a.title_same,
-		zero_seen ? zero.title_updates - a.title_updates - 1 : b.title_updates - a.title_updates,
-		zero_seen ? zero.title_same - a.title_same : b.title_same - a.title_same, b.title, kept ? kept : "(not read)");
-	TEST_CHECK("events", "in a pause the rates of 0.0 frames a second after the first are the title's text already: "
-		"given without asking the library, which keeps the same title",
-		zero_seen && b.title_same > zero.title_same && events_ends_with(b.title, ", 0.0 frames a second") && kept &&
-		test_same(kept, b.title));
+	printf("NOTE events: a pause with answers: %lu rates, then after %.1f s the title \"%s\", the library keeps \"%s\"\n",
+		b.title_updates - a.title_updates, said - began, b.title, kept ? kept : "(not read)");
+	TEST_CHECK("events", "in a pause of over two seconds the title says that the game loads, as the library reads it too, "
+		"and no rate comes after that", said && said - began > 1.4 && b.title_updates == first.title_updates &&
+		events_ends_with(b.title, "): loading, please wait") && kept && test_same(kept, b.title));
+	present_test_frame();
+	present_test_frame();
+	port_window_read_status(&b);
+	kept = g_get_title ? g_get_title(g_window_from_id(b.window_id)) : NULL;
+	TEST_CHECK("events", "with the next frames it is the window's own again", events_ends_with(b.title, "(native port)") &&
+		kept && test_same(kept, b.title));
 }
 
 /* every presented picture byte for byte (README.md "The
@@ -3158,7 +3154,7 @@ static bool calls_counted()
    of 2.5 s with the answer called every 20 ms the answers keep taking the
    events at most every 50 ms and
    the title's rate (HALO2_PORT_WINDOW_TITLE_RATE=1, test.py) is given
-   again within it at no frame a second; the close taken by an answer
+   again within it, and says at last that the game loads; the close taken by an answer
    (the program's own interrupt handler set, as in close-handler) ends
    the window as at a frame, and later answers do nothing */
 static int volatile g_answered_elsewhere = -1;
@@ -3264,12 +3260,8 @@ static void mode_answer()
 	TEST_CHECK("answer", "a frame of 2.5 s, the answer called every 20 ms: the answers keep taking the events, "
 		"every 50 ms at most (at least 25 of them, at most 50)", status.answers - answers >= 25 &&
 		status.answers - answers <= 50);
-	bool zero = false;
-	for (const char *t = status.title; *t; t++)
-		if (test_same(t, ", 0.0 frames a second"))
-			zero = true;
-	TEST_CHECK("answer", "and the title's rate given again within it, at no frame a second",
-		status.title_updates > updates && status.title_frames == 0 && zero);
+	TEST_CHECK("answer", "and the title's rate given again within it; after two seconds it says that the game loads",
+		status.title_updates > updates && test_same(status.title, "Halo 2 (native port): loading, please wait"));
 	TEST_CHECK("answer", "the keys let go within it read as let go", read_pad(g_pad) && nothing_held());
 	/* what is pressed and let go early in a frame of
 	   1.2 s, whose answers take the events some twenty times and hand the

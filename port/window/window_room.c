@@ -66,6 +66,25 @@ unsigned char port_room_requests[0x54] __asm__("?main_globals@@3Us_main_globals@
 #define PORT_ROOM_CAMPAIGN 1
 #define PORT_ROOM_SHARED 2
 
+/* The game's time: a map is there (a level, or the menus' own), it stands
+   still (a pause), and at +8 its updates so far. The runtime's gamepad script names it too, by a weak
+   definition of its own: two of those are one on Linux, and on Windows an
+   error, so there the script's is this one's as well */
+#ifdef _WIN32
+extern unsigned char *volatile port_room_level_time __asm__("?g_510c54@@3PAUs_game_time_globals@@A");
+#else
+unsigned char *volatile port_room_level_time __asm__("?g_510c54@@3PAUs_game_time_globals@@A") __attribute__((weak)) = NULL;
+#endif
+
+int port_window_level_ticks(unsigned *ticks)
+{
+	const unsigned char *time = port_room_level_time;
+	if (!time || !time[0] || time[1])
+		return 0;
+	memcpy(ticks, time + 8, sizeof(*ticks));
+	return 1;
+}
+
 /* And its sessions with other machines: the manager's record (a byte that
    says it is there, and the two sessions' addresses), the count of the
    machines in the session, and the leave of both sessions, the call of the

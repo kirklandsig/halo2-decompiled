@@ -288,6 +288,9 @@ enum
 	PORT_ANALOG_RIGHT_TRIGGER,
 	PORT_ANALOG_COUNT
 };
+/* 1 when the game is told of the 50 Hz standard, and not to show 60 with it
+   (console.c) */
+int port_video_fifty(void);
 /* the scripted gamepad (gamepad_script.c): starts the script that
    HALO2_PORT_GAMEPAD_SCRIPT names, once; 1 when the variable is set (the
    event devices are then not searched), 0 when it is not */
@@ -304,6 +307,11 @@ int port_gamepad_connected(int port);
 /* port_gamepad_claim (host_input.h) for one port alone: that port, or -1
    when it is taken or the script's */
 int port_gamepad_claim_port(int port);
+/* port_gamepad_set_state (host_input.h) with the moment the gamepad changed,
+   on the steady clock in nanoseconds (0: now), for a backend that learns of
+   a change later than it was */
+void port_gamepad_set_state_at(int port, uint64_t when, WORD buttons, const BYTE analog[8], short left_x, short left_y,
+	short right_x, short right_y);
 /* whether the game has read a port's newest state is a host call too,
    port_gamepad_state_read (host_input.h) */
 

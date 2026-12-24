@@ -66,7 +66,7 @@ struct s_profile_edit
 	s_player_profile_settings settings;
 };
 
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern s_profile_edit g_54e5d0;
 #endif
 

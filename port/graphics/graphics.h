@@ -446,6 +446,9 @@ struct port_triangle
    list of n vertices makes at most 2n) */
 unsigned port_assemble(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
 	struct port_triangle *out, unsigned room, float stroke_width, int sprites);
+/* the kind of a strip of quads, by the graphics unit's own numbers (points
+   1, quads 8), which the game's fog layers are given in (function_37a60) */
+#define PORT_PRIMITIVE_QUADSTRIP 9
 /* whether the cull mode applies to a primitive's kind: triangles and
    quads; lines and points are drawn whichever way they turn */
 int port_primitive_culled(D3DPRIMITIVETYPE primitive);
@@ -774,6 +777,8 @@ struct port_sampler
 {
 	int on;
 	int kind;                    /* how a texel is read (graphics_pixel.c) */
+	unsigned signs;              /* the parts of a texel that are signed numbers (port_sampler_signs; a pair's
+	                                are in its kind) */
 	BYTE const *bits;            /* level 0, at the cached view */
 	int cube;                    /* a cube map: six faces, face_bytes apart (0: a flat texture
 	                                read as every face, round 343) */
@@ -864,7 +869,7 @@ struct port_pixel_state
 	/* round 345: the depth offset with the depth test on z
 	   (D3DRS_SOLIDOFFSETENABLE; graphics_pixel.c): each triangle's depth
 	   moved by units plus slope times its depth's largest change across a
-	   pixel */
+	   pixel; with the depth test on w each pixel's w moved by units */
 	int depth_offset;
 	float depth_offset_units, depth_offset_slope;
 	/* the stencil test (D3DRS_STENCILENABLE): the compare function, the
@@ -1042,6 +1047,13 @@ int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4
 void port_pixel_fog_hold(int held, DWORD word);
 int port_pixel_fog_holding(DWORD *word);
 DWORD port_pixel_fog_word(void);
+/* an alpha nearer to 0 than this (half a step of a byte) is the 0 a stage's alpha kill leaves out */
+#define PORT_ALPHA_KILLED (0.5f / 255.0f)
+/* the four numbers a stage of texture mode 6 moves its lookup by, as both paths use them (graphics_pixel.c, "the
+   water"): the numbers a thread is to hold (none: the device's) and those it holds are there for a queued draw */
+void port_pixel_push_words(DWORD words[PORT_TEXTURE_STAGES][4]);
+void port_pixel_push_hold(DWORD const (*words)[4]);
+DWORD const (*port_pixel_push_holding(void))[4];
 /* the alpha test (0: the pixel is not written) and the blend with the
    target's word, into color */
 int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWORD destination);
@@ -1280,6 +1292,25 @@ DWORD port_vulkan_depth_word(float fraction);
 /* graphics_shader.c is told the kind of the host device's depth buffer,
    before the first shader is made for it: 1 a floating-point one */
 void port_shader_depth_float(int on);
+/* and whether the device's own division gives the nearest float to every
+   quotient, as the processor's does: 1 for the driver that draws on the
+   processor alone. Else the shaders put the quotients right that decide
+   something (port_quotient) */
+void port_shader_divider(int exact);
+/* one over a constant in two parts, as a list of two floats: a whole number
+   times the first is exact, so that product plus the number times the
+   second is the nearest float to the number over the constant, with no
+   division: for every whole number up to the constant (127: 128 too; 127.5:
+   one and a half to 127.5; 32767: 32768 too), and below nothing
+   (graphics_shader.c's port_over_ids; host/fraction_test.c holds each) */
+#define PORT_OVER_255 0x1.0p-8f, 0x1.010102p-16f
+#define PORT_OVER_63 0x1.04p-6f, 0x1.041042p-18f
+#define PORT_OVER_31 0x1.08p-5f, 0x1.08421p-15f
+#define PORT_OVER_15 0x1.1p-4f, 0x1.111112p-12f
+#define PORT_OVER_127 0x1.0p-7f, 0x1.020408p-14f
+#define PORT_OVER_127_5 0x1.0p-7f, 0x1.010102p-15f
+#define PORT_OVER_65535 0x1.0p-16f, 0x1.0001p-32f
+#define PORT_OVER_32767 0x1.0p-15f, 0x1.0002p-30f
 
 /* the target a surface header describes; 0 when the device cannot work on
    it (another format, or memory that is not the device's) */
@@ -2186,5 +2217,43 @@ void port_time_frame(void);
 uint64_t port_time_clock(void);
 void port_time_totals_get(struct port_time_totals *out);
 char const *port_time_part_name(int part);
+
+/* ---- what the game sets and the device passes over (graphics_passed.c) ----
+
+   HALO2_PORT_PASSED_OVER: the device counts each render state and stage
+   state set by what becomes of it, each draw made under a value it does
+   not carry out, and each clear by its flags, and writes the list at the
+   end of a run. port_passed_on is -1 until the setting is read, then 0 or
+   1; the calls below do nothing while it is 0. */
+extern int port_passed_on;
+int port_passed_read(void);
+static inline int port_passed_asked(void)
+{
+	return port_passed_on < 0 ? port_passed_read() : port_passed_on;
+}
+void port_passed_render_state(DWORD state, DWORD value);
+void port_passed_stage_state(DWORD stage, DWORD state, DWORD value);
+void port_passed_draw(D3DPRIMITIVETYPE primitive);
+void port_passed_clear(DWORD flags);
+/* scissor rectangles, a back buffer scale and a constant mode other than
+   the ones the game's source passes */
+enum
+{
+	PORT_PASSED_SCISSORS,
+	PORT_PASSED_SCALE,
+	PORT_PASSED_CONSTANT_MODE
+};
+void port_passed_other(int what);
+/* for the tests: a render state's (stage below 0) or a stage state's sets
+   by kind (done, not read but the device's way, read with a value not
+   known, not read) and the draws under a value of the last two kinds; and
+   the draws, clears, draws with no pixel program, of them with a texture
+   on stage 0, draws with a compare word, clears with a bit not known; and
+   the three calls counted by port_passed_other */
+void port_passed_counts_of(int stage, DWORD state, unsigned long counts[5]);
+unsigned long port_passed_unset_of(int stage, DWORD state);
+void port_passed_totals(unsigned long counts[6]);
+void port_passed_others(unsigned long counts[3]);
+void port_passed_fog(unsigned long counts[2]);
 
 #endif

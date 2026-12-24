@@ -33,14 +33,19 @@
 //     root, as port/compat/math.h reads them (include/unknown_0259d0.h)
 //  31  a path round an obstacle: the lengths of four functions of
 //     src/unknown_2c0d00.cpp and the choice between two corners
-//  32  a script's truth value: the whole word handed back, of which the
-//     source sets one byte (src/unknown_209520.cpp)
+//  32  a script function's result: the word stored for the caller, of which a
+//     function sets as many bytes as its type has (src/unknown_209520.cpp, with
+//     src/hs_evaluation.cpp as a second object, 132)
 //  33  two rotations' product and a vector turned by one, as every moving
 //     body's step uses them (src/unknown_319300.cpp, src/unknown_2db630.cpp)
 //  34  a rotation set from a matrix: the trace, the root and the scale stay
 //     unrounded up to the four results (src/unknown_2da2d0.cpp)
 //  35  a body's speed from the surfaces under it: each surface's root goes
-//     into the sum unrounded (src/unknown_1cec30.cpp)
+//     into the sum unrounded, and two roots are held against 0.0001 before
+//     they are rounded (src/unknown_1cec30.cpp)
+//  36  a power of two (src/unknown_192b90.cpp): the Linux and the Windows
+//     program ask the same library function for it (the compile command names
+//     exp2 as no builtin, port/probe.py); no console's number
 // 22 and 28 wait for the source change they test: console_results_test.py leaves them out.
 // 6, 7, 10 to 12, 14 to 22, 25 and 30 rest on math.h: a root, a sine or a cosine stays
 // in double until the source line stores it, as on the console's float unit.
@@ -106,6 +111,8 @@ typedef float real; /* the file names no types of the game */
 #elif PORT_RESULT_TEST == 32
 #include "../../src/unknown_209520.cpp"
 #include <string.h>
+#elif PORT_RESULT_TEST == 132
+#include "../../src/hs_evaluation.cpp"
 #elif PORT_RESULT_TEST == 33
 #include "../../include/unknown_11c920.h"
 #include "../../src/unknown_319300.cpp"
@@ -117,6 +124,29 @@ typedef float real; /* the file names no types of the game */
 #elif PORT_RESULT_TEST == 35
 #include "../../src/unknown_1cec30.cpp"
 #include <string.h>
+#elif PORT_RESULT_TEST == 36
+#include "../../src/unknown_192b90.cpp"
+#include <string.h>
+#elif PORT_RESULT_TEST == 136
+/* the second object of part 36: the two library functions a power of two could
+   ask, each counting its calls (in a file of their own, so that the compiler
+   sees only their names where the game's file calls them) */
+extern "C" {
+double __cdecl exp(double x);
+double __cdecl log(double x);
+int port_powers, port_powers_of_two, port_exp2s;
+double __cdecl pow(double x, double y)
+{
+	port_powers++;
+	port_powers_of_two += x == 2.0;
+	return exp(y * log(x));
+}
+double __cdecl exp2(double x)
+{
+	port_exp2s++;
+	return exp(x * log(2.0));
+}
+}
 #elif PORT_RESULT_TEST == 15
 #include "../../include/unknown_11c920.h"
 #include "../../include/unknown_0259d0.h"
@@ -143,6 +173,7 @@ typedef vec3 vector3f; /* the file's own name for it */
 #include "../../src/unknown_11eed0.cpp"
 #endif
 
+#if PORT_RESULT_TEST != 132 && PORT_RESULT_TEST != 136 /* a part's second object has no test of its own */
 extern "C" int __cdecl printf(char const *, ...);
 
 static int port_failed;
@@ -1169,22 +1200,30 @@ static void port_test(void)
 }
 
 #elif PORT_RESULT_TEST == 32
-/* One script thread with an empty frame, and the function that joins truth
-   values. It hands back a word of which the source sets the low byte; the
-   console's code leaves the other three as the stack had them, so a second
-   compiler, or the same one at another level, hands back another word. In
-   the game build they are zero. */
-static s_record_pool port_threads;
-s_record_pool *g_4f9384 = &port_threads;
+/* One script thread and the three functions that hand back a truth value:
+   the comparison of two numbers, the test for equality and the one that joins
+   truth values. Each sets the low byte of a word and hands the word to the
+   function that stores it for the caller (src/hs_evaluation.cpp, this part's
+   second object). The console's code stores the other three bytes as its
+   stack had them, so a second compiler, or the same one at another level,
+   stores another word. In the game build that one function keeps as many
+   bytes as the result's type has, by the game's own table of sizes, and every
+   function's result goes through it. */
+static s_record_pool port_threads, port_nodes;
+s_record_pool *g_4f9394 = &port_nodes;
+static byte port_scenario[0x240];
+s_palette_source_globals *g_4e0350 = (s_palette_source_globals *)port_scenario;
+static s_hs_script port_script;
+static s_type_f4462a port_definition;
 static byte port_thread_memory[sizeof(s_hs_thread)];
-static byte port_frame_memory[64];
-static long port_handed_back;
-static int port_handed_count;
+static s_hs_expression port_node_memory[4];
+static long port_values[2];
+static long port_stored;
 
-void hs_thread_return_value(long thread_index, long value)
+/* the two arguments of a comparison, worked out already */
+long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {
-	port_handed_back = value;
-	port_handed_count++;
+	return port_values;
 }
 
 /* leaves a pattern where the next call's locals will lie */
@@ -1196,29 +1235,101 @@ __attribute__((noinline)) static void port_soil_stack(void)
 		soil[i] = 0xa5;
 }
 
+/* a caller's frame that waits for a word and, above it, the frame of a call:
+   of function WHICH, or of script WHICH with FLAGS 2. The call's node wants
+   the type WANTED; the node after its name is the first argument's, of the
+   type ARGUMENT. */
+static s_hs_frame *port_call(short which, short wanted, byte flags, short argument)
+{
+	s_hs_thread *thread = (s_hs_thread *)port_thread_memory;
+	s_hs_frame *caller = &thread->stack;
+	s_hs_frame *frame = (s_hs_frame *)((byte *)caller + 0x40);
+
+	memset(port_thread_memory, 0, sizeof(port_thread_memory));
+	memset(port_node_memory, 0, sizeof(port_node_memory));
+	port_node_memory[0].value_type = which;
+	port_node_memory[0].type = wanted;
+	port_node_memory[0].flags = flags;
+	port_node_memory[0].value = 1;
+	*(long *)((byte *)&port_node_memory[1] + 8) = 2;
+	port_node_memory[2].type = argument;
+	caller->result = &port_stored;
+	frame->next = caller;
+	frame->expression_index = 0;
+	thread->frame = frame;
+	port_stored = 0x7fffffff;
+	return frame;
+}
+
 static void port_test(void)
 {
-	int wrong = 0;
+	int wrong = 0, calls = 0, shorter = 0, types = 0;
 
 	port_threads.data = port_thread_memory;
+	g_4f9384 = &port_threads;
+	port_nodes.data = (byte *)port_node_memory;
+	*(s_hs_script **)(port_scenario + 0x1bc) = &port_script;
+
+	/* the three functions, each for a false and a true result */
 	for (int truth = 0; truth < 2; truth++)
 	{
-		s_hs_frame *frame = (s_hs_frame *)port_frame_memory;
-		long *slots = (long *)((byte *)frame + offsetof(s_hs_frame, unknown0e));
+		real numbers[2] = { 1.0f, truth ? 0.5f : 2.0f };
+		long *slots;
 
-		memset(port_frame_memory, 0, sizeof(port_frame_memory));
-		((s_hs_thread *)port_thread_memory)->frame = frame;
-		slots[0] = NONE;                  /* no expression is left to work out */
-		slots[1] = truth;                 /* the value that came back last */
-		*(bool *)&slots[2] = true;        /* the result so far */
-		port_handed_back = 0x7fffffff;
+		/* (> 1 0.5) and (> 1 2) */
+		port_call(15, _hs_type_boolean, 0, _hs_type_real);
+		memcpy(port_values, numbers, 8);
+		port_soil_stack();
+		function_208570(15, 0, false);
+		wrong += port_stored != truth;
+		/* (= 7 7) and (= 7 8), as shorts: the words' upper halves differ */
+		port_call(13, _hs_type_boolean, 0, _hs_type_short_integer);
+		port_values[0] = 0x11110007;
+		port_values[1] = 0x22220008 - truth;
+		port_soil_stack();
+		function_2084c0(13, 0, false);
+		wrong += port_stored != truth;
+		/* (and true TRUTH): no expression is left to work out, TRUTH came back last */
+		slots = (long *)((byte *)port_call(5, _hs_type_boolean, 0, _hs_type_boolean) + offsetof(s_hs_frame, unknown0e));
+		slots[0] = NONE;
+		slots[1] = truth;
+		*(bool *)&slots[2] = true;
 		port_soil_stack();
 		function_2081e0(5, 0, false);
-		wrong += port_handed_count != truth + 1 || port_handed_back != truth;
+		wrong += port_stored != truth;
+		calls += 3;
 	}
-	printf("%d of 2 truth values handed back with bytes nobody set (the last word 0x%lx)\n", wrong,
-		(unsigned long)port_handed_back);
-	port_check(!wrong, "a script's truth value is a whole word");
+	printf("%d of %d truth values stored with bytes nobody set (the last word 0x%lx)\n", wrong, calls,
+		(unsigned long)port_stored);
+	port_check(!wrong, "a script's truth value is stored as a whole word");
+
+	/* the storing function alone, for a function of each type and a script of each: a word with every byte set */
+	wrong = 0;
+	g_4744e0[900] = &port_definition;
+	for (short type = 0; type < 62; type++)
+	{
+		static const long words[2] = { (long)0xd6a5ff80, (long)0xd6a51234 };
+
+		for (int i = 0; i < 2; i++)
+		{
+			long expected = g_445710[type] == 1 ? (byte)words[i] : g_445710[type] == 2 ? (short)words[i] : words[i];
+
+			port_definition.return_type = type;
+			port_call(900, type, 0, 0);
+			hs_thread_return_value(0, words[i]);
+			wrong += port_stored != expected;
+			shorter += port_stored != words[i];
+			/* a script's result was stored by a function before: it is handed on as it is */
+			port_script.return_type = type;
+			port_call(0, type, 2, 0);
+			hs_thread_return_value(0, words[i]);
+			wrong += port_stored != words[i];
+		}
+		types += g_445710[type] == 1 || g_445710[type] == 2;
+	}
+	printf("%d of 248 words stored otherwise than by their type's size; %d of 62 types have one or two bytes, "
+		"and %d words were stored without the bytes above them\n", wrong, types, shorter);
+	port_check(!wrong && shorter == 2 * types, "a function's result is stored by the size of its type");
 }
 
 #elif PORT_RESULT_TEST == 33
@@ -1467,26 +1578,102 @@ static void port_body(float const *in, float *out, unsigned count, unsigned flag
 	memcpy(out + 3, &word, 4);
 }
 
-static void port_test(void)
+/* Six rows made for the function's two limits. A length is less than 0.0001
+   by under half a last digit, so it rounds to 0.0001: in the first two rows
+   the length of the surfaces' direction, in the others that of the speed's
+   direction. The console holds the root against the limit before it rounds
+   it: the first two bodies get the default direction, which the contact that
+   points upwards then counts against, and the others' speed is not made unit
+   length. */
+static unsigned long const port_limit_bodies[][32] =
 {
-	int wrong = 0, rows = sizeof(port_bodies) / sizeof(port_bodies[0]);
+	{ 0xb8ab2da6, 0x38724f2c, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
+	  0x00000000, 0x3e0c9130, 0x00000000, 0x3f800000, 0x3fa465ae, 0x00000000, 0x00000000, 0x3fc4dd00,
+	  0x3eafb57c, 0x00000000, 0x00000000, 0x00010002, 0x401e00ac, 0x384a1fce, 0x3dea82ab, 0x00010002,
+	  0x3f35f7d4, 0x37f24f2c, 0x00000000, 0x00010002, 0x3eafb57c, 0x00000000, 0x00000000, 0x00010002 },
+	{ 0xb83f7f22, 0x38b2fc0f, 0xb7d2cc40, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
+	  0x00000000, 0x3fd0dfe0, 0x00000000, 0x3f800000, 0x3f899536, 0x3f057d60, 0xbf347afc, 0x3f474000,
+	  0x40828bec, 0xbfe199bc, 0x00000000, 0x00010002, 0x405d6aab, 0xbf3324eb, 0x3fcf5a6a, 0x00010002,
+	  0x3fb0aa66, 0xbeb809f8, 0x00000000, 0x00010002, 0x40828bec, 0xbfe199bc, 0x00000000, 0x00010002 },
+	{ 0x00000000, 0x3fda4a40, 0x00000000, 0xb81507b1, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
+	  0x00000000, 0x388f79f8, 0x00000000, 0x3e99999a, 0xbd7cf680, 0xbf7c3558, 0xb8859365, 0x3fe20008,
+	  0x3292eb7c, 0xb288c815, 0xb2189b54, 0x00010101, 0x4002e48a, 0x4002ffe7, 0x38258bc1, 0x00010101,
+	  0xbcfcb50f, 0x3f5a4d9a, 0xb7950b67, 0x00010001, 0x3292eb7c, 0xb288c815, 0xb2189b54, 0x00010101 },
+	{ 0x3fd1e114, 0xbe1b9d10, 0x3e34fbb0, 0xb77349ee, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
+	  0x00000000, 0x3892689b, 0xbf6ba8dc, 0x3e99999a, 0x00000000, 0x00000000, 0xb89309b4, 0x3f707400,
+	  0x3295ec23, 0xb296911a, 0xb17920b1, 0x00010002, 0x3f65d3d7, 0xbe14cb67, 0x385dba09, 0x00010002,
+	  0x38126ff8, 0xbd9bb746, 0xb6f3562b, 0x00010002, 0x3295ec23, 0xb296911a, 0xb17920b1, 0x00010002 },
+	{ 0x380feb48, 0x38c07a96, 0x37a78817, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
+	  0x00000000, 0xb89b897d, 0x00000000, 0x3e99999a, 0x3fa6e7ce, 0x00000000, 0x388cac19, 0x3f137e08,
+	  0xb29f451b, 0x32900c63, 0x00000000, 0x00010002, 0x3fc88dbf, 0x390ad369, 0xb881a050, 0x00010002,
+	  0x3f26eb15, 0x38a6990a, 0x00000000, 0x00010002, 0xb29f451b, 0x32900c63, 0x00000000, 0x00010002 },
+	{ 0x37f7047e, 0xb8b4cacd, 0xb82cfc6c, 0x36b440d1, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
+	  0x00000000, 0x38bb9f0e, 0xbff0f1f8, 0x3e99999a, 0x00000000, 0x00000000, 0x383a07ac, 0x3f89c808,
+	  0x32c01fcc, 0x323e7ea3, 0x30b8944a, 0x00010002, 0x3f65ace3, 0xb8124ef9, 0x38a5c112, 0x00010002,
+	  0x320f19c1, 0xb185e5a6, 0x30097b1a, 0x00010002, 0x32c01fcc, 0x323e7ea3, 0x30b8944a, 0x00010002 }
+};
+
+/* the four calls of each row; returns how many rows differ from the console's words */
+static int port_rows(unsigned long const (*bodies)[32], int rows)
+{
+	int wrong = 0;
 
 	for (int n = 0; n < rows; n++)
 	{
 		float in[16], out[16];
 		unsigned int bits;
 
-		memcpy(in, port_bodies[n], sizeof(in));
+		memcpy(in, bodies[n], sizeof(in));
 		memcpy(&bits, &in[15], 4);
 		bits >>= 3;
 		port_body(in, out, 1 + bits % 3, (bits >> 4) & 1, 14 ^ (((bits >> 5) & 7) == 7 ? 2 : 0));
 		port_body(in, out + 4, 3, 0, 14);
 		port_body(in, out + 8, 2, 1, 14);
 		port_body(in, out + 12, 1, 0, 14);
-		wrong += memcmp(out, &port_bodies[n][16], sizeof(out)) != 0;
+		wrong += memcmp(out, &bodies[n][16], sizeof(out)) != 0;
 	}
+	return wrong;
+}
+
+static void port_test(void)
+{
+	int rows = sizeof(port_bodies) / sizeof(port_bodies[0]), wrong = port_rows(port_bodies, rows);
+
 	printf("%d of %d rows of a body's speed from its surfaces otherwise than the console's\n", wrong, rows);
 	port_check(!wrong, "a body's speed from the surfaces under it");
+	rows = sizeof(port_limit_bodies) / sizeof(port_limit_bodies[0]);
+	wrong = port_rows(port_limit_bodies, rows);
+	printf("%d of %d rows at the limit of 0.0001 otherwise than the console's\n", wrong, rows);
+	port_check(!wrong, "a root is held against its limit before it is rounded");
+}
+
+#elif PORT_RESULT_TEST == 36
+/* A speaker's share of a sound (0x192b90) takes two to the power of a
+   distance. The Linux and the Windows program must ask the same library
+   function for it: pow, as the source says, and never exp2, which only a
+   Linux host's library has (compat/math.h). */
+extern "C" int port_powers, port_powers_of_two, port_exp2s;
+
+static void port_test(void)
+{
+	static const point3f places[4] = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { -0.6f, 0.3f, 0.2f }, { 0.25f, -0.5f, 0.75f } };
+	int calls = 0, in_range = 0;
+
+	for (int i = 0; i < 4; i++)
+	{
+		for (long speaker = 0; speaker < 5; speaker++)
+		{
+			real share = function_192b90(&places[i], speaker, false);
+
+			calls++;
+			in_range += share >= 0.0f && share <= 1.0f;
+		}
+	}
+	printf("%d calls: pow %d times, %d of them with two, exp2 %d times; %d shares from 0 to 1\n", calls, port_powers,
+		port_powers_of_two, port_exp2s, in_range);
+	port_check(port_exp2s == 0 && port_powers == calls && port_powers_of_two == calls,
+		"a power of two asks pow, on every host the same function");
+	port_check(in_range == calls, "a speaker's share of a sound");
 }
 
 #elif PORT_RESULT_TEST >= 15 && PORT_RESULT_TEST <= 22
@@ -1569,3 +1756,4 @@ extern "C" int __cdecl main(void)
 	port_test();
 	return port_failed != 0;
 }
+#endif

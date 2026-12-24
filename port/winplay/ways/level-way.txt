@@ -122,7 +122,7 @@ way 45  37.20 -9.70 -4.0
 # it that kills a unit beside it: the script sets global 31 just before.
 # Script 344 waits for volume 16 all along, so after a set back the answer
 # went for it while 341's waves were still on: 5 walks stood at the wall)
-after 16  global 31 not 0  most 900
+after 16  global 31 not 0  most 600
 way 16  37.60 -10.80 -4.0  38.15 -12.30 -4.0  38.35 -14.00 -4.0  38.50 -16.00 -4.05
 way 16  38.35 -17.80 -4.0  38.10 -19.50 -4.0  37.60 -20.75 -4.0  36.40 -21.15 -4.0
 way 16  35.25 -21.25 -4.3  34.55 -22.00 -4.28  34.30 -23.10 -4.0  33.20 -23.65 -4.0

@@ -148,7 +148,7 @@ public:
 	REFERENCED_NEW_2D88A0(0x1a)
 
 #if GAME_BUILD
-	// The game build's table: retail's table for this object (0x412be4)
+	// The whole game calls this object through its table. Retail's (0x412be4)
 	// holds, after the destructor, 0x2ed7b0, 0x2ed7f0, 0x2ed800, 0x2ed7f0
 	// again, 0x2ed770, 0x2fe820 and 0x2dae30 (which does nothing with its
 	// three arguments); each entry here hands the call to that function.

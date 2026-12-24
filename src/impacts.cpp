@@ -134,7 +134,7 @@ long g_502138;
 long g_50213c[32];
 /* retail's start-up initialiser 0x378170 computes it: fld qword [0x45e640] (the literal 45.0); fcos; fstp. The
    start-up code moves layout-sensitive functions in the check build, so only the game build computes it. */
-#if GAME_BUILD
+#if GAME_BUILD // for the console's own whole program; the port has the same number either way
 real g_55c2d0 = (real)cos(45.0);
 #else
 real g_55c2d0 = 0.52532196f;

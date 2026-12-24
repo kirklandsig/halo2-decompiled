@@ -197,7 +197,7 @@ static int test_texel(BYTE const *memory, int stage, double u, double v, int is_
 		{
 			signed char number = (signed char)p[2 * at + k];
 			part[0][k] = p[2 * at + k] / 255.0;
-			part[1][k] = number < -127 ? -1.0 : number / 127.0;
+			part[1][k] = number / 127.5;
 		}
 		/* (alpha, red, green, blue: the sign's bits from the lowest) */
 		out[0] = part[is_signed >> 1 & 1][0];
@@ -323,8 +323,10 @@ static void test_one(struct test_draw *d)
 				float m[4];
 				double const *fed = texel[feeds[stage]];
 				memcpy(m, test_numbers[stage], sizeof(m));
-				place[0] += (m[0] * fed[2] + m[2] * fed[1]) * (1u << test_bits[stage][0]);
-				place[1] += (m[1] * fed[2] + m[3] * fed[1]) * (1u << test_bits[stage][1]);
+				/* (a part pushes by 255 / 256 of its value: a signed byte over
+				   128, port/graphics/water_test.cpp's rule) */
+				place[0] += (m[0] * fed[2] + m[2] * fed[1]) * (255.0 / 256.0) * (1u << test_bits[stage][0]);
+				place[1] += (m[1] * fed[2] + m[3] * fed[1]) * (255.0 / 256.0) * (1u << test_bits[stage][1]);
 			}
 			sure[stage] = test_texel(memory, (int)stage, place[0], place[1], d->is_signed, texel[stage]) &&
 				(!stage || sure[feeds[stage]]);

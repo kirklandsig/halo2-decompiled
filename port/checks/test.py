@@ -20,6 +20,9 @@ The command. What run.py gives the compiler for each choice of checkers,
 how it reads the checkers' reports and how it sorts them against the list;
 and the list itself: each row names a function that is in the file it names.
 
+The two builds compared. states.py's comparison of two runs' lines and of two
+whole states, on made-up ones, and what it gives the two builds.
+
 The faults mended. For each one, the game's own file built with the checker
 that found it, and the place run with the values that showed it
 (faults_test.cpp).
@@ -30,6 +33,7 @@ Needs clang with the checkers' 32-bit libraries and a 32-bit host C library."""
 import argparse
 import importlib.util
 import os
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -47,6 +51,8 @@ HOST_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-w", "-mstack
 HOST_LINK = ["clang++", "--target=i686-linux-gnu", "-fuse-ld=bfd", "-no-pie", "-pthread"]
 POOL_SETTING = "HALO2_PORT_CHECKS_POOLS"
 CACHE_SETTING = "HALO2_PORT_CHECKS_CACHES"
+HEAP_SETTING = "HALO2_PORT_CHECKS_HEAPS"
+LEVEL_SETTING = "HALO2_PORT_CHECKS_LEVEL"
 
 # a case of pools_test.cpp: the finding that is due (its kind and the function
 # it is in) or None, and what the case shows
@@ -89,6 +95,34 @@ POOL_CASES = (
     ("cache-again", None, "an entry thrown out and its pages taken by a longer one, filled whole"),
     ("cache-given-up", None, "a cache's memory given up and filled by its next owner"),
     ("cache-handed", None, "a cache's memory handed to a new owner with no word from the cache"),
+    ("font", None, "an entry of the font's pixels, filled"),
+    ("font-past", ("use-after-poison", "port_checks_test_read"), "a read behind it, in its last page of 16 bytes"),
+    ("font-deleted", ("use-after-poison", "port_checks_test_read"), "a read of it after it was thrown out"),
+    ("decal", None, "an entry of the decals' vertices, in the game state, filled"),
+    ("decal-past", ("use-after-poison", "port_checks_test_read"), "a read behind it, in its last page of 64 bytes"),
+    ("decal-saved", ("use-after-poison", "port_checks_test_read"), "a save of the whole state, then a page of the "
+     "decals' that no entry has read"),
+    ("decal-deleted", ("use-after-poison", "port_checks_test_read"), "a read of a decal's entry after it was thrown out"),
+    ("heap-past", ("use-after-poison", "port_checks_test_read"), "a read past a block of the interface's heap"),
+    ("heap-next", ("use-after-poison", "port_checks_test_read"), "the same for a block that ends where its neighbour's "
+     "header begins"),
+    ("heap-off", None, "the same with the heaps left unmarked (%s=0)" % HEAP_SETTING, {HEAP_SETTING: "0"}),
+    ("heap-freed", ("use-after-poison", "port_checks_test_read"), "a read of a block of the heap that was given back"),
+    ("heap-again", None, "a block given back, its place taken by another, and one made longer in its place"),
+    ("heap-moved", ("use-after-poison", "port_checks_test_read"), "a block made longer moves, and its old place is read"),
+    ("heap-message", None, "a message's block, given back by the message's own file"),
+    ("heap-message-freed", ("use-after-poison", "port_checks_test_read"), "the same block read afterwards"),
+    ("heap-handed", None, "a heap's memory handed to a new owner with no word from the heap"),
+    ("object", None, "an object given back, the others' blocks moved together, the whole state saved"),
+    ("object-freed", ("use-after-poison", "port_checks_test_read"), "an object read after it was given back"),
+    ("object-saved", ("use-after-poison", "port_checks_test_read"), "the same after a save of the whole state"),
+    ("level", None, "a level's three parts read, a structure changed for a smaller one, the next owner's fill"),
+    ("level-behind", ("use-after-poison", "port_checks_test_read"), "a read behind the structure that is loaded"),
+    ("level-end", ("use-after-poison", "port_checks_test_read"), "a read behind a level's own data"),
+    ("level-left", ("use-after-poison", "port_checks_test_read"), "what a smaller structure leaves of the one before it"),
+    ("level-off", None, "the same with the level's data left unmarked (%s=0)" % LEVEL_SETTING, {LEVEL_SETTING: "0"}),
+    ("level-structure", ("use-after-poison", "port_checks_test_read"), "a structure read after it was given up"),
+    ("level-gone", ("use-after-poison", "port_checks_test_read"), "a level's data read after the level was given up"),
     ("heap", ("heap-buffer-overflow", "port_checks_test_read"), "a read past a block of the host's allocator"),
     ("freed", ("heap-use-after-free", "port_checks_test_read"), "a read of a block that was freed"),
     ("returned", ("stack-use-after-return", "port_checks_test_read"), "a read of a variable of a function that returned"),
@@ -181,7 +215,8 @@ def test_pools(checks, probe, log):
     objects = []
     for source in (CHECKS / "pools_test.cpp", CHECKS / "pools_test_state.cpp", ROOT / "src" / "unknown_16b570.cpp",
                    ROOT / "src" / "unknown_16b5d0.cpp", ROOT / "src" / "unknown_13d170.cpp",
-                   ROOT / "src" / "physical_memory_candidates.cpp", ROOT / "src" / "game_state_modules.cpp"):
+                   ROOT / "src" / "physical_memory_candidates.cpp", ROOT / "src" / "game_state_modules.cpp",
+                   ROOT / "src" / "loop_allocator.cpp"):
         obj = OUT / (source.stem + ".o")
         must(game + ["-c", "-o", obj, source], log)
         objects.append(link_copy(obj, log))
@@ -193,7 +228,7 @@ def test_pools(checks, probe, log):
     program = OUT / "pools_test"
     must(HOST_LINK + driver + link_words + ["-o", program] + objects, log)
     wraps = [w for w in link_words if w.startswith("-Wl,--wrap=")]
-    check(len(wraps) == len(checks.pool_names()) >= 21, "the link puts checks.c in front of %d of the game's functions"
+    check(len(wraps) == len(checks.pool_names()) >= 32, "the link puts checks.c in front of %d of the game's functions"
           % len(wraps))
     for case in POOL_CASES:
         name, due, what = case[:3]
@@ -425,6 +460,69 @@ def test_command(checks):
     check(len(keys) == len(set(keys)), "list: no place is in known.tsv twice")
 
 
+def test_states(states):
+    """states.py: where two runs part, and what is a run's own; and the names of a whole state's fields. Made-up
+    lines and a made-up state: no game."""
+    names = "tick\tseed\tplaces\tlights\n"
+    files = {"first": "1\ta\tb\tc\n2\ta\tb\tc\n3\ta\tb\tc\n100001\ta\tb\tc\n100002\ta\tb",
+             "again": "1\ta\tb\tc\n2\ta\tb\td\n3\ta\tb\td\n100001\ta\tb\tc\n",
+             "other": "1\ta\tb\te\n2\ta\tb\tc\n3\ta\tx\tc\n100001\ta\tx\tc\n100002\ta\tb\tc\n"}
+    paths = {}
+    for name, text in files.items():
+        paths[name] = OUT / ("states-%s.tsv" % name)
+        paths[name].write_text(names + text)
+    runs = {name: states.read_states(path) for name, path in paths.items()}
+    check(sorted(runs["first"][1]) == [1, 2, 3, 100001], "states: a line cut short by the run's end is left out",
+          str(sorted(runs["first"][1])))
+    lines, own = states.compare(runs["first"], runs["other"], runs["again"])
+    check(dict(own) == {"places": 3} and "4 ticks" in lines[0] and "1 differ between the builds alone" in lines[0],
+          "states: a table that differs between the builds is named with its first tick, one that differs between "
+          "two runs of one build is not", "\n".join(lines))
+    check(states.compare(runs["first"], runs["other"])[1] == {"lights": 1, "places": 3},
+          "states: without a second run of the first build every table that differs is named")
+    check(not states.compare(runs["first"], runs["first"], runs["again"])[1], "states: equal runs differ in nothing")
+    # a state with one table of four records of 16 bytes, 0x40 bytes into it, at an address of its own
+    base, at, size = 0x82D47000, 0x40, 16
+    whole = bytearray(0x200)
+    whole[at:at + 5] = b"props"
+    for offset, value in ((0x20, 4), (0x24, size), (0x2C, states.MARK), (0x44, base + at + states.HEAD)):
+        struct.pack_into("<I", whole, at + offset, value)
+    changed = bytearray(whole)
+    struct.pack_into("<f", changed, at + states.HEAD + 2 * size + 8, 1.0)
+    struct.pack_into("<I", changed, 0x1F4, 7)
+    lines = states.fields(bytes(whole), bytes(changed))
+    check("2 of the state's 128 words" in lines[0] and
+          any("props +0x8, 1 times, first in record 2" in l and "1)" in l for l in lines) and
+          any("in no table +0x1f4" in l for l in lines),
+          "states: a field that differs is named by its table, its record and its place in it", "\n".join(lines))
+    again = bytearray(whole)
+    struct.pack_into("<I", again, 0x1F4, 9)
+    lines = states.fields(bytes(whole), bytes(changed), bytes(again))
+    check("1 of the state's 128 words" in lines[0] and "1 more differ" in lines[0] and
+          not any("+0x1f4" in l for l in lines),
+          "states: a word that differs between two runs of one build is left out", "\n".join(lines))
+    check(states.fields(bytes(whole), bytes(whole)) == ["fields: 0 of the state's 128 words differ, at 0 kinds of place"],
+          "states: two equal states differ in no field")
+    # the command: the functions of states.cpp in front of the game's, and the level for the other build alone
+    args = argparse.Namespace(tag="states", jobs=6, data=None, xbe=None, game_opt="2", flag=[])
+    usual, env = states.run_command(args, "first", False, ["--seconds", "9"])
+    other, _ = states.run_command(args, "other", True, [])
+    source = (CHECKS / "host" / "states.cpp").read_text()
+    check(all("__wrap_%s" % n in source and "--wrap=" + n.replace("@", "~") in env["CCC_OVERRIDE_OPTIONS"]
+              for n in states.NAMES), "states: the command has the linker put states.cpp's functions before the game's")
+    linked = sorted(f.name for f in CHECKS.iterdir() if f.suffix in (".c", ".cpp") and "_test" not in f.name)
+    check(linked == ["checks.c"] and states.START.endswith("=port/checks/host/states.cpp"),
+          "states: states.cpp lies deeper than the files every program is linked from", " ".join(linked))
+    check("--link-arg=--game-opt" not in usual and "--link-arg=--game-opt" in other and
+          usual[usual.index("--tag") + 1] != other[other.index("--tag") + 1] and usual[-2:] == ["--seconds", "9"],
+          "states: the two builds have a folder each, and what is asked for the play comes last")
+    args = argparse.Namespace(**dict(vars(args), game_opt="0", flag=["-fsomething"]))
+    usual, other = (states.run_command(args, "first", which, [])[0] for which in (False, True))
+    check("--link-arg=--flag=-fsomething" in other and "--link-arg=--game-opt" not in other and
+          "--link-arg=--flag=-fsomething" not in usual,
+          "states: a compiler's option goes to the other build alone, which --game-opt 0 leaves at the usual level")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.parse_args()
@@ -432,10 +530,12 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     test_settings.own(OUT / "root")
     checks = load("port_checks_run", CHECKS / "run.py")
+    states = load("port_checks_states", CHECKS / "states.py")
     probe = load("port_checks_probe", ROOT / "port" / "probe.py")
     with open(OUT / "test.log", "w") as log:
         try:
             test_command(checks)
+            test_states(states)
             test_thread(log)
             test_pools(checks, probe, log)
             test_faults(checks, probe, log)

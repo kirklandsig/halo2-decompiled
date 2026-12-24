@@ -630,7 +630,7 @@ static __forceinline real random_real_28580(void)
 /* a point at random. Retail steps the seed twice before it reads either
    result, so both coordinates are the second draw; a compiler that reads
    each result as it is drawn gives each coordinate its own. */
-#if GAME_BUILD
+#if GAME_BUILD // the console's one number for both, in every compiler
 static __forceinline void point2f_set_random_28580(point2f *point)
 {
     random_next_28580(&g_4e7408->seed);

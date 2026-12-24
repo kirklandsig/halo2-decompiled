@@ -171,8 +171,8 @@ bool function_133790(s_bit_vector_pool *arg_1, short arg_2, bool arg_3, long *ar
     local_5.field_1c0 = arg_5;
     local_5.field_1d0 = NONE;
 #if GAME_BUILD
-    /* retail sets the kind only for an object that fades or is hidden, and tests it for every object: this is
-       what 0x133f70 gives an object without one */
+    /* retail sets the kind only for an object that fades or is hidden, but tests it for every object, so the others
+       read what the stack held: this is what 0x133f70 gives an object without one */
     local_5.field_1c4 = NONE;
 #endif
     local_5.field_1d4 = false;

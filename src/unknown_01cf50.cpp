@@ -45,7 +45,7 @@ extern D3DPIXELSHADERDEF g_484f68;
 extern byte *g_485a80;
 extern byte g_4670bc;
 extern long g_4858b8;
-#if !GAME_BUILD
+#if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b8448, g_4b8308, g_4b82e0, g_4b8438, g_4b8450;
 extern dword g_4b82fc, g_4b843c, g_4b82e8, g_4b82ec, g_4b82f4;
 #endif
@@ -1993,7 +1993,7 @@ bool function_13630(void)
 }
 
 byte g_4858bc;
-#if !GAME_BUILD
+#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
 dword g_4b843c;
 #endif
 
@@ -2246,7 +2246,7 @@ struct s_1e4e0_record
 	point3f position;
 };
 
-#if !GAME_BUILD
+#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b8348;
 #endif
 extern real g_4b8494;
@@ -4536,7 +4536,7 @@ void function_420a0(void)
     }
 }
 
-#if !GAME_BUILD
+#if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b8448, g_4b8308, g_4b8450;
 extern dword g_4b82e8, g_4b82f4, g_4b82f8;
 dword g_4b8438, g_4b82e0, g_4b82fc, g_4b82ec;
@@ -4678,7 +4678,7 @@ void function_47930(word flags, long format, long mode)
 }
 
 byte g_46713c = true;
-#if !GAME_BUILD
+#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b8324;
 #endif
 
@@ -5224,7 +5224,7 @@ void function_1c0d0(long tag, long stage)
 
 extern real g_4670e4;
 
-#if !GAME_BUILD
+#if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b8340, g_4b8334, g_4b8330;
 #endif
 
@@ -5527,7 +5527,7 @@ vector3f *function_11d000(vector3f const *vector, vector3f *perpendicular);
 void function_141ce0(real first, real second, real third, transform4x3f *out);
 extern real const g_43f17c;
 real g_5259b4 = g_43f17c;
-#if !GAME_BUILD
+#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
 dword g_4b8430;
 #endif
 struct s_4e260_vertex
@@ -6406,7 +6406,7 @@ void c_1fa50::function_1fb10(short_rectangle2d const *bounds, real scale) const
 
 s_frame_parameters_12a50 g_frame_parameters;
 extern dword g_467014, g_467018;
-#if !GAME_BUILD
+#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
 dword g_4b8478;
 #endif
 real g_4e6738, g_4e673c;
@@ -6693,7 +6693,7 @@ void __stdcall function_44ac0(long group, dword selection_mask, long level)
 #if 0 // Preserve the existing exact SDK Clear callers.
 
 extern bool g_485a74;
-#if !GAME_BUILD
+#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b8344;
 #endif
 real g_4b893c;
@@ -6741,7 +6741,7 @@ bool function_13450(s_depth_parameters_13450 const *parameters)
 }
 #endif
 
-#if !GAME_BUILD
+#if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b82f8, g_4b8324;
 #endif
 extern byte g_4c19c0;
@@ -6966,7 +6966,7 @@ bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long 
     return !skip;
 }
 
-#if !GAME_BUILD
+#if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b82f8, g_4b8324;
 #endif
 bool __stdcall function_3a5c0(byte const *configuration, real low, real high, long mode,
@@ -8526,9 +8526,9 @@ void animation_cache_dispose();
 void font_cache_pixels_dispose();
 void font_cache_dispose();
 #if GAME_BUILD
-/* the job queue's thread, two locks and semaphore (0x4e0354, async.h). Only the game build reaches them
-   there: in the checker's build four symbols fewer cost 0x24cf66 its match, which depends on the layout of
-   the whole program. */
+/* the job queue's thread, two locks and semaphore (0x4e0354, async.h): as separate globals they would be second
+   copies that nothing sets. In the checker's build four symbols fewer cost 0x24cf66 its match, which depends on
+   the layout of the whole program. */
 #define g_4e0354 async_globals.thread
 #define g_4e0358 async_globals.free_list_mutex
 #define g_4e035c async_globals.work_list_mutex

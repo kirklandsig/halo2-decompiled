@@ -20,6 +20,11 @@ void sound_output_open(void);
 unsigned sound_output_channels(void); /* 2 or 6, set by sound_output_open */
 int sound_output_active(void);
 int sound_output_live(void); /* a host output, which plays on the host's clock */
+/* How many frames behind the mixer the host plays: the sound mixed now is
+   heard so much later (0 for a wave file and for silence, where nobody waits
+   for a host). For what has to be seen as its sound is heard, a film's
+   pictures (port/library/movie.c). Any thread may ask. */
+unsigned sound_output_behind(void);
 void sound_output_write(const int16_t *frames, unsigned count);
 void sound_output_close(void);
 const struct sound_sink *sound_host_open(const char *name);

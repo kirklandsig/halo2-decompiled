@@ -1907,6 +1907,64 @@ int main()
 				"lost\n", after[0], after[1], after[2], after[3], after[4], after[5], after[6]);
 			D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
 		}
+		/* what is laid on a surface (function_43a40: the depth test on w,
+		   less or equal, not written, the depth offset on at -200.0 with
+		   the slope 0.0). A floor at w 6000, written; then with the offset
+		   on, a mark 150 steps of the depth word behind the floor is drawn
+		   (tested 200 steps nearer, so 50 before the floor) and one 250
+		   steps behind it is not; with the offset off again the first is
+		   not drawn either */
+		{
+			float const offset = -200.0f, slope = 0.0f;
+			DWORD offset_word, slope_word;
+			memcpy(&offset_word, &offset, sizeof(offset_word));
+			memcpy(&slope_word, &slope, sizeof(slope_word));
+			D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+			D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
+			quad(340, 20, 620, 120, 6000, 6000, 0xff303030);
+			expect_rectangle(340, 20, 620, 120, 0xffffffffu, 0xff303030);
+			D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
+			D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 1);
+			D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZOFFSET, offset_word);
+			D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZSLOPESCALE, slope_word);
+			quad(350, 30, 430, 110, 6150, 6150, 0xffd0a020);
+			expect_rectangle(350, 30, 430, 110, 0xffffffffu, 0xffd0a020);
+			quad(440, 30, 520, 110, 6250, 6250, 0xffffffff);
+			D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 0);
+			quad(530, 30, 610, 110, 6150, 6150, 0xffffffff);
+			TEST_CHECK("pixel", "the depth offset with the depth test on w (function_43a40: -200.0, the slope 0.0): what "
+				"lies 150 steps behind a surface is drawn on it, what lies 250 behind is not, and neither once the offset "
+				"is off", backend_holds_expected());
+			if (!backend_holds_expected())
+				show_difference("depth offset on w");
+			/* a mark in its surface's own plane, from other corners than
+			   the surface's: a floor from w 4000 at its left edge to 12000
+			   at its right, and over its middle a mark whose corners' w are
+			   the floor's at their columns (one over w runs evenly across
+			   the screen). The two depths are a last bit apart at some
+			   pixels either way; with the offset on every pixel of the mark
+			   is drawn */
+			struct floor
+			{
+				static float w(float x)
+				{
+					float const along = (x - 340.0f) / 280.0f;
+					return 1.0f / (1.0f / 4000.0f + along * (1.0f / 12000.0f - 1.0f / 4000.0f));
+				}
+			};
+			D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
+			quad(340, 140, 620, 250, 4000, 12000, 0xff404040);
+			expect_rectangle(340, 140, 620, 250, 0xffffffffu, 0xff404040);
+			D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
+			D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 1);
+			quad(377, 150, 583, 240, floor::w(377.0f), floor::w(583.0f), 0xff20a0d0);
+			expect_rectangle(377, 150, 583, 240, 0xffffffffu, 0xff20a0d0);
+			D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 0);
+			TEST_CHECK("pixel", "a mark in its surface's own plane, from other corners, is drawn at every pixel with the "
+				"depth offset on w", backend_holds_expected());
+			if (!backend_holds_expected())
+				show_difference("mark in the plane");
+		}
 		D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 		D3DDevice_Swap(0);
 		g_frames++;

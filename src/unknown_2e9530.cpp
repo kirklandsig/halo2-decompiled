@@ -526,10 +526,10 @@ void __cdecl function_2eb540(s_1c3a40 *table)
 // @retail 0x2ebae0 destructor derived_2eb4e0
 
 #if GAME_BUILD
-// The game build's table entries for the plain bounded object that
-// function_2e9620 creates. Retail's table for it (0x412a98) holds, after the
-// destructor, 0x2eab70, 0x2ea830, 0x2ea530, 0x2ea410, 0x2e90b0, 0x2fe820 and
-// 0x2e9210; each entry here hands the call to that function.
+// The whole game calls the object function_2e9620 creates through its table.
+// Retail's (0x412a98) holds, after the destructor, 0x2eab70, 0x2ea830,
+// 0x2ea530, 0x2ea410, 0x2e90b0, 0x2fe820 and 0x2e9210; each entry here hands
+// the call to that function.
 void bounded_2e9530::get_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
 	((class_2eab70 *)this)->function_2eab70(a, b, input, collector);

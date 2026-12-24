@@ -6,7 +6,7 @@
 #include <xmmintrin.h>
 #include "keyed_list_2ec680.h"
 #include "agent_table_2e5d50.h"
-#if GAME_BUILD
+#if GAME_BUILD // for the three slots below
 #include "lane_b_flip_collectors.h"
 #endif
 
@@ -101,7 +101,8 @@ public:
 	swapped_collector_2ec880(collector_2ebc80 *target) : target(target) {}
 	virtual ~swapped_collector_2ec880() {}
 #if GAME_BUILD
-	/* 0x3018d0. verified at 0x412984 */
+	/* the slot's real function, 0x3018d0: with the checker's empty one the pairs found would be lost.
+	   verified at 0x412984 */
 	virtual void add_pair(long first, long second)
 	{
 		((lane_b_flip_body_pair_collector *)(void *)this)->lane_b_flip_body_pair_collector::add(
@@ -131,7 +132,8 @@ public:
 	flipped_hit_collector_2ec8e0(void *target) : target(target) {}
 	virtual ~flipped_hit_collector_2ec8e0() {}
 #if GAME_BUILD
-	/* 0x3018f0. verified at 0x412974 */
+	/* the slot's real function, 0x3018f0: with the checker's empty one the hits found would be lost.
+	   verified at 0x412974 */
 	virtual void add_hit(void const *hit)
 	{
 		((lane_b_flip_point_collector *)(void *)this)->lane_b_flip_point_collector::add((lane_b_cd_point const *)hit);
@@ -151,7 +153,7 @@ public:
 	flipped_collector_2eca50(__m128 const &direction, void *target) : direction(direction), target(target) {}
 	virtual ~flipped_collector_2eca50() {}
 #if GAME_BUILD
-	/* 0x301970. verified at 0x41297c */
+	/* the whole game calls this slot, whose function is 0x301970, for every hit. verified at 0x41297c */
 	virtual void add_hit(void const *hit)
 	{
 		((lane_b_flip_cast_collector *)(void *)this)->lane_b_flip_cast_collector::add((lane_b_cd_point const *)hit);

@@ -131,10 +131,6 @@ call, and links it with port/link.py's generated stand-ins three times:
            (port/link.py's own, which goes on at it); a second Ctrl+C
            while the exit-time function waits ends it at once; without
            time_limit.c (the control) Ctrl+C ends it at once
-  unfinished  a function both the port and the game's source define, linked
-           and run: the port's where the game's file calls one nobody has
-           written, the game's where that file is whole; and without the
-           rule the program lacks the function the game's body calls
   worklist the platform's work list (platform-todo.tsv): the names most
            objects reference first, and none the port's own code calls only
            where there is one (a weak reference)
@@ -5692,70 +5688,6 @@ def check_windows_names(link, probe, out, jobs):
     return 0
 
 
-UNFINISHED_GAME = """
-long __stdcall port_test_unwritten(long value);
-long __stdcall port_test_twice(long value) { return %s; }
-"""
-UNFINISHED_PORT = "long __stdcall port_test_twice(long value) { long i, sum = 0; for (i = 0; i < value; i++) sum += 7; return sum; }\n"
-UNFINISHED_MAIN = """
-extern "C" int printf(char const *, ...);
-long __stdcall port_test_twice(long value);
-int main() { printf("%ld\\n", port_test_twice(6)); return 0; }
-"""
-
-
-def check_unfinished(link, compile_cmd, out, drv):
-    """unfinished_bodies: a made-up game file and a port file define one
-    function. Where the game's file calls a function nobody defines, the
-    program linked with the rule runs the port's (42); where it does not,
-    the game's (6 + 1); the control, linked without the rule, keeps the
-    body that calls the missing one. The number of failures (0 or 1)."""
-    def rel(p):
-        return os.path.relpath(p, ROOT)
-    udir = out / "unfinished"
-    if udir.exists():
-        shutil.rmtree(udir)
-    udir.mkdir(parents=True)
-    texts = {"open": UNFINISHED_GAME % "port_test_unwritten(value)", "whole": UNFINISHED_GAME % "value + 1",
-             "port": UNFINISHED_PORT, "main": UNFINISHED_MAIN}
-    for name, text in texts.items():
-        (udir / (name + ".cpp")).write_text(text)
-        q = link.run(list(compile_cmd) + ["-c", "-o", rel(udir / (name + ".o")), rel(udir / (name + ".cpp"))])
-        if q.returncode != 0:
-            print("FAIL unfinished: %s.cpp does not compile: %s" % (name, q.stderr[-500:]))
-            return 1
-    wrong, got = [], {}
-    for case, game, ruled in (("open", "open", True), ("whole", "whole", True), ("control", "open", False)):
-        built = [{"file": "src/%s.cpp" % n, "status": "built", "object": rel(udir / (n + ".o"))} for n in (game, "main")]
-        port_built = [{"file": "port/twice.cpp", "status": "built", "object": rel(udir / "port.o")}]
-        keys = [r["object"] for r in built + port_built]
-        tables = dict((k, link.read_symbols(ROOT / k)) for k in keys)
-        rows, weaken = link.unfinished_bodies(tables, built, port_built)
-        if [(r[1], r[3], r[5].startswith(link.UNFINISHED) and "port_test_unwritten" in r[5]) for r in rows] != \
-                ([("port/twice.cpp", "src/open.cpp", True)] if game == "open" else []):
-            wrong.append("%s: the rows say %s" % (case, rows))
-        names, unlink = link.link_name_map(tables)
-        objects, _ = link.rename_objects([ROOT / k for k in keys], keys, tables, names, udir / (case + "-objects"), 1,
-                                         weaken if ruled else None)
-        image = udir / (case + ".elf")
-        q = link.run(drv + ["-no-pie", "-o", rel(image)] + [rel(o) for o in objects] +
-                     ["-Wl,--unresolved-symbols=ignore-all", "-Wl,--allow-multiple-definition"])
-        if q.returncode != 0 or not image.exists():
-            print("FAIL unfinished: the link failed: %s" % q.stderr[-500:])
-            return 1
-        r = subprocess.run([str(image)], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
-        got[case] = (r.returncode, r.stdout.decode("latin-1").strip())
-        sizes = dict((unlink.get(n, n), s) for n, t, s in link.read_symbols(image) if t == "T")
-        if rows and (link.replaced_in_image(image, rows, tables, port_built, unlink, sizes) == 1) != ruled:
-            wrong.append("%s: the image's row says %s" % (case, rows))
-    if got["open"] != (0, "42") or got["whole"] != (0, "7") or got["control"] == (0, "42") or wrong:
-        print("FAIL unfinished: the programs gave %s; %s" % (got, "; ".join(wrong) or "the rows as they must be"))
-        return 1
-    print("ok   unfinished: a function the port and the game both define is the port's while the game's file calls one nobody "
-          "has written, and the game's when that file is whole; without the rule: exit %d, %r" % got["control"])
-    return 0
-
-
 def check_work_list(link):
     """platform_work: undefined.tsv's rows of the platform's group, the most
     referenced first; a weak name is left out when only the port's own code
@@ -6080,6 +6012,16 @@ def check_source(link, out):
         (sdir / rel).write_text("\n")
     if link.port_link_files(sdir) != ["port/a/in.c", "port/a/in.cpp"]:
         fails.append("port_link_files: %s" % link.port_link_files(sdir))
+    # two files whose objects would be one, and one name in two files
+    said = link.one_object_twice(link.port_link_files(sdir))
+    if "port/a/in.c and port/a/in.cpp" not in (said or "") or link.one_object_twice(["port/a/in.c", "port/b/in.c"]) or \
+            link.one_object_twice(link.port_link_files()):
+        fails.append("two files with one name: %r" % said)
+    good, twice = [("a.c", [("one", "T", 4), ("two", "D", 4), ("weak", "W", 4)]), ("b.c", [("weak", "W", 4), ("one", "U", 0)])], \
+        [("c.c", [("two", "T", 8)])]
+    said = link.one_name_in_two(good + twice)
+    if "two is defined in a.c and in c.c" not in (said or "") or "one is" in said or link.one_name_in_two(good):
+        fails.append("one name in two files: %r" % said)
     got, wrong = link.scratch_sources(["port/a/in.c=forms/form.c", "./port/a/in.cpp=%s" % (sdir / "forms/form.cpp")],
                                       root=sdir, cwd=sdir)
     if wrong or got != {"port/a/in.c": "forms/form.c", "port/a/in.cpp": "forms/form.cpp"}:
@@ -6174,7 +6116,8 @@ def check_source(link, out):
           "a form elsewhere has the form's one name under its own object name, with its folder's header found, "
           "and the result, the summary's line and the reach list name the form; a copy of the compiler layer's "
           "C file elsewhere builds too (its folder in reach of quoted includes only, so the host's headers are "
-          "the ones it reads); a form that does not compile is a failed file with the form's place" % (
+          "the ones it reads); a form that does not compile is a failed file with the form's place; two port files of "
+          "one name in a folder, and one name defined in two port files, each stop the link with a sentence" % (
               link.SOURCE_FLAG, len(refused) + 1, target))
     return 0
 
@@ -10922,8 +10865,6 @@ def main():
     failures += check_player_command(link, out)
     # symbols: the objects' symbols read without nm and readelf, and the renamed copies --reuse keeps
     failures += check_symbols(link, out)
-    # unfinished: the port's function stays while the game's own calls what nobody has written
-    failures += check_unfinished(link, compile_cmd, out, drv)
     # worklist: which undefined names wait for a file of the platform's
     failures += check_work_list(link)
     # sources: the source index from the record an earlier link left, and the questions --reuse asks

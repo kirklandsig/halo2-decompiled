@@ -1,0 +1,1040 @@
+"""port/menus/games.py: how a game ends, and whether its rules hold while it runs.
+
+run.py looks at the running game ten times a second and hands each look to Rules, which keeps for every game that was
+played its rounds (when each began and ended, the clock, the scores), its deaths (how long each player had to wait and
+when the next life began) and its end. A step of a script asks for a verdict in its comment, before its press is made:
+
+    {game ends WHY}    the game that is just over ended by WHY: time, score, left (too few players or teams were left)
+                       or menu (the pause screen's end game); its rounds, waits and lives went by its variant
+    {game holds NAME}  the running game shows what its variant sets: teams, shields, handicap, camouflage, grenades, what
+                       a player carries, the weapons and equipment on the map, their waits, lives, the clock
+    {game dies N}      the player at the step's gamepad ends N lives of its own, with grenades at its feet
+    {game kills N}     the player at the step's gamepad walks to another player and ends N of that one's lives
+    {game spares N}    the same with friendly fire off: N seconds of fire do another player of its team no harm
+    {game fires N}     the same player fires for N seconds or until its weapon is loaded again: its rounds go down
+    {game runs N}      it runs for N seconds: a juggernaut's speed against that of the first player asked
+    {game hits N}      the same until N of its shots took something of the other's shields: how much one takes, against
+                       the first time it was asked
+    {game near over}   waits until the game is over
+    {game near N}      waits until the round's clock has no more than N seconds left
+    {page N}           the results screen shows its page N (1 to 6)
+    {campaign WHAT}    a campaign's step did what the game's own code says (campaign_steps)
+
+What each setting should do is read out of the game's source; test.py holds the offsets here to it.
+Only numbers are read and kept. Python 3, standard library only.
+"""
+
+import math
+import os
+import random
+import re
+import struct
+import zlib
+
+import settings as measuring
+from settings import block, word
+
+OPTIONS, ENGINE, PLAYERS = measuring.OPTIONS, measuring.ENGINE, measuring.PLAYERS
+STATE_AT, CAMPAIGN, SHARED = 0x8, 1, 2                  # the game options' kind of game: 1 a campaign's, 2 a game of a lobby's
+FINISH_FLAG = 0x1128
+# the engine's globals (s_game_engine_globals): the round's state and number, the tick it began at, its clock in seconds
+# (what is left with a limit, what has gone by without one), each player's score and each team's, and the game's state (1: a round goes on)
+GLOBALS_SIZE, ROUND_STATE, ROUND_NUMBER, ROUND_BEGAN, CLOCK, GOING = 0xcb0, 0x6c, 0x6e, 0x70, 0xe0, 0xc04
+SCORES, SCORE_SIZE, TEAM_SCORES, TEAM_SCORE_SIZE, WINS, TEAMS_MOST = 0x308, 0x1c, 0x4c8, 0x12, 0xe, 8
+# a player (s_engine_player): salt and flags, the player's unit, team and handicap, the ticks until the next life, the
+# round's tick of the last death and the lives left (-1: no end of them); what it owes for a betrayal, in ticks
+PLAYER_SIZE, PLAYERS_MOST, POOL_DATA = measuring.PLAYER_SIZE, measuring.PLAYERS_MOST, measuring.POOL_DATA
+LEFT_FLAG, PLAYER_LOCAL, PLAYER_UNIT, PLAYER_TEAM, PLAYER_HANDICAP = 2, 0x28, measuring.PLAYER_UNIT, 0xc0, 0xc1
+PLAYER_WAIT, PLAYER_OWES, PLAYER_LIVES, PLAYER_DIED = 0x164, 0x168, 0x1ac, 0x1b4
+UNIT_PLACE, UNIT_CAMOUFLAGE = 0x30, 0x2b0
+THINGS, THING_SIZE, THINGS_MOST = 0xc18, 0x10, 9          # a game's balls and flags: their count; an object and a side each
+ROUNDS_AT = 0x22a                                         # a weapon's rounds: those left over, and those loaded
+TICKS = measuring.TICKS
+# function_15b3a0: the rounds a game has, by setting 0x0: so many, or the first to win so many
+ROUNDS = {0: 1, 1: 2, 2: 4, 3: 6}
+WINS_NEEDED = {4: 2, 5: 3, 6: 4}
+# function_15eaf0: teams are the variant's bit 0x5b, whatever the type; the menus offer it for three of the seven, three
+# always have it set, and the juggernaut's never has
+TEAM_ENGINES, LONE_ENGINES = (1, 8, 9), (7,)
+CTF, ODDBALL, KING, JUGGERNAUT, TERRITORIES, ASSAULT, NEUTRAL = 1, 3, 4, 7, 8, 9, 8     # the last: the side of a thing nobody owns
+JUGGERNAUT_SPEEDS = {0: 0.75, 1: 1.0, 2: 1.5}            # c_juggernaut_engine's v41, by setting 0x60
+# a type's own part of the engine's globals begins at +0xfc: the hill that is on and the ticks until the next one; the
+# juggernauts, a bit a player; the territories' two waits in ticks and what 0x4a gives (function_2bf310)
+OWN_AT, HILL_AT, TERRITORIES_AT = 0xfc, 0x1a0, 0x110
+SHIELDS = {0: 1.0, 1: 0.0, 2: 3.0}                       # function_1588b0, by setting 0x13
+HANDICAPS = {0: 1.0, 1: 0.75, 2: 0.5, 3: 0.25}           # the same, by the player's handicap
+WEAPONS_LISTED, WEAPON_PLACE, POWER_PLACE, GRENADE_PLACE = 0x68, 0, 8, 9     # the rules' list; the kinds of place
+NOTHING = 0xffff                                         # a tag's number that is none
+EXTRAS = 0x7c, 0x84                                      # the rules' grenades, and their camouflage and overshield
+# the results screen (c_postgame_statistics_screen): the page that has the focus, and where each of the six is in it
+PAGE_AT, PAGES = 0x680, (0x684, 0x1540, 0x23fc, 0x32b8, 0x4178, 0x5034)
+RESULTS = (0x10, 0xb9)
+# the campaign's kept state (s_game_state_globals, include/unknown_123b30.h) and the difficulty in the game options
+STORE, STORE_SAVED, STORE_TIME, DIFFICULTY, MAP_NAME = "g_allocator_storage", 0x2, 0x2518, 0x132, 0x24
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+HUDS, HUD_SIZE, HUD_SENSOR = "g_4e69d0", 0x270, 0x3f      # what each gamepad's player is shown; whether the motion sensor is
+# the campaign's subtitles: the line that is on (function_13cf00 draws it), and how the last text on the screen was drawn
+LINE, SCENE_AT, LINE_AT, TEXT, TEXT_SIZE = "g_510c50", 0x5, 0x18, "g_4e73a0", 0x20      # (SCENE_AT: a scene runs)
+# (function_13ec70 darkens a colour that is brighter than 0.68 in all three parts)
+LINE_COLOUR = tuple(x * 0.68 / 0.76078433 for x in (0.76078433, 0.92941177, 1.0))
+NAMES = (OPTIONS, ENGINE, PLAYERS, STORE, HUDS, LINE, TEXT)
+WAIT_SLACK, BACK_SLACK, CLOCK_SLACK = 3, 40, 1.5         # ticks, ticks (a slow frame is many of them) and seconds
+
+
+def read(mem, address):
+    """One look at a lobby's game, or None: its variant, clock, scores and players."""
+    options = word(mem, address(OPTIONS))
+    if not options or word(mem, options + STATE_AT) != SHARED:
+        return None
+    engine, pool = word(mem, address(ENGINE)), word(mem, address(PLAYERS))
+    raw, data = block(mem, engine, GLOBALS_SIZE), word(mem, pool and pool + POOL_DATA)
+    players = block(mem, data, PLAYERS_MOST * PLAYER_SIZE)
+    variant = block(mem, options + measuring.VARIANT_AT, measuring.VARIANT_SIZE)
+    if raw is None or players is None or variant is None:
+        return None
+    out = {"variant": variant, "state": struct.unpack_from("<h", raw, ROUND_STATE)[0],
+           "round": struct.unpack_from("<H", raw, ROUND_NUMBER)[0], "began": struct.unpack_from("<i", raw, ROUND_BEGAN)[0],
+           "clock": struct.unpack_from("<h", raw, CLOCK)[0], "going": struct.unpack_from("<i", raw, GOING)[0],
+           "finish": bool((block(mem, options + FINISH_FLAG, 1) or b"\0")[0]), "players": {}, "teams": {}}
+    for i in range(PLAYERS_MOST):
+        at = i * PLAYER_SIZE
+        salt, flags = struct.unpack_from("<hH", players, at)
+        if not salt or flags & LEFT_FLAG:
+            continue
+        out["players"][i] = {
+            "local": struct.unpack_from("<h", players, at + PLAYER_LOCAL)[0],
+            "unit": struct.unpack_from("<i", players, at + PLAYER_UNIT)[0],
+            "team": struct.unpack_from("<b", players, at + PLAYER_TEAM)[0], "handicap": players[at + PLAYER_HANDICAP],
+            "wait": struct.unpack_from("<i", players, at + PLAYER_WAIT)[0],
+            "owes": struct.unpack_from("<i", players, at + PLAYER_OWES)[0],
+            "lives": struct.unpack_from("<h", players, at + PLAYER_LIVES)[0],
+            "died": struct.unpack_from("<i", players, at + PLAYER_DIED)[0],
+            "score": struct.unpack_from("<h", raw, SCORES + i * SCORE_SIZE)[0],
+            "wins": struct.unpack_from("<h", raw, SCORES + i * SCORE_SIZE + WINS)[0]}
+    out["hill"] = struct.unpack_from("<2i", raw, OWN_AT + HILL_AT)
+    out["juggernauts"] = struct.unpack_from("<H", raw, OWN_AT)[0]
+    out["territories"] = struct.unpack_from("<3H", raw, OWN_AT + TERRITORIES_AT)
+    count = min(struct.unpack_from("<I", raw, THINGS)[0], THINGS_MOST)
+    things = [struct.unpack_from("<ih", raw, THINGS + 4 + i * THING_SIZE) for i in range(count)]
+    out["things"] = [side for thing, side in things if thing != -1]
+    out["stands"] = [struct.unpack_from("<i", raw, measuring.STATES_AT + i * measuring.STATE_SIZE)[0] for i in range(measuring.PLACES_MOST)]
+    for t in range(TEAMS_MOST):
+        out["teams"][t] = [struct.unpack_from("<h", raw, TEAM_SCORES + t * TEAM_SCORE_SIZE + at)[0] for at in (0, WINS)]
+    return out
+
+
+def has_teams(variant, engine):
+    """Whether a game of ENGINE with these settings (settings.variant_values) has teams."""
+    return engine in TEAM_ENGINES or engine not in LONE_ENGINES and bool(variant.get(0x5b))
+
+
+def limit_of(values):
+    """The variant's score to win (0: none): each type has a setting of its own for it, 0x1 to 0x9."""
+    return next((values[i] for i in range(1, 10) if i in values), 0)
+
+
+class Rules:
+    """The games of one run, as look() found them."""
+
+    def __init__(self, address):
+        self.address, self.games, self.now, self.last, self.tick, self.own = address, [], None, None, None, []
+
+    def at(self, name):
+        return self.address(name)
+
+    def look(self, mem, tick):
+        """One look, at the level's TICK (None while no level runs)."""
+        got = read(mem, self.at) if tick is not None else None
+        if got is None or got["state"] < 1:
+            self.close()
+            return
+        if self.now is not None and tick < self.tick:
+            self.close()
+        if self.now is None:
+            if got["finish"]:
+                return              # (the game that is over, seen once more on the way out)
+            raw = got["variant"]
+            self.now = {"bytes": raw[measuring.ENGINE_AT:].hex(), "began": tick, "players": len(got["players"]),
+                        "rounds": [], "deaths": [], "hills": [], "finish": None, "over": None}
+            self.games.append(self.now)
+        self.now["over"] = tick
+        self.now["players"] = max(self.now["players"], len(got["players"]))
+        self.rounds(got, tick)
+        self.lives(got, tick)
+        hills = self.now["hills"]
+        if got["going"] == 1 and (not hills or hills[-1][:2] != [got["round"], got["hill"][0]]):
+            # (the tick it came, from what is left of its time)
+            hills.append([got["round"], got["hill"][0], tick, got["hill"][1]])
+        if got["finish"] and self.now["finish"] is None:
+            self.now["finish"] = tick
+        self.last, self.tick = got, tick
+
+    def close(self):
+        self.now = self.last = None
+
+    def rounds(self, got, tick):
+        rounds, last = self.now["rounds"], self.last
+        if not rounds or rounds[-1]["number"] != got["round"]:
+            if rounds and rounds[-1]["ended"] is None:
+                self.end(rounds[-1], last, tick)
+            rounds.append({"number": got["round"], "began": got["began"], "ended": None})
+        now = rounds[-1]
+        now["sides"] = max(now.get("sides", 0), len(set(p["team"] for p in got["players"].values())))
+        if got["going"] == 1:
+            now["began"] = got["began"]
+            if tick - got["began"] >= TICKS:            # what stands at the map's places as the round begins, and as it ends
+                now.setdefault("came", got["stands"])
+            now["went"] = got["stands"]
+        elif now["ended"] is None and "went" in now:            # (a round has its number a second before it begins)
+            self.end(now, got, tick)
+        if now["ended"] is None:
+            now.update(self.scores(got))        # (as it stands when the pause screen ends the game)
+
+    @staticmethod
+    def scores(got):
+        teams = sorted(set(p["team"] for p in got["players"].values()))
+        return {"scores": [[i, p["team"], p["score"], p["wins"]] for i, p in sorted(got["players"].items())],
+                "team_scores": [[t] + got["teams"][t] for t in teams if 0 <= t < TEAMS_MOST]}
+
+    def end(self, entry, got, tick):
+        """A round that is over: its clock and scores as it ended."""
+        playing = [p for p in got["players"].values() if p["lives"] != 0 or p["unit"] != -1]      # (not out of lives)
+        entry.update(ended=tick, clock=got["clock"], left=len(playing), teams=sorted(set(p["team"] for p in playing if p["team"] >= 0)),
+                     **self.scores(got))
+
+    def lives(self, got, tick):
+        """Each death and each next life since the last look."""
+        waiting = dict((d["player"], d) for d in self.now["deaths"] if d["back"] is None)
+        for i, p in got["players"].items():
+            before = self.last and self.last["players"].get(i)
+            if i in waiting and p["unit"] != -1:
+                waiting[i]["back"] = tick
+            elif i in waiting and waiting[i]["asked"] is None and p["wait"] > 0:
+                waiting[i]["asked"] = p["wait"] + tick - waiting[i]["tick"]
+            elif before and before["unit"] != -1 and p["unit"] == -1 and got["going"] == 1:
+                died = got["began"] + p["died"]
+                self.now["deaths"].append({
+                    "player": i, "team": p["team"], "tick": died, "round": got["round"], "lives": p["lives"], "back": None,
+                    "asked": p["wait"] + tick - died if p["wait"] > 0 else None, "owes": before["owes"],
+                    "own": any(o[0] == i and abs(o[1] - died) < 90 for o in self.own)})
+            elif i in waiting:
+                waiting[i]["lives"] = p["lives"]
+
+    def suicide(self, player, tick):
+        """The runner had PLAYER end its own life at about TICK."""
+        self.own.append((player, tick))
+        for d in self.games[-1]["deaths"] if self.games else []:
+            if d["player"] == player and abs(d["tick"] - tick) < 90:
+                d["own"] = True
+
+
+def values_of(game):
+    """A finished game's settings and engine, from the variant's bytes kept in hexadecimal digits."""
+    raw = bytes(measuring.ENGINE_AT) + bytes.fromhex(game["bytes"])
+    return measuring.variant_values(raw), struct.unpack_from("<i", raw, measuring.ENGINE_AT)[0]
+
+
+def why_ended(entry, values, teams, players):
+    """Why a round ended, from what stood there as it did: the time (function_15be20), a side's score
+    (function_15b7c0, function_15b650), or fewer than two sides where there were more (function_158d20)."""
+    limit, best = limit_of(values), max([s[2] for s in entry["scores"]] or [0])
+    if teams:
+        best = max([s[1] for s in entry["team_scores"]] or [0])
+    if limit and best >= limit:
+        return "score"
+    if values[0xa] and entry["clock"] <= 0:
+        return "time"
+    if players > 1 and (not teams or entry.get("sides", 2) > 1) and (len(entry["teams"]) if teams else entry["left"]) < 2:
+        return "left"
+    return "menu"
+
+
+def judge_end(game, asked):
+    """The verdicts of {game ends ASKED} for one of Rules' games."""
+    if not game or not game["rounds"]:
+        return [("the end", asked, "no game was seen", False)]
+    values, engine = values_of(game)
+    teams, rounds, out = has_teams(values, engine), game["rounds"], []
+    whole = [r for r in rounds if r["ended"] is not None]
+    whys = [why_ended(r, values, teams, game["players"]) for r in whole]
+    seen = whys[-1] if whys and rounds[-1]["ended"] is not None else "menu"
+    words = {"score": "the score, %s to win" % (limit_of(values) or "none"), "time": "the time, %d s a round" % values[0xa],
+             "left": "too few left", "menu": "the pause screen"}
+    out.append(("the end", words.get(asked, asked), "%s, at tick %s of the game, %d player%s, engine %d" % (
+        words[seen], game["finish"] if game["finish"] is not None else game["over"], game["players"],
+        "" if game["players"] == 1 else "s", engine), seen == asked))
+    kind, wins = values[0x0], max([w[3] for w in rounds[-1].get("scores") or []] or [0])
+    if teams and rounds[-1].get("team_scores"):
+        wins = max(w[2] for w in rounds[-1]["team_scores"])
+    asks = "%d" % ROUNDS[kind] if kind in ROUNDS else "until one has won %d" % WINS_NEEDED.get(kind, 0)
+    right = len(rounds) == ROUNDS[kind] if kind in ROUNDS else wins == WINS_NEEDED.get(kind)
+    if asked in ("time", "score"):
+        out.append(("rounds", "setting 0x0 at %d: %s" % (kind, asks), "%d, the most won %d" % (len(rounds), wins), right))
+    timed = [(r["ended"] - r["began"]) / TICKS for r, why in zip(whole, whys) if why == "time"]
+    if timed:
+        out.append(("the clock", "%d s a round" % values[0xa], ", ".join("%.1f s" % t for t in timed),
+                    all(abs(t - values[0xa]) <= CLOCK_SLACK for t in timed)))
+    scored = [r for r, why in zip(whole, whys) if why == "score"]
+    if scored:
+        out.append(("the score", "%d to win" % limit_of(values), "; ".join(
+            " ".join(str(s[2]) for s in r["scores"]) + (" (teams %s)" % " ".join(str(t[1]) for t in r["team_scores"])
+                                                        if teams else "") for r in scored), True))
+    if teams and 0x17 in values:
+        said = [(t[0], t[1], team_score(values[0x17], [w[2] for w in r["scores"] if w[1] == t[0]]))
+                for r in rounds for t in r["team_scores"]]
+        out.append(("team scoring", "setting 0x17 at %d: %s" % (values[0x17], {0: "the sum", 1: "the least", 2: "the most"}.get(
+            values[0x17], "?")), "; ".join("team %d has %d of %d" % row for row in said), all(shows == asks for _, shows, asks in said)))
+    again = [(a["went"], b["came"]) for a, b in zip(rounds, rounds[1:]) if "went" in a and "came" in b]
+    nothing = (0, -1)       # (past the map's places the table is zeros)
+    stood = sum(thing not in nothing for went, _ in again for thing in went)
+    if stood:
+        # (function_159e20: with the setting on every thing at the map's places goes and is made anew, else they all stay)
+        stayed = sum(thing not in nothing and thing == now for went, came in again for thing, now in zip(went, came))
+        out.append(("the map between rounds", "setting 0xb at %d: %s" % (values[0xb], "all made anew" if values[0xb] else "all stays"),
+                    "%d of %d things stayed" % (stayed, stood), stayed == (0 if values[0xb] else stood)))
+    if engine == KING:
+        out.append(judge_hills(game, values[0x28]))
+    return out + judge_deaths(game, values, teams)
+
+
+def team_score(way, scores):
+    """What function_15b650 makes of a team's players' SCORES by setting 0x17: their sum, or the least or the most of them,
+    which only rises."""
+    return sum(scores) if way == 0 else max(0, min(scores) if way == 1 else max(scores))
+
+
+def judge_hills(game, seconds):
+    """Setting 0x28 (function_2bd200, v40 of the type): a new hill each so many seconds, 0 for never."""
+    came = {}
+    for number, _, tick, left in game["hills"]:
+        came.setdefault(number, []).append(tick - (seconds * TICKS - left if seconds else 0))
+    stood = [b - a for ticks in came.values() for a, b in zip(ticks, ticks[1:])]
+    return ("the hill", "setting 0x28 at %d: %s" % (seconds, "a new one each %d s" % seconds if seconds else "one for the round"),
+            "%d hills in %d rounds%s" % (len(game["hills"]), len(came), ", each for %s s" % " ".join(
+                "%.1f" % (n / TICKS) for n in stood) if stood else ""),
+            bool(stood) and all(abs(n - seconds * TICKS) <= WAIT_SLACK for n in stood) if seconds else not stood)
+
+
+def judge_deaths(game, values, teams):
+    """The waits for the next life and the lives of a game's deaths (function_15ce70, function_15db30)."""
+    out, deaths = [], [d for d in game["deaths"] if d["asked"] is not None]
+    base = values[0x11] * TICKS
+
+    def wait(d):
+        return max(base + (values[0x12] * TICKS if d["own"] else 0) + d["owes"], TICKS)
+    if deaths:
+        # (with teams the game may bring a team's players back together, setting 0x19: only its own way is judged)
+        plain = [d for d in deaths if not teams or values.get(0x19) == 2]
+        wrong = [d for d in plain if abs(d["asked"] - wait(d)) > WAIT_SLACK]
+        out.append(("respawn time", "setting 0x11 at %d s, 0x12 at %d s more for the player's own doing" % (
+            values[0x11], values[0x12]), "%d deaths, waits of %s s" % (len(deaths), ", ".join(sorted(set(
+                "%.1f%s" % (d["asked"] / TICKS, " (own)" if d["own"] else "") for d in deaths)))), not wrong))
+        owed = [d["owes"] for d in deaths if d["owes"]]
+        if owed:
+            out.append(("betrayal", "setting 0x1a: %d s more for each" % values[0x1a], "%s s owed" % ", ".join(
+                "%.1f" % (n / TICKS) for n in owed), values[0x1a] and all(n % (values[0x1a] * TICKS) == 0 for n in owed)))
+        back = [d for d in deaths if d["back"] is not None]
+        if back:
+            late = [d["back"] - d["tick"] - d["asked"] for d in back]
+            out.append(("the next life", "as the wait is over", "%d came, %.1f to %.1f s after it" % (
+                len(back), min(late) / TICKS, max(late) / TICKS), -WAIT_SLACK <= min(late) and max(late) <= BACK_SLACK))
+    if 0x1d in values and len(game["rounds"]) == 1 and game["deaths"] and all(d["own"] for d in game["deaths"]):
+        # (the first type's 0x2bc000: a point less for a player's own doing with 0x1d, and for any death with 0x1e)
+        each = -(values[0x1d] + values[0x1e])
+        rows = []
+        for i, _, score, _ in game["rounds"][0]["scores"]:
+            seen = sum(d["player"] == i for d in game["deaths"])
+            if seen:        # (a last life ends the game with it, before a look can see that death)
+                seen += seen + 1 == values[0x10] and score == each * (seen + 1)
+                rows.append((i + 1, score, each * seen))
+        out.append(("points for one's own death", "settings 0x1d at %d, 0x1e at %d: %d each" % (values[0x1d], values[0x1e], each),
+                    "; ".join("player %d has %d of %d" % row for row in rows), all(shows == asks for _, shows, asks in rows)))
+    if values[0x10] and game["deaths"]:
+        out.append(judge_lives(game, values[0x10]))
+    return out
+
+
+def judge_lives(game, lives):
+    """Setting 0x10: each death of a round takes one life, and no life follows the last."""
+    wrong, seen = [], []
+    for i in sorted(set(d["player"] for d in game["deaths"])):
+        for number in sorted(set(d["round"] for d in game["deaths"] if d["player"] == i)):
+            those = [d for d in game["deaths"] if d["player"] == i and d["round"] == number]
+            left = [d["lives"] for d in those]
+            seen.append("player %d: %s" % (i + 1, " ".join(map(str, left))))
+            if left != [max(lives - 1 - n, 0) for n in range(len(left))] or len(left) > lives or \
+                    left[-1] == 0 and those[-1]["back"] is not None and not game_round_after(game, number, those[-1]["back"]):
+                wrong.append(i)
+    return ("lives", "setting 0x10 at %d a round" % lives, "left after each death: " + "; ".join(seen), not wrong)
+
+
+def game_round_after(game, number, tick):
+    """Whether a round after NUMBER had begun by TICK."""
+    return any(r["number"] > number and r["began"] <= tick + WAIT_SLACK for r in game["rounds"])
+
+
+# the running game against its variant
+
+
+def weapon_choices(root):
+    """function_15a640's switch, from the source: {value of setting 0x53: {the listed weapon a map names: the one that is
+    placed} or one number for all of them}; -1 is nothing. (Value 19 draws one of 2 to 18 by lot.)"""
+    with open(os.path.join(root, "src", "unknown_157450.cpp")) as f:
+        text = f.read()
+    text = text[text.index("\nlong function_15a640("):]
+    text = text[:text.index("\n}")]
+    out = {}
+    for value, body in re.findall(r"\n    case (\d+):\n(.*?)\n        break;", text, re.S):
+        if "switch" not in body:
+            out[int(value)] = int(re.search(r"index = (-?\d+);", body).group(1))
+            continue
+        out[int(value)] = {}
+        for names, to in re.findall(r"((?:case \d+:\s*)+)index = (-?\d+);", body):
+            out[int(value)].update((int(n), int(to)) for n in re.findall(r"\d+", names))
+    return out
+
+
+def start_choices(root):
+    """function_19eda0's switch, from the source: {value of settings 0x59 and 0x5e: the listed weapon a life begins with}.
+    (0 is the type's own, 1 none, 2 one drawn by lot.)"""
+    with open(os.path.join(root, "src", "unknown_19eda0.cpp")) as f:
+        text = f.read()
+    return dict((int(a), int(b)) for a, b in re.findall(r"case (\d+):\n\t\tresult = runtime->weapons->references\[(\d+)\]", text))
+
+
+def placed(choices, value, named):
+    """The listed weapon that stands where the map names NAMED, with setting 0x53 at VALUE."""
+    way = choices.get(value)
+    return named if way is None else way if isinstance(way, int) else way.get(named, named)
+
+
+class Level:
+    """What stands in the level, through a settings.Probe's memory."""
+
+    def __init__(self, probe):
+        self.probe, self.mem, self.at = probe, probe.mem, probe.at
+        world = word(self.mem, self.at(measuring.MAP_GLOBALS))
+        rules = probe.tag(word(self.mem, world + measuring.RULES_TAG)) if world else None
+        self.rules = word(self.mem, rules and rules + measuring.RULES_DATA)
+        pool = word(self.mem, self.at(measuring.OBJECTS))
+        self.objects = word(self.mem, pool and pool + POOL_DATA)
+
+    def listed(self):
+        """The rules' list of weapons, a tag's number each."""
+        count, at = (word(self.mem, self.rules + WEAPONS_LISTED + n) for n in (0, 4)) if self.rules else (0, 0)
+        raw = block(self.mem, at, count * 8) if count and count < 64 else b""
+        return [struct.unpack_from("<i", raw or b"", i * 8 + 4)[0] & 0xffff for i in range(len(raw or b"") // 8)]
+
+    def extras(self):
+        """The rules' two grenades, and their camouflage and overshield, a tag's number each."""
+        return [[struct.unpack_from("<i", raw, i * 8 + 4)[0] & 0xffff for i in (0, 1)] if raw else [] for raw in (
+            block(self.mem, word(self.mem, self.rules + at) if self.rules else 0, 16) for at in EXTRAS)]
+
+    def named(self, group, tag):
+        """What a place's own tag names: the thing itself, or a collection's things."""
+        if tag == -1:
+            return []
+        if group not in (b"cmti", b"chev"):
+            return [tag & 0xffff]
+        at = self.probe.tag(tag)
+        count, data = word(self.mem, at), word(self.mem, at and at + 4)
+        raw = block(self.mem, data, count * 0x10) if count and count < 64 else None
+        return [struct.unpack_from("<i", raw, i * 0x10 + 8)[0] & 0xffff for i in range(count)] if raw else []
+
+    def object(self, index):
+        return word(self.mem, self.objects + (index & 0xffff) * measuring.HEADER_SIZE + 8) if index != -1 else None
+
+    def places(self, kinds):
+        """[kind, the seconds the map gives, the tags it names, the tag that stands there or None, the wait, the place]."""
+        m, engine = measuring, word(self.mem, self.at(ENGINE))
+        scenario = word(self.mem, self.at(m.SCENARIO))
+        count = min(word(self.mem, scenario and scenario + m.PLACES) or 0, m.PLACES_MOST)
+        raw = block(self.mem, word(self.mem, scenario and scenario + m.PLACES + 4), count * m.PLACE_SIZE) if count else None
+        states = block(self.mem, engine and engine + m.STATES_AT, count * m.STATE_SIZE) if count else None
+        out = []
+        for i in range(count if raw and states else 0):
+            at = i * m.PLACE_SIZE
+            kind, = struct.unpack_from("<b", raw, at + m.PLACE_KIND)
+            if kind not in kinds:
+                continue
+            seconds, = struct.unpack_from("<h", raw, at + m.PLACE_SECONDS)
+            group, tag = struct.unpack_from("<4si", raw, at + m.PLACE_GROUP)
+            there, wait = struct.unpack_from("<ih", states, i * m.STATE_SIZE)
+            if not seconds and tag != -1 and group in (b"cmti", b"chev"):
+                seconds, = struct.unpack("<h", block(self.mem, (self.probe.tag(tag) or 0) + 8, 2) or bytes(2))
+            unit = self.object(there)
+            stands = word(self.mem, unit) if unit else None
+            out.append([kind, seconds or 30, self.named(group, tag), None if stands is None else stands & 0xffff, wait, i])
+        return out
+
+    def harmed(self, unit):
+        """Whether a unit's life or shield (each 1 when whole, and more with overshields) is below what it was."""
+        raw = block(self.mem, self.object(unit), measuring.UNIT_LIFE + 8)
+        return raw is not None and struct.unpack_from("<f", raw, measuring.UNIT_LIFE)[0] < 0.99
+
+    def rounds(self, unit):
+        """The rounds of the weapons a unit carries: [those left over, those loaded]."""
+        raw = block(self.mem, self.object(unit), measuring.UNIT_WEAPONS + 16) or bytes(measuring.UNIT_WEAPONS) + b"\xff" * 16
+        weapons = [self.object(w) for w in struct.unpack_from("<4i", raw, measuring.UNIT_WEAPONS) if w != -1]
+        each = [struct.unpack("<2h", block(self.mem, w and w + ROUNDS_AT, 4) or bytes(4)) for w in weapons]
+        return tuple(sum(e[i] for e in each) for i in (0, 1))
+
+    def carried(self, unit):
+        """(shield, camouflage, grenades, the weapons' tags, the place) of a player's unit, or None."""
+        at = self.object(unit)
+        raw = block(self.mem, at, UNIT_CAMOUFLAGE + 4)
+        if raw is None:
+            return None
+        weapons = [self.object(w) for w in struct.unpack_from("<4i", raw, measuring.UNIT_WEAPONS) if w != -1]
+        return (struct.unpack_from("<f", raw, measuring.UNIT_LIFE + 4)[0], struct.unpack_from("<f", raw, UNIT_CAMOUFLAGE)[0],
+                list(raw[measuring.UNIT_GRENADES:measuring.UNIT_GRENADES + 2]),
+                [(word(self.mem, w) or 0) & 0xffff for w in weapons if w], struct.unpack_from("<3f", raw, UNIT_PLACE))
+
+
+def judge_level(probe, got, choices):
+    """{game holds NAME}: the verdicts of one look GOT at the running game."""
+    raw, level, out = got["variant"], Level(probe), []
+    values, engine = measuring.variant_values(raw), struct.unpack_from("<i", raw, measuring.ENGINE_AT)[0]
+    players, teams = got["players"], has_teams(values, engine)
+    alive = dict((i, level.carried(p["unit"])) for i, p in players.items() if p["unit"] != -1)
+    alive = dict((i, a) for i, a in alive.items() if a)
+
+    def say(what, asks, shows, right):
+        out.append((what, asks, shows, bool(right)))
+    shown = [p["team"] for _, p in sorted(players.items())]
+    say("teams", "on" if teams else "off", "players on teams %s" % " ".join(map(str, shown)),
+        all(0 <= t < TEAMS_MOST for t in shown) if teams else len(set(shown)) == len(shown) or set(shown) == {-1})
+    lives = [p["lives"] for p in players.values()]
+    say("lives", "setting 0x10 at %d" % values[0x10], " ".join(map(str, lives)),
+        all(0 <= n <= values[0x10] for n in lives) if values[0x10] else set(lives) <= {-1})
+    gone = (probe.tick - got["began"]) / TICKS
+    wants = values[0xa] - gone if values[0xa] else gone
+    say("the clock", "setting 0xa at %d s: %s" % (values[0xa], "counts down" if values[0xa] else "counts up"),
+        "%d s after %.1f s" % (got["clock"], gone), abs(got["clock"] - wants) <= CLOCK_SLACK)
+    ones = [i for i in alive if engine == JUGGERNAUT and got["juggernauts"] >> i & 1]
+    if engine == JUGGERNAUT:
+        say("juggernaut", "one of the players", "player%s %s" % ("" if len(ones) == 1 else "s", " ".join(str(i + 1) for i in ones)), ones)
+    if engine == TERRITORIES:
+        want = tuple(max(values[n], 1) * TICKS for n in (0x62, 0x63)) + (values[0x4a],)
+        say("territories", "settings 0x62 at %d s, 0x63 at %d s, 0x4a at %d" % (values[0x62], values[0x63], values[0x4a]),
+            "%d and %d ticks, %d" % got["territories"], got["territories"] == want)
+    if engine == KING:
+        say("the hill", "setting 0x28 at %d s" % values[0x28], "%d ticks left of it" % got["hill"][1],
+            0 < got["hill"][1] <= values[0x28] * TICKS if values[0x28] else True)
+    if engine == ODDBALL:
+        say("balls", "setting 0x2b at %d" % values[0x2b], "%d in the level" % len(got["things"]), len(got["things"]) == values[0x2b])
+    if engine in (CTF, ASSAULT):
+        number = 0x32 if engine == CTF else 0x3b
+        sides, there = set(shown), sorted(got["things"])
+        # (function_243a80: with 1 the flag is that of one side that plays, and the bombs those of all the others that do)
+        some = 1 if engine == CTF else len(sides) - 1
+        say("flags" if engine == CTF else "bombs", "setting 0x%x at %d: %s" % (number, values[number], (
+            "one for each side", "one side's" if engine == CTF else "one for each side but the first",
+            "one that is nobody's")[values[number]]),
+            "%d in the level, of side%s %s, with %d side%s playing" % (
+                len(there), "" if len(there) == 1 else "s", " ".join(map(str, there)) or "none", len(sides), "" if len(sides) == 1 else "s"),
+            there == [NEUTRAL] if values[number] == 2 else len(there) == some and set(there) <= sides if values[number] == 1 else
+            sides <= set(there) and NEUTRAL not in there)
+    if values[0x13] in SHIELDS:
+        shield = SHIELDS[values[0x13]]
+        # (function_1588b0: a juggernaut's own are 3 with setting 0x47, else no more than 1)
+        want = dict((i, (3.0 if values[0x47] else min(shield, 1.0)) if i in ones else shield) for i in alive)
+        want = dict((i, want[i] * HANDICAPS.get(players[i]["handicap"], 1.0)) for i in alive)
+        say("shields", "setting 0x13 at %d, handicaps %s: %s" % (values[0x13], " ".join(
+            str(players[i]["handicap"]) for i in sorted(alive)), " ".join("%g" % want[i] for i in sorted(alive))),
+            " ".join("%.2f" % alive[i][0] for i in sorted(alive)),
+            alive and all(abs(alive[i][0] - want[i]) < 0.02 or values[0x13] == 2 and alive[i][0] > 0.9 for i in alive))
+    huds = [block(probe.mem, probe.at(HUDS) + p["local"] * HUD_SIZE + HUD_SENSOR, 1) for i, p in sorted(players.items()) if i in alive]
+    # (a juggernaut has settings of its own for both: 0x49 and 0x48)
+    want = [bool(values[0x49] if i in ones else values[0x14]) for i in sorted(alive)]
+    say("motion sensor", " ".join("on" if w else "off" for w in want), " ".join("shown" if h and h[0] else "none" for h in huds),
+        huds and [bool(h and h[0]) for h in huds] == want)
+    want = [bool(values[0x48] if i in ones else values[0x15]) for i in sorted(alive)]
+    say("camouflage", " ".join("on" if w else "off" for w in want), " ".join("%.2f" % alive[i][1] for i in sorted(alive)),
+        alive and [alive[i][1] > 0.5 for i in sorted(alive)] == want)
+    say("grenades", "on" if values[0x58] else "off", " ".join("%d+%d" % tuple(a[2]) for a in alive.values()),
+        alive and all((sum(a[2]) > 0) == bool(values[0x58]) for a in alive.values()))
+    listed, places = level.listed(), level.places((WEAPON_PLACE, POWER_PLACE, GRENADE_PLACE))
+    hands, starts = [values[0x59], values[0x5e]], start_choices(ROOT)
+    if alive and listed and any(hands):
+        want = [listed[starts[v]] for v in hands if v in starts and starts[v] < len(listed)]
+        lacks, want = [v for v in hands if v in starts and starts[v] < len(listed) and listed[starts[v]] == NOTHING], [
+            t for t in want if t != NOTHING]        # (the rules' list has numbers without a weapon: such a hand stays empty)
+        shown = [a[3] for a in alive.values()]
+        most = 2 - hands.count(1)
+        say("starting weapons", "settings 0x59 at %d, 0x5e at %d%s" % (hands[0], hands[1], "".join(
+            " (the map's rules have no weapon %d)" % v for v in lacks)), "; ".join(
+            " ".join("number %d" % listed.index(t) if t in listed else "another" for t in a) or "none" for a in shown),
+            all(set(want) <= set(a) and len(a) <= most and all(t in listed for t in a) for a in shown))
+    guns = [p for p in places if p[0] == WEAPON_PLACE and p[2] and any(t in listed for t in p[2])]
+    if guns and listed:
+        value = values[0x53]
+        ways = range(2, 19) if value == 19 else [value]
+
+        def fits(way):
+            return [p for p in guns if p[3] is not None and p[3] not in [
+                listed[n] for n in (placed(choices, way, listed.index(t)) for t in p[2] if t in listed) if 0 <= n < len(listed)]]
+        wrong = min((fits(w) for w in ways), key=len)
+        empty = sum(p[3] is None for p in guns)
+        say("weapons on the map", "setting 0x53 at %d" % value, "%d places, %d kinds, %d empty%s" % (
+            len(guns), len(set(p[3] for p in guns) - {None}), empty, ", %d not as asked" % len(wrong) if wrong else ""),
+            not wrong and (empty == len(guns) if value == 1 else empty <= len(guns) // 3))
+        waits = [(measuring.waited(p[1], values[0x57]), p[4]) for p in guns if p[3] is None and p[4] != 1]
+        if waits:
+            tick = probe.tick - got["began"]
+            say("weapon respawn", "setting 0x57 at %d: %s" % (values[0x57], ", ".join(sorted(set(
+                "never" if s < 0 else "%d s" % s for s, _ in waits)))), "the waits now: %s" % " ".join(map(str, sorted(
+                    set(w for _, w in waits)))), all(w < 0 if s < 0 else min((w + tick / TICKS) % s, -(w + tick / TICKS) % s) <= 2
+                                                     for s, w in waits))
+    # (function_15a5b0: such a place goes by what it names, not by its kind, and other things than these always stand)
+    grenades, powers = level.extras()
+    lets = dict([(t, values[0x56]) for t in grenades] + [(t, on) for t, on in zip(powers, (
+        values[0x55], values[0x54] and values[0x13] != 1))])
+    for those, what in ((grenades, "grenades on the map"), (powers[1:], "overshields on the map"),
+                        (powers[:1], "camouflage on the map")):
+        named = [p for p in places if p[0] != WEAPON_PLACE and set(p[2]) & set(those)]
+        sure = [p for p in named if len(set(bool(lets.get(t, True)) for t in p[2])) == 1]
+        if named:
+            on, there = bool(lets[those[0]]), sum(p[3] is not None for p in sure)
+            say(what, "on" if on else "off", "%d of %d places full%s" % (
+                there, len(sure), ", %d more with other things in turn" % (len(named) - len(sure)) if len(named) > len(sure) else ""),
+                not sure or (there > len(sure) // 2 if on else there == 0))
+    return out
+
+
+# what the runner plays
+
+
+def feet(probe, pad=None):
+    """What each stick of a player's gamepad does (the probe's, or PAD), and what its profile asks for."""
+    m = measuring
+    slot = probe.at(m.SLOTS) + (probe.pad if pad is None else pad) * m.SLOT_SIZE
+    profile = m.read_profile(block(probe.mem, slot + m.PROFILE, m.PROFILE_SIZE))
+    wanted = m.wanted_preferences(profile)
+    names = m.AXES[wanted["sticks"]]
+    return dict((what, m.AXIS_STEPS[names.index(what)]) for what in names), wanted
+
+
+def dies(probe, times):
+    """The player at the step's gamepad throws grenades at its own feet until TIMES lives are gone, or its grenades are."""
+    rules, done, most = probe.rules, 0, probe.now + measuring.PROBE_MOST - 20
+
+    def dead():
+        return (probe.control() or (-1,))[0] == -1
+
+    def left():
+        got = read(probe.mem, probe.at)
+        units = [p["unit"] for i, p in (got or {"players": {}})["players"].items() if i == player_at(probe)]
+        carried = Level(probe).carried(units[0]) if units and units[0] != -1 else None
+        return sum(carried[2]) if carried else 0
+    while done < times and probe.now < most:
+        yield probe.until(lambda: not dead(), 1500)
+        yield probe.ticks(20)
+        axes, wanted = feet(probe)
+        throw = measuring.BUTTONS[wanted["actions"][6]]
+        me = player_at(probe)
+        if me is None:
+            yield probe.ticks(15)
+            continue
+        stick, down, lowest = axes["look"][0], 1 if wanted["inverted"] else -1, [0.0, probe.tick]
+
+        def settled():
+            if abs(probe.pitch() - lowest[0]) > 0.5:
+                lowest[:] = probe.pitch(), probe.tick
+            return dead() or lowest[0] < -60 and probe.tick - lowest[1] >= 15
+        # (straight down, as far as the view goes, and held there: one that is thrown ahead rolls away)
+        probe.pad_line("stick %s 0 %d" % (stick, down))
+        yield probe.until(settled, 400)
+        while not dead() and left() and probe.now < most:
+            probe.pad_line("down %s" % throw)
+            yield probe.ticks(3)
+            probe.pad_line("up %s" % throw)
+            yield probe.until(dead, 40)
+        probe.pad_line("stick %s 0 0" % stick)
+        yield probe.until(dead, 120)
+        if not dead():
+            break
+        done += 1
+        yield probe.ticks(4)
+        rules.suicide(me, probe.tick)
+    probe.said([("own deaths", "%d" % times, "%d" % done, done == times)])
+
+
+def player_at(probe, pad=None):
+    """The number of the player at a gamepad of this screen, or None."""
+    got = read(probe.mem, probe.at)
+    pad = probe.pad if pad is None else pad
+    return next((i for i, p in (got or {"players": {}})["players"].items() if p["local"] == pad), None)
+
+
+class Walker:
+    """Brings one gamepad's player to a place: straight on, and where that does not bring it nearer for two seconds, some
+    steps another way first."""
+
+    def __init__(self, probe, pad):
+        self.probe, self.pad, self.chance = probe, pad, random.Random(pad)
+        self.axes, wanted = feet(probe, pad)
+        self.jump, self.up = measuring.BUTTONS[wanted["actions"][0]], -1 if wanted["inverted"] else 1
+        self.best, self.since, self.turned, self.until, self.was = math.inf, probe.tick, 0.0, 0, None
+
+    def step(self, mine, there, near):
+        """One step from MINE to THERE, no nearer than NEAR; how far the view is off it, in degrees (None on another way)."""
+        tick, far = self.probe.tick, math.dist(mine, there)
+        if tick >= self.until and self.turned:
+            self.turned, self.best, self.since = 0.0, math.inf, tick
+        if far < self.best - 0.5 or far <= near:
+            self.best, self.since = far, tick
+        elif not self.turned and tick - self.since > 60:
+            self.turned, self.until = self.chance.choice((-1, 1)) * self.chance.uniform(40, 140), tick + self.chance.randint(40, 110)
+        control = self.probe.control(self.pad)
+        if control is None or control[0] == -1:
+            return None
+        yaw = math.atan2(there[1] - mine[1], there[0] - mine[0]) + math.radians(self.turned)
+        pitch = 0.0 if self.turned else math.degrees(math.atan2(there[2] - mine[2], math.dist(there[:2], mine[:2]) + 0.01))
+        off = measuring.turned(control[1], yaw)
+        # (a turn is as hard as the angle that is left, and no softer than the stick's dead zone lets through)
+        turn = self.push(-off / 45.0, 1.0, abs(off) > 4)
+        rise = pitch - measuring.turned(0.0, control[2])
+        tilt = self.push(rise / 30.0, 0.5, abs(rise) > 4) * self.up
+        walk = far > near and abs(off) < 50
+        self.probe.pad_line("stick %s %.2f %.2f" % (self.axes["turn"][0], turn, tilt), self.pad)
+        self.probe.pad_line("stick %s 0 %d" % (self.axes["ahead"][0], walk), self.pad)
+        if walk and self.was and math.dist(self.was, mine) < 0.05:
+            self.probe.pad_line("tap %s" % self.jump, self.pad)
+        self.was = mine
+        return None if self.turned else off
+
+    @staticmethod
+    def push(value, most, needed):
+        return math.copysign(max(0.4, min(most, abs(value))), value) if needed else 0.0
+
+    def stop(self):
+        for text in ("stick left 0 0", "stick right 0 0"):
+            self.probe.pad_line(text, self.pad)
+
+
+def kills(probe, times, spares=False, hits=False):
+    """The player at the step's gamepad goes to the nearest other player, one of another team if there is one, which comes
+    to meet it, and fires and strikes until TIMES lives of others are gone; with SPARES until it has fired for so many
+    seconds, which must do the other no harm, and with HITS until so many shots took something of the other's shields: a
+    shot takes 1.5 times as much of them with setting 0x68 and half as much with 0x69 (function_15dec0) as the run's first
+    one did."""
+    done, most, seen, walkers = 0, probe.now + measuring.PROBE_MOST - 20, {}, {}
+    fired, hurt, falls, whole, down = 0, False, [], {}, False
+    wanted = feet(probe)[1]
+    fire, melee = (measuring.BUTTONS[wanted["actions"][n]] for n in (7, 4))
+    began = read(probe.mem, probe.at)
+    began = began["players"][player_at(probe)]["score"] if began and player_at(probe) is not None else 0
+    while done < times and probe.now < most:
+        got, level, me = read(probe.mem, probe.at), Level(probe), player_at(probe)
+        if not got or me is None or got["going"] != 1:
+            if got and got["finish"]:
+                break
+            yield probe.ticks(10)
+            continue
+        fired += 4 / TICKS if down else 0
+        if spares and (hurt or fired >= times):
+            break
+        for i, p in got["players"].items():
+            if i != me and seen.get(i, -1) != -1 and p["unit"] == -1:
+                done += 1
+            seen[i] = p["unit"]
+        units = dict((i, level.carried(p["unit"])) for i, p in got["players"].items() if p["unit"] != -1)
+        side = got["players"][me]["team"]
+        others = [(math.dist(units[me][4], o[4]), i) for i, o in units.items() if i != me and o] if units.get(me) else []
+        others = [o for o in others if got["players"][o[1]]["team"] != side] or [
+            o for o in others if all(p["team"] == side for p in got["players"].values())]
+        if not others:
+            yield probe.ticks(6)
+            continue
+        far, who = min(others)
+        local, mine, there = got["players"][who]["local"], units[me][4], units[who][4]
+        hurt = hurt or level.harmed(got["players"][who]["unit"])
+        if hits:
+            shield = units[who][0]
+            if 0 < shield < whole.get(who, 0) - 0.005:
+                falls.append(whole[who] - shield)
+            whole[who] = shield
+            if len(falls) >= times:
+                break
+        for pad in (probe.pad, local):
+            if 0 <= pad < 4 and pad not in walkers:
+                walkers[pad] = Walker(probe, pad)
+        # (a shot that is counted, or must do no harm, is fired from close by: no hill or wall is between the two then)
+        close = hits or spares
+        off = walkers[probe.pad].step(mine, there, 1.6 if close else 0.9)
+        if local in walkers:
+            walkers[local].step(there, mine, 1.6 if close else 5.0)
+        shoot = off is not None and far < (2.8 if close else 7) and abs(off) < 12 and not (hits and down)      # (hits: one at a time)
+        if shoot != down:
+            probe.pad_line("%s %s" % ("down" if shoot else "up", fire))
+            down = shoot
+        if off is not None and far < 1.3 and abs(off) < 30 and not hits:
+            probe.pad_line("tap %s" % melee)
+        yield probe.ticks(2 if hits else 4)
+    for walker in walkers.values():
+        walker.stop()
+    probe.pad_line("up %s" % fire)
+    yield probe.ticks(5)
+    if got and me is not None and got["finish"]:        # (the last one may have ended the game)
+        done = max(done, got["players"][me]["score"] - began)
+    if hits:
+        values, _ = values_of({"bytes": read(probe.mem, probe.at)["variant"][measuring.ENGINE_AT:].hex()})
+        factor, one = (1.5 if values[0x68] else 1.0) * (0.5 if values[0x69] else 1.0), min(falls or [0])
+        first = probe.kept.setdefault("shot", one / factor)
+        probe.said([("a shot", "settings 0x68 at %d, 0x69 at %d: %g times the first one's" % (values[0x68], values[0x69], factor),
+                     "%.4f of the shields, %.2f times, the least of %d" % (one, one / (first or 1), len(falls)),
+                     len(falls) >= times and abs(one / (first or 1) - factor) < 0.06)])
+    elif spares:
+        probe.said([("friendly fire", "off: no harm in %d s of fire" % times, "%s in %.0f s" % (
+            "harm" if hurt or done else "none", fired), not hurt and not done and fired >= times)])
+    else:
+        probe.said([("kills", "%d" % times, "%d" % done, done >= times)])
+
+
+def fires(probe, seconds):
+    """The player at the step's gamepad fires for so many SECONDS, or until its weapon is loaded again; the rounds left
+    over then go down by those. A juggernaut's do as well with setting 0x46, but function_1008f0 answers with the most
+    its weapon takes, so it goes on until one is loaded with nothing left over."""
+    fire = measuring.BUTTONS[feet(probe)[1]["actions"][7]]
+    got, me, level = read(probe.mem, probe.at), player_at(probe), Level(probe)
+    unit = got["players"][me]["unit"]
+    values, engine = values_of({"bytes": got["variant"][measuring.ENGINE_AT:].hex()})
+    endless = engine == JUGGERNAUT and bool(got["juggernauts"] >> me & 1 and values[0x46])
+    seen = [level.rounds(unit)]
+    probe.pad_line("down %s" % fire)
+    end = probe.tick + seconds * TICKS
+    while probe.tick < end and not (len(seen) > 2 and seen[-1][1] > seen[-2][1] and not (endless and seen[-2][0])):
+        yield probe.ticks(3)
+        now = Level(probe).rounds(unit)
+        if now != seen[-1]:
+            seen.append(now)
+    probe.pad_line("up %s" % fire)
+    yield probe.ticks(5)
+    loads = sum(b[1] > a[1] for a, b in zip(seen, seen[1:]))
+    free = sum(b[1] > a[1] and not a[0] for a, b in zip(seen, seen[1:]))
+    probe.said([("ammunition", "setting 0x46 on, a juggernaut: loaded again with nothing left over" if endless else
+                 "no juggernaut with setting 0x46: what is loaded comes from what is left over",
+                 "%d left over and %d loaded, %d and %d after %d reload%s" % (seen[0] + seen[-1] + (loads, "" if loads == 1 else "s")),
+                 free if endless else loads and seen[-1][0] < seen[0][0])])
+
+
+def runs(probe, seconds):
+    """The player at the step's gamepad runs ahead for so many SECONDS, turning where a wall holds it. The quickest third
+    of a second counts: a juggernaut's is 0.75, 1 or 1.5 times (setting 0x60) that of the run's first player of all, who
+    is none."""
+    axes, _ = feet(probe)
+    got, me, best = read(probe.mem, probe.at), player_at(probe), 0.0
+    unit, end = got["players"][me]["unit"], probe.tick + seconds * TICKS
+    values, engine = values_of({"bytes": got["variant"][measuring.ENGINE_AT:].hex()})
+    quick = JUGGERNAUT_SPEEDS[values[0x60]] if engine == JUGGERNAUT and got["juggernauts"] >> me & 1 else 1.0
+    probe.pad_line("stick %s 0 1" % axes["ahead"][0])
+    turning = False
+    while probe.tick < end:
+        before, tick = Level(probe).carried(unit), probe.tick
+        yield probe.ticks(10)
+        after = Level(probe).carried(unit)
+        if not before or not after:
+            break
+        speed = math.dist(before[4][:2], after[4][:2]) * TICKS / (probe.tick - tick)
+        best = max(best, speed)
+        if (speed < 0.5 * best or speed < 0.5) != turning:
+            turning = not turning
+            probe.pad_line("stick %s %d 0" % (axes["turn"][0], turning))
+    for text in ("stick left 0 0", "stick right 0 0"):
+        probe.pad_line(text)
+    yield probe.ticks(5)
+    first = probe.kept.setdefault("speed", best / quick)
+    probe.said([("speed", "%g times the first one's" % quick, "%.2f a second, %.2f times" % (best, best / (first or 1)),
+                 best > 0.5 and abs(best / (first or 1) - quick) < 0.12)])
+
+
+def grown(probe):
+    """Whether a juggernaut has the shields and the camouflage its settings give it: both come up over some seconds."""
+    got = read(probe.mem, probe.at)
+    values, engine = values_of({"bytes": got["variant"][measuring.ENGINE_AT:].hex()}) if got else ({}, None)
+    if engine != JUGGERNAUT:
+        return True
+    ones = [Level(probe).carried(p["unit"]) for i, p in got["players"].items() if p["unit"] != -1 and got["juggernauts"] >> i & 1]
+    return any(ones) and all(a[0] > 2.99 or not values[0x47] for a in ones if a) and all(
+        a[1] > 0.5 or not values[0x48] for a in ones if a)
+
+
+def near(got, seconds):
+    """Whether a round goes on and has no more than SECONDS left."""
+    return bool(got) and got["going"] == 1 and got["clock"] <= seconds
+
+
+def steps(probe, name):
+    """The measurement NAME asks for, as settings.Probe plays one: a generator of waits."""
+    what, asked = name.split(" ", 1)
+    if what == "page":
+        most = probe.now + 4
+        yield lambda: str(probe.page()) == asked or probe.now > most
+        page = probe.page()
+        probe.said([("results", "page %s" % asked, "page %s" % page, str(page) == asked)])
+    elif what == "campaign":
+        yield from campaign_steps(probe, asked)
+    else:
+        verb, which = asked.split()
+        if verb == "ends":
+            yield lambda: True
+            game, page = probe.rules.games[-1] if probe.rules.games else None, probe.page()
+            first = 1 if game and has_teams(*values_of(game)) else 2
+            probe.said(judge_end(game, which) + [("results", "open on page %d" % first, "page %s" % page, page == first)], game=game)
+        elif verb == "holds":
+            yield lambda: any(p["unit"] != -1 for p in (read(probe.mem, probe.at) or {"players": {}})["players"].values())
+            yield probe.ticks(30)
+            most = probe.now + 10
+            yield lambda: grown(probe) or probe.now > most
+            got = read(probe.mem, probe.at)
+            puts = [r for r in probe.results if r.get("what") in ("puts", "kept") and r["variant"] == which]
+            now = {"what": "plays", "variant": which, "bytes": got["variant"][measuring.ENGINE_AT:].hex()}
+            probe.said((measuring.judge_variant(now, puts) if puts else []) + judge_level(probe, got, weapon_choices(ROOT)))
+        elif which == "over":
+            most = probe.now + 60
+
+            def over():
+                got = read(probe.mem, probe.at)
+                return got is None or got["finish"]
+            yield lambda: over() or probe.now > most
+            yield lambda at=probe.now: probe.now > at + 3        # (its last pictures, with the dialog over them)
+            probe.said([("the game", "over", "over" if over() else "it goes on", over())])
+        elif verb == "near":
+            yield lambda: near(read(probe.mem, probe.at), int(which))
+            got = read(probe.mem, probe.at)
+            probe.said([("the clock", "%s s left or less" % which, "%s s" % (got and got["clock"]), near(got, int(which)))])
+        else:
+            yield from kills(probe, int(which), verb == "spares", verb == "hits") if verb in ("spares", "hits") else \
+                {"dies": dies, "kills": kills, "fires": fires, "runs": runs}[verb](probe, int(which))
+
+
+def results_page(mem, screen):
+    """Which of its six pages the results SCREEN (its address) shows, or None."""
+    at = word(mem, screen + PAGE_AT)
+    return next((i + 1 for i, page in enumerate(PAGES) if at == screen + page), None) if at else None
+
+
+# the campaign
+
+
+def campaign_state(mem, address):
+    """(the level's name as a number, the difficulty, whether a save is there, the save's tick), or None outside a campaign."""
+    options, store = word(mem, address(OPTIONS)), address(STORE)
+    if not options or word(mem, options + STATE_AT) != CAMPAIGN:
+        return None
+    name, difficulty = block(mem, options + MAP_NAME, 64), block(mem, options + DIFFICULTY, 2)
+    saved, at = block(mem, store and store + STORE_SAVED, 1), block(mem, store and store + STORE_TIME, 4)
+    if None in (name, difficulty, saved, at):
+        return None
+    return zlib.crc32(name.split(b"\0")[0]), struct.unpack("<h", difficulty)[0], bool(saved[0]), struct.unpack("<i", at)[0]
+
+
+def saved_at(state):
+    """The tick of the level's last save, 0 without one."""
+    return state[3] if state[2] else 0
+
+
+def subtitles(probe):
+    """{campaign subtitles}: a scene's spoken lines are drawn, or not, as the players' profiles say (function_13cbf0)."""
+    m, asked = measuring, []
+    for pad in range(4):
+        raw = block(probe.mem, probe.at(m.SLOTS) + pad * m.SLOT_SIZE, m.PROFILE + m.PROFILE_SIZE)
+        if raw and raw[0] & 0x10:              # (signed in)
+            asked.append(m.read_profile(raw[m.PROFILE:])["subtitles"])
+    language = word(probe.mem, probe.at(m.LANGUAGE))
+    spoken = word(probe.mem, (word(probe.mem, probe.at(m.MAP_GLOBALS)) or 0) + m.MAP_LANGUAGE)
+    wanted = 1 in asked or 0 in asked and language != (spoken if spoken is not None and spoken < 9 else 0)
+    lines, drawn, most = {}, 0, probe.now + 120
+    while probe.now < most and (len(lines) < 3 or sum(lines.values()) < 40):
+        yield lambda: True
+        line = word(probe.mem, (word(probe.mem, probe.at(LINE)) or 0) + LINE_AT)
+        if line:
+            lines[line] = lines.get(line, 0) + 1
+            raw = block(probe.mem, probe.at(TEXT), TEXT_SIZE)
+            font, _, _, side = struct.unpack_from("<4i", raw)
+            drawn += (font, side) == (9, 2) and math.dist(struct.unpack_from("<4f", raw, 16)[1:], LINE_COLOUR) < 0.02
+    looks = sum(lines.values())
+    probe.said([("subtitles", "the profiles' setting at %s: %s" % (" and ".join(map(str, asked)), "shown" if wanted else "not shown"),
+                 "%d lines spoken, drawn in %d of %d looks" % (len(lines), drawn, looks),
+                 bool(lines) and (drawn > looks // 2 if wanted else drawn == 0))])
+
+
+def campaign_steps(probe, asked):
+    """{campaign plays N}: a level runs at difficulty N (0 to 3), and is remembered. {campaign skips}: A is pressed until
+    the scene is left out: the level stands where it was before the scene, or another level runs. {campaign subtitles}: a
+    scene's spoken lines are drawn, or not, as the profiles say. {campaign walk}: the player walks for a while. {campaign
+    saved}: waits until the time has gone on past the level's last save, or without one past its beginning, and remembers
+    both. {campaign reverted}: the level stands at that save again. {campaign restarted}: it began again. {campaign
+    resumed}: the level that was left goes on from what was kept."""
+    what, _, which = asked.partition(" ")
+    kept = probe.kept
+    if what == "skips":
+        # (A puts the level back to the save its script made as the scene began, and the script then leaves the scene out;
+        # a level that is one scene gives way to the next, once that is copied: function_14b560's part on the skip, 0x163b60)
+        began, least, most, quiet, ran = probe.tick, probe.tick, probe.now + 230, None, False
+
+        def another():
+            state = campaign_state(probe.mem, probe.at)
+            return state is not None and state[0] != kept.get("map")
+
+        def scene():
+            raw = block(probe.mem, (word(probe.mem, probe.at(LINE)) or 0) + SCENE_AT, 1)
+            return bool(raw and raw[0])
+        while not another() and probe.now < most and (quiet is None or probe.now < quiet + 3):
+            if scene():
+                ran, quiet = True, None
+                probe.pad_line("tap a-button")
+            elif quiet is None:
+                quiet = probe.now
+            yield lambda at=probe.now: another() or probe.now > at + (2 if quiet is None else 0.2)
+            least = min(least, probe.tick if probe.tick is not None else least)
+        gone = another()
+        probe.said([("the opening scene", "A goes past it", "asked from tick %s; %s, at tick %s" % (
+            began, "another level runs" if gone else "no scene ran" if not ran else "the scene still runs" if quiet is None
+            else "the same level goes on without it", probe.tick), gone or ran and quiet is not None and least < began)])
+        return
+    if what == "subtitles":
+        yield from subtitles(probe)
+        return
+    state = campaign_state(probe.mem, probe.at)
+    if what in ("plays", "saved", "walk"):
+        most = probe.now + 200
+        yield lambda: campaign_state(probe.mem, probe.at) is not None and probe.tick is not None or probe.now > most
+        if what == "walk":
+            axes, _ = feet(probe)
+            probe.pad_line("stick %s 0 1" % axes["ahead"][0])
+            yield probe.ticks(60)
+            probe.pad_line("stick %s 0 0" % axes["ahead"][0])
+            yield probe.ticks(5)
+        if what == "saved":
+            # (function_123e20 made one, or the level is without one: then what counts is its beginning)
+            yield lambda: probe.tick > saved_at(campaign_state(probe.mem, probe.at)) + 150 or probe.now > most
+        state = campaign_state(probe.mem, probe.at)
+        kept.update(map=state[0], difficulty=state[1], save=saved_at(state), tick=probe.tick, saved=state[2])
+        if what == "plays":
+            probe.said([("difficulty", which, str(state[1]), str(state[1]) == which)])
+        elif what == "saved":
+            probe.said([("the time", "five seconds past the last save", "tick %d, %s" % (
+                probe.tick, "a save at %d" % state[3] if state[2] else "no save yet in this level"), probe.tick > saved_at(state) + 150)])
+        else:
+            probe.said([("a walk", "the time goes on", "tick %d" % probe.tick, True)])
+        return
+    yield lambda: probe.tick is not None and campaign_state(probe.mem, probe.at) is not None
+    state = campaign_state(probe.mem, probe.at)
+    same = state[0] == kept.get("map") and state[1] == kept.get("difficulty")
+    shows = "tick %d, %s, %s level and difficulty; before it tick %s and %s" % (
+        probe.tick, "a save at %d" % state[3] if state[2] else "no save", "the same" if same else "ANOTHER", kept.get("tick"),
+        "a save at %s" % kept.get("save") if kept.get("saved") else "no save")
+    # (function_123f60 begins a level without a save again; function_1241b0 keeps the save, or without one the moment of
+    # the pause, some ticks after the look that asked for it, and function_1240b0 makes a save as it loads that)
+    room, slack = 30 * TICKS, 3 * TICKS
+    back = kept.get("save", 0) if kept.get("saved") else kept.get("tick", 0) if what == "resumed" else 0
+    wants = {"reverted": "the level as its last save has it" if kept.get("saved") else "no save yet: the level from its beginning",
+             "resumed": "the level as its last save has it" if kept.get("saved") else "no save yet: the level as it was left",
+             "restarted": "the level from its beginning"}[what]
+    right = {"reverted": lambda: back <= probe.tick < back + room and (not kept.get("saved") or state[3] == back),
+             "resumed": lambda: state[2] and back <= state[3] <= back + (0 if kept.get("saved") else slack) and
+             state[3] <= probe.tick < state[3] + room,
+             "restarted": lambda: probe.tick < room}[what]
+    probe.said([(what, wants, shows, same and right())])

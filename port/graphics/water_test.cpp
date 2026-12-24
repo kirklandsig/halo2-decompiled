@@ -8,11 +8,14 @@
 
    Part one: rectangles with one pair all over and one place all over, the
    pixel worked out here by the rule alone: every way the four parts can be
-   signed, on the same bytes, and each of the three stages. Part two:
+   signed, on the same bytes, and each of the three stages; then the same
+   with a compressed texture and with one of whole colours in the pair's
+   place (the game draws its water so while a level is new). Part two:
    random draws (slanted, with a q of their own, three levels, any filter
-   and address mode, a stage fed by stage 0 or by another of mode 6), a
-   frame of them after another; test.py runs them on the backend with its
-   check, which holds each frame against the software path's. */
+   and address mode, a stage fed by stage 0 or by another of mode 6; every
+   fourth with the compressed texture), a frame of them after another;
+   test.py runs them on the backend with its check, which holds each frame
+   against the software path's. */
 
 #include "test.h"
 
@@ -183,7 +186,7 @@ static DWORD swizzled(DWORD x, DWORD y, DWORD side)
 	return offset;
 }
 
-static D3DTexture *pairs_flat, *pairs[2], *colors[3];
+static D3DTexture *pairs_flat, *pairs[2], *colors[3], *blocks_flat, *words_flat, *blocks;
 
 /* the texel of a colour texture's level 0 at a column and a row, for each
    stage its own */
@@ -197,6 +200,16 @@ static void fill_textures(void)
 	D3DLOCKED_RECT locked;
 	seed = 0x2545f491u;
 	pairs_flat = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, (D3DFORMAT)0x28, D3DRTYPE_TEXTURE);
+	blocks_flat = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, (D3DFORMAT)0x0c, D3DRTYPE_TEXTURE);
+	words_flat = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
+	blocks = D3DDevice_CreateTexture2(SIDE, SIDE, 1, LEVELS, 0, (D3DFORMAT)0x0c, D3DRTYPE_TEXTURE);
+	for (int level = 0; level < LEVELS; level++)
+	{
+		D3DTexture_LockRect(blocks, level, &locked, NULL, 0);
+		for (int i = 0; i < (SIDE >> level) * (SIDE >> level) / 8; i++)
+			((DWORD *)locked.pBits)[i] = next();
+		D3DTexture_UnlockRect(blocks, level);
+	}
 	for (int i = 0; i < 2; i++)
 	{
 		pairs[i] = D3DDevice_CreateTexture2(SIDE, SIDE, 1, i ? 1 : LEVELS, 0, (D3DFORMAT)(i ? 0x17 : 0x28), D3DRTYPE_TEXTURE);
@@ -225,11 +238,12 @@ static void fill_textures(void)
 }
 
 /* the pair's part as the rule has it: a byte over 255, or a signed one
-   over 127 and no less than -1 */
+   over 127.5, and the push it gives times 255 / 256 (a signed byte's push
+   is the byte over 128) */
 static double part_of(DWORD byte, bool is_signed)
 {
 	int value = byte > 127 ? (int)byte - 256 : (int)byte;
-	return !is_signed ? byte / 255.0 : value < -127 ? -1.0 : value / 127.0;
+	return (!is_signed ? byte / 255.0 : value / 127.5) * 255.0 / 256.0;
 }
 
 static long wrapped(double place)
@@ -241,22 +255,41 @@ static long wrapped(double place)
 	return texel & (SIDE - 1);
 }
 
+/* stage 0's texture in part one */
+enum { PAIR, BLOCKS, WORDS };
+
 /* part one, a rectangle on `stage`: 1 right, 0 wrong */
-static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD is_signed)
+static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD is_signed, int kind)
 {
 	/* the pair's low byte (its blue, the first part) and its high one (its
 	   green, the second) */
 	static BYTE const lows[5] = { 200, 64, 127, 128, 3 }, highs[5] = { 33, 250, 129, 90, 255 };
-	DWORD const low = lows[number % 5], high = highs[number % 5];
+	DWORD low = lows[number % 5], high = highs[number % 5];
+	D3DTexture *texture = kind == BLOCKS ? blocks_flat : kind == WORDS ? words_flat : pairs_flat;
 	float const s = 0.3f + 0.05f * number, t = 0.7f - 0.03f * number, m[4] = { 0.31f, -0.17f, 0.23f, 0.41f };
-	double const a = part_of(low, (is_signed & 8) != 0), b = part_of(high, (is_signed & 4) != 0);
 	corner_of corners[4];
 	D3DLOCKED_RECT locked;
-	D3DTexture_LockRect(pairs_flat, 0, &locked, NULL, 0);
-	for (int i = 0; i < SIDE * SIDE; i++)
-		((WORD *)locked.pBits)[i] = (WORD)(high << 8 | low);
-	D3DTexture_UnlockRect(pairs_flat, 0);
-	D3DDevice_SetTexture(0, pairs_flat);
+	D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
+	if (kind == BLOCKS)
+	{
+		/* every block the one colour twice, 5 bits of blue and 6 of
+		   green, and each part the byte those stand for */
+		for (int i = 0; i < SIDE * SIDE / 16; i++)
+		{
+			((DWORD *)locked.pBits)[2 * i] = (high >> 2 << 5 | low >> 3) * 0x10001u;
+			((DWORD *)locked.pBits)[2 * i + 1] = 0;
+		}
+		low = low >> 3 << 3 | low >> 5;
+		high = high >> 2 << 2 | high >> 6;
+	}
+	for (int i = 0; i < SIDE * SIDE && kind != BLOCKS; i++)
+		if (kind == WORDS)
+			((DWORD *)locked.pBits)[i] = 0x80550000u | high << 8 | low;
+		else
+			((WORD *)locked.pBits)[i] = (WORD)(high << 8 | low);
+	D3DTexture_UnlockRect(texture, 0);
+	double const a = part_of(low, (is_signed & 8) != 0), b = part_of(high, (is_signed & 4) != 0);
+	D3DDevice_SetTexture(0, texture);
 	D3DDevice_SetTexture(stage, colors[stage - 1]);
 	for (DWORD i = 0; i < 4; i++)
 		sampler_states(i, D3DTEXF_POINT, D3DTEXF_NONE, 1, 1);
@@ -285,8 +318,8 @@ static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD is_signed)
 	D3DSurface_UnlockRect(back);
 	DWORD const wanted = color_texel(stage, wrapped(s + m[0] * a + m[2] * b), wrapped(t + m[1] * a + m[3] * b));
 	if (((pixel ^ wanted) & 0xffffff) != 0)
-		printf("rule %lu: stage %lu, signed %lx: %08lx, not %08lx\n", (unsigned long)number, (unsigned long)stage,
-			(unsigned long)is_signed, (unsigned long)pixel, (unsigned long)wanted);
+		printf("rule %lu: stage %lu, texture %d, signed %lx: %08lx, not %08lx\n", (unsigned long)number,
+			(unsigned long)stage, kind, (unsigned long)is_signed, (unsigned long)pixel, (unsigned long)wanted);
 	return ((pixel ^ wanted) & 0xffffff) == 0;
 }
 
@@ -301,7 +334,7 @@ static void random_draw(void)
 	do
 		shown = 1 + next() % 3;
 	while (!(stages & (1u << shown)));
-	D3DDevice_SetTexture(0, pairs[flat]);
+	D3DDevice_SetTexture(0, !flat && next() % 2 ? blocks : pairs[flat]);
 	for (DWORD stage = 0; stage < 4; stage++)
 	{
 		DWORD const filter = next() % 2 ? D3DTEXF_LINEAR : D3DTEXF_POINT;
@@ -354,7 +387,7 @@ int main()
 	D3DVIEWPORT8 viewport = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
 	void *device = NULL;
 	D3DSurface *back = NULL, *depth = NULL;
-	int right[3] = { 0, 0, 0 };
+	int right[3] = { 0, 0, 0 }, others[2] = { 0, 0 };
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
 		(D3DDevice **)&device);
 	if (!device)
@@ -376,12 +409,19 @@ int main()
 	D3DDevice_SetViewport(&viewport);
 	for (DWORD is_signed = 0; is_signed < 16; is_signed++)
 		for (DWORD stage = 1; stage < 4; stage++)
-			right[stage - 1] += by_rule(back, is_signed, stage, is_signed);
+		{
+			right[stage - 1] += by_rule(back, is_signed, stage, is_signed, PAIR);
+			others[0] += by_rule(back, is_signed, stage, is_signed, BLOCKS);
+			others[1] += by_rule(back, is_signed, stage, is_signed, WORDS);
+		}
 	D3DDevice_Swap(0);
 	D3DResource_Release(back);
 	for (int stage = 0; stage < 3; stage++)
 		TEST_CHECK("water", stage == 0 ? "stage 1 reads its texture at the place the rule gives, for each of the 16 ways the "
 			"pair's four parts can be signed" : stage == 1 ? "stage 2 likewise" : "stage 3 likewise", right[stage] == 16);
+	TEST_CHECK("water", "the same on the three stages with a compressed texture in the pair's place: the colour sign holds "
+		"for it too", others[0] == 48);
+	TEST_CHECK("water", "and with a texture of whole colours", others[1] == 48);
 	for (int frame = 0; frame < FRAMES; frame++)
 	{
 		DWORD sum;

@@ -2,8 +2,9 @@
    the game's socket calls carried out on the host's sockets, with
    the port's header in front of each datagram; the port's network
    settings (the host address, from the environment or the host's
-   interfaces, the port base, and where a broadcast goes: the broadcast
-   address and the other copies' bases); a worse link than the host's own,
+   interfaces, the machine's name, the port base, and where a broadcast
+   goes: each card's broadcast address, or the addresses the settings name,
+   and the other copies' bases); a worse link than the host's own,
    for tests (PORT_ONLINE_LAG); the host's random source for
    keys; and the headset the voice engine talks and listens through (the
    scripted one: frames with numbers in them; voice_sound.c is the one
@@ -43,6 +44,7 @@
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <netinet/in.h>
+#include <netpacket/packet.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/types.h>
@@ -437,10 +439,9 @@ int port_net_host_is_datagram(int s)
 
 /* ---- the interfaces ---- */
 
-/* the address the system would send from to a far host: a datagram socket
-   pointed at 192.0.2.1 (set aside for documents; pointing it sends
-   nothing) is given one. 0, or -1 when there is no way there */
-static int port_net_way_out(unsigned char *address)
+/* a datagram socket pointed at 192.0.2.1 (set aside for documents;
+   pointing it sends nothing) is given the address */
+int port_net_host_way_out(unsigned char *address)
 {
 	static const unsigned char far_address[4] = { 192, 0, 2, 1 };
 	struct sockaddr_in host;
@@ -473,66 +474,46 @@ static const unsigned char *port_net_interface(const struct ifaddrs *entry)
 	return (const unsigned char *)&((const struct sockaddr_in *)entry->ifa_addr)->sin_addr;
 }
 
-int port_net_host_scan(unsigned char *address)
+int port_net_host_cards(struct port_net_card *cards, int room)
 {
 	struct ifaddrs *list, *entry;
-	unsigned char way_out[4];
-	int best = 0, has_way_out = !port_net_way_out(way_out);
+	int count = 0;
 	if (getifaddrs(&list))
 		return -1;
-	for (entry = list; entry; entry = entry->ifa_next)
+	for (entry = list; entry && count < room; entry = entry->ifa_next)
 	{
 		const unsigned char *own = port_net_interface(entry);
-		int worth;
 		if (!own)
 			continue;
-		worth = port_net_interface_worth(own, (entry->ifa_flags & IFF_BROADCAST) != 0,
-			has_way_out && !memcmp(own, way_out, 4));
-		if (worth > best)
-		{
-			best = worth;
-			memcpy(address, own, 4);
-		}
+		memset(&cards[count], 0, sizeof(cards[count]));
+		memcpy(cards[count].address, own, 4);
+		if (entry->ifa_netmask && entry->ifa_netmask->sa_family == AF_INET)
+			memcpy(cards[count].mask, &((const struct sockaddr_in *)entry->ifa_netmask)->sin_addr, 4);
+		port_net_card_broadcast(&cards[count++], (entry->ifa_flags & IFF_BROADCAST) != 0);
 	}
 	freeifaddrs(list);
-	return best ? 0 : -1;
+	return count;
 }
 
-int port_net_host_holds(const unsigned char *address)
+int port_net_host_hardware(unsigned char *addresses, int room)
 {
-	struct ifaddrs *list, *entry;
-	int holds = 0;
+	struct ifaddrs *list, *entry, *other;
+	int count = 0;
 	if (getifaddrs(&list))
 		return 0;
-	for (entry = list; entry && !holds; entry = entry->ifa_next)
+	/* the hardware address is in an entry of its own, with the card's name */
+	for (entry = list; entry && count < room; entry = entry->ifa_next)
 	{
-		const unsigned char *own = port_net_interface(entry);
-		holds = own && !memcmp(own, address, 4);
+		const struct sockaddr_ll *hardware = (const struct sockaddr_ll *)entry->ifa_addr;
+		if (!hardware || hardware->sll_family != AF_PACKET || hardware->sll_halen != 6)
+			continue;
+		for (other = list; other && !(port_net_interface(other) && !strcmp(other->ifa_name, entry->ifa_name)); other = other->ifa_next)
+			;
+		if (other)
+			memcpy(addresses + 6 * count++, hardware->sll_addr, 6);
 	}
 	freeifaddrs(list);
-	return holds;
-}
-
-/* the broadcast address of the interface that holds address, or
-   255.255.255.255 when no interface does or it has none */
-void port_net_host_broadcast_of(const unsigned char *address, unsigned char *broadcast)
-{
-	struct ifaddrs *list, *entry;
-	memset(broadcast, 0xff, 4);
-	if (getifaddrs(&list))
-		return;
-	for (entry = list; entry; entry = entry->ifa_next)
-	{
-		if (!entry->ifa_addr || entry->ifa_addr->sa_family != AF_INET)
-			continue;
-		if (memcmp(&((const struct sockaddr_in *)entry->ifa_addr)->sin_addr, address, 4))
-			continue;
-		if ((entry->ifa_flags & IFF_BROADCAST) && entry->ifa_broadaddr &&
-			entry->ifa_broadaddr->sa_family == AF_INET)
-			memcpy(broadcast, &((const struct sockaddr_in *)entry->ifa_broadaddr)->sin_addr, 4);
-		break;
-	}
-	freeifaddrs(list);
+	return count;
 }
 
 int port_net_host_ipv4(const char *text, unsigned char *address)
@@ -850,28 +831,40 @@ static int port_net_address_given;        /* PORT_ONLINE_ADDRESS was set */
 static int port_net_address_found;
 static unsigned char port_net_address_bytes[4];
 static unsigned int port_net_base = PORT_NET_PORT_BASE_DEFAULT;
+static int port_net_base_own_choice;      /* PORT_ONLINE_PORT_BASE was not set */
 static struct timespec port_net_scanned;
 static int port_net_address_missed;       /* no interface held it at the last look */
 static time_t port_net_address_missed_time;   /* and at none since this one */
 static int port_net_address_kept;         /* port_net_keep's */
-static int port_net_broadcast_given;      /* PORT_ONLINE_BROADCAST was set and read */
-static unsigned char port_net_broadcast_bytes[4];
+static int port_net_named_count;          /* the addresses of PORT_ONLINE_BROADCAST */
+static unsigned char port_net_named[PORT_NET_NAMED_MAX][4];
 static unsigned int port_net_link_bases[PORT_NET_LINK_BASES_MAX];
 static int port_net_link_base_count;      /* the other copies' bases (PORT_ONLINE_LINK_BASES) */
-static unsigned char port_net_interface_host[4];       /* the host address the next two are for */
-static unsigned char port_net_interface_broadcast[4];
-static struct timespec port_net_interface_looked;
 
 /* PORT_ONLINE_BROADCAST and PORT_ONLINE_LINK_BASES (online_host.h); a
    value that does not read whole is left out */
 static void port_net_read_broadcast_settings(void)
 {
-	const char *text = getenv("PORT_ONLINE_BROADCAST");
+	const char *names = getenv("PORT_ONLINE_BROADCAST");
 	const char *list = getenv("PORT_ONLINE_LINK_BASES");
-	unsigned char parsed[4];
-	port_net_broadcast_given = text && *text && port_net_host_ipv4(text, parsed);
-	if (port_net_broadcast_given)
-		memcpy(port_net_broadcast_bytes, parsed, 4);
+	port_net_named_count = 0;
+	while (names && *names && port_net_named_count < PORT_NET_NAMED_MAX)
+	{
+		/* one entry; its blanks go, and one too long to be an address
+		   does not read */
+		char text[17];
+		size_t length = 0;
+		for (; *names && *names != ','; names++)
+		{
+			if (*names != ' ' && length < sizeof(text) - 1)
+				text[length++] = *names;
+		}
+		text[length] = 0;
+		if (length && length < sizeof(text) - 1 && port_net_host_ipv4(text, port_net_named[port_net_named_count]))
+			port_net_named_count++;
+		if (*names)
+			names++;
+	}
 	port_net_link_base_count = 0;
 	while (list && *list && port_net_link_base_count < PORT_NET_LINK_BASES_MAX)
 	{
@@ -883,8 +876,218 @@ static void port_net_read_broadcast_settings(void)
 			end++;
 		list = *end ? end + 1 : end;
 	}
-	memset(port_net_interface_host, 0, sizeof(port_net_interface_host));
 }
+
+/* ---- the machine's cards ---- */
+
+static struct port_net_card port_net_cards[PORT_NET_CARDS_MAX];
+static int port_net_card_count = -1;      /* -1: the host did not say, or was not asked yet */
+static struct timespec port_net_cards_looked;
+
+static void port_net_look_at_cards(void)
+{
+	port_net_card_count = port_net_host_cards(port_net_cards, PORT_NET_CARDS_MAX);
+	clock_gettime(CLOCK_MONOTONIC, &port_net_cards_looked);
+}
+
+/* what is asked for every datagram looks at the host's cards once a second */
+static void port_net_know_cards(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	if (port_net_card_count < 0 || now.tv_sec != port_net_cards_looked.tv_sec)
+		port_net_look_at_cards();
+}
+
+static int port_net_is_zero(const unsigned char *address)
+{
+	return !(address[0] | address[1] | address[2] | address[3]);
+}
+
+void port_net_card_broadcast(struct port_net_card *card, int broadcasts)
+{
+	int k;
+	for (k = 0; k < 4; k++)
+		card->broadcast[k] = broadcasts ? (unsigned char)(card->address[k] | ~card->mask[k]) : 0;
+	/* a network of one or two machines has no such address, and without a
+	   mask there is nothing to work one out from */
+	if (port_net_is_zero(card->mask) || card->mask[3] >= 254)
+		memset(card->broadcast, 0, 4);
+}
+
+int port_net_host_scan(unsigned char *address)
+{
+	unsigned char way_out[4];
+	int i, best = 0, has_way_out;
+	port_net_look_at_cards();
+	has_way_out = port_net_card_count > 0 && !port_net_host_way_out(way_out);
+	for (i = 0; i < port_net_card_count; i++)
+	{
+		const struct port_net_card *card = &port_net_cards[i];
+		int worth = port_net_interface_worth(card->address, !port_net_is_zero(card->broadcast),
+			has_way_out && !memcmp(card->address, way_out, 4));
+		if (worth > best)
+		{
+			best = worth;
+			memcpy(address, card->address, 4);
+		}
+	}
+	return best ? 0 : -1;
+}
+
+/* the card that holds address, as they were at the last look, or NULL */
+static const struct port_net_card *port_net_card_of(const unsigned char *address)
+{
+	int i;
+	for (i = 0; i < port_net_card_count; i++)
+	{
+		if (!memcmp(port_net_cards[i].address, address, 4))
+			return &port_net_cards[i];
+	}
+	return NULL;
+}
+
+int port_net_host_holds(const unsigned char *address)
+{
+	port_net_look_at_cards();
+	return port_net_card_of(address) != NULL;
+}
+
+void port_net_host_broadcast_of(const unsigned char *address, unsigned char *broadcast)
+{
+	const struct port_net_card *card;
+	port_net_look_at_cards();
+	card = port_net_card_of(address);
+	memset(broadcast, 0xff, 4);
+	if (card && !port_net_is_zero(card->broadcast))
+		memcpy(broadcast, card->broadcast, 4);
+}
+
+/* ---- the machine's name and its other addresses ---- */
+
+static unsigned char port_net_name[PORT_NET_NAME];
+static unsigned char port_net_others[PORT_NET_OTHERS * 4];
+
+/* the PC's own part of the name, the same for the whole run: the sum of
+   a hash of each card's hardware address, so that their order does not
+   count */
+static unsigned long long port_net_hardware_sum(void)
+{
+	static unsigned long long sum;
+	unsigned char addresses[PORT_NET_CARDS_MAX * 6];
+	int i, k, count;
+	if (sum)
+		return sum;
+	count = port_net_host_hardware(addresses, PORT_NET_CARDS_MAX);
+	for (i = 0; i < count; i++)
+	{
+		unsigned long long hash = 0xcbf29ce484222325ull;
+		for (k = 0; k < 6; k++)
+			hash = (hash ^ addresses[i * 6 + k]) * 0x100000001b3ull;
+		sum += hash;
+	}
+	if (!sum && port_net_random(&sum, sizeof(sum)))
+		sum = (unsigned long long)port_net_host_process() << 32 | port_net_milliseconds();
+	return sum ? sum : (sum = 1);
+}
+
+/* an address was taken: the name and the others that go with it */
+static void port_net_take_address(void)
+{
+	int i, count = 0;
+	memset(port_net_name, 0, sizeof(port_net_name));
+	memset(port_net_others, 0, sizeof(port_net_others));
+	if (!port_net_address_found)
+		return;
+	if (port_net_address_given)
+	{
+		memcpy(port_net_name, port_net_address_bytes, 4);
+		port_net_name[4] = (unsigned char)(port_net_base >> 8);
+		port_net_name[5] = (unsigned char)port_net_base;
+		return;
+	}
+	{
+		unsigned long long hash = (port_net_hardware_sum() ^ port_net_base) * 0x100000001b3ull;
+		hash ^= hash >> 32;
+		for (i = 0; i < PORT_NET_NAME; i++)
+			port_net_name[i] = (unsigned char)(hash >> (8 * i));
+		/* as a hardware address that was made up says of itself */
+		port_net_name[0] = (unsigned char)((port_net_name[0] & 0xfc) | 2);
+	}
+	for (i = 0; i < port_net_card_count && count < PORT_NET_OTHERS; i++)
+	{
+		if (!port_net_is_zero(port_net_cards[i].broadcast) && memcmp(port_net_cards[i].address, port_net_address_bytes, 4))
+			memcpy(port_net_others + 4 * count++, port_net_cards[i].address, 4);
+	}
+}
+
+/* ---- the port base ---- */
+
+/* 1 when nobody has the ports a copy with this base needs (the game's
+   four and the port's own, online_native.cpp) */
+static int port_net_base_is_free(unsigned int base)
+{
+	static const unsigned int ports[] = { 1000, 1001, 1002, 1005, 1006 };
+	int sockets[sizeof(ports) / sizeof(ports[0])];
+	unsigned int i, held = 0;
+	for (i = 0; i < sizeof(ports) / sizeof(ports[0]); i++)
+	{
+		struct port_net_address address;
+		memset(&address, 0, sizeof(address));
+		address.family = PORT_NET_FAMILY_IPV4;
+		address.port[0] = (unsigned char)((base + ports[i]) >> 8);
+		address.port[1] = (unsigned char)(base + ports[i]);
+		sockets[i] = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM);
+		if (sockets[i] >= 0 && !port_net_bind(sockets[i], &address))
+			held++;
+	}
+	for (i = 0; i < sizeof(ports) / sizeof(ports[0]); i++)
+	{
+		if (sockets[i] >= 0)
+			port_net_host_close(sockets[i]);
+	}
+	return held == i;
+}
+
+/* The base: the setting's, or the first whose ports are free, so that a
+   second copy on one PC plays beside the first. With none free it is the
+   default one, and the game's own binds then say what is in the way */
+static void port_net_choose_base(void)
+{
+	const char *base = getenv("PORT_ONLINE_PORT_BASE");
+	static unsigned int told;
+	int i;
+	port_net_base = PORT_NET_PORT_BASE_DEFAULT;
+	port_net_base_own_choice = 1;
+	if (base && *base)
+	{
+		char *end;
+		unsigned long value = strtoul(base, &end, 10);
+		if (!*end && value <= 0xffff)
+		{
+			port_net_base = (unsigned int)value;
+			port_net_base_own_choice = 0;
+		}
+	}
+	if (!port_net_base_own_choice)
+		return;
+	for (i = 0; i < PORT_NET_PORT_BASES; i++)
+	{
+		if (!port_net_base_is_free(PORT_NET_PORT_BASE_DEFAULT + i * PORT_NET_PORT_BASE_STEP))
+			continue;
+		port_net_base = PORT_NET_PORT_BASE_DEFAULT + i * PORT_NET_PORT_BASE_STEP;
+		break;
+	}
+	if (port_net_base != PORT_NET_PORT_BASE_DEFAULT && port_net_base != told)
+	{
+		told = port_net_base;
+		fprintf(stderr, "port online: another program on this PC has the ports %u to %u; this copy takes %u to %u\n",
+			PORT_NET_PORT_BASE_DEFAULT + 1000, PORT_NET_PORT_BASE_DEFAULT + 1006, port_net_base + 1000, port_net_base + 1006);
+		fflush(stderr);
+	}
+}
+
+int PORT_NET_CALL port_net_base_chosen(void) { return port_net_base_own_choice; }
 
 /* ---- the headset (online_host.h): the scripted one is here, the one with
    sound is voice_sound.c ---- */
@@ -970,6 +1173,17 @@ void PORT_NET_CALL port_voice_talk(int port, int on)
 		port_voice_talking[port] = on != 0;
 }
 
+static float port_voice_masks[PORT_VOICE_PORTS][2] = { { -1.0f, -1.0f }, { -1.0f, -1.0f }, { -1.0f, -1.0f }, { -1.0f, -1.0f } };
+
+void PORT_NET_CALL port_voice_mask(int port, float pitch, float whisper)
+{
+	if (port >= 0 && port < PORT_VOICE_PORTS)
+	{
+		port_voice_masks[port][0] = pitch;
+		port_voice_masks[port][1] = whisper;
+	}
+}
+
 int PORT_NET_CALL port_voice_capture(int port, unsigned char *frame)
 {
 	unsigned int now, behind;
@@ -978,7 +1192,7 @@ int PORT_NET_CALL port_voice_capture(int port, unsigned char *frame)
 	if (port_voice_sounds)
 	{
 		if (port != port_voice_sound_port ||
-			!port_voice_sound_capture(port_voice_talk_always || port_voice_talking[port], frame))
+			!port_voice_sound_capture(port_voice_talk_always || port_voice_talking[port], port_voice_masks[port], frame))
 			return 0;
 		port_voice_given[port]++;
 		return 1;
@@ -1226,15 +1440,9 @@ int PORT_NET_CALL port_voice_heard_from(unsigned int talker, struct port_voice_h
 static void port_net_read_settings(void)
 {
 	const char *text = getenv("PORT_ONLINE_ADDRESS");
-	const char *base = getenv("PORT_ONLINE_PORT_BASE");
-	port_net_base = PORT_NET_PORT_BASE_DEFAULT;
-	if (base && *base)
-	{
-		char *end;
-		unsigned long value = strtoul(base, &end, 10);
-		if (!*end && value <= 0xffff)
-			port_net_base = (unsigned int)value;
-	}
+	int reason = port_net_host_last_reason(), detail = port_net_host_last_detail();
+	port_net_choose_base();
+	port_net_host_set_last(reason, detail);
 	port_net_read_broadcast_settings();
 	port_net_read_lag_settings();
 	port_voice_read_settings();
@@ -1255,11 +1463,13 @@ static void port_net_read_settings(void)
 		clock_gettime(CLOCK_MONOTONIC, &port_net_scanned);
 		port_net_address_missed = 0;
 	}
+	port_net_take_address();
 	port_net_settings_read = 1;
 }
 
 /* the look at the interfaces, once a second (online_host.h): the address
-   stays the port's while an interface holds it, and for a while longer,
+   stays the port's while an interface holds it, with a session on while
+   any is up, and for a while longer,
    counted from the first look that misses it (a game that loads a map does
    not look for many seconds). An address that is given up leaves the port
    without one until the next look, so the game sees the link go down and
@@ -1272,9 +1482,10 @@ static void port_net_look(time_t now)
 	{
 		port_net_address_found = port_net_host_scan(port_net_address_bytes) == 0;
 		port_net_address_missed = 0;
+		port_net_take_address();
 		return;
 	}
-	if (port_net_host_holds(port_net_address_bytes))
+	if (port_net_host_holds(port_net_address_bytes) || (port_net_address_kept && port_net_card_count > 0))
 	{
 		port_net_address_missed = 0;
 		if (port_net_address_kept || port_net_host_scan(other) || !memcmp(other, port_net_address_bytes, 4))
@@ -1331,6 +1542,72 @@ void PORT_NET_CALL port_net_reload(void)
 	port_net_settings_read = 0;
 }
 
+int PORT_NET_CALL port_net_own(unsigned char *name, unsigned char *others)
+{
+	int found = port_net_title(NULL, NULL) == 0;
+	memset(name, 0, PORT_NET_NAME);
+	memset(others, 0, PORT_NET_OTHERS * 4);
+	if (!found)
+		return -1;
+	memcpy(name, port_net_name, PORT_NET_NAME);
+	memcpy(others, port_net_others, PORT_NET_OTHERS * 4);
+	return 0;
+}
+
+int PORT_NET_CALL port_net_place(const unsigned char *address)
+{
+	int i, k;
+	port_net_know_cards();
+	if (port_net_card_of(address) || (port_net_address_found && !memcmp(address, port_net_address_bytes, 4) && port_net_address_given))
+		return PORT_NET_PLACE_OWN;
+	for (i = 0; i < port_net_card_count; i++)
+	{
+		const struct port_net_card *card = &port_net_cards[i];
+		for (k = 0; k < 4 && !((address[k] ^ card->address[k]) & card->mask[k]); k++)
+			;
+		if (k == 4 && !port_net_is_zero(card->mask))
+			return PORT_NET_PLACE_NEAR;
+	}
+	for (i = 0; i < port_net_named_count; i++)
+	{
+		if (!memcmp(address, port_net_named[i], 4))
+			return PORT_NET_PLACE_NAMED;
+	}
+	return PORT_NET_PLACE_FAR;
+}
+
+/* the lines of one kind that are still to be written */
+#define PORT_NET_REPORTS 16
+
+void PORT_NET_CALL port_net_report_heard(const unsigned char *address, unsigned int base)
+{
+	static int left = PORT_NET_REPORTS;
+	if (left <= 0)
+		return;
+	left--;
+	fprintf(stderr, "port online: heard another copy of the game at %u.%u.%u.%u (its ports: %u and on)\n",
+		address[0], address[1], address[2], address[3], base + 1000);
+	fflush(stderr);
+}
+
+void PORT_NET_CALL port_net_report_other_version(const unsigned char *address)
+{
+	static unsigned char told[4][4];
+	static int count;
+	int i;
+	for (i = 0; i < count; i++)
+	{
+		if (!memcmp(told[i], address, 4))
+			return;
+	}
+	if (count == 4)
+		return;
+	memcpy(told[count++], address, 4);
+	fprintf(stderr, "port online: ERROR: the copy of the game at %u.%u.%u.%u was built from another state of the port: the two "
+		"cannot play together. Everybody needs the same one.\n", address[0], address[1], address[2], address[3]);
+	fflush(stderr);
+}
+
 /* PORT_ONLINE_ACCOUNTS (online_host.h): the index-th gamertag that reads
    whole, among the first PORT_ONLINE_ACCOUNTS_MAX */
 int PORT_NET_CALL port_online_account(int index, char *name)
@@ -1370,44 +1647,58 @@ int PORT_NET_CALL port_online_account(int index, char *name)
 	return 0;
 }
 
-int PORT_NET_CALL port_net_broadcast(unsigned char *address, unsigned int *bases, int room)
+/* one more address for port_net_broadcast, with each base */
+static int port_net_add_ways(struct port_net_way *ways, int count, int room, const unsigned char *address,
+	const unsigned int *bases, int base_count)
 {
-	unsigned char host[4];
-	unsigned int base;
-	int count = 0, i, j;
-	if (port_net_title(host, &base))
-		return -1;
-	if (port_net_broadcast_given)
-		memcpy(address, port_net_broadcast_bytes, 4);
-	else if (host[0] == 127)
+	int i;
+	for (i = 0; i < count; i++)
 	{
-		address[0] = 127;
-		memset(address + 1, 0xff, 3);
+		if (!memcmp(ways[i].address, address, 4))
+			return count;                 /* two cards on one network */
 	}
-	else
+	for (i = 0; i < base_count && count < room; i++, count++)
 	{
-		/* the interfaces are looked at again for a new host address, and
-		   at most once a second otherwise, as port_net_title does */
-		struct timespec now;
-		clock_gettime(CLOCK_MONOTONIC, &now);
-		if (memcmp(host, port_net_interface_host, 4) || now.tv_sec != port_net_interface_looked.tv_sec)
-		{
-			port_net_host_broadcast_of(host, port_net_interface_broadcast);
-			memcpy(port_net_interface_host, host, 4);
-			port_net_interface_looked = now;
-		}
-		memcpy(address, port_net_interface_broadcast, 4);
-	}
-	if (room > 0)
-		bases[count++] = base;
-	for (i = 0; i < port_net_link_base_count && count < room; i++)
-	{
-		for (j = 0; j < count && bases[j] != port_net_link_bases[i]; j++)
-			;
-		if (j == count)
-			bases[count++] = port_net_link_bases[i];
+		memcpy(ways[count].address, address, 4);
+		ways[count].base = bases[i];
 	}
 	return count;
+}
+
+int PORT_NET_CALL port_net_broadcast(struct port_net_way *ways, int room)
+{
+	static const unsigned char everywhere[4] = { 255, 255, 255, 255 }, this_pc[4] = { 127, 255, 255, 255 };
+	unsigned char host[4];
+	unsigned int bases[PORT_NET_LINK_BASES_MAX + 2], base;
+	int count = 0, base_count = 0, i, j;
+	if (port_net_title(host, &base))
+		return -1;
+	bases[base_count++] = base;
+	if (port_net_base_own_choice && base != PORT_NET_PORT_BASE_DEFAULT)
+		bases[base_count++] = PORT_NET_PORT_BASE_DEFAULT;
+	for (i = 0; i < port_net_link_base_count; i++)
+	{
+		for (j = 0; j < base_count && bases[j] != port_net_link_bases[i]; j++)
+			;
+		if (j == base_count)
+			bases[base_count++] = port_net_link_bases[i];
+	}
+	if (port_net_named_count)
+	{
+		for (i = 0; i < port_net_named_count; i++)
+			count = port_net_add_ways(ways, count, room, port_net_named[i], bases, base_count);
+		return count;
+	}
+	if (host[0] == 127)
+		return port_net_add_ways(ways, 0, room, this_pc, bases, base_count);
+	port_net_know_cards();
+	for (i = 0; i < port_net_card_count; i++)
+	{
+		const struct port_net_card *card = &port_net_cards[i];
+		if (!port_net_is_zero(card->broadcast) && (!port_net_address_given || !memcmp(card->address, host, 4)))
+			count = port_net_add_ways(ways, count, room, card->broadcast, bases, base_count);
+	}
+	return count ? count : port_net_add_ways(ways, 0, room, everywhere, bases, base_count);
 }
 
 unsigned int PORT_NET_CALL port_net_milliseconds(void)
@@ -1467,10 +1758,10 @@ static int port_net_packets_state;        /* 0: not read yet, 1: off, 2: on */
 void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_frame *frame,
 	const void *buffer, int length, const struct port_net_address *peer, int result)
 {
-	static const char *const kinds[] = { "?", "plain", "secure", "qos-probe", "qos-reply" };
+	static const char *const kinds[] = { "?", "plain", "secure", "qos-probe", "qos-reply", "hello" };
 	static const char *const whats[] = { "send", "recv", "drop (no port header)", "drop (key not registered)",
 		"drop (no room for the sender)", "drop (unknown kind)", "drop (nothing after the header)",
-		"drop (not from its sender)", "not sent (no such peer)" };
+		"drop (not from its sender)", "not sent (no such peer)", "drop (for another machine)", "drop (came before)" };
 	char kind[16], head[PORT_NET_TRACE_BYTES * 2 + 1], where[32], failed[24];
 	const unsigned char *bytes = (const unsigned char *)buffer;
 	int i, shown;
@@ -1483,7 +1774,7 @@ void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_
 	}
 	if (port_net_packets_state != 2)
 		return;
-	if (frame && frame->kind >= 1 && frame->kind <= 4)
+	if (frame && frame->kind >= 1 && frame->kind <= PORT_NET_FRAME_HELLO)
 		snprintf(kind, sizeof(kind), "%s", kinds[frame->kind]);
 	else
 		snprintf(kind, sizeof(kind), "kind %d", frame ? frame->kind : -1);
@@ -1501,7 +1792,7 @@ void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_
 	if (result < 0)
 		snprintf(failed, sizeof(failed), " (failed, %d)", port_net_host_last_reason());
 	fprintf(stderr, "port online: packet %s s=%d %s %d bytes%s %s %s [%s] at %u ms\n",
-		what >= 0 && what <= PORT_NET_TRACE_NO_PEER ? whats[what] : "?", s, kind, length, failed,
+		what >= 0 && what <= PORT_NET_TRACE_DROP_AGAIN ? whats[what] : "?", s, kind, length, failed,
 		what == PORT_NET_TRACE_SEND || what == PORT_NET_TRACE_NO_PEER ? "to" : "from", where, head,
 		port_net_milliseconds() - port_net_trace_start);
 	fflush(stderr);

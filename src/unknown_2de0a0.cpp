@@ -17,12 +17,10 @@ c_z_capsule_temp::c_z_capsule_temp(void const *first, void const *second, real r
 }
 
 #if GAME_BUILD
-/* The capsule's table (retail 0x455458), slots 3 and 5 to 15. Retail's table
-   holds the tag-placed segment's functions there (c_part_c, table 0x455500:
-   the same fifteen addresses in slots 1 to 15), and the two objects have the
-   same layout from the radius on, so each slot hands the capsule to the
-   segment's function. The checker's build leaves this out: retail has
-   no function of its own for these slots. */
+/* The slots of the capsule's table (retail 0x455458), which the physics
+   calls. Retail has the tag-placed segment's functions there (c_part_c,
+   table 0x455500), so each slot hands the capsule, which has the same layout
+   from the radius on, to the segment's function. */
 #include <stddef.h>
 #include "physics_part_tables.h"
 #include "sphere_2deda0.h"

@@ -49,16 +49,10 @@
    - a connection attempt that failed shows in a wait's third set and not
      in its write set, which is what the game wants (online_host.c);
    - a wait on no socket at all is an error; here it is a pause;
-   - the interface list has no word for "running", and on a real PC its
-     first entry is often not the network the player means: the adapters of
-     virtual machines and of Linux on Windows are up too, and one with no
-     cable or no answer to its questions gives itself an address
-     (169.254.x.x). So the interface the system itself would send from to a
-     far host is taken when it is in the list (a socket pointed at an
-     address set aside for documents names it; pointing sends nothing), else
-     the first that has not given itself its address, else the first. The
-     broadcast address the list gives is all ones, so it is worked out from
-     the mask.
+   - the interface list has no word for "running", and its first entry is
+     often not the network the player means (online_host_system.h says how
+     one is chosen). The broadcast address the list gives is all ones, so
+     it is worked out from the mask.
 
    Built only for Windows, and only when PORT_ONLINE_NATIVE is defined;
    otherwise the object is empty. */
@@ -863,10 +857,9 @@ static const unsigned char *ws_interface(const union ws_interface_list *list, in
 	return family == PORT_WS_IPV4 ? entry + 8 : NULL;
 }
 
-/* the address the system would send from to a far host: a datagram socket
-   pointed at 192.0.2.1 (set aside for documents; pointing it sends
-   nothing) is given one. 0, or -1 when there is no way there */
-static int ws_way_out(unsigned char *address)
+/* a datagram socket pointed at 192.0.2.1 (set aside for documents;
+   pointing it sends nothing) is given the address */
+int port_net_host_way_out(unsigned char *address)
 {
 	static const unsigned char far_address[4] = { 192, 0, 2, 1 };
 	static const unsigned char far_port[2] = { 0, 9 };
@@ -892,63 +885,67 @@ static int ws_way_out(unsigned char *address)
 	return result;
 }
 
-int port_net_host_scan(unsigned char *address)
+int port_net_host_cards(struct port_net_card *cards, int room)
 {
 	union ws_interface_list list;
-	int count = ws_interfaces(&list), i, best = 0;
-	unsigned char way_out[4];
-	int has_way_out = count > 0 && !ws_way_out(way_out);
-	for (i = 0; i < count; i++)
+	int count = ws_interfaces(&list), i, found = 0;
+	if (count < 0)
+		return -1;
+	for (i = 0; i < count && found < room; i++)
 	{
 		unsigned int flags;
 		const unsigned char *own = ws_interface(&list, i, &flags);
-		int worth;
 		if (!own || !(flags & WS_INTERFACE_UP) || (flags & WS_INTERFACE_LOOPBACK) || !(own[0] | own[1] | own[2] | own[3]))
 			continue;
-		worth = port_net_interface_worth(own, (flags & WS_INTERFACE_BROADCAST) != 0,
-			has_way_out && !memcmp(own, way_out, 4));
-		if (worth > best)
-		{
-			best = worth;
-			memcpy(address, own, 4);
-		}
+		memcpy(cards[found].address, own, 4);
+		memcpy(cards[found].mask, own + 48, 4);
+		port_net_card_broadcast(&cards[found++], (flags & WS_INTERFACE_BROADCAST) != 0);
 	}
-	return best ? 0 : -1;
+	return found;
 }
 
-int port_net_host_holds(const unsigned char *address)
-{
-	union ws_interface_list list;
-	int count = ws_interfaces(&list), i;
-	for (i = 0; i < count; i++)
-	{
-		unsigned int flags;
-		const unsigned char *own = ws_interface(&list, i, &flags);
-		if (own && (flags & WS_INTERFACE_UP) && !(flags & WS_INTERFACE_LOOPBACK) && !memcmp(own, address, 4))
-			return 1;
-	}
-	return 0;
-}
+/* The system's list of adapters with an IPv4 address, from a library of
+   its own, loaded at run time: records that each begin with a pointer to
+   the next; the hardware address's length is 400 bytes in, and the
+   address follows it. A call with too little room says how much it takes. */
+#define WS_ADAPTER_LENGTH 400
+#define WS_ADAPTER_ADDRESS 404
+#define WS_ADAPTER_MORE 111                       /* too little room */
+#define WS_ADAPTER_MOST 0x100000
 
-void port_net_host_broadcast_of(const unsigned char *address, unsigned char *broadcast)
+int port_net_host_hardware(unsigned char *addresses, int room)
 {
-	union ws_interface_list list;
-	int count = ws_interfaces(&list), i, k;
-	memset(broadcast, 0xff, 4);
-	for (i = 0; i < count; i++)
+	unsigned long (PORT_WS_CALL *list_adapters)(void *first, unsigned long *size) = NULL;
+	void *library = dlopen("iphlpapi.dll", RTLD_NOW | RTLD_LOCAL), *found, *list = NULL;
+	const unsigned char *entry;
+	unsigned long size = 0x4000, result = WS_ADAPTER_MORE;
+	int count = 0, tries;
+	if (!library)
+		return 0;
+	found = dlsym(library, "GetAdaptersInfo");
+	if (found)
+		memcpy(&list_adapters, &found, sizeof(found));
+	for (tries = 0; list_adapters && result == WS_ADAPTER_MORE && size <= WS_ADAPTER_MOST && tries < 4; tries++)
 	{
-		unsigned int flags;
-		const unsigned char *own = ws_interface(&list, i, &flags), *mask;
-		if (!own || memcmp(own, address, 4))
-			continue;
-		mask = own + 48;
-		if ((flags & WS_INTERFACE_BROADCAST) && (mask[0] | mask[1] | mask[2] | mask[3]))
-		{
-			for (k = 0; k < 4; k++)
-				broadcast[k] = (unsigned char)(own[k] | ~mask[k]);
-		}
-		break;
+		free(list);
+		list = calloc(1, size);
+		if (!list)
+			break;
+		result = list_adapters(list, &size);
 	}
+	for (entry = result == 0 ? (const unsigned char *)list : NULL; entry && count < room;)
+	{
+		const unsigned char *next;        /* a row begins with the next one's address */
+		unsigned int length;
+		memcpy(&length, entry + WS_ADAPTER_LENGTH, 4);
+		if (length == 6)
+			memcpy(addresses + 6 * count++, entry + WS_ADAPTER_ADDRESS, 6);
+		memcpy(&next, entry, sizeof(next));
+		entry = next;
+	}
+	free(list);
+	dlclose(library);
+	return count;
 }
 
 /* four numbers of 0 to 255 with dots between them and nothing else, none

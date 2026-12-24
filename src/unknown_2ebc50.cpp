@@ -8,7 +8,7 @@
 
 #include "timer_mark_2ebc80.h"
 #include "keyed_list_2ec680.h"
-#if GAME_BUILD
+#if GAME_BUILD // for the two slots below
 #include "lane_b_flip_collectors.h"
 #endif
 
@@ -316,7 +316,8 @@ public:
 	swapped_collector_2ec310(collector_2ebc80 *target) : target(target) {}
 	virtual ~swapped_collector_2ec310() {}
 #if GAME_BUILD
-	/* 0x3018d0. verified at 0x412984 */
+	/* the slot's real function, 0x3018d0: with the checker's empty one the pairs found would be lost.
+	   verified at 0x412984 */
 	virtual void add_pair(long first, long second)
 	{
 		((lane_b_flip_body_pair_collector *)(void *)this)->lane_b_flip_body_pair_collector::add(
@@ -347,7 +348,8 @@ public:
 	flipped_collector_2ec370(void *target) : target(target) {}
 	virtual ~flipped_collector_2ec370() {}
 #if GAME_BUILD
-	/* 0x3018f0. verified at 0x412974 */
+	/* the slot's real function, 0x3018f0: with the checker's empty one the hits found would be lost.
+	   verified at 0x412974 */
 	virtual void add_hit(void const *hit)
 	{
 		((lane_b_flip_point_collector *)(void *)this)->lane_b_flip_point_collector::add((lane_b_cd_point const *)hit);

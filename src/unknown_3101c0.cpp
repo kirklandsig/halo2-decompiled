@@ -245,12 +245,7 @@ c_3101c0::c_3101c0(s_3111d0 const &description, long version) : c_a(1)
 	}
 	field_248 = (field_244 = description.field_54) * description.field_58;
 	field_24c = description.field_5c;
-#if GAME_BUILD
-	// Without the parentheses, so that the block keeps the size operator new stored (as in unknown_2da2a0.cpp).
-	field_250 = new last_object_3101c0;
-#else
 	field_250 = new last_object_3101c0();
-#endif
 	field_c0 = 0;
 	field_12c = state_3101c0_clear;
 	field_12d = state_3101c0_clear;

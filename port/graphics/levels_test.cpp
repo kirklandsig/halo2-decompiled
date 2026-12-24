@@ -99,6 +99,10 @@ extern "C" void __cdecl port_vulkan_pipeline_counts(unsigned long counts[5]);
 extern "C" int __cdecl port_vulkan_state_stale(void);
 extern "C" int __cdecl port_vulkan_out_of_turn(void);
 extern "C" int __cdecl port_level_passes(int (__cdecl *pass)(level_pass const *, void *), void *context);
+/* the backend's end, which the game's own exit calls first: a driver may
+   still be compiling what was drawn last, and its parts go before the
+   backend's exit-time call comes (graphics_vulkan.c) */
+extern "C" void __cdecl port_vulkan_end(void);
 
 static void *g_device;
 static D3DSurface *back, *depth;
@@ -1105,5 +1109,6 @@ int main(int count, char **words)
 		TEST_CHECK("levels", "the program's word names a part", 0);
 	level_there(0);
 	printf("done %d\n", test_failures);
+	port_vulkan_end();
 	return test_failures != 0;
 }

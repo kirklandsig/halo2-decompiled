@@ -21,8 +21,8 @@
    30 s of none, block by block as the mixer does, and prints ROOMS: the
    processor time a frame (ns) while sound goes in and over the last 10 s,
    the frames of the last 10 s that are not exactly zero, and the length
-   of the exactly silent end in frames. A tail left to decay used to go on
-   into the subnormal range and stay there, at many times the cost.
+   of the exactly silent end in frames. A tail left to decay by itself goes on
+   into the subnormal range and stays there, at many times the cost.
    "clock_test jump" plays a buffer round and round 23 times over and a 2 s
    sound once on the test clock, with the output the environment names, and
    has that clock jump eight hours between two work calls, as when the

@@ -69,7 +69,11 @@ static __forceinline real square_root_ratio_approximate(real a, real b)
 
 	__asm
 	{
+#if GAME_BUILD && defined(PORT_RSQRTSS_XMM0_FROM) /* the port's own routine: port/README.md, "Host differences" */
+		PORT_RSQRTSS_XMM0_FROM(denominator)
+#else
 		rsqrtss xmm0, denominator
+#endif
 		movss reciprocal, xmm0
 	}
 	return root * reciprocal;

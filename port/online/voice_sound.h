@@ -13,9 +13,11 @@ int port_voice_sound_settings(void);
 
 /* the microphone's next frame, if there is one to send: 1 with the
    PORT_VOICE_HEADSET_SIZE bytes filled, 0 with none. talking: the port's
-   push to talk (a microphone that is a file speaks only then). Also keeps
+   push to talk (a microphone that is a file speaks only then). mask: the
+   voice mask of the player who speaks, its pitch and its whisper
+   (voice_codec.h); both less than 0, or NULL: the voice as it is. Also keeps
    an earpiece that is a file going, so it is called all the time */
-int port_voice_sound_capture(int talking, unsigned char *frame);
+int port_voice_sound_capture(int talking, const float *mask, unsigned char *frame);
 
 /* a frame for the earpiece from a talker (an ear of online_host.c's:
    the game's talkers 0 to 15, then the ports' voice mail); frame NULL: the

@@ -193,8 +193,8 @@ neither, with nothing timed. The modes:
                answer takes the waiting ones and the game's read has them;
                called again at once nothing; on another thread nothing; a
                frame of 2.5 s with the answer called every 20 ms keeps
-               taking the events at most every 50 ms and gives the title's
-               rate again at no frame a second, and the window counts no
+               taking the events at most every 50 ms and says in the title
+               that the game loads, and the window counts no
                stretch of half a second unanswered in it; 0.7 s with
                nothing taken counted as one such stretch; the
                close taken by an answer ends the window as at a frame; with
@@ -407,7 +407,9 @@ ROOM_CASES = (("off", "0"), ("bad", "x"), ("campaign", ""), ("stuck", ""), ("sha
               ("close", ""), ("close-again", ""), ("close-menu", ""), ("close-stuck", ""), ("close-now", ""),
               ("close-off", "0"),
               # and with other machines in the session until they are told
-              ("close-others", ""), ("close-lobby", ""), ("close-alone", ""), ("close-deaf", ""), ("others-room", ""))
+              ("close-others", ""), ("close-lobby", ""), ("close-alone", ""), ("close-deaf", ""), ("others-room", ""),
+              # and the level's time, which taps wait for
+              ("ticks", ""))
 WINE_C_LIBRARY = "msvcrt"
 # how often a mode is run in all when a check failed while the
 # display Wine's programs share read no size, and the test program's line

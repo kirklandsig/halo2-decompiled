@@ -90,7 +90,7 @@ bool function_122d60(unsigned __int64 location, long size, void *buffer);
 bool __stdcall version_is_compatible(char const *version);
 
 /* set when a map fails to load (the main loop shows the error) */
-#if GAME_BUILD
+#if GAME_BUILD // fields of the saved preferences in the whole game
 #include "unknown_120d80.h"
 #else
 long g_510a08;

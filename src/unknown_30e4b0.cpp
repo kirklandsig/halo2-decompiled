@@ -20,7 +20,7 @@ public:
 class added_30e4b0 : public overlapped_312800
 {
 public:
-#if !GAME_BUILD
+#if !GAME_BUILD // the whole game has these slots from the base class (placed_shape_312800.h)
 	// Slots 0 through 4 come from the reference holder.
 	virtual void slot_5() {}
 	virtual void get_bounds(bounds_312800 *bounds) {}

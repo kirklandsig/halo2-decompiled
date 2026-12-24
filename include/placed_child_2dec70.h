@@ -4,7 +4,7 @@
 // by a 3x4 transform of SSE columns, holding a reference to the child.
 #include "shape_2de750.h"
 #include "havok_reference.h"
-#if GAME_BUILD
+#if GAME_BUILD // for the table's slots below
 #include "child_transform.h"
 #endif
 
@@ -35,7 +35,7 @@ public:
 	static void operator delete(void *object)
 	{
 #if GAME_BUILD
-		/* as retail's 0x1c24a0: the size is a constant, because operator new leaves it unrecorded */
+		/* operator new records no size here, so the block is given back by the constant size, as retail's 0x1c24a0 does */
 		g_memory_2d88a0->release_block(object, 0x50, 0x22);
 #else
 		g_memory_2d88a0->release_block(object, ((referenced_2d88a0 *)object)->memory_size, 0x22);
@@ -47,10 +47,9 @@ public:
 
 	placed_child_2dec70(child_info_2dec70 const &info);
 #if GAME_BUILD
-	/* Retail's table 0x4553f0 has ten slots: the destructor that drops the child (0x1c24a0) and the nine
-	   below, the same functions as the child transform's (c_child_transform, c_part_b), which has the same
-	   layout. The checker's build leaves them out, so nothing it compiles changes.
-	   verified at 0x4553f0 */
+	/* The physics calls a shape through its table, so the whole game needs retail's ten slots: the destructor that
+	   drops the child (0x1c24a0) and the nine below, the functions of the child transform (c_child_transform,
+	   c_part_b), which has the same layout. verified at 0x4553f0 */
 	virtual ~placed_child_2dec70() { ((c_child_transform *)this)->c_child_transform::~c_child_transform(); }
 	virtual unsigned int v1(char *buffer, unsigned int size) { return part()->c_part_registry::v1(buffer, size); }  /* 0x2d7210 */
 	virtual void v2(char const *name) { part()->c_part_registry::v2(name); }                                        /* 0x2d7240 */
@@ -72,13 +71,14 @@ public:
 	}
 
 private:
-	c_part_b *part() const { return (c_part_b *)(void *)this; }
+	c_part_b *part() const
+	{
+		typedef char assert_same_places[offsetof(placed_child_2dec70, child) == offsetof(c_part_b, owner) &&
+			offsetof(placed_child_2dec70, transform) == offsetof(c_part_b, transform) ? 1 : -1];
+		return (c_part_b *)(void *)this;
+	}
 #endif
 };
-#if GAME_BUILD
-typedef char assert_placed_child_child[offsetof(placed_child_2dec70, child) == offsetof(c_part_b, owner) ? 1 : -1];
-typedef char assert_placed_child_transform[offsetof(placed_child_2dec70, transform) == offsetof(c_part_b, transform) ? 1 : -1];
-#endif
 
 typedef char assert_placed_child_allocation[sizeof(placed_child_2dec70) == 0x50 ? 1 : -1];
 #endif

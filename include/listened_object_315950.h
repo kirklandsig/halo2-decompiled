@@ -44,8 +44,9 @@ public:
 	virtual ~class_315950();
 	virtual void *v3();
 #if GAME_BUILD
-	// Retail 0x4137a4. The checker constructs a separate deleting-destructor
-	// view of this base. The game uses the abstract volume interface.
+	// The world calls every volume through these slots (retail's table
+	// 0x4137a4), so the whole game needs them; the checker's view of this
+	// base has the destructor's alone.
 	virtual long kind() = 0;
 	virtual void get_bounds(__m128 *out) const = 0;
 	virtual void add_body(void *body, bool check) = 0;

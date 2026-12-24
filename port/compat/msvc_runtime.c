@@ -1339,6 +1339,91 @@ __attribute__((constructor)) static void port_reciprocal_start(void)
 	port_reciprocal_by_table = wanted && !strcmp(wanted, "table");
 }
 
+/* The same two instructions where the game wrote them in an assembly block
+   (compat/msvc.h has the names the game source puts there). Each routine is
+   called in the instruction's place and must leave the block's registers as
+   the instruction would: it keeps every register and the flags, and changes
+   only the instruction's result. Without the setting it runs the instruction
+   itself; the flag is tested with a jump that reads no flag and writes none.
+   With the setting, the whole floating-point state is saved, the table's word
+   is written into the saved copy of the result's register, and the state is
+   loaded back. FROM: the argument was pushed, and the routine drops it. */
+#if defined(__i386__)
+#include "reciprocal.h"
+
+/* state: what fxsave wrote, xmm0 at 160 and xmm1 at 176 */
+void port_reciprocal_block(unsigned char *state, int which, unsigned from)
+{
+	float *xmm0 = (float *)(state + 160), *xmm1 = (float *)(state + 176);
+	int lane;
+
+	switch (which)
+	{
+	case 0:
+		for (lane = 0; lane < 4; lane++)
+			xmm0[lane] = port_reciprocal_root(xmm0[lane]);
+		break;
+	case 1:
+		xmm0[0] = port_reciprocal_root(xmm0[0]);
+		break;
+	case 2:
+		xmm0[0] = port_reciprocal_root(port_reciprocal_real(from));
+		break;
+	case 3:
+		xmm1[0] = port_reciprocal(xmm0[0]);
+		break;
+	case 4:
+		xmm0[0] = port_reciprocal(port_reciprocal_real(from));
+		break;
+	}
+}
+
+#define PORT_TEXT_(x) #x
+#define PORT_TEXT(x) PORT_TEXT_(x)
+#define PORT_NAME(name) PORT_TEXT(__USER_LABEL_PREFIX__) #name
+/* INSTRUCTION is the processor's own; FROM is 4 where the argument was pushed
+   (it lies at 4(%esp) when the instruction runs, and at 40(%ebp) under the
+   saved flags and registers), else 0. The C function runs with an emptied
+   float unit and a stack on a multiple of 16; fxrstor puts back everything. */
+#define PORT_RECIPROCAL_ROUTINE(name, instruction, which, from) \
+	__asm__( \
+		".text\n" \
+		".globl " PORT_NAME(name) "\n" \
+		PORT_NAME(name) ":\n" \
+		"\tpushl %ecx\n" \
+		"\tmovl " PORT_NAME(port_reciprocal_by_table) ", %ecx\n" \
+		"\tjecxz 2f\n" \
+		"\tpopl %ecx\n" \
+		"\tpushfl\n" \
+		"\tpushal\n" \
+		"\tmovl %esp, %ebp\n" \
+		"\tsubl $528, %esp\n" \
+		"\tandl $-16, %esp\n" \
+		"\tfxsave (%esp)\n" \
+		"\tfninit\n" \
+		"\tmovl %esp, %eax\n" \
+		"\tsubl $4, %esp\n" \
+		"\tpushl 40(%ebp)\n" \
+		"\tpushl $" #which "\n" \
+		"\tpushl %eax\n" \
+		"\tcld\n" \
+		"\tcall " PORT_NAME(port_reciprocal_block) "\n" \
+		"\taddl $16, %esp\n" \
+		"\tfxrstor (%esp)\n" \
+		"\tmovl %ebp, %esp\n" \
+		"\tpopal\n" \
+		"\tpopfl\n" \
+		"\tret $" #from "\n" \
+		"2:\tpopl %ecx\n" \
+		"\t" instruction "\n" \
+		"\tret $" #from "\n")
+PORT_RECIPROCAL_ROUTINE(port_rsqrtps_xmm0, "rsqrtps %xmm0, %xmm0", 0, 0);
+PORT_RECIPROCAL_ROUTINE(port_rsqrtss_xmm0, "rsqrtss %xmm0, %xmm0", 1, 0);
+PORT_RECIPROCAL_ROUTINE(port_rsqrtss_xmm0_from, "rsqrtss 4(%esp), %xmm0", 2, 4);
+PORT_RECIPROCAL_ROUTINE(port_rcpss_xmm1_xmm0, "rcpss %xmm0, %xmm1", 3, 0);
+PORT_RECIPROCAL_ROUTINE(port_rcpss_xmm0_from, "rcpss 4(%esp), %xmm0", 4, 4);
+#endif
+
 /* __assume(0) reached: a place the game's source promises is never reached
    (port/compat/msvc.h). The game does reach some, and Microsoft's compiler,
    which leaves out the test in front of such a place, then runs one of the

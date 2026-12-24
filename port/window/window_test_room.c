@@ -25,6 +25,9 @@ __declspec(dllimport) int __stdcall VirtualFreeEx(void *process, void *address, 
 static unsigned char options[64];
 unsigned char *volatile test_options __asm__("?g_4e6948@@3PAUs_game_options_view@@A") = options;
 unsigned char test_requests[0x54] __asm__("?main_globals@@3Us_main_globals@@A");
+/* and its time: a level is there, it stands still, and at +8 its updates */
+static unsigned char time_record[16];
+unsigned char *volatile test_level_time __asm__("?g_510c54@@3PAUs_game_time_globals@@A");
 #define QUIT test_requests[0x49]
 
 /* its sessions with other machines: the manager's record, the two sessions
@@ -137,7 +140,19 @@ int main(int count, char **words)
 	const char *mode = count > 1 ? words[1] : "";
 	play(1);
 	frames(5);
-	if (!strcmp(mode, "off"))
+	if (!strcmp(mode, "ticks"))
+	{
+		unsigned seen = 7, at = 0x01020304;
+		check(!port_window_level_ticks(&seen) && seen == 7, "without the game there is no time");
+		test_level_time = time_record;
+		check(!port_window_level_ticks(&seen), "nor with no map");
+		time_record[0] = 1;
+		memcpy(time_record + 8, &at, sizeof(at));
+		check(port_window_level_ticks(&seen) && seen == at, "in a level its updates are counted");
+		time_record[1] = 1;
+		check(!port_window_level_ticks(&seen), "in a pause the time stands");
+	}
+	else if (!strcmp(mode, "off"))
 	{
 		eat(16);
 		frames(5);

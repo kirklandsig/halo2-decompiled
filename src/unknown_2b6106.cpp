@@ -4,9 +4,6 @@
    state and the load procedures of its five modes */
 
 #include "unknown_11c920.h"
-#if GAME_BUILD
-#include "unknown_234c64.h"
-#endif
 #include <xtl.h>
 #include <xonline.h>
 #include "screen_widgets.h"
@@ -468,7 +465,7 @@ struct s_match_result_data
 struct s_qos_target { XNKID kid; XNKEY key; XNADDR xna; };
 struct s_presence_name_cache;
 extern s_presence_name_cache g_4771c8; /* online_presence_cache.h */
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern dword g_54d5b8;
 #endif
 bool __stdcall function_8c150(void *, long, unsigned __int64 *, void *, unsigned __int64 *);
@@ -698,7 +695,7 @@ void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const 
 }
 
 
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern dword g_54d5b8;
 #endif
 bool network_session_interface_has_user(XUID const *xuid);

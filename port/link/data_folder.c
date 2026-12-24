@@ -314,6 +314,22 @@ static int header_reads(const unsigned char *header)
 		memcmp(header + BUILD_PLACE, game_build, sizeof(game_build)) == 0;
 }
 
+/* the same for disc_image.c, which looks at the maps inside a disc's image
+   (disc_image.h says what the answers mean) */
+int port_link_map_header(const unsigned char *header, unsigned long *length, char *build);
+int port_link_map_header(const unsigned char *header, unsigned long *length, char *build)
+{
+	if (memcmp(header, "daeh", 4) != 0 || memcmp(header + FOOTER_PLACE, "toof", 4) != 0)
+		return -1;
+	if (is_other_build(header))
+	{
+		snprintf(build, BUILD_BYTES, "%.31s", (const char *)header + BUILD_PLACE);
+		return 1;
+	}
+	*length = word_at(header + 8);
+	return header_reads(header) ? 0 : -1;
+}
+
 enum map_state
 {
 	MAP_WHOLE,

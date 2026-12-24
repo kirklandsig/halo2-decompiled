@@ -21,8 +21,8 @@ struct c_view_limits_initializer
 static c_view_limits_initializer initialize_view_limits;
 
 #if GAME_BUILD
-/* More values that are zero in retail's image and that its startup code stores, for globals whose own files leave them
-   zero. The checker's build leaves this out, so nothing it compiles changes. */
+/* Values that are zero in retail's image and that only its start-up code stores: without this part the game would run
+   with zeros. They stand here because the globals' own files leave them out for the checker's sake. */
 #include "slot_handler.h"
 #include "pending_messages.h"
 
@@ -104,30 +104,6 @@ struct c_online_files_initializer
 };
 static c_online_files_initializer initialize_online_files;
 
-/* The four modes a controller port's voice can be in, by the number the game keeps for the port: off, played back to its
-   own player, chat, and a recorded message. Retail's table holds the voice library's own object for each (0x462e00,
-   0x462e10, 0x462e28 and 0x462f30, copied from 0x417370, 0x4173e4, 0x41745c and 0x4174d0 by 0x3769f0). What such an
-   object does is the library's code, which is not in this source: these four only stand for it, so that the table's
-   entries differ from each other and from nothing. */
-#include "network_voice.h"
-struct s_voice_port_mode
-{
-	void const *operations; /* the library's; none here */
-	long port_mode;
-};
-s_voice_port_mode voice_port_mode_off = { 0, 0 };
-s_voice_port_mode voice_port_mode_loopback = { 0, 1 };
-s_voice_port_mode voice_port_mode_chat = { 0, 2 };
-s_voice_port_mode voice_port_mode_message = { 0, 3 };
-struct c_voice_modes_initializer
-{
-	c_voice_modes_initializer()
-	{
-		g_52731c[0] = &voice_port_mode_off;
-		g_52731c[1] = &voice_port_mode_loopback;
-		g_52731c[2] = &voice_port_mode_chat;
-		g_52731c[3] = &voice_port_mode_message;
-	}
-};
-static c_voice_modes_initializer initialize_voice_modes; // retail 0x3769f0
+/* Retail's start-up also points the voice modes' table (g_52731c, by 0x3769f0) at four objects of the voice library.
+   The library is not in this source, and the port's own takes any mode, so the table stays empty. */
 #endif

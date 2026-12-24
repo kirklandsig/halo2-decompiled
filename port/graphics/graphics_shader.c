@@ -72,6 +72,8 @@ struct port_spirv
 	uint32_t constant_bits[176], constant_ids[176];
 	int constants;
 	int reciprocal;                /* every quotient made times the divisor's reciprocal (port_div; a test's) */
+	int chosen;                    /* the level of detail being worked out decides something (port_level_chosen) */
+	int steps;                     /* the host device's quotient is not the nearest one: port_quotient corrects it */
 	uint32_t int_ids[PORT_U_VECTORS_ROOM];
 	/* other integer constants: their values and ids */
 	uint32_t int_values[48], int_value_ids[48];
@@ -526,7 +528,7 @@ enum
 	PORT_U_BLEND = 19,       /* the blend colour (port_word_color's parts) */
 	                         /* 20: not used (the texel reads make their coordinates texels
 	                            themselves, PORT_U_TEXEL) */
-	PORT_U_TESTS = 21,       /* the alpha test's reference (a byte), the depth clip planes */
+	PORT_U_TESTS = 21,       /* the alpha test's reference (a byte), the depth clip planes, the depth offset on w */
 	PORT_U_LOD = 22,         /* 8: each stage's eight numbers for its level of detail (port_stage_lod_numbers) */
 	PORT_U_TEXEL = 30,       /* 12: each stage's three vectors for its texel reads (graphics_vulkan.c):
 	                            level 0's width and height and the two address modes; the magnifying
@@ -651,14 +653,144 @@ static uint32_t port_uniform_vector(struct port_fragment *f, int index)
 	return port_load(s, s->t_vec4, pointer);
 }
 
-/* ---- the level of detail at a pixel (graphics_pixel.c's
-   port_pixel_lods_at, port_stage_lod and port_log2, step for step, each
-   step kept apart) ---- */
+/* ---- single steps, none of them joined with another, and quotients ---- */
 
 static uint32_t port_xadd(struct port_spirv *s, uint32_t a, uint32_t b) { return port_exact(s, port_add(s, a, b)); }
 static uint32_t port_xsub(struct port_spirv *s, uint32_t a, uint32_t b) { return port_exact(s, port_sub(s, a, b)); }
 static uint32_t port_xmul(struct port_spirv *s, uint32_t a, uint32_t b) { return port_exact(s, port_mul(s, a, b)); }
 static uint32_t port_xdiv(struct port_spirv *s, uint32_t a, uint32_t b) { return port_exact(s, port_div(s, a, b)); }
+
+static uint32_t port_bool2(struct port_spirv *s, uint32_t code, uint32_t a, uint32_t b)
+{
+	return port_bin(s, code, s->t_bool, a, b);
+}
+
+static uint32_t port_ibin(struct port_spirv *s, uint32_t code, uint32_t a, uint32_t b)
+{
+	return port_bin(s, code, s->t_int, a, b);
+}
+
+static uint32_t port_iselect(struct port_spirv *s, uint32_t condition, uint32_t a, uint32_t b)
+{
+	uint32_t id = port_id(s);
+	PORT_OP(s, &s->code, OP_SELECT, s->t_int, id, condition, a, b);
+	return id;
+}
+
+/* a quotient that is the same on every card and in every program: the
+   nearest float to a over b, as the processor's division gives it. A
+   card's own quotient may lie some steps of the last place off (port_div),
+   and where something with an edge hangs on it, a step is enough: a pass
+   that asks for an equal depth misses the pixels where two programs, or a
+   card and the software path, rounded apart; a place that lies on the line
+   between two texels reads the other one; a shadow's edge moves. The
+   card's quotient is taken as a first one, and the rest is whole numbers,
+   which every card works out exactly: with ma and mb the 24 bits of a and
+   b and ea and eb their exponents, the true quotient's exponent e is ea
+   less eb (one less where ma is below mb) and its 24 bits are ma times 2
+   to the 23 (or 24) over mb. The first quotient's bits, held within that
+   exponent's range (it may lie just past either end), are so many whole
+   steps, and what is left of ma, less those steps times mb, fits 32 bits;
+   its nearest whole multiple of mb (never half-way: such a quotient would
+   need 25 bits) is the steps the first quotient was off, four below to
+   three above. They are found by three subtractions of 4, 2 and 1 times
+   mb, each kept where nothing goes below 0, and not by a whole division,
+   which is the slowest thing a card or a processor does. Added to the
+   bits, a carry out of them goes into the exponent by itself. Nothing,
+   infinity, no number, and numbers too small or too large for whole bits
+   keep the first quotient (host/fraction_test.c works these steps in C
+   against the processor's division) */
+static uint32_t port_divided_ids(struct port_spirv *s, uint32_t a, uint32_t b)
+{
+	uint32_t near = port_div(s, a, b);
+	uint32_t ab = port_un(s, OP_BITCAST, s->t_int, a), bb = port_un(s, OP_BITCAST, s->t_int, b);
+	uint32_t nb = port_ibin(s, OP_BITWISE_AND, port_un(s, OP_BITCAST, s->t_int, near), port_int(s, 0x7fffffff));
+	uint32_t low = port_int(s, 0x7fffff), hidden = port_int(s, 0x800000), field = port_int(s, 0xff);
+	uint32_t one = port_i(s, 1), none = port_i(s, 0), places = port_i(s, 23), most = port_int(s, 254);
+	uint32_t ea = port_ibin(s, OP_BITWISE_AND, port_ibin(s, OP_SHIFT_RIGHT_LOGICAL, ab, places), field);
+	uint32_t eb = port_ibin(s, OP_BITWISE_AND, port_ibin(s, OP_SHIFT_RIGHT_LOGICAL, bb, places), field);
+	uint32_t ma = port_ibin(s, OP_BITWISE_OR, port_ibin(s, OP_BITWISE_AND, ab, low), hidden);
+	uint32_t mb = port_ibin(s, OP_BITWISE_OR, port_ibin(s, OP_BITWISE_AND, bb, low), hidden);
+	uint32_t below = port_cmp(s, OP_SLESS, ma, mb);
+	uint32_t e = port_ibin(s, OP_ISUB, port_ibin(s, OP_IADD, port_ibin(s, OP_ISUB, ea, eb), port_int(s, 127)),
+		port_iselect(s, below, one, none));
+	uint32_t start = port_ibin(s, OP_SHIFT_LEFT_LOGICAL, e, places), end = port_ibin(s, OP_IADD, start, low);
+	uint32_t from = port_iselect(s, port_cmp(s, OP_SLESS, nb, start), start,
+		port_iselect(s, port_cmp(s, OP_SLESS, end, nb), end, nb));
+	uint32_t left = port_ibin(s, OP_ISUB,
+		port_ibin(s, OP_SHIFT_LEFT_LOGICAL, port_iselect(s, below, port_ibin(s, OP_IADD, ma, ma), ma), places),
+		port_ibin(s, OP_IMUL, port_ibin(s, OP_IADD, port_ibin(s, OP_ISUB, from, start), hidden), mb));
+	/* twice what is left, and mb for the half step and 8 for the four */
+	uint32_t rest = port_ibin(s, OP_IADD, port_ibin(s, OP_IADD, left, left),
+		port_ibin(s, OP_IADD, port_ibin(s, OP_SHIFT_LEFT_LOGICAL, mb, port_i(s, 3)), mb));
+	uint32_t made = port_ibin(s, OP_ISUB, from, port_i(s, 4)), whole;
+	int k;
+	for (k = 2; k >= 0; k--)
+	{
+		uint32_t less = port_ibin(s, OP_ISUB, rest, port_ibin(s, OP_SHIFT_LEFT_LOGICAL, mb, port_i(s, k + 1)));
+		uint32_t fits = port_cmp(s, OP_SGREATEREQUAL, less, none);
+		if (k)
+			rest = port_iselect(s, fits, less, rest);
+		made = port_iselect(s, fits, port_ibin(s, OP_IADD, made, port_i(s, 1 << k)), made);
+	}
+	made = port_ibin(s, OP_BITWISE_OR, made, port_ibin(s, OP_BITWISE_AND, port_ibin(s, OP_BITWISE_XOR, ab, bb),
+		port_int(s, 0x80000000u)));
+	/* (each exponent from 1 to 254, in one compare without a sign; and the
+	   first quotient at most 8 steps outside the range) */
+	whole = port_cmp(s, OP_ULESS, port_ibin(s, OP_ISUB, eb, one), most);
+	whole = port_bool2(s, OP_AND, whole, port_cmp(s, OP_ULESS, port_ibin(s, OP_ISUB, ea, one), most));
+	whole = port_bool2(s, OP_AND, whole, port_cmp(s, OP_ULESS, port_ibin(s, OP_ISUB, e, one), most));
+	whole = port_bool2(s, OP_AND, whole, port_cmp(s, OP_ULESS, port_ibin(s, OP_IADD, port_ibin(s, OP_ISUB, nb, from),
+		port_i(s, 8)), port_i(s, 17)));
+	return port_select(s, whole, port_un(s, OP_BITCAST, s->t_float, made), near);
+}
+
+/* a quotient that decides something (a depth, a texel's place, which level
+   or how many texels are read, the number a shadow's texels are compared
+   with), the same everywhere: the host device's own where it is known to
+   divide as the processor does (port_shader_divider), else in exact steps */
+static uint32_t port_quotient(struct port_spirv *s, uint32_t a, uint32_t b)
+{
+	return s->steps ? port_divided_ids(s, a, b) : port_exact(s, port_div(s, a, b));
+}
+
+/* a whole number k (or one and a half) over a constant, with no division:
+   k times the constant's inverse in two parts, the first with so few bits
+   that its product with k is exact, so the sum of the two rounds once and
+   is the division's own number (host/fraction_test.c holds every k the
+   shaders have against the division) */
+static uint32_t port_over_ids(struct port_spirv *s, uint32_t k, float first, float rest)
+{
+	return port_xadd(s, port_xmul(s, k, port_f(s, first)), port_xmul(s, k, port_f(s, rest)));
+}
+
+/* ---- the level of detail at a pixel (graphics_pixel.c's
+   port_pixel_lods_at, port_stage_lod and port_log2, step for step, each
+   step kept apart) ---- */
+
+/* whether a stage's level of detail decides something with an edge: which
+   level is read, how many reads are made, which of two filters. Then a step
+   of the last place shows as another texel, and its quotients are made in
+   exact steps. Where the levels are blended and the filters are the same,
+   the number is a weight alone: a step moves a colour by one of 255 at most,
+   now and then, and up to seven quotients a stage are not worth that. A
+   shape that leaves its levels to the draw may be drawn either way */
+static int port_level_chosen(DWORD fixed)
+{
+	if (PORT_FIXED_SPREAD_OF(fixed) > 1 || !(fixed & PORT_FIXED_SET) ||
+		!(fixed & PORT_FIXED_MAG_LINEAR) != !(fixed & PORT_FIXED_MIN_LINEAR))
+		return 1;
+	if (fixed & PORT_FIXED_LEVELS_OPEN)
+		return 1;
+	return !(fixed & PORT_FIXED_ONE_LEVEL) && (fixed & PORT_FIXED_MIP_READS) && !(fixed & PORT_FIXED_MIP_LINEAR);
+}
+
+/* a quotient of a level of detail: in exact steps where the level being
+   worked out decides something (s->chosen) */
+static uint32_t port_level_quotient(struct port_spirv *s, uint32_t a, uint32_t b)
+{
+	return s->chosen ? port_quotient(s, a, b) : port_xdiv(s, a, b);
+}
 
 /* port_log2: the exponent from the bits, the rest from the series */
 static uint32_t port_log2_ids(struct port_spirv *s, uint32_t x)
@@ -672,7 +804,7 @@ static uint32_t port_log2_ids(struct port_spirv *s, uint32_t x)
 		port_int(s, 0x7fffff)), port_int(s, 0x3f800000));
 	uint32_t m = port_un(s, OP_BITCAST, s->t_float, mantissa_bits);
 	uint32_t one = port_f(s, 1.0f);
-	uint32_t t = port_xdiv(s, port_xsub(s, m, one), port_xadd(s, m, one));
+	uint32_t t = port_level_quotient(s, port_xsub(s, m, one), port_xadd(s, m, one));
 	uint32_t t2 = port_xmul(s, t, t);
 	uint32_t p = port_f(s, PORT_LOG2_C9);
 	p = port_xadd(s, port_xmul(s, p, t2), port_f(s, PORT_LOG2_C7));
@@ -680,11 +812,6 @@ static uint32_t port_log2_ids(struct port_spirv *s, uint32_t x)
 	p = port_xadd(s, port_xmul(s, p, t2), port_f(s, PORT_LOG2_C3));
 	p = port_xadd(s, port_xmul(s, p, t2), one);
 	return port_xadd(s, exponent, port_xmul(s, port_xmul(s, t, p), port_f(s, PORT_LOG2_SCALE)));
-}
-
-static uint32_t port_bool2(struct port_spirv *s, uint32_t code, uint32_t a, uint32_t b)
-{
-	return port_bin(s, code, s->t_bool, a, b);
 }
 
 /* port_stage_lod, with the stage's eight numbers from the uniform buffer */
@@ -722,15 +849,16 @@ static uint32_t port_pixel_lod_ids(struct port_fragment *f, DWORD stage, uint32_
 	struct port_spirv *s = &f->s;
 	uint32_t change[2][2], n0, n1, ux, vx, uy, vy, a, b, rho, lod;
 	int k;
+	s->chosen = port_level_chosen(f->key->fixed[stage]);
 	for (k = 0; k < 2; k++)
 	{
 		int at = 12 * (int)stage + 3 * k;
 		uint32_t p0 = loaded[10 + at / 4][at % 4], px = loaded[10 + (at + 1) / 4][(at + 1) % 4];
 		uint32_t py = loaded[10 + (at + 2) / 4][(at + 2) % 4];
 		uint32_t p = port_xadd(s, port_xadd(s, p0, port_xmul(s, px, across)), port_xmul(s, py, down));
-		uint32_t t = port_xdiv(s, p, q);
-		change[k][0] = port_xdiv(s, port_xsub(s, px, port_xmul(s, t, loaded[7][1])), q);
-		change[k][1] = port_xdiv(s, port_xsub(s, py, port_xmul(s, t, loaded[7][2])), q);
+		uint32_t t = port_level_quotient(s, p, q);
+		change[k][0] = port_level_quotient(s, port_xsub(s, px, port_xmul(s, t, loaded[7][1])), q);
+		change[k][1] = port_level_quotient(s, port_xsub(s, py, port_xmul(s, t, loaded[7][2])), q);
 	}
 	n0 = port_uniform(f, PORT_U_LOD + 2 * (int)stage, 0);
 	n1 = port_uniform(f, PORT_U_LOD + 2 * (int)stage, 1);
@@ -759,7 +887,7 @@ static uint32_t port_pixel_lod_ids(struct port_fragment *f, DWORD stage, uint32_
 #define LOD_ADD(a, b) port_xadd(s, (a), (b))
 #define LOD_SUB(a, b) port_xsub(s, (a), (b))
 #define LOD_MUL(a, b) port_xmul(s, (a), (b))
-#define LOD_DIV(a, b) port_xdiv(s, (a), (b))
+#define LOD_DIV(a, b) port_level_quotient(s, (a), (b))
 #define LOD_NEG(a) port_neg(s, (a))
 #define LOD_ABS(a) port_ext1(s, GLSL_FABS, (a))
 #define LOD_GT(a, b) port_cmp(s, OP_FGREATER, (a), (b))
@@ -775,18 +903,6 @@ static uint32_t port_pixel_lod_ids(struct port_fragment *f, DWORD stage, uint32_
    host device filters none of them: both paths weigh the same texels by
    the same numbers in the same steps, and an alpha the alpha test reads
    falls on the same side of its reference in both. ---- */
-
-static uint32_t port_ibin(struct port_spirv *s, uint32_t code, uint32_t a, uint32_t b)
-{
-	return port_bin(s, code, s->t_int, a, b);
-}
-
-static uint32_t port_iselect(struct port_spirv *s, uint32_t condition, uint32_t a, uint32_t b)
-{
-	uint32_t id = port_id(s);
-	PORT_OP(s, &s->code, OP_SELECT, s->t_int, id, condition, a, b);
-	return id;
-}
 
 /* round 359 (speed): a float to a 32-bit integer, its fraction dropped
    (towards 0), as the software path's (long) of a float gives it on the
@@ -1045,21 +1161,25 @@ static uint32_t port_tap_ids(struct port_fragment *f, int cube, uint32_t image, 
 	return texel;
 }
 
-/* round 372 (speed): an image of fours (graphics_vulkan.c's
-   port_vk_texels_to_fours): each texel holds four words, its own four bytes
-   (red lowest), those of the texel after it, those of the one below and
-   those of the one below and after, so that one fetch brings the four texels
-   a filtered read weighs, where the images of four floats and of bytes take
-   four. Each byte is a whole number k, the channel's value k over its
-   divisor, the single-precision division the software path's tables hold
-   (port_over_255 and the rest): here k times the divisor's inverse in two
-   parts, the first of 8 bits, so that its product with k is exact, and the
-   sum of the two products rounds once. That gives the division's own bits
-   for every k from 0 to the divisor, for each of the four divisors (a
-   scratch program compared them all; test.py's runs with the backend's
-   check compare the pixels). */
+/* an image of fours (graphics_vulkan.c's port_vk_texels_to_fours): each
+   texel holds four words, its own four bytes (red lowest), those of the
+   texel after it, those of the one below and those of the one below and
+   after, so that one fetch brings the four texels a filtered read weighs,
+   where the images of four floats and of bytes take four. Each byte is a
+   whole number k, the channel's value k over its divisor, the single-
+   precision division the software path's tables hold (port_over_255 and the
+   rest): here k times the divisor's inverse in two parts, the first of 8
+   bits, so that its product with k is exact, and the sum of the two
+   products rounds once. That gives the division's own bits for every k from
+   0 to the divisor, for each of the four divisors (host/fraction_test.c
+   compares them all; test.py's runs with the backend's check compare the
+   pixels). */
 unsigned char const port_four_divisors[4][4] = {
 	{ 255, 255, 255, 255 }, { 15, 15, 15, 15 }, { 31, 31, 31, 255 }, { 31, 63, 31, 255 } };
+
+/* one over each of those divisors, in port_over_ids' two parts */
+static struct { float divisor, part[2]; } const port_overs[4] = {
+	{ 255.0f, { PORT_OVER_255 } }, { 63.0f, { PORT_OVER_63 } }, { 31.0f, { PORT_OVER_31 } }, { 15.0f, { PORT_OVER_15 } } };
 
 static uint32_t port_four_fetch_ids(struct port_fragment *f, int cube, uint32_t image, uint32_t layer, uint32_t level,
 	uint32_t x, uint32_t y)
@@ -1080,50 +1200,64 @@ static uint32_t port_four_texel_ids(struct port_fragment *f, DWORD stage, uint32
 	struct port_spirv *s = &f->s;
 	unsigned char const *divisors = port_four_divisors[(f->key->fixed[stage] >> PORT_FIXED_DIVISORS) & 3];
 	uint32_t word = port_id(s), part[4], texel;
-	int c;
+	int c, n;
 	PORT_OP(s, &s->code, OP_EXTRACT, s->t_int, word, words, (uint32_t)which);
 	for (c = 0; c < 4; c++)
 	{
-		float first, rest;
 		uint32_t k = c ? port_ibin(s, OP_SHIFT_RIGHT_LOGICAL, word, port_i(s, 8 * c)) : word;
 		if (c < 3)
 			k = port_ibin(s, OP_BITWISE_AND, k, port_i(s, 255));
 		k = port_un(s, OP_CONVERT_S_TO_F, s->t_float, k);
-		switch (divisors[c])
-		{
-		case 255: first = 0x1.0p-8f; rest = 0x1.010102p-16f; break;
-		case 63: first = 0x1.04p-6f; rest = 0x1.041042p-18f; break;
-		case 31: first = 0x1.08p-5f; rest = 0x1.08421p-15f; break;
-		default: first = 0x1.1p-4f; rest = 0x1.111112p-12f; break;     /* 15 */
-		}
-		part[c] = port_xadd(s, port_xmul(s, k, port_f(s, first)), port_xmul(s, k, port_f(s, rest)));
+		for (n = 0; n < 3 && port_overs[n].divisor != (float)divisors[c]; n++)
+			;
+		part[c] = port_over_ids(s, k, port_overs[n].part[0], port_overs[n].part[1]);
 	}
 	texel = port_id(s);
 	PORT_OP(s, &s->code, OP_CONSTRUCT, s->t_vec4, texel, part[0], part[1], part[2], part[3]);
 	return texel;
 }
 
-/* round 240 (speed): an image of bytes' texel: the byte the host device
-   read as a fraction of 255 taken back (the nearest whole number to 255
-   times it), then divided as the software path divides it. Round 360:
-   divided by each channel's divisor (the stage's uniform vector: 255 for a
-   render target's own image, a texture's image of bytes its own; the
-   software path's port_over_255, port_over_63, port_over_31 and
-   port_over_15 are those single-precision divisions) */
-static uint32_t port_tap_bytes_ids(struct port_fragment *f, uint32_t texel, uint32_t divisor)
+/* an image of bytes' texel: the byte the host device read as a fraction of
+   255 taken back (the nearest whole number to 255 times it), then over its
+   channel's divisor as the software path has it (its tables port_over_255,
+   port_over_63, port_over_31 and port_over_15 hold those single-precision
+   quotients): times the divisor's inverse in two parts, as an image of
+   fours' bytes are (above), since what one stage reads may place the next
+   one's read. over: the two parts for the four channels (port_overs_ids) */
+static uint32_t port_tap_bytes_ids(struct port_fragment *f, uint32_t texel, uint32_t const over[2])
 {
 	struct port_spirv *s = &f->s;
 	uint32_t whole = port_id(s);
 	PORT_OP(s, &s->code, OP_EXT, s->t_vec4, whole, s->glsl, GLSL_FLOOR,
 		port_vbin(s, OP_FADD, port_vscale(s, texel, port_f(s, 255.0f)), f->half4));
-	if (s->reciprocal)
+	return port_vbin(s, OP_FADD, port_vbin(s, OP_FMUL, whole, over[0]), port_vbin(s, OP_FMUL, whole, over[1]));
+}
+
+/* the two parts of one over each channel's divisor (the stage's uniform
+   vector: 255 for a render target's own image, a texture's image of bytes
+   its own) */
+static void port_overs_ids(struct port_fragment *f, uint32_t divisor, uint32_t over[2])
+{
+	struct port_spirv *s = &f->s;
+	int c, k, n;
+	uint32_t part[2][4];
+	for (c = 0; c < 4; c++)
 	{
-		/* (port_div's test: the four parts times the divisors' reciprocals) */
-		uint32_t ones = port_id(s), one = port_f(s, 1.0f);
-		PORT_OP(s, &s->globals, OP_CONSTANT_COMPOSITE, s->t_vec4, ones, one, one, one, one);
-		return port_vbin(s, OP_FMUL, whole, port_vbin(s, OP_FDIV, ones, divisor));
+		uint32_t d = port_extract(s, divisor, c);
+		for (k = 0; k < 2; k++)
+			part[k][c] = port_f(s, port_overs[0].part[k]);
+		for (n = 1; n < 4; n++)
+		{
+			uint32_t is = port_cmp(s, OP_FEQUAL, d, port_f(s, port_overs[n].divisor));
+			for (k = 0; k < 2; k++)
+				part[k][c] = port_select(s, is, port_f(s, port_overs[n].part[k]), part[k][c]);
+		}
 	}
-	return port_vbin(s, OP_FDIV, whole, divisor);
+	for (k = 0; k < 2; k++)
+	{
+		over[k] = port_id(s);
+		PORT_OP(s, &s->code, OP_CONSTRUCT, s->t_vec4, over[k], part[k][0], part[k][1], part[k][2], part[k][3]);
+	}
 }
 
 /* port_sample on one level of the image: u and v in texels for a linear
@@ -1369,16 +1503,17 @@ static uint32_t port_level_ids(struct port_fragment *f, DWORD stage, int cube, u
 	}
 	else
 	{
-		uint32_t raw[2][2], converted[2][2], convert = port_id(s), converted_done = port_id(s), entered = *block;
+		uint32_t raw[2][2], converted[2][2], over[2], convert = port_id(s), converted_done = port_id(s), entered = *block;
 		for (j = 0; j < 2; j++)
 			for (i = 0; i < 2; i++)
 				raw[j][i] = port_tap_ids(f, cube, image, layer, level, x[0][i], x[1][j]);
 		PORT_OP(s, &s->code, OP_MERGE, converted_done, 0);
 		PORT_OP(s, &s->code, OP_BRANCH_IF, bytes, convert, converted_done);
 		PORT_OP(s, &s->code, OP_LABEL, convert);
+		port_overs_ids(f, divisor, over);
 		for (j = 0; j < 2; j++)
 			for (i = 0; i < 2; i++)
-				converted[j][i] = port_tap_bytes_ids(f, raw[j][i], divisor);
+				converted[j][i] = port_tap_bytes_ids(f, raw[j][i], over);
 		PORT_OP(s, &s->code, OP_BRANCH, converted_done);
 		PORT_OP(s, &s->code, OP_LABEL, converted_done);
 		*block = converted_done;
@@ -1562,6 +1697,7 @@ static void port_sample_spread_ids(struct port_fragment *f, DWORD stage, uint32_
 			(float)((k - 1) * (k - 1))), shorter)));
 	least = port_xmul(s, rho, port_f(s, 1.0f / (float)(most * most)));
 	least = port_select(s, port_cmp(s, OP_FGREATER, shorter, least), shorter, least);
+	s->chosen = 1;
 	f->lods[stage] = port_stage_lod_ids(f, stage, least, port_xmul(s, half, port_log2_ids(s, least)));
 	for (c = 0; c < 2; c++)
 		step[c] = port_select(s, more[2], port_select(s, across, point[1][c], point[2][c]), zero);
@@ -1634,8 +1770,8 @@ static void port_sample_shadow_ids(struct port_fragment *f, DWORD stage, uint32_
 {
 	struct port_spirv *s = &f->s;
 	f->shadow_function = f->key->shadow_functions[stage];
-	f->shadow_reference = port_div(s, coord[2], q);
-	port_sample_flat_ids(f, stage, port_div(s, coord[0], q), port_div(s, coord[1], q), out);
+	f->shadow_reference = port_quotient(s, coord[2], q);
+	port_sample_flat_ids(f, stage, port_quotient(s, coord[0], q), port_quotient(s, coord[1], q), out);
 	f->shadow_function = 0;
 }
 
@@ -1892,7 +2028,7 @@ static uint32_t port_weigh_ids(struct port_fragment *f, uint32_t loaded[PORT_FRA
 			g.share[i] = port_xmul(s, port_xmul(s, edge, over_area), over_w);
 		}
 		sum = port_xadd(s, port_xadd(s, g.share[0], g.share[1]), g.share[2]);
-		sum = port_select(s, port_cmp(s, OP_FGREATER, sum, zero), port_xdiv(s, one, sum), zero);
+		sum = port_select(s, port_cmp(s, OP_FGREATER, sum, zero), port_quotient(s, one, sum), zero);
 		for (i = 0; i < 3; i++)
 			g.share[i] = port_xmul(s, g.share[i], sum);
 		for (k = 0; k < PORT_WEIGHED_PARTS; k++)
@@ -1910,7 +2046,7 @@ static uint32_t port_weigh_ids(struct port_fragment *f, uint32_t loaded[PORT_FRA
 	g.dx20 = port_xsub(s, fx[2], fx[0]);
 	g.dy20 = port_xsub(s, fy[2], fy[0]);
 	twice = port_xsub(s, port_xmul(s, g.dx01, g.dy20), port_xmul(s, g.dx20, g.dy01));
-	g.inverse = port_select(s, port_cmp(s, OP_FNOTEQUAL, twice, zero), port_xdiv(s, one, twice), zero);
+	g.inverse = port_select(s, port_cmp(s, OP_FNOTEQUAL, twice, zero), port_quotient(s, one, twice), zero);
 	g.across = port_xsub(s, column, fx[0]);
 	g.down = port_xsub(s, row, fy[0]);
 	for (k = 0; k < PORT_WEIGHED_PARTS; k++)
@@ -1940,6 +2076,7 @@ static void port_sample_cube_ids(struct port_fragment *f, DWORD stage, uint32_t 
 	struct port_spirv *s = &f->s;
 	uint32_t coords[3], texel[4], valid;
 	int c;
+	s->chosen = 1;   /* (the place on the face: which texels are read) */
 	port_lods_cube_place(s, direction, &coords[2], &coords[0], &coords[1], &valid);
 	port_read_ids(f, stage, 1, coords[0], coords[1], coords[2], texel);
 	for (c = 0; c < 4; c++)
@@ -1954,7 +2091,9 @@ static uint32_t port_lookup_lod_ids(struct port_fragment *f, DWORD stage, DWORD 
 	struct port_spirv *s = &f->s;
 	uint32_t width = port_uniform(f, PORT_U_LOD + 2 * (int)stage, 0);
 	uint32_t height = port_uniform(f, PORT_U_LOD + 2 * (int)stage, 1);
-	uint32_t rho = port_lods_lookup_rho(s, stage, mode, (uint32_t const (*)[3][4])f->point, vectors, width, height);
+	uint32_t rho;
+	s->chosen = port_level_chosen(f->key->fixed[stage]);
+	rho = port_lods_lookup_rho(s, stage, mode, (uint32_t const (*)[3][4])f->point, vectors, width, height);
 	return port_stage_lod_ids(f, stage, rho, port_xmul(s, port_f(s, 0.5f), port_log2_ids(s, rho)));
 }
 
@@ -1962,7 +2101,7 @@ static uint32_t port_lookup_lod_ids(struct port_fragment *f, DWORD stage, DWORD 
    within 0 to 1, times 255, plus a half, rounded down */
 static uint32_t port_byte_of(struct port_spirv *s, uint32_t value)
 {
-	return port_ext1(s, GLSL_FLOOR, port_add(s, port_mul(s, port_clampf(s, value, 0.0f, 1.0f), port_f(s, 255.0f)),
+	return port_ext1(s, GLSL_FLOOR, port_xadd(s, port_xmul(s, port_clampf(s, value, 0.0f, 1.0f), port_f(s, 255.0f)),
 		port_f(s, 0.5f)));
 }
 
@@ -1983,36 +2122,37 @@ static void port_dot_vector_ids(struct port_spirv *s, uint32_t const texel[4], D
 		{
 			uint32_t byte = port_byte_of(s, texel[c]);
 			if (mapping == 1)
-				out[c] = port_div(s, port_sub(s, byte, port_f(s, 128.0f)), port_f(s, 127.0f));
+				out[c] = port_over_ids(s, port_xsub(s, byte, port_f(s, 128.0f)), PORT_OVER_127);
 			else
 			{
 				uint32_t high = port_cmp(s, OP_FGREATEREQUAL, byte, port_f(s, 128.0f));
 				if (mapping == 2)
-					out[c] = port_select(s, high, port_div(s, port_sub(s, byte, port_f(s, 255.5f)), port_f(s, 127.5f)),
-						port_div(s, port_add(s, byte, port_f(s, 0.5f)), port_f(s, 127.5f)));
+					out[c] = port_over_ids(s, port_select(s, high, port_xsub(s, byte, port_f(s, 255.5f)),
+						port_xadd(s, byte, port_f(s, 0.5f))), PORT_OVER_127_5);
 				else
-					out[c] = port_select(s, high, port_div(s, port_sub(s, byte, port_f(s, 256.0f)), port_f(s, 127.0f)),
-						port_div(s, byte, port_f(s, 127.0f)));
+					out[c] = port_over_ids(s, port_select(s, high, port_xsub(s, byte, port_f(s, 256.0f)), byte),
+						PORT_OVER_127);
 			}
 		}
 		return;
 	}
 	{
-		uint32_t high = port_add(s, port_mul(s, port_byte_of(s, texel[3]), port_f(s, 256.0f)), port_byte_of(s, texel[0]));
-		uint32_t low = port_add(s, port_mul(s, port_byte_of(s, texel[1]), port_f(s, 256.0f)), port_byte_of(s, texel[2]));
+		uint32_t high = port_xadd(s, port_xmul(s, port_byte_of(s, texel[3]), port_f(s, 256.0f)), port_byte_of(s, texel[0]));
+		uint32_t low = port_xadd(s, port_xmul(s, port_byte_of(s, texel[1]), port_f(s, 256.0f)), port_byte_of(s, texel[2]));
 		if (mapping == 4)
 		{
-			out[0] = port_div(s, high, port_f(s, 65535.0f));
-			out[1] = port_div(s, low, port_f(s, 65535.0f));
+			out[0] = port_over_ids(s, high, PORT_OVER_65535);
+			out[1] = port_over_ids(s, low, PORT_OVER_65535);
 			out[2] = port_f(s, 1.0f);
 			return;
 		}
-		out[0] = port_div(s, port_select(s, port_cmp(s, OP_FGREATEREQUAL, high, port_f(s, 32768.0f)),
-			port_sub(s, high, port_f(s, 65536.0f)), high), port_f(s, 32767.0f));
-		out[1] = port_div(s, port_select(s, port_cmp(s, OP_FGREATEREQUAL, low, port_f(s, 32768.0f)),
-			port_sub(s, low, port_f(s, 65536.0f)), low), port_f(s, 32767.0f));
+		out[0] = port_over_ids(s, port_select(s, port_cmp(s, OP_FGREATEREQUAL, high, port_f(s, 32768.0f)),
+			port_xsub(s, high, port_f(s, 65536.0f)), high), PORT_OVER_32767);
+		out[1] = port_over_ids(s, port_select(s, port_cmp(s, OP_FGREATEREQUAL, low, port_f(s, 32768.0f)),
+			port_xsub(s, low, port_f(s, 65536.0f)), low), PORT_OVER_32767);
 		{
-			uint32_t rest = port_sub(s, port_sub(s, port_f(s, 1.0f), port_mul(s, out[0], out[0])), port_mul(s, out[1], out[1]));
+			uint32_t rest = port_xsub(s, port_xsub(s, port_f(s, 1.0f), port_xmul(s, out[0], out[0])),
+				port_xmul(s, out[1], out[1]));
 			out[2] = port_select(s, port_cmp(s, OP_FGREATER, rest, port_f(s, 0.0f)), port_ext1(s, GLSL_SQRT, rest),
 				port_f(s, 0.0f));
 		}
@@ -2021,7 +2161,7 @@ static void port_dot_vector_ids(struct port_spirv *s, uint32_t const texel[4], D
 
 static uint32_t port_dot3(struct port_spirv *s, uint32_t const a[3], uint32_t const b[3])
 {
-	return port_add(s, port_add(s, port_mul(s, a[0], b[0]), port_mul(s, a[1], b[1])), port_mul(s, a[2], b[2]));
+	return port_xadd(s, port_xadd(s, port_xmul(s, a[0], b[0]), port_xmul(s, a[1], b[1])), port_xmul(s, a[2], b[2]));
 }
 
 /* an input's mapping (graphics_pixel.c's port_map) */
@@ -2291,71 +2431,14 @@ void port_shader_depth_float(int on)
 	port_shader_float_depth = on != 0;
 }
 
-/* a quotient that is the same on every card and in every program: the
-   nearest float to a over b, as the processor's division gives it. A
-   card's own quotient may lie some steps of the last place off (port_div),
-   and where the depth word hangs on it, a pass that asks for an equal
-   depth misses the pixels where two programs, or a card and the software
-   path, rounded apart. The card's quotient is taken as a first one, and
-   the rest is whole numbers, which every card works out exactly: with ma,
-   mb and mn the 24 bits of a, b and the first quotient and ea, eb and en
-   their exponents, the true quotient's exponent e is ea less eb (one
-   less where ma is below mb) and its 24 bits are ma times 2 to the 23 (or
-   24) over mb. From the first quotient's bits taken to that exponent
-   (twice them from the range above, the range's start from the one
-   below), what is left of ma, less those bits times mb, fits 32 bits, and
-   its nearest whole multiple of mb (never half-way: such a quotient would
-   need 25 bits) is the steps the first quotient was off, up to eight
-   either way. The quotient is put together from e and the bits; a carry
-   out of the bits goes into the exponent by itself. Nothing, infinity, no
-   number, and numbers too small or too large for whole bits keep the
-   first quotient (host/fraction_test.c works these steps in C against
-   the processor's division) */
-static uint32_t port_divided_ids(struct port_spirv *s, uint32_t a, uint32_t b)
-{
-	uint32_t near = port_div(s, a, b);
-	uint32_t ab = port_un(s, OP_BITCAST, s->t_int, a), bb = port_un(s, OP_BITCAST, s->t_int, b);
-	uint32_t nb = port_un(s, OP_BITCAST, s->t_int, near);
-	uint32_t low = port_int(s, 0x7fffff), hidden = port_int(s, 0x800000), field = port_int(s, 0xff), one = port_i(s, 1);
-	uint32_t ea = port_ibin(s, OP_BITWISE_AND, port_ibin(s, OP_SHIFT_RIGHT_LOGICAL, ab, port_i(s, 23)), field);
-	uint32_t eb = port_ibin(s, OP_BITWISE_AND, port_ibin(s, OP_SHIFT_RIGHT_LOGICAL, bb, port_i(s, 23)), field);
-	uint32_t en = port_ibin(s, OP_BITWISE_AND, port_ibin(s, OP_SHIFT_RIGHT_LOGICAL, nb, port_i(s, 23)), field);
-	uint32_t ma = port_ibin(s, OP_BITWISE_OR, port_ibin(s, OP_BITWISE_AND, ab, low), hidden);
-	uint32_t mb = port_ibin(s, OP_BITWISE_OR, port_ibin(s, OP_BITWISE_AND, bb, low), hidden);
-	uint32_t mn = port_ibin(s, OP_BITWISE_OR, port_ibin(s, OP_BITWISE_AND, nb, low), hidden);
-	uint32_t below = port_cmp(s, OP_SLESS, ma, mb);
-	uint32_t e = port_ibin(s, OP_ISUB, port_ibin(s, OP_IADD, port_ibin(s, OP_ISUB, ea, eb), port_int(s, 127)),
-		port_iselect(s, below, one, port_i(s, 0)));
-	uint32_t above = port_ibin(s, OP_IADD, e, one), under = port_ibin(s, OP_ISUB, e, one);
-	uint32_t from = port_iselect(s, port_cmp(s, OP_IEQUAL, en, e), mn,
-		port_iselect(s, port_cmp(s, OP_IEQUAL, en, above), port_ibin(s, OP_SHIFT_LEFT_LOGICAL, mn, one), hidden));
-	uint32_t left = port_ibin(s, OP_ISUB, port_ibin(s, OP_SHIFT_LEFT_LOGICAL, ma, port_iselect(s, below, port_i(s, 24),
-		port_i(s, 23))), port_ibin(s, OP_IMUL, from, mb));
-	uint32_t steps = port_ibin(s, OP_ISUB, port_ibin(s, OP_SDIV, port_ibin(s, OP_IADD,
-		port_ibin(s, OP_SHIFT_LEFT_LOGICAL, left, one), port_ibin(s, OP_IMUL, mb, port_i(s, 17))),
-		port_ibin(s, OP_SHIFT_LEFT_LOGICAL, mb, one)), port_i(s, 8));
-	uint32_t made = port_ibin(s, OP_IADD, port_ibin(s, OP_SHIFT_LEFT_LOGICAL, e, port_i(s, 23)),
-		port_ibin(s, OP_ISUB, port_ibin(s, OP_IADD, from, steps), hidden));
-	uint32_t whole = port_cmp(s, OP_SGREATEREQUAL, ea, one), most = port_int(s, 254);
-	made = port_ibin(s, OP_BITWISE_OR, made, port_ibin(s, OP_BITWISE_AND, port_ibin(s, OP_BITWISE_XOR, ab, bb),
-		port_int(s, 0x80000000u)));
-	whole = port_bool2(s, OP_AND, whole, port_cmp(s, OP_SGREATEREQUAL, most, ea));
-	whole = port_bool2(s, OP_AND, whole, port_cmp(s, OP_SGREATEREQUAL, eb, one));
-	whole = port_bool2(s, OP_AND, whole, port_cmp(s, OP_SGREATEREQUAL, most, eb));
-	whole = port_bool2(s, OP_AND, whole, port_cmp(s, OP_SGREATEREQUAL, e, one));
-	whole = port_bool2(s, OP_AND, whole, port_cmp(s, OP_SGREATEREQUAL, most, e));
-	whole = port_bool2(s, OP_AND, whole, port_cmp(s, OP_SGREATEREQUAL, en, under));
-	whole = port_bool2(s, OP_AND, whole, port_cmp(s, OP_SGREATEREQUAL, above, en));
-	return port_select(s, whole, port_un(s, OP_BITCAST, s->t_float, made), near);
-}
-
 /* the pixel's depth word's 24 bits as graphics_raster.c takes them, as a
    float (a whole number from 0 to the largest, 16777215). On w (key->depth
    2): one over w from the triangle's depth plane at the pixel's column and
    row (the place less a half), summed as the software rasteriser sums it
    (port_triangle_depth_plane; each step kept as it is written, never
    joined into one: the NoContraction decoration), then w itself, the pixel
-   left out beyond the depth clip planes; 0 at or below 0, the largest at
+   left out beyond the depth clip planes, and the depth offset added where
+   one is on; 0 at or below 0, the largest at
    or past it, else w plus a half, then its whole part. Since round 346 on
    z (key->depth 1) from the triangle's plane (port_triangle_z_plane: the
    window z, with the depth offset where it is on; input 22, the place
@@ -2381,12 +2464,16 @@ static uint32_t port_depth_whole_ids(struct port_fragment *f, uint32_t loaded[PO
 		uint32_t down = port_exact(s, port_mul(s, loaded[7][2], port_exact(s, port_sub(s, row, loaded[8][0]))));
 		uint32_t over = port_exact(s, port_add(s, port_exact(s, port_add(s, loaded[7][0], across)), down));
 		/* (the quotient in exact steps: the depth word hangs on it) */
-		uint32_t w = port_select(s, port_cmp(s, OP_FGREATER, over, zero), port_divided_ids(s, port_f(s, 1.0f), over), zero);
+		uint32_t w = port_select(s, port_cmp(s, OP_FGREATER, over, zero), port_quotient(s, port_f(s, 1.0f), over), zero);
 		uint32_t inside = port_bin(s, OP_AND, s->t_bool, port_cmp(s, OP_FGREATEREQUAL, w, port_uniform(f, PORT_U_TESTS, 1)),
 			port_cmp(s, OP_FLESSEQUAL, w, port_uniform(f, PORT_U_TESTS, 2)));
 		uint32_t outside = port_id(s);
 		PORT_OP(s, &s->code, OP_NOT, s->t_bool, outside, inside);
 		*block = port_kill_if(s, outside);
+		/* the depth offset on w (graphics_pixel.c: what is laid on a
+		   surface), added to the pixel's w as the software rasteriser adds
+		   it; 0 without one, and w plus 0 is w */
+		w = port_xadd(s, w, port_uniform(f, PORT_U_TESTS, 3));
 		whole = port_ext1(s, GLSL_FLOOR, port_xadd(s, w, port_f(s, 0.5f)));
 		whole = port_select(s, port_cmp(s, OP_FGREATEREQUAL, w, port_f(s, 16777215.0f)), port_f(s, 16777215.0f),
 			whole);
@@ -2479,21 +2566,37 @@ static uint32_t port_depth_test_ids(struct port_fragment *f, uint32_t whole, uin
 	return port_kill_if(s, fails);
 }
 
-/* HALO2_PORT_VULKAN_DIVISION, for tests (port_div): "reciprocal": every
-   fragment shader's quotients are made times the reciprocal;
+/* whether the host device's quotients are known to be the nearest ones
+   (port_quotient): graphics_vulkan.c tells it once it has the device */
+static int port_shader_divides;
+
+void port_shader_divider(int exact)
+{
+	port_shader_divides = exact != 0;
+}
+
+/* HALO2_PORT_VULKAN_DIVISION, for tests: "reciprocal": every fragment
+   shader's quotients are made times the reciprocal (port_div);
    "reciprocal-some": those of the shapes with an alpha test alone, as two
-   programs of one card may divide in two ways. Unset or anything else: as
-   written */
+   programs of one card may divide in two ways; "card": the device's own
+   quotients, but in the exact steps a card gets also where the device is
+   known to need none (port_quotient), as with the other two; "own": the
+   device's own with no steps, for a made-up card behind which the
+   processor draws, whose driver takes twice as long to compile the
+   largest shaders with them. Unset or anything else: as the device needs
+   it */
 static int port_division = -1;
 
-static int port_division_of(struct port_shader_key const *key)
+static void port_division_of(struct port_shader_key const *key, struct port_spirv *s)
 {
 	if (port_division < 0)
 	{
 		char const *v = getenv("HALO2_PORT_VULKAN_DIVISION");
-		port_division = !v ? 0 : !strcmp(v, "reciprocal") ? 1 : !strcmp(v, "reciprocal-some") ? 2 : 0;
+		port_division = !v ? 0 : !strcmp(v, "reciprocal") ? 1 : !strcmp(v, "reciprocal-some") ? 2 : !strcmp(v, "card") ? 3 :
+			!strcmp(v, "own") ? 4 : 0;
 	}
-	return port_division == 1 || (port_division == 2 && key->alpha_function != 0);
+	s->reciprocal = port_division == 1 || (port_division == 2 && key->alpha_function != 0);
+	s->steps = port_division ? port_division != 4 : !port_shader_divides;
 }
 
 uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
@@ -2510,7 +2613,7 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	memset(f, 0, sizeof(*f));
 	f->key = key;
 	port_spirv_start(s);
-	s->reciprocal = port_division_of(key);
+	port_division_of(key, s);
 	/* the interface: the colour, the specular colour and four texture
 	   coordinates, the triangle's four levels of detail and its depth
 	   plane in two vectors (flat: one corner's, all three being the
@@ -2743,6 +2846,12 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 			q = port_xadd(s, port_xadd(s, loaded[7][0], port_xmul(s, loaded[7][1], across)),
 				port_xmul(s, loaded[7][2], down));
 		}
+		/* (a stage's coordinates and their changes serve the reads of later
+		   stages too, so all are exact where any of those reads chooses) */
+		s->chosen = 0;
+		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+			if (f->samplers[stage] && (PORT_FIXED_SPREAD_OF(key->fixed[stage]) > 1 || port_pixel_mode_looks_up(key->modes[stage])))
+				s->chosen |= port_level_chosen(key->fixed[stage]);
 		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 		{
 			if (!(needs & (1u << stage)))
@@ -2828,7 +2937,7 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 				if (key->shadow_functions[stage])
 					port_sample_shadow_ids(f, stage, coord, q, t);
 				else
-					port_sample_flat_ids(f, stage, port_div(s, coord[0], q), port_div(s, coord[1], q), t);
+					port_sample_flat_ids(f, stage, port_quotient(s, coord[0], q), port_quotient(s, coord[1], q), t);
 				break;
 			}
 			case 2:
@@ -2841,8 +2950,8 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 					if (key->shadow_functions[stage])
 						port_sample_shadow_ids(f, stage, coord, q, t);
 					else
-						port_read_ids(f, stage, 2, port_div(s, coord[0], q), port_div(s, coord[1], q),
-							port_div(s, coord[2], q), t);
+						port_read_ids(f, stage, 2, port_quotient(s, coord[0], q), port_quotient(s, coord[1], q),
+							port_quotient(s, coord[2], q), t);
 				}
 				break;
 			case 3:
@@ -2868,7 +2977,7 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 					uint32_t const *pair = f->regs[8 + key->input_textures[stage]];
 					uint32_t place[2];
 					for (c = 0; c < 2; c++)
-						place[c] = port_xadd(s, port_xdiv(s, coord[c], q), port_xadd(s,
+						place[c] = port_xadd(s, port_quotient(s, coord[c], q), port_xadd(s,
 							port_xmul(s, port_uniform(f, PORT_U_PUSH + (int)stage, c), pair[2]),
 							port_xmul(s, port_uniform(f, PORT_U_PUSH + (int)stage, 2 + c), pair[1])));
 					port_sample_flat_ids(f, stage, place[0], place[1], t);
@@ -2909,9 +3018,9 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 					length = port_dot3(s, normal, normal);
 					along = port_dot3(s, normal, eye);
 					along = port_select(s, port_cmp(s, OP_FGREATER, length, zero),
-						port_div(s, port_mul(s, port_f(s, 2.0f), along), length), zero);
+						port_quotient(s, port_xmul(s, port_f(s, 2.0f), along), length), zero);
 					for (c = 0; c < 3; c++)
-						reflection[c] = port_sub(s, port_mul(s, normal[c], along), eye[c]);
+						reflection[c] = port_xsub(s, port_xmul(s, normal[c], along), eye[c]);
 					f->lods[stage] = port_lookup_lod_ids(f, stage, mode, (uint32_t const (*)[3])vectors);
 					port_sample_cube_ids(f, stage, reflection, t);
 				}
@@ -2925,7 +3034,8 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 		   (port_pixel_shade's order) */
 		for (c = 0; c < PORT_TEXTURE_STAGES; c++)
 			if (key->kill & (1u << c))
-				port_kill_if(s, port_cmp(s, OP_FEQUAL, f->regs[8 + c][3], zero));
+				port_kill_if(s, port_bool2(s, OP_AND, port_cmp(s, OP_FLESS, f->regs[8 + c][3], port_f(s, PORT_ALPHA_KILLED)),
+					port_cmp(s, OP_FGREATEREQUAL, f->regs[8 + c][3], port_f(s, -PORT_ALPHA_KILLED))));
 		/* R0 starts with stage 0's alpha */
 		f->regs[12][3] = f->regs[8][3];
 		/* the general combiners (port_combine) */

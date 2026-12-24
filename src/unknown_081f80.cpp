@@ -3,7 +3,7 @@
 #include "globals.h"
 #include "unknown_075870.h"
 #include "network_lifecycle.h"
-#if GAME_BUILD
+#if GAME_BUILD // for the two tables below
 #include <new.h>
 #include "unknown_08ad30.h"
 #include "unknown_08b110.h"
@@ -23,7 +23,7 @@ struct s_flagged
 	bool field29;
 };
 
-#if !GAME_BUILD
+#if !GAME_BUILD // stand-ins for two tables, which the whole game has from their classes
 byte g_450cb8[4];
 byte g_450d60[4];
 #endif
@@ -50,7 +50,7 @@ void function_81f80(void)
 
 	if (g_4d87e8)
 	{
-#if GAME_BUILD
+#if GAME_BUILD // the real tables: a call through the checker's empty stand-ins would jump nowhere
 		new (&g_4d87e8->vtable_a0ac) c_vtable_450cb8();
 		new (&g_4d87e8->vtable2098) c_entry_table();
 #else

@@ -3,19 +3,6 @@
 // two points, each with the radius in its fourth lane.
 #include "shape_2de750.h"
 
-#if GAME_BUILD
-/* the types of the capsule's table slots, as physics_part_tables.h names
-   them */
-struct transform_2de0f0;
-struct bounds_2de0f0;
-struct answer_2deda0;
-struct segment_2deda0;
-struct hit_2deda0;
-struct body_2df110;
-class collector_2df110;
-struct descriptor_2ddca0;
-#endif
-
 class two_point_2de750 : public radius_shape_2de750
 {
 public:
@@ -26,11 +13,9 @@ public:
 
 	two_point_2de750(radius_info_2de750 const &info);
 #if GAME_BUILD
-	/* retail's table 0x455458 has 16 slots: the destructor and the fifteen
-	   below, which are the tag-placed segment's own (c_part_c, table
-	   0x455500: the same entries in slots 1 to 15). unknown_2de750.cpp
-	   defines them. The checker's build leaves them out, so nothing it
-	   compiles changes. */
+	/* The physics calls a shape through its table, so the whole game needs
+	   retail's 16 slots (0x455458): the destructor and the tag-placed
+	   segment's fifteen (c_part_c, table 0x455500), defined below. */
 	/* 0x244930, as the sphere's (unknown_2deff0.cpp): a capsule that was given a name gives it up, and the
 	   block's size loses the name's bit. verified at 0x455458 */
 	virtual ~two_point_2de750()
@@ -46,11 +31,11 @@ public:
 	virtual void *v3();
 	virtual void v4(unsigned long value);
 	virtual long shape_kind() const { return 7; }
-	virtual void get_bounds(transform_2de0f0 const &transform, float tolerance, bounds_2de0f0 &out) const;
+	virtual void get_bounds(struct transform_2de0f0 const &transform, float tolerance, struct bounds_2de0f0 &out) const;
 	virtual float reach(__m128 const *direction) const;
-	virtual answer_2deda0 cast_ray(segment_2deda0 const *segment, hit_2deda0 *hit) const;
-	virtual void collect_hit(void const *query, body_2df110 const *body, collector_2df110 *collector) const;
-	virtual descriptor_2ddca0 get_descriptor() const;
+	virtual struct answer_2deda0 cast_ray(struct segment_2deda0 const *segment, struct hit_2deda0 *hit) const;
+	virtual void collect_hit(void const *query, struct body_2df110 const *body, class collector_2df110 *collector) const;
+	virtual struct descriptor_2ddca0 get_descriptor() const;
 	virtual long *get_vertex_storage(long index);
 	virtual void get_support(__m128 const *direction, __m128 *out) const;
 	virtual void gather(unsigned short const *offsets, int count, __m128 *out) const;
@@ -69,11 +54,9 @@ two_point_2de750::two_point_2de750(radius_info_2de750 const &info) : radius_shap
 }
 
 #if GAME_BUILD
-/* The heap capsule's table (retail 0x455458), slots 1 to 15: the tag-placed
-   segment's functions (c_part_c, table 0x455500, has the same fifteen), to
-   which each slot hands the capsule; the two objects have the same layout
-   from the user value on. The checker's build leaves this out: retail has
-   no function of its own for these slots. */
+/* The slots declared above. Retail has the tag-placed segment's functions
+   there (c_part_c, table 0x455500), so each slot hands the capsule, which has
+   the same layout from the user value on, to the segment's function. */
 #include <stddef.h>
 #include "physics_part_tables.h"
 #include "sphere_2deda0.h"

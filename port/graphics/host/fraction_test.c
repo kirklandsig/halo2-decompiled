@@ -21,8 +21,15 @@
    same steps here in C) takes any quotient within some steps of the true
    one and gives the nearest float to it, from whole numbers alone. It is
    held against the processor's own division for random numbers, with the
-   first quotient pushed up to three steps either way and with the
-   reciprocal's. */
+   first quotient pushed up to three steps below the true one and four
+   above it, with the reciprocal's, and with that of a reciprocal which is
+   itself a step up at times (the shaders' own test, port_div).
+
+   A whole number over one of the constants a texel's bytes, bits or
+   halves are divided by (255, 63, 31, 15, 127, 127.5, 65535, 32767) is
+   made the depth buffer's way, of two products and their sum
+   (graphics.h's PORT_OVER_ pairs); every such number is held here against
+   the plain division. */
 
 #include <math.h>
 #include <stdint.h>
@@ -69,16 +76,27 @@ static uint32_t word_of_bits(uint32_t bits)
    quotient near it */
 static float divided(float a, float b, float near)
 {
-	uint32_t const ab = bits_of(a), bb = bits_of(b), nb = bits_of(near);
-	int32_t const ea = (int32_t)(ab >> 23 & 255), eb = (int32_t)(bb >> 23 & 255), en = (int32_t)(nb >> 23 & 255);
-	uint32_t const ma = (ab & 0x7fffffu) | 0x800000u, mb = (bb & 0x7fffffu) | 0x800000u, mn = (nb & 0x7fffffu) | 0x800000u;
+	uint32_t const ab = bits_of(a), bb = bits_of(b);
+	int32_t const nb = (int32_t)(bits_of(near) & 0x7fffffffu);
+	int32_t const ea = (int32_t)(ab >> 23 & 255), eb = (int32_t)(bb >> 23 & 255);
+	uint32_t const ma = (ab & 0x7fffffu) | 0x800000u, mb = (bb & 0x7fffffu) | 0x800000u;
 	int32_t const below = ma < mb, e = ea - eb + 127 - below;
-	uint32_t const from = en == e ? mn : en == e + 1 ? 2 * mn : 0x800000u;
-	int32_t const left = (int32_t)((ma << (23 + below)) - from * mb);
-	int32_t const steps = (2 * left + 17 * (int32_t)mb) / (2 * (int32_t)mb) - 8;
-	uint32_t const made = ((uint32_t)e << 23) + (from + (uint32_t)steps - 0x800000u);
-	int const whole = ea >= 1 && ea <= 254 && eb >= 1 && eb <= 254 && e >= 1 && e <= 254 && en >= e - 1 && en <= e + 1;
-	return whole ? float_of(made | ((ab ^ bb) & 0x80000000u)) : near;
+	int32_t const start = (int32_t)((uint32_t)e << 23), end = (int32_t)((uint32_t)start + 0x7fffffu);
+	int32_t const from = nb < start ? start : nb > end ? end : nb;
+	int32_t const left = (int32_t)(((below ? 2 * ma : ma) << 23) - ((uint32_t)from - (uint32_t)start + 0x800000u) * mb);
+	int32_t rest = (int32_t)(2 * (uint32_t)left + 9 * mb), made = from - 4, k;
+	int const whole = (uint32_t)(ea - 1) < 254 && (uint32_t)(eb - 1) < 254 && (uint32_t)(e - 1) < 254 &&
+		(uint32_t)nb - (uint32_t)from + 8 < 17;
+	for (k = 2; k >= 0; k--)
+	{
+		int32_t const less = (int32_t)((uint32_t)rest - (mb << (k + 1)));
+		if (less >= 0)
+		{
+			rest = less;
+			made += 1 << k;
+		}
+	}
+	return whole ? float_of((uint32_t)made | ((ab ^ bb) & 0x80000000u)) : near;
 }
 
 static uint32_t seed = 0x2545f491u;
@@ -177,11 +195,14 @@ int main(void)
 			if (pick & 0x200)
 				b = -b;
 			q = a / b;
-			for (k = -3; k <= 4; k++)
+			for (k = -3; k <= 6; k++)
 			{
-				/* the first quotient: up to three steps either way, and (4)
-				   the dividend times the reciprocal */
-				float const first = k == 4 ? a * (1.0f / b) : float_of(bits_of(q) + (uint32_t)k);
+				/* the first quotient: some steps either way, and the dividend
+				   times the reciprocal, as it is (5) and a step up where the
+				   divisor's lowest bit is set (6) */
+				float const over = 1.0f / b;
+				float const first = k == 5 ? a * over : k == 6 ? a * float_of(bits_of(over) + (bits_of(b) & 1)) :
+					float_of(bits_of(q) + (uint32_t)k);
 				float const made = divided(a, b, first);
 				tried++;
 				moved += bits_of(first) != bits_of(q);
@@ -194,11 +215,37 @@ int main(void)
 		}
 		printf("fraction quotients %lu, of them %lu from a first quotient that was not the true one, %lu wrong\n", tried,
 			moved, wrong);
-		check("the quotient in exact steps is the processor's, whatever the first quotient within three steps", !wrong);
+		check("the quotient in exact steps is the processor's, whatever the first quotient from three steps below to four above", !wrong);
 		/* numbers the steps leave to the first quotient */
 		check("a quotient of nothing, by nothing or of no number is left as it came",
 			divided(0.0f, 3.0f, 0.0f) == 0.0f && isinf(divided(1.0f, 0.0f, INFINITY)) &&
 			isnan(divided(NAN, 1.0f, NAN)) && divided(1.0e-30f, 1.0e30f, 0.0f) == 0.0f);
+	}
+	/* whole numbers over a constant, times its inverse in two parts */
+	{
+		static struct { char const *name; double from, to, step; float over, part[2]; } const kinds[] = {
+			{ "255", 0, 255, 1, 255.0f, { PORT_OVER_255 } }, { "63", 0, 63, 1, 63.0f, { PORT_OVER_63 } },
+			{ "31", 0, 31, 1, 31.0f, { PORT_OVER_31 } }, { "15", 0, 15, 1, 15.0f, { PORT_OVER_15 } },
+			{ "127", -128, 128, 1, 127.0f, { PORT_OVER_127 } }, { "127.5", -127.5, 127.5, 0.5, 127.5f, { PORT_OVER_127_5 } },
+			{ "65535", 0, 65535, 1, 65535.0f, { PORT_OVER_65535 } },
+			{ "32767", -32768, 32768, 1, 32767.0f, { PORT_OVER_32767 } } };
+		unsigned long tried = 0, wrong = 0, inexact = 0;
+		unsigned i;
+		for (i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++)
+		{
+			double x;
+			for (x = kinds[i].from; x <= kinds[i].to; x += kinds[i].step)
+			{
+				float const k = (float)x, first = k * kinds[i].part[0], rest = k * kinds[i].part[1];
+				tried++;
+				inexact += (double)first != x * (double)kinds[i].part[0];
+				if (bits_of(first + rest) != bits_of(k / kinds[i].over) && wrong++ < 8)
+					printf("  %a over %s: %a, not %a\n", x, kinds[i].name, (double)(first + rest), (double)(k / kinds[i].over));
+			}
+		}
+		printf("fraction numbers over a constant %lu, %lu wrong, %lu first products rounded\n", tried, wrong, inexact);
+		check("a whole number times a constant's inverse in two parts is the division's own number, for each the shaders have",
+			tried > 131000 && !wrong && !inexact);
 	}
 	printf("done %d failures\n", failures);
 	return failures != 0;

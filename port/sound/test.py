@@ -25,7 +25,7 @@ CALLERS = ("unknown_21e4b0", "unknown_21e330", "unknown_221490", "unknown_191270
 GAME_SUPPORT = ("unknown_21e230", "unknown_21e270", "unknown_12c040", "unknown_0e4050",
                 "crc", "unknown_218850", "unknown_13b390", "unknown_17ca10")
 FAMILIES = ("startup", "frame", "buffer", "stream", "decoder", "effects", "game", "sources", "mixer", "processing")
-# Lane 7 reads this literal for a whole-game build. Its double arithmetic
+# port/link.py reads this literal for a whole-game build. Its double arithmetic
 # is SSE2's, as the link builds every port C object, so the tests check what
 # the game runs. The first include directory holds a C view only while the
 # platform header needs one.
@@ -212,7 +212,14 @@ def mix_reference():
                         ("lfe", (5000, 5000)), ("rear_l", (surround, 0)), ("rear_r", (0, surround)),
                         ("alt_l", (10000, 0)), ("alt_r", (0, 10000)), ("alt_rear_l", (surround, 0)),
                         ("alt_rear_r", (0, surround)), ("bass_send", (0, 0)),
-                        ("impulse_send", (5000, 5000)), ("wet_only", (0, 0))):
+                        ("impulse_send", (5000, 5000)), ("wet_only", (0, 0)),
+                        # one sound at -6 and -3 dB on the left, front and rear, and at -12 on the right alone:
+                        # the left is the root of the two squares
+                        ("all_four", (round(10000 * math.hypot(10 ** -.3, 10 ** -.15)), round(10000 * 10 ** -.6))),
+                        # another player's voice: the rear left alone keeps its level, the centre is added to both
+                        ("behind_right", tuple(
+                            round(10000 * (side + 10 ** (-711 / 2000) * math.sqrt(.5)))
+                            for side in (10 ** (-869 / 2000), math.hypot(10 ** (-514 / 2000), 10 ** (-225 / 2000)))))):
         expected[name] = [value]
     for name in ("floor", "mute", "return_stop", "empty_routes", "release"):
         expected[name] = stereo([0, 0])
@@ -230,10 +237,8 @@ def mix_reference():
     expected.update(ordered=[(3000, 400)] * 2, ordered_levels=[(300, 400)] * 2,
                     packet_start=stereo([0, 1000, 2000]), packet_edge=stereo([4000]),
                     pitch_and_refill=stereo([6000, 8000, -4000, -2000, 1000, 0]),
-                    # two voices that add up to 60,000, then to 30,000: the guard turns the first pair
-                    # down to full scale and is one 48,000th of the way back at each frame after it
-                    sum=stereo([32767, -32768, round(30000 * (32768 / 60000 + 1 / 48000)),
-                                round(-30000 * (32768 / 60000 + 2 / 48000))]))
+                    # two voices that add up to 60,000, which is cut flat, then to 30,000
+                    sum=stereo([32767, -32768, 30000, -30000]))
     return expected
 
 
@@ -542,7 +547,7 @@ def output_checks(env, log):
         if fallback.stderr.splitlines() != [notice] or "HOST 1 0" not in fallback.stdout.splitlines():
             raise RuntimeError("missing host library did not fall back to silence with one message")
         host = capture("mixer_test", ["host"], directory, pulse_env, log)
-        # with no server the output waits for one (round 305)
+        # with no server the output waits for one
         waits = "sound: pulse output: no sound device now, silence until one opens"
         if "HOST 1 1" in host.stdout.splitlines() and host.stderr.splitlines() in ([], [waits]):
             pulse_result = "no server, the output waits for one" if host.stderr else "open"
@@ -633,7 +638,7 @@ HELD_HOST_FRAMES = 124800
 HELD_HOST_ARGUMENTS = ["passes", str(HELD_HOST_FRAMES), "20"]
 HELD_HOST_SETTINGS = {"HALO2_PORT_SOUND_QUEUE_MS": "3000", "SOUND_STAND_IN_HOLD": f"15:{HELD_HOST_MS}"}
 # A pause of the mixer longer than the queue's lead (the game's frames,
-# once a sound update each, took 4 to 7 s on Linux in round 252's menus,
+# once a sound update each, can take 4 to 7 s in the menus of a very busy machine,
 # longer than an 8,000 ms queue's lead of 4 s): a first pass of 0.5 s,
 # then 3 s through a 4,000 ms queue (a lead of 2 s), then passes of 0.5
 # and 2.5 s, each pass's frames spread over 200 ms, as the game's mixer
@@ -687,16 +692,15 @@ CONTRAST_FRAMES = 15 * 48000
 # as they do through the least queue below (a slow device's queue is fuller
 # than its lead, so a hold-up shorter than the host's reserve can fill it:
 # such a skip passes with no spell when the following has what it owes).
-# (Until round 351 the whole
-# minute's share was asked whatever the machine did, which failed on a
-# loaded one, now and then with no dry spell at all: while the mixer's
-# thread is held up the level looks lower, and one that settled so in the
-# first window is followed later; 4,059 of 8,640 frames came with 40 busy
-# loops on the program's one CPU. follow_test.c now holds the following
-# itself to its counts, on a clock no machine can hold up.) Not followed
-# (HALO2_PORT_SOUND_FOLLOW=0), the same minute runs the fast device dry
-# from about 33 s on (24 underruns through the kernel library) and has
-# about 4,800 of the oldest frames skipped for the slow one (at about 47 s).
+# (The whole minute's share cannot be asked on a loaded machine: it fails
+# there, now and then with no dry spell at all: while the mixer's thread is
+# held up the level looks lower, and one that settled so in the first window
+# is followed later; 4,059 of 8,640 frames came with 40 busy loops on the
+# program's one CPU. follow_test.c holds the following itself to its
+# counts, on a clock no machine can hold up.) Not followed
+# (HALO2_PORT_SOUND_FOLLOW=0), the same minute runs the fast device dry from
+# about 33 s on (24 underruns through the kernel library) and has about 4,800
+# of the oldest frames skipped for the slow one (at about 47 s).
 DRIFT_PPM = 3000
 DRIFT_FRAMES = MINUTE_FRAMES
 DRIFT_ARGUMENTS = ["passes", str(DRIFT_FRAMES), "10"]
@@ -742,9 +746,8 @@ EDGE_SLOW_PPM = -1000
 # DRIFT_LEAST_SHARE of the drift that came after that (none with the
 # following off). In a full test at a load near 181 one run had three skips
 # beside 3 dry spells and left out 153 frames, too few for a last skip
-# earlier than about 30 s in (until 2026-12-16 the check asked a quarter of
-# the whole minute's drift, 720 frames, which a skip late in the minute
-# leaves no time for). What was left out and skipped together must be no
+# earlier than about 30 s in (a quarter of the whole minute's drift, 720
+# frames, is more than a skip late in the minute leaves time for). What was left out and skipped together must be no
 # more than the drift, the dry spells' frames and DRIFT_SPARE_FRAMES. (A
 # device that ran dry is behind by the spell, so the level is that much
 # higher, and the following and the skips take that out too: in a full test
@@ -791,8 +794,7 @@ WINE_NO_SOUND = {"WINEDLLOVERRIDES": "winepulse.drv,winealsa.drv,wineoss.drv,win
 WINE_NULL_DEVICE = {"WINEDLLOVERRIDES": "winepulse.drv,wineoss.drv,winecoreaudio.drv=d",
                     "PULSE_SERVER": "unix:/nonexistent/port-sound-test"}
 NULL_DEVICE_CONFIG = "pcm.!default {\n    type null\n}\n"
-# The Windows burst that ended with signal 11 once in three test runs
-# (round 248). Under Wine on a busy host a program is now and then ended
+# The Windows burst, which can end with signal 11. Under Wine on a busy host a program is now and then ended
 # with a fault of Wine's own when it ends while one of its threads is
 # starting or ending: the start-up's time limit's thread starts just before
 # main (98 runs in 1,200 of a program that ends at once), and the queue's
@@ -834,14 +836,14 @@ LOST_KINDS = {"write": (LOST_MS, "the next write refused"),
               "absent": (LOST_MS, "none from the start"),
               "taken": (LOST_MS, "another program's from the start"),
               "halfway": (LOST_MS, "one that opens and then refuses, from the start")}
-# The two Linux outputs (since round 302): a card or a server that goes
+# The two Linux outputs: a card or a server that goes
 # while the game runs, and for the kernel library a card that opens again
 # before it takes a format. One that is not there at the start still leaves
 # the choice to the next output, or to silence.
 LOST_LINUX = {"alsa": {"write": "the next write refused", "shape": "the next write refused, then its format",
                        "absent": "no card from the start"},
               "pulse": {"write": "the next write refused", "absent": "no server from the start"}}
-# auto with neither a server nor a card at the start (round 305): (what
+# auto with neither a server nor a card at the start: (what
 # comes, the settings, the output that must play then, the one named first)
 LOST_AUTO = [("the server comes", {}, "pulse"),
              ("a card comes, and no server", {"SOUND_STAND_IN_REFUSE": "pulse"}, "alsa")]
@@ -1307,7 +1309,7 @@ def setting_check(run, name, setting, ms):
             f"{', said once' if want else ''})", problems)
 
 
-# A sound host that fails (round 351). Every call into a host's library is
+# A sound host that fails. Every call into a host's library is
 # made on the outputs' own thread, and the game waits for it only so long:
 # HOST_PATIENCE_MS for the question and the open together, HOST_GRACE_MS
 # and the sound still to play for the close, each with HOST_LATE_MS for a
@@ -1317,13 +1319,12 @@ def setting_check(run, name, setting, ms):
 # - the last sound's wait never ends: the close comes back, the thread is
 #   left behind;
 # - the open does not answer in time: silence, and when it does answer the
-#   game's sound plays (round 304; until then the run stayed silent), with
+#   game's sound plays, with
 #   the pair the game has gone by since, though the host had said six before
 #   it stalled and was opened with six; and when that host is lost later on,
 #   it is said and opened again as any other;
 # - one that answers late that it has nothing now is waited for as a lost
-#   one is, and plays once it has (round 305; until then that ended the
-#   output), and one that answers after the device was closed gives the host
+#   one is, and plays once it has, and one that answers after the device was closed gives the host
 #   back and leaves the next device its sound;
 # - the question before the open does not answer: silence, and a late answer
 #   changes nothing the game reads (the channels, looked at while the open
@@ -1336,16 +1337,11 @@ def setting_check(run, name, setting, ms):
 #   order, the newest last, with what was missed counted as dropped (but
 #   for the failed write's own frames, one write's at most);
 # - a device that opens each time and takes no write: it is never said that
-#   one plays (until round 304 it was, at the first open);
+#   one plays;
 # - the machine asleep for an hour in the middle of the open and of the
-#   close, by a steady clock that counts the sleep: the wait goes on (until
-#   round 304 it was over: silence, and a thread left behind);
+#   close, by a steady clock that counts the sleep: the wait goes on;
 # - the wall clock set back 20 s in the middle: every frame reaches the
 #   host, on time.
-# Before round 351 a host that did not answer held the game for as long as
-# it did, a write held up through the close ended the program (or had two
-# threads in one library), one that failed left the run silent and the wall
-# clock set back kept the sound back for 20 s.
 HOST_PATIENCE_MS = 5000
 HOST_GRACE_MS = 3000
 HOST_LATE_MS = 3000
@@ -1536,9 +1532,13 @@ FOLLOW_SECONDS = 3600
 FOLLOW_LEAD = QUEUE_DEFAULT_MS * 48 // 2
 # A player who changes devices (seconds, the change "from:how many ms later
 # it plays:until"): a device on the clock gets every frame as made, and one
-# off it is followed on, neither ever dry. (Before 2026-12-22 the 180 ms of
-# a wireless pair were taken for a slow device: 9,044 frames left out, 3,905
-# repeated, dry 2,362 times in the two minutes.)
+# off it is followed on, neither ever dry.
+# In each the queue also says how far behind the mixer the host plays (what
+# the films' pictures go by), and must be right within FOLLOW_BEHIND frames,
+# but for a few seconds after a change of devices. (Not followed, a slow
+# device has a tenth of a second dropped at a time, and the answer is on its
+# way to each new level.)
+FOLLOW_BEHIND = 240
 FOLLOW_CASES = tuple((ppm, FOLLOW_SECONDS, mode, None) for ppm, mode in (
     (DRIFT_PPM, "on"), (-DRIFT_PPM, "on"), (0, "on"), (DRIFT_PPM, "off"), (-DRIFT_PPM, "off"))) + (
     (0, 120, "on", "20:180:70"), (0, 120, "on", "22:300:73"), (0, 120, "on", "20:40:70"),
@@ -1552,6 +1552,8 @@ def follow_check(ppm, seconds, mode, change, text):
     if not found:
         return f"followed by the count, {ppm} {mode}", ["no FOLLOW line: " + text[-300:]]
     brought, taken, left_out, repeated, dropped, dry = map(int, found.groups())
+    behind = re.search(r"^BEHIND (\d+) (\d+) (\d+)$", text, re.M)
+    off, least, most = map(int, behind.groups()) if behind else (FOLLOW_BEHIND + 1, 0, 0)
     drift = abs(ppm) * brought // 1000000
     changed, other = (repeated, left_out) if ppm > 0 else (left_out, repeated)
     way = f"{abs(ppm)} parts in a million {'fast' if ppm > 0 else 'slow'}" if ppm else "on the clock"
@@ -1563,6 +1565,10 @@ def follow_check(ppm, seconds, mode, change, text):
     if brought != seconds * 48000 or not 0 <= brought + repeated - left_out - dropped - taken <= 2 * FOLLOW_LEAD:
         good = False
         counts += f", {taken} taken of {brought}"
+    if mode != "off":
+        good = good and off <= FOLLOW_BEHIND
+        counts += (f"; heard {least / 48:.0f} to {most / 48:.0f} ms behind the mixer, and the queue says so "
+                   f"within {off / 48:.1f} ms")
     span = "an hour" if seconds == FOLLOW_SECONDS else f"{seconds} s"
     if change:
         start, ms, end = change.split(":")
@@ -1579,13 +1585,14 @@ def outputs_linux(host, env, log):
     out.mkdir(parents=True)
     objects = [compile_one(host, SOUND / name, "outputs_", log) for name in OUTPUT_FILES + ("outputs_test.c",)]
     # the runtime's file with the call the queue thread makes first (the
-    # alternate signal stack, since round 267), as the Windows program below
+    # alternate signal stack), as the Windows program below
     # links the runtime's host layer; it needs nothing else of the runtime
     objects.append(compile_one(host, SOUND.parent / "runtime" / "sse_fixup.c", "outputs_", log))
     driver = OUT / "outputs_test"
     run(LINK + ["-Wl,--wrap=__clock_gettime64", "-o", driver] + objects + ["-lpthread", "-ldl"], log)
     follow = OUT / "follow_test"
-    run(LINK + ["-o", follow, compile_one(host, SOUND / "follow_test.c", "outputs_", log), objects[-1], "-lpthread"],
+    run(LINK + ["-o", follow, compile_one(host, SOUND / "follow_test.c", "outputs_", log), objects[-1], "-lpthread",
+                "-lm"],
         log)
     libraries = {}
     for kind in ("alsa", "pulse"):
@@ -2309,7 +2316,7 @@ def voice_checks(host, nm, objects, device_objects, env, log):
 # 0.5 s packets, a 1 s buffer) and makes the device's work call only after
 # each of CLOCK_PAUSES_MS, each longer than the default queue's lead, as
 # the game's main loop updates its sound once a frame (4 to 7 s a frame in
-# the menus on a busy host in round 253). Through the default queue each
+# the menus on a very busy host). Through the default queue each
 # output takes the whole stream with no gap but a busy machine's hold-ups
 # (OUTPUT_RESERVE_US's note), every sound sample for sample, and the
 # completions are delivered at the game's work call only; without the
@@ -2613,14 +2620,13 @@ def windows_device_program(out, driver, log, names=None):
 
 def windows_device_env(env):
     """A Windows device program's environment under Wine: Wine's sound
-    drivers off, the wave output through its stand-in DLL, what lies under
-    10 Hz left in the mix as in the other exact checks."""
+    drivers off, the wave output through its stand-in DLL."""
     base = {k: v for k, v in test_settings.fresh(windows=True).items() if k not in OUTPUT_VARIABLES
             and k not in WINE_NO_SOUND and k != "ALSA_CONFIG_PATH"}
     base.update(WINE_NO_SOUND, WINEDEBUG="-all", LC_ALL="C", HALO2_PORT_GAMEPADS="0",
                 HALO2_PORT_SOUND_WINDOWS_LIBRARY=WINDOWS_STAND_IN, HALO2_PORT_SOUND_OUTPUT="windows",
                 HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY=WINDOWS_STAND_IN,
-                HALO2_PORT_SOUND_MUSIC_LIBRARY=WINDOWS_STAND_IN, HALO2_PORT_SOUND_DEEP="keep")
+                HALO2_PORT_SOUND_MUSIC_LIBRARY=WINDOWS_STAND_IN)
     return base
 
 
@@ -2713,14 +2719,11 @@ def clock_windows(env, log):
 # must be ORDER_LEAST_SHARE of the device's time or more (it renders from
 # its clock's start, inside the creation call once the output has opened,
 # to its release, so its time is taken from the creation call's return:
-# until 2026-12-16 it was taken from before the call, and under Wine,
-# where the first open loads the wave library, a full test at a load near
-# 150 with nothing else under Wine had the first device give 24,726 frames
-# in 554 ms, 93%), and the stand-in's calls each device's open and its
+# under Wine the first open loads the wave library, which can take a
+# fourteenth of the time), and the stand-in's calls each device's open and its
 # drain and close, nothing between (the stand-in adds each device's to its
 # files: SOUND_STAND_IN_APPEND). A wave file (HALO2_PORT_SOUND_WAV) takes
-# the three devices' frames one after another (until 2026-12-16 a device
-# made again started the file anew), and starts no thread.
+# the three devices' frames one after another, and starts no thread.
 ORDER_CALLS = {"alsa": (["open default 0 1", "wait 0", "shape 2 3 2 48000 1 50000"], "drain", "close"),
                "pulse": (["connect -|Halo 2|-|Game sound 1 3 48000 2 - 9600"], "drain", "free"),
                "windows": (["open 4294967295 1 2 48000 192000 4 16 0 0 0 0"], "reset", "close")}
@@ -3362,7 +3365,8 @@ def host_speakers_windows(env, log):
 # in turn as the game routes its 3D voices, on the test clock; every
 # sample of each position is checked against this file's own working of
 # the device's gains, in the six speakers' channels (the listener facing
-# +Z, and turned to face +X) and through the stereo pair's fold, and
+# +Z, and turned to face +X) and on two speakers, where a side's front and
+# rear shares come to the root of their squares (front_and_rear), and
 # without the game's selection the four keep the pan's two levels.
 POSITIONS = ((0, 0, 2), (-3, 0, 0), (3, 0, 0), (0, 0, -1), (-1, 0, 1), (1.5, 0, -0.5), (0, 2, 0), (1, -1, 2),
              (-2, 0.5, -3), (0, 0, 0))
@@ -3403,6 +3407,21 @@ def position_gains(at, listener, light):
     return {6: left * front, 7: right * front, 8: left * rear, 9: right * rear}
 
 
+def on_two_speakers(front, rear):
+    """routing.c's front_and_rear: the scale at which a side's two shares, FRONT and REAR, come out of the speaker in
+    front of it: together the root of their squares."""
+    both = front + rear
+    return math.sqrt(front * front + rear * rear) / both if both > 0 else 1.0
+
+
+def position_on_two(g):
+    """position_gains' four, as two speakers play them. The front and the rear share stand to each other alike on both
+    sides, so either side with any sound gives the scale."""
+    side = 6 if g[6] + g[8] > g[7] + g[9] else 7
+    scale = on_two_speakers(g[side], g[side + 2])
+    return {b: gain * scale for b, gain in g.items()}
+
+
 def position_runs(samples, width):
     """The runs of frames with any sound (each position's sound, in turn)."""
     frames = len(samples) // width
@@ -3427,6 +3446,10 @@ def position_problems(data, width, listener, light):
     sound, problems = position_sound(), []
     for number, ((start, stop), at) in enumerate(zip(runs, POSITIONS)):
         g = position_gains(at, listener, light)
+        if width == 2:
+            g = position_on_two(g)
+            if light and abs((g[6] + g[8]) ** 2 + (g[7] + g[9]) ** 2 - 1) > 1e-9:
+                problems.append(f"position {number} {at}: not the sound's own level")
         if stop - start != POSITION_FRAMES:
             problems.append(f"position {number} {at}: {stop - start} frames")
             continue
@@ -3435,7 +3458,7 @@ def position_problems(data, width, listener, light):
             if width == 6:
                 want = (round(g[6] * x), round(g[7] * x), 0, 0, round(g[8] * x), round(g[9] * x))
             else:
-                want = (round(g[6] * 1 * x + g[8] * FOLD_SURROUND * x), round(g[7] * 1 * x + g[9] * FOLD_SURROUND * x))
+                want = (round(g[6] * x + g[8] * x), round(g[7] * x + g[9] * x))
             if frame != want:
                 problems.append(f"position {number} {at}: frame {k} is {frame}, not {want}")
                 break
@@ -3458,7 +3481,7 @@ def positions_checks(host, nm, objects, device_objects, env, log):
         base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES}
         cases = (("six speakers, the listener facing +Z", "6", "light", "ahead"),
                  ("six speakers, the listener turned to face +X", "6", "light", "turned"),
-                 ("the stereo pair's fold", "2", "light", "ahead"),
+                 ("the stereo pair, as loud at each", "2", "light", "ahead"),
                  ("six speakers without the game's selection: the four keep the pan's two levels", "6", "plain",
                   "ahead"))
         for number, (label, channels, light, listener) in enumerate(cases, 1):
@@ -3485,7 +3508,7 @@ def positions_checks(host, nm, objects, device_objects, env, log):
     return lines, len(passed), not failed
 
 
-# The rooms' bin of a 3D voice (2026-12-18, round 267). The game gives each
+# The rooms' bin of a 3D voice. The game gives each
 # 3D voice the rooms' bin 10 at full level beside the four positional bins.
 # Where the game places a sound among the four speakers itself, it gives
 # bin 10 the root of the four speaker levels' squares added up (its
@@ -3522,6 +3545,8 @@ def room_send_problems(data, width, listener, light, lines):
         g = position_gains(at, listener, light)
         # the rooms' two sides: the source's whole level with the selection, the pan's without
         sides = (1.0 * 1.0, 1.0 * 1.0) if light else (g[6], g[7])
+        if width == 2:
+            g = position_on_two(g)
         if stop - start != POSITION_FRAMES or wet_stop - wet_start != POSITION_FRAMES:
             problems.append(f"position {number} {at}: {stop - start} frames, then {wet_stop - wet_start}")
             continue
@@ -3536,7 +3561,7 @@ def room_send_problems(data, width, listener, light, lines):
                 want = (round(g[6] * x), round(g[7] * x), 0, 0, round(g[8] * x), round(g[9] * x))
                 want_wet = (back, back, 0, 0, 0, 0)
             else:
-                want = (round(g[6] * 1 * x + g[8] * FOLD_SURROUND * x), round(g[7] * 1 * x + g[9] * FOLD_SURROUND * x))
+                want = (round(g[6] * x + g[8] * x), round(g[7] * x + g[9] * x))
                 want_wet = (back, back)
             if frame != want:
                 problems.append(f"position {number} {at}: frame {k} is {frame}, not {want}")
@@ -3593,16 +3618,15 @@ def room_send_checks(host, nm, objects, device_objects, env, log):
     return lines, len(passed), not failed
 
 
-# A placed voice's gains glide (2026-12-18, round 267; to the next move,
-# 2026-12-19, round 268). The game moves a source or turns the listener at
-# its own calls, once a frame of its own, so a placed 3D voice's four gains
-# used to change in one step at a block's first frame. Once the game has
+# A placed voice's gains glide to the next move. The game moves a source or
+# turns the listener at its own calls, once a frame of its own; a placed 3D
+# voice's four gains must not change in one step there. Once the game has
 # selected the positional processing, a positional gain that a block finds
 # moved sets out from the gain it has reached, in a straight line, and takes
 # as long over it as the voice's last move is old (its first placed block
 # counts as a move): at an even pace it arrives as the next move comes, so a
 # steady move is one line. A voice at rest for more than three frames of the
-# game (round 279) or half a second takes one frame of the game instead, the
+# game or half a second takes one frame of the game instead, the
 # frames between the game's last two commits of its deferred settings. Either
 # time is at least a block (256
 # frames) and at most half a second (24,000). positions_test.c plays one voice for
@@ -3656,13 +3680,11 @@ def glide_length(since, pace):
 class PlacedVoice:
     """routing.c's glide of one placed voice: for each positional bin the
     pair of gains it is going to, the pair it set out from, the glide's
-    frames and how many are rendered. SCALE is each bin's share of its
-    speaker (the stereo pair's fold; 1 with six speakers); a bin plays the
-    left gain of its pair (6, 8) or the right (7, 9)."""
+    frames and how many are rendered. A bin plays the left gain of its pair
+    (6, 8) or the right (7, 9)."""
     SIDE = {6: 0, 7: 1, 8: 0, 9: 1}
 
-    def __init__(self, scale):
-        self.scale = scale
+    def __init__(self):
         self.routes = None          # bin: [from pair, to pair, frames, done]
         self.placed_at = self.moved_at = self.committed_at = self.pace = 0
         self.glides = []            # each move: [frames, rendered]
@@ -3706,18 +3728,17 @@ class PlacedVoice:
         gliding = False
         for b, route in self.routes.items():
             start, to, total, done = route
-            side, scale = self.SIDE[b], self.scale[b]
+            side = self.SIDE[b]
             if done < total:
                 gliding = True
-                first, last, unit = start[side] * scale, to[side] * scale, 1.0 / total
+                first, last, unit = start[side], to[side], 1.0 / total
                 for i in range(frames):
                     rows[i][b] = last - (last - first) * self.back(done + i, total, unit)
                 self.steepest = max(self.steepest, abs(last - first) * unit)
                 route[3] = min(done + frames, total)
             else:
-                gain = to[side] * scale
                 for i in range(frames):
-                    rows[i][b] = gain
+                    rows[i][b] = to[side]
         if gliding and self.glides:
             self.glides[-1][1] = min(self.glides[-1][1] + frames, self.glides[-1][0])
         self.placed_at = frame + frames
@@ -3755,8 +3776,7 @@ def moving_problems(data, width, listener, light, mode, lines):
     start = runs[0][0]
     values = [3000 + ((i * 7919) & 0xffffffff) % 5000 for i in range(length)]
     sound = [-v if i % 2 else v for i, v in enumerate(values)]
-    fold = {6: 1.0, 7: 1.0, 8: FOLD_SURROUND, 9: FOLD_SURROUND} if width == 2 else {6: 1.0, 7: 1.0, 8: 1.0, 9: 1.0}
-    voice = PlacedVoice(fold)
+    voice = PlacedVoice()
     k, at, began, before, moves = 0, 0, 0, None, 0
     for frames, move, starts, step in calls:
         at += move
@@ -3775,13 +3795,15 @@ def moving_problems(data, width, listener, light, mode, lines):
             g = position_gains(POSITIONS[min(step // 4, MOVE_STEPS // 4 - 1)], listener, light)
         moves += before is not None and g != before
         before = g
+        if width == 2:
+            g = position_on_two(g)
         done = 0
         while done < frames:
             block = min(MOVE_BLOCK, frames - done)
             if light:
                 rows = voice.block(k, block, placed_pairs(g))
             else:
-                rows = [{b: g[b] * fold[b] for b in g}] * block
+                rows = [g] * block
             for j, now in enumerate(rows):
                 x = sound[k + j - began if mode == "restarting" else k + j]
                 if width == 6:
@@ -3827,7 +3849,7 @@ def moving_checks(host, nm, objects, device_objects, env, log):
                   "frames of the game at rest one frame of it, a block at the least, half a second at the most, a move "
                   "before the last arrived sets out from where the gain is", "6", "light", "ahead", "pacing",
                   [list(g) for g in PACE_GLIDES]),
-                 ("the stereo pair, moves at an uneven pace: the same through the fold", "2", "light", "ahead",
+                 ("the stereo pair, moves at an uneven pace: the same on two", "2", "light", "ahead",
                   "pacing", [list(g) for g in PACE_GLIDES]),
                  ("six speakers without the game's selection, moves at an uneven pace: the gains step", "6",
                   "plain", "ahead", "pacing", []))
@@ -3864,14 +3886,11 @@ def moving_checks(host, nm, objects, device_objects, env, log):
     return lines, len(passed), not failed
 
 
-# The gains the game moves on other routes glide too (2026-12-19, round
-# 269). Round 268's glide carried only a placed voice's four positional
-# gains; a voice's volume and its bins' levels, which the game sets at its
+# The gains the game moves on other routes glide too: a voice's volume and its bins' levels, which the game sets at its
 # own calls (a stream's levels as a sound fades or moves away, a voice's
-# speaker levels where the game places a sound itself), still stepped at a
-# block's first frame on a voice that is not 3D, on a stream and on a 3D
+# speaker levels where the game places a sound itself), on a voice that is not 3D, on a stream and on a 3D
 # voice's send to the rooms. Once the game has selected the positional
-# processing, every path of every route glides by round 268's rule
+# processing, every path of every route glides by the same rule
 # (GlidingVoice below: as long as the voice's last move is old, the game's
 # frame after three of them or half a second at rest, a block at the least, half a second at
 # the most, a move before the last has arrived sets out from where the gain
@@ -3910,26 +3929,21 @@ LEVEL_GLIDES = {"voice": [1920, 1920, 960, 2880, 256, 256, 960, 960, 960, 1920, 
                 "rooms": [960, 960, 256, 720]}
 SIX_SHARE = {0: ("dry", 0), 6: ("dry", 0), 1: ("dry", 1), 7: ("dry", 1), 2: ("centre", 0), 3: ("centre", 1),
              4: ("rear", 0), 8: ("rear", 0), 5: ("rear", 1), 9: ("rear", 1)}
-# A buffer that plays its own samples starts at its first level (2026-12-20,
-# round 270). The game's impulse buffers play silence at no volume from its
-# start-up, and the game starts a curve in one (function_21f720) by
-# rewriting it while paused, resuming it, seeking it to its first byte and
-# giving it full volume. With round 269's glide the silent route stayed
-# known at zero, so that start glided up from nothing over a block whenever
-# the device rendered no frame in the pause (the game capture's first
-# impulse frames came out at 0.39 to 0.85 of their level in about a third of
-# its runs, through every output), and over a block after one silent frame
-# whenever the device rendered one between the seek and the volume. Now a
-# seek forgets a buffer's gains, as its data and its play do, and a buffer
-# that has routed no level since it started keeps them forgotten. "impulse"
-# (levels_test.c) makes three starts on the test clock: the first buffer's
-# with no frame between the calls, the second's with a millisecond (48
-# frames, rendered silent) between the seek and the volume, and the
-# second's again by the seek and the volume alone while it sounds at -6 dB.
-# From each seek, IMPULSE_WINDOW frames: silent for the frames before the
-# volume, then the curve (the test's sound from its first sample) at full
-# level on bin 14, which folds to half of full level on each side of the
-# front pair, with six speakers too; nothing before the first start.
+# A buffer that plays its own samples starts at its first level. The game's
+# impulse buffers play silence at no volume from its start-up, and the game
+# starts a curve in one (function_21f720) by rewriting it while paused,
+# resuming it, seeking it to its first byte and giving it full volume. A
+# silent route that stayed known at zero would have that start glide up from
+# nothing over a block, so a seek forgets a buffer's gains, as its data and
+# its play do, and a buffer that has routed no level since it started keeps
+# them forgotten. "impulse" (levels_test.c) makes three starts on the test
+# clock: the first buffer's with no frame between the calls, the second's with
+# a millisecond (48 frames, rendered silent) between the seek and the volume,
+# and the second's again by the seek and the volume alone while it sounds at
+# -6 dB. From each seek, IMPULSE_WINDOW frames: silent for the frames before
+# the volume, then the curve (the test's sound from its first sample) at full
+# level on bin 14, which folds to half of full level on each side of the front
+# pair, with six speakers too; nothing before the first start.
 IMPULSE_STARTS, IMPULSE_WINDOW = 3, 2400
 
 
@@ -3960,14 +3974,11 @@ def impulse_problems(data, width, lines):
     return []
 
 
-# A flushed stream starts at its own level (2026-12-22, round 272). The game
-# flushes a channel's stream before the channel starts a sound
-# (function_21ec00, function_21f5d0), and a packet submitted at the device
-# frame of the flush found the gains of what was cut off still known, so the
-# start came at the old level and glided to its own over the time since the
-# old one's last move; with one frame rendered between the two calls it came
-# at its own. A stream whose voice starts afresh now forgets its gains
-# (stream.c).
+# A flushed stream starts at its own level. The game flushes a channel's
+# stream before the channel starts a sound (function_21ec00,
+# function_21f5d0), and a packet submitted at the device frame of the flush
+# must not find the gains of what was cut off still known: a stream whose
+# voice starts afresh forgets its gains (stream.c).
 # "restart" (levels_test.c) plays four packets of the test's sound on one
 # stream, three of them submitted at the very frame the last one was cut off
 # or ended, 5 ms into a glide to other levels: after a flush and after a
@@ -4123,7 +4134,7 @@ def path_gains(gain, frames, share=(1.0, 1.0)):
 
 def speaker_share(b, width):
     """A speaker bin's (sums, side's share) for each side: six speakers' own
-    channel or the stereo pair's fold."""
+    channel or the stereo pair's fold (a rear bin with none in front of it)."""
     if width == 6:
         where, side = SIX_SHARE[b]
         return where, (1.0, 0.0) if side == 0 else (0.0, 1.0)
@@ -4166,10 +4177,16 @@ def level_problems(data, width, light, mode, lines):
         while done < frames:
             block = min(MOVE_BLOCK, frames - done)
             if mode == "voice":
-                routes = []
+                routes, scales = [], {}
+                levels = {b: sound_level(LEVEL_ROWS[row][i]) for i, b in enumerate(bins)}
+                if width == 2:
+                    # the front and the rear bin of a side together (0 and 4, 1 and 5)
+                    scales = {b: on_two_speakers(levels[side], levels[side + 4]) for side in (0, 1)
+                              if side + 4 in levels for b in (side, side + 4)}
                 for i, b in enumerate(bins):
-                    send = volume * 1.0 * 1.0 * sound_level(LEVEL_ROWS[row][i])
-                    routes.append((i, b, send, {3 * i: (send, send)}))
+                    send = volume * 1.0 * 1.0 * levels[b]
+                    gain = send * scales.get(b, 1.0)
+                    routes.append((i, b, send, {3 * i: (gain, gain)}))
             elif mode == "stream":
                 send = 1.0 * 1.0 * 1.0 * sound_level(STREAM_LEVELS[row])
                 routes = [(0, 11, send, {0: (send, send)})]
@@ -4194,8 +4211,8 @@ def level_problems(data, width, light, mode, lines):
                         if light:
                             want = (round(direct[6] * x), round(direct[7] * x))
                         else:
-                            want = (round(direct[6] * x + direct[8] * FOLD_SURROUND * x),
-                                    round(direct[7] * x + direct[9] * FOLD_SURROUND * x))
+                            two = position_on_two(direct)
+                            want = (round(two[6] * x + two[8] * x), round(two[7] * x + two[9] * x))
                     if frame != want:
                         return [f"the sound: work call {step}, frame {done + j}: {frame}, not {want}"], voice
                     continue
@@ -4204,7 +4221,7 @@ def level_problems(data, width, light, mode, lines):
                     for i, b in enumerate(bins):
                         if 3 * i not in gains:
                             continue
-                        where, share = speaker_share(b, width)
+                        where, share = speaker_share(b % 4 if b in scales else b, width)
                         g = gains[3 * i]
                         if width == 6 and b in (2, 3):
                             middle = lambda pair: ((pair[0] + pair[1]) / 2,) * 2
@@ -4262,7 +4279,7 @@ def level_checks(host, nm, objects, device_objects, env, log):
                "block at the least"
         cases = (("a voice that is not 3D, six speakers: its levels glide, to nothing and back, its volume, a route "
                   "given another bin starts plain; " + each, "6", "light", "voice"),
-                 ("a voice that is not 3D, the stereo pair: the same through the fold", "2", "light", "voice"),
+                 ("a voice that is not 3D, the stereo pair: the same on two", "2", "light", "voice"),
                  ("a voice that is not 3D, six speakers without the game's selection: the levels step", "6",
                   "plain", "voice"),
                  ("a stream's send to a voice's submix, six speakers: it glides, to nothing and back; " + each, "6",
@@ -4328,7 +4345,7 @@ def level_checks(host, nm, objects, device_objects, env, log):
     return lines, len(passed), not failed
 
 
-# The sound folder's two threads and a stack overflow (2026-12-18). The
+# The sound folder's two threads and a stack overflow. The
 # mixer's clock thread and the host outputs' queue thread are the folder's
 # own (pthread_create), so each takes the runtime's alternate signal stack
 # first thing (port_host_fault_stack, port/runtime/host_faults.h): without
@@ -4474,244 +4491,67 @@ def processing_checks(env, log):
     return len(expected), end
 
 
-# The output's guard against full scale (guard_test.c): 24 looped voices of
+# A mix louder than the output can hold (loud_test.c): 24 looped voices of
 # one 1 kHz sine, 12 of them just under full scale together (12 * 2,700 =
-# 32,400), all 24 twice that. Under full scale every sample must come out as
-# it went in; over it the guard turns all the speakers down together, so the
-# sine keeps its shape and its place between them. GUARD_MOST is the most
-# that may be left beside the sine, as a part of it: the peaks cut flat left
-# 0.23 of it, and rounding to 16 bits leaves about 0.00002. The same with a
-# 60 Hz sine, whose side rises past full scale for longer than the guard's
-# line down: GUARD_ROW is the longest row of frames that may stay at full
-# scale (135 when the gain followed each sample), and GUARD_DEEP the most
-# that may be left beside that sine.
-GUARD_LEVEL, GUARD_FIRST, GUARD_VOICES = 2700, 12, 24
-GUARD_PARTS = [24000, 24000, 48000]
-GUARD_MOST, GUARD_DEEP, GUARD_ROW = 0.001, 0.005, 30
-GUARD_SETTLED = 20      # ms and more, in whole cycles: the first cycles' turn down
-GUARD_BACK = 36000      # 0.75 s: the gain is at one again
+# 32,400), all 24 twice that. Every sample must be the sum of the voices,
+# cut flat at the largest value of its sign where 16 bits do not hold it,
+# each speaker by itself: the right one, 6 dB under the left, is louder in
+# the same part than under full scale, and nothing is turned down.
+LOUD_LEVEL, LOUD_FIRST, LOUD_VOICES = 2700, 12, 24
+LOUD_PARTS = [24000, 24000, 48000]
 
 
-def beside_the_sine(samples, cycle):
-    """What is left of SAMPLES (whole cycles of CYCLE frames) without their sine, as a part of it."""
-    turns = [2 * math.pi * (i % cycle) / cycle for i in range(len(samples))]
-    a = 2 * sum(s * math.sin(t) for s, t in zip(samples, turns)) / len(samples)
-    b = 2 * sum(s * math.cos(t) for s, t in zip(samples, turns)) / len(samples)
-    rest = sum((s - a * math.sin(t) - b * math.cos(t)) ** 2 for s, t in zip(samples, turns)) / len(samples)
-    return math.sqrt(rest / ((a * a + b * b) / 2)) if a or b else 1.0
-
-
-def guard_problems(data, channels, hz):
-    """Problems of a captured run, the parts beside the sine at its start over full scale and after, and the
-    longest row of frames at full scale."""
+def loud_problems(data, channels):
+    """Problems of a captured run, and the frames of each speaker that were cut flat."""
     words = struct.unpack(f"<{len(data) // 2}h", data)
-    left, right = words[0::channels], words[1::channels]
-    if len(left) != sum(GUARD_PARTS):
-        return [f"{len(left)} frames, not {sum(GUARD_PARTS)}"], (1.0, 1.0, 0)
-    cycle = 48000 // hz
-    sine = [round(GUARD_LEVEL * math.sin(2 * math.pi * hz * i / 48000)) * GUARD_FIRST for i in range(cycle)]
-    share = 10 ** (-600 / 2000)
-    problems = []
-    over, after = GUARD_PARTS[0], GUARD_PARTS[0] + GUARD_PARTS[1]
-    for name, first, last in (("before", 0, over), ("after", after + GUARD_BACK, len(left))):
-        wrong = [i for i in range(first, last)
-                 if left[i] != sine[i % cycle] or right[i] != round(sine[i % cycle] * share)]
+    speakers = words[0::channels], words[1::channels]
+    if len(speakers[0]) != sum(LOUD_PARTS):
+        return [f"{len(speakers[0])} frames, not {sum(LOUD_PARTS)}"], (0, 0)
+    sine = [round(LOUD_LEVEL * math.sin(2 * math.pi * i / 48)) for i in range(48)]
+    over, after = LOUD_PARTS[0], LOUD_PARTS[0] + LOUD_PARTS[1]
+    problems, flat = [], []
+    for name, speaker, share in (("left", speakers[0], 1), ("right", speakers[1], 10 ** (-600 / 2000))):
+        cycles = [[min(32767, max(-32768, round(s * voices * share))) for s in sine]
+                  for voices in (LOUD_FIRST, LOUD_VOICES)]
+        wrong = [i for i, value in enumerate(speaker) if value != cycles[over <= i < after][i % 48]]
         if wrong:
-            problems.append(f"{len(wrong)} frames under full scale changed {name}, the first at {wrong[0]}: "
-                            f"{left[wrong[0]]} for {sine[wrong[0] % cycle]}")
-    first = -(-GUARD_SETTLED * 48 // cycle) * cycle
-    start, settled = (beside_the_sine(left[a:b], cycle) for a, b in ((over, over + first), (over + first, after)))
-    if settled > (GUARD_MOST if hz == 1000 else GUARD_DEEP):
-        problems.append(f"{settled:.4f} of the sine beside it over full scale")
-    row = longest = 0
-    for value in left:
-        row = row + 1 if value in (32767, -32768, -32767) else 0
-        longest = max(longest, row)
-    if longest > GUARD_ROW:
-        problems.append(f"{longest} frames in a row at full scale")
-    moved = max(abs(r - l * share) for l, r in zip(left, right))
-    if moved > 1:
-        problems.append(f"the right speaker up to {moved:.0f} steps from its share of the left")
-    if max(left[over:after]) < 32000:
-        problems.append(f"turned down to {max(left[over:after])}, more than full scale asks for")
-    return problems, (start, settled, longest)
+            problems.append(f"{len(wrong)} frames of the {name} speaker are not the sum, the first at {wrong[0]}: "
+                            f"{speaker[wrong[0]]} for {cycles[over <= wrong[0] < after][wrong[0] % 48]}")
+        flat.append(sum(value in (32767, -32768) for value in speaker))
+    return problems, tuple(flat)
 
 
-def guard_checks(host, nm, objects, device_objects, env, log):
+def loud_checks(host, nm, objects, device_objects, env, log):
     """Report lines, the number of checks passed, and whether all passed."""
-    out = OUT / "guard"
+    out = OUT / "loud"
     passed, failed = [], []
     try:
         if out.exists():
             shutil.rmtree(out)
         out.mkdir(parents=True)
-        test = compile_one(host, SOUND / "guard_test.c", "guard_", log)
+        test = compile_one(host, SOUND / "loud_test.c", "loud_", log)
         renamed = link_objects([test], nm, log)
-        run(LINK + ["-Wl,--wrap=sound_now", "-Wl,--wrap=free", "-Wl,--wrap=dlopen", "-o", OUT / "guard_test",
+        run(LINK + ["-Wl,--wrap=sound_now", "-Wl,--wrap=free", "-Wl,--wrap=dlopen", "-o", OUT / "loud_test",
                     renamed[test]] + [objects[o] for o in device_objects] + ["-lpthread", "-lm", "-ldl"], log)
         base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES}
-        for channels, header, hz, label in (("2", 44, 1000, "the stereo pair"), ("6", 68, 1000, "six speakers"),
-                                            ("2", 44, 60, "a deep note")):
-            wave = out / f"run{channels}-{hz}.wav"
-            result = capture("guard_test", ["deep"] if hz == 60 else [], out,
+        for channels, header, label in (("2", 44, "the stereo pair"), ("6", 68, "six speakers")):
+            wave = out / f"run{channels}.wav"
+            result = capture("loud_test", [], out,
                              dict(base, HALO2_PORT_SOUND_WAV=str(wave), HALO2_PORT_SOUND_CHANNELS=channels), log)
-            problems = [] if "GUARD " + " ".join(map(str, GUARD_PARTS)) in result.stdout.splitlines() \
+            problems = [] if "LOUD " + " ".join(map(str, LOUD_PARTS)) in result.stdout.splitlines() \
                 else ["did not finish: " + result.stdout[-500:]]
             data = wave.read_bytes() if wave.exists() else b""
-            found, (start, settled, longest) = guard_problems(data[header:], int(channels), hz)
+            found, flat = loud_problems(data[header:], int(channels))
             wave.unlink(missing_ok=True)
             problems += found
             (failed if problems else passed).append(
-                f"full scale: {label}: {GUARD_FIRST} voices just under it unchanged, {GUARD_VOICES} at twice that "
-                f"turned down together ({start:.4f} of the sine beside it at its start, {settled:.5f} after, "
-                f"at most {longest} frames in a row at full scale)" + (": " + "; ".join(problems) if problems else ""))
+                f"{label}: {LOUD_FIRST} voices just under full scale, {LOUD_VOICES} at twice that and {LOUD_FIRST} "
+                f"again, every sample the voices' sum, cut flat where it is more than 16 bits hold ({flat[0]:,} frames "
+                f"on the left, {flat[1]:,} on the right)" + (": " + "; ".join(problems) if problems else ""))
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
         failed.append(str(error)[-2000:])
     lines = [f"full scale: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed)})"]
     lines += ["FAIL full scale: " + f for f in failed]
-    return lines, len(passed), not failed
-
-
-# What lies under 10 Hz, taken out of the mix in front of the guard (deep.c,
-# deep_test.c). The device plays the same sounds twice: with
-# HALO2_PORT_SOUND_DEEP=keep, where every sample must be the sum worked out
-# here, and without it, where every sample must be that sum through the same
-# filter, written here as one difference equation for each speaker. On what
-# comes out the terms are measured: the most each tone may lose, a speaker
-# with nothing, the heard tone beside a swing that alone goes over full
-# scale (the guard must not turn it down), silence to the bit after the last
-# sound, and how fast what is taken away moves: it may add no step where a
-# swing begins and ends at its top.
-DEEP_HZ = 10
-DEEP_TONES, DEEP_TONE_LEVEL = [5, 10, 20, 40, 1000, 0], 8000
-DEEP_LOSS = {5: (12.0, 12.6), 10: (2.9, 3.1), 20: (0, 0.5), 40: (0, 0.1), 1000: (0, 0.01)}  # dB, the least and the most
-DEEP_SWING_HZ, DEEP_SWING_LEVEL, DEEP_HEARD_HZ, DEEP_HEARD_LEVEL = 4, 20000, 1000, 3000
-DEEP_PARTS = [76800, 96000, 48000, 24000, 96000]   # a lot of tones, the swing, the cut, the silence before each, the last silence
-DEEP_SILENT = 48000                         # a second after the last sound every sample is nothing
-DEEP_MOVES = 0.005                          # the most the part taken away moves from a frame to the next, of the swing
-
-
-def deep_sounds(channels):
-    """What each speaker is given, frame for frame, each tone's speaker and first frame, and the swing's and the
-    cut's first frames."""
-    lot, swing, cut, before, after = DEEP_PARTS
-    given, at = [[] for _ in range(channels)], {}
-    cycle = {(hz, level, wave): [round(level * wave(2 * math.pi * i / (48000 // hz))) for i in range(48000 // hz)]
-             for hz, level, wave in [(hz, DEEP_TONE_LEVEL, math.sin) for hz in DEEP_TONES if hz] +
-             [(DEEP_SWING_HZ, DEEP_SWING_LEVEL, math.sin), (DEEP_SWING_HZ, DEEP_SWING_LEVEL, math.cos),
-              (DEEP_HEARD_HZ, DEEP_HEARD_LEVEL, math.sin),
-              (DEEP_HEARD_HZ, DEEP_HEARD_LEVEL // 3, math.sin)]}
-
-    def lasting(key, frames):
-        return (cycle[key] * (frames // len(cycle[key]) + 1))[:frames]
-    for speaker in given:
-        speaker.extend([0] * before)
-    for first in range(0, len(DEEP_TONES), channels):
-        for number, hz in enumerate(DEEP_TONES[first:first + channels]):
-            at[hz] = (number, len(given[number]))
-            given[number].extend((lasting((hz, DEEP_TONE_LEVEL, math.sin), lot) if hz else [0] * lot) + [0] * before)
-    slow = lasting((DEEP_SWING_HZ, DEEP_SWING_LEVEL, math.sin), swing)
-    heard = lasting((DEEP_HEARD_HZ, DEEP_HEARD_LEVEL, math.sin), swing)
-    parts = [[2 * a + b for a, b in zip(slow, heard)],
-             lasting((DEEP_HEARD_HZ, DEEP_HEARD_LEVEL // 3, math.sin), swing)] + [[0] * swing] * (channels - 2)
-    start = len(given[0])
-    cuts = [lasting((DEEP_SWING_HZ, DEEP_SWING_LEVEL, math.cos), cut)] + [[0] * cut] * (channels - 1)
-    for speaker, part, last in zip(given, parts, cuts):
-        speaker.extend(part + [0] * before + last + [0] * after)
-    return given, at, start, start + swing + before
-
-
-def without_the_deep(samples):
-    """The second order high pass at DEEP_HZ as one difference equation (its two poles as Butterworth has them)."""
-    w = math.tan(math.pi * DEEP_HZ / 48000)
-    whole = 1 / (1 + math.sqrt(2) * w + w * w)
-    a1, a2 = 2 * (w * w - 1) * whole, (1 - math.sqrt(2) * w + w * w) * whole
-    out, x1, x2, y1, y2 = [], 0.0, 0.0, 0.0, 0.0
-    for x in samples:
-        y = whole * (x - 2 * x1 + x2) - a1 * y1 - a2 * y2
-        x2, x1, y2, y1 = x1, x, y1, y
-        out.append(y)
-    return out
-
-
-def strength(samples, hz):
-    """The level of HZ in SAMPLES, whole cycles of it."""
-    turns = [2 * math.pi * hz * i / 48000 for i in range(len(samples))]
-    return math.hypot(sum(s * math.sin(t) for s, t in zip(samples, turns)),
-                      sum(s * math.cos(t) for s, t in zip(samples, turns))) * 2 / len(samples)
-
-
-def deep_problems(speakers, channels, keep):
-    """Problems of a captured run, and what the report says of it."""
-    given, at, start, cut_start = deep_sounds(channels)
-    lot, swing, cut, before, after = DEEP_PARTS
-    if [len(s) for s in speakers] != [len(s) for s in given]:
-        return [f"{len(speakers[0])} frames, not {len(given[0])}"], ""
-    problems = []
-    if keep:
-        # (the swing goes over full scale, where the guard is at work)
-        wrong = sum(a != b for s, g in zip(speakers, given) for a, b in zip(s[:start], g))
-        turned = strength(speakers[0][start + 4800:start + swing], DEEP_HEARD_HZ) / DEEP_HEARD_LEVEL
-        if wrong:
-            problems.append(f"{wrong} samples changed")
-        return problems, f"every sample of the tones as it went in; the guard leaves {turned:.2f} of the tone beside the swing"
-    apart = max(abs(a - b) for s, g in zip(speakers, given) for a, b in zip(s, without_the_deep(g)))
-    if apart > 1:
-        problems.append(f"up to {apart:.1f} steps from the filter worked out here")
-    lost = {}
-    for hz, (least, most) in DEEP_LOSS.items():
-        speaker, first = at[hz]
-        # the last 0.8 s of it: whole cycles, and the start is over
-        lost[hz] = -20 * math.log10(strength(speakers[speaker][first + lot - 38400:first + lot], hz) / DEEP_TONE_LEVEL)
-        if not least - 0.005 <= lost[hz] <= most:
-            problems.append(f"{hz} Hz lost {lost[hz]:.2f} dB, not {least} to {most}")
-    if channels == 6 and any(speakers[DEEP_TONES.index(0)]):
-        problems.append("the speaker with nothing has sound")
-    heard = strength(speakers[0][start + 4800:start + swing], DEEP_HEARD_HZ) / DEEP_HEARD_LEVEL
-    if abs(heard - 1) > 0.001:
-        problems.append(f"{heard:.3f} of the tone beside the swing is left")
-    if any(any(s[cut_start + cut + DEEP_SILENT:]) for s in speakers):
-        problems.append("sound left a second after the last one")
-    taken = [a - b for a, b in zip(given[0][cut_start - 10:], speakers[0][cut_start - 10:])]
-    moves = max(abs(b - a) for a, b in zip(taken, taken[1:])) - 1    # both are whole numbers
-    if moves > DEEP_MOVES * DEEP_SWING_LEVEL:
-        problems.append(f"what is taken away moves by {moves} steps from a frame to the next")
-    return problems, ("lost " + ", ".join(f"{lost[hz]:.2f} dB at {hz:,} Hz" for hz in lost) +
-                      f"; {heard:.3f} of the tone beside the swing left; from a swing that begins and ends at its top, "
-                      f"a jump of {DEEP_SWING_LEVEL:,} steps, what is taken away moves by at most {moves} steps a frame")
-
-
-def deep_checks(host, nm, objects, device_objects, env, log):
-    """Report lines, the number of checks passed, and whether all passed."""
-    out = OUT / "deep"
-    passed, failed = [], []
-    try:
-        if out.exists():
-            shutil.rmtree(out)
-        out.mkdir(parents=True)
-        test = compile_one(host, SOUND / "deep_test.c", "deep_", log)
-        renamed = link_objects([test], nm, log)
-        run(LINK + ["-Wl,--wrap=sound_now", "-Wl,--wrap=free", "-Wl,--wrap=dlopen", "-o", OUT / "deep_test",
-                    renamed[test]] + [objects[o] for o in device_objects] + ["-lpthread", "-lm", "-ldl"], log)
-        base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES + ("HALO2_PORT_SOUND_DEEP",)}
-        for channels, header, keep, label in ((2, 44, True, "kept, the stereo pair"), (2, 44, False, "the stereo pair"),
-                                              (6, 68, True, "kept, six speakers"), (6, 68, False, "six speakers")):
-            wave = out / f"run{channels}{'-keep' if keep else ''}.wav"
-            settings = dict(base, HALO2_PORT_SOUND_WAV=str(wave), HALO2_PORT_SOUND_CHANNELS=str(channels))
-            if keep:
-                settings["HALO2_PORT_SOUND_DEEP"] = "keep"
-            result = capture("deep_test", [], out, settings, log)
-            problems = [] if "DEEP " + " ".join(map(str, DEEP_PARTS)) in result.stdout.splitlines() \
-                else ["did not finish: " + result.stdout[-500:]]
-            words = array.array("h", wave.read_bytes()[header:] if wave.exists() else b"")
-            wave.unlink(missing_ok=True)
-            found, said = deep_problems([words[i::channels] for i in range(channels)], channels, keep)
-            problems += found
-            (failed if problems else passed).append(f"{label}: {said}" + (": " + "; ".join(problems) if problems else ""))
-    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
-        failed.append(str(error)[-2000:])
-    lines = [f"under {DEEP_HZ} Hz: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed)})"]
-    lines += [f"FAIL under {DEEP_HZ} Hz: " + f for f in failed]
     return lines, len(passed), not failed
 
 
@@ -5295,9 +5135,6 @@ def measure(args, log):
     # the device looks for the host's music decoder as an output opens: every
     # run here finds the stand-in, so none loads (or misses) the machine's own
     env["HALO2_PORT_SOUND_MUSIC_LIBRARY"] = str(OUT / "stand_in_music.so")
-    # what the device takes out under 10 Hz stays in: the exact checks read the
-    # mix as it was before that, and deep_checks alone looks at the taking
-    env["HALO2_PORT_SOUND_DEEP"] = "keep"
     run(STAND_IN_CC + ["-o", env["HALO2_PORT_SOUND_MUSIC_LIBRARY"], SOUND / "music_test_library.c"], log)
     fixture_checks = 0
     for family, test in tests.items():
@@ -5383,14 +5220,10 @@ def measure(args, log):
         report.extend(lines)
         total += count
         ok = ok and levels_ok
-        lines, count, guard_ok = guard_checks(host, nm, objects, [*native, *runtime, observe], env, log)
+        lines, count, loud_ok = loud_checks(host, nm, objects, [*native, *runtime, observe], env, log)
         report.extend(lines)
         total += count
-        ok = ok and guard_ok
-        lines, count, deep_ok = deep_checks(host, nm, objects, [*native, *runtime, observe], env, log)
-        report.extend(lines)
-        total += count
-        ok = ok and deep_ok
+        ok = ok and loud_ok
         lines, count, echo_ok = echo_checks(host, nm, objects, [*native, *runtime, observe], env, log)
         report.extend(lines)
         total += count

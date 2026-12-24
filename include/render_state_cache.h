@@ -11,7 +11,7 @@
    moves the check build's data and costs matches (0x34a90, 0x34d90 and 0x185be0). */
 extern dword g_4b81fc[0xa6];
 
-#if GAME_BUILD
+#if GAME_BUILD // as separate globals these would never see what 0x222d0 stores
 #define g_4b82e0 (g_4b81fc[57]) /* D3DRS_ZFUNC */
 #define g_4b82e8 (g_4b81fc[59]) /* D3DRS_ALPHABLENDENABLE */
 #define g_4b82ec (g_4b81fc[60]) /* D3DRS_ALPHATESTENABLE */

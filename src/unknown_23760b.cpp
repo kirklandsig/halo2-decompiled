@@ -6,9 +6,6 @@
    pass and what finishing does with it. */
 
 #include "unknown_11c920.h"
-#if GAME_BUILD
-#include "unknown_234c64.h"
-#endif
 #include <string.h>
 #include <ctype.h>
 #include <wchar.h>
@@ -1458,7 +1455,7 @@ bool finish_friend_gamertag(c_virtual_keyboard_screen *keyboard)
 
 struct s_type_7ba8e9;
 s_type_7ba8e9 *function_236235(short frame_index, short sequence_index);
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern dword g_54d5b8;
 #endif
 

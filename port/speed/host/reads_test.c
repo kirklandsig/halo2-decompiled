@@ -19,7 +19,8 @@
    counts must be the same bits. How many spans the new way took is counted
    too, by the kind of read. After each draw every kept level's bytes are
    compared with the memory; and each kind of notice comes once in a fixed
-   order first (test_notices), after the notices of some memory alone have
+   order first (test_notices), then reads with no notice at all between them
+   (test_beats), after the notices of some memory alone have
    each marked the levels over that memory and no other, in lists of every
    length with levels anywhere in the 4 GB (test_marks). Volumes come before
    the draws, against the plain read of each of their pixels (test_volumes).
@@ -322,6 +323,72 @@ static unsigned long test_notices(void)
 	return wrong;
 }
 
+/* a level that draws keep reading while the time stands still, as a loading
+   screen's: it is worked out once four reads some way apart have counted, and
+   not by reads that follow each other at once; it still follows a write told
+   of; and memory draws wrote is a texture's again when none has for long. The
+   ways that went wrong */
+static unsigned long test_beats(void)
+{
+	static BYTE __attribute__((aligned(16))) bytes[64 * 64 * 4];
+	struct port_sampler s;
+	struct port_plan_level l;
+	struct port_kept_level const *k = port_kept_none;
+	unsigned long wrong = 0, now = port_kept_now;
+	unsigned i, beat;
+	memset(&s, 0, sizeof(s));
+	s.on = s.swizzled = 1;
+	s.kind = PORT_TEXEL_ARGB8888;
+	s.bits = bytes;
+	s.bytes = 4;
+	s.depth = s.levels = s.mip_levels = 1;
+	s.width = s.height = 64;
+	s.pitch = 64 * 4;
+	s.size = s.slice = 64 * 64 * 4;
+	s.mips[0].width = s.mips[0].height = 64;
+	s.mips[0].depth = 1;
+	s.mips[0].pitch = 64 * 4;
+	s.mips[0].size = s.mips[0].slice = 64 * 64 * 4;
+	s.address_u = s.address_v = s.address_w = 1;
+	for (i = 0; i < sizeof(bytes); i++)
+		bytes[i] = (BYTE)test_next(256);
+	/* twelve draws one after another: too near each other to count */
+	for (i = 0; i < 12; i++)
+	{
+		port_pixel_kept_beat();
+		port_plan_level_of(&l, &s, 0);
+		wrong += port_kept_of(&l) != port_kept_none;
+	}
+	/* a frame of twenty draws has one of it: kept within five frames */
+	for (i = 0; i < 5 && k == port_kept_none; i++)
+	{
+		for (beat = 0; beat < 20; beat++)
+			port_pixel_kept_beat();
+		port_plan_level_of(&l, &s, 0);
+		k = port_kept_of(&l);
+	}
+	wrong += !k || !k->texels || memcmp(k->texels, bytes, 4) != 0;
+	port_pixel_kept_changes(bytes, 4);
+	bytes[0] ^= 0xff;
+	port_plan_level_of(&l, &s, 0);
+	k = port_kept_of(&l);
+	wrong += !k || !k->texels || memcmp(k->texels, bytes, 4) != 0;
+	/* a draw writes the memory; long after the last one it is looked at again */
+	port_pixel_kept_written(bytes, 256);
+	bytes[0] ^= 0xff;
+	port_plan_level_of(&l, &s, 0);
+	wrong += port_kept_of(&l) != port_kept_none;
+	for (beat = 0; beat < PORT_KEPT_WRITTEN; beat++)
+		port_pixel_kept_beat();
+	for (i = 0; i < 3; i++)
+	{
+		port_plan_level_of(&l, &s, 0);
+		k = port_kept_of(&l);
+	}
+	wrong += !k || !k->texels || memcmp(k->texels, bytes, 4) != 0;
+	return wrong + (now != port_kept_now);
+}
+
 /* volumes against the plain read of each pixel (port_sample_volume): every
    format of a texel a byte, two or four, sides of 1 to 32, every address
    mode on every side, borders of one number, of a grey with an alpha of its
@@ -451,6 +518,7 @@ __attribute__((target("avx2,fma"))) static unsigned long test_draws(unsigned lon
 {
 	unsigned long d, spans = 0, taken[4] = { 0 }, kept = 0, stale = 0, slices = 0, bordered = 0, wrong = test_marks() + test_notices();
 	unsigned i;
+	wrong += test_beats();
 	test_fill(0, TEST_BYTES);
 	for (i = 0; i < 256; i++)
 		test_palette[i] = (test_next(65536) << 16) | test_next(65536);

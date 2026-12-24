@@ -8,9 +8,23 @@
    state, the free records with the others. And the four globals the game's
    caches keep their memory's address in (src/unknown_12c0d0.cpp,
    src/unknown_12d9f0.cpp, src/animation_cache.cpp, src/unknown_218850.cpp),
-   which checks.c reads. */
+   which checks.c reads, and the font pixels' (src/unknown_1406b0.cpp).
+
+   Further, as short as they can be and with the game's names: where an
+   entry of the decals' vertices lies (function_439d0,
+   src/unknown_03f2b0.cpp), a message that gives its block of the
+   interface's heap back by itself (function_08fa30,
+   src/online_messages.cpp), an object given back (function_bc300,
+   src/unknown_0bbf40.cpp), and a level and a structure of it loaded and
+   given up (src/unknown_122870.cpp). */
 
 #include "unknown_11c920.h"
+#include "data_array.h"
+#include "globals.h"
+#include "loop_allocator.h"
+#include "physical_memory.h"
+#include "unknown_122870.h"
+#include <string.h>
 
 extern "C" char *__cdecl port_checks_test_state(long *size);
 extern "C" void __cdecl port_checks_test_keep(void);
@@ -50,6 +64,92 @@ bool function_1995a0(const byte *source, dword source_size, byte *destination, l
 	return true;
 }
 
+/* a file's block given back without the heap's own function */
+static void block_taken_out(s_loop_allocator *loop, void *bytes)
+{
+	s_loop_block *block = (s_loop_block *)bytes - 1;
+
+	loop->free += block->size;
+	if (block->previous)
+		block->previous->next = block->next;
+	else
+		loop->first = block->next;
+	if (block->next)
+		block->next->previous = block->previous;
+	else
+		loop->last = block->previous;
+}
+
+/* the decals' page manager and the start of their piece, as the test sets them */
+s_physical_object *port_checks_test_decals;
+byte *port_checks_test_decal_piece;
+
+void *function_439d0(long index)
+{
+	s_physical_object *manager = port_checks_test_decals;
+
+	return port_checks_test_decal_piece +
+		(((s_physical_block *)manager->blocks->data)[index & 0xffff].offset << manager->page_shift);
+}
+
+struct s_state_block;
+s_loop_allocator *port_checks_test_heap;
+
+void function_08fa30(s_state_block *block)
+{
+	block_taken_out(port_checks_test_heap, block);
+}
+
+void __stdcall function_bc300(long object_index)
+{
+	block_taken_out(port_checks_test_heap, ((void **)(g_4e0300->data + (object_index & 0xffff) * 12))[2]);
+	record_pool_release(g_4e0300, object_index);
+}
+
+/* the level: a table of 0x300 bytes, structures of up to 0x1800, tags of 0x900 */
+struct s_structure_bsp_reference
+{
+	dword offset;
+	long size;
+	byte *address;
+};
+s_cache_file_globals cache_file_globals;
+extern "C" char *__cdecl port_checks_test_console(long *size);
+
+bool cache_files_load_map(char const *map_name)
+{
+	byte *base = (byte *)port_checks_test_console(0);
+
+	(void)map_name;
+	cache_file_globals.field_4_7 = base;
+	cache_file_globals.header.tag_data_size = 0x300;
+	cache_file_globals.header.unknown18 = 0x900;
+	cache_file_globals.header.unknown1c = 0x400 + 0x1800 + 0x900;
+	memset(base, 1, 0x400);
+	memset(base + 0x400 + 0x1800, 2, 0xa00);
+	cache_file_globals.loaded = true;
+	return true;
+}
+
+void cache_files_dispose_map(void)
+{
+	cache_file_globals.loaded = false;
+	cache_file_globals.field_4_7 = NULL;
+}
+
+bool cache_files_load_structure_bsp(s_structure_bsp_reference *bsp)
+{
+	memset(bsp->address, 3, (bsp->size + 0x1ff) & ~0x1ff);
+	return true;
+}
+
+void cache_files_unload_structure_bsp(s_structure_bsp_reference *bsp)
+{
+	(void)bsp;
+}
+
+s_record_pool *g_4e0300;
+byte *g_54d584;
 dword g_4e6460;
 dword g_4e6494;
 dword g_animation_cache_memory;

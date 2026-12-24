@@ -75,9 +75,11 @@ static int receives(LPDIRECTSOUNDBUFFER b, DWORD bin)
            b->playing && !b->paused;
 }
 
-/* A speaker bin's share of each side of the stereo mix. Bin 3 (low
-   frequency) and bin 14 (the impulse) take the half-level default; bin 10
-   feeds only the rooms (route_paths) and never reaches this. */
+/* A speaker bin's share of each side of the stereo mix. A rear bin's is
+   for a voice that has no bin in front, as a room's rear returns; for one
+   that has, see front_and_rear. Bin 3 (low frequency) and bin 14 (the
+   impulse) take the half-level default; bin 10 feeds only the rooms
+   (route_paths) and never reaches this. */
 static struct sound_pair fold(DWORD bin)
 {
     const double surround = 0.7071067811865475;
@@ -244,9 +246,8 @@ static void add_bus(LPDIRECTSOUNDBUFFER b, const struct sound_pair *direct, cons
    by its direction: its left and right shares are the pan's (above),
    and its front and rear shares split its power by its projection on the
    listener's forward axis, so the four add up to the source's whole power
-   (with the pan alone each of the four had a whole side's level: six
-   speakers had no front or rear, and the stereo fold, front and rear bins
-   added, played 3D sources about 4.6 dB over one bin). */
+   (with the pan alone each of the four would have a whole side's level,
+   and six speakers no front or rear). */
 static int positional_bin(DWORD bin)
 {
     return bin >= 6 && bin <= 9;
@@ -295,8 +296,8 @@ static int rooms_bin(DWORD bin)
      glide_most (half a second), one frame of the game, the frames between
      its last two commits (device.c): the soonest the next move can come.
      Such a move is no step of a steady one. The game cuts a kind of sound
-     to nothing where a scene cuts to another place, and a voice that had
-     last moved 0.4 s before took another 0.4 s to fall silent (round 279).
+     to nothing where a scene cuts to another place, and a voice that last
+     moved 0.4 s before must not take another 0.4 s to fall silent.
    Either time is held between glide_least (a block: no move is quicker
    than the one-block glide was) and glide_most (so no gain is ever more
    than half a second behind the game). The device times all of it on its
@@ -393,6 +394,45 @@ static uint32_t glide_silent(struct sound_glide *glide, unsigned route)
     return 7u << 3 * route;
 }
 
+/* A sound of one channel whose list has front and rear bins stands among
+   the four: a 3D voice, whose AHEAD shares are given, a sound the game
+   places itself (add_sends) or another player's voice (function_586f0). On
+   two speakers a side's front and rear come out of the one in front, where
+   the same samples twice would add up by their size, up to 1.21 times the
+   level the sound was given. The game counts the level of a sound at four
+   speakers as the root of their squares added up (function_21fa80), and for
+   two speakers its own sends move a sound from behind to the front as loud
+   as it is and never give a sound to both (add_source_mixbins,
+   add_effect_sends_split). So the two shares of a side are scaled to come
+   to the root of their squares there: a placed sound is as loud on two
+   speakers wherever it stands, and never louder than its level. A side
+   with a rear bin alone keeps that bin's level: a player's voice loses its
+   quietest bin from the list and gets it back as it moves, and must not
+   jump by the 3 dB of the fold. Gives each side's scale, or 0 for a voice
+   that has no bin in front or none behind, whose shares are the fold's. */
+static struct sound_pair front_and_rear(const struct voice_settings *v, const struct sound_pair *ahead)
+{
+    double front[2] = {0, 0}, rear[2] = {0, 0};
+    unsigned listed = 0;
+    for (unsigned i = 0; i < v->count; ++i) {
+        DWORD bin = v->pairs[i].dwMixBin;
+        if (bin > 9 || bin == 2 || bin == 3)
+            continue;
+        unsigned side = bin % 2, behind = bin == 4 || bin == 5 || bin >= 8;
+        double level = v->levels[i] * headroom(sound_device.headroom[bin]);
+        if (ahead && positional_bin(bin))
+            level *= behind ? ahead->right : ahead->left;
+        (behind ? rear : front)[side] += level;
+        listed |= 1u << behind;
+    }
+    double scale[2] = {0, 0};
+    for (unsigned side = 0; side < 2 && listed == 3; ++side) {
+        double both = front[side] + rear[side];
+        scale[side] = both > 0 ? sqrt(front[side] * front[side] + rear[side] * rear[side]) / both : 1;
+    }
+    return (struct sound_pair){scale[0], scale[1]};
+}
+
 /* OWN_SAMPLES: the voice is a buffer that plays its own samples (above:
    its first level is its start). */
 static void route_paths(struct sound_mix *mix, const struct voice_settings *v, unsigned channels,
@@ -418,6 +458,9 @@ static void route_paths(struct sound_mix *mix, const struct voice_settings *v, u
         glide = NULL;
     if (!volume && !glide)
         return;
+    struct sound_pair both = {0, 0};
+    if (!mix->centre && v->routed && channels == 1)
+        both = front_and_rear(v, positional ? &ahead : NULL);
     int to_voice = !v->routed && output;
     unsigned count = v->routed ? v->count : (to_voice ? channels : 2);
     uint32_t known = glide && glide->at == sound_device.frame ? glide->known : 0, routed = 0;
@@ -478,6 +521,11 @@ static void route_paths(struct sound_mix *mix, const struct voice_settings *v, u
                     accumulate_path(mix->send[group], room, frames, &path, ch);
                 }
         } else {
+            double scale = bin > 9 || bin == 2 || bin == 3 ? 0 : bin % 2 ? both.right : both.left;
+            if (scale) {
+                gain.left *= scale;
+                gain.right *= scale;
+            }
             /* the gain before the speaker's share glides, and both ends
                take the share */
             moves |= glide_path(glide, 3 * i, gain, frames, known, &routed, &path);
@@ -489,7 +537,7 @@ static void route_paths(struct sound_mix *mix, const struct voice_settings *v, u
             if (speaker_sums) {
                 own_speaker(mix, bin, &path.from);
             } else {
-                struct sound_pair speaker = fold(bin);
+                struct sound_pair speaker = scale ? fold(bin % 2) : fold(bin);
                 path.to.left *= speaker.left;
                 path.to.right *= speaker.right;
                 path.from.left *= speaker.left;

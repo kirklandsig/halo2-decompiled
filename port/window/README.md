@@ -198,6 +198,13 @@ keyboard and the first gamepad are one player: the game reads both. When it asks
 gamepad that was pulled out, a key, a button or the wheel answers; the mouse moved alone,
 as on a desk that is bumped, does not.
 
+With another program in front the game goes on, as the console would, and nothing the
+player does there reaches it. The keys and buttons are let go, the mouse is free, and the
+window tells the runtime that the player is away from the gamepads (`port_gamepad_away`,
+where the runtime has that call): they stay plugged in with nothing held and their motors
+still. A window that never had the focus, as on a desktop with no keyboard at all, leaves
+them to the game. Scripts play on.
+
 ## Turning it on by hand
 
     HALO2_PORT_WINDOW=1 HALO2_PORT_WINDOW_SCALE=2 HALO2_PORT_DRIVE_D=/path/to/copy \
@@ -270,6 +277,12 @@ read. Two taps between two reads are two presses, with a read between them that 
 key up; a key let go and pressed again is up for one read. Where the system says when
 each message was sent (Windows's own calls), a release of less than 33 ms counts as
 none, since a worn key does that. Notches of the wheel wait for the reads the same way.
+
+A read is not enough in a level: the game reads its gamepads once a picture and acts on
+them 30 times a second, so what lasted one picture did nothing where no update fell in it.
+While a level's time runs, what a read had therefore stays until one of the game's updates
+has seen it (two reads at least, a tenth of a second at most), down and up alike. A key
+held longer is not made longer.
 
 **The mouse as a stick.** Its speed is measured over at least 8 ms at a time. A moving
 mouse puts the stick just past the game's own dead zone, which the game takes off again,
@@ -350,6 +363,23 @@ window's too:
     Halo 2 (native port), 59.9 frames a second
 
 A title that reads the same already is not set again.
+
+## While the game loads
+
+The window opens with the game's first frame, about a second after the start. The first
+start is the longest: the game copies its maps to its own drives and shows its loading
+screen, then the picture is dark until the title comes. On a slower PC that is many
+seconds with no frame, or with a black one now and then. The picture is the game's alone,
+so the window's title says it: `Halo 2 (native port): loading, please wait`. It says so
+once no frame has come for two seconds, or black ones at fewer than ten a second, until two
+that are not black come within half a second. A level that is played never loads, however
+slowly the PC draws it and however dark it is; the first five seconds of a map's own time do
+not count as played, since a slow PC still makes the map ready then.
+
+Where the maps are missing or damaged the game shows its own screen about the disc. A press
+there asks for the console's dashboard, and the program ends. What is wrong is told before
+that: `port/link/data_folder.c` writes a line for each thing it finds, and a player who has
+no terminal gets the first in a message window. `play.sh` asks for the folder when it has none.
 
 ## Closed in a campaign level
 
@@ -493,11 +523,14 @@ The window takes its events at each presented frame and at each of the game's re
 gamepad. A frame that takes seconds, as the processor's drawing or a load can, would leave it
 unanswered, and a desktop offers to end such a program after about five. So the graphics device
 calls `port_window_answer()` at each of the game's draws. It takes the waiting events at most
-every 50 ms, draws nothing, and gives the title's rate again once a second. With no window
-open it reads one flag and returns.
+every 50 ms, draws nothing, and keeps the title up to date. With no window open it reads one
+flag and returns.
 
 With `HALO2_PORT_WINDOW_COUNTS` a line gives the longest stretch between two takings and the
-stretches of half a second or more. In whole-game runs here the longest was about 0.4 s.
+stretches of half a second or more. In play the longest here was about 0.4 s. One draw that
+waits long for the host's graphics driver is not answered within: on a first start on Linux,
+with the processor drawing and the game's programs still to be compiled, that was up to 17 s.
+On Windows the window has a thread of its own and takes its messages meanwhile.
 
 ## Full screen and the display's size
 
@@ -528,6 +561,8 @@ What a desktop does to a player of keyboard and mouse, and what the window does 
 | the way back from full screen puts an X window lower by its title bar's height each time | the place from before is kept, and a shift of at most 100 pixels undone | `place` |
 | a Wayland desktop holds the pointer only for a mouse that was there when it was taken | the first motion after a second without one takes the mouse again | `late-mouse` |
 | the click that brings the window back would fire a shot | a press within 50 ms of the focus coming back is left out; Windows is told to drop it | `return-click`, `pc` |
+| a Wayland desktop puts the window back at its old place after full screen, also when that display was unplugged meanwhile: nobody can reach it | with fewer displays than when full screen began, the window is hidden and shown once, and the desktop gives it a new place | `unplugged` |
+| a display goes away on a Wayland desktop, unplugged or by its own sleep: library 2.30.0 uses the display's record after giving it back, and the program crashed | what the library gives back from that event to the next frame is kept for a while, and a second giving back is left out | `display-gone` |
 | after full screen the X window's pointer is left outside the window on a Wayland desktop | on a Wayland desktop a library from version 2.30 on is asked for its Wayland driver first (`HALO2_PORT_WINDOW_DRIVER=x11` goes back) | `wayland` |
 
 Known and left: with the library's Wayland driver a mouse taken out and put in a second time is
@@ -713,7 +748,7 @@ reported as skipped.
 | `keys` | the key script against the runtime's gamepad script, read for read, and with `--wine` against the Windows program |
 | `close`, `quit`, `close-handler`, `quit-handler` | the close: the line, the way the program ends, the mouse let go and nothing held |
 | `answer`, `events`, `cost`, `rate`, `summary`, `title`, `vsync` | the window within a long frame; the counts' numbers against the test's own clock; the title; the wait for the refresh |
-| `made-up` | the shared part and the library's backend on a library and a clock of the test's own, where any call can be missing or fail; Windows's calls on a made-up PC with displays, scales, shortcuts and a message queue; the closes in a level and through a PC's sleep |
+| `made-up` | the shared part and the library's backend on a library and a clock of the test's own, where any call can be missing or fail; Windows's calls on a made-up PC with displays, scales, shortcuts and a message queue; the closes in a level and through a PC's sleep; taps against the game's updates at 20 to 240 pictures a second; the title of a load and of a black picture; the gamepads while another program is in front |
 | `made-up-walk`, `made-up-library-walk` | random walks: 1,500 steps of keys, clicks, holds, displays plugged and unplugged, sleep, calls that fail and frames, from fixed seeds, with the window's state held against a model of it after each step. The Windows ones run with the window's thread and without, the library's with the surface and with the renderer |
 | `made-up-room` | `window_room.c` with a made-up game and the program's addresses really used up: every row of the tables in "Closed in a campaign level" and "When the addresses run out", the driver asked before the watch gives up, other machines that are told and one that never answers |
 | `made-up-threads` | the same programs under the compiler's race detector, where it has one |

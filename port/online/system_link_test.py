@@ -224,9 +224,10 @@ def load_probe():
     return load("port_probe", path) if os.path.exists(path) else None
 
 
-def lld_duplicates(text):
-    """The names an lld-link output reports as defined twice."""
-    return set(l.split("duplicate symbol:", 1)[1].strip() for l in text.splitlines() if "duplicate symbol:" in l)
+def lld_names(text, what="duplicate symbol:"):
+    """The names an lld-link output reports as defined twice, or with
+    "undefined symbol:" as defined nowhere."""
+    return set(l.split(what, 1)[1].strip() for l in text.splitlines() if what in l)
 
 
 def build_windows_program(tag, jobs, reuse, source, work, step, library="msvcrt", link_args=()):
@@ -242,12 +243,12 @@ def build_windows_program(tag, jobs, reuse, source, work, step, library="msvcrt"
        builds a port C file, over the runtime's stand-in headers;
     3. the Windows image's own lld-link command (the last one in
        windows/link.log for that library) with the two in place of the
-       port's start-up object, and with no name left missing: the image's
-       objects (the port's code for Windows, the game, the start-up and
-       its part for the C library DLL), the same import libraries. A name
-       defined twice that the image's own link does not have is an error
-       (the host part importing a system call the game's objects define
-       would be one).
+       port's start-up object, and with no name missing beyond the image's
+       own link: the image's objects (the port's code for Windows, the game,
+       the start-up and its part for the C library DLL), the same import
+       libraries. A name defined twice that the image's own link does not
+       have is an error (the host part importing a system call the game's
+       objects define would be one).
     work is made afresh. Returns the program's path, or None after
     printing why."""
     probe = load_probe()
@@ -326,21 +327,18 @@ def build_windows_program(tag, jobs, reuse, source, work, step, library="msvcrt"
             w = "/MAP:" + os.path.splitext(exe)[0] + ".map"
         elif w == rsp_word:
             w = "@" + rsp
-        elif w == "/FORCE:UNRESOLVED":
-            continue
         link_cmd.append(w)
     p = step("link %s.exe" % base, link_cmd)
     text = p.stdout + p.stderr
-    missing = sorted(set(l.split("undefined symbol:", 1)[1].strip() for l in text.splitlines()
-                         if "undefined symbol:" in l))
     try:
         with open(os.path.join(win, "link-%s.log" % library), errors="replace") as f:
-            image_twice = lld_duplicates(f.read())
+            image_text = f.read()
     except OSError:
-        image_twice = set()
-    twice = sorted(lld_duplicates(text) - image_twice)
+        image_text = ""
+    missing = sorted(lld_names(text, "undefined symbol:") - lld_names(image_text, "undefined symbol:"))
+    twice = sorted(lld_names(text) - lld_names(image_text))
     if p.returncode or not os.path.exists(exe) or missing or twice:
-        print("missing names: %s" % ", ".join(missing[:20]) if missing else
+        print("missing names, beyond the image's own link: %s" % ", ".join(missing[:20]) if missing else
               "defined twice, beyond the image's own link: %s" % ", ".join(twice[:20]) if twice else text[-3000:])
         return None
     return exe

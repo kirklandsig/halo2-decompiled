@@ -148,6 +148,17 @@ static void folds()
         b->SetMixBins(&bins);
         render(names[i], 1);
     }
+    /* the game's own four levels for a sound it places */
+    DSMIXBINVOLUMEPAIR four[] = {{6, -600}, {7, -1200}, {8, -300}, {9, -6400}, {10, -6400}};
+    bins = (DSMIXBINS){5, four};
+    b->SetMixBins(&bins);
+    render("all_four", 1);
+    /* and those of a player's voice from behind on the right: the front left, its quietest, is left out */
+    DSMIXBINVOLUMEPAIR behind[] = {{1, -514}, {4, -869}, {5, -225}, {2, -711}};
+    bins = (DSMIXBINS){4, behind};
+    b->SetMixBins(&bins);
+    render("behind_right", 1);
+    bins = (DSMIXBINS){1, &pair};
     DSBUFFERDESC desc = buffer_desc(NULL, 0);
     desc.dwFlags = DSBCAPS_FXIN2;
     desc.dwInputMixBin = 15;

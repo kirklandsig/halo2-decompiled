@@ -13,7 +13,11 @@ PRIVATE __forceinline real inverse_sqrt_2b96(real squared)
     real inverse;
     __asm
     {
+#if GAME_BUILD && defined(PORT_RSQRTSS_XMM0_FROM) /* the port's own routine: port/README.md, "Host differences" */
+        PORT_RSQRTSS_XMM0_FROM(squared)
+#else
         rsqrtss xmm0, squared
+#endif
         movss inverse, xmm0
     }
     return inverse;

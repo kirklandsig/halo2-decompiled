@@ -2,7 +2,7 @@
 // Havok (third-party physics library): builds a radius-only object from its
 // description.
 #include "shape_2de750.h"
-#if GAME_BUILD
+#if GAME_BUILD // for the table's slots below
 #include "physics_part_tables.h"
 #include "sphere_2deda0.h"
 
@@ -29,9 +29,8 @@ public:
 
 	radius_only_2deff0(radius_info_2de750 const &info);
 #if GAME_BUILD
-	/* Retail's table 0x455418 has 16 slots: the destructor and the fifteen below, the tag sphere's own
-	   (c_part_a, table 0x4554c0). The checker's build leaves them out, so nothing it compiles changes.
-	   verified at 0x455418 */
+	/* The physics calls a shape through its table, so the whole game needs retail's 16 slots (0x455418): the
+	   destructor and the tag sphere's fifteen (c_part_a, table 0x4554c0). verified at 0x455418 */
 	/* 0x244930: a sphere that was given a name gives it up, and the block's size loses the name's bit */
 	virtual ~radius_only_2deff0()
 	{
@@ -70,13 +69,14 @@ public:
 	virtual long vertex_count() const { return part()->c_part_a::vertex_count(); }
 
 private:
-	c_part_a *part() const { return (c_part_a *)(void *)this; }
+	c_part_a *part() const
+	{
+		typedef char assert_same_places[offsetof(radius_only_2deff0, radius) == offsetof(c_part_a, radius) &&
+			sizeof(radius_only_2deff0) == sizeof(c_part_a) ? 1 : -1];
+		return (c_part_a *)(void *)this;
+	}
 #endif
 };
-#if GAME_BUILD
-typedef char assert_heap_sphere_radius[offsetof(radius_only_2deff0, radius) == offsetof(c_part_a, radius) ? 1 : -1];
-typedef char assert_heap_sphere_size[sizeof(radius_only_2deff0) == sizeof(c_part_a) ? 1 : -1];
-#endif
 
 // @retail 0x2deff0
 radius_only_2deff0::radius_only_2deff0(radius_info_2de750 const &info) : radius_shape_2de750(info)

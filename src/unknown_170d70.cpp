@@ -1134,8 +1134,8 @@ struct s_bounds3d
 s_bounds3d g_5476cc;
 box2f *g_4687dc = (box2f *)&g_5476cc;
 #if GAME_BUILD
-/* Zero in the image; start-up (0x376f00) makes every minimum the largest number and every maximum the smallest, so the
-   first point added sets both. verified at 0x376f00, from the constants at 0x44aed4 and 0x4409d4 */
+/* Zero in the image; only start-up (0x376f00) makes every minimum the largest number and every maximum the smallest, so
+   that the first point added sets both. verified at 0x376f00, from the constants at 0x44aed4 and 0x4409d4 */
 extern real const g_4409d4, g_44aed4;
 struct c_empty_bounds_initializer
 {

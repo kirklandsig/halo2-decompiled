@@ -1,15 +1,22 @@
-// port/compat/game_build_blocks_test.cpp: places where the game's source has a part of its own for the port (#if
-// GAME_BUILD), because its other part does something else here than on the console. Each is compiled from the game's own
-// file and compared with what the console's code does. game_build_blocks_test.py builds it once for each value of
-// PORT_BLOCK_TEST and each build level, and runs it.
+// port/compat/game_build_blocks_test.cpp: places where a newer compiler would do something else with the game's source than
+// the console's did. Two have a part of their own for the port in the source (#if GAME_BUILD: 1 and 5), the others are
+// answered by msvc.h. Each is compiled from the game's own file and compared with what the console's code does.
+// game_build_blocks_test.py builds it once for each value of PORT_BLOCK_TEST and each build level, and runs it.
 //   1  the Live player's name in a line of text (src/user_interface_text_parser.cpp)
 //   2  the physics library's clock keeps its block's size (src/unknown_2da2a0.cpp)
 //   3  so does its object with an empty array (src/unknown_2dc150.cpp)
 //   4  so does the pair filter a new physics world makes (src/unknown_3101c0.cpp)
 //   5  a script's behaviour hands the slot to fill in on to the behaviour below it (src/actor_behavior_x87.cpp)
-// Parts 2 to 4 are one difference: the size of a block is written into it before its constructor runs, and a newer
-// compiler clears an object made with `new T()`, size and all. The console's compiler does not, and the size is what the
-// block is given back with.
+//   6  the network's shutdown puts two tables back and leaves the rest of the object alone (src/unknown_081f80.cpp)
+//   7  the damage report keeps the damage data's kind (src/damage.cpp)
+//   8  a melee hit's kind reaches the damage data (src/unit_object_type.cpp, include/unit_hit.h)
+//   9  and the event other machines are told of the hit with (src/unknown_0b8ca0.cpp)
+//  10  a unit's aiming mode decides whether its walking speed is spread out (src/bipeds.cpp)
+// Parts 2 to 4 and 6 are one difference: a newer compiler clears an object made with `new T()`, the console's does not. The
+// size of a block is written into it before its constructor runs, and the block is given back with that size.
+// Parts 7 to 9 are another: a kind of damage in a byte the console's build calls a bool. The
+// console copies such a byte whole; this compiler, unoptimised, copies its lowest bit alone. Part 10 is the same for a
+// byte that is only tested: a level's recorded animation puts any number there, and the console tests all of it.
 
 #if PORT_BLOCK_TEST == 1
 #include "../../src/user_interface_text_parser.cpp"
@@ -19,8 +26,18 @@
 #include "../../src/unknown_2dc150.cpp"
 #elif PORT_BLOCK_TEST == 4
 #include "../../src/unknown_3101c0.cpp"
-#else
+#elif PORT_BLOCK_TEST == 5
 #include "../../src/actor_behavior_x87.cpp"
+#elif PORT_BLOCK_TEST == 6
+#include "../../src/unknown_081f80.cpp"
+#elif PORT_BLOCK_TEST == 7
+#include "../../src/damage.cpp"
+#elif PORT_BLOCK_TEST == 8
+#include "../../src/unit_object_type.cpp"
+#elif PORT_BLOCK_TEST == 10
+#include "../../src/bipeds.cpp"
+#else
+#include "../../src/unknown_0b8ca0.cpp"
 #endif
 
 extern "C" int __cdecl printf(char const *, ...);
@@ -189,6 +206,218 @@ static void port_test(void)
 	}
 	printf("%d of 100000 slots arrive as another value\n", wrong);
 	port_check(!wrong, "the behaviour below gets the slot it is to fill in");
+}
+
+#elif PORT_BLOCK_TEST == 6
+static unsigned char port_room[0x10000];
+char port_network[sizeof(c_lifecycle_network)] __asm__("?g_528000@@3Vc_lifecycle_network@@A");
+char port_heap[sizeof(s_network_heap_globals)] __asm__("?g_network_heap@@3Us_network_heap_globals@@A");
+
+void __stdcall function_78880(void *) {}
+
+static void port_test(void)
+{
+	int changed = 0;
+
+	for (int i = 0; i < (int)sizeof(port_room); i++)
+	{
+		port_room[i] = 0xcd;
+	}
+	g_4d87e8 = (s_a0c4_object *)port_room;
+	function_81f80();
+	for (int i = 0; i < (int)sizeof(port_room); i++)
+	{
+		changed += port_room[i] != 0xcd && !(i >= 0x2098 && i < 0x209c) && !(i >= 0xa0ac && i < 0xa0b0);
+	}
+	printf("%d bytes changed beside the two tables\n", changed);
+	port_check(*(long *)&port_room[0x2098] != (long)0xcdcdcdcd && *(long *)&port_room[0xa0ac] != (long)0xcdcdcdcd &&
+		!g_4d87e8, "both tables are put back and the object is let go");
+	port_check(!changed, "and nothing else in it changes");
+}
+
+#elif PORT_BLOCK_TEST >= 7
+/* one object of the pool, of zeros but for what a part sets, and every value a byte can have as the kind */
+s_record_pool *g_4e0300;
+static long port_object[0x400], port_header[3], port_pool[0x60 / sizeof(long)];
+static int port_wrong, port_kind_8, port_kind_3;
+
+static void port_arrived(int kind, int arrived)
+{
+	port_wrong += arrived != kind;
+	if (kind == 8)
+	{
+		port_kind_8 = arrived;
+	}
+	if (kind == 3)
+	{
+		port_kind_3 = arrived;
+	}
+}
+
+static void port_make_object(void)
+{
+	port_header[2] = (long)port_object;
+	g_4e0300 = (s_record_pool *)port_pool;
+	g_4e0300->data = (byte *)port_header;
+}
+
+static void port_check_kinds(char const *what)
+{
+	printf("a kind of 8 arrives as %d, a kind of 3 as %d; %d of 256 wrong\n", port_kind_8, port_kind_3, port_wrong);
+	port_check(!port_wrong && port_kind_8 == 8 && port_kind_3 == 3, what);
+}
+#endif
+
+#if PORT_BLOCK_TEST == 7
+static void port_test(void)
+{
+	static s_type_1e6529 data;
+	static s_damage_region_accumulator accumulator;
+	static s_damage_report report;
+
+	port_make_object();
+	((s_damage_object *)port_object)->type = 5; /* neither a unit nor a creature: nobody else is told */
+	for (int kind = 0; kind < 256; kind++)
+	{
+		*((byte *)&data + 0x84) = (byte)kind;
+		function_d9490(&data, &accumulator, &report, 0);
+		port_arrived(kind, *(byte *)&report);
+	}
+	port_check_kinds("the report has the damage's kind and its two flags");
+}
+
+#elif PORT_BLOCK_TEST == 8
+/* the damage a hit on a surface makes, as it is handed on */
+static int port_given;
+
+void function_d6660(s_type_1e6529 *data, long)
+{
+	memset(data, 0, sizeof(*data));
+}
+void __stdcall object_get_damage_owner(long, s_damage_owner *) {}
+short function_b8d30(long, long, s_object_marker *, short, bool)
+{
+	return 0;
+}
+void function_184060(long, long, s_type_1e6529 *data, long)
+{
+	port_given = *((byte *)data + 0x84);
+}
+
+static void port_test(void)
+{
+	static s_unit_melee_hit hit;
+
+	port_make_object();
+	((s_unit *)port_object)->unknown13c = NONE; /* no player: nothing to end */
+	hit.object_index = NONE;
+	for (int kind = 0; kind < 256; kind++)
+	{
+		*((byte *)&hit + 0x18) = (byte)kind;
+		port_given = -1;
+		function_cfc90(0, 0, &hit);
+		port_arrived(kind, port_given);
+	}
+	port_check_kinds("the damage data has the hit's kind");
+}
+
+#elif PORT_BLOCK_TEST == 9
+s_network_configuration g_network_configuration; /* an event's time to live is read from it */
+static int port_given;
+
+bool function_a76b0(long, long)
+{
+	return true;
+}
+void __stdcall function_b5a70(long, long, long, long, long, void const *data, long)
+{
+	port_given = *((byte const *)data + 0x18);
+}
+
+static void port_test(void)
+{
+	static s_unit_melee_hit hit;
+
+	hit.object_index = NONE;
+	for (int kind = 0; kind < 256; kind++)
+	{
+		*((byte *)&hit + 0x18) = (byte)kind;
+		port_given = -1;
+		function_a9260(0, &hit, 0);
+		port_arrived(kind, port_given);
+	}
+	port_check_kinds("the event has the hit's kind");
+}
+
+#elif PORT_BLOCK_TEST == 10
+/* one biped of one definition in one physics world, of zeros but for what the way to the speed reads */
+s_tag_instance *g_4e3b44;
+vector3f *g_4687a4;
+s_record_pool *g_51e9b8;
+s_unknown_1eb550 *g_51e9c4;
+static real port_speed;
+
+point3f *function_b9dd0(long, point3f *result)
+{
+	return result;
+}
+void function_cb7e0(long, vector3f *) {}
+bool function_e4050(long)
+{
+	return false;
+}
+real function_1e9700(short)
+{
+	return 0.5f;
+}
+void function_1e5bb0(s_biped_physics_output *, void *, void *, real speed_scale, long, long, void const *, long, bool, bool, bool,
+	bool, bool, bool, bool, bool, real, real, vector3f const *, point3f const *, vector3f const *, vector3f const *,
+	vector3f const *, vector3f const *, vector3f const *, long)
+{
+	port_speed = speed_scale;
+}
+void function_1e67a0(s_character_physics_component *, s_type_94656b *, byte, byte) {}
+
+static void port_test(void)
+{
+	static long definition[0x400], component[0x40], body[0x200], world[0x40], components[0x60 / sizeof(long)];
+	static s_havok_component_rigid_body rigid_body;
+	static s_tag_instance tag;
+	static vector3f zero;
+	s_biped *biped = (s_biped *)port_object;
+	int const index = 100; /* the spread grows with the unit's own number */
+	static s_biped_header headers[index + 1];
+	int spread = 0, wrong = 0, wrong_example = 0;
+
+	port_make_object();
+	headers[index].biped = biped;
+	g_4e0300->data = (byte *)headers;
+	tag.bytes = (byte *)definition;
+	g_4e3b44 = &tag;
+	g_4687a4 = &zero;
+	g_51e9c4 = (s_unknown_1eb550 *)world;
+	g_51e9b8 = (s_record_pool *)components;
+	g_51e9b8->data = (byte *)component;
+	((s_havok_component *)component)->rigid_bodies.data = &rigid_body;
+	rigid_body.rigid_body = (hkRigidBody *)body;
+	rigid_body.rigid_body->m_fixed = true;
+	BIPED_DEFINITION(biped)->biped.flags = 1 << 6; /* the kind of biped whose speed is spread */
+	biped->control_flags = 1;
+	biped->physics_mode = 3; /* the mode with the least to it */
+	for (int mode = 0; mode < 256; mode++)
+	{
+		*((byte *)biped + 0x1bc) = (byte)mode;
+		port_speed = 0.0f;
+		function_dc5c0(index, (s_biped_physics_output *)world);
+		spread += port_speed != 1.0f;
+		if ((port_speed != 1.0f) != (mode == 0))
+		{
+			wrong++;
+			wrong_example = mode;
+		}
+	}
+	printf("the speed is spread for %d of 256 modes; wrong for %d of them (%d is one)\n", spread, wrong, wrong_example);
+	port_check(spread == 1 && !wrong, "the speed is spread for mode 0 alone");
 }
 #endif
 

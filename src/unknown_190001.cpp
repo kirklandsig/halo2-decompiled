@@ -4,9 +4,6 @@
    input they generate (lane H) */
 
 #include "unknown_120d80.h"
-#if GAME_BUILD
-#include "unknown_234c64.h"
-#endif
 #include "unknown_11c920.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -738,7 +735,7 @@ long function_190565(void)
 	return best;
 }
 
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 bool g_54d5a0;
 #endif
 

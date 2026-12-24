@@ -839,8 +839,25 @@ typedef char assert_input_device_globals_size[(sizeof(s_input_device_globals) ==
    flags at 0x51ebcc and enables input at 0x51ebd0. */
 extern byte g_51ea18[0x1bc];
 #if GAME_BUILD
-/* the time of the last input; the checker's build keeps it apart, as the joined form costs 0x185be0 its match */
+/* the time of the last input: 0x217bc0 clears it with the record, so it must be a part of it. The checker's build keeps
+   it apart, as the joined form costs 0x185be0 its match. */
 #define g_51ebc8 (*(dword *)(g_51ea18 + 0x1b0))
+/* Ten fields of the window manager at 0x54d598 (unknown_234c64.h), which the game also reads and writes by their own
+   addresses: as separate globals they would be second copies that the manager never sees. The checker's build keeps
+   them apart, as folding them in moves its data and costs matches. */
+class c_window_manager;
+extern c_window_manager g_54d598;
+#define WINDOW_MANAGER_FIELD(type, address) (*(type *)((byte *)&g_54d598 + ((address) - 0x54d598)))
+#define g_54d5a0 WINDOW_MANAGER_FIELD(bool, 0x54d5a0)
+#define g_54d5a8 WINDOW_MANAGER_FIELD(char, 0x54d5a8)
+#define g_54d5ac WINDOW_MANAGER_FIELD(real, 0x54d5ac)
+#define g_54d5b0 WINDOW_MANAGER_FIELD(real, 0x54d5b0)
+#define g_54d5b4 WINDOW_MANAGER_FIELD(real, 0x54d5b4)
+#define g_54d5b8 WINDOW_MANAGER_FIELD(dword, 0x54d5b8)
+#define g_54e5d0 WINDOW_MANAGER_FIELD(s_profile_edit, 0x54e5d0)
+#define g_54e7cc WINDOW_MANAGER_FIELD(bool, 0x54e7cc)
+#define g_main_menu_campaign_chosen WINDOW_MANAGER_FIELD(bool, 0x54e7cd)
+#define g_54e7f8 WINDOW_MANAGER_FIELD(bool, 0x54e7f8)
 #endif
 #define g_51ebcc (g_51ea18 + 0x1b4)
 #define g_51ebd0 (g_51ea18[0x1b8])

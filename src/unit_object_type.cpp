@@ -433,7 +433,11 @@ struct s_type_1e6529
 	short material_index;
 	short unknown7e;
 	byte unknown80[4];
+#if GAME_BUILD
+	byte unknown84; /* a kind of damage and two flags: see damage.cpp */
+#else
 	bool unknown84;
+#endif
 	byte unknown85[3];
 };
 
@@ -2254,7 +2258,7 @@ void function_cfec0(long unit_index)
 	if (!TEST_FIELD_BIT((unit->flags_134 >> 21) & 1))
 	{
 #if GAME_BUILD
-		// The actor direction writer stores all three components of a vector3f.
+		// 0xcfec0 writes three numbers; the third would land on whatever a compiler puts behind two.
 		real actor_vector[3];
 #else
 		real actor_vector[2];

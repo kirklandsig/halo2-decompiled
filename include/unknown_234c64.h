@@ -71,8 +71,8 @@ public:
 	virtual void dispose();
 	virtual void update();
 #if GAME_BUILD
-	/* 0x234dc7: this channel only calls its slot 3 here; the base's own (0x2352d3) also plays the closing screen's
-	   sound. verified at 0x4599a0 */
+	/* 0x234dc7: this channel only calls its slot 3 here. Without the slot the whole game would run the base's own
+	   (0x2352d3), which also plays the closing screen's sound. verified at 0x4599a0 */
 	virtual void v9() { dispose(); }
 #endif
 	virtual void v10();
@@ -302,15 +302,13 @@ extern c_window_manager g_54d598;
    fields, so readers and writers share them; the check build keeps them as separate globals, named for their retail
    addresses: folding them in moves its data and costs matches. */
 #if GAME_BUILD
-#define g_54d5a0 (g_54d598.value08)
-#define g_54d5a8 (g_54d598.shell_mode)
-#define g_54d5ac (g_54d598.color14.red)
-#define g_54d5b0 (g_54d598.color14.green)
-#define g_54d5b4 (g_54d598.color14.blue)
-#define g_54d5b8 (*(dword *)&g_54d598.m20)
-#define g_54e5d0 (g_54d598.profile_edit)
-#define g_54e7cc (g_54d598.m1234)
-#define g_54e7f8 (*(bool *)&g_54d598.unknown125c[4])
+/* globals.h names the fields by their addresses, for the whole game alone; here each address is held to its field */
+#include "globals.h"
+typedef char assert_window_manager_fields[
+	offsetof(c_window_manager, value08) == 0x54d5a0 - 0x54d598 && offsetof(c_window_manager, shell_mode) == 0x54d5a8 - 0x54d598 &&
+	offsetof(c_window_manager, color14) == 0x54d5ac - 0x54d598 && offsetof(c_window_manager, m20) == 0x54d5b8 - 0x54d598 &&
+	offsetof(c_window_manager, profile_edit) == 0x54e5d0 - 0x54d598 && offsetof(c_window_manager, m1234) == 0x54e7cc - 0x54d598 &&
+	offsetof(c_window_manager, unknown1235) == 0x54e7cd - 0x54d598 && offsetof(c_window_manager, unknown125c) == 0x54e7f4 - 0x54d598 ? 1 : -1];
 #endif
 #define g_54e7fc (g_54d598.m1264)
 

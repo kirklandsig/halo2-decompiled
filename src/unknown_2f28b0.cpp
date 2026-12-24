@@ -30,8 +30,9 @@ public:
 	void function_2f3030(body_2f28f0 const *a, body_2f28f0 const *b, input_2f3030 const *input, results_2f3030 *results);
 
 #if GAME_BUILD
-	// The game build's table: the seven entries retail's table 0x412df0 has
-	// after the destructor (defined at the end of this file).
+	// The whole game calls these objects through their table, so it needs the
+	// seven entries retail's 0x412df0 has after the destructor (defined at the
+	// end of this file).
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector);
 	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
 	virtual void linear_cast(void const *a, void const *b, void const *input, void *collector, void *start);
@@ -486,8 +487,8 @@ void indexed_2f28b0::function_2f3030(body_2f28f0 const *a, body_2f28f0 const *b,
 }
 
 #if GAME_BUILD
-// The game build's table entries for the object function_2f28b0 creates.
-// Retail's table for it (0x412df0) holds, after the destructor, 0x2f4290,
+// The table entries the class above declares for the whole game.
+// Retail's table (0x412df0) holds, after the destructor, 0x2f4290,
 // 0x2f3920, 0x2fec10, 0x2f3030, 0x2f2870, 0x2fe820 and 0x2dae30; each entry
 // here hands the call to that function.
 #include "pair_query_2f4380.h"

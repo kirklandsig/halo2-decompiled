@@ -124,12 +124,12 @@
    PORT_TEST_MAP_SECONDS, PORT_TEST_VARIANT (the default variant's type,
    0 to 6), PORT_TEST_TIME_LIMIT (network_away_test.py's, for a long run),
    PORT_TEST_ACTIONS, PORT_TEST_CLIENT_STICK, PORT_TEST_END_GAME,
-   PORT_TEST_SECOND_GAME, PORT_TEST_VOICE, PORT_TEST_SPEAK,
-   PORT_TEST_SPEAKERS, PORT_TEST_LATE, PORT_TEST_VANISH,
+   PORT_TEST_SECOND_GAME, PORT_TEST_VOICE, PORT_TEST_RADIO,
+   PORT_TEST_SPEAK, PORT_TEST_SPEAKERS, PORT_TEST_LATE, PORT_TEST_VANISH,
    PORT_TEST_KILL_EDGE, PORT_TEST_KEEP_SAMPLES (poor_network_test.py's: a
    client leaves its samples in DIR too, as "NAME-samples"),
-   PORT_TEST_MEMBERS (how many machines the session has, 2 to 4) and PORT_TEST_CLIENT (which client a copy is, 1 to 3: its name
-   is "client", "client2" or "client3").
+   PORT_TEST_MEMBERS (how many machines the session has, 2 to 4) and
+   PORT_TEST_CLIENT (which client a copy is, 1 to 3: its name is "client", "client2" or "client3").
 
    Usage (system_link_game_test.py runs it): system_link_game_test menu DIR,
    or system_link_game_test host DIR MAP_ID PATH|tables [direct], or
@@ -3650,9 +3650,23 @@ static void fire_report(long k, const s_fire_cycle *cycle)
    stand VOICE_EDGE inside that distance, in the third VOICE_EDGE outside
    it, and so on in turn (or 1.5 or 3 farther from it, where the level has
    no level ground that near it). A copy must hear a talker that stays
-   inside and must hear nothing of one that stays outside. */
+   inside and must hear nothing of one that stays outside.
+
+   With PORT_TEST_RADIO 1, in a game of teams, the talker of a round
+   outside holds the white button while it talks, and a moment before and
+   after. The game then sends its voice to its whole team, however far away
+   (function_57620 0x57620 reads the button, function_57360 0x57360 names
+   the players), and to nobody else: a copy whose player is on the talker's
+   team must hear it, and one whose player is not must hear nothing. Whether
+   two players are of one team is the game's own answer (function_57270
+   0x57270). Everybody starts on the first team, so with three machines or
+   more the last client takes the second once the session has teams
+   (radio_other_team). The lobby's screen stops the countdown when there are
+   more teams than the map's entry in the level tables takes, so the map
+   comes from the tables. */
 
 bool function_53750(long player);
+bool function_57270(long player, long other);
 dword voice_get_local_player_mask(void);
 dword voice_get_player_mask(void);
 long voice_get_current_member_value(void);
@@ -3664,7 +3678,8 @@ enum
 	VOICE_TURN = 8000,
 	VOICE_TALK_FROM = 1000,
 	VOICE_TALK_TO = 5000,
-	VOICE_TURNS = 24
+	VOICE_TURNS = 24,
+	VOICE_RADIO_AROUND = 300	/* the white button goes down this long before a talk, and up after */
 };
 static const real VOICE_EDGE = 1.0f;
 static const real VOICE_MARGIN = 0.25f;
@@ -3674,6 +3689,15 @@ static const real VOICE_MARGIN = 0.25f;
 static const real VOICE_APART = 2.0f;
 
 static bool voice_asked;
+static bool voice_radio;	/* PORT_TEST_RADIO */
+static bool voice_radio_down;	/* this copy's gamepad holds the white button now */
+
+/* whether this copy is the one whose player takes the second team */
+static bool radio_alone(void)
+{
+	return voice_radio && members_expected > 2 && who[1] != 'h' &&
+		port_link_test_setting_number("PORT_TEST_CLIENT", 1) == members_expected - 1;
+}
 
 /* how far a talker's voice goes in a game, as function_57080 0x57080 has
    it: the motion sensor's range (8 without the hud globals) and 1.5 */
@@ -4098,6 +4122,8 @@ struct s_voice_turn
 	real nearest;		/* how far the talker's unit was from this copy's own player's */
 	real farthest;
 	long mode;		/* the game's voice mode in the talk's last frame */
+	bool radio;		/* the talker holds the white button */
+	bool one_team;		/* the talker and this copy's own player are of one team */
 	s_voice_mark mark;
 };
 
@@ -4274,6 +4300,7 @@ static void voice_frame(long own, bool placing)
 {
 	long ticks = g_510c54 ? g_510c54->game_time : 0;
 	long players = members_expected;
+	voice_radio_down = false;
 	if (ticks < 300 || own == NONE)
 	{
 		port_voice_talk(0, 0);
@@ -4284,7 +4311,9 @@ static void voice_frame(long own, bool placing)
 	unsigned int c = (unsigned int)((ticks - 300) % turn_ticks) * 1000 / 30;
 	long talker = k % players;
 	bool talking = c >= VOICE_TALK_FROM && c < VOICE_TALK_TO;
+	bool radio = voice_radio && k / players > 0 && ((k / players) & 1) == 0;	/* a round outside */
 	port_voice_talk(0, talker == own && talking);
+	voice_radio_down = radio && talker == own && c + VOICE_RADIO_AROUND >= VOICE_TALK_FROM && c < VOICE_TALK_TO + VOICE_RADIO_AROUND;
 	if (k >= VOICE_TURNS)
 		return;
 	s_voice_turn *turn = &voice_turns[k];
@@ -4293,6 +4322,7 @@ static void voice_frame(long own, bool placing)
 		memset(turn, 0, sizeof(*turn));
 		turn->begun = true;
 		turn->talker = talker;
+		turn->radio = radio;
 		turn->nearest = 1.0e9f;
 		turn->farthest = -1.0f;
 		voice_mark(&turn->mark);
@@ -4308,6 +4338,8 @@ static void voice_frame(long own, bool placing)
 		turn->frames++;
 		turn->marked += function_53750(talker);
 		turn->mode = g_4c9878.mode;
+		if (talker != own)
+			turn->one_team = function_57270(own, talker);
 		if (talker != own && voice_position(own, a) && voice_position(talker, b))
 		{
 			real d = separation(a, b);
@@ -4336,6 +4368,7 @@ static void voice_report(long own, bool placed)
 	long own_turns = 0, own_given = 0, own_marked = 0, other_turns = 0, still = 0;
 	unsigned int changed = 0, swapped = 0;
 	long inside = 0, inside_heard = 0, inside_shown = 0, outside = 0, outside_silent = 0, missing = 0;
+	long mates = 0, mates_heard = 0, mates_shown = 0, others = 0, others_silent = 0;
 	const unsigned int talk_frames = (VOICE_TALK_TO - VOICE_TALK_FROM) / PORT_VOICE_FRAME_MILLISECONDS;
 	real reach = voice_reach();
 	printf("%svoice in the map: a talker's voice goes %.2f (the motion sensor's range %.2f and 1.5, function_57080 0x57080)\n", who,
@@ -4371,6 +4404,9 @@ static void voice_report(long own, bool placed)
 			printf("%svoice turn %ld: player %ld talks, %s (%s): heard %u frames (%u missing between them, %u after a later one, %u changed); the game took it as talking in %ld of %ld frames, and in %ld of %ld a second after; voice mode %ld%s\n",
 				who, k, turn->talker, apart, where, turn->heard.frames, turn->heard.lost, turn->heard.swapped, turn->heard.changed,
 				turn->marked, turn->frames, turn->marked_quiet, turn->quiet, turn->mode, whole ? "" : " (cut short)");
+			if (turn->radio)
+				printf("%svoice turn %ld: player %ld talked by radio; this copy's player is %s its team\n", who, k, turn->talker,
+					turn->one_team ? "of" : "not of");
 			changed += turn->heard.changed;
 			swapped += turn->heard.swapped;
 			if (whole)
@@ -4381,6 +4417,17 @@ static void voice_report(long own, bool placed)
 					inside++;
 					inside_heard += turn->heard.frames * 10 > talk_frames * 9;
 					inside_shown += turn->marked * 2 > turn->frames;
+				}
+				else if (where[0] == 'o' && turn->radio && turn->one_team)
+				{
+					mates++;
+					mates_heard += turn->heard.frames * 10 > talk_frames * 9;
+					mates_shown += turn->marked * 2 > turn->frames;
+				}
+				else if (where[0] == 'o' && turn->radio)
+				{
+					others++;
+					others_silent += turn->heard.frames == 0 && turn->marked == 0;
 				}
 				else if (where[0] == 'o')
 				{
@@ -4412,7 +4459,17 @@ static void voice_report(long own, bool placed)
 		"voice: this copy hears a talker that stays inside its reach (more than nine in ten of its frames)");
 	check(inside_shown == inside, "voice: and the game takes that talker as talking (the engine's IsTalking, 0x551c0)");
 	check(outside_silent == outside, "voice: this copy hears nothing of a talker that stays outside its reach (function_57080 0x57080)");
-	if (placed && other_turns >= 3 * (members_expected - 1))
+	if (voice_radio)
+	{
+		printf("%svoice by radio, out of reach: %ld whole turns of this copy's team (heard in %ld, taken as talking in %ld), %ld of others (silent in %ld)\n",
+			who, mates, mates_heard, mates_shown, others, others_silent);
+		check((mates > 0 || radio_alone()) && (others > 0 || members_expected < 3) && (mates == 0 || !radio_alone()),
+			"radio: the turns hold talkers by radio out of reach, of this copy's team and, with three machines or more, of the other");
+		check(mates_heard == mates && mates_shown == mates,
+			"radio: this copy hears its own team's talker at any distance, and the game takes it as talking (function_57360 0x57360)");
+		check(others_silent == others, "radio: this copy hears nothing of another team's talker by radio");
+	}
+	else if (placed && other_turns >= 3 * (members_expected - 1))
 		check(inside > 0 && outside > 0, "voice: the turns hold a talker inside its reach and one outside it");
 }
 
@@ -4849,6 +4906,8 @@ static void pad_frame(unsigned int milliseconds, bool hosting, long acting)
 	/* X only while this copy's own player is alive (a dead player's X asks for the betrayal boot) */
 	if (!alive)
 		pad.analog[2] = 0;
+	if (voice_radio_down)
+		pad.analog[5] = 255;	/* white */
 	port_gamepad_set_state(0, pad.buttons, pad.analog, pad.left_x, pad.left_y, pad.right_x, pad.right_y);
 }
 
@@ -5795,6 +5854,25 @@ static bool arrive_late(const char *directory)
 
 /* both copies: from the start of the countdown to the map, as far as the
    game goes */
+/* the player goes to the second team as a left or right on the lobby's
+   screen has it (function_250cda 0x250cda): the slot's team at +0x1fc, and
+   function_18fe9e 0x18fe9e tells the session. That screen does it only once
+   the session has teams (bit 0 of its data's +0x48) */
+void function_18fe9e(long index);
+byte *network_session_interface_get_data_4db0(void);
+
+static void radio_other_team(void)
+{
+	static bool done;
+	byte *data = network_session_interface_get_data_4db0();
+	if (done || !radio_alone() || !data || !(data[0x48] & 1))
+		return;
+	done = true;
+	*(long *)((byte *)g_54e8e0 + 0x1fc) = 1;
+	function_18fe9e(0);
+	step("radio: this copy's player takes the second team (function_18fe9e 0x18fe9e)");
+}
+
 static void to_the_map(const char *directory, unsigned int limit)
 {
 	unsigned int start = port_link_test_milliseconds(), shown = 0;
@@ -5803,6 +5881,7 @@ static void to_the_map(const char *directory, unsigned int limit)
 	{
 		frame();
 		pace();
+		radio_other_team();
 		c_class_58d20 *s = session();
 		if (s && (s->state != last_state || g_527330.state != last_owner ||
 			port_link_test_milliseconds() - shown >= 5000))
@@ -5918,6 +5997,8 @@ static int host(const char *directory, long map_id)
 	/* the level tables are filled from the main menu's map: without it
 	   function_19c5f0 0x19c5f0 reads a null table, so the test is given
 	   the map's name unless asked to look it up */
+	if (map_from_tables && map_id == 0)
+		map_id = function_19c580();	/* the first */
 	const char *map_path = map_from_tables ? function_19c970(NONE, map_id) : given_map_path;
 	printf("%sthe map: id %ld, path '%s' (%s)\n", who, map_id, map_path ? map_path : "(none)",
 		map_from_tables ? "from the level tables" : "given by the test");
@@ -6065,6 +6146,7 @@ extern "C" int __cdecl system_link_game_test_main(int argc, char **argv)
 	if (members_expected < 2 || members_expected > 4)
 		members_expected = 2;
 	voice_asked = port_link_test_setting_number("PORT_TEST_VOICE", 0) != 0;
+	voice_radio = voice_asked && port_link_test_setting_number("PORT_TEST_RADIO", 0) != 0;
 	speak_milliseconds = voice_asked ? 0 : port_link_test_setting_number("PORT_TEST_SPEAK", 0);
 	speakers_asked = speak_milliseconds && port_link_test_setting_number("PORT_TEST_SPEAKERS", 0) != 0;
 	vanish_asked = port_link_test_setting_number("PORT_TEST_VANISH", 0);

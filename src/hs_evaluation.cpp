@@ -1961,6 +1961,9 @@ s_type_f4462a *g_4744e0[911] =
 t_hs_type_cast_proc g_4f5770[k_hs_type_count * k_hs_type_count];
 
 long function_bb760(short index);
+#if GAME_BUILD
+extern short const g_445710[62]; /* each type's size in bytes (unknown_209520.cpp) */
+#endif
 
 /* stores a value, cast to the type the parent wants, in the frame below the
    thread's top frame and pops the top frame */
@@ -1979,6 +1982,20 @@ void hs_thread_return_value(long thread_index, long value)
 		returned_type = ((s_hs_scenario *)g_4e0350)->scripts[node->script_index].return_type;
 	wanted_type = node->type;
 
+#if GAME_BUILD
+	/* A function sets as many bytes of the word as its result's type has (g_445710, the sizes the game's own
+	   comparison reads); retail stores the others as its stack had them. Here they follow from the bytes that
+	   were set, a byte's as zero and a short's as its sign, so every build stores one word: port/README.md,
+	   "Host differences". A script's own result, and one a function only hands on, went through here when a
+	   function made it. */
+	if (!(node->flags & _hs_expression_node_flag_script_call))
+	{
+		if (g_445710[returned_type] == 1)
+			value = (byte)value;
+		else if (g_445710[returned_type] == 2)
+			value = (short)value;
+	}
+#endif
 	if (returned_type != wanted_type && returned_type != _hs_type_passthrough)
 	{
 		if (wanted_type < _hs_type_object_name)

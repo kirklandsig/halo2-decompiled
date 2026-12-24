@@ -66,7 +66,7 @@ SIGNED_IN = 0x10
 SETTING_FLAGS, SETTING_LOOK = 0xfc, 0x102
 SOUND = "sound_device"          # port/sound/state.h, laid out by each host's compiler: the device's buffers and streams, a
                                 # buffer's gain and playing (then paused, looping), a stream's packets (then paused)
-SOUND_LINUX = {"buffers": 0x104, "streams": 0x108, "gain": 0x18 + 0xa8, "playing": 0x2764, "packets": 0x3dc}
+SOUND_LINUX = {"buffers": 0x104, "streams": 0x108, "gain": 0x18 + 0xa8, "playing": 0x2764, "packets": 0x3e0}
 SOUND_WINDOWS = {"buffers": 0x108, "streams": 0x10c, "gain": 0x18 + 0xa8, "playing": 0x2770, "packets": 0x3e4}
 BUFFER_NEXT, STREAM_NEXT = 0x0, 0x4
 MENU, CAMPAIGN, SHARED = 3, 1, 2                                          # OPTIONS_STATE

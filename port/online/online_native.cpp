@@ -35,8 +35,9 @@
    names the sender's console address and that key. The far end checks the
    key is registered there, makes its own association for the sender, and
    hands the game that association's address as the sender's. A machine's
-   console address natively is its host address with the port base: see
-   port_own_address below. */
+   console address natively is its host addresses with the port base and a
+   name: see port_own_address below. Which of the addresses a datagram goes
+   to is port_ways' business. */
 
 #ifdef PORT_ONLINE_NATIVE
 
@@ -209,14 +210,16 @@ typedef char port_xnaddr_size[sizeof(XNADDR) == 0x24 ? 1 : -1];
    (online_host.h): ina (+0) is the host address, inaOnline (+4) is 0 (no
    online service), wPortOnline (+8) is the port base in network order,
    so that a peer reaches the game's ports at the right host ports, abEnet
-   (+0xa) is the host address followed by the base, and abOnline (+0x10)
-   is zero. abEnet is the game's own name for the machine (function_07ae70
+   (+0xa) is the machine's name (port_net_own), and abOnline (+0x10) begins
+   with the machine's addresses on its other cards, up to four, zeros for
+   none. abEnet is the game's own name for the machine (function_07ae70
    0x7ae70 keeps it; the game builds identifiers from it and finds itself
    in session lists by it), so it must differ between any two copies of
-   the port that can reach each other; two such copies cannot have both
-   the same address and the same base, since their ports would be the
-   same. Returns false (and a zero address) when the port has no host
-   address; base_out gets the base either way. */
+   the port that can reach each other. Returns false (and a zero address)
+   when the port has no host address; base_out gets the base either way. */
+const int port_address_name = 0xa;         /* abEnet */
+const int port_address_others = 0x10;      /* abOnline */
+
 bool port_own_address(XNADDR *address, unsigned *base_out)
 {
 	unsigned char host[4];
@@ -230,12 +233,23 @@ bool port_own_address(XNADDR *address, unsigned *base_out)
 		return false;
 	memcpy(bytes, host, 4);
 	port_port_set(bytes + 8, base);
-	memcpy(bytes + 0xa, host, 4);
-	port_port_set(bytes + 0xe, base);
+	port_net_own(bytes + port_address_name, bytes + port_address_others);
 	return true;
 }
 
 unsigned port_address_base(const XNADDR *address) { return port_port_get((const BYTE *)address + 8); }
+
+/* the mark of the machine a datagram is for (online_host.h): made from
+   the name and the base in its console address; never 0, which says
+   nothing */
+DWORD port_mark_of(const XNADDR *address)
+{
+	const BYTE *bytes = (const BYTE *)address + 8;
+	DWORD mark = 2166136261UL;
+	for (int i = 0; i < 2 + PORT_NET_NAME; i++)
+		mark = (mark ^ bytes[i]) * 16777619UL;
+	return mark ? mark : 1;
+}
 
 /* 127.0.0.1, the address the game treats as its own (see the top) */
 DWORD port_loopback(void)
@@ -264,10 +278,11 @@ DWORD port_loopback(void)
      datagram to it or from it, so a flood of made-up senders never takes a
      live peer's place, and a host open for hours does not run out. With
      neither, there is no room, and the peer cannot be reached.
-   - A peer's datagrams come from the host address its console address
-     names, or, for a machine with two addresses, from the one its last
-     datagram came from. One from anywhere else is dropped, unless the
-     peer has been silent for port_association_silence.
+   - A peer's datagrams come from one of the host addresses its console
+     address names, or from the one its last datagram came from. One from
+     anywhere else is dropped, unless the
+     peer has been silent for port_association_silence: then its way here
+     has changed (a cable out and the wireless network in its place).
 
    An association that went with its key still takes what the game sends to
    it for port_association_parting milliseconds, and does nothing else: no
@@ -420,13 +435,177 @@ port_association *port_associate(const XNADDR *address, const port_key *key)
 	return entry;
 }
 
+/* one of the addresses a console address names: the first one, then the
+   others; NULL past the last */
+const BYTE *port_address_at(const XNADDR *address, int index)
+{
+	const BYTE *bytes = (const BYTE *)address;
+	return index == 0 ? bytes : index <= PORT_NET_OTHERS ? bytes + port_address_others + 4 * (index - 1) : NULL;
+}
+
 /* whether a peer's datagram may come from this host address (above) */
 bool port_source_fits(const XNADDR *sender, const unsigned char *source)
 {
 	const port_association *entry = port_find_peer(sender);
-	return memcmp(source, &sender->ina, 4) == 0 || !entry || !entry->heard ||
-		memcmp(source, entry->source, 4) == 0 ||
+	const BYTE *named;
+	for (int i = 0; (named = port_address_at(sender, i)) != NULL; i++)
+		if (memcmp(source, named, 4) == 0)
+			return true;
+	return !entry || !entry->heard || memcmp(source, entry->source, 4) == 0 ||
 		port_net_milliseconds() - entry->heard_time >= port_association_silence;
+}
+
+/* ---- the copies heard ----
+   Every copy of the port a datagram for everybody, a probe or a hello came
+   from: its console address and where it came from. A search or an answer
+   goes to each of them as well, on its own, since many a home's router, a
+   wireless one above all, hands a broadcast on one way only, or not at
+   all, and a second copy on one PC has ports of its own that a broadcast
+   does not reach. They are kept for port_neighbour_time, which is longer
+   than a player looks for a game or waits in a lobby. The oldest gives way
+   to a new one. */
+struct port_neighbour
+{
+	bool used;
+	XNADDR address;
+	unsigned char source[4];
+	unsigned time;                         /* the host's clock at the last datagram */
+};
+
+const int port_neighbour_room = 32;
+const unsigned port_neighbour_time = 600000;      /* milliseconds */
+port_neighbour port_neighbours[port_neighbour_room];
+
+bool port_same_machine(const XNADDR *a, const XNADDR *b)
+{
+	return memcmp((const BYTE *)a + 8, (const BYTE *)b + 8, 2 + PORT_NET_NAME) == 0;
+}
+
+port_neighbour *port_find_neighbour(const XNADDR *address)
+{
+	for (int i = 0; i < port_neighbour_room; i++)
+		if (port_neighbours[i].used && port_same_machine(&port_neighbours[i].address, address))
+			return &port_neighbours[i];
+	return NULL;
+}
+
+/* A datagram of another copy came from this host address: true when the
+   copy is a new one. The way it came last stays its way as long as it is
+   in use, so that a machine heard over two of its cards does not change
+   from one to the other all the time. Only a machine of this network, or
+   one the settings name, is kept: what is sent to one goes to the address
+   the datagram said it came from. One address has as many places as a PC
+   can have copies with ports of their own choice, or somebody could have
+   each answer sent to it 32 times */
+bool port_heard(const XNADDR *sender, const port_net_address *from)
+{
+	XNADDR own;
+	if (from->family != PORT_NET_FAMILY_IPV4 || !port_is_machine(sender) || !port_own_address(&own, NULL) ||
+		port_same_machine(sender, &own) || port_net_place(from->address) == PORT_NET_PLACE_FAR)
+		return false;
+	unsigned now = port_net_milliseconds();
+	port_neighbour *entry = port_find_neighbour(sender);
+	bool is_new = !entry;
+	if (is_new)
+	{
+		port_neighbour *oldest = NULL;
+		int there = 0;
+		entry = &port_neighbours[0];
+		for (int i = 0; i < port_neighbour_room; i++)
+		{
+			port_neighbour *other = &port_neighbours[i];
+			if (entry->used && (!other->used || now - other->time > now - entry->time))
+				entry = other;
+			if (!other->used || memcmp(other->source, from->address, 4) != 0)
+				continue;
+			there++;
+			if (!oldest || now - other->time > now - oldest->time)
+				oldest = other;
+		}
+		if (there >= PORT_NET_PORT_BASES)
+			entry = oldest;
+		entry->used = true;
+		port_net_report_heard(from->address, port_address_base(sender));
+	}
+	else if (memcmp(entry->source, from->address, 4) != 0 && now - entry->time < port_association_silence)
+		return false;
+	entry->address = *sender;
+	memcpy(entry->source, from->address, 4);
+	entry->time = now;
+	return is_new;
+}
+
+/* ---- the ways to a machine ----
+   The host addresses, each with the port, that a datagram for a machine's
+   game port goes to; how many there are, at least one and at most
+   port_way_room. While the machine is heard, the one its datagrams come
+   from. Before that, or when it has fallen silent, each address it may
+   have here: the last it was heard from, and those its console address
+   names that are on a network of this machine's cards. Which of them is
+   the right one is not known then: a virtual machine's network has the
+   same addresses on every PC, and the mark (port_mark_of) keeps a
+   datagram that comes to the wrong one from being taken. With none of
+   those, the first address of all, and the system finds the way or does
+   not */
+const int port_way_room = 2 + PORT_NET_OTHERS;
+const unsigned port_way_fresh = 3000;             /* milliseconds */
+
+int port_ways(const XNADDR *address, unsigned game_port, port_net_address *ways)
+{
+	const port_association *entry = port_find_peer(address);
+	const port_neighbour *neighbour = port_find_neighbour(address);
+	unsigned now = port_net_milliseconds(), base = port_address_base(address), own_base = 0;
+	const BYTE *source = NULL;
+	unsigned silent = 0;
+	int count = 0;
+	if (entry && entry->heard)
+	{
+		source = entry->source;
+		silent = now - entry->heard_time;
+	}
+	if (neighbour && (!source || now - neighbour->time < silent))
+	{
+		source = neighbour->source;
+		silent = now - neighbour->time;
+	}
+	port_net_title(NULL, &own_base);
+	const BYTE *candidates[port_way_room] = { source };
+	int most = source && silent < port_way_fresh ? 1 : port_way_room;
+	for (int i = 1; i < most; i++)
+		candidates[i] = port_address_at(address, i - 1);
+	for (int i = 0; i < most; i++)
+	{
+		const BYTE *candidate = candidates[i];
+		static const BYTE none[4] = { 0, 0, 0, 0 };
+		bool there = false;
+		if (!candidate || memcmp(candidate, none, 4) == 0 || candidate[0] >= 224)
+			continue;
+		for (int j = 0; j < count; j++)
+			there = there || memcmp(ways[j].address, candidate, 4) == 0;
+		int place = candidate == source ? PORT_NET_PLACE_NEAR : port_net_place(candidate);
+		/* an address of this machine's own is the other's only when it is a
+		   second copy here */
+		if (there || place == PORT_NET_PLACE_FAR || (place == PORT_NET_PLACE_OWN && base == own_base))
+			continue;
+		memset(&ways[count], 0, sizeof(ways[count]));
+		ways[count].family = PORT_NET_FAMILY_IPV4;
+		memcpy(ways[count].address, candidate, 4);
+		count++;
+	}
+	if (!count)
+	{
+		memset(&ways[0], 0, sizeof(ways[0]));
+		ways[0].family = PORT_NET_FAMILY_IPV4;
+		memcpy(ways[0].address, address, 4);
+		count = 1;
+	}
+	for (int i = 0; i < count; i++)
+	{
+		port_port_set(ways[i].port, game_port);
+		if (!port_add_base(&ways[i], base))
+			return 0;
+	}
+	return count;
 }
 
 /* a key is released: each association used under it goes on under
@@ -461,7 +640,110 @@ void port_forget_key(const port_key *key)
 
 /* ---- the datagram header ---- */
 
-const unsigned char port_frame_magic[4] = { 'p', 'o', 'r', 't' };
+const unsigned char port_frame_magic[4] = { PORT_NET_MAGIC[0], PORT_NET_MAGIC[1], PORT_NET_MAGIC[2], PORT_NET_MAGIC[3] };
+
+void port_put32(BYTE *bytes, DWORD value)
+{
+	bytes[0] = (BYTE)value;
+	bytes[1] = (BYTE)(value >> 8);
+	bytes[2] = (BYTE)(value >> 16);
+	bytes[3] = (BYTE)(value >> 24);
+}
+
+DWORD port_get32(const BYTE *bytes)
+{
+	return (DWORD)bytes[0] | ((DWORD)bytes[1] << 8) | ((DWORD)bytes[2] << 16) | ((DWORD)bytes[3] << 24);
+}
+
+/* a header of this machine's, with the next running number; for_whom NULL:
+   for everybody */
+void port_frame_start(port_net_frame *frame, int kind, const XNKID *kid, const XNADDR *for_whom)
+{
+	static DWORD number;
+	XNADDR own;
+	if (!number && port_net_random(&number, sizeof(number)))
+		number = port_net_milliseconds();
+	memset(frame, 0, sizeof(*frame));
+	memcpy(frame->magic, port_frame_magic, sizeof(frame->magic));
+	frame->kind = (unsigned char)kind;
+	port_put32(frame->number, ++number);
+	if (for_whom)
+		port_put32(frame->for_whom, port_mark_of(for_whom));
+	port_own_address(&own, NULL);
+	memcpy(frame->sender, &own, sizeof(frame->sender));
+	if (kid)
+		memcpy(frame->kid, kid, sizeof(frame->kid));
+}
+
+/* whether a datagram begins with the port's header. One of another state
+   of the port, with another header, is told of */
+bool port_frame_ours(const port_net_frame *frame, const port_net_address *from)
+{
+	if (memcmp(frame->magic, port_frame_magic, sizeof(frame->magic)) == 0)
+		return true;
+	if (memcmp(frame->magic, port_frame_magic, PORT_NET_MAGIC_ANY) == 0 && from->family == PORT_NET_FAMILY_IPV4)
+		port_net_report_other_version(from->address);
+	return false;
+}
+
+/* a datagram for another machine that came here all the same */
+bool port_frame_for_another(const port_net_frame *frame)
+{
+	XNADDR own;
+	DWORD mark = port_get32(frame->for_whom);
+	return mark && port_own_address(&own, NULL) && mark != port_mark_of(&own);
+}
+
+/* A datagram that was sent more than one way comes more than once, all of
+   them within the network's delay and at the same socket: the last
+   port_seen_room of that kind are kept, and true is one that came before */
+const int port_seen_room = 256;
+
+bool port_came_before(long s, const port_net_frame *frame)
+{
+	static struct { DWORD sender, number; long s; } seen[port_seen_room];
+	static int next;
+	if (!frame->again)
+		return false;
+	XNADDR address;
+	memcpy(&address, frame->sender, sizeof(address));
+	DWORD sender = port_mark_of(&address), number = port_get32(frame->number);
+	for (int i = 0; i < port_seen_room; i++)
+		if (seen[i].sender == sender && seen[i].number == number && seen[i].s == s)
+			return true;
+	seen[next].sender = sender;
+	seen[next].number = number;
+	seen[next].s = s;
+	next = (next + 1) % port_seen_room;
+	return false;
+}
+
+/* sends one datagram each of the ways: the byte count when one is sent, or
+   the last failure */
+int port_send_ways(int s, port_net_frame *frame, const char *buffer, int length, const port_net_address *ways, int count)
+{
+	int sent = -1, reason = PORT_NET_ERROR_OTHER, detail = 0;
+	frame->again = count > 1;
+	for (int i = 0; i < count; i++)
+	{
+		int result = port_net_send_frame(s, frame, buffer, length, &ways[i]);
+		if (result >= 0)
+			sent = result;
+		else
+		{
+			reason = port_net_last_reason();
+			detail = port_net_last_detail();
+		}
+	}
+	if (sent < 0)
+	{
+		if (detail)
+			port_net_set_last(reason, detail);
+		else
+			port_net_fail(reason);
+	}
+	return sent;
+}
 
 /* ---- how much is read at once ----
    network_link_receive 0x92f80 reads its four sockets until all are empty,
@@ -570,44 +852,46 @@ const unsigned port_broadcast_most = 32;
 const unsigned port_broadcast_time = 50;
 port_allowance port_broadcasts;
 
-/* sends one plain datagram to the host's broadcast address at the game's
-   port plus each base (port_net_broadcast): the byte count when one is
-   sent, or the last failure. Without a host address there is no route. */
-int port_send_broadcast(int s, const port_net_frame *frame, const char *buffer, int length,
-	const port_net_address *to)
+/* Everywhere a datagram for everybody goes: to each address and base of
+   port_net_broadcast, and to each copy heard lately where it was heard,
+   at the game's port plus the base. How many ways, or -1 without a host
+   address */
+const int port_everybody_room = PORT_NET_WAYS_MAX + port_neighbour_room;
+
+int port_everybody(unsigned game_port, port_net_address *ways)
 {
-	unsigned char host[4];
-	unsigned int bases[PORT_NET_LINK_BASES_MAX];
-	int count = port_net_broadcast(host, bases, PORT_NET_LINK_BASES_MAX);
+	static port_net_way broadcasts[PORT_NET_WAYS_MAX];
+	int count = port_net_broadcast(broadcasts, PORT_NET_WAYS_MAX), kept = 0;
+	unsigned now = port_net_milliseconds();
+	if (count < 0)
+		return -1;
+	for (int i = 0; i < count + port_neighbour_room; i++)
+	{
+		const port_neighbour *entry = i < count ? NULL : &port_neighbours[i - count];
+		if (entry && (!entry->used || now - entry->time >= port_neighbour_time))
+			continue;
+		port_net_address *way = &ways[kept];
+		memset(way, 0, sizeof(*way));
+		way->family = PORT_NET_FAMILY_IPV4;
+		memcpy(way->address, entry ? entry->source : broadcasts[i].address, 4);
+		port_port_set(way->port, game_port);
+		if (port_add_base(way, entry ? port_address_base(&entry->address) : broadcasts[i].base))
+			kept++;
+	}
+	return kept;
+}
+
+/* sends one plain datagram to everybody: the byte count when one is sent,
+   or the last failure. Without a host address there is no route. */
+int port_send_broadcast(int s, port_net_frame *frame, const char *buffer, int length, const port_net_address *to)
+{
+	static port_net_address ways[port_everybody_room];
+	int count = port_everybody(port_port_get(to->port), ways);
 	if (count < 0)
 		return port_net_fail(PORT_NET_ERROR_UNREACHABLE);
 	if (!port_allowed(&port_broadcasts, port_broadcast_most, port_broadcast_time))
 		return length;                     /* lost, as any datagram may be */
-	int sent = -1;
-	int reason = PORT_NET_ERROR_OTHER, detail = 0;
-	for (int i = 0; i < count; i++)
-	{
-		port_net_address one = *to;
-		memcpy(one.address, host, 4);
-		if (!port_add_base(&one, bases[i]))
-			continue;
-		int result = port_net_send_frame(s, frame, buffer, length, &one);
-		if (result >= 0)
-			sent = result;
-		else
-		{
-			reason = port_net_last_reason();
-			detail = port_net_last_detail();
-		}
-	}
-	if (sent < 0)
-	{
-		if (detail)
-			port_net_set_last(reason, detail);
-		else
-			port_net_fail(reason);
-	}
-	return sent;
+	return port_send_ways(s, frame, buffer, length, ways, count);
 }
 
 }
@@ -708,7 +992,14 @@ bool port_is_taken(void)
 		return false;
 	}
 	unsigned now = port_net_milliseconds();
-	if (now - port_taken_time >= port_taken_again)
+	if (now - port_taken_time >= port_taken_again && port_net_base_chosen())
+	{
+		/* another copy came to the ports first, between the port's look at
+		   them and the game's bind: the next look takes others */
+		port_net_reload();
+		port_taken.family = 0;
+	}
+	else if (now - port_taken_time >= port_taken_again)
 	{
 		int reason = port_net_last_reason(), detail = port_net_last_detail();
 		int s = port_net_socket(port_taken.family, PORT_NET_DATAGRAM);
@@ -763,7 +1054,10 @@ int __stdcall connect(long s, const struct sockaddr *address, int length)
 		port_association *entry = port_find_secure(secure);
 		if (!entry)
 			return port_net_fail(PORT_NET_ERROR_UNREACHABLE);
-		memcpy(plain.address, &entry->address.ina, 4);
+		port_net_address ways[port_way_room];
+		if (!port_ways(&entry->address, 0, ways))
+			return port_net_fail(PORT_NET_ERROR_UNREACHABLE);
+		memcpy(plain.address, ways[0].address, 4);
 	}
 	return port_net_connect((int)s, &plain);
 }
@@ -783,16 +1077,14 @@ int __stdcall recv(long s, char *buffer, int length, int flags)
 }
 
 /* Every datagram goes with the port's header, which names this machine's
-   console address. To a peer's secure address (first byte 0): the
-   peer's host address and ports, the header marked secure with the
+   console address. To a peer's secure address (first byte 0): the ways to
+   the peer (port_ways) and its ports, the header marked secure with the
    association's key; an unknown secure address has no route
    (WSAEHOSTUNREACH: function_b5110 0xb5110 gives -1). To the broadcast
    address 255.255.255.255 (the system link query of function_b2ea0
    0xb2ea0 and the answer of function_093fa0 0x93fa0, both on the game's
-   port 1001): to the host's broadcast address for the port's network
-   (online_host.h, port_net_broadcast), once for this machine's base and
-   once for each other copy's base the settings name, marked plain; it
-   succeeds when one of them is sent. To any other address (a host address
+   port 1001): to everybody (port_everybody), marked plain; it succeeds
+   when one of them is sent. To any other address (a host address
    or 127.0.0.1): as it is, with this machine's base, marked plain. */
 int __stdcall sendto(long s, const char *buffer, int length, int flags, const struct sockaddr *to, int to_length)
 {
@@ -800,43 +1092,45 @@ int __stdcall sendto(long s, const char *buffer, int length, int flags, const st
 	if (flags || !port_address_in(to, to_length, &plain))
 		return port_net_fail(PORT_NET_ERROR_OTHER);
 	port_net_frame frame;
-	XNADDR own;
-	unsigned base = 0;
-	memset(&frame, 0, sizeof(frame));
-	memcpy(frame.magic, port_frame_magic, sizeof(frame.magic));
-	port_own_address(&own, &base);
-	memcpy(frame.sender, &own, sizeof(frame.sender));
-	frame.kind = PORT_NET_FRAME_PLAIN;
-	if (plain.family == PORT_NET_FAMILY_IPV4 && plain.address[0] == 0)
+	int sent;
+	bool secure_one = plain.family == PORT_NET_FAMILY_IPV4 && plain.address[0] == 0;
+	if (secure_one)
 	{
 		DWORD secure;
 		memcpy(&secure, plain.address, 4);
 		port_association *entry = port_find_secure(secure);
 		const port_parting *parting = entry ? NULL : port_find_parting(secure);
-		frame.kind = PORT_NET_FRAME_SECURE;
 		if (!entry && !parting)
 		{
+			port_frame_start(&frame, PORT_NET_FRAME_SECURE, NULL, NULL);
 			port_net_trace_packet(PORT_NET_TRACE_NO_PEER, (int)s, &frame, buffer, length, &plain, length);
 			return port_net_fail(PORT_NET_ERROR_UNREACHABLE);
 		}
 		if (entry)
 			entry->used_time = port_net_milliseconds();
 		const XNADDR *address = entry ? &entry->address : &parting->address;
-		memcpy(plain.address, &address->ina, 4);
-		base = port_address_base(address);
-		memcpy(frame.kid, entry ? &entry->kid : &parting->kid, sizeof(frame.kid));
+		port_net_address ways[port_way_room];
+		int count = port_ways(address, port_port_get(plain.port), ways);
+		port_frame_start(&frame, PORT_NET_FRAME_SECURE, entry ? &entry->kid : &parting->kid, address);
+		sent = port_send_ways((int)s, &frame, buffer, length, ways, count);
 	}
-	else if (port_is_broadcast(&plain))
-		return port_send_broadcast((int)s, &frame, buffer, length, &plain);
-	if (!port_add_base(&plain, base))
-		return port_net_fail(PORT_NET_ERROR_OTHER);
-	int sent = port_net_send_frame((int)s, &frame, buffer, length, &plain);
+	else
+	{
+		unsigned base = 0;
+		port_frame_start(&frame, PORT_NET_FRAME_PLAIN, NULL, NULL);
+		if (port_is_broadcast(&plain))
+			return port_send_broadcast((int)s, &frame, buffer, length, &plain);
+		port_net_title(NULL, &base);
+		if (!port_add_base(&plain, base))
+			return port_net_fail(PORT_NET_ERROR_OTHER);
+		sent = port_net_send_frame((int)s, &frame, buffer, length, &plain);
+	}
 	/* the game ends a peer's connection at the first "no route"
 	   (network_link_update_connections 0x93090). While the port has an
 	   address the way to a peer is only gone for a moment (a cable, a
 	   wireless network that changes its station): the datagram is lost, as
 	   any may be, and the connection's own time limit decides */
-	if (sent < 0 && frame.kind == PORT_NET_FRAME_SECURE && port_net_last_reason() == PORT_NET_ERROR_UNREACHABLE &&
+	if (sent < 0 && secure_one && port_net_last_reason() == PORT_NET_ERROR_UNREACHABLE &&
 		port_net_title(NULL, NULL) == 0)
 		return length;
 	return sent;
@@ -847,10 +1141,12 @@ int __stdcall sendto(long s, const char *buffer, int length, int flags, const st
    a datagram without the port's header; one with nothing after it (the
    game sends none, network_link_send_packet 0x932f0, and one read as 0
    bytes would end network_link_receive's look at that socket for the
-   frame); a secure one whose key is not registered here, whose sender is
+   frame); one that is for another machine (port_frame_for_another); a
+   secure one whose key is not registered here, whose sender is
    this machine or no machine (port_is_machine), that does not come from
    where its sender does (port_source_fits), or for whose sender there is
-   no room. The call then goes on to the next datagram (on the game's
+   no room; and one that came before another way (port_came_before). The
+   call then goes on to the next datagram (on the game's
    non-blocking sockets, WSAEWOULDBLOCK when there is none, or when
    port_look_at says enough was read at once). The sender's port is
    given less the sender's base. A secure datagram's sender is given as
@@ -875,7 +1171,7 @@ int __stdcall recvfrom(long s, char *buffer, int length, int flags, struct socka
 			return read;
 		}
 		look->reads++;
-		if (memcmp(frame.magic, port_frame_magic, sizeof(frame.magic)) != 0)
+		if (!port_frame_ours(&frame, &plain))
 		{
 			port_net_trace_packet(PORT_NET_TRACE_DROP_HEADER, (int)s, &frame, buffer, read, &plain, read);
 			continue;
@@ -883,6 +1179,11 @@ int __stdcall recvfrom(long s, char *buffer, int length, int flags, struct socka
 		if (read == 0)
 		{
 			port_net_trace_packet(PORT_NET_TRACE_DROP_EMPTY, (int)s, &frame, buffer, read, &plain, read);
+			continue;
+		}
+		if (port_frame_for_another(&frame))
+		{
+			port_net_trace_packet(PORT_NET_TRACE_DROP_OTHER, (int)s, &frame, buffer, read, &plain, read);
 			continue;
 		}
 		XNADDR sender;
@@ -900,10 +1201,15 @@ int __stdcall recvfrom(long s, char *buffer, int length, int flags, struct socka
 				continue;
 			}
 			XNADDR own;
-			if (!port_is_machine(&sender) || (port_own_address(&own, NULL) && memcmp(&own, &sender, sizeof(own)) == 0) ||
+			if (!port_is_machine(&sender) || (port_own_address(&own, NULL) && port_same_machine(&own, &sender)) ||
 				!port_source_fits(&sender, seen.address))
 			{
 				port_net_trace_packet(PORT_NET_TRACE_DROP_SENDER, (int)s, &frame, buffer, read, &seen, read);
+				continue;
+			}
+			if (port_came_before(s, &frame))
+			{
+				port_net_trace_packet(PORT_NET_TRACE_DROP_AGAIN, (int)s, &frame, buffer, read, &seen, read);
 				continue;
 			}
 			port_association *entry = port_associate(&sender, key);
@@ -921,6 +1227,15 @@ int __stdcall recvfrom(long s, char *buffer, int length, int flags, struct socka
 		{
 			port_net_trace_packet(PORT_NET_TRACE_DROP_KIND, (int)s, &frame, buffer, read, &seen, read);
 			continue;
+		}
+		else
+		{
+			port_heard(&sender, &seen);
+			if (port_came_before(s, &frame))
+			{
+				port_net_trace_packet(PORT_NET_TRACE_DROP_AGAIN, (int)s, &frame, buffer, read, &seen, read);
+				continue;
+			}
 		}
 		if (!from)
 			return read;
@@ -1297,7 +1612,7 @@ struct port_lookup
 	DWORD rate;
 	unsigned start;
 	unsigned times[port_qos_probe_room];       /* the host's clock when each probe went out */
-	port_net_address to[port_qos_target_room];
+	XNADDR to[port_qos_target_room];
 	XNKID kids[port_qos_target_room];          /* the key each target is asked under */
 	bool done[port_qos_target_room];
 	BYTE answered[port_qos_target_room][port_qos_probe_room];
@@ -1318,22 +1633,6 @@ const int port_reply_size = 14;
 const BYTE port_qos_data_none = 0;             /* the machine has none, or was not asked */
 const BYTE port_qos_data_here = 1;             /* it follows */
 const BYTE port_qos_data_later = 2;            /* not this time (port_qos_data_allowed) */
-
-/* (copies of a size known only when the code runs use memmove: the
-   compiler layer may route memcpy to the port's runtime) */
-
-void port_put32(BYTE *bytes, DWORD value)
-{
-	bytes[0] = (BYTE)value;
-	bytes[1] = (BYTE)(value >> 8);
-	bytes[2] = (BYTE)(value >> 16);
-	bytes[3] = (BYTE)(value >> 24);
-}
-
-DWORD port_get32(const BYTE *bytes)
-{
-	return (DWORD)bytes[0] | ((DWORD)bytes[1] << 8) | ((DWORD)bytes[2] << 16) | ((DWORD)bytes[3] << 24);
-}
 
 port_listener *port_find_listener(const XNKID *kid)
 {
@@ -1359,7 +1658,7 @@ bool port_qos_open(void)
 	int s = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM);
 	if (s < 0)
 		return false;
-	if (port_net_set_nonblocking(s, 1) == 0)
+	if (port_net_set_nonblocking(s, 1) == 0 && port_net_set_option(s, PORT_NET_OPTION_BROADCAST, 1) == 0)
 	{
 		if (port_net_bind(s, &any) == 0)
 		{
@@ -1375,17 +1674,6 @@ bool port_qos_open(void)
 	}
 	port_net_close(s);
 	return false;
-}
-
-void port_frame_start(port_net_frame *frame, int kind, const XNKID *kid)
-{
-	XNADDR own;
-	memset(frame, 0, sizeof(*frame));
-	memcpy(frame->magic, port_frame_magic, sizeof(frame->magic));
-	frame->kind = (unsigned char)kind;
-	port_own_address(&own, NULL);
-	memcpy(frame->sender, &own, sizeof(frame->sender));
-	memcpy(frame->kid, kid, sizeof(frame->kid));
 }
 
 /* An answer with the session's data is 18 times as long as the probe that
@@ -1455,7 +1743,9 @@ void port_qos_answer(const port_net_frame *probe, const BYTE *body, const port_n
 	reply[13] = (BYTE)(size >> 8);
 	memmove(reply + port_reply_size, listener->data, size);
 	port_net_frame frame;
-	port_frame_start(&frame, PORT_NET_FRAME_QOS_REPLY, &kid);
+	XNADDR sender;
+	memcpy(&sender, probe->sender, sizeof(sender));
+	port_frame_start(&frame, PORT_NET_FRAME_QOS_REPLY, &kid, &sender);
 	port_net_send_frame(port_qos_socket, &frame, reply, port_reply_size + (int)size, from);
 }
 
@@ -1569,12 +1859,55 @@ void port_qos_send(port_lookup *lookup)
 		body[5] = (BYTE)probe;
 		body[6] = !(info->bFlags & XNET_XNQOSINFO_DATA_RECEIVED);
 		body[7] = 0;
-		port_frame_start(&frame, PORT_NET_FRAME_QOS_PROBE, &lookup->kids[target]);
-		if (port_net_send_frame(port_qos_socket, &frame, body, sizeof(body), &lookup->to[target]) >= 0)
+		port_net_address ways[port_way_room];
+		int count = port_ways(&lookup->to[target], port_qos_game_port, ways);
+		port_frame_start(&frame, PORT_NET_FRAME_QOS_PROBE, &lookup->kids[target], &lookup->to[target]);
+		if (port_send_ways(port_qos_socket, &frame, (const char *)body, sizeof(body), ways, count) >= 0)
 			info->cProbesXmit++;
 		else if (!probe)
 			port_qos_finish(lookup, target);
 	}
+}
+
+/* ---- "a copy is here" ----
+   The game says nothing on its own while its session waits for others: it
+   answers a search, and a search is a broadcast on the port base of the
+   copy that asks. So a session on a second copy of one PC would not be
+   found by any other PC, nor one behind a router that hands no broadcast
+   on to it. A copy with a session, or with a base that is not the default
+   one, therefore sends a hello to everybody every port_hello_time (one
+   byte after the header): whoever reads it knows where that copy is, and
+   sends its searches there too. A hello is answered once, by one to its
+   sender alone, so that both know each other. A copy in the menus or in a
+   campaign on the default base sends none. */
+const unsigned port_hello_time = 5000;            /* milliseconds */
+const BYTE port_hello_asks = 0, port_hello_answers = 1;
+unsigned port_hello_sent;                         /* the host's clock at the last; 0: none yet */
+port_allowance port_hello_answered;
+
+void port_hello(void)
+{
+	static port_net_address ways[port_everybody_room];
+	unsigned now = port_net_milliseconds(), base = 0;
+	if (port_net_title(NULL, &base) || (port_hello_sent && now - port_hello_sent < port_hello_time) ||
+		!(port_key_in_use() || (port_net_base_chosen() && base != PORT_NET_PORT_BASE_DEFAULT)) || !port_qos_open())
+		return;
+	port_net_frame frame;
+	port_frame_start(&frame, PORT_NET_FRAME_HELLO, NULL, NULL);
+	port_send_ways(port_qos_socket, &frame, (const char *)&port_hello_asks, 1, ways, port_everybody(port_qos_game_port, ways));
+	port_hello_sent = now | 1;
+}
+
+void port_hello_heard(const port_net_frame *frame, const BYTE *body, int size, const port_net_address *from)
+{
+	XNADDR sender;
+	memcpy(&sender, frame->sender, sizeof(sender));
+	if (!port_heard(&sender, from) || size < 1 || body[0] != port_hello_asks ||
+		!port_allowed(&port_hello_answered, port_broadcast_most, port_broadcast_time))
+		return;
+	port_net_frame answer;
+	port_frame_start(&answer, PORT_NET_FRAME_HELLO, NULL, &sender);
+	port_net_send_frame(port_qos_socket, &answer, &port_hello_answers, 1, from);
 }
 
 /* reads every waiting probe and answer, completes the targets whose
@@ -1600,9 +1933,12 @@ void port_qos_pump(void)
 		int read = port_net_receive_frame(port_qos_socket, &frame, body, sizeof(body), &from);
 		if (read < 0)
 			break;
-		if (memcmp(frame.magic, port_frame_magic, sizeof(frame.magic)) != 0)
+		if (!port_frame_ours(&frame, &from) || port_frame_for_another(&frame) ||
+			port_came_before(port_qos_socket, &frame))
 			continue;
-		if (frame.kind == PORT_NET_FRAME_QOS_PROBE && read >= port_probe_size)
+		if (frame.kind == PORT_NET_FRAME_HELLO)
+			port_hello_heard(&frame, body, read, &from);
+		else if (frame.kind == PORT_NET_FRAME_QOS_PROBE && read >= port_probe_size)
 			port_qos_answer(&frame, body, &from);
 		else if (frame.kind == PORT_NET_FRAME_QOS_REPLY && read >= port_reply_size)
 			port_qos_record(&frame, body, read, now);
@@ -1713,30 +2049,26 @@ int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID *
 	qos->cxnqosPending = count;
 	port_lookups[slot] = lookup;
 	XNADDR own;
-	unsigned own_base = 0;
-	bool have_own = port_own_address(&own, &own_base);
+	bool have_own = port_own_address(&own, NULL);
 	for (int target = 0; target < lookup->count; target++)
 	{
 		XNQOSINFO *info = &qos->axnqosinfo[target];
 		info->dwUpBitsPerSec = bits_per_second;
 		const XNADDR *address = addresses[target];
-		port_net_address &to = lookup->to[target];
-		to.family = PORT_NET_FAMILY_IPV4;
-		port_port_set(to.port, port_qos_game_port);
-		bool sendable = address && kids[target] && port_is_machine(address);
-		if (sendable && have_own && memcmp(address, &own, sizeof(own)) == 0)
-		{
-			DWORD loopback = port_loopback();
-			memcpy(to.address, &loopback, 4);
-			sendable = port_add_base(&to, own_base);
-		}
-		else if (sendable)
-		{
-			memcpy(to.address, &address->ina, 4);
-			sendable = port_add_base(&to, port_address_base(address));
-		}
+		bool sendable = address && kids[target] && port_is_machine(address) &&
+			port_qos_game_port + port_address_base(address) <= 0xffff;
 		if (sendable)
+		{
 			lookup->kids[target] = *kids[target];
+			lookup->to[target] = *address;
+			if (have_own && memcmp(address, &own, sizeof(own)) == 0)
+			{
+				/* this machine itself, over the loopback interface alone */
+				DWORD loopback = port_loopback();
+				memcpy(&lookup->to[target], &loopback, 4);
+				memset((BYTE *)&lookup->to[target] + port_address_others, 0, PORT_NET_OTHERS * 4);
+			}
+		}
 		else
 			port_qos_finish(lookup, target);
 	}
@@ -1838,8 +2170,14 @@ int __stdcall XNetQosRelease(XNQOS *qos)
    the settings again and returns 0. XNetCleanup drops every key and
    association. */
 
+namespace
+{
+bool port_transport_on;                    /* between XNetStartup and XNetCleanup */
+}
+
 int __stdcall XNetStartup(const XNetStartupParams *parameters)
 {
+	port_transport_on = true;
 	port_key_capacity = port_key_default;
 	port_association_capacity = port_association_default;
 	port_qos_data_limit = port_qos_data_room;
@@ -1855,6 +2193,8 @@ int __stdcall XNetStartup(const XNetStartupParams *parameters)
 	}
 	port_taken.family = 0;                 /* the game asks for its ports afresh, with the settings read again */
 	port_net_reload();
+	port_hello_sent = 0;
+	port_qos_open();                       /* what other copies say is heard from now on */
 	return 0;
 }
 
@@ -1863,11 +2203,13 @@ int __stdcall XNetStartup(const XNetStartupParams *parameters)
    socket */
 int __stdcall XNetCleanup(void)
 {
+	port_transport_on = false;
 	memset(port_keys, 0, sizeof(port_keys));
 	port_net_keep(0);
 	memset(port_associations, 0, sizeof(port_associations));
 	memset(port_partings, 0, sizeof(port_partings));
 	memset(port_listeners, 0, sizeof(port_listeners));
+	memset(port_neighbours, 0, sizeof(port_neighbours));
 	port_qos_finish_all();
 	if (port_qos_socket >= 0)
 		port_net_close(port_qos_socket);
@@ -1876,10 +2218,13 @@ int __stdcall XNetCleanup(void)
 	return 0;
 }
 
-/* polled every frame: it also reads the QoS probes and answers waiting */
+/* polled every frame: it also reads the QoS probes, answers and hellos
+   waiting, and sends this copy's hello */
 DWORD __stdcall XNetGetEthernetLinkStatus(void)
 {
 	port_look_count = 0;                   /* a new frame: every socket is read again */
+	if (port_transport_on)
+		port_hello();
 	port_qos_pump();
 	return port_net_title(NULL, NULL) == 0 && !port_is_taken() ? XNET_ETHERNET_LINK_ACTIVE : 0;
 }
@@ -2242,12 +2587,13 @@ int __stdcall XNetInAddrToXnAddr(IN_ADDR address, XNADDR *result, XNKID *kid)
      handed (port_voice_play) to the sound device's voice source; that
      plays a talker only while it is on.
    - The processing modes are the game's own table (g_52731c), four
-     pointers the engine only gets back. Nothing in the game source gives
-     that table values, so in the port all four are null and the engine
-     cannot tell the modes apart: it takes every mode as given, succeeds,
-     and leaves the decision to the game, which drops a port's frames
-     itself when the port is off or not allowed (function_53a20 tests the
-     player's flags before it routes).
+     pointers the engine only gets back. The console's library has an
+     object of its own behind each; a build from source fills the table
+     with four that only stand for them (src/view_limits.cpp). So the
+     engine reads nothing behind a mode: it keeps every one as given,
+     succeeds, and leaves the decision to the game, which drops a port's
+     frames itself when the port is off or not allowed (function_53a20
+     tests the player's flags before it routes).
    - Voice mail, for the voice message screen (record 0x2c9532,
      stop_recording 0x2c95ac, play 0x2c961d). VoiceMailRecord takes the
      port's headset frames into the game's buffer (0x499a bytes, the
@@ -2645,6 +2991,8 @@ HRESULT __stdcall XHVEngineCreate(XHV_RUNTIME_PARAMS *parameters, XHVEngine **en
 {
 	memset(&port_voice, 0, sizeof(port_voice));
 	port_voice.sync = port_voice_sync_default;
+	for (int port = 0; port < PORT_VOICE_PORTS; port++)
+		port_voice_mask(port, XHV_VOICE_MASK_PARAM_DISABLED, XHV_VOICE_MASK_PARAM_DISABLED);
 	if (parameters)
 	{
 		port_voice.remote_room = parameters->dwMaxRemoteTalkers;
@@ -2761,6 +3109,7 @@ HRESULT __stdcall XHVEngine::SetVoiceMask(DWORD port, const XHV_VOICE_MASK *mask
 	if (port >= PORT_VOICE_PORTS || !mask)
 		return E_FAIL;
 	port_voice.local[port].mask = *mask;
+	port_voice_mask((int)port, mask->fPitchScale, mask->fWhisperValue);
 	return S_OK;
 }
 

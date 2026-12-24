@@ -4,7 +4,7 @@
 // collectors (the second one optional) are wrapped in ones that keep the
 // original direction.
 #include <xmmintrin.h>
-#if GAME_BUILD
+#if GAME_BUILD // for the slot below
 #include "lane_b_flip_collectors.h"
 #endif
 
@@ -51,7 +51,7 @@ public:
 	flipped_collector_2ec580(__m128 const &direction, void *target) : direction(direction), target(target) {}
 	virtual ~flipped_collector_2ec580() {}
 #if GAME_BUILD
-	/* 0x301970. verified at 0x41297c */
+	/* the whole game calls this slot, whose function is 0x301970, for every hit. verified at 0x41297c */
 	virtual void add_hit(void const *hit)
 	{
 		((lane_b_flip_cast_collector *)(void *)this)->lane_b_flip_cast_collector::add((lane_b_cd_point const *)hit);

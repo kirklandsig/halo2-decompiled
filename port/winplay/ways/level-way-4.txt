@@ -47,6 +47,8 @@ once 69 71 74
 edges 16 17 62 64 65 66 67 69 80 121
 avoid 64  150.7 -7.9 1.0
 avoid 66  138.4 -16.9 1.2
+hole 150.6 -7.8 26.5 1.0
+hole 138.7 -17.0 26.5 1.0
 # (and a run from a save made after them has not seen them pass: global 23 tells that they have)
 over 69  global 23 is 1
 over 71  global 23 is 1

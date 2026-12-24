@@ -7,7 +7,10 @@
    - A pass whose stages step a texel a pixel reads each texture straight from
      its row (port_wide8_even_begin).
    - A pass that steps another power of two, from an eighth of a texel to
-     eight, weighs each row of a texture along itself once (port_even_expand).
+     eight, weighs each row of a texture along itself once (port_even_fill).
+   - So does a pass that steps anything else, or begins off the grid of 1/256
+     of a texel: its places are the longer way's, a column and a row at a time
+     (port_even_give).
    - A pass that moves a picture's place by a texel of another (modes 17 and
      9) reads its other pictures by rows (port_even_moved).
    - A stage whose texture is one colour is a number (port_plan_alike_of).
@@ -33,9 +36,9 @@
    little to the side. Every pixel must have the same colour word both ways.
 
    Prints "even: <draws> draws, <passes> passes read by rows, <scaled> of them
-   larger or smaller, <moved> with a moved read, <alike> with a stage of one
-   colour, <far> with places past 2^23, <pixels> pixels written, <wrong>
-   wrong". */
+   larger or smaller, <given> of them off the grid, <moved> with a moved read,
+   <alike> with a stage of one colour, <far> with places past 2^23, <pixels>
+   pixels written, <wrong> wrong". */
 
 #include "../../graphics/graphics_pixel.c"
 #include <sys/mman.h>
@@ -408,7 +411,7 @@ static unsigned long test_make(void)
 int main(int argc, char **argv)
 {
 	unsigned draws = argc > 1 ? (unsigned)atoi(argv[1]) : 2000, d, k, exact = (unsigned)port_wide_exact;
-	unsigned long passes = 0, scaled = 0, moved = 0, alike = 0, far = 0, wrong = 0, written = 0;
+	unsigned long passes = 0, scaled = 0, given = 0, moved = 0, alike = 0, far = 0, wrong = 0, written = 0;
 	/* argument 2: another row of random draws */
 	for (k = 0; argc > 2 && k < 1000u * (unsigned)atoi(argv[2]); k++)
 		test_next(2);
@@ -418,7 +421,7 @@ int main(int argc, char **argv)
 	{
 		unsigned long last = 0, bad = 0;
 		struct port_pixel_plan const *plan = &port_plan;
-		int rows = 0, other = 0, move = 0;
+		int rows = 0, other = 0, move = 0, off = 0;
 		if (test_next(20) == 0)
 			test_fill(test_next(TEST_TEXTURES), test_next(4));
 		test_glow = d % 16 == 0;
@@ -460,7 +463,8 @@ int main(int argc, char **argv)
 		for (k = 0; k < PORT_PLAN_BANDS; k++)
 		{
 			rows |= port_wide_evens[k].row >= 0;
-			other |= port_wide_evens[k].row >= 0 && port_wide_evens[k].scaled;
+			other |= port_wide_evens[k].row >= 0 && port_wide_evens[k].scaled && !port_wide_evens[k].given;
+			off |= port_wide_evens[k].row >= 0 && port_wide_evens[k].given;
 			move |= port_wide_evens[k].row >= 0 && port_wide_evens[k].moved;
 		}
 #endif
@@ -469,6 +473,7 @@ int main(int argc, char **argv)
 				last = (plan = &port_plan_pool[k])->draws;
 		passes += rows;
 		scaled += other;
+		given += off;
 		moved += move;
 		alike += plan->alike != 0;
 		far += test_far;
@@ -481,8 +486,8 @@ int main(int argc, char **argv)
 			fprintf(stderr, "even: draw %u: %lu words of %u wrong (rows %d, a moved read %d, one colour %x, far %d, %u triangles)\n",
 				d, bad, TEST_WORDS, rows, test_moved, plan->alike, test_far, test_count);
 	}
-	printf("even: %u draws, %lu passes read by rows, %lu of them larger or smaller, %lu with a moved read, "
-		"%lu with a stage of one colour, %lu with places past 2^23, %lu pixels written, %lu wrong\n", d, passes, scaled,
+	printf("even: %u draws, %lu passes read by rows, %lu of them larger or smaller, %lu of them off the grid, %lu with a moved read, "
+		"%lu with a stage of one colour, %lu with places past 2^23, %lu pixels written, %lu wrong\n", d, passes, scaled, given,
 		moved, alike, far, written, wrong);
 	return wrong != 0;
 }

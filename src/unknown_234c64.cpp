@@ -1,7 +1,4 @@
 #include "filter_storage.h"
-#if GAME_BUILD
-#include "unknown_234c64.h"
-#endif
 // @flags /O1 /Oi /arch:SSE /Gr
 /* UNKNOWN_234C64.CPP: the window manager's screen channels: each holds the
    current screen, the next one, the previous one and a pending request */
@@ -18,7 +15,7 @@
 
 /* ---- globals ---- */
 
-#if !GAME_BUILD
+#if !GAME_BUILD // fields of the window manager in the whole game (globals.h)
 char g_54d5a8;
 extern dword g_54d5b8;
 real g_54d5ac;

@@ -97,12 +97,38 @@
       before. HALO2_PORT_CHECKS_CACHES=pages opens a block's pages whole,
       and =0 leaves the caches unmarked.
 
+      Two smaller caches work the same way and never read a file, so a new
+      entry is opened in its own bytes, to the end of their last 8: the
+      letters' pixels, in a block of the page allocator, and the decals'
+      corners, in the game state. No global holds the second's address: the
+      first call for one entry's memory tells it. The managers are seven;
+      the last one gives out places in the graphics chip's own program
+      store, which is no memory a program could read past.
+
+   4. The game's heaps (src/loop_allocator.cpp): blocks of any size cut
+      from one piece, each with a header of the heap's own in front. Of the
+      heaps that are marked, what lies between two blocks is closed, and so
+      is the rest behind the bytes a new block was asked for. Three of them
+      (the menus' and the two of the voices) have their headers closed too;
+      the objects' heap, in the game state, keeps them open, as one of the
+      game's functions gives a block of it back in its own lines. So does
+      one kind of the menus' blocks, an online message, for itself and its
+      two neighbours. HALO2_PORT_CHECKS_HEAPS=0 leaves the heaps unmarked.
+
+   5. A level's own data (src/unknown_122870.cpp's one piece): its table, the
+      room its structures are read into, one at a time, and its tags. The
+      room is closed but for the structure that is loaded, and so is what
+      lies behind the data, to the end of its last page. When the level is
+      given up the whole piece is closed until it has a new owner.
+      HALO2_PORT_CHECKS_LEVEL=0 leaves it unmarked.
+
    Names: the records' layouts and the functions' names and arguments are
    the game source's own (include/data_array.h, include/physical_memory.h,
    src/unknown_16b570.cpp, src/unknown_16b5d0.cpp, src/unknown_13d170.cpp,
    src/game_state_modules.cpp, src/unknown_123b30.cpp,
-   src/unknown_214f10.cpp, and the caches' owners src/unknown_12c0d0.cpp,
-   src/unknown_12d9f0.cpp, src/animation_cache.cpp, src/unknown_218850.cpp). */
+   src/unknown_214f10.cpp, src/loop_allocator.cpp, and the caches' owners
+   src/unknown_12c0d0.cpp, src/unknown_12d9f0.cpp, src/animation_cache.cpp,
+   src/unknown_218850.cpp). */
 
 #if defined(__has_feature)
 #if __has_feature(address_sanitizer)
@@ -193,6 +219,17 @@ typedef char port_checks_pool_size[sizeof(struct port_checks_pool) == 0x4c ? 1 :
 #define NAME_BLOCK_DELETE "?block_delete@s_physical_object@@QAEXJ@Z"
 #define NAME_BLOCKS_FLUSH "?physical_memory_flush@@YIXPAUs_physical_object@@@Z"
 #define NAME_CACHE_PAGES "?method_13d8b0@s_physical_object@@QAEXJ@Z"
+#define NAME_DECAL "?function_439d0@@YIPAXJ@Z"
+#define NAME_HEAP_NEW "?loop_allocate@@YI_NPAUs_loop_allocator@@PAPAXJPBDJ@Z"
+#define NAME_HEAP_FREE "?loop_free@@YIXPAUs_loop_allocator@@PAPAX@Z"
+#define NAME_HEAP_LONGER "?loop_reallocate@@YI_NPAUs_loop_allocator@@PAPAXJPBDJ@Z"
+#define NAME_HEAP_COMPACT "?loop_compact@@YIXPAUs_loop_allocator@@@Z"
+#define NAME_HEAP_GONE "?function_18e230@@YIXPAUs_loop_allocator@@@Z"
+#define NAME_MESSAGE_FREE "?function_08fa30@@YIXPAUs_state_block@@@Z"
+#define NAME_LEVEL_LOAD "?cache_files_load_map@@YI_NPBD@Z"
+#define NAME_LEVEL_GONE "?cache_files_dispose_map@@YIXXZ"
+#define NAME_STRUCTURE_LOAD "?cache_files_load_structure_bsp@@YI_NPAUs_structure_bsp_reference@@@Z"
+#define NAME_STRUCTURE_GONE "?cache_files_unload_structure_bsp@@YIXPAUs_structure_bsp_reference@@@Z"
 
 int32_t PORT_CHECKS_CALL port_checks_real_allocate(struct port_checks_pool *pool) PORT_CHECKS_REAL(NAME_ALLOCATE);
 int32_t PORT_CHECKS_CALL port_checks_real_new_at(struct port_checks_pool *pool, int32_t datum_index)
@@ -255,6 +292,42 @@ void PORT_CHECKS_CALL port_checks_real_blocks_flush(struct port_checks_manager *
 void PORT_CHECKS_THIS port_checks_real_cache_pages(struct port_checks_manager *manager, int32_t pages)
 	PORT_CHECKS_REAL(NAME_CACHE_PAGES);
 
+void *PORT_CHECKS_CALL port_checks_real_decal(int32_t handle) PORT_CHECKS_REAL(NAME_DECAL);
+void *PORT_CHECKS_CALL port_checks_decal(int32_t handle) PORT_CHECKS_WRAP(NAME_DECAL);
+struct port_checks_heap;
+struct port_checks_structure;
+uint8_t PORT_CHECKS_CALL port_checks_real_heap_new(struct port_checks_heap *heap, uint8_t **pointer, int32_t size,
+	const char *file, int32_t line) PORT_CHECKS_REAL(NAME_HEAP_NEW);
+void PORT_CHECKS_CALL port_checks_real_heap_free(struct port_checks_heap *heap, uint8_t **pointer)
+	PORT_CHECKS_REAL(NAME_HEAP_FREE);
+uint8_t PORT_CHECKS_CALL port_checks_real_heap_longer(struct port_checks_heap *heap, uint8_t **pointer, int32_t size,
+	const char *file, int32_t line) PORT_CHECKS_REAL(NAME_HEAP_LONGER);
+void PORT_CHECKS_CALL port_checks_real_heap_compact(struct port_checks_heap *heap) PORT_CHECKS_REAL(NAME_HEAP_COMPACT);
+void PORT_CHECKS_CALL port_checks_real_heap_gone(struct port_checks_heap *heap) PORT_CHECKS_REAL(NAME_HEAP_GONE);
+void PORT_CHECKS_CALL port_checks_real_message_free(void *message) PORT_CHECKS_REAL(NAME_MESSAGE_FREE);
+uint8_t PORT_CHECKS_CALL port_checks_real_level_load(const char *name) PORT_CHECKS_REAL(NAME_LEVEL_LOAD);
+void PORT_CHECKS_CALL port_checks_real_level_gone(void) PORT_CHECKS_REAL(NAME_LEVEL_GONE);
+uint8_t PORT_CHECKS_CALL port_checks_real_structure_load(const struct port_checks_structure *structure)
+	PORT_CHECKS_REAL(NAME_STRUCTURE_LOAD);
+void PORT_CHECKS_CALL port_checks_real_structure_gone(const struct port_checks_structure *structure)
+	PORT_CHECKS_REAL(NAME_STRUCTURE_GONE);
+
+uint8_t PORT_CHECKS_CALL port_checks_heap_new(struct port_checks_heap *heap, uint8_t **pointer, int32_t size,
+	const char *file, int32_t line) PORT_CHECKS_WRAP(NAME_HEAP_NEW);
+void PORT_CHECKS_CALL port_checks_heap_free(struct port_checks_heap *heap, uint8_t **pointer)
+	PORT_CHECKS_WRAP(NAME_HEAP_FREE);
+uint8_t PORT_CHECKS_CALL port_checks_heap_longer(struct port_checks_heap *heap, uint8_t **pointer, int32_t size,
+	const char *file, int32_t line) PORT_CHECKS_WRAP(NAME_HEAP_LONGER);
+void PORT_CHECKS_CALL port_checks_heap_compact(struct port_checks_heap *heap) PORT_CHECKS_WRAP(NAME_HEAP_COMPACT);
+void PORT_CHECKS_CALL port_checks_heap_gone(struct port_checks_heap *heap) PORT_CHECKS_WRAP(NAME_HEAP_GONE);
+void PORT_CHECKS_CALL port_checks_message_free(void *message) PORT_CHECKS_WRAP(NAME_MESSAGE_FREE);
+uint8_t PORT_CHECKS_CALL port_checks_level_load(const char *name) PORT_CHECKS_WRAP(NAME_LEVEL_LOAD);
+void PORT_CHECKS_CALL port_checks_level_gone(void) PORT_CHECKS_WRAP(NAME_LEVEL_GONE);
+uint8_t PORT_CHECKS_CALL port_checks_structure_load(const struct port_checks_structure *structure)
+	PORT_CHECKS_WRAP(NAME_STRUCTURE_LOAD);
+void PORT_CHECKS_CALL port_checks_structure_gone(const struct port_checks_structure *structure)
+	PORT_CHECKS_WRAP(NAME_STRUCTURE_GONE);
+
 void PORT_CHECKS_CALL port_checks_dispose(struct port_checks_pool *pool) PORT_CHECKS_WRAP(NAME_DISPOSE);
 void *PORT_CHECKS_STD port_checks_pages_new(void *address, uint32_t size, uint32_t type, uint32_t protection)
 	PORT_CHECKS_WRAP(NAME_PAGES_NEW);
@@ -292,12 +365,25 @@ struct port_checks_marked
 };
 static struct port_checks_marked port_checks_pools[PORT_CHECKS_POOLS];
 static int port_checks_pool_count;
+/* the heaps of blocks that are marked (further down) */
+#define PORT_CHECKS_HEAPS 16
+static struct port_checks_heap_noted
+{
+	struct port_checks_heap *heap;
+	uint8_t *base;
+	uint32_t size;
+	int headers, in_state;
+} port_checks_heaps[PORT_CHECKS_HEAPS];
+static int port_checks_heap_count;
+volatile unsigned long port_checks_heap_blocks;
 static uintptr_t port_checks_state_start, port_checks_state_end;
 /* the blocks of the game's page allocator that are in use */
 static struct { uintptr_t start, end; } port_checks_regions[PORT_CHECKS_REGIONS];
 static int port_checks_region_count, port_checks_regions_lost;
 static int port_checks_pool_mode = -1;  /* 0 none, 1 the game state's, 2 every pool that can be followed */
 static int port_checks_cache_mode = -1; /* 0 none, 1 pages no block has, 2 and the bytes behind an entry's last sector */
+static int port_checks_heap_mode = -1;  /* 0 none, 1 the game's heaps of blocks */
+static int port_checks_level_mode = -1; /* 0 none, 1 the rooms of a level's own data that hold nothing */
 static int port_checks_whole; /* passes over the whole state that are going on */
 static volatile int port_checks_lock;
 
@@ -341,6 +427,10 @@ static void port_checks_settings(void)
 		return;
 	setting = getenv("HALO2_PORT_CHECKS_CACHES");
 	port_checks_cache_mode = !setting ? 2 : !strcmp(setting, "0") ? 0 : !strcmp(setting, "pages") ? 1 : 2;
+	setting = getenv("HALO2_PORT_CHECKS_HEAPS");
+	port_checks_heap_mode = !setting || strcmp(setting, "0") != 0;
+	setting = getenv("HALO2_PORT_CHECKS_LEVEL");
+	port_checks_level_mode = !setting || strcmp(setting, "0") != 0;
 	setting = getenv("HALO2_PORT_CHECKS_POOLS");
 	port_checks_pool_mode = !setting ? 2 : !strcmp(setting, "0") ? 0 : !strcmp(setting, "state") ? 1 : 2;
 }
@@ -360,6 +450,9 @@ void port_checks_state_memory(void *start, size_t size)
 			port_checks_pools[kept++] = port_checks_pools[i];
 	port_checks_pool_count = kept;
 	port_checks_whole = 0;
+	for (i = port_checks_heap_count - 1; i >= 0; i--)
+		if (port_checks_heaps[i].in_state)
+			port_checks_heaps[i] = port_checks_heaps[--port_checks_heap_count];
 	port_checks_give();
 	if (start && size)
 	{
@@ -471,6 +564,11 @@ static void port_checks_forget(struct port_checks_pool *pool)
 		__asan_unpoison_memory_region(data, bytes);
 }
 
+/* what else lies in the game state and has to open and close with its pools, further down */
+static void port_checks_state_rest_open(void);
+static void port_checks_state_rest_close(void);
+static void port_checks_heap_released(const struct port_checks_pool *pool);
+
 static uint8_t *port_checks_record(const struct port_checks_pool *pool, int32_t index)
 {
 	return pool->data + (size_t)pool->size * (size_t)index;
@@ -581,6 +679,7 @@ void PORT_CHECKS_CALL port_checks_release(struct port_checks_pool *pool, int32_t
 	int32_t index = datum_index & 0xffff;
 	int wanted;
 	port_checks_real_release(pool, datum_index);
+	port_checks_heap_released(pool);
 	wanted = port_checks_wanted(pool);
 	if (wanted && port_checks_index_in(pool, index))
 	{
@@ -652,6 +751,7 @@ void port_checks_pools_open(void)
 		if (port_checks_pools[i].in_state && port_checks_wanted(port_checks_pools[i].pool) == 1)
 			port_checks_open_all(port_checks_pools[i].pool);
 	port_checks_give();
+	port_checks_state_rest_open();
 	if (++port_checks_passes <= 16 || port_checks_doubled(port_checks_passes))
 		port_checks_say("a pass over the whole game state");
 }
@@ -666,6 +766,7 @@ void port_checks_pools_by_content(void)
 		if (port_checks_pools[i].in_state && port_checks_wanted(port_checks_pools[i].pool) == 1)
 			port_checks_by_content(port_checks_pools[i].pool, 1);
 	port_checks_give();
+	port_checks_state_rest_close();
 }
 
 void PORT_CHECKS_CALL port_checks_before_load(uint32_t flags)
@@ -746,6 +847,8 @@ typedef char port_checks_block_size[sizeof(struct port_checks_block) == 0x18 ? 1
 
 #define PORT_CHECKS_MANAGER_SIGNATURE 0x77656565u
 #define PORT_CHECKS_BLOCKS 0x400
+#define PORT_CHECKS_SECTOR 512u
+#define PORT_CHECKS_DECALS "decal vertex cache"
 
 /* the globals the caches' owners keep their piece's address in; weak, so
    that a program without the game's files links */
@@ -753,23 +856,43 @@ extern uint32_t port_checks_texture_base __asm__("?g_4e6460@@3KA") __attribute__
 extern uint32_t port_checks_geometry_base __asm__("?g_4e6494@@3KA") __attribute__((weak));
 extern uint32_t port_checks_animation_base __asm__("?g_animation_cache_memory@@3KA") __attribute__((weak));
 extern uint32_t port_checks_sound_base __asm__("?g_502108@@3KA") __attribute__((weak));
+extern uint32_t port_checks_font_base __asm__("?g_54d584@@3PAEA") __attribute__((weak));
+/* the decals' vertices: no global has their address by itself, so it is
+   learnt from the first address the game asks for (port_checks_decal) */
+static uint32_t port_checks_decal_base;
 
 struct port_checks_cache
 {
 	const char *name;      /* the manager's own name */
 	uint32_t *base_place;  /* where its owner keeps the piece's address */
+	uint32_t step;         /* a new entry is open to the end of its last so many bytes */
+	int said;
+	struct port_checks_manager *seen;    /* the manager of this name, marked or not */
 	struct port_checks_manager *manager; /* NULL: not marked now */
 	uintptr_t base;
 	int32_t pages, shift;
 	struct { int16_t salt; int32_t offset, pages; } mine[PORT_CHECKS_BLOCKS]; /* the blocks as marked */
 };
 static struct port_checks_cache port_checks_caches[] = {
-	{ "xbox texture cache", &port_checks_texture_base },
-	{ "xbox geometry cache", &port_checks_geometry_base },
-	{ "xbox animation cache", &port_checks_animation_base },
-	{ "xbox sound cache", &port_checks_sound_base },
+	{ "xbox texture cache", &port_checks_texture_base, PORT_CHECKS_SECTOR },
+	{ "xbox geometry cache", &port_checks_geometry_base, PORT_CHECKS_SECTOR },
+	{ "xbox animation cache", &port_checks_animation_base, PORT_CHECKS_SECTOR },
+	{ "xbox sound cache", &port_checks_sound_base, PORT_CHECKS_SECTOR },
+	{ "font pixel data", &port_checks_font_base, PORT_CHECKS_OPEN },
+	{ PORT_CHECKS_DECALS, &port_checks_decal_base, PORT_CHECKS_OPEN },
 };
 #define PORT_CHECKS_CACHE_COUNT ((int)(sizeof(port_checks_caches) / sizeof(port_checks_caches[0])))
+
+/* where the piece is now, by its owner's word; 0 when it has none */
+static uintptr_t port_checks_cache_place(const struct port_checks_cache *cache)
+{
+	return cache->base_place ? *cache->base_place : 0;
+}
+
+static int port_checks_cache_in_state(const struct port_checks_cache *cache)
+{
+	return port_checks_in_state(cache->base, cache->base + ((uintptr_t)cache->pages << cache->shift));
+}
 
 static uintptr_t port_checks_cache_bytes(const struct port_checks_cache *cache, int32_t pages)
 {
@@ -809,11 +932,12 @@ static void port_checks_cache_open(struct port_checks_cache *cache)
 static void port_checks_cache_mark(struct port_checks_cache *cache, struct port_checks_manager *manager)
 {
 	int32_t count = port_checks_block_count(manager), index, cursor = 0;
-	uintptr_t base = cache->base_place ? *cache->base_place : 0;
+	uintptr_t base = port_checks_cache_place(cache);
 	uintptr_t bytes = (uintptr_t)manager->page_count << manager->page_shift;
 	port_checks_cache_open(cache);
 	if (!base || manager->page_count <= 0 || manager->page_shift < 3 || manager->page_shift > 20 ||
-		base < PORT_CHECKS_CONSOLE_START || base + bytes > PORT_CHECKS_CONSOLE_END || base + bytes <= base)
+		base + bytes <= base ||
+		!(port_checks_in_state(base, base + bytes) || port_checks_followed(base, base + bytes)))
 		return;
 	cache->base = base;
 	cache->pages = manager->page_count;
@@ -852,14 +976,17 @@ static void port_checks_cache_mark(struct port_checks_cache *cache, struct port_
 	}
 	cache->manager = manager;
 	port_checks_caches_marked++;
+	if (cache->said++ >= 16 && !port_checks_doubled(cache->said))
+		return;
 	fprintf(stderr, "port checks: the %s is at %p, %ld pages of %ld bytes: the pages no block has are closed%s\n",
 		cache->name, (void *)base, (long)cache->pages, 1L << cache->shift,
-		port_checks_cache_mode == 2 ? ", and the bytes behind each new entry's last 512" : "");
+		port_checks_cache_mode != 2 ? "" : cache->step == PORT_CHECKS_SECTOR ?
+		", and the bytes behind each new entry's last 512" : ", and the bytes behind each new entry");
 }
 
 /* the cache of a manager, marked when it can be; NULL for a manager this
-   file does not mark (the fonts' pixels, the decals' vertices, the vertex
-   programs: no piece of the console's memory of their own) */
+   file does not mark (the vertex programs': its pages are places in the
+   graphics chip's own store, and no memory of the game's) */
 static struct port_checks_cache *port_checks_cache_of(struct port_checks_manager *manager, int mark)
 {
 	int i;
@@ -871,7 +998,9 @@ static struct port_checks_cache *port_checks_cache_of(struct port_checks_manager
 		struct port_checks_cache *cache = &port_checks_caches[i];
 		if (!cache->base_place || strncmp(manager->name, cache->name, sizeof(manager->name)) != 0)
 			continue;
-		if (cache->manager == manager && (cache->base != *cache->base_place || cache->pages != manager->page_count))
+		cache->seen = manager;
+		if (cache->manager == manager && (cache->base != port_checks_cache_place(cache) ||
+			cache->pages != manager->page_count))
 			port_checks_cache_open(cache); /* its owner gave it another piece */
 		if (cache->manager != manager && mark)
 			port_checks_cache_mark(cache, manager);
@@ -883,7 +1012,6 @@ static struct port_checks_cache *port_checks_cache_of(struct port_checks_manager
 /* after a call of the manager's: the blocks that are gone are closed, then
    the new ones are opened, the one just made in the bytes asked for and
    the rest of their last sector */
-#define PORT_CHECKS_SECTOR 512u
 static void port_checks_cache_follow(struct port_checks_cache *cache, int32_t handle, int32_t size)
 {
 	struct port_checks_manager *manager = cache->manager;
@@ -913,8 +1041,8 @@ static void port_checks_cache_follow(struct port_checks_cache *cache, int32_t ha
 			continue;
 		bytes = port_checks_cache_bytes(cache, pages);
 		if (port_checks_cache_mode == 2 && handle != -1 && index == (handle & 0xffff) && size > 0 &&
-			(((uintptr_t)size + PORT_CHECKS_SECTOR - 1) & ~(uintptr_t)(PORT_CHECKS_SECTOR - 1)) < bytes)
-			bytes = ((uintptr_t)size + PORT_CHECKS_SECTOR - 1) & ~(uintptr_t)(PORT_CHECKS_SECTOR - 1);
+			(((uintptr_t)size + cache->step - 1) & ~(uintptr_t)(cache->step - 1)) < bytes)
+			bytes = ((uintptr_t)size + cache->step - 1) & ~(uintptr_t)(cache->step - 1);
 		__asan_unpoison_memory_region((void *)(cache->base + port_checks_cache_bytes(cache, offset)), bytes);
 		cache->mine[index].salt = salt;
 		cache->mine[index].offset = offset;
@@ -961,6 +1089,408 @@ void PORT_CHECKS_THIS port_checks_cache_pages(struct port_checks_manager *manage
 		port_checks_cache_of(manager, 1);
 }
 
+/* the game asks where an entry of the decals' vertices lies
+   (src/unknown_03f2b0.cpp): the piece starts as many pages before it as the
+   entry's first page says */
+void *PORT_CHECKS_CALL port_checks_decal(int32_t handle)
+{
+	uint8_t *place = port_checks_real_decal(handle);
+	struct port_checks_manager *manager = NULL;
+	int32_t index = handle & 0xffff, offset, pages;
+	int16_t salt;
+	int i;
+	for (i = 0; i < PORT_CHECKS_CACHE_COUNT; i++)
+		if (!strcmp(port_checks_caches[i].name, PORT_CHECKS_DECALS))
+			manager = port_checks_caches[i].seen;
+	if (place && manager && index < port_checks_block_count(manager) &&
+		port_checks_block_now(manager, index, &salt, &offset, &pages))
+	{
+		port_checks_decal_base = (uint32_t)(uintptr_t)place - ((uint32_t)offset << manager->page_shift);
+		port_checks_cache_of(manager, 1);
+	}
+	return place;
+}
+
+/* ---- the heaps of blocks ---- */
+
+/* the game's heap of blocks (include/loop_allocator.h, s_loop_allocator:
+   0x40 bytes; its room follows) and what stands in front of each block
+   (s_loop_block: 16 bytes) */
+struct port_checks_heap_block
+{
+	int32_t size; /* with these 16 bytes, in steps of 16 */
+	void **owner;
+	struct port_checks_heap_block *next, *previous;
+};
+struct port_checks_heap
+{
+	uint32_t signature;
+	char name[0x20];
+	void *source;  /* +0x24 */
+	uint8_t *base; /* +0x28 */
+	int32_t size;  /* +0x2c */
+	int32_t free;
+	struct port_checks_heap_block *first, *last; /* +0x34 */
+	uint8_t no_owners, gaps, unknown3e, debug_headers;
+};
+typedef char port_checks_heap_size[sizeof(struct port_checks_heap) == 0x40 ? 1 : -1];
+typedef char port_checks_heap_block_size[sizeof(struct port_checks_heap_block) == 0x10 ? 1 : -1];
+
+#define PORT_CHECKS_HEAP_SIGNATURE 0x706f6f6cu
+/* a message's block (include/online_message_entries.h, s_state_block): the
+   one kind of block in the interface's heap that a file of the game gives
+   back by itself. That writes to the headers on both its sides too, so all
+   three stay open */
+#define PORT_CHECKS_MESSAGE_BYTES 0x220
+
+/* the heaps that are marked, by their own names. A heap whose blocks only
+   its own functions give back can have its headers closed as well, so that
+   a block has closed bytes on both its sides. The heap a packed block is
+   made in is none of them: it lives for one call, and the packer gives its
+   blocks back by itself */
+static const struct { const char *name; int headers; } port_checks_heap_names[] = {
+	{ "ui memory pool", 1 },
+	{ "voice pool", 1 },
+	{ "voice y menu pool", 1 },
+	{ "objects", 0 }, /* the objects' own memory, in the game state: src/unknown_0bbf40.cpp gives a block back itself */
+};
+#define PORT_CHECKS_HEAP_NAMES ((int)(sizeof(port_checks_heap_names) / sizeof(port_checks_heap_names[0])))
+
+
+__attribute__((no_sanitize("address"))) static int port_checks_heap_header_open(
+	const struct port_checks_heap_block *block)
+{
+	const int32_t message = (int32_t)((sizeof(*block) + PORT_CHECKS_MESSAGE_BYTES + 15) & ~15u);
+	return block->size == message || (block->next && block->next->size == message) ||
+		(block->previous && block->previous->size == message);
+}
+
+/* the gaps between a heap's blocks, and the headers where they may be,
+   opened or closed. Nothing of a block in use is touched, so another
+   thread that reads one is never told of it. The headers are closed for
+   this file too: it reads them unchecked */
+__attribute__((no_sanitize("address"))) static void port_checks_heap_gaps(const struct port_checks_heap_noted *noted,
+	int close)
+{
+	const struct port_checks_heap *heap = noted->heap;
+	const struct port_checks_heap_block *block;
+	uintptr_t cursor = (uintptr_t)noted->base, end = cursor + noted->size;
+	int32_t count = 0;
+	for (block = heap->first; block && count < 0x10000; block = block->next, count++)
+	{
+		uintptr_t start = (uintptr_t)block;
+		if (start < cursor || start + sizeof(*block) > end || block->size < (int32_t)sizeof(*block))
+			return; /* no list this file understands: nothing further is touched */
+		if (!close)
+			__asan_unpoison_memory_region((void *)cursor, start + sizeof(*block) - cursor);
+		else if (noted->headers && !port_checks_heap_header_open(block))
+			__asan_poison_memory_region((void *)cursor, start + sizeof(*block) - cursor);
+		else if (start > cursor)
+			__asan_poison_memory_region((void *)cursor, start - cursor);
+		cursor = start + (uintptr_t)block->size;
+	}
+	if (cursor < end)
+	{
+		if (close)
+			__asan_poison_memory_region((void *)cursor, end - cursor);
+		else
+			__asan_unpoison_memory_region((void *)cursor, end - cursor);
+	}
+}
+
+/* the note of a heap, made at its first block; NULL for a heap that is not
+   marked: one of another name, or in memory this file cannot follow */
+static struct port_checks_heap_noted *port_checks_heap_of(struct port_checks_heap *heap)
+{
+	uintptr_t base, end;
+	int i, name;
+	port_checks_settings();
+	if (!port_checks_heap_mode || !heap || heap->signature != PORT_CHECKS_HEAP_SIGNATURE || heap->debug_headers)
+		return NULL;
+	for (i = 0; i < port_checks_heap_count; i++)
+		if (port_checks_heaps[i].heap == heap)
+		{
+			if (port_checks_heaps[i].base == heap->base && port_checks_heaps[i].size == (uint32_t)heap->size)
+				return &port_checks_heaps[i];
+			port_checks_heaps[i] = port_checks_heaps[--port_checks_heap_count]; /* made anew in the same place */
+			break;
+		}
+	for (name = 0; name < PORT_CHECKS_HEAP_NAMES; name++)
+		if (!strncmp(heap->name, port_checks_heap_names[name].name, sizeof(heap->name)))
+			break;
+	base = (uintptr_t)heap->base;
+	end = base + (uint32_t)heap->size;
+	if (name == PORT_CHECKS_HEAP_NAMES || end <= base || port_checks_heap_count == PORT_CHECKS_HEAPS ||
+		!(port_checks_in_state(base, end) || port_checks_followed(base, end)))
+		return NULL;
+	i = port_checks_heap_count++;
+	port_checks_heaps[i].heap = heap;
+	port_checks_heaps[i].base = heap->base;
+	port_checks_heaps[i].size = (uint32_t)heap->size;
+	port_checks_heaps[i].headers = port_checks_heap_names[name].headers;
+	port_checks_heaps[i].in_state = port_checks_in_state(base, end);
+	fprintf(stderr, "port checks: the heap \"%s\" is at %p, %lu bytes: what lies between its blocks is closed%s\n",
+		port_checks_heap_names[name].name, (void *)heap->base, (unsigned long)heap->size,
+		port_checks_heaps[i].headers ? ", their headers too" : "");
+	return &port_checks_heaps[i];
+}
+
+/* whole: every byte of it opened, the blocks' own ends too */
+static void port_checks_heap_whole(const struct port_checks_heap_noted *noted)
+{
+	__asan_unpoison_memory_region(noted->base, noted->size);
+}
+
+static void port_checks_heap_close(const struct port_checks_heap_noted *noted)
+{
+	if (!noted->in_state || !port_checks_whole)
+		port_checks_heap_gaps(noted, 1);
+}
+
+/* a block in the bytes its owner asked for: the rest of its last 16 closed */
+__attribute__((no_sanitize("address"))) static void port_checks_heap_end(const struct port_checks_heap_noted *noted,
+	uint8_t *bytes, int32_t size)
+{
+	const struct port_checks_heap_block *block = (const struct port_checks_heap_block *)bytes - 1;
+	int32_t room = block->size - (int32_t)sizeof(*block);
+	__asan_unpoison_memory_region(bytes, (size_t)room);
+	if (size >= 0 && size < room && (!noted->in_state || !port_checks_whole))
+		__asan_poison_memory_region(bytes + size, (size_t)(room - size));
+}
+
+uint8_t PORT_CHECKS_CALL port_checks_heap_new(struct port_checks_heap *heap, uint8_t **pointer, int32_t size,
+	const char *file, int32_t line)
+{
+	struct port_checks_heap_noted *noted = port_checks_heap_of(heap);
+	uint8_t made;
+	if (noted)
+		port_checks_heap_gaps(noted, 0);
+	made = port_checks_real_heap_new(heap, pointer, size, file, line);
+	if (noted)
+	{
+		if (made)
+			port_checks_heap_end(noted, *pointer, size);
+		port_checks_heap_close(noted);
+		if (port_checks_doubled(++port_checks_heap_blocks) && port_checks_heap_blocks >= 1024)
+			port_checks_say("blocks of the heaps");
+	}
+	return made;
+}
+
+void PORT_CHECKS_CALL port_checks_heap_free(struct port_checks_heap *heap, uint8_t **pointer)
+{
+	struct port_checks_heap_noted *noted = port_checks_heap_of(heap);
+	if (noted)
+		port_checks_heap_gaps(noted, 0);
+	port_checks_real_heap_free(heap, pointer);
+	if (noted)
+		port_checks_heap_close(noted);
+}
+
+/* a block is made longer or shorter, in its place or in another: the game
+   copies the old one whole, its last bytes too */
+uint8_t PORT_CHECKS_CALL port_checks_heap_longer(struct port_checks_heap *heap, uint8_t **pointer, int32_t size,
+	const char *file, int32_t line)
+{
+	struct port_checks_heap_noted *noted = port_checks_heap_of(heap);
+	uint8_t made;
+	if (noted)
+	{
+		port_checks_heap_gaps(noted, 0);
+		port_checks_heap_end(noted, *pointer, -1);
+	}
+	made = port_checks_real_heap_longer(heap, pointer, size, file, line);
+	if (noted)
+	{
+		if (made)
+			port_checks_heap_end(noted, *pointer, size);
+		port_checks_heap_close(noted);
+	}
+	return made;
+}
+
+void PORT_CHECKS_CALL port_checks_heap_compact(struct port_checks_heap *heap)
+{
+	struct port_checks_heap_noted *noted = port_checks_heap_of(heap);
+	if (noted)
+		port_checks_heap_whole(noted); /* the blocks move, their last bytes with them */
+	port_checks_real_heap_compact(heap);
+	if (noted)
+		port_checks_heap_close(noted);
+}
+
+void PORT_CHECKS_CALL port_checks_heap_gone(struct port_checks_heap *heap)
+{
+	struct port_checks_heap_noted *noted = port_checks_heap_of(heap);
+	if (noted)
+	{
+		port_checks_heap_whole(noted);
+		*noted = port_checks_heaps[--port_checks_heap_count];
+	}
+	port_checks_real_heap_gone(heap);
+}
+
+/* the interface's heap: a message gives its own block back, without the
+   heap's own function (src/online_messages.cpp) */
+void PORT_CHECKS_CALL port_checks_message_free(void *message)
+{
+	int i;
+	port_checks_real_message_free(message);
+	for (i = 0; i < port_checks_heap_count; i++)
+		if (port_checks_heaps[i].headers)
+			port_checks_heap_close(&port_checks_heaps[i]);
+}
+
+/* an object is given back: its place in the table of objects goes last, by
+   the pool's own call, and its block is out of the heap's list by then */
+static void port_checks_heap_released(const struct port_checks_pool *pool)
+{
+	int i;
+	for (i = 0; i < port_checks_heap_count; i++)
+		if (port_checks_heaps[i].in_state && port_checks_in_state((uintptr_t)pool, (uintptr_t)(pool + 1)) &&
+			!strncmp(pool->name, "object", sizeof(pool->name)))
+			port_checks_heap_close(&port_checks_heaps[i]);
+}
+
+/* the parts of the game state that are no pool: the objects' heap, and the
+   decals' vertices, which a pass over the whole state reads or fills too */
+static void port_checks_state_rest_open(void)
+{
+	int i;
+	for (i = 0; i < port_checks_heap_count; i++)
+		if (port_checks_heaps[i].in_state)
+			port_checks_heap_whole(&port_checks_heaps[i]);
+	for (i = 0; i < PORT_CHECKS_CACHE_COUNT; i++)
+		if (port_checks_caches[i].manager && port_checks_cache_in_state(&port_checks_caches[i]))
+			__asan_unpoison_memory_region((void *)port_checks_caches[i].base,
+				port_checks_cache_bytes(&port_checks_caches[i], port_checks_caches[i].pages));
+}
+
+static void port_checks_state_rest_close(void)
+{
+	int i;
+	if (port_checks_whole)
+		return;
+	for (i = 0; i < port_checks_heap_count; i++)
+		if (port_checks_heaps[i].in_state)
+			port_checks_heap_close(&port_checks_heaps[i]);
+	for (i = 0; i < PORT_CHECKS_CACHE_COUNT; i++)
+		if (port_checks_caches[i].manager && port_checks_cache_in_state(&port_checks_caches[i]))
+			port_checks_cache_mark(&port_checks_caches[i], port_checks_caches[i].manager);
+}
+
+/* ---- a level's own data ---- */
+
+/* the game's record of the loaded level (src/unknown_122870.cpp,
+   cache_file_globals), as far as this file reads it: where the level's data
+   lies, and three sizes of the file's header. The data has a table at its
+   start, the tags' data at its end, and between them the room of the one
+   structure that is loaded, as large as the level's largest */
+struct port_checks_level_globals
+{
+	uint8_t loaded, unknown01[3];
+	uint8_t *base;               /* +0x4 */
+	uint8_t unknown08[0x14 - 8];
+	uint32_t unknown14, unknown18;
+	uint32_t table_size;         /* +0x1c: the header's, at its +0x14 */
+	uint32_t tags_size;          /* +0x20 */
+	int32_t whole_size;          /* +0x24 */
+};
+struct port_checks_structure
+{
+	uint32_t offset;
+	int32_t size;
+	uint8_t *address;
+};
+typedef char port_checks_level_place[offsetof(struct port_checks_level_globals, whole_size) == 0x24 ? 1 : -1];
+extern struct port_checks_level_globals port_checks_level_record
+	__asm__("?cache_file_globals@@3Us_cache_file_globals@@A") __attribute__((weak));
+
+static struct
+{
+	uintptr_t base, room, tags, end, page_end; /* 0: no level is marked */
+} port_checks_level;
+
+static uintptr_t port_checks_sector(uintptr_t size)
+{
+	return (size + PORT_CHECKS_SECTOR - 1) & ~(uintptr_t)(PORT_CHECKS_SECTOR - 1);
+}
+
+/* the structures' room closed but for [start, end) */
+static void port_checks_level_room(uintptr_t start, uintptr_t end)
+{
+	if (start < port_checks_level.room || end > port_checks_level.tags || end < start)
+		start = end = port_checks_level.tags;
+	__asan_unpoison_memory_region((void *)start, end - start);
+	if (start > port_checks_level.room)
+		__asan_poison_memory_region((void *)port_checks_level.room, start - port_checks_level.room);
+	if (port_checks_level.tags > end)
+		__asan_poison_memory_region((void *)end, port_checks_level.tags - end);
+}
+
+uint8_t PORT_CHECKS_CALL port_checks_level_load(const char *name)
+{
+	uint8_t loaded = port_checks_real_level_load(name);
+	const struct port_checks_level_globals *level = &port_checks_level_record;
+	port_checks_settings();
+	port_checks_level.base = 0;
+	if (loaded && level && port_checks_level_mode && level->base && level->whole_size > 0)
+	{
+		uintptr_t base = (uintptr_t)level->base, end = base + (uintptr_t)level->whole_size;
+		uintptr_t room = base + port_checks_sector(level->table_size), tags = end - level->tags_size;
+		uintptr_t page_end = (end + PORT_CHECKS_PAGE - 1) & ~(uintptr_t)(PORT_CHECKS_PAGE - 1);
+		if (room <= tags && tags < end && base >= PORT_CHECKS_CONSOLE_START && page_end <= PORT_CHECKS_CONSOLE_END)
+		{
+			port_checks_level.base = base;
+			port_checks_level.room = room;
+			port_checks_level.tags = tags;
+			port_checks_level.end = end;
+			port_checks_level.page_end = page_end;
+			port_checks_level_room(tags, tags);
+			if (page_end > end)
+				__asan_poison_memory_region((void *)end, page_end - end);
+			fprintf(stderr, "port checks: a level's own data is at %p, %lu bytes: the room of its structures, %lu "
+				"bytes, is closed but for the one that is loaded, and so is what lies behind the data\n", (void *)base,
+				(unsigned long)(end - base), (unsigned long)(tags - room));
+		}
+	}
+	return loaded;
+}
+
+uint8_t PORT_CHECKS_CALL port_checks_structure_load(const struct port_checks_structure *structure)
+{
+	uint8_t loaded;
+	uintptr_t start = (uintptr_t)structure->address, end = start + port_checks_sector((uintptr_t)structure->size);
+	if (port_checks_level.base)
+		port_checks_level_room(start, end); /* open before the file is read into it */
+	loaded = port_checks_real_structure_load(structure);
+	if (port_checks_level.base && !loaded)
+		port_checks_level_room(port_checks_level.tags, port_checks_level.tags);
+	return loaded;
+}
+
+void PORT_CHECKS_CALL port_checks_structure_gone(const struct port_checks_structure *structure)
+{
+	port_checks_real_structure_gone(structure);
+	if (port_checks_level.base)
+		port_checks_level_room(port_checks_level.tags, port_checks_level.tags);
+}
+
+static void port_checks_handed(uintptr_t start, size_t size);
+
+/* the level goes: its data is closed whole until its memory has a new owner */
+void PORT_CHECKS_CALL port_checks_level_gone(void)
+{
+	uintptr_t base = port_checks_level.base, end = port_checks_level.page_end;
+	port_checks_real_level_gone();
+	if (base)
+	{
+		port_checks_handed(base, end - base); /* the pools in it are forgotten */
+		port_checks_level.base = 0;
+		__asan_poison_memory_region((void *)base, end - base);
+	}
+}
+
 /* ---- memory that gets a new owner ---- */
 
 /* [start, start + size) is handed out or given back: opened, and what was
@@ -991,9 +1521,17 @@ static void port_checks_handed(uintptr_t start, size_t size)
 	for (i = 0; i < PORT_CHECKS_CACHE_COUNT; i++)
 	{
 		struct port_checks_cache *cache = &port_checks_caches[i];
-		if (cache->manager && cache->base < end && cache->base + port_checks_cache_bytes(cache, cache->pages) > start)
+		if (cache->manager && !port_checks_cache_in_state(cache) && cache->base < end && cache->base + port_checks_cache_bytes(cache, cache->pages) > start)
 			port_checks_cache_open(cache);
 	}
+	for (i = port_checks_heap_count - 1; i >= 0; i--)
+	{
+		struct port_checks_heap_noted *noted = &port_checks_heaps[i];
+		if (!noted->in_state && (uintptr_t)noted->base < end && (uintptr_t)noted->base + noted->size > start)
+			*noted = port_checks_heaps[--port_checks_heap_count];
+	}
+	if (port_checks_level.base && port_checks_level.base < end && port_checks_level.page_end > start)
+		port_checks_level.base = 0; /* the next level is loaded in its place, or another owner has it */
 	__asan_unpoison_memory_region((void *)start, size);
 	if (port_checks_state_end && start < port_checks_state_end && end > port_checks_state_start && !port_checks_whole)
 	{
@@ -1008,7 +1546,8 @@ void PORT_CHECKS_STD port_checks_new_owner(void *address, uint32_t size, uint32_
 {
 	uintptr_t start = (uintptr_t)address & ~(uintptr_t)(PORT_CHECKS_PAGE - 1);
 	uintptr_t end = ((uintptr_t)address + size + PORT_CHECKS_PAGE - 1) & ~(uintptr_t)(PORT_CHECKS_PAGE - 1);
-	if (port_checks_pool_mode != 0 || port_checks_cache_mode != 0)
+	if (port_checks_pool_mode != 0 || port_checks_cache_mode != 0 || port_checks_heap_mode != 0 ||
+		port_checks_level_mode != 0)
 		port_checks_handed(start, end - start);
 	port_checks_real_new_owner(address, size, protection);
 }

@@ -61,7 +61,8 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 			(g_46eeb8[type]->mask & g_4ee4ec) == g_4ee4ec &&
 			(g_557c40[type >> 5] & (1 << (type & 31))) && child->state == 0 &&
 #if GAME_BUILD
-			/* the slot's whole address, as retail pushes it (0x1b2f42): some evaluators fill in the slot it points at */
+			/* the slot's whole address, as retail pushes it (0x1b2f42): some evaluators fill in the slot it points at, and
+			   a compiler that passes a bool as a byte would cut it short */
 			g_46eeb8[type]->evaluate_argument(actor_index, child, active) == g_46fbe8)
 #else
 			g_46eeb8[type]->evaluate(actor_index, child, *(bool *)&active) == g_46fbe8)

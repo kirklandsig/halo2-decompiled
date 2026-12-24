@@ -5,7 +5,8 @@ in the port than on the console, each from the game's own file at both build
 levels: -O0, as port/link.py builds the game by default, and -O2 with
 the flags of the player's build (link.py's --game-opt 2).
 
-    python3 port/compat/console_results_test.py
+    python3 port/compat/console_results_test.py            every part
+    python3 port/compat/console_results_test.py 32 35      these parts only
 
 Needs clang with a 32-bit host C library. The game's functions a test does not
 call are left without an address, so only the test's own file is compiled.
@@ -30,9 +31,14 @@ TESTS = ((1, "the sound driver's fixed point"), (2, "the camera shake"), (3, "ra
          (23, "a second body's step"), (24, "a third body's step"), (25, "a unit's limits"),
          (26, "the nearest points of two edges"), (27, "a triangle against an edge"),
          (29, "an actor's choice of a squad"), (30, "the root of a sum of products"),
-         (31, "a path round an obstacle"), (32, "a script's truth value"),
+         (31, "a path round an obstacle"), (32, "a script function's result"),
          (33, "a rotation's product"), (34, "a rotation set from a matrix"),
-         (35, "a body's speed from its surfaces"))
+         (35, "a body's speed from its surfaces"), (36, "a power of two"))
+
+
+# A part's second object, compiled alone: a game file its functions hand their results to (32), the
+# library functions it must be seen to call (36).
+SECOND = {32: 132, 36: 136}
 
 
 def load(name, path):
@@ -57,18 +63,23 @@ def main():
     os.chdir(ROOT)
     probe, link = load("probe", "port/probe.py"), load("link", "port/link.py")
     levels = (("-O0", ["-O0"]), ("-O2, the player's", ["-O2"] + link.GAME_OPT_FLAGS["clang"]))
+    only = [int(a) for a in sys.argv[1:]]
+    tests = [t for t in TESTS if not only or t[0] in only]
     failed = 0
     with tempfile.TemporaryDirectory() as folder:
-        for number, what in TESTS:
+        for number, what in tests:
             for level, flags in levels:
                 stem = "%s/%d%s" % (folder, number, level[1:3])
-                build = game_command(probe, "port/compat/console_results_test.cpp", folder) + flags + \
-                    ["-DPORT_RESULT_TEST=%d" % number, "-c", "-o", stem + ".o"]
+                objects, builds = [], []
+                for part in [number] + ([SECOND[number]] if number in SECOND else []):
+                    objects.append("%s-%d.o" % (stem, part))
+                    builds.append(game_command(probe, "port/compat/console_results_test.cpp", folder) + flags +
+                                  ["-DPORT_RESULT_TEST=%d" % part, "-c", "-o", objects[-1]])
                 # The linker cuts a name at its "@", so two classes' functions of one name look like
                 # one twice defined; no test calls such a function.
                 join = ["clang", "--target=i686-linux-gnu", "-no-pie", "-Wl,--unresolved-symbols=ignore-all",
-                        "-Wl,-z,muldefs", stem + ".o", "-o", stem, "-lm"]
-                for command in (build, join, [stem]):
+                        "-Wl,-z,muldefs"] + objects + ["-o", stem, "-lm"]
+                for command in builds + [join, [stem]]:
                     p = subprocess.run(command, capture_output=True, text=True, errors="replace")
                     if p.returncode:
                         break
@@ -76,7 +87,7 @@ def main():
                 for line in (p.stdout + p.stderr[-2000:]).strip().splitlines():
                     print("    " + line)
                 failed += p.returncode != 0
-    print("console results: %d of %d runs pass" % (2 * len(TESTS) - failed, 2 * len(TESTS)))
+    print("console results: %d of %d runs pass" % (2 * len(tests) - failed, 2 * len(tests)))
     return 1 if failed else 0
 
 

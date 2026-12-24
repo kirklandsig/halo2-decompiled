@@ -43,7 +43,7 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.append(os.path.join(ROOT, "port"))
 import test_settings  # noqa: E402  (port/test_settings.py)
 PARTS = ("searches", "noise", "damage", "member")
-HEADER = 52                             # PORT_NET_FRAME_SIZE (online_host.h)
+HEADER = 60                             # PORT_NET_FRAME_SIZE (online_host.h)
 PLAIN, SECURE = 1, 2                    # its kinds
 QUERY, ANSWER = 2, 3                    # the game's message types: a search and a host's answer
 GAME_PORTS = (1000, 1001, 1002, 1005, 1006)
@@ -67,6 +67,11 @@ def message_type(datagram):
     if len(datagram) <= HEADER + 1:
         return -1
     return ((datagram[HEADER] >> 1) | (datagram[HEADER + 1] << 7)) & 0xff
+
+
+def once_more(datagram):
+    """The same datagram as one the receiver has not had: a new number in its header (online_native.cpp drops a repeat)."""
+    return datagram[:8] + random.randbytes(4) + datagram[12:]
 
 
 def start(program, work, role, words, base, others):
@@ -138,7 +143,7 @@ def searches(program, work, args):
 
     def answers(payload, seconds=1.0):
         heard(0.05)
-        s.sendto(search[:HEADER] + payload, ("127.0.0.1", HOST + 1001))
+        s.sendto(once_more(search[:HEADER]) + payload, ("127.0.0.1", HOST + 1001))
         return sum(len(d) for d in heard(seconds) if message_type(d) == ANSWER)
 
     good = True
@@ -158,7 +163,7 @@ def searches(program, work, args):
     sent = total = 0
     began = time.time()
     while time.time() - began < 3:
-        s.sendto(search[:HEADER] + payload, ("127.0.0.1", HOST + 1001))
+        s.sendto(once_more(search[:HEADER]) + payload, ("127.0.0.1", HOST + 1001))
         sent += 1
         total += sum(len(d) for d in heard(0.02) if message_type(d) == ANSWER)
     print("  %d searches in each datagram, %d datagrams in 3 s (%.0f KB a second): %.0f KB of answers a second"
@@ -174,9 +179,9 @@ def searches(program, work, args):
 
 def damaged(datagram, inside):
     """One damaged copy of a datagram; its header stays the sender's own unless inside is false."""
-    d = bytearray(datagram)
+    d = bytearray(once_more(datagram) if random.random() < 0.8 else datagram)
     if not inside:                       # its own address, or a made-up one
-        d[8:12] = d[18:22] = bytes((127, 0, 0, 9)) if random.random() < 0.7 else random.randbytes(4)
+        d[16:20] = d[26:30] = bytes((127, 0, 0, 9)) if random.random() < 0.7 else random.randbytes(4)
     how = random.randrange(8)
     if how == 0:
         d = d[:random.randrange(len(d))]
@@ -218,7 +223,7 @@ def pair(program, work, args, part):
                 continue
             source, port = struct.unpack(">HH", frame[34:38])
             datagram = frame[42:]
-            if datagram[:4] != b"port" or source == own_port or port not in places:
+            if datagram[:4] != b"por2" or source == own_port or port not in places:
                 continue
             seen += 1
             kind = (port, datagram[4], len(datagram) // 64)

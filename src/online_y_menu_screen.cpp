@@ -4,9 +4,6 @@
    messages */
 
 #include "unknown_11c920.h"
-#if GAME_BUILD
-#include "unknown_234c64.h"
-#endif
 #include <xtl.h>
 #include <xonline.h>
 #include <stddef.h>
@@ -58,7 +55,7 @@ struct s_player_slot_messages_view
 };
 typedef char assert_player_slot_messages_changed[(offsetof(s_player_slot_messages_view, messages_changed) == 0x46d) ? 1 : -1];
 
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern char g_54d5a8;
 #endif
 

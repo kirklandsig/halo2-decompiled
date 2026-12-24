@@ -64,8 +64,81 @@
                              device's or not whole, and bytes asked for on the
                              thread that draws, are reported. A line CODE has
                              the pipelines compiled and those found
+       WATCH_SHADERS=folder  each shader given to the device is a file there,
+                             named by its number, for a checker of shaders
+       WATCH_LEAST=1         a card with no more than every card must have by
+                             the specification's tables: its limits at their
+                             least, no feature and no extension, the formats'
+                             uses the tables promise. What the backend asks
+                             past that is reported, and every count of a
+                             query's pixels, which is exact only by a feature
+       WATCH_FAMILIES=a[,b]  its queue families: draws (no compute), both
        WATCH_IMAGES_ANY=1    with WATCH_KINDS: an image may lie in the
                              processor's memory too, as most cards allow
+       WATCH_CARD=name       a made-up card that answers as the usual cards
+                             of the three big makers do on Windows, by what
+                             is publicly listed of their drivers' limits,
+                             features, formats, kinds of memory and queue
+                             families, as remembered (card_named, below).
+                             They are called by their makers' colours:
+                               green  a card of its own; a kind of memory
+                                      with no property comes first, images
+                                      lie in the card's own memory alone,
+                                      three queue families, no 16-bit depth
+                                      with a stencil
+                               red    a card of its own; no 24-bit depth at
+                                      all, 128 bytes of push constants,
+                                      images in any kind of memory
+                               blue   a card in the processor; every kind
+                                      of memory is the card's own and seen
+                                      by the processor, one queue family, 8
+                                      sets bound, 116 parts into a pixel
+                                      shader, no 64-bit floats
+                             None of the three reads the target in the order
+                             pixels are drawn (the extension is hidden); a
+                             feature or extension asked of one that it has
+                             not makes vkCreateDevice fail as a driver's
+                             does. The host's own device draws behind them,
+                             so a limit is never more than the host's own
+       WATCH_STALE=1         one more kind of memory, before every other the
+                             processor sees: written through the cache and
+                             not coherent. What the processor writes there
+                             reaches the card only by
+                             vkFlushMappedMemoryRanges, and what the card
+                             writes reaches the processor only by
+                             vkInvalidateMappedMemoryRanges; a read without
+                             the one or a piece let go without the other is
+                             reported
+   Whatever card is played, these rules of the specification are held too
+   (each reported once a kind, as the rest):
+   - an object named after it was destroyed, also where its name was given
+     to a newer one (each object has a number of its own): a pipeline, a
+     pass, a framebuffer, a view, an image, a buffer, a sampler, a set, a
+     fence, a command buffer, a piece of memory under an image or a buffer.
+     A call that names one is not passed on to the host's driver;
+   - an image's content: read (copied out of, or by a shader) when nothing
+     was written to it, or after a change of layout from none gave it up;
+   - a barrier of a part of an image (layouts are kept for the whole), of
+     one part alone of a depth and stencil image, to no layout, to a layout
+     the image's uses do not allow, or with an access its stages never make;
+     a copy of both parts of a depth and stencil image in one region;
+   - a format's uses: an image, an attachment, a blend, a filtered read or a
+     scaled copy of a format that the card says cannot do it;
+   - features and extensions: a shader's capability, a pipeline's state, a
+     sampler's anisotropy, an exact pixel count or a pass's ordered read
+     that the device was not opened with;
+   - memory: a piece mapped twice or past its end, a buffer or an image put
+     where its requirements do not allow (the kind, the alignment, the
+     size), twice, or an image and a buffer nearer to each other in one
+     piece than the card's granularity; a buffer or image used with none;
+   - counts: samplers and allocations past the card's own, sets and push
+     constants past a pipeline layout's, a set layout's bindings past a
+     stage's, a compute group past 128 invocations, a query past its pool,
+     a set past the room its pool was made with (the software driver gives
+     it; a card says the pool is out of memory, which is what is given back),
+     a pipeline's corners past 16 buffers and 16 parts of them, a range of
+     memory that is not coherent off a card's pieces of 256 bytes;
+   - a command buffer given while its last commands are out, or never ended.
    The program can ask of it while it runs (watch_ask) and have calls fail
    from then on (watch_fail); a thread still inside the driver when the
    program ends is reported (these four from lane 15's reading, its round
@@ -105,17 +178,39 @@ PORT_VULKAN_CALLS(X)
 #undef X
 static VkResult (*r_version)(uint32_t *);
 static void (*r_props2)(VkPhysicalDevice, port_vk_physical_device_properties2 *);
+/* the two calls for memory that is not coherent, which the backend never
+   makes (it takes coherent memory alone); a program that does finds them here */
+typedef struct { uint32_t sType; const void *pNext; VkDeviceMemory memory; VkDeviceSize offset, size; } mapped_range;
+static VkResult (*r_flush)(VkDevice, uint32_t, const mapped_range *), (*r_invalidate)(VkDevice, uint32_t, const mapped_range *);
 
 static pthread_mutex_t lock = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 static pthread_mutex_t commands_lock = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 static int no_loader;
 static int o_lazy, o_kinds, o_fill, o_float, o_noorder, o_hollow;
+static int o_least;                    /* WATCH_LEAST */
+static int family_computes[16], family_open;   /* WATCH_FAMILIES */
+/* WATCH_CARD: the made-up card played, and WATCH_STALE */
+enum { NO_CARD, GREEN, RED, BLUE };
+static int card, o_stale;
+static char const *families_played;    /* WATCH_FAMILIES, or the card's own */
+/* the kinds of memory played (WATCH_KINDS, WATCH_CARD, WATCH_STALE): each
+   one's properties and heap, and which of them an image and a buffer may lie
+   in. All of them are the host's own first kind underneath */
+static struct { VkFlags flags; uint32_t heap; } kinds[8];
+static uint32_t kind_count, heap_count, image_kinds, buffer_kinds;
+static double heap_mb[4], heap_live[4];        /* a heap's room where it has its own (0: the host's), and what is live there */
+/* the features and the extension the open device was asked for, and the
+   last device's (the backend also opens one only to see whether it opens) */
+static VkBool32 enabled[PORT_VK_FEATURE_WORDS], made_enabled[PORT_VK_FEATURE_WORDS];
+static int ordered, made_ordered;      /* the ordered read of the target */
+static uint32_t asked_version = VK_API_VERSION_1_0;    /* of the instance */
+static unsigned long serials, samplers_live;
 static double o_mb, o_seen;
 static uint32_t o_layers;
 static struct { char name[64]; long first, count; int result; long seen; } fails[8];
 static int fail_count;
 static unsigned long hits, max_live, live, total_allocs, submits_n;
-static double live_mb, max_mb, live_seen;
+static double live_mb, max_mb;
 static long seen_buffers;            /* buffers put into the fourth kind of memory */
 
 /* WATCH_CODE: the pipelines compiled and those whose code was there; the bytes
@@ -240,6 +335,92 @@ static long lost_at(char const *setting)
 }
 #define LOST() do { if (is_lost) { hits++; return VK_ERROR_DEVICE_LOST; } } while (0)
 
+/* WATCH_CARD: the made-up cards. What each says is what public lists of the
+   makers' Windows drivers show for their usual cards (limits, features,
+   formats, kinds of memory, queue families); nothing here was read off a
+   card. Their vendor numbers are the makers' own, so that whatever tells
+   cards apart by them does so here */
+static struct
+{
+	char const *word, *name;
+	uint32_t vendor, device, type;
+	char const *families;
+} const made_cards[] = {
+	{ NULL, NULL, 0, 0, 0, NULL },
+	{ "green", "watch green", 0x10de, 0x2484, 2, "both,copies,computes" },
+	{ "red", "watch red", 0x1002, 0x73bf, 2, "both,computes,copies" },
+	{ "blue", "watch blue", 0x8086, 0x9a49, 1, "both" },
+};
+static int card_named(char const *v)
+{
+	int k;
+	for (k = 1; v && k < 4; k++)
+		if (!strcmp(v, made_cards[k].word))
+			return k;
+	if (v && *v)
+		fprintf(stderr, "vulkan_watch: WATCH_CARD is green, red or blue\n");
+	return NO_CARD;
+}
+static void kind_add(VkFlags flags, uint32_t heap)
+{
+	kinds[kind_count].flags = flags;
+	kinds[kind_count++].heap = heap;
+	if (heap >= heap_count)
+		heap_count = heap + 1;
+}
+/* the kinds played. 1: the card's own; 2: the processor sees it; 4: what it
+   writes is there for the card at once (coherent); 8: read quickly (cached) */
+static void kinds_set(void)
+{
+	uint32_t k, stale = 0;
+	kind_count = heap_count = 0;
+	if (card == GREEN)
+	{
+		/* a kind with no property comes first; a window of 256 MB of the
+		   card's memory that the processor writes */
+		kind_add(0, 1), kind_add(1, 0), kind_add(6, 1), kind_add(0xe, 1), kind_add(7, 2);
+		heap_mb[2] = 256;
+	}
+	else if (card == RED)
+	{
+		kind_add(1, 0), kind_add(6, 1), kind_add(7, 2), kind_add(0xe, 1);
+		heap_mb[2] = 256;
+	}
+	else if (card == BLUE)
+		kind_add(1, 0), kind_add(7, 0), kind_add(0xf, 0);
+	else if (o_kinds || o_stale)
+	{
+		kind_add(1, 0), kind_add(6, 1), kind_add(0xe, 1);
+		if (o_seen)
+		{
+			kind_add(7, 2);
+			heap_mb[2] = o_seen;
+		}
+	}
+	if (o_stale)
+	{
+		/* before the first kind the processor sees */
+		while (stale < kind_count && !(kinds[stale].flags & 2))
+			stale++;
+		memmove(&kinds[stale + 1], &kinds[stale], (kind_count - stale) * sizeof(kinds[0]));
+		kinds[stale].flags = 0xa;
+		kinds[stale].heap = heap_count > 1 ? 1 : 0;
+		kind_count++;
+	}
+	image_kinds = buffer_kinds = 0;
+	for (k = 0; k < kind_count; k++)
+	{
+		int const own = kinds[k].flags == 1;
+		buffer_kinds |= 1u << k;
+		/* an image: in the card's own memory; on the red and the blue card,
+		   and with WATCH_IMAGES_ANY, in any that is coherent too */
+		if (own || ((card == RED || card == BLUE || (!card && getenv("WATCH_IMAGES_ANY") && kinds[k].flags == 6)) &&
+			(kinds[k].flags & 4)))
+			image_kinds |= 1u << k;
+	}
+}
+static VkFlags kind_flags(uint32_t k) { return kind_count && k < kind_count ? kinds[k].flags : 0xf; }
+
 __attribute__((constructor)) static void start(void)
 {
 	/* the host's own loader, where hosts keep a 32-bit program's (by its
@@ -266,6 +447,8 @@ __attribute__((constructor)) static void start(void)
 #undef X
 	r_version = (VkResult (*)(uint32_t *))dlsym(l, "vkEnumerateInstanceVersion");
 	r_props2 = (void (*)(VkPhysicalDevice, port_vk_physical_device_properties2 *))dlsym(l, "vkGetPhysicalDeviceProperties2");
+	*(void **)&r_flush = dlsym(l, "vkFlushMappedMemoryRanges");
+	*(void **)&r_invalidate = dlsym(l, "vkInvalidateMappedMemoryRanges");
 	o_lazy = getenv("WATCH_LAZY") != NULL;
 	o_kinds = getenv("WATCH_KINDS") != NULL;
 	o_fill = getenv("WATCH_FILL") != NULL;
@@ -274,7 +457,12 @@ __attribute__((constructor)) static void start(void)
 	o_mb = getenv("WATCH_MB") ? atof(getenv("WATCH_MB")) : 0;
 	o_hollow = getenv("WATCH_HOLLOW") != NULL;
 	o_seen = getenv("WATCH_SEEN") ? atof(getenv("WATCH_SEEN")) : 0;
+	o_least = getenv("WATCH_LEAST") != NULL;
 	o_layers = getenv("WATCH_LAYERS") ? (uint32_t)atol(getenv("WATCH_LAYERS")) : 0;
+	card = card_named(getenv("WATCH_CARD"));
+	o_stale = getenv("WATCH_STALE") != NULL;
+	kinds_set();
+	families_played = getenv("WATCH_FAMILIES") ? getenv("WATCH_FAMILIES") : card ? made_cards[card].families : NULL;
 	v = getenv("WATCH_FAIL");
 	while (v && *v && fail_count < 8)
 	{
@@ -291,9 +479,12 @@ __attribute__((constructor)) static void start(void)
 __attribute__((destructor)) static void finish(void);
 
 /* ---- objects ---- */
-enum { IMAGE = 1, VIEW, BUFFER, MEMORY, FRAMEBUFFER, PASS, PIPELINE, SET, POOL, MODULE, FENCE, COMMANDS, QUERIES, SAMPLER, CODE };
+enum { IMAGE = 1, VIEW, BUFFER, MEMORY, FRAMEBUFFER, PASS, PIPELINE, SET, POOL, MODULE, FENCE, COMMANDS, QUERIES, SAMPLER, CODE,
+	LAYOUT };
 static char const *const kind_names[] = { "", "image", "view", "buffer", "memory", "framebuffer", "pass", "pipeline", "set", "set pool",
-	"module", "fence", "command buffer", "query pool", "sampler", "cache object" };
+	"module", "fence", "command buffer", "query pool", "sampler", "cache object", "set layout" };
+/* "a" or "an" before a kind's name */
+#define A_KIND(kind) ((kind) == IMAGE ? "an" : "a")
 
 struct access
 {
@@ -303,7 +494,7 @@ struct access
 	uint64_t start, end;
 	char what[40];
 };
-struct slot { uint32_t type; uint64_t view, buffer, offset, range; uint32_t layout; };
+struct slot { uint32_t type; uint64_t view, buffer, offset, range; uint32_t layout; uint64_t sampler; unsigned long serial, sampler_serial; };
 struct object
 {
 	struct object *next;
@@ -311,6 +502,15 @@ struct object
 	int kind;
 	uint64_t handle;
 	unsigned long used;          /* the last submission that uses it */
+	/* its own number: a name (the handle) may be given to a newer object once
+	   this one is destroyed, and what still means this one is then found out */
+	unsigned long serial, memory_serial, of_serial, view_serials[3];
+	int written;                 /* an image: something was written to it, and no change of layout gave it up since */
+	uint32_t flags, kinds_allowed;
+	uint64_t alignment, needed, bound_at;          /* an image's or a buffer's requirements, and where it lies in its piece */
+	int mapped, card_wrote, linear, bound_images, bound_buffers;
+	unsigned long flushed;       /* the submission being recorded when the piece was last flushed */
+	int heap_counted;            /* a piece of memory: the heap its megabytes count in, plus one */
 	/* images and buffers */
 	struct access *list;
 	int count, room;
@@ -335,6 +535,10 @@ struct object
 	int blends, depth_test;
 	struct slot slots[8];
 	uint64_t pool;
+	/* a set layout: its descriptors by type (the specification's 11); a
+	   set: those of its layout; a pool: the most it was made for and those
+	   its sets have now, the sets themselves counted at 11 */
+	uint32_t held[12], held_most[12];
 	/* fences, command buffers */
 	unsigned long submission;
 	int pending;
@@ -358,6 +562,7 @@ static struct object *make(int kind, uint64_t handle)
 	struct object *o = calloc(1, sizeof(*o));
 	o->kind = kind;
 	o->handle = handle;
+	o->serial = ++serials;
 	o->next = table[at];
 	table[at] = o;
 	if (kind == IMAGE || kind == BUFFER)
@@ -373,6 +578,7 @@ static struct object *make(int kind, uint64_t handle)
 static unsigned long recording = 1, finished;
 static int held_count;               /* WATCH_LAZY's submissions held back */
 static void use(struct object *o) { if (o) o->used = recording; }
+static void unbind(struct object *o);
 static void drop(int kind, uint64_t handle)
 {
 	struct object **at = &table[slot_of(kind, handle)], *o;
@@ -389,6 +595,7 @@ static void drop(int kind, uint64_t handle)
 	}
 	if (o->used > finished)
 		report("%s destroyed while %s use it", kind_names[kind], o->used == recording ? "commands being recorded" : "commands not finished");
+	unbind(o);
 	*at = o->next;
 	if (kind == IMAGE || kind == BUFFER)
 	{
@@ -402,6 +609,90 @@ static void drop(int kind, uint64_t handle)
 	free(o->list);
 	free(o->query);
 	free(o);
+}
+
+/* ---- objects that are gone, features, formats ---- */
+
+static VkDevice open_device;         /* the one that a queue was asked of */
+
+/* a call names an object: 1 when it is there (or no object is named); else
+   reported, and the caller does not pass the call on: the host's driver
+   would read memory it has given back */
+static int there(int kind, uint64_t handle, char const *what)
+{
+	if (!handle || find(kind, handle))
+		return 1;
+	report("%s: %s %s that is gone", what, A_KIND(kind), kind_names[kind]);
+	return 0;
+}
+/* the same for one that an older object named: its own number must be the
+   one kept when it was named */
+static struct object *still(int kind, uint64_t handle, unsigned long serial)
+{
+	struct object *o = find(kind, handle);
+	return o && o->serial == serial ? o : NULL;
+}
+/* an image or a buffer is used by a command: it lies in a piece of memory,
+   and that piece is the one it was put in */
+static void lies(struct object *o)
+{
+	if (!o || (o->kind != IMAGE && o->kind != BUFFER))
+		return;
+	if (!o->memory)
+		report("%s %s used that lies in no memory", A_KIND(o->kind), kind_names[o->kind]);
+	else if (!still(MEMORY, o->memory, o->memory_serial))
+		report("%s %s used whose memory is gone", A_KIND(o->kind), kind_names[o->kind]);
+}
+
+/* a feature of the specification's list, by its place there, was asked for
+   when the device was opened: what uses one that was not is undefined on a
+   card, whatever the host's own driver makes of it */
+enum { F_CUBE_ARRAY = 2, F_GEOMETRY = 4, F_TESSELLATION = 5, F_SAMPLE_SHADING = 6, F_DUAL_BLEND = 7, F_LOGIC = 8,
+	F_CLAMP = 11, F_BIAS_CLAMP = 12, F_NOT_SOLID = 13, F_BOUNDS = 14, F_WIDE = 15, F_ALPHA_ONE = 17, F_VIEWPORTS = 18,
+	F_ANISOTROPY = 19, F_PRECISE = 23, F_VERTEX_STORES = 25, F_FRAGMENT_STORES = 26, F_GATHER = 28, F_MORE_FORMATS = 29,
+	F_CLIP = 37, F_CULL = 38, F_FLOAT64 = 39, F_INT64 = 40, F_INT16 = 41 };
+static void needs(int feature, char const *what)
+{
+	if (open_device && !enabled[feature])
+		report("%s, a feature the device was not opened with (%d of the list)", what, feature);
+}
+
+/* a format's uses, as the card played says them (vkGetPhysicalDeviceFormatProperties, below) */
+static VkFlags format_uses(uint32_t format, int linear);
+
+/* the accesses a barrier's or a dependency's stages can make (the
+   specification's table of supported access types) */
+static uint32_t accesses_of(uint32_t stages)
+{
+	uint32_t a = 0x18000;                            /* MEMORY_READ, MEMORY_WRITE: any stage */
+	if (stages & 0x10000)
+		return 0x1ffff;
+	if (stages & 0x8000)
+		stages |= 0x7fe;
+	if (stages & 0x2)
+		a |= 0x1;
+	if (stages & 0x4)
+		a |= 0x6;
+	if (stages & (0x8 | 0x10 | 0x20 | 0x40 | 0x80 | 0x800))
+		a |= 0x8 | 0x20 | 0x40;
+	if (stages & 0x80)
+		a |= 0x10;
+	if (stages & 0x300)
+		a |= 0x200 | 0x400;
+	if (stages & 0x400)
+		a |= 0x80 | 0x100;
+	if (stages & 0x1000)
+		a |= 0x800 | 0x1000;
+	if (stages & 0x4000)
+		a |= 0x2000 | 0x4000;
+	return a;
+}
+static void accesses_fit(uint32_t stages, uint32_t access, char const *what)
+{
+	if (!stages)
+		report("%s names no stage", what);
+	else if (access & ~accesses_of(stages))
+		report("%s names an access its stages never make (%x of stages %x)", what, access & ~accesses_of(stages), stages);
 }
 
 /* ---- the order of reads and writes ---- */
@@ -493,8 +784,22 @@ static void touch(struct object *o, uint32_t stage, uint32_t access, int write, 
 	if (!o)
 		return;
 	use(o);
+	lies(o);
 	if (o->memory)
 		use(find(MEMORY, o->memory));
+	if (write)
+		o->written = 1;
+	if (kind_count && o->kind == BUFFER && o->memory && stage != 0x4000)
+	{
+		struct object *k = find(MEMORY, o->memory);
+		if (k && (kind_flags(k->memory_kind) & 6) == 2)
+		{
+			if (write)
+				k->card_wrote = 1;
+			else if (k->mapped && k->flushed != recording)
+				report("the card reads memory that is not coherent, and what the processor wrote there was not flushed");
+		}
+	}
 	for (i = 0; i < o->count; i++)
 	{
 		struct access *a = &o->list[i];
@@ -618,6 +923,22 @@ static void leave_commands(void) { pthread_mutex_unlock(&lock); pthread_mutex_un
 static struct { struct object *pipeline, *set; int state, set_dead; } now;
 enum { S_VIEWPORT = 1, S_SCISSOR = 2, S_BLEND = 4, S_COMPARE = 8, S_WRITE = 16, S_REFERENCE = 32, S_PIPELINE = 64, S_SET = 128 };
 static struct object *compute_pipeline, *compute_set;
+/* an object goes: the command buffer's state does not name it any more (a
+   draw after it finds its pipeline never set) */
+static void unbind(struct object *o)
+{
+	if (now.pipeline == o)
+	{
+		now.pipeline = NULL;
+		now.state &= ~S_PIPELINE;
+	}
+	if (compute_pipeline == o)
+		compute_pipeline = NULL;
+	if (pass_now == o)
+		pass_now = NULL;
+	if (frame_now == o)
+		frame_now = NULL;
+}
 
 #define EXPORT __attribute__((visibility("default")))
 EXPORT VkResult vkEnumerateInstanceVersion(uint32_t *v)
@@ -643,6 +964,7 @@ EXPORT VkResult vkCreateInstance(const VkInstanceCreateInfo *i, const void *a, V
 	FAIL(vkCreateInstance);
 	if (no_loader)
 		return -9;
+	asked_version = i->pApplicationInfo && i->pApplicationInfo->apiVersion ? i->pApplicationInfo->apiVersion : VK_API_VERSION_1_0;
 	if (gone)
 	{
 		gone--;
@@ -704,6 +1026,13 @@ static void cards_go(VkInstance i)
 static void as_card(VkPhysicalDevice d, port_vk_physical_device_properties *p)
 {
 	struct card *c = card_of(d);
+	if (card && !c)
+	{
+		p->deviceType = made_cards[card].type;
+		p->vendorID = made_cards[card].vendor;
+		p->deviceID = made_cards[card].device;
+		snprintf(p->deviceName, 64, "%s", made_cards[card].name);
+	}
 	if (!c)
 		return;
 	p->deviceType = c->type;
@@ -755,45 +1084,180 @@ EXPORT VkResult vkEnumerateDeviceExtensionProperties(VkPhysicalDevice d, const c
 {
 	VkResult r = r_vkEnumerateDeviceExtensionProperties(REAL(d), l, n, p);
 	uint32_t i;
-	for (i = 0; o_noorder && p && i < *n; i++)
+	for (i = 0; (o_noorder || o_least || card) && p && i < *n; i++)
 		if (strstr(p[i].extensionName, "rasterization_order_attachment"))
 			strcpy(p[i].extensionName, "VK_hidden");
 	return r;
+}
+static port_vk_limits_start own_limits;      /* the device's, as it last said them */
+/* WATCH_LEAST: the limits the specification's table promises, for those the
+   backend could come near */
+static void least_limits(port_vk_limits_start *l)
+{
+#define AT_MOST(name, n) if (l->name > (n)) l->name = (n)
+#define AT_LEAST(name, n) if (l->name < (n)) l->name = (n)
+	int k;
+	AT_MOST(maxImageDimension2D, 4096);
+	AT_MOST(maxImageDimension3D, 256);
+	AT_MOST(maxImageDimensionCube, 4096);
+	AT_MOST(maxImageArrayLayers, 256);
+	AT_MOST(maxUniformBufferRange, 16384);
+	AT_MOST(maxStorageBufferRange, 1u << 27);
+	AT_MOST(maxPushConstantsSize, 128);
+	AT_MOST(maxMemoryAllocationCount, 4096);
+	AT_MOST(maxSamplerAllocationCount, 4000);
+	AT_LEAST(bufferImageGranularity, 131072);
+	AT_MOST(maxBoundDescriptorSets, 4);
+	AT_MOST(maxPerStageDescriptorSamplers, 16);
+	AT_MOST(maxPerStageDescriptorUniformBuffers, 12);
+	AT_MOST(maxPerStageDescriptorStorageBuffers, 4);
+	AT_MOST(maxPerStageDescriptorSampledImages, 16);
+	AT_MOST(maxPerStageDescriptorInputAttachments, 4);
+	AT_MOST(maxPerStageResources, 128);
+	AT_MOST(maxDescriptorSetInputAttachments, 4);
+	AT_MOST(maxVertexInputAttributes, 16);
+	AT_MOST(maxVertexInputBindings, 16);
+	AT_MOST(maxVertexInputAttributeOffset, 2047);
+	AT_MOST(maxVertexInputBindingStride, 2048);
+	AT_MOST(maxVertexOutputComponents, 64);
+	AT_MOST(maxFragmentInputComponents, 64);
+	AT_MOST(maxFragmentCombinedOutputResources, 4);
+	AT_MOST(maxComputeWorkGroupInvocations, 128);
+	AT_MOST(maxComputeWorkGroupSize[0], 128);
+	for (k = 0; k < 3; k++)
+		AT_MOST(maxComputeWorkGroupCount[k], 65535);
+	AT_MOST(subPixelPrecisionBits, 4);
+	AT_MOST(maxSamplerLodBias, 2.0f);
+	AT_MOST(maxSamplerAnisotropy, 1.0f);
+	AT_MOST(maxViewportDimensions[0], 4096);
+	AT_MOST(maxViewportDimensions[1], 4096);
+	AT_LEAST(viewportBoundsRange[0], -8192.0f);
+	AT_MOST(viewportBoundsRange[1], 8191.0f);
+	AT_LEAST(minUniformBufferOffsetAlignment, 256);
+	AT_LEAST(minStorageBufferOffsetAlignment, 256);
+	AT_MOST(maxFramebufferWidth, 4096);
+	AT_MOST(maxFramebufferHeight, 4096);
+#undef AT_MOST
+#undef AT_LEAST
+}
+/* WATCH_CARD: the limits a made-up card says, where the host's own device
+   says more (or, for an alignment, less) */
+static void card_limits(port_vk_limits_start *l)
+{
+#define AT_MOST(name, n) if (l->name > (n)) l->name = (n)
+#define AT_LEAST(name, n) if (l->name < (n)) l->name = (n)
+	AT_MOST(maxImageArrayLayers, 2048);
+	AT_MOST(maxMemoryAllocationCount, 4096);
+	AT_MOST(maxVertexOutputComponents, 128);
+	AT_MOST(subPixelPrecisionBits, 8);
+	AT_MOST(maxSamplerAnisotropy, 16.0f);
+	AT_MOST(maxComputeWorkGroupInvocations, 1024);
+	AT_MOST(maxComputeWorkGroupSize[0], 1024);
+	if (card == GREEN)
+	{
+		AT_MOST(maxImageDimension2D, 32768);
+		AT_MOST(maxUniformBufferRange, 65536);
+		AT_MOST(maxPushConstantsSize, 256);
+		AT_MOST(maxSamplerAllocationCount, 4000);
+		AT_LEAST(bufferImageGranularity, 1024);
+		AT_MOST(maxBoundDescriptorSets, 32);
+		AT_MOST(maxFragmentInputComponents, 128);
+		AT_MOST(maxViewportDimensions[0], 32768);
+		AT_MOST(maxViewportDimensions[1], 32768);
+		AT_LEAST(minUniformBufferOffsetAlignment, 64);
+		AT_LEAST(minStorageBufferOffsetAlignment, 16);
+		AT_MOST(maxFramebufferWidth, 32768);
+		AT_MOST(maxFramebufferHeight, 32768);
+	}
+	else
+	{
+		AT_MOST(maxImageDimension2D, 16384);
+		AT_MOST(maxViewportDimensions[0], 16384);
+		AT_MOST(maxViewportDimensions[1], 16384);
+		AT_MOST(maxFramebufferWidth, 16384);
+		AT_MOST(maxFramebufferHeight, 16384);
+	}
+	if (card == RED)
+	{
+		AT_MOST(maxPushConstantsSize, 128);
+		AT_MOST(maxBoundDescriptorSets, 32);
+		AT_MOST(maxFragmentInputComponents, 128);
+		AT_LEAST(minUniformBufferOffsetAlignment, 16);
+		AT_LEAST(minStorageBufferOffsetAlignment, 4);
+	}
+	if (card == BLUE)
+	{
+		AT_MOST(maxPushConstantsSize, 256);
+		AT_MOST(maxSamplerAllocationCount, 4000);
+		AT_MOST(maxBoundDescriptorSets, 8);
+		AT_MOST(maxFragmentInputComponents, 116);
+		AT_LEAST(minUniformBufferOffsetAlignment, 64);
+		AT_LEAST(minStorageBufferOffsetAlignment, 64);
+	}
+#undef AT_MOST
+#undef AT_LEAST
 }
 EXPORT void vkGetPhysicalDeviceProperties(VkPhysicalDevice d, port_vk_physical_device_properties *p)
 {
 	r_vkGetPhysicalDeviceProperties(REAL(d), p);
 	as_card(d, p);
+	if (card)
+		card_limits(&p->rest.limits);
+	if (o_least)
+		least_limits(&p->rest.limits);
+	own_limits = p->rest.limits;
 	if (o_layers)
 		p->rest.limits.maxImageArrayLayers = o_layers;
 }
 EXPORT void vkGetPhysicalDeviceQueueFamilyProperties(VkPhysicalDevice d, uint32_t *n, VkQueueFamilyProperties *p)
 {
-	r_vkGetPhysicalDeviceQueueFamilyProperties(REAL(d), n, p);
+	/* (WATCH_FAMILIES, or a made-up card's own: so many, each of them the
+	   host's own first. A word says what a family's queues run: both (draws
+	   and compute shaders), draws, computes, copies) */
+	char const *v = families_played;
+	VkQueueFamilyProperties own[16];
+	uint32_t room = *n, k = 0;
+	if (!v)
+	{
+		r_vkGetPhysicalDeviceQueueFamilyProperties(REAL(d), n, p);
+		return;
+	}
+	*n = 16;
+	r_vkGetPhysicalDeviceQueueFamilyProperties(REAL(d), n, own);
+	for (; v && k < 16; v = strchr(v, ',') ? strchr(v, ',') + 1 : NULL, k++)
+	{
+		int const computes = !strncmp(v, "computes", 8), copies = !strncmp(v, "copies", 6);
+		family_computes[k] = computes || !strncmp(v, "both", 4);
+		if (p && k < room)
+		{
+			p[k] = own[0];
+			if (!family_computes[k])
+				p[k].queueFlags &= ~(VkFlags)2;                /* COMPUTE */
+			if (computes || copies)
+				p[k].queueFlags &= ~(VkFlags)1;                /* GRAPHICS */
+		}
+	}
+	*n = k;
 }
 EXPORT void vkGetPhysicalDeviceMemoryProperties(VkPhysicalDevice d, VkPhysicalDeviceMemoryProperties *p)
 {
 	r_vkGetPhysicalDeviceMemoryProperties(REAL(d), p);
-	if (o_kinds)
+	if (kind_count)
 	{
 		VkMemoryHeap heap = p->memoryHeaps[0];
-		p->memoryTypeCount = 3;
-		p->memoryTypes[0].propertyFlags = 0x1;
-		p->memoryTypes[0].heapIndex = 0;
-		p->memoryTypes[1].propertyFlags = 0x6;
-		p->memoryTypes[1].heapIndex = 1;
-		p->memoryTypes[2].propertyFlags = 0xe;
-		p->memoryTypes[2].heapIndex = 1;
-		p->memoryHeapCount = 2;
-		p->memoryHeaps[1] = heap;
-		if (o_seen)
+		uint32_t k;
+		p->memoryTypeCount = kind_count;
+		for (k = 0; k < kind_count; k++)
 		{
-			p->memoryTypeCount = 4;
-			p->memoryTypes[3].propertyFlags = 0x7;
-			p->memoryTypes[3].heapIndex = 2;
-			p->memoryHeapCount = 3;
-			p->memoryHeaps[2] = heap;
-			p->memoryHeaps[2].size = (VkDeviceSize)(o_seen * 1048576.0);
+			p->memoryTypes[k].propertyFlags = kinds[k].flags;
+			p->memoryTypes[k].heapIndex = kinds[k].heap;
+		}
+		p->memoryHeapCount = heap_count;
+		for (k = 0; k < heap_count; k++)
+		{
+			p->memoryHeaps[k] = heap;
+			if (heap_mb[k])
+				p->memoryHeaps[k].size = (VkDeviceSize)(heap_mb[k] * 1048576.0);
 		}
 	}
 }
@@ -802,10 +1266,38 @@ EXPORT void vkGetPhysicalDeviceFormatProperties(VkPhysicalDevice d, uint32_t f, 
 	r_vkGetPhysicalDeviceFormatProperties(REAL(d), f, p);
 	if (o_float && f == VK_FORMAT_D24_UNORM_S8_UINT)
 		memset(p, 0, sizeof(*p));
+	/* (a depth format's uses: that it can be drawn to, no more: sampled,
+	   filtered and copied from are not promised with a stencil) */
+	if (o_least && (f == VK_FORMAT_D24_UNORM_S8_UINT || f == VK_FORMAT_D32_SFLOAT_S8_UINT))
+		p->optimalTilingFeatures &= VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT;
+	/* (floats and whole numbers of 32 bits: read, never filtered) */
+	if (o_least && (f == VK_FORMAT_R32G32B32A32_SFLOAT || f == VK_FORMAT_R32G32B32A32_SINT))
+		p->optimalTilingFeatures &= ~(VkFlags)VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+	/* WATCH_CARD: no 24-bit depth on the red card, with a stencil (129) or
+	   without (125); no 16-bit depth with a stencil (128) on the green one */
+	if ((card == RED && (f == 125 || f == VK_FORMAT_D24_UNORM_S8_UINT)) || (card == GREEN && f == 128))
+		memset(p, 0, sizeof(*p));
+}
+static VkFlags format_uses(uint32_t format, int linear)
+{
+	VkFormatProperties p;
+	memset(&p, 0, sizeof(p));
+	if (!open_card && !made_card)
+		return ~(VkFlags)0;
+	vkGetPhysicalDeviceFormatProperties(open_card ? open_card : made_card, format, &p);
+	return linear ? p.linearTilingFeatures : p.optimalTilingFeatures;
 }
 EXPORT void vkGetPhysicalDeviceFeatures(VkPhysicalDevice d, port_vk_physical_device_features *f)
 {
 	r_vkGetPhysicalDeviceFeatures(REAL(d), f);
+	if (o_least)
+		memset((char *)f + sizeof(f->words[0]), 0, sizeof(*f) - sizeof(f->words[0]));   /* (the first is promised) */
+	/* WATCH_CARD: no textures in the phones' two compressed forms on the
+	   green and the red card; no 64-bit floats in shaders on the blue one */
+	if (card == GREEN || card == RED)
+		f->words[20] = f->words[21] = 0;
+	if (card == BLUE)
+		f->words[F_FLOAT64] = 0;
 }
 EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, const void *a, VkDevice *d)
 {
@@ -813,7 +1305,49 @@ EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, 
 	FAIL(vkCreateDevice);
 	if (card_of(p) && getenv("WATCH_BROKEN") && strstr(card_of(p)->name, getenv("WATCH_BROKEN")))
 		return -3;
-	r = r_vkCreateDevice(REAL(p), i, a, d);
+	{
+		/* (the families given are the host's first) */
+		VkDeviceCreateInfo info = *i;
+		VkDeviceQueueCreateInfo queue = i->pQueueCreateInfos[0];
+		if (families_played)
+		{
+			family_open = (int)queue.queueFamilyIndex;
+			queue.queueFamilyIndex = 0;
+			info.pQueueCreateInfos = &queue;
+		}
+		if (o_least && i->pEnabledFeatures)
+		{
+			VkBool32 const *asked = i->pEnabledFeatures;
+			uint32_t k;
+			for (k = 1; k < PORT_VK_FEATURE_WORDS; k++)
+				if (asked[k])
+					report("a feature this card does not have");
+		}
+		if (o_least && i->enabledExtensionCount)
+			report("an extension this card does not have");
+		{
+			/* what the device is opened with (needs, above). A made-up card
+			   says no to what it has not, as a card's driver does */
+			port_vk_physical_device_features has;
+			uint32_t k;
+			memset(made_enabled, 0, sizeof(made_enabled));
+			if (i->pEnabledFeatures)
+				memcpy(made_enabled, i->pEnabledFeatures, sizeof(made_enabled));
+			made_ordered = 0;
+			for (k = 0; k < i->enabledExtensionCount; k++)
+				made_ordered |= strstr(i->ppEnabledExtensionNames[k], "rasterization_order_attachment_access") != NULL;
+			if (card)
+			{
+				vkGetPhysicalDeviceFeatures(p, &has);
+				for (k = 0; k < PORT_VK_FEATURE_WORDS; k++)
+					if (made_enabled[k] && !has.words[k])
+						return -8;               /* VK_ERROR_FEATURE_NOT_PRESENT */
+				if (made_ordered)
+					return -7;                   /* VK_ERROR_EXTENSION_NOT_PRESENT */
+			}
+		}
+		r = r_vkCreateDevice(REAL(p), &info, a, d);
+	}
 	made_card = p;
 	return r;
 }
@@ -838,7 +1372,7 @@ EXPORT void vkDestroyDevice(VkDevice d, const void *a)
 {
 	int i, kind;
 	struct object *o;
-	unsigned long left[16] = { 0 };
+	unsigned long left[LAYOUT + 1] = { 0 };
 	if (d != open_device)
 	{
 		r_vkDestroyDevice(d, a);
@@ -851,7 +1385,7 @@ EXPORT void vkDestroyDevice(VkDevice d, const void *a)
 		for (o = table[i]; o; o = o->next)
 			left[o->kind]++;
 	/* (the sets go with their pool, the command buffers with theirs) */
-	for (kind = 1; kind <= CODE; kind++)
+	for (kind = 1; kind <= LAYOUT; kind++)
 		if (left[kind] && kind != SET && kind != COMMANDS)
 			report("left when the device goes: %lu %ss", left[kind], kind_names[kind]);
 	/* another device's may have the same names */
@@ -860,7 +1394,7 @@ EXPORT void vkDestroyDevice(VkDevice d, const void *a)
 }
 EXPORT void vkGetDeviceQueue(VkDevice d, uint32_t f, uint32_t i, VkQueue *q)
 {
-	r_vkGetDeviceQueue(d, f, i, q);
+	r_vkGetDeviceQueue(d, families_played ? 0 : f, i, q);
 	if (d != open_device)
 	{
 		if (hangs)
@@ -868,6 +1402,8 @@ EXPORT void vkGetDeviceQueue(VkDevice d, uint32_t f, uint32_t i, VkQueue *q)
 		hangs = 0;
 		open_device = d;
 		open_card = made_card;
+		memcpy(enabled, made_enabled, sizeof(enabled));
+		ordered = made_ordered;
 		devices_n++;
 		device_submits = 0;
 		is_lost = 0;
@@ -940,6 +1476,21 @@ EXPORT VkResult vkQueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFe
 		hangs = 1;
 	if (n > 1 || (n && s->commandBufferCount != 1))
 		report("a submission of more than one command buffer (not followed)");
+	if (!there(FENCE, fence, "a submission") || (n && !there(COMMANDS, (uintptr_t)s->pCommandBuffers[0], "a submission")))
+	{
+		OUT;
+		return -3;
+	}
+	f = n ? find(COMMANDS, (uintptr_t)s->pCommandBuffers[0]) : NULL;
+	if (f && f->flags != 2)
+	{
+		/* (the host's driver is not given it) */
+		report("a command buffer given that was not ended");
+		OUT;
+		return -3;
+	}
+	if (f && f->pending && f->submission > finished)
+		report("a command buffer given while its last commands are out");
 	f = fence ? find(FENCE, fence) : NULL;
 	if (f)
 	{
@@ -1014,6 +1565,12 @@ EXPORT VkResult vkResetFences(VkDevice d, uint32_t n, const VkFence *f)
 	FAIL(vkResetFences);
 	pthread_mutex_lock(&lock);
 	for (i = 0; i < n; i++)
+		if (!there(FENCE, f[i], "a fence taken back"))
+		{
+			pthread_mutex_unlock(&lock);
+			return -3;
+		}
+	for (i = 0; i < n; i++)
 	{
 		struct object *o = find(FENCE, f[i]);
 		if (o && o->pending && o->submission > finished)
@@ -1035,6 +1592,14 @@ EXPORT VkResult vkWaitForFences(VkDevice d, uint32_t n, const VkFence *f, VkBool
 		hung_wait("vkWaitForFences", t);
 		return VK_TIMEOUT;
 	}
+	pthread_mutex_lock(&lock);
+	for (i = 0; i < n; i++)
+		if (!there(FENCE, f[i], "a wait"))
+		{
+			pthread_mutex_unlock(&lock);
+			return -3;
+		}
+	pthread_mutex_unlock(&lock);
 	slow("vkWaitForFences");
 	pthread_mutex_lock(&lock);
 	let_go();
@@ -1059,6 +1624,11 @@ EXPORT VkResult vkGetFenceStatus(VkDevice d, VkFence f)
 	if (hangs)
 		return 1;
 	pthread_mutex_lock(&lock);
+	if (!there(FENCE, f, "a fence asked"))
+	{
+		pthread_mutex_unlock(&lock);
+		return -3;
+	}
 	if (held_count && ++status_asked > 40)
 		let_go();
 	r = r_vkGetFenceStatus(d, f);
@@ -1070,8 +1640,15 @@ EXPORT VkResult vkGetFenceStatus(VkDevice d, VkFence f)
 }
 EXPORT VkResult vkCreateCommandPool(VkDevice d, const VkCommandPoolCreateInfo *i, const void *a, VkCommandPool *p)
 {
+	VkCommandPoolCreateInfo info = *i;
 	FAIL(vkCreateCommandPool);
-	return r_vkCreateCommandPool(d, i, a, p);
+	if (families_played)
+	{
+		if ((int)info.queueFamilyIndex != family_open)
+			report("a command pool of another family than the device's queue");
+		info.queueFamilyIndex = 0;
+	}
+	return r_vkCreateCommandPool(d, &info, a, p);
 }
 EXPORT void vkDestroyCommandPool(VkDevice d, VkCommandPool p, const void *a)
 {
@@ -1098,8 +1675,15 @@ EXPORT VkResult vkBeginCommandBuffer(VkCommandBuffer c, const VkCommandBufferBeg
 	FAIL(vkBeginCommandBuffer);
 	IN(vkBeginCommandBuffer);
 	o = find(COMMANDS, (uintptr_t)c);
-	if (o && o->submission > finished)
+	if (!o)
+	{
+		report("a command buffer begun that is gone");
+		OUT;
+		return -3;
+	}
+	if (o->submission > finished)
 		report("a command buffer begun while its commands are out");
+	o->flags = 1;
 	memset(&now, 0, sizeof(now));
 	compute_pipeline = compute_set = NULL;
 	OUT;
@@ -1119,6 +1703,12 @@ EXPORT VkResult vkEndCommandBuffer(VkCommandBuffer c)
 			if (o->list[i].write && (o->list[i].stage & 0x1000) && !(o->list[i].avail && (o->list[i].seen_stage & 0x4000) &&
 				(o->list[i].seen_access & 0x2000)))
 				report("no order: buffer, the processor's read (host) after %s", o->list[i].what);
+	if ((o = find(COMMANDS, (uintptr_t)c)))
+	{
+		if (o->flags != 1)
+			report("a command buffer ended that was not begun");
+		o->flags = 2;
+	}
 	OUT;
 	return r_vkEndCommandBuffer(c);
 }
@@ -1130,6 +1720,27 @@ EXPORT VkResult vkCreateImage(VkDevice d, const VkImageCreateInfo *i, const void
 	struct object *o;
 	uint32_t side = i->extent.width > i->extent.height ? i->extent.width : i->extent.height, chain = 1;
 	FAIL(vkCreateImage);
+	if ((o_least || card) && (side > own_limits.maxImageDimension2D || i->arrayLayers > own_limits.maxImageArrayLayers ||
+		i->samples != 1))
+		report("an image past this card's limits");
+	{
+		/* what the card says its format can be used for */
+		VkFlags const uses = format_uses(i->format, i->tiling == 1);
+		if (!uses)
+		{
+			report("an image of a format this card has not (%u)", i->format);
+			if (card)
+				return -11;                  /* VK_ERROR_FORMAT_NOT_SUPPORTED, as its driver may say */
+		}
+		else if (((i->usage & 0x4) && !(uses & 0x1)) || ((i->usage & 0x8) && !(uses & 0x2)) ||
+			((i->usage & 0x10) && !(uses & 0x80)) || ((i->usage & 0x20) && !(uses & 0x200)) ||
+			((i->usage & 0x80) && !(uses & 0x280)))
+			report("an image for a use its format has not on this card (format %u, uses %x)", i->format, i->usage);
+		if (!i->usage)
+			report("an image for no use");
+		if (i->initialLayout != 0 && i->initialLayout != 8)
+			report("a new image in a layout of its own");
+	}
 	r = r_vkCreateImage(d, i, a, h);
 	if (r)
 		return r;
@@ -1142,6 +1753,8 @@ EXPORT VkResult vkCreateImage(VkDevice d, const VkImageCreateInfo *i, const void
 	o->levels = i->mipLevels;
 	o->layers = i->arrayLayers;
 	o->usage = i->usage;
+	o->flags = i->flags;
+	o->linear = i->tiling == 1;
 	o->depth = i->format == 129 || i->format == 130;
 	while (side >> chain)
 		chain++;
@@ -1167,17 +1780,67 @@ EXPORT void vkDestroyImage(VkDevice d, VkImage i, const void *a)
 }
 EXPORT void vkGetImageMemoryRequirements(VkDevice d, VkImage i, VkMemoryRequirements *m)
 {
+	struct object *o;
 	r_vkGetImageMemoryRequirements(d, i, m);
-	if (o_kinds)
-		m->memoryTypeBits = getenv("WATCH_IMAGES_ANY") ? 3 : 1;
+	if (kind_count)
+		m->memoryTypeBits = image_kinds;
+	pthread_mutex_lock(&lock);
+	if ((o = find(IMAGE, i)))
+	{
+		o->kinds_allowed = m->memoryTypeBits;
+		o->alignment = m->alignment;
+		o->needed = m->size;
+	}
+	pthread_mutex_unlock(&lock);
+}
+/* an image or a buffer is put into a piece of memory: 1 when the piece is
+   there; the requirements asked for it must allow the place */
+static int put(struct object *o, VkDeviceMemory m, VkDeviceSize at)
+{
+	struct object *k = find(MEMORY, m);
+	char const *const what = kind_names[o->kind];
+	if (!k)
+	{
+		report("%s %s put into memory that is gone", A_KIND(o->kind), what);
+		return 0;
+	}
+	if (o->memory)
+		report("%s %s put into memory twice", A_KIND(o->kind), what);
+	o->memory = m;
+	o->memory_serial = k->serial;
+	o->bound_at = at;
+	if (o->kinds_allowed && !(o->kinds_allowed & 1u << k->memory_kind))
+		report("%s %s in a kind of memory its requirements do not allow", A_KIND(o->kind), what);
+	if (o->alignment && at % o->alignment)
+		report("%s %s at a place in its memory that its alignment does not allow", A_KIND(o->kind), what);
+	if (o->needed && at + o->needed > k->size)
+		report("%s %s that does not fit in its memory", A_KIND(o->kind), what);
+	if (!o->needed)
+		report("%s %s put into memory before its requirements were asked", A_KIND(o->kind), what);
+	/* (their distance in the piece is not followed: the port gives each a
+	   piece of its own) */
+	if (o->kind == IMAGE ? k->bound_buffers : k->bound_images)
+		if (own_limits.bufferImageGranularity > 1)
+			report("an image and a buffer in one piece of memory, on a card that wants them %lu bytes apart",
+				(unsigned long)own_limits.bufferImageGranularity);
+	if (o->kind == IMAGE)
+		k->bound_images++;
+	else
+		k->bound_buffers++;
+	return 1;
 }
 EXPORT VkResult vkBindImageMemory(VkDevice d, VkImage i, VkDeviceMemory m, VkDeviceSize at)
 {
 	struct object *o;
 	FAIL(vkBindImageMemory);
 	pthread_mutex_lock(&lock);
-	if ((o = find(IMAGE, i)))
-		o->memory = m;
+	if (!(o = find(IMAGE, i)) || !put(o, m, at))
+	{
+		if (!o)
+			report("an image put into memory that is gone itself");
+		pthread_mutex_unlock(&lock);
+		return -3;
+	}
 	if ((o = find(MEMORY, m)) && o->hollow)
 		report("an image in memory that has no addresses");
 	pthread_mutex_unlock(&lock);
@@ -1188,6 +1851,15 @@ EXPORT VkResult vkCreateImageView(VkDevice d, const VkImageViewCreateInfo *i, co
 	VkResult r;
 	struct object *o, *image;
 	FAIL(vkCreateImageView);
+	pthread_mutex_lock(&lock);
+	image = find(IMAGE, i->image);
+	if (!image)
+		report("a view made of an image that is gone");
+	else
+		lies(image);
+	pthread_mutex_unlock(&lock);
+	if (!image)
+		return -3;
 	r = r_vkCreateImageView(d, i, a, v);
 	if (r)
 		return r;
@@ -1197,6 +1869,11 @@ EXPORT VkResult vkCreateImageView(VkDevice d, const VkImageViewCreateInfo *i, co
 	image = find(IMAGE, i->image);
 	if (image)
 	{
+		o->of_serial = image->serial;
+		if (i->viewType == 6)
+			needs(F_CUBE_ARRAY, "a view of cube maps in rows");
+		if ((i->viewType == 3 || i->viewType == 6) && !(image->flags & 0x10))
+			report("a cube view of an image that was not made for one");
 		if (i->subresourceRange.baseMipLevel + i->subresourceRange.levelCount > image->levels ||
 			i->subresourceRange.baseArrayLayer + i->subresourceRange.layerCount > image->layers)
 			report("a view past its image's levels or layers");
@@ -1239,9 +1916,18 @@ EXPORT void vkDestroyBuffer(VkDevice d, VkBuffer b, const void *a)
 }
 EXPORT void vkGetBufferMemoryRequirements(VkDevice d, VkBuffer b, VkMemoryRequirements *m)
 {
+	struct object *o;
 	r_vkGetBufferMemoryRequirements(d, b, m);
-	if (o_kinds)
-		m->memoryTypeBits = o_seen ? 15 : 7;
+	if (kind_count)
+		m->memoryTypeBits = buffer_kinds;
+	pthread_mutex_lock(&lock);
+	if ((o = find(BUFFER, b)))
+	{
+		o->kinds_allowed = m->memoryTypeBits;
+		o->alignment = m->alignment;
+		o->needed = m->size;
+	}
+	pthread_mutex_unlock(&lock);
 }
 EXPORT VkResult vkBindBufferMemory(VkDevice d, VkBuffer b, VkDeviceMemory m, VkDeviceSize at)
 {
@@ -1250,14 +1936,23 @@ EXPORT VkResult vkBindBufferMemory(VkDevice d, VkBuffer b, VkDeviceMemory m, VkD
 	pthread_mutex_lock(&lock);
 	o = find(BUFFER, b);
 	k = find(MEMORY, m);
+	if (!o || !put(o, m, at))
+	{
+		if (!o)
+			report("a buffer put into memory that is gone itself");
+		pthread_mutex_unlock(&lock);
+		return -3;
+	}
 	if (o && k)
 	{
-		o->memory = m;
+		VkFlags const kind = kind_flags(k->memory_kind);
 		if (k->hollow)
 			report("a buffer in memory that has no addresses");
-		if (k->memory_kind == 3)
+		/* (the card's own memory that the processor writes; and what the
+		   processor reads slowly) */
+		if (kind_count && (kind & 3) == 3)
 			seen_buffers++;
-		if (o_kinds && (o->usage & 2) && (k->memory_kind == 1 || k->memory_kind == 3))
+		if (kind_count && (o->usage & 2) && (kind & 2) && !(kind & 8))
 			report("a buffer copies go into (usage %x, %s) in memory the processor reads uncached", o->usage, o->size > 32u << 20 ? "over 32 MB" : "under 32 MB");
 	}
 	pthread_mutex_unlock(&lock);
@@ -1270,16 +1965,26 @@ EXPORT VkResult vkAllocateMemory(VkDevice d, const VkMemoryAllocateInfo *i, cons
 	struct object *o;
 	double mb = (double)i->allocationSize / 1048576.0;
 	int hollow = 0;
+	/* the card's own memory that the processor does not see counts against
+	   WATCH_MB; a heap with room of its own (the window of the card's memory
+	   that the processor writes) against that */
+	uint32_t const kind = i->memoryTypeIndex;
+	uint32_t const heap = kind_count && kind < kind_count ? kinds[kind].heap : 0;
+	int const own = !kind_count || (kind < kind_count && kinds[kind].flags == 1);
 	FAIL(vkAllocateMemory);
-	if ((o_mb && (!o_kinds || i->memoryTypeIndex == 0) && live_mb + mb > o_mb) ||
-		(o_kinds && i->memoryTypeIndex == 3 && live_seen + mb > o_seen))
+	if (kind_count && kind >= kind_count)
+	{
+		report("memory asked of a kind the card has not");
+		return -2;
+	}
+	if ((o_mb && own && live_mb + mb > o_mb) || (!own && heap_mb[heap] && heap_live[heap] + mb > heap_mb[heap]))
 	{
 		hits++;
 		if (!o_hollow)
 			return -2;
 		hollow = 1;
 	}
-	if (o_kinds)
+	if (kind_count)
 		info.memoryTypeIndex = 0;
 	r = r_vkAllocateMemory(d, &info, a, m);
 	if (r)
@@ -1301,8 +2006,12 @@ EXPORT VkResult vkAllocateMemory(VkDevice d, const VkMemoryAllocateInfo *i, cons
 	o->memory_kind = i->memoryTypeIndex;
 	o->size = i->allocationSize;
 	o->hollow = hollow;
-	o->mb = !hollow && (!o_kinds || i->memoryTypeIndex == 0) ? mb : 0;
-	live_seen += o_kinds && i->memoryTypeIndex == 3 ? mb : 0;
+	o->mb = !hollow && own ? mb : 0;
+	if (!own && heap_mb[heap])
+	{
+		heap_live[heap] += mb;
+		o->heap_counted = (int)heap + 1;
+	}
 	live_mb += o->mb;
 	if (live_mb > max_mb)
 		max_mb = live_mb;
@@ -1325,7 +2034,11 @@ EXPORT void vkFreeMemory(VkDevice d, VkDeviceMemory m, const void *a)
 	{
 		live--;
 		live_mb -= o->mb;
-		live_seen -= o_kinds && o->memory_kind == 3 ? (double)o->size / 1048576.0 : 0;
+		if (o->heap_counted)
+			heap_live[o->heap_counted - 1] -= (double)o->size / 1048576.0;
+		if (o->card_wrote)
+			report("memory that is not coherent let go after the card wrote it, and the processor never asked to see what "
+				"was written");
 	}
 	drop(MEMORY, m);
 	pthread_mutex_unlock(&lock);
@@ -1335,13 +2048,24 @@ EXPORT VkResult vkMapMemory(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDev
 {
 	struct object *o;
 	FAIL(vkMapMemory);
+	pthread_mutex_lock(&lock);
 	o = find(MEMORY, m);
-	if (o_kinds && o && o->memory_kind == 0)
-	{
+	if (!o)
+		report("memory mapped that is gone");
+	else if (kind_count && !(kind_flags(o->memory_kind) & 2))
 		report("memory the processor cannot see is mapped");
-		return -5;
+	else
+	{
+		if (o->mapped)
+			report("memory mapped that is mapped already");
+		if (at >= o->size || (n != ~(VkDeviceSize)0 && at + n > o->size))
+			report("memory mapped past its end");
+		o->mapped = 1;
 	}
-	if (o && o->hollow)
+	pthread_mutex_unlock(&lock);
+	if (!o || (kind_count && !(kind_flags(o->memory_kind) & 2)))
+		return -5;
+	if (o->hollow)
 	{
 		*p = (void *)(uintptr_t)-1;
 		return 0;
@@ -1350,8 +2074,50 @@ EXPORT VkResult vkMapMemory(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDev
 }
 EXPORT void vkUnmapMemory(VkDevice d, VkDeviceMemory m)
 {
-	r_vkUnmapMemory(d, m);
+	struct object *o;
+	pthread_mutex_lock(&lock);
+	o = find(MEMORY, m);
+	if (!o)
+		report("memory unmapped that is gone");
+	else if (!o->mapped)
+		report("memory unmapped that is not mapped");
+	if (o)
+		o->mapped = 0;
+	pthread_mutex_unlock(&lock);
+	if (o && !o->hollow)
+		r_vkUnmapMemory(d, m);
 }
+/* what the processor wrote into memory that is not coherent is the card's to
+   read from here on, and what the card wrote the processor's (WATCH_STALE) */
+static VkResult ranges(VkDevice d, uint32_t n, const mapped_range *r, int flush)
+{
+	uint32_t k;
+	pthread_mutex_lock(&lock);
+	for (k = 0; k < n; k++)
+	{
+		struct object *o = find(MEMORY, r[k].memory);
+		if (!o || !o->mapped)
+		{
+			report("memory %s that is %s", flush ? "flushed" : "asked to be seen", o ? "not mapped" : "gone");
+			pthread_mutex_unlock(&lock);
+			return -3;
+		}
+		/* a card takes such memory in pieces of its own size, 256 bytes at
+		   the most: a range begins at a multiple of it and is one long, or
+		   ends where the piece of memory does */
+		if (r[k].offset % 256 || (r[k].size != ~0ull && r[k].size % 256 && r[k].offset + r[k].size != o->size))
+			report("memory %s from a place or for a size that is no multiple of 256 bytes (what a card may ask)",
+				flush ? "flushed" : "asked to be seen");
+		if (flush)
+			o->flushed = recording;
+		else
+			o->card_wrote = 0;
+	}
+	pthread_mutex_unlock(&lock);
+	return flush ? (r_flush ? r_flush(d, n, r) : 0) : (r_invalidate ? r_invalidate(d, n, r) : 0);
+}
+EXPORT VkResult vkFlushMappedMemoryRanges(VkDevice d, uint32_t n, const mapped_range *r) { return ranges(d, n, r, 1); }
+EXPORT VkResult vkInvalidateMappedMemoryRanges(VkDevice d, uint32_t n, const mapped_range *r) { return ranges(d, n, r, 0); }
 
 /* ---- passes ---- */
 EXPORT VkResult vkCreateRenderPass(VkDevice d, const VkRenderPassCreateInfo *i, const void *a, VkRenderPass *p)
@@ -1366,6 +2132,26 @@ EXPORT VkResult vkCreateRenderPass(VkDevice d, const VkRenderPassCreateInfo *i, 
 	if (r)
 		return r;
 	pthread_mutex_lock(&lock);
+	for (k = 0; k < i->attachmentCount; k++)
+	{
+		VkAttachmentDescription const *at = &i->pAttachments[k];
+		int const colour = s->colorAttachmentCount && s->pColorAttachments[0].attachment == k;
+		int const deep = s->pDepthStencilAttachment && s->pDepthStencilAttachment->attachment == k;
+		VkFlags const uses = format_uses(at->format, 0);
+		if (at->loadOp == 0 && at->initialLayout == 0)
+			report("a pass keeps what an image in no layout holds");
+		if ((colour && !(uses & 0x80)) || (deep && !(uses & 0x200)))
+			report("a pass draws into a format this card does not draw into (%u)", at->format);
+		if (at->finalLayout == 0 || at->finalLayout == 8)
+			report("a pass leaves an image in no layout");
+	}
+	if ((s->flags & 0x70) && !ordered)
+		report("a pass reads its target in the order drawn, an extension the device was not opened with");
+	for (k = 0; k < i->dependencyCount; k++)
+	{
+		accesses_fit(deps[k].srcStageMask, deps[k].srcAccessMask, "a pass's order with what is before");
+		accesses_fit(deps[k].dstStageMask, deps[k].dstAccessMask, "a pass's order with what is after");
+	}
 	o = make(PASS, *p);
 	o->attachment_count = (int)i->attachmentCount;
 	for (k = 0; k < i->attachmentCount && k < 3; k++)
@@ -1398,7 +2184,23 @@ EXPORT VkResult vkCreateFramebuffer(VkDevice d, const VkFramebufferCreateInfo *i
 	VkResult r;
 	struct object *o;
 	uint32_t k;
+	struct object *pass;
+	int gone = 0;
 	FAIL(vkCreateFramebuffer);
+	pthread_mutex_lock(&lock);
+	gone = !there(PASS, i->renderPass, "a framebuffer made");
+	for (k = 0; k < i->attachmentCount; k++)
+	{
+		struct object *v = find(VIEW, i->pAttachments[k]);
+		if (!v || !still(IMAGE, v->of, v->of_serial))
+		{
+			report("a framebuffer made: %s that is gone", v ? "a view of an image" : "a view");
+			gone = 1;
+		}
+	}
+	pthread_mutex_unlock(&lock);
+	if (gone)
+		return -3;
 	r = r_vkCreateFramebuffer(d, i, a, f);
 	if (r)
 		return r;
@@ -1407,10 +2209,22 @@ EXPORT VkResult vkCreateFramebuffer(VkDevice d, const VkFramebufferCreateInfo *i
 	o->width = i->width;
 	o->height = i->height;
 	o->view_count = (int)i->attachmentCount;
+	pass = find(PASS, i->renderPass);
+	if (pass && pass->attachment_count != (int)i->attachmentCount)
+		report("a framebuffer of another count of images than its pass has");
 	for (k = 0; k < i->attachmentCount && k < 3; k++)
 	{
 		struct object *v = find(VIEW, i->pAttachments[k]), *image = v ? find(IMAGE, v->of) : NULL;
 		o->views[k] = i->pAttachments[k];
+		o->view_serials[k] = v ? v->serial : 0;
+		if (image && pass && (int)k < pass->attachment_count)
+		{
+			if (image->format != pass->attachments[k].format)
+				report("a framebuffer's image is not of its pass's format");
+			if (((int)k == pass->colour && !(image->usage & 0x10)) || ((int)k == pass->deep && !(image->usage & 0x20)) ||
+				(pass->input_count && (int)k == pass->colour && !(image->usage & 0x80)))
+				report("a framebuffer's image was not made for what its pass does with it (uses %x)", image->usage);
+		}
 		if (image && (image->width < i->width || image->height < i->height))
 			report("a framebuffer larger than its image");
 	}
@@ -1429,7 +2243,7 @@ static struct object *image_of_view(uint64_t view)
 {
 	struct object *v = find(VIEW, view);
 	use(v);
-	return v ? find(IMAGE, v->of) : NULL;
+	return v ? still(IMAGE, v->of, v->of_serial) : NULL;
 }
 
 EXPORT void vkCmdPipelineBarrier(VkCommandBuffer c, VkFlags src, VkFlags dst, VkFlags flags, uint32_t mn,
@@ -1440,8 +2254,52 @@ EXPORT void vkCmdPipelineBarrier(VkCommandBuffer c, VkFlags src, VkFlags dst, Vk
 	buffer_barrier const *b = bp;
 	uint32_t k;
 	struct object *o;
+	int gone = 0;
 	IN(vkCmdPipelineBarrier);
 	outside("a barrier");
+	for (k = 0; k < mn; k++)
+	{
+		accesses_fit(src, m[k].srcAccessMask, "a barrier's source");
+		accesses_fit(dst, m[k].dstAccessMask, "a barrier's destination");
+	}
+	for (k = 0; k < bn; k++)
+	{
+		accesses_fit(src, b[k].src, "a barrier's source");
+		accesses_fit(dst, b[k].dst, "a barrier's destination");
+		gone |= !there(BUFFER, b[k].buffer, "a barrier");
+	}
+	for (k = 0; k < in; k++)
+	{
+		VkImageSubresourceRange const *range = &ip[k].subresourceRange;
+		accesses_fit(src, ip[k].srcAccessMask, "a barrier's source");
+		accesses_fit(dst, ip[k].dstAccessMask, "a barrier's destination");
+		if (!(o = find(IMAGE, ip[k].image)))
+		{
+			report("a barrier: an image that is gone");
+			gone = 1;
+			continue;
+		}
+		lies(o);
+		if (range->baseMipLevel || range->baseArrayLayer || (range->levelCount != ~0u && range->levelCount < o->levels) ||
+			(range->layerCount != ~0u && range->layerCount < o->layers))
+			report("a barrier of a part of an image (its layouts are followed whole)");
+		if (o->depth ? (range->aspectMask & 6) != 6 : range->aspectMask != 1)
+			report(o->depth ? "a barrier of one part alone of a depth and stencil image" : "a barrier of a part its image has not");
+		if (ip[k].newLayout == 0 || ip[k].newLayout == 8)
+			report("a barrier to no layout");
+		if ((ip[k].newLayout == 2 && !(o->usage & 0x10)) || ((ip[k].newLayout == 3 || ip[k].newLayout == 4) && !(o->usage & 0x20)) ||
+			(ip[k].newLayout == 5 && !(o->usage & 0x84)) || (ip[k].newLayout == 6 && !(o->usage & 0x1)) ||
+			(ip[k].newLayout == 7 && !(o->usage & 0x2)))
+			report("a barrier to layout %u of an image that was not made for it (uses %x)", ip[k].newLayout, o->usage);
+		/* a change from no layout gives up what the image held */
+		if (ip[k].oldLayout == 0 && ip[k].newLayout != 0)
+			o->written = 0;
+	}
+	if (gone)
+	{
+		OUT;
+		return;
+	}
 	for (o = followed; o; o = o->next_followed)
 	{
 		int named = 0;
@@ -1479,9 +2337,31 @@ EXPORT void vkCmdBeginRenderPass(VkCommandBuffer c, const VkRenderPassBeginInfo 
 	int k;
 	IN(vkCmdBeginRenderPass);
 	outside("a pass");
-	pass_number++;
 	pass_now = find(PASS, b->renderPass);
 	frame_now = find(FRAMEBUFFER, b->framebuffer);
+	{
+		/* (not passed on with something gone: the host's driver would draw
+		   into memory it has given back) */
+		int gone = !pass_now || !frame_now;
+		if (gone)
+			report("a pass begun: a %s that is gone", pass_now ? "framebuffer" : "pass");
+		for (k = 0; frame_now && k < frame_now->view_count && k < 3; k++)
+		{
+			struct object *v = still(VIEW, frame_now->views[k], frame_now->view_serials[k]);
+			if (!v || !still(IMAGE, v->of, v->of_serial))
+			{
+				report("a pass begun: its framebuffer's %s is gone", v ? "image" : "view");
+				gone = 1;
+			}
+		}
+		if (gone)
+		{
+			pass_now = frame_now = NULL;
+			OUT;
+			return;
+		}
+	}
+	pass_number++;
 	use(pass_now);
 	use(frame_now);
 	if (frame_now && (b->renderArea.offset.x < 0 || b->renderArea.offset.y < 0 ||
@@ -1498,6 +2378,8 @@ EXPORT void vkCmdBeginRenderPass(VkCommandBuffer c, const VkRenderPassBeginInfo 
 		use(o);
 		if (o->layout != at->initialLayout && at->initialLayout)
 			report("a pass that starts from layout %u where the %s is in %u", at->initialLayout, image_name(o), o->layout);
+		if (!at->initialLayout)
+			o->written = 0;                  /* (given up) */
 		if (pass_now->has_in)
 			d = pass_now->in;
 		if (at->initialLayout != pass_now->inside[k])
@@ -1573,6 +2455,10 @@ static void copy_region(struct object *b, struct object *i, VkBufferImageCopy co
 	uint32_t rows = r->bufferImageHeight ? r->bufferImageHeight : r->imageExtent.height;
 	uint32_t layers = r->imageSubresource.layerCount;
 	uint32_t w, h;
+	if (i && (i->depth ? r->imageSubresource.aspectMask != 2 && r->imageSubresource.aspectMask != 4 :
+		r->imageSubresource.aspectMask != 1))
+		report(i->depth ? "a copy of both parts of a depth and stencil image at once, or of neither" :
+			"a copy of a part its image has not");
 	*start = r->bufferOffset;
 	*end = r->bufferOffset + ((uint64_t)row * rows * (layers - 1) + (uint64_t)row * (r->imageExtent.height - 1) + r->imageExtent.width) * texel;
 	if (r->bufferOffset % (texel < 4 ? 4 : texel))
@@ -1598,6 +2484,16 @@ EXPORT void vkCmdCopyBufferToImage(VkCommandBuffer c, VkBuffer b, VkImage i, uin
 	uint64_t s, e;
 	IN(vkCmdCopyBufferToImage);
 	outside("a copy");
+	if (!bo || !io)
+	{
+		report("a copy: a%s that is gone", bo ? "n image" : " buffer");
+		OUT;
+		return;
+	}
+	if (!(bo->usage & 0x1) || !(io->usage & 0x2))
+		report("a copy from a buffer or into an image that was not made for it");
+	if (layout != 7 && layout != 1)
+		report("a copy into an image in a layout that is not for it (%u)", layout);
 	for (k = 0; k < n; k++)
 	{
 		copy_region(bo, io, &r[k], &s, &e);
@@ -1617,6 +2513,18 @@ EXPORT void vkCmdCopyImageToBuffer(VkCommandBuffer c, VkImage i, uint32_t layout
 	uint64_t s, e;
 	IN(vkCmdCopyImageToBuffer);
 	outside("a copy");
+	if (!bo || !io)
+	{
+		report("a copy: a%s that is gone", bo ? "n image" : " buffer");
+		OUT;
+		return;
+	}
+	if (!(bo->usage & 0x2) || !(io->usage & 0x1))
+		report("a copy into a buffer or out of an image that was not made for it");
+	if (layout != 6 && layout != 1)
+		report("a copy out of an image in a layout that is not for it (%u)", layout);
+	if (!io->written)
+		report("a copy out of an image that nothing was written to, or whose content a change of layout gave up");
 	if (io && io->layout != layout)
 		report("a copy out of an image in another layout");
 	touch(io, 0x1000, 0x800, 0, 0, ~0ull, "a copy out of it");
@@ -1634,6 +2542,18 @@ EXPORT void vkCmdCopyImage(VkCommandBuffer c, VkImage a, uint32_t la, VkImage b,
 	struct object *ao = find(IMAGE, a), *bo = find(IMAGE, b);
 	IN(vkCmdCopyImage);
 	outside("a copy");
+	if (!ao || !bo)
+	{
+		report("a copy: an image that is gone");
+		OUT;
+		return;
+	}
+	if (!(ao->usage & 0x1) || !(bo->usage & 0x2))
+		report("a copy between images that were not made for it");
+	if (!ao->written)
+		report("a copy out of an image that nothing was written to, or whose content a change of layout gave up");
+	if (ao->format != bo->format && (ao->depth || bo->depth))
+		report("a copy between a depth image and one of another format");
 	if ((ao && ao->layout != la) || (bo && bo->layout != lb))
 		report("a copy between images in other layouts");
 	touch(ao, 0x1000, 0x800, 0, 0, ~0ull, "a copy out of it");
@@ -1647,6 +2567,14 @@ EXPORT void vkCmdCopyBuffer(VkCommandBuffer c, VkBuffer a, VkBuffer b, uint32_t 
 	uint32_t k;
 	IN(vkCmdCopyBuffer);
 	outside("a copy");
+	if (!ao || !bo)
+	{
+		report("a copy: a buffer that is gone");
+		OUT;
+		return;
+	}
+	if (!(ao->usage & 0x1) || !(bo->usage & 0x2))
+		report("a copy between buffers that were not made for it");
 	for (k = 0; k < n; k++)
 	{
 		touch(ao, 0x1000, 0x800, 0, r[k].srcOffset, r[k].srcOffset + r[k].size, "a copy out of it");
@@ -1837,8 +2765,24 @@ EXPORT VkResult vkCreateShaderModule(VkDevice d, const VkShaderModuleCreateInfo 
 {
 	VkResult r;
 	struct object *o;
-	uint32_t k;
+	uint32_t k, stage = 99, parts = 0;
+	/* the blocks a shader may write (a buffer's block and its members marked
+	   read-only), for the two stages that need a feature to write one */
+	uint32_t blocks[8], block_count = 0, read_only[32][2], read_only_count = 0;
 	FAIL(vkCreateShaderModule);
+	if (getenv("WATCH_SHADERS"))
+	{
+		static int number;
+		char name[512];
+		FILE *out;
+		snprintf(name, sizeof(name), "%s/%d.spv", getenv("WATCH_SHADERS"), __sync_add_and_fetch(&number, 1));
+		out = fopen(name, "wb");
+		if (out)
+		{
+			fwrite(i->pCode, 1, i->codeSize, out);
+			fclose(out);
+		}
+	}
 	r = r_vkCreateShaderModule(d, i, a, m);
 	if (r)
 		return r;
@@ -1850,8 +2794,64 @@ EXPORT VkResult vkCreateShaderModule(VkDevice d, const VkShaderModuleCreateInfo 
 		uint32_t n = i->pCode[k] >> 16, op = i->pCode[k] & 0xffff;
 		if (op == 71 && i->pCode[k + 2] == 33 && i->pCode[k + 3] < 32)
 			o->bindings |= 1u << i->pCode[k + 3];
+		/* what every card must have: a shader and its input attachments */
+		if (o_least && op == 17 && i->pCode[k + 1] != 1 && i->pCode[k + 1] != 40)
+			report("a shader that asks for what this card does not have");
+		/* the parts passed on: a variable that has a location counts as four */
+		if (op == 15)
+			stage = i->pCode[k + 1];
+		if (op == 59 && ((stage == 0 && i->pCode[k + 3] == 3) || (stage == 4 && i->pCode[k + 3] == 1)))
+			parts += 4;
+		if (o_least && op == 71 && i->pCode[k + 2] == 30 && i->pCode[k + 3] >= 16)
+			report("a location past those this card has");
+		/* a capability that is a feature: the device must be opened with it */
+		if (op == 17)
+		{
+			static struct { uint32_t capability; int feature; } const table[] = { { 2, F_GEOMETRY }, { 3, F_TESSELLATION },
+				{ 10, F_FLOAT64 }, { 11, F_INT64 }, { 22, F_INT16 }, { 25, F_GATHER }, { 32, F_CLIP }, { 33, F_CULL },
+				{ 34, F_CUBE_ARRAY }, { 35, F_SAMPLE_SHADING }, { 45, F_CUBE_ARRAY }, { 49, F_MORE_FORMATS },
+				{ 52, F_SAMPLE_SHADING }, { 57, F_VIEWPORTS } };
+			uint32_t t;
+			for (t = 0; t < sizeof(table) / sizeof(table[0]); t++)
+				if (table[t].capability == i->pCode[k + 1])
+					needs(table[t].feature, "a shader's capability");
+			/* (the subgroups' are Vulkan 1.1's) */
+			if (i->pCode[k + 1] >= 61 && i->pCode[k + 1] <= 68 && asked_version < VK_API_VERSION_1_1)
+				report("a shader reads its subgroup on an instance of Vulkan 1.0");
+		}
+		/* a compute shader's group: 128 invocations at least on every card */
+		if (op == 16 && i->pCode[k + 2] == 17 && n >= 6 &&
+			(uint64_t)i->pCode[k + 3] * i->pCode[k + 4] * i->pCode[k + 5] > own_limits.maxComputeWorkGroupInvocations &&
+			own_limits.maxComputeWorkGroupInvocations)
+			report("a compute shader's group of more invocations than this card runs (%u)",
+				i->pCode[k + 3] * i->pCode[k + 4] * i->pCode[k + 5]);
+		if (op == 71 && i->pCode[k + 2] == 3 && block_count < 8)
+			blocks[block_count++] = i->pCode[k + 1];
+		if (op == 72 && i->pCode[k + 3] == 24 && read_only_count < 32)
+		{
+			read_only[read_only_count][0] = i->pCode[k + 1];
+			read_only[read_only_count++][1] = i->pCode[k + 2];
+		}
+		if (op == 30 && (stage == 0 || stage == 4))
+		{
+			uint32_t t, member, marked;
+			for (t = 0; t < block_count; t++)
+				if (blocks[t] == i->pCode[k + 1])
+					for (member = 0; member + 2 < n; member++)
+					{
+						for (marked = 0; marked < read_only_count &&
+							!(read_only[marked][0] == blocks[t] && read_only[marked][1] == member);)
+							marked++;
+						if (marked == read_only_count)
+							needs(stage ? F_FRAGMENT_STORES : F_VERTEX_STORES, "a shader that may write a buffer in this stage");
+					}
+		}
 		k += n ? n : 1;
 	}
+	if (i->codeSize >= 8 && i->pCode[1] > 0x00010000u && asked_version < VK_API_VERSION_1_1)
+		report("a shader of a later SPIR-V than an instance of Vulkan 1.0 takes");
+	if (o_least && parts > 64)
+		report("more parts from one shader to the next than this card passes");
 	pthread_mutex_unlock(&lock);
 	return r;
 }
@@ -1863,7 +2863,15 @@ EXPORT void vkDestroyShaderModule(VkDevice d, VkShaderModule m, const void *a)
 EXPORT VkResult vkCreatePipelineLayout(VkDevice d, const VkPipelineLayoutCreateInfo *i, const void *a,
 	VkPipelineLayout *l)
 {
+	VkPushConstantRange const *pushed = i->pPushConstantRanges;
+	uint32_t k;
 	FAIL(vkCreatePipelineLayout);
+	if (i->setLayoutCount > (own_limits.maxBoundDescriptorSets ? own_limits.maxBoundDescriptorSets : 4))
+		report("a pipeline layout of more sets than this card binds (%u)", i->setLayoutCount);
+	for (k = 0; k < i->pushConstantRangeCount; k++)
+		if (pushed[k].offset + pushed[k].size > (own_limits.maxPushConstantsSize ? own_limits.maxPushConstantsSize : 128))
+			report("a pipeline layout of more bytes of push constants than this card takes (%u)",
+				pushed[k].offset + pushed[k].size);
 	return r_vkCreatePipelineLayout(d, i, a, l);
 }
 EXPORT void vkDestroyPipelineLayout(VkDevice d, VkPipelineLayout l, const void *a)
@@ -1873,11 +2881,53 @@ EXPORT void vkDestroyPipelineLayout(VkDevice d, VkPipelineLayout l, const void *
 EXPORT VkResult vkCreateDescriptorSetLayout(VkDevice d, const VkDescriptorSetLayoutCreateInfo *i, const void *a,
 	VkDescriptorSetLayout *l)
 {
+	/* what one stage reads of a set, by kind, against what the card allows a
+	   stage (the port's pipelines bind one set) */
+	static VkFlags const stages[3] = { 0x1, 0x10, 0x20 };
+	uint32_t k, stage;
 	FAIL(vkCreateDescriptorSetLayout);
-	return r_vkCreateDescriptorSetLayout(d, i, a, l);
+	for (stage = 0; stage < 3 && own_limits.maxPerStageDescriptorSamplers; stage++)
+	{
+		uint32_t samplers = 0, uniforms = 0, storages = 0, sampled = 0, inputs = 0;
+		for (k = 0; k < i->bindingCount; k++)
+		{
+			VkDescriptorSetLayoutBinding const *b = &i->pBindings[k];
+			if (!(b->stageFlags & stages[stage]))
+				continue;
+			samplers += b->descriptorType <= 1 ? b->descriptorCount : 0;
+			sampled += b->descriptorType == 1 || b->descriptorType == 2 || b->descriptorType == 4 ? b->descriptorCount : 0;
+			uniforms += b->descriptorType == 6 || b->descriptorType == 8 ? b->descriptorCount : 0;
+			storages += b->descriptorType == 7 || b->descriptorType == 9 ? b->descriptorCount : 0;
+			inputs += b->descriptorType == 10 ? b->descriptorCount : 0;
+		}
+		if (samplers > own_limits.maxPerStageDescriptorSamplers || sampled > own_limits.maxPerStageDescriptorSampledImages ||
+			uniforms > own_limits.maxPerStageDescriptorUniformBuffers ||
+			storages > own_limits.maxPerStageDescriptorStorageBuffers ||
+			inputs > own_limits.maxPerStageDescriptorInputAttachments)
+			report("a set layout of more than this card gives one stage (%u samplers, %u images, %u uniform and %u storage "
+				"buffers, %u targets read)", samplers, sampled, uniforms, storages, inputs);
+	}
+	{
+		VkResult const r = r_vkCreateDescriptorSetLayout(d, i, a, l);
+		if (!r)
+		{
+			/* what a set of this layout takes of its pool */
+			struct object *o;
+			pthread_mutex_lock(&lock);
+			o = make(LAYOUT, *l);
+			for (k = 0; k < i->bindingCount; k++)
+				if (i->pBindings[k].descriptorType <= 10)
+					o->held[i->pBindings[k].descriptorType] += i->pBindings[k].descriptorCount;
+			pthread_mutex_unlock(&lock);
+		}
+		return r;
+	}
 }
 EXPORT void vkDestroyDescriptorSetLayout(VkDevice d, VkDescriptorSetLayout l, const void *a)
 {
+	pthread_mutex_lock(&lock);
+	drop(LAYOUT, l);
+	pthread_mutex_unlock(&lock);
 	r_vkDestroyDescriptorSetLayout(d, l, a);
 }
 EXPORT VkResult vkCreateGraphicsPipelines(VkDevice d, VkPipelineCache c, uint32_t n,
@@ -1888,6 +2938,77 @@ EXPORT VkResult vkCreateGraphicsPipelines(VkDevice d, VkPipelineCache c, uint32_
 	uint32_t k;
 	__atomic_add_fetch(&pipelines_asked, 1, __ATOMIC_SEQ_CST);
 	FAIL(vkCreateGraphicsPipelines);
+	{
+		/* what it is made from is there, and its state is state the device
+		   was opened for */
+		int gone;
+		pthread_mutex_lock(&lock);
+		gone = !there(PASS, i->renderPass, "a pipeline made");
+		for (k = 0; k < i->stageCount; k++)
+			gone |= !there(MODULE, i->pStages[k].module, "a pipeline made");
+		if (i->pVertexInputState)
+		{
+			/* the corners' buffers and what is read of them: 16 of each, a
+			   stride of 2048 and a place of 2047 on every card */
+			VkPipelineVertexInputStateCreateInfo const *v = i->pVertexInputState;
+			uint32_t const most[4] = { own_limits.maxVertexInputBindings ? own_limits.maxVertexInputBindings : 16,
+				own_limits.maxVertexInputAttributes ? own_limits.maxVertexInputAttributes : 16,
+				own_limits.maxVertexInputBindingStride ? own_limits.maxVertexInputBindingStride : 2048,
+				own_limits.maxVertexInputAttributeOffset ? own_limits.maxVertexInputAttributeOffset : 2047 };
+			int past = v->vertexBindingDescriptionCount > most[0] || v->vertexAttributeDescriptionCount > most[1];
+			for (k = 0; k < v->vertexBindingDescriptionCount && !past; k++)
+				past = v->pVertexBindingDescriptions[k].binding >= most[0] || v->pVertexBindingDescriptions[k].stride > most[2];
+			for (k = 0; k < v->vertexAttributeDescriptionCount && !past; k++)
+				past = v->pVertexAttributeDescriptions[k].location >= most[1] ||
+					v->pVertexAttributeDescriptions[k].binding >= most[0] || v->pVertexAttributeDescriptions[k].offset > most[3];
+			if (past)
+				report("a pipeline reads its corners past what this card takes (%u buffers of %u, %u parts of %u)",
+					v->vertexBindingDescriptionCount, most[0], v->vertexAttributeDescriptionCount, most[1]);
+		}
+		if (i->pRasterizationState)
+		{
+			VkPipelineRasterizationStateCreateInfo const *z = i->pRasterizationState;
+			if (z->depthClampEnable)
+				needs(F_CLAMP, "a pipeline that holds depths at the range's ends");
+			if (z->polygonMode)
+				needs(F_NOT_SOLID, "a pipeline that draws edges or corners alone");
+			if (z->depthBiasEnable && z->depthBiasClamp != 0.0f)
+				needs(F_BIAS_CLAMP, "a pipeline with a limit to its depth bias");
+			if (z->lineWidth != 1.0f)
+				needs(F_WIDE, "a pipeline with wide lines");
+		}
+		if (i->pDepthStencilState && ((VkPipelineDepthStencilStateCreateInfo const *)i->pDepthStencilState)->depthBoundsTestEnable)
+			needs(F_BOUNDS, "a pipeline with a test of depth bounds");
+		if (i->pMultisampleState && i->pMultisampleState->sampleShadingEnable)
+			needs(F_SAMPLE_SHADING, "a pipeline that shades each sample");
+		if (i->pMultisampleState && i->pMultisampleState->alphaToOneEnable)
+			needs(F_ALPHA_ONE, "a pipeline that sets alpha to one");
+		if (i->pViewportState && i->pViewportState->viewportCount > 1)
+			needs(F_VIEWPORTS, "a pipeline of several viewports");
+		if (i->pColorBlendState)
+		{
+			VkPipelineColorBlendStateCreateInfo const *z = i->pColorBlendState;
+			struct object *pass = find(PASS, i->renderPass);
+			if (z->logicOpEnable)
+				needs(F_LOGIC, "a pipeline with a logic operation");
+			if ((z->flags & 1) && !ordered)
+				report("a pipeline reads its target in the order drawn, an extension the device was not opened with");
+			if (z->attachmentCount && z->pAttachments->blendEnable)
+			{
+				VkPipelineColorBlendAttachmentState const *b = z->pAttachments;
+				if (b->srcColorBlendFactor >= 15 || b->dstColorBlendFactor >= 15 || b->srcAlphaBlendFactor >= 15 ||
+					b->dstAlphaBlendFactor >= 15)
+					needs(F_DUAL_BLEND, "a pipeline that blends with a second colour");
+				if (pass && pass->colour >= 0 && !(format_uses(pass->attachments[pass->colour].format, 0) & 0x100))
+					report("a pipeline blends into a format this card does not blend (%u)", pass->attachments[pass->colour].format);
+			}
+			if (pass && (int)z->attachmentCount != (pass->colour >= 0))
+				report("a pipeline's blend states are not as many as its pass's colour images");
+		}
+		pthread_mutex_unlock(&lock);
+		if (gone)
+			return -3;
+	}
 	__atomic_add_fetch(&inside_driver, 1, __ATOMIC_SEQ_CST);
 	slow("vkCreateGraphicsPipelines");
 	compile(c, i);
@@ -1895,6 +3016,10 @@ EXPORT VkResult vkCreateGraphicsPipelines(VkDevice d, VkPipelineCache c, uint32_
 	__atomic_sub_fetch(&inside_driver, 1, __ATOMIC_SEQ_CST);
 	if (r)
 		return r;
+	if (o_least && i->pRasterizationState && (i->pRasterizationState->depthClampEnable ||
+		i->pRasterizationState->polygonMode || i->pRasterizationState->depthBiasClamp != 0.0f ||
+		i->pRasterizationState->lineWidth != 1.0f))
+		report("a pipeline that needs a feature this card does not have");
 	pthread_mutex_lock(&lock);
 	o = make(PIPELINE, *p);
 	for (k = 0; k < i->stageCount; k++)
@@ -1915,6 +3040,13 @@ EXPORT VkResult vkCreateComputePipelines(VkDevice d, VkPipelineCache c, uint32_t
 	VkResult r;
 	struct object *m;
 	FAIL(vkCreateComputePipelines);
+	pthread_mutex_lock(&lock);
+	m = find(MODULE, i->stage.module);
+	if (!m)
+		report("a pipeline made: a module that is gone");
+	pthread_mutex_unlock(&lock);
+	if (!m)
+		return -3;
 	r = r_vkCreateComputePipelines(d, getenv("WATCH_CODE") ? VK_NULL_HANDLE : c, n, i, a, p);
 	if (r)
 		return r;
@@ -1935,6 +3067,12 @@ EXPORT void vkCmdBindPipeline(VkCommandBuffer c, uint32_t point, VkPipeline p)
 {
 	struct object *o = find(PIPELINE, p);
 	IN(vkCmdBindPipeline);
+	if (!o)
+	{
+		report("a pipeline bound that is gone");
+		OUT;
+		return;
+	}
 	use(o);
 	if (point)
 		compute_pipeline = o;
@@ -1949,13 +3087,26 @@ EXPORT void vkCmdBindPipeline(VkCommandBuffer c, uint32_t point, VkPipeline p)
 EXPORT void vkCmdBindVertexBuffers(VkCommandBuffer c, uint32_t f, uint32_t n, const VkBuffer *b,
 	const VkDeviceSize *at)
 {
-	use(find(BUFFER, b[0]));
+	struct object *o;
+	pthread_mutex_lock(&lock);
+	o = find(BUFFER, b[0]);
+	if (!o)
+		report("a buffer of corners bound that is gone");
+	else if (!(o->usage & 0x80))
+		report("a buffer of corners bound that was not made for it");
+	use(o);
+	lies(o);
+	pthread_mutex_unlock(&lock);
+	if (!o)
+		return;
 	r_vkCmdBindVertexBuffers(c, f, n, b, at);
 }
 EXPORT void vkCmdSetViewport(VkCommandBuffer c, uint32_t f, uint32_t n, const VkViewport *v)
 {
-	if (v->width <= 0 || v->width > 4096 || v->height == 0 || v->height > 4096 || v->x < -8192 || v->y < -8192 || v->x + v->width > 8191 || v->y + v->height > 8191 ||
-		v->minDepth < 0 || v->maxDepth > 1)
+	float const most = 4096.0f;                /* (what every card takes) */
+	if (v->width <= 0 || v->width > most || v->height == 0 || v->height > most || v->x < -2 * most ||
+		v->y < -2 * most || v->x + v->width > 2 * most - 1 || v->y + v->height > 2 * most - 1 || v->minDepth < 0 ||
+		v->maxDepth > 1)
 		report("a viewport past what every card takes");
 	now.state |= S_VIEWPORT;
 	r_vkCmdSetViewport(c, f, n, v);
@@ -2007,7 +3158,7 @@ static void set_reads(struct object *set, uint32_t bindings, uint32_t stage)
 		}
 		if (s->type == 1 || s->type == 10)
 		{
-			struct object *v = find(VIEW, s->view);
+			struct object *v = still(VIEW, s->view, s->serial), *sampler = still(SAMPLER, s->sampler, s->sampler_serial);
 			if (!v)
 			{
 				report("a draw reads a view that is gone (binding %d)", k);
@@ -2019,6 +3170,13 @@ static void set_reads(struct object *set, uint32_t bindings, uint32_t stage)
 				report("a draw reads an image that is gone (binding %d)", k);
 				continue;
 			}
+			if (s->type == 1 && s->sampler && !sampler)
+				report("a draw reads through a sampler that is gone (binding %d)", k);
+			if (sampler && sampler->linear && !(format_uses(o->format, o->linear) & 0x1000))
+				report("a draw reads a format through a filter that this card does not filter (%u)", o->format);
+			if (!o->written)
+				report("a draw reads an image that nothing was written to, or whose content a change of layout gave up");
+			use(sampler);
 			if (o->layout != s->layout)
 				report("a draw reads a %s in layout %u as %u", image_name(o), o->layout, s->layout);
 			touch(o, 0x80, s->type == 10 ? 0x10 : 0x20, 0, 0, ~0ull, s->type == 10 ? "a shader reads the target" : "a shader reads it");
@@ -2032,7 +3190,7 @@ static void set_reads(struct object *set, uint32_t bindings, uint32_t stage)
 		}
 		else
 		{
-			o = find(BUFFER, s->buffer);
+			o = still(BUFFER, s->buffer, s->serial);
 			if (!o)
 			{
 				report("a draw reads a buffer that is gone (binding %d)", k);
@@ -2073,8 +3231,16 @@ EXPORT void vkCmdDispatch(VkCommandBuffer c, uint32_t x, uint32_t y, uint32_t z)
 	int k;
 	IN(vkCmdDispatch);
 	outside("a dispatch");
+	if (families_played && !family_computes[family_open])
+		report("a dispatch on a queue that runs no compute shaders");
 	if (x > 65535 || y > 65535 || z > 65535)
 		report("a dispatch of over 65535 groups");
+	if (!compute_pipeline)
+	{
+		report("a dispatch with no pipeline bound, or one that is gone");
+		OUT;
+		return;
+	}
 	use(compute_pipeline);
 	if (compute_set && compute_pipeline)
 	{
@@ -2104,13 +3270,27 @@ EXPORT VkResult vkCreateSampler(VkDevice d, const VkSamplerCreateInfo *i, const 
 {
 	VkResult r;
 	FAIL(vkCreateSampler);
+	if (i->anisotropyEnable)
+	{
+		needs(F_ANISOTROPY, "a sampler that reads along a slant");
+		if (i->maxAnisotropy > own_limits.maxSamplerAnisotropy && own_limits.maxSamplerAnisotropy != 0.0f)
+			report("a sampler of more reads along a slant than this card makes");
+	}
 	r = r_vkCreateSampler(d, i, a, s);
 	if (!r)
-		make(SAMPLER, *s);
+	{
+		pthread_mutex_lock(&lock);
+		make(SAMPLER, *s)->linear = i->magFilter == 1 || i->minFilter == 1;
+		if (++samplers_live == (own_limits.maxSamplerAllocationCount ? own_limits.maxSamplerAllocationCount : 4000) + 1ul)
+			report("more samplers at once than this card makes (%lu)", samplers_live - 1);
+		pthread_mutex_unlock(&lock);
+	}
 	return r;
 }
 EXPORT void vkDestroySampler(VkDevice d, VkSampler s, const void *a)
 {
+	if (s && find(SAMPLER, s))
+		samplers_live--;
 	drop(SAMPLER, s);
 	r_vkDestroySampler(d, s, a);
 }
@@ -2121,7 +3301,20 @@ EXPORT VkResult vkCreateDescriptorPool(VkDevice d, const VkDescriptorPoolCreateI
 	FAIL(vkCreateDescriptorPool);
 	r = r_vkCreateDescriptorPool(d, i, a, p);
 	if (!r)
-		make(POOL, *p);
+	{
+		/* the room it was made with: so many sets, so many descriptors of
+		   each type. The software driver gives sets past it; a card says no,
+		   and by Vulkan 1.0 alone what happens then is not defined at all */
+		struct object *o;
+		uint32_t k;
+		pthread_mutex_lock(&lock);
+		o = make(POOL, *p);
+		o->held_most[11] = i->maxSets;
+		for (k = 0; k < i->poolSizeCount; k++)
+			if (i->pPoolSizes[k].type <= 10)
+				o->held_most[i->pPoolSizes[k].type] += i->pPoolSizes[k].descriptorCount;
+		pthread_mutex_unlock(&lock);
+	}
 	return r;
 }
 static void pool_empty(VkDescriptorPool p, char const *what)
@@ -2135,6 +3328,10 @@ static void pool_empty(VkDescriptorPool p, char const *what)
 			struct object *o = *at;
 			if (o->kind == SET && o->pool == p)
 			{
+				struct object *const of = find(POOL, p);
+				uint32_t type;
+				for (type = 0; of && type < 12; type++)
+					of->held[type] -= of->held[type] < o->held[type] ? of->held[type] : o->held[type];
 				if (o->used > finished)
 					report("%s while commands use its sets", what);
 				if (now.set == o)
@@ -2168,17 +3365,112 @@ EXPORT VkResult vkAllocateDescriptorSets(VkDevice d, const VkDescriptorSetAlloca
 	VkResult r;
 	uint32_t k;
 	FAIL(vkAllocateDescriptorSets);
+	{
+		/* the pool has room for them: sets, and descriptors of each type */
+		struct object *pool, *layout;
+		uint32_t wanted[12] = { 0 }, type;
+		int full = 0;
+		pthread_mutex_lock(&lock);
+		pool = find(POOL, i->descriptorPool);
+		if (!pool)
+			report("sets asked of a pool that is gone");
+		for (k = 0; k < i->descriptorSetCount; k++)
+		{
+			wanted[11]++;
+			if (!(layout = find(LAYOUT, i->pSetLayouts[k])))
+				report("a set asked for with a layout that is gone");
+			for (type = 0; layout && type < 11; type++)
+				wanted[type] += layout->held[type];
+		}
+		for (type = 0; pool && type < 12; type++)
+			if (wanted[type] && pool->held[type] + wanted[type] > pool->held_most[type])
+			{
+				if (!full)
+					report(type == 11 ? "a set asked of a pool that has no room for one more (made for %u)" :
+						"a set asked of a pool that has no room for its descriptors (made for %u of that type)",
+						pool->held_most[type]);
+				full = 1;
+			}
+		pthread_mutex_unlock(&lock);
+		if (!pool)
+			return -3;
+		if (full)
+			return -1000069000;          /* the pool is out of memory, as a card says */
+	}
 	r = r_vkAllocateDescriptorSets(d, i, s);
 	pthread_mutex_lock(&lock);
 	for (k = 0; !r && k < i->descriptorSetCount; k++)
-		make(SET, s[k])->pool = i->descriptorPool;
+	{
+		struct object *const o = make(SET, s[k]), *const pool = find(POOL, i->descriptorPool);
+		struct object *const layout = find(LAYOUT, i->pSetLayouts[k]);
+		uint32_t type;
+		o->pool = i->descriptorPool;
+		o->held[11] = 1;
+		for (type = 0; layout && type < 11; type++)
+			o->held[type] = layout->held[type];
+		for (type = 0; pool && type < 12; type++)
+			pool->held[type] += o->held[type];
+	}
 	pthread_mutex_unlock(&lock);
 	return r;
 }
 EXPORT void vkUpdateDescriptorSets(VkDevice d, uint32_t n, const VkWriteDescriptorSet *w, uint32_t cn, const void *cp)
 {
 	uint32_t k;
+	int gone = 0;
 	pthread_mutex_lock(&lock);
+	for (k = 0; k < n; k++)
+	{
+		/* (what is written into a set is there, and made for it) */
+		struct object *o = find(SET, w[k].dstSet), *named;
+		if (!o)
+		{
+			report("a set written that is gone");
+			gone = 1;
+		}
+		if (w[k].pImageInfo && (w[k].descriptorType <= 2 || w[k].descriptorType == 10))
+		{
+			named = find(VIEW, w[k].pImageInfo->imageView);
+			if (w[k].descriptorType != 0 && (!named || !still(IMAGE, named->of, named->of_serial)))
+			{
+				report("a set written with %s that is gone", named ? "a view of an image" : "a view");
+				gone = 1;
+			}
+			else if (w[k].descriptorType != 0)
+			{
+				struct object *image = find(IMAGE, named->of);
+				uint32_t const layout = w[k].pImageInfo->imageLayout;
+				if (!(image->usage & (w[k].descriptorType == 10 ? 0x80 : 0x4)))
+					report("a set written with an image that was not made to be read so (uses %x)", image->usage);
+				if (layout != 1 && layout != 4 && layout != 5)
+					report("a set written with an image to be read in a layout that is not for reading (%u)", layout);
+			}
+			if (w[k].descriptorType <= 1 && !there(SAMPLER, w[k].pImageInfo->sampler, "a set written"))
+				gone = 1;
+		}
+		else if (w[k].pBufferInfo && w[k].descriptorType >= 6 && w[k].descriptorType <= 9)
+		{
+			named = find(BUFFER, w[k].pBufferInfo->buffer);
+			if (!named)
+			{
+				report("a set written with a buffer that is gone");
+				gone = 1;
+			}
+			else
+			{
+				if (!(named->usage & (w[k].descriptorType == 6 || w[k].descriptorType == 8 ? 0x10 : 0x20)))
+					report("a set written with a buffer that was not made to be read so (uses %x)", named->usage);
+				if (w[k].pBufferInfo->offset >= named->size || (w[k].pBufferInfo->range != ~(VkDeviceSize)0 &&
+					w[k].pBufferInfo->offset + w[k].pBufferInfo->range > named->size))
+					report("a set written with a part of a buffer past its end");
+			}
+		}
+	}
+	if (gone)
+	{
+		pthread_mutex_unlock(&lock);
+		return;
+	}
 	for (k = 0; k < n; k++)
 	{
 		struct object *o = find(SET, w[k].dstSet);
@@ -2191,12 +3483,19 @@ EXPORT void vkUpdateDescriptorSets(VkDevice d, uint32_t n, const VkWriteDescript
 		s->type = w[k].descriptorType;
 		if (w[k].pImageInfo && (s->type == 1 || s->type == 10))
 		{
+			struct object *named = find(VIEW, w[k].pImageInfo->imageView);
 			s->view = w[k].pImageInfo->imageView;
 			s->layout = w[k].pImageInfo->imageLayout;
+			s->serial = named ? named->serial : 0;
+			s->sampler = s->type == 1 ? w[k].pImageInfo->sampler : 0;
+			named = s->sampler ? find(SAMPLER, s->sampler) : NULL;
+			s->sampler_serial = named ? named->serial : 0;
 		}
 		else if (w[k].pBufferInfo)
 		{
+			struct object *named = find(BUFFER, w[k].pBufferInfo->buffer);
 			s->buffer = w[k].pBufferInfo->buffer;
+			s->serial = named ? named->serial : 0;
 			s->offset = w[k].pBufferInfo->offset;
 			s->range = w[k].pBufferInfo->range;
 			if (s->offset % 256)
@@ -2243,7 +3542,7 @@ EXPORT VkResult vkCreateQueryPool(VkDevice d, const VkQueryPoolCreateInfo *i, co
 	FAIL(vkCreateQueryPool);
 	r = r_vkCreateQueryPool(d, i, a, q);
 	if (!r)
-		make(QUERIES, *q);
+		make(QUERIES, *q)->size = i->queryCount;
 	return r;
 }
 EXPORT void vkDestroyQueryPool(VkDevice d, VkQueryPool q, const void *a)
@@ -2257,6 +3556,12 @@ EXPORT void vkCmdResetQueryPool(VkCommandBuffer c, VkQueryPool q, uint32_t f, ui
 	uint32_t k;
 	IN(vkCmdResetQueryPool);
 	outside("a query's reset");
+	if (!o || (uint64_t)f + n > o->size)
+	{
+		report(o ? "a query past its pool's count" : "a query of a pool that is gone");
+		OUT;
+		return;
+	}
 	use(o);
 	for (k = 0; o && k < n && f + k < 4096; k++)
 		o->query[f + k] = 1;
@@ -2267,7 +3572,18 @@ EXPORT void vkCmdBeginQuery(VkCommandBuffer c, VkQueryPool q, uint32_t k, VkFlag
 {
 	struct object *o = find(QUERIES, q);
 	IN(vkCmdBeginQuery);
+	if (!o || k >= o->size)
+	{
+		report(o ? "a query past its pool's count" : "a query of a pool that is gone");
+		OUT;
+		return;
+	}
+	if (f & 1)
+		needs(F_PRECISE, "an exact count of pixels");
 	use(o);
+	/* (its count would say only whether any pixel passed) */
+	if (o_least)
+		report("a count of pixels asked of a card that has no exact one");
 	if (!in_pass)
 		report("a query begun outside a pass");
 	if (o && k < 4096)
@@ -2283,6 +3599,12 @@ EXPORT void vkCmdEndQuery(VkCommandBuffer c, VkQueryPool q, uint32_t k)
 {
 	struct object *o = find(QUERIES, q);
 	IN(vkCmdEndQuery);
+	if (!o || k >= o->size)
+	{
+		report(o ? "a query past its pool's count" : "a query of a pool that is gone");
+		OUT;
+		return;
+	}
 	use(o);
 	if (!in_pass)
 		report("a query ended outside a pass");
@@ -2311,9 +3633,17 @@ EXPORT VkResult vkGetQueryPoolResults(VkDevice d, VkQueryPool q, uint32_t f, uin
 EXPORT void vkCmdCopyQueryPoolResults(VkCommandBuffer c, VkQueryPool q, uint32_t f, uint32_t n, VkBuffer b,
 	VkDeviceSize at, VkDeviceSize stride, VkFlags flags)
 {
-	struct object *o = find(QUERIES, q);
+	struct object *o = find(QUERIES, q), *into = find(BUFFER, b);
 	IN(vkCmdCopyQueryPoolResults);
 	outside("a query's copy");
+	if (!o || !into || (uint64_t)f + n > o->size)
+	{
+		report(!o ? "a query of a pool that is gone" : !into ? "a copy: a buffer that is gone" : "a query past its pool's count");
+		OUT;
+		return;
+	}
+	if (!(into->usage & 0x2))
+		report("a query's copy into a buffer that was not made for it");
 	use(o);
 	touch(find(BUFFER, b), 0x1000, 0x1000, 1, at, at + stride * n, "a query's copy into it");
 	r_vkCmdCopyQueryPoolResults(c, q, f, n, b, at, stride, flags);

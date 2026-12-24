@@ -94,6 +94,7 @@ static struct
 	int speaking;                /* blocks still to be sent after the last loud one */
 	float quiet;                 /* the room's level, in decibels */
 	struct port_voice_encoder encoder;
+	struct port_voice_mask mask;
 } port_voice_microphone;
 
 static void microphone_start(void)
@@ -700,7 +701,7 @@ int port_voice_sound_settings(void)
 
 /* ---- the headset's calls ---- */
 
-int port_voice_sound_capture(int talking, unsigned char *frame)
+int port_voice_sound_capture(int talking, const float *mask, unsigned char *frame)
 {
 	int given = 0;
 	pthread_mutex_lock(&port_voice_sound_lock);
@@ -710,7 +711,10 @@ int port_voice_sound_capture(int talking, unsigned char *frame)
 		file_microphone_run(talking, port_net_milliseconds());
 	if (port_voice_microphone.speaking && port_voice_microphone.count)
 	{
-		port_voice_encode(&port_voice_microphone.encoder, port_voice_microphone.block[port_voice_microphone.first], frame);
+		short *block = port_voice_microphone.block[port_voice_microphone.first];
+		if (mask && (mask[0] >= 0.0f || mask[1] >= 0.0f))
+			port_voice_mask_block(&port_voice_microphone.mask, mask[0], mask[1], block, block);
+		port_voice_encode(&port_voice_microphone.encoder, block, frame);
 		microphone_drop();
 		given = 1;
 	}

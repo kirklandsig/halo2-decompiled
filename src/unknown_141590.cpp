@@ -351,7 +351,11 @@ void __stdcall function_1421f0(
 		movss dword ptr [ecx + 0x24], xmm0
 		jmp done
 	big:
+#if GAME_BUILD && defined(PORT_RCPSS_XMM1_XMM0) /* the port's own routine: port/README.md, "Host differences" */
+		PORT_RCPSS_XMM1_XMM0
+#else
 		rcpss xmm1, xmm0
+#endif
 		mulss xmm0, xmm1
 		mulss xmm0, xmm1
 		addss xmm1, xmm1

@@ -95,7 +95,8 @@ the game's; leave the tests out. `port/link.py` does it.
 | `player_test.cpp` | Linux: a start with no terminal, the log, the messages, the folder of the saves |
 | `input_test.cpp`, `game_input_test.cpp` | the four ports, taps between two reads, rumble; the game's input code |
 | `gamepad_test.cpp`, `gamepad_map_test.cpp` | the Linux backend with stand-in devices; maps; which port a pad gets |
-| `gamepad_windows_test.cpp` | the Windows backend with a stand-in library; the motors on each way out |
+| `gamepad_windows_test.cpp` | the Windows backend with a stand-in library: every place of the sticks and the triggers; the motors on each way out |
+| `gamepad_range_test.cpp` | Linux: five kinds of pad at every place of their sticks and triggers, through the game's own dead zone and stick shaping, held against the console's pad |
 | `gamepad_script_test.cpp` | the scripted gamepad |
 | `sse_fixup_test.cpp`, `linux/sse_refused_test.c` | every form of an aligned move; a stack overflow; the interrupt; a system that refuses the calls the fix-up reads memory with |
 | `namesakes_test.cpp` | the calls Windows exports under the same names |
@@ -180,6 +181,7 @@ comments have the details.
 | `host_paths.h` | `port_host_path(console_path, host_path, size)` | a console path as a host path: 0, or -1 with `errno`. The compiler layer's `fopen` uses it, so a C stream and CreateFileA find the same file |
 | | `port_host_saves_rest()` | the milliseconds since a file or folder of a save was last done; 0 while one is being written, -1 where none was |
 | `host_input.h` | `port_gamepad_connect`, `_disconnect`, `_claim`, `_set_state`, `_rumble` | an input backend: a gamepad in one of the game's four ports, its state in the game's terms, the rumble the game asked for. A claim never gives a port that a script owns |
+| | `port_gamepad_device(port)` | the port's gamepad is a real one, read as the console reads its own ("A quick tap between two reads") |
 | | `port_gamepad_backend_calls(before_read, send_rumble)` | a call before each read of a port, so the game reads the device as it is then, and one that sends the motor speeds |
 | | `port_gamepad_port_calls(port, before_read)` | a call before the reads of one port alone, for a source that lives beside a backend, such as the window's keyboard |
 | | `port_gamepad_beside(...)`, `port_gamepad_state_read(port)` | a keyboard that plays in a gamepad's port beside it; whether the game has read the port's newest state |
@@ -213,7 +215,7 @@ drives, the gamepads and everything else are in [port/README.md](../README.md),
 | --- | --- | --- |
 | `HALO2_PORT_LANGUAGE` | the game's language, 1 to 9, in the game's order | the system's: on Linux `LANGUAGE`, then `LC_ALL`, `LC_MESSAGES`, `LANG`; on Windows the language of its own windows; else 1, English |
 | `HALO2_PORT_VIDEO_STANDARD` | the television standard; 3 is the 50 Hz one | 1 |
-| `HALO2_PORT_VIDEO_FLAGS` | the console's video settings, as bits | 0 |
+| `HALO2_PORT_VIDEO_FLAGS` | the console's video settings, as bits: 1 wide, 8 progressive, 0x10 kept and never read, 0x40 60 Hz on the 50 Hz standard | 0 |
 | `HALO2_PORT_GAME_REGION` | 1, 2, 4 or 0x80000000 | 1, North America |
 | `HALO2_PORT_LAUNCH_DATA` | the text a title is launched with | none |
 | `HALO2_PORT_AUTO_LOGON` | 1: sign in automatically | 0 |
@@ -685,8 +687,8 @@ the whole runtime. Worked out from the names; not started on an older system.
 ## Gamepads
 
 `gamepad_evdev.c` reads the kernel's event devices in `$HALO2_PORT_INPUT_DIR` (default
-`/dev/input`), whichever window has the focus. It starts as the game starts its devices and
-looks for new pads every second. A device that reports `BTN_A`, or has a map's line (below), is
+`/dev/input`), whichever window has the focus. It starts as the game starts its devices, looks
+for a new pad as soon as the folder changes, and every second in any case. A device that reports `BTN_A`, or has a map's line (below), is
 a gamepad. The user needs the right to read it: the group `input`, or the desktop's access
 list. `HALO2_PORT_GAMEPADS=0` turns it off on both systems.
 
@@ -702,7 +704,7 @@ come back at once.
 | --- | --- | --- | --- |
 | A, B | analog 0, 1 | `BTN_A`, `BTN_B` | A, B |
 | X, Y | analog 2, 3 | `BTN_X`, `BTN_Y`; for PlayStation and Nintendo pads, whose drivers name them by place, the other way round | X, Y |
-| black, white | analog 4, 5 | `BTN_TR`, `BTN_TL`, the bumpers | right, left bumper |
+| black, white | analog 4, 5 | `BTN_TR`, `BTN_TL`, the bumpers; `BTN_C`, `BTN_Z` on a pad with no bumpers, such as the console's own | right, left bumper |
 | left, right trigger | analog 6, 7 | `ABS_Z`, `ABS_RZ`; or `ABS_BRAKE`, `ABS_GAS`; or `BTN_TL2`, `BTN_TR2` where the pad has no axis for it | the triggers |
 | dpad up, down, left, right | bits 0x01, 0x02, 0x04, 0x08 | `ABS_HAT0Y`, `ABS_HAT0X`, or `BTN_DPAD_*` | the same |
 | start, back | bits 0x10, 0x20 | `BTN_START`, `BTN_SELECT` | the same |
@@ -710,6 +712,20 @@ come back at once.
 | the sticks | x and y, -32768 to 32767, y up | `ABS_X`, `ABS_Y`, `ABS_RX`, `ABS_RY`; or `ABS_Z`, `ABS_RZ` for the right one, where the triggers are elsewhere | as they are |
 
 `HALO2_PORT_GAMEPAD_SWAP_XY=1` swaps X and Y on every pad, `0` on none.
+
+**What the game gets.** The dead zone (9000 of 32767, so the push begins at 27 % of the way), the
+stick's shaping, the look speeds, the slowing near a target and the trigger limits are the game's
+own code. The port adds none, takes none away, and hands on the place as the pad gives it:
+
+| On the pad | The number the game gets, against the console's pad at the same place |
+| --- | --- |
+| Xbox pads, the console's own pad on a PC, any pad on Windows | the same |
+| a PlayStation pad's stick, 256 steps | the same at each step; one step is a hundredth of the push |
+| a Nintendo pad's stick | at most 1 of 32767 off |
+| a trigger of 1024 steps | the 256 steps of the console, the same on both systems |
+| A, B, X, Y, black, white; a trigger that is a key | all the way down or up: today's pads do not say how hard they are pressed |
+
+A pad's own driver may smooth its sticks before the port sees them; that is left as it is.
 
 ### Rumble
 
@@ -722,21 +738,23 @@ file's effects away when it is closed.
 
 ### A quick tap between two reads
 
-The game reads a gamepad once a frame, and at a low frame rate a tap can come and go between
-two reads. The runtime (`input.c`) counts the presses, and the reads get them one after the
-other:
+The console's game reads its gamepads once a picture, 33.4 ms (40 with the 50 Hz standard), and
+sees what is down at that moment. A real gamepad is read just so. The read takes what the pad has said up to then, and in
+a picture that takes longer the runtime (`input.c`) looks at the pad where the console would have:
 
-| What the player did between two reads | What the next reads give |
+| What the player did | What the game's reads give, as on the console |
 | --- | --- |
-| held the button | down at each |
-| tapped it once; twice | down, up; down, up, down, up |
-| tapped it five times | as twice: the press the game has not seen, and one more |
-| tapped it, then held it | down, up, down, down |
-| let a held button go and pressed it again | up, down, down |
-| let it go for less than 33 ms | down at each: a worn contact |
-| pressed it again and again while the game read nothing for a second | one press |
+| held a button | down at each |
+| a tap that is down at a look | one press |
+| a tap shorter than a picture that begins and ends between two looks | nothing |
+| let a button go and pressed it again between two looks | down at each |
+| two taps in one long picture, each down at a look | down, up, down, up at the next reads; of more taps two are kept |
+| pressed and let go while the game read nothing for a second or more, as when a level loads | nothing |
 
-A keyboard that plays in a gamepad's port (`port_gamepad_beside`) has presses of its own.
+A gamepad script, a program's presses and the window's keyboard have no such looks: each of
+their presses counts, so none is lost in a slow picture. Of many between two reads two are kept,
+and one of those made while the game read nothing for a second. A keyboard that plays in a
+gamepad's port (`port_gamepad_beside`) has presses of its own.
 
 ### Maps for pads with another layout
 
@@ -769,8 +787,8 @@ the port, and no real pad was tried with one.
 `xinput1_3.dll`, then `xinput9_1_0.dll`; `HALO2_PORT_GAMEPAD_LIBRARY` names another), since its
 two calls bear names of the game's own. Up to four gamepads, and only the kinds the library
 knows. Plugged-in pads are read every 8 ms by one thread and again at each read of the game's; a
-second thread looks for new ones once a second and sends the motor speeds, since the library may
-take its time over both.
+second thread looks for new ones once a second, for one that was pulled out four times a second,
+and sends the motor speeds, since the library may take its time over all three.
 
 ### A scripted gamepad
 

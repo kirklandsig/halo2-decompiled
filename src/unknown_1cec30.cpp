@@ -2434,8 +2434,17 @@ void __stdcall function_1d87b0(s_havok_component_rigid_body *body, long body_ind
         body->unknown44 = 0;
         return;
     }
+#if GAME_BUILD
+    /* the console holds the root against 0.0001 before it rounds it, and divides by the rounded one:
+       port/README.md, "Host differences" */
+    double unrounded_length = sqrt((double)normal.k * normal.k + (double)normal.j * normal.j +
+                                   (double)normal.i * normal.i);
+    real length = (real)unrounded_length;
+    if (!(fabs(unrounded_length) < 0.0001f))
+#else
     real length = component_surface_length(&normal);
     if (!(fabs(length) < 0.0001f))
+#endif
     {
         vector3f_scale(&normal, 1.0f / length, &normal);
     }
@@ -2464,7 +2473,17 @@ void __stdcall function_1d87b0(s_havok_component_rigid_body *body, long body_ind
         speed_sum += component_surface_length(&local_c7c2ff);
 #endif
     }
+#if GAME_BUILD
+    {
+        /* the speed's direction the same way: its root is tested before it is rounded */
+        double unrounded_speed = sqrt((double)velocity.k * velocity.k + (double)velocity.j * velocity.j +
+                                      (double)velocity.i * velocity.i);
+        if (!(fabs(unrounded_speed) < 0.0001f))
+            vector3f_scale(&velocity, 1.f / (real)unrounded_speed, &velocity);
+    }
+#else
     normalize3d(&velocity);
+#endif
     vector3f const *scaled = vector3f_scale(&velocity,
         ((bool)((component->unknown04 >> 18) & 1) ? 1.0f : 2.5f) * speed_sum / material_count,
         &velocity);

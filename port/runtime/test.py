@@ -59,6 +59,7 @@ FAMILIES = [
     ("input", "input_test.cpp"),
     ("gamepads (Linux event devices)", "gamepad_test.cpp"),
     ("gamepad maps (Linux event devices)", "gamepad_map_test.cpp"),
+    ("the gamepads' whole range (Linux event devices)", "gamepad_range_test.cpp"),
     ("the scripted gamepad", "gamepad_script_test.cpp"),
     ("the game's file layer", "game_files_test.cpp"),
     ("the game's input layer", "game_input_test.cpp"),
@@ -80,6 +81,7 @@ FAMILIES = [
 GAME_SOURCES = {
     "game_files_test.cpp": ["src/files.cpp", "src/unknown_136770.cpp"],
     "game_input_test.cpp": ["src/unknown_1248b0.cpp"],
+    "gamepad_range_test.cpp": ["src/unknown_1248b0.cpp", "src/unknown_217c40.cpp"],
     "game_async_test.cpp": [("src/async.cpp", ["function_120ba0", "function_120d50"]),
                             "src/unknown_1a08d0.cpp", "src/string_append.cpp", "src/file_reference_path.cpp",
                             "src/unknown_136770.cpp"],
@@ -159,7 +161,7 @@ LINK = ["clang", "--target=i686-linux-gnu", "-no-pie"]
 # told the name as HOST_IOCTL (test_rumble.h's stand-in rumble device, and
 # gamepad_map_test.cpp's stand-in pads)
 WRAP_IOCTL = {"gamepad_test.cpp": "gamepad_evdev.o", "game_input_test.cpp": "gamepad_evdev.o",
-              "gamepad_map_test.cpp": "gamepad_evdev.o"}
+              "gamepad_map_test.cpp": "gamepad_evdev.o", "gamepad_range_test.cpp": "gamepad_evdev.o"}
 
 # the variables the Linux gamepad backend reads its maps and device lists
 # from (gamepad_evdev.c), beside the port's own settings: taken out of every
@@ -1569,7 +1571,7 @@ def run_family(name, test, objs, log):
         print("%s: the test did not compile" % name)
         print(p.stderr.strip()[-3000:])
         return {"built": False, "calls": {}}
-    p = run(LINK + wraps + [str(obj)] + game_objs + objs + ["-lpthread", "-o", str(exe)], log)
+    p = run(LINK + wraps + [str(obj)] + game_objs + objs + ["-lpthread", "-lm", "-o", str(exe)], log)
     if p.returncode != 0:
         print("%s: the test did not link" % name)
         print(p.stderr.strip()[-3000:])

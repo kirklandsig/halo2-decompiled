@@ -72,15 +72,27 @@ enum
 	k_animation_key_run_count_mask = (1 << k_animation_key_run_count_bits) - 1
 };
 
+/* the approximate 1 / sqrt of the four sums in xmm0; the port asks its own routine for it, and for the
+   reciprocal below (port/README.md, "Host differences") */
+#if GAME_BUILD && defined(PORT_RSQRTPS_XMM0)
+#define QUANTIZED_ROTATION_ROOT PORT_RSQRTPS_XMM0
+#else
+#define QUANTIZED_ROTATION_ROOT rsqrtps xmm0, xmm0
+#endif
+
 /* result = normalize(t0 * a + t1 * b), a and b quantized quaternions
    (s_quantized_quaternion *), t0 and t1 reals, result a quaternionf * */
-#define QUANTIZED_ROTATION_BLEND(a, b, t0, t1, result) 	__asm mov ecx, a 	__asm mov edx, b 	__asm mov eax, result 	__asm movq mm3, [ecx] 	__asm punpcklwd mm1, mm3 	__asm punpckhwd mm2, mm3 	__asm psrad mm1, 0x10 	__asm psrad mm2, 0x10 	__asm cvtpi2ps xmm1, mm1 	__asm cvtpi2ps xmm2, mm2 	__asm movq mm3, [edx] 	__asm punpcklwd mm1, mm3 	__asm punpckhwd mm2, mm3 	__asm psrad mm1, 0x10 	__asm psrad mm2, 0x10 	__asm movss xmm5, t0 	__asm movss xmm6, t1 	__asm shufps xmm5, xmm5, 0 	__asm shufps xmm6, xmm6, 0 	__asm cvtpi2ps xmm3, mm1 	__asm cvtpi2ps xmm4, mm2 	__asm movlhps xmm1, xmm2 	__asm movlhps xmm3, xmm4 	__asm mulps xmm1, xmm5 	__asm mulps xmm3, xmm6 	__asm addps xmm1, xmm3 	__asm emms 	__asm movaps xmm0, xmm1 	__asm mulps xmm0, xmm1 	__asm movaps xmm3, xmm0 	__asm shufps xmm3, xmm3, 0x4e 	__asm addps xmm0, xmm3 	__asm movaps xmm4, xmm0 	__asm shufps xmm4, xmm4, 0x11 	__asm addps xmm0, xmm4 	__asm rsqrtps xmm0, xmm0 	__asm mov eax, result 	__asm mulps xmm1, xmm0 	__asm movaps [eax], xmm1
+#define QUANTIZED_ROTATION_BLEND(a, b, t0, t1, result) 	__asm mov ecx, a 	__asm mov edx, b 	__asm mov eax, result 	__asm movq mm3, [ecx] 	__asm punpcklwd mm1, mm3 	__asm punpckhwd mm2, mm3 	__asm psrad mm1, 0x10 	__asm psrad mm2, 0x10 	__asm cvtpi2ps xmm1, mm1 	__asm cvtpi2ps xmm2, mm2 	__asm movq mm3, [edx] 	__asm punpcklwd mm1, mm3 	__asm punpckhwd mm2, mm3 	__asm psrad mm1, 0x10 	__asm psrad mm2, 0x10 	__asm movss xmm5, t0 	__asm movss xmm6, t1 	__asm shufps xmm5, xmm5, 0 	__asm shufps xmm6, xmm6, 0 	__asm cvtpi2ps xmm3, mm1 	__asm cvtpi2ps xmm4, mm2 	__asm movlhps xmm1, xmm2 	__asm movlhps xmm3, xmm4 	__asm mulps xmm1, xmm5 	__asm mulps xmm3, xmm6 	__asm addps xmm1, xmm3 	__asm emms 	__asm movaps xmm0, xmm1 	__asm mulps xmm0, xmm1 	__asm movaps xmm3, xmm0 	__asm shufps xmm3, xmm3, 0x4e 	__asm addps xmm0, xmm3 	__asm movaps xmm4, xmm0 	__asm shufps xmm4, xmm4, 0x11 	__asm addps xmm0, xmm4 	__asm QUANTIZED_ROTATION_ROOT 	__asm mov eax, result 	__asm mulps xmm1, xmm0 	__asm movaps [eax], xmm1
 
 /* result = normalize(a), a quantized quaternion */
-#define QUANTIZED_ROTATION_LOAD(a, result) 	__asm mov ecx, a 	__asm mov eax, result 	__asm movq mm3, [ecx] 	__asm punpcklwd mm1, mm3 	__asm punpckhwd mm2, mm3 	__asm psrad mm1, 0x10 	__asm psrad mm2, 0x10 	__asm cvtpi2ps xmm1, mm1 	__asm cvtpi2ps xmm2, mm2 	__asm emms 	__asm movlhps xmm1, xmm2 	__asm movaps xmm0, xmm1 	__asm mulps xmm0, xmm1 	__asm movaps xmm3, xmm0 	__asm shufps xmm3, xmm3, 0x4e 	__asm addps xmm0, xmm3 	__asm movaps xmm4, xmm0 	__asm shufps xmm4, xmm4, 0x11 	__asm addps xmm0, xmm4 	__asm rsqrtps xmm0, xmm0 	__asm mulps xmm1, xmm0 	__asm movaps [eax], xmm1
+#define QUANTIZED_ROTATION_LOAD(a, result) 	__asm mov ecx, a 	__asm mov eax, result 	__asm movq mm3, [ecx] 	__asm punpcklwd mm1, mm3 	__asm punpckhwd mm2, mm3 	__asm psrad mm1, 0x10 	__asm psrad mm2, 0x10 	__asm cvtpi2ps xmm1, mm1 	__asm cvtpi2ps xmm2, mm2 	__asm emms 	__asm movlhps xmm1, xmm2 	__asm movaps xmm0, xmm1 	__asm mulps xmm0, xmm1 	__asm movaps xmm3, xmm0 	__asm shufps xmm3, xmm3, 0x4e 	__asm addps xmm0, xmm3 	__asm movaps xmm4, xmm0 	__asm shufps xmm4, xmm4, 0x11 	__asm addps xmm0, xmm4 	__asm QUANTIZED_ROTATION_ROOT 	__asm mulps xmm1, xmm0 	__asm movaps [eax], xmm1
 
 /* r = an approximate 1 / x (rcpss), both reals */
+#if GAME_BUILD && defined(PORT_RCPSS_XMM0_FROM)
+#define RECIPROCAL(r, x) 	__asm PORT_RCPSS_XMM0_FROM(x) 	__asm movss r, xmm0
+#else
 #define RECIPROCAL(r, x) 	__asm rcpss xmm0, x 	__asm movss r, xmm0
+#endif
 
 /* *result = current + (next - current) * (reciprocal * offset): a scale key
    blended toward the next one */

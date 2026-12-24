@@ -1,7 +1,4 @@
 #include "unknown_11c920.h"
-#if GAME_BUILD
-#include "unknown_234c64.h"
-#endif
 #include "globals.h"
 #include "unknown_19c1d0.h"
 #include "data_array.h"
@@ -952,7 +949,7 @@ bool content_find_first(s_content_item *item, void **find_handle);
 bool content_find_next(void *find_handle, s_content_item *item);
 bool __stdcall function_19bfd0(s_content_item *item);
 
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern bool g_54e7f8;
 #endif
 

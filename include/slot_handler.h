@@ -45,7 +45,7 @@ typedef void (__stdcall *t_slot_release)(long actor_index, s_slot *slot, long in
 struct s_slot_target_list;
 typedef void (__stdcall *t_slot_list)(long actor_index, s_slot *slot, s_slot_target_list *list);
 /* The choice caller hands the evaluator its complete outgoing slot argument. */
-#if GAME_BUILD
+#if GAME_BUILD // some evaluators take the slot's address here, and a bool would pass one byte of it
 typedef long t_slot_choice_argument;
 #else
 typedef bool t_slot_choice_argument;

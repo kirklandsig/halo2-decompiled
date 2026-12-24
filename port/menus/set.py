@@ -94,7 +94,7 @@ TRIES = 2
 # (no data, no build, a fault of the runner's), and the set ends there
 NO_TABLES = 3
 LOOK_EVERY = 0.2
-PARTS = ("menus", "lobbies", "games", "link-games")
+PARTS = ("menus", "lobbies", "games", "campaign", "link-games")
 GOOD, WRONG, NOT_RUN = "good", "WRONG", "not played"
 
 
@@ -110,6 +110,8 @@ def part_of(own):
     other copies play with it, and whether it starts a game."""
     linked = len(own.get("--online-loopback", [""])[-1].split(",")) > 1
     game = "--game-start" in own
+    if "--campaign" in own:
+        return "campaign"
     return ("link-games" if game else "lobbies") if linked else "games" if game else "menus"
 
 
@@ -459,7 +461,7 @@ def main(argv=None):
                     "partners (default: every path)")
     ap.add_argument("--part", action="append", default=[], choices=PARTS, help="a part of the set (repeatable): menus "
                     "(one copy, no game), lobbies (copies on system link, no game), games (one copy that starts a "
-                    "game), link-games")
+                    "game), campaign (its menus), link-games")
     ap.add_argument("--windows", action="store_true", help="on the port's Windows program, under Wine")
     ap.add_argument("--resume", action="store_true", help="go on with the last set, with its paths and options")
     ap.add_argument("--list", action="store_true", help="the groups in the order they are tried; no run")

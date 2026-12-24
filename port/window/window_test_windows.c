@@ -65,6 +65,9 @@
 
 #define TEST_SYSTEM_CALL __attribute__((stdcall))
 
+/* the game's time (window_room.c): no level runs here */
+unsigned char *volatile test_level_time __asm__("?g_510c54@@3PAUs_game_time_globals@@A");
+
 /* ---- the results ---- */
 
 static FILE *test_out;
@@ -1787,7 +1790,8 @@ static void mode_no_display(void)
    nothing; a frame of 2.5 s with the answer called every 20 ms keeps
    taking them at most every 50 ms, and
    the title's rate (HALO2_PORT_WINDOW_TITLE_RATE=1, test.py) is given
-   again within it at no frame a second, as the system reads the title */
+   again within it, and says at last that the game loads, as the system
+   reads the title */
 static int test_answered_elsewhere = -1;
 
 static void *answer_elsewhere(void *unused)
@@ -1801,11 +1805,10 @@ static void mode_answer(void)
 {
 	struct port_window_status status;
 	unsigned long events, reads, answers, updates;
-	int first, quick = 0, i, zero, after_frame, after_read, wheel[6];
+	int first, quick = 0, i, after_frame, after_read, wheel[6];
 	pthread_t thread;
 	struct timespec began, now;
 	char text[160], title[96];
-	size_t length;
 	present_test_frame();
 	test_window = find_test_window();
 	if (!test_window || !test_pad.before_read)
@@ -1874,10 +1877,9 @@ static void mode_answer(void)
 	test_check("answer", "a frame of 2.5 s, the answer called every 20 ms: the answers keep taking the messages, "
 		"every 50 ms at most (at least 25 of them, at most 50)", status.answers - answers >= 25 &&
 		status.answers - answers <= 50);
-	length = strlen(title);
-	zero = length > 21 && strcmp(title + length - 21, ", 0.0 frames a second") == 0;
-	test_check("answer", "and the title's rate given again within it, at no frame a second (as the system reads "
-		"the title)", status.title_updates > updates && status.title_frames == 0 && zero);
+	test_check("answer", "and the title's rate given again within it; after two seconds it says that the game loads "
+		"(as the system reads the title)", status.title_updates > updates &&
+		strcmp(title, "Halo 2 (native port): loading, please wait") == 0);
 	read_pad();
 	test_check("answer", "the keys let go within it read as let go", nothing_held());
 	/* what is pressed and let go early in a frame of
@@ -3888,23 +3890,20 @@ static int TEST_SYSTEM_CALL counted_title(void *window, const char *text)
 
 static void events_title(void)
 {
-	struct port_window_status a, b, zero;
+	struct port_window_status a, b;
 	char read[128], text[300];
-	double began;
+	double began, said = 0;
 	unsigned long asked;
-	int zero_seen = 0;
 	*(void **)&test_real_title = dlsym(dlopen("user32.dll", RTLD_NOW), "SetWindowTextA");
 	if (!test_real_title || !port_window_system_stand_in("SetWindowTextA", (void *)counted_title))
 	{
 		test_check("events", "the title's call handed to the test's counting stand-in", 0);
 		return;
 	}
-	/* the pause's first rate may still count the frames before
-	   it and read as the title already does; the loop waits for the
-	   pause's first rate of 0.0 and then for one more (window_test.cpp's
-	   events mode has the same) */
+	/* after a rate or two the title says that the game loads, and is then
+	   left alone until frames come (window_test.cpp's events mode has the
+	   same) */
 	port_window_read_status(&a);
-	zero = a;
 	asked = test_titles_asked;
 	began = port_window_clock();
 	do
@@ -3912,23 +3911,19 @@ static void events_title(void)
 		port_window_answer();
 		test_sleep(20);
 		port_window_read_status(&b);
-		if (!zero_seen && strstr(b.title, ", 0.0 frames a second") != NULL)
-		{
-			zero_seen = 1;
-			zero = b;
-		}
-	} while (port_window_clock() - began < 9.0 && !(zero_seen && b.title_same > zero.title_same));
+		if (!said && strstr(b.title, "): loading, please wait") != NULL)
+			said = port_window_clock();
+	} while (port_window_clock() - began < 9.0 && !(said && port_window_clock() - said > 1.5));
 	read[0] = 0;
 	system_get_text(test_window, read, (int)sizeof(read));
 	snprintf(text, sizeof(text), "a pause with answers: %lu rates, %lu of them the title's text already, %lu calls of "
 		"the system's; the title \"%s\", the system reads \"%s\"", b.title_updates - a.title_updates,
 		b.title_same - a.title_same, test_titles_asked - asked, b.title, read);
 	test_line("NOTE", "events", text);
-	test_check("events", "in a pause the rates of 0.0 frames a second after the first are the title's text already: "
-		"given without asking the system (its calls the rates less those), which reads the same title",
-		zero_seen && b.title_same > zero.title_same && strstr(b.title, ", 0.0 frames a second") != NULL &&
-		strcmp(read, b.title) == 0 &&
-		test_titles_asked - asked == (b.title_updates - a.title_updates) - (b.title_same - a.title_same));
+	test_check("events", "in a pause of over two seconds the title says that the game loads, by one call of the "
+		"system's beside those for the rates before it, and the system reads that title",
+		said && strstr(b.title, "): loading, please wait") != NULL && strcmp(read, b.title) == 0 &&
+		test_titles_asked - asked == (b.title_updates - a.title_updates) - (b.title_same - a.title_same) + 1);
 	/* frames again, 10 ms apart for 2.5 s: the rates differ from 0.0 */
 	port_window_read_status(&a);
 	asked = test_titles_asked;
@@ -3941,9 +3936,9 @@ static void events_title(void)
 	port_window_read_status(&b);
 	read[0] = 0;
 	system_get_text(test_window, read, (int)sizeof(read));
-	test_check("events", "frames again: the rates came, each one the title's text already or one call of the system's, "
-		"and the system reads the title the window set", b.title_updates > a.title_updates &&
-		test_titles_asked - asked == (b.title_updates - a.title_updates) - (b.title_same - a.title_same) &&
+	test_check("events", "frames again: the window's own title and then the rates came, each one the title's text already "
+		"or one call of the system's, and the system reads the title the window set", b.title_updates > a.title_updates &&
+		test_titles_asked - asked == (b.title_updates - a.title_updates) - (b.title_same - a.title_same) + 1 &&
 		strcmp(read, b.title) == 0);
 	port_window_system_stand_in("SetWindowTextA", NULL);
 }

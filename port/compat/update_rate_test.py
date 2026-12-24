@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""port/compat/update_rate_test.py: what of the game runs once per update and what once per drawn picture, counted.
+
+    python3 port/compat/update_rate_test.py                                   # the small program alone, no game data
+    python3 port/compat/update_rate_test.py --tag TAG --data FOLDER --script FILE [--seconds N] [--list FILE]
+    python3 port/compat/update_rate_test.py --tag TAG --counts FILE [--list FILE]     # a kept count, read again
+
+The game updates 30 times a second and draws when it can: a picture has no update, one or two. A function that is called as
+often in a picture with none as in one with two belongs to the picture; one with twice the calls in a picture with two
+belongs to the update. update_rate_test_count.c counts both in the running program, and this test sorts them and compares
+the sorting with ROWS below, the functions port/compat/README.md's table of time steps names.
+
+The program is one of port/link.py's for Linux, with a call at the start of each of the game's functions:
+
+    python3 port/link.py --compiler clang --tag TAG --port-opt 3 --game-opt 2 --flag=-finstrument-functions
+
+FOLDER is the one that holds the player's maps folder (only read), FILE a script for the gamepad that reaches a game
+(port/play/scripts). The run has its own scratch folder under build/, which is deleted at the end.
+
+The small program is made and counted first: it has a function of each kind, and the sorting has to find them.
+
+Needs Linux, nm and clang with a 32-bit host C library. The exit status is 0 when everything agrees, 1 when something does
+not, 2 when there is no program to start."""
+
+import argparse
+import collections
+import os
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+COUNTER = Path(__file__).with_name("update_rate_test_count.c")
+KINDS = ("no game", "campaign", "several players", "menus")
+LEAST = 40  # pictures of a sort that make its mean worth reading
+
+SMALL = r"""
+int options[4] = {0, 0, 1, 0}, *game = options, turn, changed;
+short rate = 60;
+#define KEEP __attribute__((noinline)) void
+KEEP by_update(void) { __asm__(""); }
+KEEP by_picture(void) { __asm__(""); }
+KEEP by_both(void) { __asm__(""); }
+KEEP tick(void) { by_update(); by_update(); by_both(); }
+KEEP pass(void) { by_picture(); by_both(); changed |= rate != 60; for (int i = turn++ % 3; i > 0; i--) tick(); }
+int main(void) { for (int i = 0; i < 601; i++) pass(); return !changed; }
+"""
+
+# the functions that port/compat/README.md's second table calls "counted", by the side it gives them
+BY_PICTURE = """function_12b450 function_12b0e0 function_146660 function_1870a0 function_186ab0 function_185be0 function_187510
+    function_847d0 function_69040 function_4ac30 function_3dfe0 function_1168a0 function_1160c0 function_2118c0 function_245c0
+    function_24cf66 function_1479c3 function_0206a0 function_020770 function_20bb0 function_2234e0 geometry_cache_update
+    function_12c5b0 font_cache_update function_1554b0 function_16f280 game_loop_frame_update function_176f60 function_174990
+    function_17bc40 function_39e50 function_398d0 function_c3f90 scenario_ramps_update function_222a70 function_125b40
+    sound_system_update_time function_18c060 function_155f80 function_168644 first_person_model_build function_13ad48
+    function_17ccd0""".split()
+BY_UPDATE = """game_loop_tick function_166d75 function_16760c function_168896 function_13a838 function_13b285 function_13a720
+    function_2003dc function_13c680 function_1a22b4 function_1792b0""".split()
+ROWS = {**dict.fromkeys(BY_PICTURE, "picture"), **dict.fromkeys(BY_UPDATE, "update")}
+GAMES = (1, 2)  # the menus are left out here: most of their pictures without an update are drawn while a map loads
+
+
+def build_counter(folder):
+    library = Path(folder) / "update_rate_count.so"
+    subprocess.run(["clang", "-m32", "-O2", "-fPIC", "-shared", "-mgeneral-regs-only", "-std=gnu99", "-o", library, COUNTER], check=True)
+    return library
+
+
+def symbols(program):
+    """The program's functions by address, and all its names' addresses."""
+    functions, places = {}, {}
+    for line in subprocess.run(["nm", program], capture_output=True, text=True, check=True).stdout.splitlines():
+        row = line.split()
+        if len(row) == 3:
+            places.setdefault(row[2], int(row[0], 16))
+            if row[1] in "tTwW":
+                functions.setdefault(int(row[0], 16), row[2])
+    return functions, places
+
+
+def plain(name):
+    """A function's name as the source has it: ?name~~... and ?name@@... are the compiler's."""
+    found = re.match(r"\?+(\w+)(?:~~|@@|@|~)", name)
+    return found.group(1) if found else name.lstrip("_").split("@")[0]
+
+
+def place_of(places, name):
+    return next((at for key, at in places.items() if plain(key) == name), 0)
+
+
+def counting(folder, places, names, counts):
+    """The environment that has the counter count."""
+    at = {key: place_of(places, name) for key, name in names.items()}
+    if not all(at.values()):
+        raise SystemExit("the program has no " + ", ".join(names[k] for k, v in at.items() if not v))
+    top = max(v for k, v in places.items() if plain(k) in ("etext", "_fini", "main", names["PASS"]))
+    env = {"HALO2_RATE_" + key: hex(value) for key, value in at.items()}
+    env.update(LD_PRELOAD=str(build_counter(folder)), HALO2_RATE_FILE=str(counts),
+               HALO2_RATE_TEXT="%#x %#x" % (min(places[k] for k in places if plain(k) in ("start", "executable_start")), top + 4096))
+    return env
+
+
+def read_counts(path):
+    """Pictures by (kind of game, updates), and for each function its calls and the pictures it was called in."""
+    pictures, calls = collections.Counter(), collections.defaultdict(dict)
+    for line in Path(path).read_text().splitlines():
+        row = line.split()
+        if row[0] == "pictures":
+            pictures[int(row[1]), int(row[2])] = int(row[3])
+        else:
+            calls[int(row[0], 16)][int(row[1]), int(row[2])] = (int(row[3]), int(row[4]))
+    return pictures, calls
+
+
+def means(pictures, calls, kind):
+    """Calls in a picture with 0, 1 and 2 updates; None where too few pictures were seen."""
+    return [calls.get((kind, u), (0, 0))[0] / pictures[kind, u] if pictures[kind, u] >= LEAST else None for u in range(3)]
+
+
+def sort(mean):
+    """"update", "picture", "both", "seldom" or None, from the calls in a picture with 0, 1 and 2 updates."""
+    known = [(u, m) for u, m in enumerate(mean) if m is not None]
+    if len(known) < 2:
+        return None
+    if max(m for _, m in known) < 0.05:
+        return "seldom"
+    n = len(known)
+    middle, average = sum(u for u, _ in known) / n, sum(m for _, m in known) / n
+    slope = sum((u - middle) * (m - average) for u, m in known) / sum((u - middle) ** 2 for u, _ in known)
+    still = average - slope * middle  # what a picture with no update would have, by the line through all
+    if known[0][0] == 0:
+        still = known[0][1]
+    share = still / (still + max(slope, 0)) if still + max(slope, 0) else 0
+    return "picture" if share > 0.8 else "update" if share < 0.2 else "both"
+
+
+def small_program(folder):
+    source, program, counts = Path(folder) / "small.c", Path(folder) / "small", Path(folder) / "small.counts"
+    source.write_text(SMALL)
+    subprocess.run(["clang", "-m32", "-O2", "-no-pie", "-finstrument-functions", "-o", program, source], check=True)
+    functions, places = symbols(program)
+    env = counting(folder, places, {"PASS": "pass", "TICK": "tick", "GAME": "game", "CLOCK": "rate"}, counts)
+    changed = subprocess.run([program], env={**os.environ, **env}).returncode == 0
+    pictures, calls = read_counts(counts)
+    found = {plain(functions[at]): (sort(means(pictures, c, 1)), means(pictures, c, 1)) for at, c in calls.items()}
+    wanted = {"by_update": ("update", [0, 2, 4]), "by_picture": ("picture", [1, 1, 1]), "by_both": ("both", [1, 2, 3]),
+              "tick": ("update", [0, 1, 2]), "pass": ("picture", [1, 1, 1])}
+    good = changed and found == wanted
+    print("the small program: %s" % ("a function of each kind found, the display's rate changed" if good else
+                                     "WRONG: %s" % found))
+    return good
+
+
+def run_game(args, program, folder, counts):
+    functions, places = symbols(program)
+    env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+    env.update(counting(folder, places, {"PASS": "function_12b450", "TICK": "game_loop_tick", "GAME": "g_4e6948",
+                                         "CLOCK": "g_485ac0"}, counts))
+    scratch = Path(folder) / "root"
+    scratch.mkdir()
+    env.update(HALO2_PORT_ROOT=str(scratch), HALO2_PORT_DRIVE_D=str(Path(args.data).resolve()),
+               HALO2_PORT_GAMEPAD_SCRIPT=str(Path(args.script).resolve()), HALO2_PORT_GAMEPADS="0")
+    env.setdefault("HALO2_PORT_GRAPHICS", "vulkan")
+    env.setdefault("HALO2_PORT_DRAW_FRAMES", "10s")
+    with open(args.log or os.devnull, "wb") as log:
+        process = subprocess.Popen([program], cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                                   start_new_session=True)
+        try:
+            print("the game ended by itself: status %d" % process.wait(args.seconds))
+        except subprocess.TimeoutExpired:
+            pass
+        finally:
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait()
+
+
+def report(program, counts, list_file):
+    functions, _ = symbols(program)
+    pictures, calls = read_counts(counts)
+    for kind, name in enumerate(KINDS):
+        if any(pictures[kind, u] for u in range(4)):
+            print("%s: pictures with 0, 1, 2 updates: %s" % (name, ", ".join(str(pictures[kind, u]) for u in range(3))))
+    lines, found = [], collections.defaultdict(set)
+    for at, c in calls.items():
+        for kind in range(1, 4):
+            mean = means(pictures, c, kind)
+            what = sort(mean)
+            if what:
+                name = plain(functions.get(at, hex(at)))
+                found[name] |= {what} if kind in GAMES and what != "seldom" else set()
+                lines.append("%s\t%#x\t%s\t%s\t%s" % (name, at, KINDS[kind], what,
+                                                    "\t".join("-" if m is None else "%.3f" % m for m in mean)))
+    if list_file:
+        Path(list_file).write_text("function\tplace\tgame\tby\tcalls with 0\t1\t2 updates\n" + "\n".join(sorted(lines)) + "\n")
+    met = [name for name in ROWS if found[name]]
+    wrong = [name for name in met if found[name] != {ROWS[name]}]
+    for name in wrong:
+        print("%s: %s, not %s" % (name, " and ".join(sorted(found[name])), ROWS[name]))
+    print("%d functions called; of the table's %d, %d were met in a game, %d of them on another side" % (
+        len(found), len(ROWS), len(met), len(wrong)))
+    if len(met) < len(ROWS):
+        print("not met: " + " ".join(name for name in ROWS if name not in met))
+    return bool(met) and not wrong
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--tag", help="the program's folder, build/port/TAG")
+    parser.add_argument("--data", default=os.environ.get("HALO2_PORT_DRIVE_D"), help="the folder that holds the player's maps folder")
+    parser.add_argument("--script", help="a script for the gamepad")
+    parser.add_argument("--seconds", type=float, default=600, help="how long the game runs (default 600)")
+    parser.add_argument("--counts", help="where the counts are kept; without --script: a kept count, only read")
+    parser.add_argument("--list", help="writes every function that was sorted to this file")
+    parser.add_argument("--log", help="keeps what the game prints")
+    args = parser.parse_args()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that a run told to stop ends its game and clears up
+    (ROOT / "build").mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="update-rate-", dir=ROOT / "build") as folder:
+        good = small_program(folder)
+        if not args.tag:
+            return 0 if good else 1
+        program = ROOT / "build" / "port" / args.tag / "image-run.elf"
+        if not program.exists():
+            print("no program: %s (port/link.py makes it, see above)" % program.relative_to(ROOT))
+            return 2
+        counts = Path(args.counts).resolve() if args.counts else Path(folder) / "counts"
+        if args.script:
+            if not args.data:
+                print("no --data: the game was not run")
+                return 2
+            run_game(args, program, folder, counts)
+        if not counts.exists():
+            print("the game counted nothing")
+            return 1
+        return 0 if report(program, counts, args.list) and good else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

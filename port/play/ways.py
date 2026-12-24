@@ -205,7 +205,16 @@ class Part(menu_fight.Mesh):
                     if len(corners) > 2:
                         keep.append((corners, normal))
         self.kept = len(keep)
-        menu_fight.Mesh.share(self, [(keep, None)])
+        # (the reader puts all that is lower than its lowest layer into that one: a deep level is laid out higher up)
+        lift = 0.0
+        if keep:
+            lowest = max(min(c[2] for corners, _ in keep for c in corners), self.frame.world((0.0, 0.0, z0))[2])
+            lift = max(0.0, menu_fight.LAYER * math.ceil((self.low + 1.0 - lowest) / menu_fight.LAYER))
+        menu_fight.Mesh.share(self, [([([(c[0], c[1], c[2] + lift) for c in corners], normal) for corners, normal in keep]
+                                      if lift else keep, None)])
+        if lift:
+            self.floors = dict((key, [h - lift for h in heights]) for key, heights in self.floors.items())
+            self.low -= lift
 
     def cropped(self, corners):
         """A surface's part inside the region's four sides (some are hundreds of units long)."""

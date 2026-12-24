@@ -1,0 +1,819 @@
+/* port/link/first_start.c: finds the player's own copy of the game, and asks
+   for it when it is not known.
+
+   The program holds nothing of the game's data. A player who starts it for
+   the first time has a disc image or a folder with the disc's files, and has
+   not told the program where. The start files (play.cmd, play.sh) therefore
+   start it with HALO2_PORT_DRIVE_D set to a word in the place of a folder:
+
+   - "ask": the folder of last time, which data-folder.txt beside the saves
+     names; without one, or when it is gone, the player is asked;
+   - "ask:NAME": NAME first, a folder or a disc image that was dropped on
+     the start file; when it is of no use the player is told why, and asked.
+
+   And with the plain name of a disc image, in either form, the image's files
+   are taken. A folder's name, and no name, change nothing here:
+   data_folder.c looks at those.
+
+   What the player is asked for is one file, since the desktops' windows
+   choose either files or folders: the disc image, or default.xbe in the
+   folder that has the disc's files. Of an image the maps folder and the
+   executable are copied, once, to the folder d beside the saves
+   (disc_image.c looks at the image first and says what is wrong with it).
+   Then HALO2_PORT_DRIVE_D is the folder, for the rest of this program, and
+   data-folder.txt has it for the next start. A player who gives none ends
+   the program, with PORT_NO_COPY_STATUS.
+
+   How it asks: on Windows with the system's own windows. On Linux with the
+   desktop's program for it, zenity or kdialog, which works where the system
+   lacks every 32-bit library; without a desktop in the terminal, when there
+   is one. The copy's progress goes to a window of zenity's, and to the
+   program's lines, which the Windows start file's text window shows.
+
+   On Windows the saves of the first test build lie in a folder "drives" beside
+   its start file. A player who unpacks a newer version somewhere near it
+   finds them: with no saves of their own yet, the newest such folder's are
+   copied (bring_saves).
+
+   A constructor. Its number puts it after the runtime's own start (101) and
+   before the loader of the physics library's values (200) and the look at the
+   folder (210), which both want the folder. */
+
+#ifdef _WIN32
+#include "../runtime/host_windows.h" /* the same calls on Windows */
+#include "../runtime/windows/dlfcn.h"
+#else
+#define _GNU_SOURCE
+#define _FILE_OFFSET_BITS 64
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <spawn.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+extern char **environ;
+#endif
+
+#include "../runtime/host_player.h"
+#include "disc_image.h"
+
+/* the program's status when no copy of the game was given */
+#define PORT_NO_COPY_STATUS 6
+
+#define DATA_SETTING "HALO2_PORT_DRIVE_D"
+#define ASK "ask"
+#define SPEAKER "port link: "
+#define COPY_SPEAKER "port link: disc image: "
+#define TITLE "Halo 2 (native port)"
+#define REMEMBERED "data-folder.txt"
+
+enum
+{
+	NAME = 4096,
+	TEXT = 3 * NAME,
+	STEP = 5 /* a line for so many hundredths of the copy */
+};
+
+/* port/runtime/paths.c: the folder of the saves */
+int port_root_folder(char *folder, size_t size);
+
+static char root[NAME], disc_folder[NAME + 8];
+
+/* ---- names ---- */
+
+#ifdef _WIN32
+#define SEPARATORS "/\\"
+#else
+#define SEPARATORS "/"
+#endif
+
+static int is_folder(const char *path)
+{
+	struct stat status;
+	return stat(path, &status) == 0 && S_ISDIR(status.st_mode);
+}
+
+static int is_file(const char *path)
+{
+	struct stat status;
+	return stat(path, &status) == 0 && S_ISREG(status.st_mode);
+}
+
+/* cuts a name's last part off: what is left is the folder it is in */
+static void cut_last(char *path)
+{
+	size_t length = strlen(path);
+	while (length > 1 && strchr(SEPARATORS, path[length - 1]))
+		length--;
+	while (length && !strchr(SEPARATORS, path[length - 1]))
+		length--;
+	while (length > 1 && strchr(SEPARATORS, path[length - 1]) && path[length - 2] != ':')
+		length--;
+	if (length)
+		path[length] = 0;
+	else
+		strcpy(path, ".");
+}
+
+/* whether a folder has a folder of this name, letters' case aside */
+static int has_folder(const char *folder, const char *name)
+{
+	DIR *directory = opendir(folder);
+	struct dirent *entry;
+	int found = 0;
+	char path[NAME];
+	while (directory && !found && (entry = readdir(directory)) != NULL)
+		if (strcasecmp(entry->d_name, name) == 0)
+		{
+			snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name);
+			found = is_folder(path);
+		}
+	if (directory)
+		closedir(directory);
+	return found;
+}
+
+/* the folder that holds the maps folder, by its own name or by the maps
+   folder's: 1, and path is it */
+static int is_copy(char *path)
+{
+	char name[NAME];
+	size_t first, last;
+	if (has_folder(path, "maps"))
+		return 1;
+	/* the maps folder itself: its name says so, not another folder's beside it */
+	for (last = strlen(path); last && strchr(SEPARATORS, path[last - 1]); last--)
+		;
+	for (first = last; first && !strchr(SEPARATORS, path[first - 1]); first--)
+		;
+	snprintf(name, sizeof(name), "%.*s", (int)(last - first), path + first);
+	if (strcasecmp(name, "maps") != 0)
+		return 0;
+	cut_last(path);
+	return 1;
+}
+
+/* A name as a player gives it: without the marks around it, those a
+   terminal puts there for a file that is dropped into it, or an address's
+   form of it. */
+static void bare_name(char *name)
+{
+	size_t length = strlen(name), first = 0;
+	while (length && strchr(" \t\r\n", name[length - 1]))
+		length--;
+	while (first < length && strchr(" \t", name[first]))
+		first++;
+	if (length - first >= 2 && (name[first] == '"' || name[first] == '\'') && name[length - 1] == name[first])
+		first++, length--;
+#ifndef _WIN32
+	else
+	{
+		size_t from, to = first;
+		for (from = first; from < length; from++)
+			if (name[from] != '\\' || ++from < length)
+				name[to++] = name[from];
+		length = to;
+	}
+	if (length - first > 7 && strncmp(name + first, "file://", 7) == 0)
+		first += 7;
+#endif
+	memmove(name, name + first, length - first);
+	name[length - first] = 0;
+}
+
+/* ends a text at its first end of line */
+static void cut_line(char *text)
+{
+	while (*text && *text != '\r' && *text != '\n')
+		text++;
+	*text = 0;
+}
+
+/* ---- the folder of last time ---- */
+
+static int remembered(char *folder, size_t size)
+{
+	char path[NAME + 32];
+	long got;
+	int fd;
+	snprintf(path, sizeof(path), "%s/" REMEMBERED, root);
+	fd = open(path, O_RDONLY);
+	if (fd < 0)
+		return 0;
+	got = (long)read(fd, folder, size - 1);
+	close(fd);
+	folder[got > 0 ? got : 0] = 0;
+	cut_line(folder);
+	return *folder != 0;
+}
+
+/* a new file in the old one's place, so a full disk leaves the old one */
+static void remember(const char *folder)
+{
+	char path[NAME + 32], part[NAME + 40];
+	size_t length = strlen(folder);
+	int fd, good;
+	port_disc_folders(root);
+	snprintf(path, sizeof(path), "%s/" REMEMBERED, root);
+	snprintf(part, sizeof(part), "%s.part", path);
+	fd = open(part, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+	if (fd < 0)
+		return;
+	good = write(fd, folder, length) == (long)length && write(fd, "\n", 1) == 1;
+	if (close(fd) != 0 || !good || rename(part, path) != 0)
+		unlink(part);
+}
+
+static void use(const char *folder)
+{
+#ifdef _WIN32
+	char setting[NAME + 32];
+	snprintf(setting, sizeof(setting), DATA_SETTING "=%s", folder);
+	_putenv(setting);
+#else
+	setenv(DATA_SETTING, folder, 1);
+#endif
+}
+
+/* ---- asking ---- */
+
+enum answer
+{
+	ANSWER_NAME,  /* a name was given */
+	ANSWER_END,   /* the player wants none */
+	ANSWER_NO_WAY /* nobody can be asked */
+};
+
+#ifdef _WIN32
+
+/* the libraries of the system's windows (a test has its own) */
+#ifndef PORT_LINK_WINDOWS_MESSAGES
+#define PORT_LINK_WINDOWS_MESSAGES "user32.dll"
+#define PORT_LINK_WINDOWS_FILES "comdlg32.dll"
+#endif
+
+/* what the system's window for choosing a file is given (a 32-bit
+   program's layout, 88 bytes) */
+struct file_window
+{
+	unsigned long size;
+	void *owner, *program;
+	const char *kinds;
+	char *own_kind;
+	unsigned long own_kind_size, kind;
+	char *name;
+	unsigned long name_size;
+	char *title_of_file;
+	unsigned long title_of_file_size;
+	const char *folder, *title;
+	unsigned long flags;
+	unsigned short name_place, ending_place;
+	const char *ending;
+	void *data, *hook, *form, *reserved;
+	unsigned long reserved_number, more_flags;
+};
+typedef char file_window_has_88_bytes[sizeof(struct file_window) == 88 ? 1 : -1];
+
+static enum answer ask(const char *text, char *name, size_t size)
+{
+	int(__stdcall * message)(void *owner, const char *text, const char *title, unsigned int kind) = NULL;
+	int(__stdcall * choose)(struct file_window *window) = NULL;
+	unsigned long(__stdcall * fault)(void) = NULL;
+	struct file_window window = {0};
+	void *messages = dlopen(PORT_LINK_WINDOWS_MESSAGES, RTLD_NOW), *files = dlopen(PORT_LINK_WINDOWS_FILES, RTLD_NOW);
+	int button;
+	/* the forms that take the program's own letters: UTF-8 (windows/start.c) */
+	if (messages)
+		*(void **)&message = dlsym(messages, "MessageBoxA");
+	if (files)
+	{
+		*(void **)&choose = dlsym(files, "GetOpenFileNameA");
+		*(void **)&fault = dlsym(files, "CommDlgExtendedError");
+	}
+	if (!message || !choose)
+		return ANSWER_NO_WAY;
+	/* two buttons, the sign for a word, in front of the text window */
+	button = message(NULL, text, TITLE, 0x50041);
+	if (button == 0)
+		return ANSWER_NO_WAY;
+	if (button != 1)
+		return ANSWER_END;
+	*name = 0;
+	window.size = sizeof(window);
+	window.kinds = "A disc image, or default.xbe\0*.iso;*.xiso;default.xbe\0Every file\0*.*\0";
+	window.kind = 1;
+	window.name = name;
+	window.name_size = (unsigned long)size;
+	window.title = "Your copy of the game: its disc image, or default.xbe in its folder";
+	/* a file that is there; the current folder stays; no list of recent files */
+	window.flags = 0x1000 | 0x800 | 0x8 | 0x4 | 0x80000 | 0x2000000;
+	if (choose(&window))
+		return ANSWER_NAME;
+	return fault && fault() ? ANSWER_NO_WAY : ANSWER_END;
+}
+
+/* the copy's own window: none, the text window shows the lines */
+static void progress_begin(const char *text) { (void)text; }
+static int progress_say(int hundredths) { (void)hundredths; return 0; }
+static void progress_end(void) {}
+
+#else
+
+static pid_t progress_program;
+static int progress_pipe = -1;
+
+static int is_there(const char *program)
+{
+	const char *at = getenv("PATH"), *end;
+	char path[NAME];
+	for (at = at ? at : "/usr/bin:/bin"; *at; at = *end ? end + 1 : end)
+	{
+		end = strchrnul(at, ':');
+		snprintf(path, sizeof(path), "%.*s/%s", (int)(end - at), at, program);
+		if (access(path, X_OK) == 0)
+			return 1;
+	}
+	return 0;
+}
+
+/* Starts a program of the desktop's with one end of a pipe: its output's
+   (writes 0) or its input's. The other end, or -1. No signal is held or
+   ignored in it, and what it says of its own goes nowhere. */
+static int start(const char *const *words, int writes, pid_t *child)
+{
+	posix_spawn_file_actions_t actions;
+	posix_spawnattr_t attributes;
+	sigset_t signals;
+	int ends[2], failed, theirs = writes ? 0 : 1;
+	if (pipe2(ends, O_CLOEXEC) != 0)
+		return -1;
+	posix_spawn_file_actions_init(&actions);
+	posix_spawn_file_actions_addopen(&actions, writes ? 1 : 0, "/dev/null", O_RDWR, 0);
+	posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_RDWR, 0);
+	posix_spawn_file_actions_adddup2(&actions, ends[theirs], theirs);
+	posix_spawnattr_init(&attributes);
+	sigemptyset(&signals);
+	posix_spawnattr_setsigmask(&attributes, &signals);
+	sigaddset(&signals, SIGPIPE);
+	posix_spawnattr_setsigdefault(&attributes, &signals);
+	posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
+	failed = posix_spawnp(child, words[0], &actions, &attributes, (char *const *)words, environ);
+	posix_spawnattr_destroy(&attributes);
+	posix_spawn_file_actions_destroy(&actions);
+	close(ends[theirs]);
+	if (failed)
+	{
+		close(ends[!theirs]);
+		return -1;
+	}
+	return ends[!theirs];
+}
+
+static int status_of(pid_t child)
+{
+	int status;
+	while (waitpid(child, &status, 0) < 0)
+		if (errno != EINTR)
+			return -1;
+	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+/* a program's output, up to its first end of line, and its status */
+static int answer_of(const char *const *words, char *output, size_t size)
+{
+	char block[512];
+	size_t used = 0;
+	pid_t child;
+	int from = start(words, 0, &child);
+	long got;
+	if (from < 0)
+		return -1;
+	while ((got = (long)read(from, block, sizeof(block))) > 0 || (got < 0 && errno == EINTR))
+		if (got > 0 && used + (size_t)got < size)
+		{
+			memcpy(output + used, block, (size_t)got);
+			used += (size_t)got;
+		}
+	close(from);
+	output[used] = 0;
+	cut_line(output);
+	return status_of(child);
+}
+
+static enum answer ask_window(int kde, const char *text, char *name, size_t size)
+{
+	const char *const zenity_words[] = {"zenity", "--question", "--no-markup", "--width=560", "--title=" TITLE, "--ok-label=Choose",
+		"--cancel-label=End", "--text", text, NULL};
+	const char *const zenity_file[] = {"zenity", "--file-selection", "--title=Your copy of the game: its disc image, or default.xbe in its folder",
+		"--file-filter=A disc image, or default.xbe | *.iso *.ISO *.xiso default.xbe DEFAULT.XBE Default.xbe",
+		"--file-filter=Every file | *", NULL};
+	const char *const kde_words[] = {"kdialog", "--title", TITLE, "--yes-label", "Choose", "--no-label", "End", "--yesno", text, NULL};
+	const char *const kde_file[] = {"kdialog", "--title", "Your copy of the game: its disc image, or default.xbe in its folder",
+		"--getopenfilename", getenv("HOME") ? getenv("HOME") : "/", "*.iso *.ISO *.xiso default.xbe DEFAULT.XBE|A disc image, or default.xbe\n*|Every file", NULL};
+	int status = answer_of(kde ? kde_words : zenity_words, name, size);
+	if (status == 1)
+		return ANSWER_END;
+	if (status != 0)
+		return ANSWER_NO_WAY; /* no display after all */
+	status = answer_of(kde ? kde_file : zenity_file, name, size);
+	return status == 0 && *name ? ANSWER_NAME : status == 0 || status == 1 ? ANSWER_END : ANSWER_NO_WAY;
+}
+
+static enum answer ask(const char *text, char *name, size_t size)
+{
+	const char *display = getenv("DISPLAY"), *wayland = getenv("WAYLAND_DISPLAY"), *desktop = getenv("XDG_CURRENT_DESKTOP");
+	if ((display && *display) || (wayland && *wayland))
+	{
+		int kde = desktop && strstr(desktop, "KDE") != NULL, turn;
+		for (turn = 0; turn < 2; turn++, kde = !kde)
+			if (is_there(kde ? "kdialog" : "zenity"))
+			{
+				enum answer answer = ask_window(kde, text, name, size);
+				if (answer != ANSWER_NO_WAY)
+					return answer;
+			}
+	}
+	if (!isatty(0) || !isatty(2))
+		return ANSWER_NO_WAY;
+	fprintf(stderr, "\n%s\n\nThe file's name (a file dropped into this window writes it), or nothing to end: ", text);
+	if (!fgets(name, (int)size, stdin))
+		return ANSWER_END;
+	bare_name(name);
+	return *name ? ANSWER_NAME : ANSWER_END;
+}
+
+/* the copy's window. The pipe is written with the signal of a pipe nobody
+   reads held back: a closed window is an answer, not an end of the program */
+static void progress_begin(const char *text)
+{
+	const char *const words[] = {"zenity", "--progress", "--auto-close", "--no-markup", "--width=520", "--title=" TITLE,
+		"--percentage=0", "--text", text, NULL};
+	const char *display = getenv("DISPLAY"), *wayland = getenv("WAYLAND_DISPLAY");
+	if (((display && *display) || (wayland && *wayland)) && is_there("zenity"))
+		progress_pipe = start(words, 1, &progress_program);
+}
+
+static int progress_say(int hundredths)
+{
+	struct sigaction ignored, before;
+	char line[16];
+	int length, failed;
+	if (progress_pipe < 0 || hundredths > 99) /* 100 closes the window: that is for the end */
+		return 0;
+	memset(&ignored, 0, sizeof(ignored));
+	ignored.sa_handler = SIG_IGN;
+	sigaction(SIGPIPE, &ignored, &before);
+	length = snprintf(line, sizeof(line), "%d\n", hundredths);
+	failed = write(progress_pipe, line, (size_t)length) != length;
+	sigaction(SIGPIPE, &before, NULL);
+	if (!failed)
+		return 0;
+	close(progress_pipe);
+	progress_pipe = -1;
+	/* 1: the player closed it, or took its Cancel; else it never opened */
+	return status_of(progress_program) == 1;
+}
+
+static void progress_end(void)
+{
+	if (progress_pipe < 0)
+		return;
+	close(progress_pipe); /* its input's end closes it */
+	progress_pipe = -1;
+	kill(progress_program, SIGTERM);
+	status_of(progress_program);
+}
+
+#endif
+
+/* ---- taking what was given ---- */
+
+static int said_step;
+
+static int say_progress(void *user, long long done, long long all)
+{
+	static int before = -1;
+	int hundredths = all ? (int)(done * 100 / all) : 100;
+	char line[64];
+	(void)user;
+	if (said_step < 0)
+		before = said_step = 0;
+	if (hundredths == before)
+		return 0;
+	before = hundredths;
+	if (hundredths >= said_step + STEP)
+	{
+		said_step = hundredths - hundredths % STEP;
+		snprintf(line, sizeof(line), "%d%% copied", said_step);
+		port_host_player_note(COPY_SPEAKER, line);
+	}
+	return progress_say(hundredths);
+}
+
+/* One name: 0, and folder is the copy's; -1, and why says what is wrong with
+   it; 1, the player stopped the copy. */
+static int take(const char *name, char *folder, size_t size, char *why, size_t why_size)
+{
+	static char fault[PORT_DISC_WHY], text[NAME + 512];
+	struct port_disc disc;
+	const char *last = name + strlen(name);
+	int answer;
+	snprintf(folder, size, "%s", name);
+	if (is_folder(name))
+	{
+		if (is_copy(folder))
+			return 0;
+		snprintf(why, why_size, "There is no maps folder in %s.", name);
+		return -1;
+	}
+	switch (port_disc_open(&disc, name, fault, sizeof(fault)))
+	{
+	case PORT_DISC_BAD:
+		snprintf(why, why_size, "%s", fault);
+		return -1;
+	case PORT_DISC_NOT:
+		/* default.xbe, or another file of the copy's folder */
+		cut_last(folder);
+		if (is_copy(folder))
+			return 0;
+		snprintf(why, why_size, "%s And there is no maps folder beside it.", fault);
+		return -1;
+	case PORT_DISC_IS:
+		break;
+	}
+	while (last > name && !strchr(SEPARATORS, last[-1]))
+		last--;
+	if (port_disc_check(&disc, fault, sizeof(fault)) != 0)
+	{
+		port_disc_close(&disc);
+		snprintf(why, why_size, "%s cannot be used: %s", last, fault);
+		return -1;
+	}
+	snprintf(folder, size, "%s", disc_folder);
+	snprintf(text, sizeof(text), "the game's files (%.1f GB) are copied from %s to %s. That is done once and takes some minutes; "
+		"then the game starts, and the image is not needed any more.", (double)disc.bytes / 1e9, last, disc_folder);
+	port_host_player_note(COPY_SPEAKER, text);
+	text[0] = 'T';
+	progress_begin(text);
+	said_step = -1;
+	answer = port_disc_copy(&disc, disc_folder, say_progress, NULL, fault, sizeof(fault));
+	progress_end();
+	port_disc_close(&disc);
+	if (answer == 0)
+		port_host_player_note(COPY_SPEAKER, "all files are copied, and whole");
+	else if (answer < 0)
+		snprintf(why, why_size, "%s", fault);
+	else
+		snprintf(why, why_size, "The copy was stopped. Choose the same image again to go on with it.");
+	return answer;
+}
+
+/* ---- the saves of an older version (Windows) ---- */
+
+#ifdef _WIN32
+
+/* a file or a folder with all that is in it; 0 when it is copied */
+static int copy_tree(const char *from, const char *to)
+{
+	static char block[65536];
+	DIR *directory;
+	struct dirent *entry;
+	int in, out, failed = 0;
+	long got;
+	if (is_folder(from))
+	{
+		if ((mkdir(to, 0777) != 0 && !is_folder(to)) || (directory = opendir(from)) == NULL)
+			return -1;
+		while (!failed && (entry = readdir(directory)) != NULL)
+		{
+			char *names;
+			size_t size = strlen(from) + strlen(to) + 2 * strlen(entry->d_name) + 4, half = strlen(from) + strlen(entry->d_name) + 2;
+			/* the lock a running game has there is its own */
+			if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0 || strcasecmp(entry->d_name, "port~saves.lock") == 0)
+				continue;
+			names = malloc(size);
+			if (!names)
+				failed = 1;
+			else
+			{
+				snprintf(names, half, "%s/%s", from, entry->d_name);
+				snprintf(names + half, size - half, "%s/%s", to, entry->d_name);
+				failed = copy_tree(names, names + half) != 0;
+			}
+			free(names);
+		}
+		closedir(directory);
+		return failed ? -1 : 0;
+	}
+	in = open(from, O_RDONLY);
+	if (in < 0)
+		return -1;
+	out = open(to, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+	while (out >= 0 && !failed && (got = (long)read(in, block, sizeof(block))) != 0)
+		failed = got < 0 || write(out, block, (size_t)got) != got;
+	close(in);
+	if (out < 0 || close(out) != 0 || failed)
+		return -1;
+	return 0;
+}
+
+/* the newest folder "drives" with saves in it, in a folder of this one or
+   in one of those: found is it, and newest the time of its saves */
+static void find_saves(const char *folder, int depth, char *found, size_t size, long long *newest)
+{
+	DIR *directory = opendir(folder);
+	struct dirent *entry;
+	int count = 0;
+	while (directory && (entry = readdir(directory)) != NULL && count++ < 1000)
+	{
+		char path[NAME];
+		struct stat status;
+		size_t length;
+		if (entry->d_name[0] == '.')
+			continue;
+		length = (size_t)snprintf(path, sizeof(path) - 16, "%s/%s", folder, entry->d_name);
+		if (length >= sizeof(path) - 16 || !is_folder(path))
+			continue;
+		strcpy(path + length, "/drives/u");
+		if (stat(path, &status) == 0 && S_ISDIR(status.st_mode))
+		{
+			strcpy(path + length, "/play.cmd");
+			if (is_file(path) && (long long)status.st_mtim.tv_sec > *newest)
+			{
+				*newest = status.st_mtim.tv_sec;
+				path[length] = 0;
+				snprintf(found, size, "%s/drives", path);
+			}
+		}
+		path[length] = 0;
+		if (depth > 1)
+			find_saves(path, depth - 1, found, size, newest);
+	}
+	if (directory)
+		closedir(directory);
+}
+
+/* An older version's saves, for a player who has none here yet. The drive u
+   has the saves and is copied last, under another name until it is whole: a
+   copy that breaks off is made again at the next start. z, the copies of
+   the maps, is made again by the game. */
+static void bring_saves(void)
+{
+	char near[NAME], found[NAME] = "", from[NAME + 8], to[NAME + 16], part[NAME + 16], text[2 * NAME + 256];
+	const char *setting = getenv("HALO2_PORT_ROOT");
+	long long newest = -1;
+	char letter;
+	int level, failed = 0;
+	if (setting && *setting)
+		return;
+	snprintf(to, sizeof(to), "%s/u", root);
+	if (is_folder(to) || port_host_program_folder(near, sizeof(near)) != 0)
+		return;
+	/* unpacked beside the old one, or each in a folder of its own */
+	for (level = 0; level < 2 && newest < 0; level++)
+	{
+		cut_last(near);
+		if (strlen(near) <= 3)
+			return; /* a whole disk is not searched */
+		find_saves(near, 2, found, sizeof(found), &newest);
+	}
+	if (newest < 0)
+		return;
+	port_disc_folders(root);
+	for (letter = 'a'; letter <= 'y' && !failed; letter++)
+	{
+		snprintf(from, sizeof(from), "%s/%c", found, letter);
+		if (letter == 'd' || letter == 'u' || !is_folder(from))
+			continue;
+		snprintf(to, sizeof(to), "%s/%c", root, letter);
+		failed = copy_tree(from, to) != 0;
+	}
+	snprintf(from, sizeof(from), "%s/u", found);
+	snprintf(part, sizeof(part), "%s/u.part", root);
+	snprintf(to, sizeof(to), "%s/u", root);
+	failed = failed || copy_tree(from, part) != 0 || rename(part, to) != 0;
+	if (failed)
+		snprintf(text, sizeof(text), "the saved games of the older version in %s could not be copied to %s. The game starts without them; "
+			"they are still where they were.", found, root);
+	else
+		snprintf(text, sizeof(text), "the saved games of the older version in %s are copied to %s, where every newer version finds them. "
+			"The old folder is not needed any more.", found, root);
+	(failed ? port_host_player_say : port_host_player_note)(SPEAKER, text);
+}
+
+#else
+static void bring_saves(void) {}
+#endif
+
+/* ---- the start ---- */
+
+static void no_copy(const char *text)
+{
+	if (text)
+		port_host_player_say(SPEAKER, text);
+	else
+		port_host_player_note(SPEAKER, "no copy of the game was given, so the game has not started. Start it again to be asked again.");
+	fflush(NULL);
+#ifdef _WIN32
+	exit(PORT_NO_COPY_STATUS);
+#else
+	_exit(PORT_NO_COPY_STATUS);
+#endif
+}
+
+#define NEEDS "The game needs the files of your own copy of Halo 2 for the Xbox. They are not part of this program."
+#define CHOOSE "Choose one of these:\n" \
+	"- the image of your disc, a file whose name mostly ends in .iso. The game's files are copied out of it once (about 4 GB)\n   to %s\n" \
+	"- the file default.xbe, in the folder that holds your disc's files and the folder maps. That folder is then used as it is."
+
+static void __attribute__((constructor(150))) first_start(void)
+{
+	static char given[NAME], folder[NAME], last[NAME], why[NAME + PORT_DISC_WHY], text[TEXT];
+	const char *setting = getenv(DATA_SETTING);
+	int saved = errno, asks, answer;
+	if (!setting || !*setting)
+		return;
+	asks = strncmp(setting, ASK, sizeof(ASK) - 1) == 0 && (setting[sizeof(ASK) - 1] == 0 || setting[sizeof(ASK) - 1] == ':');
+	if (!asks && !is_file(setting))
+	{
+		errno = saved;
+		return;
+	}
+	if (port_root_folder(root, sizeof(root)) != 0)
+		return;
+#ifdef _WIN32
+	snprintf(disc_folder, sizeof(disc_folder), "%s\\d", root);
+#else
+	snprintf(disc_folder, sizeof(disc_folder), "%s/d", root);
+#endif
+	if (asks)
+		bring_saves();
+	snprintf(given, sizeof(given), "%s", !asks ? setting : setting[sizeof(ASK) - 1] ? setting + sizeof(ASK) : "");
+	/* a start file's name is exact; one typed by hand may have marks around it */
+	if (asks && !is_folder(given) && !is_file(given))
+		bare_name(given);
+	if (*given)
+	{
+		answer = take(given, folder, sizeof(folder), why, sizeof(why));
+		if (answer && !asks)
+		{
+			/* a file that is no image: the look at the folder says so */
+			struct port_disc disc;
+			if (port_disc_open(&disc, given, text, sizeof(text)) == PORT_DISC_NOT)
+				return;
+			port_disc_close(&disc);
+			no_copy(why);
+		}
+	}
+	else if (remembered(last, sizeof(last)))
+	{
+		snprintf(folder, sizeof(folder), "%s", last);
+		answer = is_copy(folder) ? 0 : -1;
+		snprintf(why, sizeof(why), "Your copy of the game is not where it was last time: there is no maps folder in %s now. If it is on a disk "
+			"that is not connected, end the game, connect the disk and start again.", last);
+	}
+	else
+	{
+		answer = -1;
+		if (has_folder(disc_folder, "maps"))
+			snprintf(why, sizeof(why), "In %s are files of a copy that was begun earlier. Choose the same disc image again, and what "
+				"is there and whole is kept.", disc_folder);
+		else
+			strcpy(why, NEEDS);
+	}
+	while (answer != 0)
+	{
+		snprintf(text, sizeof(text), "%s\n\n" CHOOSE, why, disc_folder);
+		switch (ask(text, given, sizeof(given)))
+		{
+		case ANSWER_NAME:
+			answer = take(given, folder, sizeof(folder), why, sizeof(why));
+			break;
+		case ANSWER_END:
+			no_copy(NULL);
+			break;
+		case ANSWER_NO_WAY:
+			snprintf(text, sizeof(text), "%s Start it with your copy's name behind the start file's: the image of your disc (a file that "
+				"mostly ends in .iso), or the folder that holds the maps folder. It is remembered.", why);
+			no_copy(text);
+		}
+	}
+#ifndef _WIN32
+	/* a name typed in a terminal may start from its folder: the next start may not */
+	if (*folder != '/' && getcwd(why, sizeof(why)) && strlen(why) + strlen(folder) + 2 < sizeof(why))
+	{
+		strcat(strcat(why, "/"), folder);
+		snprintf(folder, sizeof(folder), "%s", why);
+	}
+#endif
+	use(folder);
+	if (asks && strcmp(folder, last) != 0)
+		remember(folder);
+	errno = saved;
+}

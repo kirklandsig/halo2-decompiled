@@ -128,10 +128,11 @@ int __stdcall closesocket(long s);
    (see XNetXnAddrToInAddr below) is sent to at the peer's host address.
    A datagram to 255.255.255.255 (the system link query, function_b2ea0
    0xb2ea0, and a host's answer, function_093fa0 0x93fa0, both on port
-   1001 from a socket with SO_BROADCAST set) goes to the host's broadcast
-   address for its network, once for the port's own base and once for
-   each other base the settings list (port/online/README.md), and
-   succeeds when one is sent. Streams carry no header and take ports as
+   1001 from a socket with SO_BROADCAST set) goes to the broadcast address
+   of every network the host has a card on, for the port's own base and
+   each other base the settings list (port/online/README.md), and to each
+   copy of the port heard lately where it was heard; the far end takes the
+   first that comes. It succeeds when one is sent. Streams carry no header and take ports as
    they are. */
 long __stdcall socket(int family, int type, int protocol);
 int __stdcall bind(long s, const struct sockaddr *address, int length);
@@ -303,8 +304,8 @@ typedef struct port_xnet_startup_params
    offline: there is no online service; the QoS calls have their own note
    below):
    - XNetGetEthernetLinkStatus returns XNET_ETHERNET_LINK_ACTIVE when the
-     port has a host address (its settings: PORT_ONLINE_ADDRESS, or the
-     first running interface that is not the loopback one), and 0 without
+     port has a host address (its settings: PORT_ONLINE_ADDRESS, or that
+     of a running interface that is not the loopback one), and 0 without
      one, so the game then stays offline. XNetStartup takes the key and
      peer counts (cfgKeyRegMax 8, cfgSecRegMax 40), reads the settings
      again and returns 0; XNetCleanup drops every key and peer and
@@ -312,9 +313,15 @@ typedef struct port_xnet_startup_params
    - XNetGetTitleXnAddr: the machine's console address and
      XNET_GET_XNADDR_STATIC, or NONE without a host address. The address
      is the host address (ina), 0 (inaOnline), the port base in network
-     order (wPortOnline), and the host address and base again as abEnet,
-     the game's own name for the machine (function_07ae70 0x7ae70), which
-     must differ between copies of the port that reach each other.
+     order (wPortOnline), and abEnet, the game's own name for the machine
+     (function_07ae70 0x7ae70), which must differ between copies of the port
+     that reach each other: two PCs can have a card with the same address
+     (a virtual machine's), so the name is made from the cards' hardware
+     addresses and the base, and from the address and the base when a
+     setting gives the address. The first 16 bytes of abOnline are the PC's
+     other cards' addresses, four at most, for the peers that cannot reach
+     the first. The game copies them whole and only describes them
+     (online_result_describe 0xb3b70).
    - The game takes only an address whose first byte is 0 as a peer's
      (function_07aec0 0x7aec0) and treats 127.0.0.1 as its own
      (function_59e50 0x59e50, function_0785d0). XNetXnAddrToInAddr needs a

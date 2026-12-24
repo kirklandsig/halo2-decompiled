@@ -1,7 +1,10 @@
 /* The film player's own checks: a program that plays one film the way the
    game does, through the game's eleven film calls and against a made-up
    sound device, and prints what happened, a line a fact, for
-   port/library/movie_test.py to judge. Host C; a test's file, in no game. */
+   port/library/movie_test.py to judge. Time is the clock of
+   movie_clock_test.c, which moves when the program sleeps and not with the
+   host, unless clock=host asks for the host's. Host C; a test's file, in no
+   game. */
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <malloc.h>
@@ -13,6 +16,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "../platform/sound_device.h"
+#include "movie_clock_test.h"
 
 /* ---- the game's calls ---- */
 
@@ -44,6 +48,15 @@ static double seconds(void)
     return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
 }
 
+/* The processor time this thread has used: what a step costs, however many
+   other programs the host has to run meanwhile. */
+static double worked(void)
+{
+    struct timespec used;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &used);
+    return (double)used.tv_sec + (double)used.tv_nsec * 1e-9;
+}
+
 /* The player opens a film by the game's name for it through this call of
    the compiler layer's; here the name is the host's own. */
 FILE *port_fopen(const char *name, const char *mode);
@@ -55,7 +68,7 @@ FILE *port_fopen(const char *name, const char *mode)
 /* ---- a made-up sound device ---- */
 
 /* It takes a stream's packets and finishes them at SPEED times the
-   stream's rate by the host's clock (below 0: at once), stepping only when
+   stream's rate by the clock (below 0: at once), stepping only when
    it is called, and keeps what it has played in a file when one is asked
    for. Every call of the player's is counted. */
 enum { most_packets = 512 };
@@ -81,6 +94,7 @@ struct IDirectSoundStream {
 static struct {
     pthread_mutex_t lock;
     double speed;
+    unsigned behind; /* frames of 48,000 a second that its host has still to play */
     FILE *played;
     unsigned streams, open_streams, packets, refused, flushed_packets, pauses, resumes, releases;
     uint64_t frames, played_frames;
@@ -184,6 +198,13 @@ static void METHOD stream_flush(LPDIRECTSOUNDSTREAM s)
 
 static const struct stream_calls stream_calls = {NULL, stream_release, NULL, stream_status, stream_submit,
                                                  stream_discontinuity, stream_flush};
+
+/* how much later than the device takes it a sound is heard */
+unsigned sound_output_behind(void);
+unsigned sound_output_behind(void)
+{
+    return device.behind;
+}
 
 #define ENTRY(name, bytes) __typeof__(name) name __asm__("_" #name "@" #bytes)
 ENTRY(IDirectSound_CreateSoundStream, 16);
@@ -330,11 +351,19 @@ static long resident_kb(void)
     return kb;
 }
 
-static void holdings(const char *when)
+static unsigned threads_at_start;
+
+/* CLOSED: no film is open, so only the threads the program began with are
+   left. One that was joined can stay in the host's list for a moment more,
+   which is waited for; one that never goes is what a check is after. */
+static void holdings(const char *when, int closed)
 {
     struct mallinfo2 heap = mallinfo2();
-    printf("holds %s files=%u threads=%u heap=%zu resident_kb=%ld\n", when, entries("/proc/self/fd"),
-           entries("/proc/self/task"), heap.uordblks, resident_kb());
+    unsigned threads, look = 0;
+    while ((threads = entries("/proc/self/task")) > threads_at_start && closed && look++ < 4000)
+        film_host_sleep(5);
+    printf("holds %s files=%u threads=%u heap=%zu resident_kb=%ld\n", when, entries("/proc/self/fd"), threads,
+           heap.uordblks, resident_kb());
 }
 
 /* ---- one film played as the game plays it ---- */
@@ -343,7 +372,7 @@ static struct {
     const char *path, *played;
     double speed, pass_ms, close_after;
     int with_device, game_memory, surround, samples, loop, quiet;
-    unsigned refuse_at, skip_at, repeat, fade_at;
+    unsigned refuse_at, skip_at, repeat, fade_at, away_at, away_ms;
     long pitch, x, y, surface_rows;
 } options = {.speed = 1.0, .with_device = 1, .repeat = 1, .close_after = -1};
 
@@ -440,16 +469,18 @@ static int play(void)
     ++decodes;
     for (;;) {
         if (due) {
-            double before = seconds(), between;
+            double before = worked(), between;
             passed = film_decode(movie);
-            between = seconds();
+            between = worked();
             film_next(movie);
             copied = film_copy(movie, surface, surface_pitch, surface_rows, options.x, options.y, 3 | 0x80000000ul);
             decode_seconds += between - before;
-            copy_seconds += seconds() - between;
+            copy_seconds += worked() - between;
             ++decodes;
             passed_total += (unsigned)passed;
             show(r, ++shown, r->last_number, passed, began, copied);
+            if (options.away_at && shown == options.away_at)
+                device.behind = options.away_ms * 48;
             if (options.fade_at && shown >= options.fade_at && shown < options.fade_at + 8) {
                 long level[2];
                 level[0] = level[1] = 0x8000 - (long)(shown - options.fade_at + 1) * 0x1000;
@@ -477,7 +508,7 @@ static int play(void)
     printf("end shown=%u number=%u last=%u finished=%d seconds=%.4f decode_ms=%.4f copy_ms=%.4f passed=%u\n", shown,
            r->number, r->last_number, finished, seconds() - began, decodes > 1 ? decode_seconds * 1e3 / (decodes - 1) : 0,
            decodes > 1 ? copy_seconds * 1e3 / (decodes - 1) : 0, passed_total);
-    holdings("open");
+    holdings("open", 0);
     film_close(movie);
     free(whole);
     return 0;
@@ -488,6 +519,7 @@ int main(int argc, char **argv)
     unsigned round;
     int i, status = 0;
     setvbuf(stdout, NULL, _IOLBF, 0);
+    threads_at_start = entries("/proc/self/task");
     for (i = 1; i < argc; ++i) {
         const char *a = argv[i], *v = strchr(a, '=');
         if (!v)
@@ -524,6 +556,10 @@ int main(int argc, char **argv)
             options.loop = atoi(v + 1);
         else if (!strncmp(a, "fade=", 5))
             options.fade_at = (unsigned)atoi(v + 1);
+        else if (!strncmp(a, "behind=", 7)) /* in ms; behind=100:20:300 has it be 300 from the 20th picture shown */
+            sscanf(v + 1, "%u:%u:%u", &device.behind, &options.away_at, &options.away_ms), device.behind *= 48;
+        else if (!strcmp(a, "clock=host"))
+            film_clock_host();
         else if (!strncmp(a, "quiet=", 6))
             options.quiet = atoi(v + 1);
         else if (!strncmp(a, "played=", 7))
@@ -550,10 +586,10 @@ int main(int argc, char **argv)
         /* the first round loads the decoder and warms what stays; what the
            process holds is counted from after it */
         if (round == 1 || options.repeat == 1)
-            holdings("before");
+            holdings("before", 1);
         status = play();
     }
-    holdings("after");
+    holdings("after", 1);
     printf("device streams=%u open=%u packets=%u refused=%u thrown=%u frames=%llu played=%llu pauses=%u resumes=%u "
            "releases=%u rate=%u channels=%u\n", device.streams, device.open_streams, device.packets, device.refused,
            device.flushed_packets, (unsigned long long)device.frames, (unsigned long long)device.played_frames,

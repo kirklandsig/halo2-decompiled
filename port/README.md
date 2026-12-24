@@ -296,7 +296,7 @@ with more words on each.
 | **The log and the program (`runtime/`)** | |
 | `HALO2_PORT_LOG` | `0`: no log on Linux, and no message windows on either system |
 | `HALO2_PORT_LOG_MB` | how long the log may get, 1 to 2000 MB (unset 8; `0`: no limit); past it the middle is left out |
-| `HALO2_PORT_RECIPROCAL` | `table`: `1 / sqrt(x)` from the port's table and not from the processor's instruction, the same on every PC ("Host differences") |
+| `HALO2_PORT_RECIPROCAL` | `table`: the approximate `1 / sqrt(x)` and `1 / x` from the port's tables and not from the processor's instructions, the same on every PC ("Host differences") |
 | `HALO2_PORT_SSE_FIXUP`, `HALO2_PORT_FAULT_STACK` | `0`: no mending of the game's misaligned moves ("Linking"); `0`: no stack of its own for a stack overflow's report (Linux) |
 | `HALO2_PORT_WINDOWS_SECONDS` | Windows: the program ends itself after so long, with status 5 |
 | `HALO2_PORT_WINDOWS_STACK_WORDS`, `HALO2_PORT_WINDOWS_PLACES_FILE`, `HALO2_PORT_WINDOWS_NEW_THREADS` | Windows, for finding faults: how much of each thread's stack a report shows; a file that, when it appears, has every thread's place written; `1`: a line for each thread as it starts and ends |
@@ -354,7 +354,6 @@ with more words on each.
 | `HALO2_PORT_SOUND_CHANNELS` | `6`: six speakers; `2`: two; unset: as many as the PC says it has when the game starts. A change while it plays counts from the next start on |
 | `HALO2_PORT_SOUND_QUEUE_MS` | how much sound waits ahead, in milliseconds; more keeps it whole on a busy PC, and later |
 | `HALO2_PORT_SOUND_ALSA_DEVICE` | the device for `alsa` |
-| `HALO2_PORT_SOUND_DEEP` | `keep`: what lies under 10 Hz stays in the mix; unset: it is taken out, as nobody hears it and it takes the room of what is heard |
 | `HALO2_PORT_SOUND_WAV` | a wave file that gets the sound, in the speakers' place |
 | `HALO2_PORT_SOUND_TICK_MS`, `HALO2_PORT_SOUND_FOLLOW` | how often the sound is worked out, 1 to 1,000 ms (unset 10; `0`: only as the game asks); `0`: the PC's sound clock is not followed |
 | `HALO2_PORT_SOUND_MUSIC_LIBRARY`, `HALO2_PORT_SOUND_PULSE_LIBRARY`, `HALO2_PORT_SOUND_ALSA_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY` | another file for the music's decoder, or for the system's sound library |
@@ -410,7 +409,7 @@ are read, never changed.
 | `menus/` | a program that goes every way through the menus | [menus/README.md](menus/README.md) |
 | `speed/` | where the time of a frame goes | [speed/README.md](speed/README.md) |
 | `longrun/` | what wears out in days of play | [longrun/README.md](longrun/README.md) |
-| `checks/` | the game built and played under the compiler's address checker and its undefined-behaviour checker | [checks/README.md](checks/README.md) |
+| `checks/` | the game built and played under the compiler's address checker and its undefined-behaviour checker, and two builds of it compared tick by tick | [checks/README.md](checks/README.md) |
 
 `link.py` takes every C and C++ file that lies directly in one of these folders
 into the program, but for the tests (`*_test.*` and their helpers). What must
@@ -434,6 +433,7 @@ from there.
 | `-fcheck-new` | a new object is made only if there was memory for it, as in the console's code |
 | `-fno-strict-aliasing -fwrapv -fno-delete-null-pointer-checks -fno-strict-return -fno-finite-loops` | things clang takes for impossible and the game does: a value read as another type, a sum that wraps, a test of `this` for null, a function that ends with no value |
 | `-fmax-type-align=4` | a vector read through a pointer may lie anywhere. The game builds some in stack buffers that only the console's frames happened to align |
+| `-fno-builtin-exp2` | clang writes `pow(2.0, x)` as a call of `exp2` where it takes the target's C library to have one: for the Linux objects it does, for the Windows objects it does not. With the flag both programs call `pow`, and nothing else in an object changes |
 | `-Wno-error=address-of-temporary`, `-Wno-c++11-narrowing` | two forms Microsoft's compiler takes |
 | `-no-pie` at the link | code for Microsoft's targets has fixed addresses |
 | `-DGAME_BUILD=1` | the whole game, as `tools/game_build.py` builds it, and not the checker's single functions |
@@ -511,16 +511,23 @@ float unit.
   `sin`, `exp` or `pow` gives the neighbouring double. Rounded to the floats the
   game keeps, none of 2,400,000 results differed. The float forms the game calls
   (`sinf`, `powf` and others) are made of the double ones in `compat/math.h`, so
-  that Linux and Windows agree.
+  that Linux and Windows agree. The two programs also ask the same function for a
+  source line: the one place found where clang chose another on Linux, a power of
+  two, is closed by a flag ("The compiler").
 - **The precision of the floating-point unit.** The game sets it to 53 bits, and
   Linux's `exp` and `pow` then lose some bits of a double, again none of a float.
 - **The processor's approximate reciprocals.** The game takes `1 / sqrt(x)` and
   `1 / x` from two instructions that give 12 bits, and not the same 12 on every
-  maker's processor. With `HALO2_PORT_RECIPROCAL=table` the root comes from a table
+  maker's processor. With `HALO2_PORT_RECIPROCAL=table` they come from tables
   instead (`compat/reciprocal.h`): one Intel processor's results, equal to that
   processor's for each of the 2^32 arguments. The setting reaches the 25 lines that
-  use the intrinsic. Twelve places in assembly blocks still ask the processor, and
-  what a console gives is not known.
+  use the intrinsic, and the instruction where the game wrote it in an assembly
+  block. There the game source, under `GAME_BUILD`, calls a routine of
+  `compat/msvc_runtime.c` in the instruction's place (11 places in the source, 65
+  functions): it runs the instruction, or with the setting gives the table's word,
+  and leaves every other register and flag as the instruction would. One block
+  still asks the processor (`src/unknown_02b400.cpp`), and what a console gives is
+  not known.
 
 They could matter in a network game between two PCs: the first two between a Linux
 and a Windows PC, the third between processors of two makers. Games between a Linux
@@ -536,18 +543,21 @@ difference grows where the result feeds the next tick's or is compared with a li
 `compat/math.h` therefore returns doubles from the float forms, and with clang its `sqrt`
 takes its argument in double, the sums of `length_sq3f` and `dot3f` inside it too.
 
-A header cannot reach five cases. The game source answers them under `GAME_BUILD` where
+A header cannot reach six cases. The game source answers them under `GAME_BUILD` where
 they were found:
 
 - a result kept in a named `real` that the console never stores;
 - a product or a sum the console computes on the x87 unit with no math function near it;
 - the result of a function that returns a `real`, which comes back unrounded there;
 - a sum of three products that the console adds in another order than the source line;
-- two divisions by one number, which the console does as one division and two products.
+- two divisions by one number, which the console does as one division and two products;
+- a root held against a limit, which the console compares before it rounds the root.
 
-One case is of another kind: a script's truth value, of which the source sets one byte
-of four. The console leaves the other three as its stack had them; the game build
-clears them, so that two builds of the port give one word.
+One case is of another kind: the word a script function's result is stored in. A
+function whose result has one byte or two sets only those, and the console leaves the
+rest of the word as its stack had it. The game build stores the word by its type's size,
+in the one place that stores every function's result (`src/hs_evaluation.cpp`), so that
+two builds of the port give one word.
 
 ## Linking
 
@@ -719,11 +729,10 @@ that reports, once for each place, what the two compilers do differently:
 
 With the checks on, the optimised game (`--game-opt 2`) went through every level of
 the campaign, each ended after a minute or two, and every multiplayer map, with no
-stop. It had the game source's open answers in a scratch copy. Without them two
-places go wrong where a count or a byte of flags is kept in a bool: `src/damage.cpp`
-(a report loses its kind of damage) and `src/unit_object_type.cpp` (a melee hit's
-kind). A third, a sound's count of pitch ranges in `src/unknown_124f90.cpp`, is a
-byte in the game build.
+stop. A byte that holds a number and is called a bool in the console's build is a
+byte in the game build: the kind of a damage (`src/damage.cpp`) and of a melee hit
+(`include/unit_hit.h`), a unit's aiming mode (`src/bipeds.cpp`), a sound's count of
+pitch ranges (`src/unknown_124f90.cpp`).
 
 ## Waits on plain memory
 
@@ -747,8 +756,9 @@ the PC check's, which want no other Wine program beside them.
 | `python3 port/runtime/test.py` | the runtime on Linux, and the settings; with `--windows --wine` as Windows programs, and `--windows-library ucrtbase` with Windows's other C library |
 | `python3 port/runtime/linux/test.py` | `check-pc.sh` and `play.sh` on made-up PCs |
 | `python3 port/runtime/pc_check.py --test` | `check-pc.exe`, under Wine, with faults put in |
-| `python3 port/compat/console_results_test.py` | 33 places in the source that could give another result here than on the console |
-| `python3 port/compat/reciprocal_test.py`, `port/compat/replaced_names_test.py` | the table of approximate roots, against the processor's own; that the port's function is kept where the game has a body of the same name |
+| `python3 port/compat/console_results_test.py` | 34 places in the source that could give another result here than on the console; part numbers after it run those alone |
+| `python3 port/compat/game_build_blocks_test.py` | ten places where the game's source has a part of its own for the port, against what the console's code does |
+| `python3 port/compat/reciprocal_test.py`, `port/compat/replaced_names_test.py` | the tables of approximate reciprocals, against the processor's own, and the routines the game's assembly blocks call; that the port's function is kept where the game has a body of the same name. `reciprocal_test.py --windows` runs the routines as Windows programs under Wine |
 | `python3 port/platform/test.py` | the sizes of the platform layer's records |
 | `python3 port/graphics/test.py` | the graphics device, both ways |
 | `python3 port/sound/test.py` | the sound device and the outputs |
@@ -756,9 +766,10 @@ the PC check's, which want no other Wine program beside them.
 | `python3 port/online/build_test.py` | the network and the headset; `--native`, `--windows --wine` |
 | `python3 port/window/test.py` | the window; with `--wine` Windows's too |
 | `python3 port/link/link_test.py` | the link |
+| `python3 port/link/two_programs_test.py` | that the Linux and the Windows program ask the same functions for each source line, after a link of both |
 | `port/play/test.py`, `port/winplay/test.py`, `port/menus/test.py`, `port/speed/test.py` | the programs that play |
 | `port/longrun/test.py`, `port/longrun/evening_test.py` | counters that come round; the program that plays an evening |
-| `python3 port/checks/test.py` | the checkers' marks on the game's pools and page caches, their reports, the table of values at odd addresses and the list of known places, and each fault mended |
+| `python3 port/checks/test.py` | the checkers' marks on the game's pools, page caches, heaps and level data, their reports, the table of values at odd addresses and the list of known places, the comparison of two builds, and each fault mended |
 
 `port/menus/run.py` is no test of this kind: it plays the menus on your own copy of
 the game. Its status 1 means that a way did not go as its script is written.

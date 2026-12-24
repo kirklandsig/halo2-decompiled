@@ -5,8 +5,8 @@ checkers and plays it under them, to find faults in the game's code that a PC sh
 
 - the **address checker**: a read or a write past the end of a block of memory, of a variable on the stack or of one
   of the port's globals; a use of memory after it was freed; a use of a function's variable after it returned; and,
-  with this folder's marks, a use of a record of the game's own pools after it was given back and an access past an
-  entry of its page caches;
+  with this folder's marks, a use of a record of the game's own pools after it was given back, an access past an entry
+  of its page caches or past a block of its heaps, and one of a level's data that is not loaded;
 - the **undefined-behaviour checker**: a shift by the type's width or more, a signed sum that does not fit, a division
   by zero, a use of a null pointer, an index past the end of an array, a float too large for the whole number it is
   turned into, a bool that holds neither 0 nor 1; and, by name, a value at an address its type does not allow.
@@ -24,15 +24,18 @@ executable). The exit status is 0 when every finding is in the list of known one
 
 | Setting | What it does |
 | --- | --- |
-| `--address` | the address checker, and the game's own pools and page caches marked for it |
+| `--address` | the address checker, and the game's own pools, page caches, heaps and level data marked for it |
 | `--undefined[=LIST]` | the undefined-behaviour checker: `shift`, `overflow`, `divide`, `null`, `bounds`, `float`, `bool`, or the list given. Three more by name only: `alignment` and `shift-base` (a value at an odd address, a negative number shifted left: every x86 does both as the console did, so in the game's files they go to a table by function and not to the list, below) and `return` (a function that ends without a value: the checker stops the program there) |
-| `--no-pools` | with `--address`: the game's pools and caches stay unmarked, and so does the link |
+| `--no-pools` | with `--address`: none of the game's own memory is marked, and the link stays as it is |
 | `--game-opt L` | the game files' optimisation level (1 with a checker; see below) |
 | `--tag T`, `--name N`, `--jobs J` | the build's folder under `build/port`, the run's under `build/checks` and `build/play`, files compiled at once (6). Two runs at once need a tag each |
 | `--known FILE` | another list than `known.tsv` |
 | `--build-only`, `--sort LOG...`, `--dry-run` | build and run nothing; sort reports and do nothing else; say the commands only |
 | `HALO2_PORT_CHECKS_POOLS` | read by a checked game. Unset: every pool whose memory can be followed is marked. `state`: only the pools in the game state. `0`: none, as with `--no-pools`, without a new link |
-| `HALO2_PORT_CHECKS_CACHES` | read by a checked game. Unset: a page cache's free pages are closed, and a new entry is opened in the bytes asked for, to the end of their last 512. `pages`: an entry's pages are opened whole. `0`: the caches stay unmarked |
+| `HALO2_PORT_CHECKS_CACHES` | read by a checked game. Unset: a page cache's free pages are closed, and a new entry is opened in the bytes asked for, to the end of their last 512 (8 in the two small caches). `pages`: an entry's pages are opened whole. `0`: the caches stay unmarked |
+| `HALO2_PORT_CHECKS_HEAPS` | read by a checked game. `0`: the game's heaps of blocks stay unmarked |
+| `HALO2_PORT_CHECKS_LEVEL` | read by a checked game. `0`: a level's own data stays unmarked |
+| `HALO2_PORT_CHECKS_STATES`, `HALO2_PORT_CHECKS_STATES_DUMP` | read by a game that `states.py` built ("Two builds compared"): the file a line of the game's state goes to after every tick, and the tick after which the whole state is written once, to that name with `.state` behind it. Unset: neither is written |
 
 ## How the checked game is made
 
@@ -74,11 +77,22 @@ is given back is closed, and a use of it is reported as `use-after-poison`.
   file in whole sectors, on the console as here. A read or a write further past an entry is reported, unless it
   lands in the next entry. The manager keeps page numbers and no address, so the piece's address is read from the
   global its owner keeps it in; what the manager throws out by itself is found by comparing its blocks before and
-  after each call.
+  after each call. Two small caches are cut up by the same manager and marked to the end of an entry's last 8
+  bytes: the letters' pixels, and the decals' corners in the game state. The seventh and last such manager hands
+  out places in the graphics chip's program store, which is no memory.
+- **The heaps.** The menus, the voices and the objects each cut blocks of any size from one piece of their own. What
+  lies between two blocks is closed, with the rest behind the bytes a new block was asked for, and the heap's own
+  header in front of each block, but for the objects' heap and one kind of the menus' blocks, whose headers the
+  game reads in its own lines when it gives such a block back.
+- **A level's own data** is one piece: a table, a room its structures are read into one at a time, and the tags. The
+  room is closed but for the structure that is loaded, and so is what lies behind the data to the end of its last
+  page. After the level is given up the whole piece is closed until it has a new owner.
 
 A system link game of two players has 58 pools marked, 23 of them outside the game state, and in ten minutes
 some 8,000 cache entries opened and 7,900 closed again. Played with these marks, the game stayed inside its
-records and entries: no run reported a use of a record given back or an access past an entry.
+records, entries, blocks and levels, but for one place that is the console's own: a looping sound that would go over
+to its next piece while as many of its kind play as may is ended there, and the pass over the voices reads a word of
+its record just after the record was given back.
 
 ## What a run leaves, and the list
 
@@ -92,10 +106,10 @@ rows walked as one row, and a record reached through a field declared shorter th
 
 A bool that holds neither 0 nor 1 always needs its row, written from the code. The console tests the whole byte
 and copies it whole. The port's unoptimised build tests the lowest bit, and where it copies the bool it keeps that
-bit alone. So 255 that is only tested is the same on both, 2 that is tested is not, and 3 that is copied arrives as
-1. Two places are open for this: the byte of the damage data that holds a kind of damage is declared a bool
-(`src/damage.cpp`, `function_d9490`; `src/unit_object_type.cpp`, `function_cfc90`), and a report of damage loses
-its kind. An optimised build copies the byte whole.
+bit alone; an optimised build copies the byte whole. So 255 that is only tested is the same on both, 2 that is
+tested is not, and 3 that is copied arrives as 1. Such a byte is mended by its declaration: in the game build it is
+a byte, as the kind of a damage (`src/damage.cpp`), of a melee hit (`include/unit_hit.h`) and a unit's aiming mode
+(`src/bipeds.cpp`) are; `port/compat/game_build_blocks_test.py` puts every value through each.
 
 ## Values at odd addresses
 
@@ -125,6 +139,20 @@ Nearly all are 4-byte values 2 past a multiple of 4, and they have few roots:
 - the network's byte streams, read wherever their cursor stands;
 - some blocks of the drawing code in the console's memory.
 
+A 32-bit ARM processor (ARMv7) allows such a read or write for one word or one half at a time. It stops at a
+floating-point load or store, at a pair of words and at several registers at once. The game's files compiled for
+one with clang, at three levels of optimisation, stop in 42 of the 208 functions in which the runs above and those
+below read or write such a value:
+
+| What stops | Functions (a number is the game's address, `function_` before it in the source) |
+| --- | --- |
+| a floating-point load or store, 33 functions | the script functions 2a1720, 2a2280, 2a22d0, 2a2320, 2a2760, 2a2f80, 2a3c30, 2a4730, 2a48c0, 2a8c20, 2a9640, 2a9690, 2a9960, 2a9e00, 2aa2c0, 2aa590, 2ab270; units and their animations: e4c50, c7840, cba50, 1bf50, eac90, e5040, 10ff40, 112070, 1cd8a0, 208310, `channel_elapsed_seconds_get`, `unit_animation_periodic_layer_active`, `c_animation_channel_advance`; 10dc70, 10eaf0, `trigger_body_initialize` |
+| two or more words the compiler reads with one instruction, 9 functions, optimised builds only | the script functions 2a1770, 2a1c30, 2a3520, 2a3600, 2a8aa0, 2ac4b0; 111650, `network_session_player_add`, `render_model_choose_permutations` |
+
+Seven more copy a real by whole words with this compiler, which another may do through a floating-point register:
+2a3f60, 2ac700, 2ac750, 114240, `unit_animation_periodic_layer_reset`, `c_animation_channel::copy_from` and
+`s_animation_state::channel_start`. This is read from the compiled code; nothing was run on such a processor.
+
 The moves that need a 16-byte boundary are another matter: they stop an x86 too, and `port/runtime` makes them
 itself (`sse_fixup.c`).
 
@@ -148,23 +176,69 @@ With software graphics the picture sets the pace (the game's own thread is idle 
 checkers together cost little of it; they cost the game's own thread two to three times its processor time, and
 the address checker 0.4 GB.
 
+A 32-bit program has 4 GB of addresses, and the address checker and a Vulkan driver that draws on the processor can
+use them up between them. A new campaign on a loaded machine ended so, in the driver's library, as the second map
+began: the checked game held 3.0 GB with no free piece above 16 MB, the port's own build 2.3 GB with one of 1.2 GB.
+The report is `out of memory`, and `--sort` calls it new: it is no fault of the game's. `--graphics software` behind
+the `--` draws without that driver, and the same campaign goes on in 1.5 GB.
+
+## Two builds compared
+
+A checker names a place where the source breaks a rule. `states.py` looks from the other end: it plays the same thing
+on two builds of the game, the usual one and one at another optimisation level, and names the first tick at which their
+states part. What the language leaves open, a compiler may answer another way when it optimises more.
+
+    python3 port/checks/states.py --data DIR                             # builds, plays, compares
+    python3 port/checks/states.py --game-opt 0 --flag=-ftrivial-auto-var-init=zero --data DIR
+    python3 port/checks/states.py --compare FIRST.tsv OTHER.tsv [AGAIN.tsv]
+
+The game is built with `host/states.cpp` beside its start-up, which writes a line after every tick: the random seed,
+and for each table of the game's state the number of its records and a sum of their bytes. Every frame runs one tick
+whatever the clock says, and until a map's first tick has ended the random seeds are set, and with them the number the
+game gets by chance and draws the starting places of several players from: two runs draw the same numbers. The play is
+the campaign's opening with nothing pressed, up to the second map. The usual build plays it twice: what differs between
+those two runs is the clock's or the machine's doing and is left out. What differs between the two builds alone is
+named with its first tick. Each run also writes its whole state once, at the tick `--whole` names, and the fields that
+differ there are named by their table, record and place; where a table parts earlier than that, the three are played
+once more with the whole state written at that tick. Those files hold what the game made of the player's data and are
+deleted. The exit status is 1 when the builds differ. `build/checks/states/` keeps the lines and `summary.txt`.
+
+The second command compares the usual build with one in which every variable that a function makes and does not set is
+cleared: what differs then was made from whatever the stack held.
+
+What it shows today, the usual build against `-O2`: the first map's opening, 5,732 ticks, is the same on both in every
+table that is the same in two runs of one build. On the second map crates at rest part at the third tick, from one
+cause: `function_2f9e80` (`src/unknown_2f9e80.cpp`) makes a contact block of which it sets two flags and nothing else,
+and `function_2fa2f0` reads the block's distance also for a part that has no contact, to order the contacts and to
+choose which kept ones stay. The number is whatever the stack held. Built with that one block cleared, the usual
+program moves the crates as the `-O2` one does. The console's code is the same and reads what its own stack holds
+there, so at no level is the port's answer sure to be the console's; nothing is mended.
+
+On that map the actors' table parts too, at the eleventh tick, in the two bytes behind the last number of a path's
+points: a point is copied whole, with two bytes that nobody sets, and nothing reads them.
+
+Two runs of one build can agree by chance where the clock decides: the points of the trails did, and looked like the
+compiler's doing until more runs were played. Play the pair again before believing a small difference that comes late.
+Buttons are the same: a press is read a frame earlier or later, and from there two runs go their own ways.
+
 ## Tests
 
     python3 port/checks/test.py
 
-builds a small program from the game's own pool code with `checks.c` in front of it and runs one case for each
-thing the marks must and must not report (a pool in the state, in a block of the page allocator and over the
-console's memory, an entry of a page cache, and each way such memory goes to a new owner), one for each check of
-both checkers, the thread start with and without this folder's form, the command's settings and its reading and
-sorting of reports, the table by function, the list (each row must name a function that is in its file) and each
-fault that was mended, from the game's own file. It needs no game data.
+builds a small program from the game's own pool code with `checks.c` in front of it and runs one case for each thing
+the marks must and must not report (a pool in the state, in a block of the page allocator and over the console's
+memory, an entry of a page cache, a block of a heap, a level's own data, and each way such memory goes to a new owner),
+one for each check of both checkers, the thread start with and without this folder's form, the command's settings and
+its reading and sorting of reports, the table by function, the list (each row must name a function that is in its file)
+and each fault that was mended, from the game's own file. It needs no game data.
 
 ## Not done, or never tried
 
-- Not marked: the page managers that are none of the four named caches (the piece each cuts up is found through
-  no global of its owner), the plain blocks of the interface's heap (a pool in it is marked; a read past another
-  block of it is not seen) and the level's own data. A read past a global of the game's is not found either.
-- The two open places of the list are not mended: the lines are another contributor's.
+- Not marked: one tag of a level's data from the next (the tags lie side by side, and what ends one is not in the
+  table), and the heap a packed state is unpacked with. A read past a global of the game's is not found either.
+- A heap's block that the heap moved to close its gaps, or that a pass over the whole state went through, is open to
+  the end of its last 16 bytes.
+- The voices' two heaps were made in no run, so their marks, the menus' under other names, are untried in play.
 - The values at odd addresses are counted and sorted and nothing is changed for them.
 - The address checker keeps 25 places a run and ends the program at the next one: list or mend what a run finds,
   and run again.
@@ -172,12 +246,15 @@ fault that was mended, from the game's own file. It needs no game data.
 - The menus draw 5 to 8 frames a second in a run, where a d-pad press held a second or more is several moves of a
   menu's focus: a script for these runs makes each move a tap, and begins on a cache no run has used (on a used
   one the main menu was seen to open on another entry than the first).
-- Played under both checkers: the menus, a new campaign into its first map's opening and on into the second
-  map's training, a saved game loaded and saved again there, a split-screen game, a system link game of two
-  copies fought to its score limit, through its results and back to the lobby, and the online part's game test
-  on twelve multiplayer maps in the seven kinds of game: fire on foot with both weapons, grenades and blows, a
-  driver's and a gunner's seat, a third player who joins a game in progress, a host that vanishes. Never
-  played: two players in one vehicle, a campaign map after the second, a film.
-- Three checked copies on a loaded machine can be too slow for the online part's test: one of its checks, of the
-  players' places on a client against the host's, failed on one map when a third copy joined, where the port's
-  own build passed it. The checkers found nothing there.
+- Played under both checkers: the menus; the first of the game's films, to its end; the campaign from its first map's
+  opening to its last map: each map's start, a checkpoint, and the change to the next, the player's unit put from
+  trigger volume to trigger volume by a test's hand and not played by the level's own way, so most fights and many
+  scripts have not run; a saved game loaded and saved again; a split-screen game; system link games of two and three
+  copies on twelve multiplayer maps in the seven kinds of game: fire on foot with both weapons, grenades and blows, a
+  third player who joins a game in progress, a host that vanishes and one that leaves by its pause list, a game that
+  ends by its score, by its time limit and by its host, the results, and a second game after it; and two players in
+  one vehicle, a driver with a gunner and a driver with a passenger, in split screen and over system link, driven,
+  fired from and blown up with both aboard. Never played: the other two films.
+- Checked copies on a loaded machine can be too slow for one check of the online part's test, that a client has the
+  players where the host has them: it fails in some runs and passes when the same game is played again. The checkers
+  found nothing in either.

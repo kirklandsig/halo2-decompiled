@@ -46,7 +46,7 @@ PRIVATE real const k_stick_limit = 1.0f;
    other's register (score 2). Round 349 tried `1.0f / 32767.0f` as a constant after the limit,
    before it, as an array element and defined below the function; all four score 2 in the full
    check, though the reduced check matches the first. */
-#if GAME_BUILD
+#if GAME_BUILD // for the console's own whole program; the port has the same number either way
 PRIVATE real const k_stick_step = 1.0f / 32767.0f; /* verified at 0x43ba70 */
 #else
 PRIVATE real const k_stick_step = k_stick_limit / 32767.0f;

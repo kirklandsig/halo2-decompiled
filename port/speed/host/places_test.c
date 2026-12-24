@@ -29,6 +29,11 @@ int port_assemble_places(D3DPRIMITIVETYPE primitive, struct port_vertex_out cons
 DWORD D3D__RenderState[PORT_RENDER_STATE_COUNT];
 struct port_graphics_state port_graphics;
 struct port_pixel_counts port_pixel_counts;
+
+void port_graphics_note(char const *text)
+{
+	(void)text;
+}
 static float test_near;
 
 int port_pixel_clip_planes(float *near_plane, float *far_plane)

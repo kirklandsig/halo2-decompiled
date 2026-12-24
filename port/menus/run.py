@@ -94,6 +94,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)        # (a test loads this file from another folder)
 import frames as counting  # noqa: E402  (port/menus/frames.py)
+import games as playing  # noqa: E402  (port/menus/games.py)
 import saves as keeping  # noqa: E402  (port/menus/saves.py)
 import settings as measuring  # noqa: E402  (port/menus/settings.py)
 import windows  # noqa: E402  (port/menus/windows.py)
@@ -169,7 +170,7 @@ GATE_MARGIN = 0.1
 SCRIPT_OPTIONS = {"--seconds": 1, "--tag": 1, "--env": 1, "--link-arg": 1, "--graphics": 1,
                   "--port-opt": 1, "--sample": 1, "--every": 1, "--online-loopback": 1, "--cache": 1,
                   "--game-start": 0, "--preferences": 1, "--ends": 1, "--saves": 1, "--saves-new": 1,
-                  "--saves-harm": 1}
+                  "--saves-harm": 1, "--campaign": 0}
 # Saves kept from one run to the next: a script's --saves NAME
 # gives its run the two drives the game keeps saves on (u: and t:) in
 # build/menus/saves/NAME (NAME-windows for the Windows program); --saves-new
@@ -197,11 +198,15 @@ ENDS_DASHBOARD = "dashboard:"
 # physics library's start-up values (port/play's --xbe, which it takes from
 # HALO2_PORT_XBE: the runner passes the environment on and never names it).
 GAME_START = "--game-start"
+# --campaign beside it: the script goes through the campaign's menus on
+# purpose, so nothing stops its run.
+CAMPAIGN = "--campaign"
 # The game's time globals (g_510c54 points to them, include/globals.h):
 # their first byte is set while a level runs, and the long at +8 counts the
 # level's ticks from 0. The runner reads the tick for its finish countdown
 # lines (read_facts), not for a level's start, which the runtime counts.
 TIME_GLOBALS = "g_510c54"
+FILM, FILM_FLAGS, FILM_PLAYS = "g_4e9188", 0x8, 0xc      # the film in front of the screens (s_bink_globals)
 TIME_ACTIVE = 0x0
 TIME_TICK = 0x8
 # A game-start script's 'level mark' is the runtime's own: it counts a level
@@ -975,6 +980,8 @@ def check_script(play, path):
             problems.append((0, "--preferences takes %s, not %s" % (", ".join(PREFERENCES), value)))
     if "--preferences" in own and "--cache" not in own:
         problems.append((0, "--preferences goes with --cache (a run without one has a fresh z:)"))
+    if CAMPAIGN in own and GAME_START not in own:
+        problems.append((0, "--campaign goes with --game-start (its steps in the level count from its start)"))
     for value in own.get("--saves-harm", []):
         if value not in keeping.HARMS or "--saves" not in own:
             problems.append((0, "--saves-harm takes %s beside --saves, not %s" % (", ".join(sorted(keeping.HARMS)), value)))
@@ -1074,7 +1081,7 @@ def slack_moments(scripts):
                          if s["line"] in x["offsets"] or s["time"] is not None)
             clocks.append((i, level, clock))
             ends += [clock[s["line"]] for s in x["steps"] if s["line"] in clock
-                     and s["action"] in ("press", "tap") and s["words"][0] == "b-button" and expected_screen(s["note"]) == 0x10]
+                     and s["action"] in ("press", "tap") and expected_screen(s["note"]) == 0x10]
     moments = starts + sorted(set(level for _, level, _ in clocks) - set(starts))
     for i, start in enumerate(starts):
         until = starts[i + 1] if i + 1 < len(starts) else float("inf")
@@ -1199,7 +1206,9 @@ def pace_copy(path, pace, out_dir):
 # game has gone on this many times since that screen came, and since the last
 # step (its tick count changed: once a frame at most, so one frame that takes
 # seconds counts once), or not at all for READY_BLIND seconds (a screen where
-# nothing runs). A dialog does not take a press while it opens.
+# nothing runs) or READY_PAUSED seconds under CAMPAIGN_PAUSE, the campaign's
+# pause screen, which stops the ticks. A dialog does not take a press while it
+# opens.
 # READY_FRAMES: the frames a level has presented before the first step in it (a
 # level's first pictures are black). READY_SHOWN: the seconds after those
 # frames, or after the newest picture stopped being black (a player who changed
@@ -1210,10 +1219,13 @@ def pace_copy(path, pace, out_dir):
 # READY_END: a run ends this many seconds after the last step of its group, on
 # the screen its path ends on, or READY_END_MOST seconds after it on whatever
 # is there. READY_ROOM: the time limit has this many seconds more, since the
-# runner ends the run.
+# runner ends the run. A film in front of the screens is no part of a path: no
+# step is made while one plays, and where the game takes a button for its end
+# the runner taps one, again after FILM_AGAIN seconds.
 READY_LEAST, READY_MOST = 5.0, 600.0
 READY_SCREEN, READY_ROW = 0.7, 0.15
 READY_OPEN, READY_TURNS, READY_BLIND = 20, 10, 30.0
+CAMPAIGN_PAUSE, READY_PAUSED = 0x12, 3.0
 READY_FRAMES, READY_SHOWN = 60, 5.0
 # A start in the game names no screen to wait for. In a first game the level
 # mark holds it; in a second one the game's own countdown (10 s, whatever the
@@ -1230,6 +1242,7 @@ READY_LEVEL = 300.0
 READY_FAILS = 2
 READY_END, READY_END_MOST = 12.0, 60.0
 READY_ROOM = 900.0
+FILM_AGAIN = 2.0
 # With --pictures each press also waits for a picture of its own screen, drawn
 # READY_STILL seconds after the screen came and after the press before (screens
 # and lists slide and fade in), and READY_KEPT more for the harness to keep it.
@@ -1394,11 +1407,12 @@ class StepDriver:
         self.turns = self.turns_top = self.turns_then = 0
         self.made_at = self.hold_from = None
         self.levels_shown, self.frame_from, self.frames_at, self.dark_at = 0, 0, None, None
-        self.marked = False
+        self.marked = self.stands = False
         self.turns_level = self.turns_menus = None
         self.pictures, self.number, self.new_at, self.still_at = pictures, None, None, None
         self.kept, self.moves = kept, []
         self.prober = None      # a settings.Probe: measures before a step that names a measurement
+        self.film, self.films, self.film_press = None, [], None
 
     def see(self, now, top, row, tick):
         """The game's screen on top, its row with the focus and its tick."""
@@ -1411,6 +1425,7 @@ class StepDriver:
                 self.levels += 1        # the tick count gone back: a level began
                 self.turns_level = self.turns
             self.turns += tick != self.tick
+            self.stands = top == CAMPAIGN_PAUSE or self.stands and tick == self.tick
             self.tick = tick
         if top in READY_MENUS:
             self.turns_menus = self.turns
@@ -1424,8 +1439,10 @@ class StepDriver:
 
     def ran(self, now, since, turns, most):
         """Whether the game has gone on MOST times since SINCE, when it had
-        TURNS of them (yes in a program with no tick count to read)."""
-        return self.tick is None or self.turns - turns >= most or now - since >= READY_BLIND
+        TURNS of them (yes in a program with no tick count to read). A
+        campaign's pause stops the ticks: there its seconds count."""
+        return self.tick is None or self.turns - turns >= most or now - since >= (
+            READY_PAUSED if self.stands else READY_BLIND)
 
     def ready(self, step, now):
         if step["level"]:
@@ -1467,6 +1484,21 @@ class StepDriver:
         self.made_at, self.turns_then = now, self.turns
         return True
 
+    def pass_film(self, now, second):
+        """While a film plays (FILM, from read_film) every wait stands still,
+        and a button ends the film as soon as the game takes one for it."""
+        if not self.film:
+            return False
+        if self.film_press is None and (not self.films or self.films[-1][1] is not None):
+            self.films.append([round(second, 2), None])
+        if self.hold_from is None:
+            self.clock.hold(self.who, now)
+        self.hold_from = now
+        if self.film == "may end" and (self.film_press is None or now - self.film_press >= FILM_AGAIN):
+            self.put({"text": "+0 tap x-button", "line": None})
+            self.film_press = now
+        return True
+
     def put(self, step):
         self.add(step["text"] + "\n")
         self.count += 1
@@ -1496,6 +1528,11 @@ class StepDriver:
     def poll(self, now, second, picture=None):
         """One look at NOW (SECOND of the run), PICTURE as for shown."""
         self.shown(now, picture)
+        if self.pass_film(now, second):
+            return
+        if self.films and self.films[-1][1] is None:
+            self.films[-1][1], self.film_press, self.hold_from = round(second, 2), None, None
+            self.clock.let_go(self.who, now)
         at = self.clock.time(now)
         if self.next >= len(self.steps) or at is None or at < self.times[self.steps[self.next]["line"]]:
             return
@@ -1517,6 +1554,8 @@ class StepDriver:
             waited, self.hold_from = now - self.hold_from, None
             self.clock.let_go(self.who, now)
         self.made.append([step["line"], round(second, 2), round(waited, 2)])
+        if step.get("probe") and self.prober is not None:
+            self.prober.leave(step["probe"])
         if not step["level"]:
             self.put(step)
         if step["screen"] == MAIN_MENU:
@@ -1562,6 +1601,9 @@ def ready_words(ready):
         text += "; the main menu opened on row %d of %d, the choice made last in the kept preferences: %d move%s of " \
                 "the runner's own brought the focus to row %d for line %d" % (
                     moves[0][2], moves[0][4], len(moves), "" if len(moves) == 1 else "s", moves[0][3], moves[0][5])
+    if ready.get("films"):
+        text += "; films in front of the screens, which no step's wait counts: %s" % ", ".join(
+            "from %.1f s to %s" % (a, "the end" if b is None else "%.1f s" % b) for a, b in ready["films"])
     return text
 
 
@@ -2790,6 +2832,15 @@ def read_screens(mem, base):
     return screens, dialogs
 
 
+def read_page(mem, base):
+    """The page a results screen on top shows, 1 to 6, or None."""
+    for _, off in WINDOWS:
+        screen = read_word(mem, base + off)
+        if screen:
+            return playing.results_page(mem, screen) if read_word(mem, screen + SCREEN_ID) in playing.RESULTS else None
+    return None
+
+
 def read_pool_row(mem, pool, datum):
     """The row DATUM is in a record pool and the pool's rows: (row counted
     from 1 or 0 for no datum, rows), or None when the memory cannot be read
@@ -3001,6 +3052,17 @@ def read_level(mem, base):
     if active is None or tick is None:
         return None
     return bool(active), signed(tick)
+
+
+def read_film(mem, base):
+    """None, or whether a film that plays in front of the screens "may end" by
+    a button or "goes on": function_155f80 takes one only when the film was
+    opened for it (bit 1), and for one that hides a loading (bit 8) only when
+    that was over as it began (+3)."""
+    if base is None or not read_word(mem, base, 1) or not read_word(mem, base + FILM_PLAYS):
+        return None
+    flags = read_word(mem, base + FILM_FLAGS) or 0
+    return "may end" if flags & 2 and (not flags & 0x100 or read_word(mem, base + 3, 1)) else "goes on"
 
 
 def variant_bits(flags):
@@ -3640,7 +3702,7 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
                 sess = program.address(SESSION_MANAGER)
                 slot_base = program.address(PLAYER_SLOTS)
                 addrs = dict((n, program.address(n)) for n in (
-                    MANAGER, SESSION_MANAGER, PLAYER_SLOTS, TIME_GLOBALS, GAME_OPTIONS, TAGS, SAVED_CACHE))
+                    MANAGER, SESSION_MANAGER, PLAYER_SLOTS, TIME_GLOBALS, GAME_OPTIONS, TAGS, SAVED_CACHE, FILM))
                 t0 = program.started(game) or time.time()
                 if times and watcher is None:
                     watcher = counting.Watcher(game, lambda: {
@@ -3651,7 +3713,7 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
                     driver.prober = measuring.Probe(
                         lambda text: driver.put({"text": text.rstrip("\n"), "line": None}), program.address,
                         lambda m: sess and read_word(m, sess + MANAGER_SESSION),
-                        put=lambda at, data: write_memory(game, at, data))
+                        put=lambda at, data: write_memory(game, at, data), page=lambda: read_page(mem, base))
                 if driver is not None and tapped is None:
                     tapped = {"second": second(), "lines": driver.lines}
                     driver.clock.begin(driver.who, t0)
@@ -3676,6 +3738,9 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
                 held = read_slots(mem, slot_base) if slot_base is not None else None
                 if held is not None and (not slots or tuple(slots[-1][1:]) != held):
                     slots.append((second(),) + held)
+                if driver is not None and driver.prober is not None:
+                    level = read_level(mem, addrs[TIME_GLOBALS]) if addrs.get(TIME_GLOBALS) is not None else None
+                    driver.prober.rules.look(mem, level[1] if level and level[0] else None)
                 fact = read_facts(mem, addrs)
                 if not facts or facts_key(facts[-1][1]) != facts_key(fact):
                     facts.append((second(), fact))
@@ -3716,6 +3781,7 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
                 if pictures is not None:
                     pictures.poll(second())
                 newest = pictures.frames[-1] if pictures is not None and pictures.frames else None
+                driver.film = read_film(mem, addrs.get(FILM))
                 driver.poll(now, now - t0, newest and (newest[1], newest[2] * BLACK_PART < newest[3]))
                 why = driver.over(now)
                 if why:
@@ -3780,7 +3846,8 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
             "focus": focus, "facts": [[at, f] for at, f in facts], "builtins": [[at, b] for at, b in builtins],
             "ended": ended, "settings": None if driver is None or driver.prober is None else driver.prober.results,
             "ready": None if driver is None else {
-                "made": driver.made, "failed": driver.failed, "most": driver.most, "moves": driver.moves}}
+                "made": driver.made, "failed": driver.failed, "most": driver.most, "moves": driver.moves,
+                "films": driver.films}}
 
 
 # ---------------------------------------------------------------- the runs
@@ -4247,7 +4314,7 @@ def main(argv=None):
             if settings["saves"]:
                 ready_saves(own, settings["saves"], "-windows" if args.windows else "", args.menus_out)
             image = os.path.join(args.port_out, settings["tag"], "image-run.elf")
-            guard_mode = False if args.no_guard else ("screens" if GAME_START in own else True)
+            guard_mode = False if args.no_guard or CAMPAIGN in own else "screens" if GAME_START in own else True
             picture, held = os.path.join(args.port_out, settings["tag"], "run", "frame.bmp"), None
             if args.windows:
                 program = windows.Program(winplay, settings["tag"], name, args.winplay_out, args.port_out)

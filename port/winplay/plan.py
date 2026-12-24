@@ -37,7 +37,7 @@ answered by {"id", "sees" [true or false, ...]}: whether the straight line to
 each passes no surface of the mesh. A door or a machine is no part of it.
 
 Either question may have "on" [an object's address, the address of the level's
-table of definitions]: that object's own collision surfaces count
+table of definitions], or a list of such pairs: that object's own collision surfaces count
 too, each where the object's nodes have it at that moment, for a sight line
 and for a way over it (a level's end is fought on an object that moves; the
 rounds of a unit's went into its walls, and none of its floors was in
@@ -215,10 +215,14 @@ class Planner:
                 got.append((polygons, m, surfaces))
         return got
 
+    def all_carried(self, on):
+        """The same of all the objects of ON: one such pair, or a list of them; none for None."""
+        return [m for one in (on if on and isinstance(on[0], list) else [on] if on else []) for m in self.carried(one)]
+
     def ride(self, on):
         """Has the object ON among what a way is laid out over, as it stands
         now; none where ON is None."""
-        now_ = self.carried(on) if on else []
+        now_ = self.all_carried(on)
         at = [m for _, m, _ in now_]
         if self.riding_at is not None and len(at) == len(self.riding_at) and all(
                 math.dist(a[10:13], b[10:13]) <= CARRIED_LAID and math.dist(a[1:4], b[1:4]) <= CARRIED_LAID
@@ -451,7 +455,7 @@ class Planner:
         if why is not None:
             return {"id": req.get("id"), "sees": None, "why": why}
         eye, got = req["eye"], []
-        near, moving = self.surfaces(eye), self.carried(req["on"]) if req.get("on") else []
+        near, moving = self.surfaces(eye), self.all_carried(req.get("on"))
         for at in req["at"]:
             far = math.dist(eye, at)
             if far <= sum(SIGHT_ENDS):

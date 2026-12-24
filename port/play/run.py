@@ -1634,13 +1634,15 @@ def clean(out_root=PLAY_OUT):
             gone += 1
         if not live_caches:
             shutil.rmtree(caches, ignore_errors=True)
-    if os.path.isdir(os.path.join(out_root, "saves")):
-        # the kept saves (--keep-saves): the game's own files, made from the user's maps
-        shutil.rmtree(os.path.join(out_root, "saves"))
-        gone += 1
+    for name in ("saves", "grids"):
+        # the kept saves (--keep-saves): the game's own files, made from the user's maps; and later.py's floor grids,
+        # laid out from those maps and made again when they are missing
+        if os.path.isdir(os.path.join(out_root, name)):
+            shutil.rmtree(os.path.join(out_root, name))
+            gone += 1
     for name in sorted(os.listdir(out_root)):
         d = os.path.join(out_root, name)
-        if not os.path.isdir(d) or name in ("cache", "saves", LOCKS):
+        if not os.path.isdir(d) or name in ("cache", LOCKS):
             continue
         if run_is_live(out_root, name):
             print("run.py: --clean: the run %s is going now; its frames and scratch root kept" % name)

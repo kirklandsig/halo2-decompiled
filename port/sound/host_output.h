@@ -62,6 +62,13 @@ const struct sound_sink *sound_host_start_reopening(const struct sound_host *hos
    the same reserve. */
 void sound_host_change(const struct sound_host *host, int (*again)(void));
 
+/* How many frames of what the mixer has written the host has not played yet,
+   as a mean over the last half second or so: what is heard now was mixed that
+   long ago. From the start until the host's first writes it is the lead the
+   queue keeps, and while a lost host is looked for it stays as it was. 0
+   without a queue. */
+unsigned sound_host_behind(void);
+
 /* Called from play when the host reports that its device ran dry. */
 void sound_host_underrun(void);
 
